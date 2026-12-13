@@ -320,6 +320,7 @@ jobs:
           sparse-checkout: |
             packages/desktop/build
             packages/desktop-rune/scripts/ci
+            packages/desktop-rune/engine/webgl/angle
       - uses: actions/download-artifact@v4
         if: env.SIGNED_ARM64 == '' || env.SIGNED_X64 == ''
         with:

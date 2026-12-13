@@ -1,5 +1,5 @@
 //! `<htmlpage>`: an HTML document drawn natively (stella-htmlpage: Blitz, vello_cpu, Hermes for its
-//! scripts) as a pixel surface in Rune's own frame, instead of an OS WebView. The page opens once the
+//! scripts) as a pixel surface or ordered GPU layers in Rune’s own frame, not an OS WebView. It opens once the
 //! element has a size; a page the engine can't draw (refused by the check, or failing while it loads)
 //! is reported as `pageState` `{ state: "fallback", reason }` and the UI shows it in a `<webview>`.
 //!
@@ -18,6 +18,9 @@
 //! `protocols` names schemes the UI serves the page (an HTML View's Drive pictures): a load of one is `pageRequest`
 //! `{ rid, url, scheme }`, answered with `htmlpage.respond` `{ req, status, body | blob }`. The page's policy lets only
 //! images reach them, so the page shows what they give and never reads it.
+//!
+//! An offline App bundle uses that same binary channel once, for its document only. Its opaque request URL is never
+//! the page's base URL. The page itself gets neither schemes nor a bridge and cannot load files or use the network.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -38,9 +41,16 @@ struct Slot {
     key: u64,
     host: Option<PageHost>,
     pixels: rune::Pixels,
+    #[cfg(feature = "hermes")]
+    display: Arc<Mutex<Option<Arc<stella_htmlpage::GpuPage>>>>,
+    #[cfg(feature = "hermes")]
+    may_draw_gpu: bool,
     size: (u32, u32, f32),
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
+    /// An offline App's one-shot document request, scoped to this element and this opening of the page.
+    offline: bool,
+    bundle_request: Option<u64>,
     /// Schemes the UI answers for the page (`protocols`).
     protocols: Vec<String>,
     refused: bool,
@@ -75,6 +85,9 @@ struct Slot {
 /// a first animation frame, data it was sent) is in its picture.
 const STILL_SETTLE: Duration = Duration::from_millis(1200);
 
+const BUNDLE_SCHEME: &str = "stella-view-bundle";
+const MAX_BUNDLE_BYTES: usize = 48 << 20; // HtmlBundleFrame
+
 /// Messages a page may post to the UI, as JSON text; larger ones are dropped.
 const MAX_MESSAGE: usize = 1 << 20;
 /// Messages kept for a page that hasn't opened yet; the oldest go first.
@@ -86,6 +99,9 @@ impl Slot {
         self.live = Arc::new(AtomicBool::new(true));
         self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
+        self.bundle_request = None;
+        #[cfg(feature = "hermes")]
+        { self.display = Arc::default(); }
         self.told = None;
         self.seen = false;
         fail_requests(n);
@@ -263,22 +279,75 @@ fn serve_fonts() {
 
 fn open(n: u32, slot: &mut Slot) {
     let Some((html, base, dark)) = slot.doc.take() else { return };
+    if slot.offline {
+        // Only the UI knows the pinned file and verifies ownership, account epoch and SHA-256 before replying.
+        // Don't register this scheme as a resource loader: page code must never be able to make this request.
+        let rid = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+        slot.bundle_request = Some(rid);
+        slot.outbox.clear();
+        emit(n, "pageRequest", json!({ "rid": rid, "url": base, "scheme": BUNDLE_SCHEME }));
+        return;
+    }
     serve_fonts();
     let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
+    open_document(n, slot, html, base, dark);
+}
+
+fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<&[u8]>) -> bool {
+    if slot.bundle_request != Some(rid) {
+        return false;
+    }
+    slot.bundle_request = None;
+    if status != 200 {
+        // Verification failed: the UI shows its error. Never retry the URL as a normal document.
+        slot.refused = true;
+        return true;
+    }
+    let bytes = body.filter(|b| !b.is_empty() && b.len() <= MAX_BUNDLE_BYTES);
+    match bytes.and_then(|b| std::str::from_utf8(b).ok()) {
+        Some(html) => open_document(n, slot, html.to_owned(), None, false),
+        None => {
+            slot.refused = true;
+            event(n, json!({ "state": "fallback", "reason": "invalid offline document" }));
+        }
+    }
+    true
+}
+
+fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, dark: bool) {
+    let offline = slot.offline;
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
     let live = slot.live.clone();
     let want = slot.want.clone();
+    #[cfg(feature = "hermes")]
+    let display = slot.display.clone();
+    #[cfg(feature = "hermes")]
+    let raster = slot.display.clone();
+    #[cfg(feature = "hermes")]
+    let damage = slot.pixels.clone();
     let embed = Embed {
-        frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
+        frame: Arc::new(move |w, h, rgba| {
+            #[cfg(feature = "hermes")]
+            { raster.lock().unwrap_or_else(|e| e.into_inner()).take(); }
+            pixels.set(w,h,rgba);
+        }),
         state: Arc::new(move |s| {
             if !live.load(Ordering::Acquire) {
                 return;
             }
             match s {
+                #[cfg(feature = "hermes")]
+                PageState::Gpu(page) => {
+                    *display.lock().unwrap_or_else(|e| e.into_inner()) = Some(page);
+                    // Pixels is the slot's normal wake/damage source. Only a
+                    // transparent texel changes here, never the GL drawing buffer.
+                    damage.set(1, 1, vec![0;4]);
+                }
                 PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
                 PageState::Painted { .. } | PageState::Cursor(_) => {}
                 PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
+                PageState::Navigate(_) | PageState::Message(_) if offline => {}
                 PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),
                 PageState::Message(text) if text.len() <= MAX_MESSAGE => {
                     if let Ok(data) = serde_json::from_str::<Value>(&text) {
@@ -288,15 +357,17 @@ fn open(n: u32, slot: &mut Slot) {
                 PageState::Message(_) => {}
             }
         }),
-        custom: custom_loads(n, &slot.protocols, slot.live.clone()),
-        remote: true,
+        custom: if offline { None } else { custom_loads(n, &slot.protocols, slot.live.clone()) },
+        remote: !offline,
         clipboard: None,
         frames: Some(Arc::new(move || {
             want.store(true, Ordering::Release);
             crate::windows::wake_all();
         })),
     };
-    match PageHost::open(Open { html, base_url: base, width, height, scale, dark }, embed) {
+    let document = Open { html, base_url: base, width, height, scale, dark };
+    let page = if offline { PageHost::open_offline(document, embed) } else { PageHost::open(document, embed) };
+    match page {
         Ok(host) => {
             for json in slot.outbox.drain(..) {
                 host.post(json);
@@ -323,6 +394,10 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
     match cmd {
         "htmlpage.respond" => {
             let rid = v.get("req").and_then(Value::as_u64).ok_or("htmlpage.respond: needs req")?;
+            let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
+            if with_slot(n, |slot| respond_bundle(n, slot, rid, status, blob.as_deref())) == Some(true) {
+                return Ok(Value::Null);
+            }
             let done = {
                 let mut map = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
                 let map = map.as_mut().ok_or("no such request")?;
@@ -332,7 +407,6 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
                 }
             }
             .ok_or("no such request")?;
-            let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
             if !(200..300).contains(&status) {
                 done(Err(format!("status {status}")));
                 return Ok(Value::Null);
@@ -352,6 +426,9 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
             PAGES.with(|m| {
                 let mut m = m.borrow_mut();
                 let slot = m.entry(n).or_insert_with(Slot::new);
+                if slot.offline {
+                    return;
+                }
                 match &slot.host {
                     Some(host) => {
                         host.post(json);
@@ -379,8 +456,14 @@ impl Slot {
             key: 0,
             host: None,
             pixels: rune::Pixels::new(),
+            #[cfg(feature = "hermes")]
+            display: Arc::default(),
+            #[cfg(feature = "hermes")]
+            may_draw_gpu: false,
             size: (0, 0, 1.0),
             doc: None,
+            offline: false,
+            bundle_request: None,
             protocols: Vec::new(),
             refused: false,
             outbox: Vec::new(),
@@ -466,13 +549,16 @@ fn key(n: u32, down: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A user pressed something in the page: sent only from the element's real input handlers.
 fn press(n: u32, tx: &mut Tx) {
-    crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
+    if with_slot(n, |slot| slot.offline) != Some(true) {
+        crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
+    }
 }
 
 pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let html = p.html.clone().unwrap_or_default();
     let base = p.url.clone();
+    let offline = base.as_deref().is_some_and(|url| url.starts_with("stella-view-bundle://localhost/"));
     let dark = p.dark.unwrap_or(false);
     let still = p.still;
     let protocols = p.protocols.clone();
@@ -486,25 +572,43 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             slot.settle();
             slot.tell(Instant::now());
         }
-        if slot.key != k {
+        if slot.key != k || slot.offline != offline {
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
             if slot.key != 0 {
                 slot.outbox.clear();
             }
+            #[cfg(feature = "hermes")]
+            {
+                // Only inspect source when the document changes, never during
+                // repeated builds of the surrounding UI.
+                slot.may_draw_gpu = offline || (html.is_empty() && base.is_some()) || stella_htmlpage::check::gpu_candidate(&html);
+            }
             slot.key = k;
             slot.retire(n);
             slot.refused = false;
+            slot.offline = offline;
             slot.doc = Some((html, base, dark));
             slot.protocols = protocols;
             if slot.size.0 > 0 {
                 open(n, slot);
             }
         }
+        #[cfg(feature = "hermes")]
+        return (slot.pixels.clone(), slot.may_draw_gpu);
+        #[cfg(not(feature = "hermes"))]
         slot.pixels.clone()
     });
-    el().pixels(&pixels)
-        .on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
+    #[cfg(feature = "hermes")]
+    let (pixels, gpu) = pixels;
+    let page = el().pixels(&pixels);
+    #[cfg(feature = "hermes")]
+    let page = if gpu {
+        let layer = rune::effect(n).effect_data([0.0, crate::gl_compositor::ROLE, 0.0, 0.0])
+            .pin(Some(0.),Some(0.),Some(0.),Some(0.)).transition(rune::Transition::none());
+        page.child(layer)
+    } else {page};
+    page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
             let scale = crate::engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale())).unwrap_or(1.0) as f32;
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
@@ -601,4 +705,20 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
         .focusable(true)
         .on_key(move |_s: &mut Win, ev: &KeyEvent, tx: &mut Tx| key(n, true, ev, tx))
         .on_key_up(move |_s: &mut Win, ev: &KeyEvent, tx: &mut Tx| key(n, false, ev, tx))
+}
+#[cfg(feature = "hermes")]
+pub fn gpu_page(n: u32) -> Option<Arc<stella_htmlpage::GpuPage>> {
+    PAGES.with_borrow(|m| m.get(&n)?.display.lock().unwrap_or_else(|e| e.into_inner()).clone())
+}
+
+#[cfg(feature = "hermes")]
+pub fn gpu_failure(n: u32, reason: String) {
+    if let Some(()) = with_slot(n, |s| {s.retire(n); s.refused=true;}) {
+        event(n,json!({"state":"fallback","reason":reason}));
+    }
+}
+
+#[cfg(feature = "hermes")]
+pub fn needs_gpu(window:u32) -> bool {
+    PAGES.with(|m| m.try_borrow().is_ok_and(|pages| pages.values().any(|s| s.may_draw_gpu && s.window == Some(window))))
 }

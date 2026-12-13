@@ -187,6 +187,13 @@ impl Control<'_> {
     pub fn engine(&self) -> &'static str {
         self.vm.engine()
     }
+    /// Enable loop and function-entry interrupt checks for subsequent uncached Hermes source
+    /// in this generation. The returned function may request termination from another thread;
+    /// the VM throws an uncatchable timeout at a check. No effect after disposal.
+    pub fn enable_interrupts(&mut self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        if self.cache.is_some() { return None; }
+        self.vm.enable_interrupts()
+    }
     /// Evaluates one unit (a T2c factory expression or any script) through the bytecode cache and
     /// returns its completion value when that is a function.
     pub fn load_unit(&mut self, key: Option<&str>, url: &str, code: &[u8]) -> Result<Option<FnId>, JsError> {
@@ -199,6 +206,16 @@ impl Control<'_> {
         };
         r.map_err(|f| self.note(f))
     }
+    /// Runs a statically linked Hermes unit without putting the VM's other scripts in a cache.
+    ///
+    /// # Safety
+    /// `bytes` must be trusted, aligned Hermes bytecode produced by the matching compiler at build time.
+    #[cfg(feature = "hermes")]
+    pub unsafe fn load_builtin(&mut self, url: &str, bytes: &'static [u8]) -> Result<(), JsError> {
+        self.alive()?;
+        self.vm.eval(Code::Builtin(bytes), url).map(|_| ()).map_err(|f| self.note(f))
+    }
+
     /// Calls `f`; a function from an earlier VM generation is dropped, as its VM is gone.
     pub fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), JsError> {
         self.alive()?;

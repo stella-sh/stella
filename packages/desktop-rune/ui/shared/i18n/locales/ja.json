@@ -3598,7 +3598,6 @@
         "loadPreferences": "モデル設定を読み込めませんでした。",
         "refreshTitle": "モデルを更新できませんでした",
         "updateChatGptSpeed": "ChatGPT の速度を更新できませんでした。",
-        "updateDirectRuntime": "{runtime} の直接設定を更新できませんでした。",
         "updateEngine": "エンジンを更新できませんでした。",
         "updateImage": "画像設定を更新できませんでした。",
         "updateModel": "モデル設定を更新できませんでした。",
@@ -3624,8 +3623,12 @@
       "verifyingChatGpt": "ChatGPT のモデルを確認中…",
       "voiceProviderAriaLabel": "音声プロバイダ",
       "waitingForChatGpt": "ChatGPT を待っています…",
-      "nativeClaudeCodeHint": "Stella のハーネスの代わりに、インストール済みの Claude Code の設定、スキル、MCP サーバーを使います。",
-      "nativeClaudeCode": "代わりに Claude Code を使う",
+      "fastMode": "高速モード",
+      "fastModeClaude": "Claude の有料クレジットを消費します。",
+      "fastModeClaudeTitle": "Claude の高速モードをオンにしますか？",
+      "fastModeClaudeBody": "Anthropic は高速モードを追加利用として、高速モードの API 料金で請求します。Claude のサブスクリプションに含まれる利用枠ではなく、有料クレジットを消費します。",
+      "fastModeTurnOn": "高速モードをオンにする",
+      "fastModeChatGpt": "ChatGPT の利用枠をより多く消費します。",
       "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
     },
     "audio": {

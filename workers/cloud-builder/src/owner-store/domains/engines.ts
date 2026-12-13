@@ -1,3 +1,4 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { resolveCloudSpawnExecution } from "../../cloud-spawn-model.js";
 import {
   isLegacyCloudExecution,
@@ -451,6 +452,7 @@ const ANTHROPIC_NATIVE_MODEL_ID =
   /^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,191}|[A-Za-z0-9][A-Za-z0-9._-]{0,187}\[1m\])$/;
 
 const parseExecutionShape = object({
+  fastMode: optional(boolean()),
   engine: literal(...EXECUTION_ENGINES),
   provider: literal(...EXECUTION_ENGINES),
   model: string({ max: 256 }),
@@ -481,6 +483,9 @@ const parseExecution = (value: unknown, path?: string): CloudExecutionSelection 
     return { ...input, model, reasoningEffort: normalizeExecutionEffort(input.reasoningEffort) };
   }
   const input = parseExecutionShape(value, path);
+  if (input.engine === "stella" || (input.engine === "anthropic" && !supportsClaudeFastMode(input.model)) || !input.fastMode) {
+    delete input.fastMode;
+  }
   if (input.engine !== input.provider) {
     throw new RpcError("BAD_REQUEST", "Cloud execution engine and provider must identify the same route.");
   }

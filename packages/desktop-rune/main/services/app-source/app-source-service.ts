@@ -1,3 +1,4 @@
+import type { HostHandoff } from "./host-handoff.js";
 import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { friendlyDeviceName } from "@stella/contracts/device-files";
 import type { AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
@@ -122,6 +123,8 @@ import {
 } from "./update-plan.js";
 import {
   buildOnScratch,
+  prepareWorkerTree,
+  pruneWorkerTrees,
   checkMergedUpdate,
   checkRuntimeStarts,
   adoptBootBundles,
@@ -162,6 +165,7 @@ import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engin
 import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
 import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
+import { ActivationFailed, activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
 import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
 type AppSourceServiceOptions = {
@@ -175,7 +179,10 @@ type AppSourceServiceOptions = {
   initialState?: unknown;
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
-  applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
+  live: LiveActivation;
+  handoff?: HostHandoff;
+  reportLive: (commit: string) => Promise<void>;
+  applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
   /** The user is in a full-screen app, game or presentation, or in a call / screen share (the OS's own signals): an automatic restart waits it out. */
@@ -198,7 +205,7 @@ type AppSourceServiceOptions = {
   replying?: () => Promise<boolean>;
   /** A model answer is being generated now; an in-place interface swap waits only for this, not for a whole turn. */
   answering?: () => Promise<boolean>;
-  relaunch: (options?: { keepRuntime?: boolean }) => void;
+  relaunch: (options?: { keepRuntime?: boolean; retained?: boolean }) => void;
   hasConnectedAccount: () => boolean;
   getBackendUrl: () => string | null;
   getAuthToken: TokenProvider;
@@ -484,9 +491,6 @@ const installsItself = (record: PreparedUpdate | null): record is PreparedUpdate
   Boolean(record?.to && (record.gate === null || record.gate.ok));
 
 const AUTO_CUT_SHORT_TRIES = 2;
-
-const reloadsWindow = (paths: string[]) =>
-  paths.some((file) => file.startsWith("packages/desktop-rune/public/"));
 
 const checkoutRefusal = () =>
   new PlainFailure(
@@ -827,6 +831,9 @@ export class AppSourceService {
       layout?.installRoot && options.installed
         ? new ReleaseUpdater({
             layout,
+            live: options.live,
+            ...(options.handoff ? { handoff: options.handoff, checkHandoff: (auto: boolean) => this.checkHandoff(auto) } : {}),
+            reportLive: options.reportLive,
             branch: () => this.followedBranch,
             keys: () => this.releaseKeys.keys,
             baseUrl: (this.testOverrides && process.env.STELLA_APP_BUNDLES_URL?.trim()) || DEFAULT_APP_BUNDLES_URL,
@@ -834,10 +841,10 @@ export class AppSourceService {
             log: options.log,
             ...(options.stellaDataDir ? { stellaDataDir: options.stellaDataDir } : {}),
             applyRelease: (slotDir) => options.applyRelease?.(slotDir),
-            applyRendererChanges: (paths) => options.applyRendererChanges(paths),
+            applyRendererChanges: (paths, sourceDir) => options.applyRendererChanges(paths, sourceDir),
             reloadCatalogs: (fromAppDir) => reloadMainCatalogs(fromAppDir),
             ...(options.beforeRelaunch ? { beforeRelaunch: options.beforeRelaunch } : {}),
-            relaunch: () => options.relaunch(),
+            relaunch: options.relaunch,
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
             // The syncer is about to set the checkout's .git aside and build a new one: the watch on it lets go first.
@@ -850,9 +857,9 @@ export class AppSourceService {
             },
             ...(options.afterApply ? { signHead: options.afterApply } : {}),
             resolveUpstream: async () => {
-              if (this.upstreamRemoteUrl) return { remote: this.upstreamRemoteUrl };
               const access = await this.sourceAccess().catch(() => null);
-              return access ? { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) } : null;
+              if (access) return { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) };
+              return this.upstreamRemoteUrl ? { remote: this.upstreamRemoteUrl } : null;
             },
             ...(options.beforeMove ? { signCommit: options.beforeMove } : {}),
             ledgerFile: `${options.updateScratchDir}-plain-ledger.json`,
@@ -1527,7 +1534,7 @@ export class AppSourceService {
       const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
       shape = {
         files: paths.length,
-        restart: cls.mode === "restart",
+        restart: cls.mode === "restart" && !this.options.handoff?.allows(sha, cls),
         interfaceOnly: interfaceOnly(paths),
       };
       if (!(cls.mode === "restart" && cls.transient)) {
@@ -1740,7 +1747,7 @@ export class AppSourceService {
         return { ok: true };
       } catch (error) {
         this.options.log("app-source.plain-apply-failed", { message: errorMessage(error), auto });
-        const reason: AppSourceFailure = error instanceof PlainUpdateRefused && error.why === "nothing" ? "nothing" : error instanceof PlainUpdateRefused && error.why === "data-newer" ? "data-newer" : "unexpected";
+        const reason: AppSourceFailure = error instanceof ActivationFailed && error.stage === "busy" ? "in-progress" : error instanceof PlainUpdateRefused && error.why === "nothing" ? "nothing" : error instanceof PlainUpdateRefused && error.why === "data-newer" ? "data-newer" : "unexpected";
         return { ok: false, error: errorMessage(error), reason };
       } finally {
         if (!this.disposed && !this.relaunching) {
@@ -2479,15 +2486,21 @@ export class AppSourceService {
     timeline.steps = [];
   }
 
-  /**
-   * Puts `to` in, one of two ways (classifyChangeSet):
-   * - `ui-swap`: the running window swaps the changed interface modules in place; a swap that fails to load or render is
-   *   taken back (HEAD and files back to `from`) and the running interface stays.
-   * - `restart`: Stella restarts once into `to`. Before the checkout moves, the version is built on a scratch tree with
-   *   its own packages and its host and interface boot bundles are kept; after the move they are adopted and the runtime
-   *   worker's bytecode is built in place, so the first start after the restart loads boot files instead of building
-   *   from source. The runtime worker is kept across the restart when nothing it runs changed.
-   */
+  private async checkHandoff(automatic: boolean) {
+    const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
+    if (why) throw new ActivationFailed("busy", why);
+    if (await this.replyArriving(true)) throw new ActivationFailed("busy", "Stella is still working.");
+    await requireIdleRuntime(this.options.live);
+  }
+
+  private async requireIdleWorker() {
+    try {
+      await requireIdleRuntime(this.options.live);
+    } catch (error) {
+      throw new PlainFailure("in-progress", errorMessage(error));
+    }
+  }
+
   private async swapIn(
     cwd: string,
     from: string,
@@ -2513,9 +2526,6 @@ export class AppSourceService {
         .filter(Boolean);
     this.mark("diff");
     const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
-    // An install on release slots (#105): what this move does to slots.json, and whether Stella then starts from another
-    // folder (a slot running → the checkout with its first own change; an Undo back to a release → that release's slot),
-    // which only a restart does.
     const slotsMove: SlotsMove | null = this.plainUpdater?.installRoot
       ? meta?.kind === "revert"
         ? "undo"
@@ -2527,8 +2537,12 @@ export class AppSourceService {
       : null;
     const leavesFolder =
       Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
-    const restart = cls.mode === "restart" || leavesFolder;
-    if (leavesFolder && cls.mode !== "restart") this.options.log("app-source.restart-for-slots", { to: to.slice(0, 12), move: slotsMove });
+    const restart = cls.mode === "restart";
+    const retain = restart && this.options.handoff?.allows(to, cls);
+    const liveWorker = cls.mode === "runtime";
+    const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
+    const workerTrees = `${this.options.updateScratchDir}-workers`;
+    if (liveWorker || retain) await this.requireIdleWorker();
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
     // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
@@ -2549,7 +2563,7 @@ export class AppSourceService {
     // bundle that builds says nothing about the agent harness the runtime assembles at start. A published release is
     // the one exception: it is the tree the release itself checked.
     let runtimeOwed =
-      touchesRuntimeSource(paths) &&
+      !liveWorker && touchesRuntimeSource(paths) &&
       !(preparedMatches && prepared?.runtimeChecked) &&
       !(await isAncestor(cwd, to, UPSTREAM_REF).catch(() => false));
     const runtimeCheck = () => (runtimeOwed ? { checkRuntime: { log: this.options.log } } : {});
@@ -2604,7 +2618,11 @@ export class AppSourceService {
       if (!started.ok) refuseUnstarted(started.output);
     }
 
-    const covering = !restart && paths.length > 0 ? this.options.coverRenderer?.() ?? null : null;
+    const workerTree = liveWorker && !undoSlot ? await prepareWorkerTree(cwd, to, workerTrees, this.options.log) : null;
+    if (workerTree && !workerTree.ok) throw new RuntimeWouldNotStart(workerTree.output);
+    const runtimeDir = workerTree?.root ?? (liveWorker ? undoSlot : null);
+    if (runtimeDir) this.mark("worker-ready");
+    let covering: Promise<CoveredWindow | null> | null = null;
     let phase: ApplyPhase = "planned";
     let installedDeps = false;
     let holding: Promise<RelaunchHold | null> | null = null;
@@ -2625,7 +2643,7 @@ export class AppSourceService {
     // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
     if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
-      const passed = recheck ? await this.momentPassed(recheck, restart) : null;
+      const passed = recheck ? await this.momentPassed(recheck, restart && !retain) : null;
       if (passed) {
         this.options.log("app-source.moment-passed", { to: to.slice(0, 12), recheck, why: passed });
         throw new PlainFailure("in-progress", "Stella came back into use before this could go in. It goes in at the next quiet moment.");
@@ -2641,7 +2659,10 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
-      if (restart) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
+      if (retain) await this.checkHandoff(Boolean(recheck));
+      if (liveWorker) await this.requireIdleWorker();
+      if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
+      hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
       phase = "moved";
       this.mark("sign");
@@ -2654,13 +2675,56 @@ export class AppSourceService {
       };
 
       if (restart) {
-        holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
+        if (!retain) holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
         if (install) {
           await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
           phase = "installing";
           await this.install(cwd);
           installedDeps = true;
           this.mark("install");
+        }
+        if (retain && this.options.handoff) {
+          // No hold window and no owner change while building. The new process can read its bundles,
+          // but cannot open a database, register IPC or touch a window before it owns the bridge.
+          const target = undoSlot ?? cwd;
+          const successor = undoSlot ? path.basename(undoSlot) : to;
+          const restore = await this.plainUpdater?.checkpoint(successor) ?? (async () => null);
+          if (!undoSlot) {
+            if (bootBundles) await adoptBootBundles(cwd, bootBundles, this.options.log);
+            if (runtimeRestarts || leavesFolder) await this.buildRuntimeBytecodeFor(cwd, to);
+          }
+          this.mark("prebuild");
+          await this.options.handoff.replace({
+            to,
+            target,
+            check: async () => {
+              if (!this.automaticAllowed(meta?.automatic)) throw new ActivationFailed("busy", "Automatic updates were turned off.");
+              await this.checkHandoff(Boolean(recheck));
+              if (await git(cwd, ["rev-parse", "HEAD"]) !== to) throw new ActivationFailed("busy", "Stella changed meanwhile.");
+            },
+            select: async () => slotsMove && this.plainUpdater
+              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot)
+              : to,
+            restore,
+            log: this.options.log,
+          });
+          // The native commit is irreversible. No catch path below this line may restore the old
+          // checkout, cancel the candidate or admit another update, even if receipt writing fails.
+          phase = "relaunching";
+          this.holdStateForRelaunch();
+          try {
+            await this.journalPhase(cwd, "kept");
+            if (install) await this.dischargeDeps(cwd, "kept");
+            await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
+            await settled(false);
+            this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", active: successor.slice(0, 12) });
+            this.logTimeline("retained-host");
+          } catch (error) {
+            this.options.log("app-source.settle-failed", { message: errorMessage(error) });
+          } finally {
+            this.options.relaunch({ retained: true, keepRuntime });
+          }
+          return;
         }
         const lockHash =
           install && this.options.launcherPreparesOnRelaunch
@@ -2730,57 +2794,89 @@ export class AppSourceService {
         return;
       }
 
-      if (paths.length === 0) {
-        phase = "kept";
-        await this.journalPhase(cwd, "kept");
-        this.options.log("app-source.applied", { files: 0, mode: "ui-swap", renderer: "none" });
-        await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
-        await settled(false);
-        if (slotsMove) await this.noteSlotsMoved(to, slotsMove);
-        return;
-      }
       const covered = await covering;
-      this.mark("cover");
-      phase = "swapping";
-      const swap = async () => {
-        const outcome = (await this.options.applyRendererChanges(paths)) ?? { mode: "none" as const };
-        if (outcome.mode === "failed") {
-          phase = "taking-back";
-          await this.takeBack(cwd, from, to, paths, outcome);
-          phase = "taken-back";
-        }
-        return outcome;
+      const oldUi = this.plainUpdater?.activeUiSlot;
+      const previousDir = oldUi ?? cwd;
+      const uiDir = undoSlot ?? cwd;
+      const render = async () => {
+        const apply = async () => (await (undoSlot
+          ? this.options.applyRelease?.(undoSlot)
+          : this.options.applyRendererChanges(paths, cwd))) ?? { mode: "none" as const };
+        return covered ? covered.reveal(apply) : apply();
       };
-      const outcome = await (covered ? covered.reveal(swap) : swap());
-      this.mark("reveal");
-      if (outcome.mode === "failed") {
-        throw new RendererRejected("stoppedShowing", outcome.error);
-      }
-      phase = "kept";
-      await this.journalPhase(cwd, "kept");
-      if (paths.some((file) => file.startsWith(LOCALE_CATALOG_PREFIX))) reloadMainCatalogs();
-      this.options.log("app-source.applied", {
-        files: paths.length,
-        mode: "ui-swap",
-        renderer: outcome.mode,
-        ...(outcome.mode === "reload" && outcome.reason ? { reason: outcome.reason } : {}),
+      const restoreSlot = slotsMove && this.plainUpdater ? await this.plainUpdater.checkpoint(undoSlot ? path.basename(undoSlot) : to) : null;
+      let selecting = false;
+      let activeCommit = to;
+      phase = "swapping";
+      const outcome = await activateLive({
+        live: this.options.live,
+        sourceDir: cwd,
+        ...(runtimeDir ? { runtimeDir } : {}),
+        ...(cls.hasUi ? { render } : {}),
+        commit: async () => {
+          await this.journalPhase(cwd, "kept");
+          if (slotsMove && this.plainUpdater) {
+            selecting = true;
+            activeCommit = await this.plainUpdater.followLiveCheckout(to, slotsMove, cls.hasUi, undoSlot);
+            await this.options.reportLive(activeCommit);
+            this.plainVerdict = null;
+          }
+        },
+        rollback: async (rendered, cause) => {
+          phase = "taking-back";
+          const why = errorMessage(cause);
+          if (cause instanceof ActivationFailed && cause.stage === "renderer") await this.refuseMove(cwd, from, to, why);
+          await this.logRestore("restore", cwd, from, to, why);
+          const taken = await this.takeBackMove(cwd, from, to, why, false);
+          if (!taken.ok) throw new TakeBackIncomplete(from, to, taken.reason);
+          await this.options.afterApply?.(cwd);
+          const restoredCommit = selecting && restoreSlot ? await restoreSlot() : null;
+          if (rendered) {
+            const restored = await (oldUi ? this.options.applyRelease?.(oldUi) : this.options.applyRendererChanges(paths, previousDir));
+            if (!restored || restored.mode === "failed" || restored.mode === "reload") {
+              throw new TakeBackIncomplete(from, to, "The previous interface could not be restored.");
+            }
+          }
+          if (restoredCommit) await this.options.reportLive(restoredCommit);
+          this.plainVerdict = null;
+          phase = "taken-back";
+          this.options.log("app-source.live-taken-back", { to: to.slice(0, 12), why, rendered });
+        },
       });
-      await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
-      this.queue = this.queue.then(() => this.proveRunningVersion(cwd, "in-place update"));
+      phase = "kept";
+      this.mark("active");
+      if (paths.some((file) => file.startsWith(LOCALE_CATALOG_PREFIX))) reloadMainCatalogs(uiDir);
+      this.options.log("app-source.applied", { files: paths.length, mode: cls.mode, ...outcome, active: activeCommit.slice(0, 12) });
+      await this.recordApplied(cwd, from, to, meta?.applied, liveWorker ? "runtime" : "in-place");
+      if (liveWorker) {
+        await this.markRuntimeStarted(cwd, to, from, "live worker accepted").catch((error: unknown) =>
+          this.options.log("app-source.runtime-proof-failed", { message: errorMessage(error) }),
+        );
+      } else if (!this.plainUpdater?.runsFromSlot) {
+        this.queue = this.queue.then(() => this.proveRunningVersion(cwd, "in-place update"));
+      }
       await settled(false);
-      if (slotsMove) await this.noteSlotsMoved(to, slotsMove);
     } catch (error) {
       this.options.log("app-source.apply-stopped", { phase, message: errorMessage(error) });
-      if (phase === "moved" || phase === "installing" || phase === "swapping") {
-        await this.rollBack(cwd, from, to, phase, paths, installedDeps);
+      if (phase === "moved" || phase === "installing") {
+        await this.rollBack(cwd, from, to, phase, installedDeps);
       }
       if (phase !== "relaunching") {
         await (await holding)?.release();
         await (await covering)?.cancel();
       }
+      if (error instanceof ActivationFailed) {
+        if (error.stage === "renderer") throw new RendererRejected("stoppedShowing", error.message);
+        if (error.stage === "busy") throw new PlainFailure("in-progress", error.message);
+        throw new RuntimeWouldNotStart(error.message);
+      }
       throw error;
     } finally {
-      if (restart && phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
+      if (phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
+      if (liveWorker) {
+        const keep = this.options.live.activeRuntimeDir();
+        if (keep) await pruneWorkerTrees(workerTrees, keep).catch((error: unknown) => this.options.log("app-source.worker-prune-failed", { message: errorMessage(error) }));
+      }
     }
   }
 
@@ -3037,8 +3133,7 @@ export class AppSourceService {
     cwd: string,
     from: string,
     to: string,
-    phase: "moved" | "installing" | "swapping",
-    paths: string[],
+    phase: "moved" | "installing",
     installedDeps = false,
   ) {
     const deps = phase === "installing" || installedDeps;
@@ -3049,19 +3144,12 @@ export class AppSourceService {
     );
     const left = taken.ok || taken.stage !== "git" ? null : taken.reason;
     const reinstalled = deps && !left ? taken.ok : undefined;
-    let renderer: string | undefined;
-    if (phase === "swapping") {
-      renderer = await Promise.resolve()
-        .then(() => this.options.applyRendererChanges(paths))
-        .then((outcome) => outcome?.mode ?? "none", errorMessage);
-    }
     this.options.log("app-source.apply-rolled-back", {
       to: to.slice(0, 12),
       phase,
       restored: !left,
       ...(left ? { message: left } : {}),
       ...(reinstalled === undefined ? {} : { reinstalled }),
-      ...(renderer ? { renderer } : {}),
     });
   }
 
@@ -3108,39 +3196,6 @@ export class AppSourceService {
       to: to.slice(0, 12),
       head,
       why,
-    });
-  }
-
-  private async takeBack(
-    cwd: string,
-    from: string,
-    to: string,
-    paths: string[],
-    failure: Extract<RendererApplyOutcome, { mode: "failed" }>,
-  ) {
-    const why = `the window refused it: ${failure.error}`;
-    await this.refuseMove(cwd, from, to, why);
-    await this.logRestore("restore", cwd, from, to, why);
-    const taken = await this.takeBackMove(cwd, from, to, why, false).catch(
-      (error: unknown) => ({ ok: false, reason: errorMessage(error) }) as const,
-    );
-    if (!taken.ok) {
-      const left = taken.reason;
-      this.options.log("app-source.take-back-incomplete", {
-        from: from.slice(0, 12),
-        to: to.slice(0, 12),
-        error: failure.error,
-        message: left,
-      });
-      throw new TakeBackIncomplete(from, to, left);
-    }
-    await this.options.afterApply?.(cwd);
-    const restored = (await this.options.applyRendererChanges(paths)) ?? { mode: "none" as const };
-    this.options.log("app-source.renderer-rejected", {
-      to: to.slice(0, 12),
-      error: failure.error,
-      reloaded: failure.reloaded,
-      restored: restored.mode,
     });
   }
 
@@ -3238,7 +3293,7 @@ export class AppSourceService {
           ...(result.ok ? {} : { error: result.error }),
         });
         if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
-          const { failures, inMs } = this.auto.retry(key);
+          const { failures, inMs } = this.retryUpdate(key, result);
           this.options.log("app-source.auto-apply-retry", { draft: offer.name, failures, inMs });
           // From here on it waits for the user too, so it is offered as theirs to put in.
           if (failures === AUTO_SHOWN_AFTER_FAILURES) void this.refresh();
@@ -5054,7 +5109,7 @@ export class AppSourceService {
       if (result.ok) {
         this.auto.forget(key);
       } else if (RETRYABLE.has(result.reason ?? "unexpected")) {
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         if (givesUp && failures >= AUTO_SHOWN_AFTER_FAILURES) {
           this.auto.forget(key);
           if (tried.kind === "version") this.options.onUpdateFailed?.(tried.version, "gave_up");
@@ -5146,6 +5201,16 @@ export class AppSourceService {
     );
   }
 
+  // An occupied worker is an admission delay, not a failed update. A long turn must not exhaust the
+  // attempt budget, surface a broken-draft warning or wait for another UI event to try again.
+  private retryUpdate(key: string, result: AppSourceActionResult) {
+    if (!result.ok && result.reason === "in-progress") {
+      this.auto.wait(key, AUTO_UPDATE_POLL_MS);
+      return { failures: 0, inMs: AUTO_UPDATE_POLL_MS };
+    }
+    return this.auto.retry(key);
+  }
+
   private plainCandidate(): AutoCandidate | null {
     const plain = this.plainUpdater;
     const offer = plain?.offered();
@@ -5165,7 +5230,7 @@ export class AppSourceService {
           this.auto.finish(key);
           return;
         }
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         this.options.log("app-source.auto-update-retry", { version: offer.commit.slice(0, 12), failures, inMs, how: "plain" });
       },
     };
@@ -5283,7 +5348,7 @@ export class AppSourceService {
     if (stopped) this.options.log("app-source.auto-update-stopped", { version: version.slice(0, 12), at: "settle" });
     if (stopped || (!result.ok && RETRYABLE.has(result.reason ?? "unexpected"))) {
       if (!stopped) {
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         this.options.log("app-source.auto-update-retry", { version: version.slice(0, 12), failures, inMs });
       }
       if (this.intent?.autoTaking === version) {
@@ -5481,7 +5546,7 @@ export class AppSourceService {
     const approved = installs ? record.to : false;
     const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, approved));
     if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
-      const { failures, inMs } = this.auto.retry(key);
+      const { failures, inMs } = this.retryUpdate(key, result);
       this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
     } else {
       this.auto.finish(key);
@@ -5595,10 +5660,8 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, to, paths, undefined, { canonical: true });
-    const restart =
-      cls.mode === "restart" ||
-      restartsRuntime(paths) ||
-      reloadsWindow(paths);
+    if (this.options.handoff?.allows(to, cls)) return false;
+    const restart = cls.mode === "restart";
     if (!(cls.mode === "restart" && cls.transient)) {
       this.disruptions.set(key, restart);
     }
@@ -5615,7 +5678,8 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
-    const restart = cls.mode === "restart" || restartsRuntime(paths) || reloadsWindow(paths);
+    if (this.options.handoff?.allows(sha, cls)) return false;
+    const restart = cls.mode === "restart";
     if (!(cls.mode === "restart" && cls.transient)) this.disruptions.set(key, restart);
     return restart;
   }

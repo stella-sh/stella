@@ -148,7 +148,7 @@ export function browserCapabilities(notice: (viewId: string, kind: "copied") => 
       await navigator.clipboard.writeText(text);
       notice(context.viewId, "copied");
     },
-    send: async ([text], context) => {
+    send: async ([text, label], context) => {
       const message = string(text).trim();
       if (!message) return;
       const accepted = await new Promise<boolean>((resolve) => {
@@ -159,6 +159,7 @@ export function browserCapabilities(notice: (viewId: string, kind: "copied") => 
               text: message,
               triggerKind: VIEW_SEND_TRIGGER,
               triggerSource: context.title,
+              ...(typeof label === "string" ? { viewLabel: label } : {}),
               onResult: (ok) => {
                 clearTimeout(timer);
                 resolve(ok);

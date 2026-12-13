@@ -3,6 +3,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+#[cfg(feature = "js")]
+#[path = "composite.rs"]
+mod composite;
+
+#[cfg(feature = "desktop")]
+#[path = "gpu_layers.rs"]
+mod gpu_layers;
+#[cfg(feature = "desktop")]
+pub use gpu_layers::Layer;
+
 use anyrender::ImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::{BaseDocument, DocumentConfig, EventDriver, EventHandler};
@@ -55,7 +65,7 @@ pub struct Page {
     renderer: Option<VelloCpuImageRenderer>,
     size: (u32, u32),
     scale: f32,
-    dark: bool,
+    pub(crate) dark: bool,
     started: Instant,
     /// The last raster, straight-alpha RGBA, `size.0 * size.1 * 4` bytes.
     pub frame: Vec<u8>,
@@ -74,6 +84,8 @@ impl Page {
             net_provider: Some(c.net),
             shell_provider: Some(c.shell.clone() as Arc<dyn ShellProvider>),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
+            #[cfg(target_os = "macos")]
+            font_ctx: crate::fonts::page_fonts(),
             ..Default::default()
         };
         let doc = HtmlDocument::from_html(&c.html, config).into_inner();
@@ -119,30 +131,30 @@ impl Page {
         self.doc.is_animating()
     }
 
+    /// Paint a page with native GPU canvases, keyed by the raster blob ids Blitz draws.
+    #[cfg(feature = "desktop")]
+    pub fn gpu_layers(&mut self, gl: &std::collections::HashMap<u64, bool>) -> Result<Vec<Layer>, String> {
+        let (w, h) = self.size;
+        gpu_layers::layers(&mut self.doc, self.scale.into(), w, h, self.dark, gl, &mut self.renderer)
+    }
+
     /// Paints the viewport into [`Page::frame`] (opaque: the page lies on white, as in a browser).
     pub fn render(&mut self) {
         let (w, h) = self.size;
-        let renderer = self.renderer.get_or_insert_with(|| VelloCpuImageRenderer::new(w, h));
         let len = (w * h * 4) as usize;
-        // The renderer keeps the draw commands it was given until reset: without this every repaint draws all earlier
-        // frames again underneath (stale text showing through, antialiased edges thickening, paint time growing).
-        renderer.reset();
         self.frame.resize(len, 0);
         let doc = &mut self.doc;
         let scale = self.scale as f64;
-        renderer.render(|scene| blitz_paint::paint_scene(scene, doc, scale, w, h, 0, 0), &mut self.frame);
-        // Premultiplied over the canvas colour.
-        let base: u16 = if self.dark { 0 } else { 255 };
-        for px in self.frame.chunks_exact_mut(4) {
-            let a = px[3] as u16;
-            if a != 255 {
-                let k = 255 - a;
-                px[0] = (px[0] as u16 + (base * k + 127) / 255).min(255) as u8;
-                px[1] = (px[1] as u16 + (base * k + 127) / 255).min(255) as u8;
-                px[2] = (px[2] as u16 + (base * k + 127) / 255).min(255) as u8;
-                px[3] = 255;
-            }
+        #[cfg(feature = "js")]
+        if crate::js::has_webgl() && composite::present(doc, scale, w, h, &mut self.frame).is_some() {
+            return;
         }
+        let renderer = self.renderer.get_or_insert_with(|| VelloCpuImageRenderer::new(w, h));
+        // The renderer keeps the draw commands it was given until reset: without this every repaint draws all earlier
+        // frames again underneath (stale text showing through, antialiased edges thickening, paint time growing).
+        renderer.reset();
+        renderer.render(|scene| blitz_paint::paint_scene(scene, doc, scale, w, h, 0, 0), &mut self.frame);
+        flatten(&mut self.frame, self.dark);
     }
 
     /// Hands a UI event to the document; `handler` sees every DOM event first (page scripts).
@@ -169,5 +181,20 @@ impl Page {
     /// Bytes the page's raster keeps (frame plus the renderer's own target).
     pub fn raster_bytes(&self) -> usize {
         self.frame.capacity() * 2
+    }
+}
+
+fn flatten(frame: &mut [u8], dark: bool) {
+    // Premultiplied over the canvas colour.
+    let base: u16 = if dark { 0 } else { 255 };
+    for px in frame.chunks_exact_mut(4) {
+        let a = px[3] as u16;
+        if a != 255 {
+            let k = 255 - a;
+            px[0] = (px[0] as u16 + (base * k + 127) / 255).min(255) as u8;
+            px[1] = (px[1] as u16 + (base * k + 127) / 255).min(255) as u8;
+            px[2] = (px[2] as u16 + (base * k + 127) / 255).min(255) as u8;
+            px[3] = 255;
+        }
     }
 }

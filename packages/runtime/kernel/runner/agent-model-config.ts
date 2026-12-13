@@ -58,7 +58,6 @@ export const captureEffectiveModelConfig = (args: {
   stellaDataDir: string;
   agentType?: string;
   engine: AgentRuntimeEngine;
-  subscriptionHarnessEnabled?: boolean;
   configuredModel?: string;
   engineModelOverride?: string;
   engineConfigSampled?: boolean;
@@ -67,7 +66,6 @@ export const captureEffectiveModelConfig = (args: {
   reasoningEffort?: string;
 }): AgentModelConfigSnapshot => {
   if (args.engine === "codex_cli") {
-    const subscriptionHarnessEnabled = true;
     const codex = getCodexSubscriptionPreferences(
       args.stellaDataDir,
       args.configuredModel,
@@ -85,11 +83,9 @@ export const captureEffectiveModelConfig = (args: {
         : normalizeCapturedReasoningEffort(codex.reasoningEffort));
     return {
       engine: args.engine,
-      subscriptionHarnessEnabled,
       routeModel,
       engineModel: codexModel,
       ...(effort ? { reasoningEffort: effort } : {}),
-      serviceTier: codex.serviceTier,
       ...(args.spawnEngine ? { executionProfile: "spawn_override" } : {}),
     };
   }
@@ -113,7 +109,6 @@ export const captureEffectiveModelConfig = (args: {
           ));
     return {
       engine: args.engine,
-      subscriptionHarnessEnabled: args.subscriptionHarnessEnabled === true,
       routeModel,
       engineModel: model,
       ...(effort ? { reasoningEffort: effort } : {}),

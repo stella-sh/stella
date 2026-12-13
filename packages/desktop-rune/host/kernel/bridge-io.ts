@@ -268,17 +268,23 @@ export function command(v: Record<string, unknown>) {
 export const ID_BASE =
   (globalThis as { __runeIdBase?: number }).__runeIdBase ??
   (globalThis as { __stellaNative?: { rune?: { idBase?: () => number } } }).__stellaNative?.rune?.idBase?.() ??
-  1;
+  Number(process.env.STELLA_RUNE_ID_BASE ?? 1);
 
 let nextRid = ID_BASE;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 
+let dialogs = 0;
+export const bridgeDialogOpen = () => dialogs > 0;
+
 export function request<T = void>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const rid = nextRid++;
-  return new Promise<T>((resolve, reject) => {
+  const result = new Promise<T>((resolve, reject) => {
     pending.set(rid, { resolve, reject });
     command({ ...args, cmd, rid });
   });
+  if (!cmd.startsWith("dialog.") && cmd !== "menu.popup") return result;
+  dialogs++;
+  return result.finally(() => { dialogs--; });
 }
 
 let nextBlob = ID_BASE;

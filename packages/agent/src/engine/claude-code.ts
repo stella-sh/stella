@@ -40,9 +40,11 @@ import {
   type ToolExecutionResult,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
+import { splitFastMode } from "@stella/contracts/agent-engine";
 import { ANTIGRAVITY_MODEL_IDS } from "@stella/contracts/engine-model-catalog";
 import { isPiAgentInput, type PiUserMessage } from "@stella/contracts/pi-chat";
 import { isSafeguardBlockText, markSafeguardBlock } from "@stella/contracts/safeguard-block";
+import type { PlanUsage } from "@stella/contracts/plan-usage";
 import type { UsageLimitChoice, UsageLimitOffer } from "@stella/contracts/claude-usage-limit";
 import {
   claudeCodeAutoCompactWindow,
@@ -193,6 +195,7 @@ export type ClaudeCodeTurnSpec = {
   session: ClaudeCodeSessionRef;
   resumeSessionId?: string;
   model: string;
+  fastMode?: boolean;
   thinkingLevel: ModelThinkingLevel;
   systemPrompt: string;
   prompt: string;
@@ -310,6 +313,7 @@ type Turn = {
 };
 
 type TurnRequest = {
+  fastMode: boolean;
   model: Model<Api>;
   messages: Message[];
   systemPrompt: string;
@@ -711,7 +715,10 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       maxTokens: CLAUDE_CODE_MAX_TOKENS,
     }) as Model<Api>;
 
-  const windowOf = (id: string): number => {
+  const speedOf = (id: string) => flavor === CLAUDE_CODE_FLAVOR ? splitFastMode(id) : { reference: id, fastMode: false };
+
+  const windowOf = (key: string): number => {
+    const id = speedOf(key).reference;
     const resolved = options.resolveModel?.(id) ?? id;
     return options.reportedContextWindow?.(resolved) ?? options.reportedContextWindow?.(id) ?? flavor.contextWindow(resolved);
   };
@@ -825,7 +832,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       await options.transport.runTurn({
         session: ref,
         resumeSessionId: sessionId,
-        model,
+        model: speedOf(model).reference,
+        fastMode: speedOf(model).fastMode,
         thinkingLevel: "off",
         systemPrompt: "",
         prompt,
@@ -858,7 +866,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
   const handoffNotes = async (
     session: Session,
     modelInfo: Model<Api>,
-    request: { systemPrompt: string; tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[]; thinkingLevel: ModelThinkingLevel },
+    request: Pick<TurnRequest, "systemPrompt" | "tools" | "nativeTools" | "thinkingLevel" | "fastMode">,
     conversation: readonly Message[],
     signal: AbortSignal | undefined,
   ): Promise<string> => {
@@ -896,6 +904,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         ...(fork ? { fork: true as const } : {}),
         textOnly: true,
         model: modelInfo.id,
+        fastMode: request.fastMode,
         thinkingLevel: request.thinkingLevel,
         systemPrompt: fitted.systemPrompt,
         prompt: rebuiltOnly ? rebuilt.text : ask,
@@ -1292,6 +1301,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         session: binding.session,
         ...((hydrated ?? resumable) ? { resumeSessionId: hydrated ?? resumable } : {}),
         model: request.model.id,
+        fastMode: request.fastMode,
         thinkingLevel: request.thinkingLevel,
         systemPrompt: fitted.systemPrompt,
         prompt: prompt.text,
@@ -1423,7 +1433,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     signal: AbortSignal | undefined,
   ): Promise<void> => {
     let turn = first;
-    const output: AssistantMessage = {
+    const output: AssistantMessage & { planUsage?: PlanUsage } = {
       role: "assistant",
       content: [],
       api: modelInfo.api,
@@ -1582,6 +1592,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
           return;
         }
         const event = item.event;
+        // Claude Code can report the allowance after message_stop but before the final result.
+        if (event.type === "rate_limit_event" && event.planUsage && usage.totalTokens > 0) output.planUsage = event.planUsage;
         if (event.type !== "stream_event") continue;
         const source = asRecord(event.event);
         if (!source) continue;
@@ -1671,6 +1683,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             const delta = asRecord(source.delta);
             if (typeof delta?.stop_reason === "string") messageStop = delta.stop_reason;
             addUsage(asRecord(source.usage));
+            const planUsage = event.planUsage ?? source.planUsage;
+            if (planUsage) output.planUsage = planUsage;
             noteContext(asRecord(source.context));
             break;
           }
@@ -1708,11 +1722,13 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
   };
 
   const streamRound = async (
-    modelInfo: Model<Api>,
+    registered: Model<Api>,
     context: TranscriptContext,
     streamOptions: SimpleStreamOptions | undefined,
     out: AssistantMessageEventStream,
   ): Promise<void> => {
+    const { reference, fastMode } = speedOf(registered.id);
+    const modelInfo = fastMode ? { ...registered, id: reference } : registered;
     const fail = (message: string) => {
       const output: AssistantMessage = {
         role: "assistant",
@@ -1742,7 +1758,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     if (asked?.role === "user" && isContextHandoffNotesRequest(textOf(asked.content))) {
       const thinkingLevel = thinkingLevelOf(streamOptions);
       try {
-        const text = await handoffNotes(session, modelInfo, { systemPrompt, ...toolSet, thinkingLevel }, conversation, streamOptions?.signal);
+        const text = await handoffNotes(session, modelInfo, { systemPrompt, ...toolSet, thinkingLevel, fastMode }, conversation, streamOptions?.signal);
         const output: AssistantMessage = {
           role: "assistant",
           content: [{ type: "text", text }],
@@ -1849,6 +1865,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     }
     const request: TurnRequest = {
       model: modelInfo,
+      fastMode,
       messages,
       systemPrompt,
       tools: toolSet.tools,

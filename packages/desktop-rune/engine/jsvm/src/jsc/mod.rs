@@ -892,7 +892,7 @@ impl Vm for Jsc {
     fn eval(&mut self, code: Code<'_>, url: &str) -> Result<Option<FnId>, Failure> {
         let src: &[u8] = match &code {
             Code::Source(src) => src,
-            Code::Bytecode(_) => return Err(Failure::Js(JsError::new("JavaScriptCore runs source, not Hermes bytecode"))),
+            _ => return Err(Failure::Js(JsError::new("JavaScriptCore runs source, not Hermes bytecode"))),
         };
         note(c"eval", url);
         self.entry_call(|s| {

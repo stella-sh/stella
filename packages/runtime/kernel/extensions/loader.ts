@@ -17,8 +17,7 @@ import { runExtensionEffect, tryExtensionOp } from "./effect-runtime.js";
 
 const log = (...args: unknown[]) =>
   console.error("[stella:extensions]", ...args);
-const logError = (...args: unknown[]) =>
-  console.error("[stella:extensions]", ...args);
+type LoadError = (what: string, message: string) => void;
 
 /**
  * Node's ESM loader caches modules by their full specifier and exposes no API
@@ -49,6 +48,7 @@ const importModules = <T>(
   dir: string,
   suffix: string,
   loadToken: string,
+  logError: LoadError,
 ): Effect.Effect<T[]> =>
   Effect.gen(function* () {
     const results: T[] = [];
@@ -97,6 +97,7 @@ const loadExtensionFactories = (
   baseDir: string,
   loadToken: string,
   services: ExtensionServices,
+  logError: LoadError,
 ): Effect.Effect<LoadedExtensions> =>
   Effect.gen(function* () {
     const collected: LoadedExtensions = {
@@ -197,7 +198,7 @@ const loadExtensionFactories = (
     return collected;
   });
 
-const loadPrompts = (dir: string): Effect.Effect<PromptTemplate[]> =>
+const loadPrompts = (dir: string, logError: LoadError): Effect.Effect<PromptTemplate[]> =>
   Effect.gen(function* () {
     const entries = (yield* readDirOrEmpty(dir)).filter((entry) =>
       entry.endsWith(".prompt.md"),
@@ -259,7 +260,12 @@ const LOADER_RELOAD_WARN_THRESHOLD = 50;
 export function loadExtensions(
   baseDir: string,
   services: ExtensionServices,
+  onError?: (detail: string) => void,
 ): Promise<LoadedExtensions> {
+  const logError: LoadError = (what, message) => {
+    log(what, message);
+    onError?.(what + " " + message);
+  };
   return runExtensionEffect(
     Effect.gen(function* () {
       loadExtensionsCallCount += 1;
@@ -280,19 +286,22 @@ export function loadExtensions(
             path.join(baseDir, "tools"),
             ".tool.ts",
             loadToken,
+            logError,
           ),
           importModules<HookDefinition>(
             path.join(baseDir, "hooks"),
             ".hook.ts",
             loadToken,
+            logError,
           ),
           importModules<ProviderDefinition>(
             path.join(baseDir, "providers"),
             ".provider.ts",
             loadToken,
+            logError,
           ),
-          loadPrompts(path.join(baseDir, "prompts")),
-          loadExtensionFactories(baseDir, loadToken, services),
+          loadPrompts(path.join(baseDir, "prompts"), logError),
+          loadExtensionFactories(baseDir, loadToken, services, logError),
         ],
         { concurrency: "unbounded" },
       );

@@ -559,11 +559,13 @@ fn window_has_fx(window: Option<u32>) -> Option<bool> {
     crate::engine::ENGINE.with(|e| {
         let e = e.try_borrow().ok()?;
         let w = window.map(|w| e.window_now(w)).or(e.main_node)?;
+        #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+        if crate::html_page::needs_gpu(w) { return Some(true) }
         Some(e.tree.fx.iter().any(|n| e.tree.window_of(*n) == Some(w)))
     })
 }
 
-fn effect_mark(i: &Instance) -> u32 {
+pub(crate) fn effect_mark(i: &Instance) -> u32 {
     (i.border[0] as u32 & 0xFFFF) | ((i.border[1] as u32 & 0xFFFF) << 16)
 }
 
@@ -650,6 +652,8 @@ struct Lit {
 }
 
 struct Gpu {
+    #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+    pages: crate::gl_compositor::Pages,
     key: DeviceKey,
     format: wgpu::TextureFormat,
     fx: FxRenderer,
@@ -1361,6 +1365,8 @@ impl Compositor<Win> for Comp {
     }
 
     fn gpu_ahead(&mut self, gpu: &GpuHandle, format: wgpu::TextureFormat) {
+        #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+        crate::gl_compositor::remember(gpu);
         let ahead = (gpu.key(), format);
         if self.window.is_some() || self.engaged.get() || self.gpu.is_some() || self.ahead_for == Some(ahead) {
             return;
@@ -2081,7 +2087,13 @@ impl Compositor<Win> for Comp {
                     view_formats: &[],
                 })
                 .create_view(&Default::default());
-            self.gpu = Some(Gpu { key, format: f.format, fx, lights: HashMap::new(), blit: None, clear });
+            #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+            if let Some(handle) = f.gpu_handle() { crate::gl_compositor::remember(&handle); }
+            self.gpu = Some(Gpu {
+                #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+                pages: Default::default(),
+                key, format: f.format, fx, lights: HashMap::new(), blit: None, clear
+            });
         }
         let Some(gpu) = self.gpu.as_mut() else { return };
         gpu.fx.set_srgb_blend(f.srgb_blend());
@@ -2150,6 +2162,8 @@ impl Compositor<Win> for Comp {
             let mut looks: HashMap<SlotKey, Look> = HashMap::with_capacity(shown.len());
             let mut painted: HashMap<SlotKey, (usize, [f32; 4])> = HashMap::with_capacity(shown.len());
             let mut changed: Vec<u32> = Vec::new();
+            #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+            gpu.pages.prepare(f, &mut changed);
             let mut reach: Vec<(u32, [f32; 4])> = Vec::new();
             let mut offered: Vec<u32> = Vec::new();
             let mut order: Vec<SlotKey> = Vec::with_capacity(shown.len());
@@ -2230,6 +2244,8 @@ impl Compositor<Win> for Comp {
                 areas: if crate::trace::on() { crate::trace::areas(&f.rt.instances, size) } else { [0.0; crate::trace::AREAS] },
             });
         }
+        #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+        let pages = &mut gpu.pages;
         let Gpu { fx, lights: lits, blit, clear: clear_tex, .. } = gpu;
         f.ui.draw_with_backdrop(f.encoder, f.target, clear, &mut |phase, s: &EffectSite<'_>| {
                         let phase = match phase {
@@ -2239,6 +2255,11 @@ impl Compositor<Win> for Comp {
                 }
                 other => other,
             };
+            #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
+            if s.data[1] == crate::gl_compositor::ROLE {
+                if let EffectPhase::Draw(pass) = phase { pages.draw(device,queue,pass,s); }
+                return;
+            }
             if s.mark == crate::swapfx::MARK {
                 if swapping {
                     swap.hook(device, phase, s);

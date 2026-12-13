@@ -3619,7 +3619,6 @@
         "loadPreferences": "Nem sikerült betölteni a modellbeállításokat.",
         "refreshTitle": "Nem sikerült frissíteni a modelleket",
         "updateChatGptSpeed": "Nem sikerült frissíteni a ChatGPT sebességét.",
-        "updateDirectRuntime": "Nem sikerült frissíteni a közvetlen {runtime} beállítást.",
         "updateEngine": "Nem sikerült frissíteni a motort.",
         "updateImage": "Nem sikerült frissíteni a képbeállítást.",
         "updateModel": "Nem sikerült frissíteni a modellbeállítást.",
@@ -3645,8 +3644,12 @@
       "verifyingChatGpt": "ChatGPT-modellek ellenőrzése…",
       "voiceProviderAriaLabel": "Hangszolgáltató",
       "waitingForChatGpt": "Várakozás a ChatGPT-re…",
-      "nativeClaudeCodeHint": "A Stella saját keretrendszere helyett a telepített Claude Code konfigurációdat, készségeidet és MCP-szervereidet használja.",
-      "nativeClaudeCode": "Inkább a Claude Code használata",
+      "fastMode": "Gyors mód",
+      "fastModeClaude": "Fizetős Claude-krediteket használ.",
+      "fastModeClaudeTitle": "Bekapcsolod a Claude gyors módját?",
+      "fastModeClaudeBody": "Az Anthropic a gyors módot többlethasználatként számlázza a gyors mód API-díjszabása szerint. Ez a fizetős krediteket fogyasztja, nem a Claude-előfizetésben foglalt keretet.",
+      "fastModeTurnOn": "Bekapcsolás",
+      "fastModeChatGpt": "Többet használ a ChatGPT-keretből.",
       "stellaDefaultWithModel": "Stella alapértelmezett ({model})"
     },
     "audio": {

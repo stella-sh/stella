@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 export type RuntimeServerIdentity = {
   serverId: string;
+  runtimeDir?: string;
   rootHash: string;
   pid: number;
   buildStamp: string | null;
@@ -32,6 +33,7 @@ export const createRuntimeServerIdentity = (args: {
   protocolVersion: string;
 }): RuntimeServerIdentity => ({
   serverId: randomUUID(),
+  ...(process.env.STELLA_APP_DIR ? { runtimeDir: process.env.STELLA_APP_DIR } : {}),
   rootHash: args.rootHash,
   pid: process.pid,
   buildStamp: args.buildStamp,
@@ -63,6 +65,7 @@ export const parseRuntimeServerIdentity = (
   }
   return {
     serverId: candidate.serverId,
+    ...(typeof candidate.runtimeDir === "string" ? { runtimeDir: candidate.runtimeDir } : {}),
     rootHash: candidate.rootHash,
     pid: candidate.pid,
     buildStamp:

@@ -40,6 +40,8 @@ if (args.includes("--print-dir")) {
   process.exit(0);
 }
 if (existsSync(join(out, "manifest.json")) && !args.includes("--force")) {
+  // A restored cross-build archive has only target libraries; page.js needs the host's pinned hermesc.
+  if (target !== hostTarget() && !args.includes("--fetch-only")) ensureHostTools();
   console.log(out);
   process.exit(0);
 }
@@ -113,10 +115,14 @@ const crossWindows = target.includes("windows") && process.platform !== "win32";
 // so the bytecode steps use the host build's compilers and the cross build ships libraries only.
 const crossDarwin = process.platform === "darwin" && target.endsWith("-apple-darwin") && target !== hostTarget();
 const cross = crossWindows || crossDarwin;
-const hostCompilers = () => {
+function ensureHostTools() {
   const host = hostTarget();
   const hostDir = spawnSync(process.execPath, [import.meta.path, "--target", host, ...(flag("--src") ? ["--src", flag("--src")!] : []), "--cache", cacheRoot], { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
   if (hostDir.status !== 0) throw new Error("host build failed");
+  return host;
+}
+const hostCompilers = () => {
+  const host = ensureHostTools();
   const hostBuild = join(cacheRoot, `build-${host}-${cacheKey(host)}`, "ImportHostCompilers.cmake");
   if (!existsSync(hostBuild)) throw new Error(`no ${hostBuild}`);
   return `-DIMPORT_HOST_COMPILERS=${hostBuild}`;

@@ -240,9 +240,9 @@ export async function buildFolder(dir: string): Promise<{ name: string; path: st
 
 const HELD = ".held-";
 
-export function holdBuild(file: string) {
+export function holdBuild(file: string, root = REPO_ROOT) {
   // A release slot's builds are never pruned (the slot goes as a whole), and nothing is written into it.
-  if (isPrebuiltReleaseDir(REPO_ROOT)) return;
+  if (isPrebuiltReleaseDir(root)) return;
   try { writeFileSync(path.join(path.dirname(file), `${HELD}${process.pid}`), ""); } catch {}
 }
 

@@ -84,6 +84,9 @@ fn hermes() {
         );
     }
     let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+    let host = std::env::var("HOST").unwrap();
+    let tools = if host == target { dir.clone() } else { cache_root("STELLA_HERMES_CACHE", "stella-hermes").join(format!("{host}-{}", key(&here, &host))) };
+    println!("cargo:hermesc={}", tools.join("bin").join(format!("hermesc{}", std::env::consts::EXE_SUFFIX)).display());
     println!("cargo:rustc-link-search=native={}", dir.join("lib").display());
     let jsc = std::env::var_os("CARGO_FEATURE_JSC").is_some();
     for lib in manifest["libs"].as_array().unwrap() {

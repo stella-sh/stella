@@ -137,6 +137,12 @@ export const launcherVault = {
   present: null as boolean | null,
   channel: null as net.Socket | FdSocket | null,
   buffered: "",
+  live: 0,
+  pendingHost: 0,
+  // A retained native window can report ready-to-show before the replacement UI has even loaded.
+  interfaceStarting: false,
+  interfaceBoot: null as ((result: { ok: true } | { ok: false; error: unknown }) => void) | null,
+  windowReady: false,
   readySent: false,
   phase: null as LauncherStartupPhase | null,
   channelState: "connecting",
@@ -1428,7 +1434,7 @@ export class ViewsHostVault {
 export const viewsHostVault = new ViewsHostVault();
 
 export type KernelUiSwapBridge = {
-  apply(paths: string[]): Promise<
+  apply(paths: string[], sourceDir?: string): Promise<
     | { mode: "none" | "hot" }
     | { mode: "swap"; swaps: number }
     | { mode: "reload"; reason?: string }
@@ -1445,6 +1451,7 @@ export type KernelUiSwapBridge = {
 };
 
 export const hostSwapHooks = {
+  checkCanTeardown: null as (() => Promise<{ ok: true } | { ok: false; reason: string }>) | null,
   uiBridge: null as KernelUiSwapBridge | null,
   getStats: (() => null) as () => HostSwapStats | null,
   handleControl: (async () => null) as (req: Request) => Promise<Response | null>,

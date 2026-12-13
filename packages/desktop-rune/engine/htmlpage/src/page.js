@@ -2,6 +2,8 @@
   "use strict";
   var g = globalThis;
   var nodes = new Map();
+  var glBridge = null, visible = true;
+  if (N.glOpen) g.__installWebGL = function (install) { glBridge = install(N, g, bitmapPixels); delete g.__installWebGL; };
   var SVG = "http://www.w3.org/2000/svg", HTML = "http://www.w3.org/1999/xhtml", MATH = "http://www.w3.org/1998/Math/MathML";
   var hasProxy = typeof Proxy === "function";
   function report(e) {
@@ -21,7 +23,7 @@
   // The embedder and the page talk in JSON: post() sends to the embedder; receive, once the page sets it, gets each
   // message the embedder sent. Messages that came before receive was set wait (the newest 256) and go to the first
   // function assigned, in order.
-  var bridgeMessage = (function () {
+  var bridgeMessage = !N.hasBridge() ? function () {} : (function () {
     var waiting = [], recv = null;
     function deliver(v) { try { recv(v); } catch (e) { report(e); } }
     function flush() { while (recv && waiting.length) deliver(waiting.shift()); }
@@ -361,6 +363,7 @@
     n = aname(el, n); v = String(v);
     var old = observers.length ? N.attr(el._id, n) : null;
     N.setAttr(el._id, n, v);
+    if (el._tag === "canvas" && (n === "width" || n === "height")) resetCanvas(el);
     if (n.slice(0, 2) === "on" && el._h) delete el._h[n.slice(2)];
     if (n.slice(0, 2) === "on") N.listen(n.slice(2), true);
     mutated("attributes", el, { attributeName: n, oldValue: old });
@@ -369,6 +372,7 @@
     n = aname(el, n);
     var old = observers.length ? N.attr(el._id, n) : null;
     N.removeAttr(el._id, n);
+    if (el._tag === "canvas" && (n === "width" || n === "height")) resetCanvas(el);
     mutated("attributes", el, { attributeName: n, oldValue: old });
   }
   Object.assign(Element.prototype, {
@@ -687,13 +691,16 @@
       else { i++; }
     }
   }
-  function Context2D(canvas) {
+  function Context2D(canvas, options) {
     this.canvas = canvas;
+    this._alpha = !options || options.alpha !== false;
+    this._willRead = !!(options && options.willReadFrequently);
     this._q = new Float64Array(1024); this._n = 0; this._s = [];
     this._dirty = false; this._grads = new Set();
     this._reset();
   }
   var CP = Context2D.prototype;
+  CP.getContextAttributes = function () { return { alpha: this._alpha, colorSpace: "srgb", desynchronized: false, willReadFrequently: this._willRead }; };
   CP._defaults = function () {
     this._st = { fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, lineCap: "butt", lineJoin: "miter", miterLimit: 10, dash: [], lineDashOffset: 0, globalAlpha: 1, globalCompositeOperation: "source-over", font: "10px sans-serif", textAlign: "start", textBaseline: "alphabetic", direction: "ltr", letterSpacing: "0px", wordSpacing: "0px", shadowBlur: 0, shadowColor: "rgba(0, 0, 0, 0)", shadowOffsetX: 0, shadowOffsetY: 0, imageSmoothingEnabled: true, imageSmoothingQuality: "low", filter: "none", fontKerning: "auto", textRendering: "auto", fontStretch: "normal", fontVariantCaps: "normal", m: [1, 0, 0, 1, 0, 0], ls: 0, ws: 0 };
     this._stack = [];
@@ -702,19 +709,19 @@
     this._n = 0; this._s.length = 0; this._defaults();
     this._grads.forEach(function (gr) { gr._sent = null; });
     this._grads.clear();
-    this._op(70, this.canvas.width, this.canvas.height);
+    this._op(70, this.canvas.width, this.canvas.height, this._alpha ? 1 : 0);
   };
   CP._op = function () {
     var k = arguments.length;
     if (this._n + k > this._q.length) { var b = new Float64Array(Math.max(this._q.length * 2, this._n + k)); b.set(this._q.subarray(0, this._n)); this._q = b; }
     for (var i = 0; i < k; i++) this._q[this._n++] = arguments[i];
-    if (!this._dirty) { this._dirty = true; dirtyCtxs.push(this); N.canvasDirty(); }
+    if (!this._dirty) { this._dirty = true; dirtyCtxs.push(this); markFrame(this.canvas); N.canvasDirty(); }
   };
   CP._ops = function (o) { for (var i = 0; i < o.length; i++) this._op(o[i]); };
   CP._str = function (s) { this._s.push(String(s).replace(/\0/g, "")); };
   CP._flush = function () {
     if (!this._dirty) return;
-    this._dirty = false;
+    this._dirty = false; this._images = null;
     var n = this._n, s = this._s.join("\0");
     this._n = 0; this._s.length = 0;
     N.canvasRun(this.canvas._id, this._q.subarray(0, n), s);
@@ -731,7 +738,7 @@
       return v;
     }
     if (v instanceof CanvasPattern) {
-      if (v._sent !== this) { var r = v._rep; this._op(28, v._id, v._node, r === "repeat" || r === "repeat-x" || r === "" ? 1 : 0, r === "repeat" || r === "repeat-y" || r === "" ? 1 : 0); v._sent = this; this._grads.add(v); }
+      if (v._sent !== this) { var r = v._rep; this._op(28, v._id, capture(this, v._node), r === "repeat" || r === "repeat-x" || r === "" ? 1 : 0, r === "repeat" || r === "repeat-y" || r === "" ? 1 : 0); v._sent = this; this._grads.add(v); }
       this._op(op === 4 ? 29 : 62, v._id);
       return v;
     }
@@ -818,25 +825,92 @@
     if (!m) { if (measured.size > 8192) measured.clear(); m = N.canvasMeasure(this._st.font, this._st.ls, this._st.ws, t); measured.set(k, m); }
     return new TextMetrics(m);
   };
+  // A DOM canvas and its transferred controller share one native surface. A
+  // standalone OffscreenCanvas reserves a detached Blitz id, never a DOM wrapper.
+  var controllers = new WeakMap(), offscreens = new WeakMap(), bitmaps = new WeakMap();
+  function invalidCanvas() { return DOMException("The canvas or bitmap is not available", "InvalidStateError"); }
+  function cloneError() { return DOMException("The object cannot be cloned", "DataCloneError"); }
+  function extent(n) {
+    n = Math.trunc(Number(n));
+    if (!(n >= 0 && n <= 4294967295)) throw new TypeError("Invalid canvas dimension");
+    return n;
+  }
+  function checkSize(w, h) {
+    if (!(w >= 0 && h >= 0 && w <= 16384 && h <= 16384 && w * h <= 16777216)) throw new RangeError("Canvas dimensions exceed the limit");
+  }
+  function live(canvas) {
+    var state = offscreens.get(canvas);
+    if (!state || state.detached) throw invalidCanvas();
+    return state;
+  }
+  function hasContext(canvas) { return !!(canvas._ctx2d || canvas._gl || canvas._renderer); }
+  function prepareCanvas(canvas) {
+    var owner = controllers.get(canvas);
+    if (owner && !offscreens.get(owner).detached) canvas = owner;
+    if (offscreens.has(canvas)) live(canvas);
+    if (canvas._gl) N.glSnapshot(canvas._id);
+    else if (owner && N.glPlaceholderSnapshot) N.glPlaceholderSnapshot(canvas._id);
+    if (canvas._ctx2d) canvas._ctx2d._flush();
+    return canvas;
+  }
+  function canvasData(canvas, take) {
+    canvas = prepareCanvas(canvas);
+    var w = canvas.width, h = canvas.height;
+    checkSize(w, h);
+    if (!hasContext(canvas) && !controllers.has(canvas)) return { width: w, height: h, bytes: new Uint8Array(w * h * 4) };
+    var data = N.canvasSnapshot(canvas._id, !!take);
+    if (take) {
+      if (canvas._gl) glBridge.resize(canvas);
+      markFrame(canvas);
+    }
+    return data;
+  }
+  function bitmapData(bitmap) {
+    var data = bitmaps.get(bitmap);
+    if (!data) throw invalidCanvas();
+    return data;
+  }
+  // Used by WebGL's ordinary TexImageSource overloads. ImageBitmap has already
+  // applied its own orientation/alpha options, not the context's unpack flags.
+  function bitmapPixels(source) {
+    var data;
+    if (source instanceof ImageBitmap) data = bitmapData(source);
+    else if (offscreens.has(source) || controllers.has(source) || (source instanceof classes.canvas && source._renderer)) data = canvasData(source);
+    else return;
+    return { width: data.width, height: data.height, data: data.bytes, _bitmap: source instanceof ImageBitmap, _premultiplied: !!data.premultiplied };
+  }
   function source(img) {
-    if (img instanceof HTMLCanvasElement) { var c = img._ctx2d; if (c) c._flush(); return { id: img._id, w: img.width, h: img.height }; }
-    if (img && img._id != null) return { id: img._id, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+    if (img instanceof ImageBitmap) return bitmapData(img);
+    if (img instanceof classes.canvas || offscreens.has(img)) {
+      var canvas = prepareCanvas(img);
+      if (!canvas.width || !canvas.height) throw invalidCanvas();
+      return { id: canvas._id };
+    }
+    if (img instanceof classes.img) return { id: img._id };
     if (img && img._canvas) return source(img._canvas);
     return null;
   }
+  function capture(ctx, src) {
+    if (!src.bytes) return N.canvasCapture(ctx.canvas._id, src.id);
+    // Multiple sprites from one ImageBitmap share one native copy per batch.
+    var images = ctx._images || (ctx._images = new Map());
+    if (!images.has(src)) images.set(src, N.canvasCapture(ctx.canvas._id, src.width, src.height, src.bytes));
+    return images.get(src);
+  }
   CP.drawImage = function (img, a, b, c, d, e, f, gg, h) {
     var s = source(img); if (!s) return;
-    if (arguments.length <= 3) this._op(58, s.id, NaN, NaN, NaN, NaN, +a, +b, NaN, NaN);
-    else if (arguments.length <= 5) this._op(58, s.id, NaN, NaN, NaN, NaN, +a, +b, +c, +d);
-    else this._op(58, s.id, +a, +b, +c, +d, +e, +f, +gg, +h);
+    var index = capture(this, s);
+    if (arguments.length <= 3) this._op(58, index, NaN, NaN, NaN, NaN, +a, +b, NaN, NaN);
+    else if (arguments.length <= 5) this._op(58, index, NaN, NaN, NaN, NaN, +a, +b, +c, +d);
+    else this._op(58, index, +a, +b, +c, +d, +e, +f, +gg, +h);
   };
   CP.createLinearGradient = function (x0, y0, x1, y1) { return new CanvasGradient(0, [+x0, +y0, +x1, +y1]); };
   CP.createRadialGradient = function (x0, y0, r0, x1, y1, r1) { if (r0 < 0 || r1 < 0) throw DOMException("negative radius", "IndexSizeError"); return new CanvasGradient(1, [+x0, +y0, +r0, +x1, +y1, +r1]); };
   CP.createConicGradient = function (a, x, y) { return new CanvasGradient(2, [+a, +x, +y]); };
-  CP.createPattern = function (img, rep) { var s = source(img); return s ? new CanvasPattern(s.id, rep) : null; };
+  CP.createPattern = function (img, rep) { var s = source(img); return s ? new CanvasPattern(s, rep) : null; };
   CP.createImageData = function (w, h) { if (w instanceof ImageData) return new ImageData(w.width, w.height); return new ImageData(Math.abs(w), Math.abs(h)); };
   CP.getImageData = function (x, y, w, h) { this._flush(); var b = N.canvasRead(this.canvas._id, x | 0, y | 0, w | 0, h | 0); return new ImageData(new Uint8ClampedArray(b.buffer, b.byteOffset, b.length), w | 0, h | 0); };
-  CP.putImageData = function (d, x, y) { this._flush(); N.canvasWrite(this.canvas._id, d.data, d.width, d.height, x | 0, y | 0); };
+  CP.putImageData = function (d, x, y) { this._flush(); N.canvasWrite(this.canvas._id, d.data, d.width, d.height, x | 0, y | 0); markFrame(this.canvas); };
   CP._hit = function (kind, a, b, c, d) {
     var path = a instanceof Path2D ? a : null, x = path ? b : a, y = path ? c : b, r = path ? d : c;
     if (path) { this._op(60); this._ops(path._ops); }
@@ -852,21 +926,284 @@
   CP.scrollPathIntoView = function () {};
   g.CanvasRenderingContext2D = Context2D;
   function b64(bytes) { var s = ""; for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return g.btoa(s); }
-  htmlClass("HTMLCanvasElement", ["canvas"], function (p) {
-    p.getContext = function (kind) {
-      if (kind !== "2d") { if (/webgl|webgpu|bitmaprenderer/.test(String(kind))) N.fail("canvas " + kind); return null; }
-      if (!this._ctx2d) this._ctx2d = new Context2D(this);
-      return this._ctx2d;
-    };
-    p.toDataURL = function () { var c = this._ctx2d; if (c) c._flush(); return "data:image/png;base64," + b64(N.canvasPng(this._id)); };
-    p.toBlob = function (cb, type) { var url = this.toDataURL(type); var bin = g.atob(url.slice(url.indexOf(",") + 1)); var u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); var bl = typeof g.Blob === "function" ? new g.Blob([u], { type: "image/png" }) : u; setTimeout(function () { cb(bl); }, 0); };
-    p.transferControlToOffscreen = function () { unsupported("OffscreenCanvas"); };
-    p.captureStream = function () { unsupported("canvas capture"); };
-    getters(p, {
-      width: [function () { var v = parseInt(N.attr(this._id, "width"), 10); return v >= 0 ? v : 300; }, function (v) { v = Math.max(0, Math.floor(+v) || 0); setAttr(this, "width", String(v)); if (this._ctx2d) this._ctx2d._reset(); }],
-      height: [function () { var v = parseInt(N.attr(this._id, "height"), 10); return v >= 0 ? v : 150; }, function (v) { v = Math.max(0, Math.floor(+v) || 0); setAttr(this, "height", String(v)); if (this._ctx2d) this._ctx2d._reset(); }]
+  function OffscreenCanvasRenderingContext2D() { throw new TypeError("Illegal constructor"); }
+  OffscreenCanvasRenderingContext2D.prototype = Object.create(CP);
+  OffscreenCanvasRenderingContext2D.prototype.constructor = OffscreenCanvasRenderingContext2D;
+  g.OffscreenCanvasRenderingContext2D = OffscreenCanvasRenderingContext2D;
+
+  function ImageBitmap() { throw new TypeError("Illegal constructor"); }
+  getters(ImageBitmap.prototype, {
+    width: function () { var s = bitmaps.get(this); return s ? s.width : 0; },
+    height: function () { var s = bitmaps.get(this); return s ? s.height : 0; }
+  });
+  ImageBitmap.prototype.close = function () { bitmaps.delete(this); };
+  g.ImageBitmap = ImageBitmap;
+  function makeBitmap(data, premultiplied) {
+    checkSize(data.width, data.height);
+    if (!data.width || !data.height || data.bytes.byteLength !== data.width * data.height * 4) throw invalidCanvas();
+    var obj = Object.create(ImageBitmap.prototype);
+    bitmaps.set(obj, { width: data.width, height: data.height, bytes: data.bytes, premultiplied: premultiplied });
+    return obj;
+  }
+  g.createImageBitmap = function (image, sx, sy, sw, sh, options) {
+    var crop = arguments.length >= 5;
+    if (!crop) options = sx;
+    options = options || {};
+    // Snapshot before returning the promise. Drawing, closing or transferring
+    // the source during the same JS turn cannot change the resulting bitmap.
+    return new Promise(function (resolve) {
+      var data;
+      if (image instanceof ImageBitmap) data = bitmapData(image);
+      else if (image instanceof ImageData) data = { width: image.width, height: image.height, bytes: new Uint8Array(image.data) };
+      else if (image instanceof classes.canvas || offscreens.has(image)) data = canvasData(image);
+      else if (image instanceof classes.img) data = N.canvasSnapshot(image._id, false);
+      else if (image instanceof Blob) data = N.bitmapDecode(image._bytes);
+      else throw new TypeError("Invalid ImageBitmap source");
+      if (!data.width || !data.height) throw invalidCanvas();
+      if (crop) {
+        sx = sx | 0; sy = sy | 0; sw = sw | 0; sh = sh | 0;
+        if (!sw || !sh) throw new RangeError("Empty ImageBitmap crop");
+        if (sw < 0) { sx += sw; sw = -sw; }
+        if (sh < 0) { sy += sh; sh = -sh; }
+      } else { sx = sy = 0; sw = data.width; sh = data.height; }
+      var w = options.resizeWidth, h = options.resizeHeight;
+      if (w !== undefined) w = extent(w);
+      if (h !== undefined) h = extent(h);
+      if (w === 0 || h === 0) throw invalidCanvas();
+      if (w === undefined) w = h === undefined ? sw : Math.ceil(h * sw / sh);
+      if (h === undefined) h = Math.ceil(w * sh / sw);
+      var flip = options.imageOrientation === "flipY";
+      if (crop || flip || w !== sw || h !== sh) data = N.bitmapTransform(data.width, data.height, data.bytes, sx, sy, sw, sh, w, h, options.resizeQuality || "low", flip);
+      resolve(makeBitmap(data, options.premultiplyAlpha !== "none"));
     });
-  });  htmlClass("HTMLVideoElement", ["video"], function (p) { p.play = function () { N.fail("video"); return Promise.reject(DOMException("video", "NotSupportedError")); }; p.pause = function () {}; });
+  };
+
+  function ImageBitmapRenderingContext() { throw new TypeError("Illegal constructor"); }
+  ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (bitmap) {
+    var canvas = this.canvas;
+    if (bitmap === null) clearRenderer(canvas);
+    else {
+      if (!(bitmap instanceof ImageBitmap)) throw new TypeError("Expected an ImageBitmap");
+      var data = bitmapData(bitmap);
+      N.canvasReplace(canvas._id, data.width, data.height, data.bytes, this._alpha);
+      bitmaps.delete(bitmap);
+    }
+    markFrame(canvas);
+  };
+  function clearRenderer(canvas) { N.canvasReplace(canvas._id, canvas.width, canvas.height, null, canvas._renderer._alpha); }
+  g.ImageBitmapRenderingContext = ImageBitmapRenderingContext;
+  function context(kind, options) {
+    kind = String(kind);
+    var offscreen = offscreens.has(this);
+    if (offscreen) live(this);
+    if (controllers.has(this)) throw invalidCanvas();
+    if (this._ctx2d) return kind === "2d" ? this._ctx2d : null;
+    if (this._renderer) return kind === "bitmaprenderer" ? this._renderer : null;
+    if (kind === "webgl2" || kind === "webgl" || kind === "experimental-webgl") {
+      if (!glBridge) { N.fail("canvas " + kind); return null; }
+      var gl = glBridge.context(this, options, kind);
+      if (gl) this._gl = true;
+      return gl;
+    }
+    if (this._gl) return null;
+    if (kind === "bitmaprenderer") {
+      var renderer = this._renderer = Object.create(ImageBitmapRenderingContext.prototype);
+      renderer.canvas = this; renderer._alpha = !options || options.alpha !== false;
+      clearRenderer(this);
+      return renderer;
+    }
+    if (kind !== "2d") { if (kind === "webgpu") N.fail("canvas " + kind); return null; }
+    checkSize(this.width, this.height);
+    var ctx = this._ctx2d = new Context2D(this, options);
+    if (offscreen) Object.setPrototypeOf(ctx, OffscreenCanvasRenderingContext2D.prototype);
+    return ctx;
+  }
+  function resetCanvas(canvas) {
+    if (canvas._ctx2d) canvas._ctx2d._reset();
+    if (canvas._renderer) clearRenderer(canvas);
+    if (canvas._gl) glBridge.resize(canvas);
+    markFrame(canvas);
+  }
+  function canvasPng(canvas) {
+    canvas = prepareCanvas(canvas);
+    if (!hasContext(canvas) && !controllers.has(canvas)) N.canvasReplace(canvas._id, canvas.width, canvas.height, null, true);
+    return N.canvasPng(canvas._id);
+  }
+  function pngBlob(canvas) { return new Blob([canvasPng(canvas)], { type: "image/png" }); }
+  function htmlDimension(name, fallback) {
+    return [function () { var v = parseInt(N.attr(this._id, name), 10); return v >= 0 ? v : fallback; }, function (v) {
+      if (controllers.has(this)) throw invalidCanvas();
+      setAttr(this, name, String(Math.max(0, Math.floor(+v) || 0)));
+    }];
+  }
+  htmlClass("HTMLCanvasElement", ["canvas"], function (p) {
+    p.getContext = context;
+    p.toDataURL = function () { return this.width && this.height ? "data:image/png;base64," + b64(canvasPng(this)) : "data:,"; };
+    p.toBlob = function (cb) { var blob = this.width && this.height ? pngBlob(this) : null; setTimeout(function () { cb(blob); }, 0); };
+    p.transferControlToOffscreen = function () {
+      if (controllers.has(this) || hasContext(this)) throw invalidCanvas();
+      return makeOffscreen(this.width, this.height, this);
+    };
+    p.captureStream = function () { unsupported("canvas capture"); };
+    getters(p, { width: htmlDimension("width", 300), height: htmlDimension("height", 150) });
+  });
+  function OffscreenCanvas(width, height) {
+    if (!(this instanceof OffscreenCanvas)) throw new TypeError("Use new OffscreenCanvas");
+    return makeOffscreen(extent(width), extent(height), null);
+  }
+  // The lease follows structuredClone moves. Unlike a placeholder owned by a
+  // DOM node, the private backing surface dies with its final JS controller.
+  var releaseOffscreen = typeof FinalizationRegistry === "function" && new FinalizationRegistry(function (id) {
+    if (N.glClose) N.glClose(id);
+    N.canvasRelease(id);
+  });
+  function makeOffscreen(width, height, placeholder) {
+    checkSize(width, height);
+    var canvas = Object.create(OffscreenCanvas.prototype);
+    EventTarget.call(canvas);
+    var state = { width: width, height: height, placeholder: placeholder, dirty: false };
+    offscreens.set(canvas, state);
+    Object.defineProperty(canvas, "_id", { value: placeholder ? placeholder._id : N.create(1, "canvas") });
+    if (placeholder) controllers.set(placeholder, canvas);
+    else if (releaseOffscreen) { state.lease = {}; releaseOffscreen.register(state.lease, canvas._id); }
+    return canvas;
+  }
+  function offscreenDimension(name) {
+    return [function () { var s = offscreens.get(this); return s.detached ? 0 : s[name]; }, function (v) {
+      var state = live(this), value = extent(v);
+      checkSize(name === "width" ? value : this.width, name === "height" ? value : this.height);
+      state[name] = value;
+      if (state.placeholder) setAttr(state.placeholder, name, String(value));
+      resetCanvas(this);
+    }];
+  }
+  OffscreenCanvas.prototype = Object.create(EventTarget.prototype);
+  OffscreenCanvas.prototype.constructor = OffscreenCanvas;
+  getters(OffscreenCanvas.prototype, { width: offscreenDimension("width"), height: offscreenDimension("height") });
+  OffscreenCanvas.prototype.getContext = context;
+  OffscreenCanvas.prototype.transferToImageBitmap = function () {
+    live(this);
+    if (!hasContext(this) || !this.width || !this.height) throw invalidCanvas();
+    return makeBitmap(canvasData(this, true), true);
+  };
+  OffscreenCanvas.prototype.convertToBlob = function () {
+    var canvas = this;
+    return new Promise(function (resolve) {
+      live(canvas);
+      if (!canvas.width || !canvas.height) throw DOMException("Empty canvas", "IndexSizeError");
+      resolve(pngBlob(canvas));
+    });
+  };
+  g.OffscreenCanvas = OffscreenCanvas;
+  if (typeof Symbol === "function" && Symbol.toStringTag) {
+    [ImageBitmap, ImageBitmapRenderingContext, OffscreenCanvas, OffscreenCanvasRenderingContext2D].forEach(function (C) {
+      Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
+    });
+  }
+  function markFrame(canvas) {
+    var state = offscreens.get(canvas);
+    if (state) state.dirty = true;
+  }
+  function transferable(canvas) {
+    var state = offscreens.get(canvas);
+    if (!state || state.detached) throw cloneError();
+    if (hasContext(canvas)) throw invalidCanvas();
+    return state;
+  }
+  // The page owns each placeholder; a worker sees only a per-transfer token.
+  // Do not let a message name a native node or mutate another worker's target.
+  if (N.workerPost) {
+    var workerOutputs = new Map(), workerInputs = new Map(), transferSeq = 0;
+    function validFrame(meta, bytes) {
+      var w = meta.width, h = meta.height;
+      checkSize(w, h);
+      if (w !== (w | 0) || h !== (h | 0) || !(bytes instanceof Uint8Array) || w * h * 4 !== bytes.byteLength) throw cloneError();
+    }
+    g.__workerGraphics = {
+      pack: function (value, transfer, worker) {
+        if (value instanceof ImageBitmap) {
+          var data = bitmaps.get(value);
+          if (!data) throw cloneError();
+          return {
+            meta: { kind: "bitmap", width: data.width, height: data.height, premultiplied: data.premultiplied },
+            bytes: data.bytes,
+            detach: transfer ? function () { bitmaps.delete(value); } : undefined
+          };
+        }
+        if (!offscreens.has(value)) return null;
+        if (!transfer) throw cloneError();
+        var state = transferable(value);
+        var token = state.placeholder ? ++transferSeq : state.token || 0;
+        return {
+          meta: { kind: "offscreen", width: value.width, height: value.height, token: token },
+          detach: function () {
+            state.detached = true; state.lease = null;
+            if (state.placeholder) workerInputs.set(token, { worker: worker, canvas: state.placeholder });
+            if (state.token) workerOutputs.delete(state.token);
+          }
+        };
+      },
+      unpack: function (meta, bytes, worker) {
+        if (meta.kind === "bitmap") {
+          validFrame(meta, bytes);
+          return makeBitmap({ width: meta.width, height: meta.height, bytes: bytes }, !!meta.premultiplied);
+        }
+        if (meta.kind !== "offscreen") throw cloneError();
+        // An unbound controller can be posted back. Restore the owner-side
+        // surface only for the same worker that received the original token.
+        if (worker && meta.token) {
+          var slot = workerInputs.get(meta.token);
+          if (!slot || slot.worker !== worker) throw cloneError();
+          var returned = makeOffscreen(extent(meta.width), extent(meta.height), slot.canvas);
+          workerInputs.delete(meta.token);
+          if (slot.canvas.width !== returned.width) setAttr(slot.canvas, "width", String(returned.width));
+          if (slot.canvas.height !== returned.height) setAttr(slot.canvas, "height", String(returned.height));
+          return returned;
+        }
+        var canvas = new OffscreenCanvas(meta.width, meta.height);
+        if (meta.token) {
+          offscreens.get(canvas).token = meta.token;
+          workerOutputs.set(meta.token, canvas);
+        }
+        return canvas;
+      },
+      present: function () {
+        var frames = [];
+        workerOutputs.forEach(function (canvas, token) {
+          var state = live(canvas), frame;
+          if (canvas._gl) {
+            var bytes = N.glWorkerFrame(canvas._id, token);
+            if (bytes == null) return;
+            frame = { bytes: bytes, width: canvas.width, height: canvas.height };
+          } else {
+            if (!state.dirty) return;
+            frame = canvasData(canvas);
+          }
+          state.dirty = false;
+          frames.push({ meta: { token: token, width: frame.width, height: frame.height }, bytes: frame.bytes });
+        });
+        return frames;
+      },
+      apply: function (meta, bytes, worker) {
+        var slot = workerInputs.get(meta.token);
+        if (!slot || slot.worker !== worker) return;
+        if (bytes !== null) validFrame(meta, bytes);
+        var canvas = slot.canvas;
+        if (canvas.width !== meta.width) setAttr(canvas, "width", String(meta.width));
+        if (canvas.height !== meta.height) setAttr(canvas, "height", String(meta.height));
+        if (bytes === null) N.glAttachDelivery(canvas._id);
+        else {
+          if (N.glClearDelivery) N.glClearDelivery(canvas._id);
+          N.canvasReplace(canvas._id, meta.width, meta.height, bytes, true);
+        }
+      },
+      release: function (worker) {
+        workerInputs.forEach(function (slot, token) { if (slot.worker === worker) workerInputs.delete(token); });
+      }
+    };
+  }
+
+  htmlClass("HTMLVideoElement", ["video"], function (p) { p.play = function () { N.fail("video"); return Promise.reject(DOMException("video", "NotSupportedError")); }; p.pause = function () {}; });
   htmlClass("HTMLAudioElement", ["audio"], function (p) { p.play = function () { return Promise.reject(DOMException("audio", "NotSupportedError")); }; p.pause = function () {}; p.load = function () {}; });
   htmlClass("HTMLIFrameElement", ["iframe"], function (p) { getters(p, { contentWindow: function () { N.fail("iframe"); return null; }, contentDocument: function () { return null; } }); });
   htmlClass("HTMLTemplateElement", ["template"], function (p) { getters(p, { content: function () { return wrap(N.template(this._id)); } }); });
@@ -1079,8 +1416,8 @@
     referrer: function () { return ""; },
     domain: function () { return location.hostname; },
     cookie: [function () { return Object.keys(cookie).map(function (k) { return k + "=" + cookie[k]; }).join("; "); }, function (v) { var kv = String(v).split(";")[0]; var i = kv.indexOf("="); if (i > 0) cookie[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); }],
-    hidden: function () { return false; },
-    visibilityState: function () { return "visible"; },
+    hidden: function () { return !visible; },
+    visibilityState: function () { return visible ? "visible" : "hidden"; },
     compatMode: function () { return "CSS1Compat"; },
     characterSet: function () { return "UTF-8"; },
     charset: function () { return "UTF-8"; },
@@ -1484,18 +1821,20 @@
   };
   if (typeof Symbol === "function") Headers.prototype[Symbol.iterator] = function () { return this.entries(); };
   g.Headers = Headers;
-  function guessType(u) { return /\.json(\?|#|$)/i.test(u) ? "application/json" : /\.(html?)(\?|#|$)/i.test(u) ? "text/html" : /\.css(\?|#|$)/i.test(u) ? "text/css" : /\.m?js(\?|#|$)/i.test(u) ? "text/javascript" : /\.svg(\?|#|$)/i.test(u) ? "image/svg+xml" : "text/plain"; }
+  function guessType(u) {
+    if (/^data:/i.test(u)) return u.slice(5).split(/[;,]/, 1)[0] || "text/plain";
+    return /\.json(\?|#|$)/i.test(u) ? "application/json" : /\.(html?)(\?|#|$)/i.test(u) ? "text/html" : /\.css(\?|#|$)/i.test(u) ? "text/css" : /\.m?js(\?|#|$)/i.test(u) ? "text/javascript" : /\.svg(\?|#|$)/i.test(u) ? "image/svg+xml" : "text/plain"; }
   function Response(body, init) {
     init = init || {};
-    this._body = body == null ? "" : typeof body === "string" ? body : body instanceof Blob ? body._s : String(body);
+    this._body = body == null ? "" : typeof body === "string" || body instanceof Blob ? body : new Blob([body]);
     this.status = init.status == null ? 200 : init.status; this.statusText = init.statusText || (this.status === 200 ? "OK" : "");
     this.ok = this.status >= 200 && this.status < 300; this.headers = new Headers(init.headers); this.url = init.url || ""; this.type = "basic"; this.redirected = false; this.bodyUsed = false;
   }
   Response.prototype = {
-    text: function () { this.bodyUsed = true; return Promise.resolve(this._body); },
-    json: function () { this.bodyUsed = true; var b = this._body; return new Promise(function (res) { res(JSON.parse(b)); }); },
-    arrayBuffer: function () { return Promise.resolve(new TextEncoder().encode(this._body).buffer); },
-    blob: function () { return Promise.resolve(new Blob([this._body], { type: this.headers.get("content-type") || "" })); },
+    text: function () { this.bodyUsed = true; return this._body instanceof Blob ? this._body.text() : Promise.resolve(this._body); },
+    json: function () { return this.text().then(function (s) { return JSON.parse(s); }); },
+    arrayBuffer: function () { this.bodyUsed = true; return this._body instanceof Blob ? this._body.arrayBuffer() : Promise.resolve(new TextEncoder().encode(this._body).buffer); },
+    blob: function () { this.bodyUsed = true; return Promise.resolve(new Blob([this._body], { type: this.headers.get("content-type") || this._body.type || "" })); },
     clone: function () { return new Response(this._body, { status: this.status, headers: this.headers, url: this.url }); }
   };
   Response.json = function (d, i) { return new Response(JSON.stringify(d), i); };
@@ -1526,8 +1865,13 @@
       fireLater(function () { x._fire("loadstart"); });
       N.fetch(String(this._u), this._m || "GET").then(function (r) {
         if (x._aborted) return;
-        x.status = r.status; x.statusText = "OK"; x.responseURL = r.url; x.responseText = r.body;
-        x.response = x.responseType === "json" ? (function () { try { return JSON.parse(r.body); } catch (e) { return null; } })() : r.body;
+        x.status = r.status; x.statusText = "OK"; x.responseURL = r.url;
+        if (x.responseType === "arraybuffer") x.response = r.body.buffer;
+        else if (x.responseType === "blob") x.response = new Blob([r.body], { type: guessType(r.url) });
+        else {
+          x.responseText = new TextDecoder().decode(r.body);
+          x.response = x.responseType === "json" ? (function () { try { return JSON.parse(x.responseText); } catch (e) { return null; } })() : x.responseText;
+        }
         x._state(2); x._state(3); x._state(4); x._fire("load"); x._fire("loadend");
       }, function () { if (x._aborted) return; x._state(4); x._fire("error"); x._fire("loadend"); });
     }
@@ -1540,9 +1884,14 @@
   g.ReadableStream = g.ReadableStream || function () { unsupported("streams"); };
   g.WebAssembly = g.WebAssembly || { instantiate: function () { unsupported("WebAssembly"); }, compile: function () { unsupported("WebAssembly"); }, instantiateStreaming: function () { unsupported("WebAssembly"); } };
   g.EventSource = function () { unsupported("EventSource"); };
-  g.Worker = g.SharedWorker = function () { unsupported("workers"); };
+  g.SharedWorker = function () { unsupported("SharedWorker"); };
+  var workerEvent;
+  g.__installWorker = function (install) {
+    delete g.__installWorker;
+    workerEvent = install(g, N, fireSimple, getters, handlerProp);
+  };
   g.AudioContext = g.webkitAudioContext = function () { unsupported("web audio"); };
-  g.OffscreenCanvas = function () { unsupported("OffscreenCanvas"); };
+  // Leave optional browser features absent when libraries use feature detection.
   g.WebGLRenderingContext = g.WebGL2RenderingContext = function () {};
   g.DOMParser = function () {};
   g.DOMParser.prototype.parseFromString = function (s, type) {
@@ -1566,17 +1915,31 @@
   AbortController.prototype.abort = function (r) { var s = this.signal; if (s.aborted) return; s.aborted = true; s.reason = r === undefined ? DOMException("The operation was aborted.", "AbortError") : r; var e = new Event("abort"); if (typeof s.onabort === "function") s.onabort(e); dispatch(s, e); };
   g.AbortSignal = AbortSignal; g.AbortController = AbortController;
 
-  function Blob(parts, o) { this._s = (parts || []).map(function (p) { return typeof p === "string" ? p : p instanceof Blob ? p._s : p && p.byteLength !== undefined ? new TextDecoder().decode(p) : String(p); }).join(""); this.size = this._s.length; this.type = (o && o.type) || ""; }
+  // Retain bytes, not a UTF-8 round trip: canvas PNGs and encoded image blobs
+  // routinely contain arbitrary binary data, including invalid UTF-8.
+  function Blob(parts, o) {
+    var length = 0;
+    var chunks = Array.from(parts || []).map(function (part) {
+      var bytes = part instanceof Blob ? part._bytes : part instanceof ArrayBuffer ? new Uint8Array(part)
+        : ArrayBuffer.isView(part) ? new Uint8Array(part.buffer, part.byteOffset, part.byteLength) : new TextEncoder().encode(String(part));
+      length += bytes.length;
+      return bytes;
+    });
+    var data = this._bytes = new Uint8Array(length), offset = 0;
+    chunks.forEach(function (bytes) { data.set(bytes, offset); offset += bytes.length; });
+    this.size = length; this.type = String(o && o.type || "").toLowerCase();
+  }
+  getters(Blob.prototype, { _s: function () { return new TextDecoder().decode(this._bytes); } });
   Blob.prototype.text = function () { return Promise.resolve(this._s); };
-  Blob.prototype.arrayBuffer = function () { return Promise.resolve(new TextEncoder().encode(this._s).buffer); };
-  Blob.prototype.slice = function (a, b, t) { return new Blob([this._s.slice(a, b)], { type: t }); };
+  Blob.prototype.arrayBuffer = function () { return Promise.resolve(this._bytes.slice().buffer); };
+  Blob.prototype.slice = function (a, b, t) { return new Blob([this._bytes.subarray(a, b)], { type: t }); };
   g.Blob = Blob;
   g.File = function (parts, name, o) { Blob.call(this, parts, o); this.name = name; this.lastModified = Date.now(); };
   g.File.prototype = Object.create(Blob.prototype);
   g.FileReader = function () { EventTarget.call(this); this.result = null; this.readyState = 0; };
   g.FileReader.prototype = Object.create(EventTarget.prototype);
   g.FileReader.prototype.readAsText = function (b) { var r = this; setTimeout(function () { r.result = b._s; r.readyState = 2; var e = new Event("load"); if (r.onload) r.onload(e); dispatch(r, e); if (r.onloadend) r.onloadend(e); }, 0); };
-  g.FileReader.prototype.readAsDataURL = function (b) { var r = this; setTimeout(function () { r.result = "data:" + (b.type || "text/plain") + ";base64," + btoa(unescape(encodeURIComponent(b._s))); var e = new Event("load"); if (r.onload) r.onload(e); dispatch(r, e); }, 0); };
+  g.FileReader.prototype.readAsDataURL = function (b) { var r = this; setTimeout(function () { r.result = "data:" + (b.type || "text/plain") + ";base64," + b64(b._bytes); var e = new Event("load"); if (r.onload) r.onload(e); dispatch(r, e); }, 0); };
   g.FormData = function (form) {
     this._d = [];
     if (form && form.elements) form.elements.forEach(function (e) { var n = e.name; if (!n || e.disabled) return; var t = e.type; if ((t === "checkbox" || t === "radio") && !e.checked) return; if (t === "submit" || t === "button") return; this._d.push([n, e.value]); }, this);
@@ -1611,7 +1974,7 @@
   URL.prototype.toString = URL.prototype.toJSON = function () { return this._href; };
   URL.canParse = function (u, b) { try { new URL(u, b); return true; } catch (e) { return false; } };
   URL.parse = function (u, b) { try { return new URL(u, b); } catch (e) { return null; } };
-  URL.createObjectURL = function (b) { var bytes = new TextEncoder().encode(b && b._s || ""), s = ""; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return "data:" + (b && b.type || "text/plain") + ";base64," + btoa(s); };
+  URL.createObjectURL = function (b) { return "data:" + (b.type || "text/plain") + ";base64," + b64(b._bytes); };
   URL.revokeObjectURL = function () {};
   g.URL = g.webkitURL = URL;
   function URLSearchParams(init) {
@@ -1689,21 +2052,57 @@
     for (var i = 0; i < s.length; i++) { var v = B64.indexOf(s[i]); if (v < 0) throw DOMException("The string to be decoded is not correctly encoded.", "InvalidCharacterError"); buf = (buf << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; out += String.fromCharCode((buf >> bits) & 255); } }
     return out;
   };
-  g.structuredClone = function clone(v, seen) {
-    seen = seen || new Map();
-    if (v === null || typeof v !== "object") { if (typeof v === "function" || typeof v === "symbol") throw DOMException("could not be cloned", "DataCloneError"); return v; }
-    if (seen.has(v)) return seen.get(v);
-    var out;
-    if (v instanceof Date) out = new Date(v.getTime());
-    else if (v instanceof RegExp) out = new RegExp(v.source, v.flags);
-    else if (v instanceof Map) { out = new Map(); seen.set(v, out); v.forEach(function (x, k) { out.set(clone(k, seen), clone(x, seen)); }); return out; }
-    else if (v instanceof Set) { out = new Set(); seen.set(v, out); v.forEach(function (x) { out.add(clone(x, seen)); }); return out; }
-    else if (ArrayBuffer.isView(v)) out = v.slice();
-    else if (v instanceof ArrayBuffer) out = v.slice(0);
-    else if (Array.isArray(v)) { out = []; seen.set(v, out); for (var i = 0; i < v.length; i++) out[i] = clone(v[i], seen); return out; }
-    else if (v instanceof Error) { out = new Error(v.message); out.name = v.name; }
-    else { out = {}; seen.set(v, out); for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) out[k] = clone(v[k], seen); return out; }
-    seen.set(v, out); return out;
+  var detachBuffer = g.__stellaNative.core && g.__stellaNative.core.detachArrayBuffer;
+  g.structuredClone = function (value, options) {
+    var seen = new Map(), transfer = new Set(), moved = [];
+    if (options && options.transfer) Array.from(options.transfer).forEach(function (item) {
+      if (transfer.has(item)) throw cloneError();
+      if (item instanceof OffscreenCanvas) transferable(item);
+      else if (!bitmaps.has(item) && !(item instanceof ArrayBuffer)) throw cloneError();
+      transfer.add(item);
+    });
+    var result = clone(value);
+    transfer.forEach(function (item) {
+      if (offscreens.has(item)) { var state = offscreens.get(item); state.detached = true; state.lease = null; }
+      if (bitmaps.has(item)) bitmaps.delete(item);
+      if (item instanceof ArrayBuffer && detachBuffer) detachBuffer(item);
+    });
+    moved.forEach(function (obj) {
+      var state = offscreens.get(obj);
+      if (state.placeholder) controllers.set(state.placeholder, obj);
+      if (state.token) workerOutputs.set(state.token, obj);
+    });
+    return result;
+    function clone(v) {
+      if (v === null || typeof v !== "object") { if (typeof v === "function" || typeof v === "symbol") throw cloneError(); return v; }
+      if (seen.has(v)) return seen.get(v);
+      var out;
+      if (v instanceof OffscreenCanvas) {
+        if (!transfer.has(v)) throw cloneError();
+        var state = transferable(v);
+        out = Object.create(OffscreenCanvas.prototype);
+        EventTarget.call(out);
+        Object.defineProperty(out, "_id", { value: v._id });
+        offscreens.set(out, Object.assign({}, state));
+        moved.push(out);
+      } else if (v instanceof ImageBitmap) {
+        var data = bitmaps.get(v);
+        if (!data) throw cloneError();
+        out = makeBitmap(data, data.premultiplied);
+      } else if (v instanceof ImageData) out = new ImageData(clone(v.data), v.width, v.height);
+      else if (v instanceof Blob) out = v.slice(0, v.size, v.type);
+      else if (v instanceof Node || v instanceof Context2D || v instanceof ImageBitmapRenderingContext) throw cloneError();
+      else if (v instanceof Date) out = new Date(v.getTime());
+      else if (v instanceof RegExp) out = new RegExp(v.source, v.flags);
+      else if (v instanceof Map) { out = new Map(); seen.set(v, out); v.forEach(function (x, k) { out.set(clone(k), clone(x)); }); return out; }
+      else if (v instanceof Set) { out = new Set(); seen.set(v, out); v.forEach(function (x) { out.add(clone(x)); }); return out; }
+      else if (ArrayBuffer.isView(v)) out = new v.constructor(clone(v.buffer), v.byteOffset, v instanceof DataView ? v.byteLength : v.length);
+      else if (v instanceof ArrayBuffer) out = v.slice(0);
+      else if (Array.isArray(v)) { out = []; seen.set(v, out); for (var i = 0; i < v.length; i++) out[i] = clone(v[i]); return out; }
+      else if (v instanceof Error) { out = new Error(v.message); out.name = v.name; }
+      else { out = {}; seen.set(v, out); Object.keys(v).forEach(function (k) { Object.defineProperty(out, k, { value: clone(v[k]), writable: true, enumerable: true, configurable: true }); }); return out; }
+      seen.set(v, out); return out;
+    }
   };
   var cryptoObj = g.crypto || {};
   if (!cryptoObj.getRandomValues) cryptoObj.getRandomValues = function (a) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 4294967296); return a; };
@@ -1931,6 +2330,8 @@
         case "frame": frame(); break;
         case "canvas": flushCanvases(); break;
         case "message": bridgeMessage(a); break;
+        case "worker": workerEvent(a, b, c, d); break;
+        case "visibility": visible = !!a; fireSimple(g.document, "visibilitychange", true, false); break;
         case "resize": mqUpdate(); fireSimple(win, "resize", false, false, UIEvent); break;
         case "ready": readyState = "interactive"; fireSimple(document, "readystatechange", false, false); fireSimple(document, "DOMContentLoaded", true, false); break;
         case "load":

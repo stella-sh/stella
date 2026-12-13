@@ -474,6 +474,11 @@ export class BrowserWindow extends BaseWindow {
     });
   }
 
+  adoptRetainedWindow(state: { bounds: Rectangle; visible: boolean; focused: boolean; minimized: boolean; maximized: boolean; fullscreen: boolean }) {
+    this.set({ ...state, activate: false });
+    this.webContents.markFocused(state.focused);
+  }
+
   handleEngineEvent(kind: string, bounds?: EngineBounds, size?: { w?: number; h?: number }) {
     let snapshotDirty = false;
     if (bounds && !sameRect(this.state.bounds, bounds)) {

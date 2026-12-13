@@ -3661,7 +3661,6 @@
         "loadPreferences": "Nepodařilo se načíst nastavení modelů.",
         "refreshTitle": "Nepodařilo se obnovit modely",
         "updateChatGptSpeed": "Nepodařilo se aktualizovat rychlost ChatGPT.",
-        "updateDirectRuntime": "Nepodařilo se aktualizovat přímé nastavení {runtime}.",
         "updateEngine": "Nepodařilo se aktualizovat engine.",
         "updateImage": "Nepodařilo se aktualizovat nastavení obrázků.",
         "updateModel": "Nepodařilo se aktualizovat nastavení modelu.",
@@ -3687,8 +3686,12 @@
       "verifyingChatGpt": "Ověřování modelů ChatGPT…",
       "voiceProviderAriaLabel": "Poskytovatel hlasu",
       "waitingForChatGpt": "Čekání na ChatGPT…",
-      "nativeClaudeCodeHint": "Použije konfiguraci, dovednosti a servery MCP z vaší instalace Claude Code místo vlastního běhového prostředí Stelly.",
-      "nativeClaudeCode": "Použít místo toho Claude Code",
+      "fastMode": "Rychlý režim",
+      "fastModeClaude": "Čerpá placené kredity Claude.",
+      "fastModeClaudeTitle": "Zapnout rychlý režim pro Claude?",
+      "fastModeClaudeBody": "Anthropic účtuje rychlý režim jako využití navíc podle sazeb API pro rychlý režim. Čerpá placené kredity, nikoli limit zahrnutý v předplatném Claude.",
+      "fastModeTurnOn": "Zapnout rychlý režim",
+      "fastModeChatGpt": "Rychleji vyčerpá váš limit ChatGPT.",
       "stellaDefaultWithModel": "Výchozí Stella ({model})"
     },
     "audio": {

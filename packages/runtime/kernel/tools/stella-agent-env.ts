@@ -16,7 +16,7 @@ export const stellaAgentShellEnvironment = (context: {
     // Agent shells work on the editable checkout (modify-stella drafts, git, bun): when Stella runs from an immutable
     // release slot that is the source checkout beside it, not the slot.
     const running = path.resolve(context.stellaAppDir);
-    env.STELLA_APP_DIR = resolveSourceAppDir(running);
+    env.STELLA_APP_DIR = process.env.STELLA_SOURCE_DIR?.trim() || resolveSourceAppDir(running);
     env[RUNNING_APP_DIR_ENV] = running;
   }
   if (context.stellaDataDir && process.env.STELLA_DRAFT_COPY !== "1") {

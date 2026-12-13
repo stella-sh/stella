@@ -95,11 +95,14 @@ if [ -n "$hermes" ]; then
   host_bun="$(readlink -f "$host_bun")"
   mkdir -p "$cache/hermes"
   "$host_bun" "$engine/jsvm/hermes/build-hermes.ts" ${triple:+--target "$triple"} --cache "$cache/hermes" --fetch-only
+  # Stage ANGLE with the other build inputs on the host: the compatibility
+  # image has neither Node nor unzip. The build rechecks each member's digest.
+  STELLA_ANGLE_CACHE="$cache/angle" "$host_bun" "$engine/webgl/angle/fetch.mjs" "$cache/angle/linux-$arch" "linux-$arch"
   bun_mount=(-v "$host_bun:/usr/local/bin/bun:ro")
 fi
 
 container_env=(-e CARGO_HOME="$cache/cargo" -e RUSTUP_HOME="$cache/rustup" -e CARGO_TARGET_DIR="$target"
-  -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" -e STELLA_HERMES_CACHE="$cache/hermes")
+  -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" -e STELLA_HERMES_CACHE="$cache/hermes" -e STELLA_ANGLE_CACHE="$cache/angle")
 [ -n "${CARGO_BUILD_JOBS:-}" ] && container_env+=(-e CARGO_BUILD_JOBS)
 mounts=(-v "$cache:$cache$mount_opt" -v "$target:$target$mount_opt" ${bun_mount[@]+"${bun_mount[@]}"})
 

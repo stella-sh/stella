@@ -3619,7 +3619,6 @@
         "loadPreferences": "Modelinstellingen laden mislukt.",
         "refreshTitle": "Kan modellen niet vernieuwen",
         "updateChatGptSpeed": "ChatGPT-snelheid bijwerken mislukt.",
-        "updateDirectRuntime": "Directe {runtime}-instelling bijwerken mislukt.",
         "updateEngine": "Engine bijwerken mislukt.",
         "updateImage": "Afbeeldingsinstelling bijwerken mislukt.",
         "updateModel": "Modelinstelling bijwerken mislukt.",
@@ -3645,8 +3644,12 @@
       "verifyingChatGpt": "ChatGPT-modellen verifiëren…",
       "voiceProviderAriaLabel": "Spraakprovider",
       "waitingForChatGpt": "Wachten op ChatGPT…",
-      "nativeClaudeCodeHint": "Gebruikt je geïnstalleerde Claude Code-configuratie, skills en MCP-servers in plaats van Stella's eigen omgeving.",
-      "nativeClaudeCode": "In plaats daarvan Claude Code gebruiken",
+      "fastMode": "Snelle modus",
+      "fastModeClaude": "Gebruikt betaald Claude-tegoed.",
+      "fastModeClaudeTitle": "Snelle modus voor Claude inschakelen?",
+      "fastModeClaudeBody": "Anthropic brengt de snelle modus als extra gebruik in rekening tegen de API-tarieven voor deze modus. Dit gaat van je betaalde tegoed af, niet van het inbegrepen verbruik van je Claude-abonnement.",
+      "fastModeTurnOn": "Inschakelen",
+      "fastModeChatGpt": "Verbruikt meer van je ChatGPT-tegoed.",
       "stellaDefaultWithModel": "Stella-standaard ({model})"
     },
     "audio": {

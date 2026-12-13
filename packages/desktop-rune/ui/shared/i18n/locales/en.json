@@ -3619,7 +3619,6 @@
         "loadPreferences": "Failed to load model settings.",
         "refreshTitle": "Couldn't refresh models",
         "updateChatGptSpeed": "Failed to update ChatGPT speed.",
-        "updateDirectRuntime": "Failed to update direct {runtime} setting.",
         "updateEngine": "Failed to update the engine.",
         "updateImage": "Failed to update image setting.",
         "updateModel": "Failed to update model setting.",
@@ -3645,8 +3644,12 @@
       "verifyingChatGpt": "Verifying ChatGPT models…",
       "voiceProviderAriaLabel": "Voice provider",
       "waitingForChatGpt": "Waiting for ChatGPT…",
-      "nativeClaudeCodeHint": "Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness.",
-      "nativeClaudeCode": "Use Claude Code instead",
+      "fastMode": "Fast mode",
+      "fastModeClaude": "Uses paid Claude credits.",
+      "fastModeClaudeTitle": "Turn on Fast mode for Claude?",
+      "fastModeClaudeBody": "Anthropic bills Fast mode as extra usage at its Fast mode API rates. It uses paid credits, not the usage included in your Claude subscription.",
+      "fastModeTurnOn": "Turn on Fast mode",
+      "fastModeChatGpt": "Uses more of your ChatGPT allowance.",
       "stellaDefaultWithModel": "Stella Default ({model})"
     },
     "audio": {

@@ -17,7 +17,15 @@ use stella_jsvm::{Args, Config, Control, Event, FnId, Host, HostHandle, JsError,
 
 use crate::host::{self, PageState, Task};
 
-const PAGE_JS: &str = include_str!("page.js");
+mod modules;
+
+#[repr(align(8))]
+struct Aligned<const N: usize>([u8; N]);
+static PAGE_HBC: &[u8] = &Aligned(*include_bytes!(concat!(env!("OUT_DIR"), "/page.hbc"))).0;
+pub(crate) mod webgl;
+pub(crate) mod worker;
+
+pub(crate) fn has_webgl() -> bool { webgl::active() }
 
 /// The VM serving one page. Stopping it ends its thread once the tasks queued before have run.
 pub(crate) struct Vm {
@@ -37,6 +45,7 @@ impl Vm {
 #[derive(Default)]
 struct State {
     dispatch: Option<FnId>,
+    modules: Option<FnId>,
     /// Event types page scripts listen for, with how many listeners; others never reach JS.
     listened: HashMap<String, u32>,
     frames: bool,
@@ -65,7 +74,8 @@ fn err(m: impl Into<String>) -> JsError {
 fn doc() -> Result<&'static mut BaseDocument, JsError> {
     let p = EVDOC.get();
     if !p.is_null() {
-        // SAFETY: set by `Handler::handle_event` to the document the driver lent it, only for the JS call it makes.
+        // SAFETY: either a document lent by the event driver only during its JS call,
+        // or the thread-private worker backing document, held until VM teardown.
         return Ok(unsafe { &mut *p });
     }
     host::ctx().map(|c| &mut c.page.doc).ok_or_else(|| err("the page is closed"))
@@ -270,7 +280,7 @@ fn button(b: MouseEventButton) -> f64 {
     }
 }
 
-fn module() -> Module {
+fn module(webgl_page: bool, dedicated: bool) -> Module {
     let m = Module::new("dom");
     let m = m
         .sync("bind", |_, a| {
@@ -313,6 +323,7 @@ fn module() -> Module {
             uncaught(a.string(0)?);
             Ok(Value::Undefined)
         })
+        .sync("hasBridge", |_, _| Ok(Value::Bool(host::ctx().is_some_and(|c| !c.policy.is_offline()))))
         .sync("bridgePost", |_, a| {
             let json = a.string(0)?;
             if let Some(state) = host::ctx().filter(|c| !c.failed).map(|c| c.embed.state.clone()) {
@@ -437,11 +448,16 @@ fn module() -> Module {
             let dark = matches!(d.viewport().color_scheme, blitz_traits::shell::ColorScheme::Dark);
             Ok(Value::F64Array(vec![w, h, s.x, s.y, scale, if dark { 1.0 } else { 0.0 }]))
         });
+    let m = modules::natives(m, dedicated);
     let m = tree_natives(m);
     let m = attr_natives(m);
     let m = layout_natives(m);
     let m = form_natives(m);
     let m = canvas_natives(m);
+    let m = if webgl_page { webgl::module(m) } else { m };
+    let m = if webgl_page && !dedicated { crate::webaudio::natives(m) } else { m };
+    let m = worker::natives(m, dedicated, webgl_page);
+    if dedicated { return m; }
     m.promise("fetch", |_, a, r| {
         let d = doc()?;
         let url = resolve_url(d, &a.string(0)?)?;
@@ -449,16 +465,24 @@ fn module() -> Module {
         if method != "GET" && method != "HEAD" {
             return Err(JsError::type_error(format!("fetch: {method} is not supported by native pages")));
         }
+        // A data URL is decoded in place. Bound its encoded length before
+        // decoding, and apply the ordinary resource limit to the result too.
+        if url.scheme() == "data" && url.as_str().len() as u64 > crate::net::MAX_BYTES * 2 {
+            return Err(JsError::type_error("fetch: data URL too large"));
+        }
         let rx = load(url.clone(), crate::policy::Dest::Connect);
         let u = url.to_string();
         crate::net::spawn(Box::new(move || {
             let res = rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| Err("timed out".into()));
             match res {
+                Ok(bytes) if bytes.len() as u64 > crate::net::MAX_BYTES => {
+                    r.reject(JsError::type_error("fetch: resource too large"));
+                }
                 Ok(bytes) => {
                     r.resolve(Value::Object(vec![
                         ("status".into(), Value::Number(200.0)),
                         ("url".into(), Value::String(u)),
-                        ("body".into(), Value::String(String::from_utf8_lossy(&bytes).into_owned())),
+                        ("body".into(), Value::U8Array(bytes)),
                     ]));
                 }
                 Err(e) => {
@@ -585,6 +609,8 @@ fn tree_natives(m: Module) -> Module {
                 m.append_children(parent, &kids);
             }
             drop(m);
+            crate::canvas::attached(d);
+
             changed();
             Ok(Value::Undefined)
         })
@@ -974,8 +1000,10 @@ fn form_natives(m: Module) -> Module {
     .sync("hovered", |_, _| Ok(opt_id(doc()?.get_hover_node_id())))
 }
 
+mod bitmap;
+
 fn canvas_natives(m: Module) -> Module {
-    m.sync("canvasDirty", |_, _| {
+    bitmap::module(m).sync("canvasDirty", |_, _| {
         CANVAS_DIRTY.set(true);
         host::invalidate();
         Ok(Value::Undefined)
@@ -1026,12 +1054,12 @@ fn canvas_natives(m: Module) -> Module {
 }
 
 /// Starts the Hermes host one page's scripts run on; its thread is the page's thread.
-pub(crate) fn start() -> Result<Arc<Vm>, String> {
+pub(crate) fn start(webgl_page: bool) -> Result<Arc<Vm>, String> {
     let config = Config {
         name: "html-page".into(),
         init_heap_mb: 1,
         max_heap_mb: 512,
-        modules: vec![Arc::new(module())],
+        modules: vec![Arc::new(module(webgl_page, false))],
         on_event: Arc::new(|_, e| match e {
             Event::Error { error, kind } => uncaught(format!("{kind}: {error}")),
             Event::Dead { reason } => host::fail(format!("the page's VM died: {reason}")),
@@ -1080,6 +1108,7 @@ fn call(args: Vec<Value>) -> bool {
 
 /// A script error: while the page loads it means the page can't be trusted to look right, so it falls back.
 pub(crate) fn uncaught(msg: String) {
+    if worker::report(&msg) { return; }
     if let Some(c) = host::ctx()
         && (c.booting || !c.painted)
     {
@@ -1092,6 +1121,7 @@ pub(crate) fn uncaught(msg: String) {
 }
 
 enum Src {
+    Module { map: bool, source: Option<String>, unsupported: bool },
     Inline(String),
     Load(url::Url, Receiver<Result<Vec<u8>, String>>),
 }
@@ -1112,11 +1142,24 @@ fn runnable(ty: Option<&str>) -> bool {
 fn script_of(d: &BaseDocument, id: NodeId) -> Option<(Script, bool)> {
     let n = d.get_node(id)?;
     let e = n.element_data()?;
-    if &*e.name.local != "script" || e.name.ns != ns!(html) || !runnable(e.attr(LocalName::from("type"))) {
-        return None;
+    if &*e.name.local != "script" || e.name.ns != ns!(html) { return None; }
+    let ty = e.attr(LocalName::from("type")).unwrap_or("").trim();
+    let src = e.attr(LocalName::from("src"));
+    let map = ty.eq_ignore_ascii_case("importmap");
+    if map || ty.eq_ignore_ascii_case("module") {
+        // A module's URL is its referrer (and import.meta.url), not the
+        // diagnostic #script suffix we use to tell inline classic scripts apart.
+        let url = match src {
+            Some(raw) => d.base_url().join(raw).ok()?.to_string(),
+            None => d.base_url().to_string(),
+        };
+        let unsupported = (map && src.is_some()) || e.attr(LocalName::from("integrity")).is_some();
+        let src = Src::Module { map, source: src.is_none().then(|| n.text_content()), unsupported };
+        return Some((Script { id, url, src }, !map));
     }
+    if e.attr(LocalName::from("nomodule")).is_some() || !runnable(Some(ty)) { return None; }
     let deferred = e.attr(LocalName::from("defer")).is_some() || e.attr(LocalName::from("async")).is_some();
-    Some(match e.attr(LocalName::from("src")) {
+    Some(match src {
         Some(src) => {
             let url = d.base_url().join(src).ok()?;
             (Script { id, url: url.to_string(), src: Src::Load(url.clone(), load(url, crate::policy::Dest::Script)) }, deferred)
@@ -1126,7 +1169,22 @@ fn script_of(d: &BaseDocument, id: NodeId) -> Option<(Script, bool)> {
 }
 
 fn run_script(s: Script, dynamic: bool) {
+    if host::ctx().is_none_or(|c| c.failed) { return; }
+    let inline = matches!(&s.src, Src::Inline(_));
     let code = match s.src {
+        Src::Module { map, source, unsupported } => {
+            if unsupported { return host::fail("unsupported module script policy".into()); }
+            let Some(loader) = ST.with_borrow(|s| s.modules) else { return };
+            let notify = if dynamic || source.is_none() { num(s.id) } else { -1.0 };
+            let p = CTL.get();
+            if p.is_null() { return; }
+            // SAFETY: as in `call`. A module runs with currentScript == null.
+            let ctl = unsafe { &mut *p };
+            if let Err(e) = ctl.call(loader, vec![map.into(), s.url.into(), source.into(), notify.into()]) {
+                uncaught(e.to_string());
+            }
+            return;
+        }
         Src::Inline(c) => Ok(c.into_bytes()),
         Src::Load(url, rx) => rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| Err("timed out".into())).map_err(|e| format!("{url}: {e}")),
     };
@@ -1152,7 +1210,9 @@ fn run_script(s: Script, dynamic: bool) {
     }
     // SAFETY: as in `call`.
     let ctl = unsafe { &mut *p };
-    let r = ctl.load_unit(None, &s.url, &code);
+    let base = if inline { s.url.rsplit_once("#script").map_or(s.url.as_str(), |(url, _)| url) } else { &s.url };
+    let transformed = modules::classic(&code, base);
+    let r = ctl.load_unit(None, &s.url, transformed.as_deref().map_or(&code, str::as_bytes));
     call(vec!["script".into(), Value::Number(-1.0)]);
     if let Err(e) = r {
         uncaught(format!("{}: {e}", s.url));
@@ -1164,7 +1224,7 @@ fn run_script(s: Script, dynamic: bool) {
 
 /// Installs the DOM and queues the page's scripts in document order (deferred ones after), then DOMContentLoaded and
 /// load; the first frame waits for all of it, so errors while loading can still fall back.
-pub(crate) fn boot() -> Result<(), String> {
+pub(crate) fn boot(webgl_page: bool) -> Result<(), String> {
     let c = host::ctx().ok_or("no page")?;
     c.booting = true;
     ST.with_borrow_mut(|s| s.booting = true);
@@ -1174,13 +1234,36 @@ pub(crate) fn boot() -> Result<(), String> {
     }
     // SAFETY: as in `call`.
     let ctl = unsafe { &mut *p };
-    ctl.load_unit(None, "stella:page.js", PAGE_JS.as_bytes()).map_err(|e| format!("page shim: {e}"))?;
+    if ctl.engine() == "hermes" {
+        // SAFETY: Only our aligned, statically linked page.js, compiled by the VM's own pinned hermesc.
+        unsafe { ctl.load_builtin("stella:page.js", PAGE_HBC) }
+    } else {
+        ctl.load_unit(None, "stella:page.js", include_bytes!("page.js")).map(|_| ())
+    }
+    .map_err(|e| format!("page shim: {e}"))?;
+    if webgl_page {
+        ctl.load_unit(None, "stella:webgl.js", webgl::INSTALL.as_bytes()).map_err(|e| format!("WebGL setup: {e}"))?;
+        crate::webaudio::enable();
+        const AUDIO: &str = concat!("(", include_str!("webaudio/audio.js"), ")(globalThis.__stellaNative.dom,globalThis);");
+        ctl.load_unit(None, "stella:audio.js", AUDIO.as_bytes()).map_err(|e| format!("Audio setup: {e}"))?;
+    }
+    worker::install(ctl).map_err(|e| format!("worker setup: {e}"))?;
+    // The last shim captures the loader and removes the native table before user scripts run.
+    modules::install(ctl)?;
+    let c = host::ctx().ok_or("no page")?;
     let d = &c.page.doc;
     let mut now = Vec::new();
     let mut later = Vec::new();
     let mut found = Vec::new();
     d.visit(|id, _| found.push(id));
     for id in found {
+        // The WebView enforces additional document CSPs and base URL rules.
+        // Decide from parsed attributes (including entity escapes), before any script runs.
+        if c.policy.is_offline() && let Some(el) = d.get_node(id).and_then(Node::element_data)
+            && (&*el.name.local == "base" || (&*el.name.local == "meta"
+                && el.attr(LocalName::from("http-equiv")).is_some())) {
+            return Err("unsupported offline document policy".into());
+        }
         if let Some((s, deferred)) = script_of(d, id) {
             if deferred { later.push(s) } else { now.push(s) }
         }
@@ -1378,20 +1461,30 @@ pub(crate) fn after_resolve() {
 
 /// Animation frame callbacks, then intersection and resize observers, before the frame is resolved.
 pub(crate) fn before_frame() {
+    worker::frame();
     let (frames, observing, booting) = ST.with_borrow(|s| (s.frames, s.observing, s.booting));
     if (frames || observing) && !booting {
         call(vec!["frame".into()]);
+    }
+    if has_webgl() {
+        webgl::submit();
+        host::next_gpu_frame();
     }
     // Canvas drawing (from the frame callbacks just run, or earlier tasks) lands in this frame.
     if CANVAS_DIRTY.replace(false) {
         call(vec!["canvas".into()]);
     }
+    webgl::present();
 }
 
 /// A message from the embedder (JSON text) for `__stellaBridge.receive`. Errors receive throws take the uncaught path,
 /// which falls back only while the page loads (before its first frame).
 pub(crate) fn message(json: String) {
     call(vec!["message".into(), Value::String(json)]);
+}
+
+pub(crate) fn visibility(shown: bool) {
+    call(vec!["visibility".into(), Value::Bool(shown)]);
 }
 
 pub(crate) fn resized() {

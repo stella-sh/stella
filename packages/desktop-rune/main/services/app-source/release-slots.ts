@@ -43,6 +43,8 @@ export type ReleaseSlotsState = {
   baseReleasePath: string | null;
   /** Set when the supervisor fell back from a custom head that couldn't start to baseRelease. */
   customFallbackFrom?: string | null;
+  /** Proof belongs to one live activation, not just a commit (Undo can return to the same path and SHA). */
+  live?: { instance: string; spawnGen: number; id: number; hostId: number; commit: string; path: string };
   updatedAt: number;
 };
 
@@ -129,6 +131,7 @@ const ordered = (state: ReleaseSlotsState): ReleaseSlotsState => ({
   baseRelease: state.baseRelease,
   baseReleasePath: state.baseReleasePath,
   customFallbackFrom: state.customFallbackFrom ?? null,
+  ...(state.live ? { live: state.live } : {}),
   updatedAt: state.updatedAt,
 });
 
@@ -295,12 +298,13 @@ export const initializeSlotsFromExistingInstall = async (
  * stays as it is until this one is seen to start (promoteKnownGoodSlot). Custom installs leave custom mode
  * only through exitCustomModeToSlot.
  */
-export const activateReleaseSlot = async (options: { installRoot: string; commit: string }): Promise<ReleaseSlotsState> => {
+export const activateReleaseSlot = async (options: { installRoot: string; commit: string; expected?: string }): Promise<ReleaseSlotsState> => {
   const { installRoot, commit } = options;
   await requireSlotDir(installRoot, commit);
   return requireState(
     await updateReleaseSlots(installRoot, (current) => {
       const state = requireState(current);
+      if (options.expected && options.expected !== state.active) throw new ReleaseSlotsError("The active release changed before the switch");
       if (state.mode === "custom") throw new ReleaseSlotsError("this install runs its own changes; exitCustomModeToSlot switches it to a release");
       if (state.active === commit && state.activePath === releaseSlotPath(commit)) return state;
       return { ...state, mode: "slot", active: commit, activePath: releaseSlotPath(commit), customFallbackFrom: null };

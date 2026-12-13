@@ -21,6 +21,8 @@ pub struct Slots {
     pub base_release_path: Option<String>,
     #[serde(default)]
     pub custom_fallback_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<serde_json::Value>,
     pub updated_at: i64,
 }
 
@@ -35,6 +37,14 @@ fn slot_path_ok(p: &str, commit: Option<&str>) -> bool {
 }
 
 impl Slots {
+    pub fn live_id(&self, instance: &str, gen: u64) -> u64 {
+        let Some(v) = self.live.as_ref() else { return 0 };
+        if v["instance"] != instance || v["spawnGen"] != gen || v["commit"] != self.active || v["path"] != self.active_path {
+            return 0;
+        }
+        v["id"].as_u64().filter(|id| *id <= 9_007_199_254_740_991).unwrap_or(0)
+    }
+
     /// release-slots.ts releaseSlotsProblem: None when the supervisor may start from it.
     pub fn problem(&self) -> Option<&'static str> {
         if self.format != 1 { return Some("format"); }
@@ -167,6 +177,9 @@ pub fn update(paths: &Paths, change: impl FnOnce(Option<Slots>) -> Result<Option
     if Some(&next) == current.as_ref() {
         return Ok(current);
     }
+    if current.as_ref().is_some_and(|s| s.active != next.active || s.active_path != next.active_path) {
+        next.live = None;
+    }
     next.format = 1;
     next.updated_at = util::wall_ms();
     if let Some(p) = next.problem() {
@@ -261,6 +274,7 @@ pub fn migrate_existing(paths: &Paths, git: Option<&Path>) -> Result<Slots, Stri
             base_release: if customized { base.clone() } else { None },
             base_release_path: base_path.clone(),
             custom_fallback_from: None,
+            live: None,
             updated_at: 0,
         }))
     })?;

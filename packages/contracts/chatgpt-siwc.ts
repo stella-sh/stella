@@ -120,15 +120,37 @@ export const chatGptRefusedSignIn = (message: string): boolean => {
 export const chatGptBareBadRequest = (message: string): boolean =>
   /\bapi error \(400\): \{"message":"bad request","type":null,"code":null(?:,"param":null)?\}/.test(message.toLowerCase());
 
-export const chatGptAccessExpiry = (access: string): number | undefined => {
+const chatGptAccessClaims = (access: string) => {
   try {
     const payload = access.split(".")[1] ?? "";
     const padded = payload.replaceAll("-", "+").replaceAll("_", "/");
-    const claims = JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4))) as { exp?: unknown };
-    return typeof claims.exp === "number" && Number.isFinite(claims.exp) ? claims.exp * 1000 : undefined;
+    return JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4))) as {
+      exp?: unknown;
+      iss?: unknown;
+      scope?: unknown;
+      sub?: unknown;
+      "https://api.openai.com/auth"?: { chatgpt_plan_type?: unknown };
+    };
   } catch {
     return undefined;
   }
+};
+
+export const chatGptAccessExpiry = (access: string): number | undefined => {
+  const exp = chatGptAccessClaims(access)?.exp;
+  return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : undefined;
+};
+
+/** Display metadata only. The ChatGPT provider also accepts plain OpenAI API keys. */
+export const chatGptAccessPlan = async (access: string) => {
+  const claims = chatGptAccessClaims(access);
+  if (claims?.iss !== CHATGPT_SIWC.issuer || typeof claims.scope !== "string") return undefined;
+  if (!hasChatGptPlanUsage(claims.scope.split(/\s+/u))) return undefined;
+  const tier = claims["https://api.openai.com/auth"]?.chatgpt_plan_type;
+  const account = typeof claims.sub === "string" && claims.sub
+    ? (await chatGptAccessFingerprint(`stella:chatgpt:${claims.sub}`)).slice(0, 32)
+    : undefined;
+  return { account, tier: typeof tier === "string" && /^[a-z]{2,24}$/iu.test(tier) ? tier : undefined };
 };
 
 export const CHATGPT_SIGN_IN_ENDED_ERROR = `Your ChatGPT sign-in on this computer has ended. Sign in to ChatGPT again in Settings › AI plans, or choose another model. ${CHATGPT_PLAN_ERROR_MARK}`;

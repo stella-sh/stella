@@ -3,18 +3,19 @@ import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
 import { batched, flushPendingUpdates, modalOpen, pressedByKeys, render, renderChecked, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
 import { createStore, makeUseStore } from "./store";
 import { applyUiEnv } from "./services/ui-env";
-import { createUiLoader } from "./services/ui-loader";
+import { createAppUiLoader, type UiTarget } from "./services/ui-loader";
 import { appUiSpec } from "./services/app-ui-spec";
 import { scopeDisposerMethod, scopeUiFacing } from "./services/ui-scope";
 import { installRendererErrorRouting } from "./services/renderer-errors";
 import { scheduleHostShrink } from "./services/memory-trim";
+import { retainingHost } from "./services/retained-host";
 import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
 import { domHost, installDom } from "./dom";
@@ -32,6 +33,7 @@ import {
   desktopApiVault,
   domActionHooks,
   hostSwapHooks,
+  launcherVault,
   nativeTheme,
   uiHostVault,
   viewsHostVault,
@@ -51,35 +53,48 @@ const viewportOf = (win: BrowserWindow) => {
   return { width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y, devicePixelRatio: primaryDisplaySync().scaleFactor };
 };
 
-export async function runHost(options: { bundled?: boolean; runtimeBootFile?: string | null } = {}): Promise<void> {
+type BootOptions = { bundled?: boolean; runtimeBootFile?: string | null; requireBootFiles?: boolean };
+
+export async function runHost(options: BootOptions = {}): Promise<void> {
+  launcherVault.interfaceStarting = true;
+  try {
+    await bootHost(options);
+  } catch (error) {
+    // A boot-bundle exception is routed to the renderer, where an existing window would
+    // ordinarily survive it. During startup there is no working UI to fall back to.
+    launcherVault.interfaceBoot?.({ ok: false, error });
+    throw error;
+  }
+  launcherVault.interfaceStarting = false;
+  launcherVault.interfaceBoot?.({ ok: true });
+}
+
+async function bootHost(options: BootOptions): Promise<void> {
   const t_boot = now();
   bootMark("host-imports-done");
-  const ROOT = join(import.meta.dir, "..");
   const UI_SPEC = appUiSpec();
-  const APP_ENTRY = UI_SPEC.entry;
-  const APP_DIR = UI_SPEC.dir;
   const SERVICES = process.env.STELLA_RUNE_SERVICES === "1";
   if (SERVICES) prefetchInitialHostRuntime();
 
   installRendererErrorRouting();
   applyUiEnv();
-  const ui = createUiLoader({
-    entry: APP_ENTRY,
-    tsconfig: UI_SPEC.tsconfig,
-    external: UI_SPEC.external,
+  const ui = createAppUiLoader({
+    ...UI_SPEC,
+    requireBoot: options.requireBootFiles,
     bootCache: process.env.STELLA_RUNE_UI_CACHE !== "0",
     modules: "swap",
   });
   ui.warm();
 
   let swapN = 0;
-  async function loadApp(): Promise<any> {
-    const mod = await ui.load();
+  async function loadApp(target?: UiTarget, reload?: boolean): Promise<any> {
+    const mod = await ui.load(target, reload);
     swapN++;
     return mod;
   }
 
   const quit = (code: number) => {
+    if (code === 75 && retainingHost()) process.exit(code);
     command({ cmd: "quit", code });
     setTimeout(() => process.exit(code), 1000).unref();
   };
@@ -98,7 +113,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
-  const rebootedInPlace = engineVmGeneration() > 1;
+  const retained = Boolean(process.env.STELLA_RUNE_RETAINED_HOST_ID);
+  const rebootedInPlace = retained || engineVmGeneration() > 1;
   restoreHibernation();
   const opensOnContent =
     process.platform === "win32" ||
@@ -123,7 +139,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       withEngine: true,
       exit: quit,
       bootFile: options.runtimeBootFile ?? null,
+      ...(options.requireBootFiles && { requireBootFiles: true }),
     });
+    if (retained) win.adoptRetainedWindow(await engine.request<Parameters<BrowserWindow["adoptRetainedWindow"]>[0]>("host.window"));
     mainWindow = win;
     const contents = win.webContents;
     const stableApi = desktopApiVault.forContents(contents);
@@ -150,7 +168,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       open: (url, target, features) => { openWindowFrom(win, url, target, features); return null; },
       reload: () => contents.reload(),
     });
-    globalThis.addEventListener(CHAT_RESTORED_EVENT, engineUiRestored);
+    globalThis.addEventListener(CHAT_RESTORED_EVENT, retained ? () => command({ cmd: "host.restored" }) : engineUiRestored);
 
     const g = globalThis as Record<string, unknown>;
     g.desktop = stableApi;
@@ -190,8 +208,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   }
 
   stopAppearanceRevWatch();
-  const uiLoadedAt = Date.now();
+  let uiLoadedAt = Date.now();
   let app = await loadApp().catch(async (error: unknown) => {
+    if (options.requireBootFiles) throw error;
     console.error("[ui] first load failed, building again:", error instanceof Error ? error.message : error);
     const hydration = await import("@stella/node-shared/integrations/app-hydration");
     if (hydration.appHydrationInProgress()) {
@@ -232,7 +251,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       return true;
     });
   }
-  render(root(), { t0: t_boot });
+  const failed = renderChecked(root(), { t0: t_boot });
+  if (failed) throw failed.error;
   bootMark("ui-rendered");
   if (settling) {
     let released = false;
@@ -254,14 +274,14 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
     poll();
     void settling.settled
-      .then((timedOut) => (timedOut || engineVmGeneration() > 1 ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
+      .then((timedOut) => (timedOut || rebootedInPlace ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
       .finally(release);
   }
   sharedExeStarted();
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
-  if (rebootedInPlace) console.error(`[host] VM generation ${engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
+  if (rebootedInPlace) console.error(`[host] ${retained ? "Bun" : "VM"} generation ${process.env.STELLA_RUNE_RETAINED_HOST_ID ?? engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
   console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
   let watcherPaused = false;
@@ -270,6 +290,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let changed = "";
   let t_seen = 0;
   const builtMtime = new Map<string, number>();
+  let announced: { at: number; files: Set<string> } | null = null;
+  const alreadyApplied = (file: string, mtime: number) =>
+    announced && mtime > 0 && mtime <= announced.at && announced.files.has(join(ui.tree().dir, file));
   let appDirWatcher: FSWatcher | null = null;
   const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
   const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
@@ -281,6 +304,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   };
   const reconcileSaves = async () => {
     if (watcherPaused) return;
+    const tree = ui.tree();
+    const APP_DIR = tree.dir;
     try {
       const entries = await readdir(APP_DIR, { recursive: true, withFileTypes: true });
       let newestFile = "";
@@ -291,11 +316,12 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
         const rel = parent === APP_DIR ? entry.name : join(parent.slice(APP_DIR.length + 1), entry.name);
         if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
         const info = await stat(join(APP_DIR, rel)).catch(() => null);
-        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs) continue;
+        if (ui.tree() !== tree || watcherPaused) return;
+        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs || alreadyApplied(rel, info.mtimeMs)) continue;
         newestMtime = info.mtimeMs;
         newestFile = rel;
       }
-      if (newestFile && !watcherPaused && !pending && !watchSwap && builtMtime.get(newestFile) !== newestMtime) {
+      if (newestFile && ui.tree() === tree && !watcherPaused && !pending && !watchSwap && builtMtime.get(newestFile) !== newestMtime) {
         builtMtime.set(newestFile, newestMtime);
         t_seen = now();
         changed = newestFile;
@@ -304,8 +330,11 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     } catch {}
   };
   const startUiWatcher = () => {
-    if (appDirWatcher || watcherPaused) return;
+    const tree = ui.tree();
+    if (appDirWatcher || watcherPaused || tree.release) return;
+    const APP_DIR = tree.dir;
     appDirWatcher = watch(APP_DIR, { recursive: true }, (_ev, file) => {
+      if (tree !== ui.tree()) return;
       if (!file) {
         if (!watcherPaused) void reconcileSaves();
         return;
@@ -317,7 +346,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       }
       let mtime = -1;
       try { mtime = statSync(join(APP_DIR, file)).mtimeMs; } catch {}
-      if (!pending && builtMtime.get(file) === mtime) return;
+      if (alreadyApplied(file, mtime) || (!pending && builtMtime.get(file) === mtime)) return;
       builtMtime.set(file, mtime);
       if (!pending) t_seen = now();
       changed = file;
@@ -340,40 +369,61 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let watchSwap: Promise<boolean> | null = null;
   let watchSwapStartedAt = 0;
   let watchSwapOk = false;
+  const moveUiWatcher = () => {
+    uiLoadedAt = Date.now();
+    reconciledEarlySaves = true;
+    clearTimeout(uiWatcherTimer);
+    appDirWatcher?.close();
+    appDirWatcher = null;
+    if (pending) clearTimeout(pending);
+    pending = null;
+    watchSwap = null;
+    watchSwapOk = false;
+    watchSwapStartedAt = 0;
+    builtMtime.clear();
+    announced = null;
+    try { startUiWatcher(); } catch (error) { console.error("[ui] watcher:", error); }
+  };
   function swap() {
     if (pending) clearTimeout(pending);
     pending = null;
     let mtime = 0;
-    try { mtime = statSync(join(APP_DIR, changed)).mtimeMs; } catch {}
+    try { mtime = statSync(join(ui.tree().dir, changed)).mtimeMs; } catch {}
     watchSwapStartedAt = Date.now();
-    const running = applySwap(changed, t_seen, mtime);
+    const running = applySwap(changed, t_seen, { mtime, watcher: ui.tree(), reload: changed.endsWith(".json") });
     watchSwap = running;
     void running.then((ok) => { if (watchSwap === running) { watchSwapOk = ok; watchSwap = null; } });
     return running;
   }
 
   const builtByWatcher = (file: string) => {
-    const absolute = resolve(ROOT, "../..", file);
-    if (!absolute.startsWith(APP_DIR + "/")) return false;
+    const absolute = resolve(ui.tree().root, file);
+    if (!absolute.startsWith(ui.tree().dir + sep)) return false;
     try { return statSync(absolute).mtimeMs <= watchSwapStartedAt; } catch { return watchSwapStartedAt > 0; }
   };
 
-  function swapForUpdate(paths: string[]): Promise<boolean> {
+  function swapForUpdate(paths: string[], sourceDir?: string): Promise<boolean> {
+    const reload = paths.some((path) => path.endsWith(".json"));
+    if (sourceDir) return applySwap(paths.join(", ") || "app-source", now(), { target: { root: resolve(sourceDir), release: false }, reload, paths });
     if (pending) return swap();
     if (!watchSwap && watchSwapOk && paths.length > 0 && paths.every(builtByWatcher)) return Promise.resolve(true);
-    return applySwap(paths.join(", ") || "app-source", now());
+    return applySwap(paths.join(", ") || "app-source", now(), { reload, paths });
   }
 
+  type SwapRequest = { target?: UiTarget; paths?: string[]; watcher?: ReturnType<typeof ui.tree>; reload?: boolean; mtime?: number };
   let swapTail: Promise<unknown> = Promise.resolve();
-  let swapWaiting: Promise<boolean> | null = null;
-  function applySwap(label: string, t0: number, mtime = t0): Promise<boolean> {
-    if (swapWaiting) return swapWaiting;
+  function applySwap(label: string, t0: number, request: SwapRequest = {}): Promise<boolean> {
     const run = swapTail.then(() => {
-      swapWaiting = null;
-      return runSwap(label, t0, mtime);
+      if (request.watcher && (watcherPaused || ui.tree() !== request.watcher)) return false;
+      if (request.watcher && alreadyApplied(label, request.mtime ?? 0)) return true;
+      const target = request.target ?? ui.tree();
+      if (!target.release && request.paths?.length && target.root === ui.tree().root) {
+        announced = { at: now(), files: new Set(request.paths.map((p) => resolve(target.root, p))) };
+      }
+      if (target.release && !request.reload && ui.tree().release && ui.tree().root === target.root) return true;
+      return runSwap(label, t0, request.mtime ?? t0, target, request.reload);
     });
-    swapWaiting = run;
-    swapTail = run;
+    swapTail = run.catch(() => {});
     return run;
   }
 
@@ -407,9 +457,10 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   /** Renders a swapped UI; a component error on the way takes the swap back and renders the previous UI again. */
   function renderSwap(t0: number, previous: typeof app) {
-    const failed = renderChecked(root(), { t0, kind: 1 });
+    let failed: { error: unknown } | null;
+    try { failed = renderChecked(root(), { t0, kind: 1 }); } catch (error) { failed = { error }; }
     if (!failed) {
-      ui.retireReplaced();
+      if (ui.retireReplaced()) moveUiWatcher();
       return;
     }
     app = previous;
@@ -420,17 +471,17 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     throw failed.error instanceof Error ? failed.error : new Error(`a UI component threw while rendering: ${String(failed.error)}`);
   }
 
-  async function runSwap(label: string, t0: number, mtime: number): Promise<boolean> {
+  async function runSwap(label: string, t0: number, mtime: number, target: UiTarget, reload?: boolean): Promise<boolean> {
     const previous = app;
     try {
       if (SWAP_FX) command({ cmd: "swapfx.warm" });
-      const next = await loadApp();
+      const next = await loadApp(target, reload);
       const t_built = now();
       app = next;
       const { kind, swap } = ui.lastLoad();
       const how = swap && kind !== "fresh" ? `${kind}, ${swap.evaluated} module${swap.evaluated === 1 ? "" : "s"}${swap.reason ? `: ${swap.reason}` : ""}` : kind;
       if (kind === "refresh" && swap?.evaluated === 0) {
-        ui.commit();
+        ui.retireReplaced();
         console.error(`[ui] hot swap #${swapN} ${label}: no module changed (bundle+load ${(t_built - t0).toFixed(1)} ms)`);
         return true;
       }
@@ -460,6 +511,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms, held ${(t_committed - t_rendered).toFixed(1)} ms (${held})`);
       return true;
     } catch (err) {
+      if (ui.revert()) app = previous;
       bridge.releaseFrames();
       replayLayouts(false);
       if (SWAP_FX) {
@@ -485,23 +537,21 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     WebContents.host.onReload = (contents) => {
       reloadWindow?.(contents);
       if (contents.kind === "app") {
-        ui.startOver();
-        void applySwap("reload", now());
+        void applySwap("reload", now(), { reload: true });
       }
     };
     hostSwapHooks.uiBridge = {
-      async apply(paths) {
-        const ok = await swapForUpdate(paths);
+      async apply(paths, sourceDir) {
+        const ok = await swapForUpdate(paths, sourceDir);
         return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
       },
       async applyRelease(slotDir) {
-        ui.useRelease(join(slotDir, "packages", "desktop-rune", ".cache", "ui"));
-        const ok = await applySwap(`release ${basename(slotDir).slice(0, 12)}`, now());
+        const ok = await applySwap(`release ${basename(slotDir).slice(0, 12)}`, now(), { target: { root: resolve(slotDir), release: true } });
         return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
       },
       async quietFor() { return now() - lastInput; },
       setWatcherPaused(paused: boolean) {
-        if (paused && !watcherPaused) heldWhilePaused = 0;
+        if (paused && !watcherPaused) { heldWhilePaused = 0; watchSwapOk = false; }
         watcherPaused = paused;
         if (paused && pending) {
           clearTimeout(pending);

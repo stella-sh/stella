@@ -3640,7 +3640,6 @@
         "loadPreferences": "Încărcarea setărilor de model a eșuat.",
         "refreshTitle": "Modelele nu au putut fi reîmprospătate",
         "updateChatGptSpeed": "Actualizarea vitezei ChatGPT a eșuat.",
-        "updateDirectRuntime": "Actualizarea setării directe {runtime} a eșuat.",
         "updateEngine": "Actualizarea motorului a eșuat.",
         "updateImage": "Actualizarea setării de imagine a eșuat.",
         "updateModel": "Actualizarea setării de model a eșuat.",
@@ -3666,8 +3665,12 @@
       "verifyingChatGpt": "Se verifică modelele ChatGPT…",
       "voiceProviderAriaLabel": "Furnizor de voce",
       "waitingForChatGpt": "Se așteaptă ChatGPT…",
-      "nativeClaudeCodeHint": "Folosește configurația, abilitățile și serverele MCP din Claude Code instalat de tine, în locul mediului de agent al Stellei.",
-      "nativeClaudeCode": "Folosește Claude Code în schimb",
+      "fastMode": "Mod rapid",
+      "fastModeClaude": "Folosește credite Claude plătite.",
+      "fastModeClaudeTitle": "Activezi modul rapid pentru Claude?",
+      "fastModeClaudeBody": "Anthropic facturează modul rapid ca utilizare suplimentară, la tarifele API pentru acest mod. Se consumă credite plătite, nu cota inclusă în abonamentul Claude.",
+      "fastModeTurnOn": "Activează modul rapid",
+      "fastModeChatGpt": "Consumă mai mult din limita ChatGPT.",
       "stellaDefaultWithModel": "Implicit Stella ({model})"
     },
     "audio": {

@@ -1,3 +1,4 @@
+import { HostHandoff } from "../services/app-source/host-handoff.js";
 import { configureRuntimeAppServices } from "../services/runtime-app-services.js";
 import { configureDriveFiles } from "../services/drive-files.js";
 import { createAgentApi } from "../api/agent.js";
@@ -84,7 +85,7 @@ import { startupAppPainted } from "../observability/app-paint.js";
 import { buildBrowserExtensionClientsState, readBrowserExtensionRouting, saveBrowserExtensionRouting, } from "../services/browser-extension-routing-store.js";
 import { openDraftPreview } from "../../host/services/draft-preview.ts";
 import { isInstalledProduct } from "../app-identity.js";
-import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
+import { holdForRelaunch, isLauncherPresent, relaunchApp, reportLauncherLiveUpdate, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const POST_READY_NATIVE_DELAY_MS = 4_000;
 const EXTENSION_STATUS_SETTLE_MS = 30_000;
@@ -565,7 +566,18 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            applyRendererChanges: (paths) => state.rendererSource?.applyChanges(paths),
+            applyRendererChanges: (paths, sourceDir) => state.rendererSource?.applyChanges(paths, sourceDir),
+            handoff: new HostHandoff(),
+            reportLive: reportLauncherLiveUpdate,
+            live: {
+                canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
+                activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),
+                activateRuntime: async (targetDir, rollback, commit, sourceDir) => {
+                    const runner = state.stellaHostRunner;
+                    if (!runner) return { status: "busy" };
+                    return runner.activateRuntime(targetDir, rollback, commit, sourceDir);
+                },
+            },
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
                 if (!stellaWindowFocused()) return null;
@@ -595,7 +607,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             reportPrepared,
             relaunch: (options) => {
                 state.keepRuntimeAcrossRelaunch = options?.keepRuntime === true;
-                void relaunchKeepingWindow();
+                if (options?.retained) relaunchApp();
+                else void relaunchKeepingWindow();
             },
             updateScratchDir: path.join(app.getPath("userData"), "update-merge"),
             dispatchAgentBrief: async (brief) => {

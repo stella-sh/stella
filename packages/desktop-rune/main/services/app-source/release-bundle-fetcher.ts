@@ -7,10 +7,12 @@ import {
   openAppRelease,
   type AppBundleReleaseStatement,
   type AppReleasePublicKey,
+  type ReleaseDelta,
 } from "@stella/contracts/app-release";
 import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { PREBUILT_RELEASE_MARKER, readPrebuiltRelease } from "@stella/node-shared/shared/prebuilt-release";
+import { tryDeltas, type DeltaStep, type DeltaPlan } from "./release-delta.js";
 import { classifyInstallCustomization } from "./customization-classifier.js";
 import { raiseReleaseFloor, readReleaseState, type ReleaseState } from "./release-signature.js";
 import { isReleaseCommit, releasesDirOf, releaseSlotDir, releaseSlotPath, type ReleaseSlotPath } from "./release-slots.js";
@@ -37,8 +39,8 @@ import {
  *   2. its "release" envelope (stella-app-bundle, packages/contracts/app-release.ts; always required, as in
  *      prepare-bundle.ts) opened with the pinned keys, its namespace, branch and commit (tree, generation) checked, and its generation (source.issuedAt) against the install's
  *      ratchet floor (app-release-state / app-release-floors), the way the launchers check it;
- *   3. this platform's archive downloaded (resumed across tries), its exact size and signed sha256 checked
- *      before anything unpacks it;
+ *   3. reconstruct this platform's signed tar from signed deltas where possible; otherwise download the
+ *      full archive (resumed across tries). Check size and signed sha256 before anything unpacks it;
  *   4. unpacked with the system tar into releases/.staging-<commit>-<pid>, checked to hold the host and the boot
  *      bundles, and renamed to releases/<commit> in one step;
  *   5. the stella-engine build it pins staged where the launchers keep engines (runtimes/stella-engine-<version>,
@@ -135,6 +137,8 @@ export type FetchPrebuiltOptions = {
   branch: string;
   /** The commit to take; without it the channel's current release. */
   commit?: string | null;
+  /** Running finished slot, if any. A hint only: all reused bytes are verified. */
+  baseCommit?: string | null;
   baseUrl?: string;
   /** Lets baseUrl and the manifest's URLs be on this computer (a local verification harness). */
   allowLocalBaseUrl?: boolean;
@@ -421,6 +425,7 @@ export const engineBinIn = (dir: string, app: string | null) =>
  */
 export const stageReleaseEngine = async (options: {
   runtimesDir: string;
+  plan?: DeltaPlan;
   version: string;
   sha256: string;
   member: string | null;
@@ -443,11 +448,12 @@ export const stageReleaseEngine = async (options: {
   const download = path.join(runtimesDir, `.stella-engine-${version}.${unique}.download`);
   const staging = path.join(runtimesDir, `.stella-engine-${version}.${unique}.partial`);
   try {
-    await downloadVerified({ url, file: download, sha256: options.sha256, allowLocal: options.allowLocal, signal, log: options.log }).catch((error) => {
+    const patched = await tryDeltas({ kind: "engine", plan: options.plan, work: `${download}.work`, staging, unpack: unpackDelta(signal), allowLocal: options.allowLocal, signal, log: options.log });
+    if (!patched) await downloadVerified({ url, file: download, sha256: options.sha256, allowLocal: options.allowLocal, signal, log: options.log }).catch((error) => {
       throw new PrebuiltReleaseError("engine", `stella-engine ${version}: ${error instanceof Error ? error.message : String(error)}`);
     });
     if (app) {
-      if (!(await extractAll(download, staging, signal))) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive could not be unpacked`);
+      if (!patched && !(await extractAll(download, staging, signal))) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive could not be unpacked`);
       const stagedBin = engineBinIn(staging, app);
       const stat = await fs.lstat(stagedBin).catch(() => null);
       if (!stat?.isFile()) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive has no ${app}/Contents/MacOS/stella-engine`);
@@ -475,7 +481,7 @@ export const stageReleaseEngine = async (options: {
     let built = download;
     if (member) {
       await fs.mkdir(staging, { recursive: true });
-      if (!(await extractMember(download, staging, member, signal))) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive has no ${member}`);
+      if (!patched && !(await extractMember(download, staging, member, signal))) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive has no ${member}`);
       built = path.join(staging, ...member.split("/"));
       const stat = await fs.lstat(built).catch(() => null);
       if (!stat?.isFile()) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s ${member} is not a file`);
@@ -600,6 +606,59 @@ export const inspectPrebuiltRelease = async (options: FetchPrebuiltOptions & { a
   };
 };
 
+type LoadedRelease = Awaited<ReturnType<typeof loadRelease>>;
+type DeltaPlans = { app?: DeltaPlan; engine?: DeltaPlan };
+const MAX_DELTA_STEPS = 6;
+
+// One immutable edge per published release. Walk backwards by signed commit,
+// not by version arithmetic, and never execute or activate intermediate builds.
+// A long gap, a first install or an incomplete chain takes the full archive.
+const deltaPlans = async (options: FetchPrebuiltOptions, target: LoadedRelease): Promise<DeltaPlans> => {
+  const { platform, statement, bytes } = target;
+  const { baseCommit, installRoot } = options;
+  if (!baseCommit || !isReleaseCommit(baseCommit) || baseCommit === target.commit) return {};
+  const app: DeltaStep[] = [];
+  const engine: DeltaStep[] = [];
+  let version = statement.platforms[platform]?.engine?.version;
+  let zipBytes = 0;
+  let release = target;
+  let total = 0;
+  for (let i = 0; i < MAX_DELTA_STEPS; i++) {
+    const delta = release.statement.deltas?.[platform];
+    if (!delta || delta.app.tarBytes > MAX_ARCHIVE_BYTES) return {};
+    total += delta.app.bytes;
+    if (total >= bytes) return {};
+    const catalog = bundleManifestUrl({ ...options, commit: release.commit });
+    const step = (d: ReleaseDelta) => ({ url: new URL(`delta-${d.sha256}.zst`, catalog).href, delta: d });
+    app.unshift(step(delta.app));
+    const pin = release.statement.platforms[platform]?.engine;
+    // Even a re-publish under the same version must end at this exact ZIP.
+    const matches = pin && pin.version === version && (engine.length > 0 || pin.sha256 === statement.platforms[platform]?.engine?.sha256);
+    if (delta.engine && matches && delta.engine.tarBytes <= MAX_ARCHIVE_BYTES) {
+      if (!engine.length) zipBytes = delta.engine.zipBytes;
+      engine.unshift(step(delta.engine));
+      version = delta.engine.baseVersion;
+    }
+    if (delta.from === baseCommit) {
+      const plans: { app: DeltaPlan; engine?: DeltaPlan } = { app: { base: releaseSlotDir(installRoot, baseCommit), steps: app } };
+      if (version && engine.length && engine.reduce((n, s) => n + s.delta.bytes, 0) < zipBytes) {
+        plans.engine = { base: path.join(options.runtimesDir ?? path.join(installRoot, "runtimes"), `stella-engine-${version}`), steps: engine };
+      }
+      return plans;
+    }
+    if (i + 1 === MAX_DELTA_STEPS) break;
+    const prior = await loadRelease({ ...options, commit: delta.from, expectedGeneration: null, expectedTree: null });
+    if (prior.generation >= release.generation) return {};
+    release = prior;
+  }
+  return {};
+};
+
+const unpackDelta = (signal?: AbortSignal) => async (tar: string, into: string) => {
+  const result = await runQuiet(tarBinary(), ["-xf", tar, "-C", into], undefined, signal);
+  if (result.code !== 0) throw new Error(`delta tar exited ${result.code}: ${result.stderr.trim().slice(-300)}`);
+};
+
 /** Downloads, verifies and unpacks a signed prebuilt release into <installRoot>/releases/<commit> (see the top of the file). */
 export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions): Promise<StagedPrebuiltRelease> => {
   const { installRoot, signal, log } = options;
@@ -610,12 +669,16 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
   const releases = releasesDirOf(installRoot);
   await fs.mkdir(releases, { recursive: true });
   const slotDir = releaseSlotDir(installRoot, commit);
-  let reused = false;
+  const reusedSlot = await adoptSlot(slotDir, loaded.mark, log);
+  const plans: DeltaPlans = reusedSlot ? {} : await deltaPlans(options, loaded).catch((error: unknown) => {
+    signal?.throwIfAborted();
+    log?.("app-source.delta-unavailable", { reason: error instanceof Error ? error.message : String(error) });
+    return {};
+  });
+  let reused = reusedSlot;
   let resumed = false;
   // Already there (marked, or unpacked by a launcher and marked now): never downloaded again nor replaced.
-  if (await adoptSlot(slotDir, loaded.mark, log)) {
-    reused = true;
-  } else {
+  if (!reused) {
     const archiveUrl = resolveUrl(entry.url, entry.file, manifestUrl);
     if (!archiveUrl) throw new PrebuiltReleaseError("manifest", `the ${platform} entry names no archive`);
     // The sha256 is what is trusted; the origin rule only keeps the catalog from sending Stella elsewhere.
@@ -623,20 +686,23 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
     const archive = path.join(releases, `.download-${commit}-${platform}-${process.pid}.tar.gz`);
     const staging = path.join(releases, `.staging-${commit}-${process.pid}`);
     try {
+      await fs.rm(staging, { recursive: true, force: true });
       try {
-        // Named by what it must hash to, so a later try (this run's or the next check's) resumes it with a Range request.
-        const partialFile = path.join(releases, `.partial-${sha256}.tar.gz`);
-        resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes, allowLocal, partialFile, signal, log })).resumed;
+        const patched = await tryDeltas({ kind: "app", plan: plans.app, work: `${archive}.work`, staging, unpack: unpackDelta(signal), allowLocal, signal, log });
+        if (!patched) {
+          // Named by what it must hash to, so a later try (this run's or the next check's) resumes it with a Range request.
+          const partialFile = path.join(releases, `.partial-${sha256}.tar.gz`);
+          resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes, allowLocal, partialFile, signal, log })).resumed;
+          await fs.mkdir(staging, { recursive: true });
+          const unpacked = await runQuiet(tarBinary(), ["-xzf", archive, "-C", staging], undefined, signal);
+          if (unpacked.code !== 0) throw new PrebuiltReleaseError("unpack", `tar exited ${unpacked.code}: ${unpacked.stderr.trim().slice(-300)}`);
+        }
       } catch (error) {
         if (error instanceof DownloadError) {
           throw new PrebuiltReleaseError(error.why === "digest" || error.why === "size" ? "digest" : error.why === "untrusted-url" ? "untrusted-url" : error.why === "disk" ? "disk" : "download", error.message);
         }
         throw error;
       }
-      await fs.rm(staging, { recursive: true, force: true });
-      await fs.mkdir(staging, { recursive: true });
-      const unpacked = await runQuiet(tarBinary(), ["-xzf", archive, "-C", staging], undefined, signal);
-      if (unpacked.code !== 0) throw new PrebuiltReleaseError("unpack", `tar exited ${unpacked.code}: ${unpacked.stderr.trim().slice(-300)}`);
       const problem = (await slotProblem(staging)) ?? (await escapingLink(staging));
       if (problem) throw new PrebuiltReleaseError("incomplete", `the ${platform} build of ${commit.slice(0, 12)}: ${problem}`);
       const mark: SlotMark = { ...loaded.mark, at: Date.now() };
@@ -674,7 +740,8 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
     // taken only from the entry that names the signed version and archive.
     const sameEntry = entry.engine?.version === pinned.version && entry.engine?.sha256?.toLowerCase() === pinned.sha256.toLowerCase();
     const app = sameEntry && typeof entry.engine?.app === "string" ? entry.engine.app : null;
-    engine = await stageReleaseEngine({ runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, app, url, allowLocal, signal, log });
+    const plan = app || pinned.member ? plans.engine : undefined;
+    engine = await stageReleaseEngine({ plan, runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, app, url, allowLocal, signal, log });
   }
 
   log?.("app-source.prebuilt-staged", { commit: commit.slice(0, 12), platform, reused, resumed, keyId: verified.keyId, generation, engine: engine?.version ?? null });

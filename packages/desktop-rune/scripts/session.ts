@@ -1027,7 +1027,7 @@ const inheritedBackend = (): string | undefined => {
   try { return readFileSync("/proc/self/environ", "utf8").split("\0").some((entry) => entry === `VITE_STELLA_BACKEND_URL=${value}`) ? value : undefined; } catch { return undefined; }
 };
 
-const LENT_PREFERENCES = ["defaultModels", "modelOverrides", "reasoningEfforts", "agentRuntimeEngine", "useNativeClaudeCodeRuntime", "codexModel", "codexModelExplicit", "modelRevision", "chatGptModelGeneration", "codexReasoningEffort", "codexServiceTier", "claudeCodeModel", "claudeCodeReasoningEffort", "maxAgentConcurrency", "imageGeneration", "realtimeVoice"];
+const LENT_PREFERENCES = ["defaultModels", "modelOverrides", "reasoningEfforts", "agentRuntimeEngine", "claudeCodeFastMode", "codexModel", "codexModelExplicit", "modelRevision", "chatGptModelGeneration", "codexReasoningEffort", "codexServiceTier", "claudeCodeModel", "claudeCodeReasoningEffort", "maxAgentConcurrency", "imageGeneration", "realtimeVoice"];
 
 const SMALLEST: [RegExp, string][] = [[/^stella(?:\/.*)?$/i, "stella/light"], [/^claude-code(?:\/.*)?$/i, "claude-code/haiku"], [/^(?:chatgpt|codex|codex-cli)\//i, "chatgpt/gpt-6-luna"], [/^antigravity\//i, "antigravity/gemini-4-hydrogen"]];
 const smallestModels = (prefs: Record<string, unknown>): Record<string, unknown> => {

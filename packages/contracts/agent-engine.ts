@@ -13,15 +13,27 @@ export type AgentModelReasoningEffort = "none" | ReasoningEffortLevel;
 
 export type AgentModelConfigSnapshot = {
   engine: AgentRuntimeEngine;
-  subscriptionHarnessEnabled?: boolean;
   routeModel: string;
   engineModel?: string;
   reasoningEffort?: AgentModelReasoningEffort;
-  serviceTier?: CodexServiceTier;
   executionProfile?: "spawn_override";
 };
 
+// pi persists only provider + modelId. Keep the speed choice in that key, never in the provider's wire model name.
+export const splitFastMode = (reference: string): { reference: string; fastMode: boolean } =>
+  reference.endsWith(":fast")
+    ? { reference: reference.slice(0, -5), fastMode: true }
+    : { reference, fastMode: false };
+
+export const splitPlanSpeed = (pick: string): { reference: string; fastMode: boolean } =>
+  /^(?:claude(?:-code)?|codex(?:-cli)?|chatgpt)(?:[/:]|$)/u.test(pick)
+    ? splitFastMode(pick)
+    : { reference: pick, fastMode: false };
+
+export const fastModeModel = (model: string, fastMode?: boolean): string => fastMode ? model + ":fast" : model;
+
 type CloudExecutionSelectionBase = {
+  fastMode?: boolean;
   model: string;
   reasoningEffort: AgentModelReasoningEffort;
 };

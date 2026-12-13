@@ -1,3 +1,4 @@
+import { defaultAgentExecution } from "../cloud-spawn-model.js";
 import { releasingStub } from "../rpc-release.js";
 import { readAgentLineage, type AgentLineage } from "@stella/contracts/agent-depth";
 import {
@@ -578,7 +579,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       turnId: row.dispatch_id,
       prompt: payload.prompt,
       description: payload.description ?? "Placed agent run",
-      execution: payload.execution ?? snapshot.execution,
+      execution: payload.execution ?? defaultAgentExecution(snapshot.execution),
       audience: snapshot.allowance.audience,
       budgetMicroCents: snapshot.allowance.budgetMicroCents,
       source: "placement",

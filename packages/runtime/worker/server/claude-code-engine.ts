@@ -252,6 +252,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
         sessionKey: ref.sessionKey,
         ...(spec.resumeSessionId ? { persistedSessionId: spec.resumeSessionId } : {}),
         modelId: `claude-code/${spec.model}`,
+        fastMode: spec.fastMode === true,
         stellaAppDir: dataDir(),
         shellEnv: shellEnv(ref, cwd ?? process.cwd()),
         ...(cliBridgeSocketPath ? { cliBridgeSocketPath } : {}),

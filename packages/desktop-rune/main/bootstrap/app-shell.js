@@ -37,6 +37,10 @@ const presentWindow = (context, via) => {
     const shown = context.state.relaunchWindow;
     context.state.relaunchWindow = null;
     getMainLogger()?.process("startup.presentation", { intent: shown ?? "focused", via, elapsedMs: elapsedMs() });
+    if (process.env.STELLA_RUNE_RETAINED_HOST_ID) {
+        reportWindowPresented(context.state.windowManager.getFullWindow());
+        return;
+    }
     if (shown && shown !== "focused")
         context.state.windowManager.showWindowQuietly(shown);
     else

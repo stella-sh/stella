@@ -3633,7 +3633,6 @@
         "loadPreferences": "Échec du chargement des paramètres de modèle.",
         "refreshTitle": "Impossible d'actualiser les modèles",
         "updateChatGptSpeed": "Échec de la mise à jour de la vitesse ChatGPT.",
-        "updateDirectRuntime": "Échec de la mise à jour du paramètre direct {runtime}.",
         "updateEngine": "Échec de la mise à jour du moteur.",
         "updateImage": "Échec de la mise à jour du paramètre d'image.",
         "updateModel": "Échec de la mise à jour du paramètre de modèle.",
@@ -3659,8 +3658,12 @@
       "verifyingChatGpt": "Vérification des modèles ChatGPT…",
       "voiceProviderAriaLabel": "Fournisseur de voix",
       "waitingForChatGpt": "En attente de ChatGPT…",
-      "nativeClaudeCodeHint": "Utilise la configuration, les compétences et les serveurs MCP de votre installation Claude Code à la place de l'environnement d'agent de Stella.",
-      "nativeClaudeCode": "Utiliser Claude Code à la place",
+      "fastMode": "Mode rapide",
+      "fastModeClaude": "Utilise des crédits Claude payants.",
+      "fastModeClaudeTitle": "Activer le mode rapide pour Claude ?",
+      "fastModeClaudeBody": "Anthropic facture le mode rapide en supplément aux tarifs de l’API pour ce mode. Il utilise des crédits payants, pas le quota inclus dans votre abonnement Claude.",
+      "fastModeTurnOn": "Activer le mode rapide",
+      "fastModeChatGpt": "Consomme davantage de votre quota ChatGPT.",
       "stellaDefaultWithModel": "Stella par défaut ({model})"
     },
     "audio": {

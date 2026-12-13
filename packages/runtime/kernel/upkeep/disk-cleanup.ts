@@ -133,8 +133,9 @@ export const watchDisk = (host: DiskCleanupHost): (() => void) => {
   const stopEvery = forkEvery(CHECK_EVERY_MS, check);
   const releaseSleepHold = registerSleepHold({
     key: "disk-cleanup",
-    blocker: () => {
+    blocker: (purpose) => {
       if (running > 0) return "upkeep";
+      if (purpose === "update") return null;
       if (triedBeforeSleep || diskCleanupDue(host) === null) return null;
       triedBeforeSleep = true;
       check();

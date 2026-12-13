@@ -3619,7 +3619,6 @@
         "loadPreferences": "Kunne ikke laste inn modellinnstillingene.",
         "refreshTitle": "Kunne ikke oppdatere modellene",
         "updateChatGptSpeed": "Kunne ikke oppdatere ChatGPT-hastigheten.",
-        "updateDirectRuntime": "Kunne ikke oppdatere direkte {runtime}-innstilling.",
         "updateEngine": "Kunne ikke oppdatere motoren.",
         "updateImage": "Kunne ikke oppdatere bildeinnstillingen.",
         "updateModel": "Kunne ikke oppdatere modellinnstillingen.",
@@ -3645,8 +3644,12 @@
       "verifyingChatGpt": "Verifiserer ChatGPT-modeller…",
       "voiceProviderAriaLabel": "Stemmeleverandør",
       "waitingForChatGpt": "Venter på ChatGPT…",
-      "nativeClaudeCodeHint": "Bruker den installerte Claude Code-konfigurasjonen din med ferdigheter og MCP-servere i stedet for Stellas eget agentmiljø.",
-      "nativeClaudeCode": "Bruk Claude Code i stedet",
+      "fastMode": "Hurtigmodus",
+      "fastModeClaude": "Bruker betalte Claude-kreditter.",
+      "fastModeClaudeTitle": "Slå på hurtigmodus for Claude?",
+      "fastModeClaudeBody": "Anthropic fakturerer hurtigmodus som ekstra bruk til API-prisene for hurtigmodus. Bruken trekkes fra betalte kreditter, ikke fra kvoten i Claude-abonnementet ditt.",
+      "fastModeTurnOn": "Slå på hurtigmodus",
+      "fastModeChatGpt": "Bruker mer av ChatGPT-kvoten din.",
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {

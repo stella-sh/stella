@@ -1,8 +1,10 @@
+import { retainingHost } from "../host/services/retained-host.ts";
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platform-vault.ts";
 import { runAsKernel } from "../host/kernel/host-scope.ts";
 import { nativeClearTimeout, nativeSetTimeout } from "../host/kernel/native-timers.ts";
 import { openFdSocket } from "../host/platform/fd-socket.ts";
+import { slotsFileOf, updateReleaseSlots, type ReleaseSlotsState } from "./services/app-source/release-slots.js";
 import { thrownInUi } from "../host/services/renderer-errors.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
@@ -47,7 +49,14 @@ const spawnGen = (): number | undefined => {
   const gen = Number(process.env.STELLA_LAUNCHER_SPAWN_GEN);
   return Number.isSafeInteger(gen) && gen > 0 ? gen : undefined;
 };
-const statusFile = (): string | null => process.env.STELLA_LAUNCHER_STATUS_FILE?.trim() || null;
+const hostId = () => Number(process.env.STELLA_RUNE_RETAINED_HOST_ID) || 0;
+const liveSupervisor = () => process.env.STELLA_SUPERVISOR_LIVE === "1";
+const statusFile = (): string | null => {
+  const file = process.env.STELLA_LAUNCHER_STATUS_FILE?.trim();
+  if (!file) return null;
+  return liveSupervisor() && launcherVault.live ? `${file.slice(0, -5)}.g${launcherVault.live}.json` : file;
+};
+const generation = () => ({ spawnGen: spawnGen(), live: launcherVault.live });
 /** macOS and Linux: where the launcher (C or the Rust supervisor) listens for the host again after the fd-3 channel is lost. */
 const launcherSocket = (): string | null =>
   process.platform === "win32" ? null : process.env.STELLA_LAUNCHER_SOCKET?.trim() || null;
@@ -56,6 +65,10 @@ const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
   if (launcherPipe() || process.platform === "win32") {
     return Boolean(launcherPipe());
+  }
+  if (hostId()) {
+    launcherVault.fdChannelTaken = true;
+    return Boolean(launcherSocket());
   }
   let fdSocket = false;
   try {
@@ -74,7 +87,7 @@ export const isLauncherPresent = (): boolean => (launcherVault.present ??= detec
 const send = (message: Record<string, unknown>): boolean => {
   const ch = launcherVault.channel;
   if (!ch || ch.destroyed) return false;
-  ch.write(`${JSON.stringify(message)}\n`);
+  ch.write(`${JSON.stringify({ ...message, ...generation() })}\n`);
   return true;
 };
 
@@ -92,6 +105,7 @@ const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
  *     "turn": boolean,        // a reply was running at the last look (checked every 5 s until the window painted)
  *     "spawnGen"?: number,    // STELLA_LAUNCHER_SPAWN_GEN as the supervisor gave it to this spawn: a record from another
  *                             // spawn (an orphan host, a file that couldn't be deleted) is never taken for this one
+ *     "live"?: number,       // generation within the spawn; each gets its own <start>.g<id>.json after a live switch
  *     "error"?: string,       // with phase "failed": startup failed for good after the window painted (a dead runtime),
  *                             // so the supervisor recovers instead of waiting on a painted window
  *     "at": string }          // ISO time of this write; the file's mtime is what launchers check for freshness
@@ -111,7 +125,7 @@ const writeStatus = () => {
         phase: launcherVault.startupError ? "failed" : launcherVault.phase,
         channel: launcherVault.channelState,
         turn: launcherVault.turn,
-        spawnGen: spawnGen(),
+        ...generation(),
         ...(launcherVault.startupError ? { error: launcherVault.startupError } : {}),
         at: new Date().toISOString(),
       }),
@@ -153,8 +167,10 @@ const rank = (phase: LauncherStartupPhase | null) => (phase ? STARTUP_PHASES.ind
 const notePhase = (phase: LauncherStartupPhase) => {
   if (launcherVault.phase === null) {
     try {
-      const saved = JSON.parse(readFileSync(statusFile() ?? "", "utf8")) as { pid?: number; phase?: LauncherStartupPhase };
-      if (saved.pid === process.pid && rank(saved.phase ?? null) >= 0) launcherVault.phase = saved.phase!;
+      const saved = JSON.parse(readFileSync(statusFile() ?? "", "utf8")) as { pid?: number; phase?: LauncherStartupPhase; spawnGen?: number; live?: number };
+      if (saved.pid === process.pid && saved.spawnGen === spawnGen() && (saved.live ?? 0) === launcherVault.live && rank(saved.phase ?? null) >= 0) {
+        launcherVault.phase = saved.phase!;
+      }
     } catch {}
   }
   if (rank(phase) <= rank(launcherVault.phase)) return;
@@ -171,7 +187,7 @@ const noteChannel = (state: string) => {
 const replayStartup = () => {
   reportStartupPhase("host-connected");
   if (rank(launcherVault.phase) >= rank("window-painted")) reportStartupPhase("window-painted");
-  if (launcherVault.readySent) send({ op: "ready" });
+  if (launcherVault.readySent && !launcherVault.startupError) send({ op: "ready" });
 };
 
 const handleMessage = (message: Record<string, unknown>) => {
@@ -310,9 +326,100 @@ const openChannel = () => {
   });
 };
 
+type Activation = NonNullable<ReleaseSlotsState["live"]>;
+const currentSpawn = (live?: Activation): live is Activation => Boolean(live && live.instance === process.env.STELLA_LAUNCHER_INSTANCE &&
+  live.spawnGen === spawnGen() && Number.isSafeInteger(live.id) && live.id > 0);
+
+const adoptActivation = () => {
+  const root = process.env.STELLA_LAUNCHER_DATA_DIR;
+  if (!root || !liveSupervisor() || launcherVault.live || launcherVault.phase) return;
+  try {
+    const slots = JSON.parse(readFileSync(slotsFileOf(root), "utf8")) as ReleaseSlotsState;
+    const live = slots.live;
+    if (currentSpawn(live) && live.hostId === hostId() && live.commit === slots.active && live.path === slots.activePath) {
+      launcherVault.live = live.id;
+    }
+  } catch {}
+};
+
+let onLegacyReady: (() => void) | null = null;
+const sendReadyIfStarted = () => {
+  if (launcherVault.interfaceStarting || launcherVault.readySent || !launcherVault.windowReady || launcherVault.exiting || launcherVault.startupError) return;
+  if ((launcherVault.live || hostId()) && !launcherVault.runtimeStarted) return;
+  launcherVault.readySent = true;
+  notePhase("ready");
+  onLegacyReady?.();
+  onLegacyReady = null;
+  return send({ op: "ready" });
+};
+
+// A #105 launcher watches the original start for its whole lifetime. Give an accepted in-place
+// change its own full probation there too; the generation-aware supervisor owns this on newer installs.
+const legacyProbation = (root: string, live: Activation) => {
+  const timer = runAsKernel(() => nativeSetTimeout(() => {
+    void updateReleaseSlots(root, async (current) => {
+      if (!current || !currentSpawn(current.live) || current.live.id !== live.id || current.active !== live.commit ||
+          current.activePath !== live.path || launcherVault.live !== live.id || !launcherVault.readySent ||
+          !launcherVault.runtimeStarted || launcherVault.exiting || launcherVault.startupError) return current;
+      const status = JSON.parse(await readFile(statusFile()!, "utf8"));
+      if (status.pid !== process.pid || status.phase !== "ready" || status.spawnGen !== live.spawnGen || status.live !== live.id) return current;
+      if (live.path === "app") {
+        await git(path.join(root, "app"), ["update-ref", "--stdin"], {
+          input: `verify HEAD ${live.commit}\nupdate refs/stella/known-good ${live.commit}\n`, timeoutMs: 5_000,
+        });
+      }
+      return { ...current, knownGood: live.commit, knownGoodPath: live.path };
+    }).catch((error) => console.warn("[launcher] could not confirm the live version", error));
+  }, 60_000));
+  timer.unref?.();
+};
+
+const activate = async (commit: string, replacing: boolean): Promise<void> => {
+  if (!isLauncherPresent() || process.env.STELLA_SUPERVISOR_SLOTS !== "1") return;
+  const root = process.env.STELLA_LAUNCHER_DATA_DIR;
+  const instance = process.env.STELLA_LAUNCHER_INSTANCE;
+  const gen = spawnGen();
+  if (!root || !instance || !gen || !statusFile() || (replacing && !liveSupervisor())) {
+    throw new Error("The launcher cannot supervise this handoff.");
+  }
+  const slots = await updateReleaseSlots(root, (current) => {
+    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || launcherVault.relaunching || retainingHost()) {
+      throw new Error("Cannot confirm a version that isn't running.");
+    }
+    const last = currentSpawn(current.live) ? current.live.id : 0;
+    if (last && last !== (launcherVault.pendingHost || launcherVault.live)) throw new Error("A newer host owns this start.");
+    const id = Math.max(last, launcherVault.live, launcherVault.pendingHost) + 1;
+    return { ...current, live: { instance, spawnGen: gen, id, hostId: hostId() + Number(replacing), commit, path: current.activePath } };
+  });
+  const live = slots?.live;
+  if (!currentSpawn(live)) throw new Error("The launcher generation wasn't recorded.");
+  if (replacing) {
+    launcherVault.pendingHost = live.id;
+    return;
+  }
+  launcherVault.pendingHost = 0;
+  launcherVault.live = live.id;
+  launcherVault.phase = launcherVault.windowReady ? "window-painted" : "host-connected";
+  launcherVault.readySent = false;
+  writeStatus();
+  replayStartup();
+  if (!liveSupervisor()) onLegacyReady = () => legacyProbation(root, live);
+  sendReadyIfStarted();
+};
+
+/** After the active slot's interface and worker have accepted it, including taking a change back. */
+export const reportLauncherLiveUpdate = (commit: string) => activate(commit, false);
+/** The successor owns a fresh status path. This host keeps its old one until it has exited. */
+export const prepareLauncherHostReplacement = (commit: string) => activate(commit, true);
+
 export const connectLauncher = (options: { appDir?: string } = {}) => {
   if (options.appDir) launcherVault.appDir = options.appDir;
   if (!isLauncherPresent()) return;
+  adoptActivation();
+  launcherVault.interfaceBoot = (result) => {
+    if (result.ok) sendReadyIfStarted();
+    else reportLauncherStartupFailed(`Stella's interface didn't start: ${String(result.error)}`);
+  };
   launcherVault.setHandler(handleMessage);
   notePhase("host-connected");
   if (!launcherVault.channel) openChannel();
@@ -341,10 +448,9 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
         const ready = (via: "visible" | "presented" | "painted-grace") => {
           stopWaiting();
           if (launcherVault.readySent || window.isDestroyed()) return;
-          launcherVault.readySent = true;
+          launcherVault.windowReady = true;
           launcherVault.paintedAwaitingPresentation.clear();
-          notePhase("ready");
-          const written = send({ op: "ready" });
+          const written = sendReadyIfStarted();
           getMainLogger()?.process("startup.launcher-ready", {
             written,
             via,
@@ -417,6 +523,7 @@ const watchStartupFaults = () => {
 /** The Stella runtime is up: a later uncaught error in main is logged and survived, as always, not a failed start. */
 export const reportRuntimeStarted = () => {
   launcherVault.runtimeStarted = true;
+  sendReadyIfStarted();
   if (launcherVault.startupFaultTimer) nativeClearTimeout(launcherVault.startupFaultTimer);
   launcherVault.startupFaultTimer = null;
 };
@@ -469,7 +576,7 @@ const sendNow = (message: Record<string, unknown>): Promise<void> => {
   if (!socket || socket.destroyed) return Promise.resolve();
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, 2_000);
-    socket.write(`${JSON.stringify(message)}\n`, () => {
+    socket.write(`${JSON.stringify({ ...message, ...generation() })}\n`, () => {
       clearTimeout(timer);
       resolve();
     });
@@ -597,7 +704,7 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
 export const relaunchApp = (options: { quiet?: string | null } = {}) => {
   launcherVault.relaunching = true;
   launcherVault.relaunchQuiet = options.quiet ?? null;
-  if (isLauncherPresent()) {
+  if (isLauncherPresent() || retainingHost()) {
     launcherVault.relaunchRequested = true;
     app.quit();
     return;
@@ -624,7 +731,7 @@ export const isRelaunching = () => launcherVault.relaunching;
 
 export const launcherExitCode = () => {
   launcherVault.exiting = true;
-  const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
-  send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
+  const code = launcherVault.relaunchRequested && (isLauncherPresent() || retainingHost()) ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
+  if (code !== LAUNCHER_RELAUNCH_EXIT_CODE || !retainingHost()) send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
   return code;
 };

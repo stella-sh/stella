@@ -736,6 +736,7 @@ export const buildClaudeChildEnv = (options: {
 
 export const buildCloudClaudeTakeoverArgs = (options: {
   model: string;
+  fastMode?: boolean;
   reasoningEffort: AgentModelReasoningEffort;
   systemPrompt: string;
   stellaToolNames: readonly string[];
@@ -768,6 +769,7 @@ export const buildCloudClaudeTakeoverArgs = (options: {
   "",
   "--settings",
   JSON.stringify({
+    fastMode: options.fastMode === true,
     workflowKeywordTriggerEnabled: false,
     disableWorkflows: true,
     ...(options.postToolUseHookCommand && (options.nativeTools ?? []).length > 0
@@ -960,6 +962,7 @@ export const runCloudClaude = async (options: {
   const argsFor = (resumeSession: boolean) =>
     buildCloudClaudeTakeoverArgs({
       model: options.execution.model,
+      fastMode: options.execution.fastMode === true,
       reasoningEffort: options.execution.reasoningEffort,
       systemPrompt: options.systemPrompt,
       stellaToolNames: options.toolHost.claudeToolNames,

@@ -153,6 +153,7 @@ const streamEventsOf = (message: CloudCliAssistantMessage): Record<string, unkno
       type: "message_delta",
       delta: { stop_reason: STOP_REASONS[message.stopReason] },
       usage: { output_tokens: message.usage.output },
+      ...(message.planUsage ? { planUsage: message.planUsage } : {}),
     }),
     event({ type: "message_stop" }),
   );
@@ -253,6 +254,7 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
         ? {
             ...turn.execution,
             model: spec.model,
+            fastMode: spec.fastMode === true,
             ...(agentThreadId && isReasoningEffortLevel(spec.thinkingLevel)
               ? { reasoningEffort: spec.thinkingLevel }
               : {}),

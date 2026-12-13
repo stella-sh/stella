@@ -15,6 +15,7 @@ import {
   requireApproval,
   treeAt,
 } from "./lib/release-approval.mjs";
+import { checkLine, checkPrepared } from "./lib/desktop-release.mjs";
 import { ensureReleaseNote, releaseSigner } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -268,6 +269,8 @@ const sourceSha = run("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd
   if (problems.length && production) throw new Error(`Refusing to publish ${sourceSha.slice(0, 12)} to ${namespace}:\n  ${problems.join("\n  ")}`);
   for (const problem of problems) console.warn(`WARNING: ${problem}`);
   if (production) {
+    if (!stage) throw new Error("Production app-source is staged only. Use --stage, then the checked bundle promote.");
+    if (!branch || branch === "rune") checkLine(sourceSha);
     const approval = requireApproval({
       cwd: repoRoot,
       label: approvalLabel || undefined,
@@ -378,6 +381,12 @@ try {
     fetched = fetchBranch("main");
     if (fetched) console.log(`${namespace}/${UPSTREAM_REPO} has no ${branch} branch yet; it starts from main's tip.`);
   }
+  if (production && branch === "rune") {
+    if (!branchExists) throw new Error("Cannot read live rune for the rollback baseline.");
+    const base = git(["log", "-1", "--format=%B", "FETCH_HEAD"]).match(/^Stella-Source: ([0-9a-f]{40})$/m)?.[1];
+    if (!base) throw new Error("The live release has no source trailer.");
+    checkPrepared(option("proof-dir", ""), { base, source: sourceSha });
+  }
   if (fetched) git(["reset", "-q", "--soft", "FETCH_HEAD"]);
   git(["add", "-A"]);
   // Installs before #90.2 check an update that needs a restart by building it against the packages they
@@ -460,7 +469,7 @@ try {
 
 if (stage) {
   console.log(`Next: build its bundles (publish-app-bundle.mjs build --namespace ${namespace} --branch ${branch} --commit ${publishedTip} --upload, ` +
-    `or the workflow with commit=${publishedTip}), then publish-app-bundle.mjs assemble --namespace ${namespace} --branch ${branch} --promote ` +
+    `or the workflow with commit=${publishedTip}), then publish-app-bundle.mjs assemble --namespace ${namespace} --branch ${branch} --commit ${publishedTip} --promote ${production ? "--proof-dir <release folder>" : ""} ` +
     `to put ${branch}, the bundle manifest and the release notice on it together.`);
 } else {
   await announce(publishedTip);

@@ -50,6 +50,7 @@ export interface Interface {
 }
 
 export const make = (args: {
+  activation?: Promise<void>;
   hostBus: HostBus.Interface;
   config: SessionConfig.Interface;
   storage: SessionStorage.Interface;
@@ -96,6 +97,7 @@ export const make = (args: {
   };
 
   const runnerOptions: StellaHostRunnerOptions = {
+    ...(args.activation ? { activation: args.activation } : {}),
     deviceId: config.deviceId,
     stellaAppDir: init.stellaAppDir,
     stellaDataDir: init.stellaDataDirPath,

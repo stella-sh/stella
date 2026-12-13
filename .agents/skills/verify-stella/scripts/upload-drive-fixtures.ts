@@ -10,7 +10,7 @@ for (let index = 0; index < pairs.length; index += 2) {
   const local = pairs[index]!;
   const drivePath = pairs[index + 1]!;
   const bytes = readFileSync(local);
-  const contentType = local.endsWith(".mp4") ? "video/mp4" : local.endsWith(".md") ? "text/markdown" : local.endsWith(".png") ? "image/png" : "application/octet-stream";
+  const contentType = /\.html?$/i.test(local) ? "text/html" : Bun.file(local).type || "application/octet-stream";
   const prepared = await client.call("drive.prepareUpload", { path: drivePath, sizeBytes: bytes.byteLength, contentType });
   const put = await fetch(prepared.uploadUrl, { method: "PUT", headers: { "Content-Type": prepared.contentType }, body: bytes });
   if (!put.ok) throw new Error(`PUT ${put.status}`);

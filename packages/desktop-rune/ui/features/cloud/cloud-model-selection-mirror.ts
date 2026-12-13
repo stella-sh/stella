@@ -1,4 +1,6 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import {
+  type CodexServiceTier,
   DEFAULT_CODEX_MODEL,
   type CloudExecutionSelection,
 } from "@stella/contracts/agent-engine";
@@ -16,7 +18,10 @@ import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effor
 import { isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 
 export type MirroredModelPreferences = EngineRoutingPreferences &
-  EngineReasoningPreferences;
+  EngineReasoningPreferences & {
+    codexServiceTier: CodexServiceTier;
+    claudeCodeFastMode: boolean;
+  };
 
 const STELLA_DEFAULT_MODEL = "stella/default";
 const CONVERSATION_AGENT_KEYS = ["orchestrator", "general"] as const;
@@ -40,7 +45,8 @@ export const sameCloudExecution = (
   left.engine === right.engine &&
   left.provider === right.provider &&
   left.model === right.model &&
-  left.reasoningEffort === right.reasoningEffort;
+  left.reasoningEffort === right.reasoningEffort &&
+  Boolean(left.fastMode) === Boolean(right.fastMode);
 
 export function cloudExecutionFromLocal(
   preferences: MirroredModelPreferences,
@@ -53,6 +59,7 @@ export function cloudExecutionFromLocal(
         provider: "anthropic",
         model: preferences.claudeCodeModel || DEFAULT_CLAUDE_CODE_MODEL,
         reasoningEffort: preferences.claudeCodeReasoningEffort,
+        ...(preferences.claudeCodeFastMode && supportsClaudeFastMode(preferences.claudeCodeModel) ? { fastMode: true } : {}),
       };
     case "codex_cli":
       return {
@@ -60,6 +67,7 @@ export function cloudExecutionFromLocal(
         provider: "chatgpt",
         model: preferences.codexModel || DEFAULT_CODEX_MODEL,
         reasoningEffort: preferences.codexReasoningEffort,
+        ...(preferences.codexServiceTier === "fast" ? { fastMode: true } : {}),
       };
     default: {
       const model =
@@ -134,6 +142,8 @@ export function localPatchForCloudExecution(
       toLocalEffort(execution.reasoningEffort),
       CONVERSATION_AGENT_KEYS,
     ),
-    ...(engine === "codex_cli" ? { codexModelExplicit: true } : {}),
+    ...(engine === "codex_cli"
+      ? { codexModelExplicit: true, codexServiceTier: execution.fastMode ? "fast" : "standard" }
+      : { claudeCodeFastMode: execution.fastMode === true && supportsClaudeFastMode(execution.model) }),
   };
 }

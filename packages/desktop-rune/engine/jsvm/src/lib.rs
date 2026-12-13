@@ -74,6 +74,8 @@ pub(crate) enum Code<'a> {
     Source(&'a [u8]),
     #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     Bytecode(cache::Slice),
+    #[cfg(feature = "hermes")]
+    Builtin(&'static [u8]),
 }
 
 pub(crate) enum Failure {
@@ -99,6 +101,9 @@ impl From<JsError> for Failure {
 
 pub(crate) trait Vm {
     fn engine(&self) -> &'static str;
+    fn enable_interrupts(&mut self) -> Option<std::sync::Arc<dyn Fn() + Send + Sync>> {
+        None
+    }
     fn install(&mut self, modules: &[std::sync::Arc<Module>], cx: value::CxShared) -> Result<(), Failure>;
     fn eval(&mut self, code: Code<'_>, url: &str) -> Result<Option<FnId>, Failure>;
     fn compile(&mut self, src: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, Failure>;

@@ -148,6 +148,7 @@ export const createStellaHostRunner = (
   const context = createRunnerContext(options);
   context.toolHost.setToolCallHooks(context.hookEmitter);
   process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
+  let staged = Boolean(options.activation);
   let driveSyncStopped = false;
   let driveSyncHandle: import("./drive-sync/drive-sync.js").DriveSync | null = null;
   let driveSyncStartPromise: Promise<void> | null = null;
@@ -166,7 +167,7 @@ export const createStellaHostRunner = (
     return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
   };
   const ensureDriveSyncStarted = () => {
-    if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
+    if (staged || driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
     // A signed-in account's sync starts even before its sign-in is confirmed, so its folder works offline: files kept
     // here open, and one kept online only is reported as needing a connection.
     if (!resolveDriveAuth() && context.state.hasConnectedAccount !== true) return;
@@ -365,6 +366,7 @@ export const createStellaHostRunner = (
     deliver: deliverOrchestratorNote,
   });
   restartReportInbox = () => {
+    if (staged) return;
     if (
       context.state.hasConnectedAccount !== true ||
       !context.state.authToken?.trim()
@@ -375,6 +377,12 @@ export const createStellaHostRunner = (
     queueMicrotask(() => agentReportInbox.start());
   };
   restartReportInbox();
+  void options.activation?.then(() => {
+    staged = false;
+    if (!context.state.isRunning) return;
+    restartReportInbox();
+    ensureDriveSyncStarted();
+  });
   const agentHealthCheck = (): AgentHealth => {
     if (!context.state.isRunning) {
       return { ready: false, reason: "Stella runtime is not started", engine: "stella" };
@@ -475,10 +483,11 @@ export const createStellaHostRunner = (
       agentReportInbox.stop();
       await runtimeInitialization.stop();
     },
-    waitUntilInitialized: async () => {
+    waitUntilInitialized: async (options?: { verifyStartup?: boolean }) => {
       if (context.state.initializationPromise) {
         await context.state.initializationPromise;
       }
+      if (options?.verifyStartup) runtimeInitialization.verifyStartup();
     },
     getStellaSiteAuth: () => {
       const baseUrl = context.state.backendUrl?.trim();

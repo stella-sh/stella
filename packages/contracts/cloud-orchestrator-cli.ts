@@ -238,6 +238,7 @@ export type CloudCliAssistantMessage = {
   model: string;
   responseId?: string;
   usage: CloudCliUsage;
+  planUsage?: import("./plan-usage.js").PlanUsage;
   stopReason: "stop" | "length" | "toolUse" | "error" | "aborted";
   errorMessage?: string;
   timestamp: number;

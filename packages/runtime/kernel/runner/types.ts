@@ -22,6 +22,7 @@ import type { LocalChatAppendEventArgs } from "@stella/node-shared/storage/share
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
 
 export type StellaHostRunnerOptions = {
+  activation?: Promise<void>;
   deviceId: string;
   stellaAppDir: string;
   stellaDataDir: string;
@@ -305,7 +306,7 @@ export type RunnerPublicApi = {
   setCloudSyncEnabled: (enabled: boolean) => void;
   start: () => void;
   stop: () => Promise<void>;
-  waitUntilInitialized: () => Promise<void>;
+  waitUntilInitialized: (options?: { verifyStartup?: boolean }) => Promise<void>;
   getStellaSiteAuth: () => { baseUrl: string; authToken: string } | null;
   getStellaTrialSite: () => { baseUrl: string } | null;
   pushedDevices: () => import("@stella/contracts/turn-plane/placement").DeviceDestination[] | undefined;

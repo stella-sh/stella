@@ -550,6 +550,35 @@ export const buildOnScratch = async (args: {
   }
 };
 
+export async function prepareWorkerTree(cwd: string, commit: string, dir: string, log: Log) {
+  await fs.mkdir(dir, { recursive: true });
+  const root = await fs.mkdtemp(path.join(dir, `${commit}-`));
+  try {
+    await writeTree(cwd, commit, root, { filter: true });
+    await linkNodeModules(cwd, root);
+    await copyEnvFiles(cwd, root);
+    const checked = await checkRuntimeStarts(root, log, { work: `${root}-start-check`, why: "live runtime" });
+    if (!checked.ok || checked.skipped) {
+      await removeScratchDir(root);
+      return { ok: false as const, output: checked.ok ? checked.skipped! : checked.output };
+    }
+    await buildRuntimeBytecode(root, bunExecutable(), log);
+    return { ok: true as const, root };
+  } catch (error) {
+    await removeScratchDir(root).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function pruneWorkerTrees(dir: string, keep: string) {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-zA-Z0-9]{6}$/.test(entry.name)) continue;
+    const file = path.join(dir, entry.name);
+    if (path.resolve(file) !== path.resolve(keep)) await removeScratchDir(file);
+  }
+}
+
 const RUNTIME_BYTECODE_BUILDER = path.join("packages", "runtime", "scripts", "build-worker-bytecode.mjs");
 const RUNTIME_BYTECODE_TIMEOUT_MS = 2 * 60_000;
 

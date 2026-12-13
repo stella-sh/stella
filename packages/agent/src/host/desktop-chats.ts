@@ -8,6 +8,7 @@ import {
   dropStaleUsageLimitPauses,
   emptyUsageLimitPauses,
   summarizeUsageLimitPauses,
+  supportsClaudeFastMode,
   USAGE_LIMIT_PAUSE_STALE_MS,
   USAGE_LIMIT_RESUMED_TITLE,
   type ClaudeUsageLimitCard,
@@ -30,7 +31,7 @@ import {
   type AgentDirectorySessionRow,
   type AgentMessageSender,
 } from "@stella/contracts/agent-directory";
-import { DEFAULT_CODEX_MODEL } from "@stella/contracts/agent-engine";
+import { DEFAULT_CODEX_MODEL, fastModeModel, splitPlanSpeed } from "@stella/contracts/agent-engine";
 import { chatGptAccessFingerprint, CHATGPT_RENEWAL_FAILED_ERROR, CHATGPT_SIGN_IN_ENDED_ERROR } from "@stella/contracts/chatgpt-siwc";
 import { fitChatGptModel } from "@stella/contracts/engine-model-catalog";
 import type { LocalAgentPause } from "@stella/contracts/agent-pause";
@@ -184,7 +185,7 @@ import {
 } from "../stella/conversation-events.ts";
 import { conversationHistoryQuery } from "../stella/own-history.ts";
 import type { ClaudeCodeEngine, ClaudeCodeStatus } from "../engine/claude-code.ts";
-import { ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine } from "../engine/selection.ts";
+import { ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine, sameBaseModel } from "../engine/selection.ts";
 import { agentLogDeviceHolder, type AgentLogCalls } from "@stella/contracts/backend/agent-logs";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import { agentLogSync, importAgentLog, type AgentLogTransport } from "../stella/agent-log-sync.ts";
@@ -318,6 +319,7 @@ export type DesktopChatsOptions = {
   executionContext?(): Promise<ExecutionContextSnapshot | undefined>;
   accountStanding?(): Promise<AccountStanding | undefined>;
   stellaModel?(): string | undefined;
+  fastMode?(provider: string): boolean;
   topTierPlans?(): Promise<TopTierPlan[]>;
   /** The account's Always-on Stella is on and it has a top-tier plan connected. */
   alwaysOn?(): Promise<boolean>;
@@ -1420,7 +1422,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     return { provider: accountRegistryId(provider), modelId: model.id };
   };
 
-  const modelOfPick = async (pick: ModelPick | undefined, agentType: "orchestrator" | "general"): Promise<ModelRef> => {
+  const modelOfPick = async (pick: ModelPick | undefined, agentType: "orchestrator" | "general", fastMode = false): Promise<ModelRef> => {
     if (!pick || pick.kind === "stella") {
       const alias = pick?.alias ?? STELLA_DEFAULT_ALIAS;
       await ensureProvider(alias);
@@ -1429,14 +1431,18 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (pick.kind === "engine") {
       const engine = cliEngineOf(pick.engine);
       if (!engine) throw new Error(`${pick.engine} doesn't run on this computer.`);
-      return engine.ensureModel(pick.modelId);
+      const claudeFast = fastMode && pick.engine === CLAUDE_CODE_PROVIDER_ID;
+      if (claudeFast && !supportsClaudeFastMode(pick.modelId) && agentType === "general") {
+        throw new Error("Claude Code fast mode requires Opus or Fable, e.g. claude-code/opus:high:fast.");
+      }
+      return engine.ensureModel(fastModeModel(pick.modelId, claudeFast && supportsClaudeFastMode(pick.modelId)));
     }
     if (pick.kind === "direct" && isAccountProviderId(pick.provider) && !(await hasOwnKey(pick.provider, pick.modelId))) {
       return await ensureAccountModel(pick.provider, pick.modelId);
     }
     const ref = await byok.ensure(
       pick.kind === "direct" && pick.provider === CHATGPT_PROVIDER_ID
-        ? { ...pick, modelId: await chatGptModelFor(pick.modelId) }
+        ? { ...pick, modelId: fastModeModel(await chatGptModelFor(pick.modelId), fastMode) }
         : pick,
     );
     if ("error" in ref) throw new Error(ref.error);
@@ -1483,10 +1489,12 @@ export function desktopChats(options: DesktopChatsOptions) {
   const pickedModel = async (): Promise<ModelRef> => {
     const pick = parseModelPick(options.stellaModel?.());
     const problem = await pickProblem(pick);
-    if (!problem) return await modelOfPick(pick, "orchestrator");
+    const provider = pick?.kind === "engine" ? pick.engine : pick?.kind === "direct" ? pick.provider : undefined;
+    const fastMode = provider !== undefined && options.fastMode?.(provider);
+    if (!problem) return await modelOfPick(pick, "orchestrator", fastMode);
     if (pick?.kind === "direct" && pick.provider === CHATGPT_PROVIDER_ID && !standInActive()) {
       const signIn = options.chatGptSignIn?.();
-      if (signIn === "ended" || signIn === "signed_in") return await modelOfPick(pick, "orchestrator");
+      if (signIn === "ended" || signIn === "signed_in") return await modelOfPick(pick, "orchestrator", fastMode);
     }
     for (const standIn of STAND_INS) {
       if (await pickProblem(standIn)) continue;
@@ -1497,7 +1505,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       });
       return await modelOfPick(standIn, "orchestrator");
     }
-    return await modelOfPick(pick, "orchestrator");
+    return await modelOfPick(pick, "orchestrator", fastMode);
   };
 
   const ownPlanModel = async (): Promise<{ model: ModelRef; thinkingLevel: ModelThinkingLevel } | { refused: string }> => {
@@ -1570,8 +1578,10 @@ export function desktopChats(options: DesktopChatsOptions) {
     placement?: StellaPlacement,
   ): Promise<AgentModelChoice> => {
     if (placement) return { there: true };
-    const effort = /^(.+):(low|medium|high|xhigh|max)$/.exec(requested.trim());
-    const reference = (effort?.[1] ?? requested).trim();
+    const speed = splitPlanSpeed(requested.trim());
+    const effort = /^(.+):(low|medium|high|xhigh|max)$/.exec(speed.reference);
+    const reference = (effort?.[1] ?? speed.reference).trim();
+    if (speed.fastMode && reference.includes(":")) throw new Error("Append :fast once, after the reasoning effort.");
     const stellaDefault = reference.toLowerCase() === "stella";
     const pick = stellaDefault ? undefined : parseModelPick(reference);
     if (!pick && !stellaDefault) {
@@ -1592,7 +1602,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         );
       }
     }
-    const model = await modelOfPick(pick, "general");
+    const model = await modelOfPick(pick, "general", speed.fastMode);
     const thinkingLevel = (effort?.[2] as ModelThinkingLevel | undefined) ?? options.thinkingLevel?.();
     return { runsOn: { model, ...(thinkingLevel ? { thinkingLevel } : {}) } };
   };
@@ -1607,7 +1617,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       const problem = await options.claudeCodeProblem?.().catch(() => undefined);
       if (problem) throw new Error(`${problem} Pick another model, or ask the user to sign in to Claude on this computer.`);
     }
-    const effort = /:(low|medium|high|xhigh|max)$/u.exec(requested.trim())?.[1];
+    const effort = /:(low|medium|high|xhigh|max)$/u.exec(splitPlanSpeed(requested.trim()).reference)?.[1];
     const label = agentMoveModel(runsOn.model, effort) ?? requested;
     await setStellaModel(label);
     options.emit({ conversationId, events: [{ type: "model_picked", pick: label }] });
@@ -1690,7 +1700,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             );
           }
         }
-        const pick = model ? parseModelPick(model.replace(/:(?:low|medium|high|xhigh|max)$/u, "")) : undefined;
+        const pick = model ? parseModelPick(splitPlanSpeed(model).reference.replace(/:(?:low|medium|high|xhigh|max)$/u, "")) : undefined;
         if (pick?.kind === "direct" && pick.provider === CHATGPT_PROVIDER_ID) {
           const there = await device();
           const signedIn = there?.online ? deviceEngineSignIns(there.availability?.capabilities) : undefined;
@@ -3616,7 +3626,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     const model = await pickedModel();
     const agentDoc = await chat.harness.snapshot(AgentDoc, chat.root.id, context);
     const thinkingLevel = options.thinkingLevel?.() ?? "off";
-    const moved = agentDoc?.model?.provider !== model.provider || agentDoc?.model?.modelId !== model.modelId;
+    const moved = !sameBaseModel(agentDoc?.model, model);
     if (moved) {
       const window = handoverWindowOf(model, "orchestrator");
       const fit = await fitForHandover({ harness: chat.harness, conversation: chat.root, window, context, report: options.report }).catch(
@@ -3624,7 +3634,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       );
       if (fit) console.info("[stella-handover]", { from: agentDoc?.model, to: model, ...fit });
     }
-    if (moved || (agentDoc?.thinkingLevel ?? "off") !== thinkingLevel) {
+    if (moved || agentDoc?.model?.modelId !== model.modelId || (agentDoc?.thinkingLevel ?? "off") !== thinkingLevel) {
       await chat.root.configure(
         { model, thinkingLevel, ...(moved ? { extensions: orchestratorAgent(model).extensions } : {}) },
         context,

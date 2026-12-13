@@ -40,7 +40,7 @@ export const deviceEngineSignIns = (capabilities: readonly unknown[] | undefined
     : undefined;
 
 export const deviceEngineOfModel = (model: string): DeviceEngine | undefined => {
-  const pick = model.trim().replace(/:(?:low|medium|high|xhigh|max)$/u, "").toLowerCase();
+  const pick = model.trim().replace(/:fast$/u, "").replace(/:(?:low|medium|high|xhigh|max)$/u, "").toLowerCase();
   if (/^claude-code(?:\/|$)/u.test(pick)) return "claude-code";
   if (/^antigravity(?:\/|$)/u.test(pick)) return "antigravity";
   if (/^(?:chatgpt|codex|codex-cli)\//u.test(pick)) return "chatgpt";

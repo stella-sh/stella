@@ -1,3 +1,5 @@
+import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import { FastModeSwitch } from "./FastModeSwitch";
 import { font, fontSize, look, useTokens } from "../theme";
 import { useAgentModelPicker } from "./AgentModelPicker.styles";
 import { useState, useSyncExternalStore } from "react";
@@ -38,7 +40,7 @@ export function WebsiteModelPicker({
     getCloudExecutionSelectionSnapshot,
     () => null,
   );
-  const execution = localExecution ?? connections?.execution;
+  const execution = localExecution ?? connections?.selection ?? connections?.execution;
   const { groups, models, refresh, refreshing, error: catalogError } = useModelCatalog();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,20 +48,14 @@ export function WebsiteModelPicker({
   const selected = models.find((model) => model.id === current);
   const reasoningEffort = normalizeReasoningEffortLevel(execution?.reasoningEffort);
 
-  const select = async (model: string, effort: ReasoningEffortLevel = reasoningEffort) => {
-    if (pending || !isAuthenticated || !model) return;
+  const save = async (next: CloudExecutionSelection) => {
+    if (pending || !isAuthenticated || !next.model) return;
     setPending(true);
     setError(null);
     try {
-      const next = {
-        engine: "stella" as const,
-        provider: "stella" as const,
-        model,
-        reasoningEffort: effort,
-      };
       await cloudEnginesApi.setExecution(next);
       publishCloudExecutionSelection(next);
-      onSelected?.();
+      if (next.engine === "stella") onSelected?.();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -67,8 +63,14 @@ export function WebsiteModelPicker({
     }
   };
 
+  const select = (model: string, effort: ReasoningEffortLevel = reasoningEffort) =>
+    save({ engine: "stella", provider: "stella", model, reasoningEffort: effort });
+
   return (
     <col {...s.agentModelPicker}>
+      {execution ? <FastModeSwitch id="website-model-fast-mode" selection={execution}
+        disabled={!active || !isAuthenticated || !connections || pending}
+        onChange={(fastMode) => void save({ ...execution, fastMode })} /> : null}
       <ProviderModelPanel value={current} defaultLabel="Stella" currentLabel={selected ? getStellaResolvedModelName(selected) : execution?.model ?? "Stella"} groups={groups} visibleProviders={["stella"]} disabled={!active || !isAuthenticated || !connections || pending} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={(model) => void select(model)} reasoningEffort={reasoningEffort} onSelectReasoning={(model, effort) => void select(model, effort)} hideDefaultRow hideSelectedTitle onRefresh={() => void refresh()} catalogError={catalogError} refreshing={refreshing} />
       {error ? <text w="full" role="alert" {...look(fontSize.sm, font.emphasisWeight, { lh: 1.5 })} color={tk.c.destructive}>{error}</text> : null}
     </col>

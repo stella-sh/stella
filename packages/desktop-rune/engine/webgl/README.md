@@ -1,0 +1,24 @@
+# Native WebGL for HTML Apps
+
+Hermes pages use standard `canvas.getContext('webgl2')`, `webgl` and `experimental-webgl`. The browser-facing object model is in `../htmlpage/src/webgl.js`. This is not a Three.js adapter. Application code, renderer selection, shaders, materials and scene graphs stay with the page.
+
+## Routing and permissions
+
+The desktop renderer uses WebGL-compatible GLES 3 and GLES 2 contexts respectively. It opens a GL process only at context creation, never for a page that doesn't use GL. Classic scripts, JS modules, embedded dependencies and dedicated workers use the same native canvas implementation. Source inspection is only a hint for loading optional bindings; runtime errors can still disqualify a page. Missing devices, failed confinement and unsupported operations or page composition go to the existing in-app WebView. This is not a claim of Khronos conformance. Advertise an extension only when the JS interface exists **and** the active device supports it. Don't report fake success to keep a page native.
+
+A verified offline App document uses `PageHost::open_offline`, not the local-file path. The document is the sole binary response to an embedder-generated request. It has no file, origin, host bridge, custom protocol, navigation, clipboard or network grant. Scripts and media must be bundled. Audio uses bounded local decoding, mixing and native output. Only trusted, visible input can activate playback. Worker VMs have their own empty backing document, no owner-document or host access, bounded transfer queues, and the owner's visibility and display clock.
+
+## Renderer boundary
+
+- A disposable process per GL context enters the worker role before desktop startup. It starts with a private transport and a bounded drawing-buffer configuration, never arbitrary library paths. The VM queues checked GLES calls, not native addresses. A synchronous query drains previous calls. Lengths, object names, offsets and transfer layouts are checked **inside** the worker, not just by JS wrappers.
+- The host owns the display allocations. Platform-specific sharing is private to that worker and the renderer's GPU: Metal IOSurfaces via Mach rights on macOS, D3D11/12 shared NT textures on Windows, Vulkan external memory on Linux. ANGLE resolves the selected sample count, preserves page GL state and honors `preserveDrawingBuffer`. Acknowledged frames remain leased through GPU completion. Compositing a frame doesn't read it to the CPU; this also applies to worker-controlled DOM canvases. JS `readPixels`, `toBlob`, `drawImage`, and explicit bitmap transfers can still require pixel snapshots. These are distinct from the display path.
+- Blitz determines geometry, stacking, masks and clips. The Rune draw slot samples GPU images in order with ordinary raster layers (e.g. the game's 2D HUD). It doesn't replace the page with a separate window. Animated pages suspend when hidden. Limits include two live contexts per VM, four per engine, 4096 per drawing-buffer dimension and 8 megapixels per buffer, plus command, object and allocation bounds. Closing a page must not wait on the UI thread for a stalled driver.
+- All GL commands run under platform confinement: deny-default Seatbelt after trusted setup on Mac, no-capability AppContainer in a kill-on-close job on Windows, and deny-default seccomp synchronized across driver threads on Linux. Don't bypass confinement if the parent is already sandboxed.
+
+The Linux path needs a hardware Vulkan driver with external-memory and semaphore file-descriptor interop. NVIDIA reopens its device nodes on allocation; allow that only where kernel Landlock can synchronize a GPU-node-only rule across all driver threads. If a platform cannot provide the required interop or isolation, the page takes the normal in-app fallback.
+
+## Development
+
+From `packages/desktop-rune/engine`, build with `cargo build --release --features hermes --locked`. For a local Mac build run `node webgl/angle/fetch.mjs "$PWD/target/release/angle"`; the app packager stages and signs the two libraries and includes the notices. Windows and Linux build-time provisioning embeds the corresponding libraries and notices for the single-file launchers. Verify both the source archive and every extracted/cache member. No browser runtime or runtime download is required.
+
+When checking an App, confirm the actual worker, native frame draws and absence of a new WebContent process: a picture alone may be fallback. Check input, HUD, sound, tab suspension, teardown and a deliberately unsupported workload. Measure incremental host **plus** worker footprint against a warm, empty tab. Compare the same source bytes, physical drawing-buffer size, antialiasing and gameplay, never a reduced profile.

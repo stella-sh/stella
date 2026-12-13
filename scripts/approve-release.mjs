@@ -13,6 +13,7 @@
 // another commit. Run it only once the release is reviewed and has its go.
 
 import { spawnSync } from "node:child_process";
+import { checkLine } from "./lib/desktop-release.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -58,6 +59,7 @@ const source = git(["rev-parse", "--verify", `${ref}^{commit}`]);
 const tree = git(["rev-parse", `${source}^{tree}`]);
 const name = `${APPROVAL_TAG_PREFIX}${label}`;
 
+if (option("branch", "rune") === "rune") checked(() => checkLine(source));
 git(["fetch", "-q", "origin"]);
 if (!git(["for-each-ref", "--contains", source, "--format=%(refname)", "refs/remotes/origin/"])) {
   fail(`${source.slice(0, 12)} is on no origin branch; push the release branch first.`);

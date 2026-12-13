@@ -77,6 +77,7 @@ export function resolveBundledRuntimeFile(relativeToRuntimeRoot: string): string
 }
 
 export function resolveRuntimeWorkerEntry(options?: {
+  root?: string;
   bunBinaryPath?: string;
   /** The runtime sources' stamp when the caller has it (`resolveRuntimeWorkerEntryAsync`); else made here on demand. */
   sourceStamp?: string;
@@ -86,10 +87,10 @@ export function resolveRuntimeWorkerEntry(options?: {
   aot: RuntimeAotVerdict | null;
   bytecode: RuntimeBytecodeVerdict | null;
 } {
-  const root = getStellaAppDir();
+  const root = options?.root ?? getStellaAppDir();
   const source = runtimeSourceEntryPath(root);
   if (!existsSync(source)) {
-    return { path: resolveBundledRuntimeFile("worker/entry.js"), aot: null, bytecode: null };
+    return { path: options?.root ? source : resolveBundledRuntimeFile("worker/entry.js"), aot: null, bytecode: null };
   }
   let cachedStamp = options?.sourceStamp;
   const sourceStamp = () => (cachedStamp ??= computeRuntimeSourceStamp(root));
@@ -119,14 +120,16 @@ export function resolveRuntimeWorkerEntry(options?: {
  * first, so the JS thread isn't held while every runtime source file is stat-ed.
  */
 export async function resolveRuntimeWorkerEntryAsync(options?: {
+  root?: string;
+  requireStamp?: boolean;
   bunBinaryPath?: string;
 }): Promise<ReturnType<typeof resolveRuntimeWorkerEntry> & { sourceStamp?: string }> {
-  const root = getStellaAppDir();
+  const root = options?.root ?? getStellaAppDir();
   const judgesBuild =
     existsSync(runtimeSourceEntryPath(root)) &&
     ((!runtimeAotDisabled() && Boolean(readRuntimeAotBuild(root))) ||
       (process.env.STELLA_RUNTIME_FROM_SOURCE !== "1" && Boolean(readRuntimeBytecodeBuild(root))));
-  const sourceStamp = judgesBuild ? await computeRuntimeSourceStampAsync(root) : undefined;
+  const sourceStamp = options?.requireStamp || judgesBuild ? await computeRuntimeSourceStampAsync(root) : undefined;
   const entry = resolveRuntimeWorkerEntry({ ...options, ...(sourceStamp ? { sourceStamp } : {}) });
   return sourceStamp ? { ...entry, sourceStamp } : entry;
 }

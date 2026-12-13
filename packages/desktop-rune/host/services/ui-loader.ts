@@ -21,7 +21,7 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import { TRACE, traceRender } from "./trace";
 
-const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
+const HOST_ROOT = path.resolve(import.meta.dir, "../../../..");
 const CACHE_SETTLE_MS = 1500;
 const UI_PACK = "ui";
 /** The `ui` pack's pointer (`js_modules.rs` `unit_cache_dir`, jsvm `write_pack`): its pack file, then the unit keys it was written with. */
@@ -39,6 +39,9 @@ export type UiLoaderOptions = {
   settleMs?: number;
   idleStopMs?: number;
   bootCache?: boolean;
+  root?: string;
+  requireBoot?: boolean;
+  nextGeneration?: () => number;
   /** Builds only with the engine's oxc transpiler, confined to these folders: never a Bun.build child (it would run build code). */
   confinedTo?: string[];
   requireFrom?: string;
@@ -54,8 +57,8 @@ export class UiLoaderClosed extends Error {}
 
 /** A boot file and its line map, moved from the tree that built it to this one: every full id under its root or package
  * folder is renamed (unit code names app files relative to the root, so it needs no change). */
-const relocated = (boot: ModulesBootFile, lines: ModulesLines): { boot: ModulesBootFile; lines: ModulesLines; moved: <T>(record: Record<string, T>) => Record<string, T> } => {
-  const here = treeRoots();
+const relocated = (boot: ModulesBootFile, lines: ModulesLines, root: string): { boot: ModulesBootFile; lines: ModulesLines; moved: <T>(record: Record<string, T>) => Record<string, T> } => {
+  const here = treeRoots(root);
   const from = { root: boot.root ?? "", packages: boot.packages ?? "" };
   if (!from.root || (from.root === here.root && from.packages === here.packages)) return { boot, lines, moved: (record) => record };
   const move = (id: string) =>
@@ -86,13 +89,18 @@ type Child = { proc: Subprocess; ready: Promise<void>; builds: number; pending: 
 
 export function createUiLoader(loaderOptions: UiLoaderOptions) {
   const options = inEngineVm() ? { ...loaderOptions, bootCache: false } : loaderOptions;
+  const root = options.root ?? HOST_ROOT;
+  const appRoot = root === HOST_ROOT ? undefined : root;
+  const cacheDir = path.join(root, "packages/desktop-rune/.cache/ui");
+  const childScript = path.join(root, "packages/desktop-rune/host/services/ui-build-child.ts");
   const recycleAfter = options.recycleAfter ?? 100;
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
   const oxc = uiTranspiler() === "oxc" || (options.confinedTo && transpilerBinary()) ? createOxcBuilder() : null;
   const modulesFrom = envModules === "0" && !oxc ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
   const bootModules = modulesFrom === "boot";
-  const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && loads <= 1 && !registry);
+  const cacheKey = () => uiCacheKey({ ...options, modules: bootModules }, root);
+  const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && !appRoot && loads <= 1 && !registry);
   const hostRequire = createRequire(options.requireFrom ?? options.entry);
   shareHostModules(options.requireFrom ?? options.entry);
   installReadyLazy(hostRequire("react"));
@@ -115,7 +123,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     const c: Child = { proc: null!, ready: new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }), builds: 0, pending: new Map() };
     c.ready.catch(() => undefined);
     let startup: ReturnType<typeof setTimeout> | undefined;
-    c.proc = Bun.spawn([bunExecutable(), CHILD], {
+    c.proc = Bun.spawn([bunExecutable(), childScript], {
       cwd: path.dirname(options.entry),
       env: { ...process.env, NODE_ENV: uiBuildMode() },
       stdio: ["ignore", "ignore", "inherit"],
@@ -174,7 +182,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   const scheduleCache = (inputs: string[]) => {
     cancelCache();
     // A release slot is immutable: it ships its UI boot file, and nothing is written into it.
-    if (isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../.."))) return;
+    if (isPrebuiltReleaseDir(root)) return;
     cacheTimer = setTimeout(async () => {
       cacheTimer = null;
       const c = (cacheChild = spawnChild((gone) => { if (cacheChild === gone) cacheChild = null; }));
@@ -194,7 +202,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
         c.proc.send({ id, entry: options.entry, tsconfig: options.tsconfig, external: options.external, writeCache: inputs, modules: bootModules ? { have: {}, deps: null } : undefined } satisfies UiBuildRequest);
       });
       if (cacheChild === c) cancelCache();
-      requestSharedExeBuild("UI boot bundle");
+      if (!appRoot) requestSharedExeBuild("UI boot bundle");
     }, CACHE_SETTLE_MS);
     cacheTimer.unref();
   };
@@ -319,6 +327,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
 
   const first = options.firstGeneration ?? 0;
   let generation = first;
+  const nextGeneration = options.nextGeneration ?? (() => ++generation);
   let loads = 0;
   let bootBundle: ReturnType<typeof validUiCache> | null = null;
   let liveScope: UiScope | null = null;
@@ -333,20 +342,18 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let bootFrom: "boot file" | "built" | null = null;
   let prefetched: ReturnType<typeof build> | null = null;
   let bootBuildStartedAt: number | null = null;
-  /** The boot file of another release slot the next load takes (an in-place update to that release, `useRelease`). */
-  let pendingRelease: string | null = null;
   /** What the last load replaced, until its render commits (`commit`) or fails (`revert`). */
   let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
 
   const newRegistry = (lazy?: (file: string) => ReturnType<NonNullable<Parameters<typeof createUiRegistry>[0]["lazy"]>>) =>
-    createUiRegistry({ hostRequire, globals: options.globals, nextGeneration: () => ++generation, lazy, ...(TRACE ? { onRender: traceRender } : {}) });
+    createUiRegistry({ hostRequire, globals: options.globals, nextGeneration, appRoot, lazy, ...(TRACE ? { onRender: traceRender } : {}) });
 
   const loadBootModules = async (file: string, at: number): Promise<UiRegistry> => {
     const dir = path.dirname(file);
     const lineMap = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
     stillCurrent(at);
-    const { boot, lines, moved } = relocated(loadBootBundle(file) as unknown as ModulesBootFile, lineMap);
-    if (Object.keys(boot.lazy).length > 0) holdBuild(file);
+    const { boot, lines, moved } = relocated(loadBootBundle(file) as unknown as ModulesBootFile, lineMap, root);
+    if (Object.keys(boot.lazy).length > 0) holdBuild(file, root);
     const opened = new Set<string>();
     const reg: UiRegistry = newRegistry((module) => {
       const name = boot.lazy[module];
@@ -365,8 +372,13 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (key.startsWith(DEPS_CHUNK_PREFIX)) chunks[key.slice(DEPS_CHUNK_PREFIX.length)] = factory;
       else code[key] = factory;
     }
-    lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, pure: boot.pure, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
-    return reg;
+    try {
+      lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, pure: boot.pure, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
+      return reg;
+    } catch (error) {
+      reg.retireAll();
+      throw error;
+    }
   };
 
   const applyModules = (modules: ModulesBuild): UiModule => {
@@ -392,7 +404,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   };
 
   const track = (value: UiModule) => {
-    const id = ++generation;
+    const id = nextGeneration();
     alive.add(id);
     let root: unknown;
     try { root = value.Root ?? value.App ?? value; } catch { root = value; }
@@ -432,19 +444,21 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   return {
     warm() {
       if (loads > 0 || bootBundle) return;
-      if (oxc && inEngineVm() && !options.globals) {
+      if (oxc && inEngineVm() && !options.globals && !options.requireBoot) {
         bootBuildStartedAt = Date.now();
         prefetched = build();
         prefetched.catch(() => {});
       }
-      bootBundle = options.bootCache ? validUiCache().catch(() => null) : Promise.resolve(null);
-      void bootBundle.then((found) => { if (!found && !oxc && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
+      bootBundle = options.bootCache || options.requireBoot ? validUiCache(cacheDir).catch(() => null) : Promise.resolve(null);
+      if (!oxc && !appRoot && !options.requireBoot) void bootBundle.then((found) => {
+        if (!disposed && !found && loads <= 1 && !registry && !liveScope) child ??= spawnChild();
+      }).catch(() => {});
     },
     async hasBootBundle(): Promise<boolean> {
       if (loads > 0) return false;
       if (!bootBundle) this.warm();
       const found = await bootBundle;
-      return Boolean(found && found.key === uiCacheKey({ ...options, modules: bootModules }));
+      return Boolean(found && found.key === cacheKey());
     },
     async load(): Promise<UiModule> {
       const at = epoch;
@@ -453,32 +467,13 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (loads === 0 && !bootBundle) this.warm();
       const booting = loads++ === 0;
       if (!booting) invalidateBootVerifiedHead();
-      const release = booting ? null : pendingRelease;
-      pendingRelease = null;
-      const found = booting ? await bootBundle : release ? await validUiCache(release).catch(() => null) : null;
+      const found = booting ? await bootBundle : null;
       stillCurrent(at);
-      const boot = found && found.key === uiCacheKey({ ...options, modules: bootModules }) ? found.file : null;
-      // A release slot can't build its interface again: say why its boot file wasn't taken.
-      if (found && !boot && (release || isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../..")))) {
-        console.error(`[ui] the boot file's key differs from this host's: ${found.key} vs ${uiCacheKey({ ...options, modules: bootModules })}`);
-      }
-      if (release && !boot) throw new Error(`the release's interface build in ${release} doesn't fit this host (${found ? "another build key" : "missing"})`);
-      // A release's boot file replaces the whole interface: what it replaces stays until its render commits, so a
-      // render that throws takes it back (revert).
-      const stageRelease = () => {
-        if (!release) return;
-        staged = { registry, built: null, liveScope, startFresh };
-        startFresh = false;
-        if (registry) {
-          replacedRegistries.push(registry);
-          track(registry.entry());
-          registry = null;
-        }
-      };
-      if (release && boot) shareExternalsWith(boot);
+      const boot = found && found.key === cacheKey() ? found.file : null;
+      if (booting && options.requireBoot && !boot) throw new Error(`the interface build in ${cacheDir} doesn't fit this host (${found ? "another build key" : "missing"})`);
+      if (boot && appRoot) shareExternalsWith(boot);
       if (boot && bootModules) {
         try {
-          stageRelease();
           registry = await loadBootModules(boot, at);
           lastKind = "fresh";
           bootFrom = "boot file";
@@ -486,31 +481,25 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           settle();
           return registry.entry();
         } catch (error) {
-          if (error instanceof UiLoaderClosed) throw error;
-          if (release) {
-            this.revert();
-            throw error;
-          }
           registry?.retireAll();
           registry = null;
+          if (error instanceof UiLoaderClosed || options.requireBoot) throw error;
           console.error("[ui] boot file failed, building the UI:", error);
         }
       }
       let loaded: { value: UiModule; scope: UiScope } | null = null;
       let id = 0;
       if (boot && !bootModules) {
-        stageRelease();
-        id = ++generation;
-        mapBootBundle(path.basename(path.dirname(boot)), id);
+        id = nextGeneration();
         try {
-          loaded = evaluateInScope(id, () => loadBootBundle(boot));
+          loaded = evaluateInScope(id, () => {
+            mapBootBundle(path.basename(path.dirname(boot)), id);
+            return loadBootBundle(boot);
+          }, appRoot);
           bootFrom = "boot file";
           bootMark("ui-boot-bundle");
         } catch (error) {
-          if (release) {
-            this.revert();
-            throw error;
-          }
+          if (options.requireBoot) throw error;
           console.error("[ui] boot bundle failed, building the UI:", error);
         }
       }
@@ -543,8 +532,13 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           track(registry.entry());
           registry = null;
         }
-        id = ++generation;
-        loaded = evaluateInScope(id, () => evaluate(code, id));
+        id = nextGeneration();
+        try {
+          loaded = evaluateInScope(id, () => evaluate(code, id), appRoot);
+        } catch (error) {
+          this.revert();
+          throw error;
+        }
       }
       const { value, scope } = loaded;
       alive.add(id);
@@ -555,13 +549,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       lastSwap = null;
       settle();
       return value;
-    },
-    /**
-     * The next load takes the interface build of another release slot (its `packages/desktop-rune/.cache/ui`): an
-     * in-place update between two finished releases, whose immutable folders can't be rebuilt module by module.
-     */
-    useRelease(uiCacheDir: string) {
-      pendingRelease = uiCacheDir;
     },
     bootFrom: () => bootFrom,
     /** When the build the first load used started reading sources: saves after it may not be in that load. */
@@ -647,6 +634,83 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       oxc?.dispose();
       if (child) retire(child);
       synced = null;
+    },
+  };
+}
+
+export type UiTarget = { root: string; release: boolean };
+
+export function createAppUiLoader(options: UiLoaderOptions) {
+  let generation = 0;
+  const nextGeneration = () => ++generation;
+  const invalidateLazyImports = (root: string) => {
+    if (inEngineVm()) return;
+    const cache = createRequire(options.entry).cache;
+    const dir = path.join(root, "packages/desktop-rune/ui") + path.sep;
+    // The glob loader imports JSON directly by pathname, outside the UI module graph.
+    for (const file of Object.keys(cache)) if (file.startsWith(dir) && file.endsWith(".json")) delete cache[file];
+  };
+  const open = ({ root, release }: UiTarget, initial = false) => {
+    const entry = path.resolve(root, path.relative(HOST_ROOT, options.entry));
+    const loader = createUiLoader({
+      ...options,
+      root,
+      entry,
+      tsconfig: path.resolve(root, path.relative(HOST_ROOT, options.tsconfig)),
+      requireFrom: options.entry,
+      nextGeneration,
+      requireBoot: initial ? options.requireBoot : release,
+    });
+    return { root, release, dir: path.dirname(entry), loader };
+  };
+  let current = open({ root: HOST_ROOT, release: isPrebuiltReleaseDir(HOST_ROOT) }, true);
+  let previous: typeof current | null = null;
+  const close = (tree: typeof current) => {
+    tree.loader.retireAll();
+    tree.loader.dispose();
+  };
+  return {
+    tree: () => current,
+    warm: () => current.loader.warm(),
+    hasBootBundle: () => current.loader.hasBootBundle(),
+    bootFrom: () => current.loader.bootFrom(),
+    bootBuildStartedAt: () => current.loader.bootBuildStartedAt(),
+    freshBuilder: () => current.loader.freshBuilder(),
+    lastLoad: () => current.loader.lastLoad(),
+    wrap: (node: ReactNode) => current.loader.wrap(node),
+    liveGenerations: () => current.loader.liveGenerations(),
+    async load(target?: UiTarget, reload = false): Promise<UiModule> {
+      if (target && !target.release && (target.root !== current.root || reload)) invalidateLazyImports(target.root);
+      if (target && (current.root !== target.root || current.release !== target.release || (reload && target.release))) {
+        invalidateBootVerifiedHead();
+        const candidate = open(target);
+        try {
+          const mod = await candidate.loader.load();
+          previous = current;
+          current = candidate;
+          return mod;
+        } catch (error) {
+          close(candidate);
+          throw error;
+        }
+      }
+      if (reload) current.loader.startOver();
+      return current.loader.load();
+    },
+    revert() {
+      if (!previous) return current.loader.revert();
+      const failed = current;
+      current = previous;
+      previous = null;
+      close(failed);
+      return true;
+    },
+    retireReplaced() {
+      current.loader.retireReplaced();
+      const old = previous;
+      previous = null;
+      if (old) close(old);
+      return !!old;
     },
   };
 }

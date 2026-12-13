@@ -3629,7 +3629,6 @@
         "loadPreferences": "Não foi possível carregar as configurações de modelos.",
         "refreshTitle": "Não foi possível atualizar os modelos",
         "updateChatGptSpeed": "Não foi possível atualizar a velocidade do ChatGPT.",
-        "updateDirectRuntime": "Não foi possível atualizar a configuração direta de {runtime}.",
         "updateEngine": "Não foi possível atualizar o motor.",
         "updateImage": "Não foi possível atualizar a configuração de imagem.",
         "updateModel": "Não foi possível atualizar a configuração de modelo.",
@@ -3655,8 +3654,12 @@
       "verifyingChatGpt": "Verificando os modelos do ChatGPT…",
       "voiceProviderAriaLabel": "Provedor de voz",
       "waitingForChatGpt": "Aguardando o ChatGPT…",
-      "nativeClaudeCodeHint": "Usa a configuração, as habilidades e os servidores MCP do seu Claude Code instalado em vez do ambiente próprio da Stella.",
-      "nativeClaudeCode": "Usar o Claude Code em vez disso",
+      "fastMode": "Modo rápido",
+      "fastModeClaude": "Usa créditos pagos do Claude.",
+      "fastModeClaudeTitle": "Ativar o modo rápido no Claude?",
+      "fastModeClaudeBody": "A Anthropic cobra o modo rápido como uso adicional pelas tarifas da API para esse modo. Ele consome créditos pagos, não a cota incluída na sua assinatura do Claude.",
+      "fastModeTurnOn": "Ativar modo rápido",
+      "fastModeChatGpt": "Consome mais da sua cota do ChatGPT.",
       "stellaDefaultWithModel": "Padrão da Stella ({model})"
     },
     "audio": {

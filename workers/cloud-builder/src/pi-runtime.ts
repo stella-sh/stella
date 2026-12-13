@@ -1,3 +1,5 @@
+import { defaultAgentExecution } from "./cloud-spawn-model.js";
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
 import { isTaskStartPrompt } from "@stella/contracts/turn-plane/turn-start";
 import { workingToolName } from "@stella/contracts/working-status";
@@ -136,7 +138,8 @@ import {
 import { fitForHandover } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
-import type { AgentModelReasoningEffort, CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import { sameBaseModel } from "@stella/agent/engine/selection";
+import { fastModeModel, splitFastMode, splitPlanSpeed, type AgentModelReasoningEffort, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import { deviceModelRefusal, type ExecutionContextSnapshot } from "@stella/contracts/execution-context";
 import type { AccountStanding } from "@stella/contracts/account-standing";
@@ -619,9 +622,14 @@ type ThreadAgent = { authority: PiAuthority; model?: StellaModelSpec; conversati
 const planModels = (executions: Iterable<PiExecution | undefined>): Model<"openai-responses">[] => {
   const plans = new Map<string, Model<"openai-responses">>();
   for (const execution of executions) {
-    if (execution?.engine !== "chatgpt" || plans.has(execution.model)) continue;
-    const plan = chatGptModel(execution.model);
-    if (plan) plans.set(execution.model, plan);
+    if (execution?.engine !== "chatgpt") continue;
+    // Agents default to standard speed, including when their caller runs fast.
+    const ids = execution.fastMode ? [execution.model, fastModeModel(execution.model, true)] : [execution.model];
+    for (const id of ids) {
+      if (plans.has(id)) continue;
+      const plan = chatGptModel(id);
+      if (plan) plans.set(id, plan);
+    }
   }
   return [...plans.values()];
 };
@@ -946,10 +954,10 @@ export class PiConversationRuntime {
   #rootModel(execution: PiExecution) {
     if (execution.engine === "anthropic") {
       if (!this.#claudeCode) throw new Error("Claude Code can't run in this conversation's cloud.");
-      return this.#claudeCode.ensureModel(execution.model);
+      return this.#claudeCode.ensureModel(fastModeModel(execution.model, execution.fastMode));
     }
     return execution.engine === "chatgpt"
-      ? { provider: CHATGPT_PROVIDER_ID, modelId: execution.model }
+      ? { provider: CHATGPT_PROVIDER_ID, modelId: fastModeModel(execution.model, execution.fastMode) }
       : execution.engine === "provider"
         ? { provider: execution.provider, modelId: execution.model }
         : stellaModelRef("orchestrator", execution.model);
@@ -1216,12 +1224,15 @@ export class PiConversationRuntime {
         }
         const threads = this.#options.threadAgents;
         if (!threads) {
-          const claude = /^claude-code(?:\/([^:]+))?(?::(low|medium|high|xhigh|max))?$/.exec(requested);
+          const { reference, fastMode } = splitPlanSpeed(requested);
+          const claude = /^claude-code(?:\/([^:]+))?(?::(low|medium|high|xhigh|max))?$/.exec(reference);
           if (claude && caller.model?.provider === CLAUDE_CODE_PROVIDER_ID && this.#claudeCode) {
+            const model = claude[1] ?? splitFastMode(caller.model.modelId).reference;
+            if (fastMode && !supportsClaudeFastMode(model)) throw new Error("Claude fast mode requires Opus or Fable.");
             const thinkingLevel = (claude[2] as ModelThinkingLevel | undefined) ?? caller.thinkingLevel;
             return {
               runsOn: {
-                model: this.#claudeCode.ensureModel(claude[1] ?? caller.model.modelId),
+                model: this.#claudeCode.ensureModel(fastModeModel(model, fastMode)),
                 ...(thinkingLevel ? { thinkingLevel } : {}),
               },
             };
@@ -2505,7 +2516,7 @@ export class PiConversationRuntime {
     const { harness, root } = await this.open();
     const agent = await root.agent(context);
     const model = this.#rootModel(binding.authority.execution);
-    if (agent.model && (agent.model.provider !== model.provider || agent.model.modelId !== model.modelId)) {
+    if (agent.model && !sameBaseModel(agent.model, model)) {
       const window =
         model.provider === CLAUDE_CODE_PROVIDER_ID
           ? (this.#claudeCode?.handoverWindow(model.modelId, "orchestrator") ?? 0)
@@ -2666,7 +2677,7 @@ export class PiConversationRuntime {
   }
 
   #threadModel(execution: PiExecution, model: StellaModelSpec | undefined) {
-    if (execution.engine === "chatgpt") return { provider: CHATGPT_PROVIDER_ID, modelId: execution.model };
+    if (execution.engine === "chatgpt") return { provider: CHATGPT_PROVIDER_ID, modelId: fastModeModel(execution.model, execution.fastMode) };
     if (execution.engine === "provider") return { provider: execution.provider, modelId: execution.model };
     if (execution.engine === "anthropic") throw new Error("A Claude Code agent thread runs in a container of its own.");
     if (!model) throw new Error("An agent on Stella's models needs its model.");
@@ -2675,11 +2686,12 @@ export class PiConversationRuntime {
 
   async #runAuthority(run: AgentRun, context: Context): Promise<PiAuthority> {
     const { harness, root } = await this.open();
+    const inherited = (authority: PiAuthority): PiAuthority => ({ ...authority, execution: defaultAgentExecution(authority.execution) });
     let threadId: string | undefined = run.threadId;
     let conversationId: ConversationId | undefined = run.agentConversationId;
     while (threadId !== undefined) {
       const owned = this.#threadAgents.get(threadId);
-      if (owned) return owned.authority;
+      if (owned) return threadId === run.threadId ? owned.authority : inherited(owned.authority);
       const parent = conversationId
         ? (await harness.snapshot(StellaAgentDoc, conversationId, context))?.parentConversationId
         : undefined;
@@ -2687,7 +2699,7 @@ export class PiConversationRuntime {
       conversationId = parent as ConversationId;
       threadId = (await harness.snapshot(StellaAgentDoc, conversationId, context))?.threadId;
     }
-    return (await this.#agentState()).authority;
+    return inherited((await this.#agentState()).authority);
   }
 
   async #hostedConversation(threadId: string, context: Context): Promise<number | undefined> {

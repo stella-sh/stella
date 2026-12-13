@@ -3661,7 +3661,6 @@
         "loadPreferences": "Nie udało się wczytać ustawień modeli.",
         "refreshTitle": "Nie udało się odświeżyć modeli",
         "updateChatGptSpeed": "Nie udało się zaktualizować prędkości ChatGPT.",
-        "updateDirectRuntime": "Nie udało się zaktualizować bezpośredniego ustawienia {runtime}.",
         "updateEngine": "Nie udało się zaktualizować silnika.",
         "updateImage": "Nie udało się zaktualizować ustawienia obrazów.",
         "updateModel": "Nie udało się zaktualizować ustawienia modelu.",
@@ -3687,8 +3686,12 @@
       "verifyingChatGpt": "Weryfikowanie modeli ChatGPT…",
       "voiceProviderAriaLabel": "Dostawca głosu",
       "waitingForChatGpt": "Czekanie na ChatGPT…",
-      "nativeClaudeCodeHint": "Używa konfiguracji, umiejętności i serwerów MCP z zainstalowanego u Ciebie Claude Code zamiast własnego środowiska Stelli.",
-      "nativeClaudeCode": "Użyj zamiast tego Claude Code",
+      "fastMode": "Tryb szybki",
+      "fastModeClaude": "Zużywa płatne kredyty Claude.",
+      "fastModeClaudeTitle": "Włączyć tryb szybki w Claude?",
+      "fastModeClaudeBody": "Anthropic rozlicza tryb szybki jako dodatkowe użycie według stawek API dla tego trybu. Zużywa on płatne kredyty, a nie limit w ramach subskrypcji Claude.",
+      "fastModeTurnOn": "Włącz tryb szybki",
+      "fastModeChatGpt": "Zużywa więcej z limitu ChatGPT.",
       "stellaDefaultWithModel": "Domyślny Stelli ({model})"
     },
     "audio": {

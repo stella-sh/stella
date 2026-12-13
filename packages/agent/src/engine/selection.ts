@@ -1,3 +1,4 @@
+import { fastModeModel, splitFastMode } from "@stella/contracts/agent-engine";
 import type { ModelRef } from "@earendil-works/pi-durable";
 
 export const CLAUDE_CODE_PROVIDER_ID = "claude-code";
@@ -12,10 +13,19 @@ export const onClaudeCode = (model: ModelRef | undefined): boolean => model?.pro
 export const onAntigravityCli = (model: ModelRef | undefined): boolean => model?.provider === ANTIGRAVITY_CLI_PROVIDER_ID;
 export const onCliEngine = (model: ModelRef | undefined): boolean => onClaudeCode(model) || onAntigravityCli(model);
 
+export const standardSpeed = (model: ModelRef): ModelRef => {
+  if (!onClaudeCode(model) && model.provider !== "chatgpt") return model;
+  const { reference, fastMode } = splitFastMode(model.modelId);
+  return fastMode ? { ...model, modelId: reference } : model;
+};
+
+export const sameBaseModel = (before: ModelRef | undefined, after: ModelRef): boolean =>
+  before?.provider === after.provider && standardSpeed(before).modelId === standardSpeed(after).modelId;
+
 export const cliEnginePick = (model: ModelRef, thinkingLevel?: string): string => {
   const effort = thinkingLevel && thinkingLevel !== "off" && thinkingLevel !== "minimal" ? `:${thinkingLevel}` : "";
-  const modelId = model.modelId.trim();
-  return `${model.provider}${modelId && modelId !== "default" ? `/${modelId}` : ""}${effort}`;
+  const { reference: modelId, fastMode } = onClaudeCode(model) ? splitFastMode(model.modelId.trim()) : { reference: model.modelId.trim(), fastMode: false };
+  return fastModeModel(`${model.provider}${modelId && modelId !== "default" ? `/${modelId}` : ""}${effort}`, fastMode);
 };
 
 export const engineExtensionChange = (model: ModelRef | undefined): { add?: { name: string }[] } =>

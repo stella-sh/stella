@@ -50,6 +50,7 @@ export const chatTurnFingerprintSource = (
           provider: request.execution.provider,
           model: request.execution.model,
           reasoningEffort: request.execution.reasoningEffort,
+          ...(request.execution.fastMode ? { fastMode: true } : {}),
         }
       : undefined,
     lane: request.lane,

@@ -25,6 +25,10 @@ on:
         description: "Upload to R2 and move the branch's manifest (off: build only)"
         type: boolean
         default: false
+      uploadOnly:
+        description: "Staged lanes: upload signed entries only; the release coordinator owns assembly"
+        type: boolean
+        default: false
       withdraw:
         description: "Platforms to drop from a commit that already offers them (comma-separated; empty: none)"
         type: string
@@ -34,7 +38,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-app-bundles-${{ inputs.namespace }}
+  # Staged disjoint lanes write only their own immutable archive and entry.
+  group: publish-app-bundles-${{ inputs.namespace }}-${{ inputs.uploadOnly && format('{0}-{1}', inputs.commit, inputs.platforms) || 'catalog' }}
   cancel-in-progress: false
 
 env:
@@ -85,7 +90,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
@@ -110,7 +115,7 @@ jobs:
 
   publish:
     needs: [plan, build]
-    if: ${{ inputs.publish && !cancelled() }}
+    if: ${{ inputs.publish && !cancelled() && (!inputs.uploadOnly || needs.build.result == 'success') }}
     environment: ${{ inputs.namespace == 'stella-app-prod' && 'Production' || 'Preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -121,6 +126,9 @@ jobs:
           sparse-checkout: |
             scripts
             packages/contracts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
       - name: Release signer
         run: |
@@ -148,4 +156,5 @@ jobs:
           if [ -d out ] && [ -n "$(ls -A out)" ]; then
             node scripts/publish-app-bundle.mjs upload --namespace "${{ inputs.namespace }}" --branch "${{ inputs.branch }}" --dir out
           fi
+          if [ "${{ inputs.uploadOnly }}" = true ]; then exit 0; fi
           node scripts/publish-app-bundle.mjs assemble --namespace "${{ inputs.namespace }}" --branch "${{ inputs.branch }}" --commit "${{ needs.plan.outputs.commit }}" ${WITHDRAW:+--withdraw "$WITHDRAW"}

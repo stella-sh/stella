@@ -7,10 +7,12 @@ publish = false
 
 [features]
 default = []
+desktop = ["js", "stella-webgl/desktop"]
 # Page scripts run on the embedded Hermes VM (stella-jsvm); without it a page with scripts falls back.
-js = ["dep:stella-jsvm", "stella-jsvm/hermes"]
+js = ["dep:oxc", "dep:image", "dep:stella-jsvm", "stella-jsvm/hermes", "dep:stella-webgl", "dep:rayon", "dep:cpal", "dep:symphonia"]
 
 [dependencies]
+oxc = { version = "=0.158.0", features = ["semantic"], optional = true }
 blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "system-fonts", "floats", "text-transform-icu"] }
 blitz-html = { version = "=0.3.0-beta.6", default-features = false }
 blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["svg"] }
@@ -22,7 +24,10 @@ peniko = "0.6.0"
 parley = { version = "0.13", default-features = false, features = ["std"] }
 bytemuck = "1"
 png = "0.18"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 stella-jsvm = { path = "../jsvm", optional = true }
+cpal = { version = "0.15.3", optional = true }
+symphonia = { version = "0.5.5", default-features = false, features = ["aac", "isomp4", "mp3", "pcm", "wav"], optional = true }
 serde_json = "1"
 url = "2.5"
 regex = "1"
@@ -30,6 +35,13 @@ data-url = "0.3"
 cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+stella-webgl = { path = "../webgl", optional = true }
+rayon = { version = "1", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFNotificationCenter", "CFString"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFontManager"] }
 
 # The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
 [target.'cfg(target_os = "linux")'.dependencies]

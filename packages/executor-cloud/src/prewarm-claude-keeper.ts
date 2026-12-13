@@ -59,6 +59,7 @@ export type WarmSpareClaudeConfig = {
   conversationId?: string;
   accountKey: string;
   model: string;
+  fastMode?: boolean;
   reasoningEffort: AgentModelReasoningEffort;
   systemPrompt: string;
   skills?: GeneralAgentPromptSkills;
@@ -129,6 +130,7 @@ const warmClaudeKeeper = async (
     const postToolUseHookCommand = `"${process.execPath}" "${hookScript}"`;
     const args = buildCloudClaudeTakeoverArgs({
       model: config.model,
+      fastMode: config.fastMode === true,
       reasoningEffort: config.reasoningEffort,
       systemPrompt: fullSystemPrompt,
       stellaToolNames: claudeToolMcpHost.claudeToolNames,

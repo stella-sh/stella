@@ -3598,7 +3598,6 @@
         "loadPreferences": "載入模型設定失敗。",
         "refreshTitle": "無法重新整理模型",
         "updateChatGptSpeed": "更新 ChatGPT 速度失敗。",
-        "updateDirectRuntime": "更新直連 {runtime} 設定失敗。",
         "updateEngine": "更新引擎失敗。",
         "updateImage": "更新圖片設定失敗。",
         "updateModel": "更新模型設定失敗。",
@@ -3624,8 +3623,12 @@
       "verifyingChatGpt": "正在驗證 ChatGPT 模型…",
       "voiceProviderAriaLabel": "語音供應商",
       "waitingForChatGpt": "正在等待 ChatGPT…",
-      "nativeClaudeCodeHint": "使用你已安裝的 Claude Code 設定、技能和 MCP 伺服器，而不是 Stella 自己的執行框架。",
-      "nativeClaudeCode": "改用 Claude Code",
+      "fastMode": "快速模式",
+      "fastModeClaude": "使用 Claude 付費點數。",
+      "fastModeClaudeTitle": "要為 Claude 開啟快速模式嗎？",
+      "fastModeClaudeBody": "Anthropic 將快速模式計為額外用量，依快速模式的 API 費率收費。費用從付費點數扣除，不會使用 Claude 訂閱內含的額度。",
+      "fastModeTurnOn": "開啟快速模式",
+      "fastModeChatGpt": "消耗更多 ChatGPT 使用額度。",
       "stellaDefaultWithModel": "Stella 預設（{model}）"
     },
     "audio": {

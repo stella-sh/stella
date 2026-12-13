@@ -1,5 +1,6 @@
+import { remoteUsageOf, taskPlanUsage, type RemoteUsage } from "./task-plan-usage.ts";
 import { executionMismatchText, modelUnavailableText } from "@stella/contracts/gateway/model-unavailable";
-import { WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
+import { SPAWN_AGENT_MODEL_DESCRIPTION, WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
 import { historyReadFromEnd, historyReadRange } from "@stella/contracts/history-search";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { AssistantMessage, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
@@ -87,7 +88,7 @@ import {
   safeguardTaskFailure,
 } from "@stella/contracts/safeguard-block";
 import { takeNativeToolCall } from "../engine/native-calls.ts";
-import { cliEnginePick, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine } from "../engine/selection.ts";
+import { cliEnginePick, sameBaseModel, standardSpeed, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine } from "../engine/selection.ts";
 import { parseStellaModelId, stellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
 import { MAX_AGENT_DEPTH, StellaAgentDoc, type StellaAgentRole, type StellaPendingNote, type SwitchedRunsOn } from "./agent-doc.ts";
 import { agentMoveModel } from "./agent-move-model.ts";
@@ -133,6 +134,7 @@ type AgentRecord = {
   reported: number[];
   remote?: true;
   remoteRun?: RemoteRun;
+  remoteUsage?: RemoteUsage;
   answered?: string[];
   outcome?: AgentAttemptOutcome;
   failed?: true;
@@ -378,6 +380,8 @@ export const noteRemoteReport = async (
     if (report.status === "canceled") noteRemote(state, report.threadId, { kind: "stopped", requestId: report.requestId });
     return true;
   }
+  const usage = remoteUsageOf(agentReportBody(report.text) ?? report.text);
+  if (usage) state.agents[report.threadId]!.remoteUsage = usage;
   noteRemote(state, report.threadId, { kind: "reported", requestId: report.requestId, outcome: reportStatusOf(report) });
   return true;
 };
@@ -1413,7 +1417,8 @@ export function stellaAgents(host: StellaAgentsHost) {
             wasFinished && wakersAtEnd !== undefined && wakersAtEnd.length > 0
               ? await (host.startedWakeSince?.(threadId, runStartedAt) ?? Promise.resolve(false)).catch(() => false)
               : false;
-          const hostNote = answered !== undefined ? await host.runNote?.(run, context).catch(() => undefined) : undefined;
+          const usage = boundHarness ? await planUsage.note(boundHarness, agentConversationId, context) : undefined;
+          const hostNote = usage ?? (answered !== undefined ? await host.runNote?.(run, context).catch(() => undefined) : undefined);
           await runtime.commit(async (tx) => {
             const send = await settleNotes(tx, agentConversationId);
             const next = (report?: string, status?: AgentAttemptOutcome): { status: "running"; checkpoint: ReporterState } => ({
@@ -1698,7 +1703,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   });
 
   const childRun = (caller: RunsOn): RunsOn => {
-    const parent = caller.model;
+    const parent = caller.model && standardSpeed(caller.model);
     const thinking = caller.thinkingLevel ? { thinkingLevel: caller.thinkingLevel } : {};
     if (parent?.provider !== STELLA_PROVIDER_ID) {
       return { model: parent, ...thinking };
@@ -1713,7 +1718,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   const sameEngine = (caller: RunsOn, placement: StellaPlacement): string | undefined => {
     if (!caller.model || !onCliEngine(caller.model)) return undefined;
     if (placement.kind === "cloud" && computerOnlyProviderOf(caller.model.provider)) return undefined;
-    return cliEnginePick(caller.model, caller.thinkingLevel);
+    return cliEnginePick(standardSpeed(caller.model), caller.thinkingLevel);
   };
 
   const chooseAgentModel = async (
@@ -1766,7 +1771,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           throw new Error("A Messages reply can't run on Antigravity: its own file tools can't be turned off.");
         }
         await host.ensureModel?.(runsOn.model, context);
-        const moved = agent?.model?.provider !== runsOn.model.provider || agent?.model?.modelId !== runsOn.model.modelId;
+        const moved = !sameBaseModel(agent?.model, runsOn.model);
         const interrupted =
           (await store.snapshot(LiveDoc, agentConversationId, context))?.run !== undefined &&
           (onCliEngine(agent?.model) || onCliEngine(runsOn.model));
@@ -1999,8 +2004,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       }),
       model: opt(
         str({
-          description:
-            "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning.",
+          description: SPAWN_AGENT_MODEL_DESCRIPTION,
         }),
       ),
       destination: opt(
@@ -2059,7 +2063,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         throw new Error(`"${requested}" runs only where you are, not ${describePlacement(placement)}.`);
       }
       const runsOn = choice && "runsOn" in choice ? choice.runsOn : childRun(callerAgent);
-      if (choice && runsOn.model) await host.ensureModel?.(runsOn.model, context);
+      if (runsOn.model && (choice || runsOn.model !== callerAgent.model)) await host.ensureModel?.(runsOn.model, context);
       const engine = choice && "engine" in choice ? choice.engine : undefined;
       const engineHost = engine ? host.engine?.(engine) : undefined;
       if (engine && !engineHost) throw new Error(`"${requested}" runs on ${engine}, which this host cannot start agents on.`);
@@ -2414,6 +2418,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   });
 
   let boundHarness: Harness | undefined;
+  const planUsage = taskPlanUsage(async (harness, id, context) => Object.values((await harness.snapshot(StellaAgentsDoc, id, context))?.agents ?? {}));
   const longCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const LONG_CALLS_TOLD_KEPT = 16;
   const LONG_CALL_RECHECK_MS = 60_000;
@@ -2650,7 +2655,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       model: opt(
         str({
           description:
-            'Optional, for an agent you started: the model to run it on from now on, as for spawn_agent ("<provider>/<model>", "claude-code[/<model>]", "antigravity/<model>", ":low" to ":max" for reasoning).',
+            'Optional, for an agent you started: the model to run it on from now on, as for spawn_agent ("<provider>/<model>", "claude-code[/<model>]", "antigravity/<model>", ":low" to ":max" for reasoning; append ":fast" last for Claude Code or Codex fast mode).',
         }),
       ),
       done: opt(bool({ description: SEND_MESSAGE_DONE_DESCRIPTION })),
@@ -3723,7 +3728,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       replyOnly && (!chosen.model || onAntigravityCli(chosen.model) || (choice !== undefined && "engine" in choice))
         ? { model: { provider: STELLA_PROVIDER_ID, modelId: stellaModelId("general", STELLA_DEFAULT_MODEL) } }
         : chosen;
-    if (runsOn.model && (args.model || runsOn !== chosen)) await host.ensureModel?.(runsOn.model, context);
+    if (runsOn.model) await host.ensureModel?.(runsOn.model, context);
     return await harness.commit(async (tx) => {
       const created = await createAgent(tx, {
         parentConversationId: root.id,
@@ -4175,6 +4180,10 @@ export function stellaAgents(host: StellaAgentsHost) {
     /** Names, by cloud id, the starter inputs its ledger now counts as answered, so the cloud credits exactly those. */
     const withAnswered = async (result: PlacedAgentResult & { status: "ok" }): Promise<PlacedAgentResult> => {
       const record = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId];
+      if (result.finalText) {
+        const note = await planUsage.note(harness, agent.id, context);
+        if (note) result = { ...result, finalText: result.finalText + "\n\n" + note };
+      }
       const ids = record ? answeredStarterIds(record) : [];
       return ids.length > 0 ? { ...result, starterAnswered: ids.slice(-200) } : result;
     };
@@ -4917,6 +4926,11 @@ export function stellaAgents(host: StellaAgentsHost) {
     waitingExtension,
     bind: (harness: Harness) => {
       boundHarness = harness;
+      try {
+        planUsage.observe(harness);
+      } catch {
+        // An unavailable observer must not stop the harness. The reporter can still read committed receipts.
+      }
     },
     startAgent,
     agentRecords,
