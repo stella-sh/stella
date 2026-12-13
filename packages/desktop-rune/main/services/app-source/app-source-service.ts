@@ -2702,8 +2702,8 @@ export class AppSourceService {
               await this.checkHandoff(Boolean(recheck));
               if (await git(cwd, ["rev-parse", "HEAD"]) !== to) throw new ActivationFailed("busy", "Stella changed meanwhile.");
             },
-            select: async () => slotsMove && this.plainUpdater
-              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot)
+            select: async (stageHost) => slotsMove && this.plainUpdater
+              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot, stageHost)
               : to,
             restore,
             log: this.options.log,
@@ -2717,7 +2717,7 @@ export class AppSourceService {
             if (install) await this.dischargeDeps(cwd, "kept");
             await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
             await settled(false);
-            this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", active: successor.slice(0, 12) });
+            this.options.log("app-source.handoff", { files: paths.length, mode: "retained-host", to: successor.slice(0, 12) });
             this.logTimeline("retained-host");
           } catch (error) {
             this.options.log("app-source.settle-failed", { message: errorMessage(error) });

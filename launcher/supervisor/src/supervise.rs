@@ -149,7 +149,7 @@ fn base_env(ctx: &Ctx) -> Vec<(String, String)> {
         "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS", "STELLA_LAUNCHER_RTTIME_RELAUNCHED", "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN",
         "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN", "STELLA_RUNE_SERVICES", "STELLA_LAUNCHER_PIPE", "STELLA_LAUNCHER_SOCKET",
         "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SPAWN_GEN", "STELLA_PREBUILT_RELEASE", "STELLA_SUPERVISOR_SLOTS",
-        "STELLA_SUPERVISOR_LIVE", "STELLA_RUNE_RETAINED_HOST_ID",
+        "STELLA_SUPERVISOR_LIVE", "STELLA_SUPERVISOR_PENDING_HOST", "STELLA_RUNE_RETAINED_HOST_ID",
     ];
     let harness = [
         "STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR", "STELLA_REMOTE_DEBUG_PORT",
@@ -283,6 +283,7 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     set(&mut env, "STELLA_LAUNCHER_SUPERVISOR", "rust");
     set(&mut env, "STELLA_SUPERVISOR_SLOTS", "1");
     set(&mut env, "STELLA_SUPERVISOR_LIVE", "1");
+    set(&mut env, "STELLA_SUPERVISOR_PENDING_HOST", "1");
     set(&mut env, "STELLA_APP_ROOT", ctx.paths.root.display().to_string());
     set(&mut env, "STELLA_SOURCE_DIR", ctx.paths.app().display().to_string());
     if launch.rel.starts_with("releases/") || launch.dir.join(".stella-prebuilt-release.json").is_file() {
@@ -336,14 +337,17 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     env
 }
 
-fn newer_live(ctx: &Ctx, live: u64) -> bool {
-    matches!(slots::read(&ctx.paths), slots::Read::Ok(s) if s.live_id(&ctx.instance, ctx.gen) > live && slots::slot_ok(&ctx.paths.at(&s.active_path)))
+fn live_changed(ctx: &Ctx, s: &Slots, active: &Slots, live: u64, staged: bool) -> bool {
+    let target = s.selected();
+    let id = target.live_id(&ctx.instance, ctx.gen);
+    let accepted = staged && s.pending_host.is_none() && id == live && target.active == active.active && target.active_path == active.active_path;
+    (id > live || accepted) && slots::slot_ok(&ctx.paths.at(&target.active_path))
 }
 
-fn live_slot(ctx: &Ctx, live: u64) -> Option<Slots> {
-    if !newer_live(ctx, live) { return None; }
-    let s = slots::update(&ctx.paths, |_| Ok(None)).ok()??;
-    (s.live_id(&ctx.instance, ctx.gen) > live && slots::slot_ok(&ctx.paths.at(&s.active_path))).then_some(s)
+fn live_slot(ctx: &Ctx, active: &Slots, live: u64, staged: bool) -> Option<Slots> {
+    let changed = |s: &Slots| live_changed(ctx, s, active, live, staged);
+    if !matches!(slots::read(&ctx.paths), slots::Read::Ok(s) if changed(&s)) { return None; }
+    slots::update(&ctx.paths, |_| Ok(None)).ok()?.filter(changed)
 }
 
 fn record_checkout(ctx: &Ctx, commit: &str) -> Result<(), String> {
@@ -366,7 +370,7 @@ fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<bool, St
     let mut matched = false;
     slots::update(&ctx.paths, |cur| {
         let Some(mut s) = cur else { return Ok(None) };
-        if s.active != expected.active || s.active_path != expected.active_path || s.live_id(&ctx.instance, ctx.gen) != live {
+        if s.pending_host.is_some() || s.active != expected.active || s.active_path != expected.active_path || s.live_id(&ctx.instance, ctx.gen) != live {
             return Ok(None);
         }
         if s.active_path == "app" {
@@ -401,6 +405,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     let initial_status = run.join(format!("start-{}-{gen}.json", ctx.instance));
     let mut status_file = initial_status.clone();
     let mut live = 0;
+    let mut staged = false;
     let _ = std::fs::remove_file(&status_file);
     #[cfg(unix)]
     let (channel_name, _channel_dir) = platform::channel_name(&run, me, gen);
@@ -560,26 +565,34 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
         // The channel is only a wakeup. Reconcile on silence and on exit too: the host that published the
         // activation may already be gone, and a buffered line can belong to a previous host on this same fd.
         if exit.is_some() || monotonic() >= next_status || matches!(event, Ok(Ev::Line(..))) {
-            if let Some(s) = live_slot(ctx, live) {
-                live = s.live_id(&ctx.instance, gen);
-                *active = s;
-                log!("supervisor: live generation {live} for {} ({})", short(&active.active), active.active_path);
-                let _ = std::fs::remove_file(&status_file);
-                status_file = initial_status.with_extension(format!("g{live}.json"));
-                ready_at = None;
-                stable_at = None;
-                out.stable = false;
-                channel_phase.clear();
-                status_phase.clear();
-                let published = ctx.opts.source.is_none() && ctx.opts.backend.is_none() && active.active_path != "app";
-                crate::setup::startup_begin(published.then_some(active.active.as_str()), &launch.engine_version);
-                crate::setup::start_begin(&crate::setup::start_version(&active.active, &launch.engine_version));
-                generation_start = monotonic();
-                ready_deadline = Some(generation_start + ready_timeout);
-                extended = false;
-                next_status = 0.0;
-                self_test_quit = None;
-                writers.newest = None;
+            if let Some(mut s) = live_slot(ctx, active, live, staged) {
+                staged = s.pending_host.is_some();
+                *active = s.pending_host.take().map(|target| *target).unwrap_or(s);
+                let id = active.live_id(&ctx.instance, gen);
+                if staged {
+                    log!("supervisor: supervising staged generation {id} for {} ({})", short(&active.active), active.active_path);
+                } else {
+                    log!("supervisor: live generation {id} for {} ({})", short(&active.active), active.active_path);
+                }
+                if live != id {
+                    live = id;
+                    let _ = std::fs::remove_file(&status_file);
+                    status_file = initial_status.with_extension(format!("g{live}.json"));
+                    ready_at = None;
+                    stable_at = None;
+                    out.stable = false;
+                    channel_phase.clear();
+                    status_phase.clear();
+                    let published = ctx.opts.source.is_none() && ctx.opts.backend.is_none() && active.active_path != "app";
+                    crate::setup::startup_begin(published.then_some(active.active.as_str()), &launch.engine_version);
+                    crate::setup::start_begin(&crate::setup::start_version(&active.active, &launch.engine_version));
+                    generation_start = monotonic();
+                    ready_deadline = Some(generation_start + ready_timeout);
+                    extended = false;
+                    next_status = 0.0;
+                    self_test_quit = None;
+                    writers.newest = None;
+                }
             }
         }
         match event {
@@ -621,7 +634,9 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                         }
                     }
                     "ready" => {
-                        if pending.is_some() || announced.is_some() {
+                        if staged {
+                            log!("supervisor: ignored ready before host acceptance");
+                        } else if pending.is_some() || announced.is_some() {
                             log!("supervisor: ready after this run was ended; ignored");
                         } else {
                             channel_phase = "ready".into();
@@ -727,7 +742,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     pending = Some("Stella's runtime failed before it was stable.".into());
                     out.termination = "reported-failure".into();
                     child.end_tree("the status file says failed");
-                } else if st.phase == "ready" && ready_at.is_none() && pending.is_none() && announced.is_none() {
+                } else if !staged && st.phase == "ready" && ready_at.is_none() && pending.is_none() && announced.is_none() {
                     note_ready("status file", active, ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
                 }
             }
@@ -738,7 +753,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                 let froze = child.freeze();
                 // The retiring host may have published a successor between the last read and the freeze.
                 // Thaw before acquiring the slot lock: a stopped writer could still be holding it.
-                if newer_live(ctx, live) {
+                if matches!(slots::read(&ctx.paths), slots::Read::Ok(s) if live_changed(ctx, &s, active, live, staged)) {
                     child.thaw();
                     next_status = 0.0;
                     ready_deadline = Some(now + ready_timeout);
@@ -756,13 +771,13 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     reconnects,
                     if sp.is_empty() { "none" } else { &sp }
                 );
-                if sp == "ready" {
+                if !staged && sp == "ready" {
                     child.thaw();
                     note_ready("status file at the ready timeout", active, ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
-                } else if best == "window-painted" || best == "ready" || turn {
+                } else if !staged && (best == "window-painted" || best == "ready" || turn) {
                     child.thaw();
                     log!("supervisor: Stella is up ({}); it keeps running, and becomes known-good only once it reports ready", if turn { "a turn is running" } else { "window painted" });
-                } else if best == "host-connected" && !extended {
+                } else if !extended && (best == "host-connected" || staged && (best == "window-painted" || best == "ready")) {
                     extended = true;
                     child.thaw();
                     ready_deadline = Some(now + ready_timeout);

@@ -16,7 +16,7 @@ export class HostHandoff {
   async replace(options: {
     to: string;
     target: string;
-    select: () => Promise<string>;
+    select: (stageHost: boolean) => Promise<string>;
     restore: () => Promise<string | null>;
     check: () => Promise<void>;
     log: (event: string, data: Record<string, unknown>) => void;
@@ -30,8 +30,9 @@ export class HostHandoff {
       await stageRetainedHost(target);
       await check();
       selected = true;
-      const commit = await select();
-      await prepareLauncherHostReplacement(commit);
+      const stageHost = process.env.STELLA_SUPERVISOR_PENDING_HOST === "1" && entry.includes("STELLA_RETAINED_PAINT_V1");
+      const commit = await select(stageHost);
+      await prepareLauncherHostReplacement(commit, stageHost);
       await check();
       await commitRetainedHost();
     } catch (error) {

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { getMainLogger } from "../observability/main-logger.js";
+import { whenHostActive } from "../launcher-client.js";
 import { startupAppPainted } from "../observability/app-paint.js";
 import { sweepOrphanedHelpers } from "../services/orphaned-helpers.js";
 import { resolveStellaBrowserBinaryPath } from "../utils/stella-browser-paths.js";
@@ -130,8 +131,10 @@ const createDeferredStartupTasks = (context) => {
         {
             label: "app-source",
             afterAppPaint: true,
-            run: () => {
-                state.appSourceService?.start();
+            run: async () => {
+                // Source sync and draft checks must see the selection that actually painted.
+                await whenHostActive();
+                if (!state.isQuitting && !state.processRuntime.isShuttingDown()) state.appSourceService?.start();
             },
         },
         {

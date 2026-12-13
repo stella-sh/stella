@@ -271,6 +271,7 @@ const estimatedRowHeight = (item: TimelineListItem): number => {
 
 const TimelineRow = memo(
   function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced }: TimelineRowProps) {
+    const underGlass = useContext(UnderGlassContext);
     const eager = item.type !== "message" || followStop !== undefined || onPlaced !== undefined;
     const hydrated = useChatRowHydrated(item.id, eager);
     if (!hydrated) {
@@ -292,7 +293,7 @@ const TimelineRow = memo(
           indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
         ) : (
           <>
-            {item.timeHeaderMs === undefined ? null : <ChatTimeDivider timestampMs={item.timeHeaderMs} />}
+            {item.timeHeaderMs === undefined ? null : <ChatTimeDivider timestampMs={item.timeHeaderMs} underGlass={underGlass} />}
             <box w="full">
               {item.row.kind === "user" ? (
                 <UserMessageRow row={item.row} />
