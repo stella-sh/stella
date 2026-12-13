@@ -22,6 +22,9 @@
 //! An offline App bundle uses that same binary channel once, for its document only. Its opaque request URL is never
 //! the page's base URL. The page itself gets neither schemes nor a bridge and cannot load files or use the network.
 
+mod scroll;
+pub(crate) use scroll::updates;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -41,6 +44,7 @@ struct Slot {
     key: u64,
     host: Option<PageHost>,
     pixels: rune::Pixels,
+    scroll: scroll::Surface,
     #[cfg(feature = "hermes")]
     display: Arc<Mutex<Option<Arc<stella_htmlpage::GpuPage>>>>,
     #[cfg(feature = "hermes")]
@@ -99,6 +103,7 @@ impl Slot {
         self.live = Arc::new(AtomicBool::new(true));
         self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
+        self.scroll = scroll::Surface::default();
         self.bundle_request = None;
         #[cfg(feature = "hermes")]
         { self.display = Arc::default(); }
@@ -366,7 +371,13 @@ fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, da
         })),
     };
     let document = Open { html, base_url: base, width, height, scale, dark };
-    let page = if offline { PageHost::open_offline(document, embed) } else { PageHost::open(document, embed) };
+    let page = if offline {
+        PageHost::open_offline(document, embed)
+    } else if slot.still {
+        PageHost::open(document, embed)
+    } else {
+        PageHost::open_scrolling(document, embed, slot.scroll.publisher())
+    };
     match page {
         Ok(host) => {
             for json in slot.outbox.drain(..) {
@@ -456,6 +467,7 @@ impl Slot {
             key: 0,
             host: None,
             pixels: rune::Pixels::new(),
+            scroll: scroll::Surface::default(),
             #[cfg(feature = "hermes")]
             display: Arc::default(),
             #[cfg(feature = "hermes")]
@@ -601,7 +613,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     });
     #[cfg(feature = "hermes")]
     let (pixels, gpu) = pixels;
-    let page = el().pixels(&pixels);
+    let page = with_slot(n, |s| s.scroll.build(n, |area, _| area)).flatten().unwrap_or_else(|| el().pixels(&pixels));
     #[cfg(feature = "hermes")]
     let page = if gpu {
         let layer = rune::effect(n).effect_data([0.0, crate::gl_compositor::ROLE, 0.0, 0.0])
@@ -683,6 +695,9 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             }
         })
         .on_wheel(move |_s: &mut Win, w: rune::WheelEvent, tx: &mut Tx| {
+            if !w.touch && w.dy.abs() >= w.dx.abs() && with_slot(n, |s| s.scroll.wheel(w.x, w.y)) == Some(true) {
+                return false;
+            }
             // Rune's deltas are the ones chat scrolls by (points the content moves, after the system's scroll direction
             // and lines-per-notch); the page takes them in the DOM's sign.
             let kind = if w.momentum {

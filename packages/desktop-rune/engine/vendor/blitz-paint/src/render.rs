@@ -17,6 +17,7 @@ use crate::debug_overlay::render_debug_overlay;
 use crate::filters::convert_filters;
 use crate::kurbo_css::NonUniformRoundedRectRadii;
 use crate::layers::LayerManager;
+use crate::scroll::Recording;
 use crate::sizing::compute_object_fit;
 use crate::text::{DrawTextContext, TextPaintOptions};
 use crate::{CustomWidgetSceneMap, SELECTION_COLOR};
@@ -203,13 +204,25 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
     /// This assumes styles are resolved and layout is complete.
     /// Make sure you do those before trying to render
     pub fn paint_scene(&self, scene: &mut impl PaintScene) {
+        self.paint_with_recording(scene, None);
+    }
+
+    pub(crate) fn paint_with_recording<S: PaintScene>(
+        &self,
+        scene: &mut S,
+        mut recording: Option<&mut Recording<S>>,
+    ) {
         if self.dom.has_pending_critical_resources() {
             return;
         }
 
         // Simply render the document (the root element (note that this is not the same as the root node)))
         // scene.reset();
-        let viewport_scroll = self.dom.as_ref().viewport_scroll();
+        let viewport_scroll = if recording.is_some() {
+            blitz_dom::util::Point::ZERO
+        } else {
+            self.dom.as_ref().viewport_scroll()
+        };
 
         // A document without a root element (e.g. an empty iframe sub-document) has
         // nothing to paint.
@@ -231,7 +244,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     .resolve_to_absolute(&current_color)
             });
 
-        if let Some(bg_color) = background_color {
+        if let Some(recorder) = &mut recording {
+            recorder.output.background = background_color.map(|color| color.as_srgb_color());
+        } else if let Some(bg_color) = background_color {
             let bg_color = bg_color.as_srgb_color();
             let rect = Rect::from_origin_size(
                 (self.initial_x, self.initial_y),
@@ -250,7 +265,10 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // The root clip rectangle is the viewport (in screen coordinates, with the
         // initial offset already subtracted). Elements outside of this are culled, and
         // scrollports narrow this rectangle further for their descendants.
-        let viewport_clip_rect = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
+        let viewport_clip_rect = recording.as_ref().map_or(
+            Rect::new(0.0, 0.0, self.width as f64, self.height as f64),
+            |r| r.band,
+        );
 
         self.render_element(
             scene,
@@ -260,6 +278,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 y: self.initial_y - (viewport_scroll.y * self.scale),
             }),
             viewport_clip_rect,
+            recording,
         );
 
         // An open `<select>` list sits above the page
@@ -456,12 +475,13 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
     ///
     /// Approaching rendering this way guarantees we have all the styles we need when rendering text with not having
     /// to traverse back to the parent for its styles, or needing to pass down styles
-    fn render_element(
+    pub(crate) fn render_element<S: PaintScene>(
         &self,
-        scene: &mut impl PaintScene,
+        scene: &mut S,
         node_id: NodeId,
         parent_style_transform: Affine,
         clip_rect: Rect,
+        mut recording: Option<&mut Recording<S>>,
     ) {
         let node = &self.dom.as_ref().tree()[node_id];
 
@@ -490,7 +510,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
         let effects = styles.get_effects();
         let opacity = effects.opacity;
-        if opacity == 0.0 {
+        // Transparent boxes can still be hit and scroll independently.
+        if opacity == 0.0 && recording.is_none() {
             return;
         }
         let has_opacity = opacity < 1.0;
@@ -559,6 +580,18 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             .any(|c| c.abs() > f32_max)
         {
             return;
+        }
+
+        if let Some(recorder) = &mut recording {
+            recorder.inspect(
+                self.dom,
+                node,
+                &styles,
+                screen_transform.transform_rect_bbox(border_box).intersect(clip_rect),
+            );
+            if opacity == 0.0 {
+                return;
+            }
         }
 
         // Optimise zero-area (/very small area) clips by not rendering at all
@@ -751,7 +784,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                                 cx.draw_text_input_text(scene, content_position);
                                 cx.draw_inline_layout(scene, content_position);
                                 cx.draw_marker(scene, content_position);
-                                cx.draw_children(scene, cx.transform, child_clip_rect);
+                                cx.draw_children(scene, cx.transform, child_clip_rect, recording);
                             },
                         );
 
@@ -777,18 +810,23 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             .maybe_pop_layer(scene, css_clip_layer_pushed);
     }
 
-    fn render_node(
+    fn render_node<S: PaintScene>(
         &self,
-        scene: &mut impl PaintScene,
+        scene: &mut S,
         node_id: NodeId,
         parent_style_transform: Affine,
         clip_rect: Rect,
+        recording: Option<&mut Recording<S>>,
     ) {
         let node = &self.dom.as_ref().tree()[node_id];
 
         match &node.data {
             NodeData::Element(_) | NodeData::AnonymousBlock(_) => {
-                self.render_element(scene, node_id, parent_style_transform, clip_rect)
+                if let Some(recorder) = recording {
+                    recorder.render_child(self, scene, node, parent_style_transform, clip_rect);
+                } else {
+                    self.render_element(scene, node_id, parent_style_transform, clip_rect, None);
+                }
             }
             NodeData::Text(TextNodeData { .. }) => {
                 // Text nodes should never be rendered directly
@@ -1242,26 +1280,39 @@ impl ElementCx<'_, '_> {
         }
     }
 
-    fn draw_children(
+    fn draw_children<S: PaintScene>(
         &self,
-        scene: &mut impl PaintScene,
+        scene: &mut S,
         parent_style_transform: Affine,
         clip_rect: Rect,
+        mut recording: Option<&mut Recording<S>>,
     ) {
+        // A hoisted viewport-fixed child's cached position already adds the
+        // current viewport scroll. A recording has no scroll to cancel.
+        let recording_root = recording.is_some() && Some(self.node.id) == self.context.root_element_id;
+        let hoisted_transform = |child: &blitz_dom::HoistedPaintChild| {
+            if recording_root
+                && self.node.tree()[child.node_id].taffy_position() == taffy::Position::Fixed
+            {
+                return parent_style_transform;
+            }
+            let position = child.position(self.node.tree(), self.node.id);
+            parent_style_transform.pre_translate(kurbo::Vec2 {
+                x: position.x as f64 * self.scale,
+                y: position.y as f64 * self.scale,
+            })
+        };
+
         // Negative z_index hoisted nodes
 
         if let Some(hoisted) = &self.node.stacking_context {
             for hoisted_child in hoisted.neg_z_hoisted_children() {
-                let position = hoisted_child.position(self.node.tree(), self.node.id);
-                let pos = kurbo::Vec2 {
-                    x: position.x as f64 * self.scale,
-                    y: position.y as f64 * self.scale,
-                };
                 self.render_node(
                     scene,
                     hoisted_child.node_id,
-                    parent_style_transform.pre_translate(pos),
+                    hoisted_transform(hoisted_child),
                     clip_rect,
+                    recording.as_deref_mut(),
                 );
             }
         }
@@ -1274,7 +1325,8 @@ impl ElementCx<'_, '_> {
                 // scroll (applied in `paint_scene`). A fixed box contained by a
                 // transformed ancestor scrolls with it like any out-of-flow box.
                 let child = &self.context.dom.as_ref().tree()[*child_id];
-                let child_transform = if child.taffy_position() == taffy::Position::Fixed
+                let child_transform = if !recording_root
+                    && child.taffy_position() == taffy::Position::Fixed
                     && Some(self.node.id) == self.context.root_element_id
                 {
                     let scroll = self.context.dom.as_ref().viewport_scroll();
@@ -1290,23 +1342,25 @@ impl ElementCx<'_, '_> {
                 } else {
                     parent_style_transform
                 };
-                self.render_node(scene, *child_id, child_transform, clip_rect);
+                self.render_node(
+                    scene,
+                    *child_id,
+                    child_transform,
+                    clip_rect,
+                    recording.as_deref_mut(),
+                );
             }
         }
 
         // Positive z_index hoisted nodes
         if let Some(hoisted) = &self.node.stacking_context {
             for hoisted_child in hoisted.pos_z_hoisted_children() {
-                let position = hoisted_child.position(self.node.tree(), self.node.id);
-                let pos = kurbo::Vec2 {
-                    x: position.x as f64 * self.scale,
-                    y: position.y as f64 * self.scale,
-                };
                 self.render_node(
                     scene,
                     hoisted_child.node_id,
-                    parent_style_transform.pre_translate(pos),
+                    hoisted_transform(hoisted_child),
                     clip_rect,
+                    recording.as_deref_mut(),
                 );
             }
         }

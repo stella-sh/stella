@@ -719,7 +719,7 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
 diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 --- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00.000000000 -0700
 +++ b/blitz-dom/src/layout/sticky.rs	2026-12-11 00:57:28.545079132 -0700
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,307 @@
 +//! `position: sticky` (CSS Positioned Layout 3, "Sticky positioning").
 +//!
 +//! Taffy lays a sticky box out like a relative one with no offset: its insets are thresholds against the
@@ -797,7 +797,45 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +    offset
 +}
 +
++/// Frozen vertical constraints for a box that sticks to the viewport, in CSS pixels.
++/// The compositor and layout must use identical subpixel offsets and containing-block limits.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct ViewportSticky {
++    start: Option<f32>,
++    end: Option<f32>,
++    height: f32,
++    top: f32,
++    bottom: f32,
++    margin_top: f32,
++    margin_bottom: f32,
++    cb_top: f32,
++    cb_bottom: f32,
++}
++
++impl ViewportSticky {
++    pub fn offset(&self, scroll_y: f32) -> f32 {
++        axis_offset(
++            self.start,
++            self.end,
++            scroll_y,
++            scroll_y + self.height,
++            self.top,
++            self.bottom,
++            self.margin_top,
++            self.margin_bottom,
++            self.cb_top,
++            self.cb_bottom,
++        )
++    }
++}
++
 +impl BaseDocument {
++    /// Motion relative to the natural border box. An inner scrollport or a fixed
++    /// ancestor makes this sticky independent of a vertical viewport scroll.
++    pub fn viewport_sticky(&self, node_id: NodeId) -> Option<ViewportSticky> {
++        self.sticky_geometry(node_id)?.1
++    }
++
 +    /// Moves every sticky box (recorded by the last layout pass, in tree order so an outer sticky box has
 +    /// moved before the ones inside it are measured) to where its insets hold it for the current scroll.
 +    pub(crate) fn apply_sticky_positions(&mut self) {
@@ -806,7 +844,9 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +        }
 +        let ids = std::mem::take(&mut self.sticky_nodes);
 +        for &id in &ids {
-+            let offset = self.compute_sticky_offset(id).unwrap_or(Point::ZERO);
++            let offset = self
++                .sticky_geometry(id)
++                .map_or(Point::ZERO, |(offset, _)| offset);
 +            let Some(node) = self.nodes.get_mut(id) else {
 +                continue;
 +            };
@@ -816,8 +856,14 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +            let old = data.sticky_offset;
 +            if old != offset {
 +                data.final_layout.location.x += offset.x - old.x;
-+                data.final_layout.location.y += offset.y - old.y;
-+                data.sticky_offset = offset;
++                // Layout rounded the static position, not the scroll delta. Keep
++                // the exact applied delta so successive subpixel updates don't drift.
++                let natural_y = (data.final_layout.location.y - old.y).round();
++                data.final_layout.location.y = natural_y + offset.y;
++                data.sticky_offset = Point {
++                    x: offset.x,
++                    y: data.final_layout.location.y - natural_y,
++                };
 +            }
 +        }
 +        self.sticky_nodes = ids;
@@ -844,7 +890,7 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +
 +    /// The offset that keeps sticky box `node_id` inside its nearest scrollport, or `None` when it has
 +    /// no box or nothing to stick to.
-+    fn compute_sticky_offset(&self, node_id: NodeId) -> Option<Point<f32>> {
++    fn sticky_geometry(&self, node_id: NodeId) -> Option<(Point<f32>, Option<ViewportSticky>)> {
 +        let node = self.nodes.get(node_id)?;
 +        let style = node.primary_styles()?;
 +        if style.get_box().display.is_none() {
@@ -881,6 +927,8 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +        };
 +
 +        let mut current = parent_id;
++        let mut viewport_height = None;
++        let mut inside_fixed = false;
 +        let scrollport = loop {
 +            let ancestor = &self.nodes[current];
 +            if current == root_id || self.body_scrolls_viewport(current, root_id) {
@@ -896,6 +944,9 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +                }
 +                let scroll = self.viewport_scroll();
 +                let size = self.stylist.device().au_viewport_size();
++                if !inside_fixed {
++                    viewport_height = Some(size.height.to_f32_px());
++                }
 +                break Edges {
 +                    left: scroll.x as f32,
 +                    top: scroll.y as f32,
@@ -933,6 +984,7 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +            cb.shift(l.x - s.x as f32, l.y - s.y as f32);
 +            let next = ancestor.containing_block()?;
 +            if is_fixed && next == root_id {
++                inside_fixed = true;
 +                let scroll = self.viewport_scroll();
 +                sticky.shift(scroll.x as f32, scroll.y as f32);
 +                cb.shift(scroll.x as f32, scroll.y as f32);
@@ -942,7 +994,7 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +
 +        let position = style.get_position();
 +        let view_w = scrollport.right - scrollport.left;
-+        let view_h = scrollport.bottom - scrollport.top;
++        let view_h = viewport_height.unwrap_or(scrollport.bottom - scrollport.top);
 +        let x = axis_offset(
 +            inset_px(&position.left, view_w),
 +            inset_px(&position.right, view_w),
@@ -955,23 +1007,24 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +            cb.left,
 +            cb.right,
 +        );
-+        let y = axis_offset(
-+            inset_px(&position.top, view_h),
-+            inset_px(&position.bottom, view_h),
-+            scrollport.top,
-+            scrollport.bottom,
-+            sticky.top,
-+            sticky.bottom,
-+            layout.margin.top,
-+            layout.margin.bottom,
-+            cb.top,
-+            cb.bottom,
-+        );
-+        // Whole pixels, as layout rounds every box.
-+        Some(Point {
++        let vertical = ViewportSticky {
++            start: inset_px(&position.top, view_h),
++            end: inset_px(&position.bottom, view_h),
++            height: view_h,
++            top: sticky.top,
++            bottom: sticky.bottom,
++            margin_top: layout.margin.top,
++            margin_bottom: layout.margin.bottom,
++            cb_top: cb.top,
++            cb_bottom: cb.bottom,
++        };
++        let offset = Point {
 +            x: x.round(),
-+            y: y.round(),
-+        })
++            y: vertical.offset(scrollport.top),
++        };
++        let moves =
++            viewport_height.is_some() && (vertical.start.is_some() || vertical.end.is_some());
++        Some((offset, moves.then_some(vertical)))
 +    }
 +}
 diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_mode.rs
@@ -1024,16 +1077,19 @@ diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
  mod selection;
  /// Implementations that interact with servo's style engine
  mod stylo;
-@@ -84,6 +85,9 @@
+@@ -84,8 +85,12 @@
  mod accessibility;
- 
+
  pub use crate::layout::LayoutPassState;
 +pub use crate::layout::inline::build::spacer_owner;
 +pub use select::{POPUP_PAD_Y, POPUP_ROW_PAD_X, PopupRow, SELECT_ARROW_SPACE, SelectData, SelectOption, SelectPopup};
 +pub use node::{range_fraction, range_state, range_value_string, snap_range};
  pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
  pub use crate::layout::replaced::IntrinsicSizes;
++pub use crate::layout::sticky::ViewportSticky;
  pub use crate::layout::text_transform::{full_size_kana, full_width};
+ #[cfg(feature = "custom-widget")]
+ pub use crate::node::Widget;
 diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
 --- a/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.539986611 -0700
 +++ b/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.545079132 -0700
@@ -1500,6 +1556,153 @@ diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
  
          // println!("\n\nRESOLVE LAYOUT\n===========\n");
  
+diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
+--- a/blitz-dom/src/scrolling.rs
++++ b/blitz-dom/src/scrolling.rs
+@@ -91,6 +91,8 @@
+ pub(crate) enum ScrollSource {
+     /// A user-initiated scroll (wheel, touch, scrollbar drag, keyboard).
+     User,
++    /// A user scroll already drawn by an external compositor.
++    Compositor,
+     /// A script-initiated scroll (`scrollTo` and friends, fragment navigation).
+     Programmatic,
+ }
+@@ -245,7 +247,8 @@
+     /// ([`BaseDocument::scroll_to`]) differ only in the [`ScrollRequest`] they build.
+     pub(crate) fn scroll(&mut self, request: ScrollRequest) -> bool {
+         if request.interrupt_animation
+-            && matches!(self.scroll_animation, ScrollAnimationState::ScrollTo(_))
++            && (request.source == ScrollSource::Compositor
++                || matches!(self.scroll_animation, ScrollAnimationState::ScrollTo(_)))
+         {
+             self.scroll_animation = ScrollAnimationState::None;
+         }
+@@ -281,7 +284,8 @@
+             return end != current;
+         }
+
+-        let has_changed = self.write_scroll_offset(target, end);
++        let has_changed =
++            self.write_scroll_offset_inner(target, end, request.source != ScrollSource::Compositor);
+
+         // Transfer the delta the target could not consume to the next scroller in the chain.
+         if request.overflow == ScrollOverflow::Chain {
+@@ -415,6 +419,15 @@
+     /// Write a scroll target's offset (which must already be clamped to its scrollable
+     /// range), dispatching a `scroll` event and returning whether the offset changed.
+     pub(crate) fn write_scroll_offset(&mut self, target: ScrollTarget, offset: Point<f64>) -> bool {
++        self.write_scroll_offset_inner(target, offset, true)
++    }
++
++    fn write_scroll_offset_inner(
++        &mut self,
++        target: ScrollTarget,
++        offset: Point<f64>,
++        redraw: bool,
++    ) -> bool {
+         match self.canonical_scroll_target(target) {
+             ScrollTarget::Viewport => {
+                 let initial = self.viewport_scroll();
+@@ -438,7 +451,9 @@
+                     self.queue_ua_event(root_id, DomEventData::Scroll(event));
+                 }
+
+-                self.shell_provider.request_redraw();
++                if redraw {
++                    self.shell_provider.request_redraw();
++                }
+                 true
+             }
+             ScrollTarget::Node(node_id) => {
+@@ -491,8 +506,87 @@
+             behavior: ScrollBehavior::Instant,
+             interrupt_animation: false,
+         })
++    }
++
++    /// Maximum user-scrollable vertical viewport offset, in CSS pixels. Honor
++    /// overflow propagated from the body when both axes of the root are visible.
++    pub fn viewport_scroll_max_y(&self) -> f64 {
++        let Some(root) = self.try_root_element() else {
++            return 0.0;
++        };
++        let style = root.primary_styles();
++        let mut y = style
++            .as_ref()
++            .map_or(Overflow::Visible, |s| s.clone_overflow_y());
++        if y == Overflow::Visible
++            && style.is_none_or(|s| s.clone_overflow_x() == Overflow::Visible)
++            && let Some(body) = self.find_body_node().and_then(|body| body.primary_styles())
++        {
++            y = body.clone_overflow_y();
++        }
++        if matches!(y, Overflow::Hidden | Overflow::Clip) {
++            return 0.0;
++        }
++        self.scroll_state(ScrollTarget::Viewport, false).2.y
++    }
++
++    /// Commit a compositor scroll, in CSS pixels. Dispatch the usual scroll event
++    /// and update hit testing immediately, but don't wake the painter: the
++    /// compositor already has the pixels and owns scheduling the next frame.
++    pub fn scroll_viewport_from_compositor(&mut self, y: f64) -> bool {
++        if !y.is_finite() || self.viewport_scroll_max_y() == 0.0 {
++            return false;
++        }
++        let changed = self.scroll(ScrollRequest {
++            target: ScrollTarget::Viewport,
++            amount: ScrollAmount::To(Point {
++                x: self.viewport_scroll().x,
++                y,
++            }),
++            overflow: ScrollOverflow::Clamp,
++            source: ScrollSource::Compositor,
++            behavior: ScrollBehavior::Instant,
++            interrupt_animation: true,
++        });
++        if changed {
++            self.apply_sticky_positions();
++        }
++        changed
+     }
+
++    /// A gesture in this box needs the DOM's scroll chain or pointer handling
++    /// rather than a direct scroll of the viewport.
++    pub fn needs_scroll_dispatch(&self, node: &Node) -> bool {
++        use style::values::computed::TouchAction;
++        if node.primary_styles().is_some_and(|s| {
++            !s.clone_touch_action()
++                .intersects(TouchAction::AUTO | TouchAction::MANIPULATION)
++        }) {
++            return true;
++        }
++        if self
++            .try_root_element()
++            .is_some_and(|root| root.id == node.id)
++        {
++            return false;
++        }
++        if node.element_data().is_some_and(|e| {
++            e.text_input_data().is_some()
++                || e.sub_doc_data().is_some()
++                || (e.name.local == markup5ever::local_name!("input")
++                    && e.attr(markup5ever::local_name!("type"))
++                        .is_some_and(|t| t.eq_ignore_ascii_case("range")))
++        }) {
++            return true;
++        }
++        if !node.is_scroll_container() {
++            return false;
++        }
++        let (min, max) = node_scroll_range(node, false);
++        let contain = node.contains_overscroll();
++        min != max || contain.x || contain.y
++    }
++
+     pub fn scroll_viewport_by(&mut self, x: f64, y: f64) {
+         self.scroll_viewport_by_has_changed(x, y);
+     }
 diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 --- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
 +++ b/blitz-dom/src/select.rs	2026-12-11 00:57:28.545314289 -0700
@@ -2015,6 +2218,20 @@ diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 +    }
 +}
 \ No newline at end of file
+diff -ruN a/blitz-paint/src/lib.rs b/blitz-paint/src/lib.rs
+--- a/blitz-paint/src/lib.rs
++++ b/blitz-paint/src/lib.rs
+@@ -11,6 +11,10 @@
+ mod kurbo_css;
+ mod layers;
+ mod render;
++mod scroll;
++pub use scroll::{
++    ScrollException, ScrollLayer, ScrollMotion, ScrollScene, StickyMotion, paint_scroll_scene,
++};
+ mod sizing;
+ mod text;
+ mod text_decorations;
 diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
 --- a/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.542900654 -0700
 +++ b/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.546339755 -0700
@@ -2188,20 +2405,126 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
 diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 --- a/blitz-paint/src/render.rs	2026-12-11 00:57:28.542900654 -0700
 +++ b/blitz-paint/src/render.rs	2026-12-11 00:57:28.546208735 -0700
-@@ -262,6 +262,9 @@
+@@ -17,6 +17,7 @@
+ use crate::filters::convert_filters;
+ use crate::kurbo_css::NonUniformRoundedRectRadii;
+ use crate::layers::LayerManager;
++use crate::scroll::Recording;
+ use crate::sizing::compute_object_fit;
+ use crate::text::{DrawTextContext, TextPaintOptions};
+ use crate::{CustomWidgetSceneMap, SELECTION_COLOR};
+@@ -203,13 +204,25 @@
+     /// This assumes styles are resolved and layout is complete.
+     /// Make sure you do those before trying to render
+     pub fn paint_scene(&self, scene: &mut impl PaintScene) {
++        self.paint_with_recording(scene, None);
++    }
++
++    pub(crate) fn paint_with_recording<S: PaintScene>(
++        &self,
++        scene: &mut S,
++        mut recording: Option<&mut Recording<S>>,
++    ) {
+         if self.dom.has_pending_critical_resources() {
+             return;
+         }
+
+         // Simply render the document (the root element (note that this is not the same as the root node)))
+         // scene.reset();
+-        let viewport_scroll = self.dom.as_ref().viewport_scroll();
++        let viewport_scroll = if recording.is_some() {
++            blitz_dom::util::Point::ZERO
++        } else {
++            self.dom.as_ref().viewport_scroll()
++        };
+
+         // A document without a root element (e.g. an empty iframe sub-document) has
+         // nothing to paint.
+@@ -231,7 +244,9 @@
+                     .resolve_to_absolute(&current_color)
+             });
+
+-        if let Some(bg_color) = background_color {
++        if let Some(recorder) = &mut recording {
++            recorder.output.background = background_color.map(|color| color.as_srgb_color());
++        } else if let Some(bg_color) = background_color {
+             let bg_color = bg_color.as_srgb_color();
+             let rect = Rect::from_origin_size(
+                 (self.initial_x, self.initial_y),
+@@ -250,7 +265,10 @@
+         // The root clip rectangle is the viewport (in screen coordinates, with the
+         // initial offset already subtracted). Elements outside of this are culled, and
+         // scrollports narrow this rectangle further for their descendants.
+-        let viewport_clip_rect = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
++        let viewport_clip_rect = recording.as_ref().map_or(
++            Rect::new(0.0, 0.0, self.width as f64, self.height as f64),
++            |r| r.band,
++        );
+
+         self.render_element(
+             scene,
+@@ -260,8 +278,12 @@
+                 y: self.initial_y - (viewport_scroll.y * self.scale),
+             }),
              viewport_clip_rect,
++            recording,
          );
- 
+
 +        // An open `<select>` list sits above the page
 +        self.draw_select_popup(scene);
 +
          // Render debug overlay
          if self.dom.devtools().highlight_hover {
              if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
-@@ -634,7 +637,13 @@
+@@ -453,12 +475,13 @@
+     ///
+     /// Approaching rendering this way guarantees we have all the styles we need when rendering text with not having
+     /// to traverse back to the parent for its styles, or needing to pass down styles
+-    fn render_element(
++    pub(crate) fn render_element<S: PaintScene>(
+         &self,
+-        scene: &mut impl PaintScene,
++        scene: &mut S,
+         node_id: NodeId,
+         parent_style_transform: Affine,
+         clip_rect: Rect,
++        mut recording: Option<&mut Recording<S>>,
+     ) {
+         let node = &self.dom.as_ref().tree()[node_id];
+
+@@ -487,7 +510,8 @@
+
+         let effects = styles.get_effects();
+         let opacity = effects.opacity;
+-        if opacity == 0.0 {
++        // Transparent boxes can still be hit and scroll independently.
++        if opacity == 0.0 && recording.is_none() {
+             return;
+         }
+         let has_opacity = opacity < 1.0;
+@@ -556,6 +580,18 @@
+             .any(|c| c.abs() > f32_max)
+         {
+             return;
++        }
++
++        if let Some(recorder) = &mut recording {
++            recorder.inspect(
++                self.dom,
++                node,
++                &styles,
++                screen_transform.transform_rect_bbox(border_box).intersect(clip_rect),
++            );
++            if opacity == 0.0 {
++                return;
++            }
+         }
+
+         // Optimise zero-area (/very small area) clips by not rendering at all
+@@ -634,7 +670,13 @@
              None,
          );
- 
+
 -        let paints_own_box = !node.is_inline_with_only_block_children();
 +        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
 +        // `::-webkit-slider-*` parts a page would style instead aren't supported).
@@ -2210,10 +2533,10 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
 +        });
 +        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
- 
+
          cx.draw_outline(scene);
          if paints_own_box {
-@@ -738,6 +747,7 @@
+@@ -738,10 +780,11 @@
                                  cx.draw_custom_widget(scene);
                                  cx.draw_sub_document(scene);
                                  cx.draw_input(scene);
@@ -2221,10 +2544,42 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
                                  cx.draw_text_input_text(scene, content_position);
                                  cx.draw_inline_layout(scene, content_position);
                                  cx.draw_marker(scene, content_position);
-@@ -852,8 +862,10 @@
+-                                cx.draw_children(scene, cx.transform, child_clip_rect);
++                                cx.draw_children(scene, cx.transform, child_clip_rect, recording);
+                             },
+                         );
+
+@@ -767,18 +810,23 @@
+             .maybe_pop_layer(scene, css_clip_layer_pushed);
+     }
+
+-    fn render_node(
++    fn render_node<S: PaintScene>(
+         &self,
+-        scene: &mut impl PaintScene,
++        scene: &mut S,
+         node_id: NodeId,
+         parent_style_transform: Affine,
+         clip_rect: Rect,
++        recording: Option<&mut Recording<S>>,
+     ) {
+         let node = &self.dom.as_ref().tree()[node_id];
+
+         match &node.data {
+             NodeData::Element(_) | NodeData::AnonymousBlock(_) => {
+-                self.render_element(scene, node_id, parent_style_transform, clip_rect)
++                if let Some(recorder) = recording {
++                    recorder.render_child(self, scene, node, parent_style_transform, clip_rect);
++                } else {
++                    self.render_element(scene, node_id, parent_style_transform, clip_rect, None);
++                }
+             }
+             NodeData::Text(TextNodeData { .. }) => {
+                 // Text nodes should never be rendered directly
+@@ -852,8 +900,10 @@
      Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
  }
- 
+
 -/// Ensure that the `resized_image` field has a correctly sized image
 -fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
 +/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
@@ -2234,7 +2589,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
      peniko::ImageBrush {
          image: ImageData {
              data: image.data.clone(),
-@@ -863,8 +875,8 @@
+@@ -863,8 +913,8 @@
              alpha_type: peniko::ImageAlphaType::Alpha,
          },
          sampler: ImageSampler {
@@ -2245,18 +2600,18 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              quality,
              alpha: 1.0,
          },
-@@ -1049,6 +1061,7 @@
+@@ -1049,6 +1099,7 @@
                  self.context.dom,
                  transform,
                  self.node.id,
 +                self.scale,
              );
- 
+
              // Render text selection highlight (if any) using cached selection ranges
-@@ -1134,6 +1147,25 @@
+@@ -1134,6 +1185,25 @@
                  };
              }
- 
+
 +            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
 +            // `::placeholder` isn't styled here).
 +            if input_data.editor.raw_text().is_empty()
@@ -2279,7 +2634,98 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1448,7 +1480,7 @@
+@@ -1210,26 +1280,39 @@
+         }
+     }
+
+-    fn draw_children(
++    fn draw_children<S: PaintScene>(
+         &self,
+-        scene: &mut impl PaintScene,
++        scene: &mut S,
+         parent_style_transform: Affine,
+         clip_rect: Rect,
++        mut recording: Option<&mut Recording<S>>,
+     ) {
++        // A hoisted viewport-fixed child's cached position already adds the
++        // current viewport scroll. A recording has no scroll to cancel.
++        let recording_root = recording.is_some() && Some(self.node.id) == self.context.root_element_id;
++        let hoisted_transform = |child: &blitz_dom::HoistedPaintChild| {
++            if recording_root
++                && self.node.tree()[child.node_id].taffy_position() == taffy::Position::Fixed
++            {
++                return parent_style_transform;
++            }
++            let position = child.position(self.node.tree(), self.node.id);
++            parent_style_transform.pre_translate(kurbo::Vec2 {
++                x: position.x as f64 * self.scale,
++                y: position.y as f64 * self.scale,
++            })
++        };
++
+         // Negative z_index hoisted nodes
+
+         if let Some(hoisted) = &self.node.stacking_context {
+             for hoisted_child in hoisted.neg_z_hoisted_children() {
+-                let position = hoisted_child.position(self.node.tree(), self.node.id);
+-                let pos = kurbo::Vec2 {
+-                    x: position.x as f64 * self.scale,
+-                    y: position.y as f64 * self.scale,
+-                };
+                 self.render_node(
+                     scene,
+                     hoisted_child.node_id,
+-                    parent_style_transform.pre_translate(pos),
++                    hoisted_transform(hoisted_child),
+                     clip_rect,
++                    recording.as_deref_mut(),
+                 );
+             }
+         }
+@@ -1242,7 +1325,8 @@
+                 // scroll (applied in `paint_scene`). A fixed box contained by a
+                 // transformed ancestor scrolls with it like any out-of-flow box.
+                 let child = &self.context.dom.as_ref().tree()[*child_id];
+-                let child_transform = if child.taffy_position() == taffy::Position::Fixed
++                let child_transform = if !recording_root
++                    && child.taffy_position() == taffy::Position::Fixed
+                     && Some(self.node.id) == self.context.root_element_id
+                 {
+                     let scroll = self.context.dom.as_ref().viewport_scroll();
+@@ -1258,23 +1342,25 @@
+                 } else {
+                     parent_style_transform
+                 };
+-                self.render_node(scene, *child_id, child_transform, clip_rect);
++                self.render_node(
++                    scene,
++                    *child_id,
++                    child_transform,
++                    clip_rect,
++                    recording.as_deref_mut(),
++                );
+             }
+         }
+
+         // Positive z_index hoisted nodes
+         if let Some(hoisted) = &self.node.stacking_context {
+             for hoisted_child in hoisted.pos_z_hoisted_children() {
+-                let position = hoisted_child.position(self.node.tree(), self.node.id);
+-                let pos = kurbo::Vec2 {
+-                    x: position.x as f64 * self.scale,
+-                    y: position.y as f64 * self.scale,
+-                };
+                 self.render_node(
+                     scene,
+                     hoisted_child.node_id,
+-                    parent_style_transform.pre_translate(pos),
++                    hoisted_transform(hoisted_child),
+                     clip_rect,
++                    recording.as_deref_mut(),
+                 );
+             }
+         }
+@@ -1448,7 +1534,7 @@
                  x_offset.px(),
                  y_offset.px(),
                  |scene| {
@@ -2288,6 +2734,253 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
                  },
              );
          }
+diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
+--- a/blitz-paint/src/scroll.rs
++++ b/blitz-paint/src/scroll.rs
+@@ -0,0 +1,243 @@
++//! Record the painter's actual stacking order, splitting only where motion changes.
++//! A split is legal only between balanced, independently compositable command lists.
++
++use anyrender::{PaintScene, Scene, recording::RenderCommand};
++use blitz_dom::{BaseDocument, Node, ViewportSticky};
++use kurbo::{Affine, Rect};
++use style::properties::ComputedValues;
++use style::properties::generated::longhands::background_attachment::single_value::computed_value::T as Attachment;
++
++use crate::{CustomWidgetSceneMap, render::BlitzDomPainter};
++
++/// A vertical translation from the recorded coordinates to the viewport.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum ScrollMotion {
++    Document,
++    Fixed,
++    Sticky(StickyMotion),
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct StickyMotion {
++    geometry: ViewportSticky,
++    scale: f64,
++}
++
++impl ScrollMotion {
++    /// Both the absolute scroll position and the returned translation are in physical pixels.
++    pub fn translation_y(self, scroll_y: f64) -> f64 {
++        match self {
++            Self::Document => -scroll_y,
++            Self::Fixed => 0.0,
++            Self::Sticky(sticky) => {
++                let offset = sticky.geometry.offset((scroll_y / sticky.scale) as f32);
++                f64::from(offset) * sticky.scale - scroll_y
++            }
++        }
++    }
++}
++
++#[derive(Debug)]
++pub struct ScrollLayer {
++    pub motion: ScrollMotion,
++    pub scene: Scene,
++}
++
++/// Route gestures in this rectangle through the DOM, not directly to the viewport.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct ScrollException {
++    pub motion: ScrollMotion,
++    pub rect: Rect,
++}
++
++#[derive(Default, Debug)]
++pub struct ScrollScene {
++    /// Uniform canvas color below every layer. Paint it once, even during overscroll.
++    pub background: Option<peniko::Color>,
++    pub layers: Vec<ScrollLayer>,
++    pub exceptions: Vec<ScrollException>,
++}
++
++/// Record a full-width vertical band of a resolved document, without changing its
++/// scroll offset or resolving layout. All coordinates are in physical pixels.
++/// Document and sticky layers are recorded at their natural document position;
++/// fixed layers use viewport coordinates. Replay in order using `translation_y`.
++/// `None` means this page needs the ordinary viewport painter.
++pub fn paint_scroll_scene(
++    doc: &BaseDocument,
++    scale: f64,
++    width: u32,
++    height: u32,
++    y_min: f64,
++    y_max: f64,
++) -> Option<ScrollScene> {
++    if !scale.is_finite()
++        || scale <= 0.0
++        || !y_min.is_finite()
++        || !y_max.is_finite()
++        || y_min >= y_max
++        || doc.viewport_scroll().x != 0.0
++        || doc.has_pending_critical_resources()
++        || doc.select_popup().is_some()
++        || doc.devtools().highlight_hover
++        || doc.devtools().highlight_node.is_some()
++    {
++        return None;
++    }
++    #[cfg(feature = "custom-widget")]
++    if !doc.custom_widget_node_ids().is_empty() {
++        return None;
++    }
++    let widgets = CustomWidgetSceneMap::new();
++    // Isolation clips must be stable across overlapping bands,
++    // including on HiDPI surfaces and pages overflowing a short root box.
++    let document_height = height as f64 + doc.viewport_scroll_max_y() * scale;
++    let painter = BlitzDomPainter::new(
++        doc,
++        scale,
++        width,
++        document_height.ceil() as u32,
++        0.0,
++        0.0,
++        &widgets,
++    );
++    let mut recorder = Recording {
++        output: ScrollScene::default(),
++        motion: ScrollMotion::Document,
++        band: Rect::new(0.0, y_min, width as f64, y_max),
++        viewport_height: height as f64,
++        take: std::mem::take,
++        unsupported: false,
++    };
++    let mut scene = Scene::new();
++    painter.paint_with_recording(&mut scene, Some(&mut recorder));
++    recorder.flush(&mut scene);
++    if recorder.unsupported {
++        return None;
++    }
++    Some(recorder.output)
++}
++
++/// Keep the normal painter generic (and streaming directly into its renderer).
++/// Only the recording entry point installs a `take` function, for `S = Scene`.
++pub(crate) struct Recording<S> {
++    pub(crate) output: ScrollScene,
++    motion: ScrollMotion,
++    pub(crate) band: Rect,
++    viewport_height: f64,
++    take: fn(&mut S) -> Scene,
++    unsupported: bool,
++}
++
++impl<S: PaintScene> Recording<S> {
++    fn flush(&mut self, scene: &mut S) {
++        let scene = (self.take)(scene);
++        if scene.commands.is_empty() {
++            return;
++        }
++        // Includes direct pushes outside LayerManager (e.g. a CSS mask). Never
++        // separate a clip or group from the content it encloses.
++        let mut depth = 0;
++        for command in &scene.commands {
++            match command {
++                RenderCommand::PushLayer(_)
++                | RenderCommand::PushClipLayer(_)
++                | RenderCommand::PushMaskLayer(_) => depth += 1,
++                RenderCommand::PopLayer => depth -= 1,
++                _ => {}
++            }
++        }
++        if depth != 0 {
++            self.unsupported = true;
++        }
++        self.output.layers.push(ScrollLayer {
++            motion: self.motion,
++            scene,
++        });
++    }
++
++    pub(crate) fn inspect(
++        &mut self,
++        doc: &BaseDocument,
++        node: &Node,
++        style: &ComputedValues,
++        bounds: Rect,
++    ) {
++        let effects = style.get_effects();
++        if style
++            .get_background()
++            .background_attachment
++            .0
++            .contains(&Attachment::Fixed)
++            || effects.mix_blend_mode != style::computed_values::mix_blend_mode::T::Normal
++            || !effects.backdrop_filter.0.is_empty()
++        {
++            self.unsupported = true;
++        }
++        if doc.needs_scroll_dispatch(node) && !bounds.is_zero_area() {
++            self.output.exceptions.push(ScrollException {
++                motion: self.motion,
++                rect: bounds,
++            });
++        }
++    }
++
++    /// Record a fixed/sticky subtree at its static coordinates, including any
++    /// descendants that can enter the band while the box is held at an edge.
++    pub(crate) fn render_child(
++        &mut self,
++        painter: &BlitzDomPainter<'_, '_>,
++        scene: &mut S,
++        node: &Node,
++        parent: Affine,
++        clip: Rect,
++    ) {
++        let scale = painter.scale;
++        let (motion, offset_y) = match node.taffy_position() {
++            taffy::Position::Fixed if node.containing_block() == painter.root_element_id => {
++                // Both regular and hoisted fixed children already cancel the
++                // viewport scroll in draw_children. Omit that cancellation here.
++                (ScrollMotion::Fixed, 0.0)
++            }
++            taffy::Position::Sticky
++                if let Some(geometry) = painter.dom.viewport_sticky(node.id) =>
++            {
++                (
++                    ScrollMotion::Sticky(StickyMotion { geometry, scale }),
++                    node.sticky_offset().y as f64 * scale,
++                )
++            }
++            _ => return painter.render_element(scene, node.id, parent, clip, Some(self)),
++        };
++        if self.motion != ScrollMotion::Document || parent.as_coeffs()[..4] != [1.0, 0.0, 0.0, 1.0]
++        {
++            self.unsupported = true;
++            return;
++        }
++        let clip = if motion == ScrollMotion::Fixed {
++            Rect::new(0.0, 0.0, self.band.x1, self.viewport_height)
++        } else {
++            // Invert the first and last viewport translations, with a CSS
++            // pixel of slack for floating-point conversion at either end.
++            let first = self.band.y0;
++            let last = first.max(self.band.y1 - self.viewport_height);
++            Rect::new(
++                0.0,
++                -motion.translation_y(first) - scale,
++                self.band.x1,
++                self.viewport_height - motion.translation_y(last) + scale,
++            )
++        };
++        self.flush(scene);
++        self.motion = motion;
++        painter.render_element(
++            scene,
++            node.id,
++            parent.pre_translate((0.0, -offset_y).into()),
++            clip,
++            Some(self),
++        );
++        self.flush(scene);
++        self.motion = ScrollMotion::Document;
++    }
++}
 diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
 --- a/blitz-paint/src/text.rs	2026-12-11 00:57:28.542900654 -0700
 +++ b/blitz-paint/src/text.rs	2026-12-11 00:57:28.546339755 -0700

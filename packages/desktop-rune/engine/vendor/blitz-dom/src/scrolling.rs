@@ -91,6 +91,8 @@ pub(crate) enum ScrollOverflow {
 pub(crate) enum ScrollSource {
     /// A user-initiated scroll (wheel, touch, scrollbar drag, keyboard).
     User,
+    /// A user scroll already drawn by an external compositor.
+    Compositor,
     /// A script-initiated scroll (`scrollTo` and friends, fragment navigation).
     Programmatic,
 }
@@ -245,7 +247,8 @@ impl BaseDocument {
     /// ([`BaseDocument::scroll_to`]) differ only in the [`ScrollRequest`] they build.
     pub(crate) fn scroll(&mut self, request: ScrollRequest) -> bool {
         if request.interrupt_animation
-            && matches!(self.scroll_animation, ScrollAnimationState::ScrollTo(_))
+            && (request.source == ScrollSource::Compositor
+                || matches!(self.scroll_animation, ScrollAnimationState::ScrollTo(_)))
         {
             self.scroll_animation = ScrollAnimationState::None;
         }
@@ -281,7 +284,8 @@ impl BaseDocument {
             return end != current;
         }
 
-        let has_changed = self.write_scroll_offset(target, end);
+        let has_changed =
+            self.write_scroll_offset_inner(target, end, request.source != ScrollSource::Compositor);
 
         // Transfer the delta the target could not consume to the next scroller in the chain.
         if request.overflow == ScrollOverflow::Chain {
@@ -415,6 +419,15 @@ impl BaseDocument {
     /// Write a scroll target's offset (which must already be clamped to its scrollable
     /// range), dispatching a `scroll` event and returning whether the offset changed.
     pub(crate) fn write_scroll_offset(&mut self, target: ScrollTarget, offset: Point<f64>) -> bool {
+        self.write_scroll_offset_inner(target, offset, true)
+    }
+
+    fn write_scroll_offset_inner(
+        &mut self,
+        target: ScrollTarget,
+        offset: Point<f64>,
+        redraw: bool,
+    ) -> bool {
         match self.canonical_scroll_target(target) {
             ScrollTarget::Viewport => {
                 let initial = self.viewport_scroll();
@@ -438,7 +451,9 @@ impl BaseDocument {
                     self.queue_ua_event(root_id, DomEventData::Scroll(event));
                 }
 
-                self.shell_provider.request_redraw();
+                if redraw {
+                    self.shell_provider.request_redraw();
+                }
                 true
             }
             ScrollTarget::Node(node_id) => {
@@ -491,6 +506,85 @@ impl BaseDocument {
             behavior: ScrollBehavior::Instant,
             interrupt_animation: false,
         })
+    }
+
+    /// Maximum user-scrollable vertical viewport offset, in CSS pixels. Honor
+    /// overflow propagated from the body when both axes of the root are visible.
+    pub fn viewport_scroll_max_y(&self) -> f64 {
+        let Some(root) = self.try_root_element() else {
+            return 0.0;
+        };
+        let style = root.primary_styles();
+        let mut y = style
+            .as_ref()
+            .map_or(Overflow::Visible, |s| s.clone_overflow_y());
+        if y == Overflow::Visible
+            && style.is_none_or(|s| s.clone_overflow_x() == Overflow::Visible)
+            && let Some(body) = self.find_body_node().and_then(|body| body.primary_styles())
+        {
+            y = body.clone_overflow_y();
+        }
+        if matches!(y, Overflow::Hidden | Overflow::Clip) {
+            return 0.0;
+        }
+        self.scroll_state(ScrollTarget::Viewport, false).2.y
+    }
+
+    /// Commit a compositor scroll, in CSS pixels. Dispatch the usual scroll event
+    /// and update hit testing immediately, but don't wake the painter: the
+    /// compositor already has the pixels and owns scheduling the next frame.
+    pub fn scroll_viewport_from_compositor(&mut self, y: f64) -> bool {
+        if !y.is_finite() || self.viewport_scroll_max_y() == 0.0 {
+            return false;
+        }
+        let changed = self.scroll(ScrollRequest {
+            target: ScrollTarget::Viewport,
+            amount: ScrollAmount::To(Point {
+                x: self.viewport_scroll().x,
+                y,
+            }),
+            overflow: ScrollOverflow::Clamp,
+            source: ScrollSource::Compositor,
+            behavior: ScrollBehavior::Instant,
+            interrupt_animation: true,
+        });
+        if changed {
+            self.apply_sticky_positions();
+        }
+        changed
+    }
+
+    /// A gesture in this box needs the DOM's scroll chain or pointer handling
+    /// rather than a direct scroll of the viewport.
+    pub fn needs_scroll_dispatch(&self, node: &Node) -> bool {
+        use style::values::computed::TouchAction;
+        if node.primary_styles().is_some_and(|s| {
+            !s.clone_touch_action()
+                .intersects(TouchAction::AUTO | TouchAction::MANIPULATION)
+        }) {
+            return true;
+        }
+        if self
+            .try_root_element()
+            .is_some_and(|root| root.id == node.id)
+        {
+            return false;
+        }
+        if node.element_data().is_some_and(|e| {
+            e.text_input_data().is_some()
+                || e.sub_doc_data().is_some()
+                || (e.name.local == markup5ever::local_name!("input")
+                    && e.attr(markup5ever::local_name!("type"))
+                        .is_some_and(|t| t.eq_ignore_ascii_case("range")))
+        }) {
+            return true;
+        }
+        if !node.is_scroll_container() {
+            return false;
+        }
+        let (min, max) = node_scroll_range(node, false);
+        let contain = node.contains_overscroll();
+        min != max || contain.x || contain.y
     }
 
     pub fn scroll_viewport_by(&mut self, x: f64, y: f64) {
