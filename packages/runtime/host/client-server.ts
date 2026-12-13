@@ -40,7 +40,8 @@ export type RuntimeClientServerHost = {
   ensureWorkerStarted(): Promise<unknown>;
   checkRuntimeStaleness(): Promise<void>;
   onAny(listener: (eventName: string, payload: unknown) => void): () => void;
-  sleepState?(): { blockers: string[]; ticket: RuntimeSleepTicket };
+  sleepState?(updating?: boolean): { blockers: string[]; ticket: RuntimeSleepTicket };
+  suspendScheduling?(): void;
 };
 
 export type RuntimeHostHandlers = Record<
@@ -160,7 +161,7 @@ export class RuntimeClientServer {
   private closeComingBack = false;
   private readonly sleepCapable = new WeakSet<JsonRpcPeer>();
   private inFlight = 0;
-  private staged: { owner: JsonRpcPeer; activation: Promise<void>; release: () => void } | null = null;
+  private staged: { owner: JsonRpcPeer; activation: Promise<void>; release: () => void; ready: boolean } | null = null;
 
   constructor(private readonly options: RuntimeClientServerOptions) {}
 
@@ -190,7 +191,7 @@ export class RuntimeClientServer {
     if (this.inFlight > 0) blockers.push("calls");
     if (!this.host) blockers.push("host-not-ready");
     else if (!this.host.sleepState) blockers.push("host-not-sleep-capable");
-    else blockers.push(...this.host.sleepState().blockers);
+    else blockers.push(...this.host.sleepState(updating).blockers);
     return blockers;
   }
 
@@ -225,7 +226,7 @@ export class RuntimeClientServer {
       throw invalidParams("Update needs a live attachment.");
     }
     if (request.action === "activate") {
-      if (this.staged?.owner !== peer || this.draining) throw invalidParams("No staged runtime.");
+      if (this.staged?.owner !== peer || !this.staged.ready || this.draining) throw invalidParams("No staged runtime.");
       this.staged.release();
       this.staged = null;
       return { ok: true };
@@ -236,6 +237,7 @@ export class RuntimeClientServer {
     if (request.action === "check") return { ok: true };
     // No await between the last check and closing admission, including to a second client.
     this.beginDrain();
+    this.host?.suspendScheduling?.();
     return { ok: true, ticket: update.retire() };
   }
 
@@ -365,7 +367,7 @@ export class RuntimeClientServer {
       if (!this.options.update || this.hostReady || this.connections.size !== 1) throw this.notAdmitted("stage");
       let release!: () => void;
       const activation = new Promise<void>((resolve) => { release = resolve; });
-      this.staged = { owner: peer, activation, release };
+      this.staged = { owner: peer, activation, release, ready: false };
     }
     const attachmentId = fence.attachmentId ?? randomUUID();
     const previousAttachment = this.attachments.get(peer);
@@ -387,7 +389,11 @@ export class RuntimeClientServer {
     if (!this.hostReady) this.startHost(params);
     try {
       await this.hostReady;
-      if (stage) await this.options.update!.verifyStartup();
+      if (stage) {
+        await this.options.update!.verifyStartup();
+        if (!this.staged || this.draining) throw this.notAdmitted("stage");
+        this.staged.ready = true;
+      }
     } catch (error) {
       throw new RpcError(
         RPC_ERROR_CODES.INTERNAL_ERROR,

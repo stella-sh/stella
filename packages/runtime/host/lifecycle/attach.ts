@@ -253,7 +253,7 @@ const discoverExistingWorker = (
   paths: RuntimePaths,
   authKey: Buffer,
   budgets: LifecycleBudgets,
-): Effect.Effect<LifecycleConnection | null, never, Scope.Scope> =>
+): Effect.Effect<LifecycleConnection | null, Error, Scope.Scope> =>
   Effect.gen(function* () {
     const existingPid = yield* Effect.promise(() =>
       probeRunningWorker(options.stellaAppDir),
@@ -264,6 +264,7 @@ const discoverExistingWorker = (
       );
       return null;
     }
+    if (options.freshOnly) return yield* Effect.fail(new Error("Another worker owns the runtime."));
     const executableMatches = yield* hostExecutableMatches(
       paths,
       options.hostExecutablePath,
@@ -391,9 +392,6 @@ export const startOrAttachWorkerEffect = (
     const hostLockFile = `${paths.lockFile}.host`;
     yield* acquireHostLock(hostLockFile, budgets.hostLockTimeoutMs);
 
-    if (options.freshOnly && (yield* Effect.promise(() => probeRunningWorker(options.stellaAppDir))) !== null) {
-      return yield* Effect.fail(new Error("Another worker owns the runtime."));
-    }
     const existing = yield* discoverExistingWorker(options, paths, authKey, budgets);
     if (existing) {
       return existing;

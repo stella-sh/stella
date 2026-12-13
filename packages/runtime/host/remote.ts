@@ -527,6 +527,8 @@ export class RemoteRuntimeHost {
     const startedAt = performance.now();
     let release!: () => void;
     this.activation = new Promise<void>((resolve) => { release = resolve; });
+    this.reconnectTimer?.cancel();
+    this.reconnectTimer = null;
     this.lentFront?.setPhase("pending");
     let candidate: Connection | undefined;
     let resume = this.wakeResume;
@@ -554,6 +556,7 @@ export class RemoteRuntimeHost {
       if (this.stopped) throw new Error("The runtime was stopped during the update.");
       this.wakeResume = resume;
       candidate = await this.connectOnce(false, target);
+      if (this.stopped || candidate.peer.isClosed()) throw new Error("The replacement worker was stopped before commit.");
       await commit?.();
       if (this.stopped || candidate.peer.isClosed() || !(await this.update(candidate, "activate")).ok) {
         throw new Error("The replacement worker could not take over.");
@@ -596,7 +599,7 @@ export class RemoteRuntimeHost {
   }
 
   async restartRuntimeWorker(): Promise<boolean> {
-    if (this.stopped || this.stopping) return false;
+    if (this.stopped || this.stopping || this.activation) return false;
     if (this.sleepPhase === "asleep") return true;
     return await this.requestRuntimeShutdown(false, RESTART_SHUTDOWN_RPC_TIMEOUT_MS);
   }
@@ -899,6 +902,9 @@ export class RemoteRuntimeHost {
 
   private async connectOnce(sourceRestarted = false, stage?: RuntimeTarget): Promise<Connection> {
     const epoch = this.connectEpoch;
+    if (this.controlRoot !== this.launch.sourceDir && !(await probeRunningWorker(this.controlRoot))) {
+      this.controlRoot = this.launch.sourceDir;
+    }
     const stellaAppDir = this.controlRoot;
     const target = stage ?? this.sleepRecord.target ?? this.launch;
     const entry = await this.resolveWorkerEntry(target, Boolean(stage));
@@ -1182,7 +1188,7 @@ export class RemoteRuntimeHost {
               method: "piChat",
               args: [{ op: "watch", conversationId }],
               attachmentId: connection.attachmentId,
-            } satisfies FencedRuntimeCallParams)) as { snapshot?: unknown } | null;
+            } satisfies FencedRuntimeCallParams, this.activation ? { timeoutMs: SOURCE_CHANGED_CALL_TIMEOUT_MS } : {})) as { snapshot?: unknown } | null;
             snapshot ??= result?.snapshot;
           }
           if (snapshot) this.events.emit("pi-chat-events", { conversationId, events: [snapshot] });
@@ -1286,7 +1292,7 @@ export class RemoteRuntimeHost {
   }
 
   private scheduleReconnect(gonePid?: number): void {
-    if (this.reconnectTimer || !this.started || this.stopping) return;
+    if (this.activation || this.reconnectTimer || !this.started || this.stopping) return;
     const delay =
       RECONNECT_DELAYS_MS[
         Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)
@@ -1352,6 +1358,7 @@ export class RemoteRuntimeHost {
     const handler = isRuntimeHostHandler(name)
       ? this.options.hostHandlers[name]
       : undefined;
+    if (!handler && name === "lentAiFront" && !this.sleepEnabled) return false;
     if (!handler) {
       throw new RpcError(
         RPC_ERROR_CODES.METHOD_NOT_FOUND,

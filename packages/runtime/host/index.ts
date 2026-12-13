@@ -1512,7 +1512,10 @@ export class StellaRuntimeHost {
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }
-  sleepState(): { blockers: string[]; ticket: RuntimeSleepTicket } {
+  suspendScheduling() {
+    this.schedulerService?.stop();
+  }
+  sleepState(updating = false): { blockers: string[]; ticket: RuntimeSleepTicket } {
     const blockers: string[] = [];
     if (!this.started || !this.hostReady) blockers.push("host-starting");
     if (this.hasPendingWorkerRestartIntent()) blockers.push("pending-restart");
@@ -1528,7 +1531,7 @@ export class StellaRuntimeHost {
     const scheduler = this.schedulerService?.sleepState();
     if (scheduler) {
       if (scheduler.busy) blockers.push("scheduler-running");
-      if (scheduler.liveEventSources > 0) blockers.push("event-sources");
+      if (!updating && scheduler.liveEventSources > 0) blockers.push("event-sources");
       wakeAt = scheduler.wakeAt;
       zoneSensitive = scheduler.zoneSensitive;
     }
