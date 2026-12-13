@@ -67,6 +67,10 @@ fn window_for(v: &Value) -> Option<u32> {
 pub fn route(v: Value) {
     let cmd = s(&v, "cmd").to_owned();
     let rid = rid_of(&v);
+    #[cfg(target_os = "macos")]
+    if crate::retained_host::route(&cmd, rid, &v) {
+        return;
+    }
     match cmd.as_str() {
         "fonts" => {
             crate::last_frame::note_fonts(&v);
@@ -197,6 +201,10 @@ pub fn route(v: Value) {
 }
 
 pub fn host_gone() {
+    #[cfg(target_os = "macos")]
+    if crate::retained_host::replace() {
+        return;
+    }
     let Some(mut c) = engine::with(|e| e.child.take()) else {
         if crate::js_host::active() {
             vm_host_gone();

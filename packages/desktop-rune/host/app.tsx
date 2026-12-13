@@ -15,6 +15,7 @@ import { appUiSpec } from "./services/app-ui-spec";
 import { scopeDisposerMethod, scopeUiFacing } from "./services/ui-scope";
 import { installRendererErrorRouting } from "./services/renderer-errors";
 import { scheduleHostShrink } from "./services/memory-trim";
+import { retainingHost } from "./services/retained-host";
 import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
 import { domHost, installDom } from "./dom";
@@ -76,6 +77,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   }
 
   const quit = (code: number) => {
+    if (code === 75 && retainingHost()) process.exit(code);
     command({ cmd: "quit", code });
     setTimeout(() => process.exit(code), 1000).unref();
   };
@@ -94,7 +96,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
-  const rebootedInPlace = engineVmGeneration() > 1;
+  const retained = Boolean(process.env.STELLA_RUNE_RETAINED_HOST_ID);
+  const rebootedInPlace = retained || engineVmGeneration() > 1;
   restoreHibernation();
   const opensOnContent =
     process.platform === "win32" ||
@@ -121,6 +124,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       bootFile: options.runtimeBootFile ?? null,
       ...(options.requireBootFiles && { requireBootFiles: true }),
     });
+    if (retained) win.adoptRetainedWindow(await engine.request<Parameters<BrowserWindow["adoptRetainedWindow"]>[0]>("host.window"));
     mainWindow = win;
     const contents = win.webContents;
     const stableApi = desktopApiVault.forContents(contents);
@@ -147,7 +151,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       open: (url, target, features) => { openWindowFrom(win, url, target, features); return null; },
       reload: () => contents.reload(),
     });
-    globalThis.addEventListener(CHAT_RESTORED_EVENT, engineUiRestored);
+    globalThis.addEventListener(CHAT_RESTORED_EVENT, retained ? () => command({ cmd: "host.restored" }) : engineUiRestored);
 
     const g = globalThis as Record<string, unknown>;
     g.desktop = stableApi;
@@ -252,14 +256,14 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
     poll();
     void settling.settled
-      .then((timedOut) => (timedOut || engineVmGeneration() > 1 ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
+      .then((timedOut) => (timedOut || rebootedInPlace ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
       .finally(release);
   }
   sharedExeStarted();
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
-  if (rebootedInPlace) console.error(`[host] VM generation ${engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
+  if (rebootedInPlace) console.error(`[host] ${retained ? "Bun" : "VM"} generation ${process.env.STELLA_RUNE_RETAINED_HOST_ID ?? engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
   console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
   let watcherPaused = false;

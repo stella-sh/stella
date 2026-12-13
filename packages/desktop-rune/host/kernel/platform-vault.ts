@@ -1384,6 +1384,7 @@ export type KernelUiSwapBridge = {
 };
 
 export const hostSwapHooks = {
+  checkCanTeardown: null as (() => Promise<{ ok: true } | { ok: false; reason: string }>) | null,
   uiBridge: null as KernelUiSwapBridge | null,
   getStats: (() => null) as () => HostSwapStats | null,
   handleControl: (async () => null) as (req: Request) => Promise<Response | null>,

@@ -4,6 +4,8 @@ mod analyze;
 mod audio;
 mod backdrop;
 mod boot_probe;
+#[cfg(target_os = "macos")]
+mod retained_host;
 mod capture;
 mod dormant_input;
 mod inputhook;
@@ -92,6 +94,14 @@ struct Boot {
 
 #[cfg(unix)]
 fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Read + Send>, Box<dyn std::io::Write + Send>)> {
+    let (child, from_host, to_host) = spawn_piped_host(cmd)?;
+    *host_group() = child.id() as i32;
+    end_host_on_signals();
+    Ok((child, Box::new(from_host), Box::new(to_host)))
+}
+
+#[cfg(unix)]
+fn spawn_piped_host(cmd: &mut Command) -> std::io::Result<(Child, std::io::PipeReader, std::io::PipeWriter)> {
     use std::os::fd::{AsFd, AsRawFd};
     use std::os::unix::process::CommandExt;
     let (from_host, host_out) = std::io::pipe().expect("bridge pipe");
@@ -117,11 +127,7 @@ fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Rea
         });
     }
     let child = cmd.spawn()?;
-    *host_group() = child.id() as i32;
-    end_host_on_signals();
-    drop(host_out);
-    drop(host_in);
-    Ok((child, Box::new(from_host), Box::new(to_host)))
+    Ok((child, from_host, to_host))
 }
 
 #[cfg(not(unix))]
@@ -578,9 +584,12 @@ fn spawn_ts() -> Boot {
         return Boot { rx, to_host, child: None, waker };
     }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
+    #[cfg(target_os = "macos")]
+    retained_host::configure(&root, &bun);
     let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
     let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
-    let (child, from_host, to_host) = match exe.as_deref().map(|exe| spawn_host(&mut host_command(&root, &bun, &host, Some(exe)))) {
+    let launch = |exe| spawn_host(host_command(&root, &bun, &host, exe).args(std::env::args_os().skip(1)));
+    let (child, from_host, to_host) = match exe.as_deref().map(|exe| launch(Some(exe))) {
         Some(Ok(spawned)) => {
             if let Some(exe) = exe.clone() {
                 let _ = HOST_EXE.set(exe);
@@ -595,19 +604,28 @@ fn spawn_ts() -> Boot {
                     let _ = std::fs::rename(dir.join(format!(".host-try-{plain}")), dir.join(format!("failed-host-{plain}")));
                 }
             }
-            spawn_host(&mut host_command(&root, &bun, &host, None)).unwrap_or_else(|e| panic!("could not start the TS host: {e}"))
+            launch(None).unwrap_or_else(|e| panic!("could not start the TS host: {e}"))
         }
-        None => spawn_host(&mut host_command(&root, &bun, &host, None)).unwrap_or_else(|e| panic!("could not start the TS host: {e}")),
+        None => launch(None).unwrap_or_else(|e| panic!("could not start the TS host: {e}")),
     };
-    let (tx, rx) = mpsc::channel();
+    #[cfg(target_os = "macos")]
+    retained_host::release_launcher_channel();
     let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
-    let w2 = waker.clone();
+    let rx = host_reader(from_host, waker.clone(), None).expect("bridge thread");
+    Boot { rx, to_host, child: Some(child), waker }
+}
+
+fn host_reader(from_host: impl std::io::Read + Send + 'static, w2: Arc<Mutex<Option<Waker>>>, reset: Option<u32>) -> std::io::Result<mpsc::Receiver<protocol::Msg>> {
+    let (tx, rx) = mpsc::channel();
+    if let Some(base) = reset {
+        let _ = tx.send(protocol::Msg::Reset(base));
+    }
     std::thread::Builder::new().name("ts-bridge".into()).spawn(move || protocol::read_loop_with(from_host, tx, w2, |ops: &mut Vec<protocol::Op>| {
         windows::HOST_SPOKE.store(true, std::sync::atomic::Ordering::Release);
         trim::active();
         views::take_fast(ops)
-    })).expect("bridge thread");
-    Boot { rx, to_host, child: Some(child), waker }
+    }))?;
+    Ok(rx)
 }
 
 static HOST_EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
@@ -641,8 +659,12 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
         }
         None => Command::new(bun),
     };
-    cmd.arg(host).args(std::env::args_os().skip(1)).current_dir(&root).stderr(Stdio::inherit());
-    cmd.envs(host_env());
+    cmd.arg(host).current_dir(root).stderr(Stdio::inherit());
+    cmd.envs(host_env()).env_remove("STELLA_RUNE_RETAINED_HOST").env_remove("STELLA_RUNE_RETAINED_HOST_ID").env_remove("STELLA_RUNE_ID_BASE");
+    #[cfg(target_os = "macos")]
+    if retained_host::supported() {
+        cmd.env("STELLA_RUNE_ENGINE_FEATURES", format!("{ENGINE_FEATURES} retained-host-v1"));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

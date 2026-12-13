@@ -6,7 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 pub type Key = (u32, &'static str);
@@ -42,12 +42,17 @@ struct Out {
     dead: AtomicBool,
 }
 
-static OUT: OnceLock<Arc<Out>> = OnceLock::new();
+static OUT: RwLock<Option<Arc<Out>>> = RwLock::new(None);
+
+fn current() -> Option<Arc<Out>> {
+    OUT.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 pub fn start(mut w: Box<dyn Write + Send>) {
     let out = Arc::new(Out { queue: Mutex::new(Queue::default()), ready: Condvar::new(), drained: Condvar::new(), dead: AtomicBool::new(false) });
-    if OUT.set(out.clone()).is_err() {
-        return;
+    if let Some(old) = OUT.write().unwrap_or_else(|e| e.into_inner()).replace(out.clone()) {
+        *old.queue.lock().unwrap_or_else(|e| e.into_inner()) = Queue { closed: true, ..Queue::default() };
+        old.ready.notify_one();
     }
     let spawned = std::thread::Builder::new().name("stella-to-host".into()).spawn(move || {
         let mut buf = Vec::with_capacity(BATCH);
@@ -112,7 +117,7 @@ pub fn start(mut w: Box<dyn Write + Send>) {
     });
     if let Err(e) = spawned {
         eprintln!("stella-engine: no thread to write to the host: {e}");
-        if let Some(out) = OUT.get() {
+        if let Some(out) = current() {
             out.dead.store(true, Ordering::Release);
         }
     }
@@ -120,7 +125,7 @@ pub fn start(mut w: Box<dyn Write + Send>) {
 
 pub fn push(line: Vec<u8>, key: Option<Key>) -> bool {
     crate::trim::active();
-    let Some(out) = OUT.get() else { return false };
+    let Some(out) = current() else { return false };
     if out.dead.load(Ordering::Acquire) {
         return false;
     }
@@ -152,7 +157,7 @@ pub fn push(line: Vec<u8>, key: Option<Key>) -> bool {
 }
 
 pub fn flush(limit: Duration) {
-    let Some(out) = OUT.get() else { return };
+    let Some(out) = current() else { return };
     let until = Instant::now() + limit;
     let mut q = out.queue.lock().unwrap_or_else(|e| e.into_inner());
     while (!q.lines.is_empty() || q.writing) && !out.dead.load(Ordering::Acquire) {

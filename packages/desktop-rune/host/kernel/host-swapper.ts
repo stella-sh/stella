@@ -374,6 +374,7 @@ export async function bootInitialHostRuntime(options: {
     mod!.start({ generation: genId, withEngine: options.withEngine, exit: options.exit, handover: null }),
   );
   activeGen = { id: genId, scope, mod, started };
+  hostSwapHooks.checkCanTeardown = checkActiveCanTeardown;
   hostSwapHooks.getStats = getHostSwapStats;
   hostSwapHooks.handleControl = handleControlHook;
   return { window: started.window };

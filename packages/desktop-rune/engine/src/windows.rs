@@ -911,6 +911,10 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             // painted (`ready-to-show`), and hiding it meanwhile unmaps it (on Wayland, destroys the window and makes it
             // again on the GPU) between two frames of the same content (`holds_shown`).
             slot.shown_through_wake = ((taking_over || slot.is_main) && slot.applied.visible == Some(true)).then(std::time::Instant::now);
+            if taking_over && slot.is_main {
+                slot.applied.size = Some(size_of(&props));
+                slot.applied.position = props.position;
+            }
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;
@@ -1025,9 +1029,11 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     }
     RETIRE_BELOW.set(0);
     crate::dormant_input::taken_over();
+    #[cfg(target_os = "macos")]
+    crate::retained_host::taken_over();
     REBOUND_RESTORE.set(true);
     if let Some(after) = crate::js_host::took_over() {
-        eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
+        eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the previous host exited", after.as_secs_f64() * 1000.0);
     }
     let dead_blobs = engine::with(|e| {
         crate::swap_view::remember(e);
@@ -1111,6 +1117,20 @@ fn drain(polling: u32) {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn replace_bridge(rx: std::sync::mpsc::Receiver<Msg>, child: std::process::Child) {
+    BRIDGE_CLOSED.set(false);
+    HELD.take();
+    engine::with(|e| {
+        e.rx = Some(rx);
+        e.child = Some(child);
+        e.ts_dead = false;
+        for slot in e.windows.values_mut() {
+            slot.cmds.clear();
+        }
+    });
+}
+
 fn drain_bridge(polling: u32) -> bool {
     let mut batches = Vec::new();
     let disconnected = engine::with(|e| {
@@ -1127,6 +1147,19 @@ fn drain_bridge(polling: u32) -> bool {
     if host_left {
         engine::with(|e| e.ts_dead = true);
         eprintln!("stella-engine: TS host disconnected");
+    }
+    #[cfg(target_os = "macos")]
+    if crate::retained_host::retiring() {
+        for msg in batches {
+            if let Msg::Batch(ops, _) = msg {
+                for op in ops {
+                    if let Op::Cmd(v) = op {
+                        crate::commands::route(v);
+                    }
+                }
+            }
+        }
+        return host_left;
     }
     let mut held = HELD.take();
     if held.is_empty() && batches.is_empty() && !crate::last_frame::active() {
@@ -1151,7 +1184,9 @@ fn drain_bridge(polling: u32) -> bool {
     let mut freed_blobs = Vec::new();
     let mut queue = held.into_iter();
     while let Some(Msg::Batch(ops, received_at)) = queue.next() {
-        if crate::swapfx::hold_commit() && ops.iter().any(|op| matches!(op, Op::Commit { kind: 1, .. })) {
+        if crate::swapfx::hold_commit() && ops.iter().any(|op| {
+            matches!(op, Op::Commit { kind: 1, .. }) || (RETIRE_BELOW.get() > 0 && matches!(op, Op::Append { parent: 0, .. } | Op::Insert { parent: 0, .. }))
+        }) {
             HELD.set(std::iter::once(Msg::Batch(ops, received_at)).chain(queue).collect());
             std::thread::spawn(|| {
                 std::thread::sleep(crate::swapfx::WANT_MAX);
