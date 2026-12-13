@@ -68,6 +68,8 @@ export type SourceSyncOptions = {
   historyJsonUrl?: string | null;
   /** The pack's sha256 from the signed bundle statement; when given the pack must match it. */
   historySha256?: string | null;
+  /** Resolve credentials only when a checkout with a configured remote needs a new commit. */
+  resolveUpstream?: () => Promise<{ remote: string; gitEnv?: NodeJS.ProcessEnv } | null>;
   upstreamUrl?: string | null;
   upstreamBranch: string;
   /** Environment for git talking to upstreamUrl (its token header). */
@@ -224,34 +226,59 @@ const fetchHistoryPack = async (options: SourceSyncOptions, entry: HistoryEntry)
 const hasCommit = async (sourceAppDir: string, commit: string) =>
   (await gitRaw(sourceAppDir, ["cat-file", "-e", `${commit}^{commit}`], { timeoutMs: 30_000 })).code === 0;
 
-/**
- * Makes sure targetCommit (with its history) is in sourceAppDir's repository: already there, from the release's
- * history pack, or fetched from upstreamUrl.
- */
+// Git trusts the boundary advertised in negotiation. A damaged checkout can still have the commit but lack
+// trees, blobs or ancestors. Check connectivity before relying on it, including on a retry after a failed fetch.
+const hasReleaseHistory = async ({ sourceAppDir, targetCommit, signal }: SourceSyncOptions) => {
+  const checked = await gitRaw(sourceAppDir, ["rev-list", "--quiet", "--objects", "--missing=error", `${targetCommit}^{commit}`], {
+    timeoutMs: GIT_STEP_MS, signal, background: true,
+  });
+  return checked.code === 0;
+};
+
+/** Existing checkouts fetch only the difference. Empty and rebuilt ones start with the signed history pack. */
 export const ensureCommitPresent = async (options: SourceSyncOptions): Promise<"present" | "history" | "upstream"> => {
-  const { sourceAppDir, targetCommit } = options;
-  if (await hasCommit(sourceAppDir, targetCommit)) return "present";
+  const { sourceAppDir, targetCommit, signal } = options;
+  if (await hasReleaseHistory(options)) return "present";
   const problems: string[] = [];
+  // Negotiate from the tracked releases alone: with every local ref, Artifacts can see only drafts and
+  // unrelated notes in the first round and send all of history (see AppSourceService.fetchArtifacts).
+  const listed = options.upstreamUrl || options.resolveUpstream
+    ? await gitRaw(sourceAppDir, ["for-each-ref", "--format=%(objectname)", ...upstreamRefsFor(options.upstreamBranch)], { signal }).catch(() => null)
+    : null;
+  const tips = listed?.code === 0 ? [...new Set(listed.stdout.split("\n").filter((sha) => COMMIT.test(sha)))] : [];
+  const tryUpstream = async () => {
+    if (signal?.aborted) return false;
+    try {
+      const upstream = options.upstreamUrl
+        ? { remote: options.upstreamUrl, gitEnv: options.gitEnv }
+        : await options.resolveUpstream?.();
+      if (!upstream) return false;
+      // Only objects for the exact release, never a moving branch. No destination ref, tags or submodules.
+      const fetched = await gitRaw(sourceAppDir, [
+        "-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+        ...tips.map((tip) => `--negotiation-tip=${tip}`), "--", upstream.remote, targetCommit,
+      ], { timeoutMs: tips.length ? GIT_STEP_MS : 10 * 60_000, signal, env: upstream.gitEnv, background: true });
+      if (fetched.code !== 0) throw new Error(fetched.stderr.trim().slice(-200) || `git fetch exited ${fetched.code}`);
+      if (await hasReleaseHistory(options)) return true;
+      problems.push("the fetch didn't complete the release history");
+    } catch (error) {
+      problems.push(`fetch: ${errorMessage(error)}`);
+    }
+    return false;
+  };
+  if (tips.length && await tryUpstream()) return "upstream";
+  if (signal?.aborted) throw new SyncStop("skipped", "aborted");
   try {
     const entry = await historyEntryOf(options);
     if (entry) {
       await fetchHistoryPack(options, entry);
-      if (await hasCommit(sourceAppDir, targetCommit)) return "history";
+      if (await hasReleaseHistory(options)) return "history";
       problems.push("the history pack doesn't hold it");
     }
   } catch (error) {
     problems.push(errorMessage(error));
   }
-  if (options.upstreamUrl) {
-    const fetched = await gitRaw(sourceAppDir, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", options.upstreamUrl, targetCommit], {
-      timeoutMs: 10 * 60_000,
-      signal: options.signal,
-      env: options.gitEnv,
-      background: true,
-    });
-    if (fetched.code === 0 && (await hasCommit(sourceAppDir, targetCommit))) return "upstream";
-    problems.push(`fetch: ${fetched.stderr.trim().slice(-200)}`);
-  }
+  if (!tips.length && await tryUpstream()) return "upstream";
   throw new SyncStop("failed", `${targetCommit.slice(0, 12)} isn't here and couldn't be fetched (${problems.join("; ") || "no history source"})`, "later");
 };
 
@@ -299,7 +326,7 @@ const restoreInPlace = async (dotGit: string, copy: string) => {
  * (stella-*, app-release-*) and every readable draft, change tag, fork and Stella ref move over, and the old
  * folder is kept whole under the new .git/stella-set-aside/<time>/broken-git.
  */
-const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
+const rebuildGit = async (options: SourceSyncOptions) => {
   const { sourceAppDir, upstreamBranch, log } = options;
   const dirs = await gitDirsOf(sourceAppDir);
   const oldDotGit = path.join(sourceAppDir, ".git");
@@ -340,12 +367,15 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
     const configReadable = isFolder && (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--list"], { timeoutMs: 10_000 })).code === 0;
     const remote = configReadable ? (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--get", "remote.stella-upstream.url"])).stdout.trim() : "";
     if (remote || options.upstreamUrl) await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", remote || options.upstreamUrl!]);
-    await ensureCommitPresent(options);
+    const fetched = await ensureCommitPresent(options);
     const missing: string[] = [];
     for (const [ref, sha] of saved) {
       if (!(await hasCommit(sourceAppDir, sha))) missing.push(ref);
     }
     if (missing.length > 0 && isFolder) {
+      // Keep the release reachable in the new repository while repacking: HEAD is still unborn, and a draft
+      // based on an older release won't retain the new commit. Otherwise repack drops the pack we just fetched.
+      await gitOk(sourceAppDir, ["update-ref", upstreamRefsFor(upstreamBranch)[0]!, options.targetCommit]);
       // Commits only the old repository had (a draft's own work): borrowed through an alternate, then copied in.
       const alternates = path.join(oldDotGit, "objects", "info", "alternates");
       await fs.mkdir(path.dirname(alternates), { recursive: true });
@@ -356,7 +386,8 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
             await gitRaw(sourceAppDir, ["update-ref", ref, sha]);
           }
         }
-        await gitRaw(sourceAppDir, ["repack", "-a", "-d", "-q"], { timeoutMs: 10 * 60_000, background: true });
+        const packed = await gitRaw(sourceAppDir, ["repack", "-a", "-d", "-q"], { timeoutMs: 10 * 60_000, background: true });
+        if (packed.code !== 0) throw new Error(`git repack failed: ${packed.stderr.trim().slice(-300)}`);
       } finally {
         await fs.rm(alternates, { force: true }).catch(() => undefined);
       }
@@ -373,6 +404,7 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
       await fs.rm(broken, { recursive: true, force: true }).catch(() => undefined);
     });
     log?.("app-source.sync-git-rebuilt", { refs: saved.size, restored, keptAt: aside });
+    return fetched;
   } catch (error) {
     // Nothing usable came of it: the old folder goes back as it was, and with none before, the new empty one goes (a
     // repository with no commits would otherwise stay behind as the checkout).
@@ -550,7 +582,7 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       if (hasGit) result.repairedHead = await repairHeadFile(sourceAppDir, upstreamBranch, log).catch(() => false);
       if (!(result.repairedHead && (await readable(sourceAppDir, signal)))) {
         if (!rebuildAllowed) throw new SyncStop("skipped", "the checkout's git can't be read and may hold the person's commits", "later");
-        await rebuildGit(options);
+        result.fetched = await rebuildGit(options);
         result.rebuiltGit = true;
       }
     }
@@ -559,7 +591,7 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       judge(await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch }));
       if (!provablyPlain) throw new SyncStop("skipped", "whether the install carries its own changes can't be told yet", "later");
     }
-    result.fetched = await ensureCommitPresent(options);
+    result.fetched ??= await ensureCommitPresent(options);
     if (options.upstreamUrl) {
       await ensureUpstreamRemote(sourceAppDir, options.upstreamUrl, upstreamBranch, log).catch((error: unknown) =>
         log?.("app-source.sync-upstream-remote-failed", { message: errorMessage(error) }),

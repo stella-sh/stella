@@ -857,9 +857,9 @@ export class AppSourceService {
             },
             ...(options.afterApply ? { signHead: options.afterApply } : {}),
             resolveUpstream: async () => {
-              if (this.upstreamRemoteUrl) return { remote: this.upstreamRemoteUrl };
               const access = await this.sourceAccess().catch(() => null);
-              return access ? { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) } : null;
+              if (access) return { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) };
+              return this.upstreamRemoteUrl ? { remote: this.upstreamRemoteUrl } : null;
             },
             ...(options.beforeMove ? { signCommit: options.beforeMove } : {}),
             ledgerFile: `${options.updateScratchDir}-plain-ledger.json`,

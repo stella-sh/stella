@@ -126,8 +126,8 @@ export type ReleaseUpdaterOptions = {
   /** After the checkout moved: the launcher signs its HEAD (launcher IPC sign; nothing without one). */
   signHead?: (sourceAppDir: string) => Promise<void> | void;
   /**
-   * Stella's upstream repository (and git's environment for it, its token header), asked for when the checkout has no
-   * stella-upstream remote yet: a fresh install's first checkout gets it, and its namespace names the release channel.
+   * Stella's upstream repository and git token header, for incremental fetches and initial remote setup.
+   * Its namespace also names the release channel.
    */
   resolveUpstream?: () => Promise<{ remote: string; gitEnv?: NodeJS.ProcessEnv } | null>;
   /** Where the finished-release downloads' failures are kept across restarts (prepare-ledger.ts), and their policy. */
@@ -557,8 +557,8 @@ export class ReleaseUpdater {
       let historyJsonUrl = history?.url ?? null;
       let historySha256 = history?.sha256 ?? null;
       if (!history) {
-        // The release's history pack, so a checkout without the commit gets it from the CDN, not a git fetch. Only the
-        // signed manifest is read (the slot is already unpacked: one the launcher unpacked gets its mark here).
+        // The signed manifest names the history pack for first installs and recovery. The slot is already unpacked:
+        // one the launcher unpacked gets its mark here.
         const options = await this.fetchOptions(commit);
         const found = options
           ? await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: slotDir }).catch((error: unknown) => {
@@ -569,9 +569,10 @@ export class ReleaseUpdater {
         historyJsonUrl = found?.historyJsonUrl ?? null;
         historySha256 = found?.historySha256 ?? null;
       }
-      // A checkout with no stella-upstream remote yet (a fresh install's first) gets it, and git can fetch the release
-      // from there when there is no history pack.
-      const upstream = !historyJsonUrl || !(await this.upstreamUrlInConfig()) ? await this.options.resolveUpstream?.().catch(() => null) : null;
+      // A fresh checkout needs its remote set up. Otherwise ask for credentials only if the commit is missing;
+      // always take the URL and its credentials together from the backend, never send a token to a local config URL.
+      const configured = await this.upstreamUrlInConfig();
+      const upstream = configured ? null : await this.options.resolveUpstream?.().catch(() => null);
       const result = await syncLocalSourceToRelease({
         installRoot: root,
         sourceAppDir: this.options.layout.sourceAppDir,
@@ -579,6 +580,7 @@ export class ReleaseUpdater {
         releaseSlotDir: slotDir,
         historyJsonUrl,
         historySha256,
+        resolveUpstream: configured ? this.options.resolveUpstream : undefined,
         upstreamUrl: upstream?.remote ?? null,
         ...(upstream?.gitEnv ? { gitEnv: upstream.gitEnv } : {}),
         upstreamBranch: this.options.branch(),
@@ -588,7 +590,7 @@ export class ReleaseUpdater {
         signal: this.life.signal,
         log: (event, data) => this.options.log(event, data ?? {}),
       });
-      this.options.log("app-source.source-sync", { to: commit.slice(0, 12), status: result.status, reason: result.reason ?? null, deps: result.deps });
+      this.options.log("app-source.source-sync", { to: commit.slice(0, 12), status: result.status, reason: result.reason ?? null, fetched: result.fetched, deps: result.deps });
       if (result.status === "synced" || result.status === "already") {
         await Promise.resolve(this.options.afterSourceSync?.(this.options.layout.sourceAppDir)).catch((error: unknown) =>
           this.options.log("app-source.source-sync-sign-failed", { message: errorText(error) }),
