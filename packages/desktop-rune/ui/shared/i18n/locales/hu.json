@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Beépített",
         "email": "E-mail",
-        "music": "Zene",
-        "meetings": "Megbeszélések"
+        "music": "Zene"
       },
       "sharedRun": {
         "title": "Futtatod: „{title}”?",
@@ -6637,8 +6636,6 @@
     "sourcesBoth": "Mikrofon és a számítógép hangja",
     "sourcesMic": "Csak mikrofon",
     "sourcesSystem": "Csak a számítógép hangja",
-    "micLost": "A mikrofon leválasztva",
-    "systemLost": "A számítógép hangja leállt",
     "pause": "Szüneteltetés",
     "resume": "Folytatás",
     "paused": "Szüneteltetve",
