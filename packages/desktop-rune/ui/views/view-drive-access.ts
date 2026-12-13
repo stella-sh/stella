@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { viewLiveKey } from "@stella/views/paths";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { backendClient, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { openOwnViewDriveLink } from "./view-drive-links";
@@ -20,6 +21,7 @@ const taken = new Set<string>();
 let localSettled = false;
 let indexSettled = false;
 let indexedOwn = new Set<string>();
+const indexedByIdentity = new Map<string, IndexedView>();
 let indexTaken = new Set<string>();
 let indexStop: (() => void) | null = null;
 let version = 0;
@@ -59,6 +61,7 @@ const start = () => {
     indexStop = null;
     indexSettled = false;
     indexedOwn.clear();
+    indexedByIdentity.clear();
     indexTaken = new Set();
     changed();
     followIndex();
@@ -73,8 +76,16 @@ const followIndex = () => {
     (views: IndexedView[] | null) => {
       if (stopped) return;
       const next = new Set<string>();
-      for (const view of views ?? []) if (view.conversationId === SHARED_VIEWS_CONVERSATION && view.filePath) next.add(view.filePath);
-      indexedOwn = new Set((views ?? []).filter((v) => v.conversationId !== SHARED_VIEWS_CONVERSATION).map((v) => v.filePath));
+      indexedOwn = new Set();
+      indexedByIdentity.clear();
+      for (const view of views ?? []) {
+        if (!view.filePath) continue;
+        if (view.conversationId === SHARED_VIEWS_CONVERSATION) next.add(view.filePath);
+        else {
+          indexedOwn.add(view.filePath);
+          indexedByIdentity.set(viewLiveKey(view.filePath), view);
+        }
+      }
       indexTaken = next;
       indexSettled = true;
       changed();
@@ -82,6 +93,7 @@ const followIndex = () => {
     () => {
       if (stopped) return;
       indexedOwn.clear();
+      indexedByIdentity.clear();
       // No account index to read (signed out): only this computer's own list says what was taken.
       indexSettled = true;
       changed();
@@ -167,6 +179,17 @@ export const useOwnViewDriveOpener = (filePath: string): OpenViewDrive | undefin
   );
   return ok ? openOwnViewDriveLink : undefined;
 };
+
+/** A chat card or restored tab can still name another machine's path. Open the indexed
+ * document itself; never give the alias its Drive grant or execute the alias as its owner. */
+export const readIndexedViewAlias = (filePath: string): IndexedView | null => {
+  if (!allowedNow(filePath) || indexedOwn.has(filePath)) return null;
+  const view = indexedByIdentity.get(viewLiveKey(filePath));
+  return view && !isTaken(view.filePath) ? view : null;
+};
+
+export const useIndexedViewAlias = (filePath: string): IndexedView | null =>
+  useSyncExternalStore(subscribe, () => readIndexedViewAlias(filePath), () => null);
 
 /** A pinned App may start only with positive ownership; unmount it on revocation or account change. */
 export const useIndexedOwner = (grant: ViewDriveGrant): boolean | null => useSyncExternalStore(

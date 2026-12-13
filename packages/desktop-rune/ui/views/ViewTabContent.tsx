@@ -15,18 +15,30 @@ import { stellaHostKind } from "@/platform/capabilities";
 import { HtmlBundleFrame } from "./HtmlBundleFrame";
 import { HtmlViewFrame } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
-import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
+import { prefetchIndexedView } from "../apps/open-indexed-view";
+import { ownViewDrive, useIndexedViewAlias, useOwnViewDriveOpener } from "./view-drive-access";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
 
 export { isViewFile } from "./view-file";
 
-export function ViewTabContent({ filePath, shareable = true }: { filePath: string; shareable?: boolean }) {
-  return <ViewSurface filePath={filePath} shareable={shareable} />;
+type ViewTabProps = { filePath: string; shareable?: boolean };
+
+export function ViewTabContent(props: ViewTabProps) {
+  return <IndexedViewSurface {...props} />;
 }
 
-function ViewSurface({ filePath, shareable = true }: { filePath: string; shareable?: boolean }) {
+function IndexedViewSurface({ filePath, shareable }: ViewTabProps) {
+  const alias = useIndexedViewAlias(filePath);
+  useEffect(() => {
+    if (alias) prefetchIndexedView(alias);
+  }, [alias]);
+  const path = alias?.filePath ?? filePath;
+  return <ViewSurface key={path} filePath={path} shareable={shareable} />;
+}
+
+function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;

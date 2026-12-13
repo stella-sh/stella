@@ -11,7 +11,8 @@ import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewPreview } from "./HtmlViewPreview";
 import type { ViewSnapshot } from "@stella/views/session";
-import { useOwnViewDriveOpener } from "./view-drive-access";
+import { openIndexedView } from "../apps/open-indexed-view";
+import { readIndexedViewAlias, useOwnViewDriveOpener } from "./view-drive-access";
 
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
 const DESIGN_W = 400;
@@ -199,7 +200,11 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
 
   const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
-  const open = useCallback(() => onOpen(), [onOpen]);
+  const open = useCallback((path: string) => {
+    const alias = readIndexedViewAlias(path);
+    if (alias) void openIndexedView(alias).catch(onOpen);
+    else onOpen();
+  }, [onOpen]);
   const openDrive = useOwnViewDriveOpener(filePath);
   const placeholder = (
     <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
@@ -225,7 +230,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
           cursor="pointer"
           hoverFill={hover.hover}
           focusRing={{ color: tk.c.ring, width: 2, offset: -2 }}
-          onPress={open}
+          onPress={() => open(filePath)}
         />
         <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={tk.c.panelSurfaceBorder} inert />
       </box>
