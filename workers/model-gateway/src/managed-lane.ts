@@ -57,6 +57,7 @@ import {
 } from "@stella/contracts/gateway/model-unavailable";
 import {
   reportHostStall,
+  countHostAnswer,
   reportRouteUnavailable,
   stallingHosts,
   type HostStallKind,
@@ -837,6 +838,14 @@ export const skipStallingHosts = (
     return until > now ? [{ upstream, until }] : [];
   });
   if (skipped.length === 0 || skipped.length === upstreams.length) return { upstreams, skipped: [] };
+  // Every host of the model flagged: the one whose hold ends soonest still goes first, so the model
+  // keeps being tried on one host instead of every request going straight to the fallbacks.
+  const ownHosts = upstreams.filter((upstream) => upstream.route.resolvedModel === model).length;
+  if (skipped.length === ownHosts) {
+    skipped.sort((a, b) => a.until - b.until);
+    skipped.shift();
+    if (skipped.length === 0) return { upstreams, skipped: [] };
+  }
   const moved = new Set(skipped.map(({ upstream }) => upstream));
   return { upstreams: [...upstreams.filter((upstream) => !moved.has(upstream)), ...moved], skipped };
 };
@@ -2047,7 +2056,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         return refusedForNow(response) || hostRefused ? { kind: "refused", response } : { kind: "open", response };
       }
       const contentType = response.headers.get("content-type") ?? "";
-      if (!response.body || !/text\/event-stream/iu.test(contentType)) return { kind: "open", response };
+      // A reply that started counts toward the host's share of answered calls (see STALL_SHARE_TO_SKIP).
+      const answered = (): void => {
+        if (!entryIsOwnModel(candidate)) return;
+        countHostAnswer(route.resolvedModel, injectedFault(candidate) !== undefined ? stallScope : null, upstreamLabel(candidate));
+      };
+      if (!response.body || !/text\/event-stream/iu.test(contentType)) {
+        answered();
+        return { kind: "open", response };
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       const buffered: Uint8Array[] = [];
@@ -2067,6 +2084,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       } catch (error) {
         return { kind: "failed", error };
       }
+      answered();
       const body = new ReadableStream<Uint8Array>({
         start(stream) {
           for (const chunk of buffered) stream.enqueue(chunk);

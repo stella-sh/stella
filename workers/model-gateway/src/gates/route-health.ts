@@ -49,6 +49,12 @@ const SCHEMA = [
     injected INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS host_stalls_at ON host_stalls(at)`,
+  `CREATE TABLE IF NOT EXISTS host_answers (
+    at INTEGER NOT NULL,
+    host TEXT NOT NULL,
+    count INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS host_answers_at ON host_answers(at)`,
   `CREATE TABLE IF NOT EXISTS host_skips (
     host TEXT PRIMARY KEY,
     since INTEGER NOT NULL,
@@ -90,14 +96,18 @@ export type HostStall = {
 export type HostStallStatus = { skip: Array<{ host: string; until: number }> };
 
 /**
- * Two stalls of one host within STALL_WINDOW_MS mark it as stalling: requests start on the model's
- * other host for HOLD_BASE_MS after the latest stall. A host skipped again within REPEAT_WITHIN_MS of its
+ * Two stalls of one host within STALL_WINDOW_MS, if they are also at least STALL_SHARE_TO_SKIP of the
+ * calls it took in that window (stalls + replies that started), mark it as stalling: requests start
+ * on the model's other host for HOLD_BASE_MS after the latest stall. The share keeps rare one-off
+ * stalls of a busy, healthy host from moving traffic (2026-12-13: Vertex stalled 2 calls of ~170 and
+ * was held, with Meta held too, so every Muse Ember 1.1 call went to Ember 1.0 for minutes). A host skipped again within REPEAT_WITHIN_MS of its
  * last hold ending is held twice as long (up to HOLD_MAX_MS), so a long outage costs a few probing
  * requests per hour rather than one every few minutes. One stall alone never moves traffic: a
  * healthy reply can think silently for ~50 s now and then.
  */
 const STALL_WINDOW_MS = 5 * MINUTE_MS;
 const STALLS_TO_SKIP = 2;
+const STALL_SHARE_TO_SKIP = 0.2;
 const HOLD_BASE_MS = 5 * MINUTE_MS;
 const HOLD_MAX_MS = 30 * MINUTE_MS;
 const REPEAT_WITHIN_MS = 30 * MINUTE_MS;
@@ -259,10 +269,22 @@ export class ManagedRouteHealth extends DurableObject<Env> {
     return { alerted: true };
   }
 
-  async recordHostStall(event: HostStall): Promise<HostStallStatus> {
+  private recordHostAnswers(answers: Readonly<Record<string, number>> | undefined, at: number): void {
+    if (!answers) return;
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM host_answers WHERE at < ?", at - STALL_KEEP_MS);
+    for (const [host, count] of Object.entries(answers)) {
+      if (Number.isFinite(count) && count > 0) {
+        sql.exec("INSERT INTO host_answers (at, host, count) VALUES (?, ?, ?)", at, host.slice(0, 160), Math.round(count));
+      }
+    }
+  }
+
+  async recordHostStall(event: HostStall, answers?: Readonly<Record<string, number>>): Promise<HostStallStatus> {
     const sql = this.ctx.storage.sql;
     const at = Number.isFinite(event.at) ? event.at : Date.now();
     const host = event.host.slice(0, 160);
+    this.recordHostAnswers(answers, at);
     sql.exec("DELETE FROM host_stalls WHERE at < ?", at - STALL_KEEP_MS);
     sql.exec(
       "INSERT INTO host_stalls (at, host, kind, owner, injected) VALUES (?, ?, ?, ?, ?)",
@@ -275,7 +297,14 @@ export class ManagedRouteHealth extends DurableObject<Env> {
     const recent = sql
       .exec<{ count: number }>("SELECT COUNT(*) AS count FROM host_stalls WHERE host = ? AND at >= ?", host, at - STALL_WINDOW_MS)
       .one().count;
-    if (recent >= STALLS_TO_SKIP) {
+    const answered = sql
+      .exec<{ total: number | null }>("SELECT SUM(count) AS total FROM host_answers WHERE host = ? AND at >= ?", host, at - STALL_WINDOW_MS)
+      .one().total ?? 0;
+    if (recent < STALLS_TO_SKIP || recent < STALL_SHARE_TO_SKIP * (recent + answered)) {
+      if (recent >= STALLS_TO_SKIP) {
+        console.log(JSON.stringify({ event: "managed_host_stall_tolerated", model: event.model, host, stalls: recent, answered }));
+      }
+    } else {
       const previous = sql
         .exec<{ since: number; until: number; hold_ms: number }>("SELECT since, until, hold_ms FROM host_skips WHERE host = ?", host)
         .toArray()[0];
@@ -302,6 +331,7 @@ export class ManagedRouteHealth extends DurableObject<Env> {
             host,
             kind: event.kind,
             stalls: recent,
+            answered,
             holdMs,
             until: iso(until),
             injected: event.injected,
@@ -312,7 +342,8 @@ export class ManagedRouteHealth extends DurableObject<Env> {
     return this.hostStallStatus(at);
   }
 
-  async hostStallStatus(now: number = Date.now()): Promise<HostStallStatus> {
+  async hostStallStatus(now: number = Date.now(), answers?: Readonly<Record<string, number>>): Promise<HostStallStatus> {
+    this.recordHostAnswers(answers, now);
     return {
       skip: this.ctx.storage.sql
         .exec<{ host: string; until: number }>("SELECT host, until FROM host_skips WHERE until > ?", now)
@@ -437,6 +468,30 @@ const applyStallStatus = (model: string, status: HostStallStatus): void => {
 
 const stallKey = (model: string, scope: string | null | undefined): string => (scope ? `${model}\n${scope}` : model);
 
+/**
+ * Replies that started, per stall key and host, counted in this instance since it last told the
+ * shared status; sent along with the next status refresh or stall report (no extra calls).
+ */
+const pendingAnswers = new Map<string, Map<string, number>>();
+
+const takeAnswers = (key: string): Record<string, number> | undefined => {
+  const hosts = pendingAnswers.get(key);
+  if (!hosts || hosts.size === 0) return undefined;
+  pendingAnswers.delete(key);
+  return Object.fromEntries(hosts);
+};
+
+/** A host of the model started a reply (its first data arrived). */
+export const countHostAnswer = (model: string, scope: string | null, host: string): void => {
+  const key = stallKey(model, scope);
+  let hosts = pendingAnswers.get(key);
+  if (!hosts) {
+    hosts = new Map();
+    pendingAnswers.set(key, hosts);
+  }
+  hosts.set(host, (hosts.get(host) ?? 0) + 1);
+};
+
 const routeHealthFor = (env: Pick<Env, "MANAGED_ROUTE_HEALTH">, name: string) =>
   env.MANAGED_ROUTE_HEALTH.get(env.MANAGED_ROUTE_HEALTH.idFromName(name));
 
@@ -453,7 +508,7 @@ export const stallingHosts = (
     view.refreshStartedAt = now;
     waitUntil(
       routeHealthFor(env, key)
-        .hostStallStatus()
+        .hostStallStatus(Date.now(), takeAnswers(key))
         .then((status) => applyStallStatus(key, status))
         .catch((error: unknown) => {
           console.error(`[model-gateway] host stall status failed model=${model}: ${error instanceof Error ? error.message : "unknown"}`);
@@ -472,7 +527,7 @@ export const reportHostStall = (
   const key = stallKey(event.model, event.scope);
   waitUntil(
     routeHealthFor(env, key)
-      .recordHostStall(event)
+      .recordHostStall(event, takeAnswers(key))
       .then((status) => applyStallStatus(key, status))
       .catch((error: unknown) => {
         console.error(`[model-gateway] host stall report failed model=${event.model}: ${error instanceof Error ? error.message : "unknown"}`);
