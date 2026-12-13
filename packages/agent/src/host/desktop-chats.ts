@@ -4354,6 +4354,17 @@ export function desktopChats(options: DesktopChatsOptions) {
     busy(): boolean {
       return activeNow.size > 0;
     },
+    async updateActivity(): Promise<"answering" | "working" | "ready"> {
+      let working = false;
+      for (const pending of chats.values()) {
+        const chat = await pending;
+        const live = await chat.harness.snapshot(LiveDoc, chat.root.id, context);
+        if (!live?.run) continue;
+        if (live.generation && !live.generation.retry) return "answering";
+        working = true;
+      }
+      return working || liveRuns.size > 0 || taskTeardowns.size > 0 ? "working" : "ready";
+    },
     async replying(): Promise<boolean> {
       for (const pending of chats.values()) {
         const chat = await pending.catch(() => undefined);
@@ -4755,6 +4766,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         await chat.stream?.stop().catch(() => undefined);
       }
       await Promise.all(sealed);
+      await saving;
       if (retiringChats.size > 0) {
         await Promise.allSettled([...retiringChats.values()]);
       }

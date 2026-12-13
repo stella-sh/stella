@@ -1,6 +1,7 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import path from "node:path";
 import { isPrebuiltReleaseDir, resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
+import { UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -503,7 +504,7 @@ export class RemoteRuntimeHost {
     return connection.peer.request<RuntimeUpdateResult>(
       RUNTIME_UPDATE,
       { action, attachmentId: connection.attachmentId } satisfies RuntimeUpdateRequest,
-      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS },
+      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_STEP_GRACE_MS) },
     );
   }
 
@@ -1151,7 +1152,7 @@ export class RemoteRuntimeHost {
       replying,
     });
     try {
-      await request("requestRuntimeRestart", [{ now: false }]);
+      await request("requestRuntimeRestart", [{ now: true }]);
     } catch (error) {
       getFileLogger()?.process("host.runtime-source-restart-failed", {
         pid: connection.pid,

@@ -175,7 +175,7 @@ export type StellaRuntimeHostOptions = {
   inprocWorker?: {
     attach: InprocWorkerAttach;
     restartProcess: (reason: string) => void;
-    hasLiveWork?: () => boolean;
+    updateBlockers: () => Promise<string[]>;
     controlRoot?: string;
   };
 };
@@ -529,7 +529,7 @@ export class StellaRuntimeHost {
     const record = staleRecordOf(this.workerPhase) ?? detected;
     getFileLogger()?.process("host.worker-restart-pending", { reason });
     console.warn(
-      `[runtime-host] Runtime update pending (${reason}); the worker restarts when current work finishes.`,
+      `[runtime-host] Runtime update pending (${reason}); the worker will restart and resume current tasks.`,
     );
     const persistExit = await hostRuntime.runPromiseExit(
       persistPendingWorkerRestartFlag(this.getRuntimeControlPaths(), record),
@@ -541,9 +541,6 @@ export class StellaRuntimeHost {
       );
     }
     this.startStaleWorkerQuiescencePoll();
-    forkDelayed(1_000, () => {
-      void this.flushWorkerRestart();
-    });
     if (this.started) {
       this.events.emit("runtime-ready", await this.health());
     }
@@ -558,7 +555,7 @@ export class StellaRuntimeHost {
   startStaleWorkerQuiescencePoll() {
     if (this.staleWorkerQuiescencePollFiber) return;
     this.staleWorkerQuiescencePollFiber = hostRuntime.runFork(
-      quiescencePollEffect(() => this.flushWorkerRestart()),
+      quiescencePollEffect(() => this.flushWorkerRestart(), NOW_RESTART_RETRY_MS),
     );
   }
   stopStaleWorkerQuiescencePoll() {
@@ -601,8 +598,14 @@ export class StellaRuntimeHost {
     });
     await this.markPendingWorkerRestart(verdict.reason);
   }
-  canRestartWorkerNow(health = this.workerHealthCache) {
-    return !isWorkerBusyForRestart(health) && !this.options.inprocWorker?.hasLiveWork?.();
+  private async readyToReplaceWorker(now: boolean): Promise<boolean> {
+    const worker = this.options.inprocWorker;
+    if (worker) {
+      const blocked = await worker.updateBlockers();
+      return blocked.length === 0 && !this.hostExecutionPlacementBridge?.hasNonResumableWork();
+    }
+    const health = await this.getWorkerHealth({ ensureWorker: false });
+    return health != null && !(now ? isWorkerReplyingForRestart(health) : isWorkerBusyForRestart(health));
   }
   hasPendingWorkerRestartIntent() {
     return this.workerPhase.kind !== "current";
@@ -612,21 +615,12 @@ export class StellaRuntimeHost {
     if (!this.transitionWorker({ type: "check_started" })) return;
     let idle = false;
     try {
-      const health = await this.getWorkerHealth({ ensureWorker: false }).catch(() => null);
-      idle = restartsNow(this.workerPhase)
-        ? !isWorkerReplyingForRestart(health)
-        : this.canRestartWorkerNow(health);
+      idle = await this.readyToReplaceWorker(restartsNow(this.workerPhase)).catch(() => false);
     } finally {
       this.transitionWorker({ type: "check_finished" });
     }
     if (!idle) {
-      if (restartsNow(this.workerPhase)) {
-        forkDelayed(NOW_RESTART_RETRY_MS, () => {
-          void this.flushWorkerRestart();
-        });
-      } else {
-        this.startStaleWorkerQuiescencePoll();
-      }
+      if (this.started && this.hasPendingWorkerRestartIntent()) this.startStaleWorkerQuiescencePoll();
       return;
     }
     this.executeWorkerRestart();
@@ -655,13 +649,11 @@ export class StellaRuntimeHost {
               forkDelayed(0, () => {
                 void this.flushWorkerRestart();
               });
-            } else if (restartsNow(this.workerPhase)) {
-              forkDelayed(NOW_RESTART_RETRY_MS, () => {
-                void this.flushWorkerRestart();
-              });
             } else {
               this.startStaleWorkerQuiescencePoll();
             }
+          } else if (this.workerPhase.kind === "current") {
+            this.stopStaleWorkerQuiescencePoll();
           }
           if (this.started) {
             void this.health().then((snapshot) => {
@@ -1519,7 +1511,7 @@ export class StellaRuntimeHost {
     const blockers: string[] = [];
     if (!this.started || !this.hostReady) blockers.push("host-starting");
     if (this.hasPendingWorkerRestartIntent()) blockers.push("pending-restart");
-    if (this.placedDispatchByRunId.size > 0) blockers.push("placed-dispatch");
+    if (!updating && this.placedDispatchByRunId.size > 0) blockers.push("placed-dispatch");
     if (this.pendingDestinationHandoffs.size > 0) blockers.push("destination-handoff");
     if (this.schedulerInitPromise || this.schedulerStartTimer) blockers.push("scheduler-starting");
     if (this.hostAuthTokenForcePromise || this.deviceSuccessionClaimPromise) blockers.push("account");
@@ -1538,7 +1530,7 @@ export class StellaRuntimeHost {
     let resume: RuntimeSleepResume | undefined;
     const bridge = this.hostExecutionPlacementBridge;
     if (bridge) {
-      const placement = bridge.sleepState();
+      const placement = bridge.sleepState(updating);
       if (!placement.quiescent) {
         blockers.push(`placement:${placement.reason}`);
       } else {
@@ -1638,10 +1630,7 @@ export class StellaRuntimeHost {
     const stopped = await this.workerController.stop("restart", {
       retire: inproc,
       deferWhileAdmitting: true,
-      stillIdle: async () => {
-        const health = await this.getWorkerHealth({ ensureWorker: false });
-        return options.now ? !isWorkerReplyingForRestart(health) : this.canRestartWorkerNow(health);
-      },
+      stillIdle: () => this.readyToReplaceWorker(options.now === true),
     });
     if (!stopped) return { ok: false };
     this.events.emit("runtime-reloading", { reason: "worker-restart" });

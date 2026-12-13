@@ -486,16 +486,21 @@ export class ExecutionPlacementBridge {
     return this.isRunning && this.sessionReady;
   }
 
-  sleepState(): PlacementSleepState {
+  hasNonResumableWork(): boolean {
+    return this.inbox.listAllUnfinished().some((row) => !this.resumable(row)) ||
+      [...this.executing].some((id) => !this.resumable(this.inbox.get(id)));
+  }
+
+  sleepState(updating = false): PlacementSleepState {
     const busy: Array<[boolean, string]> = [
       [!this.started || this.stopped, "stopped"],
       [!this.sessionReady, "registering"],
       [this.openingSocket, "dialing"],
       [this.offerTasks.size > 0 || this.offersInFlight.size > 0, "offers"],
-      [this.executing.size > 0 || this.executionTasks.size > 0, "executing"],
+      [!updating && (this.executing.size > 0 || this.executionTasks.size > 0), "executing"],
       [this.terminalFlushes.size > 0 || this.pendingCompletes.size > 0, "completing"],
       [this.pendingClaims.size > 0, "claiming"],
-      [this.dispatchWatchers.size > 0 || this.unwatchedDispatches.size > 0, "watching"],
+      [!updating && (this.dispatchWatchers.size > 0 || this.unwatchedDispatches.size > 0), "watching"],
       [this.pendingReauth !== null, "reauth"],
       [this.pendingConsent !== null, "consent"],
       [this.leases.busy, "leases"],
@@ -504,7 +509,9 @@ export class ExecutionPlacementBridge {
     for (const [blocked, reason] of busy) {
       if (blocked) return { quiescent: false, reason };
     }
-    if (this.inbox.listAllUnfinished().length > 0) return { quiescent: false, reason: "inbox" };
+    if (updating ? this.hasNonResumableWork() : this.inbox.listAllUnfinished().length > 0) {
+      return { quiescent: false, reason: "inbox" };
+    }
     const session = this.requireSession();
     if (!this.options.principal) return { quiescent: false, reason: "principal" };
     const base = {
