@@ -59,7 +59,7 @@ export type RuntimeClientServerOptions = {
   ) => RuntimeClientServerHost | Promise<RuntimeClientServerHost>;
   clientWaitMs?: number;
   update?: {
-    blockers: () => string[];
+    blockers: () => Promise<string[]>;
     retire: () => RuntimeSleepTicket;
     verifyStartup: () => Promise<void>;
   };
@@ -219,7 +219,7 @@ export class RuntimeClientServer {
     }
   }
 
-  private update(peer: JsonRpcPeer, value: unknown): RuntimeUpdateResult {
+  private async update(peer: JsonRpcPeer, value: unknown): Promise<RuntimeUpdateResult> {
     const request = value as Partial<RuntimeUpdateRequest> | null;
     const update = this.options.update;
     if (!update || !request?.attachmentId || this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
@@ -232,7 +232,11 @@ export class RuntimeClientServer {
       return { ok: true };
     }
     if (request.action !== "check" && request.action !== "retire") throw invalidParams("Unknown runtime update request.");
-    const blockers = [...this.sleepBlockers(true), ...update.blockers()];
+    const activity = await update.blockers();
+    if (this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
+      throw invalidParams("Update attachment changed while waiting for a step.");
+    }
+    const blockers = [...this.sleepBlockers(true), ...activity];
     if (blockers.length) return { ok: false, blockers };
     if (request.action === "check") return { ok: true };
     // No await between the last check and closing admission, including to a second client.

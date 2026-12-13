@@ -123,6 +123,7 @@ export const createRuntimeWorkerServer = (
   resumeWork: () => void;
   holdsWorkerAlive: () => boolean;
   hasWork: () => boolean;
+  updateActivity: () => Promise<"ready" | "working" | "answering">;
   prefetchRunner: () => void;
   shutdown: () => Promise<void>;
 } => {
@@ -220,5 +221,6 @@ export const createRuntimeWorkerServer = (
     if (shuttingDown || sessions.current() !== session) throw new Error("The runtime session changed during startup.");
   };
 
-  return { verifyStartup, interruptWork, resumeWork, holdsWorkerAlive, hasWork, prefetchRunner, shutdown };
+  const updateActivity = () => WorkerSessions.piUpdateActivity(sessions.current());
+  return { verifyStartup, interruptWork, resumeWork, holdsWorkerAlive, hasWork, updateActivity, prefetchRunner, shutdown };
 };

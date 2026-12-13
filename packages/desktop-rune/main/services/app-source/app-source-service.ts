@@ -2489,7 +2489,7 @@ export class AppSourceService {
   private async checkHandoff(automatic: boolean) {
     const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
     if (why) throw new ActivationFailed("busy", why);
-    if (await this.replyArriving(true)) throw new ActivationFailed("busy", "Stella is still working.");
+    if (await this.replyArriving(false)) throw new ActivationFailed("busy", "Stella is still answering.");
     await requireIdleRuntime(this.options.live);
   }
 
@@ -2641,7 +2641,7 @@ export class AppSourceService {
       }
     }
     // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
-    if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
+    if (restart && !retain && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
       const passed = recheck ? await this.momentPassed(recheck, restart && !retain) : null;
       if (passed) {

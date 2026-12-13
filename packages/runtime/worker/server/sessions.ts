@@ -84,6 +84,9 @@ export const isPiChatsBusy = (session: OpenSession): boolean =>
 export const isPiChatsReplying = async (session: OpenSession): Promise<boolean> =>
   piChatsLoaded ? await piChatsLoaded.piChatsReplying(session) : false;
 
+export const piUpdateActivity = async (session: OpenSession | null) =>
+  session && piChatsLoaded ? piChatsLoaded.piUpdateActivity(session) : "ready";
+
 export const isPiChatsAnswering = async (session: OpenSession): Promise<boolean> =>
   piChatsLoaded ? await piChatsLoaded.piChatsAnswering(session) : false;
 
