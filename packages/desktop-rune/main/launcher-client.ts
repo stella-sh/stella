@@ -3,7 +3,6 @@ import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platfor
 import { runAsKernel } from "../host/kernel/host-scope.ts";
 import { nativeClearTimeout, nativeSetTimeout } from "../host/kernel/native-timers.ts";
 import { openFdSocket } from "../host/platform/fd-socket.ts";
-import { retainingHost } from "../host/services/retained-host.ts";
 import { slotsFileOf, updateReleaseSlots, type ReleaseSlotsState } from "./services/app-source/release-slots.js";
 import { thrownInUi } from "../host/services/renderer-errors.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
@@ -726,6 +725,6 @@ export const isRelaunching = () => launcherVault.relaunching;
 export const launcherExitCode = () => {
   launcherVault.exiting = true;
   const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
-  if (code !== LAUNCHER_RELAUNCH_EXIT_CODE || !retainingHost()) send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
+  send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
   return code;
 };
