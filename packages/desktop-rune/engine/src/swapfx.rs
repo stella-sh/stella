@@ -512,6 +512,13 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
     for (key, js) in &new_by {
         let (&[j], Some(&[i])) = (js.as_slice(), gone_by.get(key).map(Vec::as_slice)) else { continue };
         let d = [new[j].at[0] - old[i].at[0], new[j].at[1] - old[i].at[1]];
+        // An independently booted host restarts animated images between subpixel samples.
+        // Don't make a transition out of jitter at the same physical pixel.
+        if SOURCE.get() == Source::Retained && d[0].hypot(d[1]) < 1.0 {
+            fo[i] = Fate::Same;
+            fnew[j] = Fate::Same;
+            continue;
+        }
         if d[0].hypot(d[1]) > SINGLE_REACH {
             continue;
         }
@@ -1145,9 +1152,11 @@ impl Swap {
                         }
                     }
                     Source::Retained => {
-                        let same = snap.len() == self.old.len() && snap.iter().zip(&self.old).all(|(a, b)| a.placed() == b.placed());
+                        // A fresh host first commits a shell, then hydrates history and its widgets.
+                        // Don't morph to the shell. Identical content needs no quiet interval at all.
+                        let same = snap.len() == self.old.len() && snap.iter().zip(&self.old).all(|(a, b)| a.key == b.key && (a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]) < 1.0);
                         let restored = !crate::dormant_input::holding();
-                        if same || now - landed >= TAKEOVER_SETTLE_MAX || (restored && ready(QUIET, SETTLE_MAX)) {
+                        if same || now - landed >= TAKEOVER_SETTLE_MAX || (restored && ready(TAKEOVER_QUIET, TAKEOVER_SETTLE_MAX)) {
                             self.start(f, scale, now - landed, snap)
                         } else {
                             Plan::Cover
