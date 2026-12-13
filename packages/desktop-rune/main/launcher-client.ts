@@ -383,7 +383,7 @@ const activate = async (commit: string, replacing: boolean): Promise<void> => {
     throw new Error("The launcher cannot supervise this handoff.");
   }
   const slots = await updateReleaseSlots(root, (current) => {
-    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || launcherVault.relaunching) {
+    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || launcherVault.relaunching || retainingHost()) {
       throw new Error("Cannot confirm a version that isn't running.");
     }
     const last = currentSpawn(current.live) ? current.live.id : 0;
