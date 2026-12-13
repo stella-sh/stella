@@ -1,10 +1,15 @@
 import "./services/stdio";
 import "./services/bun-guard";
-import "./services/system-network";
 import { randomBytes } from "node:crypto";
 import { closeSync, constants as fsConstants, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+// STELLA_RETAINED_BOOT_V1
+const stagedBundle = process.env.STELLA_RUNE_RETAINED_HOST === "1"
+  ? await import("./services/retained-boot").then(({ stageRetainedBoot }) => stageRetainedBoot())
+  : null;
+await import("./services/system-network");
 
 const SYSTEM_FONT_SYMBOL = Symbol.for("stella.rune.systemFontFamily");
 
@@ -116,9 +121,9 @@ const [
 const { bootMark } = bootTrace;
 
 bootMark("host-start");
-const bundlePromise = currentHostBundle();
+const bundlePromise = stagedBundle ?? currentHostBundle();
 prefetchLinuxSystemFont();
-pinReactBuild();
+if (!stagedBundle) pinReactBuild();
 defineAppRoot(path.resolve(import.meta.dir, "../../.."));
 type Host = typeof import("./app");
 const fromBundle = (file: string): Host | null => {
@@ -132,6 +137,7 @@ const fromBundle = (file: string): Host | null => {
     } catch {}
     return host;
   } catch (error) {
+    if (stagedBundle) throw error;
     console.error("[host] host bundle failed to load, running the sources:", error);
     return null;
   }
@@ -145,7 +151,12 @@ if ((globalThis as Record<string, unknown>).__stellaSharedExe) {
   shared.holdSharedExe();
 }
 const bundled = bundle ? fromBundle(bundle) : null;
+if (stagedBundle) {
+  delete process.env.STELLA_RUNE_ID_BASE;
+  if (!bundled) throw new Error("[host] retained host bundle did not load");
+}
 const runtimeBootFile = bundled && bundle ? path.join(path.dirname(bundle), "host-runtime.js") : null;
 const host = bundled ?? (await import("./app"));
 bootMark(bundled ? "host-bundle-loaded" : "host-source-loaded");
-await host.runHost({ bundled: !!bundled, runtimeBootFile });
+const options = { bundled: !!bundled, runtimeBootFile, requireBootFiles: !!stagedBundle };
+await host.runHost(options);

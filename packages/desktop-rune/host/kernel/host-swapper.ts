@@ -340,6 +340,7 @@ export async function bootInitialHostRuntime(options: {
   withEngine: boolean;
   exit(code: number): void;
   bootFile?: string | null;
+  requireBootFiles?: boolean;
 }): Promise<{ window: HostRuntimeStarted["window"] }> {
   const genId = ++genCounter;
   const scope = new HostGenerationScope(genId);
@@ -349,12 +350,15 @@ export async function bootInitialHostRuntime(options: {
     try {
       const checked = validateRuntimeExports(loadHostFactoryBootFile(options.bootFile, scope));
       if (checked.ok) mod = checked.mod;
+      else if (options.requireBootFiles) throw new Error(checked.reason);
       else console.error("[host] bytecode host-runtime missing exports, building from source:", checked.reason);
     } catch (error) {
+      if (options.requireBootFiles) throw error;
       console.error("[host] bytecode host-runtime failed, building from source:", error);
     }
   }
   if (!mod) {
+    if (options.requireBootFiles) throw new Error("[host] missing retained runtime boot file");
     const built = await buildHostRuntime();
     lastBuildMs = built.buildMs;
     const checked = validateRuntimeExports(evalHostFactoryCode(built.code, genId, scope));
