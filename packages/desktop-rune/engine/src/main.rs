@@ -4,7 +4,6 @@ mod analyze;
 mod audio;
 mod backdrop;
 mod boot_probe;
-#[cfg(any(target_os = "macos", windows))]
 mod retained_host;
 mod capture;
 mod dormant_input;
@@ -590,7 +589,6 @@ fn spawn_ts() -> Boot {
         return Boot { rx, to_host, child: None, waker };
     }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
-    #[cfg(any(target_os = "macos", windows))]
     retained_host::configure(&root, &bun);
     let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
     let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
@@ -614,7 +612,7 @@ fn spawn_ts() -> Boot {
         }
         None => launch(None).unwrap_or_else(|e| panic!("could not start the TS host: {e}")),
     };
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     retained_host::release_launcher_channel();
     let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
     let rx = host_reader(from_host, waker.clone(), None).expect("bridge thread");
@@ -667,7 +665,6 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
     };
     cmd.arg(host).current_dir(root).stderr(Stdio::inherit());
     cmd.envs(host_env()).env_remove("STELLA_RUNE_RETAINED_HOST").env_remove("STELLA_RUNE_RETAINED_HOST_ID").env_remove("STELLA_RUNE_ID_BASE");
-    #[cfg(any(target_os = "macos", windows))]
     if retained_host::supported() {
         cmd.env("STELLA_RUNE_ENGINE_FEATURES", format!("{ENGINE_FEATURES} retained-host-v1"));
         #[cfg(windows)]

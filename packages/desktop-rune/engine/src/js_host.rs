@@ -122,7 +122,6 @@ pub fn took_over() -> Option<std::time::Duration> {
     DIED_AT.lock().unwrap_or_else(|e| e.into_inner()).take().map(|at| at.elapsed())
 }
 
-#[cfg(any(feature = "js-vm", target_os = "macos", windows))]
 fn note_death() {
     DIED_AT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(std::time::Instant::now);
 }
@@ -151,7 +150,6 @@ pub fn end_dead_generation() {
     crate::services::host_reset();
 }
 
-#[cfg(any(feature = "js-vm", target_os = "macos", windows))]
 pub fn begin_generation() -> u32 {
     note_death();
     let base = (crate::protocol::highest_host_id().saturating_add(1) | 0xFFFF).saturating_add(1);

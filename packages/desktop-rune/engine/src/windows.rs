@@ -705,6 +705,12 @@ fn minimize_when_shown(node: u32, tx: &mut Tx) {
     }
     tx.wake_after(std::time::Duration::from_millis(16));
 }
+#[cfg(target_os = "linux")]
+pub fn retained_window_state(node: u32) -> (bool, bool, bool) {
+    let (_, maximized, full) = SEEN.with_borrow(|m| m.get(&node).copied().unwrap_or_default());
+    (is_minimized(node), maximized, full)
+}
+
 fn note_minimized(node: u32, minimized: bool) {
     if MINIMIZED.with(|m| m.borrow_mut().insert(node, minimized)).unwrap_or(false) != minimized {
         window_event(node, if minimized { "minimize" } else { "restore" }, json!({}));
@@ -1029,7 +1035,6 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     }
     RETIRE_BELOW.set(0);
     crate::dormant_input::taken_over();
-    #[cfg(any(target_os = "macos", windows))]
     crate::retained_host::taken_over();
     REBOUND_RESTORE.set(true);
     if let Some(after) = crate::js_host::took_over() {
@@ -1117,7 +1122,6 @@ fn drain(polling: u32) {
     }
 }
 
-#[cfg(any(target_os = "macos", windows))]
 pub fn replace_bridge(rx: std::sync::mpsc::Receiver<Msg>, child: std::process::Child) {
     BRIDGE_CLOSED.set(false);
     HELD.take();
@@ -1148,7 +1152,6 @@ fn drain_bridge(polling: u32) -> bool {
         engine::with(|e| e.ts_dead = true);
         eprintln!("stella-engine: TS host disconnected");
     }
-    #[cfg(any(target_os = "macos", windows))]
     if crate::retained_host::retiring() {
         for msg in batches {
             if let Msg::Batch(ops, _) = msg {

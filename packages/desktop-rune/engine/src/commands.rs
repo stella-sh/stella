@@ -67,7 +67,6 @@ fn window_for(v: &Value) -> Option<u32> {
 pub fn route(v: Value) {
     let cmd = s(&v, "cmd").to_owned();
     let rid = rid_of(&v);
-    #[cfg(any(target_os = "macos", windows))]
     if crate::retained_host::route(&cmd, rid, &v) {
         return;
     }
@@ -201,7 +200,6 @@ pub fn route(v: Value) {
 }
 
 pub fn host_gone() {
-    #[cfg(any(target_os = "macos", windows))]
     if crate::retained_host::replace() {
         return;
     }
