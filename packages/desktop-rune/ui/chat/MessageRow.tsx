@@ -311,7 +311,7 @@ const USER_POP_ORIGIN: [number, number] = [1, 1];
 /** A sent dictation's bubble settling from its expected size to its text's (`useVoiceMorph`). */
 const VOICE_RESIZE_MS = 320;
 /** How long a dictated bubble rests at its text's size before it stops being one (its measure may still land late). */
-const SETTLE_GRACE_MS = 200;
+const SETTLE_GRACE_MS = 300;
 /**
  * How close to its text's size the bubble is when the text comes sharp (px across, half that
  * down): just before it settles, so the text never shows while the bubble is still visibly moving.
@@ -366,9 +366,10 @@ export const UserMessageRow = memo(
     // Until the text is measured (a frame or so after it lands), the bubble keeps the size it had,
     // rather than taking the text's own size for a frame and then easing to it from where it was.
     const textSized = measure?.of === row.text;
-    const sized = eased !== undefined && (showsVoice || eased.moving || (wasVoice && !settled && !textSized));
+    // Switching to intrinsic size during the blur animation can leave Rune drawing an empty layer.
+    const sized = eased !== undefined;
     const [revealed, setRevealed] = useState(!wasVoice);
-    const atRest = morphing && !showsVoice && (textSized || revealed) && !eased?.moving;
+    const atRest = morphing && !showsVoice && revealed && !eased?.moving;
     useEffect(() => {
       if (!atRest) return undefined;
       const timer = setTimeout(() => setSettled(true), SETTLE_GRACE_MS);
@@ -377,7 +378,7 @@ export const UserMessageRow = memo(
     // Its text holds blurred, as the stand-in was, until the bubble is (nearly) at the text's own
     // size: text coming sharp while the bubble still resizes around it reads as stretching.
     const nearRest = !sized || (natural !== null && Math.abs(natural.w - eased.w) <= REVEAL_PX && Math.abs(natural.h - eased.h) <= REVEAL_PX / 2);
-    // Commit the blurred transcript first, even if it exactly matched the stand-in.
+    // The transcript must mount at the stand-in's blur without Rune's default entrance fade.
     useEffect(() => {
       if (wasVoice && !showsVoice && textSized && nearRest) setRevealed(true);
     }, [wasVoice, showsVoice, textSized, nearRest]);
@@ -503,7 +504,7 @@ export const UserMessageRow = memo(
           />
         </box>
       ) : (
-        <box key="text" w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
+        <box key="text" enter={morphing && !lifted ? "none" : undefined} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
           <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
             <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
           </ChatTextColor.Provider>
