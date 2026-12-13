@@ -564,7 +564,16 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            applyRendererChanges: (paths) => state.rendererSource?.applyChanges(paths),
+            applyRendererChanges: (paths, sourceDir) => state.rendererSource?.applyChanges(paths, sourceDir),
+            live: {
+                canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
+                activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),
+                activateRuntime: async (targetDir, rollback, commit, sourceDir) => {
+                    const runner = state.stellaHostRunner;
+                    if (!runner) return { status: "busy" };
+                    return runner.activateRuntime(targetDir, rollback, commit, sourceDir);
+                },
+            },
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
                 if (!stellaWindowFocused()) return null;

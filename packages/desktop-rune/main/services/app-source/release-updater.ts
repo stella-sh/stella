@@ -43,6 +43,7 @@ import {
 } from "./release-slots.js";
 import { readRefFromFiles } from "./source-hygiene.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
+import { activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
 import { classifyChangeSet, LOCALE_CATALOG_PREFIX, type ChangeSetClassification } from "./update-plan.js";
 
 /**
@@ -86,12 +87,13 @@ export const resolveInstallLayout = (runningAppDir: string, sourceAppDir: string
 
 export type PlainOffer = { commit: string; generation: number; staged: boolean; preparing: boolean; error: string | null };
 
-export type PlainApplyResult = { mode: "ui-swap" | "restart"; to: string; from: string | null; files: number; reason?: string };
+export type PlainApplyResult = { mode: "ui-swap" | "runtime" | "restart"; to: string; from: string | null; files: number; reason?: string };
 
 type RelaunchHoldLike = { commit(): Promise<unknown>; release(): Promise<unknown> } | null;
 
 export type ReleaseUpdaterOptions = {
   layout: InstallLayout;
+  live?: LiveActivation;
   /** The upstream branch this install follows. */
   branch: () => string;
   keys: () => readonly AppReleasePublicKey[];
@@ -103,7 +105,7 @@ export type ReleaseUpdaterOptions = {
   /** Swaps the open window to a release slot's interface (renderer-source.ts applyRelease). */
   applyRelease: (slotDir: string) => Promise<RendererApplyOutcome> | undefined;
   /** Swaps changed interface files of the running checkout (the bridge for launchers from before #105). */
-  applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
+  applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   reloadCatalogs: (fromAppDir?: string) => void;
   beforeRelaunch?: () => Promise<RelaunchHoldLike>;
   relaunch: () => void;
@@ -211,6 +213,7 @@ export class ReleaseUpdater {
   private lastError: string | null = null;
   private current: string | null;
   private currentDir: string;
+  private uiSlot: string | null;
   private syncing: Promise<SourceSyncResult | null> = Promise.resolve(null);
   private namespaceFound: string | null = null;
   /** The running release's floor is settled (raised, or found already there); until then a sync or check that reaches the channel tries again. */
@@ -225,6 +228,7 @@ export class ReleaseUpdater {
   constructor(private readonly options: ReleaseUpdaterOptions) {
     this.current = options.layout.runningCommit;
     this.currentDir = options.layout.runningAppDir;
+    this.uiSlot = options.layout.slot ? this.currentDir : null;
     this.ledger = options.ledgerFile ? new PrepareLedger(options.ledgerFile, options.policy ?? DEFAULT_PREPARE_POLICY, options.log) : null;
   }
 
@@ -241,9 +245,45 @@ export class ReleaseUpdater {
     return this.options.layout.installRoot;
   }
 
-  /** Runs from a release slot: the checkout is not what runs, and anything that moves it restarts into it. */
+  get activeUiSlot() {
+    return this.uiSlot;
+  }
+
+  async undoSlot(to: string): Promise<string | null> {
+    const root = this.installRoot;
+    if (!root || !supervisorStartsSlots()) return null;
+    const slots = await readReleaseSlots(root);
+    const base = slots.kind === "ok" && slots.state.mode === "custom" ? slots.state.baseRelease : null;
+    if (!base) return null;
+    const source = this.options.layout.sourceAppDir;
+    const trees = await gitRaw(source, ["rev-parse", `${to}^{tree}`, `${base}^{tree}`], { timeoutMs: 5000 });
+    const [a, b] = trees.stdout.trim().split("\n");
+    if (trees.code !== 0 || !a || a !== b || await slotProblem(releaseSlotDir(root, base))) return null;
+    return releaseSlotDir(root, base);
+  }
+
+  async followLiveCheckout(to: string, how: "draft" | "fork" | "undo" | "update", uiChanged: boolean, undoSlot: string | null) {
+    const root = this.installRoot;
+    if (!root) return to;
+    const base = undoSlot ? path.basename(undoSlot) : null;
+    if (base) {
+      await recordCustomizationCleared({ installRoot: root, baseRelease: base });
+      await exitCustomModeToSlot({ installRoot: root, commit: base });
+    } else {
+      await this.noteCheckoutMoved(to, how);
+    }
+    const state = await readReleaseSlots(root);
+    if (state.kind !== "ok") throw new Error("Couldn't read the active version.");
+    this.current = state.state.activePath === APP_CHECKOUT_PATH ? null : state.state.active;
+    this.currentDir = this.current ? releaseSlotDir(root, this.current) : this.options.layout.sourceAppDir;
+    if (uiChanged) this.uiSlot = undoSlot;
+    if (this.syncRetry.timer) clearTimeout(this.syncRetry.timer);
+    this.syncRetry = { timer: null, attempts: 0 };
+    return state.state.active;
+  }
+
   get runsFromSlot() {
-    return this.options.layout.slot;
+    return this.currentDir !== this.options.layout.sourceAppDir;
   }
 
   /** The commit running now: the slot's (after an in-place swap, the slot swapped to), else slots.json's, else HEAD's. */
@@ -453,7 +493,7 @@ export class ReleaseUpdater {
     try {
       const slots = await readReleaseSlots(root);
       if (slots.kind !== "ok" || slots.state.active !== commit || slots.state.activePath !== releaseSlotPath(commit)) return true;
-      const mark = await readSlotMark(this.options.layout.runningAppDir);
+      const mark = await readSlotMark(this.currentDir);
       if (mark && mark.commit !== commit) return true;
       const options = await this.fetchOptions(commit);
       if (!options) return false;
@@ -462,7 +502,7 @@ export class ReleaseUpdater {
       if (state.kind === "broken" || (mark && floor >= mark.generation)) return true;
       // Only the signed manifest is read: the running slot is checked to be this release (a slot the launcher unpacked
       // gets its mark here), never downloaded again or replaced.
-      const found = await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: this.options.layout.runningAppDir, ...(mark ? { expectedGeneration: mark.generation } : {}) });
+      const found = await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: this.currentDir, ...(mark ? { expectedGeneration: mark.generation } : {}) });
       if (found.commit !== commit || !found.adopted || floor >= found.generation) return true;
       const { engagedNow } = await found.raiseFloor();
       this.options.log("app-source.floor-settled", { commit: commit.slice(0, 12), generation: found.generation, from: floor, engagedNow });
@@ -600,7 +640,11 @@ export class ReleaseUpdater {
   async prune() {
     const root = this.installRoot;
     if (!root) return;
-    const result = await pruneUnusedReleaseSlots({ installRoot: root, runningAppDir: this.options.layout.runningAppDir, keep: this.current ? [this.current] : [] }).catch(
+    const keep = new Set(this.current ? [this.current] : []);
+    for (const dir of [this.uiSlot, this.options.live?.activeRuntimeDir()]) {
+      if (dir && isReleaseCommit(path.basename(dir))) keep.add(path.basename(dir));
+    }
+    const result = await pruneUnusedReleaseSlots({ installRoot: root, runningAppDir: this.options.layout.runningAppDir, keep: [...keep] }).catch(
       (error: unknown) => ({ removed: [] as string[], kept: [] as string[], failed: [] as Array<{ name: string; error: string }>, skipped: errorText(error) }),
     );
     if (result.removed.length || result.failed.length || result.skipped) {
@@ -799,7 +843,7 @@ export class ReleaseUpdater {
       canonical: Boolean(from),
       trees: { from: this.currentDir, to: staged.slotDir },
     });
-    return cls.mode !== "ui-swap";
+    return cls.mode === "restart" || (!this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()));
   }
 
   /**
@@ -830,38 +874,47 @@ export class ReleaseUpdater {
       trees: { from: fromDir, to: staged.slotDir },
     });
     options.classify?.(cls, paths);
-    const swap = cls.mode === "ui-swap" && (this.runsFromSlot || !slotsMode);
+    const live = slotsMode && this.runsFromSlot ? this.options.live : undefined;
+    const swap = cls.mode === "ui-swap" && !slotsMode;
     this.options.log("app-source.plain-apply", { from: from?.slice(0, 12) ?? null, to: to.slice(0, 12), files: paths.length, via, mode: cls.mode, reason: cls.mode === "restart" ? cls.reason : null, slots: slotsMode });
-    if (!swap) await this.stepDataBackTo(staged.slotDir, to);
-
     if (slotsMode) {
-      await activateReleaseSlot({ installRoot: root, commit: to });
-      // slots.json names the release now, so a busy or unwritable ratchet doesn't undo the switch: the release's
-      // start raises it (settleFloor). One already past this release (taken elsewhere meanwhile) still refuses.
-      await staged.raiseFloor().catch((error: unknown) => {
-        if (error instanceof ReleaseFloorError) throw error;
-        this.options.log("app-source.floor-raise-deferred", { to: to.slice(0, 12), message: errorText(error) });
-      });
-      if (swap) {
-        const outcome = (await this.options.applyRelease(staged.slotDir)) ?? { mode: "reload" as const, reason: "The interface host is not running." };
-        if (outcome.mode === "failed") {
-          // The window took its interface back; the release is still whole, only this window couldn't take it in
-          // place. It starts on the next launch (a release that can't start goes back on its own: probation).
-          this.options.log("app-source.plain-swap-refused", { to: to.slice(0, 12), error: outcome.error });
-          await this.stepDataBackTo(staged.slotDir, to);
-          await this.restartInto(to, paths.length, startedAt);
-          return { mode: "restart", to, from, files: paths.length, reason: "the window couldn't take this release in place" };
-        }
-        if (outcome.mode !== "reload") {
-          this.swappedTo(staged, paths);
-          this.options.log("app-source.applied", { files: paths.length, mode: "ui-swap", renderer: outcome.mode, how: "slot", ms: Date.now() - startedAt });
-          return { mode: "ui-swap", to, from, files: paths.length };
-        }
-        this.options.log("app-source.plain-swap-reload", { to: to.slice(0, 12), reason: outcome.reason ?? null });
+      const select = async () => {
+        await activateReleaseSlot({ installRoot: root, commit: to, ...(from ? { expected: from } : {}) });
+        await staged.raiseFloor().catch((error: unknown) => {
+          if (error instanceof ReleaseFloorError) throw error;
+          this.options.log("app-source.floor-raise-deferred", { to: to.slice(0, 12), message: errorText(error) });
+        });
+      };
+      if (live && cls.mode !== "restart" && from) {
+        if (cls.hasRuntime) await requireIdleRuntime(live);
+        const oldUi = this.uiSlot;
+        const prior = await readReleaseSlots(root);
+        if (prior.kind !== "ok" || prior.state.active !== from) throw new PlainUpdateRefused("nothing", "The active release changed.");
+        const outcome = await activateLive({
+          live,
+          sourceDir: this.options.layout.sourceAppDir,
+          ...(cls.hasRuntime ? { runtimeDir: staged.slotDir } : {}),
+          ...(cls.hasUi ? { render: () => this.options.applyRelease(staged.slotDir) } : {}),
+          commit: select,
+          rollback: async (rendered) => {
+            await updateReleaseSlots(root, (now) => now?.active === to && now.mode === "slot" ? prior.state : now);
+            if (rendered) {
+              if (oldUi) await this.options.applyRelease(oldUi);
+              else await this.options.applyRendererChanges(paths, this.options.layout.sourceAppDir);
+            }
+          },
+        });
+        if (cls.hasUi) this.uiSlot = staged.slotDir;
+        this.swappedTo(staged, paths);
+        this.options.log("app-source.applied", { files: paths.length, mode: cls.mode, ...outcome, how: "slot", ms: Date.now() - startedAt });
+        return { mode: cls.mode, to, from, files: paths.length };
       }
+      await this.stepDataBackTo(staged.slotDir, to);
+      await select();
       await this.restartInto(to, paths.length, startedAt);
-      return { mode: "restart", to, from, files: paths.length, ...(swap ? { reason: "the window can't take this release in place" } : {}) };
+      return { mode: "restart", to, from, files: paths.length };
     }
+    if (!swap) await this.stepDataBackTo(staged.slotDir, to);
 
     // A launcher from before #105 starts <installRoot>/app: the release's files go there (no install, no build). That
     // launcher refuses to start a checkout it didn't sign ("changed outside Stella"), so it signs the release before the

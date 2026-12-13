@@ -63,16 +63,8 @@ export const relaunches = (paths: string[]) => touchesKernel(paths);
 export const interfaceOnly = (paths: string[]) =>
   paths.length > 0 && !installs(paths) && paths.every((file) => file.startsWith(INTERFACE_PREFIX));
 
-/**
- * How a change goes in. There are two ways:
- * - `ui-swap`: only the window's interface changes, and the host process loads none of the changed files. The running
- *   window swaps the changed modules in place (or remounts behind a still frame) and takes the swap back by itself when
- *   it fails to load or render. Nothing else restarts.
- * - `restart`: anything else (host, main, runtime, contracts, agent, shared modules, packages, the engine pin, an
- *   interface file the host also loads, a `@stella-requires-restart` marker). Stella restarts once into the new version,
- *   booting from boot bundles built for it before the restart; the runtime worker is kept across the restart when
- *   nothing it runs changed.
- */
+const workerSource = (file: string) => file.startsWith("packages/runtime/") || file.startsWith("packages/agent/");
+
 export type ChangeSetClassification =
   | {
       mode: "ui-swap";
@@ -80,6 +72,13 @@ export type ChangeSetClassification =
       hasUi: boolean;
       hasHostMain: false;
       hasRuntime: false;
+    }
+  | {
+      mode: "runtime";
+      hasDeps: false;
+      hasUi: boolean;
+      hasHostMain: false;
+      hasRuntime: true;
     }
   | {
       mode: "restart";
@@ -184,12 +183,11 @@ export async function classifyChangeSet(
 
   // A merge whose tree is the one already running changes nothing.
   if (paths.length === 0) return remember(swap);
-  if (!interfaceOnly(paths)) {
-    const first = paths.find((file) => !file.startsWith(INTERFACE_PREFIX)) ?? paths[0]!;
-    return remember(restart(touchesKernel(paths) ? "kernel-or-engine-change" : installs(paths) ? "packages-change" : `${first} is not interface-only`));
+  const outside = paths.find((file) => !file.startsWith(INTERFACE_PREFIX) && !workerSource(file));
+  if (outside || installs(paths)) {
+    return remember(restart(touchesKernel(paths) ? "kernel-or-engine-change" : installs(paths) ? "packages-change" : `${outside} is not private to the window or runtime`));
   }
-  // An interface file the host process also loads (a module the host bundle or kernel imports) would leave the host on
-  // its old copy while the window runs the new one.
+  const worker = paths.some(workerSource);
   let hostLoaded: Set<string>;
   try {
     hostLoaded = await hostLoadedPathsAt(options?.trees?.from ?? cwd, from);
@@ -203,7 +201,7 @@ export async function classifyChangeSet(
     : await hasRequiresRestartMarker(cwd, from, to, paths, signal);
   if (!marker.ok) return restart(`Could not inspect diff for restart markers: ${marker.reason}`, true);
   if (marker.found) return remember(restart("requires-restart-marker"));
-  return remember(swap);
+  return remember(worker ? { mode: "runtime", hasDeps: false, hasUi, hasHostMain: false, hasRuntime: true } : swap);
 }
 export type UpdatePlan =
   | { kind: "none" }

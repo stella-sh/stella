@@ -295,12 +295,13 @@ export const initializeSlotsFromExistingInstall = async (
  * stays as it is until this one is seen to start (promoteKnownGoodSlot). Custom installs leave custom mode
  * only through exitCustomModeToSlot.
  */
-export const activateReleaseSlot = async (options: { installRoot: string; commit: string }): Promise<ReleaseSlotsState> => {
+export const activateReleaseSlot = async (options: { installRoot: string; commit: string; expected?: string }): Promise<ReleaseSlotsState> => {
   const { installRoot, commit } = options;
   await requireSlotDir(installRoot, commit);
   return requireState(
     await updateReleaseSlots(installRoot, (current) => {
       const state = requireState(current);
+      if (options.expected && options.expected !== state.active) throw new ReleaseSlotsError("The active release changed before the switch");
       if (state.mode === "custom") throw new ReleaseSlotsError("this install runs its own changes; exitCustomModeToSlot switches it to a release");
       if (state.active === commit && state.activePath === releaseSlotPath(commit)) return state;
       return { ...state, mode: "slot", active: commit, activePath: releaseSlotPath(commit), customFallbackFrom: null };

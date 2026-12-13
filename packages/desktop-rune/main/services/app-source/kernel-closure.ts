@@ -59,9 +59,9 @@ const HOST_RUNTIME_ENTRY = "host/services/host-runtime.ts";
 /** Where the host bundle records every file it was built from (its `stamps`, keyed by repo-relative or absolute path). */
 const HOST_BUNDLE_RECORD = path.join(RUNE, ".cache", "host", "current.json");
 
-const recordedHostInputs = async (root: string): Promise<string[]> => {
+const recordedHostInputs = async (root: string, record = HOST_BUNDLE_RECORD): Promise<string[]> => {
   try {
-    const parsed = JSON.parse(await fs.readFile(path.join(root, HOST_BUNDLE_RECORD), "utf8")) as { stamps?: Record<string, unknown> };
+    const parsed = JSON.parse(await fs.readFile(path.join(root, record), "utf8")) as { stamps?: Record<string, unknown> };
     return Object.keys(parsed.stamps ?? {})
       .map((key) => normalizeRepoPath(path.isAbsolute(key) ? path.relative(root, key) : key))
       .filter((rel) => rel && !rel.startsWith(".."));
@@ -75,11 +75,13 @@ const recordedHostInputs = async (root: string): Promise<string[]> => {
  * the host bundle recorded it was built from), as repo-relative paths. A change to one of them goes in only by restart.
  */
 export const hostLoadedPaths = async (root: string): Promise<Set<string>> => {
-  const [walked, recorded] = await Promise.all([
+  const [walked, recorded, ui] = await Promise.all([
     importClosure(root, [...KERNEL_MODULE_REL_PATHS, HOST_RUNTIME_ENTRY]),
     recordedHostInputs(root),
+    recordedHostInputs(root, path.join(RUNE, ".cache", "ui", "current.json")),
   ]);
   for (const rel of recorded) walked.add(rel);
+  for (const rel of ui) if (!rel.startsWith(`${RUNE}/ui/`)) walked.add(rel);
   return walked;
 };
 

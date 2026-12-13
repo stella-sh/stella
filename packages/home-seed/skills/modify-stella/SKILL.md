@@ -5,7 +5,7 @@ description: Change Stella itself (its UI, runtime, or desktop shell) by prepari
 
 # Modifying Stella
 
-Stella runs from its own git checkout at `$STELLA_APP_DIR`. That checkout is what runs, so never edit it, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft goes in by itself while the user has Automatic updates on; otherwise they apply it with the Update button on the card Stella shows under your completion in the chat.
+Stella keeps its source checkout at `$STELLA_APP_DIR`. Never edit it directly, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft goes in by itself while the user has Automatic updates on; otherwise they apply it with the Update button on the card Stella shows under your completion in the chat.
 
 Stella's desktop runs on **Rune**, a native engine.
 
@@ -59,14 +59,15 @@ Finish only after the check above passed (for UI changes, after you saw the chan
 1. Commit everything as one normal commit with a plain, descriptive message (no tags or trailers). If git has no identity, add `-c user.name=Stella -c user.email=stella@localhost`.
 2. Rebase onto the checkout's current branch so the draft is a fast-forward: `git rebase "$(git -C "$STELLA_APP_DIR" branch --show-current)"`. Resolve any conflicts yourself, then check it builds again.
 3. Remove the worktree: `bun "$STELLA_APP_DIR/packages/desktop/scripts/remove-draft.ts" "$STELLA_DRAFTS_DIR/<name>"` (not `git worktree remove`: on Windows it follows the links in the draft's packages). The `draft/<name>` branch stays; that is the finished draft.
-4. Tell the user. With Automatic updates on, Stella adds the draft by itself once your task ends: one that swaps in place (most interface changes) after a short pause in the user's input, one that needs a restart, relaunch or reload once they leave Stella alone (no Stella window in front, or a few minutes without input), never mid-reply. So say it goes in by itself, roughly when, and that Undo is on the card; Update on the card puts it in now, and is the only way in with Automatic updates off. An undo draft always waits for the user's Update: say it is ready. Never apply a draft yourself.
+4. Tell the user. With Automatic updates on, Stella adds the draft by itself once your task ends: an interface change after a short pause in input, a runtime change when the worker is free, a restart when they leave Stella alone (no Stella window in front, or a few minutes without input), never mid-reply. So say it goes in by itself, roughly when, and that Undo is on the card; Update on the card puts it in now, and is the only way in with Automatic updates off. An undo draft always waits for the user's Update: say it is ready. Never apply a draft yourself.
 
 Removing the worktree is what marks a draft finished, so remove it only when the whole change is in the commit.
 
 What it takes to take effect, so you can tell the user:
 
 - Interface only (`packages/desktop-rune/ui/`): it swaps into the running window in under a second, with no restart. Changed components refresh in place, keeping their state, scroll, focus and text. A change to a component's hook calls, or to a module other than components, remounts the window behind a still frame; stores and every unchanged module keep their state. An interface file the host also loads (the launch theme, `ui/shared/lib/stella-send-message.ts` and a few others) counts as a host change.
-- Anything else (runtime, contracts, agent, host, main services, shared modules, `public/`, dependencies): Stella restarts once, in about a second, into the new version, built ahead so it starts from boot files. The window comes back where the user was with unsent text kept, and running tasks resume on the new version.
+- Code used only by the runtime (agents, prompts, tools and extensions), alone or alongside an interface change: Stella checks the new worker and switches when the old one is free. The window stays open. A change to a runtime file the desktop also loads counts as a host change.
+- Changes to the host, main services, shared contracts, dependencies or the native engine: Stella prepares the new version before restarting. Unsent text is kept.
 
 If an interface change does not load or throws while rendering, Stella takes it back by itself and the card shows what went wrong. Reopen the draft (`git worktree add "$STELLA_DRAFTS_DIR/<name>" draft/<name>`, no `-b`), fix it, and finish again.
 
