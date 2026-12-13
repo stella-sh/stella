@@ -15,7 +15,13 @@ import {
   verifySessionDpop,
 } from "./capability.js";
 import { GatewayError } from "./errors.js";
-import { hostFetchesImageUrls, inlineStoredImages, mayCarryStoredImages } from "./stored-images.js";
+import {
+  hostFetchesImageUrls,
+  inlineStoredImages,
+  mayCarryConversationImageRefs,
+  mayCarryStoredImages,
+  resolveConversationImageRefs,
+} from "./stored-images.js";
 import {
   createUpstreamController,
   ownedResponseBody,
@@ -265,8 +271,20 @@ export const handleByokRelay = async (args: {
   const target = upstreamTarget(request.headers.get(GATEWAY_BYOK_UPSTREAM_HEADER), access);
   const headers = forwardHeaders(request, access);
   let upstreamBody = bodyText;
-  if (!hostFetchesImageUrls(target.host) && mayCarryStoredImages(bodyText)) {
-    const images = await inlineStoredImages(JSON.parse(bodyText) as unknown, {
+  if (mayCarryConversationImageRefs(upstreamBody)) {
+    const images = await resolveConversationImageRefs(JSON.parse(upstreamBody) as unknown, {
+      bucket: env.CONVERSATION_IMAGES,
+      ownerId: claims.sub,
+    });
+    if (images.resolved > 0 || images.missing > 0) {
+      upstreamBody = JSON.stringify(images.json);
+      console.log(
+        `[model-gateway] trace=${traceId} byok=${provider} conversation_image_refs resolved=${images.resolved} missing=${images.missing}`,
+      );
+    }
+  }
+  if (!hostFetchesImageUrls(target.host) && mayCarryStoredImages(upstreamBody)) {
+    const images = await inlineStoredImages(JSON.parse(upstreamBody) as unknown, {
       fetch: deps.fetch,
       backendOrigin: env.STELLA_BACKEND_URL,
     });

@@ -73,9 +73,11 @@ import {
   type TokenPriceConfig,
 } from "@stella/model-catalog/pricing";
 import {
+  hasConversationImageRef,
   hasStoredImageRef,
   inlineStoredImages,
   providerFetchesImageUrls,
+  resolveConversationImageRefs,
 } from "./stored-images.js";
 import {
   estimateRequestTokens,
@@ -1531,17 +1533,32 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             ),
           )
         : null;
+    let imageRefsResolved: Promise<Record<string, unknown>> | undefined;
+    const withConversationImages = (): Promise<Record<string, unknown>> => {
+      if (!hasConversationImageRef(cappedRequestJson)) return Promise.resolve(cappedRequestJson);
+      imageRefsResolved ??= resolveConversationImageRefs(cappedRequestJson, {
+        bucket: env.CONVERSATION_IMAGES,
+        ownerId: claims.sub,
+      }).then((images) => {
+        console.log(
+          `[model-gateway] trace=${traceId} conversation_image_refs resolved=${images.resolved} missing=${images.missing}`,
+        );
+        return images.json;
+      });
+      return imageRefsResolved;
+    };
     let inlinedRequestJson: Promise<Record<string, unknown>> | undefined;
-    const requestJsonFor = (
+    const requestJsonFor = async (
       provider: ManagedGatewayProvider,
     ): Promise<Record<string, unknown>> => {
+      const requestJson = await withConversationImages();
       if (
         providerFetchesImageUrls(provider) ||
-        !hasStoredImageRef(cappedRequestJson, env.STELLA_BACKEND_URL)
+        !hasStoredImageRef(requestJson, env.STELLA_BACKEND_URL)
       ) {
-        return Promise.resolve(cappedRequestJson);
+        return requestJson;
       }
-      inlinedRequestJson ??= inlineStoredImages(cappedRequestJson, {
+      inlinedRequestJson ??= inlineStoredImages(requestJson, {
         fetch: deps.fetch,
         backendOrigin: env.STELLA_BACKEND_URL,
       }).then((images) => {

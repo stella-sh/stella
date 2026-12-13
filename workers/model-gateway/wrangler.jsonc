@@ -82,6 +82,13 @@
       "entrypoint": "AuthKeys",
     },
   ],
+  // Read-only use: inlines stored conversation images a computer sends as references (stored-images.ts).
+  "r2_buckets": [
+    {
+      "binding": "CONVERSATION_IMAGES",
+      "bucket_name": "stella-v2-drive-dev",
+    },
+  ],
   "kv_namespaces": [
     {
       "binding": "CONFIG_SNAPSHOT",
@@ -181,6 +188,13 @@
           "binding": "AUTH_KEYS",
           "service": "stella-v2-cloud-builder-prod",
           "entrypoint": "AuthKeys",
+        },
+      ],
+      // Read-only use: inlines stored conversation images a computer sends as references (stored-images.ts).
+      "r2_buckets": [
+        {
+          "binding": "CONVERSATION_IMAGES",
+          "bucket_name": "stella-v2-drive-prod",
         },
       ],
       "kv_namespaces": [

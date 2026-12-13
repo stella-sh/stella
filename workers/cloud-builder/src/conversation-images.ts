@@ -10,17 +10,19 @@ import {
   UNPROCESSABLE_IMAGE_NOTE,
 } from "@stella/runtime/kernel/shared/image-payload.js";
 import {
+  CONVERSATION_IMAGES_ROOT,
+  IMAGE_REF_DATA_URL,
   IMAGE_REF_PREFIX,
   imageRef,
   imageRefKey,
   isImageRef,
-} from "@stella/runtime/kernel/shared/image-ref.js";
+} from "@stella/contracts/conversation-image-ref";
 import { fitImageWithImagesBinding } from "./cloud-image-fit.js";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
 import { copyR2Object, presignR2Url, r2Signer, type R2Signer } from "./r2-presign.js";
 import { sweepR2Prefix } from "./build-session/shared/keys.js";
 
-export const CONVERSATION_IMAGES_ROOT = "conversation-images/";
+export { CONVERSATION_IMAGES_ROOT };
 
 const URL_WINDOW_MS = 6 * 60 * 60_000;
 const URL_LIFETIME_SECONDS = 12 * 60 * 60;
@@ -64,7 +66,7 @@ export const ownerConversationImagesPrefix = (ownerId: string): Promise<string> 
   return promise;
 };
 
-const DATA_URL_REF = /^data:([^;,]+);base64,(stella-r2-image:.+)$/su;
+const DATA_URL_REF = IMAGE_REF_DATA_URL;
 const MAX_KNOWN_KEYS = 512;
 const MAX_ADOPTED_CACHE = 256;
 const MAX_SIGNED_URL_CACHE = 512;
