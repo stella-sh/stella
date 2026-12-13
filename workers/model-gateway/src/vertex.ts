@@ -283,7 +283,7 @@ const chatStreamFromResponses = (body: ReadableStream<Uint8Array>, fallbackModel
   const decoder = new TextDecoder();
   let buffer = "";
   let id = "chatcmpl-vertex";
-  let model = fallbackModel;
+  const model = fallbackModel;
   let created = Math.floor(Date.now() / 1000);
   let roleSent = false;
   let ended = false;
@@ -310,7 +310,6 @@ const chatStreamFromResponses = (body: ReadableStream<Uint8Array>, fallbackModel
     const response = record(event.response);
     if (response) {
       if (typeof response.id === "string") id = `chatcmpl-${response.id}`;
-      if (typeof response.model === "string") model = response.model;
       if (typeof response.created_at === "number") created = response.created_at;
     }
     switch (type) {
@@ -419,7 +418,7 @@ const chatCompletionFromResponse = (response: Json, fallbackModel: string): Json
     id: typeof response.id === "string" ? `chatcmpl-${response.id}` : "chatcmpl-vertex",
     object: "chat.completion",
     created: typeof response.created_at === "number" ? response.created_at : Math.floor(Date.now() / 1000),
-    model: typeof response.model === "string" ? response.model : fallbackModel,
+    model: fallbackModel,
     choices: [
       {
         index: 0,
@@ -431,7 +430,10 @@ const chatCompletionFromResponse = (response: Json, fallbackModel: string): Json
   };
 };
 
-/** Vertex's reply in chat-completions form; refusals (non-2xx) pass through as they are. */
+/**
+ * Vertex's reply in chat-completions form, named `model` (the id Meta's own API reports, so clients
+ * see one name whichever host served); refusals (non-2xx) pass through as they are.
+ */
 export const vertexResponseAsChat = async (response: Response, model: string): Promise<Response> => {
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);

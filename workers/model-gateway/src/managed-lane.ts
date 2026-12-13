@@ -1974,7 +1974,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
         const response = await deps.fetch(shapedRequest.url, { method: "POST", headers, body: shapedRequest.body, signal });
         return withNoServingHostMark(
-          await vertexResponseAsChat(response, candidate.route.resolvedModel),
+          await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex")),
           candidate.provider,
           noServingHost,
         );
