@@ -1110,6 +1110,33 @@ uploads, other architectures, CI or backend deployment.
    `STELLA_LAUNCHER_BUNDLE_MANIFEST=<server>/app-bundle.json` (a first
    install logs `install: starting stella-engine … from the app bundle`, then
    `hydrate: done`).
+
+   **Changed-only updates (Rune).** Use this cut's publisher throughout
+   (`build --upload` or `upload`, then `assemble`, all `--branch rune`;
+   Node 22.15+ or 24 for Zstandard). No separate job or server. The uploader
+   verifies the live manifest and platform archive, then makes one binary
+   patch from that release to the new one. When the pinned engine changes it
+   also uses the two verified engine ZIPs. Unchanged engines need nothing.
+   Keep `delta-<sha256>.zst` objects beside the full archives. Each is a
+   sequence of length-prefixed Zstandard frames, not a compressed tar.
+   The platform receipt and `release` statement bind the patch and the
+   resulting uncompressed tar (sizes and SHA-256); `assemble` re-downloads
+   and verifies the patches before signing. For apps the tar is the exact
+   gzip payload. For engines it's a lossless repack of the signed files,
+   links and modes; an unknown ZIP layout keeps the full ZIP path.
+
+   First installs, recovery and older clients still have the original signed
+   archives. The first release containing the new updater enables savings
+   on the *next* update. Check `app-source.delta-applied` (kind, steps,
+   bytes). A plain slot can follow up to six signed edges while cheaper than
+   a full archive; intermediate builds remain private scratch. Missing or
+   bad patch/base/output → `app-source.delta-fallback` and the full verified
+   download, never partial activation. Preserve prior commit catalogs and
+   patches for skips. No supervisor, engine or signing-key rotation needed.
+   Behind the running app, existing source checkouts fetch only missing Git
+   objects from upstream; the signed history pack remains for initial sync
+   and repair. Rehearse both full and delta paths on the actual cut.
+
 2. **Launchers** (only when `launcher/` changed): a push only builds and
    self-tests them. Publish with `gh workflow run build-launchers.yml --ref master -f publish=true`.
    It signs and notarizes macOS (DMG + zip), signs `Stella.exe`, builds the Linux

@@ -126,6 +126,9 @@ jobs:
           sparse-checkout: |
             scripts
             packages/contracts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
       - name: Release signer
         run: |

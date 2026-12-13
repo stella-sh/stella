@@ -19,6 +19,8 @@ import { hybridPublicKey, hybridSign, hybridSignatureSizes, hybridVerify } from 
  *    "platforms":{"<p>":{"sha256"[,"engine":{"version","sha256","member"|null}]}},"history":{"sha256"}|null,"issuedAt"}
  *   {"v":1,"kind":"stella-app-bundle-receipt","namespace","branch","commit","tree","platform","sha256","bytes",
  *    "engine":{"version","sha256","member"|null}|null,"issuedAt"}   (label "stella-app-bundle-receipt-v1")
+ * Optional v1 top-level deltas (by platform on the bundle; one platform on a receipt) bind both
+ * patch and unpacked target tar digests and sizes. Older readers ignore them and use the full archive.
  * A bundle's source.issuedAt is the issuedAt of its commit's app-source statement: one generation per
  * namespace and branch across both forms.
  *
@@ -97,6 +99,10 @@ export type AppSourceReleaseStatement = {
 
 export type AppReleaseEngine = { version: string; sha256: string; member: string | null };
 
+/** Optional top-level extension: older v1 readers reject unknown fields inside a platform or engine. */
+export type ReleaseDelta = { sha256: string; bytes: number; tarSha256: string; tarBytes: number };
+export type PlatformDeltas = { from: string; app: ReleaseDelta; engine?: ReleaseDelta & { baseVersion: string; zipBytes: number } };
+
 export type AppBundleReleaseStatement = {
   v: 1;
   kind: "stella-app-bundle";
@@ -107,6 +113,7 @@ export type AppBundleReleaseStatement = {
   source: { issuedAt: number };
   platforms: Record<string, { sha256: string; engine?: AppReleaseEngine }>;
   history: { sha256: string } | null;
+  deltas?: Record<string, PlatformDeltas>;
   issuedAt: number;
 };
 
@@ -121,6 +128,7 @@ export type AppBundleReceiptStatement = {
   sha256: string;
   bytes: number;
   engine: AppReleaseEngine | null;
+  deltas?: PlatformDeltas;
   issuedAt: number;
 };
 
@@ -170,8 +178,10 @@ const fromBase64Url = (text: string): Uint8Array | null => {
   return bytes && toBase64Url(bytes) === text ? bytes : null;
 };
 
-const isTimestamp = (value: unknown): value is number =>
+const positiveInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
+const isTimestamp = positiveInteger;
 
 const requireField = (ok: boolean, what: string) => {
   if (!ok) throw new Error(`A release statement needs ${what}.`);
@@ -212,6 +222,14 @@ const engineOf = (engine: unknown, what: string): AppReleaseEngine => {
   return { version: value!.version!, sha256: value!.sha256!, member: value!.member ?? null };
 };
 
+const isDelta = (value: ReleaseDelta) =>
+  value && typeof value.sha256 === "string" && SHA256.test(value.sha256) && typeof value.tarSha256 === "string" &&
+  SHA256.test(value.tarSha256) && positiveInteger(value.bytes) && positiveInteger(value.tarBytes);
+
+const isPlatformDeltas = (value: PlatformDeltas) =>
+  value && typeof value.from === "string" && SHA1.test(value.from) && isDelta(value.app) &&
+  (value.engine === undefined || (isDelta(value.engine) && /^[a-f0-9]{12}$/.test(value.engine.baseVersion) && positiveInteger(value.engine.zipBytes)));
+
 export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement, "v" | "kind">): string => {
   requireField(typeof fields.namespace === "string" && NAMESPACE.test(fields.namespace), "a namespace");
   requireField(BRANCH.test(fields.branch), "a branch");
@@ -225,6 +243,9 @@ export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement
   requireField(Object.keys(platforms).length > 0, "at least one platform");
   requireField(fields.history === null || SHA256.test(fields.history.sha256), "a history sha256 or null");
   requireField(isTimestamp(fields.issuedAt), "issuedAt");
+  if (fields.deltas) {
+    for (const [key, value] of Object.entries(fields.deltas)) requireField(Boolean(platforms[key]) && isPlatformDeltas(value), "valid release deltas");
+  }
   const statement: AppBundleReleaseStatement = {
     v: 1,
     kind: "stella-app-bundle",
@@ -234,6 +255,7 @@ export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement
     tree: fields.tree,
     source: { issuedAt: fields.source.issuedAt },
     platforms,
+    ...(fields.deltas ? { deltas: fields.deltas } : {}),
     history: fields.history === null ? null : { sha256: fields.history.sha256 },
     issuedAt: fields.issuedAt,
   };
@@ -247,6 +269,7 @@ export const appBundleReceiptStatement = (fields: Omit<AppBundleReceiptStatement
   requireField(PLATFORM.test(fields.platform), "a platform");
   requireField(SHA256.test(fields.sha256) && Number.isSafeInteger(fields.bytes) && fields.bytes > 0, "the archive's sha256 and size");
   requireField(isTimestamp(fields.issuedAt), "issuedAt");
+  if (fields.deltas) requireField(isPlatformDeltas(fields.deltas), "valid receipt deltas");
   const statement: AppBundleReceiptStatement = {
     v: 1,
     kind: "stella-app-bundle-receipt",
@@ -257,6 +280,7 @@ export const appBundleReceiptStatement = (fields: Omit<AppBundleReceiptStatement
     platform: fields.platform,
     sha256: fields.sha256,
     bytes: fields.bytes,
+    ...(fields.deltas ? { deltas: fields.deltas } : {}),
     engine: fields.engine ? engineOf(fields.engine, fields.platform) : null,
     issuedAt: fields.issuedAt,
   };
@@ -337,6 +361,12 @@ const isBundleStatement = (value: Record<string, unknown>): boolean => {
     if (Object.keys(fields).some((key) => key !== "sha256" && key !== "engine")) return false;
   }
   if (Object.keys(platforms).length === 0) return false;
+  if (value.deltas !== undefined) {
+    if (!value.deltas || typeof value.deltas !== "object" || Array.isArray(value.deltas)) return false;
+    for (const [key, delta] of Object.entries(value.deltas as Record<string, PlatformDeltas>)) {
+      if (!Object.hasOwn(platforms, key) || !isPlatformDeltas(delta)) return false;
+    }
+  }
   const history = value.history;
   if (history === null) return true;
   return Boolean(
@@ -353,6 +383,7 @@ const isReceiptStatement = (value: Record<string, unknown>): boolean =>
   typeof value.bytes === "number" &&
   Number.isSafeInteger(value.bytes) &&
   value.bytes > 0 &&
+  (value.deltas === undefined || isPlatformDeltas(value.deltas as PlatformDeltas)) &&
   (value.engine === null || isEngine(value.engine));
 export const openAppRelease = <K extends AppReleaseKind>(
   kind: K,

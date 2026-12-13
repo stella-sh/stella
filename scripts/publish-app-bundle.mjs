@@ -487,6 +487,7 @@ const signReceipt = (signer, key, commit, entry) =>
     sha256: entry.sha256,
     bytes: entry.bytes,
     engine: engineOfEntry(entry),
+    ...(entry.deltas ? { deltas: entry.deltas } : {}),
   });
 
 const receiptProblem = (signer, key, commit, tree, entry) => {
@@ -497,6 +498,7 @@ const receiptProblem = (signer, key, commit, tree, entry) => {
   const expected = { namespace, branch, commit, tree, platform: key, sha256: entry.sha256, bytes: entry.bytes };
   const wrong = Object.keys(expected).filter((field) => statement[field] !== expected[field]);
   if (JSON.stringify(statement.engine) !== JSON.stringify(engineOfEntry(entry))) wrong.push("engine");
+  if (JSON.stringify(statement.deltas) !== JSON.stringify(entry.deltas)) wrong.push("deltas");
   return wrong.length ? `has a receipt for another ${wrong.join(", ")}` : null;
 };
 
@@ -520,12 +522,78 @@ const servedDigest = async (url) => {
 };
 
 const localDigest = (file) => (fs.existsSync(file) ? { sha256: sha256File(file), bytes: fs.statSync(file).size } : null);
+// Produce one edge per platform from the live signed bundle. Clients that
+// skipped releases can replay several edges without extra release work.
+// Never sign alternate bytes supplied in an upload's JSON. Derive both raw
+// tar hashes ourselves from exactly the archives the receipt covers.
+const makeReleaseDeltas = async (signer, key, commit, entry, folder, local = false) => {
+  if (branch !== "rune" || !signer) return [];
+  const live = local
+    ? fs.existsSync(path.join(folder, MANIFEST)) ? readJson(path.join(folder, MANIFEST)) : null
+    : await getJson(`${baseUrl}/${MANIFEST}`);
+  if (!live?.release || live.commit === commit) return [];
+  const opened = signer.verify("stella-app-bundle", live.release);
+  if (!opened.ok || opened.statement.namespace !== namespace || opened.statement.branch !== branch || opened.statement.commit !== live.commit) {
+    fail("Cannot derive release deltas from an unverified live manifest.");
+  }
+  const previous = opened.statement.platforms[key];
+  if (!previous) return [];
+  const file = live.platforms?.[key]?.file;
+  if (!/^app-[\w-]+\.tar\.gz$/.test(file)) fail(`Missing prior archive for ${key}`);
+  const files = [];
+  const save = ({ patch, descriptor }, limit, kind) => {
+    if (patch.length >= limit) {
+      log(`${key} ${kind} full archive is smaller; omitting delta`);
+      return null;
+    }
+    const name = `${commit}/delta-${descriptor.sha256}.zst`;
+    fs.writeFileSync(path.join(folder, name), patch);
+    files.push(name);
+    log(`${key} ${kind} from ${live.commit.slice(0, 12)}: ${patch.length} bytes instead of ${limit}`);
+    return descriptor;
+  };
+  const fetchBytes = async (url, want) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (createHash("sha256").update(bytes).digest("hex") !== want) throw new Error(`Wrong archive digest at ${url}`);
+    return bytes;
+  };
+  const { makeDelta } = await import("./lib/release-delta.mjs");
+  const { gunzipSync } = await import("node:zlib");
+  const a = local ? fs.readFileSync(path.join(folder, live.commit, file)) : await fetchBytes(`${baseUrl}/${live.commit}/${file}`, previous.sha256);
+  const b = fs.readFileSync(path.join(folder, commit, entry.file));
+  if (createHash("sha256").update(a).digest("hex") !== previous.sha256 || createHash("sha256").update(b).digest("hex") !== entry.sha256) {
+    fail("Cannot make a patch from archives that differ from the signed release or current build.");
+  }
+  const app = save(makeDelta(gunzipSync(a), gunzipSync(b)), b.length, "app");
+  if (!app) return [];
+  entry.deltas = { from: live.commit, app };
+  if (previous.engine && entry.engine && previous.engine.sha256 !== entry.engine.sha256 && !local) {
+    const { engineDeltaTar } = await import("./lib/engine-delta-tar.mjs");
+    const zip = (engine) => {
+      if (!/^[0-9a-f]{12}$/.test(engine.version)) throw new Error("Invalid engine version");
+      return fetchBytes(`${RELEASES}/runtimes/stella-engine/${engine.version}/stella-engine-${key}.zip`, engine.sha256);
+    };
+    const [before, after] = await Promise.all([zip(previous.engine), zip(entry.engine)]);
+    try {
+      const engine = save(makeDelta(engineDeltaTar(before, key), engineDeltaTar(after, key)), after.length, "engine");
+      if (engine) entry.deltas.engine = { ...engine, baseVersion: previous.engine.version, zipBytes: after.length };
+    } catch (error) {
+      if (!String(error).includes("Unsupported engine ZIP:")) throw error;
+      log(`${key} engine delta omitted; retaining the full signed ZIP: ${error}`);
+    }
+  }
+  return files;
+};
+
 const uploadDir = async (dir) => {
   const files = fs.readdirSync(dir, { recursive: true }).map((name) => String(name).replace(/\\/g, "/")).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   const archives = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.tar\.gz$/.test(name));
   const entries = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.json$/.test(name));
   if (!entries.length) fail(`${dir} holds no built bundle (<commit>/app-<platform>.json).`);
   const signer = signerFor(production);
+  const patches = [];
   for (const name of entries) {
     const [commit, base] = name.split("/");
     const key = base.slice("app-".length, -".json".length);
@@ -535,13 +603,15 @@ const uploadDir = async (dir) => {
     if (sha256File(archive) !== entry.sha256 || fs.statSync(archive).size !== entry.bytes) fail(`${archive} isn't the archive ${name} names.`);
     if (!signer) continue;
     if (!/^[0-9a-f]{40}$/.test(entry.tree ?? "")) fail(`${name} names no tree; build it again with this script.`);
+    delete entry.deltas;
+    patches.push(...(await makeReleaseDeltas(signer, key, commit, entry, dir)));
     if (receiptProblem(signer, key, commit, entry.tree, entry)) {
       entry.receipt = signReceipt(signer, key, commit, entry);
-      fs.writeFileSync(path.join(dir, name), `${JSON.stringify(entry, null, 2)}\n`);
       log(`receipt for ${commit.slice(0, 12)} ${key} (${entry.sha256.slice(0, 16)})`);
     }
+    fs.writeFileSync(path.join(dir, name), `${JSON.stringify(entry, null, 2)}\n`);
   }
-  for (const [names, type, cache] of [[archives, "application/gzip", IMMUTABLE], [entries, "application/json", "no-cache"]]) {
+  for (const [names, type, cache] of [[archives, "application/gzip", IMMUTABLE], [patches, "application/octet-stream", IMMUTABLE], [entries, "application/json", "no-cache"]]) {
     for (let i = 0; i < names.length; i += 3) {
       await Promise.all(names.slice(i, i + 3).map((name) => r2Put(`${prefix}/${name}`, path.join(dir, name), type, cache)));
     }
@@ -634,6 +704,7 @@ if (mode === "build") {
     fs.copyFileSync(path.join(staged, commit, entry.file), path.join(outDir, commit, file));
     const published = { ...entry, file, url: `${baseUrl}/${commit}/${file}`, tree: treeSha };
     const signer = has("upload") ? signerFor(production) : signerFor(false);
+    if (signer && !has("upload")) await makeReleaseDeltas(signer, platform, commit, published, outDir, true);
     if (signer) published.receipt = signReceipt(signer, platform, commit, published);
     fs.writeFileSync(path.join(outDir, commit, `app-${platform}.json`), `${JSON.stringify(published, null, 2)}\n`);
     log(`built ${commit.slice(0, 12)}/${file} (${(entry.bytes / 1e6).toFixed(1)} MB) in ${outDir}`);
@@ -737,6 +808,11 @@ if (mode === "assemble") {
       if (digest?.sha256 !== entry.sha256 || digest.bytes !== entry.bytes) {
         fail(`${local ? path.join(local, commit, entry.file) : entry.url} isn't the archive its receipt signs (${digest ? `${digest.sha256.slice(0, 16)}, ${digest.bytes} bytes` : "missing"}); nothing was published.`);
       }
+      for (const delta of [entry.deltas?.app, entry.deltas?.engine].filter(Boolean)) {
+        const name = `${commit}/delta-${delta.sha256}.zst`;
+        const served = local ? localDigest(path.join(local, name)) : await servedDigest(`${baseUrl}/${name}`);
+        if (served?.sha256 !== delta.sha256 || served.bytes !== delta.bytes) fail(`${name} is not the patch its receipt signs.`);
+      }
     } else if (!local) {
       const served = await head(entry.url);
       const bytes = Number(served?.headers.get("content-length"));
@@ -746,10 +822,11 @@ if (mode === "assemble") {
     if (approval && (entry.engine?.version ?? null) !== approval.engine) {
       fail(`The ${key} bundle carries stella-engine ${entry.engine?.version ?? "none"}; ${approval.name} approved ${approval.engine ?? "none"}.`);
     }
-    const { receipt: _receipt, ...shown } = entry;
-    return [key, shown];
+    const { receipt: _receipt, deltas, ...shown } = entry;
+    return [key, shown, deltas];
   }));
   const platforms = Object.fromEntries(checked.filter(Boolean));
+  const deltas = Object.fromEntries(checked.filter(row => row?.[2]).map(([key, , delta]) => [key, delta]));
   const found = Object.keys(platforms);
   if (!found.length) fail(`No platform is published for ${commit.slice(0, 12)}.`);
   const missing = PLATFORMS.filter((key) => !platforms[key]);
@@ -817,6 +894,7 @@ if (mode === "assemble") {
             entry.engine ? { sha256: entry.sha256, engine: engineOfEntry(entry) } : { sha256: entry.sha256 },
           ]),
         ),
+        ...(Object.keys(deltas).length ? { deltas } : {}),
         history: history ? { sha256: history.sha256 } : null,
       })
     : null;

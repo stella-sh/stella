@@ -781,7 +781,7 @@ export class ReleaseUpdater {
       }
       this.ledger?.begin(head, PLAIN_LANE, offer.commit, "bundle", `plain-${process.pid}`);
       try {
-        const staged = await fetchAndStagePrebuiltRelease({ ...options_, expectedGeneration: offer.generation });
+        const staged = await fetchAndStagePrebuiltRelease({ ...options_, baseCommit: this.current, expectedGeneration: offer.generation });
         this.staged = staged;
         this.lastError = null;
         this.ledger?.succeeded(head, PLAIN_LANE, offer.commit, "bundle", Date.now() - startedAt);
