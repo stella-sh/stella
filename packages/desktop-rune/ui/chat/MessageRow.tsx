@@ -305,7 +305,7 @@ function AttachmentImage({ attachment, index, safeUrl }: { attachment: Attachmen
 
 const USER_POP_ORIGIN: [number, number] = [1, 1];
 const VOICE_RESIZE_MS = 320;
-const SETTLE_GRACE_MS = 200;
+const SETTLE_GRACE_MS = 300;
 const REVEAL_PX = 8;
 const REVEAL_BY_MS = 900;
 const STAND_IN_GONE = { opacity: 0, dur: 0.01 } as const;
@@ -335,16 +335,17 @@ export const UserMessageRow = memo(
     const natural = fit && failed && retrySize ? { w: Math.max(fit.w, retrySize.w + surface.user.px * 2), h: Math.max(fit.h, retrySize.h + surface.user.py * 2) } : fit;
     const eased = useEasedSize(morphing && natural ? natural : undefined, reducedMotion ? 0 : VOICE_RESIZE_MS);
     const textSized = measure?.of === row.text;
-    const sized = eased !== undefined && (showsVoice || eased.moving || (wasVoice && !settled && !textSized));
+    // Switching to intrinsic size during the blur animation can leave Rune drawing an empty layer.
+    const sized = eased !== undefined;
     const [revealed, setRevealed] = useState(!wasVoice);
-    const atRest = morphing && !showsVoice && (textSized || revealed) && !eased?.moving;
+    const atRest = morphing && !showsVoice && revealed && !eased?.moving;
     useEffect(() => {
       if (!atRest) return undefined;
       const timer = setTimeout(() => setSettled(true), SETTLE_GRACE_MS);
       return () => clearTimeout(timer);
     }, [atRest]);
     const nearRest = !sized || (natural !== null && Math.abs(natural.w - eased.w) <= REVEAL_PX && Math.abs(natural.h - eased.h) <= REVEAL_PX / 2);
-    // Commit the blurred transcript first, even if it exactly matched the stand-in.
+    // The transcript must mount at the stand-in's blur without Rune's default entrance fade.
     useEffect(() => {
       if (wasVoice && !showsVoice && textSized && nearRest) setRevealed(true);
     }, [wasVoice, showsVoice, textSized, nearRest]);
@@ -470,7 +471,7 @@ export const UserMessageRow = memo(
           />
         </box>
       ) : (
-        <box key="text" w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
+        <box key="text" enter={morphing && !lifted ? "none" : undefined} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
           <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
             <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
           </ChatTextColor.Provider>
