@@ -400,7 +400,8 @@ function lockPackages(text) {
     const name = block.match(/^name = "([^"]+)"/m)?.[1];
     const version = block.match(/^version = "([^"]+)"/m)?.[1];
     const source = block.match(/^source = "([^"]+)"/m)?.[1] ?? "path";
-    if (name && !source.startsWith("git+https://github.com/stella-sh/rune")) out.set(`${name}@${version}`, source);
+    // Rune's own crates and PsychoScript move with the pin on purpose (one PsychoScript: Views' and the sandbox's).
+    if (name && !/^git\+https:\/\/github\.com\/(stella-sh\/rune|1missthesun\/psychoscript|anomalyco\/psychoscript)[?#.]/.test(source)) out.set(`${name}@${version}`, source);
   }
   return out;
 }
