@@ -43,6 +43,7 @@ pub enum Kind {
     Vector,
     Surface,
     HtmlPage,
+    RuneGame,
     RunePage,
 }
 
@@ -64,6 +65,7 @@ impl Kind {
             "vector" => Kind::Vector,
             "surface" => Kind::Surface,
             "htmlpage" => Kind::HtmlPage,
+            "runegame" => Kind::RuneGame,
             "runepage" => Kind::RunePage,
             _ => Kind::Col,
         }
@@ -840,6 +842,7 @@ pub struct Props {
 
     pub url: Option<String>,
     pub html: Option<String>,
+    pub game_source: Option<Box<str>>,
     pub rune_version: Option<u8>,
     pub rune_session: Option<Box<str>>,
     pub rune_source: Option<Box<str>>,

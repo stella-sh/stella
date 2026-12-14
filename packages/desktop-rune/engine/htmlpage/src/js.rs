@@ -17,6 +17,7 @@ use stella_jsvm::{Args, Config, Control, Event, FnId, Host, HostHandle, JsError,
 
 use crate::host::{self, PageState, Task};
 
+pub(crate) mod game_input;
 mod modules;
 
 #[repr(align(8))]
@@ -468,6 +469,7 @@ fn module(webgl_page: bool, dedicated: bool) -> Module {
     let m = if webgl_page && !dedicated { crate::webaudio::natives(m) } else { m };
     let m = worker::natives(m, dedicated, webgl_page);
     if dedicated { return m; }
+    let m = game_input::natives(m);
     m.promise("fetch", |_, a, r| {
         let d = doc()?;
         let url = resolve_url(d, &a.string(0)?)?;
@@ -1234,7 +1236,7 @@ fn run_script(s: Script, dynamic: bool) {
 
 /// Installs the DOM and queues the page's scripts in document order (deferred ones after), then DOMContentLoaded and
 /// load; the first frame waits for all of it, so errors while loading can still fall back.
-pub(crate) fn boot(webgl_page: bool) -> Result<(), String> {
+pub(crate) fn boot(webgl_page: bool, game: Option<String>) -> Result<(), String> {
     let c = host::ctx().ok_or("no page")?;
     c.booting = true;
     ST.with_borrow_mut(|s| s.booting = true);
@@ -1258,9 +1260,26 @@ pub(crate) fn boot(webgl_page: bool) -> Result<(), String> {
         ctl.load_unit(None, "stella:audio.js", AUDIO.as_bytes()).map_err(|e| format!("Audio setup: {e}"))?;
     }
     worker::install(ctl).map_err(|e| format!("worker setup: {e}"))?;
+    if game.is_some() {
+        ctl.load_unit(None, "stella:game.js", include_bytes!("game.js")).map_err(|e| format!("game setup: {e}"))?;
+        ctl.load_unit(None, "stella:game-input.js", include_bytes!("game_input.js")).map_err(|e| format!("game input: {e}"))?;
+    }
     // The last shim captures the loader and removes the native table before user scripts run.
     modules::install(ctl)?;
     let c = host::ctx().ok_or("no page")?;
+    let runner = c.runner.clone();
+    if let Some(source) = game {
+        let offline = c.policy.is_offline();
+        // Never treat a game as a document (or as precompiled bytecode). Inline source comes
+        // with the synced View bridge. A pinned bundle gets only the two canvas handles.
+        let source = if offline {
+            format!("(function(module){{(function(exports){{\n{source}\n}})(module.exports);module.exports.play({{canvas:globalThis.canvas,hud:globalThis.hud}});}})({{exports:{{}}}});")
+        } else {
+            source
+        };
+        ctl.load_unit(None, "stella:game-module.js", source.as_bytes()).map_err(|e| format!("game: {e}"))?;
+        return ready(runner);
+    }
     let d = &c.page.doc;
     let mut now = Vec::new();
     let mut later = Vec::new();
@@ -1278,10 +1297,13 @@ pub(crate) fn boot(webgl_page: bool) -> Result<(), String> {
             if deferred { later.push(s) } else { now.push(s) }
         }
     }
-    let runner = c.runner.clone();
     for s in now.into_iter().chain(later) {
         runner.post(Box::new(move || run_script(s, false)));
     }
+    ready(runner)
+}
+
+fn ready(runner: host::Runner) -> Result<(), String> {
     runner.post(Box::new(|| {
         call(vec!["ready".into()]);
     }));

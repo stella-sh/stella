@@ -27,6 +27,7 @@ export namespace JSX {
     list: ListProps & K;
     webview: WebviewProps & K;
     htmlpage: HtmlPageProps & K;
+    runegame: Omit<HtmlPageProps, "html"> & { gameSource?: string } & K;
     runepage: RunePageProps & K;
   }
 }

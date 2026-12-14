@@ -1,3 +1,5 @@
+//! `<runegame>` and `<htmlpage>` share a frame clock, input, bridge and GPU surface. A game starts
+//! its own confined script directly, never loading a document or treating JS as markup.
 //! `<htmlpage>`: an HTML document drawn natively (stella-htmlpage: Blitz, vello_cpu, Hermes for its
 //! scripts) as a pixel surface or ordered GPU layers in Rune’s own frame, not an OS WebView. It opens once the
 //! element has a size; a page the engine can't draw (refused by the check, or failing while it loads)
@@ -22,6 +24,7 @@
 //! An offline App bundle uses that same binary channel once, for its document only. Its opaque request URL is never
 //! the page's base URL. The page itself gets neither schemes nor a bridge and cannot load files or use the network.
 
+mod game_input;
 mod scroll;
 pub(crate) use scroll::updates;
 
@@ -54,6 +57,8 @@ struct Slot {
     doc: Option<(String, Option<String>, bool)>,
     /// An offline App's one-shot document request, scoped to this element and this opening of the page.
     offline: bool,
+    game: bool,
+    input: game_input::State,
     bundle_request: Option<u64>,
     /// Schemes the UI answers for the page (`protocols`).
     protocols: Vec<String>,
@@ -102,6 +107,7 @@ impl Slot {
         self.live.store(false, Ordering::Release);
         self.live = Arc::new(AtomicBool::new(true));
         self.want = Arc::new(AtomicBool::new(false));
+        self.input = game_input::State::default();
         self.host = None;
         self.scroll = scroll::Surface::default();
         self.bundle_request = None;
@@ -123,6 +129,7 @@ impl Slot {
         if self.told != Some(shows)
             && let Some(host) = &self.host
         {
+            if !shows || self.still { self.input.blur(host); }
             host.set_visible(shows);
             self.told = Some(shows);
         }
@@ -141,6 +148,7 @@ impl Slot {
 /// the whole frame to draw in; what it draws lands in the window's next frame). Keeps the window running frames at the
 /// display's rate while such a page wants them. A still page that is settling wakes the window when it should hold.
 pub fn poll(window: u32, tx: &mut Tx) {
+    game_input::poll(window, tx);
     let visible = tx.window_visible();
     let now = Instant::now();
     let seq = FRAMES.with(|f| f.borrow().get(&window).copied().unwrap_or(0));
@@ -294,7 +302,7 @@ fn open(n: u32, slot: &mut Slot) {
         return;
     }
     serve_fonts();
-    let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
+    let html = if !slot.game && html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
     open_document(n, slot, html, base, dark);
 }
 
@@ -370,13 +378,17 @@ fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, da
             crate::windows::wake_all();
         })),
     };
-    let document = Open { html, base_url: base, width, height, scale, dark };
-    let page = if offline {
-        PageHost::open_offline(document, embed)
-    } else if slot.still {
-        PageHost::open(document, embed)
+    let page = if slot.game {
+        PageHost::open_game(stella_htmlpage::Game { source: html, width, height, scale, dark, offline }, embed)
     } else {
-        PageHost::open_scrolling(document, embed, slot.scroll.publisher())
+        let document = Open { html, base_url: base, width, height, scale, dark };
+        if offline {
+            PageHost::open_offline(document, embed)
+        } else if slot.still {
+            PageHost::open(document, embed)
+        } else {
+            PageHost::open_scrolling(document, embed, slot.scroll.publisher())
+        }
     };
     match page {
         Ok(host) => {
@@ -431,7 +443,7 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
         }
         "htmlpage.post" => {
             let json = v.get("data").cloned().unwrap_or(Value::Null).to_string();
-            if !crate::engine::read(|e| e.tree.get(n).is_some_and(|node| node.kind == Kind::HtmlPage)) {
+            if !crate::engine::read(|e| e.tree.get(n).is_some_and(|node| matches!(node.kind, Kind::HtmlPage | Kind::RuneGame))) {
                 return Err("no such htmlpage".into());
             }
             PAGES.with(|m| {
@@ -475,6 +487,8 @@ impl Slot {
             size: (0, 0, 1.0),
             doc: None,
             offline: false,
+            game: false,
+            input: game_input::State::default(),
             bundle_request: None,
             protocols: Vec::new(),
             refused: false,
@@ -566,15 +580,16 @@ fn press(n: u32, tx: &mut Tx) {
     }
 }
 
-pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
+pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
     let focus_key = crate::view::rune_key(n, p);
-    let html = p.html.clone().unwrap_or_default();
-    let base = p.url.clone();
-    let offline = base.as_deref().is_some_and(|url| url.starts_with("stella-view-bundle://localhost/"));
+    let source = if game { p.game_source.as_deref() } else { p.html.as_deref() }.unwrap_or_default();
+    let offline = p.url.as_deref().is_some_and(|url| url.starts_with("stella-view-bundle://localhost/"));
+    // Games never inherit a file base or a local-file grant, even from a malformed host node.
+    let base = if game && !offline { None } else { p.url.clone() };
     let dark = p.dark.unwrap_or(false);
     let still = p.still;
     let protocols = p.protocols.clone();
-    let k = key_of(&html, base.as_deref(), dark, &protocols);
+    let k = key_of(source, base.as_deref(), dark, &protocols);
     let pixels = PAGES.with(|m| {
         let mut m = m.borrow_mut();
         let slot = m.entry(n).or_insert_with(Slot::new);
@@ -584,7 +599,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             slot.settle();
             slot.tell(Instant::now());
         }
-        if slot.key != k || slot.offline != offline {
+        if slot.key != k || slot.offline != offline || slot.game != game {
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
             if slot.key != 0 {
@@ -594,13 +609,14 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             {
                 // Only inspect source when the document changes, never during
                 // repeated builds of the surrounding UI.
-                slot.may_draw_gpu = offline || (html.is_empty() && base.is_some()) || stella_htmlpage::check::gpu_candidate(&html);
+                slot.may_draw_gpu = game || offline || (source.is_empty() && base.is_some()) || stella_htmlpage::check::gpu_candidate(source);
             }
             slot.key = k;
             slot.retire(n);
             slot.refused = false;
             slot.offline = offline;
-            slot.doc = Some((html, base, dark));
+            slot.game = game;
+            slot.doc = Some((source.to_owned(), base, dark));
             slot.protocols = protocols;
             if slot.size.0 > 0 {
                 open(n, slot);
@@ -620,7 +636,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             .pin(Some(0.),Some(0.),Some(0.),Some(0.)).transition(rune::Transition::none());
         page.child(layer)
     } else {page};
-    page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
+    let page = page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
             let scale = crate::engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale())).unwrap_or(1.0) as f32;
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
@@ -667,8 +683,9 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
                 tx.wake_after(Duration::ZERO);
             }
             tx.live_only();
-        })
-        .pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
+        });
+    if game { return game_input::install(page, n, focus_key); }
+    page.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
         .on_pointer_move_local(move |_s: &mut Win, ev: rune::PointerEvent, tx: &mut Tx| {
             if !ev.pressing {
                 send(n, Input::Move { x: ev.x, y: ev.y, buttons: 0, mods: mods(tx) });

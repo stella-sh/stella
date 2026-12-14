@@ -558,7 +558,7 @@ fn process_alive(pid: u32) -> bool {
 /// `htmlpage.respond`). `html-page-webgl2` adds the verified binary App route and native renderer.
 #[cfg(feature = "hermes")]
 macro_rules! hermes_features {
-    () => { " html-page-bridge html-page-schemes html-page-webgl2" };
+    () => { " html-page-bridge html-page-schemes html-page-webgl2 rune-game-v1" };
 }
 #[cfg(not(feature = "hermes"))]
 macro_rules! hermes_features {

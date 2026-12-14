@@ -78,6 +78,10 @@ fn viewport(w: u32, h: u32, scale: f32, dark: bool) -> Viewport {
 
 impl Page {
     pub fn new(c: PageConfig) -> Page {
+        Self::surface(c, false)
+    }
+
+    pub(crate) fn surface(c: PageConfig, game: bool) -> Page {
         let config = DocumentConfig {
             viewport: Some(viewport(c.width, c.height, c.scale, c.dark)),
             base_url: c.base_url,
@@ -88,7 +92,24 @@ impl Page {
             font_ctx: crate::fonts::page_fonts(),
             ..Default::default()
         };
-        let doc = HtmlDocument::from_html(&c.html, config).into_inner();
+        let doc = if game {
+            // The shared canvas bindings use Blitz node handles for backing stores, event targets,
+            // font resolution and layer ordering. Create only their fixed roots, without parsing.
+            use blitz_dom::{LocalName, QualName, ns};
+            let mut doc = BaseDocument::new(config);
+            let root = doc.root_node().id;
+            let name = |s: &str| QualName::new(None, ns!(html), LocalName::from(s));
+            let mut tree = doc.mutate();
+            let surface = tree.create_element(name("html"), vec![]);
+            let head = tree.create_element(name("head"), vec![]);
+            let body = tree.create_element(name("body"), vec![]);
+            tree.append_children(root, &[surface]);
+            tree.append_children(surface, &[head, body]);
+            drop(tree);
+            doc
+        } else {
+            HtmlDocument::from_html(&c.html, config).into_inner()
+        };
         Page { doc, renderer: None, size: (c.width.max(1), c.height.max(1)), scale: c.scale, dark: c.dark, started: Instant::now(), frame: Vec::new(), shell: c.shell }
     }
 
