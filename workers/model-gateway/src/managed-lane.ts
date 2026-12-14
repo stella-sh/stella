@@ -823,6 +823,27 @@ export const noteHostServed = (ownerId: string, upstream: ManagedUpstream): void
  * starts where it will be answered instead of waiting out a stalled host first. Nothing moves unless
  * another candidate is left in front.
  */
+/**
+ * Where this instance's calls leave from, logged when a provider refuses a model for the caller's
+ * region (Vertex "not available in your region", Meta "model_not_found" for a model it serves):
+ * the per-owner gate runs where its owner first called from, and providers judge by that exit.
+ * Once per instance per 10 minutes.
+ */
+let refusalEgressLoggedAt = Number.NEGATIVE_INFINITY;
+const logRefusalEgress = async (traceId: string, upstream: string, fetchFn: typeof fetch, now: number): Promise<void> => {
+  if (now - refusalEgressLoggedAt < 10 * 60_000) return;
+  refusalEgressLoggedAt = now;
+  try {
+    const trace = await (await fetchFn("https://www.cloudflare.com/cdn-cgi/trace")).text();
+    const field = (name: string): string => new RegExp(`^${name}=(.*)$`, "mu").exec(trace)?.[1] ?? "-";
+    console.warn(
+      JSON.stringify({ event: "managed_region_refusal_egress", traceId, upstream, colo: field("colo"), loc: field("loc") }),
+    );
+  } catch {
+    // Diagnostic only.
+  }
+};
+
 export const skipStallingHosts = (
   model: string,
   upstreams: ManagedUpstream[],
@@ -1771,14 +1792,22 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const costOf = (usage: RelayUsage | null, complete: boolean): LaneCost => {
       const crossModel = served.route.resolvedModel !== route.resolvedModel;
       const tariffUsage = crossModel && usage ? { ...usage, costMicroCents: undefined } : usage;
-      const cost = attemptCost({
-        model: route.resolvedModel,
-        price,
-        usage: tariffUsage,
-        inputTokens: estimate.inputTokens,
-        streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
-        complete,
-      });
+      const tariffCost = (model: string, modelPrice: typeof price): AttemptCost =>
+        attemptCost({
+          model,
+          price: modelPrice,
+          usage: tariffUsage,
+          inputTokens: estimate.inputTokens,
+          streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
+          complete,
+        });
+      // A reply from a fallback model is charged at the lower of the two models' prices: never more
+      // than the model asked for, and never more than the model that answered.
+      const requestedCost = tariffCost(route.resolvedModel, price);
+      const servedPrice = crossModel ? config.priceFor(served.route.resolvedModel) : undefined;
+      const servedCost = servedPrice ? tariffCost(served.route.resolvedModel, servedPrice) : undefined;
+      const cost =
+        servedCost && servedCost.chargedMicroCents < requestedCost.chargedMicroCents ? servedCost : requestedCost;
       // A provider that bills the whole request higher past a long-context threshold
       // reports no cost of its own, so its tier is applied here.
       const tier = crossModel ? undefined : served.longContext;
@@ -2289,6 +2318,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           } next=${live.size > 0 ? "in_flight" : following}`,
         );
         if (status !== null) noteHostRefusal(claims.sub, entry.candidate, status, detail, deps.now());
+        if ((status === 403 || status === 404) && /region|model_not_found/iu.test(detail ?? "")) {
+          deps.waitUntil(logRefusalEgress(traceId, upstreamLabel(entry.candidate), deps.fetch, deps.now()));
+        }
         const headerless = opening.kind === "failed" && entry.abort.signal.reason === NO_HEADERS;
         if (headerless) noteStall(entry.candidate, "no_headers");
         if (entryIsOwnModel(entry.candidate)) {
