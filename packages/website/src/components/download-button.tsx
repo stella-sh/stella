@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { catalogApp } from "@stella/contracts/catalog-apps";
@@ -155,9 +156,26 @@ export function usePageGuide(explicit?: string): string | undefined {
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
 
+export const FirstTask = createContext<{
+  selected: string | undefined;
+  choose: (task: string | undefined) => void;
+} | null>(null);
+
+export function DownloadTasks({ children }: { children: ReactNode }) {
+  const [selected, choose] = useState<string>();
+  const platform = usePlatform();
+  const guide = usePageGuide();
+  const ask = usePageAsk();
+  const app = usePageApp();
+  const share = usePageShare();
+  const available = (platform === "mac" || platform === "windows") && guide?.startsWith("site/") && !ask && !app && !share;
+  return <FirstTask.Provider value={available ? { selected, choose } : null}>{children}</FirstTask.Provider>;
+}
+
 export function usePageAsk(explicit?: string): string | undefined {
   const askParam = useSyncExternalStore(subscribeNoop, readAskParam, () => null);
-  return explicit || askParam || undefined;
+  const task = useContext(FirstTask);
+  return explicit || askParam || task?.selected;
 }
 
 const SHARE_REF = /^[a-z0-9-]{1,40}$/;
@@ -331,7 +349,7 @@ export function LinuxInstallOptions({
       {app ? null : (
         <a
           className="download-menu__option"
-          href={deb}
+          href={withGuide(deb, guide, ask, app, share)}
         >
           <strong>{d.debTitle}</strong>
           <span>{d.debBody}</span>
@@ -473,9 +491,9 @@ export function DownloadButton({
     if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
     return (
       <div className="download-pair">
-        <a className="button button--primary button--download" href="/chat">
+        <Link className="button button--primary button--download" href="/chat" prefetch={false}>
           {d.openInChrome}
-        </a>
+        </Link>
         <SendToComputer {...carried} />
       </div>
     );

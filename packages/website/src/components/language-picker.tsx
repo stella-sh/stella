@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { LOCALES, NATIVE_NAMES, isLocalizedPath, localeSegment, localizeHref, splitLocale } from "@/i18n/config";
+import { useDownloadHref } from "@/components/download-button";
 import { useLocale, useMessages } from "@/i18n/client";
 
 function GlobeIcon() {
@@ -24,7 +25,8 @@ export function LanguagePicker() {
   const pathname = usePathname() || "/";
   const ref = useRef<HTMLDetailsElement>(null);
   const { path } = splitLocale(pathname);
-  const target = isLocalizedPath(path) ? path : "/";
+  const download = useDownloadHref("/download");
+  const target = path === "/download" ? download : isLocalizedPath(path) ? path : "/";
 
   useEffect(() => {
     const details = ref.current;

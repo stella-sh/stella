@@ -9,6 +9,12 @@ export const downloadPage = {
     title: "Get Stella.",
     lede: "The best way to use your ChatGPT, Claude or Gemini plan.",
   },
+  task: {
+    label: "Choose a first task (optional)",
+    day: "Help me plan my day.",
+    computer: "Help me fix a computer problem.",
+    weekend: "Give me three ideas for a weekend project."
+  },
   list: {
     title: "Every download",
     thisDevice: "This device",

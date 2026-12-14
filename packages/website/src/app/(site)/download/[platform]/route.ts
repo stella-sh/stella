@@ -48,18 +48,23 @@ export async function GET(
   const { platform } = await params;
   const target = ASSETS[platform.toLowerCase()];
 
+  const carry = installCarryQuery(new URL(request.url).searchParams);
+  const fallback = new URL("/download", request.url);
+  fallback.search = carry ?? "";
   if (!target) {
-    return NextResponse.redirect(new URL("/download", request.url), 302);
+    return NextResponse.redirect(fallback, 302);
   }
   if (LATER_ASSETS.has(target)) {
     const published = await isLaterAssetPublished(target);
-    if (!published) return NextResponse.redirect(new URL("/download#linux", request.url), 302);
+    if (!published) {
+      fallback.hash = "linux";
+      return NextResponse.redirect(fallback, 302);
+    }
   }
 
   // What the download is for (the guide or page it came from, the catalog App, the shared View or App with its link's
   // ref, and what was asked in the Ask Stella chat) rides on the launcher's address; the browser records that address on
   // the file, and the app reads it at first run. Only checked values go on (contracts/install-carry.ts).
-  const carry = installCarryQuery(new URL(request.url).searchParams);
   if (!carry) return NextResponse.redirect(target, 302);
   // Windows drops that record when the launcher first runs, so a Windows download is also saved as Stella-<token>.exe,
   // with the carry kept here under the token for the app to ask for (download/source/[token]).

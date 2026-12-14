@@ -770,6 +770,12 @@
       "title": "Tải Stella.",
       "lede": "Cách tốt nhất để dùng gói ChatGPT, Claude hoặc Gemini của bạn."
     },
+    "task": {
+      "label": "Chọn việc đầu tiên (không bắt buộc)",
+      "day": "Giúp tôi lên kế hoạch cho hôm nay.",
+      "computer": "Giúp tôi xử lý sự cố máy tính.",
+      "weekend": "Gợi ý ba ý tưởng cho dự án cuối tuần."
+    },
     "list": {
       "title": "Tất cả bản tải",
       "thisDevice": "Thiết bị này",

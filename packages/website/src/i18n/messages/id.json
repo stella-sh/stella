@@ -770,6 +770,12 @@
       "title": "Dapatkan Stella.",
       "lede": "Cara terbaik memakai paket ChatGPT, Claude, atau Gemini Anda."
     },
+    "task": {
+      "label": "Pilih tugas pertama (opsional)",
+      "day": "Bantu aku merencanakan hari ini.",
+      "computer": "Bantu aku mengatasi masalah komputer.",
+      "weekend": "Beri aku tiga ide proyek akhir pekan."
+    },
     "list": {
       "title": "Semua unduhan",
       "thisDevice": "Perangkat ini",

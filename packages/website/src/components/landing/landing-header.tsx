@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SiteHeaderAccount } from "@/components/auth/site-header-account";
+import { useDownloadHref } from "@/components/download-button";
 import { StellaMark } from "@/components/stella-mark";
 import { useLocalizeHref, useMessages } from "@/i18n/client";
 import h from "./landing-header.module.css";
@@ -15,7 +16,7 @@ const LINKS = [
   { href: "/engines", label: "engines" },
 ] as const;
 
-function MobileMenu() {
+function MobileMenu({ download }: { download: string }) {
   const m = useMessages("common").header;
   const localize = useLocalizeHref();
   const [open, setOpen] = useState(false);
@@ -71,9 +72,9 @@ function MobileMenu() {
             {m[link.label]}
           </Link>
         ))}
-        <Link href={localize("/download")} onClick={() => setOpen(false)}>
+        <a href={download} onClick={() => setOpen(false)}>
           {m.download}
-        </Link>
+        </a>
       </nav>
     </div>
   );
@@ -83,6 +84,7 @@ export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
   const ref = useRef<HTMLElement>(null);
   const m = useMessages("common").header;
   const localize = useLocalizeHref();
+  const download = useDownloadHref(localize("/download"));
 
   useEffect(() => {
     const header = ref.current;
@@ -172,10 +174,10 @@ export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
         <span className={h.account}>
           <SiteHeaderAccount />
         </span>
-        <a href={localize(getHref)} className={h.get}>
+        <a href={getHref === "/#get" ? download : localize(getHref)} className={h.get}>
           {m.getStella}
         </a>
-        <MobileMenu />
+        <MobileMenu download={download} />
       </nav>
     </header>
   );

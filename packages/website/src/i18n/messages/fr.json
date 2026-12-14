@@ -770,6 +770,12 @@
       "title": "Obtenez Stella.",
       "lede": "La meilleure façon d’utiliser votre abonnement ChatGPT, Claude ou Gemini."
     },
+    "task": {
+      "label": "Choisissez une première tâche (facultatif)",
+      "day": "Aide-moi à organiser ma journée.",
+      "computer": "Aide-moi à résoudre un problème informatique.",
+      "weekend": "Donne-moi trois idées de projets pour le week-end."
+    },
     "list": {
       "title": "Tous les téléchargements",
       "thisDevice": "Cet appareil",
