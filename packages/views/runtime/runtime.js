@@ -2416,12 +2416,17 @@ const __sv_main = (() => {
     frameCallbacks = frameCallbacks.filter((entry) => entry.id !== id);
   }
 
+  // Only the synchronous handler inherits a host-issued press. The author never
+  // receives this id as part of its event, and a later timer cannot reuse it.
+  let activePress;
   let callSeq = 0;
   const calls = new Map();
 
   function call(method, args, progress) {
     const id = ++callSeq;
-    post({ t: "call", id, m: method, a: args || [] });
+    const request = { t: "call", id, m: method, a: args || [] };
+    if (activePress !== undefined) request.press = activePress;
+    post(request);
     return new Promise((resolve, reject) => {
       calls.set(id, { resolve, reject, progress });
     });
@@ -2544,7 +2549,12 @@ const __sv_main = (() => {
     switch (message && message.t) {
       case "event": {
         const fn = handlers.get(message.h) || rowHandler(message.h);
-        if (fn) guard("event", () => fn(message.v));
+        if (fn) {
+          const previous = activePress;
+          activePress = message.press;
+          try { guard("event", () => fn(message.v)); }
+          finally { activePress = previous; }
+        }
         return;
       }
       case "frame": {

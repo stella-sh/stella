@@ -409,6 +409,9 @@ export class ViewSession {
   private storageRolledBack = new Set<string>();
   private repliesWhileStarting: ViewMessage[] = [];
   private freshIfStateBreaks = false;
+  // Only portable inline Rune has this map. Its VM echoes the host's opaque press id
+  // on calls made inside that handler, never on later hover, timer or scroll events.
+  private inlinePresses?: Map<number, { at: number; label?: string; used: Set<ViewCallMethod> }>;
   private gestureLabel?: string;
   private gestureAt: number | null = null;
   private gestureUsed = new Set<ViewCallMethod>();
@@ -551,6 +554,7 @@ export class ViewSession {
     this.source = source;
     this.fileName = fileName;
     this.view = null;
+    this.inlinePresses = undefined;
     this.runToken++;
     const previous = this.run;
     this.run = null;
@@ -636,6 +640,11 @@ export class ViewSession {
     const previous = this.run;
     this.run = null;
     previous?.stop();
+    this.inlinePresses = this.options.inline && isRuneViewSource(view.source) ? new Map() : undefined;
+    if (this.inlinePresses) {
+      this.gestureAt = null;
+      this.gestureLabel = undefined;
+    }
     this.repliesWhileStarting = [];
     this.frameWanted = false;
     this.frameParked = false;
@@ -795,7 +804,7 @@ export class ViewSession {
         return;
       }
       case "call":
-        void this.answer(post.id, post.m, post.a);
+        void this.answer(post.id, post.m, post.a, post.press);
         return;
       case "frame":
         this.wantFrame();
@@ -877,7 +886,7 @@ export class ViewSession {
     });
   }
 
-  private async answer(id: number, method: ViewCallMethod, args: unknown[]) {
+  private async answer(id: number, method: ViewCallMethod, args: unknown[], press?: number) {
     const token = this.runToken;
     const toCaller = (message: ViewMessage) => {
       if (token !== this.runToken) return;
@@ -897,8 +906,8 @@ export class ViewSession {
         if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
         const capability = this.options.capabilities[method];
         if (!capability) throw new Error(`${method} isn't available here`);
-        this.takeGesture(method);
-        value = await capability(method === "send" ? [args[0], this.gestureLabel] : args, context);
+        const label = this.takeGesture(method, press);
+        value = await capability(method === "send" ? [args[0], label] : args, context);
       }
       toCaller({ t: "reply", id, ok: true, v: value === undefined ? null : value });
     } catch (caught) {
@@ -979,17 +988,21 @@ export class ViewSession {
     this.gestureUsed.clear();
   }
 
-  private takeGesture(method: ViewCallMethod) {
+  private takeGesture(method: ViewCallMethod, press?: number) {
     const rule = VIEW_GESTURE_RULES[method];
     if (!rule) return;
     const at = this.options.now();
-    if (this.gestureAt === null) throw new Error(gestureRefusal(method, rule));
-    if (rule.needs === "press" && (at - this.gestureAt > (rule.withinMs ?? GESTURE_MS) || this.gestureUsed.has(method))) throw new Error(gestureRefusal(method, rule));
+    const ticket = press !== undefined ? this.inlinePresses?.get(press) : undefined;
+    const granted = this.inlinePresses ? ticket?.at : this.gestureAt;
+    const used = ticket?.used ?? this.gestureUsed;
+    if (granted == null) throw new Error(gestureRefusal(method, rule));
+    if (rule.needs === "press" && (at - granted > (rule.withinMs ?? GESTURE_MS) || used.has(method))) throw new Error(gestureRefusal(method, rule));
     const recent = (this.gestureCalls.get(method) ?? []).filter((t) => at - t < 60_000);
     if (recent.length >= rule.perMinute) throw new Error(`${method} is limited to ${rule.perMinute} calls a minute per view`);
     recent.push(at);
     this.gestureCalls.set(method, recent);
-    if (rule.needs === "press") this.gestureUsed.add(method);
+    if (rule.needs === "press") used.add(method);
+    return ticket?.label ?? this.gestureLabel;
   }
 
   private gestureNode(handler: number): ViewNode | undefined {
@@ -1008,13 +1021,32 @@ export class ViewSession {
    * walk of the whole tree.
    */
   dispatch(handler: number, value?: unknown, opts?: ViewDispatchOptions) {
-    const node = opts?.gesture === false ? undefined : this.gestureNode(handler);
-    if (node) this.grantGesture(node);
+    if (this.inlinePresses) {
+      // Both the live handler and the host-created event must be a press. In particular,
+      // a hover/drag on the same node must not gain or spend another event's authority.
+      if (this.runRendered && opts?.gesture !== false && (value as { kind?: unknown } | null)?.kind === "press") {
+        const node = this.gestureNode(handler);
+        if (node?.t === "Rune" && node.h?.onPress === handler && node.p?.disabled !== true) {
+          const at = this.options.now();
+          const tickets = this.inlinePresses;
+          for (const [key, ticket] of tickets) if (at - ticket.at > GESTURE_MS || tickets.size >= 16) tickets.delete(key);
+          const bits = crypto.getRandomValues(new Uint32Array(2));
+          const press = (bits[0]! & 0xfffff) * 0x100000000 + bits[1]! + 1;
+          const label = typeof node.p?.label === "string" ? node.p.label : undefined;
+          tickets.set(press, { at, label, used: new Set() });
+          this.deliver({ t: "event", h: handler, v: value, press });
+          return;
+        }
+      }
+    } else {
+      const node = opts?.gesture === false ? undefined : this.gestureNode(handler);
+      if (node) this.grantGesture(node);
+    }
     this.deliver(value === undefined ? { t: "event", h: handler } : { t: "event", h: handler, v: value });
   }
 
   key(chord: string, key = chord) {
-    this.grantGesture();
+    if (!this.inlinePresses) this.grantGesture();
     this.deliver({ t: "key", chord, key });
   }
 

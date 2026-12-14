@@ -44,7 +44,7 @@ export type ViewHookState = Record<string, Record<string, unknown>>;
 export type ViewPost =
   | { t: "render"; rev: number; tree: ViewChild | null; keys?: string[]; drop?: number[] }
   | { t: "canvas"; rev: number; c: Array<[number, unknown]> }
-  | { t: "call"; id: number; m: ViewCallMethod; a: unknown[] }
+  | { t: "call"; id: number; m: ViewCallMethod; a: unknown[]; press?: number }
   | { t: "frame" }
   | { t: "log"; level: "log" | "info" | "warn" | "error" | "debug"; text: string }
   | { t: "error"; phase: "render" | "event" | "effect" | "timer" | "main"; message: string; stack?: string }
@@ -52,7 +52,7 @@ export type ViewPost =
   | { t: "title"; title: string };
 
 export type ViewMessage =
-  | { t: "event"; h: number; v?: unknown }
+  | { t: "event"; h: number; v?: unknown; press?: number }
   | { t: "frame"; time: number; dt: number }
   | { t: "reply"; id: number; ok: boolean; v?: unknown; e?: string }
   | { t: "progress"; id: number; v: unknown }

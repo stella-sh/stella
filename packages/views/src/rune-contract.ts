@@ -38,3 +38,14 @@ export const RUNE_REQUIRED_PROPS: Record<string, string[]> = { input: ["key"], i
 export const RUNE_ALLOWED_PROPS: Record<string, string[]> = { base: Object.keys(RUNE_PROPS) };
 export const runePropTypes = (tag: string): Record<string, string> => specials[tag] ?? RUNE_PROPS;
 for (const key of Object.keys(specials)) RUNE_ALLOWED_PROPS[key] = Object.keys(specials[key]!);
+
+
+// These are ordinary functions that return Rune nodes, not extra primitives.
+// The type checker and view_kit read their signatures from the same table.
+export const RUNE_CONTROLS = {
+  Choices: '(props: { options: readonly string[]; selected?: string; onPick: (option: string) => void }): JSX.Element',
+  Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }): JSX.Element',
+  Checklist: '(props: { id: string; items: readonly string[] }): JSX.Element',
+  Bars: '(props: { data: Record<string, number>; suffix?: string; color?: string }): JSX.Element',
+  value: '<T>(id: string, initial: T): [T, (next: T) => Promise<void>]',
+};
