@@ -1031,6 +1031,8 @@ export function createViewsHost(engine: Engine, on: On) {
       id: hash(filePath),
       title: titleFor(filePath),
       vm: vmFor(() => (self && entries.get(filePath) === self ? self : null)),
+      nativeRune: ENGINE_FEATURES.has("rune-page-v1"),
+      kind: known.get(filePath)?.kind,
       features: FEATURES,
       memoCheck: MEMO_CHECK,
       storage,
@@ -1127,7 +1129,7 @@ export function createViewsHost(engine: Engine, on: On) {
       // The live view's data is half-written: the conversation's copy.
     }
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
-    const session = new ViewSession({ id: hash(key), title: version.title, vm, features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
+    const session = new ViewSession({ id: hash(key), title: version.title, kind: known.get(filePath)?.kind, vm, nativeRune: ENGINE_FEATURES.has("rune-page-v1"), features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
     const entry: Entry = { session, filePath: key, storage, viewId: null, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
     session.setVisible(false);
     session.setParked(parked);
@@ -1303,7 +1305,7 @@ export function createViewsHost(engine: Engine, on: On) {
       await landRestore(version);
     } else {
       const prior = known.get(filePath);
-      known.set(filePath, { filePath, slug: args.slug, title: args.title, source: args.source, createdAt: args.createdAt, by: version.by, ...(prior?.data !== undefined ? { data: prior.data, ...(prior.dataAt !== undefined ? { dataAt: prior.dataAt } : {}) } : {}) });
+      known.set(filePath, { filePath, slug: args.slug, title: args.title, source: args.source, createdAt: args.createdAt, by: version.by, kind: prior?.kind, ...(prior?.data !== undefined ? { data: prior.data, ...(prior.dataAt !== undefined ? { dataAt: prior.dataAt } : {}) } : {}) });
       const entry = entries.get(filePath);
       if (entry) readSource(entry);
     }
@@ -1388,7 +1390,11 @@ export function createViewsHost(engine: Engine, on: On) {
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
     isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,
-    onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
+    onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest((job) => {
+      // The file watcher can create the session before its saved tool event exists.
+      entries.get(job.filePath)?.session.setKind(job.kind);
+      listener(job);
+    }),
     finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
     dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => {
       e.used = true;
@@ -1440,9 +1446,10 @@ export function createViewsHost(engine: Engine, on: On) {
           if (!viewOwnedBy(view, conversationId)) continue;
           if (onComputer) elsewhere.add(view.filePath);
           const previous = known.get(view.filePath);
-          if (previous && (!supersedesConversationView(view, previous) || (previous.source === view.source && previous.data === view.data && previous.problems === view.problems))) continue;
-          known.set(view.filePath, view);
+          if (previous && (!supersedesConversationView(view, previous) || (previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)))) continue;
+          known.set(view.filePath, view.kind || !previous?.kind ? view : { ...view, kind: previous.kind });
           const entry = entries.get(view.filePath);
+          entry?.session.setKind(view.kind);
           if (entry?.remote) readSource(entry);
           const latest = history.latest(view.filePath);
           if (latest?.by.kind === "restore" && !landed.has(latest.id)) {

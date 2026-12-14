@@ -8,6 +8,7 @@ export type ConversationView = {
   slug?: string;
   title?: string;
   source: string;
+  kind?: "app" | "view";
   data?: unknown;
   dataAt?: number;
   createdAt: number;
@@ -67,6 +68,7 @@ export function viewFromToolEvent(event: ViewToolEvent, call?: Record<string, un
   const filePath = typeof details.filePath === "string" ? details.filePath : "";
   const source = typeof call?.source === "string" ? call.source : typeof details.source === "string" ? details.source : "";
   const from = call && "data" in call ? call : details;
+  const kind = call?.kind ?? details.kind;
   if (!filePath || !source || !isViewPath(filePath)) return null;
   const stamped = typeof event.timestamp === "number" && Number.isFinite(event.timestamp) ? event.timestamp : null;
   const claimed = typeof details.createdAt === "number" && Number.isFinite(details.createdAt) ? details.createdAt : null;
@@ -76,6 +78,7 @@ export function viewFromToolEvent(event: ViewToolEvent, call?: Record<string, un
     source,
     createdAt,
     by: viewAuthorOf(details),
+    ...(kind === "app" || kind === "view" ? { kind } : {}),
     ...(typeof details.slug === "string" ? { slug: details.slug } : {}),
     ...(typeof details.title === "string" ? { title: details.title } : typeof call?.title === "string" ? { title: call.title } : {}),
     hasData: "data" in from,
@@ -105,6 +108,7 @@ export function latestConversationViews(events: Iterable<ViewToolEvent>, into = 
     const { hasData, ...rest } = view;
     into.set(view.filePath, {
       ...rest,
+      ...(rest.kind === undefined && previous?.kind ? { kind: previous.kind } : {}),
       ...(hasData
         ? { data: view.data, dataAt: view.createdAt }
         : previous && previous.data !== undefined

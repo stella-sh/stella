@@ -46,7 +46,7 @@ const offer = (view: IndexedViewSource) => {
             timestamp: view.updatedAt,
             payload: {
               toolName: "view",
-              details: { filePath: view.filePath, slug: view.slug, title: view.title, source: view.source, createdAt: view.updatedAt, ...(view.data !== undefined ? { data: view.data } : {}) },
+              details: { filePath: view.filePath, slug: view.slug, title: view.title, source: view.source, kind: indexedViewKind(view), createdAt: view.updatedAt, ...(view.data !== undefined ? { data: view.data } : {}) },
             },
           },
         ],

@@ -19,11 +19,11 @@ async function prune(dir: string): Promise<void> {
   await Promise.all(dated.slice(KEEP_SHOTS).map(({ name }) => fs.rm(path.join(dir, name), { force: true })));
 }
 
-export async function shootViewHere(stellaDataDir: string, filePath: string, source: string): Promise<ViewShotOutcome> {
+export async function shootViewHere(stellaDataDir: string, filePath: string, source: string, kind?: "app" | "view"): Promise<ViewShotOutcome> {
   const dir = viewShotsDir(stellaDataDir);
   await fs.mkdir(dir, { recursive: true });
   const out = path.join(dir, `${viewKey(filePath)}-${Date.now().toString(36)}.jpg`);
-  const answer = await requestViewShot(stellaDataDir, filePath, source, out, SHOT_WAIT_MS);
+  const answer = await requestViewShot(stellaDataDir, filePath, source, out, SHOT_WAIT_MS, kind);
   void prune(dir).catch(() => undefined);
   if (!answer) return { missing: `Stella didn't draw it within ${SHOT_WAIT_MS / 1000} s` };
   if (!answer.ok) return { missing: answer.error };

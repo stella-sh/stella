@@ -21,7 +21,7 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     source: {
       type: "string",
-      description: "The whole page: one complete HTML document starting with <!doctype html> (a view made earlier as TSX keeps a TSX source). Left out with edits, they change the current one; left out with data, only the view's data changes; left out with no data, Stella shows a view this chat already has (one a task made) in her reply.",
+      description: "The whole page: one complete HTML document starting with <!doctype html> (a view made earlier as TSX keeps a TSX source; only for an explicit Rune request use // @stella/rune 1 and the stella-views Rune guide). Left out with edits, they change the current one; left out with data, only the view's data changes; left out with no data, Stella shows a view this chat already has (one a task made) in her reply.",
     },
     remove: {
       type: "boolean",

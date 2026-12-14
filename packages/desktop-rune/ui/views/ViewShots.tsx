@@ -1,3 +1,4 @@
+import { RunePageFrame } from "./RunePageFrame";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { VIEW_SHOT_HEIGHT, VIEW_SHOT_PAD, VIEW_SHOT_SETTLE_MAX_MS, VIEW_SHOT_SETTLE_MS, VIEW_SHOT_WIDTH, type ViewShotElement } from "@stella/views/shot";
@@ -42,11 +43,16 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   useEffect(() => {
     const theme = { dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const };
     const shownElsewhere = views.isShown?.(job.filePath) ?? false;
+    let inset = VIEW_SHOT_PAD;
     const release = views.subscribe(job.filePath, theme, (next) => {
+      if (!shownElsewhere && inset && typeof next.tree === "object" && next.tree?.t === "Rune") {
+        inset = 0;
+        views.viewport(job.filePath, VIEW_SHOT_WIDTH, VIEW_SHOT_HEIGHT);
+      }
       latest.current = { snapshot: next, changedAt: Date.now() };
       setSnapshot(next);
     });
-    if (!shownElsewhere) views.viewport(job.filePath, VIEW_SHOT_WIDTH - VIEW_SHOT_PAD * 2, VIEW_SHOT_HEIGHT - VIEW_SHOT_PAD * 2);
+    if (!shownElsewhere && inset) views.viewport(job.filePath, VIEW_SHOT_WIDTH - inset * 2, VIEW_SHOT_HEIGHT - inset * 2);
     const startedAt = Date.now();
     let firstAt: number | null = null;
     let finished = false;
@@ -75,7 +81,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       if (finished) return;
       const now = Date.now();
       const { snapshot: current, changedAt } = latest.current;
-      if (current?.html && !current.tree) {
+      if ((current?.html || current?.rune) && !current.tree) {
         const page = painted.current;
         if (page !== null) {
           const quiet = now - page >= VIEW_SHOT_SETTLE_MS;
@@ -110,12 +116,17 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   return (
     <window id={windowId} kind="background" isolated title="Stella view picture" w={VIEW_SHOT_WIDTH} h={VIEW_SHOT_HEIGHT} position={OFF_SCREEN} bg={tk.c.background} dark={tk.dark}>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background} backdropBlur={page && web && process.platform === "darwin" ? 1 : undefined}>
-        {page ? (
+        {snapshot?.rune ? (
+          <RunePageFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={snapshot} kind={job.kind} theme={theme} still onShown={onShown} onError={(message) => {
+            latest.current.snapshot = { ...snapshot, problem: { phase: "render", message } };
+            onShown();
+          }} />
+        ) : page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
             <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still={web ? "webview" : true} onPainted={(state) => { if (!state.native) setWeb(true); }} onShown={onShown} drive={ownViewDrive(job.filePath)} />
           </col>
         ) : tree ? (
-          <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
+          <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={typeof tree === "object" && tree.t === "Rune" ? 0 : VIEW_SHOT_PAD}>
             <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openDrive} />
           </col>
         ) : problem ? (

@@ -445,7 +445,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       }
       let pictured: ViewShotOutcome | null = null;
       if (shown) pictured = null;
-      else if (host && run) pictured = await shootViewHere(stellaDataDir, filePath, source);
+      else if (host && run) pictured = await shootViewHere(stellaDataDir, filePath, source, kind);
       else if (!options.rendersHere && options.shoot) {
         pictured = await options
           .shoot({ slug, title, source, ...(args.data !== undefined ? { data: args.data } : {}) })
@@ -518,6 +518,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           slug,
           title,
           createdAt,
+          ...(kind ? { kind } : {}),
           bytes: Buffer.byteLength(source, "utf8"),
           ...(run?.renderMs != null ? { renderMs: run.renderMs } : {}),
           ...(run ? { rendered: true } : {}),

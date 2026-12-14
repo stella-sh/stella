@@ -6,7 +6,7 @@ import { VIEW_SHOT_HEIGHT, VIEW_SHOT_JPEG_QUALITY, VIEW_SHOT_PAD, VIEW_SHOT_SCAL
 import { shrinkImage } from "./view-files";
 import { watchDir } from "./dir-watch";
 
-export type ViewShotJob = { id: string; filePath: string; source: string; png: string };
+export type ViewShotJob = { kind?: "app" | "view"; id: string; filePath: string; source: string; png: string };
 
 export type DrawnViewShot =
   | {
@@ -59,7 +59,7 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
     }
     versions.set(request.id, version.key);
     requests.set(request.id, request);
-    listener({ id: request.id, filePath: request.filePath, source: request.source, png: join(tmpdir(), `stella-view-shot-${process.pid}-${request.id}.png`) });
+    listener({ id: request.id, kind: request.kind, filePath: request.filePath, source: request.source, png: join(tmpdir(), `stella-view-shot-${process.pid}-${request.id}.png`) });
     return true;
   };
 

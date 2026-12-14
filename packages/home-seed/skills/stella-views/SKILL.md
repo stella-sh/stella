@@ -9,6 +9,8 @@ A view is one complete HTML document: HTML, CSS and inline JavaScript, with 2D c
 
 A view the `view` tool makes is the user's to keep on every device: an app (`kind: "app"`, a tool they come back to and use: a tracker, calculator, planner, game) in Apps, and anything to read or look at (a report, comparison, benchmark, chart, explainer, one-pager; the default `kind: "view"`) in Views. It keeps a version history they can undo, and they can share it as a link (visitors get their own copy of its saved values; `stella.ask` works only inside Stella). An app the user asks for, for their phone or every device, is a view.
 
+Use HTML by default. Only when asked for a Rune-native View or App, or editing one starting with `// @stella/rune 1`, read [the Rune guide](RUNE.md) beside this file. Call the same `view` tool with that TSX source instead of HTML. Don't convert existing work between formats unless asked.
+
 ## Make one
 
 Call `view` with a `slug`, a `title` and the whole document as `source` (starting with `<!doctype html>`), plus `data` for `stella.data` if the page shows data you have. It checks the page, saves it and keeps it in Apps or Views by its `kind` (left out on later calls, the view keeps its list). A page with problems isn't saved: the call fails with each one (`await tools.view(...)` throws in `code`), so fix the source and call again.

@@ -15,7 +15,8 @@ export const VIEW_NODE_TYPES = [
   "Button", "TextField", "Checkbox", "Switch", "Slider", "Select", "Segmented", "DatePicker",
   "Tabs", "Disclosure", "Modal", "Table", "List", "Chart", "Sparkline", "Map", "Canvas", "Progress",
 ] as const;
-export type ViewNodeType = (typeof VIEW_NODE_TYPES)[number];
+// Rune is a wire node, not a legacy kit component or auto-import.
+export type ViewNodeType = (typeof VIEW_NODE_TYPES)[number] | "Rune";
 
 export const VIEW_MODULE_EXPORTS = [
   ...VIEW_NODE_TYPES,
@@ -59,6 +60,7 @@ export type ViewTheme = { dark: boolean; accent: string; platform: "desktop" | "
 
 export type ViewInput = {
   protocol: number;
+  kind?: "app" | "view";
   viewport: { width: number; height: number };
   theme: ViewTheme;
   storage: Record<string, unknown>;
