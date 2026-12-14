@@ -17,5 +17,6 @@ export function useMeetStellaGuideSource(): string {
 /** The welcome's inline demos in the app's language; `resting`: they wait on their first scene until a tab is picked. */
 export function useMeetStellaWelcomeSource(resting = false): string {
   const strings = useGuideStrings();
-  return useMemo(() => meetStellaWelcomeViewSource(strings, { resting }), [strings, resting]);
+  const t = useT();
+  return useMemo(() => meetStellaWelcomeViewSource({ ...strings, example: t("app.chat.welcome.example") }, { resting }), [strings, resting, t]);
 }

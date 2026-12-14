@@ -412,6 +412,10 @@
         "reported": "{name} ilmoitettu"
       },
       "starters": {
+        "ideas": {
+          "label": "Anna kolme ideaa",
+          "prompt": "Ehdota kolmea hyödyllistä asiaa, jotka voit tehdä puolestani tällä tietokoneella. Anna jokaisesta lyhyt esimerkki, jota voin kokeilla. Haluan nyt vain ideoita, joten älä selaa tiedostojani."
+        },
         "label": "Kokeile jotain näistä",
         "downloads": {
           "label": "Siivoa Lataukset",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
+        "start": "Valitse ehdotus tai kirjoita oma pyyntösi. Voit aloittaa ilmaiseksi kirjautumatta sisään.",
+        "example": "Esimerkki",
         "ask": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:"
       },
       "attachmentTray": {

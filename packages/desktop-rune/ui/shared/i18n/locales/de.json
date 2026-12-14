@@ -412,6 +412,10 @@
         "reported": "{name} gemeldet"
       },
       "starters": {
+        "ideas": {
+          "label": "Gib mir drei Ideen",
+          "prompt": "Schlag mir drei nützliche Dinge vor, die du auf diesem Computer für mich erledigen kannst. Gib mir zu jedem ein kurzes Beispiel zum Ausprobieren. Erst mal nur Ideen, bitte schau dir meine Dateien nicht an."
+        },
         "label": "Probier eins davon",
         "downloads": {
           "label": "Downloads aufräumen",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hey, ich bin Stella. Anders als ein normaler Chatbot kann ich auf deinem Computer und im Web wirklich Dinge für dich erledigen, während wir reden.",
+        "start": "Wähl einen Vorschlag aus oder schreib, was du brauchst. Du kannst kostenlos und ohne Anmeldung loslegen.",
+        "example": "Beispiel",
         "ask": "Sag mir, was ich dir abnehmen soll. Hier ein Vorgeschmack auf das, was ich kann:"
       },
       "attachmentTray": {

@@ -422,6 +422,10 @@
         "reported": "{name} raportat"
       },
       "starters": {
+        "ideas": {
+          "label": "Dă-mi trei idei",
+          "prompt": "Propune-mi trei lucruri utile pe care le poți face pentru mine pe acest computer. Pentru fiecare, dă-mi un exemplu scurt pe care să-l pot încerca. Deocamdată vreau doar idei, fără să te uiți prin fișierele mele."
+        },
         "label": "Încearcă una dintre acestea",
         "downloads": {
           "label": "Fă ordine în Descărcări",
@@ -437,6 +441,8 @@
       },
       "welcome": {
         "intro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
+        "start": "Alege o sugestie sau scrie ce ai nevoie. Poți începe gratuit, fără să te conectezi.",
+        "example": "Exemplu",
         "ask": "Spune-mi ce vrei să-ți iau de pe cap. Iată o mostră din ce pot face:"
       },
       "attachmentTray": {

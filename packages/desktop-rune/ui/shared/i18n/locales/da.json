@@ -412,6 +412,10 @@
         "reported": "{name} rapporteret"
       },
       "starters": {
+        "ideas": {
+          "label": "Giv mig tre idéer",
+          "prompt": "Foreslå tre nyttige ting, du kan gøre for mig på denne computer. Giv et kort eksempel på hver, som jeg kan prøve. Indtil videre vil jeg bare have idéer. Lad være med at kigge mine filer igennem."
+        },
         "label": "Prøv en af disse",
         "downloads": {
           "label": "Ryd op i mine Overførsler",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hej, jeg er Stella. I modsætning til en almindelig chatbot kan jeg faktisk gøre ting på din computer og på nettet for dig, mens vi snakker.",
+        "start": "Vælg et forslag, eller skriv, hvad du vil have hjælp til. Du kan starte gratis uden at logge ind.",
+        "example": "Eksempel",
         "ask": "Fortæl mig, hvad du gerne vil have fra hånden. Her er en smagsprøve på, hvad jeg kan:"
       },
       "attachmentTray": {

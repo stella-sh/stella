@@ -418,6 +418,10 @@
         "reported": "{name} denunciado"
       },
       "starters": {
+        "ideas": {
+          "label": "Me dê três ideias",
+          "prompt": "Sugira três coisas úteis que você pode fazer por mim neste computador, com um exemplo curto de cada uma para eu testar. Por enquanto, só quero ideias, sem vasculhar meus arquivos."
+        },
         "label": "Experimente um destes",
         "downloads": {
           "label": "Organizar meus Downloads",
@@ -433,6 +437,8 @@
       },
       "welcome": {
         "intro": "Oi, eu sou a Stella. Ao contrário de um chatbot comum, eu realmente faço coisas por você no seu computador e na web enquanto conversamos.",
+        "start": "Escolha uma sugestão ou escreva seu pedido. Você pode começar de graça sem fazer login.",
+        "example": "Exemplo",
         "ask": "Diga-me o que você quer tirar das suas mãos. Veja uma amostra do que eu sei fazer:"
       },
       "attachmentTray": {

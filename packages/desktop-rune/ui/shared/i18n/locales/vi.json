@@ -402,6 +402,10 @@
         "reported": "Đã báo cáo {name}"
       },
       "starters": {
+        "ideas": {
+          "label": "Gợi ý cho tôi ba việc",
+          "prompt": "Gợi ý ba việc hữu ích bạn có thể làm giúp tôi trên máy tính này. Với mỗi việc, hãy cho tôi một ví dụ ngắn để tôi thử. Lúc này tôi chỉ cần gợi ý, đừng xem các tệp của tôi."
+        },
         "label": "Thử một trong những gợi ý này",
         "downloads": {
           "label": "Dọn thư mục Tải về",
@@ -417,6 +421,8 @@
       },
       "welcome": {
         "intro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
+        "start": "Chọn một gợi ý hoặc nhập yêu cầu của bạn. Bạn có thể bắt đầu miễn phí mà không cần đăng nhập.",
+        "example": "Ví dụ",
         "ask": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:"
       },
       "attachmentTray": {
