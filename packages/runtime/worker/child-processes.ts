@@ -1,3 +1,5 @@
+import { isTaskScopeKeeper } from "../kernel/shared/linux-task-groups.js";
+import { isIdleLinuxSlot } from "../kernel/shared/linux-launch-slot.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { CODE_RUNTIME_PROCESS_ARG, isCodeRuntimeProcess } from "../kernel/shared/sleep-holds.js";
 
@@ -23,7 +25,7 @@ const hasLiveLinuxChildProcesses = (): boolean => {
     } catch {
       continue;
     }
-    if (children.some((pid) => !isCodeRuntime(pid))) return true;
+    if (children.some((pid) => !isTaskScopeKeeper(Number(pid)) && !isIdleLinuxSlot(Number(pid)) && !isCodeRuntime(pid))) return true;
   }
   return false;
 };

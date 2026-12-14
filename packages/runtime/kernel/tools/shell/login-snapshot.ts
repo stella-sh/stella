@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { spawnContained } from "../../shared/task-containment.js";
+import type { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -193,12 +194,12 @@ const runDump = (
     };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(command, args(nonce), {
+      child = spawnContained(process.platform === "linux" ? "shell" : undefined, command, args(nonce), {
         cwd,
         env,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
-      });
+      }).child;
     } catch {
       done(null);
       return;

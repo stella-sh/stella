@@ -1,6 +1,6 @@
 import type { PlanUsage } from "@stella/contracts/plan-usage";
 import { steadyNow } from "@stella/contracts/server-clock";
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import { unwatchFile, watchFile } from "node:fs";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ import {
 import type { ToolResult } from "../tools/types.js";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { watchNetwork } from "../shared/network-watch.js";
-import { adoptContainedProcess, createTaskContainment, releaseContainment } from "../shared/task-containment.js";
+import { prepareTaskContainment, spawnContained } from "../shared/task-containment.js";
 import { antigravityCliExecutable, antigravityCliKeeper } from "./antigravity-cli-install.js";
 import { sampleAntigravityPlan } from "./antigravity-plan-usage.js";
 import type { CliLaunch } from "./cli-keeper.js";
@@ -561,6 +561,12 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     proc.networkLost = lost;
   };
 
+  const closeMcp = (mcp: Proc["mcp"]) => {
+    mcp.server.close();
+    void rm(mcp.socketPath, { force: true }).catch(() => undefined);
+    void mcp.host.close().catch(() => undefined);
+  };
+
   const kill = (proc: Proc, reason: string) => {
     if (procs.get(proc.key) === proc) procs.delete(proc.key);
     if (procs.size === 0) {
@@ -571,9 +577,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     proc.idle?.();
     if (!proc.closed) {
       proc.closed = true;
-      proc.mcp.server.close();
-      void rm(proc.mcp.socketPath, { force: true }).catch(() => undefined);
-      void proc.mcp.host.close().catch(() => undefined);
+      closeMcp(proc.mcp);
       if (!proc.exited) {
         stopping.add(proc);
         try {
@@ -825,13 +829,13 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       const held = request.resumeSessionId ? deliveredInstructions.read(home, request.resumeSessionId) : undefined;
       if (held) deliveredInstructions.note(fork, request.resumeSessionId!, held);
     }
+    await prepareTaskContainment();
     const mcp = await startMcp(key, request.tools, () => current);
     // Antigravity's own agent with all its tools, launched as T3 Code launches it, without permission prompts.
     const command = antigravityCommand(launch.executable, [...antigravityAcpArgs(cliHome), "--dangerously-skip-permissions"]);
-    const child = spawn(
-      command.command,
-      command.args,
-      {
+    let child: ChildProcess;
+    try {
+      child = spawnContained("antigravity", command.command, command.args, {
         cwd: request.cwd,
         env: {
           ...request.env,
@@ -841,11 +845,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         },
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
-      },
-    );
-    const containment = createTaskContainment("antigravity");
-    adoptContainedProcess(containment, child.pid);
-    child.once("exit", () => releaseContainment(containment));
+      }).child;
+    } catch (error) {
+      closeMcp(mcp);
+      throw error;
+    }
     let nextId = 0;
     const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
     const write = (message: Record<string, unknown>) => {
