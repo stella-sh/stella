@@ -420,6 +420,10 @@
         "reported": "{name} signalée"
       },
       "starters": {
+        "ideas": {
+          "label": "Donne-moi trois idées",
+          "prompt": "Propose-moi trois choses utiles que tu peux faire pour moi sur cet ordinateur, avec pour chacune un petit exemple à essayer. Pour l’instant, je veux juste des idées, sans que tu parcourres mes fichiers."
+        },
         "label": "Essayez l'une de ces idées",
         "downloads": {
           "label": "Ranger mes Téléchargements",
@@ -435,6 +439,8 @@
       },
       "welcome": {
         "intro": "Salut, je suis Stella. Contrairement à un chatbot classique, je peux vraiment faire des choses pour toi sur ton ordinateur et sur le web pendant qu'on discute.",
+        "start": "Choisis une suggestion ou dis-moi ce que tu veux. Tu peux commencer gratuitement sans te connecter.",
+        "example": "Exemple",
         "ask": "Dis-moi ce que tu veux que je prenne en charge. Voici un aperçu de ce que je sais faire :"
       },
       "attachmentTray": {
@@ -4437,13 +4443,6 @@
       "confirmDeleteBody": "Stella ne pourra plus l’utiliser tant que vous ne l’aurez pas ajoutée à nouveau.",
       "confirmRemoveDeviceTitle": "Retirer {name} ?",
       "confirmRemoveDeviceBody": "Il ne recevra plus vos valeurs enregistrées."
-    },
-    "googleComposio": {
-      "title": "Utiliser Composio pour Google",
-      "description": "Google se connecte via Stella. Activez cette option pour connecter les nouveaux comptes Google via Composio. Les comptes déjà connectés continuent de fonctionner.",
-      "loadError": "Impossible de charger ce réglage.",
-      "saveError": "Échec de l'enregistrement. Réessayez.",
-      "retry": "Réessayer"
     },
     "anonymousCounts": {
       "title": "Envoyer des comptages d’utilisation anonymes",

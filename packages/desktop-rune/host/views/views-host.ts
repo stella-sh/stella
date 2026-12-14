@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewRun, type ViewSnapshot, type ViewStorage, type ViewVm } from "@stella/views/session";
 import type { ViewCallMethod, ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HEADS, VIEW_HEAD_PROBE, setViewCompileStore } from "@stella/views/compile";
-import { createViewCompileStore } from "./compile-store";
+import { createViewCompileStore, PRIVATE_SHOT_FILE } from "./compile-store";
 import { hostWindows } from "../platform/browser-window";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
@@ -1031,6 +1031,8 @@ export function createViewsHost(engine: Engine, on: On) {
       id: hash(filePath),
       title: titleFor(filePath),
       vm: vmFor(() => (self && entries.get(filePath) === self ? self : null)),
+      nativeRune: ENGINE_FEATURES.has("rune-page-v1"),
+      kind: known.get(filePath)?.kind,
       features: FEATURES,
       memoCheck: MEMO_CHECK,
       storage,
@@ -1111,29 +1113,38 @@ export function createViewsHost(engine: Engine, on: On) {
     if (entry.preview === undefined && !isInlineViewPath(filePath)) void rm(viewStatusPath(filePath), { force: true }).catch(() => {});
   };
 
-  const openPreview = (filePath: string, version: ViewVersion, theme: ViewTheme): Entry => {
-    const key = viewPreviewKey(filePath, version.id);
+  // History may start from the live view. A shot has no backing file, storage or capabilities.
+  const openPreview = (key: string, version: Pick<ViewVersion, "title" | "source"> & { data?: unknown; kind?: "app" | "view" }, theme: ViewTheme, historyPath?: string): Entry => {
     const existing = entries.get(key);
     if (existing) {
       if (existing.closeTimer) clearTimeout(existing.closeTimer);
       existing.closeTimer = null;
       return existing;
     }
-    const live = entries.get(filePath);
-    let data: unknown = known.get(filePath)?.data ?? null;
+    const live = historyPath ? entries.get(historyPath) : undefined;
+    const meta = historyPath ? known.get(historyPath) : version;
+    let data: unknown = meta?.data ?? null;
     try {
       if (live?.lastData) data = JSON.parse(live.lastData);
     } catch {
       // The live view's data is half-written: the conversation's copy.
     }
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
-    const session = new ViewSession({ id: hash(key), title: version.title, vm, features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
+    const session = new ViewSession({
+      id: historyPath ? hash(key) : key, title: version.title, kind: meta?.kind, vm, nativeRune: ENGINE_FEATURES.has("rune-page-v1"),
+      features: FEATURES, storage, capabilities: historyPath ? caps : {}, theme, data, requestFrame, now,
+    });
     const entry: Entry = { session, filePath: key, storage, viewId: null, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
     session.setVisible(false);
     session.setParked(parked);
     entries.set(key, entry);
-    entriesBySessionId.set(session.id, entry);
-    readSource(entry);
+    if (historyPath) {
+      entriesBySessionId.set(session.id, entry);
+      readSource(entry);
+    } else {
+      entry.lastSource = version.source;
+      void session.load(version.source, PRIVATE_SHOT_FILE);
+    }
     return entry;
   };
 
@@ -1303,7 +1314,7 @@ export function createViewsHost(engine: Engine, on: On) {
       await landRestore(version);
     } else {
       const prior = known.get(filePath);
-      known.set(filePath, { filePath, slug: args.slug, title: args.title, source: args.source, createdAt: args.createdAt, by: version.by, ...(prior?.data !== undefined ? { data: prior.data, ...(prior.dataAt !== undefined ? { dataAt: prior.dataAt } : {}) } : {}) });
+      known.set(filePath, { filePath, slug: args.slug, title: args.title, source: args.source, createdAt: args.createdAt, by: version.by, kind: prior?.kind, ...(prior?.data !== undefined ? { data: prior.data, ...(prior.dataAt !== undefined ? { dataAt: prior.dataAt } : {}) } : {}) });
       const entry = entries.get(filePath);
       if (entry) readSource(entry);
     }
@@ -1356,12 +1367,14 @@ export function createViewsHost(engine: Engine, on: On) {
     setPreview: (filePath: string, versionId: string | null) => history.setPreview(filePath, versionId),
     onHistory: (listener: (filePath: string) => void): (() => void) => history.subscribe(listener),
     subscribePreview(filePath: string, versionId: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease {
+      const draft = shots.draft(filePath, versionId);
+      if (draft) return attach(openPreview(filePath, draft, theme), theme, listener, 0, false, true);
       const version = history.find(filePath, versionId);
       if (!version) {
         listener({ status: "failed", tree: null, rev: 0, problem: { phase: "history", message: t("desktop.views.versionGone") }, keys: [], firstRenderMs: null, swapMs: null });
         return () => undefined;
       }
-      return attach(openPreview(filePath, version, theme), theme, listener, 5_000, true, true);
+      return attach(openPreview(viewPreviewKey(filePath, version.id), version, theme, filePath), theme, listener, 5_000, true, true);
     },
     restore,
     subscribeCanvas(filePath: string, canvasId: number, listener: ViewCanvasListener): () => void {
@@ -1388,7 +1401,11 @@ export function createViewsHost(engine: Engine, on: On) {
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
     isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,
-    onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
+    onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest((job) => {
+      // The file watcher can create the session before its saved tool event exists.
+      if (job.draftTitle === undefined) entries.get(job.filePath)?.session.setKind(job.kind);
+      listener(job);
+    }),
     finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
     dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => {
       e.used = true;
@@ -1440,9 +1457,10 @@ export function createViewsHost(engine: Engine, on: On) {
           if (!viewOwnedBy(view, conversationId)) continue;
           if (onComputer) elsewhere.add(view.filePath);
           const previous = known.get(view.filePath);
-          if (previous && (!supersedesConversationView(view, previous) || (previous.source === view.source && previous.data === view.data && previous.problems === view.problems))) continue;
-          known.set(view.filePath, view);
+          if (previous && (!supersedesConversationView(view, previous) || (previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)))) continue;
+          known.set(view.filePath, view.kind || !previous?.kind ? view : { ...view, kind: previous.kind });
           const entry = entries.get(view.filePath);
+          entry?.session.setKind(view.kind);
           if (entry?.remote) readSource(entry);
           const latest = history.latest(view.filePath);
           if (latest?.by.kind === "restore" && !landed.has(latest.id)) {

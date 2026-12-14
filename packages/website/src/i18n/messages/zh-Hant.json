@@ -770,6 +770,12 @@
       "title": "取得 Stella。",
       "lede": "用好你的 ChatGPT、Claude 或 Gemini 方案的最佳方式。"
     },
+    "task": {
+      "label": "選擇第一項任務（選填）",
+      "day": "幫我安排今天的行程。",
+      "computer": "幫我解決電腦問題。",
+      "weekend": "給我三個週末專案的點子。"
+    },
     "list": {
       "title": "全部下載",
       "thisDevice": "本裝置",

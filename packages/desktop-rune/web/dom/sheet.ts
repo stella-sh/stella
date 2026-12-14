@@ -22,6 +22,10 @@ html[data-native-font-smoothing="on"], html[data-native-font-smoothing="on"] bod
 .inert, .inert * { pointer-events: none !important; }
 .hid { visibility: hidden; }
 .sel, .sel * { user-select: text; -webkit-user-select: text; }
+@property --rune-overlay { syntax: "<color>"; inherits: false; initial-value: transparent; }
+.ht, .pt { --rune-overlay: transparent; }
+.ht:hover { --rune-overlay: var(--ht); }
+.pt:active { --rune-overlay: var(--pt); }
 .hf:hover { background-color: var(--hf) !important; }
 .pf:active { background-color: var(--pf) !important; }
 .hb:hover { --rbc: var(--hbc); }
@@ -86,6 +90,9 @@ svg.ri { display: block; overflow: visible; }
 .rune-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; max-width: 280px; padding: 5px 8px; border-radius: 7px; font: 500 12px/1.35 var(--rune-sans); letter-spacing: -0.1px; white-space: pre-wrap; background: var(--rune-tip-bg, #1f1f1c); color: var(--rune-tip-fg, #f4f3ee); box-shadow: 0 4px 16px rgba(0,0,0,.18), 0 0 0 0.5px rgba(255,255,255,.06); opacity: 0; transform: translateY(2px); transition: opacity .12s ease, transform .12s ease; }
 .rune-tip.on { opacity: 1; transform: none; }
 .rune-color-motion .r, .rune-color-motion .rt, .rune-color-motion .rin, .rune-color-motion .rmd * { transition: background-color var(--rcm) ease, color var(--rcm) ease, box-shadow var(--rcm) ease, fill var(--rcm) ease !important; }
+@keyframes rl-rotate { from { transform: var(--rt) rotate(0deg); } to { transform: var(--rt) rotate(360deg); } }
+@keyframes rl-opacity { 0%, 100% { opacity: var(--rl-high); } 50% { opacity: var(--rl-low); } }
+@keyframes rl-slide { from { transform: var(--rl-from); } to { transform: var(--rl-to); } }
 @keyframes rune-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .r, .rt { transition: none !important; } }
 `;

@@ -89,19 +89,6 @@ export function ConnectorsPopover({
       return next;
     });
 
-  const toggle = useCallback(async (connector: NativeIntegration) => {
-    const api = window.desktop?.nativeIntegrations;
-    if (!api) return;
-    markBusy(connector.id, true);
-    try {
-      const updated = connector.enabled ? await api.disable({ id: connector.id }) : await api.enable({ id: connector.id });
-      setConnectors((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
-    } catch {
-    } finally {
-      markBusy(connector.id, false);
-    }
-  }, []);
-
   const changeAccounts = useCallback(async (connector: NativeIntegration, busyKey: string, run: (api: NativeIntegrationsApi) => Promise<NativeIntegration>) => {
     const api = window.desktop?.nativeIntegrations;
     if (!api) return;
@@ -113,13 +100,9 @@ export function ConnectorsPopover({
     });
     try {
       const updated = await run(api);
-      setConnectors((current) =>
-        current.map((entry) => {
-          if (entry.id === updated.id) return updated;
-          if (updated.provider === "google-workspace" && entry.provider === "google-workspace" && updated.accounts) return { ...entry, accounts: updated.accounts };
-          return entry;
-        }),
-      );
+      setConnectors((current) => current.map((entry) =>
+        entry.id === updated.id ? updated : { ...entry, accounts: updated.accounts },
+      ));
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/u, "") : translateNow("shell.connectors.genericError");
       setAccountErrors((current) => ({ ...current, [connector.id]: message }));
@@ -183,7 +166,9 @@ export function ConnectorsPopover({
             <col id="connectors-popover-list" role="list" gap={1} maxH={LIST_MAX_H} scrollY>
               {visibleConnectors.map((connector) => {
                 const busy = busyIds.has(connector.id);
-                const showAccounts = connector.multiAccount && connector.enabled;
+                const reconnect = connector.needsReconnect || (connector.enabled && !connector.accounts?.length);
+                const primary = connector.accounts?.find((account) => account.primary);
+                const showAccounts = connector.multiAccount && connector.enabled && !reconnect;
                 const accounts = showAccounts ? (connector.accounts ?? []) : [];
                 const addKey = `${connector.id}:add`;
                 const addBusy = busyIds.has(addKey);
@@ -205,12 +190,16 @@ export function ConnectorsPopover({
                         <text {...SM} color={tk.c.textStrong} nowrap truncate>
                           {connector.name}
                         </text>
-                        <text {...META} color={tk.c.textWeak} nowrap truncate>
-                          {connector.toolCount > 0 ? tPlural("shell.connectors.categoryTools", connector.toolCount, { category: connector.category }) : connector.category}
+                        <text {...META} color={tk.c.textWeak} nowrap truncate title={reconnect ? primary?.label : undefined}>
+                          {reconnect && primary ? primary.label : connector.toolCount > 0 ? tPlural("shell.connectors.categoryTools", connector.toolCount, { category: connector.category }) : connector.category}
                         </text>
                       </col>
-                      {connector.connectable ? (
-                        <box role="button" {...pill(connector.enabled)} disabled={busy} cursor="default" onPress={() => void toggle(connector)}>
+                      {reconnect ? (
+                        <Button size="sm" variant="ghost" busy={busy} onPress={() => void changeAccounts(connector, connector.id, (api) => api.enable({ id: connector.id }))}>
+                          {connector.id === "gmail" ? t("email.section.reconnect") : t("cloudConnector.connect")}
+                        </Button>
+                      ) : connector.connectable ? (
+                        <box role="button" {...pill(connector.enabled)} disabled={busy} cursor="default" onPress={() => void changeAccounts(connector, connector.id, (api) => connector.enabled ? api.disable({ id: connector.id }) : api.enable({ id: connector.id }))}>
                           <text {...pillText(connector.enabled)}>{busy ? "…" : connector.enabled ? t("shell.connectors.on") : t("shell.connectors.off")}</text>
                         </box>
                       ) : connector.enabled ? (
@@ -262,12 +251,12 @@ export function ConnectorsPopover({
                             {t("shell.connectors.addAccount")}
                           </Button>
                         </row>
-                        {accountErrors[connector.id] ? (
-                          <text role="alert" {...look(fontSize.xs, weight.regular, { lh: 1.35 })} color={tk.c.danger}>
-                            {accountErrors[connector.id]}
-                          </text>
-                        ) : null}
                       </col>
+                    ) : null}
+                    {accountErrors[connector.id] ? (
+                      <text role="alert" {...look(fontSize.xs, weight.regular, { lh: 1.35 })} color={tk.c.danger}>
+                        {accountErrors[connector.id]}
+                      </text>
                     ) : null}
                   </col>
                 );

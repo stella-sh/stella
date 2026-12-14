@@ -5,19 +5,23 @@ import path from "node:path";
 import { app } from "../../host/platform/index.ts";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { appHydrationInProgress } from "@stella/node-shared/integrations/app-hydration.js";
+import { isPrebuiltReleaseDir, readPrebuiltRelease } from "@stella/node-shared/shared/prebuilt-release";
 
 const RELEASE_LABEL = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const UPSTREAM_REF = "refs/remotes/stella-upstream/main";
 const LAUNCHER_LOG_TAIL_BYTES = 1024 * 1024;
 
+const shortCommit = (commit?: string) => commit && /^[0-9a-f]{40,64}$/.test(commit) ? commit.slice(0, 12) : null;
+
 const publishedSource = async (appDir: string | null | undefined): Promise<string | null> => {
-  if (!appDir || appHydrationInProgress()) return null;
+  if (!appDir) return null;
+  if (isPrebuiltReleaseDir(appDir)) return shortCommit(readPrebuiltRelease(appDir)?.commit);
+  if (appHydrationInProgress()) return null;
   const result = await gitRaw(appDir, ["merge-base", "HEAD", UPSTREAM_REF], {
     background: true,
     timeoutMs: 10_000,
   }).catch(() => null);
-  const commit = result?.code === 0 ? result.stdout.trim() : "";
-  return /^[0-9a-f]{40,64}$/.test(commit) ? commit.slice(0, 12) : null;
+  return result?.code === 0 ? shortCommit(result.stdout.trim()) : null;
 };
 
 let cachedLauncherVersion: { root: string; promise: Promise<string | null> } | null = null;

@@ -4,7 +4,7 @@ Use the checkout's scripts (`V=.agents/skills/verify-stella`) with the same `STE
 
 ## Render and interact
 
-A new View is a complete HTML document despite its `.view.tsx` filename. Legacy TSX Views still exist. In the running copy create `$run/data/outputs/views/<conversation-id>/<slug>.view.tsx`, with optional `<slug>.data.json` containing actual JSON (not a quoted JSON string). Use the real conversation id for chat and library tests. On **Mac** the jailed copy has its own temporary directory:
+A new View is Rune TSX (`// @stella/rune 1` first line). HTML fallback and older kit TSX Views keep the same `.view.tsx` filename. For a new Rune file, inspect the private first picture and finish with the returned review id before checking the saved card. In the running copy create `$run/data/outputs/views/<conversation-id>/<slug>.view.tsx`, with optional `<slug>.data.json` containing actual JSON (not a quoted JSON string). Use the real conversation id for chat and library tests. On **Mac** the jailed copy has its own temporary directory:
 
 ```sh
 run=$(s dir)

@@ -17,6 +17,7 @@ import {
   RuntimeSocketInUseError,
   startWorkerTransport,
 } from "./transport.js";
+import { createUpdateBoundary } from "./update-boundary.js";
 import { WORKER_EXIT } from "./exit-codes.js";
 import type { RuntimeSleepController } from "./runtime-sleep.js";
 
@@ -237,16 +238,20 @@ const main = async () => {
     const runtimeBuildStamp = buildStampMod.computeLoadedRuntimeBuildStamp(
       process.argv[1] ?? "",
     );
-    const liveWorkBlockers = (purpose: "sleep" | "update" = "sleep") => [
+    const liveWorkBlockers = () => [
       ...(runtimeServer.hasWork() ? ["work"] : []),
       ...(agentRegistryMod.describeAgentProcesses().length > 0 ? ["agent-processes"] : []),
       ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
-      ...sleepHoldsMod.sleepHoldBlockers(purpose),
+      ...sleepHoldsMod.sleepHoldBlockers(),
     ];
-    const updateBlockers = () => [
-      ...liveWorkBlockers("update").filter((blocker) => blocker !== "code-recent"),
-      ...(runtimeServer.holdsWorkerAlive() ? ["maintenance"] : []),
-    ];
+    const updateBlockers = createUpdateBoundary({
+      activity: runtimeServer.updateActivity,
+      holds: () => [
+        ...sleepHoldsMod.sleepHoldBlockers("update"),
+        ...(runtimeServer.holdsWorkerAlive() ? ["maintenance"] : []),
+      ],
+      log: (event, data) => logger.process(event, data),
+    });
     lifecycle = new lifecycleMod.WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
       deferIdleTimer: true,
@@ -343,7 +348,7 @@ const main = async () => {
         blockers: updateBlockers,
         retire: () => {
           const ticket = sleepTicket();
-          void runtimeLifecycle.shutdown("sleep");
+          void runtimeLifecycle.shutdown("restart");
           return ticket;
         },
         verifyStartup: runtimeServer.verifyStartup,
@@ -369,7 +374,7 @@ const main = async () => {
             : {}),
           inprocWorker: {
             controlRoot: cliArgs.stellaAppDir!,
-            hasLiveWork: () => updateBlockers().length > 0,
+            updateBlockers,
             attach: (peer: JsonRpcPeer) => {
               broker.attach(peer);
               return () => broker.detach(peer);

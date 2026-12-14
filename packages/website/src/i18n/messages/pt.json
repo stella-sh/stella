@@ -770,6 +770,12 @@
       "title": "Baixe a Stella.",
       "lede": "O melhor jeito de usar o seu plano do ChatGPT, Claude ou Gemini."
     },
+    "task": {
+      "label": "Escolha uma primeira tarefa (opcional)",
+      "day": "Me ajude a planejar meu dia.",
+      "computer": "Me ajude a resolver um problema no computador.",
+      "weekend": "Me dê três ideias de projetos para o fim de semana."
+    },
     "list": {
       "title": "Todos os downloads",
       "thisDevice": "Este dispositivo",

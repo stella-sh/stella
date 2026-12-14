@@ -124,7 +124,7 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   },
   "drive.files": { key: "path", tables: ["drive_files"] },
   "drive.versions": { tables: ["drive_files", "drive_version_floor"] },
-  "email.available": { tables: ["email_accounts", "email_state", "integration_connections"] },
+  "email.available": { tables: ["email_accounts", "email_state"] },
   "email.accounts": { tables: ["email_accounts"] },
   "email.page": {
     clock: true,
@@ -139,7 +139,8 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
       "email_sends",
       "email_state",
       "email_watches",
-      "integration_connections",
+      "google_accounts",
+      "google_service_defaults",
     ],
   },
   "memory.preference": { tables: ["home_state"] },

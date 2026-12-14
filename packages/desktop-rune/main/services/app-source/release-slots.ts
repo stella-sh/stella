@@ -45,6 +45,8 @@ export type ReleaseSlotsState = {
   customFallbackFrom?: string | null;
   /** Proof belongs to one live activation, not just a commit (Undo can return to the same path and SHA). */
   live?: { instance: string; spawnGen: number; id: number; hostId: number; commit: string; path: string };
+  /** Supervised recovery target, not the visible version until its host has painted. */
+  pendingHost?: ReleaseSlotsState;
   updatedAt: number;
 };
 
@@ -99,6 +101,10 @@ export const releaseSlotsProblem = (value: unknown): string | null => {
   if (state.baseReleasePath !== null && !isSlotPath(state.baseReleasePath, (state.baseRelease as string | null) ?? "")) return "baseReleasePath";
   if (state.baseReleasePath === APP_CHECKOUT_PATH) return "baseReleasePath is a release slot, never app";
   if (state.customFallbackFrom !== undefined && state.customFallbackFrom !== null && !isReleaseCommit(state.customFallbackFrom)) return "customFallbackFrom";
+  if (state.pendingHost !== undefined) {
+    const next = state.pendingHost as ReleaseSlotsState;
+    if (next?.pendingHost !== undefined || releaseSlotsProblem(next)) return "pendingHost";
+  }
   if (typeof state.updatedAt !== "number" || !Number.isSafeInteger(state.updatedAt)) return "updatedAt";
   return null;
 };
@@ -132,6 +138,7 @@ const ordered = (state: ReleaseSlotsState): ReleaseSlotsState => ({
   baseReleasePath: state.baseReleasePath,
   customFallbackFrom: state.customFallbackFrom ?? null,
   ...(state.live ? { live: state.live } : {}),
+  ...(state.pendingHost ? { pendingHost: ordered(state.pendingHost) } : {}),
   updatedAt: state.updatedAt,
 });
 
@@ -223,6 +230,7 @@ let chain: Promise<unknown> = Promise.resolve();
 export const updateReleaseSlots = async (
   installRoot: string,
   change: (current: ReleaseSlotsState | null) => ReleaseSlotsState | null | Promise<ReleaseSlotsState | null>,
+  stageHost = false,
 ): Promise<ReleaseSlotsState | null> => {
   const run = chain.then(async () => {
     await fs.mkdir(installRoot, { recursive: true });
@@ -233,10 +241,12 @@ export const updateReleaseSlots = async (
       const current = read.kind === "ok" ? read.state : null;
       const next = await change(current);
       if (!next || next === current) return current;
-      await writeSlots(installRoot, { ...next, updatedAt: Date.now() });
+      if (stageHost && (!current || current.pendingHost)) throw new ReleaseSlotsError("Another host already owns this change.");
+      const selection = stageHost && current ? { ...current, pendingHost: next } : next;
+      await writeSlots(installRoot, { ...selection, updatedAt: Date.now() });
       const again = await readReleaseSlots(installRoot);
       if (again.kind !== "ok") throw new ReleaseSlotsError(`slots.json didn't read back: ${again.kind === "broken" ? again.detail : "absent"}`);
-      return again.state;
+      return stageHost ? again.state.pendingHost ?? null : again.state;
     } finally {
       await release();
     }
@@ -298,7 +308,7 @@ export const initializeSlotsFromExistingInstall = async (
  * stays as it is until this one is seen to start (promoteKnownGoodSlot). Custom installs leave custom mode
  * only through exitCustomModeToSlot.
  */
-export const activateReleaseSlot = async (options: { installRoot: string; commit: string; expected?: string }): Promise<ReleaseSlotsState> => {
+export const activateReleaseSlot = async (options: { installRoot: string; commit: string; expected?: string; stageHost?: boolean }): Promise<ReleaseSlotsState> => {
   const { installRoot, commit } = options;
   await requireSlotDir(installRoot, commit);
   return requireState(
@@ -308,7 +318,7 @@ export const activateReleaseSlot = async (options: { installRoot: string; commit
       if (state.mode === "custom") throw new ReleaseSlotsError("this install runs its own changes; exitCustomModeToSlot switches it to a release");
       if (state.active === commit && state.activePath === releaseSlotPath(commit)) return state;
       return { ...state, mode: "slot", active: commit, activePath: releaseSlotPath(commit), customFallbackFrom: null };
-    }),
+    }, options.stageHost),
   );
 };
 
@@ -330,6 +340,7 @@ export const enterCustomMode = async (options: {
   installRoot: string;
   customHead: string;
   baseRelease: string | null;
+  stageHost?: boolean;
 }): Promise<ReleaseSlotsState> => {
   const { installRoot, customHead, baseRelease } = options;
   if (!isReleaseCommit(customHead)) throw new ReleaseSlotsError(`${customHead} is not a commit sha`);
@@ -349,12 +360,12 @@ export const enterCustomMode = async (options: {
         baseReleasePath,
         customFallbackFrom: null,
       };
-    }),
+    }, options.stageHost),
   );
 };
 
 /** The install's own changes are gone (Undo back to 0 commits ahead): it runs the release <commit> again. */
-export const exitCustomModeToSlot = async (options: { installRoot: string; commit: string }): Promise<ReleaseSlotsState> => {
+export const exitCustomModeToSlot = async (options: { installRoot: string; commit: string; stageHost?: boolean }): Promise<ReleaseSlotsState> => {
   const { installRoot, commit } = options;
   await requireSlotDir(installRoot, commit);
   return requireState(
@@ -366,7 +377,7 @@ export const exitCustomModeToSlot = async (options: { installRoot: string; commi
       baseRelease: null,
       baseReleasePath: null,
       customFallbackFrom: null,
-    })),
+    }), options.stageHost),
   );
 };
 
@@ -392,7 +403,7 @@ export const pruneUnusedReleaseSlots = async (options: {
   const state = read.state;
   const releases = releasesDirOf(installRoot);
   const protectedPaths = new Set<string>(
-    [state.activePath, state.knownGoodPath, state.baseReleasePath, APP_CHECKOUT_PATH, ...(options.keep ?? []).map((commit) => `${RELEASES_DIR}/${commit}`)]
+    [state.activePath, state.knownGoodPath, state.baseReleasePath, state.pendingHost?.activePath, state.pendingHost?.baseReleasePath, APP_CHECKOUT_PATH, ...(options.keep ?? []).map((commit) => `${RELEASES_DIR}/${commit}`)]
       .filter((entry): entry is string => typeof entry === "string"),
   );
   const running = runningAppDir ? await realOrResolved(runningAppDir) : null;

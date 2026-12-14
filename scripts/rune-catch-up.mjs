@@ -1,32 +1,42 @@
 #!/usr/bin/env node
 // Keeps Stella's one Rune fork line (stella-sh/rune `stella`, pinned by the desktop engine on master and the phone
-// engine on rune/mobile-p2p) caught up with upstream Rune (anomalyco/rune `dev`) in small daily steps, instead of
-// big catch-up waves. Each step: merge upstream into a candidate branch of the fork, pin it on two Stella branches,
-// let CI build every target (scripts/engine-pin-gate.mjs reads Build Rune Engine), and land only when green.
+// engine on rune/mobile-p2p) caught up with upstream Rune (anomalyco/rune `dev`). Twice a day a Stella watch runs
+// `watch`, which starts `follow`: one check merges everything upstream has into a candidate branch of the fork, pins it
+// on two Stella branches, lets CI build every target (scripts/engine-pin-gate.mjs reads Build Rune Engine), and lands
+// it only when green, following the gate itself so a candidate never waits for the next check.
+// PsychoScript rides along: each merge also merges upstream PsychoScript (anomalyco/psychoscript dev) into Stella's line
+// (1missthesun/psychoscript `stella`, + `stella-web` for the web build), points the fork's rune-psychoscript at it (a
+// marked fork difference in the fork's Cargo.toml) and, in each pin, Stella's psychoscript-mobile too, so the desktop
+// and phone engines build one PsychoScript; the vendored WebAssembly (packages/desktop-rune/web/views/vendor/psychoscript-web)
+// is rebuilt by CI (psychoscript-web.yml) when the line's rust/ changed. Conflicts there exit 3 like Rune's.
 //
 //   node scripts/rune-catch-up.mjs status [--json]      where the fork, upstream and the pins stand
-//   node scripts/rune-catch-up.mjs merge [--max N]      merge upstream dev (at most N first-parent commits) into a
-//                                                       candidate `stella-catchup` (exit 3: conflicts left to resolve
-//                                                       in the clone; commit, then run `merge --resume`)
+//   node scripts/rune-catch-up.mjs merge [--max N]      merge upstream dev (all of it, or at most N first-parent commits)
+//                                                       into a candidate `stella-catchup`, PsychoScript first (exit 3:
+//                                                       conflicts left to resolve in the Rune or PsychoScript clone;
+//                                                       commit, then run `merge --resume`)
 //   node scripts/rune-catch-up.mjs pin [--rev SHA]      pin the candidate on rune/catch-up-auto (from master) and
 //                                                       rune/mobile-p2p-catch-up-auto (from rune/mobile-p2p), pushed
 //   node scripts/rune-catch-up.mjs gate                 engine-pin-gate.mjs (with --dispatch) on the still-needed pins
 //   node scripts/rune-catch-up.mjs land [--no-phone]    gate green on both: fast-forward fork `stella`, land the pins
-//   node scripts/rune-catch-up.mjs watch                quick (for a Stella watch): starts `tick` detached when none runs
-//                                                       and none waits for help; prints JSON, with `finding` when the
-//                                                       last tick exited 1 or 3 (clear: `watch --clear` once handled)
-//   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   the watch starts no tick (so nothing is
-//                                                       pushed or dispatched) for at most H hours, ending early once
-//                                                       every named stella branch is on master (a release's engine
-//                                                       fixes that need CI's macOS runners first); `hold --clear` ends it
-//   node scripts/rune-catch-up.mjs tick [--max N]       one scheduled step: whichever of the above is due (merges at
-//                                                       most 25 first-parent upstream commits a step: measured on
-//                                                       Dec 10, 10 gave 3 conflicted files, 25 gave 6, 50 gave 32, a
-//                                                       whole day (167) gave 165). A waiting candidate is advanced on
-//                                                       every tick (the watch runs every 30 min); a new candidate is
-//                                                       merged at most every 2 h, so CI's hosted macOS runners (5 at a
-//                                                       time, shared with releases) see at most ~12 candidates a day,
-//                                                       each built by one gate run at a time (≤2 macOS jobs).
+//   node scripts/rune-catch-up.mjs tick [--no-merge]    one step: advance a waiting candidate (pin, gate, land when
+//                                                       green), or else merge everything upstream has (unless
+//                                                       --no-merge) and start gating it. A bigger merge means more
+//                                                       conflicts (Dec 10: 25 commits gave 6 files, a day 165): accepted.
+//   node scripts/rune-catch-up.mjs follow [--no-merge]  ticks until the candidate lands, is red or needs an agent:
+//                                                       re-ticks every 10 min while CI is pending, waits out holds and
+//                                                       a load over 12, gives up waiting after 11.5 h (the next check
+//                                                       picks the candidate up). The upstream check is its first tick.
+//   node scripts/rune-catch-up.mjs watch [--clear]      quick (for the 12-hourly Stella watch): starts `follow` detached
+//                                                       when none runs and none waits for help; prints JSON, with
+//                                                       `finding` when the last run exited 1 or 3. A check that finds
+//                                                       a follower still running is queued for it (it merges again once
+//                                                       its candidate lands). `--clear` (an agent, after fixing a
+//                                                       finding) clears it and starts `follow --no-merge` at once.
+//   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   no tick runs (so nothing is pushed or
+//                                                       dispatched) for at most H hours, ending early once every named
+//                                                       stella branch is on master (a release's engine fixes that need
+//                                                       CI's macOS runners first); a follower waits; `hold --clear` ends it
 //
 // If the fork already moved, pin/gate/land and tick finish any missing pins at its tip first.
 // Exit 3 instead of replacing an independent pin: merge its revision into the target first.
@@ -63,10 +73,6 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const DRY = flag("--dry-run") || process.env.STELLA_RUNE_CATCHUP_DRY === "1";
 const DIR = resolve(process.env.STELLA_RUNE_CATCHUP_DIR ?? join(homedir(), ".cache", "stella-rune-catchup"));
 const CLONE = join(DIR, "rune");
-// A new candidate at most this often. The gate builds a candidate's desktop pin (darwin-arm64 + darwin-x64) and then its
-// phone pin (iOS) one after the other on hosted macOS runners, ~100 runner-minutes and ~1.5 h of wall time per candidate.
-const MERGE_EVERY_MS = 2 * 60 * 60 * 1000;
-const MERGED_AT = join(DIR, "merged-at");
 
 function run(file, argv, { cwd = REPO, ok = false, quiet = false, env } = {}) {
   const r = spawnSync(file, argv, { cwd, encoding: "utf8", env: env ? { ...process.env, ...env } : process.env, maxBuffer: 1 << 28 });
@@ -122,7 +128,8 @@ function status() {
       pins.push({ branch: p.base, engine, rev, base, staged, onLine: rev === line, inLine: ancestor(rev, line) });
     }
   }
-  return { line, upstream: up, behindFirstParent: behind, candidate: candidate && candidate !== line && ancestor(line, candidate) ? candidate : null, pins };
+  const ps = { ...psStatus(), pinned: forkPsRev(line) };
+  return { line, upstream: up, behindFirstParent: behind, ps, candidate: candidate && candidate !== line && ancestor(line, candidate) ? candidate : null, pins };
 }
 
 // If the fork push succeeded and a Stella push didn't, finish that same target first.
@@ -148,10 +155,138 @@ function plan(s, rev = s.candidate ?? s.line) {
 
 function printStatus(s) {
   say(`fork ${LINE} ${s.line.slice(0, 9)}; upstream ${UPSTREAM_BRANCH} ${s.upstream.slice(0, 9)}, ${s.behindFirstParent} first-parent commits not merged`);
+  if (s.ps) say(`PsychoScript ${PS_LINE} ${s.ps.line.slice(0, 9)}${s.ps.pinned ? (s.ps.pinned === s.ps.line ? " (= fork pin)" : ` (fork ${LINE} pins ${s.ps.pinned.slice(0, 9)})`) : " (fork pins upstream's)"}; upstream dev ${s.ps.upstream.slice(0, 9)}, ${s.ps.behind} commits not merged`);
   if (s.candidate) say(`candidate ${CANDIDATE} ${s.candidate.slice(0, 9)} waits to land`);
   for (const p of s.pins) say(`  ${p.branch} ${p.engine}: ${p.rev.slice(0, 9)}${p.onLine ? " (= stella)" : p.inLine ? " (behind stella)" : " (NOT on the stella line)"}`);
 }
 
+// ---- PsychoScript: one copy per engine (Views' psychoscript-mobile and the Rune sandbox's rune-psychoscript) ----
+// The Stella PsychoScript line is 1missthesun/psychoscript `stella` (upstream anomalyco/psychoscript dev + Stella's VM
+// changes); `stella-web` is that line plus the psychoscript-web crate, whose WebAssembly build is vendored in Stella.
+// The fork's workspace Cargo.toml pins the line's rev for rune-psychoscript (a marked fork difference), and every pin
+// commit sets Stella's psychoscript-mobile to that same rev, so an engine builds one psychoscript.
+const PS_FORK = "https://github.com/1missthesun/psychoscript";
+const PS_UPSTREAM = "https://github.com/anomalyco/psychoscript";
+const PS_LINE = "stella";
+const PS_WEB = "stella-web";
+const PS_CLONE = join(DIR, "psychoscript");
+const PS_WASM_DIR = "packages/desktop-rune/web/views/vendor/psychoscript-web";
+const PS_DEP = /(github\.com\/1missthesun\/psychoscript(?:\.git)?["'][^\n]*?\brev\s*=\s*["'])([0-9a-f]{40})(["'])/;
+const psCandidate = (line) => `${line}-catchup`;
+
+function psClone() {
+  mkdirSync(DIR, { recursive: true });
+  if (!existsSync(join(PS_CLONE, ".git"))) run("git", ["clone", "--quiet", "--filter=blob:none", PS_FORK, PS_CLONE], { cwd: DIR });
+  if (!gitOk(PS_CLONE, "remote", "get-url", "upstream").out) git(PS_CLONE, "remote", "add", "upstream", PS_UPSTREAM);
+  git(PS_CLONE, "fetch", "--quiet", "--prune", "origin", "+refs/heads/stella*:refs/remotes/origin/stella*");
+  git(PS_CLONE, "fetch", "--quiet", "upstream", "+refs/heads/dev:refs/remotes/upstream/dev");
+}
+const psAncestor = (a, b) => gitOk(PS_CLONE, "merge-base", "--is-ancestor", a, b).code === 0;
+const psRef = (ref) => gitOk(PS_CLONE, "rev-parse", "--verify", "--quiet", ref).out;
+
+// The PsychoScript rev a fork commit pins for rune-psychoscript when it is on the Stella line, else null.
+function forkPsRev(rev) {
+  return git(CLONE, "show", `${rev}:Cargo.toml`).match(/^psychoscript\s*=\s*\{[^\n]*github\.com\/1missthesun\/psychoscript[^\n]*\brev\s*=\s*"([0-9a-f]{40})"/m)?.[1] ?? null;
+}
+
+// Merges `from` into a local candidate of `line` (or reuses one that has it). Idempotent, so `merge --resume`
+// calls it again after an agent resolved and committed a conflict there.
+function psMergeInto(line, from, what) {
+  const tip = git(PS_CLONE, "rev-parse", `origin/${line}`);
+  if (psAncestor(from, tip)) return tip;
+  const local = psRef(`refs/heads/${psCandidate(line)}`);
+  if (local && psAncestor(tip, local) && psAncestor(from, local)) return local;
+  git(PS_CLONE, "checkout", "--quiet", "-B", psCandidate(line), tip);
+  const message = `Merge ${what} ${from.slice(0, 7)} into ${line} ${tip.slice(0, 7)}`;
+  const m = gitOk(PS_CLONE, "merge", "--no-ff", "-m", message, from);
+  if (m.code !== 0) {
+    const files = gitOk(PS_CLONE, "diff", "--name-only", "--diff-filter=U").out;
+    finish(3, `PsychoScript: ${message}: conflicts in ${files.split("\n").length} files (resolve in ${PS_CLONE} keeping Stella's VM changes (program bytes, prelude, GC) and upstream's, git add, git commit, then merge --resume):\n  ${files.split("\n").join("\n  ")}`);
+  }
+  return git(PS_CLONE, "rev-parse", "HEAD");
+}
+
+// The PsychoScript line with all of upstream dev, and its web line: { line, target, web }.
+function psPrepare() {
+  psClone();
+  const operation = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"].find((marker) => existsSync(join(PS_CLONE, ".git", marker)));
+  if (operation || git(PS_CLONE, "status", "--porcelain")) finish(3, `unfinished work in ${PS_CLONE} (${operation || "dirty tree"}): finish it (commit a resolved merge), then merge --resume`);
+  const line = git(PS_CLONE, "rev-parse", `origin/${PS_LINE}`);
+  const target = psMergeInto(PS_LINE, git(PS_CLONE, "rev-parse", "upstream/dev"), "upstream dev");
+  const web = psMergeInto(PS_WEB, target, PS_LINE);
+  for (const [branch, sha] of [[PS_LINE, target], [PS_WEB, web]]) {
+    if (sha === git(PS_CLONE, "rev-parse", `origin/${branch}`) || DRY) continue;
+    git(PS_CLONE, "push", "--quiet", "--force", "origin", `${sha}:refs/heads/${psCandidate(branch)}`);
+    say(`pushed PsychoScript ${psCandidate(branch)} ${sha.slice(0, 9)}`);
+  }
+  return { line, target, web };
+}
+
+// On the checked-out fork candidate: point the fork's PsychoScript pin at the line's target. True when it committed.
+function psBump(ps) {
+  const cur = forkPsRev("HEAD");
+  if (!cur || cur === ps.target) return false;
+  if (!psAncestor(cur, ps.target)) finish(3, `the fork pins PsychoScript ${cur.slice(0, 9)}, which ${PS_LINE} ${ps.target.slice(0, 9)} doesn't contain: merge it into ${PS_LINE} first`);
+  for (const file of ["Cargo.toml", "Cargo.lock"]) writeFileSync(join(CLONE, file), readFileSync(join(CLONE, file), "utf8").replaceAll(cur, ps.target));
+  run("cargo", ["metadata", "--format-version", "1", "--manifest-path", join(CLONE, "Cargo.toml")], { cwd: CLONE, quiet: true });
+  git(CLONE, "add", "Cargo.toml", "Cargo.lock");
+  git(CLONE, "commit", "--quiet", "-m", `Stella PsychoScript ${ps.target.slice(0, 9)} for rune-psychoscript (one PsychoScript with Stella's Views; was ${cur.slice(0, 9)})`);
+  say(`fork PsychoScript pin ${cur.slice(0, 9)} -> ${ps.target.slice(0, 9)}`);
+  return true;
+}
+
+// The stella-web commit carrying PsychoScript `psRev`: its candidate when that has it, else the line.
+function psWebFor(psRev) {
+  for (const ref of [`origin/${psCandidate(PS_WEB)}`, `origin/${PS_WEB}`]) {
+    const sha = psRef(ref);
+    if (sha && psAncestor(psRev, sha)) return sha;
+  }
+  finish(3, `no ${PS_WEB} commit has PsychoScript ${psRev.slice(0, 9)}: merge it into ${PS_WEB} (merge --resume does)`);
+}
+
+// The vendored WebAssembly for `psRev`: null when the vendored build at `baseSha` was made from the same rust/ tree,
+// else a folder with CI's build of it (psychoscript-web.yml), dispatching that build when it has none yet (exit 2).
+function psWasm(psRev, baseSha) {
+  const web = psWebFor(psRev);
+  const tree = git(PS_CLONE, "rev-parse", `${web}:rust`);
+  const source = gitOk(REPO, "show", `${baseSha}:${PS_WASM_DIR}/SOURCE`).out;
+  if (source.match(/^rust-tree ([0-9a-f]{40})$/m)?.[1] === tree) return null;
+  const name = `psychoscript-web-${web}`;
+  const out = join(DIR, name);
+  if (existsSync(join(out, "psychoscript_web_bg.wasm"))) return { web, dir: out };
+  const runs = JSON.parse(run("gh", ["run", "list", "-R", "stella-sh/stella", "-w", "psychoscript-web.yml", "-L", "30", "--json", "databaseId,displayTitle,status,conclusion,url"], { quiet: true }).out)
+    .filter((r) => r.displayTitle === `PsychoScript web build for ${web}`);
+  const ok = runs.find((r) => r.conclusion === "success");
+  if (ok) {
+    rmSync(out, { recursive: true, force: true });
+    run("gh", ["run", "download", String(ok.databaseId), "-R", "stella-sh/stella", "-n", name, "-D", out], { quiet: true });
+    return { web, dir: out };
+  }
+  if (runs.some((r) => r.status !== "completed")) finish(2, `waiting on the PsychoScript web build for ${web.slice(0, 9)}`);
+  if (runs[0]) finish(1, `the PsychoScript web build for ${web.slice(0, 9)} failed: ${runs[0].url}`);
+  if (DRY) finish(2, `dry run: would dispatch psychoscript-web.yml for ${web.slice(0, 9)}`);
+  run("gh", ["workflow", "run", "psychoscript-web.yml", "-R", "stella-sh/stella", "-f", `ps_ref=${web}`]);
+  finish(2, `dispatched the PsychoScript web build for ${web.slice(0, 9)} (rust/ changed): run again when it has finished`);
+}
+
+function psWasmInto(wt, wasm) {
+  const dir = join(wt, PS_WASM_DIR);
+  // As vendored: wasm-bindgen's first-line types pragma gives way to the lint opt-out (psychoscript_web.d.ts is ours).
+  const glue = readFileSync(join(wasm.dir, "psychoscript_web.js"), "utf8").replace(/^\/\* @ts-self-types=[^\n]*\*\/\n/, "/* eslint-disable */\n");
+  const bindgen = readFileSync(join(wasm.dir, "SOURCE"), "utf8").match(/^wasm-bindgen (\S+)$/m)?.[1] ?? "";
+  writeFileSync(join(dir, "psychoscript_web_bg.wasm"), readFileSync(join(wasm.dir, "psychoscript_web_bg.wasm")));
+  writeFileSync(join(dir, "psychoscript_web.js"),
+    `// wasm-bindgen ${bindgen} glue for psychoscript_web_bg.wasm, unchanged: built by PsychoScript's web/scripts/build-wasm.sh\n` +
+    `// at 1missthesun/psychoscript ${wasm.web} (branch ${PS_WEB}) by psychoscript-web.yml. See README.md.\n` + glue);
+  writeFileSync(join(dir, "SOURCE"), readFileSync(join(wasm.dir, "SOURCE")));
+}
+
+function psStatus() {
+  psClone();
+  const line = git(PS_CLONE, "rev-parse", `origin/${PS_LINE}`);
+  const up = git(PS_CLONE, "rev-parse", "upstream/dev");
+  return { line, upstream: up, behind: Number(git(PS_CLONE, "rev-list", "--count", `${line}..${up}`)) };
+}
 // Each vendor/<crate>.patch applied to the pristine crates.io crate must give vendor/<crate> exactly.
 function vendorCheck(cwd) {
   const bad = [];
@@ -221,22 +356,31 @@ function merge() {
   if (operation || git(CLONE, "status", "--porcelain")) {
     finish(3, `unfinished work in ${CLONE} (${operation || "dirty tree"}): preserve and finish it before continuing; for a resolved merge, commit then run merge --resume`);
   }
+  const ps = psPrepare();
   if (resume) {
     if (git(CLONE, "branch", "--show-current") !== CANDIDATE) finish(3, `merge --resume requires ${CANDIDATE} checked out in ${CLONE}`);
   } else {
     const pick = upstreamTarget(opt("--max") ? Number(opt("--max")) : undefined);
-    if (!pick) finish(0, `fork ${LINE} already has upstream ${UPSTREAM_BRANCH}`);
+    const psPinned = forkPsRev(`origin/${LINE}`);
+    if (!pick && (!psPinned || psPinned === ps.target)) finish(0, `fork ${LINE} already has upstream ${UPSTREAM_BRANCH} and PsychoScript ${ps.target.slice(0, 9)}`);
     git(CLONE, "checkout", "--quiet", "-B", CANDIDATE, `origin/${LINE}`);
-    const n = git(CLONE, "rev-list", "--count", `${pick.base}..${pick.target}`);
-    const message = `Merge upstream ${UPSTREAM_BRANCH} ${pick.target.slice(0, 9)} (${n} commits, ${pick.count} of ${pick.of} first-parent steps) into ${LINE} ${git(CLONE, "rev-parse", "--short=9", `origin/${LINE}`)}`;
-    writeFileSync(join(DIR, "merge-target"), `${pick.base} ${pick.target}\n`);
-    const m = gitOk(CLONE, "merge", "--no-ff", "-m", message, pick.target);
-    if (m.code !== 0) {
-      const files = gitOk(CLONE, "diff", "--name-only", "--diff-filter=U").out;
-      finish(3, `${message}\nconflicts in ${files.split("\n").length} files (resolve in ${CLONE}, git add, git commit, then merge --resume):\n  ${files.split("\n").join("\n  ")}`);
+    if (!pick) {
+      const line = git(CLONE, "rev-parse", "HEAD");
+      writeFileSync(join(DIR, "merge-target"), `${line} ${line}\n`);
+      say(`no new upstream Rune; PsychoScript ${psPinned.slice(0, 9)} -> ${ps.target.slice(0, 9)}`);
+    } else {
+      const n = git(CLONE, "rev-list", "--count", `${pick.base}..${pick.target}`);
+      const message = `Merge upstream ${UPSTREAM_BRANCH} ${pick.target.slice(0, 9)} (${n} commits, ${pick.count} of ${pick.of} first-parent steps) into ${LINE} ${git(CLONE, "rev-parse", "--short=9", `origin/${LINE}`)}`;
+      writeFileSync(join(DIR, "merge-target"), `${pick.base} ${pick.target}\n`);
+      const m = gitOk(CLONE, "merge", "--no-ff", "-m", message, pick.target);
+      if (m.code !== 0) {
+        const files = gitOk(CLONE, "diff", "--name-only", "--diff-filter=U").out;
+        finish(3, `${message}\nconflicts in ${files.split("\n").length} files (resolve in ${CLONE}, git add, git commit, then merge --resume):\n  ${files.split("\n").join("\n  ")}`);
+      }
+      say(message);
     }
-    say(message);
   }
+  psBump(ps);
   const [base, target] = readFileSync(join(DIR, "merge-target"), "utf8").trim().split(" ");
   const { problems, notes, shaderChange } = checksAfterMerge(base, target);
   for (const n of notes) say(n);
@@ -256,7 +400,8 @@ function lockPackages(text) {
     const name = block.match(/^name = "([^"]+)"/m)?.[1];
     const version = block.match(/^version = "([^"]+)"/m)?.[1];
     const source = block.match(/^source = "([^"]+)"/m)?.[1] ?? "path";
-    if (name && !source.startsWith("git+https://github.com/stella-sh/rune")) out.set(`${name}@${version}`, source);
+    // Rune's own crates and PsychoScript move with the pin on purpose (one PsychoScript: Views' and the sandbox's).
+    if (name && !/^git\+https:\/\/github\.com\/(stella-sh\/rune|1missthesun\/psychoscript|anomalyco\/psychoscript)[?#.]/.test(source)) out.set(`${name}@${version}`, source);
   }
   return out;
 }
@@ -276,6 +421,9 @@ function inCheckout(sha, action) {
 function pin({ rev, pending }) {
   const stale = pending.filter((p) => !p.ready);
   if (!stale.length) return say(`no pins to prepare for ${rev.slice(0, 9)}`);
+  const psRev = forkPsRev(rev);
+  if (psRev) psClone();
+  const wasmFiles = ["psychoscript_web_bg.wasm", "psychoscript_web.js", "SOURCE"].map((f) => `${PS_WASM_DIR}/${f}`);
   const drift = [];
   const prepared = [];
   for (const p of stale) {
@@ -285,27 +433,36 @@ function pin({ rev, pending }) {
     if (p.sha && p.sha !== p.fork) {
       const commits = git(REPO, "log", "--format=%s", `${p.fork}..${p.sha}`).split("\n");
       const changed = git(REPO, "diff", "--name-only", p.fork, p.sha).split("\n");
-      if (commits.length !== 1 || !/^Rune: pin [a-f0-9]+ \(daily upstream catch-up,/.test(commits[0]) || changed.some((f) => !files.includes(f))) {
+      if (commits.length !== 1 || !/^Rune: pin [a-f0-9]+ \(daily upstream catch-up,/.test(commits[0]) || changed.some((f) => !files.includes(f) && !wasmFiles.includes(f))) {
         finish(3, `${p.branch} contains manual changes: rebase it on ${p.base} and pin ${rev.slice(0, 9)} without dropping those changes`);
       }
     }
+    // Views' WebAssembly build of the same PsychoScript (CI builds it when rust/ changed; may exit 2 while it runs).
+    const wasm = psRev && gitOk(REPO, "cat-file", "-e", `${p.baseSha}:${PS_WASM_DIR}/psychoscript_web_bg.wasm`).code === 0 ? psWasm(psRev, p.baseSha) : null;
     const sha = inCheckout(p.baseSha, (wt) => {
       for (const engine of p.engines) {
         const old = pinnedRev(p.baseSha, engine);
-        if (old === rev) continue;
         const toml = join(wt, engine, "Cargo.toml");
         const lock = join(wt, engine, "Cargo.lock");
+        const tomlText = readFileSync(toml, "utf8");
         const before = readFileSync(lock, "utf8");
-        writeFileSync(toml, readFileSync(toml, "utf8").replaceAll(old, rev));
-        writeFileSync(lock, before.replaceAll(old, rev));
+        const psOld = tomlText.match(PS_DEP)?.[2];
+        const movePs = psRev && psOld && psOld !== psRev;
+        if (old === rev && !movePs) continue;
+        if (movePs && !psAncestor(psOld, psRev)) finish(3, `${p.base} ${engine} pins PsychoScript ${psOld.slice(0, 9)}, which ${PS_LINE} ${psRev.slice(0, 9)} doesn't contain: merge it into ${PS_LINE} first`);
+        const swap = (text) => (movePs ? text.replaceAll(old, rev).replaceAll(psOld, psRev) : text.replaceAll(old, rev));
+        writeFileSync(toml, swap(tomlText));
+        writeFileSync(lock, swap(before));
         run("cargo", ["metadata", "--format-version", "1", "--manifest-path", toml], { cwd: join(wt, engine) });
         const a = lockPackages(before), b = lockPackages(readFileSync(lock, "utf8"));
         const removed = [...a.keys()].filter((k) => !b.has(k)), added = [...b.keys()].filter((k) => !a.has(k));
         if (removed.length) drift.push(`${p.branch} ${engine}: lock dropped ${removed.join(", ")}${added.length ? `; added ${added.join(", ")}` : ""}`);
         else if (added.length) say(`${p.branch} ${engine}: lock adds ${added.join(", ")}`);
+        if (movePs) say(`${p.branch} ${engine}: PsychoScript ${psOld.slice(0, 9)} -> ${psRev.slice(0, 9)}`);
       }
-      git(wt, "add", "--", ...files);
-      git(wt, "commit", "--quiet", "-m", `Rune: pin ${rev.slice(0, 9)} (daily upstream catch-up, fork ${CANDIDATE})`);
+      if (wasm) psWasmInto(wt, wasm);
+      git(wt, "add", "--", ...files, ...(wasm ? wasmFiles : []));
+      git(wt, "commit", "--quiet", "-m", `Rune: pin ${rev.slice(0, 9)} (daily upstream catch-up, fork ${CANDIDATE})${psRev ? `, PsychoScript ${psRev.slice(0, 9)}` : ""}`);
       return git(wt, "rev-parse", "HEAD");
     });
     prepared.push({ p, sha });
@@ -317,7 +474,6 @@ function pin({ rev, pending }) {
     say(`${DRY ? "dry run: not pushing" : "pushed"} ${p.branch} ${sha.slice(0, 10)} pinning ${rev.slice(0, 9)}`);
   }
 }
-
 function gate({ pending }, dispatch) {
   const stale = pending.filter((p) => !p.ready);
   if (stale.length) finish(3, `run pin first: missing or stale ${stale.map((p) => p.branch).join(", ")}`);
@@ -345,6 +501,18 @@ function land(gated) {
     if (!DRY) git(CLONE, "push", "--quiet", "origin", `${rev}:refs/heads/${LINE}`);
     say(`${DRY ? "dry run: " : ""}fork ${LINE} -> ${rev.slice(0, 9)}`);
   }
+  // The PsychoScript lines move with the fork line that pins them (fast-forward only).
+  const psRev = forkPsRev(rev);
+  if (psRev) {
+    psClone();
+    for (const [branch, sha] of [[PS_LINE, psRev], [PS_WEB, psWebFor(psRev)]]) {
+      const tip = git(PS_CLONE, "rev-parse", `origin/${branch}`);
+      if (tip === sha || psAncestor(sha, tip)) continue;
+      if (!psAncestor(tip, sha)) finish(3, `PsychoScript ${branch} ${tip.slice(0, 9)} moved off ${sha.slice(0, 9)}: merge it in before landing`);
+      if (!DRY) git(PS_CLONE, "push", "--quiet", "origin", `${sha}:refs/heads/${branch}`);
+      say(`${DRY ? "dry run: " : ""}PsychoScript ${branch} -> ${sha.slice(0, 9)}`);
+    }
+  }
   for (const p of pending) {
     inCheckout(p.sha, (cwd) => pushGatedPin({ cwd, branch: p.base, base: p.baseSha, sha: p.sha, dryRun: DRY }));
     say(`${p.base}: ${DRY ? "dry run: not pushing" : "pushed"} pin ${rev.slice(0, 9)}`);
@@ -371,17 +539,48 @@ function tick() {
   const s = status();
   printStatus(s);
   if (s.candidate || s.pins.some((p) => !p.onLine)) return advance(s);
-  if (!s.behindFirstParent) finish(0, "nothing to merge");
-  const mergedAt = existsSync(MERGED_AT) ? Number(readFileSync(MERGED_AT, "utf8").trim()) || 0 : 0;
-  if (Date.now() - mergedAt < MERGE_EVERY_MS) {
-    finish(0, `next merge after ${new Date(mergedAt + MERGE_EVERY_MS).toISOString().slice(11, 16)}Z (one candidate per 2 h keeps CI's macOS runners free for releases)`);
-  }
-  if (!opt("--max")) args.push("--max", "25");
-  if (!DRY) writeFileSync(MERGED_AT, String(Date.now()));
+  if (flag("--no-merge")) finish(0, "no candidate in flight; the next upstream check merges");
+  const psDue = s.ps.pinned && (s.ps.behind > 0 || s.ps.pinned !== s.ps.line);
+  if (!s.behindFirstParent && !psDue) finish(0, "nothing to merge");
   merge();
   if (!DRY) advance(status());
 }
 
+// `follow`: tick, then keep ticking every FOLLOW_EVERY_MS while the gate is pending (exit 2), so a merged candidate
+// lands soon after CI goes green instead of at the next 12-hourly check. Ticks run as child processes (they exit via
+// finish()); each one's output goes to stdout (tick.log when the watch started it).
+const FOLLOW_EVERY_MS = 10 * 60 * 1000;
+const FOLLOW_FOR_MS = 11.5 * 60 * 60 * 1000;
+const CHECK_DUE = join(DIR, "check-due");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function follow() {
+  let merging = !flag("--no-merge");
+  let deadline = Date.now() + FOLLOW_FOR_MS;
+  let code = 2;
+  for (;;) {
+    if (Date.now() > deadline) finish(2, "still pending after 11.5 h: the next check picks the candidate up");
+    const h = holdState();
+    if (h?.done) rmSync(HOLD, { force: true });
+    if (h?.held || loadavg()[0] > 12) {
+      say(`${new Date().toISOString()} waiting: ${h?.held ? `hold${h.held.why ? ` (${h.held.why})` : ""}` : `load ${loadavg()[0].toFixed(1)}`}`);
+      await sleep(FOLLOW_EVERY_MS);
+      continue;
+    }
+    say(`--- ${new Date().toISOString()} tick${merging ? "" : " --no-merge"}`);
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "tick", ...(merging ? [] : ["--no-merge"])], { cwd: REPO, stdio: "inherit" });
+    code = r.status ?? 1;
+    merging = false;
+    if (code === 0 && existsSync(CHECK_DUE)) {
+      // A 12-hourly check came while this ran: it merges now that the candidate is through.
+      rmSync(CHECK_DUE, { force: true });
+      merging = true;
+      deadline = Date.now() + FOLLOW_FOR_MS;
+      continue;
+    }
+    if (code !== 2) finish(code);
+    await sleep(FOLLOW_EVERY_MS);
+  }
+}
 // A hold (DIR/hold.json { until, landed: [branch], why }): the watch starts no tick until `until` or until every
 // branch in `landed` is on master (its tip's subject is among master's recent commits, since landing rebases; or the
 // branch is gone from origin). It ends by itself, so a forgotten hold can't stop the catch-up for long.
@@ -414,14 +613,14 @@ function hold() {
   say(JSON.stringify({ status: "held", until: new Date(Date.now() + hours * 3600_000).toISOString(), landed }));
 }
 
-// The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last tick's output in DIR/tick.log.
+// The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last run's output in DIR/tick.log.
 function watchStep() {
   mkdirSync(DIR, { recursive: true });
   const file = join(DIR, "tick.json");
   const log = join(DIR, "tick.log");
-  if (flag("--clear")) { rmSync(file, { force: true }); return say(JSON.stringify({ status: "cleared" })); }
-  const st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   const codeFile = join(DIR, "tick.code");
+  const clear = flag("--clear");
+  let st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   if (st && st.code === undefined && existsSync(codeFile)) {
     st.code = Number(readFileSync(codeFile, "utf8").trim());
     st.endedAt = Date.now();
@@ -431,25 +630,27 @@ function watchStep() {
   if (st && st.code === undefined) {
     let alive = false;
     try { process.kill(st.pid, 0); alive = true; } catch {}
-    if (alive) return say(JSON.stringify({ status: "running", since: st.startedAt }));
-    st.code = 1;
-    writeFileSync(file, JSON.stringify(st));
+    if (alive) {
+      // A check while a follower carries a candidate: the follower merges once that candidate is through.
+      if (!clear) writeFileSync(CHECK_DUE, String(Date.now()));
+      return say(JSON.stringify({ status: "running", since: st.startedAt, ...(clear ? {} : { queued: "check" }) }));
+    }
+    // Gone without an exit code (the Mac restarted, or it was killed): not a finding; start again below.
+    st = null;
+  }
+  if (clear) { rmSync(file, { force: true }); st = null; }
+  else if (st && (st.code === 1 || st.code === 3)) {
+    const tail = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "";
+    return say(JSON.stringify({ status: "needs-help", code: st.code, finding: `Rune catch-up tick exited ${st.code} (${st.code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail}` }));
   }
   const h = holdState();
-  if (h?.held) return say(JSON.stringify({ status: "held", until: new Date(h.held.until).toISOString(), waiting: h.waiting ?? [], why: h.held.why }));
   if (h?.done) rmSync(HOLD, { force: true });
-  const tail = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "");
-  if (st && (st.code === 1 || st.code === 3)) {
-    return say(JSON.stringify({ status: "needs-help", code: st.code, finding: `Rune catch-up tick exited ${st.code} (${st.code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail()}` }));
-  }
-  const load = loadavg()[0];
-  if (load > 12) return say(JSON.stringify({ status: "skipped", load }));
-  const child = spawn("sh", ["-c", `node "${join(REPO, "scripts", "rune-catch-up.mjs")}" tick > "${log}" 2>&1; echo $? > "${codeFile}"`], { cwd: REPO, detached: true, stdio: "ignore" });
+  const mode = clear ? " --no-merge" : "";
+  const child = spawn("sh", ["-c", `node "${join(REPO, "scripts", "rune-catch-up.mjs")}" follow${mode} > "${log}" 2>&1; echo $? > "${codeFile}"`], { cwd: REPO, detached: true, stdio: "ignore" });
   child.unref();
   writeFileSync(file, JSON.stringify({ pid: child.pid, startedAt: Date.now() }));
-  say(JSON.stringify({ status: "started", pid: child.pid, last: st ? { code: st.code } : null }));
+  say(JSON.stringify({ status: clear ? "cleared, following" : "started", pid: child.pid, last: st ? { code: st.code } : null, ...(h?.held ? { held: new Date(h.held.until).toISOString() } : {}) }));
 }
-
 try {
   switch (cmd) {
     case "watch": if (DRY) finish(0, "dry run: not starting a tick"); watchStep(); break;
@@ -459,8 +660,9 @@ try {
     case "gate": gate(plan(status()), !flag("--no-dispatch")); break;
     case "land": { const target = plan(status()); gate(target, false); land(target); break; }
     case "tick": tick(); break;
+    case "follow": if (DRY) finish(0, "dry run: use tick --dry-run"); await follow(); break;
     case "hold": hold(); break;
-    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | watch | hold)`);
+    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | follow | watch | hold)`);
   }
 } catch (e) {
   console.error(String(e.message ?? e));

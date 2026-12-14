@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { getStellaAppDir } from "./runtime-paths.js";
 import type { SupportedImageMediaType } from "./image-payload.js";
 
 export type { PhotonImage as PhotonImageType } from "@silvia-odwyer/photon-node";
@@ -6,22 +9,28 @@ export type { PhotonImage as PhotonImageType } from "@silvia-odwyer/photon-node"
 type PhotonModule = typeof import("@silvia-odwyer/photon-node");
 
 let photonModule: PhotonModule | null = null;
-let loadPromise: Promise<PhotonModule | null> | null = null;
+let warned = false;
 
 export const loadPhoton = async (): Promise<PhotonModule | null> => {
-  if (photonModule) {
-    return photonModule;
-  }
-  loadPromise ??= (async () => {
+  if (photonModule) return photonModule;
+
+  // A checkout installs the runtime's dependency in its workspace. A signed slot
+  // stages it beside the compiled worker instead. Neither path is the build root.
+  const packages = path.join(getStellaAppDir(), "packages");
+  const load = createRequire(path.join(packages, "runtime", "package.json"));
+  for (const home of ["runtime", "desktop"]) {
     try {
-      photonModule = await import("@silvia-odwyer/photon-node");
-      return photonModule;
+      const photon = load(path.join(packages, home, "node_modules", "@silvia-odwyer", "photon-node")) as PhotonModule;
+      if (typeof photon.PhotonImage?.new_from_byteslice === "function") return (photonModule = photon);
     } catch {
-      photonModule = null;
-      return photonModule;
+      // A failed load must not disable image input for the lifetime of the worker.
     }
-  })();
-  return loadPromise;
+  }
+  if (!warned) {
+    warned = true;
+    console.warn("[images] Could not load the image decoder from the runtime or desktop workspace.");
+  }
+  return null;
 };
 
 export interface VerifiedDecodedImage {

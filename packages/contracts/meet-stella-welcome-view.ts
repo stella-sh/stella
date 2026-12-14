@@ -8,7 +8,7 @@ export const MEET_STELLA_WELCOME_RESTING_VIEW_PATH = "stella-guide/welcome-demos
  * The welcome's inline demos: the guide's four errands on a fixed stage that plays them in turn, with the guide's
  * strings. `resting`: the stage shows the first errand done and plays nothing until a tab is picked.
  */
-export const meetStellaWelcomeViewSource = (strings: Record<MeetStellaGuideKey, string>, { resting = false }: { resting?: boolean } = {}): string =>
+export const meetStellaWelcomeViewSource = (strings: Record<MeetStellaGuideKey | "example", string>, { resting = false }: { resting?: boolean } = {}): string =>
   MEET_STELLA_WELCOME_VIEW_TEMPLATE.replace("__STRINGS__", () => JSON.stringify(strings)).replace("__RESTING__", resting ? "true" : "false");
 
 const MEET_STELLA_WELCOME_VIEW_TEMPLATE: string = `import { Column, Divider, Icon, Pressable, Progress, Row, Stack, Text, createContext, useContext, useFrame, useMemo, useState, useTheme, useViewport, type BoxProps, type Child } from "@stella/view";
@@ -108,7 +108,8 @@ function Scene({ icon, where, p, children }: { icon: string; where: string; p: P
     <Column width="full" height={live ? "full" : undefined} justify="between" gap={12}>
       <Row gap={6} align="center">
         <Icon name={icon} size={13} color={p.muted} />
-        <Text size={12.5} color={p.muted} lines={1}>{where}</Text>
+        <Text size={12.5} color={p.muted} lines={1} grow>{where}</Text>
+        <Text size={12.5} color={p.muted} lines={1}>{S.example}</Text>
       </Row>
       <Column width="full" gap={8}>
         {children}

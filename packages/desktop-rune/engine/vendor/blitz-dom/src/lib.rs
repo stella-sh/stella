@@ -90,6 +90,7 @@ pub use select::{POPUP_PAD_Y, POPUP_ROW_PAD_X, PopupRow, SELECT_ARROW_SPACE, Sel
 pub use node::{range_fraction, range_state, range_value_string, snap_range};
 pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
 pub use crate::layout::replaced::IntrinsicSizes;
+pub use crate::layout::sticky::ViewportSticky;
 pub use crate::layout::text_transform::{full_size_kana, full_width};
 #[cfg(feature = "custom-widget")]
 pub use crate::node::Widget;

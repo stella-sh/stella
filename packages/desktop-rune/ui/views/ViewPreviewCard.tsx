@@ -1,3 +1,4 @@
+import { RunePageFrame } from "./RunePageFrame";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ViewChild } from "@stella/views/protocol";
 import type { ViewRelease } from "@stella/views/session";
@@ -120,6 +121,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const key = stillKey(filePath, tk.dark);
   const [still, setStill] = useState<ViewChild | null>(() => current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
   const [failed, setFailed] = useState(false);
+  const [rune, setRune] = useState<ViewSnapshot | null>(null);
   const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
@@ -135,6 +137,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   useEffect(() => {
     setStill(current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
     setFailed(false);
+    setRune(null);
     setPage(null);
   }, [key, version]);
   useEffect(() => {
@@ -173,7 +176,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       release = null;
     };
     const running = Boolean(views.snapshot(filePath)?.tree);
+    let pad = DESIGN_PAD;
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
+      setRune(snapshot.rune ? snapshot : null);
+      if (snapshot.rune) { setPage(null); return; }
       if (snapshot.html && !snapshot.tree) {
         setPage(snapshot as ViewSnapshot & { html: string });
         return;
@@ -183,6 +189,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         return;
       }
       setPage(null);
+      if (!running && pad && typeof snapshot.tree === "object" && snapshot.tree.t === "Rune") {
+        pad = 0;
+        views.viewport(filePath, DESIGN_W, DESIGN_H);
+      }
       last = snapshot.tree;
       lastHash = snapshot.sourceHash ?? null;
       setStill(snapshot.tree);
@@ -191,7 +201,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         timer = setTimeout(finish, SETTLE_MS);
       }
     }, { still: true });
-    if (!running) views.viewport(filePath, DESIGN_W - DESIGN_PAD * 2, DESIGN_H - DESIGN_PAD * 2);
+    if (!running && pad) views.viewport(filePath, DESIGN_W - pad * 2, DESIGN_H - pad * 2);
     return () => {
       if (timer) clearTimeout(timer);
       release?.();
@@ -206,6 +216,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     else onOpen();
   }, [onOpen]);
   const openDrive = useOwnViewDriveOpener(filePath);
+  const inset = still && typeof still === "object" && still.t === "Rune" ? 0 : DESIGN_PAD;
   const placeholder = (
     <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
       <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={22} color={failed ? tk.c.textMuted : tk.c.border} />
@@ -214,11 +225,15 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
-        {page && onScreen ? (
+        {rune && onScreen ? (
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
+            <RunePageFrame id={`${scope}-page`} filePath={filePath} snapshot={rune} theme={theme} title={title} still />
+          </col>
+        ) : page && onScreen ? (
           <HtmlViewPreview filePath={filePath} snapshot={page} title={title} theme={theme} width={DESIGN_W} height={DESIGN_H} scale={SCALE} fallback={placeholder} />
         ) : still ? (
-          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openDrive} />
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={inset} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
+            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - inset * 2} front={false} mode={STILL} openDrive={openDrive} />
           </col>
         ) : placeholder}
         <box

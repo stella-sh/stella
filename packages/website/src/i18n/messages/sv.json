@@ -770,6 +770,12 @@
       "title": "Skaffa Stella.",
       "lede": "Det bästa sättet att använda din ChatGPT-, Claude- eller Gemini-plan."
     },
+    "task": {
+      "label": "Välj en första uppgift (valfritt)",
+      "day": "Hjälp mig att planera dagen.",
+      "computer": "Hjälp mig att lösa ett datorproblem.",
+      "weekend": "Ge mig tre idéer till ett helgprojekt."
+    },
     "list": {
       "title": "Alla nedladdningar",
       "thisDevice": "Den här enheten",

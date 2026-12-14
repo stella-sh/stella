@@ -33,22 +33,8 @@ use taffy::{Point, Rect};
 /// child by `resolve_layout_children`, anonymous blocks included).
 pub fn hoisted_child_position(tree: &NodeTree, sc_root_id: NodeId, child_id: NodeId) -> Point<f32> {
     let child = &tree[child_id];
-    let mut position = Point::ZERO;
+    let mut position = child.viewport_fixed_offset();
     let mut current = child.containing_block();
-
-    // A fixed-position box whose containing block is the root element is
-    // positioned against the viewport and does not scroll with it: cancel the
-    // scroll the walk below (or the stacking-context root itself) applies.
-    // A fixed box contained by a transformed ancestor scrolls with it.
-    if child.taffy_position() == taffy::Position::Fixed
-        && let Some(cb) = current.and_then(|id| tree.get(id))
-        && cb.containing_block().is_none()
-    {
-        let scroll_offset = *cb.scroll_offset();
-        let viewport_scroll = tree.viewport_scroll();
-        position.x += scroll_offset.x as f32 + viewport_scroll.x as f32;
-        position.y += scroll_offset.y as f32 + viewport_scroll.y as f32;
-    }
 
     while let Some(id) = current {
         if id == sc_root_id {

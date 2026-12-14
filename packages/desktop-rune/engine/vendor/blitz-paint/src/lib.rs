@@ -11,6 +11,10 @@ mod gradient;
 mod kurbo_css;
 mod layers;
 mod render;
+mod scroll;
+pub use scroll::{
+    ScrollException, ScrollLayer, ScrollMotion, ScrollScene, StickyMotion, paint_scroll_scene,
+};
 mod sizing;
 mod text;
 mod text_decorations;

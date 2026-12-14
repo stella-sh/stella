@@ -412,6 +412,10 @@
         "reported": "{name} jelentve"
       },
       "starters": {
+        "ideas": {
+          "label": "Adj három ötletet",
+          "prompt": "Javasolj három hasznos dolgot, amit el tudsz végezni helyettem ezen a gépen. Mindegyikhez adj egy rövid példát, amit kipróbálhatok. Egyelőre csak ötleteket kérek, ne nézd át a fájljaimat."
+        },
         "label": "Próbáld ki valamelyiket",
         "downloads": {
           "label": "Letöltések rendbetétele",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
+        "start": "Válassz egy ötletet, vagy írd le, mit szeretnél. Ingyen, bejelentkezés nélkül is elkezdheted.",
+        "example": "Példa",
         "ask": "Mondd el, mit vegyek le a válladról. Íme egy kis ízelítő abból, mit tudok:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "A Stella addig nem használhatja, amíg újra hozzá nem adod.",
       "confirmRemoveDeviceTitle": "Eltávolítod: {name}?",
       "confirmRemoveDeviceBody": "Többé nem kapja meg a mentett értékeidet."
-    },
-    "googleComposio": {
-      "title": "Composio használata a Google-hoz",
-      "description": "A Google a Stellán keresztül csatlakozik. Kapcsold be, ha az új Google-fiókokat a Composión keresztül szeretnéd csatlakoztatni. A már csatlakoztatott fiókok továbbra is működnek.",
-      "loadError": "A beállítást nem sikerült betölteni.",
-      "saveError": "A mentés nem sikerült. Próbáld újra.",
-      "retry": "Újra"
     },
     "anonymousCounts": {
       "title": "Névtelen használati számok küldése",

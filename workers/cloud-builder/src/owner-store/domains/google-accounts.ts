@@ -107,16 +107,25 @@ const rowsOf = (db: OwnerDbReader): GoogleAccountRow[] =>
 export const hasStellaGoogleAccounts = (db: OwnerDbReader): boolean =>
   Boolean(db.one("SELECT 1 AS found FROM google_accounts LIMIT 1"));
 
-export const stellaGoogleAccounts = (db: OwnerDbReader, integrationId: string): IntegrationAccount[] =>
-  rowsOf(db)
+// An existing service-specific primary takes precedence over the shared
+// Google primary. Never silently substitute another account if it is absent.
+const serviceDefault = (db: OwnerDbReader, integrationId: string) =>
+  db.one<{ email: string | null }>("SELECT email FROM google_service_defaults WHERE integration_id = ?", integrationId);
+
+export const gmailNeedsReconnect = (db: OwnerDbReader): boolean => Boolean(serviceDefault(db, "gmail"));
+
+export const stellaGoogleAccounts = (db: OwnerDbReader, integrationId: string): IntegrationAccount[] => {
+  const preferred = serviceDefault(db, integrationId);
+  return rowsOf(db)
     .filter((row) => grants(row, integrationId))
     .map((row) => ({
       id: row.email,
       email: row.email,
       label: row.email,
-      primary: row.is_primary === 1,
+      primary: preferred ? preferred.email === row.email : row.is_primary === 1,
       connected: row.needs_reconnect === 0,
     }));
+};
 
 const redirectUriOf = (env: Cloudflare.Env): string => {
   const base = env.CLOUD_BUILDER_PUBLIC_URL?.replace(/\/+$/u, "");
@@ -243,6 +252,7 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
     : [...GOOGLE_OAUTH_SCOPES];
   const now = Date.now();
   const first = !hasStellaGoogleAccounts(ctx.db);
+  const firstGmail = scopes.includes(googleServiceOf("gmail")!.scope) && stellaGoogleAccounts(ctx.db, "gmail").length === 0;
   ctx.db.run(
     `INSERT INTO google_accounts (email, google_user_id, access_token, refresh_token, scopes,
        access_token_expires_at, is_primary, needs_reconnect, created_at, updated_at, grant_id)
@@ -264,6 +274,7 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
     now,
     crypto.randomUUID(),
   );
+  if (firstGmail) ctx.db.run("DELETE FROM google_service_defaults WHERE integration_id = 'gmail' AND email IS NULL");
   return { email };
 };
 
@@ -350,8 +361,23 @@ const accessTokenOf = async (ctx: OwnerContext, row: GoogleAccountRow, rejected?
 
 const resolveRow = (ctx: OwnerContext, integrationId: string, account?: string): GoogleAccountRow => {
   const rows = rowsOf(ctx.db).filter((row) => grants(row, integrationId));
-  if (rows.length === 0) throw new RpcError("CONFLICT", NOT_CONNECTED, { reason: "not_connected" });
-  if (!account) return rows.find((row) => row.is_primary === 1) ?? rows[0]!;
+  if (rows.length === 0) {
+    const message = integrationId === "gmail" && gmailNeedsReconnect(ctx.db)
+      ? "Reconnect Gmail in Stella's Email tab, then try again."
+      : NOT_CONNECTED;
+    throw new RpcError("CONFLICT", message, { reason: "not_connected" });
+  }
+  if (!account?.trim()) {
+    const preferred = serviceDefault(ctx.db, integrationId);
+    if (!preferred) return rows.find((row) => row.is_primary === 1) ?? rows[0]!;
+    const match = rows.find((row) => row.email === preferred.email);
+    if (match) return match;
+    throw new RpcError(
+      "CONFLICT",
+      "The primary account needs reconnecting. Reconnect it, choose a new primary or specify an account.",
+      { reason: "account_unavailable" },
+    );
+  }
   const wanted = account.trim().toLowerCase();
   const found = rows.find((row) => row.email === wanted);
   if (!found) {
@@ -424,6 +450,7 @@ export const stellaGmailTokens = async (
 export const setPrimaryStellaGoogleAccount = (ctx: OwnerContext, integrationId: string, account: string): IntegrationAccount[] => {
   const row = resolveRow(ctx, integrationId, account);
   ctx.db.run("UPDATE google_accounts SET is_primary = CASE WHEN email = ? THEN 1 ELSE 0 END", row.email);
+  ctx.db.run("DELETE FROM google_service_defaults WHERE integration_id = ?", integrationId);
   return stellaGoogleAccounts(ctx.db, integrationId);
 };
 
@@ -434,6 +461,7 @@ export const removeStellaGoogleAccount = async (
 ): Promise<IntegrationAccount[]> => {
   const row = resolveRow(ctx, integrationId, account);
   ctx.db.run("DELETE FROM google_accounts WHERE email = ?", row.email);
+  ctx.db.run("DELETE FROM google_service_defaults WHERE email = ?", row.email);
   if (row.is_primary === 1) {
     ctx.db.run(
       "UPDATE google_accounts SET is_primary = 1 WHERE email = (SELECT email FROM google_accounts ORDER BY created_at ASC LIMIT 1)",
@@ -452,5 +480,6 @@ export const purgeStellaGoogleAccounts = async (ctx: OwnerContext): Promise<void
   for (const row of rowsOf(ctx.db)) {
     await revokeGoogleToken(row.refresh_token ?? row.access_token);
   }
+  ctx.db.run("DELETE FROM google_service_defaults");
   ctx.db.run("DELETE FROM google_accounts");
 };

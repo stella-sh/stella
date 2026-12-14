@@ -770,6 +770,12 @@
       "title": "Pobierz Stellę.",
       "lede": "Najlepszy sposób, by korzystać z planu ChatGPT, Claude lub Gemini."
     },
+    "task": {
+      "label": "Wybierz pierwsze zadanie (opcjonalnie)",
+      "day": "Pomóż mi zaplanować dzień.",
+      "computer": "Pomóż mi rozwiązać problem z komputerem.",
+      "weekend": "Podaj trzy pomysły na weekendowy projekt."
+    },
     "list": {
       "title": "Wszystkie wersje",
       "thisDevice": "To urządzenie",

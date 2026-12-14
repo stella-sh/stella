@@ -1,0 +1,94 @@
+name: PsychoScript web build
+
+# The WebAssembly build of Stella's PsychoScript line (1missthesun/psychoscript branch `stella-web`: the `stella` line
+# plus the psychoscript-web crate), vendored at packages/desktop-rune/web/views/vendor/psychoscript-web. Rebuilt here
+# whenever that line's rust/ tree changes, so the Rune catch-up (scripts/rune-catch-up.mjs) never builds it on a Mac.
+# Start it: `gh workflow run psychoscript-web.yml -f ps_ref=<sha>`. The artifact `psychoscript-web-<sha>` holds
+# psychoscript_web_bg.wasm, psychoscript_web.js (wasm-bindgen glue) and SOURCE (sha, rust tree, toolchain, sha256).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ps_ref:
+        description: "1missthesun/psychoscript commit (a stella-web commit)"
+        required: true
+
+run-name: PsychoScript web build for ${{ inputs.ps_ref }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psychoscript-web-${{ inputs.ps_ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      PS_REF: ${{ inputs.ps_ref }}
+    steps:
+      - name: Check the ref
+        run: |
+          set -euo pipefail
+          [[ "$PS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "ps_ref must be a full commit sha, got '$PS_REF'" >&2; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          repository: 1missthesun/psychoscript
+          ref: ${{ inputs.ps_ref }}
+          path: psychoscript
+
+      - name: Toolchain (rust/rust-toolchain.toml), wasm-bindgen at rust/Cargo.lock's version, binaryen version_133
+        working-directory: psychoscript/rust
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          v=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)
+          [ -n "$v" ] || { echo "no wasm-bindgen in rust/Cargo.lock" >&2; exit 1; }
+          echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sfL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$v/wasm-bindgen-$v-x86_64-unknown-linux-musl.tar.gz" \
+            | tar xz -C "$RUNNER_TEMP" && cp "$RUNNER_TEMP/wasm-bindgen-$v-x86_64-unknown-linux-musl/wasm-bindgen" "$RUNNER_TEMP/bin/"
+          curl -sfL --retry 3 https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz \
+            | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/binaryen-version_133/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: psychoscript/rust
+          shared-key: psychoscript-web
+
+      - name: Build (web/scripts/build-wasm.sh)
+        working-directory: psychoscript
+        run: |
+          set -euo pipefail
+          wasm-bindgen --version
+          wasm-opt --version
+          web/scripts/build-wasm.sh
+
+      - name: Artifact
+        working-directory: psychoscript
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cp web/wasm/psychoscript_web_bg.wasm web/wasm/psychoscript_web.js "$RUNNER_TEMP/out/"
+          {
+            echo "stella-web $(git rev-parse HEAD)"
+            echo "rust-tree $(git rev-parse HEAD:rust)"
+            echo "web-tree $(git rev-parse HEAD:web)"
+            echo "toolchain $(cd rust && rustc --version)"
+            echo "wasm-bindgen $WASM_BINDGEN"
+            echo "wasm-opt binaryen version_133"
+            echo "sha256 $(sha256sum web/wasm/psychoscript_web_bg.wasm | cut -d' ' -f1)"
+          } | tee "$RUNNER_TEMP/out/SOURCE" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psychoscript-web-${{ inputs.ps_ref }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30

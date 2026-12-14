@@ -770,6 +770,12 @@
       "title": "Hent Stella.",
       "lede": "Den bedste måde at bruge dit ChatGPT-, Claude- eller Gemini-abonnement på."
     },
+    "task": {
+      "label": "Vælg en første opgave (valgfrit)",
+      "day": "Hjælp mig med at planlægge min dag.",
+      "computer": "Hjælp mig med et computerproblem.",
+      "weekend": "Giv mig tre idéer til et weekendprojekt."
+    },
     "list": {
       "title": "Alle downloads",
       "thisDevice": "Denne enhed",

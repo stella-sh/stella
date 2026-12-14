@@ -32,8 +32,10 @@ export type GoogleTokenResponse = {
 const readString = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
 
-export const googleClient = (env: Cloudflare.Env): GoogleClient | null => {
-  const raw = (env as unknown as Record<string, unknown>).GOOGLE_CLOUD_OAUTH_CLIENT_JSON;
+type GoogleEnv = { CLOUD_BUILDER_PUBLIC_URL?: string; GOOGLE_CLOUD_OAUTH_CLIENT_JSON?: string };
+
+export const googleClient = (env: GoogleEnv): GoogleClient | null => {
+  const raw = env.GOOGLE_CLOUD_OAUTH_CLIENT_JSON;
   if (typeof raw !== "string" || !raw.trim()) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -112,7 +114,6 @@ type GoogleService = {
   name: string;
   category: string;
   description: string;
-  iconUrl: string;
   scope: string;
 };
 
@@ -122,7 +123,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Gmail",
     category: "email",
     description: "Read, search, send and organize email in Gmail.",
-    iconUrl: "https://logos.composio.dev/api/gmail",
     scope: "https://www.googleapis.com/auth/gmail.modify",
   },
   {
@@ -130,7 +130,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Google Calendar",
     category: "productivity",
     description: "See, create and change events in Google Calendar.",
-    iconUrl: "https://logos.composio.dev/api/googlecalendar",
     scope: "https://www.googleapis.com/auth/calendar",
   },
   {
@@ -138,7 +137,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Google Drive",
     category: "productivity",
     description: "Find, read, create and share files in Google Drive.",
-    iconUrl: "https://logos.composio.dev/api/googledrive",
     scope: "https://www.googleapis.com/auth/drive",
   },
   {
@@ -146,7 +144,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Google Docs",
     category: "productivity",
     description: "Read, create and edit Google Docs.",
-    iconUrl: "https://logos.composio.dev/api/googledocs",
     scope: "https://www.googleapis.com/auth/documents",
   },
   {
@@ -154,7 +151,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Google Sheets",
     category: "productivity",
     description: "Read and write Google Sheets.",
-    iconUrl: "https://logos.composio.dev/api/googlesheets",
     scope: "https://www.googleapis.com/auth/spreadsheets",
   },
   {
@@ -162,7 +158,6 @@ export const GOOGLE_SERVICES: readonly GoogleService[] = [
     name: "Google Tasks",
     category: "productivity",
     description: "See, add and complete items in Google Tasks.",
-    iconUrl: "https://logos.composio.dev/api/googletasks",
     scope: "https://www.googleapis.com/auth/tasks",
   },
 ];
@@ -186,7 +181,6 @@ export const stellaGoogleCatalogEntry = (id: string): IntegrationCatalogEntry | 
     auth: ["OAUTH2"],
     catalogToolCount: googleActionsFor(service.id).length,
     description: service.description,
-    iconUrl: service.iconUrl,
     status: "ready",
     enabled: true,
     updatedAt: CATALOG_UPDATED_AT,
@@ -1395,7 +1389,7 @@ const toAction = (spec: ActionSpec): IntegrationAction => ({
     readOnlyHint: spec.readOnly,
     destructiveHint: spec.destructive === true,
     idempotentHint: spec.readOnly,
-    source: "composio_tool_tags",
+    source: "stella",
   },
   revision: String(CATALOG_UPDATED_AT),
   inputSchema: spec.schema,
@@ -1477,38 +1471,12 @@ type ConnectorSourceLike = {
   >;
 };
 
-export const withStellaGoogle = <Source extends ConnectorSourceLike>(
-  base: Source,
-  routes: () => Promise<Record<string, "stella" | "composio">>,
-): Source => {
-  let cached: Promise<Record<string, "stella" | "composio">> | undefined;
-  const routesOnce = () =>
-    (cached ??= routes().catch((error: unknown) => {
-      cached = undefined;
-      console.error(JSON.stringify({
-        event: "google_routes_failed",
-        message: error instanceof Error ? error.message : String(error),
-      }));
-      return {};
-    }));
-  const stellaIds = async () =>
-    Object.entries(await routesOnce())
-      .filter(([, route]) => route === "stella")
-      .map(([id]) => id);
+export const googleConnectorSource = (env: GoogleEnv): ConnectorSourceLike => {
+  const available = Boolean(googleClient(env) && env.CLOUD_BUILDER_PUBLIC_URL);
   return {
-    ...base,
-    catalog: async () => {
-      const [entries, ids] = await Promise.all([base.catalog(), stellaIds()]);
-      return [
-        ...entries.filter((entry) => !ids.includes(entry.id)),
-        ...ids.flatMap((id) => {
-          const entry = stellaGoogleCatalogEntry(id);
-          return entry ? [entry] : [];
-        }),
-      ];
-    },
+    catalog: async () => available ? GOOGLE_SERVICES.flatMap(({ id }) => stellaGoogleCatalogEntry(id) ?? []) : [],
     actions: async (args) => {
-      if (!(await stellaIds()).includes(args.id)) return await base.actions(args);
+      if (!available || !isStellaGoogleIntegration(args.id)) return null;
       const all = googleActionsFor(args.id);
       const words = (args.query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
       const actions = all.filter(

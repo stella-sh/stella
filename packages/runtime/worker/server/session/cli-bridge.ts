@@ -34,30 +34,6 @@ import type * as SessionConfig from "./config.js";
 import type * as RunnerCell from "./runner-cell.js";
 import type { SessionFinalizer } from "./storage.js";
 
-type ConnectorBrokers =
-  typeof import("../../backend-connector-action-broker.js");
-
-let connectorBrokers: Promise<ConnectorBrokers> | undefined;
-
-const lazyConnectorBroker = <Args extends unknown[], Result>(
-  make: (brokers: ConnectorBrokers) => (...args: Args) => Promise<Result>,
-): ((...args: Args) => Promise<Result>) => {
-  let broker: ((...args: Args) => Promise<Result>) | undefined;
-  return async (...args) => {
-    if (!broker) {
-      connectorBrokers ??=
-        import("../../backend-connector-action-broker.js").catch(
-          (error: unknown) => {
-            connectorBrokers = undefined;
-            throw error;
-          },
-        );
-      broker = make(await connectorBrokers);
-    }
-    return await broker(...args);
-  };
-};
-
 export interface Interface {
   readonly socketPath: string | undefined;
   readonly requestMedia: NonNullable<ToolHostOptions["requestMedia"]>;
@@ -113,59 +89,6 @@ export const make = async (args: {
     return baseUrl && authToken ? { baseUrl, authToken } : null;
   };
 
-  const runBackendConnectorAction = lazyConnectorBroker((brokers) =>
-    brokers.createBackendConnectorActionBroker({
-      stellaDataDir: init.stellaDataDirPath,
-      getSiteAuth: () => {
-        const baseUrl = config.get().backendUrl?.trim();
-        const authToken = config.get().authToken?.trim();
-        return baseUrl && authToken ? { baseUrl, authToken } : null;
-      },
-      refreshSiteAuth: async () => {
-        try {
-          return await refreshSiteAuth();
-        } catch {
-          return null;
-        }
-      },
-    }),
-  );
-
-  const listBackendConnections = lazyConnectorBroker((brokers) =>
-    brokers.createBackendConnectionsBroker({
-      getSiteAuth: () => {
-        const baseUrl = config.get().backendUrl?.trim();
-        const authToken = config.get().authToken?.trim();
-        return baseUrl && authToken ? { baseUrl, authToken } : null;
-      },
-      refreshSiteAuth: async () => {
-        try {
-          return await refreshSiteAuth();
-        } catch {
-          return null;
-        }
-      },
-    }),
-  );
-
-  const listBackendConnectorActions = lazyConnectorBroker((brokers) =>
-    brokers.createBackendConnectorActionsBroker({
-      stellaDataDir: init.stellaDataDirPath,
-      getSiteAuth: () => {
-        const baseUrl = config.get().backendUrl?.trim();
-        const authToken = config.get().authToken?.trim();
-        return baseUrl && authToken ? { baseUrl, authToken } : null;
-      },
-      refreshSiteAuth: async () => {
-        try {
-          return await refreshSiteAuth();
-        } catch {
-          return null;
-        }
-      },
-    }),
-  );
-
   const liveSession = {
     getSiteAuth: () => {
       const baseUrl = config.get().backendUrl?.trim();
@@ -207,9 +130,6 @@ export const make = async (args: {
         }
       },
       handlers: {
-        runBackendConnectorAction,
-        listBackendConnectorActions,
-        listBackendConnections,
         requestMedia,
         requestXApi,
         requestAccountMcp,

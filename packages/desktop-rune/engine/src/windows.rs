@@ -16,6 +16,7 @@ pub struct Win {
     pub node: u32,
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
+    pub rune_fields: crate::rune_page::Fields,
     pub bg: Option<rune::Color>,
 }
 
@@ -145,12 +146,13 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
             let (w, h) = (r[2] * k, r[3] * k);
             let slot = e.windows.entry(s.node).or_default();
             let size = Some((w, h));
-            let changed = slot.size != size;
-            let initial = slot.size.is_none();
+            let initial = !slot.size_reported;
+            let changed = initial || slot.size != size;
             if changed && !initial {
                 slot.resized_at = Some(std::time::Instant::now());
             }
             slot.size = size;
+            slot.size_reported = true;
             (w, h, changed, initial)
         });
         if changed {
@@ -248,6 +250,10 @@ pub fn boot_appearance() -> Option<serde_json::Value> {
 
 pub fn system_dark() -> Option<bool> {
     SYSTEM_DARK.with(|d| d.get())
+}
+
+pub fn reduced_motion() -> bool {
+    crate::motion::reduced(SYSTEM_REDUCED_MOTION.with(|r| r.get()).unwrap_or(false))
 }
 
 pub fn appearance() -> serde_json::Value {
@@ -705,6 +711,12 @@ fn minimize_when_shown(node: u32, tx: &mut Tx) {
     }
     tx.wake_after(std::time::Duration::from_millis(16));
 }
+#[cfg(target_os = "linux")]
+pub fn retained_window_state(node: u32) -> (bool, bool, bool) {
+    let (_, maximized, full) = SEEN.with_borrow(|m| m.get(&node).copied().unwrap_or_default());
+    (is_minimized(node), maximized, full)
+}
+
 fn note_minimized(node: u32, minimized: bool) {
     if MINIMIZED.with(|m| m.borrow_mut().insert(node, minimized)).unwrap_or(false) != minimized {
         window_event(node, if minimized { "minimize" } else { "restore" }, json!({}));
@@ -841,7 +853,7 @@ fn open(node: u32, p: &Props) {
     let props = p.clone();
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
-        .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
+        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), bg: None })
         .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
@@ -917,7 +929,9 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             }
             slot.dirty = true;
             slot.committed = false;
-            slot.size = None;
+            // An unchanged surface need not get another layout. Keep its measured size for
+            // subsequent Wayland handoffs, but the next resize still initializes this node.
+            slot.size_reported = false;
             let dropped_cmds = if crate::last_frame::is_ours(old) { Vec::new() } else { std::mem::take(&mut slot.cmds) };
             let (focused, waker) = (slot.focused, slot.waker.clone());
             engine::with(|e| {
@@ -1029,7 +1043,6 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     }
     RETIRE_BELOW.set(0);
     crate::dormant_input::taken_over();
-    #[cfg(any(target_os = "macos", windows))]
     crate::retained_host::taken_over();
     REBOUND_RESTORE.set(true);
     if let Some(after) = crate::js_host::took_over() {
@@ -1117,7 +1130,6 @@ fn drain(polling: u32) {
     }
 }
 
-#[cfg(any(target_os = "macos", windows))]
 pub fn replace_bridge(rx: std::sync::mpsc::Receiver<Msg>, child: std::process::Child) {
     BRIDGE_CLOSED.set(false);
     HELD.take();
@@ -1148,7 +1160,6 @@ fn drain_bridge(polling: u32) -> bool {
         engine::with(|e| e.ts_dead = true);
         eprintln!("stella-engine: TS host disconnected");
     }
-    #[cfg(any(target_os = "macos", windows))]
     if crate::retained_host::retiring() {
         for msg in batches {
             if let Msg::Batch(ops, _) = msg {
@@ -1299,6 +1310,7 @@ fn drain_bridge(polling: u32) -> bool {
         crate::media::forget(*n);
         crate::surface::forget(*n);
         crate::html_page::forget(*n);
+        crate::rune_page::forget(*n);
         forget_selection(*n);
     }
     for v in cmds {
@@ -1650,7 +1662,8 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         wake_dirty(s.node);
     }
     crate::media::tell_drawn();
-    let decoded = crate::media::decoded_since_built();
+    let mut decoded = crate::media::decoded_since_built();
+    decoded.extend(crate::html_page::updates(s.node, tx));
     let sized = !decoded.is_empty();
     if sized {
         engine::with(|e| decoded.into_iter().for_each(|n| e.tree.touch(n)));
@@ -1747,6 +1760,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::html_page::poll(node, tx);
+    changed |= crate::rune_page::poll(s, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
     if s.main {

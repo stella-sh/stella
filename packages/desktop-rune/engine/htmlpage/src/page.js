@@ -1702,7 +1702,10 @@
   g.requestIdleCallback = function (f, o) { return setTimeout(function () { f({ didTimeout: false, timeRemaining: function () { return 10; } }); }, 1); };
   g.cancelIdleCallback = function (id) { clearTimeout(id); };
   var ios = [], ros = [];
-  function syncObserving() { N.observing(ios.some(function (o) { return o._t.length; }) || ros.some(function (o) { return o._t.length; })); }
+  function syncObserving() {
+    var intersections = ios.some(function (o) { return o._t.length; });
+    N.observing(intersections || ros.some(function (o) { return o._t.length; }), intersections);
+  }
   function margins(s) {
     var p = String(s || "0px").trim().split(/\s+/).map(function (x) { return { v: parseFloat(x) || 0, pct: /%$/.test(x) }; });
     while (p.length < 4) p.push(p[p.length === 3 ? 1 : p.length === 2 ? 0 : 0]);

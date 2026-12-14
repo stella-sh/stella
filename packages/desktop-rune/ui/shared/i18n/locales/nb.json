@@ -412,6 +412,10 @@
         "reported": "{name} rapportert"
       },
       "starters": {
+        "ideas": {
+          "label": "Gi meg tre ideer",
+          "prompt": "Foreslå tre nyttige ting du kan gjøre for meg på denne datamaskinen. Gi et kort eksempel på hver av dem som jeg kan prøve. Foreløpig vil jeg bare ha ideer, så ikke se gjennom filene mine."
+        },
         "label": "Prøv en av disse",
         "downloads": {
           "label": "Rydd i Nedlastinger",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
+        "start": "Velg et forslag eller skriv hva du trenger hjelp med. Du kan starte gratis uten å logge inn.",
+        "example": "Eksempel",
         "ask": "Fortell meg hva du vil ha tatt av hendene dine. Her er en smakebit på hva jeg kan:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "Stella kan ikke bruke den igjen før du legger den til på nytt.",
       "confirmRemoveDeviceTitle": "Fjerne {name}?",
       "confirmRemoveDeviceBody": "Den slutter å få de lagrede verdiene dine."
-    },
-    "googleComposio": {
-      "title": "Bruk Composio for Google",
-      "description": "Google kobles til via Stella. Slå på for å koble nye Google-kontoer via Composio i stedet. Kontoer du allerede har koblet til, fortsetter å virke.",
-      "loadError": "Kunne ikke laste inn innstillingen.",
-      "saveError": "Kunne ikke lagre. Prøv igjen.",
-      "retry": "Prøv igjen"
     },
     "anonymousCounts": {
       "title": "Send anonyme brukstall",

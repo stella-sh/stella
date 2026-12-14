@@ -9,7 +9,7 @@ import {
   DESKTOP_AUTH_ORIGIN,
   DESKTOP_SERVER_ID_PATTERN as SERVER_ID_PATTERN,
 } from "@stella/contracts/desktop/auth-storage";
-import { app, powerMonitor, shell } from "../../host/platform/index.ts";
+import { app, powerMonitor, safeStorage, shell } from "../../host/platform/index.ts";
 import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -222,6 +222,8 @@ class ProtectedStorageUnavailableError extends Error {
     super("Protected storage is unavailable.");
   }
 }
+
+const linuxKeyringUnavailable = () => process.platform === "linux" && !safeStorage.isEncryptionAvailable();
 
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const CHALLENGE_TIMEOUT_MS = 3 * 60_000;
@@ -1031,7 +1033,10 @@ export class AuthService {
     if (this.lastSessionSnapshot) return this.lastSessionSnapshot;
     const identityIntent = this.getIdentityIntent();
     const staleSession = this.getBoundStoredSession();
-    if (!this.getBearerToken()) return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
+    if (!this.getBearerToken()) {
+      if (identityIntent === "connected" && linuxKeyringUnavailable()) return null;
+      return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
+    }
     if (!staleSession) return null;
     return {
       status: "unknown",
@@ -1045,6 +1050,12 @@ export class AuthService {
     const identityIntent = this.getIdentityIntent();
     const staleSession = this.getBoundStoredSession();
     if (!this.getBearerToken()) {
+      // There is nothing to write on a first start without a keyring. If an existing account
+      // is locked, let the interface retry instead of treating its token as missing or expired.
+      if (linuxKeyringUnavailable()) {
+        if (identityIntent === "connected") throw new ProtectedStorageUnavailableError();
+        return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
+      }
       return this.commitSessionSnapshot(
         resolveMissingCredentialSnapshot({ identityIntent, staleSession }),
       );
@@ -1516,7 +1527,9 @@ export class AuthService {
   configurePiRuntime(config: { backendUrl: string }) {
     const backendBefore = this.getBackendUrl();
     this.pendingBackendUrl = readConfiguredBackendUrl(config.backendUrl);
-    if (this.pendingBackendUrl) {
+    // A Linux desktop without Secret Service can use the configured URL for this session.
+    // Don't let an optional cache write block the runner or touch existing sealed credentials.
+    if (this.pendingBackendUrl && !linuxKeyringUnavailable()) {
       this.setAuthStorageItem(BACKEND_URL_STORAGE_KEY, this.pendingBackendUrl);
     }
     const runner = this.options.runnerTarget.getRunner();

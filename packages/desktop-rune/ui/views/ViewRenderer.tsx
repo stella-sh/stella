@@ -9,6 +9,7 @@ import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, use
 import type { Cursor } from "../rune";
 import { ViewCanvas, type BindCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
+import { PortableRuneNode } from "./PortableRuneNode";
 import { ViewDatePicker } from "./ViewDatePicker";
 import { ViewMap } from "./ViewMap";
 import { ViewTable } from "./ViewTable";
@@ -162,7 +163,7 @@ function textVariantsFor(body: ViewBodyText): TextVariants {
 }
 
 const PAGE_TEXT: { variants: TextVariants; color?: string } = { variants: TEXT_VARIANTS };
-const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE_TEXT);
+const TextScale = createContext<{ variants: TextVariants; color?: string; bodyText?: ViewBodyText }>(PAGE_TEXT);
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
@@ -313,12 +314,17 @@ export function iconNamed(name: unknown): IconData | null {
   if (!lucide) return remember(null);
   const kit = kitIndex.get(lucide);
   if (kit) return remember(kit);
+  return remember(lucideIcon(lucide));
+}
+
+function lucideIcon(lucide: unknown): IconData | null {
+  if (typeof lucide !== "string" || !catalog || !Object.hasOwn(catalog.VIEW_ICONS, lucide)) return null;
   let icon = lucideIcons.get(lucide);
   if (!icon) {
     icon = { name: `lucide/${lucide}`, view: 24, body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${catalog.VIEW_ICONS[lucide]}</g>` };
     lucideIcons.set(lucide, icon);
   }
-  return remember(icon);
+  return icon;
 }
 
 const optionList = (options: unknown): { value: string; label: string }[] =>
@@ -365,7 +371,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   const paint = paintFor(t);
   const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
-  const { variants, color: bodyColor } = useContext(TextScale);
+  const { variants, color: bodyColor, bodyText } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
   }
@@ -380,6 +386,12 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     return nextInRow === inRow ? children : <InRow.Provider value={nextInRow}>{children}</InRow.Provider>;
   };
   switch (node.t) {
+    case "Rune":
+      return (
+        <PortableRuneNode node={node} id={id} t={t} bodyText={bodyText} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
+          <Children nodes={node.c} path={path} />
+        </PortableRuneNode>
+      );
     case "Column":
       return <col {...boxProps(p, t, paint)}>{renderKids()}</col>;
     case "Row":
@@ -1148,15 +1160,20 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
     [onSize],
   );
   const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
-  const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
-  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
+  const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color, bodyText } : { variants: TEXT_VARIANTS }), [bodyText]);
+  // Rune pages (including thumbnails) own their scrolling. In a reply, fit the
+  // widget to its content and let the bubble scroll only above its height cap.
+  const rune = typeof tree === "object" && tree?.t === "Rune";
+  const page = rune && !bodyText;
+  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
+  const overflow = page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>
       <TextScale.Provider value={textScale}>
         <ListFront.Provider value={front}>
           {/* The room the view has (its `useViewport`), not its content's height. */}
-          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still ? {} : { scrollFade: ROOT_FADE })} onSize={handleRootSize}>
+          <col id={`${scope}-root`} {...sizing} w="full" {...overflow} onSize={handleRootSize}>
             {shown === null ? null : (
               <ViewDrawBoundary tree={shown}>
                 <ViewNodeView node={shown} path="" />

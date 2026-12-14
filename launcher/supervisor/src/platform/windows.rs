@@ -245,13 +245,33 @@ pub fn open_path(p: &Path) {
     unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
 }
 
-/// The addresses the browser recorded on the downloaded launcher: the Mark of the Web's HostUrl and
-/// ReferrerUrl in its :Zone.Identifier stream.
+/// A browser may drop the Zone.Identifier stream on open or number repeated downloads.
+/// Hand the app the *running* download's token, even if it was saved outside Downloads.
+fn download_token(exe: &Path) -> Option<String> {
+    let name = exe.file_name()?.to_str()?.to_ascii_lowercase();
+    let stem = name.strip_prefix("stella-")?.strip_suffix(".exe")?;
+    let (token, suffix) = stem.split_at_checked(12)?;
+    if !token.bytes().all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b)) {
+        return None;
+    }
+    if !suffix.is_empty() {
+        let number = suffix.trim_start().strip_prefix('(')?.strip_suffix(')')?;
+        if !(1..=3).contains(&number.len()) || !number.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    Some(token.to_owned())
+}
+
 pub fn download_source_urls() -> Vec<String> {
-    let stream = format!("{}:Zone.Identifier", own_exe().display());
-    let Ok(raw) = std::fs::read(&stream) else { return vec![] };
+    let exe = own_exe();
+    let mut out = Vec::new();
+    if let Some(token) = download_token(&exe) {
+        out.push(format!("https://stella.sh/download/source/{token}"));
+    }
+    let stream = format!("{}:Zone.Identifier", exe.display());
+    let Ok(raw) = std::fs::read(&stream) else { return out };
     let text = String::from_utf8_lossy(&raw);
-    let mut out = vec![];
     for line in text.lines() {
         let Some((k, v)) = line.trim().split_once('=') else { continue };
         let k = k.trim();

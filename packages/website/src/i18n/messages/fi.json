@@ -770,6 +770,12 @@
       "title": "Hanki Stella.",
       "lede": "Paras tapa käyttää ChatGPT-, Claude- tai Gemini-tilaustasi."
     },
+    "task": {
+      "label": "Valitse ensimmäinen tehtävä (valinnainen)",
+      "day": "Auta minua suunnittelemaan päiväni.",
+      "computer": "Auta minua ratkaisemaan tietokoneongelma.",
+      "weekend": "Anna kolme ideaa viikonloppuprojektiksi."
+    },
     "list": {
       "title": "Kaikki lataukset",
       "thisDevice": "Tämä laite",

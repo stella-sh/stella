@@ -262,7 +262,7 @@ export class ReleaseUpdater {
     const { current, currentDir, uiSlot } = this;
     return async () => {
       const reverted = await updateReleaseSlots(root, (now) => {
-        if (!now || (now.active !== to && now.active !== previous.active)) throw new Error("The active release changed again.");
+        if (!now || (now.pendingHost && now.pendingHost.active !== to) || (now.active !== to && now.active !== previous.active)) throw new Error("The active release changed again.");
         // Never resurrect a superseded proof generation. The restored owner receives a new proof below.
         const restored = { ...previous };
         delete restored.live;
@@ -294,27 +294,32 @@ export class ReleaseUpdater {
     return releaseSlotDir(root, base);
   }
 
-  async followLiveCheckout(to: string, how: "draft" | "fork" | "undo" | "update", uiChanged: boolean, undoSlot: string | null) {
+  async followLiveCheckout(to: string, how: "draft" | "fork" | "undo" | "update", uiChanged: boolean, undoSlot: string | null, stageHost = false) {
     const root = this.installRoot;
     if (!root) return to;
     const base = undoSlot ? path.basename(undoSlot) : null;
     if (base) {
       await recordCustomizationCleared({ installRoot: root, baseRelease: base });
-      await exitCustomModeToSlot({ installRoot: root, commit: base });
+      await exitCustomModeToSlot({ installRoot: root, commit: base, stageHost });
     } else {
-      await this.noteCheckoutMoved(to, how);
+      await this.noteCheckoutMoved(to, how, stageHost);
     }
-    const state = await readReleaseSlots(root);
-    if (state.kind !== "ok") throw new Error("Couldn't read the active version.");
-    if (state.state.active !== (base ?? to) || (base === null) !== (state.state.activePath === APP_CHECKOUT_PATH)) {
+    const read = await readReleaseSlots(root);
+    const state = read.kind === "ok" ? (stageHost ? read.state.pendingHost : read.state) : null;
+    if (!state) throw new Error("Couldn't read the selected version.");
+    if (state.active !== (base ?? to) || (base === null) !== (state.activePath === APP_CHECKOUT_PATH)) {
       throw new Error("The selected source changed during activation.");
     }
-    this.current = state.state.activePath === APP_CHECKOUT_PATH ? null : state.state.active;
+    this.current = state.activePath === APP_CHECKOUT_PATH ? null : state.active;
     this.currentDir = this.current ? releaseSlotDir(root, this.current) : this.options.layout.sourceAppDir;
     if (uiChanged) this.uiSlot = undoSlot;
     if (this.syncRetry.timer) clearTimeout(this.syncRetry.timer);
     this.syncRetry = { timer: null, attempts: 0 };
-    return state.state.active;
+    return state.active;
+  }
+
+  get runningAppDir() {
+    return this.currentDir;
   }
 
   get runsFromSlot() {
@@ -916,8 +921,8 @@ export class ReleaseUpdater {
     const swap = cls.mode === "ui-swap" && !slotsMode;
     this.options.log("app-source.plain-apply", { from: from?.slice(0, 12) ?? null, to: to.slice(0, 12), files: paths.length, via, mode: cls.mode, reason: cls.mode === "restart" ? cls.reason : null, slots: slotsMode });
     if (slotsMode) {
-      const select = async () => {
-        await activateReleaseSlot({ installRoot: root, commit: to, ...(from ? { expected: from } : {}) });
+      const select = async (stageHost = false) => {
+        await activateReleaseSlot({ installRoot: root, commit: to, stageHost, ...(from ? { expected: from } : {}) });
         await staged.raiseFloor().catch((error: unknown) => {
           if (error instanceof ReleaseFloorError) throw error;
           this.options.log("app-source.floor-raise-deferred", { to: to.slice(0, 12), message: errorText(error) });
@@ -963,13 +968,13 @@ export class ReleaseUpdater {
         await this.options.handoff.replace({
           to,
           target: staged.slotDir,
-          select: async () => { await select(); return to; },
+          select: async (stageHost) => { await select(stageHost); return to; },
           restore,
           check: () => this.options.checkHandoff!(options.auto),
           log: this.options.log,
         });
         this.options.holdStateForRelaunch();
-        this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
+        this.options.log("app-source.handoff", { files: paths.length, mode: "retained-host", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
         this.options.relaunch({ retained: true, keepRuntime: true });
         return { mode: "retained-host", to, from, files: paths.length };
       }
@@ -1062,7 +1067,7 @@ export class ReleaseUpdater {
    * its own the install runs the checkout (custom mode, on the release it ran as its base); back to none, it runs the
    * release slot again when that release is unpacked. Says whether Stella has to start again from another folder.
    */
-  async noteCheckoutMoved(to: string, how: "draft" | "fork" | "undo" | "update"): Promise<{ restart: boolean; mode: "slot" | "custom" | null }> {
+  async noteCheckoutMoved(to: string, how: "draft" | "fork" | "undo" | "update", stageHost = false): Promise<{ restart: boolean; mode: "slot" | "custom" | null }> {
     const root = this.installRoot;
     if (!root) return { restart: false, mode: null };
     const source = this.options.layout.sourceAppDir;
@@ -1070,7 +1075,7 @@ export class ReleaseUpdater {
     const slots = read.kind === "ok" ? read.state : null;
     const custom = async (base: string | null, record: "draft" | "fork" | null) => {
       if (record) await recordCustomizationApplied({ installRoot: root, customHead: to, baseRelease: base, reason: record });
-      const state = await enterCustomMode({ installRoot: root, customHead: to, baseRelease: base });
+      const state = await enterCustomMode({ installRoot: root, customHead: to, baseRelease: base, stageHost });
       this.options.log("app-source.slots-custom", { head: to.slice(0, 12), base: base?.slice(0, 12) ?? null, basePath: state.baseReleasePath, how });
       return { restart: this.runsFromSlot, mode: "custom" as const };
     };
@@ -1083,7 +1088,7 @@ export class ReleaseUpdater {
     const customization = await classifyInstallCustomization({ installRoot: root, sourceAppDir: source, upstreamBranch: this.options.branch() });
     if (customization.unknown && !customization.customized && !this.runsFromSlot && slots && slots.mode !== "custom" && slots.activePath === APP_CHECKOUT_PATH) {
       // Can't be told yet while the checkout is what runs: it keeps running, at its new HEAD.
-      await updateReleaseSlots(root, (current) => (current ? { ...current, active: to } : current));
+      await updateReleaseSlots(root, (current) => (current ? { ...current, active: to } : current), stageHost);
       this.options.log("app-source.slots-undecided", { head: to.slice(0, 12), how, reason: customization.reason });
       return { restart: false, mode: "slot" };
     }
@@ -1101,12 +1106,13 @@ export class ReleaseUpdater {
       return Boolean(a) && a === b;
     };
     if (base && (await sameTree()) && !(await slotProblem(releaseSlotDir(root, base)))) {
-      await exitCustomModeToSlot({ installRoot: root, commit: base });
+      await exitCustomModeToSlot({ installRoot: root, commit: base, stageHost });
       this.options.log("app-source.slots-plain", { release: base.slice(0, 12), how: "slot" });
       return { restart: true, mode: "slot" };
     }
     await updateReleaseSlots(root, (current) =>
       current ? { ...current, mode: "slot", active: to, activePath: APP_CHECKOUT_PATH, baseRelease: null, baseReleasePath: null, customFallbackFrom: null } : current,
+      stageHost,
     );
     this.options.log("app-source.slots-plain", { release: to.slice(0, 12), how: "app" });
     return { restart: false, mode: "slot" };

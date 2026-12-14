@@ -412,6 +412,10 @@
         "reported": "{name} ilmoitettu"
       },
       "starters": {
+        "ideas": {
+          "label": "Anna kolme ideaa",
+          "prompt": "Ehdota kolmea hyödyllistä asiaa, jotka voit tehdä puolestani tällä tietokoneella. Anna jokaisesta lyhyt esimerkki, jota voin kokeilla. Haluan nyt vain ideoita, joten älä selaa tiedostojani."
+        },
         "label": "Kokeile jotain näistä",
         "downloads": {
           "label": "Siivoa Lataukset",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
+        "start": "Valitse ehdotus tai kirjoita oma pyyntösi. Voit aloittaa ilmaiseksi kirjautumatta sisään.",
+        "example": "Esimerkki",
         "ask": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "Stella ei voi käyttää sitä, ennen kuin lisäät sen uudelleen.",
       "confirmRemoveDeviceTitle": "Poistetaanko {name}?",
       "confirmRemoveDeviceBody": "Se ei enää saa tallennettuja arvojasi."
-    },
-    "googleComposio": {
-      "title": "Käytä Composiota Googlelle",
-      "description": "Google yhdistetään Stellan kautta. Ota tämä käyttöön, jos haluat yhdistää uudet Google-tilit Composion kautta. Jo yhdistetyt tilit toimivat edelleen.",
-      "loadError": "Asetusta ei voitu ladata.",
-      "saveError": "Tallennus epäonnistui. Yritä uudelleen.",
-      "retry": "Yritä uudelleen"
     },
     "anonymousCounts": {
       "title": "Lähetä anonyymejä käyttömääriä",

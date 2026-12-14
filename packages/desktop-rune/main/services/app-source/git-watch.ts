@@ -79,9 +79,21 @@ export function watchGitState(
   const add = (dir: string, accept: (name: string) => boolean, onEvent?: (name: string) => void, wake: WakeFilter | null = { skipSuffixes: [".lock"] }) => {
     if (closed || watchers.has(dir)) return;
     let watcher: FSWatcher;
+    const detach = () => {
+      if (watchers.get(dir) === watcher) watchers.delete(dir);
+      watcher.close();
+    };
     try {
       watcher = watch(dir, { persistent: false }, (_event, file) => {
+        if (closed || watchers.get(dir) !== watcher) return;
         const name = file == null ? "" : String(file);
+        // On Windows a deleted directory can emit its own absolute path forever,
+        // starving the debounce. Its parent watches for the next draft directory.
+        if (process.platform === "win32" && _event === "rename" && path.isAbsolute(name) && path.relative(dir, name) === "") {
+          detach();
+          changed();
+          return;
+        }
         if (name.endsWith(".lock")) return;
         onEvent?.(name);
         if (!name || accept(name)) changed();
@@ -89,10 +101,7 @@ export function watchGitState(
     } catch {
       return;
     }
-    watcher.on("error", () => {
-      watcher.close();
-      if (watchers.get(dir) === watcher) watchers.delete(dir);
-    });
+    watcher.on("error", detach);
     watchers.set(dir, wake ? wakeHostOnChange(watcher, wake) : watcher);
   };
 

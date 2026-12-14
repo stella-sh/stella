@@ -132,7 +132,7 @@ async function bootHost(options: BootOptions): Promise<void> {
   }
 
   let servicesBooted = false;
-  let mainWindow: { isVisible(): boolean } | null = null;
+  let mainWindow: BrowserWindow | null = null;
   if (SERVICES) {
     scopeDisposerMethod(UiEventListeners.prototype, "on");
     const { window: win } = await bootInitialHostRuntime({
@@ -281,8 +281,8 @@ async function bootHost(options: BootOptions): Promise<void> {
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
-  if (rebootedInPlace) console.error(`[host] ${retained ? "Bun" : "VM"} generation ${process.env.STELLA_RUNE_RETAINED_HOST_ID ?? engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
-  console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
+  if (rebootedInPlace) console.info(`[host] ${retained ? "Bun" : "VM"} generation ${process.env.STELLA_RUNE_RETAINED_HOST_ID ?? engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
+  console.info(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
   let watcherPaused = false;
   let heldWhilePaused = 0;
@@ -341,7 +341,7 @@ async function bootHost(options: BootOptions): Promise<void> {
       }
       if (!wakeFilterAccepts(UI_SOURCE, file)) return;
       if (watcherPaused) {
-        if (heldWhilePaused++ === 0) console.error(`[ui] hot swap held while an update moves the checkout (${file})`);
+        if (heldWhilePaused++ === 0) console.info(`[ui] hot swap held while an update moves the checkout (${file})`);
         return;
       }
       let mtime = -1;
@@ -482,7 +482,7 @@ async function bootHost(options: BootOptions): Promise<void> {
       const how = swap && kind !== "fresh" ? `${kind}, ${swap.evaluated} module${swap.evaluated === 1 ? "" : "s"}${swap.reason ? `: ${swap.reason}` : ""}` : kind;
       if (kind === "refresh" && swap?.evaluated === 0) {
         ui.retireReplaced();
-        console.error(`[ui] hot swap #${swapN} ${label}: no module changed (bundle+load ${(t_built - t0).toFixed(1)} ms)`);
+        console.info(`[ui] hot swap #${swapN} ${label}: no module changed (bundle+load ${(t_built - t0).toFixed(1)} ms)`);
         return true;
       }
       if (SWAP_FX) {
@@ -494,7 +494,7 @@ async function bootHost(options: BootOptions): Promise<void> {
         renderSwap(t0, previous);
         const t_rendered = now();
         store.set({ lastSwapMs: Math.round(t_rendered - t0) });
-        console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms`);
+        console.info(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms`);
         return true;
       }
       if (SWAP_HOLD_MAX_MS > 0) bridge.holdFrames();
@@ -508,7 +508,7 @@ async function bootHost(options: BootOptions): Promise<void> {
       replayLayouts(false);
       const t_committed = now();
       store.set({ lastSwapMs: Math.round(t_committed - t0) });
-      console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms, held ${(t_committed - t_rendered).toFixed(1)} ms (${held})`);
+      console.info(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms, held ${(t_committed - t_rendered).toFixed(1)} ms (${held})`);
       return true;
     } catch (err) {
       if (ui.revert()) app = previous;
@@ -702,6 +702,37 @@ async function bootHost(options: BootOptions): Promise<void> {
         return Response.json(await fn(u.searchParams));
       },
     });
-    console.error(`[ui] bench control on 127.0.0.1:${port}`);
+    console.info(`[ui] bench control on 127.0.0.1:${port}`);
+  }
+  if (retained && mainWindow) await retainedPaint(mainWindow);
+}
+
+// The retained window's ready-to-show belongs to the previous frame. Fence the new
+// tree (including held commits), then ask the engine for a main-window frame. The
+// v1 swap effect can still cover the first second of frames during hydration.
+async function retainedPaint(window: BrowserWindow) {
+  await engine.request("host.window");
+  if (!window.isVisible() || window.isMinimized()) return;
+  const frame = () => new Promise<void>((resolve) => {
+    const finish = () => {
+      stop();
+      clearTimeout(timeout);
+      window.off("hide", finish);
+      window.off("minimize", finish);
+      resolve();
+    };
+    const stop = onEngineEvent("views", (event) => {
+      if (event.kind === "frame" && event.id === "") finish();
+    });
+    window.once("hide", finish);
+    window.once("minimize", finish);
+    // Some compositors suspend frame callbacks while the window is occluded.
+    const timeout = setTimeout(finish, 10_000);
+    engine.views.frame();
+  });
+  await frame();
+  if (SWAP_FX && window.isVisible() && !window.isMinimized()) {
+    await Bun.sleep(1_100);
+    if (window.isVisible() && !window.isMinimized()) await frame();
   }
 }

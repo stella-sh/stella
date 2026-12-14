@@ -69,9 +69,9 @@ export const createCloudConnectorStatusTool = (
   replay: CONNECTOR_STATUS_TOOL_REPLAY,
   label: CONNECTOR_STATUS_TOOL_LABEL,
   workingText: CONNECTOR_STATUS_TOOL_WORKING_TEXT,
-  description: CONNECTOR_STATUS_TOOL_DESCRIPTION,
+  description: `${CONNECTOR_STATUS_TOOL_DESCRIPTION} Stella Cloud also supports Google Sheets and Google Tasks.`,
   parameters: CONNECTOR_STATUS_TOOL_PARAMETERS as unknown as TSchema,
-  demoted: { searchTerms: CONNECTOR_STATUS_SEARCH_TERMS },
+  demoted: { searchTerms: [...CONNECTOR_STATUS_SEARCH_TERMS, "sheets", "tasks"] },
   execute: async (_toolCallId, params, signal) => {
     const args = params as {
       connector?: unknown;
@@ -126,7 +126,7 @@ export const createCloudConnectorStatusTool = (
               .join(", ")}.`
           : "";
       return text(
-        `No Store connector matched "${query}".${hint} If no connector fits, proceed via the browser/computer fallback.`,
+        `No Google connector matched "${query}".${hint} If no connector fits, proceed via the browser/computer fallback.`,
         {},
         true,
       );

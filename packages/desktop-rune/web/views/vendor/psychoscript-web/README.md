@@ -15,6 +15,10 @@ PsychoScript compiled to WebAssembly, the language Stella Views run in on the we
 - `psychoscript_web.js`: its wasm-bindgen 0.2.130 glue (`web/wasm/psychoscript_web.js`), unchanged but for the header.
 - `psychoscript_web.d.ts`: types for the parts the worker uses.
 
-To update: check out the new commit (or apply `psychoscript-web.patch` and the `withPrelude` commits to another base),
-then run `web/scripts/build-wasm.sh` and copy `web/wasm/`'s `psychoscript_web_bg.wasm` and `psychoscript_web.js`.
-Replace both together: the glue's imports are tied to the module.
+Updates are automatic: Stella's PsychoScript is one line, 1missthesun/psychoscript `stella` (upstream dev + Stella's VM
+changes), shared by Views (psychoscript-mobile) and the Rune sandbox (the fork's rune-psychoscript), and `stella-web` is
+that line plus the web crate. The twice-daily Rune catch-up (`scripts/rune-catch-up.mjs`) merges upstream into both and,
+when `stella-web`'s `rust/` tree differs from the one in `SOURCE`, takes this folder's `psychoscript_web_bg.wasm`,
+`psychoscript_web.js` and `SOURCE` from CI's build of it (`.github/workflows/psychoscript-web.yml`, `ps_ref=<stella-web sha>`)
+in the same pin commit that moves the engines. By hand: run that workflow and copy its artifact's three files here (the
+glue keeps a two-line header naming its commit). Replace the module and glue together: the glue's imports are tied to it.

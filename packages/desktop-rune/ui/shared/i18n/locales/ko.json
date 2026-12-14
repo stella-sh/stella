@@ -402,6 +402,10 @@
         "reported": "{name} 신고됨"
       },
       "starters": {
+        "ideas": {
+          "label": "아이디어 세 가지 알려 줘",
+          "prompt": "이 컴퓨터에서 네가 나를 위해 해 줄 수 있는 유용한 일 세 가지를 알려 줘. 각각 내가 직접 시도해 볼 수 있는 짧은 예시도 하나씩 들어 줘. 지금은 내 파일을 살펴보지 말고 아이디어만 알려 줘."
+        },
         "label": "이 중에서 골라 보세요",
         "downloads": {
           "label": "다운로드 폴더 정리",
@@ -417,6 +421,8 @@
       },
       "welcome": {
         "intro": "안녕하세요, Stella예요. 일반 챗봇과 달리, 대화하는 동안 컴퓨터와 웹에서 실제로 일을 대신 해 드릴 수 있어요.",
+        "start": "제안 중 하나를 고르거나 원하는 일을 입력해 보세요. 로그인 없이 무료로 시작할 수 있어요.",
+        "example": "예시",
         "ask": "덜어내고 싶은 일을 말해 주세요. 제가 할 수 있는 일을 살짝 보여드릴게요:"
       },
       "attachmentTray": {
@@ -4398,13 +4404,6 @@
       "confirmDeleteBody": "다시 추가하기 전까지 Stella가 이 값을 사용할 수 없습니다.",
       "confirmRemoveDeviceTitle": "{name}을(를) 제거할까요?",
       "confirmRemoveDeviceBody": "더 이상 저장된 값을 받지 않습니다."
-    },
-    "googleComposio": {
-      "title": "Google에 Composio 사용",
-      "description": "Google은 Stella를 통해 연결됩니다. 켜면 새 Google 계정을 Composio를 통해 연결합니다. 이미 연결한 계정은 계속 작동합니다.",
-      "loadError": "이 설정을 불러오지 못했습니다.",
-      "saveError": "저장하지 못했습니다. 다시 시도하세요.",
-      "retry": "다시 시도"
     },
     "anonymousCounts": {
       "title": "익명 사용 집계 보내기",

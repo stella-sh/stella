@@ -2,6 +2,7 @@ import path from "node:path";
 import { applyBundledGitRuntimeEnv } from "@stella/node-shared/app-source/git-env";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { setProtectedStorageProviderOverride } from "@stella/node-shared/shared/protected-storage";
+import { app } from "../platform/app";
 import { safeStorage } from "../platform/safe-storage";
 
 const requireAvailable = () => {
@@ -15,6 +16,7 @@ export function applyRuneProcessEnv() {
   delete process.env.STELLA_DRAFTS_DIR;
 
   setProtectedStorageProviderOverride({
+    linuxDeviceKeyDirectory: () => app.getPath("userData"),
     isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
     encryptString: (plaintext) => { requireAvailable(); return safeStorage.encryptString(plaintext); },
     decryptString: (ciphertext) => { requireAvailable(); return safeStorage.decryptString(ciphertext); },

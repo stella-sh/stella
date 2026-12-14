@@ -432,6 +432,10 @@
         "reported": "Zgłoszono {name}"
       },
       "starters": {
+        "ideas": {
+          "label": "Podaj mi trzy pomysły",
+          "prompt": "Zaproponuj trzy przydatne rzeczy, które możesz dla mnie zrobić na tym komputerze. Do każdej dodaj krótki przykład do wypróbowania. Na razie chcę tylko pomysłów, nie przeglądaj moich plików."
+        },
         "label": "Wypróbuj jedno z tych",
         "downloads": {
           "label": "Uporządkuj Pobrane",
@@ -447,6 +451,8 @@
       },
       "welcome": {
         "intro": "Cześć, jestem Stella. W przeciwieństwie do zwykłego chatbota naprawdę potrafię robić za ciebie różne rzeczy na komputerze i w sieci, kiedy rozmawiamy.",
+        "start": "Wybierz propozycję lub napisz, czego potrzebujesz. Możesz zacząć za darmo bez logowania.",
+        "example": "Przykład",
         "ask": "Powiedz mi, co chcesz zrzucić z głowy. Oto próbka tego, co potrafię:"
       },
       "attachmentTray": {
@@ -4467,13 +4473,6 @@
       "confirmDeleteBody": "Stella nie będzie mogła jej używać, dopóki nie dodasz jej ponownie.",
       "confirmRemoveDeviceTitle": "Usunąć {name}?",
       "confirmRemoveDeviceBody": "Przestanie otrzymywać Twoje zapisane wartości."
-    },
-    "googleComposio": {
-      "title": "Używaj Composio dla Google",
-      "description": "Google łączy się przez Stellę. Włącz, aby łączyć nowe konta Google przez Composio. Już połączone konta nadal działają.",
-      "loadError": "Nie udało się wczytać tego ustawienia.",
-      "saveError": "Nie udało się zapisać. Spróbuj ponownie.",
-      "retry": "Spróbuj ponownie"
     },
     "anonymousCounts": {
       "title": "Wysyłaj anonimowe statystyki użycia",

@@ -10,6 +10,7 @@
     "./compile": "./src/compile.ts",
     "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
+    "./rune-bridge": "./src/rune-bridge.ts",
     "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",
     "./types/view.d.ts": "./types/view.d.ts",
@@ -41,6 +42,7 @@
     "./ask": "./src/ask.ts",
     "./edits": "./src/edits.ts",
     "./shot": "./src/shot.ts",
+    "./review": "./src/review.ts",
     "./owner-route": "./src/owner-route.ts"
   },
   "scripts": {

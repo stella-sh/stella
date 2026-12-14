@@ -24,7 +24,7 @@ export const createExtensionRuntimeApi = (options: {
   createLogger: createRuntimeLogger,
   connectors: {
     async match(prompt: string): Promise<NativeConnectorCatalogEntry[]> {
-      const index = await getConnectorKeywordIndex(options.stellaDataDir);
+      const index = getConnectorKeywordIndex();
       return matchConnectorsInMessage(index, prompt);
     },
     getConnectionState(entry: NativeConnectorCatalogEntry) {

@@ -131,6 +131,7 @@ impl Runner {
 pub(crate) struct Ctx {
     pub page: Page,
     pub embed: Embed,
+    pub scroll: Option<crate::scroll::Scroll>,
     /// What the page may load (its folder, the origins it may reach), fixed when it opens.
     #[cfg_attr(not(feature = "js"), allow(dead_code))]
     pub policy: Arc<crate::policy::Policy>,
@@ -471,10 +472,13 @@ fn draw() {
         };
         #[cfg(not(feature = "desktop"))]
         let presented = false;
-        if !presented {
+        if !presented && !c.scroll.as_mut().is_some_and(|scroll| scroll.present(&mut c.page)) {
             c.page.render();
             let (w, h) = c.page.size();
             (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+            if let Some(scroll) = &mut c.scroll {
+                scroll.clear();
+            }
         }
         let first = !c.painted;
         c.painted = true;
@@ -544,6 +548,7 @@ pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
     inbox: Arc<Inbox>,
+    offsets: crate::scroll::Offsets,
     frames: Arc<Frames>,
     shown: Arc<AtomicBool>,
     ticker: Option<Arc<Ticker>>,
@@ -659,7 +664,18 @@ impl PageHost {
     /// Opens a page natively, or says why it can't (the caller then uses the WebView).
     pub fn open(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
         let policy = crate::policy::Policy::for_page(o.base_url.as_deref());
-        Self::open_with_policy(o, embed, policy)
+        Self::open_with_policy(o, embed, policy, None)
+    }
+
+    /// For a full-page embedder with a native scroll viewport.
+    pub fn open_scrolling(o: Open, embed: Embed, publish: crate::scroll::Publish) -> Result<PageHost, Vec<String>> {
+        let policy = crate::policy::Policy::for_page(o.base_url.as_deref());
+        Self::open_with_policy(o, embed, policy, Some(publish))
+    }
+
+    /// Position already displayed by the compositor, in CSS pixels.
+    pub fn scrolled(&self, epoch: u64, y: f32) {
+        self.offsets.post(&self.runner, epoch, y);
     }
 
     /// A single integrity-checked document, not a local file or a View with a bridge.
@@ -674,10 +690,10 @@ impl PageHost {
                 state(event);
             }
         });
-        Self::open_with_policy(o, embed, crate::policy::Policy::offline())
+        Self::open_with_policy(o, embed, crate::policy::Policy::offline(), None)
     }
 
-    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy) -> Result<PageHost, Vec<String>> {
+    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>) -> Result<PageHost, Vec<String>> {
         let verdict = crate::scan(&o.html, cfg!(feature = "js"));
         if policy.is_offline() && !verdict.webgl {
             return Err(vec!["standalone page requires the WebView".into()]);
@@ -722,7 +738,8 @@ impl PageHost {
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx { page, embed, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
+            let scroll = publish.filter(|_| !webgl).map(crate::scroll::Scroll::new);
+            let c = Box::new(Ctx { page, embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -733,7 +750,7 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, inbox: Arc::default(), frames, shown, ticker })
+        Ok(PageHost { runner, closed, offsets: Default::default(), inbox: Arc::default(), frames, shown, ticker })
     }
 
     /// A display refresh for a page that asked for a frame ([`Embed::frames`]): it runs its animation frame callbacks

@@ -227,6 +227,7 @@ const networkMatchers = [
   'connection closed',
   'network error',
   'network offline',
+  "gemini couldn't reach google's servers",
   'fetch failed',
   'failed to fetch',
   'socket hang up',

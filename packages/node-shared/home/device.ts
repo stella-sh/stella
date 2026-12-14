@@ -13,9 +13,8 @@ import * as Exit from "effect/Exit";
 
 import {
   deleteProtectedValue,
-  protectValue,
-  readProtectedValue,
 } from "../shared/protected-storage.js";
+import { protectDeviceValue, readDeviceValue } from "./device-storage.js";
 import {
   createPrivateFileExclusive,
   ensurePrivateDir,
@@ -215,10 +214,10 @@ const generateDeviceKeyPair = (): Pick<
   };
 };
 
-const toStoredDeviceRecord = (identity: DeviceIdentity): DeviceRecord => ({
+const toStoredDeviceRecord = async (identity: DeviceIdentity): Promise<DeviceRecord> => ({
   deviceId: identity.deviceId,
   publicKey: identity.publicKey,
-  privateKeyProtected: protectValue(
+  privateKeyProtected: await protectDeviceValue(
     DEVICE_PRIVATE_KEY_SCOPE,
     identity.privateKey,
   ),
@@ -240,7 +239,7 @@ const createAndStoreDeviceIdentityEffect = (
         ...(supersededDeviceId ? { supersededDeviceId } : {}),
       }),
     );
-    const record = yield* Effect.sync(() => toStoredDeviceRecord(payload));
+    const record = yield* tryIO(() => toStoredDeviceRecord(payload));
     yield* tryIO(() => ensurePrivateDir(path.dirname(recordPath)));
     yield* tryIO(() =>
       writePrivateFile(recordPath, JSON.stringify(record, null, 2)),
@@ -318,7 +317,7 @@ const readDevicePqSeed = async (
   ) {
     return { kind: "malformed" };
   }
-  const seed = readProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
+  const seed = await readDeviceValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
   if (seed.ok) return { kind: "seed", seed: seed.value };
   if (seed.reason === "unavailable") {
     throw new Error("OS protected storage is unavailable; keeping this device's identity until it is.");
@@ -326,10 +325,10 @@ const readDevicePqSeed = async (
   return { kind: "lost" };
 };
 
-const newDevicePqRecord = (deviceId: string): DevicePqRecord => ({
+const newDevicePqRecord = async (deviceId: string): Promise<DevicePqRecord> => ({
   deviceId,
   alg: "mldsa44",
-  seedProtected: protectValue(
+  seedProtected: await protectDeviceValue(
     DEVICE_PQ_SEED_SCOPE,
     Buffer.from(crypto.getRandomValues(new Uint8Array(DEVICE_PQ_SEED_BYTES))).toString("base64"),
   ),
@@ -360,12 +359,12 @@ const getOrCreateDevicePqSeed = async (
       await sleep(DEVICE_PQ_READ_RETRY_MS);
       continue;
     }
-    const record = newDevicePqRecord(deviceId);
+    const record = await newDevicePqRecord(deviceId);
     if (!(await createPrivateFileExclusive(recordPath, JSON.stringify(record, null, 2)))) {
       deleteProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
       continue;
     }
-    const seed = readProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
+    const seed = await readDeviceValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
     if (!seed.ok) throw new Error("A new Stella device post-quantum key could not be read back.");
     await markDevicePqEnrolled(statePath, deviceId);
     return { seed: seed.value };
@@ -405,7 +404,7 @@ export const getOrCreateDeviceIdentityEffect = (
     let reason = readReason;
     let existing: DeviceIdentity | null = null;
     if (parsed?.deviceId && parsed.publicKey && parsed.privateKeyProtected) {
-      const privateKey = readProtectedValue(DEVICE_PRIVATE_KEY_SCOPE, parsed.privateKeyProtected);
+      const privateKey = yield* tryIO(() => readDeviceValue(DEVICE_PRIVATE_KEY_SCOPE, parsed.privateKeyProtected!));
       if (privateKey.ok) {
         existing = {
           deviceId: parsed.deviceId,

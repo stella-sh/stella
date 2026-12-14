@@ -249,8 +249,8 @@ const MESSAGES = (): string => `## Messages
 `;
 
 const CONNECTORS_AND_LOGINS = (): string => `## Connect your apps
-- Ask Stella to use a service and she offers a one-click connect card, then keeps working. Google (Gmail, Calendar, Docs, Drive; several Google accounts at once) and more than 120 services by sign-in, among them Notion, GitHub, Linear, Jira, Outlook, Zoom, Todoist, Spotify, Stripe, HubSpot, Salesforce, Figma, Dropbox, Airtable, Asana and Calendly.
-- Connections belong to your account, so they work on every computer and in the cloud. Stella carries out each action for you without handing your credentials to the model.
+- Ask Stella to use Google and follow the sign-in card. You can connect several accounts. Stella Cloud supports Gmail, Calendar, Docs, Drive, Sheets and Tasks. A Google sign-in on your computer stays on that computer.
+- To sort mail, open **Email** and choose **Connect Gmail** or **Reconnect Gmail**. Sign in to Google and finish in Stella. If an account is missing, ask Stella to add that Gmail account. Accounts already connected directly to Stella don't need to reconnect.
 - Apps and sites without a connector are still in reach through Stella's browser and computer use (${docUrl("browser-and-computer-use")}).
 
 ## Custom MCP servers
@@ -394,7 +394,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "connectors-and-logins",
     title: "Connectors and saved logins",
-    covers: "Connecting Google and 120+ other services, custom MCP servers, approvals, secure input cards, and encrypted saved logins synced across devices.",
+    covers: "Connecting Google and reconnecting Gmail, custom MCP servers, approvals, secure input cards, and encrypted saved logins synced across devices.",
     body: CONNECTORS_AND_LOGINS,
   },
   {

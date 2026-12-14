@@ -360,6 +360,7 @@ export const webEngine: Engine = {
     };
   })(),
   location: () => unsupported("location.get"),
+  runepage: { post: () => unsupported("runepage.post") },
   htmlpage: {
     // The browser build has no <htmlpage> (it is drawn by the native engine).
     post: () => unsupported("htmlpage.post"),

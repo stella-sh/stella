@@ -402,6 +402,10 @@
         "reported": "已檢舉 {name}"
       },
       "starters": {
+        "ideas": {
+          "label": "給我三個點子",
+          "prompt": "說說你能在這台電腦上幫我做哪三件實用的事，每件事都舉個簡短的例子，讓我試試看。現在先給我點子就好，不要翻閱我的檔案。"
+        },
         "label": "試試這些",
         "downloads": {
           "label": "整理下載資料夾",
@@ -417,6 +421,8 @@
       },
       "welcome": {
         "intro": "嗨，我是 Stella。和一般聊天機器人不同，我們聊天的同時，我能真的在你的電腦和網路上幫你把事情辦好。",
+        "start": "選一個建議，或輸入想請我做的事。不用登入就能免費開始。",
+        "example": "範例",
         "ask": "告訴我你想甩掉哪些事。先看看我能做些什麼："
       },
       "attachmentTray": {
@@ -4398,13 +4404,6 @@
       "confirmDeleteBody": "在你重新加入之前，Stella 無法再使用它。",
       "confirmRemoveDeviceTitle": "要移除 {name} 嗎？",
       "confirmRemoveDeviceBody": "它將不再接收你已儲存的值。"
-    },
-    "googleComposio": {
-      "title": "Google 使用 Composio",
-      "description": "Google 透過 Stella 連線。開啟後，新的 Google 帳戶將改為透過 Composio 連線。已連線的帳戶可繼續使用。",
-      "loadError": "無法載入此設定。",
-      "saveError": "儲存失敗，請再試一次。",
-      "retry": "重試"
     },
     "anonymousCounts": {
       "title": "傳送匿名使用計數",

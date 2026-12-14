@@ -67,6 +67,8 @@ import {
   type MirrorEvent,
   type MirrorTurn,
   type JournalSyncState,
+  type StoredImageReader,
+  withImageBytes,
 } from "../stella/journal-sync.ts";
 import { NO_MESSAGE_ID, notifyMessageIds, recordMessageIdsInTx } from "../stella/message-ids.ts";
 import { stopStella } from "../stella/stop.ts";
@@ -97,6 +99,12 @@ export type DesktopJournal = {
   start(): Promise<JournalStart>;
   publishCheckpoint(checkpoint: { summary: string; firstKept: JournalCheckpointFirstKept }): Promise<void>;
   read(afterSeq: number): Promise<{ records: JournalReadRecord[]; complete: boolean }>;
+  /**
+   * The bytes behind a stored-image reference the cloud left in its turns. "missing" when they are gone;
+   * "unsupported" when the cloud does not answer image reads yet (the reference then stays, and the model gateway
+   * still resolves it for Stella's own models). Throws when the read failed and is worth retrying.
+   */
+  image?: StoredImageReader;
   usageLimitHolds?(): Promise<UsageLimitHold[]>;
   ownTurn(turnId: string): boolean;
   begin(turn: {
@@ -561,7 +569,7 @@ export async function journalMirror(args: {
         });
         if (safeguard) {
           if (safeguard.e === "card") {
-            if ((await importJournal(harness, root, messages, record.seq - 1, context, seed, pendingMsgIds)) > 0) noteImported();
+            if ((await importJournal(harness, root, await withImageBytes(messages, journal.image), record.seq - 1, context, seed, pendingMsgIds)) > 0) noteImported();
             seed = undefined;
             messages = [];
             pendingMsgIds = [];
@@ -649,7 +657,7 @@ export async function journalMirror(args: {
       }
       const through: number = page.records.at(-1)?.seq ?? after;
       if (messages.length > 0 || pendingMsgIds.length > 0 || seed?.checkpoint || through > after) {
-        if ((await importJournal(harness, root, messages, through, context, seed, pendingMsgIds)) > 0) noteImported();
+        if ((await importJournal(harness, root, await withImageBytes(messages, journal.image), through, context, seed, pendingMsgIds)) > 0) noteImported();
       }
       seed = undefined;
       if (page.complete || through <= after) break;

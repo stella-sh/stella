@@ -14,9 +14,10 @@ import { sendStarter } from "./send-starter";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
-const DIRECT_STARTERS: readonly { id: Extract<StarterTap, "downloads" | "computer">; icon: IconData }[] = [
-  { id: "downloads", icon: Icons.stella.FolderOpen },
+const DIRECT_STARTERS: readonly { id: Extract<StarterTap, "ideas" | "downloads" | "computer">; icon: IconData }[] = [
+  { id: "ideas", icon: Icons.stella.Lightbulb },
   { id: "computer", icon: Icons.stella.Monitor },
+  { id: "downloads", icon: Icons.stella.FolderOpen },
 ];
 
 export const STARTER_CHIPS_AVAILABLE = platformCapabilities.localFiles;
@@ -30,6 +31,9 @@ function useStarterLook() {
     fill: mixOklch(k.c.foreground, k.dark ? 4 : 2, "transparent"),
     hover: mixOklch(k.c.foreground, k.dark ? 9 : 6, "transparent"),
     border: mixOklch(k.c.border, 80, "transparent"),
+    ideaFill: mixOklch(k.c.primary, k.dark ? 16 : 9, "transparent"),
+    ideaHover: mixOklch(k.c.primary, k.dark ? 24 : 15, "transparent"),
+    ideaBorder: mixOklch(k.c.primary, k.dark ? 44 : 32, "transparent"),
   }));
 }
 
@@ -56,13 +60,14 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
     : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
-    <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={CHIPS_MB} onSize={(r) => {
+    <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 20} mb={CHIPS_MB} onSize={(r) => {
         setNarrow(r.w < NARROW_W);
         onHeight?.(r.h + CHIPS_MB);
       }}>
       <row role="group" label={t("app.chat.starters.label")} w="full" maxW={800} minW={0} justify="center" wrap gap={8} enter={{ opacity: 0, y: 6, dur: 0.24, bounce: 0 }} exit="fade">
         {starters.map((starter) => {
           const label = starter.label;
+          const ideas = starter.tap === "ideas";
           return (
             <Surface slot="chip" as="row"
               key={starter.id}
@@ -77,17 +82,17 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
               align="center"
               gap={7}
               radius={radius.full}
-              fill={look.fill}
-              border={look.border}
-              hoverFill={look.hover}
-              focusFill={look.hover}
+              fill={ideas ? look.ideaFill : look.fill}
+              border={ideas ? look.ideaBorder : look.border}
+              hoverFill={ideas ? look.ideaHover : look.hover}
+              focusFill={ideas ? look.ideaHover : look.hover}
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
               onPress={() => sendStarter(starter.prompt, starter.tap)}
             >
-              <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
-              <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>
+              <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={ideas ? tokens.c.primary : tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
+              <text size={fontSize.base} lineHeight={17} weight={ideas ? 600 : 500} color={ideas ? tokens.c.textStrong : tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>
                 {label}
               </text>
             </Surface>

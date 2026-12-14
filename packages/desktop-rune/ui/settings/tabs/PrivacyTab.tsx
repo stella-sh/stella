@@ -20,7 +20,6 @@ import { SettingsToggleCard } from "./settings-toggle-card";
 import { CloudSyncCard } from "./CloudSyncCard";
 import { TelemetrySettingsCard } from "@/global/settings/tabs/TelemetrySettingsCard";
 import { AnonymousCountsSettingsCard } from "@/global/settings/tabs/AnonymousCountsSettingsCard";
-import { GoogleConnectionCard } from "@/global/settings/tabs/GoogleConnectionCard";
 import { YourDataCard } from "./YourDataCard";
 import { TrashSettingsCard } from "./TrashSettingsCard";
 import { ThisComputerWorkCard } from "@/global/settings/tabs/ThisComputerWorkCard";
@@ -104,7 +103,6 @@ export function PrivacyTab() {
       ) : null}
       <YourDataCard />
       <TrashSettingsCard />
-      <GoogleConnectionCard />
       {platformCapabilities.nativeSettings ? <TelemetrySettingsCard /> : null}
       {platformCapabilities.nativeSettings ? <AnonymousCountsSettingsCard /> : null}
       <CloudAccountCards />

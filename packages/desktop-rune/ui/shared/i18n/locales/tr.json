@@ -412,6 +412,10 @@
         "reported": "{name} bildirildi"
       },
       "starters": {
+        "ideas": {
+          "label": "Bana üç fikir ver",
+          "prompt": "Bu bilgisayarda benim için yapabileceğin üç faydalı iş öner. Her biri için deneyebileceğim kısa bir örnek ver. Şimdilik sadece fikir istiyorum, dosyalarıma göz atma."
+        },
         "label": "Şunlardan birini deneyin",
         "downloads": {
           "label": "İndirilenler'i topla",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
+        "start": "Bir öneri seç veya isteğini yaz. Oturum açmadan ücretsiz başlayabilirsin.",
+        "example": "Örnek",
         "ask": "Üzerinden ne almamı istiyorsan söyle. İşte neler yapabildiğimden bir tadımlık:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "Yeniden ekleyene kadar Stella bunu kullanamaz.",
       "confirmRemoveDeviceTitle": "{name} kaldırılsın mı?",
       "confirmRemoveDeviceBody": "Artık kayıtlı değerlerini almayacak."
-    },
-    "googleComposio": {
-      "title": "Google için Composio kullan",
-      "description": "Google, Stella üzerinden bağlanır. Yeni Google hesaplarını Composio üzerinden bağlamak için bunu açın. Zaten bağladığınız hesaplar çalışmaya devam eder.",
-      "loadError": "Bu ayar yüklenemedi.",
-      "saveError": "Kaydedilemedi. Tekrar deneyin.",
-      "retry": "Tekrar dene"
     },
     "anonymousCounts": {
       "title": "Anonim kullanım sayıları gönder",

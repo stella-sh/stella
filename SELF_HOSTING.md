@@ -128,28 +128,11 @@ you don't use (no website, no mobile app) can be skipped.
 | **Apple team** (desktop) | macOS launcher, `build-launchers.yml`, `publish-rune-engine.yml` | `STELLA_APPLE_TEAM_ID` (build env / repository variable); notarization uses the `APPLE_TEAM_ID` secret | `7UVYHQ763X` | your Developer ID team |
 | **Windows signer** | Windows launcher, `build-launchers.yml` | `STELLA_UPDATE_SIGNER` (build env / repository variable) | `FromYou, LLC` | your Authenticode certificate's subject name |
 | **Linux update key** | Linux launcher, `build-launchers.yml` | `STELLA_LINUX_UPDATE_PUBLIC_KEY` (build env / repository variable); the publish signs with the `LINUX_LAUNCHER_SIGNING_KEY` secret | none built in: the release build passes Stella's (read at build time by `launcher/supervisor/build.rs`) | the public half of your own Ed25519 key (see "With a launcher") |
-| **Native OAuth clients** (desktop connectors) | desktop | `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID` lines in `packages/desktop-rune/.env`, `<ID>` the upper-cased provider id; Google Workspace (and YouTube) use `WORKSPACE_CLIENT_ID`. Main adopts these into the runtime's environment | Stella's apps, in `packages/runtime/kernel/connectors/native-oauth-provider-config.ts` | your OAuth app's client id (see below) |
+| **Google Workspace** (desktop) | desktop | `WORKSPACE_CLIENT_ID` | Stella’s Google Desktop client, in `packages/runtime/kernel/google-workspace/config.ts` | your Google Desktop client id |
 | | cloud-builder | secret `NATIVE_OAUTH_CLIENTS_JSON` (Part 2) | (unset) | the same client ids with their secrets |
 | **Mobile app** | cloud-builder | `STELLA_MOBILE_SCHEME`, `APPLE_APP_BUNDLE_IDENTIFIER`, `APPLE_APP_ATTEST_TEAM_ID` | `stella-mobile`, (unset), (unset) | your scheme, bundle id and team |
 
-Native OAuth: the desktop connectors in
-`native-oauth-provider-config.ts` that carry a Stella client id are `github`,
-`linear`, `youtube`, `todoist`, `ticktick`, `asana`, `airtable`, `figma`,
-`notion`, `miro`, `wakatime`, `pushbullet`, `sentry`, `calendly`, `cal`,
-`capsule_crm`, `attio`, `eventbrite`, `harvest`, `gumroad`, `freshbooks`,
-`freeagent`, `splitwise`, `stack_exchange`, `zoom`, `pipedrive`, `crowdin`,
-`dart`, `supabase`, `stripe`, `typeform`, `monday`, `zeplin`, plus `atlassian`
-(Jira and Confluence) and Google Workspace. Register your own app with each
-provider you want, with the redirect URI `http://127.0.0.1:48743/callback`,
-then set its client id as above, for example
-`STELLA_NATIVE_OAUTH_NOTION_CLIENT_ID=...`. Providers that exchange the code on
-the server also need the client in `NATIVE_OAUTH_CLIENTS_JSON`. The https-only
-providers (Zeplin and the ones whose entry has `callbackMode: "external"`)
-redirect to `<website>/oauth/<id>/callback`; `packages/website` doesn't serve
-that route, so on a self-hosted deployment those connectors stay unavailable
-until you host it. A provider you don't register keeps Stella's client, which
-will refuse your redirect, so either register it or leave that connector
-unused.
+Desktop Google sign-in uses a Google Desktop OAuth client. Set `WORKSPACE_CLIENT_ID` on the desktop and put the matching client id and secret in `NATIVE_OAUTH_CLIENTS_JSON` on cloud-builder. Stella Cloud and Email use a separate Web OAuth client (Part 2).
 
 What stays Stella's on purpose: the `HTTP-Referer: https://stella.sh` attribution
 sent to OpenRouter, docs links (`/docs/media` in cloud-builder's media errors),
@@ -603,11 +586,11 @@ Secrets go on **cloud-builder** unless noted.
 | Image description in chat | `GOOGLE_AI_API_KEY` on **model-gateway** | Google AI Studio | That model call fails |
 | Other managed models | `FIREWORKS_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `META_MODEL_API_KEY` on **model-gateway** | as named | Only models routed to that provider fail ("The model provider is not configured"); the defaults use OpenRouter |
 | ChatGPT sign-in for agents | `OWNER_SECRETS_KEK` (`openssl rand -base64 32`), `OAUTH_STATE_SECRET` (`openssl rand -hex 32`) | OpenAI (the user's own ChatGPT plan) | "Engine connections aren't configured yet" |
-| Integrations store | `COMPOSIO_API_KEY` (optional `COMPOSIO_TOOL_ROUTER_URL`); the catalog is loaded through the admin API (`STELLA_ADMIN_API_SECRET`) | Composio | No store integrations |
+| Cloud Google Workspace and Email | `GOOGLE_CLOUD_OAUTH_CLIENT_JSON` (`{"clientId": "...", "clientSecret": "..."}`); register `<CLOUD_BUILDER_PUBLIC_URL>/api/google/oauth_callback` | Google | No cloud Google tools or Gmail sorting |
 | X connector | `X_CLIENT_ID`, `X_CLIENT_SECRET`, `OAUTH_STATE_SECRET` | X | Unavailable |
 | GitHub projects | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `OAUTH_STATE_SECRET` | GitHub App | Unavailable |
 | Stella Crew (tag Stella in Slack) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `OAUTH_STATE_SECRET`; create the Slack app from `workers/cloud-builder/slack/app-manifest.*.json` with your auth domain (see `workers/cloud-builder/slack/README.md`); workspaces install through `<auth>/api/slack/install` | Slack app (OAuth v2, Events API) | The `/api/slack/*` routes answer that Slack isn't set up |
-| Desktop OAuth connectors that exchange tokens on the server (Google Workspace, Box, Microsoft, Atlassian, ...) | `NATIVE_OAUTH_CLIENTS_JSON` (`{"<provider>": {"clientId": "...", "clientSecret": "..."}}`); desktop client ids can be overridden with `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID`. Providers that only allow https redirects use `<STELLA_WEB_URL>/oauth/<provider>/callback`, which `packages/website` doesn't serve (1.2) | each provider | Those connectors aren't offered |
+| Desktop Google Workspace | `NATIVE_OAUTH_CLIENTS_JSON` (`{"google-workspace": {"clientId": "...", "clientSecret": "..."}}`) | Google | No desktop Google token exchange |
 | Maps tool | `GOOGLE_MAPS_SERVER_API_KEY` (Places API (New) + Directions); the card's interactive view also needs `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` on the **website** | Google Maps Platform | The `map` tool says maps aren't set up |
 | Captcha on web magic-link sign-in | `TURNSTILE_SECRET_KEY`; site key in `VITE_TURNSTILE_SITE_KEY` (desktop web build), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (website) and the cloud-builder var `TURNSTILE_SITE_KEY` (the check on held-back email links, `/api/auth/link/check`, whose widget hostnames must include your auth host) | Cloudflare Turnstile | No captcha |
 | Mobile app integrity | `APPLE_APP_ATTEST_TEAM_ID`, `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`; `STELLA_APP_INTEGRITY_MODE` = `enforce` / `off` | Apple App Attest, Google Play Integrity | Off |

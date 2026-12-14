@@ -24,7 +24,9 @@ pub struct WinSlot {
     pub applied: Applied,
     pub fonts_applied: usize,
     pub families_applied: u64,
+    // Size belongs to the native surface; whether it has been sent belongs to this node.
     pub size: Option<(f32, f32)>,
+    pub size_reported: bool,
     pub resized_at: Option<std::time::Instant>,
     pub focused: bool,
     pub focus: Option<crate::swap_view::Seen>,

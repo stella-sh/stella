@@ -29,7 +29,7 @@ and prod moves when someone runs `promote-stella-browser.yml`.
 with a separate token, see "Reading Worker logs"). When a login is
 missing, hand the step to the computer that has it or ask the user to sign in
 there; never copy credentials between machines. A secret only the user has
-(a provider key such as dev's `COMPOSIO_API_KEY`) is collected with
+(such as a provider key) is collected with
 `request_secure_input` (sensitive field) and written with `use_secure_value`
 into `bunx wrangler secret put NAME`, never pasted into chat.
 

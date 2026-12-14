@@ -770,6 +770,12 @@
       "title": "Stella'yı edin.",
       "lede": "ChatGPT, Claude veya Gemini planını kullanmanın en iyi yolu."
     },
+    "task": {
+      "label": "İlk görevi seç (isteğe bağlı)",
+      "day": "Günümü planlamama yardım et.",
+      "computer": "Bir bilgisayar sorununu çözmeme yardım et.",
+      "weekend": "Hafta sonu için üç proje fikri ver."
+    },
     "list": {
       "title": "Tüm indirmeler",
       "thisDevice": "Bu cihaz",

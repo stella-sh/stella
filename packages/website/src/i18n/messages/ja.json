@@ -770,6 +770,12 @@
       "title": "Stella を手に入れよう。",
       "lede": "ChatGPT、Claude、Gemini のプランを使うベストな方法。"
     },
+    "task": {
+      "label": "最初に頼むことを選ぶ（任意）",
+      "day": "今日の予定を一緒に立てて。",
+      "computer": "パソコンのトラブル解決を手伝って。",
+      "weekend": "週末にできるプロジェクトを3つ提案して。"
+    },
     "list": {
       "title": "すべてのダウンロード",
       "thisDevice": "このデバイス",

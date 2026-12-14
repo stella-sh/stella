@@ -450,6 +450,19 @@ export type WebviewMessage = { data: unknown; targetOrigin: string };
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body: string | null };
 
 /** What a native HTML page reports: its first frame, that it must leave for a `<webview>`, or a link it was asked to follow. */
+/** One isolated, untrusted Rune script. Events include a mount id so an old VM can't reach a new page. */
+export type RunePageProps = BoxProps & {
+  runeVersion: 1;
+  runeSession: string;
+  runeSource: string;
+  runeInitial: string;
+  dark: boolean;
+  still?: boolean;
+  onRunePost: (event: { session: string; message: string }) => void;
+  onRuneError: (event: { session: string; message: string }) => void;
+  onRuneReady: (event: { session: string }) => void;
+  onRunePress: (event: { session: string }) => void;
+};
 export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallback"; reason: string } | { state: "navigate"; url: string };
 
 /** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */

@@ -4,6 +4,9 @@ import { join } from "node:path";
 import type { ViewCompileStore } from "@stella/views/compile";
 import { VIEW_COMPILER_ID } from "@stella/views/runtime";
 
+// The portable Rune VM normally caches the full source alongside the compiled code.
+export const PRIVATE_SHOT_FILE = "draft-shot:preview";
+
 const CAP = 32 * 1024 * 1024;
 const ENTRY_MAX = 4 * 1024 * 1024;
 const PREFIX = "compile-";
@@ -49,7 +52,7 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
   return {
     ready,
     read(fileName, source, variant) {
-      if (!dir) return null;
+      if (!dir || fileName === PRIVATE_SHOT_FILE) return null;
       try {
         const path = join(dir, fileOf(fileName, source, variant));
         const fd = openSync(path, "r");
@@ -78,7 +81,7 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
     },
     write(fileName, source, variant, record) {
       const folder = dir;
-      if (!folder) return;
+      if (!folder || fileName === PRIVATE_SHOT_FILE) return;
       let path: string;
       try {
         path = join(folder, fileOf(fileName, source, variant));

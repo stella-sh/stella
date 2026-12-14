@@ -9,13 +9,14 @@ import { useLocalizeHref, useMessages } from "@/i18n/client";
 import o from "./closing.module.css";
 
 function FooterLink({ href, label }: { href: string; label: string }) {
-  const guided = useDownloadHref(href);
-  return <a href={href.startsWith("/download") ? guided : href}>{label}</a>;
+  const localize = useLocalizeHref();
+  const path = localize(href);
+  const guided = useDownloadHref(path);
+  return <a href={href.startsWith("/download") ? guided : path}>{label}</a>;
 }
 
 export function LandingFooter() {
   const f = useMessages("common").footer;
-  const localize = useLocalizeHref();
   return (
     <footer className={o.footer} data-tone="dark" data-bg="#060609">
       <div className={o.footBrand}>
@@ -34,7 +35,7 @@ export function LandingFooter() {
                       {f[item.label]}
                     </a>
                   ) : (
-                    <FooterLink href={localize(item.href)} label={f[item.label]} />
+                    <FooterLink href={item.href} label={f[item.label]} />
                   )}
                 </li>
               ))}

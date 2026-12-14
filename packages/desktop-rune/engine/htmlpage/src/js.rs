@@ -50,6 +50,8 @@ struct State {
     listened: HashMap<String, u32>,
     frames: bool,
     observing: bool,
+    // A compositor scroll changes intersections but not box sizes.
+    intersections: bool,
     booting: bool,
     loaded: bool,
     /// Bits a dispatched event came back with: 1 default prevented, 2 propagation stopped.
@@ -291,10 +293,14 @@ fn module(webgl_page: bool, dedicated: bool) -> Module {
         .sync("listen", |_, a| {
             let ty = a.string(0)?;
             let on = a.bool(1)?;
+            let routes_input = matches!(ty.as_str(), "wheel" | "touchstart" | "touchmove");
             ST.with_borrow_mut(|s| {
                 let n = s.listened.entry(ty).or_insert(0);
                 *n = if on { *n + 1 } else { n.saturating_sub(1) };
             });
+            if routes_input {
+                host::invalidate();
+            }
             Ok(Value::Undefined)
         })
         .sync("frames", |_, a| {
@@ -308,7 +314,11 @@ fn module(webgl_page: bool, dedicated: bool) -> Module {
         })
         .sync("observing", |_, a| {
             let on = a.bool(0)?;
-            ST.with_borrow_mut(|s| s.observing = on);
+            let intersections = a.bool(1)?;
+            ST.with_borrow_mut(|s| {
+                s.observing = on;
+                s.intersections = intersections;
+            });
             if on {
                 host::invalidate();
             }
@@ -1343,12 +1353,21 @@ pub(crate) fn run_inserted(id: NodeId) {
 
 struct Handler;
 
+/// A page which may cancel the gesture must hear it before the default scroll.
+/// Scroll listeners themselves do not block: they observe the resulting offset.
+pub(crate) fn scroll_listeners() -> (bool, bool, bool) {
+    ST.with_borrow(|s| {
+        let has = |name: &str| s.listened.get(name).is_some_and(|n| *n > 0);
+        (has("wheel"), has("touchstart") || has("touchmove"), s.intersections)
+    })
+}
+
 fn wants(name: &str) -> bool {
     let high = matches!(
         name,
         "pointermove" | "mousemove" | "pointerover" | "pointerout" | "mouseover" | "mouseout" | "pointerenter" | "pointerleave" | "mouseenter" | "mouseleave" | "wheel" | "scroll" | "touchmove" | "gotpointercapture" | "lostpointercapture" | "resize"
     );
-    !high || ST.with_borrow(|s| s.listened.get(name).is_some_and(|n| *n > 0) || (name == "scroll" && s.observing))
+    !high || ST.with_borrow(|s| s.listened.get(name).is_some_and(|n| *n > 0) || (name == "scroll" && s.intersections))
 }
 
 fn event_args(name: &str, chain: Vec<NodeId>, ev: &DomEvent) -> Vec<Value> {

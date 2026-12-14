@@ -6,8 +6,6 @@ type SignInRequest = (payload: any) => Promise<SignInOutcome>;
 
 export type IntegrationFlowUi = {
   requestPreregisteredOAuth?: SignInRequest;
-  requestDeviceOAuth?: SignInRequest;
-  requestExternalOAuthApproval?: SignInRequest;
 };
 
 export type IntegrationFlowAuth = {
@@ -50,14 +48,7 @@ export const deliverConnectorSignIn = async (request: unknown): Promise<SignInOu
     payload?: unknown;
   };
   const ui = typeof flowId === "string" ? flows.get(flowId) : undefined;
-  const handler =
-    kind === "preregistered"
-      ? ui?.requestPreregisteredOAuth
-      : kind === "device"
-        ? ui?.requestDeviceOAuth
-        : kind === "external"
-          ? ui?.requestExternalOAuthApproval
-          : undefined;
+  const handler = kind === "preregistered" ? ui?.requestPreregisteredOAuth : undefined;
   if (!handler) return { ok: false, reason: "unsupported" };
   return await handler(payload);
 };

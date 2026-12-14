@@ -1,4 +1,6 @@
-import { compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { compileRuneViewSource, isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { lowerRuneRows } from "./rune-rows";
+import { utf8Length } from "./head-measure";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
 import { isHtmlViewSource } from "./html-view";
@@ -129,12 +131,17 @@ export type ViewSnapshot = {
   rev: number;
   problem: ViewProblem | null;
   keys: readonly string[];
+  /** Portable Rune needs a mounted root to learn its bounds before running the author. */
+  measuring?: boolean;
   firstRenderMs: number | null;
   swapMs: number | null;
   sourceHash?: string;
   /** An HTML view: the document, drawn by the platform's HTML renderer instead of a tree. Its calls come through `call`. */
   html?: string;
-  /** An HTML view's saved values and data, for its page (a TSX view gets these in its VM). */
+  /** Versioned Rune script. Only hosts that can run it directly receive this instead of a portable tree. */
+  rune?: string;
+  kind?: "app" | "view";
+  /** A page has a VM outside the session; give it the saved values and data. */
   storage?: Record<string, unknown>;
   data?: unknown;
 };
@@ -345,6 +352,8 @@ export type ViewSessionOptions = {
   features?: ViewHostFeature[];
   memoCheck?: boolean;
   inline?: boolean;
+  nativeRune?: boolean;
+  kind?: "app" | "view";
   requestFrame: (fn: (time: number) => void) => void;
   now: () => number;
   onLog?: (log: ViewLog) => void;
@@ -393,12 +402,15 @@ export class ViewSession {
   private storageRolledBack = new Set<string>();
   private repliesWhileStarting: ViewMessage[] = [];
   private freshIfStateBreaks = false;
+  // Only portable inline Rune has this map. Its VM echoes the host's opaque press id
+  // on calls made inside that handler, never on later hover, timer or scroll events.
+  private inlinePresses?: Map<number, { at: number; label?: string; used: Set<ViewCallMethod> }>;
   private gestureLabel?: string;
   private gestureAt: number | null = null;
   private gestureUsed = new Set<ViewCallMethod>();
   private gestureCalls = new Map<ViewCallMethod, number[]>();
   private gestures: { tree: ViewChild | null; ids: Map<number, ViewNode> } | null = null;
-  private htmlMode = false;
+  private pageMode = false;
   readonly logs: ViewLog[] = [];
 
   constructor(options: ViewSessionOptions) {
@@ -414,7 +426,7 @@ export class ViewSession {
           if (value === undefined || value === null) delete this.storageCache[key];
           else this.storageCache[key] = value;
         }
-        if (this.htmlMode) this.publishHtmlState();
+        if (this.pageMode) this.publishPageState();
         else if (this.run) this.run.deliver([{ t: "storage", key, value }]);
         else this.storageWhileStarting.set(key, value);
       }) ?? null;
@@ -500,12 +512,38 @@ export class ViewSession {
     }
     this.loadStartedAt = this.options.now();
     if (!this.options.inline && isHtmlViewSource(source)) {
-      await this.loadHtml(source, fileName);
+      await this.loadPage(source, fileName);
       return;
     }
-    if (this.htmlMode) {
-      this.htmlMode = false;
-      this.snapshot = { ...this.snapshot, html: undefined, storage: undefined, data: undefined };
+    if (!this.options.inline && this.options.nativeRune && isRuneViewSource(source)) {
+      // Read storage while the compiler works. Identical reloads already have
+      // their compiled page; don't parse the list templates a second time.
+      if (this.pageMode && this.snapshot.rune && this.source === source && this.fileName === fileName) {
+        return this.loadPage(source, fileName, this.snapshot.rune);
+      }
+      const storage = this.storageCache ? null : this.options.storage.load().catch(() => ({}));
+      const result = compileRuneViewSource(source);
+      if (!result.ok) {
+        this.publish({ status: "failed", problem: { ...result.error, phase: "compile" } });
+        return;
+      }
+      // The native leaf admits a 512 KiB module (including the bridge) and
+      // 2 MiB initial JSON. Use the portable VM for larger local documents.
+      const fits = (s: string, limit: number) => s.length * 3 <= limit || utf8Length(s) <= limit;
+      const admitted = fits(result.code, 448 * 1024);
+      const rows = admitted ? lowerRuneRows(result.code) : result.code;
+      if (storage) {
+        this.source = source;
+        this.storageCache = await storage;
+        if (this.disposed || this.source !== source) return;
+      }
+      if (admitted && fits(JSON.stringify([this.storageCache, this.data]), 1984 * 1024)) {
+        return this.loadPage(source, fileName, fits(rows, 448 * 1024) ? rows : result.code);
+      }
+    }
+    if (this.pageMode) {
+      this.pageMode = false;
+      this.snapshot = { ...this.snapshot, html: undefined, rune: undefined, storage: undefined, data: undefined };
     }
     this.source = source;
     this.fileName = fileName;
@@ -525,15 +563,16 @@ export class ViewSession {
     await this.start(compiled.view, restore ?? undefined);
   }
 
-  /** An HTML view has no VM: the session keeps its source, values and data for the page and answers its calls. */
-  private async loadHtml(source: string, fileName: string) {
-    if (this.htmlMode && source === this.source && fileName === this.fileName) {
+  /** Native Rune and HTML pages own their VM. The session still owns permissions, storage and live data. */
+  private async loadPage(source: string, fileName: string, rune?: string) {
+    if (this.pageMode && source === this.source && fileName === this.fileName && this.snapshot.rune === rune) {
       if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
       return;
     }
     this.source = source;
     this.fileName = fileName;
     this.view = null;
+    this.inlinePresses = undefined;
     this.runToken++;
     const previous = this.run;
     this.run = null;
@@ -549,15 +588,20 @@ export class ViewSession {
       else this.storageCache[key] = value;
     }
     this.storageWhileStarting.clear();
-    const first = !this.htmlMode && this.snapshot.firstRenderMs === null;
-    this.htmlMode = true;
+    const first = !this.pageMode && this.snapshot.firstRenderMs === null;
+    this.pageMode = true;
+    this.gestureAt = null;
+    this.gestureLabel = undefined;
     let elapsed = this.options.now() - this.loadStartedAt;
     // The status file settles on a changed time: two loads in the same millisecond still read as a new render.
     if (elapsed === (first ? this.snapshot.firstRenderMs : this.snapshot.swapMs)) elapsed += 0.001;
     this.publish({
       status: "running",
       tree: null,
-      html: source,
+      measuring: false,
+      html: rune === undefined ? source : undefined,
+      rune,
+      ...(rune ? { kind: this.options.kind ?? "view" } : {}),
       storage: { ...this.storageCache },
       data: this.data,
       rev: this.snapshot.rev + 1,
@@ -568,19 +612,19 @@ export class ViewSession {
     });
   }
 
-  private publishHtmlState() {
-    if (!this.htmlMode) return;
+  private publishPageState() {
+    if (!this.pageMode) return;
     this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
   }
 
-  /** A call from an HTML view's page (`window.stella`): the same rules and capabilities a TSX view's calls have. */
+  /** A call from a native Rune or HTML page: the same rules and capabilities a TSX view's calls have. */
   async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
-    if (!this.htmlMode) throw new Error("only an HTML view's page calls the session directly");
+    if (!this.pageMode) throw new Error("only a running page calls the session directly");
     if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
     const list = Array.isArray(args) ? args : [];
     if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
       await this.changeStorage(method, list);
-      this.publishHtmlState();
+      this.publishPageState();
       return undefined;
     }
     const capability = this.options.capabilities[method];
@@ -589,13 +633,13 @@ export class ViewSession {
     return await capability(list, { viewId: this.id, title: this.options.title, progress: (v) => progress?.(v) });
   }
 
-  /** The person pressed something in an HTML view's page (a real press the renderer saw, never the page's word). */
+  /** The person pressed something in a page (a real press the renderer saw, never the page's word). */
   press() {
-    if (this.htmlMode) this.grantGesture();
+    if (this.pageMode) this.grantGesture();
   }
 
   get isHtml(): boolean {
-    return this.htmlMode;
+    return this.pageMode && this.snapshot.html !== undefined;
   }
 
   private async saveState(): Promise<ViewHookState | null> {
@@ -618,6 +662,11 @@ export class ViewSession {
     const previous = this.run;
     this.run = null;
     previous?.stop();
+    this.inlinePresses = this.options.inline && isRuneViewSource(view.source) ? new Map() : undefined;
+    if (this.inlinePresses) {
+      this.gestureAt = null;
+      this.gestureLabel = undefined;
+    }
     this.repliesWhileStarting = [];
     this.frameWanted = false;
     this.frameParked = false;
@@ -630,6 +679,7 @@ export class ViewSession {
     if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
     const input: ViewInput = {
       protocol: VIEW_PROTOCOL,
+      ...(this.options.kind ? { kind: this.options.kind } : {}),
       viewport: this.viewport,
       theme: this.theme,
       storage: this.storageCache,
@@ -650,7 +700,7 @@ export class ViewSession {
             if (token !== this.runToken) return;
             for (const post of posts) {
               this.onPost(post, view, firstTree);
-              if (post.t === "render") firstTree = false;
+              if (post.t === "render" && !this.snapshot.measuring) firstTree = false;
             }
           },
           exit: (exit) => {
@@ -681,6 +731,7 @@ export class ViewSession {
         this.repliesWhileStarting = [];
         run.deliver(replies);
       }
+      if (this.viewport !== input.viewport && isRuneViewSource(view.source)) run.deliver([{ t: "viewport", ...this.viewport }]);
       if (this.data !== input.data) run.deliver([{ t: "data", data: this.data }]);
     } catch (caught) {
       if (token !== this.runToken) return;
@@ -712,6 +763,11 @@ export class ViewSession {
         indexCanvases(shared, this.canvasNodes);
         const elapsed = this.options.now() - this.loadStartedAt;
         const next: Partial<ViewSnapshot> = { status: "running", tree: shared, rev: this.snapshot.rev + 1, sourceHash: sourceHashOf(view) };
+        if (typeof shared === "object" && shared?.t === "Rune" && shared.p?.awaitingViewport === true) {
+          this.publish({ ...next, status: "loading", measuring: true });
+          return;
+        }
+        if (this.snapshot.measuring) next.measuring = false;
         if (firstTree) {
           next.problem = null;
           if (this.snapshot.firstRenderMs === null) next.firstRenderMs = elapsed;
@@ -753,7 +809,7 @@ export class ViewSession {
         return;
       }
       case "call":
-        void this.answer(post.id, post.m, post.a);
+        void this.answer(post.id, post.m, post.a, post.press);
         return;
       case "frame":
         this.wantFrame();
@@ -767,7 +823,8 @@ export class ViewSession {
           return;
         }
         const problem = problemOf(post.phase, post.message, post.stack, view);
-        this.publish(this.snapshot.tree || this.snapshot.status !== "loading" ? { problem } : { status: "failed", problem });
+        if (this.snapshot.measuring) this.publish({ status: "failed", measuring: false, tree: null, problem });
+        else this.publish(this.snapshot.tree || this.snapshot.status !== "loading" ? { problem } : { status: "failed", problem });
         this.log("error", `${post.phase}: ${problem.message}`);
         return;
       case "state": {
@@ -834,7 +891,7 @@ export class ViewSession {
     });
   }
 
-  private async answer(id: number, method: ViewCallMethod, args: unknown[]) {
+  private async answer(id: number, method: ViewCallMethod, args: unknown[], press?: number) {
     const token = this.runToken;
     const toCaller = (message: ViewMessage) => {
       if (token !== this.runToken) return;
@@ -854,8 +911,8 @@ export class ViewSession {
         if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
         const capability = this.options.capabilities[method];
         if (!capability) throw new Error(`${method} isn't available here`);
-        this.takeGesture(method);
-        value = await capability(method === "send" ? [args[0], this.gestureLabel] : args, context);
+        const label = this.takeGesture(method, press);
+        value = await capability(method === "send" ? [args[0], label] : args, context);
       }
       toCaller({ t: "reply", id, ok: true, v: value === undefined ? null : value });
     } catch (caught) {
@@ -918,8 +975,8 @@ export class ViewSession {
 
   private toRun(messages: ViewMessage[]) {
     if (messages.length === 0) return;
-    if (this.htmlMode) {
-      this.publishHtmlState();
+    if (this.pageMode) {
+      this.publishPageState();
       return;
     }
     if (this.run) this.run.deliver(messages);
@@ -936,17 +993,21 @@ export class ViewSession {
     this.gestureUsed.clear();
   }
 
-  private takeGesture(method: ViewCallMethod) {
+  private takeGesture(method: ViewCallMethod, press?: number) {
     const rule = VIEW_GESTURE_RULES[method];
     if (!rule) return;
     const at = this.options.now();
-    if (this.gestureAt === null) throw new Error(gestureRefusal(method, rule));
-    if (rule.needs === "press" && (at - this.gestureAt > (rule.withinMs ?? GESTURE_MS) || this.gestureUsed.has(method))) throw new Error(gestureRefusal(method, rule));
+    const ticket = press !== undefined ? this.inlinePresses?.get(press) : undefined;
+    const granted = this.inlinePresses ? ticket?.at : this.gestureAt;
+    const used = ticket?.used ?? this.gestureUsed;
+    if (granted == null) throw new Error(gestureRefusal(method, rule));
+    if (rule.needs === "press" && (at - granted > (rule.withinMs ?? GESTURE_MS) || used.has(method))) throw new Error(gestureRefusal(method, rule));
     const recent = (this.gestureCalls.get(method) ?? []).filter((t) => at - t < 60_000);
     if (recent.length >= rule.perMinute) throw new Error(`${method} is limited to ${rule.perMinute} calls a minute per view`);
     recent.push(at);
     this.gestureCalls.set(method, recent);
-    if (rule.needs === "press") this.gestureUsed.add(method);
+    if (rule.needs === "press") used.add(method);
+    return ticket?.label ?? this.gestureLabel;
   }
 
   private gestureNode(handler: number): ViewNode | undefined {
@@ -960,13 +1021,32 @@ export class ViewSession {
   }
 
   dispatch(handler: number, value?: unknown) {
-    const node = this.gestureNode(handler);
-    if (node) this.grantGesture(node);
+    if (this.inlinePresses) {
+      // Both the live handler and the host-created event must be a press. In particular,
+      // a hover/drag on the same node must not gain or spend another event's authority.
+      if (this.runRendered && (value as { kind?: unknown } | null)?.kind === "press") {
+        const node = this.gestureNode(handler);
+        if (node?.t === "Rune" && node.h?.onPress === handler && node.p?.disabled !== true) {
+          const at = this.options.now();
+          const tickets = this.inlinePresses;
+          for (const [key, ticket] of tickets) if (at - ticket.at > GESTURE_MS || tickets.size >= 16) tickets.delete(key);
+          const bits = crypto.getRandomValues(new Uint32Array(2));
+          const press = (bits[0]! & 0xfffff) * 0x100000000 + bits[1]! + 1;
+          const label = typeof node.p?.label === "string" ? node.p.label : undefined;
+          tickets.set(press, { at, label, used: new Set() });
+          this.deliver({ t: "event", h: handler, v: value, press });
+          return;
+        }
+      }
+    } else {
+      const node = this.gestureNode(handler);
+      if (node) this.grantGesture(node);
+    }
     this.deliver(value === undefined ? { t: "event", h: handler } : { t: "event", h: handler, v: value });
   }
 
   key(chord: string, key = chord) {
-    this.grantGesture();
+    if (!this.inlinePresses) this.grantGesture();
     this.deliver({ t: "key", chord, key });
   }
 
@@ -984,14 +1064,27 @@ export class ViewSession {
     this.deliver({ t: "theme", theme });
   }
 
+  /** A save or index event can arrive after this file opened. Kind is metadata, not authority. */
+  setKind(kind?: "app" | "view") {
+    if ((kind !== "app" && kind !== "view") || this.disposed || kind === (this.options.kind ?? "view")) return;
+    this.options.kind = kind;
+    if (!this.source || !isRuneViewSource(this.source)) return;
+    if (this.snapshot.rune) {
+      this.gestureAt = null;
+      this.publish({ kind, rev: this.snapshot.rev + 1 });
+      return;
+    }
+    if (this.view) void this.restart();
+  }
+
   setData(data: unknown) {
     this.data = data;
-    if (this.htmlMode) this.publishHtmlState();
+    if (this.pageMode) this.publishPageState();
     else this.deliver({ t: "data", data });
   }
 
   async restart(): Promise<void> {
-    if (this.htmlMode) {
+    if (this.pageMode) {
       this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });
       return;
     }

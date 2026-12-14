@@ -4,7 +4,6 @@ mod analyze;
 mod audio;
 mod backdrop;
 mod boot_probe;
-#[cfg(any(target_os = "macos", windows))]
 mod retained_host;
 mod capture;
 mod dormant_input;
@@ -21,6 +20,7 @@ mod engine;
 mod font_files;
 mod fx;
 mod html_page;
+mod rune_page;
 #[cfg(feature = "hermes")]
 mod gl_compositor;
 #[cfg(feature = "hermes")]
@@ -569,9 +569,9 @@ macro_rules! hermes_features {
 /// `html-page-confined`: `<htmlpage>` pages load only what the WebView let them (their own folder, the WebView's
 /// origins, the public internet; stella_htmlpage::policy), so the UI may draw local HTML and HTML Views natively.
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1", hermes_features!());
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1", hermes_features!());
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -590,7 +590,6 @@ fn spawn_ts() -> Boot {
         return Boot { rx, to_host, child: None, waker };
     }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
-    #[cfg(any(target_os = "macos", windows))]
     retained_host::configure(&root, &bun);
     let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
     let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
@@ -614,7 +613,7 @@ fn spawn_ts() -> Boot {
         }
         None => launch(None).unwrap_or_else(|e| panic!("could not start the TS host: {e}")),
     };
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     retained_host::release_launcher_channel();
     let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
     let rx = host_reader(from_host, waker.clone(), None).expect("bridge thread");
@@ -667,7 +666,6 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
     };
     cmd.arg(host).current_dir(root).stderr(Stdio::inherit());
     cmd.envs(host_env()).env_remove("STELLA_RUNE_RETAINED_HOST").env_remove("STELLA_RUNE_RETAINED_HOST_ID").env_remove("STELLA_RUNE_ID_BASE");
-    #[cfg(any(target_os = "macos", windows))]
     if retained_host::supported() {
         cmd.env("STELLA_RUNE_ENGINE_FEATURES", format!("{ENGINE_FEATURES} retained-host-v1"));
         #[cfg(windows)]
@@ -937,7 +935,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
+    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,

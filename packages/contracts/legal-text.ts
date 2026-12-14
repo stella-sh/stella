@@ -16,7 +16,7 @@ Anonymous usage counts. The desktop app and its installer send a few anonymous c
 
 export const LEGAL_TITLES: Record<LegalDocument, string> = { terms: "Terms of Service", privacy: "Privacy Policy" };
 export const LEGAL_LAST_UPDATED = "November 22, 2026";
-export const PRIVACY_LAST_UPDATED = "December 11, 2026";
+export const PRIVACY_LAST_UPDATED = "December 13, 2026";
 
 export const TERMS_OF_SERVICE = `Stella — FROMYOU, LLC
 Last updated: November 30, 2026
@@ -269,7 +269,6 @@ In addition to the AI recipients in section 3, information reaches the following
 • Cloudflare: hosting, networking, databases and object storage, sandboxes, hosted sites, and related security infrastructure.
 • Stripe: hosted subscription payments, billing management, and payment-related records.
 • Expo and Apple/Google notification services: mobile push-token registration and notification delivery. Notification content and metadata may be processed by this delivery infrastructure according to the feature and your device settings.
-• Composio: authorization, connection records, action inputs, and results for integrations routed through Composio. First-party connector availability varies; not every connector bypasses Composio.
 • Exa and other configured search services: search queries, retrieved material, and request metadata for web search.
 • Slack and GitHub: Crew messages, workspace and repository authorization and content, commits or other requested account actions, and collaboration data.
 • Resend: email addresses and message content needed for sign-in, security, and other service emails.
@@ -282,15 +281,9 @@ We may disclose information when reasonably necessary to comply with law or vali
 
 6. Google Workspace connector and Google API Services user data
 
-The following Google-specific disclosures and restrictions apply in addition to the rest of this policy. Our commitments on user-directed use, data processing, no generalized-model training, no sale or advertising or credit use, restricted human access, and Limited Use apply now to Google API data we receive, including through provider-routed integrations.
+The following Google-specific disclosures and restrictions apply in addition to the rest of this policy. Our commitments on user-directed use, data processing, no generalized-model training, no sale or advertising or credit use, restricted human access, and Limited Use apply now to Google API data we receive.
 
-Google integrations currently use supported integration-provider routes, including Composio. Their authorization screens identify the permissions requested, and their applicable policies describe their credential processing. Connecting is optional. Disconnecting or disabling a service in Stella is not necessarily revocation of every scope in a shared Google grant; to revoke the grant itself, use your Google Account controls described below. Relevant content may still be retained in your conversation history after disconnection.
-
-First-party connector disclosures for pending verification. The first-party Google Workspace connection flow is not currently enabled in the official hosted desktop application's connection wiring. Google OAuth verification and security assessment are in progress, not completed certifications. The first-party scope, granular-consent, and credential-storage disclosures below describe the connector covered by that pending verification and its intended supported behavior when released; they are not statements that every path described is available today or descriptions of the current Composio route. You do not need to enable this connector to use Stella.
-
-The first-party Google Workspace connector covered by our verification is intended to let you optionally enable Stella to work with your Google account across Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, and Google Tasks. The following disclosures describe how that connector is intended to handle data received from Google APIs and apply in addition to the rest of this policy.
-
-How You Connect — The connector is off until you choose to connect it, and connecting is always optional. Connecting starts a Google OAuth consent flow in which you sign in to Google and approve the access. You can connect Google services granularly — enabling one service at a time (for example, just Gmail or just Calendar), which incrementally expands a single shared Google grant to add each service's scopes — or use the one-tap Google Workspace bundle to enable all of the services listed above at once. A single consent screen does not necessarily cover every service; a granular connection requests only the scopes for the service you are enabling, and you review and approve the requested scopes on Google's consent screen before access is granted.
+How You Connect — Connecting Google Workspace is optional. Stella connects directly to Google using OAuth. You sign in to Google and review the requested permissions before granting access. The services and permissions offered depend on the app and whether you connect on your computer or in Stella Cloud. A single grant may cover several services. Google OAuth verification and security assessment are in progress, not completed certifications.
 
 Data and Scopes We Access — When connected, only for the services you have connected and only as needed to carry out tasks you ask Stella to perform, the connector can access:
 
@@ -304,7 +297,7 @@ Data and Scopes We Access — When connected, only for the services you have con
 
 User-Directed Use — Stella accesses and acts on your Google data only after you connect the account and direct Stella (or a Stella agent acting on your instruction) to perform a task, such as reading an email, scheduling an event, or editing a document. Stella does not access your Google data for purposes you have not requested.
 
-Where Your Credentials Live — Depending on how you run the connector, your Google OAuth tokens are stored in one of two ways. For on-device (local) execution, the OAuth access and refresh tokens Google issues are stored on your own device in Stella's protected credential store, encrypted at rest using your operating system's secure storage (the OS keychain or credential vault, via the desktop framework's safeStorage). For cloud or Store-based execution — where Stella carries out connector actions on your behalf from our backend — the tokens are persisted in FROMYOU's server-side credential vault, encrypted at rest using AES-256-GCM with a versioned master key. In both cases the confidential OAuth client secret is held only by FROMYOU's backend and is never shipped inside the app.
+Where Your Credentials Live — Google issues access and refresh tokens to Stella. For a local connection, Stella stores them on your computer. For Stella Cloud, including Email, Stella stores them on our backend so it can carry out tasks you authorize when your computer is offline. These connections are separate. The confidential OAuth client secret stays on our backend.
 
 How Google Data Is Processed — Stella uses your connected Google account to carry out the tasks you request. Relevant content returned by Google APIs, such as emails, events, documents, or spreadsheets, may be processed by our services and stored in conversation history, tool results, or task records. When you direct Stella to reason over this content, it may be sent to the AI model provider handling your request and to service providers needed to operate that feature. We do not use Google Workspace data to develop, train, or improve generalized artificial-intelligence or machine-learning models.
 
@@ -312,7 +305,7 @@ No Sale, Advertising, or Credit Use — We do not sell or rent data received fro
 
 Restricted Human Access — FROMYOU personnel do not read data obtained through the Google connector, except where you give explicit consent to view specific data (for example, for support you request), where necessary for security purposes such as investigating abuse, where required to comply with applicable law, or where the data has been aggregated and anonymized for internal operations.
 
-Retention, Deletion, and Revocation — Google tokens are retained while the connection remains active. Disconnecting the service removes the associated credentials. Google content included in conversation history or task records follows the retention and deletion practices described below; disconnecting a service does not delete that history. You can revoke Stella's access at any time from your Google Account under Security → Third-party access (https://myaccount.google.com/permissions), which invalidates the tokens held both on your device and in the vault; you can also disconnect individual services within Stella so Stella stops using those services. Disabling an individual service is not necessarily revocation of its OAuth scopes in a shared Google grant; use your Google Account controls to revoke the grant itself.
+Retention, Deletion, and Revocation — Google tokens are retained while the connection remains active. Removing a connected account in Stella removes its credentials for that connection. Google content included in conversation history or task records follows the retention and deletion practices described below; disconnecting a service does not delete that history. You can revoke Stella's access at any time from your Google Account under Security → Third-party access (https://myaccount.google.com/permissions), which invalidates the tokens for the grant you revoke. Disabling an individual service is not necessarily revocation of its OAuth scopes in a shared Google grant; use your Google Account controls to revoke the grant itself.
 
 Limited Use — Stella's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy (https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

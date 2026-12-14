@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
-import { answerViewShot, viewDataPath, viewShotDir, viewSourceHash, viewStatusPath, type ViewShotAnswer, type ViewShotRequest, type ViewStatusFile } from "@stella/views/files";
+import { basename, isAbsolute, join } from "node:path";
+import { isRuneViewSource } from "@stella/views/compile";
+import { answerViewShot, viewDataPath, viewShotDir, viewShotDraftKey, viewSourceHash, viewStatusPath, type ViewShotAnswer, type ViewShotRequest, type ViewStatusFile } from "@stella/views/files";
 import { VIEW_SHOT_HEIGHT, VIEW_SHOT_JPEG_QUALITY, VIEW_SHOT_PAD, VIEW_SHOT_SCALE, VIEW_SHOT_WIDTH, viewShotAlt, type ViewShotElement, type ViewShotProblem } from "@stella/views/shot";
 import { shrinkImage } from "./view-files";
 import { watchDir } from "./dir-watch";
 
-export type ViewShotJob = { id: string; filePath: string; source: string; png: string };
+export type ViewShotJob = { draftTitle?: string; kind?: "app" | "view"; id: string; filePath: string; source: string; png: string };
 
 export type DrawnViewShot =
   | {
@@ -37,6 +38,7 @@ const versionAt = (filePath: string): { source: string; running: string; key: st
 
 export function createViewShots(dataDir: string, onFolderGone?: () => void) {
   const dir = viewShotDir(dataDir);
+  const pngPath = ({ id, draft }: ViewShotRequest) => join(draft ? dir : tmpdir(), `stella-view-shot-${process.pid}-${id}.png`);
   const listeners: ((job: ViewShotJob) => void)[] = [];
   const waiting = new Map<string, { request: ViewShotRequest; timer: ReturnType<typeof setTimeout> }>();
   const seen = new Set<string>();
@@ -52,14 +54,16 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
   const hand = (request: ViewShotRequest) => {
     const listener = listeners.at(-1);
     if (!listener) return false;
-    const version = versionAt(request.filePath);
-    if (!version || version.source !== request.source || version.running !== request.source) {
-      void answer({ id: request.id, ok: false, error: "the view changed before it was drawn (a newer save or a restore)" });
-      return true;
+    if (!request.draft) {
+      const version = versionAt(request.filePath);
+      if (!version || version.source !== request.source || version.running !== request.source) {
+        void answer({ id: request.id, ok: false, error: "the view changed before it was drawn (a newer save or a restore)" });
+        return true;
+      }
+      versions.set(request.id, version.key);
     }
-    versions.set(request.id, version.key);
     requests.set(request.id, request);
-    listener({ id: request.id, filePath: request.filePath, source: request.source, png: join(tmpdir(), `stella-view-shot-${process.pid}-${request.id}.png`) });
+    listener({ id: request.id, kind: request.kind, filePath: request.filePath, source: request.source, png: pngPath(request), draftTitle: request.draft?.title });
     return true;
   };
 
@@ -84,8 +88,20 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
     }
     seen.add(name);
     if (seen.size > 512) seen.delete(seen.values().next().value!);
-    if (!request?.id || typeof request.filePath !== "string" || typeof request.out !== "string" || !isAbsolute(request.out) || !/\.jpe?g$/iu.test(request.out)) return;
+    if (typeof request?.id !== "string" || !/^[a-z0-9-]+$/u.test(request.id) || name !== `${request.id}.req.json`) return;
+    if (typeof request.filePath !== "string" || typeof request.out !== "string" || !isAbsolute(request.out) || !/\.jpe?g$/iu.test(request.out)) return;
     if (Date.now() - (request.at ?? 0) > STALE_MS) return;
+    if (request.draft !== undefined) {
+      // A draft can neither name a live document nor redirect its picture outside the shot cache.
+      const { draft, id, out } = request;
+      if (!draft || typeof draft.title !== "string" || typeof draft.source !== "string" || !isRuneViewSource(draft.source) ||
+          (request.kind !== undefined && request.kind !== "app" && request.kind !== "view") ||
+          viewSourceHash(draft.source) !== request.source || request.filePath !== viewShotDraftKey(id) ||
+          !/^draft-[a-f0-9-]+\.jpg$/u.test(basename(out)) || out !== join(dataDir, "state", "view-shots", basename(out))) {
+        void answer({ id, ok: false, error: "invalid Rune preview request" });
+        return;
+      }
+    }
     offer(request);
   };
 
@@ -123,6 +139,10 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
   }
 
   return {
+    draft(filePath: string, id: string) {
+      const request = requests.get(id);
+      return request?.draft && request.filePath === filePath ? { ...request.draft, kind: request.kind } : null;
+    },
     onRequest(listener: (job: ViewShotJob) => void): () => void {
       listeners.push(listener);
       for (const [id, { request, timer }] of waiting) {
@@ -138,8 +158,12 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
     async finish(id: string, drawn: DrawnViewShot): Promise<void> {
       const request = requests.get(id);
       if (!request) return;
-      if (!drawn.ok) return void (await answer({ id, ok: false, error: drawn.error }));
-      if (versionAt(request.filePath)?.key !== versions.get(id)) {
+      if (!drawn.ok) {
+        if (request.draft) rmSync(pngPath(request), { force: true });
+        return void (await answer({ id, ok: false, error: drawn.error }));
+      }
+      const png = request.draft ? pngPath(request) : drawn.png;
+      if (!request.draft && versionAt(request.filePath)?.key !== versions.get(id)) {
         if (existsSync(drawn.png)) rmSync(drawn.png, { force: true });
         return void (await answer({ id, ok: false, error: "the view changed while it was drawn (a newer save or a restore)" }));
       }
@@ -147,7 +171,7 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
         const scale = drawn.scale || 1;
         const fitWidth = Math.round(VIEW_SHOT_WIDTH * VIEW_SHOT_SCALE);
         const shrunk = await shrinkImage({
-          path: drawn.png,
+          path: png,
           longEdge: Math.round(VIEW_SHOT_HEIGHT * VIEW_SHOT_SCALE),
           fitWidth,
           quality: VIEW_SHOT_JPEG_QUALITY / 100,
@@ -175,7 +199,7 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
       } catch (error) {
         await answer({ id, ok: false, error: error instanceof Error ? error.message : String(error) });
       } finally {
-        if (existsSync(drawn.png)) rmSync(drawn.png, { force: true });
+        if (existsSync(png)) rmSync(png, { force: true });
       }
     },
     dispose() {

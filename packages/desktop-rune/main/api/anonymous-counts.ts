@@ -33,7 +33,7 @@ export const createAnonymousCountsApi = (options: AnonymousCountsApiOptions) => 
     onPendingInviteChanged: subscribe(pendingInviteChanged),
     recordInviteEvent: (event: InviteSiteEvent, kind: string) => recordInviteSiteEvent(() => options.counts.allowed(), event, String(kind ?? "")),
     getTelemetryOptIn: () => ({ ask: options.counts.askOptIn() }),
-    answerTelemetryOptIn: (allow: boolean) => options.counts.optInAnswered(allow === true),
+    answerTelemetryOptIn: (allow: boolean) => options.counts.optInAnswered(allow === true, () => options.installSource.firstRunPage()),
     onTelemetryOptInChanged: subscribe(telemetryOptInChanged),
   },
 });

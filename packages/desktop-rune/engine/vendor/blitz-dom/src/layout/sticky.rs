@@ -75,7 +75,45 @@ fn axis_offset(
     offset
 }
 
+/// Frozen vertical constraints for a box that sticks to the viewport, in CSS pixels.
+/// The compositor and layout must use identical subpixel offsets and containing-block limits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewportSticky {
+    start: Option<f32>,
+    end: Option<f32>,
+    height: f32,
+    top: f32,
+    bottom: f32,
+    margin_top: f32,
+    margin_bottom: f32,
+    cb_top: f32,
+    cb_bottom: f32,
+}
+
+impl ViewportSticky {
+    pub fn offset(&self, scroll_y: f32) -> f32 {
+        axis_offset(
+            self.start,
+            self.end,
+            scroll_y,
+            scroll_y + self.height,
+            self.top,
+            self.bottom,
+            self.margin_top,
+            self.margin_bottom,
+            self.cb_top,
+            self.cb_bottom,
+        )
+    }
+}
+
 impl BaseDocument {
+    /// Motion relative to the natural border box. An inner scrollport or a fixed
+    /// ancestor makes this sticky independent of a vertical viewport scroll.
+    pub fn viewport_sticky(&self, node_id: NodeId) -> Option<ViewportSticky> {
+        self.sticky_geometry(node_id)?.1
+    }
+
     /// Moves every sticky box (recorded by the last layout pass, in tree order so an outer sticky box has
     /// moved before the ones inside it are measured) to where its insets hold it for the current scroll.
     pub(crate) fn apply_sticky_positions(&mut self) {
@@ -84,7 +122,9 @@ impl BaseDocument {
         }
         let ids = std::mem::take(&mut self.sticky_nodes);
         for &id in &ids {
-            let offset = self.compute_sticky_offset(id).unwrap_or(Point::ZERO);
+            let offset = self
+                .sticky_geometry(id)
+                .map_or(Point::ZERO, |(offset, _)| offset);
             let Some(node) = self.nodes.get_mut(id) else {
                 continue;
             };
@@ -94,8 +134,14 @@ impl BaseDocument {
             let old = data.sticky_offset;
             if old != offset {
                 data.final_layout.location.x += offset.x - old.x;
-                data.final_layout.location.y += offset.y - old.y;
-                data.sticky_offset = offset;
+                // Layout rounded the static position, not the scroll delta. Keep
+                // the exact applied delta so successive subpixel updates don't drift.
+                let natural_y = (data.final_layout.location.y - old.y).round();
+                data.final_layout.location.y = natural_y + offset.y;
+                data.sticky_offset = Point {
+                    x: offset.x,
+                    y: data.final_layout.location.y - natural_y,
+                };
             }
         }
         self.sticky_nodes = ids;
@@ -122,7 +168,7 @@ impl BaseDocument {
 
     /// The offset that keeps sticky box `node_id` inside its nearest scrollport, or `None` when it has
     /// no box or nothing to stick to.
-    fn compute_sticky_offset(&self, node_id: NodeId) -> Option<Point<f32>> {
+    fn sticky_geometry(&self, node_id: NodeId) -> Option<(Point<f32>, Option<ViewportSticky>)> {
         let node = self.nodes.get(node_id)?;
         let style = node.primary_styles()?;
         if style.get_box().display.is_none() {
@@ -159,6 +205,8 @@ impl BaseDocument {
         };
 
         let mut current = parent_id;
+        let mut viewport_height = None;
+        let mut inside_fixed = false;
         let scrollport = loop {
             let ancestor = &self.nodes[current];
             if current == root_id || self.body_scrolls_viewport(current, root_id) {
@@ -174,6 +222,9 @@ impl BaseDocument {
                 }
                 let scroll = self.viewport_scroll();
                 let size = self.stylist.device().au_viewport_size();
+                if !inside_fixed {
+                    viewport_height = Some(size.height.to_f32_px());
+                }
                 break Edges {
                     left: scroll.x as f32,
                     top: scroll.y as f32,
@@ -211,6 +262,7 @@ impl BaseDocument {
             cb.shift(l.x - s.x as f32, l.y - s.y as f32);
             let next = ancestor.containing_block()?;
             if is_fixed && next == root_id {
+                inside_fixed = true;
                 let scroll = self.viewport_scroll();
                 sticky.shift(scroll.x as f32, scroll.y as f32);
                 cb.shift(scroll.x as f32, scroll.y as f32);
@@ -220,7 +272,7 @@ impl BaseDocument {
 
         let position = style.get_position();
         let view_w = scrollport.right - scrollport.left;
-        let view_h = scrollport.bottom - scrollport.top;
+        let view_h = viewport_height.unwrap_or(scrollport.bottom - scrollport.top);
         let x = axis_offset(
             inset_px(&position.left, view_w),
             inset_px(&position.right, view_w),
@@ -233,22 +285,23 @@ impl BaseDocument {
             cb.left,
             cb.right,
         );
-        let y = axis_offset(
-            inset_px(&position.top, view_h),
-            inset_px(&position.bottom, view_h),
-            scrollport.top,
-            scrollport.bottom,
-            sticky.top,
-            sticky.bottom,
-            layout.margin.top,
-            layout.margin.bottom,
-            cb.top,
-            cb.bottom,
-        );
-        // Whole pixels, as layout rounds every box.
-        Some(Point {
+        let vertical = ViewportSticky {
+            start: inset_px(&position.top, view_h),
+            end: inset_px(&position.bottom, view_h),
+            height: view_h,
+            top: sticky.top,
+            bottom: sticky.bottom,
+            margin_top: layout.margin.top,
+            margin_bottom: layout.margin.bottom,
+            cb_top: cb.top,
+            cb_bottom: cb.bottom,
+        };
+        let offset = Point {
             x: x.round(),
-            y: y.round(),
-        })
+            y: vertical.offset(scrollport.top),
+        };
+        let moves =
+            viewport_height.is_some() && (vertical.start.is_some() || vertical.end.is_some());
+        Some((offset, moves.then_some(vertical)))
     }
 }

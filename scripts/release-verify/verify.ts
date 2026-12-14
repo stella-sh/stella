@@ -17,7 +17,8 @@
 //   startup    (opt-in) signed native first launch and previous install taking the candidate, each stable 40s.
 //              --idle-chat with startup or fresh: leave the real composer idle for 65s on first boot.
 //   fresh      a first install from the candidate's app bundle, nothing pre-installed (the bundle-first launcher path,
-//              hydration after start), boots to a Starter AI reply, then again after a cold relaunch.
+//              hydration after start), boots to a Starter AI reply, exercises UI + retained-host drafts on capable
+//              candidates (no engine restart), then answers again after a cold relaunch.
 //   jump       an install of the release three back (its own published, signed bundle) takes the candidate through
 //              the real update path (launch sync, prepare, apply, restart), keeps its chat and answers in it.
 //   rollback   on an AGED install (a real long-lived checkout .git + data dir, copied), the known-good release takes the
@@ -705,6 +706,34 @@ function releaseState(inst: Install) {
   return { text: text.split("\n")[0] === "stella-app-release-state 1" ? text : "", rows };
 }
 
+/** A new draft can move the active slot and replace Bun, but never the engine. Record the original
+ *  processes before publishing the branch: a quick recovery must not count as a successful live edit. */
+function watchLiveDraft(run: LegRun, inst: Install) {
+  const from = inst.logSize();
+  const before = processTable();
+  const spawn = [...inst.logSince(0).matchAll(/supervisor: spawned stella-engine \S+ pid (\d+) for /g)].at(-1);
+  const engine = before.get(Number(spawn?.[1]));
+  const launcher = before.get(inst.launcherPid());
+  if (!launcher || !engine || engine.ppid !== launcher.pid) return run.fail("live draft", "no original supervised engine");
+  return (label: string, host: boolean) => {
+    const current = processTable();
+    const fault = inst.logSince(from).split("\n").find((line) => BOOT_FAULT.test(line) || line.includes("supervisor: spawned "));
+    if (fault || !same(current, engine) || !same(current, launcher)) run.fail(label, fault ?? "the original engine or launcher exited");
+    const handoff = appLogLines(inst, /stella-engine: retained windows, host /);
+    let summary = `same launcher ${launcher.pid} and engine ${engine.pid}`;
+    if (host) {
+      const ids = /host (\d+) -> (\d+)/.exec(handoff.at(-1) ?? "");
+      const outgoing = before.get(Number(ids?.[1]));
+      const successor = current.get(Number(ids?.[2]));
+      if (outgoing?.ppid !== engine.pid || successor?.ppid !== engine.pid || same(current, outgoing)) {
+        run.fail(label, `no verified transfer between children of ${engine.pid}: ${handoff.join(" | ")}`);
+      }
+      summary += `, host ${outgoing.pid} → ${successor.pid}`;
+    } else if (handoff.length) run.fail(label, `interface edit replaced the host: ${handoff.join(" | ")}`);
+    run.pass(label, summary);
+  };
+}
+
 /**
  * One install, four steps, nothing injected (for a signed run inst.o.env is empty, asserted):
  *  1. fresh install of \`start\` (its own signed bundle through the bootstrap): Starter answers; on the supervisor it
@@ -713,7 +742,8 @@ function releaseState(inst: Install) {
  *  2. a modify-stella draft made as packages/home-seed/skills/modify-stella/SKILL.md says (worktree in
  *     $STELLA_DRAFTS_DIR, draft-deps.ts, an interface edit, one commit, rebase, remove-draft.ts) lands by itself (the
  *     Update button pressed only if the app holds it for the open window): HEAD is the draft, slots.json custom/app, and
- *     the window shows "Personal Draft (rv)";
+ *     the window shows "Personal Draft (rv)". A matching candidate then takes a second draft in this same window,
+ *     changing host and label together, takes a turn on the new host and goes known-good;
  *  3. a cold relaunch: Starter answers in the same chat, still custom, still shows the draft;
  *  4. (\`next\`) the next release is published: the install merges it onto the draft (the draft kept, the release in),
  *     stays custom, shows the draft, answers, and starts cleanly on it again after a cold relaunch.
@@ -846,7 +876,6 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   }
   run.check(watching, `${P}git-watch`, appLogLines(inst, /app-source\.git-watch/, 1)[0]?.slice(0, 160) ?? "", `the app never logged app-source.git-watch: it doesn't see a draft finished in its checkout`);
   const draftsDir = path.join(inst.data, "drafts");
-  const draftDir = path.join(draftsDir, DRAFT_NAME);
   mkdirSync(draftsDir, { recursive: true });
   const skillEnv = { ...hostFreeEnv(), HOME: inst.home, STELLA_APP_DIR: inst.app, STELLA_DRAFTS_DIR: draftsDir };
   const step = (cmd: string, args: string[], cwd: string, what: string) => {
@@ -854,52 +883,99 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
     if (r.code !== 0) run.fail(`${P}draft: ${what}`, `${cmd} ${args.join(" ")} (${r.code}): ${(r.stderr || r.stdout).trim().slice(-500)}`);
     return r.stdout;
   };
-  const branch = step("git", ["-C", inst.app, "branch", "--show-current"], inst.app, "branch").trim();
-  if (!branch) run.fail(`${P}draft: branch`, "the checkout is on no branch");
-  step("git", ["-C", inst.app, "worktree", "add", draftDir, "-b", `draft/${DRAFT_NAME}`, branch], inst.app, "worktree add");
-  // A launch sync can still be relinking app/node_modules: once on "Cannot find module", wait and run it again.
-  const deps = sh(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], { cwd: draftDir, env: skillEnv, timeoutMs: 10 * 60_000 });
-  if (deps.code !== 0 && /Cannot find (module|package)/.test(deps.stderr + deps.stdout)) {
-    run.note(`${P}draft: draft-deps.ts`, `first run: ${(deps.stderr || deps.stdout).trim().split("\n").find((l) => /Cannot find/.test(l))?.slice(0, 200) ?? "Cannot find module"}; ran again after 3 s`);
-    await sleep(3000);
-    step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], draftDir, "draft-deps.ts");
-  } else if (deps.code !== 0) run.fail(`${P}draft: draft-deps.ts`, `${process.execPath} draft-deps.ts . (${deps.code}): ${(deps.stderr || deps.stdout).trim().slice(-500)}`);
-  const fullWindow = path.join(draftDir, "packages/desktop-rune/ui/app/FullWindow.tsx");
-  const src = readFileSync(fullWindow, "utf8");
-  if (!src.includes("<LookRuntime />")) run.fail(`${P}draft: edit`, "FullWindow.tsx has no <LookRuntime /> to put the label after");
-  writeFileSync(fullWindow, src.replace("<LookRuntime />", `<LookRuntime />\n      <box absolute={{ right: 12, bottom: 10 }}><text size={11} color={t.c.textWeak}>${DRAFT_LABEL}</text></box>`));
-  step(process.execPath, ["build", "--no-bundle", "packages/desktop-rune/ui/app/FullWindow.tsx", "--outdir", path.join(inst.dir, "draft-build")], draftDir, "bun build --no-bundle");
-  const id = ["-c", "user.name=Stella", "-c", "user.email=stella@localhost"];
-  step("git", [...id, "commit", "-qam", `Show "${DRAFT_LABEL}" in the window corner`], draftDir, "commit");
-  step("git", [...id, "rebase", branch], draftDir, "rebase");
-  const draft = step("git", ["rev-parse", "HEAD"], draftDir, "rev-parse").trim();
-  step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/remove-draft.ts"), draftDir], inst.app, "remove-draft.ts");
-  run.pass(`${P}draft made (modify-stella)`, `draft/${DRAFT_NAME} ${draft.slice(0, 12)} on ${branch} ${start.slice(0, 12)}: worktree in $STELLA_DRAFTS_DIR, draft-deps.ts, FullWindow.tsx label (bun build --no-bundle ok), one commit, rebased, remove-draft.ts`);
-  const at = Date.now();
-  const fromDraft = inst.logSize();
-  const tap = updateTapper(inst, at);
-  const landed = await waitFor(() => { void tap.poll(); return inst.head() === draft; }, 10 * 60_000, 3000);
-  const draftLog = appLogSince(inst, at, /app-source\.(draft-|auto-update|auto-applied|applied|update-wait|apply-)/, 10);
-  writeFileSync(path.join(run.dir, `${tag}-draft-app.txt`), draftLog.join("\n"));
-  if (!landed) run.fail(`${P}draft lands`, `HEAD stayed ${inst.head().slice(0, 12)} for 10 min; app: ${draftLog.slice(-5).map((l) => l.slice(25, 220)).join(" | ") || "nothing on drafts"}`);
-  if (tap.tapped) run.note(`${P}draft: held for the open window`, `tapped "${tap.tapped}" as the person would`);
-  // Out of a slot the draft runs from app/: exit 75 and the supervisor starts it (mode custom).
-  const custom = await waitFor(() => inst.slots()?.mode === "custom" && inst.slots()?.activePath === "app", 5 * 60_000);
-  const exit75 = slot ? await inst.waitLog(/asked to be started again/, 60_000, fromDraft) : { ok: false };
-  const afterExit = exit75.ok ? offsetOfLast(inst, fromDraft, /asked to be started again/, true) ?? fromDraft : fromDraft;
-  const readyAgain = exit75.ok ? await inst.waitLog(/supervisor: ready/, 3 * 60_000, afterExit, START_FAIL) : { ok: !slot };
-  const applied = appLogSince(inst, at, /app-source\.(applied|auto-applied)/, 3);
-  if (slot) run.check(custom && exit75.ok && readyAgain.ok, `${P}draft lands: slot → app`, `HEAD = ${draft.slice(0, 12)}; exit 75 → ${readyAgain.ok ? "ready" : "?"}; slots.json mode custom, activePath app; ${applied.map((l) => l.slice(25, 200)).join(" | ")}`, `slots.json ${JSON.stringify(inst.slots())}, exit 75 ${exit75.ok}, ready after ${readyAgain.ok}; ${applied.join(" | ")}`);
-  else run.pass(`${P}draft lands`, `HEAD = ${draft.slice(0, 12)}; ${applied.map((l) => l.slice(25, 200)).join(" | ")}`);
-  if (!(await inst.waitCtl(120_000))) run.fail(`${P}draft: window`, "the control port never answered after the draft went in");
-  let shows = false;
-  for (let i = 0; i < 40 && !(shows = await inst.shows(DRAFT_LABEL)); i++) await sleep(3000);
-  // The proof shot waits out the relaunch transition (it frosts the held frame over the new window).
-  await waitFor(() => appLogSince(inst, at, /app-source\.relaunch-transition/, 1).length > 0, 30_000);
-  await sleep(1500);
-  const shot = await inst.shot(path.join(run.dir, `${tag}-draft.png`));
-  if (shot) run.proof.push(path.relative(OUT, shot));
-  run.check(shows && inst.head() === draft, `${P}draft: the window shows it`, `"${DRAFT_LABEL}" on screen, HEAD ${draft.slice(0, 12)}`, `"${DRAFT_LABEL}" ${shows ? "shown" : "not on screen"}, HEAD ${inst.head().slice(0, 12)}`);
+  const live = slot && existsSync(path.join(inst.app, "packages/desktop-rune/main/services/app-source/live-activation.ts")) ? watchLiveDraft(run, inst) : null;
+  const applyDraft = async (host: boolean) => {
+    const kind = host ? "host-draft" : "draft";
+    const name = host ? "rv-host" : DRAFT_NAME;
+    const draftDir = path.join(draftsDir, name);
+    const base = inst.head();
+    const branch = step("git", ["-C", inst.app, "branch", "--show-current"], inst.app, "branch").trim();
+    if (!branch) run.fail(`${P}draft: branch`, "the checkout is on no branch");
+    step("git", ["-C", inst.app, "worktree", "add", draftDir, "-b", `draft/${name}`, branch], inst.app, "worktree add");
+    // A launch sync can still be relinking app/node_modules: once on "Cannot find module", wait and run it again.
+    const deps = sh(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], { cwd: draftDir, env: skillEnv, timeoutMs: 10 * 60_000 });
+    if (deps.code !== 0 && /Cannot find (module|package)/.test(deps.stderr + deps.stdout)) {
+      run.note(`${P}draft: draft-deps.ts`, `first run: ${(deps.stderr || deps.stdout).trim().split("\n").find((l) => /Cannot find/.test(l))?.slice(0, 200) ?? "Cannot find module"}; ran again after 3 s`);
+      await sleep(3000);
+      step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], draftDir, "draft-deps.ts");
+    } else if (deps.code !== 0) run.fail(`${P}draft: draft-deps.ts`, `${process.execPath} draft-deps.ts . (${deps.code}): ${(deps.stderr || deps.stdout).trim().slice(-500)}`);
+    const fullWindow = path.join(draftDir, "packages/desktop-rune/ui/app/FullWindow.tsx");
+    const src = readFileSync(fullWindow, "utf8");
+    const label = host ? `${DRAFT_LABEL} + Host` : DRAFT_LABEL;
+    if (host) {
+      if (!src.includes(DRAFT_LABEL)) run.fail(`${P}host draft`, "the checkout lost the first edit");
+      appendFileSync(path.join(draftDir, "packages/desktop-rune/main/bootstrap/app-shell.js"), '\nconsole.info("[rv] personal host edit");\n');
+      writeFileSync(fullWindow, src.replace(DRAFT_LABEL, label));
+    } else {
+      if (!src.includes("<LookRuntime />")) run.fail(`${P}draft: edit`, "FullWindow.tsx has no <LookRuntime /> to put the label after");
+      writeFileSync(fullWindow, src.replace("<LookRuntime />", `<LookRuntime />\n      <box absolute={{ right: 12, bottom: 10 }}><text size={11} color={t.c.textWeak}>${label}</text></box>`));
+    }
+    step(process.execPath, ["build", "--no-bundle", "packages/desktop-rune/ui/app/FullWindow.tsx", "--outdir", path.join(inst.dir, "draft-build")], draftDir, "bun build --no-bundle");
+    const at = Date.now();
+    const fromDraft = inst.logSize();
+    const id = ["-c", "user.name=Stella", "-c", "user.email=stella@localhost"];
+    step("git", [...id, "commit", "-qam", `Show "${label}" in the window corner`], draftDir, "commit");
+    step("git", [...id, "rebase", branch], draftDir, "rebase");
+    const draft = step("git", ["rev-parse", "HEAD"], draftDir, "rev-parse").trim();
+    step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/remove-draft.ts"), draftDir], inst.app, "remove-draft.ts");
+    run.pass(`${P}${kind} made (modify-stella)`, `draft/${name} ${draft.slice(0, 12)} on ${branch} ${base.slice(0, 12)}: worktree in $STELLA_DRAFTS_DIR, draft-deps.ts, FullWindow.tsx label (bun build --no-bundle ok), one commit, rebased, remove-draft.ts`);
+    const tap = updateTapper(inst, at);
+    const landed = await waitFor(() => { void tap.poll(); return inst.head() === draft; }, 10 * 60_000, 3000);
+    const draftLog = appLogSince(inst, at, /app-source\.(draft-|auto-update|auto-applied|applied|update-wait|apply-)/, 10);
+    writeFileSync(path.join(run.dir, `${tag}-${kind}-app.txt`), draftLog.join("\n"));
+    if (!landed) run.fail(`${P}${kind} lands`, `HEAD stayed ${inst.head().slice(0, 12)} for 10 min; app: ${draftLog.slice(-5).map((l) => l.slice(25, 220)).join(" | ") || "nothing on drafts"}`);
+    if (tap.tapped) run.note(`${P}${kind}: held for the open window`, `tapped "${tap.tapped}" as the person would`);
+    const custom = slot && await waitFor(() => {
+      const active = inst.slots();
+      return active?.mode === "custom" && active.activePath === "app" && active.active === draft;
+    }, 5 * 60_000);
+    // Pre-live clients must still cross from a release slot to app/ by relaunching. For the
+    // newer protocol require the exact requested activation, not just HEAD or a responsive window.
+    let readyFrom = fromDraft;
+    if (live) {
+      const mode = host ? "retained-host" : "ui-swap";
+      const active = draft.slice(0, 12);
+      const applied = () => appLogSince(inst, at, /app-source\.applied /).find((l) => l.includes(`mode=${mode}`) && l.includes(`active=${active}`));
+      const seen = await waitFor(() => Boolean(applied()), 120_000);
+      run.check(custom && seen && inst.slots()?.active === draft, `${P}${mode}: custom checkout`, `${applied()}`, `slots ${JSON.stringify(inst.slots())}; ${appLogSince(inst, at, /app-source\.(applied|apply-|host-handoff)/, 3).join(" | ")}`);
+      if (host) {
+        const generation = new RegExp(`supervisor: live generation [0-9]+ for ${active} `);
+        const liveStart = await inst.waitLog(generation, 30_000, fromDraft, START_FAIL);
+        if (!liveStart.ok) run.fail(`${P}host activation`, liveStart.why ?? "missing new supervisor generation");
+        readyFrom = offsetOfLast(inst, fromDraft, generation, true) ?? run.fail(`${P}host activation`, "the launcher log changed before the new activation was read");
+        const ready = await inst.waitLog(/supervisor: ready \(/, 120_000, readyFrom, START_FAIL);
+        if (!ready.ok) run.fail(`${P}host activation`, ready.why ?? "replacement not ready");
+      }
+    } else if (slot) {
+      const exit75 = await inst.waitLog(/asked to be started again/, 60_000, fromDraft);
+      readyFrom = offsetOfLast(inst, fromDraft, /asked to be started again/, true) ?? fromDraft;
+      const ready = exit75.ok && (await inst.waitLog(/supervisor: ready/, 3 * 60_000, readyFrom, START_FAIL)).ok;
+      run.check(custom && ready, `${P}draft lands: slot → app`, `HEAD = ${draft.slice(0, 12)}; exit 75 → ready; slots.json mode custom, activePath app`, `slots.json ${JSON.stringify(inst.slots())}, exit 75 ${exit75.ok}, ready after ${ready}`);
+    } else run.pass(`${P}draft lands`, `HEAD = ${draft.slice(0, 12)}`);
+    if (!(await inst.waitCtl(120_000))) run.fail(`${P}${kind}: window`, "the control port never answered after the draft went in");
+    let shows = false;
+    for (let i = 0; i < 40 && !(shows = await inst.shows(label)); i++) await sleep(3000);
+    // The proof shot waits out the relaunch transition (it frosts the held frame over the new window).
+    if (!live) await waitFor(() => appLogSince(inst, at, /app-source\.relaunch-transition/, 1).length > 0, 30_000);
+    await sleep(1500);
+    const shot = await inst.shot(path.join(run.dir, `${tag}-${kind}.png`));
+    if (shot) run.proof.push(path.relative(OUT, shot));
+    run.check(shows && inst.head() === draft, `${P}${kind}: the window shows it`, `"${label}" on screen, HEAD ${draft.slice(0, 12)}`, `"${label}" ${shows ? "shown" : "not on screen"}, HEAD ${inst.head().slice(0, 12)}`);
+    if (live) {
+      run.kept(await inst.shows(`rv-${tag}-1`), `${P}${kind}: chat kept`, "the first turn is still in the open conversation");
+      if (host) {
+        await bootAndTurn(run, inst, `${P}retained host`, prompt("host"), { from: readyFrom });
+        await waitKnownGood(run, inst, draft, `${P}retained host`);
+      }
+      live(`${P}${kind}: live window`, host);
+    }
+    return draft;
+  };
+  let draft = await applyDraft(false);
+  // Once on the fresh candidate. The previous release must exercise its own path, not inherit this expectation.
+  if (live && start === c.commit && !arrives && existsSync(path.join(inst.app, "packages/desktop-rune/main/services/app-source/host-handoff.ts"))) {
+    draft = await applyDraft(true);
+  }
 
   // ── 3. a cold relaunch ──
   await inst.stop();

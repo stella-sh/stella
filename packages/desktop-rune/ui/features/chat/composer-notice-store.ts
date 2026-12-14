@@ -8,7 +8,7 @@ import {
   type ComposerNoticeInputOf,
 } from "@stella/contracts/composer-notice";
 
-export type ComposerNoticeKind = "sign-in" | "upgrade" | "limit" | "provider" | "setup";
+export type ComposerNoticeKind = "sign-in" | "upgrade" | "limit" | "provider" | "setup" | "retry";
 
 export type ComposerNoticeAction = {
   label: string;

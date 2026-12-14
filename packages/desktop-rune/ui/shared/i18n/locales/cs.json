@@ -432,6 +432,10 @@
         "reported": "{name} nahlášen"
       },
       "starters": {
+        "ideas": {
+          "label": "Dej mi tři nápady",
+          "prompt": "Navrhni mi tři užitečné věci, které pro mě můžeš na tomto počítači udělat. Ke každé přidej krátký příklad, který si můžu vyzkoušet. Zatím chci jen nápady, neprocházej moje soubory."
+        },
         "label": "Vyzkoušejte něco z toho",
         "downloads": {
           "label": "Uklidit Stažené soubory",
@@ -447,6 +451,8 @@
       },
       "welcome": {
         "intro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
+        "start": "Vyber si návrh nebo napiš vlastní požadavek. Začít můžeš zdarma bez přihlášení.",
+        "example": "Ukázka",
         "ask": "Řekni mi, co chceš mít z krku. Tady je ochutnávka toho, co umím:"
       },
       "attachmentTray": {
@@ -4467,13 +4473,6 @@
       "confirmDeleteBody": "Stella ji nebude moct použít, dokud ji znovu nepřidáte.",
       "confirmRemoveDeviceTitle": "Odebrat {name}?",
       "confirmRemoveDeviceBody": "Přestane dostávat vaše uložené hodnoty."
-    },
-    "googleComposio": {
-      "title": "Používat Composio pro Google",
-      "description": "Google se připojuje přes Stellu. Zapněte, chcete-li nové účty Google připojovat přes Composio. Již připojené účty fungují dál.",
-      "loadError": "Nastavení se nepodařilo načíst.",
-      "saveError": "Uložení se nezdařilo. Zkuste to znovu.",
-      "retry": "Zkusit znovu"
     },
     "anonymousCounts": {
       "title": "Odesílat anonymní počty používání",

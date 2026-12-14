@@ -412,6 +412,10 @@
         "reported": "Reported {name}"
       },
       "starters": {
+        "ideas": {
+          "label": "Give me three ideas",
+          "prompt": "Give me three useful things you can do for me on this computer, with a short example I can try for each. Just ideas for now, without looking through my files."
+        },
         "label": "Try one of these",
         "downloads": {
           "label": "Tidy my Downloads",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
+        "start": "Pick a suggestion or type a request. You can start for free without signing in.",
+        "example": "Example",
         "ask": "Tell me whatever you want off your plate. Here's a taste of what I can do:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "Stella can't use it again until you add it back.",
       "confirmRemoveDeviceTitle": "Remove {name}?",
       "confirmRemoveDeviceBody": "It stops getting your saved values."
-    },
-    "googleComposio": {
-      "title": "Use Composio for Google",
-      "description": "Google connects through Stella. Turn this on to connect new Google accounts through Composio instead. Accounts you already connected keep working.",
-      "loadError": "Couldn't load this setting.",
-      "saveError": "Couldn't save. Try again.",
-      "retry": "Try again"
     },
     "anonymousCounts": {
       "title": "Send anonymous usage counts",

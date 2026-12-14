@@ -402,6 +402,10 @@
         "reported": "{name} dilaporkan"
       },
       "starters": {
+        "ideas": {
+          "label": "Beri saya tiga ide",
+          "prompt": "Sarankan tiga hal berguna yang bisa kamu lakukan untuk saya di komputer ini. Berikan contoh singkat untuk masing-masing agar bisa saya coba. Untuk sekarang, cukup beri ide saja, jangan buka-buka file saya."
+        },
         "label": "Coba salah satu ini",
         "downloads": {
           "label": "Rapikan Unduhan saya",
@@ -417,6 +421,8 @@
       },
       "welcome": {
         "intro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
+        "start": "Pilih salah satu saran atau ketik permintaanmu. Kamu bisa mulai gratis tanpa masuk ke akun.",
+        "example": "Contoh",
         "ask": "Katakan apa yang ingin kamu lepaskan dari pikiranmu. Ini sedikit gambaran yang bisa aku lakukan:"
       },
       "attachmentTray": {
@@ -4398,13 +4404,6 @@
       "confirmDeleteBody": "Stella tidak dapat menggunakannya lagi sampai Anda menambahkannya kembali.",
       "confirmRemoveDeviceTitle": "Hapus {name}?",
       "confirmRemoveDeviceBody": "Perangkat itu berhenti menerima nilai tersimpan Anda."
-    },
-    "googleComposio": {
-      "title": "Gunakan Composio untuk Google",
-      "description": "Google terhubung melalui Stella. Aktifkan ini untuk menghubungkan akun Google baru melalui Composio. Akun yang sudah terhubung tetap berfungsi.",
-      "loadError": "Pengaturan ini tidak dapat dimuat.",
-      "saveError": "Gagal menyimpan. Coba lagi.",
-      "retry": "Coba lagi"
     },
     "anonymousCounts": {
       "title": "Kirim hitungan penggunaan anonim",

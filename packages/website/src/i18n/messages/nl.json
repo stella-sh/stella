@@ -770,6 +770,12 @@
       "title": "Haal Stella.",
       "lede": "De beste manier om je ChatGPT-, Claude- of Gemini-abonnement te gebruiken."
     },
+    "task": {
+      "label": "Kies een eerste taak (optioneel)",
+      "day": "Help me mijn dag te plannen.",
+      "computer": "Help me een computerprobleem op te lossen.",
+      "weekend": "Geef me drie ideeën voor een weekendproject."
+    },
     "list": {
       "title": "Alle downloads",
       "thisDevice": "Dit apparaat",

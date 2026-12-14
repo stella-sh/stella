@@ -418,6 +418,10 @@
         "reported": "{name} segnalata"
       },
       "starters": {
+        "ideas": {
+          "label": "Dammi tre idee",
+          "prompt": "Suggeriscimi tre cose utili che puoi fare per me su questo computer, con un breve esempio da provare per ciascuna. Per ora voglio solo idee, senza che tu passi in rassegna i miei file."
+        },
         "label": "Prova una di queste",
         "downloads": {
           "label": "Riordina i miei Download",
@@ -433,6 +437,8 @@
       },
       "welcome": {
         "intro": "Ciao, sono Stella. A differenza di un normale chatbot, posso davvero fare cose per te sul tuo computer e sul web mentre parliamo.",
+        "start": "Scegli un suggerimento o scrivi la tua richiesta. Puoi iniziare gratis senza accedere.",
+        "example": "Esempio",
         "ask": "Dimmi cosa vuoi toglierti di dosso. Ecco un assaggio di cosa so fare:"
       },
       "attachmentTray": {
@@ -4433,13 +4439,6 @@
       "confirmDeleteBody": "Stella non potrà usarlo finché non lo aggiungi di nuovo.",
       "confirmRemoveDeviceTitle": "Rimuovere {name}?",
       "confirmRemoveDeviceBody": "Smetterà di ricevere i tuoi valori salvati."
-    },
-    "googleComposio": {
-      "title": "Usa Composio per Google",
-      "description": "Google si collega tramite Stella. Attiva questa opzione per collegare i nuovi account Google tramite Composio. Gli account già collegati continuano a funzionare.",
-      "loadError": "Impossibile caricare questa impostazione.",
-      "saveError": "Salvataggio non riuscito. Riprova.",
-      "retry": "Riprova"
     },
     "anonymousCounts": {
       "title": "Invia conteggi di utilizzo anonimi",

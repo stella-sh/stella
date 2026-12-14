@@ -17,17 +17,13 @@ import type { HookOutcome } from "../owner-store/domains/schedules.js";
 import { requireCaller } from "../http/caller.js";
 import { fail, failRpcError, json } from "../http/response.js";
 import type { OwnerCaller } from "../owner-store/registry.js";
-import { verifyServiceBearerRequest } from "../service-bearer.js";
-import { listIntegrationActions, listIntegrationCatalog, publishIntegration } from "./catalog.js";
 import { exchangeNativeOAuthToken, listNativeOAuthProviders } from "./native-oauth.js";
 import { X_STATE_KIND, xConnectCodePage, xResultPage } from "./x.js";
-import { GOOGLE_STATE_KIND, googleConnectCodePage, googleResultPage, isStellaGoogleIntegration, withStellaGoogle } from "./google.js";
+import { GOOGLE_STATE_KIND, googleConnectCodePage, googleResultPage, googleConnectorSource } from "./google.js";
 import { formatConnectCode } from "../owner-store/oauth-claims.js";
 import { ownerGateStub } from "../rpc-release.js";
-import { adminAccessDenied } from "../admin/access.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_ADMIN_BODY_BYTES = 8 * 1024 * 1024;
 
 type RouteEnv = Cloudflare.Env;
 
@@ -133,18 +129,7 @@ const actions = async (request: Request, env: RouteEnv): Promise<Response> => {
   if (limit !== null && !/^\d{1,3}$/u.test(limit)) return fail(400, "Action page limit must be an integer from 1 to 100.");
   const query = params.get("query")?.trim();
   if (query && query.length > 200) return fail(400, "Action query is too long.");
-  const published = {
-    catalog: async () => [],
-    actions: (args: Parameters<typeof listIntegrationActions>[1]) => listIntegrationActions(env, args),
-  };
-  const source = !isStellaGoogleIntegration(id) ? published : withStellaGoogle(
-    published,
-    async () => {
-      const routes = await internal(env, auth.caller.ownerId, "integrations.googleRoutes", {});
-      if (!routes.ok) throw new Error(routes.error.message);
-      return routes.value as Record<string, "stella" | "composio">;
-    },
-  );
+  const source = googleConnectorSource(env);
   try {
     const page = await source.actions({
       id,
@@ -167,22 +152,6 @@ const run = async (request: Request, env: RouteEnv): Promise<Response> =>
     ...(typeof body?.account === "string" && body.account.trim() ? { account: body.account } : {}),
     requestId: (request.headers.get("x-stella-request-id") ?? request.headers.get("idempotency-key") ?? "").trim(),
   }));
-
-const adminUpsert = async (request: Request, env: RouteEnv): Promise<Response> => {
-  const accessDenied = await adminAccessDenied(request, env);
-  if (accessDenied) return accessDenied;
-  const secret = (env as unknown as Record<string, unknown>).STELLA_ADMIN_API_SECRET;
-  if (!(await verifyServiceBearerRequest(request, typeof secret === "string" ? secret : null))) {
-    return fail(401, "Unauthorized");
-  }
-  const body = await readJsonObject(request, MAX_ADMIN_BODY_BYTES);
-  if (!body.ok) return failBody(body, "Invalid integration payload.");
-  try {
-    return json({ ok: true, ...(await publishIntegration(env, body.value)) });
-  } catch (error) {
-    return failError(error);
-  }
-};
 
 const nativeOAuthToken = async (request: Request, env: RouteEnv): Promise<Response> => {
   const auth = await authenticate(request, env);
@@ -390,11 +359,7 @@ export const handleIntegrationsRoute = async (request: Request, env: RouteEnv): 
   switch (path) {
     case "/api/native-integrations/catalog":
       if (method !== "GET") return methodNotAllowed();
-      try {
-        return json({ integrations: await listIntegrationCatalog(env) });
-      } catch (error) {
-        return failError(error);
-      }
+      return json({ integrations: [] });
     case "/api/native-integrations/actions":
       return method === "GET" ? await actions(request, env) : methodNotAllowed();
     case "/api/native-integrations/status":
@@ -418,11 +383,6 @@ export const handleIntegrationsRoute = async (request: Request, env: RouteEnv): 
       return method === "GET"
         ? await ownerCall(request, env, "integrations.connections", () => ({}))
         : methodNotAllowed();
-    case "/api/native-integrations/google-provider":
-      if (method === "GET") return await ownerCall(request, env, "integrations.googleProvider", () => ({}));
-      return method === "POST"
-        ? await ownerCall(request, env, "integrations.setGoogleProvider", (body) => ({ provider: body?.provider }))
-        : methodNotAllowed();
     case "/api/native-integrations/accounts/primary":
       return method === "POST"
         ? await ownerCall(request, env, "integrations.setPrimaryAccount", (body) => ({
@@ -441,8 +401,6 @@ export const handleIntegrationsRoute = async (request: Request, env: RouteEnv): 
       return method === "POST" ? await gmailPush(request, env) : methodNotAllowed();
     case "/api/native-integrations/run":
       return method === "POST" ? await run(request, env) : methodNotAllowed();
-    case "/api/admin/native-integrations/upsert":
-      return method === "POST" ? await adminUpsert(request, env) : methodNotAllowed();
     case "/api/native-oauth/providers": {
       if (method !== "GET") return methodNotAllowed();
       const auth = await authenticate(request, env);

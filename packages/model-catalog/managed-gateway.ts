@@ -11,6 +11,7 @@ export const MANAGED_GATEWAY_PROVIDERS = [
   "anthropic",
   "google",
   "meta",
+  "vertex",
 ] as const;
 
 export type ManagedGatewayProvider = (typeof MANAGED_GATEWAY_PROVIDERS)[number];
@@ -75,6 +76,13 @@ const MANAGED_GATEWAY_CONFIGS: Record<
     apiKeyEnvVar: "META_MODEL_API_KEY",
     // Meta's own docs export the key as MODEL_API_KEY; accept either name.
     apiKeyEnvVarFallbacks: ["MODEL_API_KEY"],
+  },
+  // Google Vertex AI serving Meta's Muse models (Responses API only). The "key" is a service
+  // account JSON; the gateway signs in with it and fills `{project}` from its project_id.
+  vertex: {
+    provider: "vertex",
+    baseURL: "https://aiplatform.googleapis.com/v1/projects/{project}/locations/global/publishers/meta/v1",
+    apiKeyEnvVar: "VERTEX_SERVICE_ACCOUNT_JSON",
   },
 };
 
@@ -165,6 +173,7 @@ export const resolveManagedProtocol = (args: {
       return "google-generative-ai";
     case "openrouter":
     case "meta":
+    case "vertex":
       return "openai-completions";
   }
 };

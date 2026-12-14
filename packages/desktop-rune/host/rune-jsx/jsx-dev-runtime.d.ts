@@ -1,4 +1,4 @@
-import type { BoxProps, IconProps, VectorProps, SurfaceProps, ImageProps, InputProps, ListProps, MarkdownProps, MediaProps, TextProps, WebviewProps, WindowProps, HtmlPageProps } from "./props";
+import type { BoxProps, IconProps, VectorProps, SurfaceProps, ImageProps, InputProps, ListProps, MarkdownProps, MediaProps, TextProps, WebviewProps, WindowProps, HtmlPageProps, RunePageProps } from "./props";
 export { Fragment, jsx, jsxs } from "react/jsx-runtime";
 export namespace JSX {
   type ElementType = React.JSX.ElementType;
@@ -27,5 +27,6 @@ export namespace JSX {
     list: ListProps & K;
     webview: WebviewProps & K;
     htmlpage: HtmlPageProps & K;
+    runepage: RunePageProps & K;
   }
 }

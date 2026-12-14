@@ -106,7 +106,7 @@ const subscribeFirstAnswer = (listener: () => void) => {
     stop();
   };
 };
-const firstAnswerPending = () => uiState.getItem(FIRST_ANSWER_PENDING_KEY) === "1";
+export const firstAnswerPending = () => uiState.getItem(FIRST_ANSWER_PENDING_KEY) === "1";
 
 export const useAwaitingFirstAnswer = (): boolean => useSyncExternalStore(subscribeFirstAnswer, firstAnswerPending, () => false);
 

@@ -368,6 +368,9 @@ const loadedBySession = new WeakMap<OpenSession, DesktopChats>();
 
 export const piChatsBusy = (session: OpenSession): boolean => loadedBySession.get(session)?.busy() ?? false;
 
+export const piUpdateActivity = async (session: OpenSession) =>
+  (await chatsBySession.get(session))?.updateActivity() ?? "ready";
+
 export const piChatsReplying = async (session: OpenSession): Promise<boolean> =>
   (await loadedBySession.get(session)?.replying().catch(() => false)) ?? false;
 
@@ -1074,12 +1077,14 @@ export const resumePiChats = async (
   const chats = await piChatsFor(session, hostBus);
   const at = Date.now();
   const resumed = active ? await chats.resumeActive() : [];
-  const reconciledHere = placementReconciled(RESTART_NOTE_WAIT_MS);
+  const { hasConnectedAccount, authToken } = session.config.get();
+  const account = hasConnectedAccount || Boolean(authToken?.trim());
+  const reconciledHere = account ? placementReconciled(RESTART_NOTE_WAIT_MS) : Promise.resolve();
   void reconciledHere
     .then(() => tellTasksOfStoppedClaudeCodeBackground(stoppedClaudeCode, chats))
     .catch((error: unknown) => console.warn("[pi-chat] telling tasks of stopped Claude Code background work failed", error));
   void reconciledHere
-    .then(() => signedIn(session, SIGN_IN_WAIT_MS))
+    .then(() => account ? signedIn(session, SIGN_IN_WAIT_MS) : undefined)
     .then(() =>
       tellTasksOfStoppedShells(session, chats).catch((error: unknown) =>
         console.warn("[pi-chat] telling tasks of stopped background commands failed", error),
@@ -1177,13 +1182,14 @@ const tellTasksOfStoppedShells = async (
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
   const byAgent = new Map<string, NonNullable<typeof saved.shells>>();
-  for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
+  const endedIds = new Set(saved.ended?.map((exit) => exit.sessionId));
+  for (const shell of saved.shells ?? []) {
+    if (!endedIds.has(shell.sessionId)) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
+  }
   const endedByAgent = new Map<string, EndedUntold[]>();
-  const stopped = new Set((saved.shells ?? []).map((shell) => shell.sessionId));
   // Recorded while the app was going (or gone), the output was redacted with the fingerprints known then: values saved
   // since are taken out now, before a task reads it.
   for (const exit of await redactSecureValues(saved.ended ?? [])) {
-    if (stopped.has(exit.sessionId)) continue;
     endedByAgent.set(exit.agentId, [...(endedByAgent.get(exit.agentId) ?? []), exit]);
   }
   for (const agentId of endedByAgent.keys()) if (!byAgent.has(agentId)) byAgent.set(agentId, []);
@@ -1195,7 +1201,9 @@ const tellTasksOfStoppedShells = async (
   const told = new Set<string>();
   for (const [agentId, shells] of byAgent) {
     const ended = endedByAgent.get(agentId) ?? [];
-    if (endedForWakes(await chats.agentStatus(agentId).catch(() => undefined))) {
+    const status = await chats.agentStatus(agentId).catch(() => null);
+    if (status === null) continue;
+    if (endedForWakes(status)) {
       console.info("[pi-chat] not telling an ended task of its background work the restart stopped", { agentId });
       for (const shell of shells) told.add(shell.sessionId);
       for (const exit of ended) told.add(exit.sessionId);
@@ -1221,7 +1229,8 @@ const tellTasksOfStoppedShells = async (
         : "Carry on from these results.",
     ].join("\n");
     await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
-      () => {
+      (delivered) => {
+        if (delivered === "not_found") return;
         for (const shell of shells) told.add(shell.sessionId);
         for (const exit of ended) told.add(exit.sessionId);
       },

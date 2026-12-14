@@ -15,15 +15,23 @@ pub struct Slots {
     pub mode: String,
     pub active: String,
     pub active_path: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub known_good: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub known_good_path: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub base_release: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub base_release_path: Option<String>,
     #[serde(default)]
     pub custom_fallback_from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<serde_json::Value>,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_host: Option<Box<Slots>>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn slot_path_ok(p: &str, commit: Option<&str>) -> bool {
@@ -37,6 +45,10 @@ fn slot_path_ok(p: &str, commit: Option<&str>) -> bool {
 }
 
 impl Slots {
+    pub fn selected(&self) -> &Slots {
+        self.pending_host.as_deref().unwrap_or(self)
+    }
+
     pub fn live_id(&self, instance: &str, gen: u64) -> u64 {
         let Some(v) = self.live.as_ref() else { return 0 };
         if v["instance"] != instance || v["spawnGen"] != gen || v["commit"] != self.active || v["path"] != self.active_path {
@@ -47,6 +59,10 @@ impl Slots {
 
     /// release-slots.ts releaseSlotsProblem: None when the supervisor may start from it.
     pub fn problem(&self) -> Option<&'static str> {
+        if let Some(pending) = &self.pending_host {
+            if pending.pending_host.is_some() || pending.problem().is_some() { return Some("pendingHost"); }
+        }
+        if self.updated_at.unsigned_abs() > 9_007_199_254_740_991 { return Some("updatedAt"); }
         if self.format != 1 { return Some("format"); }
         if self.mode != "slot" && self.mode != "custom" { return Some("mode"); }
         if !is_commit(&self.active) { return Some("active is not a commit"); }
@@ -193,6 +209,22 @@ pub fn update(paths: &Paths, change: impl FnOnce(Option<Slots>) -> Result<Option
     }
 }
 
+/// With no window left to retain, replay the selected build as an ordinary cold start. Older
+/// hosts must see that build at the top level, but never inherit proof from the dead host.
+pub fn resume_pending(paths: &Paths) -> Result<(), String> {
+    if !matches!(read(paths), Read::Ok(s) if s.pending_host.is_some()) { return Ok(()); }
+    update(paths, |cur| {
+        let Some(s) = cur else { return Ok(None) };
+        let Some(mut target) = s.pending_host else { return Ok(None) };
+        target.live = None;
+        for (key, value) in s.extra {
+            target.extra.entry(key).or_insert(value);
+        }
+        Ok(Some(*target))
+    })?;
+    Ok(())
+}
+
 pub fn dir_of(paths: &Paths, rel: &str) -> PathBuf {
     paths.at(rel)
 }
@@ -276,6 +308,8 @@ pub fn migrate_existing(paths: &Paths, git: Option<&Path>) -> Result<Slots, Stri
             custom_fallback_from: None,
             live: None,
             updated_at: 0,
+            pending_host: None,
+            extra: Default::default(),
         }))
     })?;
     let s = s.ok_or("slots.json")?;

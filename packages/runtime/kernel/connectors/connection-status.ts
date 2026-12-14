@@ -3,17 +3,10 @@ import {
   isNativeConnectorEnabled,
   type NativeConnectorCatalogEntry,
 } from "./native-integrations.js";
-import { getNativeOAuthProviderConfig } from "./native-oauth-provider-config.js";
-import { hasConnectorAccessToken } from "./oauth.js";
 import { hasConnectorAccount } from "./accounts.js";
 import { GOOGLE_WORKSPACE_ACCOUNTS } from "../google-workspace/accounts.js";
 
-export type NativeConnectorAuthStatus =
-  | "connected"
-  | "backend_managed_unverified"
-  | "local_implementation_incomplete"
-  | "not_logged_in"
-  | "unsupported";
+export type NativeConnectorAuthStatus = "connected" | "not_logged_in";
 
 export const nativeConnectorAuthStatus = async (
   stellaDataDir: string,
@@ -24,16 +17,7 @@ export const nativeConnectorAuthStatus = async (
       ? "connected"
       : "not_logged_in";
   }
-  if (entry.provider === "backend-composio")
-    return "backend_managed_unverified";
-  if (entry.localExecution !== "production-ready") {
-    return "local_implementation_incomplete";
-  }
-  const config = entry.oauthConfig ?? getNativeOAuthProviderConfig(entry.id);
-  if (!config?.tokenKey) return "unsupported";
-  return (await hasConnectorAccessToken(stellaDataDir, config.tokenKey))
-    ? "connected"
-    : "not_logged_in";
+  return "not_logged_in";
 };
 
 export type NativeConnectorConnectionState = {
@@ -59,10 +43,7 @@ export const getNativeConnectorConnectionState = async (
   return {
     enabled,
     authStatus,
-    connected:
-      enabled &&
-      (authStatus === "connected" ||
-        authStatus === "backend_managed_unverified"),
+    connected: enabled && authStatus === "connected",
     accountVerified: authStatus === "connected",
   };
 };
@@ -73,12 +54,9 @@ export const getNativeConnectorReadiness = async (
 ): Promise<NativeConnectorReadiness> => {
   const state = await getNativeConnectorConnectionState(stellaDataDir, entry);
   const toolCount = getNativeConnectorTools(entry).length;
-  const credentialReady =
-    state.authStatus === "connected" ||
-    state.authStatus === "backend_managed_unverified";
   return {
     ...state,
     toolCount,
-    executable: state.enabled && toolCount > 0 && credentialReady,
+    executable: state.connected && toolCount > 0,
   };
 };

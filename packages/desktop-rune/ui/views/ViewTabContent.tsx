@@ -9,6 +9,7 @@ import { ViewHistoryButton, ViewPreviewBar, useViewHistory } from "./ViewHistory
 import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
+import { RunePageFrame } from "./RunePageFrame";
 import { ViewRoot } from "./ViewRenderer";
 import { htmlViewBundle } from "@stella/views/html-view";
 import { stellaHostKind } from "@/platform/capabilities";
@@ -134,6 +135,9 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
       {body}
     </col>
   );
+  if (snapshot?.rune && !snapshot.tree) {
+    return frame(<RunePageFrame key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
+  }
   if (snapshot?.html && !snapshot.tree) {
     const page = snapshot as ViewSnapshot & { html: string };
     // A card, old version, shared page or unsupported device shows the small HTML cover, not the bundle.
@@ -160,7 +164,7 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const keys = snapshot.keys.length ? { focusable: true, autoFocus: true, keys: [...snapshot.keys], onKey: (e: { chord: string }) => views.key(target, e.chord) } : {};
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
-      <col grow={1} minH={0} w="full" pad={20}>
+      <col grow={1} minH={0} w="full" pad={typeof snapshot.tree === "object" && snapshot.tree.t === "Rune" ? 0 : 20}>
         <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openDrive} />
       </col>
       {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}

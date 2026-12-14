@@ -55,7 +55,14 @@ import {
   MODEL_UNAVAILABLE_STATUS,
   modelUnavailableMessage,
 } from "@stella/contracts/gateway/model-unavailable";
-import { reportRouteUnavailable, type RouteFailureReason } from "./gates/route-health.js";
+import {
+  reportHostStall,
+  countHostAnswer,
+  reportRouteUnavailable,
+  stallingHosts,
+  type HostStallKind,
+  type RouteFailureReason,
+} from "./gates/route-health.js";
 import {
   getManagedGatewayConfig,
   resolveManagedGatewayApiKeyFromEnv,
@@ -67,9 +74,11 @@ import {
   type TokenPriceConfig,
 } from "@stella/model-catalog/pricing";
 import {
+  hasConversationImageRef,
   hasStoredImageRef,
   inlineStoredImages,
   providerFetchesImageUrls,
+  resolveConversationImageRefs,
 } from "./stored-images.js";
 import {
   estimateRequestTokens,
@@ -132,6 +141,7 @@ import {
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
 import { logUnreconciled } from "./usage-outbox.js";
+import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
 export const GATEWAY_REPLAY_HEADER = "x-stella-gateway-replay" as const;
 
@@ -159,9 +169,19 @@ const FIRST_DATA_GIVE_UP_MS_PER_INPUT_TOKEN = 0.3;
  * wait before another starts beside them, and long enough before they count as dead for a
  * high-effort answer to finish thinking.
  */
-const SILENT_WHILE_REASONING_PROVIDERS: ReadonlySet<ManagedGatewayProvider> = new Set(["meta"]);
+const SILENT_WHILE_REASONING_PROVIDERS: ReadonlySet<ManagedGatewayProvider> = new Set(["meta", "vertex"]);
 const SILENT_REASONING_HEDGE_BASE_MS = 45_000;
 const SILENT_REASONING_GIVE_UP_BASE_MS = 600_000;
+/**
+ * Meta's API sends its response headers as soon as it takes a request on (0.3-3 s measured
+ * 2026-12-13 at 50 and 47K input tokens, ~6 s at the slowest) and only then goes quiet while the model
+ * reasons. Its stalls (Dec 12-13: a quarter of Muse Ember 1.1 calls had nothing after 45 s, beside 503
+ * "backend at capacity") sit before that point. A silent provider with no headers after this long is
+ * given up and the next host starts at once: the request still runs on one host at a time, and a
+ * stalled call costs seconds instead of the 45 s reasoning wait.
+ */
+const SILENT_HEADERS_GIVE_UP_BASE_MS = 8_000;
+const SILENT_HEADERS_GIVE_UP_MS_PER_INPUT_TOKEN = 0.02;
 /**
  * Google Vertex's endpoint for Meta's Muse models (behind OpenRouter) sends its first data 2-5 s in
  * (dev 2026-12-04), so the usual 1.5 s wait started the next model beside it and Muse Ember, quick
@@ -173,11 +193,22 @@ const slowToStart = (candidate: { provider: ManagedGatewayProvider; host?: strin
   candidate.host?.startsWith("google-vertex") === true &&
   candidate.route.resolvedModel.startsWith("meta/");
 const MAX_LIVE_UPSTREAM_ATTEMPTS = 3;
+const NO_HEADERS = "no_headers";
 const INJECTED_HANG = -1;
 const INJECTED_EOF = -2;
 const INJECTED_SLOW = -3;
 const INJECTED_SLOW_MS = 3_000;
-const INJECTED_KINDS: Record<string, number> = { hang: INJECTED_HANG, eof: INJECTED_EOF, slow: INJECTED_SLOW };
+/** Headers at once, then nothing: a host that took the request and went quiet. */
+const INJECTED_SILENT = -4;
+/** A 403 "not available in your region", as Vertex answers a gate whose calls leave from Hong Kong. */
+const INJECTED_REGION = -5;
+const INJECTED_KINDS: Record<string, number> = {
+  hang: INJECTED_HANG,
+  eof: INJECTED_EOF,
+  slow: INJECTED_SLOW,
+  silent: INJECTED_SILENT,
+  region: INJECTED_REGION,
+};
 
 const upstreamRetryable = (status: number): boolean =>
   status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
@@ -789,22 +820,95 @@ export const noteHostServed = (ownerId: string, upstream: ManagedUpstream): void
   refusingHosts.delete(refusingHostKey(ownerId, upstream));
 };
 
+/**
+ * Moves a model's own hosts that are known to be stalling (`ManagedRouteHealth`, shared by every
+ * gateway instance) to the end of the request's candidates, behind its fallbacks, so a request
+ * starts where it will be answered instead of waiting out a stalled host first. Nothing moves unless
+ * another candidate is left in front.
+ */
+/**
+ * Where this instance's calls leave from, logged when a provider refuses a model for the caller's
+ * region (Vertex "not available in your region", Meta "model_not_found" for a model it serves):
+ * the per-owner gate runs where its owner first called from, and providers judge by that exit.
+ * Once per instance per 10 minutes.
+ */
+let refusalEgressLoggedAt = Number.NEGATIVE_INFINITY;
+const logRefusalEgress = async (traceId: string, upstream: string, fetchFn: typeof fetch, now: number): Promise<void> => {
+  if (now - refusalEgressLoggedAt < 10 * 60_000) return;
+  refusalEgressLoggedAt = now;
+  try {
+    const trace = await (await fetchFn("https://www.cloudflare.com/cdn-cgi/trace")).text();
+    const field = (name: string): string => new RegExp(`^${name}=(.*)$`, "mu").exec(trace)?.[1] ?? "-";
+    console.warn(
+      JSON.stringify({ event: "managed_region_refusal_egress", traceId, upstream, colo: field("colo"), loc: field("loc") }),
+    );
+  } catch {
+    // Diagnostic only.
+  }
+};
+
+export const skipStallingHosts = (
+  model: string,
+  upstreams: ManagedUpstream[],
+  stalling: (model: string) => ReadonlyMap<string, number>,
+  now: number,
+): { upstreams: ManagedUpstream[]; skipped: Array<{ upstream: ManagedUpstream; until: number }> } => {
+  if (upstreams.length < 2) return { upstreams, skipped: [] };
+  const hosts = stalling(model);
+  if (hosts.size === 0) return { upstreams, skipped: [] };
+  const skipped = upstreams.flatMap((upstream) => {
+    if (upstream.route.resolvedModel !== model) return [];
+    const until = hosts.get(upstreamLabel(upstream)) ?? 0;
+    return until > now ? [{ upstream, until }] : [];
+  });
+  if (skipped.length === 0 || skipped.length === upstreams.length) return { upstreams, skipped: [] };
+  // Every host of the model flagged: the one whose hold ends soonest still goes first, so the model
+  // keeps being tried on one host instead of every request going straight to the fallbacks.
+  const ownHosts = upstreams.filter((upstream) => upstream.route.resolvedModel === model).length;
+  if (skipped.length === ownHosts) {
+    skipped.sort((a, b) => a.until - b.until);
+    skipped.shift();
+    if (skipped.length === 0) return { upstreams, skipped: [] };
+  }
+  const moved = new Set(skipped.map(({ upstream }) => upstream));
+  return { upstreams: [...upstreams.filter((upstream) => !moved.has(upstream)), ...moved], skipped };
+};
+
 /** Moves hosts this owner is pausing to the end, keeping the order otherwise. */
 export const demoteRefusingHosts = (
   ownerId: string,
   upstreams: ManagedUpstream[],
   now: number,
+  regionLimited: ReadonlyMap<string, number> = new Map(),
 ): { upstreams: ManagedUpstream[]; demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> } => {
   const demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> = [];
   const kept: ManagedUpstream[] = [];
   for (const upstream of upstreams) {
-    const host = refusingHosts.get(refusingHostKey(ownerId, upstream));
+    const regionUntil = regionLimited.get(upstreamLabel(upstream)) ?? 0;
+    const host: RefusingHost | undefined =
+      regionUntil > now
+        ? { refusals: 0, until: regionUntil, status: 403, detail: "region" }
+        : refusingHosts.get(refusingHostKey(ownerId, upstream));
     if (host && host.until > now) demoted.push({ upstream, host });
     else kept.push(upstream);
   }
   if (demoted.length === 0 || kept.length === 0) return { upstreams, demoted: [] };
   return { upstreams: [...kept, ...demoted.map((entry) => entry.upstream)], demoted };
 };
+
+/**
+ * Hosts this owner's calls can't reach from where its gate runs (a provider refusing the model for
+ * the caller's region), each until a time; kept in the owner's gate storage so it outlasts the
+ * instance. A region refusal is no outage: the hosts wait behind the fallbacks for
+ * REGION_LIMIT_HOLD_MS, then one request probes them again in case the gate has moved.
+ */
+export type RegionLimits = {
+  limited(now: number): ReadonlyMap<string, number>;
+  note(hosts: readonly string[], until: number): void;
+};
+const REGION_LIMIT_HOLD_MS = 6 * 60 * 60_000;
+const isRegionRefusal = (status: number | null, detail: string | undefined): boolean =>
+  status === 403 && /not available in your region/iu.test(detail ?? "");
 
 type OwnModelFailure = {
   provider: string;
@@ -813,6 +917,8 @@ type OwnModelFailure = {
   injected: boolean;
   /** What the provider said when it refused, e.g. `model_not_found: …`; empty body reads `(empty body)`. */
   detail?: string;
+  /** Refused for the caller's region: a known limit, kept out of the unavailable-model alert. */
+  region?: boolean;
 };
 
 const REFUSAL_EXCERPT_WAIT_MS = 1_000;
@@ -1035,6 +1141,7 @@ type ManagedRelayArgs = {
     ownerId: string,
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
+  regionLimits?: RegionLimits;
 };
 
 export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Response> => {
@@ -1337,13 +1444,33 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       claims.sub,
       managedUpstreams({ route, protocol, env, testControls }),
       deps.now(),
+      args.regionLimits?.limited(deps.now()),
     );
-    const upstreams = ordered.upstreams;
     if (ordered.demoted.length > 0) {
       console.warn(
         `[model-gateway] trace=${traceId} demoted=${ordered.demoted
-          .map(({ upstream, host }) => `${upstreamLabel(upstream)}(refused ${host.refusals}x status=${host.status})`)
+          .map(({ upstream, host }) =>
+            host.detail === "region"
+              ? `${upstreamLabel(upstream)}(region-limited)`
+              : `${upstreamLabel(upstream)}(refused ${host.refusals}x status=${host.status})`,
+          )
           .join(",")} until=${new Date(Math.min(...ordered.demoted.map(({ host }) => host.until))).toISOString()}`,
+      );
+    }
+    // A test account's injected faults count toward its own stall status only, never everyone's.
+    const stallScope = testControls && testControls.fail.size > 0 ? `test:${claims.sub}` : null;
+    const unstalled = skipStallingHosts(
+      route.resolvedModel,
+      ordered.upstreams,
+      (model) => stallingHosts(env, deps.waitUntil, model, stallScope, deps.now()),
+      deps.now(),
+    );
+    const upstreams = unstalled.upstreams;
+    if (unstalled.skipped.length > 0) {
+      console.warn(
+        `[model-gateway] trace=${traceId} stalling=${unstalled.skipped
+          .map(({ upstream, until }) => `${upstreamLabel(upstream)}(until ${new Date(until).toISOString()})`)
+          .join(",")}`,
       );
     }
     const upstreamSecrets = upstreams.map((upstream) => upstream.apiKey);
@@ -1466,17 +1593,32 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             ),
           )
         : null;
+    let imageRefsResolved: Promise<Record<string, unknown>> | undefined;
+    const withConversationImages = (): Promise<Record<string, unknown>> => {
+      if (!hasConversationImageRef(cappedRequestJson)) return Promise.resolve(cappedRequestJson);
+      imageRefsResolved ??= resolveConversationImageRefs(cappedRequestJson, {
+        bucket: env.CONVERSATION_IMAGES,
+        ownerId: claims.sub,
+      }).then((images) => {
+        console.log(
+          `[model-gateway] trace=${traceId} conversation_image_refs resolved=${images.resolved} missing=${images.missing}`,
+        );
+        return images.json;
+      });
+      return imageRefsResolved;
+    };
     let inlinedRequestJson: Promise<Record<string, unknown>> | undefined;
-    const requestJsonFor = (
+    const requestJsonFor = async (
       provider: ManagedGatewayProvider,
     ): Promise<Record<string, unknown>> => {
+      const requestJson = await withConversationImages();
       if (
         providerFetchesImageUrls(provider) ||
-        !hasStoredImageRef(cappedRequestJson, env.STELLA_BACKEND_URL)
+        !hasStoredImageRef(requestJson, env.STELLA_BACKEND_URL)
       ) {
-        return Promise.resolve(cappedRequestJson);
+        return requestJson;
       }
-      inlinedRequestJson ??= inlineStoredImages(cappedRequestJson, {
+      inlinedRequestJson ??= inlineStoredImages(requestJson, {
         fetch: deps.fetch,
         backendOrigin: env.STELLA_BACKEND_URL,
       }).then((images) => {
@@ -1502,7 +1644,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           upstreamModel: toProviderNativeModel(upstream.route.resolvedModel, upstream.provider),
         },
         requestJson: await requestJsonFor(upstream.provider),
-        apiKey: upstream.apiKey,
+        // Vertex's "key" is a service account JSON: it signs in at send time and never rides a header.
+        apiKey: upstream.provider === "vertex" ? "" : upstream.apiKey,
         ownerMode: ownerModeEnabled(env),
         audience: claims.audience,
         ...(affordableOutputTokens !== null
@@ -1518,6 +1661,17 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       if (protocol !== "openai-completions") return shapedRequest;
       if (upstream.provider === "meta") {
         return { ...shapedRequest, body: await shapeForMetaDirect(shapedRequest.body) };
+      }
+      if (upstream.provider === "vertex") {
+        return {
+          ...shapedRequest,
+          url: vertexResponsesUrl(getManagedGatewayConfig("vertex").baseURL, upstream.apiKey),
+          headers: new Headers({ "content-type": "application/json", accept: "text/event-stream" }),
+          body: chatBodyToVertexResponses(
+            await shapeForMetaDirect(shapedRequest.body),
+            toProviderNativeModel(upstream.route.resolvedModel, "vertex"),
+          ),
+        };
       }
       if (upstream.provider === "openrouter" && upstream.route.resolvedModel.startsWith("meta/")) {
         return { ...shapedRequest, body: await shapeForOpenRouterMeta(shapedRequest.body) };
@@ -1668,14 +1822,22 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const costOf = (usage: RelayUsage | null, complete: boolean): LaneCost => {
       const crossModel = served.route.resolvedModel !== route.resolvedModel;
       const tariffUsage = crossModel && usage ? { ...usage, costMicroCents: undefined } : usage;
-      const cost = attemptCost({
-        model: route.resolvedModel,
-        price,
-        usage: tariffUsage,
-        inputTokens: estimate.inputTokens,
-        streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
-        complete,
-      });
+      const tariffCost = (model: string, modelPrice: typeof price): AttemptCost =>
+        attemptCost({
+          model,
+          price: modelPrice,
+          usage: tariffUsage,
+          inputTokens: estimate.inputTokens,
+          streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
+          complete,
+        });
+      // A reply from a fallback model is charged at the lower of the two models' prices: never more
+      // than the model asked for, and never more than the model that answered.
+      const requestedCost = tariffCost(route.resolvedModel, price);
+      const servedPrice = crossModel ? config.priceFor(served.route.resolvedModel) : undefined;
+      const servedCost = servedPrice ? tariffCost(served.route.resolvedModel, servedPrice) : undefined;
+      const cost =
+        servedCost && servedCost.chargedMicroCents < requestedCost.chargedMicroCents ? servedCost : requestedCost;
       // A provider that bills the whole request higher past a long-context threshold
       // reports no cost of its own, so its tier is applied here.
       const tier = crossModel ? undefined : served.longContext;
@@ -1837,6 +1999,21 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
         });
       }
+      if (injected === INJECTED_SILENT) {
+        let release: (() => void) | undefined;
+        const quiet = new ReadableStream<Uint8Array>({
+          start(stream) {
+            const stop = (): void => stream.error(signal.reason);
+            if (signal.aborted) stop();
+            else signal.addEventListener("abort", stop, { once: true });
+            release = () => signal.removeEventListener("abort", stop);
+          },
+          cancel() {
+            release?.();
+          },
+        });
+        return new Response(quiet, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
       if (injected === INJECTED_EOF) {
         const model = candidate.route.resolvedModel;
         return new Response(
@@ -1862,6 +2039,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (injected === INJECTED_SLOW) await waitUnlessAborted(INJECTED_SLOW_MS, signal);
+      if (injected === INJECTED_REGION) {
+        return new Response(
+          JSON.stringify({ error: { message: `permission_denied: This resource is not available in your region (injected by ${TEST_UPSTREAMS_HEADER}).`, code: 403 } }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
       if (injected !== undefined && injected !== INJECTED_SLOW) {
         return withNoServingHostMark(
           new Response(
@@ -1877,6 +2060,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       const shapedRequest = await shapedFor(candidate);
+      if (candidate.provider === "vertex") {
+        const headers = new Headers(shapedRequest.headers);
+        headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
+        const response = await deps.fetch(shapedRequest.url, { method: "POST", headers, body: shapedRequest.body, signal });
+        return withNoServingHostMark(
+          await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex")),
+          candidate.provider,
+          noServingHost,
+        );
+      }
       const response = await deps.fetch(shapedRequest.url, {
         method: "POST",
         headers: shapedRequest.headers,
@@ -1914,6 +2107,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       candidate: ManagedUpstream,
       signal: AbortSignal,
       retries: boolean,
+      onHeaders: () => void,
     ): Promise<Opening> => {
       let response: Response;
       try {
@@ -1921,12 +2115,21 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       } catch (error) {
         return { kind: "failed", error };
       }
+      onHeaders();
       if (!response.ok) {
         const hostRefused = !retries && [401, 403, 404].includes(response.status);
         return refusedForNow(response) || hostRefused ? { kind: "refused", response } : { kind: "open", response };
       }
       const contentType = response.headers.get("content-type") ?? "";
-      if (!response.body || !/text\/event-stream/iu.test(contentType)) return { kind: "open", response };
+      // A reply that started counts toward the host's share of answered calls (see STALL_SHARE_TO_SKIP).
+      const answered = (): void => {
+        if (!entryIsOwnModel(candidate)) return;
+        countHostAnswer(route.resolvedModel, injectedFault(candidate) !== undefined ? stallScope : null, upstreamLabel(candidate));
+      };
+      if (!response.body || !/text\/event-stream/iu.test(contentType)) {
+        answered();
+        return { kind: "open", response };
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       const buffered: Uint8Array[] = [];
@@ -1946,6 +2149,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       } catch (error) {
         return { kind: "failed", error };
       }
+      answered();
       const body = new ReadableStream<Uint8Array>({
         start(stream) {
           for (const chunk of buffered) stream.enqueue(chunk);
@@ -1969,9 +2173,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       };
     };
 
-    const firstDataWaits = (candidate: ManagedUpstream): { hedgeAfterMs: number; giveUpAfterMs: number } => {
+    const firstDataWaits = (
+      candidate: ManagedUpstream,
+    ): { hedgeAfterMs: number; giveUpAfterMs: number; headersGiveUpAfterMs: number | null } => {
       const silent = SILENT_WHILE_REASONING_PROVIDERS.has(candidate.provider);
       return {
+        headersGiveUpAfterMs: silent
+          ? Math.round(SILENT_HEADERS_GIVE_UP_BASE_MS + estimate.inputTokens * SILENT_HEADERS_GIVE_UP_MS_PER_INPUT_TOKEN)
+          : null,
         hedgeAfterMs: Math.round(
           (silent
             ? SILENT_REASONING_HEDGE_BASE_MS
@@ -1990,6 +2199,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       candidate.route.resolvedModel === route.resolvedModel;
     const failureProvider = (candidate: ManagedUpstream): string =>
       candidate.host ? `${candidate.provider}/${candidate.host}` : candidate.provider;
+    const noteStall = (candidate: ManagedUpstream, kind: HostStallKind): void => {
+      if (!entryIsOwnModel(candidate)) return;
+      const injected = injectedFault(candidate) !== undefined;
+      reportHostStall(env, deps.waitUntil, {
+        model: route.resolvedModel,
+        scope: injected ? stallScope : null,
+        host: upstreamLabel(candidate),
+        kind,
+        owner: claims.sub,
+        injected,
+        at: deps.now(),
+      });
+    };
     const pending: ManagedUpstream[] = [...upstreams];
     const outrun: ManagedUpstream[] = [];
     const readmitted = new Set<ManagedUpstream>();
@@ -2009,10 +2231,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         candidate: ManagedUpstream;
         abort: AbortController;
         giveUp: ReturnType<typeof setTimeout>;
+        noHeaders: ReturnType<typeof setTimeout> | null;
+        headersAt: number | null;
         startedAt: number;
         done: Promise<{ live: Live; opening: Opening }>;
       };
       const live = new Set<Live>();
+      const stalledSilent = new Set<Live>();
       let newestStartedAt = 0;
       let newestHedgeAfterMs = 0;
       const start = (): void => {
@@ -2026,22 +2251,31 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           () => controller.signal.removeEventListener("abort", onAbort),
           { once: true },
         );
+        const waits = firstDataWaits(candidate);
         const entry: Live = {
           candidate,
           abort,
-          giveUp: setTimeout(() => abort.abort("first_data_timeout"), firstDataWaits(candidate).giveUpAfterMs),
+          giveUp: setTimeout(() => abort.abort("first_data_timeout"), waits.giveUpAfterMs),
+          // Only when another host can take the request over; the last one waits as before.
+          noHeaders:
+            waits.headersGiveUpAfterMs !== null && pending.length > 0
+              ? setTimeout(() => abort.abort(NO_HEADERS), waits.headersGiveUpAfterMs)
+              : null,
+          headersAt: null,
           startedAt: deps.now(),
           done: undefined as unknown as Live["done"],
         };
-        entry.done = openCandidate(candidate, abort.signal, pending.length === 0).then(
-          (opening) => ({ live: entry, opening }),
-        );
+        entry.done = openCandidate(candidate, abort.signal, pending.length === 0, () => {
+          entry.headersAt = deps.now();
+          clearTimeout(entry.noHeaders);
+        }).then((opening) => ({ live: entry, opening }));
         live.add(entry);
         newestStartedAt = deps.now();
         newestHedgeAfterMs = firstDataWaits(candidate).hedgeAfterMs;
       };
       const end = (entry: Live, reason: string): void => {
         clearTimeout(entry.giveUp);
+        clearTimeout(entry.noHeaders);
         live.delete(entry);
         entry.abort.abort(reason);
       };
@@ -2066,8 +2300,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         if (hedgeTimer !== undefined) clearTimeout(hedgeTimer);
         if (next === "hedge") {
           console.warn(
-            `[model-gateway] trace=${traceId} upstream=${[...live].map((entry) => upstreamLabel(entry.candidate)).join(",")} no_data_ms=${newestHedgeAfterMs} hedge=${upstreamLabel(pending[0]!)}`,
+            `[model-gateway] trace=${traceId} upstream=${[...live].map((entry) => upstreamLabel(entry.candidate)).join(",")} no_data_ms=${newestHedgeAfterMs} headers_ms=${[...live].map((entry) => (entry.headersAt === null ? "none" : entry.headersAt - entry.startedAt)).join(",")} hedge=${upstreamLabel(pending[0]!)}`,
           );
+          // A silent host that took the request and then said nothing for the whole reasoning wait.
+          for (const entry of live) {
+            if (
+              SILENT_WHILE_REASONING_PROVIDERS.has(entry.candidate.provider) &&
+              entry.headersAt !== null &&
+              !stalledSilent.has(entry)
+            ) {
+              stalledSilent.add(entry);
+              noteStall(entry.candidate, "silent");
+            }
+          }
           hedged += 1;
           if (live.size >= MAX_LIVE_UPSTREAM_ATTEMPTS) {
             const oldest = [...live].reduce((a, b) => (b.startedAt < a.startedAt ? b : a));
@@ -2086,6 +2331,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
         const { live: entry, opening } = next;
         clearTimeout(entry.giveUp);
+        clearTimeout(entry.noHeaders);
         live.delete(entry);
         if (opening.kind === "open") {
           for (const other of [...live]) {
@@ -2108,13 +2354,32 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           } next=${live.size > 0 ? "in_flight" : following}`,
         );
         if (status !== null) noteHostRefusal(claims.sub, entry.candidate, status, detail, deps.now());
+        if ((status === 403 || status === 404) && /region|model_not_found/iu.test(detail ?? "")) {
+          deps.waitUntil(logRefusalEgress(traceId, upstreamLabel(entry.candidate), deps.fetch, deps.now()));
+        }
+        const headerless = opening.kind === "failed" && entry.abort.signal.reason === NO_HEADERS;
+        if (headerless) noteStall(entry.candidate, "no_headers");
+        const regionRefused = isRegionRefusal(status, detail) && entryIsOwnModel(entry.candidate);
+        if (regionRefused) {
+          // Meta's and Google's hosts of a Meta model refuse the same places (Meta answers
+          // `model_not_found`, Google names the region), so both wait.
+          const hosts = upstreams
+            .filter((upstream) => entryIsOwnModel(upstream) && (upstream.provider === "meta" || upstream.provider === "vertex"))
+            .map(upstreamLabel);
+          const until = deps.now() + REGION_LIMIT_HOLD_MS;
+          args.regionLimits?.note(hosts, until);
+          console.warn(
+            JSON.stringify({ event: "managed_region_limited", traceId, model: route.resolvedModel, hosts, until: new Date(until).toISOString() }),
+          );
+        }
         if (entryIsOwnModel(entry.candidate)) {
           ownModelFailure = {
             provider: failureProvider(entry.candidate),
             upstreamStatus: status,
-            reason: opening.kind === "refused" ? "refused" : "failed",
+            reason: opening.kind === "refused" ? "refused" : headerless ? "slow" : "failed",
             injected: injectedFault(entry.candidate) !== undefined,
             ...(detail !== undefined ? { detail } : {}),
+            ...(regionRefused ? { region: true } : {}),
           };
         }
         if (opening.kind === "refused") {
@@ -2461,7 +2726,17 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     if (served.route.resolvedModel !== route.resolvedModel) {
       const ownFirst = upstreams.find(entryIsOwnModel) ?? upstreams[0]!;
       const paused = ordered.demoted.find(({ upstream }) => entryIsOwnModel(upstream));
-      if (ownModelFailure) {
+      if (ownModelFailure?.region) {
+        console.log(
+          JSON.stringify({
+            event: "managed_route_region_limited",
+            traceId,
+            model: route.resolvedModel,
+            provider: ownModelFailure.provider,
+            servedBy: served.route.resolvedModel,
+          }),
+        );
+      } else if (ownModelFailure) {
         reportOwnModelUnavailable(ownModelFailure, served.route.resolvedModel);
       } else if (paused) {
         // The own model's host was paused for this owner and never called: nothing refused this
@@ -2478,11 +2753,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           }),
         );
       } else {
+        // Every host of the own model was flagged as stalling and moved behind the fallbacks, so none
+        // was called: that is a skip (answered at once), not a slow reply.
+        const skippedOwn = unstalled.skipped.filter(({ upstream }) => entryIsOwnModel(upstream));
+        const allSkipped = skippedOwn.length > 0 && skippedOwn.length === upstreams.filter(entryIsOwnModel).length;
         reportOwnModelUnavailable(
           {
-            provider: failureProvider(ownFirst),
+            provider: failureProvider(allSkipped ? skippedOwn[0]!.upstream : ownFirst),
             upstreamStatus: null,
-            reason: "slow",
+            reason: allSkipped ? "skipped" : "slow",
             injected: injectedFault(ownFirst) !== undefined,
           },
           served.route.resolvedModel,

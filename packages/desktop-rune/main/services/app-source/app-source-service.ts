@@ -883,6 +883,10 @@ export class AppSourceService {
     return this.state;
   }
 
+  get runningAppDir() {
+    return this.plainUpdater?.runningAppDir ?? this.options.installLayout?.runningAppDir ?? this.options.stellaAppDir;
+  }
+
   start(options: { skipLaunchSettle?: boolean } = {}) {
     if (this.disposed || this.timers.length > 0) return;
     if (this.releaseKeys.problem) {
@@ -2489,7 +2493,7 @@ export class AppSourceService {
   private async checkHandoff(automatic: boolean) {
     const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
     if (why) throw new ActivationFailed("busy", why);
-    if (await this.replyArriving(true)) throw new ActivationFailed("busy", "Stella is still working.");
+    if (await this.replyArriving(false)) throw new ActivationFailed("busy", "Stella is still answering.");
     await requireIdleRuntime(this.options.live);
   }
 
@@ -2641,7 +2645,7 @@ export class AppSourceService {
       }
     }
     // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
-    if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
+    if (restart && !retain && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
       const passed = recheck ? await this.momentPassed(recheck, restart && !retain) : null;
       if (passed) {
@@ -2702,8 +2706,8 @@ export class AppSourceService {
               await this.checkHandoff(Boolean(recheck));
               if (await git(cwd, ["rev-parse", "HEAD"]) !== to) throw new ActivationFailed("busy", "Stella changed meanwhile.");
             },
-            select: async () => slotsMove && this.plainUpdater
-              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot)
+            select: async (stageHost) => slotsMove && this.plainUpdater
+              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot, stageHost)
               : to,
             restore,
             log: this.options.log,
@@ -2717,7 +2721,7 @@ export class AppSourceService {
             if (install) await this.dischargeDeps(cwd, "kept");
             await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
             await settled(false);
-            this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", active: successor.slice(0, 12) });
+            this.options.log("app-source.handoff", { files: paths.length, mode: "retained-host", to: successor.slice(0, 12) });
             this.logTimeline("retained-host");
           } catch (error) {
             this.options.log("app-source.settle-failed", { message: errorMessage(error) });

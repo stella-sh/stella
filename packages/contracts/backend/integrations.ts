@@ -31,7 +31,7 @@ export const parseConnectClaimLink = (raw: string): string | null => {
 };
 
 export type IntegrationConnector = {
-  type: "composio" | "stella";
+  type: "stella";
   toolkit: string;
   actionNamespace?: string;
   provider?: string;
@@ -61,7 +61,7 @@ export type IntegrationAction = {
     readOnlyHint: boolean;
     destructiveHint: boolean;
     idempotentHint: boolean;
-    source: "composio_tool_tags";
+    source: "stella";
   };
   revision: string;
   inputSchema: Record<string, unknown>;
@@ -99,23 +99,6 @@ export type IntegrationConnection = {
   accounts?: IntegrationAccount[];
 };
 
-export const integrationSupportsMultipleAccounts = (id: string): boolean => {
-  const normalized = id.trim().toLowerCase();
-  return normalized === "gmail" || (normalized.startsWith("google") && normalized !== "googleads");
-};
-
-export type GoogleConnectionProvider = "stella" | "composio";
-
-export type GoogleProviderState = {
-  provider: GoogleConnectionProvider;
-  composioConnected: string[];
-};
-
-export const isGoogleIntegration = (id: string): boolean => {
-  const normalized = id.trim().toLowerCase();
-  return normalized === "gmail" || (normalized.startsWith("google") && normalized !== "googleads");
-};
-
 export type IntegrationCalls = {
   "integrations.connections": {
     args: Record<string, never>;
@@ -142,14 +125,6 @@ export type IntegrationCalls = {
   "integrations.finishConnect": {
     args: { connectCode: string };
     result: { email: string };
-  };
-  "integrations.googleProvider": {
-    args: Record<string, never>;
-    result: GoogleProviderState;
-  };
-  "integrations.setGoogleProvider": {
-    args: { provider: GoogleConnectionProvider };
-    result: GoogleProviderState;
   };
   "integrations.setPrimaryAccount": {
     args: { id: string; account: string };

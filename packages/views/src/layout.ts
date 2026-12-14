@@ -1,5 +1,8 @@
 import type { ViewChild, ViewNode } from "./protocol";
 
+// Chat needs to know which blocks get a viewport before their first draw, without loading the compiler.
+export { isRuneViewSource } from "./rune-source";
+
 export const VIEW_CENTRE_PROP = "$centre";
 
 export const viewGrow = (value: unknown): number | undefined => (typeof value === "number" ? value : value === true ? 1 : undefined);
@@ -49,10 +52,16 @@ export function centreViewContent(tree: ViewChild | null): ViewChild | null {
 
 // Small, fixed-size controls (a couple of buttons, one figure) that have nothing to stretch.
 const COMPACT_LEAVES = new Set(["Text", "Icon", "Button", "Checkbox", "Switch", "Segmented", "Select", "DatePicker", "Pressable"]);
+const COMPACT_RUNE = new Set(["col", "row", "box", "text", "rich", "icon"]);
 const COMPACT_LAYOUT = new Set(["Column", "Row", "Stack"]);
 const SPREADS = new Set(["between", "around", "evenly", "space-between", "space-around", "space-evenly"]);
 const COMPACT_MAX_NODES = 12;
 const COMPACT_MAX_TEXT = 80;
+
+// A wrapping row of choices can use the whole line, but doesn't require it.
+const choiceRow = (node: ViewNode): boolean =>
+  node.p?.runeTag === "row" && node.p.wrap === true && node.p.w === "full" && Boolean(node.c?.length) &&
+  node.c!.every((part) => isNode(part) && part.t === "Rune" && part.h?.onPress !== undefined);
 
 function isCompact(tree: ViewNode): boolean {
   let nodes = 0;
@@ -64,10 +73,21 @@ function isCompact(tree: ViewNode): boolean {
     }
     if (!isNode(child)) return true;
     if (++nodes > COMPACT_MAX_NODES) return false;
-    if (!COMPACT_LEAVES.has(child.t) && !COMPACT_LAYOUT.has(child.t)) return false;
     const p = child.p ?? {};
+    if (child.t === "Rune") {
+      if (typeof p.runeTag !== "string" || !COMPACT_RUNE.has(p.runeTag)) return false;
+      if (p.scrollX || p.scrollY || p.pin || p.cols || (typeof p.w === "string" && !(child === tree && choiceRow(child))) || typeof p.h === "string") return false;
+      if ([p.w, p.h, p.minW, p.minH].some((size) => typeof size === "number" && size > 240)) return false;
+      if (p.runeTag === "rich" && Array.isArray(p.items)) {
+        for (const run of p.items) {
+          const part = run && typeof run === "object" ? run.text : run;
+          if (typeof part === "string" || typeof part === "number") text += String(part).length;
+          if (text > COMPACT_MAX_TEXT) return false;
+        }
+      }
+    } else if (!COMPACT_LEAVES.has(child.t) && !COMPACT_LAYOUT.has(child.t)) return false;
     if (viewGrow(p.grow) !== undefined || p.width === "full" || p.width === "100%" || (typeof p.justify === "string" && SPREADS.has(p.justify))) return false;
-    if (typeof p.label === "string") text += p.label.length;
+    if (child.t !== "Rune" && typeof p.label === "string") text += p.label.length;
     return (child.c ?? []).every(walk);
   };
   return walk(tree) && text <= COMPACT_MAX_TEXT;
@@ -110,6 +130,19 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
   if (!isNode(tree)) return tree;
   const cached = fitted.get(tree);
   if (cached) return cached;
+  if (tree.t === "Rune") {
+    // The bubble sizes itself from the tree. A page-style root must not force it to fill its height cap.
+    const p = tree.p ?? {};
+    const compact = isCompact(tree);
+    const hug = compact && choiceRow(tree);
+    const fillHeight = p.h === "full" || p.h === "100%";
+    const root = p.grow || fillHeight || hug
+      ? { ...tree, p: { ...p, grow: undefined, h: fillHeight ? undefined : p.h, w: hug ? undefined : p.w } }
+      : tree;
+    const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : root;
+    fitted.set(tree, out);
+    return out;
+  }
   const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
   fitted.set(tree, out);
   return out;

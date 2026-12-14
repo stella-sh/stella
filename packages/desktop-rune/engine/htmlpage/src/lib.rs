@@ -19,6 +19,8 @@ pub fn run_webgl_worker() {
 mod webaudio;
 pub mod net;
 pub mod page;
+pub mod scroll;
+pub mod tiles;
 pub mod policy;
 #[cfg(feature = "js")]
 pub mod js;

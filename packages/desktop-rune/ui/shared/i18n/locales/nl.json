@@ -412,6 +412,10 @@
         "reported": "{name} gemeld"
       },
       "starters": {
+        "ideas": {
+          "label": "Geef me drie ideeën",
+          "prompt": "Noem drie nuttige dingen die je op deze computer voor me kunt doen. Geef bij elk een kort voorbeeld dat ik kan uitproberen. Voorlopig wil ik alleen ideeën, dus kijk niet in mijn bestanden."
+        },
         "label": "Probeer er een",
         "downloads": {
           "label": "Ruim mijn Downloads op",
@@ -427,6 +431,8 @@
       },
       "welcome": {
         "intro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
+        "start": "Kies een suggestie of typ je verzoek. Je kunt gratis beginnen zonder in te loggen.",
+        "example": "Voorbeeld",
         "ask": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:"
       },
       "attachmentTray": {
@@ -4421,13 +4427,6 @@
       "confirmDeleteBody": "Stella kan hem pas weer gebruiken als je hem opnieuw toevoegt.",
       "confirmRemoveDeviceTitle": "{name} verwijderen?",
       "confirmRemoveDeviceBody": "Het ontvangt je opgeslagen waarden niet meer."
-    },
-    "googleComposio": {
-      "title": "Composio gebruiken voor Google",
-      "description": "Google maakt verbinding via Stella. Zet dit aan om nieuwe Google-accounts via Composio te verbinden. Accounts die je al hebt verbonden, blijven werken.",
-      "loadError": "Deze instelling kon niet worden geladen.",
-      "saveError": "Opslaan mislukt. Probeer het opnieuw.",
-      "retry": "Opnieuw proberen"
     },
     "anonymousCounts": {
       "title": "Anonieme gebruikstellingen versturen",

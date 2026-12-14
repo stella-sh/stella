@@ -1,3 +1,4 @@
+import { linuxStorageUnavailable } from "@stella/node-shared/shared/protected-storage";
 import { retainingHost } from "../host/services/retained-host.ts";
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platform-vault.ts";
@@ -330,21 +331,42 @@ type Activation = NonNullable<ReleaseSlotsState["live"]>;
 const currentSpawn = (live?: Activation): live is Activation => Boolean(live && live.instance === process.env.STELLA_LAUNCHER_INSTANCE &&
   live.spawnGen === spawnGen() && Number.isSafeInteger(live.id) && live.id > 0);
 
+let arriving: { live: Activation; accepted: PromiseWithResolvers<void> } | undefined;
+export const whenHostActive = () => arriving?.accepted.promise;
 const adoptActivation = () => {
   const root = process.env.STELLA_LAUNCHER_DATA_DIR;
   if (!root || !liveSupervisor() || launcherVault.live || launcherVault.phase) return;
   try {
-    const slots = JSON.parse(readFileSync(slotsFileOf(root), "utf8")) as ReleaseSlotsState;
+    const stored = JSON.parse(readFileSync(slotsFileOf(root), "utf8")) as ReleaseSlotsState;
+    const slots = stored.pendingHost ?? stored;
     const live = slots.live;
     if (currentSpawn(live) && live.hostId === hostId() && live.commit === slots.active && live.path === slots.activePath) {
       launcherVault.live = live.id;
+      if (hostId()) arriving = { live, accepted: Promise.withResolvers<void>() };
     }
   } catch {}
 };
 
+const presentActivation = async (live: Activation) => {
+  const root = process.env.STELLA_LAUNCHER_DATA_DIR!;
+  await updateReleaseSlots(root, (current) => {
+    const next = current?.pendingHost ?? current;
+    if (!next || !currentSpawn(next.live) || next.live.id !== live.id || next.live.hostId !== hostId() ||
+        next.active !== live.commit || next.activePath !== live.path || next.live.commit !== live.commit || next.live.path !== live.path ||
+        launcherVault.live !== live.id || launcherVault.exiting || launcherVault.startupError) {
+      throw new Error("The host that painted no longer owns this change.");
+    }
+    return next;
+  });
+  arriving?.accepted.resolve();
+  arriving = undefined;
+  getMainLogger()?.process("app-source.applied", { mode: "retained-host", active: live.commit.slice(0, 12) });
+  sendReadyIfStarted();
+};
+
 let onLegacyReady: (() => void) | null = null;
 const sendReadyIfStarted = () => {
-  if (launcherVault.interfaceStarting || launcherVault.readySent || !launcherVault.windowReady || launcherVault.exiting || launcherVault.startupError) return;
+  if (arriving || launcherVault.interfaceStarting || launcherVault.readySent || !launcherVault.windowReady || launcherVault.exiting || launcherVault.startupError) return;
   if ((launcherVault.live || hostId()) && !launcherVault.runtimeStarted) return;
   launcherVault.readySent = true;
   notePhase("ready");
@@ -374,7 +396,7 @@ const legacyProbation = (root: string, live: Activation) => {
   timer.unref?.();
 };
 
-const activate = async (commit: string, replacing: boolean): Promise<void> => {
+const activate = async (commit: string, replacing: boolean, stageHost = false): Promise<void> => {
   if (!isLauncherPresent() || process.env.STELLA_SUPERVISOR_SLOTS !== "1") return;
   const root = process.env.STELLA_LAUNCHER_DATA_DIR;
   const instance = process.env.STELLA_LAUNCHER_INSTANCE;
@@ -382,16 +404,18 @@ const activate = async (commit: string, replacing: boolean): Promise<void> => {
   if (!root || !instance || !gen || !statusFile() || (replacing && !liveSupervisor())) {
     throw new Error("The launcher cannot supervise this handoff.");
   }
-  const slots = await updateReleaseSlots(root, (current) => {
-    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || launcherVault.relaunching || retainingHost()) {
+  const slots = await updateReleaseSlots(root, (stored) => {
+    const current = stageHost ? stored?.pendingHost : stored;
+    if (!stored || !current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || launcherVault.relaunching || retainingHost()) {
       throw new Error("Cannot confirm a version that isn't running.");
     }
     const last = currentSpawn(current.live) ? current.live.id : 0;
     if (last && last !== (launcherVault.pendingHost || launcherVault.live)) throw new Error("A newer host owns this start.");
     const id = Math.max(last, launcherVault.live, launcherVault.pendingHost) + 1;
-    return { ...current, live: { instance, spawnGen: gen, id, hostId: hostId() + Number(replacing), commit, path: current.activePath } };
+    const next = { ...current, live: { instance, spawnGen: gen, id, hostId: hostId() + Number(replacing), commit, path: current.activePath } };
+    return stageHost ? { ...stored, pendingHost: next } : next;
   });
-  const live = slots?.live;
+  const live = (stageHost ? slots?.pendingHost : slots)?.live;
   if (!currentSpawn(live)) throw new Error("The launcher generation wasn't recorded.");
   if (replacing) {
     launcherVault.pendingHost = live.id;
@@ -410,15 +434,19 @@ const activate = async (commit: string, replacing: boolean): Promise<void> => {
 /** After the active slot's interface and worker have accepted it, including taking a change back. */
 export const reportLauncherLiveUpdate = (commit: string) => activate(commit, false);
 /** The successor owns a fresh status path. This host keeps its old one until it has exited. */
-export const prepareLauncherHostReplacement = (commit: string) => activate(commit, true);
+export const prepareLauncherHostReplacement = (commit: string, stageHost: boolean) => activate(commit, true, stageHost);
 
 export const connectLauncher = (options: { appDir?: string } = {}) => {
   if (options.appDir) launcherVault.appDir = options.appDir;
   if (!isLauncherPresent()) return;
   adoptActivation();
   launcherVault.interfaceBoot = (result) => {
-    if (result.ok) sendReadyIfStarted();
-    else reportLauncherStartupFailed(`Stella's interface didn't start: ${String(result.error)}`);
+    if (!result.ok) return reportLauncherStartupFailed(`Stella's interface didn't start: ${String(result.error)}`);
+    if (!arriving) return sendReadyIfStarted();
+    notePhase("window-painted");
+    reportStartupPhase("window-painted");
+    getMainLogger()?.process("startup.launcher-window-painted", { retained: true, elapsedMs: Math.round(process.uptime() * 1000) });
+    void presentActivation(arriving.live).catch((error) => reportLauncherStartupFailed(`Could not confirm the new host: ${String(error)}`));
   };
   launcherVault.setHandler(handleMessage);
   notePhase("host-connected");
@@ -463,14 +491,16 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
         const onPresented = () => ready("presented");
         window.once("ready-to-show", () => {
           if (launcherVault.readySent) return;
-          notePhase("window-painted");
-          reportStartupPhase("window-painted");
-          getMainLogger()?.process("startup.launcher-window-painted", {
-            visible: window.isVisible(),
-            minimized: window.isMinimized(),
-            presented: launcherVault.presentedWindowId === window.id,
-            elapsedMs: Math.round(process.uptime() * 1000),
-          });
+          if (!hostId()) {
+            notePhase("window-painted");
+            reportStartupPhase("window-painted");
+            getMainLogger()?.process("startup.launcher-window-painted", {
+              visible: window.isVisible(),
+              minimized: window.isMinimized(),
+              presented: launcherVault.presentedWindowId === window.id,
+              elapsedMs: Math.round(process.uptime() * 1000),
+            });
+          }
           queueMicrotask(() => {
             if (launcherVault.readySent || window.isDestroyed()) return;
             if (window.isVisible()) return ready("visible");
@@ -504,7 +534,7 @@ const watchStartupFaults = () => {
   launcherVault.startupFaultWatchInstalled = true;
   const fault = (kind: string, error: unknown) => {
     if (launcherVault.runtimeStarted || launcherVault.startupError || launcherVault.exiting) return;
-    if (isPeerDisconnectError(error) || thrownInUi(error)) return;
+    if (linuxStorageUnavailable(error) || isPeerDisconnectError(error) || thrownInUi(error)) return;
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     getMainLogger()?.process("startup.launcher-startup-fault", { kind, error: message.slice(0, 300), phase: launcherVault.phase });
     if (launcherVault.startupFaultTimer) return;

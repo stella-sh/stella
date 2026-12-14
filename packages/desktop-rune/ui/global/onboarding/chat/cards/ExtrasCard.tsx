@@ -61,7 +61,7 @@ function useGmailConnect(enabled: boolean) {
       .list()
       .then((list) => {
         if (cancelled) return;
-        if (list.some((entry) => entry.id === GMAIL_CONNECTOR_ID && entry.enabled)) {
+        if (list.some((entry) => entry.id === GMAIL_CONNECTOR_ID && entry.enabled && entry.accounts?.some((account) => account.connected))) {
           setPhase((current) => (current === "idle" ? "connected" : current));
         }
       })

@@ -65,7 +65,8 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   const [pageShown, setPageShown] = useState(false);
   const onPageShown = useCallback(() => setPageShown(true), []);
   const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
-  const drawn = page ? pageShown : !!snapshot?.tree || snapshot?.firstRenderMs != null;
+  const rune = typeof snapshot?.tree === "object" && snapshot.tree?.t === "Rune";
+  const drawn = page ? pageShown : !snapshot?.measuring && (!!snapshot?.tree || snapshot?.firstRenderMs != null);
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
@@ -98,14 +99,14 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
 
   return (
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
-      {/* An HTML view is a whole page with its own margins and background, drawn edge to edge as in Stella's tab; a kit view sits in the page's column. */}
-      <col grow={1} minH={0} w="full" {...(page ? {} : { maxW: 960 })} {...keys}>
+      {/* HTML and Rune Views are whole pages with their own margins and backgrounds, drawn edge to edge as in Stella's tab; a kit view sits in the page's column. */}
+      <col grow={1} minH={0} w="full" {...(page || rune ? {} : { maxW: 960 })} {...keys}>
         {page ? (
           <col grow={1} minH={0} w="full">
             <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={page} theme={theme} title={title || undefined} onShown={onPageShown} />
           </col>
         ) : (
-          <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
+          <col grow={1} minH={0} w="full" {...(rune ? {} : { px: 20, pt: 24, pb: 12 })}>
             {snapshot?.tree ? (
               <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
             ) : problem ? (

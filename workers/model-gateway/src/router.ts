@@ -52,7 +52,7 @@ import {
   managedCancellationIdentity,
   type ManagedCancellationIdentity,
 } from "./managed-cancellation.js";
-import { handleManagedRelay } from "./managed-lane.js";
+import { handleManagedRelay, type RegionLimits } from "./managed-lane.js";
 import { classifyNetwork } from "../../shared/network-class.js";
 import { handleNativeRelay } from "./native-lane.js";
 import { handleDecisions } from "./decisions.js";
@@ -87,6 +87,7 @@ export type LocalOwnerRelay = {
     ownerId: string,
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
+  regionLimits?: RegionLimits;
   cancellation?: {
     begin(
       identity: ManagedCancellationIdentity,
@@ -526,6 +527,7 @@ const handleRelay = async (
       configStorage: localOwner?.configStorage,
       sharedConfig: sharedGatewayConfigStore(env),
       ownerEnforcement: localOwner?.ownerEnforcement,
+      ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
     });
     status = response.status;
     if (cancellationKey && localOwner?.cancellation) {

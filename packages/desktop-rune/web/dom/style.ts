@@ -67,7 +67,7 @@ export function springCurve(bounce = 0): string {
 }
 
 const TRANSITIONED_PROPS = [
-  "transform", "opacity", "background-color", "box-shadow", "color", "width", "height",
+  "transform", "opacity", "background-color", "--rune-overlay", "box-shadow", "color", "width", "height",
   "min-width", "max-width", "min-height", "max-height", "filter", "border-radius",
   "left", "top", "right", "bottom", "padding", "margin",
 ];
@@ -78,6 +78,7 @@ function motionTransition(dur: number, bounce: number): string {
   if (!cached) {
     const curve = springCurve(bounce);
     cached = TRANSITIONED_PROPS.map((prop) => `${prop} ${dur}s ${curve}`).join(", ");
+    if (transitionCache.size >= 512) transitionCache.clear();
     transitionCache.set(key, cached);
   }
   return cached;
@@ -95,31 +96,28 @@ function layoutTransition(dur: number): string {
 
 const SEQUENCE_EASE: Record<NonNullable<Loop["ease"]>, string> = { linear: "linear", ease: "ease", easeIn: "ease-in", easeOut: "ease-out", easeInOut: "ease-in-out", step: "step-end" };
 
-function loopAnimation(l: Loop, base = ""): string | undefined {
+function loopAnimation(l: Loop, style: Css, base = ""): string | undefined {
   const pre = base ? `${base} ` : "";
   const period = Math.max(0.01, l.period);
   const iterations = l.times ? String(l.times) : "infinite";
   const delay = l.delay ? `${l.delay}s` : "0s";
-  let name: string;
+  // A View may change these on every frame. Keep one rule per primitive,
+  // not one permanent stylesheet entry per set of script-supplied numbers.
   if (l.kind === "rotation") {
-    name = base ? `rl-r-${hash(base)}` : "rune-spin";
-    if (base) ensureRule(name, `@keyframes ${name} { from { transform: ${pre}rotate(0deg); } to { transform: ${pre}rotate(360deg); } }`);
-    return `${name} ${period}s linear ${delay} ${iterations}`;
+    return `${base ? "rl-rotate" : "rune-spin"} ${period}s linear ${delay} ${iterations}`;
   }
   if (l.kind === "opacity") {
-    const low = l.low ?? 0.35;
-    const high = l.high ?? 1;
-    name = `rl-o-${hash(`${low}:${high}`)}`;
-    ensureRule(name, `@keyframes ${name} { 0%, 100% { opacity: ${high}; } 50% { opacity: ${low}; } }`);
-    return `${name} ${period}s ease-in-out ${delay} ${iterations}`;
+    style["--rl-low"] = l.low ?? 0.35;
+    style["--rl-high"] = l.high ?? 1;
+    return `rl-opacity ${period}s ease-in-out ${delay} ${iterations}`;
   }
   if (l.kind === "slide") {
     const xy = (v: number | [number, number] | undefined) => (Array.isArray(v) ? v : [v ?? 0, 0]);
     const [fx, fy] = xy(l.from);
     const [tx, ty] = xy(l.to);
-    name = `rl-s-${hash(`${pre}${fx}:${fy}:${tx}:${ty}`)}`;
-    ensureRule(name, `@keyframes ${name} { from { transform: ${pre}translate(${px(fx)}, ${px(fy)}); } to { transform: ${pre}translate(${px(tx)}, ${px(ty)}); } }`);
-    return `${name} ${period}s linear ${delay} ${iterations}`;
+    style["--rl-from"] = `${pre}translate(${px(fx)}, ${px(fy)})`;
+    style["--rl-to"] = `${pre}translate(${px(tx)}, ${px(ty)})`;
+    return `rl-slide ${period}s linear ${delay} ${iterations}`;
   }
   if (l.kind === "sequence" && l.frames && l.frames.length >= 2) {
     const fractions = l.frames.every((f) => f.at <= 1);
@@ -131,7 +129,7 @@ function loopAnimation(l: Loop, base = ""): string | undefined {
       return `${Math.min(100, Math.max(0, at * 100)).toFixed(3)}% { opacity: ${f.opacity ?? 1}; transform: ${pre}translate(${px(f.x ?? 0)}, ${px(f.y ?? 0)}) scale(${sx}, ${sy}) rotate(${f.rotate ?? 0}rad); }`;
     });
     const body = frames.join(" ");
-    name = `rl-q-${hash(body)}`;
+    const name = `rl-q-${hash(body)}`;
     ensureRule(name, `@keyframes ${name} { ${body} }`);
     return `${name} ${period}s ${SEQUENCE_EASE[l.ease ?? "easeInOut"]} ${delay} ${iterations}`;
   }
@@ -222,7 +220,7 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
   if (p.corners) s.borderRadius = p.corners.map(px).join(" ");
   else if (p.radius) s.borderRadius = px(p.radius);
   if (p.clip !== undefined) {
-    s.overflow = "hidden";
+    if (!p.scrollX && !p.scrollY) s.overflow = "hidden";
     if (p.clip > 0 && !p.radius && !p.corners) s.borderRadius = px(p.clip);
   }
   if (p.clipFade) {
@@ -254,10 +252,15 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
     s.WebkitBackdropFilter = s.backdropFilter;
   }
 
-  const hoverFill = p.hoverFill ?? p.hover;
-  const pressFill = p.pressFill ?? p.press;
-  if (hoverFill && !p.disabled) { cls += " hf"; s["--hf"] = hoverFill; }
-  if (pressFill && !p.disabled) { cls += " pf"; s["--pf"] = pressFill; }
+  // Rune hover/press tint the fill (including gradients); only *Fill replaces it.
+  if (!p.disabled && (p.hover || p.press)) {
+    const tint = "linear-gradient(var(--rune-overlay), var(--rune-overlay))";
+    s.backgroundImage = s.backgroundImage ? `${tint}, ${s.backgroundImage}` : tint;
+    if (p.hover) { cls += " ht"; s["--ht"] = p.hover; }
+    if (p.press) { cls += " pt"; s["--pt"] = p.press; }
+  }
+  if (p.hoverFill && !p.disabled) { cls += " hf"; s["--hf"] = p.hoverFill; }
+  if (p.pressFill && !p.disabled) { cls += " pf"; s["--pf"] = p.pressFill; }
   if (p.hoverBorder && !p.disabled) { cls += " hb"; s["--hbc"] = p.hoverBorder; }
   if (p.pressBorder && !p.disabled) { cls += " pb"; s["--pbc"] = p.pressBorder; }
   if (p.hoverGroup) cls += " hg";
@@ -287,7 +290,7 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
     s.transition = layoutTransition(p.layout);
   }
   if (p.loop) {
-    const anim = loopAnimation(p.loop, transform);
+    const anim = loopAnimation(p.loop, s, transform);
     if (anim) {
       s.animation = anim;
       if (p.loop.origin) s.transformOrigin = `${p.loop.origin[0] * 100}% ${p.loop.origin[1] * 100}%`;

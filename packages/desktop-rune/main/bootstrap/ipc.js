@@ -1,3 +1,5 @@
+import { watch } from "node:fs";
+import { getStellaInAppBrowserInitTokenPath } from "@stella/node-shared/tools/stella-browser-bridge-config";
 import { HostHandoff } from "../services/app-source/host-handoff.js";
 import { configureRuntimeAppServices } from "../services/runtime-app-services.js";
 import { configureDriveFiles } from "../services/drive-files.js";
@@ -89,6 +91,28 @@ import { holdForRelaunch, isLauncherPresent, relaunchApp, reportLauncherLiveUpda
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const POST_READY_NATIVE_DELAY_MS = 4_000;
 const EXTENSION_STATUS_SETTLE_MS = 30_000;
+const BROWSER_BIND_RETRY_MS = [100, 250, 500, 1_000, 2_000, 4_000];
+// Windows copies share a loopback port. Another Stella removes its token on
+// shutdown; an unrelated listener won't, so also try on return to the app.
+const watchBrowserPortRelease = (state) => {
+    const retry = () => void state.startInAppBrowserBootstrapServer?.();
+    const window = state.windowManager?.getFullWindow();
+    window?.on("focus", retry);
+    powerMonitor.on("resume", retry);
+    const tokenPath = getStellaInAppBrowserInitTokenPath();
+    let watcher;
+    try {
+        watcher = watch(path.dirname(tokenPath), { persistent: false }, (_, name) => {
+            if (name === path.basename(tokenPath)) retry();
+        });
+        watcher.on("error", () => watcher.close());
+    } catch { /* Focus and resume still work without filesystem notifications. */ }
+    return () => {
+        watcher?.close();
+        window?.off("focus", retry);
+        powerMonitor.off("resume", retry);
+    };
+};
 const readStellaWebBaseUrl = () => {
     const raw = (process.env.STELLA_WEB_URL ??
         process.env.VITE_STELLA_WEB_URL ??
@@ -111,11 +135,15 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         onRunnerChanged: lifecycle.onRunnerChanged,
         stellaDataDir: () => state.stellaDataDirPath ?? config.stellaDataDirPath,
     });
+    let stopWatchingBrowserPort = null;
     if (!state.inAppBrowserService) {
         state.inAppBrowserService = new InAppBrowserService({
             stellaDataDir: state.stellaDataDirPath ?? config.stellaDataDirPath,
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
-            ensureBrowserBridgeStarted: () => startStellaBrowserBridge(context),
+            ensureBrowserBridgeStarted: () => {
+                if (stopWatchingBrowserPort) void state.startInAppBrowserBootstrapServer?.();
+                startStellaBrowserBridge(context);
+            },
             openExtensionStore: () => shell.openExternal(STELLA_BROWSER_EXTENSION_STORE_URL),
             getBrowserSetupStatus: () => ({
                 bridgeBinaryInstalled: isStellaBrowserBridgeBinaryInstalled(),
@@ -130,6 +158,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return await resource.getExtensionStatus();
             },
             reconnectExtension: async () => {
+                if (stopWatchingBrowserPort) void state.startInAppBrowserBootstrapServer?.();
                 const resource = state.stellaBrowserBridgeService;
                 if (!resource) {
                     startStellaBrowserBridge(context);
@@ -187,6 +216,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         return await ensureInAppBrowserAgentRouting(capability);
     };
     let inAppBrowserBootstrapStartPromise = null;
+    let browserBindAttempts = 0;
     state.startInAppBrowserBootstrapServer = () => {
         if (state.isQuitting || state.processRuntime.isShuttingDown()) {
             return Promise.resolve();
@@ -215,9 +245,31 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 },
             });
         }
-        inAppBrowserBootstrapStartPromise = state.inAppBrowserBootstrapServer.start().catch((error) => {
+        inAppBrowserBootstrapStartPromise = state.inAppBrowserBootstrapServer.start().then(() => {
+            stopWatchingBrowserPort?.();
+            stopWatchingBrowserPort = null;
+        }).catch(async (error) => {
+            if (process.platform !== "win32" || error?.code !== "EADDRINUSE") {
+                inAppBrowserBootstrapStartPromise = null;
+                stopWatchingBrowserPort?.();
+                stopWatchingBrowserPort = null;
+                console.error("[in-app-browser] Failed to start lazy initialization server:", error);
+                return;
+            }
+            if (state.isQuitting || state.processRuntime.isShuttingDown()) return;
+            // The failed bind has released its discovery lock. Share one bounded
+            // retry chain, then only retry on an event, without another burst.
+            stopWatchingBrowserPort ??= watchBrowserPortRelease(state);
+            const delay = BROWSER_BIND_RETRY_MS[browserBindAttempts++];
+            if (delay !== undefined) {
+                if (!await state.processRuntime.wait(delay)) return;
+                inAppBrowserBootstrapStartPromise = null;
+                return state.startInAppBrowserBootstrapServer();
+            }
             inAppBrowserBootstrapStartPromise = null;
-            console.error("[in-app-browser] Failed to start lazy initialization server:", error);
+            if (browserBindAttempts === BROWSER_BIND_RETRY_MS.length + 1) {
+                getMainLogger()?.warn("browser-bootstrap.port-in-use", { port: error.port });
+            }
         });
         return inAppBrowserBootstrapStartPromise;
     };
@@ -241,7 +293,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             },
         },
     });
-    state.inAppBrowserHandlersDispose = inAppBrowser.dispose;
+    state.inAppBrowserHandlersDispose = () => {
+        stopWatchingBrowserPort?.();
+        inAppBrowser.dispose();
+    };
     let postReadyNativeServicesScheduled = false;
     const schedulePostReadyNativeServices = () => {
         if (postReadyNativeServicesScheduled) {
@@ -389,7 +444,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     const anonymousCountsApi = createAnonymousCountsApi({
         counts: services.anonymousCounts,
         installSource: services.installSource,
-        getStellaAppDir: lifecycle.getStellaAppDir,
+        getStellaAppDir: () => state.appSourceService?.runningAppDir ?? lifecycle.getStellaAppDir(),
     });
     const scheduleApi = createScheduleApi({
         getStellaHostRunner: lifecycle.getRunner,
@@ -478,12 +533,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         appPartition: config.sessionPartition,
     });
     const nativeIntegrationApi = createNativeIntegrationApi({
-        requestExternalOAuthApproval: (payload) => services.connectorOAuthService.requestExternalOAuthApproval(payload),
         requestPreregisteredOAuth: (payload) => services.connectorCredentialService.requestPreregisteredOAuth({
             ...payload,
             presentation: "headless",
         }),
-        requestDeviceOAuth: (payload) => services.connectorCredentialService.requestDeviceOAuth(payload),
         getAuthToken: () => services.authService.getAuthToken(),
         getBackendUrl: () => services.authService.getBackendUrl(),
     });

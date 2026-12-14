@@ -1,15 +1,9 @@
-import type {
-  GoogleProviderState,
-  IntegrationAccount,
-  IntegrationCalls,
-  IntegrationConnection,
-  XConnection,
-} from "@stella/contracts/backend/integrations";
 import {
   INTEGRATION_REQUEST_ID_HORIZON_MS,
   X_OAUTH_CALLBACK_PATH,
-  isGoogleIntegration,
+  type IntegrationCalls,
   type IntegrationRunAlreadyCompleted,
+  type XConnection,
 } from "@stella/contracts/backend/integrations";
 import { CLIENT_CAPABILITY } from "@stella/contracts/backend/client-capabilities";
 import type {
@@ -17,41 +11,7 @@ import type {
   CloudConnectorConnectState,
 } from "@stella/contracts/cloud-connector-connect";
 import { sha256Hex } from "../../hash.js";
-import {
-  SAFE_ACTION_NAME,
-  SAFE_INTEGRATION_ID,
-  loadExecutableIntegration,
-  loadIntegrationAction,
-  type ExecutableIntegration,
-} from "../../integrations/catalog.js";
-import {
-  composioConfig,
-  composioConnectLink,
-  composioDefinitelyRejected,
-  composioExecute,
-  composioToolkitConnected,
-  createComposioSession,
-  deleteComposioSession,
-  listComposioAccounts,
-  purgeComposioConnection,
-  type ComposioConfig,
-} from "../../integrations/composio.js";
-import {
-  INTEGRATION_ACCOUNTS_MIGRATION,
-  INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION,
-  defaultIntegrationAccount,
-  ensureLinkSession,
-  integrationAccounts,
-  isMultiAccountIntegration,
-  principalOf,
-  purgeIntegrationAccountSessions,
-  removeIntegrationAccount,
-  resolveIntegrationAccount,
-  setPrimaryIntegrationAccount,
-  syncIntegrationAccounts,
-  unavailablePrimaryError,
-  type IntegrationRef,
-} from "./integration-accounts.js";
+import { SAFE_ACTION_NAME, SAFE_INTEGRATION_ID } from "../../integrations/catalog.js";
 import {
   X_API_BASE_URL,
   X_OAUTH_SCOPES,
@@ -70,7 +30,6 @@ import {
   googleAction,
   googleActionReconcilable,
   isStellaGoogleIntegration,
-  proxyFetcher,
   reconcileGoogleAction,
   runGoogleAction,
   type Fetcher,
@@ -83,7 +42,6 @@ import {
   GoogleRpcError,
   completeStellaGoogleOAuth,
   finishStellaGoogleConnect,
-  googleRpcError,
   hasStellaGoogleAccounts,
   purgeStellaGoogleAccounts,
   removeStellaGoogleAccount,
@@ -121,7 +79,6 @@ const RECEIPT_RESULT_MAX_CHARS = 256 * 1024;
 const RECEIPT_DISPATCH_LEASE_MS = 2 * 60_000;
 const RECONCILE_SETTLE_MS = RECEIPT_DISPATCH_LEASE_MS;
 const X_REFRESH_SKEW_MS = 60_000;
-const PURGE_BATCH = 4;
 const EXPIRE_JOB = "connect.expire";
 const LIVE_STATES: readonly CloudConnectorConnectState[] = ["pending", "connecting"];
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/u;
@@ -254,230 +211,15 @@ type XTokenRow = {
   updated_at: number;
 };
 
-const requireComposio = (env: Cloudflare.Env): ComposioConfig => {
-  const config = composioConfig(env);
-  if (!config) throw new RpcError("UNAVAILABLE", "Integrations are not configured on this server.");
-  return config;
+const requireGoogleService = (ctx: OwnerContext, id: string): void => {
+  if (!isStellaGoogleIntegration(id)) throw new RpcError("NOT_FOUND", "This integration is not available.");
+  if (!stellaGoogleAvailable(ctx.env)) throw new RpcError("UNAVAILABLE", "Google isn't set up on this server.");
 };
 
-const requireIntegration = async (
-  env: Cloudflare.Env,
-  id: string,
-): Promise<ExecutableIntegration> => {
-  const integration = await loadExecutableIntegration(env, id);
-  if (!integration) throw new RpcError("NOT_FOUND", "This integration is not available.");
-  return integration;
-};
-
-const connectionOf = (db: OwnerDbReader, integrationId: string) =>
-  db.one<{ session_id: string; toolkit: string }>(
-    "SELECT session_id, toolkit FROM integration_connections WHERE integration_id = ?",
-    integrationId,
-  );
-
-const integrationRef = (db: OwnerDbReader, integrationId: string): IntegrationRef | null => {
-  const connection = connectionOf(db, integrationId);
-  return connection ? { id: integrationId, toolkit: connection.toolkit } : null;
-};
-
-const composioConnectionState = async (
-  ctx: OwnerContext,
-  integrationId: string,
-  options: { force?: boolean } = {},
-): Promise<{ connected: boolean; accounts?: IntegrationAccount[] }> => {
-  const connection = connectionOf(ctx.db, integrationId);
-  const config = composioConfig(ctx.env);
-  if (!connection || !config) return { connected: false };
-  try {
-    if (isMultiAccountIntegration(integrationId)) {
-      const active = await syncIntegrationAccounts(
-        ctx,
-        config,
-        { id: integrationId, toolkit: connection.toolkit },
-        options,
-      );
-      const accounts = integrationAccounts(ctx.db, integrationId, active);
-      return { connected: accounts.some((account) => account.connected), accounts };
-    }
-    return { connected: await composioToolkitConnected(config, connection.session_id, connection.toolkit) };
-  } catch (error) {
-    console.error(JSON.stringify({
-      event: "integration_status_failed",
-      integrationId,
-      message: error instanceof Error ? error.message : String(error),
-    }));
-    return { connected: false };
-  }
-};
-
-const GOOGLE_PROVIDER_KEY = "google_provider";
-
-const googleProviderOf = (db: OwnerDbReader): GoogleProviderState["provider"] =>
-  db.one<{ value: string }>("SELECT value FROM integration_settings WHERE key = ?", GOOGLE_PROVIDER_KEY)?.value ===
-  "composio"
-    ? "composio"
-    : "stella";
-
-const connectsWithStellaGoogle = (ctx: OwnerContext, integrationId: string): boolean =>
-  isStellaGoogleIntegration(integrationId) &&
-  stellaGoogleAvailable(ctx.env) &&
-  googleProviderOf(ctx.db) === "stella";
-
-const usesStellaGoogle = async (ctx: OwnerContext, integrationId: string): Promise<boolean> => {
-  if (!isStellaGoogleIntegration(integrationId) || !stellaGoogleAvailable(ctx.env)) return false;
-  if (stellaGoogleAccounts(ctx.db, integrationId).length > 0) return true;
-  if (googleProviderOf(ctx.db) === "composio") return false;
-  if (!connectionOf(ctx.db, integrationId)) return true;
-  return !(await composioConnectionState(ctx, integrationId)).connected;
-};
-
-const googlePrimaryKey = (integrationId: string) => `google_primary:${integrationId}`;
-
-const googlePrimaryChoice = (db: OwnerDbReader, integrationId: string): "stella" | "composio" | null => {
-  const value = db.one<{ value: string }>(
-    "SELECT value FROM integration_settings WHERE key = ?",
-    googlePrimaryKey(integrationId),
-  )?.value;
-  return value === "stella" || value === "composio" ? value : null;
-};
-
-const setGooglePrimaryChoice = (ctx: OwnerContext, integrationId: string, value: "stella" | "composio") =>
-  ctx.db.run(
-    `INSERT INTO integration_settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    googlePrimaryKey(integrationId),
-    value,
-    ctx.now,
-  );
-
-type StellaRoutePrimary =
-  | { kind: "stella"; email?: string }
-  | { kind: "composio"; id: string; ref: string }
-  | { kind: "unavailable"; label: string }
-  | null;
-
-const composioRef = (account: IntegrationAccount): string => account.email ?? account.label;
-
-const stellaRouteAccounts = async (
-  ctx: OwnerContext,
-  integrationId: string,
-  options: { force?: boolean } = {},
-): Promise<{ accounts: IntegrationAccount[]; composio: IntegrationAccount[]; primary: StellaRoutePrimary }> => {
-  const stella = stellaGoogleAccounts(ctx.db, integrationId);
-  const stellaEmails = new Set(stella.map((account) => (account.email ?? account.id).toLowerCase()));
-  const all = connectionOf(ctx.db, integrationId)
-    ? ((await composioConnectionState(ctx, integrationId, options)).accounts ?? []).filter(
-        (account) => account.connected,
-      )
-    : [];
-  const composio = all.filter((account) => !(account.email && stellaEmails.has(account.email.toLowerCase())));
-  const composioDefault = connectionOf(ctx.db, integrationId)
-    ? defaultIntegrationAccount(ctx.db, integrationId)
-    : ({ kind: "none" } as const);
-  const composioPrimary =
-    composioDefault.kind === "account" ? all.find((account) => account.id === composioDefault.id) : undefined;
-  const preferredEmail = composioDefault.kind === "none" ? undefined : composioDefault.email;
-  const choice = googlePrimaryChoice(ctx.db, integrationId);
-  let primary: StellaRoutePrimary = null;
-  if (choice !== "stella" && composioPrimary && composio.includes(composioPrimary)) {
-    primary = { kind: "composio", id: composioPrimary.id, ref: composioRef(composioPrimary) };
-  } else if (choice !== "stella" && preferredEmail && stellaEmails.has(preferredEmail)) {
-    primary = { kind: "stella", email: preferredEmail };
-  } else if (choice !== "stella" && composioDefault.kind !== "none" && (stella.length > 0 || composio.length > 0)) {
-    primary = { kind: "unavailable", label: composioDefault.label };
-  } else if (stella.length > 0) {
-    primary = { kind: "stella" };
-  } else if (composio[0]) {
-    primary = { kind: "composio", id: composio[0].id, ref: composioRef(composio[0]) };
-  }
-  const isPrimaryStella = (account: IntegrationAccount) =>
-    primary?.kind === "stella" &&
-    (primary.email ? (account.email ?? account.id).toLowerCase() === primary.email : account.primary);
-  return {
-    accounts: [
-      ...stella.map((account) => ({ ...account, primary: isPrimaryStella(account) })),
-      ...composio.map((account) => ({
-        ...account,
-        primary: primary?.kind === "composio" && account.id === primary.id,
-      })),
-    ],
-    composio,
-    primary,
-  };
-};
-
-const resolveStellaRouteAccount = async (
-  ctx: OwnerContext,
-  integrationId: string,
-  requested?: string,
-): Promise<{ kind: "stella"; email?: string } | { kind: "composio"; ref: string }> => {
-  const state = await stellaRouteAccounts(ctx, integrationId);
-  const wanted = requested?.trim().toLowerCase();
-  if (!wanted) {
-    if (!state.primary) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-    if (state.primary.kind === "unavailable") {
-      throw unavailablePrimaryError(
-        state.primary.label,
-        state.accounts.map((account) => account.email ?? account.label),
-      );
-    }
-    return state.primary.kind === "composio" ? { kind: "composio", ref: state.primary.ref } : state.primary;
-  }
-  const stella = stellaGoogleAccounts(ctx.db, integrationId).find(
-    (account) => (account.email ?? account.id).toLowerCase() === wanted,
-  );
-  if (stella) return { kind: "stella", email: wanted };
-  const composio = state.composio.find(
-    (account) =>
-      account.id.toLowerCase() === wanted ||
-      account.email?.toLowerCase() === wanted ||
-      account.label.toLowerCase() === wanted,
-  );
-  if (composio) return { kind: "composio", ref: composioRef(composio) };
-  throw new RpcError(
-    "BAD_REQUEST",
-    `${requested} isn't connected. Connected: ${state.accounts.map((account) => account.email ?? account.label).join(", ")}.`,
-  );
-};
-
-const connectionState = async (
-  ctx: OwnerContext,
-  integrationId: string,
-  options: { force?: boolean } = {},
-): Promise<{ connected: boolean; accounts?: IntegrationAccount[] }> => {
-  if (await usesStellaGoogle(ctx, integrationId)) {
-    const { accounts } = await stellaRouteAccounts(ctx, integrationId, options);
-    return { connected: accounts.some((account) => account.connected), accounts };
-  }
-  return await composioConnectionState(ctx, integrationId, options);
-};
-
-const googleRoutes = async (ctx: OwnerContext): Promise<Record<string, "stella" | "composio">> => {
-  const routes: Record<string, "stella" | "composio"> = {};
-  for (const service of GOOGLE_SERVICES) {
-    routes[service.id] =
-      (await usesStellaGoogle(ctx, service.id)) ||
-      (connectsWithStellaGoogle(ctx, service.id) && !connectionOf(ctx.db, service.id))
-        ? "stella"
-        : "composio";
-  }
-  return routes;
-};
-
-const linkAlias = (): string => `stella-${crypto.randomUUID().slice(0, 8)}`;
-
-const createConnectLink = async (
-  ctx: OwnerContext,
-  config: ComposioConfig,
-  integration: IntegrationRef,
-): Promise<string> => {
-  const sessionId = await ensureLinkSession(ctx, config, integration);
-  return await composioConnectLink(
-    config,
-    sessionId,
-    integration.toolkit,
-    isMultiAccountIntegration(integration.id) ? linkAlias() : undefined,
-  );
+const connectionState = (ctx: OwnerContext, id: string) => {
+  requireGoogleService(ctx, id);
+  const accounts = stellaGoogleAccounts(ctx.db, id);
+  return { connected: accounts.some((account) => account.connected), accounts };
 };
 
 const connectLink = async (ctx: OwnerContext, id: string): Promise<{ url: string }> => {
@@ -488,50 +230,56 @@ const connectLink = async (ctx: OwnerContext, id: string): Promise<{ url: string
     { count: 20, windowMs: 10 * 60_000 },
     "Too many connection attempts. Wait a moment and try again.",
   );
-  if (connectsWithStellaGoogle(ctx, id)) return { url: await stellaGoogleConnectUrl(ctx) };
-  const integration = await requireIntegration(ctx.env, id);
-  const config = requireComposio(ctx.env);
-  try {
-    return { url: await createConnectLink(ctx, config, integration) };
-  } catch (error) {
-    if (error instanceof RpcError) throw error;
-    console.error(JSON.stringify({
-      event: "integration_connect_link_failed",
-      integrationId: integration.id,
-      message: error instanceof Error ? error.message : String(error),
-    }));
-    throw new RpcError("UNAVAILABLE", "Could not create the connection link.");
-  }
+  requireGoogleService(ctx, id);
+  return { url: await stellaGoogleConnectUrl(ctx) };
 };
 
-const listConnections = async (
-  ctx: OwnerContext,
-): Promise<IntegrationCalls["integrations.connections"]["result"]> => {
-  const ids = new Set(
-    ctx.db
-      .all<{ integration_id: string }>("SELECT integration_id FROM integration_connections ORDER BY integration_id")
-      .map((row) => row.integration_id),
-  );
-  if (stellaGoogleAvailable(ctx.env) && hasStellaGoogleAccounts(ctx.db)) {
-    for (const service of GOOGLE_SERVICES) {
-      if (stellaGoogleAccounts(ctx.db, service.id).length > 0) ids.add(service.id);
-    }
-  }
-  const rows = [...ids].sort().map((integration_id) => ({ integration_id }));
+const listConnections = (ctx: OwnerContext): IntegrationCalls["integrations.connections"]["result"] => {
+  if (!stellaGoogleAvailable(ctx.env) || !hasStellaGoogleAccounts(ctx.db)) return { connections: [] };
   return {
-    connections: await Promise.all(
-      rows.map(async (row): Promise<IntegrationConnection> => {
-        const state = await connectionState(ctx, row.integration_id);
-        return {
-          id: row.integration_id,
-          connected: state.connected,
-          ...(isMultiAccountIntegration(row.integration_id)
-            ? { multiAccount: true, accounts: state.accounts ?? [] }
-            : {}),
-        };
-      }),
-    ),
+    connections: GOOGLE_SERVICES.map(({ id }) => ({ id, multiAccount: true, ...connectionState(ctx, id) }))
+      .filter(({ accounts }) => accounts.length > 0)
+      .sort((a, b) => a.id.localeCompare(b.id)),
   };
+};
+
+// Historical migrations remain byte-for-byte stable for existing owner ledgers.
+export const INTEGRATION_ACCOUNTS_MIGRATION = {
+  id: "integrations.2-accounts",
+  statements: [
+    `CREATE TABLE integration_accounts (
+       integration_id TEXT NOT NULL,
+       account_id TEXT NOT NULL,
+       toolkit TEXT NOT NULL,
+       session_id TEXT NOT NULL,
+       email TEXT,
+       is_primary INTEGER NOT NULL DEFAULT 0,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (integration_id, account_id)
+     )`,
+    `INSERT INTO integration_accounts (integration_id, account_id, toolkit, session_id, is_primary, created_at)
+       SELECT integration_id, '', toolkit, session_id, 1, created_at FROM integration_connections
+        WHERE integration_id = 'gmail' OR (integration_id LIKE 'google%' AND integration_id <> 'googleads')`,
+    "ALTER TABLE integration_connections ADD COLUMN multi_account INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE connect_requests ADD COLUMN add_account INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE connect_requests ADD COLUMN baseline_accounts INTEGER NOT NULL DEFAULT 0",
+  ],
+};
+
+export const INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION = {
+  id: "integrations.5-account-preference",
+  statements: [
+    `CREATE TABLE integration_account_preferences (
+       integration_id TEXT PRIMARY KEY,
+       account_id TEXT NOT NULL,
+       email TEXT,
+       updated_at INTEGER NOT NULL
+     )`,
+    `INSERT OR IGNORE INTO integration_account_preferences (integration_id, account_id, email, updated_at)
+       SELECT integration_id, account_id, LOWER(email), created_at FROM integration_accounts
+        WHERE is_primary = 1 ORDER BY created_at, account_id`,
+    "ALTER TABLE integration_accounts ADD COLUMN active INTEGER NOT NULL DEFAULT 1",
+  ],
 };
 
 export const INTEGRATION_SETTINGS_MIGRATION = {
@@ -545,36 +293,43 @@ export const INTEGRATION_SETTINGS_MIGRATION = {
   ],
 };
 
-const googleProviderState = async (ctx: OwnerContext): Promise<GoogleProviderState> => {
-  const row = ctx.db.one<{ value: string }>(
-    "SELECT value FROM integration_settings WHERE key = ?",
-    GOOGLE_PROVIDER_KEY,
-  );
-  const googleIds = ctx.db
-    .all<{ integration_id: string }>("SELECT integration_id FROM integration_connections ORDER BY integration_id")
-    .map((entry) => entry.integration_id)
-    .filter(isGoogleIntegration);
-  const states = await Promise.all(
-    googleIds.map(async (id) => ({ id, connected: (await composioConnectionState(ctx, id)).connected })),
-  );
-  return {
-    provider: row?.value === "composio" ? "composio" : "stella",
-    composioConnected: states.filter((entry) => entry.connected).map((entry) => entry.id),
-  };
-};
-
-const setGoogleProvider = async (
-  ctx: OwnerContext,
-  provider: GoogleProviderState["provider"],
-): Promise<GoogleProviderState> => {
-  ctx.db.run(
-    `INSERT INTO integration_settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    GOOGLE_PROVIDER_KEY,
-    provider,
-    ctx.now,
-  );
-  return await googleProviderState(ctx);
+const NATIVE_GOOGLE_MIGRATION = {
+  id: "integrations.12-native-google",
+  statements: [
+    // Never switch an implicit send to a different mailbox. Preserve only the
+    // preferred address, not external account identifiers or session data.
+    `CREATE TABLE google_service_defaults (integration_id TEXT PRIMARY KEY, email TEXT)`,
+    `INSERT INTO google_service_defaults (integration_id, email)
+       SELECT c.integration_id, lower(coalesce(p.email, a.email))
+       FROM integration_connections c
+       LEFT JOIN integration_account_preferences p ON p.integration_id = c.integration_id
+       LEFT JOIN integration_accounts a ON a.integration_id = c.integration_id AND a.account_id = coalesce(
+         p.account_id, (SELECT account_id FROM integration_accounts WHERE integration_id = c.integration_id
+                          AND (active = 1 OR account_id = '') ORDER BY created_at, account_id LIMIT 1))
+       WHERE c.integration_id IN ('gmail','googlecalendar','googledocs','googledrive','googlesheets','googletasks')
+         AND (p.account_id IS NOT NULL OR a.account_id IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM integration_settings WHERE key = 'google_primary:' || c.integration_id AND value = 'stella')
+         AND EXISTS (SELECT 1 FROM google_accounts)`,
+    // A former Gmail-only connection needs the Email reconnect prompt, not a stored credential.
+    `INSERT OR IGNORE INTO google_service_defaults (integration_id, email)
+       SELECT 'gmail', NULL FROM integration_connections WHERE integration_id = 'gmail'
+         AND NOT EXISTS (SELECT 1 FROM google_accounts WHERE instr(scopes, '"https://www.googleapis.com/auth/gmail.modify"') > 0)`,
+    // Keep request-id tombstones so a retry can never dispatch an old action through a new account.
+    `UPDATE integration_call_receipts SET target = '{"p":"unproven"}', steps_json = NULL, result_json = NULL
+       WHERE target IS NOT NULL AND target NOT LIKE '{"p":"stella",%'`,
+    // Old cards can point to external sign-in pages, even for Google services.
+    "UPDATE connect_requests SET icon_url = NULL WHERE icon_url IS NOT NULL",
+    `UPDATE connect_requests SET state = 'canceled', revision = revision + 1
+       WHERE state IN ('pending','connecting')`,
+    // Empty the old tables without contracting the schema: the preceding
+    // server must still be able to open these stores during a rollback.
+    "DELETE FROM integration_pinned_sessions",
+    "DELETE FROM integration_account_preferences",
+    "DELETE FROM integration_accounts",
+    "DELETE FROM integration_connections",
+    "DELETE FROM integration_settings",
+    "DELETE FROM integration_principal",
+  ],
 };
 
 type ReceiptRow = {
@@ -588,30 +343,18 @@ type ReceiptRow = {
   undispatched: number | null;
 };
 
-type Target =
-  | { p: "stella"; email: string }
-  | { p: "composio-google"; account: string; ref: string }
-  | { p: "composio"; account?: string; ref?: string }
-  | { p: "unproven" };
+type GoogleTarget = { p: "stella"; email: string };
+type Target = GoogleTarget | { p: "unproven" };
 
 const decodeTarget = (raw: string | null): Target | null => {
-  if (!raw) return null;
+  if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
-    if (value.p === "stella" && typeof value.email === "string") return { p: "stella", email: value.email };
-    if (value.p === "composio-google" && typeof value.account === "string" && typeof value.ref === "string") {
-      return { p: "composio-google", account: value.account, ref: value.ref };
-    }
-    if (value.p === "unproven" || (value.p === "composio" && typeof value.account !== "string")) return { p: "unproven" };
-    if (value.p === "composio") {
-      return {
-        p: "composio",
-        ...(typeof value.account === "string" ? { account: value.account } : {}),
-        ...(typeof value.ref === "string" ? { ref: value.ref } : {}),
-      };
+    if (value.p === "stella" && typeof value.email === "string" && value.email.trim()) {
+      return { p: "stella", email: value.email };
     }
   } catch {}
-  return null;
+  return { p: "unproven" };
 };
 
 type Step = { k: string; r?: unknown; big?: true };
@@ -756,7 +499,7 @@ const claimReceipt = (
   }
   const pinned = decodeTarget(row.target);
   const reconcilable =
-    (pinned?.p === "stella" || pinned?.p === "composio-google") &&
+    pinned?.p === "stella" &&
     decodeSteps(row.steps_json).length === 0 &&
     googleActionReconcilable(args.id, args.action);
   if (!reconcilable) {
@@ -775,7 +518,7 @@ const claimReceipt = (
   return { kind: "claimed", run: runOf(row), reconcileSince: row.created_at };
 };
 
-const pinTarget = (ctx: OwnerContext, run: Run, target: Target): Target => {
+const pinTarget = (ctx: OwnerContext, run: Run, target: GoogleTarget): GoogleTarget => {
   ctx.db.run(
     "UPDATE integration_call_receipts SET target = ?, updated_at = ? WHERE request_id = ? AND state = 'dispatching'",
     JSON.stringify(target),
@@ -789,7 +532,7 @@ const pinTarget = (ctx: OwnerContext, run: Run, target: Target): Target => {
 const targetUnproven = (): RpcError =>
   new RpcError(
     "CONFLICT",
-    "An earlier version of Stella started this request without recording which account it went to, so it wasn't sent again. Send it as a new request.",
+    "Stella can't verify the original account, so it didn't send this request again. Check the original result before making a new request.",
     { reason: "target_unavailable" },
   );
 
@@ -852,137 +595,7 @@ const definitelyNotRun = (error: unknown, run: Run): boolean => {
   if (!run.mutationInFlight) return true;
   const status =
     error instanceof GoogleRpcError ? error.googleStatus : error instanceof GoogleApiError ? error.status : null;
-  if (status !== null) return status >= 400 && status < 500 && status !== 408;
-  return composioDefinitelyRejected(error);
-};
-
-const withComposioGoogleFetcher = async <T>(
-  ctx: OwnerContext,
-  integrationId: string,
-  target: { account: string; ref: string },
-  use: (get: Fetcher) => Promise<T>,
-): Promise<T> => {
-  const connection = connectionOf(ctx.db, integrationId);
-  if (!connection) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-  const config = requireComposio(ctx.env);
-  const account = await resolveIntegrationAccount(ctx, config, { id: integrationId, toolkit: connection.toolkit }, target.ref);
-  if (account.accountId !== target.account) throw targetGone(target.ref);
-  const get = proxyFetcher(connection.toolkit, (request) =>
-    composioExecute(config, account.sessionId, { proxy: request }),
-  );
-  try {
-    return await use(get);
-  } catch (error) {
-    if (error instanceof RpcError) throw error;
-    const mapped = googleRpcError(error);
-    if (mapped !== error) throw mapped;
-    console.error(JSON.stringify({
-      event: "integration_google_proxy_failed",
-      integrationId,
-      message: error instanceof Error ? error.message : String(error),
-    }));
-    throw new RpcError("UNAVAILABLE", "Could not run the integration action.", { retryable: false });
-  }
-};
-
-const pinnedSessionOf = (db: OwnerDbReader, integrationId: string, accountId: string): string | null =>
-  db.one<{ session_id: string }>(
-    "SELECT session_id FROM integration_pinned_sessions WHERE integration_id = ? AND account_id = ?",
-    integrationId,
-    accountId,
-  )?.session_id ?? null;
-
-const accountSession = async (
-  ctx: OwnerContext,
-  config: ComposioConfig,
-  integration: IntegrationRef,
-  accountId: string,
-): Promise<string> => {
-  const known = pinnedSessionOf(ctx.db, integration.id, accountId);
-  if (known) return known;
-  const sessionId = await createComposioSession(config, await principalOf(ctx), integration.toolkit, {
-    connectedAccountId: accountId,
-  });
-  if (connectionOf(ctx.db, integration.id)) {
-    ctx.db.run(
-      `INSERT OR IGNORE INTO integration_pinned_sessions (integration_id, account_id, session_id, created_at)
-       VALUES (?, ?, ?, ?)`,
-      integration.id,
-      accountId,
-      sessionId,
-      Date.now(),
-    );
-  }
-  const stored = pinnedSessionOf(ctx.db, integration.id, accountId);
-  if (stored !== sessionId) await deleteComposioSession(config, sessionId).catch(() => undefined);
-  if (!stored) throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
-  return stored;
-};
-
-/**
- * A single-account integration's link session acts as whichever account was connected last, so a retry after a
- * relink would act as someone else. Each request is pinned to the connected account it first resolves to and
- * runs through a session locked to that account; once that account is gone, the retry is refused.
- */
-const singleAccountSession = async (
-  ctx: OwnerContext,
-  config: ComposioConfig,
-  integration: IntegrationRef,
-  run: Run,
-  pinned: Extract<Target, { p: "composio" }> | null,
-): Promise<string> => {
-  const accounts = await listComposioAccounts(config, integration.toolkit, await principalOf(ctx));
-  const listed = new Set(accounts.map((account) => account.id));
-  for (const stale of ctx.db.all<{ account_id: string; session_id: string }>(
-    "SELECT account_id, session_id FROM integration_pinned_sessions WHERE integration_id = ?",
-    integration.id,
-  )) {
-    if (listed.has(stale.account_id)) continue;
-    ctx.db.run(
-      "DELETE FROM integration_pinned_sessions WHERE integration_id = ? AND account_id = ?",
-      integration.id,
-      stale.account_id,
-    );
-    await deleteComposioSession(config, stale.session_id).catch(() => undefined);
-  }
-  const active = accounts.filter((account) => account.status === "ACTIVE");
-  if (pinned) {
-    if (pinned.account === undefined || !active.some((account) => account.id === pinned.account)) {
-      throw targetGone(pinned.ref ?? `the ${integration.id} account it was meant for`);
-    }
-    return await accountSession(ctx, config, integration, pinned.account);
-  }
-  const latest = active.at(-1);
-  if (!latest) throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
-  pinTarget(ctx, run, { p: "composio", account: latest.id, ...(latest.identity ? { ref: latest.identity } : {}) });
-  return await accountSession(ctx, config, integration, latest.id);
-};
-
-const purgePinnedSessions = async (ctx: OwnerContext, config: ComposioConfig, integrationId: string): Promise<void> => {
-  for (const row of ctx.db.all<{ session_id: string }>(
-    "SELECT session_id FROM integration_pinned_sessions WHERE integration_id = ?",
-    integrationId,
-  )) {
-    await deleteComposioSession(config, row.session_id).catch(() => undefined);
-  }
-  ctx.db.run("DELETE FROM integration_pinned_sessions WHERE integration_id = ?", integrationId);
-};
-
-const resolveGoogleTarget = async (
-  ctx: OwnerContext,
-  args: IntegrationCalls["integrations.run"]["args"],
-): Promise<Target> => {
-  const route = await resolveStellaRouteAccount(ctx, args.id, args.account);
-  if (route.kind === "stella") return { p: "stella", email: resolveStellaGoogleEmail(ctx, args.id, route.email) };
-  const connection = connectionOf(ctx.db, args.id);
-  if (!connection) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-  const account = await resolveIntegrationAccount(
-    ctx,
-    requireComposio(ctx.env),
-    { id: args.id, toolkit: connection.toolkit },
-    route.ref,
-  );
-  return { p: "composio-google", account: account.accountId, ref: account.email ?? route.ref };
+  return status !== null && status >= 400 && status < 500 && status !== 408;
 };
 
 const reconcilePinned = async (
@@ -992,11 +605,10 @@ const reconcilePinned = async (
   sinceMs: number,
 ): Promise<Reconciled> => {
   const target = run.pinned;
-  if (target?.p !== "stella" && target?.p !== "composio-google") return null;
-  const reconcile = (get: Fetcher) => reconcileGoogleAction(get, args.id, args.action, run.marker, sinceMs);
-  return target.p === "stella"
-    ? await withStellaGoogleFetcher(ctx, args.id, target.email, reconcile)
-    : await withComposioGoogleFetcher(ctx, args.id, target, reconcile);
+  if (target?.p !== "stella") return null;
+  return await withStellaGoogleFetcher(ctx, args.id, target.email, (get) =>
+    reconcileGoogleAction(get, args.id, args.action, run.marker, sinceMs),
+  );
 };
 
 const runAction = async (
@@ -1077,66 +689,18 @@ const dispatchAction = async (
 ): Promise<unknown> => {
   const pinned = run.pinned;
   if (pinned?.p === "unproven") throw targetUnproven();
-  if (pinned?.p === "stella" || pinned?.p === "composio-google" || (!pinned && (await usesStellaGoogle(ctx, args.id)))) {
-    if (!googleAction(args.id, args.action)) throw new RpcError("BAD_REQUEST", "Integration action is not allowed.");
-    const target = pinned ?? pinTarget(ctx, run, await resolveGoogleTarget(ctx, args));
-    const execute = async (get: Fetcher) =>
-      await runGoogleAction(checkpointed(ctx, run, get), args.id, args.action, args.input, { marker: run.marker });
-    if (target.p === "stella") {
-      if (!stellaGoogleAccounts(ctx.db, args.id).some((account) => (account.email ?? account.id).toLowerCase() === target.email)) {
-        throw targetGone(target.email);
-      }
-      return await withStellaGoogleFetcher(ctx, args.id, target.email, execute);
-    }
-    if (target.p === "composio-google") return await withComposioGoogleFetcher(ctx, args.id, target, execute);
-    throw targetGone(args.id);
+  requireGoogleService(ctx, args.id);
+  if (!googleAction(args.id, args.action)) throw new RpcError("BAD_REQUEST", "Integration action is not allowed.");
+  const target = pinned ?? pinTarget(ctx, run, {
+    p: "stella",
+    email: resolveStellaGoogleEmail(ctx, args.id, args.account),
+  });
+  if (pinned && !stellaGoogleAccounts(ctx.db, args.id).some((account) => account.email === target.email)) {
+    throw targetGone(target.email);
   }
-  const resolved = await loadIntegrationAction(ctx.env, args.id, args.action);
-  if (!resolved) throw new RpcError("BAD_REQUEST", "Integration action is not allowed.");
-  const { integration, action } = resolved;
-  const connection = connectionOf(ctx.db, integration.id);
-  if (!connection) {
-    throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-  }
-  const config = requireComposio(ctx.env);
-  let sessionId = connection.session_id;
-  if (isMultiAccountIntegration(integration.id)) {
-    const account = await resolveIntegrationAccount(
-      ctx,
-      config,
-      { id: integration.id, toolkit: connection.toolkit },
-      pinned?.ref ?? args.account,
-    );
-    if (pinned?.account !== undefined && account.accountId !== pinned.account) throw targetGone(pinned.ref ?? integration.id);
-    if (!pinned) pinTarget(ctx, run, { p: "composio", account: account.accountId, ref: account.email ?? account.label });
-    sessionId = account.sessionId;
-  } else if (args.account) {
-    throw new RpcError("BAD_REQUEST", "This integration connects a single account; omit `account`.");
-  } else {
-    sessionId = await singleAccountSession(ctx, config, { id: integration.id, toolkit: connection.toolkit }, run, pinned);
-  }
-  const googleAds =
-    integration.toolkit.toLowerCase() === "googleads"
-      ? await import("../../integrations/google-ads.js")
-      : null;
-  let proxy: Record<string, unknown> | null = null;
-  if (googleAds) {
-    try {
-      proxy = googleAds.buildGoogleAdsMutationProxyRequest(integration.toolkit, action.name, args.input);
-    } catch {
-      throw new RpcError("BAD_REQUEST", "Invalid Google Ads mutation input.");
-    }
-  }
-  if (!(await composioToolkitConnected(config, sessionId, connection.toolkit))) {
-    throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
-  }
-  leaveUndispatched(ctx, run);
-  const payload = await composioExecute(
-    config,
-    sessionId,
-    proxy ? { proxy } : { action: action.name, input: args.input },
+  return await withStellaGoogleFetcher(ctx, args.id, target.email, (get) =>
+    runGoogleAction(checkpointed(ctx, run, get), args.id, args.action, args.input, { marker: run.marker }),
   );
-  return proxy && googleAds ? googleAds.normalizeGoogleAdsProxyResponse(payload) : payload;
 };
 
 const toRequest = (row: ConnectRow, now: number): CloudConnectorConnectRequest => ({
@@ -1210,14 +774,9 @@ const parseConnectCreate = object({
 const createConnectRequest = async (ctx: OwnerContext, raw: unknown): Promise<CloudConnectorConnectRequest> => {
   const args = parseConnectCreate(raw);
   const integrationId = args.integrationId.trim().toLowerCase();
-  const addAccount = args.addAccount === true && isMultiAccountIntegration(integrationId);
-  const baseline = !addAccount
-    ? 0
-    : connectsWithStellaGoogle(ctx, integrationId)
-      ? stellaGoogleAccounts(ctx.db, integrationId).filter((account) => account.connected).length
-      : ((await connectionState(ctx, integrationId, { force: true })).accounts ?? []).filter(
-          (account) => account.connected,
-        ).length;
+  requireGoogleService(ctx, integrationId);
+  const addAccount = args.addAccount === true;
+  const baseline = addAccount ? stellaGoogleAccounts(ctx.db, integrationId).filter((account) => account.connected).length : 0;
   const live = ctx.db
     .all<ConnectRow>(
       "SELECT * FROM connect_requests WHERE turn_id = ? AND integration_id = ? ORDER BY created_at DESC LIMIT 4",
@@ -1266,13 +825,11 @@ const pollConnectRequest = async (
   if (current.state === "expired" && row.state !== "expired") {
     return settleConnect(ctx, requestId, "expired", LIVE_STATES);
   }
-  // The OAuth hop ends on Composio's hosted page with no callback to us, so
-  // each poll of a `connecting` card asks Composio whether it finished.
   if (current.state === "connecting") {
-    const state = await connectionState(ctx, row.integration_id, { force: true });
+    const state = connectionState(ctx, row.integration_id);
     const done =
       row.add_account === 1
-        ? (state.accounts ?? []).filter((account) => account.connected).length > row.baseline_accounts
+        ? state.accounts.filter((account) => account.connected).length > row.baseline_accounts
         : state.connected;
     if (done) return settleConnect(ctx, requestId, "connected", ["connecting"]);
   }
@@ -1303,13 +860,8 @@ const decideConnectRequest = async (
   }
   let url: string;
   try {
-    if (connectsWithStellaGoogle(ctx, current.integrationId)) {
-      url = await stellaGoogleConnectUrl(ctx);
-    } else {
-      const integration = await loadExecutableIntegration(ctx.env, current.integrationId);
-      if (!integration) throw new RpcError("NOT_FOUND", "This integration cannot be connected here.");
-      url = await createConnectLink(ctx, requireComposio(ctx.env), integration);
-    }
+    requireGoogleService(ctx, current.integrationId);
+    url = await stellaGoogleConnectUrl(ctx);
   } catch (error) {
     if (error instanceof RpcError) throw error;
     console.error(JSON.stringify({
@@ -1631,42 +1183,7 @@ const purgeIntegrations = async (
   ctx.db.run("DELETE FROM oauth_nonces");
   if (mode === "reset") return { pending: false };
 
-  const rows = ctx.db.all<{ integration_id: string; toolkit: string; session_id: string }>(
-    "SELECT integration_id, toolkit, session_id FROM integration_connections LIMIT ?",
-    PURGE_BATCH,
-  );
-  if (rows.length > 0) {
-    const config = composioConfig(ctx.env);
-    if (!config) {
-      console.error(JSON.stringify({ event: "integration_purge_unconfigured" }));
-      return { pending: true };
-    }
-    const userId = await principalOf(ctx);
-    for (const row of rows) {
-      try {
-        await purgeIntegrationAccountSessions(ctx, config, row.integration_id);
-        await purgePinnedSessions(ctx, config, row.integration_id);
-        await purgeComposioConnection(config, {
-          sessionId: row.session_id,
-          toolkit: row.toolkit,
-          userId,
-        });
-        ctx.db.run("DELETE FROM integration_connections WHERE integration_id = ?", row.integration_id);
-      } catch (error) {
-        console.error(JSON.stringify({
-          event: "integration_purge_failed",
-          integrationId: row.integration_id,
-          message: error instanceof Error ? error.message : String(error),
-        }));
-      }
-    }
-    if (ctx.db.one("SELECT 1 AS left FROM integration_connections LIMIT 1")) return { pending: true };
-  }
   await purgeStellaGoogleAccounts(ctx);
-  ctx.db.run("DELETE FROM integration_accounts");
-  ctx.db.run("DELETE FROM integration_pinned_sessions");
-  ctx.db.run("DELETE FROM integration_settings");
-  ctx.db.run("DELETE FROM integration_principal");
   ctx.db.run("DELETE FROM x_tokens");
   return { pending: false };
 };
@@ -1707,31 +1224,6 @@ const parseAccountChange = object({
   account: string({ min: 1, max: 320 }),
 });
 
-const accountTarget = async (
-  ctx: OwnerContext,
-  id: string,
-): Promise<{ config: ComposioConfig; integration: IntegrationRef }> => {
-  if (!isMultiAccountIntegration(id)) {
-    throw new RpcError("BAD_REQUEST", "This integration connects a single account.");
-  }
-  const config = requireComposio(ctx.env);
-  const integration = integrationRef(ctx.db, id);
-  if (!integration) {
-    throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-  }
-  return { config, integration };
-};
-
-const accountChangeFailed = (error: unknown, event: string, id: string): never => {
-  if (error instanceof RpcError) throw error;
-  console.error(JSON.stringify({
-    event,
-    integrationId: id,
-    message: error instanceof Error ? error.message : String(error),
-  }));
-  throw new RpcError("UNAVAILABLE", "Could not update the connected accounts. Try again.");
-};
-
 export const integrationsDomain = {
   name: "integrations",
   migrations: [
@@ -1746,6 +1238,7 @@ export const integrationsDomain = {
     GOOGLE_GRANT_GUARD_MIGRATION,
     INTEGRATION_ACCOUNT_PINS_MIGRATION,
     INTEGRATION_RECEIPT_UNDISPATCHED_MIGRATION,
+    NATIVE_GOOGLE_MIGRATION,
   ],
   calls: {
     "integrations.connections": {
@@ -1756,13 +1249,7 @@ export const integrationsDomain = {
     "integrations.status": {
       scope: "owner",
       parse: object({ id: integrationId() }),
-      handler: async (ctx, args) => {
-        if (!(isStellaGoogleIntegration(args.id) && stellaGoogleAvailable(ctx.env))) {
-          await requireIntegration(ctx.env, args.id);
-        }
-        const state = await connectionState(ctx, args.id, { force: true });
-        return state;
-      },
+      handler: (ctx, args) => connectionState(ctx, args.id),
     },
     "integrations.connectLink": {
       scope: "owner",
@@ -1774,38 +1261,12 @@ export const integrationsDomain = {
       parse: object({ connectCode: string({ min: 1, max: 64 }) }),
       handler: (ctx, args) => finishStellaGoogleConnect(ctx, args.connectCode),
     },
-    "integrations.googleProvider": {
-      scope: "owner",
-      parse: empty(),
-      handler: googleProviderState,
-    },
-    "integrations.setGoogleProvider": {
-      scope: "owner",
-      parse: object({ provider: literal("stella", "composio") }),
-      handler: (ctx, args) => setGoogleProvider(ctx, args.provider),
-    },
     "integrations.setPrimaryAccount": {
       scope: "owner",
       parse: parseAccountChange,
-      handler: async (ctx, args) => {
-        if (await usesStellaGoogle(ctx, args.id)) {
-          const target = await resolveStellaRouteAccount(ctx, args.id, args.account);
-          if (target.kind === "composio") {
-            const { config, integration } = await accountTarget(ctx, args.id);
-            await setPrimaryIntegrationAccount(ctx, config, integration, target.ref);
-            setGooglePrimaryChoice(ctx, args.id, "composio");
-          } else {
-            setPrimaryStellaGoogleAccount(ctx, args.id, args.account);
-            setGooglePrimaryChoice(ctx, args.id, "stella");
-          }
-          return { accounts: (await stellaRouteAccounts(ctx, args.id)).accounts };
-        }
-        const { config, integration } = await accountTarget(ctx, args.id);
-        try {
-          return { accounts: await setPrimaryIntegrationAccount(ctx, config, integration, args.account) };
-        } catch (error) {
-          return accountChangeFailed(error, "integration_set_primary_failed", args.id);
-        }
+      handler: (ctx, args) => {
+        requireGoogleService(ctx, args.id);
+        return { accounts: setPrimaryStellaGoogleAccount(ctx, args.id, args.account) };
       },
     },
     "integrations.removeAccount": {
@@ -1819,29 +1280,8 @@ export const integrationsDomain = {
           { count: 20, windowMs: 10 * 60_000 },
           "Too many account changes. Wait a moment and try again.",
         );
-        if (await usesStellaGoogle(ctx, args.id)) {
-          const target = await resolveStellaRouteAccount(ctx, args.id, args.account);
-          if (target.kind === "composio") {
-            const { config, integration } = await accountTarget(ctx, args.id);
-            try {
-              await removeIntegrationAccount(ctx, config, integration, target.ref);
-            } catch (error) {
-              return accountChangeFailed(error, "integration_remove_account_failed", args.id);
-            }
-          } else {
-            await removeStellaGoogleAccount(ctx, args.id, args.account);
-          }
-          if (!(await usesStellaGoogle(ctx, args.id))) {
-            return { accounts: (await composioConnectionState(ctx, args.id, { force: true })).accounts ?? [] };
-          }
-          return { accounts: (await stellaRouteAccounts(ctx, args.id, { force: true })).accounts };
-        }
-        const { config, integration } = await accountTarget(ctx, args.id);
-        try {
-          return { accounts: await removeIntegrationAccount(ctx, config, integration, args.account) };
-        } catch (error) {
-          return accountChangeFailed(error, "integration_remove_account_failed", args.id);
-        }
+        requireGoogleService(ctx, args.id);
+        return { accounts: await removeStellaGoogleAccount(ctx, args.id, args.account) };
       },
     },
     "integrations.run": {
@@ -1913,7 +1353,6 @@ export const integrationsDomain = {
     "google.completeOAuth": completeStellaGoogleOAuth,
     "integrations.finishConnect": (ctx, raw) =>
       finishStellaGoogleConnect(ctx, object({ connectCode: string({ min: 1, max: 64 }) })(raw).connectCode),
-    "integrations.googleRoutes": (ctx) => googleRoutes(ctx),
     "slack.installClaim": (ctx, raw) => ({
       code: issueOAuthClaim(ctx, "slack_install", parseSlackInstallClaim(raw)),
     }),

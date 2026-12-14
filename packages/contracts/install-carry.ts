@@ -5,7 +5,7 @@
 // (install-source.ts, catalog-launch.ts). Windows drops that record (the file's Mark of the Web, its `Zone.Identifier`
 // stream) the first time the downloaded launcher runs, so a Windows download is served under a name that carries it
 // instead: `Stella-<token>.exe`, where the token is a hash of what it carries and stella.sh keeps the carry under it.
-// At first run the app finds that name in Downloads and asks stella.sh for the carry (`/download/source/<token>`).
+// The launcher hands off `/download/source/<token>` from its own name. Older launchers need a Downloads search.
 // Renaming doesn't touch the launcher's Authenticode signature, and the name stays short and plain (no user text).
 
 import { catalogApp } from "./catalog-apps.js";

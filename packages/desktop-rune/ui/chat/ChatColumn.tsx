@@ -346,8 +346,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     setComposerStackH((h) => (Math.abs(h - r.h) < 0.5 ? h : r.h));
   }, []);
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
-  // Starter chips stand over the timeline's end. While Stella's welcome opens the chat they show only when the
-  // welcome ends above them, so on a short window they never draw over its demos (it rests on its first line).
   const [timelineBox, setTimelineBox] = useState<{ top: number; h: number }>({ top: 0, h: 0 });
   const onTimelineLayout = useCallback((r: Layout) => {
     reportColumn(r);
@@ -429,9 +427,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     }
     stellaRow.set({ text: stellaLine.text, mine: stellaLine.mine, working: replying, unread });
   }, [messages, messagesAvailable, peopleShown, replying, stellaLine]);
-  const opensWithWelcome =
-    !conversation.history.hasOlderMessages &&
-    Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
+  const welcome = !conversation.history.hasOlderMessages ? parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome) : null;
+  const opensWithWelcome = Boolean(welcome);
   const timelineStyle = useMemo<LegendContentStyle>(() => (opensWithWelcome ? { ...contentStyle, paddingTop: WELCOME_TOP_PAD } : contentStyle), [contentStyle, opensWithWelcome]);
   const userHasWritten = useMemo(() => liveMessages.some((message) => message.type === "user_message"), [liveMessages]);
   const startersWanted =
@@ -443,7 +440,9 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     !conversation.streaming.pendingUserMessageId;
   const startersRoomTop = timelineBox.h - COMPOSER_BOTTOM - (composerStackH - startersH) - Math.max(startersH, STARTERS_MIN_H);
   const startersFit = !opensWithWelcome || welcomeEnd === null || timelineBox.h <= 0 || welcomeEnd + STARTERS_GAP <= startersRoomTop;
-  const showStarters = startersWanted && startersFit;
+  const showStarters = startersWanted && (!welcome?.guide || startersFit);
+  const compact = opensWithWelcome && !welcome?.guide && !startersFit;
+  const welcomeLayout = useMemo(() => ({ onLayout: onWelcomeLayout, compact }), [onWelcomeLayout, compact]);
   const chatTail = useMemo(
     () => (
       <>
@@ -465,7 +464,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll || peopleShown} inert={Boolean(focus) || peopleShown}>
-              <WelcomeLayoutContext.Provider value={onWelcomeLayout}>
+              <WelcomeLayoutContext.Provider value={welcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>

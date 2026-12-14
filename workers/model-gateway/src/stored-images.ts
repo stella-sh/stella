@@ -1,3 +1,11 @@
+import {
+  CONVERSATION_IMAGES_ROOT,
+  IMAGE_REF_DATA_URL,
+  IMAGE_REF_PREFIX,
+  imageRefKey,
+  isImageRef,
+} from "@stella/contracts/conversation-image-ref";
+
 const URL_IMAGE_PROVIDERS = new Set(["openai", "anthropic", "openrouter", "xai"]);
 
 const URL_IMAGE_HOSTS = new Set(["api.openai.com", "api.anthropic.com", "openrouter.ai", "api.x.ai"]);
@@ -244,4 +252,169 @@ export const inlineStoredImages = async <T>(
   };
   const next = substitute(json) as T;
   return { json: next, inlined, failed };
+};
+
+/**
+ * Conversation image references (`stella-r2-image:<key>`, see @stella/contracts/conversation-image-ref) that reach
+ * the gateway still unresolved. The cloud swaps them for bytes before its own model calls, but a computer that takes a
+ * chat back from the cloud imports the cloud's turns with the references in them and sends them on as they are,
+ * inside `data:<mime>;base64,` URLs or bare image `data`. No provider can read them (Azure answers 400 "invalid
+ * base64", OpenAI an empty reply), so every later request of that chat would fail. The gateway reads them from the
+ * owner's own image folder and inlines the bytes; a reference outside that folder, or one no longer stored, becomes
+ * a blank image so the request still goes through.
+ */
+const conversationImagePrefixes = new Map<string, Promise<string>>();
+const MAX_CONVERSATION_PREFIX_CACHE = 256;
+
+const conversationImagesPrefix = (ownerId: string): Promise<string> => {
+  const hit = conversationImagePrefixes.get(ownerId);
+  if (hit) return hit;
+  const promise = crypto.subtle
+    .digest("SHA-256", new TextEncoder().encode(ownerId))
+    .then((digest) => {
+      const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      return `${CONVERSATION_IMAGES_ROOT}${hex}/`;
+    });
+  if (conversationImagePrefixes.size >= MAX_CONVERSATION_PREFIX_CACHE) {
+    const oldest = conversationImagePrefixes.keys().next().value;
+    if (oldest !== undefined) conversationImagePrefixes.delete(oldest);
+  }
+  conversationImagePrefixes.set(ownerId, promise);
+  return promise;
+};
+
+export const mayCarryConversationImageRefs = (text: string): boolean => text.includes(IMAGE_REF_PREFIX);
+
+/** Zero-allocation walk: does the request hold any conversation image reference? */
+export const hasConversationImageRef = (value: unknown): boolean => {
+  if (typeof value === "string") return value.includes(IMAGE_REF_PREFIX) && (isImageRef(value) || IMAGE_REF_DATA_URL.test(value));
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (hasConversationImageRef(value[i])) return true;
+    }
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key in record) {
+    if (hasConversationImageRef(record[key])) return true;
+  }
+  return false;
+};
+
+const MIME_KEYS = ["media_type", "mimeType", "mime_type"] as const;
+
+export const resolveConversationImageRefs = async <T>(
+  json: T,
+  options: { bucket: R2Bucket | undefined; ownerId: string },
+): Promise<{ json: T; resolved: number; missing: number }> => {
+  const refs = new Set<string>();
+  const collect = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (value.startsWith(IMAGE_REF_PREFIX)) refs.add(value);
+      else if (value.includes(IMAGE_REF_PREFIX)) {
+        const match = IMAGE_REF_DATA_URL.exec(value);
+        if (match) refs.add(match[2]!);
+      }
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i += 1) collect(value[i]);
+      return;
+    }
+    for (const item of Object.values(value as Record<string, unknown>)) collect(item);
+  };
+  collect(json);
+  if (refs.size === 0) return { json, resolved: 0, missing: 0 };
+
+  const prefix = await conversationImagesPrefix(options.ownerId);
+  const loaded = new Map<string, Inlined | null>();
+  const refList = [...refs];
+  let cursor = 0;
+  const loadOne = async (ref: string): Promise<void> => {
+    const key = imageRefKey(ref);
+    if (!options.bucket || !key.startsWith(prefix) || key.includes("..")) {
+      loaded.set(ref, null);
+      return;
+    }
+    try {
+      const object = await options.bucket.get(key);
+      if (!object) {
+        loaded.set(ref, null);
+        return;
+      }
+      if (object.size > MAX_IMAGE_BYTES) {
+        await object.body.cancel();
+        loaded.set(ref, null);
+        return;
+      }
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      const mimeType = object.httpMetadata?.contentType?.split(";")[0]?.trim() || "";
+      loaded.set(ref, { mimeType, data: toBase64(bytes) });
+    } catch {
+      loaded.set(ref, null);
+    }
+  };
+  const worker = async () => {
+    while (cursor < refList.length) {
+      const idx = cursor++;
+      await loadOne(refList[idx]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(IMAGE_INLINE_CONCURRENCY, refList.length) }, worker));
+
+  let resolved = 0;
+  let missing = 0;
+  const apply = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      if (value.startsWith(IMAGE_REF_PREFIX)) {
+        const image = loaded.get(value);
+        if (image) resolved += 1;
+        else missing += 1;
+        return image?.data ?? BLANK_GIF;
+      }
+      if (!value.includes(IMAGE_REF_PREFIX)) return value;
+      const match = IMAGE_REF_DATA_URL.exec(value);
+      if (!match) return value;
+      const image = loaded.get(match[2]!);
+      if (!image) {
+        missing += 1;
+        return `data:image/gif;base64,${BLANK_GIF}`;
+      }
+      resolved += 1;
+      return `data:${match[1]};base64,${image.data}`;
+    }
+    if (!value || typeof value !== "object") return value;
+    if (Array.isArray(value)) {
+      let changed = false;
+      const out = new Array<unknown>(value.length);
+      for (let i = 0; i < value.length; i += 1) {
+        const item = value[i];
+        const next = apply(item);
+        if (next !== item) changed = true;
+        out[i] = next;
+      }
+      return changed ? out : value;
+    }
+    const record = value as Record<string, unknown>;
+    let changed = false;
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(record)) {
+      const next = apply(item);
+      if (next !== item) changed = true;
+      out[key] = next;
+    }
+    if (!changed) return value;
+    // A bare reference sits beside its declared type (Anthropic `media_type`, Gemini `mimeType`); a blank stand-in
+    // is a GIF, so the declared type has to follow it.
+    if (isImageRef(record.data) && !loaded.get(record.data)) {
+      for (const key of MIME_KEYS) {
+        if (typeof record[key] === "string") out[key] = "image/gif";
+      }
+    }
+    return out;
+  };
+  const next = apply(json) as T;
+  return { json: next, resolved, missing };
 };

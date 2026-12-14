@@ -91,7 +91,7 @@ fn hand_over_download_source(paths: &Paths) {
 
 fn write_slots_fresh(paths: &Paths, commit: &str, rel: &str) -> Result<Slots, String> {
     slots::update(paths, |cur| {
-        let mut s = cur.unwrap_or(Slots { format: 1, mode: "slot".into(), active: commit.into(), active_path: rel.into(), known_good: None, known_good_path: None, base_release: None, base_release_path: None, custom_fallback_from: None, live: None, updated_at: 0 });
+        let mut s = cur.unwrap_or(Slots { format: 1, mode: "slot".into(), active: commit.into(), active_path: rel.into(), known_good: None, known_good_path: None, base_release: None, base_release_path: None, custom_fallback_from: None, live: None, updated_at: 0, pending_host: None, extra: Default::default() });
         s.mode = "slot".into();
         s.active = commit.into();
         s.active_path = rel.into();
@@ -512,7 +512,10 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
 fn launcher_run(ctx: &mut Ctx) -> i32 {
     hand_over_download_source(&ctx.paths);
     updater::start(ctx);
-    updater::before_start(ctx);
+    let resume = slots::resume_pending(&ctx.paths);
+    if resume.is_ok() {
+        updater::before_start(ctx);
+    }
     ctx.git = git_runtime::ensure(ctx);
     // The launcher's own git commands (clones, the source keeper's fetches) find the runtime's helpers too.
     if let Some(g) = &ctx.git {
@@ -520,7 +523,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             std::env::set_var(k, v);
         }
     }
-    let mut s = match current_slots(ctx) {
+    let mut s = match resume.and_then(|_| current_slots(ctx)) {
         Ok(s) => s,
         Err(e) => {
             log!("install: {e}");
@@ -579,6 +582,10 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             }
         };
         let out = supervise::supervise(ctx, &launch, &mut s);
+        if let Err(e) = slots::resume_pending(&ctx.paths) {
+            trial::give_up(ctx, &e);
+            return recovery_window(ctx, &e, &out);
+        }
         final_ready = out.ready;
         if out.ready {
             ctx.failed_starts = 0;

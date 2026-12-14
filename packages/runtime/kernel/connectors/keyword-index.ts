@@ -1,9 +1,4 @@
-import type { NativeConnectorCatalogEntry } from "./native-integrations.js";
-import {
-  buildMergedConnectorCatalog,
-  readCachedServerCatalog,
-  readCachedServerCatalogStamp,
-} from "./catalog-cache.js";
+import { buildNativeConnectorCatalog, type NativeConnectorCatalogEntry } from "./native-integrations.js";
 
 export type ConnectorKeywordIndex = {
   keywords: Map<string, Set<string>>;
@@ -11,44 +6,18 @@ export type ConnectorKeywordIndex = {
 };
 
 export const CONNECTOR_KEYWORD_SYNONYMS: Record<string, readonly string[]> = {
-  mail: ["gmail", "outlook"],
-  email: ["gmail", "outlook"],
-  emails: ["gmail", "outlook"],
-  inbox: ["gmail", "outlook"],
-  calendar: ["googlecalendar", "outlook"],
+  mail: ["gmail"],
+  email: ["gmail"],
+  emails: ["gmail"],
+  inbox: ["gmail"],
+  calendar: ["googlecalendar"],
   appointment: ["googlecalendar"],
   appointments: ["googlecalendar"],
   meeting: ["googlecalendar"],
   meetings: ["googlecalendar"],
-  spreadsheet: ["googlesheets"],
-  spreadsheets: ["googlesheets"],
-  sheet: ["googlesheets"],
-  sheets: ["googlesheets"],
   doc: ["googledocs"],
   docs: ["googledocs"],
-  slides: ["googleslides"],
-  presentation: ["googleslides"],
-  deck: ["googleslides"],
   drive: ["googledrive"],
-  tweet: ["twitter", "x"],
-  tweets: ["twitter", "x"],
-  twitter: ["twitter", "x"],
-  repo: ["github"],
-  repos: ["github"],
-  "pull request": ["github"],
-  "pull requests": ["github"],
-  playlist: ["spotify"],
-  song: ["spotify"],
-  music: ["spotify"],
-  crm: ["salesforce", "hubspot"],
-  ticket: ["jira", "linear"],
-  tickets: ["jira", "linear"],
-  standup: ["slack"],
-  channel: ["slack", "discord"],
-  invoice: ["stripe", "quickbooks"],
-  invoices: ["stripe", "quickbooks"],
-  todo: ["googletasks", "todoist"],
-  todos: ["googletasks", "todoist"],
 };
 
 const GENERIC_KEYWORD_STOPLIST = new Set([
@@ -191,31 +160,7 @@ export const matchConnectorsInMessage = (
   return matches;
 };
 
-type CachedIndexState = {
-  stellaDataDir: string;
-  cacheStamp: string;
-  index: ConnectorKeywordIndex;
-};
+let cachedIndex: ConnectorKeywordIndex | undefined;
 
-let cachedIndex: CachedIndexState | null = null;
-
-export const getConnectorKeywordIndex = async (
-  stellaDataDir: string,
-): Promise<ConnectorKeywordIndex> => {
-  const cacheStamp = await readCachedServerCatalogStamp(stellaDataDir);
-  if (
-    cachedIndex &&
-    cachedIndex.stellaDataDir === stellaDataDir &&
-    cachedIndex.cacheStamp === cacheStamp
-  ) {
-    return cachedIndex.index;
-  }
-  const cached =
-    cacheStamp === "absent"
-      ? null
-      : await readCachedServerCatalog(stellaDataDir);
-  const catalog = buildMergedConnectorCatalog(cached?.entries ?? undefined);
-  const index = buildConnectorKeywordIndex(catalog);
-  cachedIndex = { stellaDataDir, cacheStamp, index };
-  return index;
-};
+export const getConnectorKeywordIndex = () =>
+  cachedIndex ??= buildConnectorKeywordIndex(buildNativeConnectorCatalog());

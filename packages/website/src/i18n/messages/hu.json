@@ -770,6 +770,12 @@
       "title": "Töltsd le a Stellát.",
       "lede": "A legjobb módja annak, hogy kihasználd a ChatGPT, Claude vagy Gemini előfizetésedet."
     },
+    "task": {
+      "label": "Válassz egy első feladatot (nem kötelező)",
+      "day": "Segíts megtervezni a napomat.",
+      "computer": "Segíts megoldani egy számítógépes problémát.",
+      "weekend": "Adj három ötletet egy hétvégi projekthez."
+    },
     "list": {
       "title": "Minden letöltés",
       "thisDevice": "Ez az eszköz",

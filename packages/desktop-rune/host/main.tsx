@@ -5,7 +5,7 @@ import { closeSync, constants as fsConstants, mkdirSync, openSync, readFileSync,
 import os from "node:os";
 import path from "node:path";
 
-// STELLA_RETAINED_BOOT_V1
+// STELLA_RETAINED_BOOT_V1 STELLA_RETAINED_PAINT_V1
 const stagedBundle = process.env.STELLA_RUNE_RETAINED_HOST === "1"
   ? await import("./services/retained-boot").then(({ stageRetainedBoot }) => stageRetainedBoot())
   : null;

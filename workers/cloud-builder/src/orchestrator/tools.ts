@@ -14,6 +14,7 @@ import { createCloudMediaTools } from "../cloud-media-tools.js";
 import { createCloudXTools } from "../cloud-x-tools.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { createCloudHtmlTool } from "../cloud-html-tool.js";
+import { ViewReviews } from "@stella/views/review";
 import { createCloudViewTool } from "../cloud-view-tool.js";
 import { createCloudViewKitTool } from "../cloud-view-kit-tool.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
@@ -36,11 +37,7 @@ import {
   ownerMcpSource,
   createCloudConnectClient,
 } from "../cloud-connect-client.js";
-import {
-  listIntegrationActions,
-  listIntegrationCatalog,
-} from "../integrations/catalog.js";
-import { withStellaGoogle } from "../integrations/google.js";
+import { googleConnectorSource } from "../integrations/google.js";
 import {
   type CloudConnectorConnectionOutcome,
   type CloudConnectorConnectionRequest,
@@ -69,6 +66,8 @@ import { conversationWorldName, crewScopeForConversation } from "../slack/scope.
 const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
+  private readonly viewReviews = new ViewReviews();
+
   protected async createTools(
     turn: ChatTurnRequest,
     agentHome: AgentHome,
@@ -142,22 +141,14 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         })()
       : undefined;
     const connectors = new CloudConnectorDirectory({
-      source: withStellaGoogle(
-        {
-          catalog: () => listIntegrationCatalog(this.env),
-          actions: (args) => listIntegrationActions(this.env, args),
-          connections: async () =>
-            (await toolContext.ownerInternal("integrations.connections", {})) as {
-              connections: IntegrationConnection[];
-            },
-          run: (args) => toolContext.ownerInternal("integrations.run", args),
-        },
-        async () =>
-          (await toolContext.ownerInternal("integrations.googleRoutes", {})) as Record<
-            string,
-            "stella" | "composio"
-          >,
-      ),
+      source: {
+        ...googleConnectorSource(this.env),
+        connections: async () =>
+          (await toolContext.ownerInternal("integrations.connections", {})) as {
+            connections: IntegrationConnection[];
+          },
+        run: (args) => toolContext.ownerInternal("integrations.run", args),
+      },
       ...(isSlackConversationId(turn.conversationId)
         ? {}
         : { mcp: ownerMcpSource(toolContext.ownerInternal) }),
@@ -247,6 +238,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       }),
       ...createCloudXTools(toolContext.ownerInternal),
       createCloudViewTool({
+        reviews: this.viewReviews,
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,

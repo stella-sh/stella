@@ -1,3 +1,4 @@
+import { HISTORY_IMAGE_OP, isImageRef, type HistoryImageResponse } from "@stella/contracts/conversation-image-ref";
 import { parseSafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import {
   parsePiBrainClaim,
@@ -284,10 +285,25 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
     const refusal = await this.readerRefusal(request);
     if (refusal) return refusal;
     const body = await request.json().catch(() => null);
+    if ((body as { op?: unknown } | null)?.op === HISTORY_IMAGE_OP) return await this.readHistoryImage(body);
     try {
       return json(await this.runHistoryOp(body));
     } catch (error) {
       return json({ error: errorMessage(error) }, 400);
+    }
+  }
+
+  /** Only over HTTP (the reader check above), never as a model-facing history op. */
+  private async readHistoryImage(body: unknown): Promise<Response> {
+    const ref = (body as { ref?: unknown }).ref;
+    if (!isImageRef(ref)) return json({ error: "history.image requires a stored image reference." }, 400);
+    try {
+      const image = await this.images.read(ref);
+      const response: HistoryImageResponse = image === "missing" ? { missing: true } : { image };
+      return json(response);
+    } catch (error) {
+      log("error", "history_image_read_failed", { message: errorMessage(error) });
+      return json({ error: "The image could not be read right now." }, 503);
     }
   }
 

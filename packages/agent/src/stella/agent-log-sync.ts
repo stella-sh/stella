@@ -27,7 +27,16 @@ import {
   type AgentLogRecordDraft,
 } from "@stella/contracts/backend/agent-logs";
 import { StellaAgentDoc } from "./agent-doc.ts";
-import { importJournal, isSummaryMarker, journalSeqOf, JournalSyncDoc, type JournalMessage, type JournalSeed } from "./journal-sync.ts";
+import {
+  importJournal,
+  isSummaryMarker,
+  journalSeqOf,
+  JournalSyncDoc,
+  withImageBytes,
+  type JournalMessage,
+  type JournalSeed,
+  type StoredImageReader,
+} from "./journal-sync.ts";
 import { boundedReplay } from "./doc-checkpoint.ts";
 
 export type AgentLogState = {
@@ -52,6 +61,8 @@ export type AgentLogTransport = {
   conversationId: string;
   append(args: { threadId: string; records: AgentLogRecordDraft[]; cwd?: string }): Promise<AgentLogCalls["agentLogs.append"]["result"]>;
   read(args: { threadId: string; afterSeq: number }): Promise<AgentLogCalls["agentLogs.read"]["result"]>;
+  /** Bytes for the stored-image references a cloud agent's turns hold, for an agent moving onto this computer. */
+  image?: StoredImageReader;
 };
 
 export type AgentLogAppendStat = { threadId: string; records: number; bytes: number; ms: number };
@@ -443,7 +454,7 @@ export async function importAgentLog(
     }
     const through = unsealed !== undefined ? Math.max(after, unsealed - 1) : (page.records.at(-1)?.seq ?? (seed ? seed.fromSeq - 1 : after));
     if (messages.length > 0 || seed || through > after) {
-      imported += await importJournal(harness, conversation, messages, through, context, seed);
+      imported += await importJournal(harness, conversation, await withImageBytes(messages, transport.image), through, context, seed);
     }
     seed = undefined;
     if (unsealed !== undefined) {

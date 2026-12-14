@@ -866,7 +866,6 @@ const isIntegrationPath = (path: string): boolean =>
   path.startsWith("/api/x/") ||
   path === "/api/gmail/push" ||
   path.startsWith("/api/hooks/") ||
-  path === "/api/admin/native-integrations/upsert" ||
   path === GOOGLE_OAUTH_CALLBACK_PATH ||
   path === X_OAUTH_CALLBACK_PATH ||
   path === PROVIDER_OAUTH_CALLBACK_PATH;

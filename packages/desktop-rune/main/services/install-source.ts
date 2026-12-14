@@ -17,8 +17,8 @@ import {
 } from "@stella/contracts/install-source";
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
-import type { SharedViewOpening } from "./shared-view-take.js";
 import type { RecoveredDownload } from "./download-carry.js";
+import type { SharedViewOpening } from "./shared-view-take.js";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -198,7 +198,7 @@ const macAppBundles = (): string[] =>
     ? ["/Applications/Stella.app", path.join(os.homedir(), "Applications", "Stella.app")]
     : [];
 
-const launcherHandoffUrls = async (): Promise<string[]> => {
+export const launcherHandoffUrls = async (): Promise<string[]> => {
   const root = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
   if (!root) return [];
   const text = await readFile(path.join(root, LAUNCHER_HANDOFF_FILE), "utf8").catch(() => "");
@@ -209,29 +209,45 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
     .slice(0, MAX_HANDOFF_URLS);
 };
 
+/** A bare referrer origin can stand for any page, not necessarily home. */
+const pageFromReferrer = (raw: string): string | null => {
+  try {
+    const url = new URL(raw);
+    if (url.origin !== "https://stella.sh" && url.origin !== "https://www.stella.sh") return null;
+    const path = url.pathname.replace(/^\/[a-z]{2}(?:-[a-zA-Z]{2,4})?(?=\/(?:ai|how|apps|download|pricing|learn-more)(?:\/|$))/, "");
+    const source = /^\/(ai|apps)\/([a-z0-9-]{1,100})\/?$/.exec(path);
+    if (source) return `${source[1]}/${source[2]}`;
+    const guide = /^\/how\/([a-z0-9-]{1,40}\/[a-z0-9-]{1,100})\/?$/.exec(path)?.[1];
+    if (guide) return guide;
+    const section = /^\/(download|pricing|learn-more|how|apps|ai)\/?$/.exec(path)?.[1];
+    return section ? `site/${section}` : null;
+  } catch {
+    return null;
+  }
+};
+
 type FoundSource = { guideId: string | null; ask: string | null; invite: string | null; share: string | null; shareRef?: string | null };
 
 export const findInstallSource = async (downloadsFolder: string | null, recovered: readonly string[] = []): Promise<FoundSource> => {
   const found: FoundSource = { guideId: null, ask: null, invite: null, share: null };
-  const consider = (url: string) => {
-    found.ask ??= installAskFromUrl(url);
-    found.guideId ??= installGuideFromUrl(url);
-    found.invite ??= installInviteFromUrl(url);
-    if (!found.share && sharedViewFromUrl(url)) {
-      found.share = sharedViewFromUrl(url);
-      found.shareRef = sharedViewRefFromUrl(url);
+  const consider = (urls: readonly string[]) => {
+    for (const url of urls) {
+      found.ask ??= installAskFromUrl(url);
+      found.guideId ??= installGuideFromUrl(url);
+      found.invite ??= installInviteFromUrl(url);
+      if (!found.share && sharedViewFromUrl(url)) {
+        found.share = sharedViewFromUrl(url);
+        found.shareRef = sharedViewRefFromUrl(url);
+      }
     }
+    for (const url of urls) found.guideId ??= pageFromReferrer(url);
+    return Boolean(found.ask || found.guideId || found.invite || found.share);
   };
-  const anything = () => Boolean(found.ask || found.guideId || found.invite);
-  for (const url of new Set([...(await launcherHandoffUrls()), ...recovered])) consider(url);
-  if (anything()) return found;
-  const files = [
-    ...(await recentLauncherDownloads(await downloadsFolders(downloadsFolder))),
-    ...macAppBundles(),
-  ];
+  if (consider(recovered) || consider(await launcherHandoffUrls())) return found;
+  const recent = await recentLauncherDownloads(await downloadsFolders(downloadsFolder));
+  const files = process.platform === "win32" ? recent.slice(0, 1) : [...recent, ...macAppBundles()];
   for (const file of files) {
-    for (const url of await downloadUrls(file).catch(() => [])) consider(url);
-    if (anything()) return found;
+    if (consider(await downloadUrls(file).catch(() => []))) return found;
   }
   return found;
 };
@@ -296,12 +312,55 @@ const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => 
   };
 };
 
+const pageStarter = (id: string | null): InstallGuide | null => {
+  switch (id) {
+    case "ai/ai-for-game-mods":
+    case "ai/claude-for-game-modding":
+      return { id, title: "game mods", prompt: "Help me pick mods for a game. Ask me which game and what I want to change before installing anything.", needsTopModel: false };
+    case "ai/ai-for-emulation":
+    case "ai/claude-for-emulation":
+    case "ai/gemini-for-emulation":
+      return { id, title: "emulation", prompt: "Help me choose an emulator for this computer. Ask me what I want to play first.", needsTopModel: false };
+    case "ai/ai-for-fixing-your-pc":
+    case "ai/claude-for-pc-fixes":
+      return { id, title: "a computer problem", prompt: "Help me troubleshoot my computer. Ask me what went wrong, then walk me through one safe check at a time.", needsTopModel: false };
+    case "ai/ai-for-comfyui":
+    case "ai/claude-for-comfyui":
+      return { id, title: "ComfyUI", prompt: "Help me plan a ComfyUI workflow. Ask me what I want to make and what hardware I have first.", needsTopModel: false };
+    case "ai/ai-for-torrenting":
+    case "ai/gemini-for-torrenting":
+      return { id, title: "BitTorrent", prompt: "Explain how to download a Linux distribution via BitTorrent and check its integrity. Don't install anything.", needsTopModel: false };
+    case "ai/ai-for-reverse-engineering":
+    case "ai/claude-for-reverse-engineering":
+    case "ai/gemini-for-reverse-engineering":
+      return { id, title: "understanding software", prompt: "Help me understand how a program I wrote works. Ask what I'm trying to learn before looking at any files.", needsTopModel: false };
+    case "ai/chatgpt-and-claude-in-one-app":
+    case "ai/use-your-chatgpt-plan-on-your-computer":
+    case "ai/use-your-claude-plan-on-your-computer":
+    case "ai/use-your-gemini-plan-on-your-computer":
+    case "site/pricing":
+      return { id, title: "AI plans", prompt: "What can I do for free with Stella right now, and when would I want to connect my own AI plan?", needsTopModel: false };
+    case "ai/assistant-that-uses-your-computer":
+    case "ai/ai-assistant-for-windows":
+    case "ai/ai-assistant-for-linux":
+    case "ai/ai-assistant-for-mac":
+      return { id, title: "help on this computer", prompt: "Show me three everyday tasks you could do on this computer, with an example request for each. Don't open any files yet.", needsTopModel: false };
+    default:
+      return null;
+  }
+};
+
 export class InstallSource {
   private readonly statePath: string;
   private pending: Promise<InstallGuide | null> | null = null;
+  private source: string | null = null;
 
   constructor(private readonly options: InstallSourceOptions) {
     this.statePath = path.join(options.stellaDataDirPath, "state", STATE_FILE);
+  }
+
+  firstRunPage(): string | null {
+    return this.options.isNewInstall() ? this.source : null;
   }
 
   guide(): Promise<InstallGuide | null> {
@@ -322,43 +381,36 @@ export class InstallSource {
       if (fetched) await this.save({ ...saved, guide: fetched });
       return fetched;
     }
-    const recovered = (await this.options.recoveredDownload?.().catch(() => null)) ?? { urls: [], pending: false };
-    // A later boot looks again only for a Windows download whose carry couldn't be asked for at first boot.
-    if (!this.options.isNewInstall() && recovered.urls.length === 0) {
-      if (!recovered.pending) await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
+    const recovered = await this.options.recoveredDownload?.();
+    if (recovered?.pending) return null;
+    if (!this.options.isNewInstall() && !recovered?.urls.length) {
+      await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
       return null;
     }
-    const found = await findInstallSource(this.options.downloadsFolder(), recovered.urls).catch(
-      (): FoundSource => ({ guideId: null, ask: null, invite: null, share: null }),
-    );
-    // Nothing found yet while the Windows download's carry is still to be asked for: not looked at, so the next boot tries.
-    if (recovered.pending && !found.ask && !found.guideId && !found.invite && !found.share) return null;
+    const found = await findInstallSource(this.options.downloadsFolder(), recovered?.urls);
     const invite: PendingInvite | null = found.invite ? { code: found.invite, source: "install", atMs: Date.now() } : null;
     if (invite) {
       this.options.onInviteFound?.(invite.code);
       this.options.onInviteChanged?.();
     }
-    const taken = found.share && this.options.catalogApp?.()?.mode !== "first" ? await this.options.takeShared?.(found.share, found.shareRef ?? null).catch(() => null) : null;
-    if (taken) {
-      const guide = sharedInstallGuide(taken);
-      await this.save({ checkedAtMs: Date.now(), guideId: guide.id, guide, invite });
-      this.options.onGuideFound?.(guide.id);
-      return guide;
-    }
-    if (found.ask && this.options.catalogApp?.()?.mode !== "first") {
-      const guide = askInstallGuide(found.ask);
-      await this.save({ checkedAtMs: Date.now(), guideId: null, guide, invite });
-      this.options.onGuideFound?.(ASK_GUIDE_ID);
-      return guide;
-    }
     const launched = this.options.catalogApp?.();
     const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
-    // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
-    const guideId = found.guideId ?? appGuide?.id ?? null;
-    const fetched = !appGuide && guideId && isFetchableGuideId(guideId) ? await fetchInstallGuide(guideId) : null;
-    const guide = appGuide ?? (fetched === "missing" ? null : fetched);
+    const ask = !appGuide && found.ask ? askInstallGuide(found.ask) : null;
+    const source = found.guideId ?? appGuide?.id ?? (ask ? ASK_GUIDE_ID : null);
+    this.source = source;
+    if (source) this.options.onGuideFound?.(source);
+    const taken = found.share && !appGuide ? await this.options.takeShared?.(found.share, found.shareRef ?? null).catch(() => null) : null;
+    const shared = taken ? sharedInstallGuide(taken) : null;
+    const guideId = source ?? shared?.id ?? null;
+    if (!source && shared) {
+      this.source = shared.id;
+      this.options.onGuideFound?.(shared.id);
+    }
+    const first = shared ?? appGuide ?? ask ?? pageStarter(guideId);
+    const fetched = !first && guideId && isFetchableGuideId(guideId) ? await fetchInstallGuide(guideId) : null;
+    const guide = first ?? (fetched === "missing" ? null : fetched);
     await this.save({ checkedAtMs: Date.now(), guideId, guide, invite, ...(fetched === "missing" ? { missing: true as const } : {}) });
-    if (guideId) this.options.onGuideFound?.(guideId);
+    await recovered?.finish?.();
     return guide;
   }
 

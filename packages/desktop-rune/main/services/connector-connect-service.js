@@ -27,7 +27,7 @@ export class ConnectorConnectService {
         const offer = await runIntegrationFlow("describeConnectorOffer", {
             getAuthToken: this.options.getAuthToken,
             getBackendUrl: this.options.getBackendUrl,
-        }, { id: payload.id.trim().toLowerCase() });
+        }, { id: payload.id.trim().toLowerCase(), addAccount: payload.addAccount === true });
         if (!offer?.ok) {
             return { ok: false, reason: "connector_unavailable" };
         }
@@ -203,11 +203,6 @@ export class ConnectorConnectService {
                 presentation: "headless",
                 oauthAbort: meta.oauthAbort,
             }),
-            requestExternalOAuthApproval: (payload) => credentialService.requestExternalOAuthApproval({
-                ...payload,
-                presentation: "headless",
-            }),
-            requestDeviceOAuth: (payload) => credentialService.requestDeviceOAuth(payload),
         };
         try {
             await runIntegrationFlow("connectConnectorOffer", flowOptions, {

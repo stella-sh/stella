@@ -770,6 +770,12 @@
       "title": "Ia-ți Stella.",
       "lede": "Cel mai bun mod de a-ți folosi planul ChatGPT, Claude sau Gemini."
     },
+    "task": {
+      "label": "Alege o primă sarcină (opțional)",
+      "day": "Ajută-mă să-mi planific ziua.",
+      "computer": "Ajută-mă să rezolv o problemă la calculator.",
+      "weekend": "Dă-mi trei idei de proiecte pentru weekend."
+    },
     "list": {
       "title": "Toate descărcările",
       "thisDevice": "Acest dispozitiv",

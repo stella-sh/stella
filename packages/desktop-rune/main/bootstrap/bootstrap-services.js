@@ -13,7 +13,6 @@ import { createComposerAttachmentsStore } from "../services/composer-attachments
 import { MouseHookManager } from "../input/mouse-hook.js";
 import { UserAskService } from "../services/user-ask-service.js";
 import { ConnectorCredentialService } from "../services/connector-credential-service.js";
-import { ConnectorOAuthService } from "../services/connector-oauth-service.js";
 import { ConnectorConnectService } from "../services/connector-connect-service.js";
 import { EngineAccountAccess } from "../services/engine-account-access.js";
 import { MemorySyncService } from "../services/memory-sync/memory-sync-service.js";
@@ -96,9 +95,9 @@ export const createBootstrapServices = (options) => {
         log: (message) => console.log(`[install-source] ${message}`),
     })
         .catch(() => ({ urls: [], pending: false }))
-        .then((recovered) => {
-        catalogLaunch.adoptDownload(recovered.urls);
-        return recovered;
+        .then((download) => {
+        catalogLaunch.adoptDownload(download.urls);
+        return download;
     });
     const sharedViewTake = new SharedViewTake({
         stellaDataDirPath: config.stellaDataDirPath,
@@ -228,7 +227,7 @@ export const createBootstrapServices = (options) => {
         isSignedIn: async () => Boolean((await authService.getAuthToken())?.trim()),
         hasAccount: () => authService.getHostHasConnectedAccount(),
         isSelfHosted: () => Boolean(launcherServerId()),
-        getStellaAppDir: () => state.stellaAppDir ?? config.stellaAppDir,
+        getStellaAppDir: () => state.appSourceService?.runningAppDir ?? state.stellaAppDir ?? config.stellaAppDir,
     });
     anonymousCounts.start();
     authService.onAccountChange(() => {
@@ -336,7 +335,6 @@ export const createBootstrapServices = (options) => {
             memorySync.noteWindowFocus();
         });
     });
-    const connectorOAuthService = new ConnectorOAuthService();
     connectorCredentialService = new ConnectorCredentialService({
         getUserAskService: () => userAskService,
         getActiveConversationId: () => uiStateService.state.conversationId?.trim() || null,
@@ -380,7 +378,6 @@ export const createBootstrapServices = (options) => {
         globalInputHook,
         userAskService,
         connectorCredentialService,
-        connectorOAuthService,
         connectorConnectService,
         engineAccountAccess,
         claudeLocalAccounts,

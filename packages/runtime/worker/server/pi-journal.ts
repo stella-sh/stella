@@ -14,6 +14,7 @@ import { BackendClient } from "@stella/contracts/backend/client";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import type { OpenSession } from "./sessions.js";
 import { JOURNAL_CHECKPOINT_PATH, type JournalCheckpointPublish } from "@stella/contracts/journal-checkpoint";
+import { HISTORY_IMAGE_OP, type HistoryImageResponse } from "@stella/contracts/conversation-image-ref";
 import {
   TURN_ATTACHMENTS_MAX,
   TURN_CONTEXT_DISPLAY_MAX_CHARS,
@@ -258,6 +259,26 @@ export const cloudJournalFor = (
         throw new Error(body?.error ?? `The conversation's history did not load (${response.status}).`);
       }
       return { records: body.records ?? [], complete: body.complete !== false };
+    },
+    image: async (ref) => {
+      const auth = runner().getStellaSiteAuth();
+      if (!auth) throw new Error("Sign in to sync this conversation.");
+      const response = await fetch(
+        `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${auth.authToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ op: HISTORY_IMAGE_OP, ref }),
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        },
+      );
+      throwIfGone(response, "The conversation's image did not load");
+      const body = (await response.json().catch(() => null)) as (Partial<HistoryImageResponse> & { error?: string }) | null;
+      if (response.ok && body && "image" in body && body.image) return body.image;
+      if (response.ok && body && "missing" in body && body.missing) return "missing";
+      // A cloud from before image reads refuses the op itself; the reference stays as it is.
+      if (response.status === 400 && /history query op must be/u.test(body?.error ?? "")) return "unsupported";
+      throw new Error(body?.error ?? `The conversation's image did not load (${response.status}).`);
     },
     usageLimitHolds: async () => {
       const auth = runner().getStellaSiteAuth();

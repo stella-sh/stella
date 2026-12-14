@@ -153,6 +153,28 @@ fn idle() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+fn schedule_stage(task: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    // PR_SET_PDEATHSIG follows the spawning *thread*. Keep it alive through every handoff.
+    type Job = Box<dyn FnOnce() + Send>;
+    static SPAWNER: OnceLock<Result<std::sync::mpsc::SyncSender<Job>, String>> = OnceLock::new();
+    let tx = SPAWNER.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(1);
+        std::thread::Builder::new().name("stage-host".into()).spawn(move || {
+            for job in rx {
+                job();
+            }
+        }).map_err(|e| e.to_string())?;
+        Ok(tx)
+    }).as_ref().map_err(Clone::clone)?;
+    tx.try_send(Box::new(task)).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn schedule_stage(task: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    std::thread::Builder::new().name("stage-host".into()).spawn(task).map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn stage(request: u64, app: PathBuf) -> Result<(), String> {
     idle()?;
     let generation = js_host::epoch() + 1;
@@ -161,7 +183,7 @@ fn stage(request: u64, app: PathBuf) -> Result<(), String> {
         return Err("Another host is staged".into());
     }
     *slot = Some(Stage { request, input: crate::swap_view::USER_INPUT.load(Ordering::Acquire), host: None });
-    let worker = std::thread::Builder::new().name("stage-host".into()).spawn(move || {
+    let worker = schedule_stage(move || {
         let host = prepare(&app, generation);
         let mut slot = STAGE.lock().unwrap_or_else(|e| e.into_inner());
         let Some(staged) = slot.as_mut().filter(|s| s.request == request) else {
@@ -186,7 +208,7 @@ fn stage(request: u64, app: PathBuf) -> Result<(), String> {
     });
     if let Err(e) = worker {
         *slot = None;
-        return Err(e.to_string());
+        return Err(e);
     }
     Ok(())
 }
@@ -225,14 +247,29 @@ fn commit(ticket: u64) -> Result<Value, String> {
 
 fn retained_window() -> Result<Value, String> {
     engine::read(|e| {
-        let slot = e.main_node.and_then(|n| e.windows.get(&n)).ok_or("No retained window")?;
-        let p = slot.handle.as_ref().and_then(|h| h.placement()).ok_or("No retained placement")?;
-        let pt = |v: f64| (v / p.scale.max(1.0)).round();
+        let node = e.main_node.ok_or("No retained window")?;
+        let slot = e.windows.get(&node).ok_or("No retained window")?;
+        let handle = slot.handle.as_ref().ok_or("No retained window")?;
+        let (bounds, minimized, maximized, fullscreen) = if let Some(p) = handle.placement() {
+            let pt = |v: f64| (v / p.scale.max(1.0)).round();
+            let bounds = json!({ "x": pt(p.position.0.into()), "y": pt(p.position.1.into()),
+                "width": pt(p.content_size.0.into()), "height": pt(p.content_size.1.into()) });
+            (bounds, p.minimized, p.maximized, p.full_screen)
+        } else {
+            #[cfg(not(target_os = "linux"))]
+            return Err("No retained placement".into());
+            #[cfg(target_os = "linux")]
+            {
+                // Wayland owns the position. Keep the existing surface and the last measured logical size.
+                let (width, height) = slot.size.ok_or("No retained size")?;
+                let [x, y] = slot.applied.position.unwrap_or_default();
+                let (minimized, maximized, full) = windows::retained_window_state(node);
+                (json!({ "x": x, "y": y, "width": width, "height": height }), handle.is_minimized().unwrap_or(minimized), maximized, full)
+            }
+        };
         Ok(json!({
-            "bounds": { "x": pt(p.position.0.into()), "y": pt(p.position.1.into()),
-                "width": pt(p.content_size.0.into()), "height": pt(p.content_size.1.into()) },
-            "visible": slot.applied.visible == Some(true), "focused": slot.focused,
-            "minimized": p.minimized, "maximized": p.maximized, "fullscreen": p.full_screen,
+            "bounds": bounds, "visible": slot.applied.visible == Some(true), "focused": slot.focused,
+            "minimized": minimized, "maximized": maximized, "fullscreen": fullscreen,
         }))
     })
 }
