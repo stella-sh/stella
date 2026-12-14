@@ -1,32 +1,36 @@
 #!/usr/bin/env node
 // Keeps Stella's one Rune fork line (stella-sh/rune `stella`, pinned by the desktop engine on master and the phone
-// engine on rune/mobile-p2p) caught up with upstream Rune (anomalyco/rune `dev`) in small daily steps, instead of
-// big catch-up waves. Each step: merge upstream into a candidate branch of the fork, pin it on two Stella branches,
-// let CI build every target (scripts/engine-pin-gate.mjs reads Build Rune Engine), and land only when green.
+// engine on rune/mobile-p2p) caught up with upstream Rune (anomalyco/rune `dev`). Twice a day a Stella watch runs
+// `watch`, which starts `follow`: one check merges everything upstream has into a candidate branch of the fork, pins it
+// on two Stella branches, lets CI build every target (scripts/engine-pin-gate.mjs reads Build Rune Engine), and lands
+// it only when green, following the gate itself so a candidate never waits for the next check.
 //
 //   node scripts/rune-catch-up.mjs status [--json]      where the fork, upstream and the pins stand
-//   node scripts/rune-catch-up.mjs merge [--max N]      merge upstream dev (at most N first-parent commits) into a
-//                                                       candidate `stella-catchup` (exit 3: conflicts left to resolve
-//                                                       in the clone; commit, then run `merge --resume`)
+//   node scripts/rune-catch-up.mjs merge [--max N]      merge upstream dev (all of it, or at most N first-parent commits)
+//                                                       into a candidate `stella-catchup` (exit 3: conflicts left to
+//                                                       resolve in the clone; commit, then run `merge --resume`)
 //   node scripts/rune-catch-up.mjs pin [--rev SHA]      pin the candidate on rune/catch-up-auto (from master) and
 //                                                       rune/mobile-p2p-catch-up-auto (from rune/mobile-p2p), pushed
 //   node scripts/rune-catch-up.mjs gate                 engine-pin-gate.mjs (with --dispatch) on the still-needed pins
 //   node scripts/rune-catch-up.mjs land [--no-phone]    gate green on both: fast-forward fork `stella`, land the pins
-//   node scripts/rune-catch-up.mjs watch                quick (for a Stella watch): starts `tick` detached when none runs
-//                                                       and none waits for help; prints JSON, with `finding` when the
-//                                                       last tick exited 1 or 3 (clear: `watch --clear` once handled)
-//   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   the watch starts no tick (so nothing is
-//                                                       pushed or dispatched) for at most H hours, ending early once
-//                                                       every named stella branch is on master (a release's engine
-//                                                       fixes that need CI's macOS runners first); `hold --clear` ends it
-//   node scripts/rune-catch-up.mjs tick [--max N]       one scheduled step: whichever of the above is due (merges at
-//                                                       most 25 first-parent upstream commits a step: measured on
-//                                                       Dec 10, 10 gave 3 conflicted files, 25 gave 6, 50 gave 32, a
-//                                                       whole day (167) gave 165). A waiting candidate is advanced on
-//                                                       every tick (the watch runs every 30 min); a new candidate is
-//                                                       merged at most every 2 h, so CI's hosted macOS runners (5 at a
-//                                                       time, shared with releases) see at most ~12 candidates a day,
-//                                                       each built by one gate run at a time (≤2 macOS jobs).
+//   node scripts/rune-catch-up.mjs tick [--no-merge]    one step: advance a waiting candidate (pin, gate, land when
+//                                                       green), or else merge everything upstream has (unless
+//                                                       --no-merge) and start gating it. A bigger merge means more
+//                                                       conflicts (Dec 10: 25 commits gave 6 files, a day 165): accepted.
+//   node scripts/rune-catch-up.mjs follow [--no-merge]  ticks until the candidate lands, is red or needs an agent:
+//                                                       re-ticks every 10 min while CI is pending, waits out holds and
+//                                                       a load over 12, gives up waiting after 11.5 h (the next check
+//                                                       picks the candidate up). The upstream check is its first tick.
+//   node scripts/rune-catch-up.mjs watch [--clear]      quick (for the 12-hourly Stella watch): starts `follow` detached
+//                                                       when none runs and none waits for help; prints JSON, with
+//                                                       `finding` when the last run exited 1 or 3. A check that finds
+//                                                       a follower still running is queued for it (it merges again once
+//                                                       its candidate lands). `--clear` (an agent, after fixing a
+//                                                       finding) clears it and starts `follow --no-merge` at once.
+//   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   no tick runs (so nothing is pushed or
+//                                                       dispatched) for at most H hours, ending early once every named
+//                                                       stella branch is on master (a release's engine fixes that need
+//                                                       CI's macOS runners first); a follower waits; `hold --clear` ends it
 //
 // If the fork already moved, pin/gate/land and tick finish any missing pins at its tip first.
 // Exit 3 instead of replacing an independent pin: merge its revision into the target first.
@@ -63,10 +67,6 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const DRY = flag("--dry-run") || process.env.STELLA_RUNE_CATCHUP_DRY === "1";
 const DIR = resolve(process.env.STELLA_RUNE_CATCHUP_DIR ?? join(homedir(), ".cache", "stella-rune-catchup"));
 const CLONE = join(DIR, "rune");
-// A new candidate at most this often. The gate builds a candidate's desktop pin (darwin-arm64 + darwin-x64) and then its
-// phone pin (iOS) one after the other on hosted macOS runners, ~100 runner-minutes and ~1.5 h of wall time per candidate.
-const MERGE_EVERY_MS = 2 * 60 * 60 * 1000;
-const MERGED_AT = join(DIR, "merged-at");
 
 function run(file, argv, { cwd = REPO, ok = false, quiet = false, env } = {}) {
   const r = spawnSync(file, argv, { cwd, encoding: "utf8", env: env ? { ...process.env, ...env } : process.env, maxBuffer: 1 << 28 });
@@ -371,17 +371,47 @@ function tick() {
   const s = status();
   printStatus(s);
   if (s.candidate || s.pins.some((p) => !p.onLine)) return advance(s);
+  if (flag("--no-merge")) finish(0, "no candidate in flight; the next upstream check merges");
   if (!s.behindFirstParent) finish(0, "nothing to merge");
-  const mergedAt = existsSync(MERGED_AT) ? Number(readFileSync(MERGED_AT, "utf8").trim()) || 0 : 0;
-  if (Date.now() - mergedAt < MERGE_EVERY_MS) {
-    finish(0, `next merge after ${new Date(mergedAt + MERGE_EVERY_MS).toISOString().slice(11, 16)}Z (one candidate per 2 h keeps CI's macOS runners free for releases)`);
-  }
-  if (!opt("--max")) args.push("--max", "25");
-  if (!DRY) writeFileSync(MERGED_AT, String(Date.now()));
   merge();
   if (!DRY) advance(status());
 }
 
+// `follow`: tick, then keep ticking every FOLLOW_EVERY_MS while the gate is pending (exit 2), so a merged candidate
+// lands soon after CI goes green instead of at the next 12-hourly check. Ticks run as child processes (they exit via
+// finish()); each one's output goes to stdout (tick.log when the watch started it).
+const FOLLOW_EVERY_MS = 10 * 60 * 1000;
+const FOLLOW_FOR_MS = 11.5 * 60 * 60 * 1000;
+const CHECK_DUE = join(DIR, "check-due");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function follow() {
+  let merging = !flag("--no-merge");
+  let deadline = Date.now() + FOLLOW_FOR_MS;
+  let code = 2;
+  for (;;) {
+    if (Date.now() > deadline) finish(2, "still pending after 11.5 h: the next check picks the candidate up");
+    const h = holdState();
+    if (h?.done) rmSync(HOLD, { force: true });
+    if (h?.held || loadavg()[0] > 12) {
+      say(`${new Date().toISOString()} waiting: ${h?.held ? `hold${h.held.why ? ` (${h.held.why})` : ""}` : `load ${loadavg()[0].toFixed(1)}`}`);
+      await sleep(FOLLOW_EVERY_MS);
+      continue;
+    }
+    say(`--- ${new Date().toISOString()} tick${merging ? "" : " --no-merge"}`);
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "tick", ...(merging ? [] : ["--no-merge"])], { cwd: REPO, stdio: "inherit" });
+    code = r.status ?? 1;
+    merging = false;
+    if (code === 0 && existsSync(CHECK_DUE)) {
+      // A 12-hourly check came while this ran: it merges now that the candidate is through.
+      rmSync(CHECK_DUE, { force: true });
+      merging = true;
+      deadline = Date.now() + FOLLOW_FOR_MS;
+      continue;
+    }
+    if (code !== 2) finish(code);
+    await sleep(FOLLOW_EVERY_MS);
+  }
+}
 // A hold (DIR/hold.json { until, landed: [branch], why }): the watch starts no tick until `until` or until every
 // branch in `landed` is on master (its tip's subject is among master's recent commits, since landing rebases; or the
 // branch is gone from origin). It ends by itself, so a forgotten hold can't stop the catch-up for long.
@@ -414,14 +444,14 @@ function hold() {
   say(JSON.stringify({ status: "held", until: new Date(Date.now() + hours * 3600_000).toISOString(), landed }));
 }
 
-// The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last tick's output in DIR/tick.log.
+// The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last run's output in DIR/tick.log.
 function watchStep() {
   mkdirSync(DIR, { recursive: true });
   const file = join(DIR, "tick.json");
   const log = join(DIR, "tick.log");
-  if (flag("--clear")) { rmSync(file, { force: true }); return say(JSON.stringify({ status: "cleared" })); }
-  const st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   const codeFile = join(DIR, "tick.code");
+  const clear = flag("--clear");
+  let st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   if (st && st.code === undefined && existsSync(codeFile)) {
     st.code = Number(readFileSync(codeFile, "utf8").trim());
     st.endedAt = Date.now();
@@ -431,25 +461,27 @@ function watchStep() {
   if (st && st.code === undefined) {
     let alive = false;
     try { process.kill(st.pid, 0); alive = true; } catch {}
-    if (alive) return say(JSON.stringify({ status: "running", since: st.startedAt }));
-    st.code = 1;
-    writeFileSync(file, JSON.stringify(st));
+    if (alive) {
+      // A check while a follower carries a candidate: the follower merges once that candidate is through.
+      if (!clear) writeFileSync(CHECK_DUE, String(Date.now()));
+      return say(JSON.stringify({ status: "running", since: st.startedAt, ...(clear ? {} : { queued: "check" }) }));
+    }
+    // Gone without an exit code (the Mac restarted, or it was killed): not a finding; start again below.
+    st = null;
+  }
+  if (clear) { rmSync(file, { force: true }); st = null; }
+  else if (st && (st.code === 1 || st.code === 3)) {
+    const tail = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "";
+    return say(JSON.stringify({ status: "needs-help", code: st.code, finding: `Rune catch-up tick exited ${st.code} (${st.code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail}` }));
   }
   const h = holdState();
-  if (h?.held) return say(JSON.stringify({ status: "held", until: new Date(h.held.until).toISOString(), waiting: h.waiting ?? [], why: h.held.why }));
   if (h?.done) rmSync(HOLD, { force: true });
-  const tail = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "");
-  if (st && (st.code === 1 || st.code === 3)) {
-    return say(JSON.stringify({ status: "needs-help", code: st.code, finding: `Rune catch-up tick exited ${st.code} (${st.code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail()}` }));
-  }
-  const load = loadavg()[0];
-  if (load > 12) return say(JSON.stringify({ status: "skipped", load }));
-  const child = spawn("sh", ["-c", `node "${join(REPO, "scripts", "rune-catch-up.mjs")}" tick > "${log}" 2>&1; echo $? > "${codeFile}"`], { cwd: REPO, detached: true, stdio: "ignore" });
+  const mode = clear ? " --no-merge" : "";
+  const child = spawn("sh", ["-c", `node "${join(REPO, "scripts", "rune-catch-up.mjs")}" follow${mode} > "${log}" 2>&1; echo $? > "${codeFile}"`], { cwd: REPO, detached: true, stdio: "ignore" });
   child.unref();
   writeFileSync(file, JSON.stringify({ pid: child.pid, startedAt: Date.now() }));
-  say(JSON.stringify({ status: "started", pid: child.pid, last: st ? { code: st.code } : null }));
+  say(JSON.stringify({ status: clear ? "cleared, following" : "started", pid: child.pid, last: st ? { code: st.code } : null, ...(h?.held ? { held: new Date(h.held.until).toISOString() } : {}) }));
 }
-
 try {
   switch (cmd) {
     case "watch": if (DRY) finish(0, "dry run: not starting a tick"); watchStep(); break;
@@ -459,8 +491,9 @@ try {
     case "gate": gate(plan(status()), !flag("--no-dispatch")); break;
     case "land": { const target = plan(status()); gate(target, false); land(target); break; }
     case "tick": tick(); break;
+    case "follow": if (DRY) finish(0, "dry run: use tick --dry-run"); await follow(); break;
     case "hold": hold(); break;
-    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | watch | hold)`);
+    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | follow | watch | hold)`);
   }
 } catch (e) {
   console.error(String(e.message ?? e));
