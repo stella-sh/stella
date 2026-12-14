@@ -770,6 +770,12 @@
       "title": "Stáhněte si Stella.",
       "lede": "Nejlepší způsob, jak využít předplatné ChatGPT, Claude nebo Gemini."
     },
+    "task": {
+      "label": "Vyber si první úkol (nepovinné)",
+      "day": "Pomoz mi naplánovat den.",
+      "computer": "Pomoz mi vyřešit problém s počítačem.",
+      "weekend": "Navrhni mi tři projekty na víkend."
+    },
     "list": {
       "title": "Všechna stažení",
       "thisDevice": "Toto zařízení",

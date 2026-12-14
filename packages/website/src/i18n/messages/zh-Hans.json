@@ -770,6 +770,12 @@
       "title": "获取 Stella。",
       "lede": "用好你的 ChatGPT、Claude 或 Gemini 套餐的最佳方式。"
     },
+    "task": {
+      "label": "选择第一项任务（可选）",
+      "day": "帮我安排今天的日程。",
+      "computer": "帮我解决电脑问题。",
+      "weekend": "给我三个周末项目的点子。"
+    },
     "list": {
       "title": "全部下载",
       "thisDevice": "本设备",

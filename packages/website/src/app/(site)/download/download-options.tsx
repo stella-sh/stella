@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useContext, useState, useSyncExternalStore } from "react";
 import {
   APP_STORE_URL,
   DownloadButton,
+  FirstTask,
   FreeNote,
   PhoneStoreLink,
   PLAY_STORE_URL,
@@ -79,6 +80,7 @@ const subscribe = () => () => {};
 const pendingPlatform = () => null;
 
 export function DownloadOptions() {
+  const task = useContext(FirstTask);
   const platform = useSyncExternalStore(subscribe, detectPlatform, pendingPlatform);
   const phone = isPhonePlatform(platform);
   const m = useMessages("downloadPage");
@@ -167,6 +169,21 @@ export function DownloadOptions() {
           <div className={d.phoneAction}><SendToComputer /></div>
           <FreeNote />
         </div>
+        {task && (
+          <div className={d.tasks} role="group" aria-labelledby="first-task">
+            <p id="first-task">{m.task.label}</p>
+            {[m.task.day, m.task.computer, m.task.weekend].map((text) => (
+              <button
+                key={text}
+                type="button"
+                aria-pressed={task.selected === text}
+                onClick={() => task.choose(task.selected === text ? undefined : text)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className={`${d.list} ${d.deviceView}`} data-tone="light" data-bg="#ffffff" aria-labelledby="all-downloads" data-download-platform={layoutPlatform}>

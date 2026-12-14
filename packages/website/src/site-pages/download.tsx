@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DownloadTasks } from "@/components/download-button";
 import { PageShell } from "@/components/landing/page-shell";
 import { DownloadOptions } from "@/app/(site)/download/download-options";
 import d from "@/app/(site)/download/download.module.css";
@@ -26,10 +27,12 @@ const PHONE_LAYOUT_INIT = `try {
 export function DownloadPage({ locale }: { locale: Locale }) {
   return (
     <MessagesScope locale={locale} namespaces={["downloadPage"]}>
-      <PageShell getHref="#get" className={d.page}>
-        <script dangerouslySetInnerHTML={{ __html: PHONE_LAYOUT_INIT }} />
-        <DownloadOptions />
-      </PageShell>
+      <DownloadTasks>
+        <PageShell getHref="#get" className={d.page}>
+          <script dangerouslySetInnerHTML={{ __html: PHONE_LAYOUT_INIT }} />
+          <DownloadOptions />
+        </PageShell>
+      </DownloadTasks>
     </MessagesScope>
   );
 }

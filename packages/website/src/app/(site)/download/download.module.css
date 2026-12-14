@@ -2,6 +2,43 @@
   padding-bottom: clamp(40px, 6svh, 72px);
 }
 
+.tasks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.tasks p {
+  width: 100%;
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: #606069;
+}
+
+.tasks button {
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(10, 10, 13, 0.14);
+  background: white;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 530;
+  color: #32323a;
+  cursor: pointer;
+}
+
+.tasks button:hover {
+  border-color: #85858b;
+}
+
+.tasks button[aria-pressed="true"] {
+  background: #edf4ff;
+  border-color: #4878db;
+  color: #234da3;
+}
+
 .list {
   width: min(760px, calc(100% - 2 * var(--l-margin)));
   margin: 0 auto;

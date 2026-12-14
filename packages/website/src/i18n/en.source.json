@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella is downloading",
       "close": "Close",
-      "windowsOpen": "Open <b>Stella.exe</b> from your downloads.",
+      "windowsOpen": "Open <b>{file}</b> from your downloads.",
       "windowsSetup": "Stella sets itself up and opens. No admin password needed.",
       "macOpen": "Open <b>Stella-macos.dmg</b> from your downloads.",
       "macDrag": "Drag Stella into Applications.",
@@ -769,6 +769,12 @@
     "hero": {
       "title": "Get Stella.",
       "lede": "The best way to use your ChatGPT, Claude or Gemini plan."
+    },
+    "task": {
+      "label": "Choose a first task (optional)",
+      "day": "Help me plan my day.",
+      "computer": "Help me fix a computer problem.",
+      "weekend": "Give me three ideas for a weekend project."
     },
     "list": {
       "title": "Every download",
@@ -1504,14 +1510,6 @@
       "answer": "And answers."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Models",
-      "account": "Account",
-      "today": "Today",
-      "todayAt": "Today {time}",
-      "thinking": "Thinking",
-      "working": "Working on it",
-      "placeholder": "Do anything",
       "you": "You:",
       "stella": "Stella:",
       "play": "Play",

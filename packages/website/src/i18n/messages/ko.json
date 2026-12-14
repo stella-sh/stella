@@ -770,6 +770,12 @@
       "title": "Stella를 받으세요.",
       "lede": "ChatGPT, Claude, Gemini 요금제를 쓰는 가장 좋은 방법."
     },
+    "task": {
+      "label": "첫 작업 선택 (선택 사항)",
+      "day": "오늘 일정을 짜는 걸 도와줘.",
+      "computer": "컴퓨터 문제를 해결하는 걸 도와줘.",
+      "weekend": "주말에 해 볼 프로젝트를 세 가지 추천해 줘."
+    },
     "list": {
       "title": "전체 다운로드",
       "thisDevice": "이 기기",
