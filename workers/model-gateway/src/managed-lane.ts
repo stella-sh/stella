@@ -203,7 +203,10 @@ const INJECTED_SLOW_MS = 3_000;
 const INJECTED_SILENT = -4;
 /** A 403 "not available in your region", as Vertex answers a gate whose calls leave from Hong Kong. */
 const INJECTED_REGION = -5;
+/** A 429 RESOURCE_EXHAUSTED, as Vertex answers once a per-minute quota is spent. */
+const INJECTED_QUOTA = -6;
 const INJECTED_KINDS: Record<string, number> = {
+  quota: INJECTED_QUOTA,
   hang: INJECTED_HANG,
   eof: INJECTED_EOF,
   slow: INJECTED_SLOW,
@@ -2070,6 +2073,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (injected === INJECTED_SLOW) await waitUnlessAborted(INJECTED_SLOW_MS, signal);
+      if (injected === INJECTED_QUOTA) {
+        return new Response(
+          JSON.stringify([{ error: { code: 429, message: `Resource has been exhausted (e.g. check quota). Injected by ${TEST_UPSTREAMS_HEADER}.`, status: "RESOURCE_EXHAUSTED" } }]),
+          { status: 429, headers: { "content-type": "application/json" } },
+        );
+      }
       if (injected === INJECTED_REGION) {
         return new Response(
           JSON.stringify({ error: { message: `permission_denied: This resource is not available in your region (injected by ${TEST_UPSTREAMS_HEADER}).`, code: 403 } }),
