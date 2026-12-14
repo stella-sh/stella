@@ -1,21 +1,14 @@
-# HTML Views
+# Editing existing HTML Views and Apps
 
-For existing HTML or a required web API or library Rune lacks. Start other new work in [Rune](SKILL.md).
+Keep these in HTML. For new work use [Rune](SKILL.md), including [games and 3D](GAME.md).
 
 An HTML View is one complete HTML document: HTML, CSS and inline JavaScript, with a 2D `<canvas>` for charts and drawings. On desktop Stella draws it natively with its own engine (no browser); phones and the web chat show it in the platform WebView. The page gets `window.stella` before its own scripts run: values that sync to the user's devices, the view's data, the theme, and calls into Stella (send to the chat, ask the model, files, folders, microphone, sound).
 
 A view the `view` tool makes is the user's to keep on every device: an app (`kind: "app"`, a tool they come back to and use: a tracker, calculator, planner, game) in Apps, and anything to read or look at (a report, comparison, benchmark, chart, explainer, one-pager; the default `kind: "view"`) in Views. It keeps a version history they can undo, and they can share it as a link (visitors get their own copy of its saved values; `stella.ask` works only inside Stella). An app the user asks for, for their phone or every device, is a view.
 
-## Make one
+## Editing
 
-Call `view` with a `slug`, a `title` and the whole document as `source` (starting with `<!doctype html>`), plus `data` for `stella.data` if the page shows data you have. It checks the page, saves it and keeps it in Apps or Views by its `kind` (left out on later calls, the view keeps its list). A page with problems isn't saved: the call fails with each one (`await tools.view(...)` throws in `code`), so fix the source and call again.
-
-- **HTML saves directly**, without the Rune review step. If available, the result includes a picture of the first screen as the user sees it: the side panel, about 480 px wide and up to 800 tall, in their theme. Fix what's off (cut-off text, overflow, an empty chart, an error) before you call it done. When the engine can't draw the page itself, the result says it "opens in the slower WebView" and why: change what it names, so the page stays native. Never build your own preview or screenshot Stella's window.
-- **Change part of it** with `edits` instead of `source`: `[{ oldString, newString }]`, each `oldString` copied exactly from the current source with enough around it to match once (or `replaceAll: true`), applied in order, all or none. For a view you didn't just write (a task's, another device's, the cloud's), `view({ slug, read: true })` returns its newest source and changes nothing. To rewrite it, send the whole new document. Open copies reload to it with their saved values.
-- **Change only its data** with `view({ slug, data })` and no source: every open copy on every device gets the new `stella.data` live, code and saved values unchanged. Stella, a task, a scheduled task or a watch can do it, so a schedule keeps a dashboard current.
-- **Showing it:** Stella's own views show live as a card under her reply. A task's view stays out of the chat: name it in your report by its slug and Stella shows it. The view is the deliverable: no HTML file or Markdown copy beside it.
-
-Without the tool (`STELLA_VIEWS=1` only), the view reaches only this computer: write the document to `~/.stella/outputs/views/<slug>.view.tsx` (the file keeps that name; its content is the HTML), in one step (write `<file>.tmp`, then `mv`), check it with `bun "$STELLA_APP_DIR/packages/views/scripts/check.ts" <file>`, which prints its problems, then the path of a picture of it when Stella is open (Read it), and name it in your report by slug and path. Data goes in `<slug>.data.json` beside it.
+Read the current source first and follow [Save and show](SKILL.md#save-and-show). Keep the complete document beginning with `<!doctype html>` and preserve its saved values.
 
 ## A complete App
 

@@ -34,10 +34,13 @@ export type HtmlViewInit = {
   title?: string;
   /** False where the page is shown read-only (a card's still picture): calls are refused. */
   live?: boolean;
+  /** A sandboxed Rune game reports startup failures rather than leaving a blank surface. */
+  game?: boolean;
 };
 
 /** What the page sends. */
 export type HtmlViewPageMessage =
+  | { type: "stella:game-error"; message: string }
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
@@ -48,6 +51,7 @@ export type HtmlViewPageMessage =
 
 /** What the page is sent. */
 export type HtmlViewHostMessage =
+  | { type: "stella:view-active"; active: boolean }
   | { type: "stella:view-audio"; key: number; event: "pause" | "ended" | "error" | "time"; time?: number; duration?: number | null }
   | { type: "stella:view-reply"; id: number; ok: true; v: unknown }
   | { type: "stella:view-reply"; id: number; ok: false; e: string }
@@ -64,7 +68,7 @@ export const HTML_VIEW_DRIVE_OPEN = "drive.open";
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready" || type === "stella:view-size";
+  return type === "stella:game-error" || type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready" || type === "stella:view-size";
 };
 
 /** Why an HTML view can't be saved, or none. */
@@ -116,13 +120,48 @@ const safeJson = (value: unknown): string =>
 export const htmlViewFontFaces = (monaSansUrl: string): string =>
   `<style data-stella-view-fonts>@font-face{font-family:"Mona Sans";src:url(${JSON.stringify(monaSansUrl)});font-weight:200 900;font-style:normal}</style>`;
 
+const viewBridgeScript = (init: HtmlViewInit): string => `window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}`;
+
+/** Keep the module scope separate from the player, including top-level returns and bundler helpers. */
+function gameModule(game: string, synced: boolean): string {
+  return `;(function (module) {
+    (function (module, exports) {
+${game}
+    }).call(module.exports, module, module.exports);
+    module.exports.play({canvas:globalThis.canvas, hud:globalThis.hud${synced ? ", stella:globalThis.stella" : ""}});
+  })({exports:{}});`;
+}
+
+/** Script only. The native Rune game host owns the two canvases; it never loads a document. */
+export function runeGameScript(game: string, init: HtmlViewInit): string {
+  return `${viewBridgeScript(init)}\n${gameModule(game, true)}`;
+}
+
+/** Only for the existing sandboxed web player. Without init this is an offline, pinned bundle:
+ * no bridge, storage or account data. Set script.text from a JSON string, never interpolate code
+ * into markup: even a literal </script>, a regexp or a raw template must reach JS unchanged. */
+export function runeGameDocument(game: string, init?: HtmlViewInit): string {
+  const bridge = init ? `<script>${viewBridgeScript({ ...init, game: true })}</script>` : "";
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#hud{pointer-events:none}</style>
+${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><script>
+(function () {
+  globalThis.canvas = document.getElementById("canvas");
+  globalThis.hud = document.getElementById("hud");
+  var script = document.createElement("script");
+  script.text = ${safeJson(gameModule(game, !!init))};
+  document.body.appendChild(script);
+})();
+</script></body></html>`;
+}
+
 /**
  * The document with the bridge as its first script (so `window.stella` and the saved values are
  * there when the page's own scripts run), after `before` (such as {@link htmlViewFontFaces}).
  * Insert-only: the page's text is otherwise as written.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
-  const tag = `${before}<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
+  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);
@@ -164,6 +203,62 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     : framed
       ? function (m) { window.parent.postMessage(m, "*"); }
       : function () {};
+
+  if (init.game) {
+    if (!live) {
+      // Match the native card's settle window. A row of inert previews shouldn't animate forever.
+      var requestFrame = window.requestAnimationFrame.bind(window);
+      var until = performance.now() + 1200;
+      window.requestAnimationFrame = function (frame) { return performance.now() < until ? requestFrame(frame) : 0; };
+    }
+    if (live && (theme.platform === "ios" || theme.platform === "android")) {
+      // A retained WebView can keep running behind the chat. Hold pending frames and
+      // cancellation handles while covered, without restarting the game on return.
+      var raf = window.requestAnimationFrame.bind(window);
+      var cancel = window.cancelAnimationFrame.bind(window);
+      var frames = new Map();
+      var serial = 0;
+      var active = true;
+      var schedule = function (frame, id) {
+        frame.handle = raf(function (time) {
+          frames.delete(id);
+          frame.callback.call(window, time);
+        });
+      };
+      window.requestAnimationFrame = function (callback) {
+        var frame = { callback: callback };
+        var id = ++serial;
+        frames.set(id, frame);
+        if (active) schedule(frame, id);
+        return id;
+      };
+      window.cancelAnimationFrame = function (id) {
+        var frame = frames.get(id);
+        if (frame && active) cancel(frame.handle);
+        frames.delete(id);
+      };
+      var setGameActive = function (next) {
+        if (next === active) return;
+        active = next;
+        if (active) {
+          frames.forEach(schedule);
+          delete document.hidden;
+          delete document.visibilityState;
+        } else {
+          frames.forEach(function (frame) { cancel(frame.handle); });
+          Object.defineProperty(document, "hidden", { value: true, configurable: true });
+          Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+          window.dispatchEvent(new Event("blur"));
+        }
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    }
+    var reportBootError = function (event) {
+      toHost({ type: "stella:game-error", message: String(event.message || "The game could not start.").slice(0, 1024) });
+    };
+    window.addEventListener("error", reportBootError, { once: true });
+    window.addEventListener("load", function () { window.removeEventListener("error", reportBootError); }, { once: true });
+  }
 
   // Snapshot the control before the page changes its caption (e.g. to "Loading...").
   // Separate from press authorization; this optional string is untrusted display data.
@@ -272,6 +367,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   function receive(m) {
     if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
     switch (m.type) {
+      case "stella:view-active":
+        if (setGameActive) setGameActive(!!m.active);
+        return true;
       case "stella:view-audio":
         if (playingAudio && playingAudio.key === m.key) playingAudio.update(m);
         return true;

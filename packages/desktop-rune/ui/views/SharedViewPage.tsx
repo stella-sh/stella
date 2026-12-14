@@ -4,7 +4,7 @@ import { useT } from "@/shared/i18n";
 import { Button, StellaMark } from "../kit";
 import { fontSize, look, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, isFramePage } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 
 const FOOTER = look(fontSize.xs, 400);
@@ -69,7 +69,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   // An HTML view is drawn once its page is on screen, not when its source arrives (the boot screen and the cloud's picture wait for it).
   const [pageShown, setPageShown] = useState(false);
   const onPageShown = useCallback(() => setPageShown(true), []);
-  const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const page = isFramePage(snapshot) ? snapshot : null;
   const drawn = page ? pageShown : !snapshot?.measuring && (!!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null);
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
@@ -103,13 +103,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
       <col grow={1} minH={0} w="full" {...(page ? {} : { maxW: 960 })} {...keys}>
         {page ? (
           <col grow={1} minH={0} w="full">
-            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={page} theme={theme} title={title || undefined} onShown={onPageShown} />
+            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={page} kind={page.kind} theme={theme} title={title || undefined} onShown={onPageShown} />
           </col>
         ) : (
           <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-            {snapshot?.html && !snapshot.tree ? (
-              <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
-            ) : snapshot?.tree ? (
+            {snapshot?.tree ? (
               <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
             ) : problem ? (
               <col grow={1} center>

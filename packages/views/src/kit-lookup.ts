@@ -1,10 +1,9 @@
 // The tool keeps its wire name. New replies use the same @rune/ui primitives,
 // functions and version marker as saved Views, without the module boilerplate.
-import { compileView, isRuneViewSource, lintView } from "./compile";
+import { compileInlineView, isRuneViewSource, lintView } from "./compile";
 import { iconProblems } from "./icons";
 import { VIEW_MODULE_EXPORTS, VIEW_REACT_EXTRAS } from "./protocol";
 import { RUNE_CONTROLS, RUNE_REQUIRED_PROPS, RUNE_TAGS, runePropTypes } from "./rune-contract";
-import { inlineViewModule } from "./shorthand";
 
 const HEADER = "// @stella/rune 1";
 const CONTROL_NAMES = Object.keys(RUNE_CONTROLS);
@@ -115,14 +114,14 @@ const lineOf = (source: string, line: number | undefined): string => {
 export async function checkInlineView(source: string, options: { props?: boolean } = {}): Promise<InlineViewCheck> {
   const rune = isRuneViewSource(source);
   if (options.props && !rune) return { problems: [START], warnings: [] };
-  const module = inlineViewModule(source);
   const problems: string[] = [];
-  const compiled = compileView(module, "reply.view.tsx");
+  const compiled = compileInlineView(source, "reply.view.tsx");
   if (!compiled.ok) {
     const { line, column, message } = compiled.error;
     problems.push(`line ${line ?? "?"}${column ? `:${column}` : ""}: ${message}${lineOf(source, line)}`);
     return { problems, warnings: [] };
   }
+  const module = compiled.view.source;
   for (const p of [...lintView(module), ...iconProblems(module)]) problems.push(`line ${p.line ?? "?"}: ${p.message}${lineOf(source, p.line)}`);
   for (const call of bareStellaCalls(module)) problems.push(`${call}() is stella.${call}(): call it as that, or the press fails.`);
   for (const tag of unknownTags(module, rune)) problems.push(`<${tag}> is not defined. Use Rune's lowercase tags or ui.Choices, ui.Slider, ui.Checklist or ui.Bars.`);

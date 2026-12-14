@@ -1,5 +1,5 @@
 import type * as TS from "typescript";
-import { isRuneViewSource } from "./rune-source";
+import { isRuneGameSource, isRuneViewSource } from "./rune-source";
 import { runeTypeDeclarations } from "./rune-types";
 import { ES5_LIB, HABIT_TYPES, KIT_TYPES } from "./kit-texts.js";
 import { LUCIDE_ALIASES } from "./icon-aliases.gen";
@@ -84,6 +84,8 @@ const checker = (): Promise<Checker> =>
 
 export async function viewTypeProblems(source: string, options?: { inline?: boolean }): Promise<ViewTypeProblem[]> {
   try {
+    // Games use canvas and bundled JS, not Rune JSX or the kit’s ES5 ambient types.
+    if (isRuneGameSource(source)) return [];
     return await check(source, options?.inline === true);
   } catch (error) {
     loaded = null;

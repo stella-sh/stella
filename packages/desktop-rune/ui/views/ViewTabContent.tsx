@@ -10,7 +10,7 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, phonePlatform } from "./HtmlViewFrame";
+import { HtmlViewFrame, isFramePage, phonePlatform } from "./HtmlViewFrame";
 import { RunePageFrame } from "./RunePageFrame";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } from "../shell/phone";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
@@ -191,11 +191,10 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   if (snapshot?.rune) {
     return frame(<RunePageFrame key={target} id={`${scope}.page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
   }
-  if (snapshot?.html && !snapshot.tree) {
-    const page = snapshot as ViewSnapshot & { html: string };
+  if (isFramePage(snapshot)) {
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame ownAudio={!preview} key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
+        <HtmlViewFrame ownAudio={!preview} key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} active={shown} kind={snapshot.kind} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
       </col>,
     );
   }

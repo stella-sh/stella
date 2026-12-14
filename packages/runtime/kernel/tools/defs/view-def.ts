@@ -1,8 +1,8 @@
 export const VIEW_TOOL_NAME = "view";
 
 export const VIEW_TOOL_DESCRIPTION =
-  "Save and show a Stella View or App. Write new ones in Rune TSX (first line // @stella/rune 1, @rune/ui). Read ~/.stella/skills/stella-views/SKILL.md first. Use HTML only for required web APIs or libraries Rune lacks. Keep existing Rune, HTML and kit TSX files in their own format. Reports, comparisons and explainers go in Views; reusable tools, trackers and games in Apps. Both sync across devices and can be shared. Websites are separate web projects.\n\n" +
-  "A new Rune file returns a private picture before saving. Inspect it once and immediately finish in your next call with slug, review (the returned id) and any needed edits. Omit edits if it looks right. Do this silently; never build a separate preview. A failed check saves nothing. Stella's saved View appears as a card; a task gives Stella the slug to show it.\n\n" +
+  "Save and show a Stella View or App. Read ~/.stella/skills/stella-views/SKILL.md first. New work is Rune: @rune/ui for UI, @rune/game for games, 3D and real-time canvas (see GAME.md). Keep existing Rune, HTML and kit TSX files in their own format. Reports, comparisons and explainers go in Views; reusable tools, trackers and games in Apps. Both sync across devices and can be shared. Websites are separate web projects.\n\n" +
+  "If a new Rune file returns a private picture before saving, inspect it once and immediately finish in your next call with slug, review (the returned id) and any needed edits. Omit edits if it looks right. Do this silently; never build a separate preview. A failed check saves nothing. Stella's saved View appears as a card; a task gives Stella the slug to show it.\n\n" +
   "Use read with slug for the latest source. Send edits for small changes or source for a rewrite. Open copies reload with saved values intact. With slug and data alone, update live data everywhere. With slug alone, show a saved View.";
 
 export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
@@ -19,7 +19,7 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     source: {
       type: "string",
-      description: "One Rune file starting // @stella/rune 1. HTML fallback: one complete document starting <!doctype html>. Preserve the format when editing.",
+      description: "One Rune file starting // @stella/rune 1. For games and 3D put // @rune/game on line two and export play. Preserve the format when editing.",
     },
     review: {
       type: "string",
