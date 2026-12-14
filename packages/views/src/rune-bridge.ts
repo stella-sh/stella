@@ -1,4 +1,4 @@
-import { VIEW_CAPABILITIES } from "./runtime.gen";
+import { VIEW_CAPABILITIES, VIEW_RUNE_CONTROLS } from "./runtime.gen";
 
 /**
  * A CommonJS entry for rune-psychoscript, not a script evaluated by Stella.
@@ -19,6 +19,7 @@ if (!module.exports || typeof module.exports.render !== "function") {
 const RUNE_REQUIRE = `
 (function(host, ui) {
   ${VIEW_CAPABILITIES}
+  ${VIEW_RUNE_CONTROLS}
   const state = JSON.parse(host.initial);
   let storage = Object.assign(Object.create(null), state.storage);
   delete state.storage;
@@ -122,8 +123,10 @@ const RUNE_REQUIRE = `
     invalidate() {},
     setTimeout, clearTimeout, setInterval, clearInterval,
   };
+  const controls = runeControls(ui, stella);
+  const publicUi = { ...ui, ...controls };
   return (name) => {
-    if (name === "@rune/ui") return ui;
+    if (name === "@rune/ui") return publicUi;
     if (name === "@stella/view") return stella;
     throw new Error("Unknown Rune module: " + name);
   };
