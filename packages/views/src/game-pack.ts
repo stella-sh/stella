@@ -1,4 +1,4 @@
-import { Gunzip, strFromU8 } from "fflate";
+import { Gunzip, strFromU8 } from "../vendor/fflate/fflate.js";
 import { base64ToBytes } from "./picked-files";
 import { VIEW_LIMITS } from "./protocol";
 
