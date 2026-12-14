@@ -200,11 +200,14 @@ const INJECTED_SLOW = -3;
 const INJECTED_SLOW_MS = 3_000;
 /** Headers at once, then nothing: a host that took the request and went quiet. */
 const INJECTED_SILENT = -4;
+/** A 403 "not available in your region", as Vertex answers a gate whose calls leave from Hong Kong. */
+const INJECTED_REGION = -5;
 const INJECTED_KINDS: Record<string, number> = {
   hang: INJECTED_HANG,
   eof: INJECTED_EOF,
   slow: INJECTED_SLOW,
   silent: INJECTED_SILENT,
+  region: INJECTED_REGION,
 };
 
 const upstreamRetryable = (status: number): boolean =>
@@ -876,17 +879,36 @@ export const demoteRefusingHosts = (
   ownerId: string,
   upstreams: ManagedUpstream[],
   now: number,
+  regionLimited: ReadonlyMap<string, number> = new Map(),
 ): { upstreams: ManagedUpstream[]; demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> } => {
   const demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> = [];
   const kept: ManagedUpstream[] = [];
   for (const upstream of upstreams) {
-    const host = refusingHosts.get(refusingHostKey(ownerId, upstream));
+    const regionUntil = regionLimited.get(upstreamLabel(upstream)) ?? 0;
+    const host: RefusingHost | undefined =
+      regionUntil > now
+        ? { refusals: 0, until: regionUntil, status: 403, detail: "region" }
+        : refusingHosts.get(refusingHostKey(ownerId, upstream));
     if (host && host.until > now) demoted.push({ upstream, host });
     else kept.push(upstream);
   }
   if (demoted.length === 0 || kept.length === 0) return { upstreams, demoted: [] };
   return { upstreams: [...kept, ...demoted.map((entry) => entry.upstream)], demoted };
 };
+
+/**
+ * Hosts this owner's calls can't reach from where its gate runs (a provider refusing the model for
+ * the caller's region), each until a time; kept in the owner's gate storage so it outlasts the
+ * instance. A region refusal is no outage: the hosts wait behind the fallbacks for
+ * REGION_LIMIT_HOLD_MS, then one request probes them again in case the gate has moved.
+ */
+export type RegionLimits = {
+  limited(now: number): ReadonlyMap<string, number>;
+  note(hosts: readonly string[], until: number): void;
+};
+const REGION_LIMIT_HOLD_MS = 6 * 60 * 60_000;
+const isRegionRefusal = (status: number | null, detail: string | undefined): boolean =>
+  status === 403 && /not available in your region/iu.test(detail ?? "");
 
 type OwnModelFailure = {
   provider: string;
@@ -895,6 +917,8 @@ type OwnModelFailure = {
   injected: boolean;
   /** What the provider said when it refused, e.g. `model_not_found: …`; empty body reads `(empty body)`. */
   detail?: string;
+  /** Refused for the caller's region: a known limit, kept out of the unavailable-model alert. */
+  region?: boolean;
 };
 
 const REFUSAL_EXCERPT_WAIT_MS = 1_000;
@@ -1117,6 +1141,7 @@ type ManagedRelayArgs = {
     ownerId: string,
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
+  regionLimits?: RegionLimits;
 };
 
 export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Response> => {
@@ -1419,11 +1444,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       claims.sub,
       managedUpstreams({ route, protocol, env, testControls }),
       deps.now(),
+      args.regionLimits?.limited(deps.now()),
     );
     if (ordered.demoted.length > 0) {
       console.warn(
         `[model-gateway] trace=${traceId} demoted=${ordered.demoted
-          .map(({ upstream, host }) => `${upstreamLabel(upstream)}(refused ${host.refusals}x status=${host.status})`)
+          .map(({ upstream, host }) =>
+            host.detail === "region"
+              ? `${upstreamLabel(upstream)}(region-limited)`
+              : `${upstreamLabel(upstream)}(refused ${host.refusals}x status=${host.status})`,
+          )
           .join(",")} until=${new Date(Math.min(...ordered.demoted.map(({ host }) => host.until))).toISOString()}`,
       );
     }
@@ -2009,6 +2039,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (injected === INJECTED_SLOW) await waitUnlessAborted(INJECTED_SLOW_MS, signal);
+      if (injected === INJECTED_REGION) {
+        return new Response(
+          JSON.stringify({ error: { message: `permission_denied: This resource is not available in your region (injected by ${TEST_UPSTREAMS_HEADER}).`, code: 403 } }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
       if (injected !== undefined && injected !== INJECTED_SLOW) {
         return withNoServingHostMark(
           new Response(
@@ -2323,6 +2359,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
         const headerless = opening.kind === "failed" && entry.abort.signal.reason === NO_HEADERS;
         if (headerless) noteStall(entry.candidate, "no_headers");
+        const regionRefused = isRegionRefusal(status, detail) && entryIsOwnModel(entry.candidate);
+        if (regionRefused) {
+          // Meta's and Google's hosts of a Meta model refuse the same places (Meta answers
+          // `model_not_found`, Google names the region), so both wait.
+          const hosts = upstreams
+            .filter((upstream) => entryIsOwnModel(upstream) && (upstream.provider === "meta" || upstream.provider === "vertex"))
+            .map(upstreamLabel);
+          const until = deps.now() + REGION_LIMIT_HOLD_MS;
+          args.regionLimits?.note(hosts, until);
+          console.warn(
+            JSON.stringify({ event: "managed_region_limited", traceId, model: route.resolvedModel, hosts, until: new Date(until).toISOString() }),
+          );
+        }
         if (entryIsOwnModel(entry.candidate)) {
           ownModelFailure = {
             provider: failureProvider(entry.candidate),
@@ -2330,6 +2379,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             reason: opening.kind === "refused" ? "refused" : headerless ? "slow" : "failed",
             injected: injectedFault(entry.candidate) !== undefined,
             ...(detail !== undefined ? { detail } : {}),
+            ...(regionRefused ? { region: true } : {}),
           };
         }
         if (opening.kind === "refused") {
@@ -2676,7 +2726,17 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     if (served.route.resolvedModel !== route.resolvedModel) {
       const ownFirst = upstreams.find(entryIsOwnModel) ?? upstreams[0]!;
       const paused = ordered.demoted.find(({ upstream }) => entryIsOwnModel(upstream));
-      if (ownModelFailure) {
+      if (ownModelFailure?.region) {
+        console.log(
+          JSON.stringify({
+            event: "managed_route_region_limited",
+            traceId,
+            model: route.resolvedModel,
+            provider: ownModelFailure.provider,
+            servedBy: served.route.resolvedModel,
+          }),
+        );
+      } else if (ownModelFailure) {
         reportOwnModelUnavailable(ownModelFailure, served.route.resolvedModel);
       } else if (paused) {
         // The own model's host was paused for this owner and never called: nothing refused this

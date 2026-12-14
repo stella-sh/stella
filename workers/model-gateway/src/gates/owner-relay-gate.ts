@@ -46,6 +46,7 @@ import {
   type RelayFollowup,
 } from "./relay-followups.js";
 import type { TierBudgetReserveResult } from "./tier-budget.js";
+import type { RegionLimits } from "../managed-lane.js";
 import type {
   GatewayCapabilityCloseRequest,
   GatewayCapabilityCloseResult,
@@ -201,6 +202,7 @@ const scaledLimit = (limit: number, throttled: boolean): number =>
     : limit;
 
 const TEST_UPSTREAMS_KEY = "test_upstreams";
+const REGION_LIMITS_KEY = "region_limits";
 const TEST_UPSTREAMS_MAX_TTL_MS = HOUR_MS;
 
 type TierLease = {
@@ -285,6 +287,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(preverified ? { preverified } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
+        regionLimits: this.regionLimits,
         cancellation: {
           begin: (identity) => this.beginManagedRequest(identity),
           release: (key) => this.releaseManagedRequest(key),
@@ -292,6 +295,21 @@ export class OwnerRelayGate extends DurableObject<Env> {
       },
     );
   }
+
+  /** Hosts this owner's calls can't reach from where this gate runs (see RegionLimits). */
+  private readonly regionLimits: RegionLimits = {
+    limited: (now) => {
+      const stored = this.ctx.storage.kv.get<Record<string, number>>(REGION_LIMITS_KEY) ?? {};
+      return new Map(Object.entries(stored).filter(([, until]) => until > now));
+    },
+    note: (hosts, until) => {
+      const now = Date.now();
+      const stored = this.ctx.storage.kv.get<Record<string, number>>(REGION_LIMITS_KEY) ?? {};
+      const kept = Object.fromEntries(Object.entries(stored).filter(([, at]) => at > now));
+      for (const host of hosts) kept[host] = until;
+      this.ctx.storage.kv.put(REGION_LIMITS_KEY, kept);
+    },
+  };
 
   async setTestUpstreams(args: { value: string; ttlMs: number }): Promise<{ expiresAt: number | null }> {
     if (this.env.STELLA_TEST_ACCOUNTS !== "1") throw new Error("Test upstream switches are off on this gateway.");
