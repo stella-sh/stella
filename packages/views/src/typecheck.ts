@@ -1,4 +1,6 @@
 import type * as TS from "typescript";
+import { isRuneViewSource } from "./rune-source";
+import { runeTypeDeclarations } from "./rune-types";
 import { ES5_LIB, HABIT_TYPES, KIT_TYPES } from "./kit-texts.js";
 import { LUCIDE_ALIASES } from "./icon-aliases.gen";
 import { VIEW_ICONS } from "./icons";
@@ -12,6 +14,7 @@ const HABITS = "/kit/habits.d.ts";
 const AMBIENT = "/kit/ambient.d.ts";
 const LUCIDE = "/kit/lucide.d.ts";
 const LIB = "/kit/lib.es5.d.ts";
+const RUNE = "/kit/rune.d.ts";
 const MAX_PROBLEMS = 30;
 
 function ambientGlobals(): string {
@@ -52,6 +55,7 @@ type Checker = {
   lucideRoots: string[] | null;
   options: TS.CompilerOptions;
   lastPlain?: TS.Program;
+  lastRune?: TS.Program;
   lastLucide?: TS.Program;
 };
 let loaded: Promise<Checker> | null = null;
@@ -91,7 +95,9 @@ export async function viewTypeProblems(source: string): Promise<ViewTypeProblem[
 async function check(source: string): Promise<ViewTypeProblem[]> {
   const c = await checker();
   const { ts } = c;
-  const usesLucide = source.indexOf("lucide") >= 0;
+  const rune = isRuneViewSource(source);
+  if (rune && !c.files.has(RUNE)) c.files.set(RUNE, ts.createSourceFile(RUNE, runeTypeDeclarations(), ts.ScriptTarget.ES2022, true));
+  const usesLucide = !rune && source.indexOf("lucide") >= 0;
   if (usesLucide && !c.lucideFile) {
     c.lucideFile = ts.createSourceFile(LUCIDE, ambientLucide(), ts.ScriptTarget.ES2022, true);
     c.files.set(LUCIDE, c.lucideFile);
@@ -111,6 +117,17 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
     fileExists: (name) => name === VIEW || c.files.has(name),
     readFile: () => undefined,
   };
+  if (rune) {
+    const program = ts.createProgram({ rootNames: [VIEW, LIB, KIT, RUNE], options: { ...c.options, noImplicitAny: false }, host, oldProgram: c.lastRune });
+    c.lastRune = program;
+    // Like the original kit, report invalid props and API calls, not general
+    // language diagnostics from the deliberately small ES5 declaration lib.
+    const badTypes = new Set([2322, 2339, 2345, 2353, 2551, 2554, 2607, 2741, 2769]);
+    return program.getSemanticDiagnostics(view).filter((d) => badTypes.has(d.code)).slice(0, MAX_PROBLEMS).map((d) => ({
+      line: view.getLineAndCharacterOfPosition(d.start ?? 0).line + 1,
+      message: ts.flattenDiagnosticMessageText(d.messageText, " "),
+    }));
+  }
   const program = ts.createProgram({ rootNames, options: c.options, host, oldProgram });
   if (usesLucide) c.lastLucide = program;
   else c.lastPlain = program;

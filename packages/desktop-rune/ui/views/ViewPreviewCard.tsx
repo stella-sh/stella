@@ -215,6 +215,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       release = null;
     };
     const running = Boolean(views.snapshot(filePath)?.tree);
+    let pad = DESIGN_PAD;
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
       if (snapshot.html && !snapshot.tree) {
         setPage(snapshot as ViewSnapshot & { html: string });
@@ -224,6 +225,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         if (snapshot.problem) setFailed(true);
         return;
       }
+      if (!running && pad && typeof snapshot.tree === "object" && snapshot.tree.t === "Rune") {
+        pad = 0;
+        views.viewport(filePath, DESIGN_W, DESIGN_H);
+      }
       last = snapshot.tree;
       lastHash = snapshot.sourceHash ?? null;
       setStill(snapshot.tree);
@@ -232,7 +237,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         timer = setTimeout(finish, SETTLE_MS);
       }
     }, { still: true });
-    if (!running) views.viewport(filePath, DESIGN_W - DESIGN_PAD * 2, DESIGN_H - DESIGN_PAD * 2);
+    if (!running && pad) views.viewport(filePath, DESIGN_W - pad * 2, DESIGN_H - pad * 2);
     return () => {
       if (timer) clearTimeout(timer);
       release?.();
@@ -281,6 +286,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     const timer = setTimeout(() => setPageArmed(true), PAGE_ARM_MS);
     return () => clearTimeout(timer);
   }, [phonePage, pageArmed, pageLoaded, pageClear]);
+  const inset = still && typeof still === "object" && still.t === "Rune" ? 0 : DESIGN_PAD;
   const onPageLoaded = useCallback(() => setPageLoaded(true), []);
   return (
     <col w={VIEW_TILE_W} gap={5}>
@@ -295,8 +301,8 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
           </col>
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
-            <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={ownViewDriveOpener(filePath)} />
+            <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={inset} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
+              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - inset * 2} front={false} mode={STILL} openDrive={ownViewDriveOpener(filePath)} />
             </col>
           </box>
         ) : (

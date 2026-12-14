@@ -205,14 +205,15 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     }
     return frame(<col grow={1} />);
   }
+  const rune = typeof snapshot.tree === "object" && snapshot.tree.t === "Rune";
   const keys = snapshot.keys.length ? { focusable: true, autoFocus: true, keys: [...snapshot.keys], onKey: (e: { chord: string }) => views.key(target, e.chord) } : {};
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
-      <col grow={1} minH={0} w="full" pad={20}>
+      <col grow={1} minH={0} w="full" pad={rune ? 0 : 20}>
         {/* Solid background lets edge gradients replace scroller `scrollFade` with zero offscreen `Rgba16Float` layer passes while scrolling. */}
         <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={ownViewDriveOpener(filePath)} />
-        <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />
-        {typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
+        {rune ? null : <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />}
+        {rune || typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
       </col>
       {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}
     </col>,

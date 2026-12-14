@@ -42,11 +42,16 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   useEffect(() => {
     const theme = { dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const };
     const shownElsewhere = views.isShown?.(job.filePath) ?? false;
+    let inset = VIEW_SHOT_PAD;
     const release = views.subscribe(job.filePath, theme, (next) => {
+      if (!shownElsewhere && inset && typeof next.tree === "object" && next.tree?.t === "Rune") {
+        inset = 0;
+        views.viewport(job.filePath, VIEW_SHOT_WIDTH, VIEW_SHOT_HEIGHT);
+      }
       latest.current = { snapshot: next, changedAt: Date.now() };
       setSnapshot(next);
     });
-    if (!shownElsewhere) views.viewport(job.filePath, VIEW_SHOT_WIDTH - VIEW_SHOT_PAD * 2, VIEW_SHOT_HEIGHT - VIEW_SHOT_PAD * 2);
+    if (!shownElsewhere && inset) views.viewport(job.filePath, VIEW_SHOT_WIDTH - inset * 2, VIEW_SHOT_HEIGHT - inset * 2);
     const startedAt = Date.now();
     let firstAt: number | null = null;
     let finished = false;
@@ -116,7 +121,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
             <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} openDrive={ownViewDriveOpener(job.filePath)} />
           </col>
         ) : tree ? (
-          <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
+          <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={typeof tree === "object" && tree.t === "Rune" ? 0 : VIEW_SHOT_PAD}>
             <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={ownViewDriveOpener(job.filePath)} />
           </col>
         ) : problem ? (

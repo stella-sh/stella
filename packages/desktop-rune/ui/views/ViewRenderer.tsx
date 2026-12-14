@@ -12,6 +12,7 @@ import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, use
 import type { Cursor } from "../rune";
 import { ViewCanvas, type BindCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
+import { PortableRuneNode } from "./PortableRuneNode";
 import { ViewDatePicker } from "./ViewDatePicker";
 import { ViewMap } from "./ViewMap";
 import { ViewTable } from "./ViewTable";
@@ -322,12 +323,17 @@ export function iconNamed(name: unknown): IconData | null {
   if (!lucide) return remember(null);
   const kit = kitIndex.get(lucide);
   if (kit) return remember(kit);
+  return remember(lucideIcon(lucide));
+}
+
+function lucideIcon(lucide: unknown): IconData | null {
+  if (typeof lucide !== "string" || !catalog || !Object.hasOwn(catalog.VIEW_ICONS, lucide)) return null;
   let icon = lucideIcons.get(lucide);
   if (!icon) {
     icon = { name: `lucide/${lucide}`, view: 24, body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${catalog.VIEW_ICONS[lucide]}</g>` };
     lucideIcons.set(lucide, icon);
   }
-  return remember(icon);
+  return icon;
 }
 
 const optionList = (options: unknown): { value: string; label: string }[] =>
@@ -389,6 +395,12 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     return nextInRow === inRow ? children : <InRow.Provider value={nextInRow}>{children}</InRow.Provider>;
   };
   switch (node.t) {
+    case "Rune":
+      return (
+        <PortableRuneNode node={node} id={id} t={t} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
+          <Children nodes={node.c} path={path} />
+        </PortableRuneNode>
+      );
     case "Column":
       return <col {...boxProps(p, t, paint)}>{renderKids()}</col>;
     case "Row":
@@ -1208,14 +1220,18 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
   );
   const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
-  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
+  // Match the native Rune surface: it clips to the available viewport; only
+  // the author's explicit scroll containers should consume wheel/touch input.
+  const rune = typeof tree === "object" && tree?.t === "Rune";
+  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : rune ? { h: maxHeight } : { maxH: maxHeight };
+  const overflow = rune ? { clip: 0, noLook: true } : { scrollY: true, scrollFade: still || !scrollFade ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>
       <TextScale.Provider value={textScale}>
         <ListFront.Provider value={front}>
           {/* The room the view has (its `useViewport`), not its content's height. */}
-          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still || !scrollFade ? {} : { scrollFade: ROOT_FADE })} onSize={handleRootSize}>
+          <col id={`${scope}-root`} {...sizing} w="full" {...overflow} onSize={handleRootSize}>
             {shown === null ? null : (
               <ViewDrawBoundary tree={shown}>
                 <ViewNodeView node={shown} path="" />

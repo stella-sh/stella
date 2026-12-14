@@ -1,4 +1,4 @@
-import { compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
 import { hostZone } from "./zone";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
@@ -355,6 +355,7 @@ export type ViewSessionOptions = {
   features?: ViewHostFeature[];
   memoCheck?: boolean;
   inline?: boolean;
+  kind?: "app" | "view";
   requestFrame: (fn: (time: number) => void) => void;
   now: () => number;
   onLog?: (log: ViewLog) => void;
@@ -645,6 +646,7 @@ export class ViewSession {
     const zone = hostZone();
     const input: ViewInput = {
       protocol: VIEW_PROTOCOL,
+      ...(this.options.kind ? { kind: this.options.kind } : {}),
       viewport: this.viewport,
       theme: this.theme,
       storage: this.storageCache,
@@ -1018,6 +1020,14 @@ export class ViewSession {
     if (theme.dark === this.theme.dark && theme.accent === this.theme.accent && theme.platform === this.theme.platform) return;
     this.theme = theme;
     this.deliver({ t: "theme", theme });
+  }
+
+  /** A save or index event can arrive after this file opened. Kind is metadata, not authority. */
+  setKind(kind?: "app" | "view") {
+    if ((kind !== "app" && kind !== "view") || this.disposed || kind === (this.options.kind ?? "view")) return;
+    this.options.kind = kind;
+    if (!this.source || !isRuneViewSource(this.source)) return;
+    if (this.view) void this.restart();
   }
 
   setData(data: unknown) {

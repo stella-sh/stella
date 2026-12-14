@@ -199,6 +199,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const session = new ViewSession({
       id: viewKey(filePath),
       title: view?.title ?? viewTitle(filePath),
+      kind: view?.kind,
       vm,
       features: [...VIEW_HOST_FEATURES],
       storage,
@@ -311,9 +312,10 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   const offer = (view: ConversationView) => {
     const previous = known.get(view.filePath);
     if (previous && !supersedesConversationView(view, previous)) return;
-    if (previous && previous.source === view.source && previous.data === view.data && previous.problems === view.problems) return;
-    known.set(view.filePath, view);
+    if (previous && previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)) return;
+    known.set(view.filePath, view.kind || !previous?.kind ? view : { ...view, kind: previous.kind });
     const entry = entries.get(view.filePath);
+    entry?.session.setKind(view.kind);
     if (entry) apply(entry);
   };
 

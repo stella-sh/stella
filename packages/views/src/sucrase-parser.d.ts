@@ -6,5 +6,5 @@ declare module "sucrase/dist/parser" {
 }
 
 declare module "sucrase/dist/parser/tokenizer/types" {
-  export const TokenType: { readonly string: number; readonly template: number; readonly regexp: number };
+  export const TokenType: { readonly string: number; readonly template: number; readonly regexp: number; readonly jsxName: number; readonly jsxTagStart: number; readonly jsxTagEnd: number; readonly _import: number; readonly _export: number };
 }
