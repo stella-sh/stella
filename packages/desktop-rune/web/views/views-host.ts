@@ -1,6 +1,7 @@
 import type { ViewCallMethod } from "@stella/views/protocol";
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
+import { isRuneGameSource } from "@stella/views/rune-source";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import { isViewPath, viewFileName, viewIdentityFromPath, viewKey, viewTitle } from "@stella/views/paths";
@@ -172,7 +173,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const view = known.get(filePath);
     const named = viewIdentityFromPath(filePath);
     const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : inlineViewStorageId(filePath));
-    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(storageKey(filePath)));
+    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(storageKey(filePath), isRuneGameSource(view?.source ?? "")));
     const live = viewId && !isInlineViewPath(filePath) ? liveData.current(viewId) : null;
     const startData = viewData(view, live);
     const session = new ViewSession({
@@ -226,7 +227,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const live = entries.get(filePath);
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
     const data = live?.data != null ? (JSON.parse(live.data) as unknown) : (known.get(filePath)?.data ?? null);
-    const session = new ViewSession({ id: viewKey(key), title: version.title, vm, features: [...VIEW_HOST_FEATURES], storage, capabilities: caps, theme: asWeb(theme), data, requestFrame, now });
+    const session = new ViewSession({ id: viewKey(key), title: version.title, kind: known.get(filePath)?.kind, vm, features: [...VIEW_HOST_FEATURES], storage, capabilities: caps, theme: asWeb(theme), data, requestFrame, now });
     session.setVisible(false);
     const entry: Entry = { session, filePath: key, storage, viewId: null, refs: 0, shown: 0, closeTimer: null, waitTimer: null, source: null, data: null, live: null, liveOff: null, preview: version.source };
     entries.set(key, entry);
