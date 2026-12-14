@@ -130,6 +130,8 @@ export type ViewSnapshot = {
   rev: number;
   problem: ViewProblem | null;
   keys: readonly string[];
+  /** Portable Rune needs a mounted root to learn its bounds before running the author. */
+  measuring?: boolean;
   firstRenderMs: number | null;
   swapMs: number | null;
   /** The content hash (`viewSourceHash`) of the source that drew `tree`; absent from hosts older than it. */
@@ -572,6 +574,7 @@ export class ViewSession {
     this.publish({
       status: "running",
       tree: null,
+      measuring: false,
       html: source,
       storage: { ...this.storageCache },
       data: this.data,
@@ -680,7 +683,7 @@ export class ViewSession {
             }
             for (const post of posts) {
               this.onPost(post, view, firstTree);
-              if (post.t === "render") firstTree = false;
+              if (post.t === "render" && !this.snapshot.measuring) firstTree = false;
             }
           },
           exit: (exit) => {
@@ -713,6 +716,7 @@ export class ViewSession {
         this.repliesWhileStarting = [];
         run.deliver(replies);
       }
+      if (this.viewport !== input.viewport && isRuneViewSource(view.source)) run.deliver([{ t: "viewport", ...this.viewport }]);
       if (this.data !== input.data) run.deliver([{ t: "data", data: this.data }]);
     } catch (caught) {
       clearTimeout(silent);
@@ -745,6 +749,11 @@ export class ViewSession {
         indexCanvases(shared, this.canvasNodes);
         const elapsed = this.options.now() - this.loadStartedAt;
         const next: Partial<ViewSnapshot> = { status: "running", tree: shared, rev: this.snapshot.rev + 1, sourceHash: sourceHashOf(view) };
+        if (typeof shared === "object" && shared?.t === "Rune" && shared.p?.awaitingViewport === true) {
+          this.publish({ ...next, status: "loading", measuring: true });
+          return;
+        }
+        if (this.snapshot.measuring) next.measuring = false;
         if (firstTree) {
           next.problem = null;
           if (this.snapshot.firstRenderMs === null) next.firstRenderMs = elapsed;
@@ -800,7 +809,8 @@ export class ViewSession {
           return;
         }
         const problem = problemOf(post.phase, post.message, post.stack, view);
-        this.publish(this.snapshot.tree || this.snapshot.status !== "loading" ? { problem } : { status: "failed", problem });
+        if (this.snapshot.measuring) this.publish({ status: "failed", measuring: false, tree: null, problem });
+        else this.publish(this.snapshot.tree || this.snapshot.status !== "loading" ? { problem } : { status: "failed", problem });
         this.log("error", `${post.phase}: ${problem.message}`);
         return;
       case "state": {

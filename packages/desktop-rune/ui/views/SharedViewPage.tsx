@@ -70,7 +70,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   const [pageShown, setPageShown] = useState(false);
   const onPageShown = useCallback(() => setPageShown(true), []);
   const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
-  const drawn = page ? pageShown : !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
+  const drawn = page ? pageShown : !snapshot?.measuring && (!!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null);
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();

@@ -143,6 +143,11 @@ function __sv_rune(kit, factory, allowed) {
   }
   return function RuneView() {
     if (failure) throw failure;
+    // A portable tab measures its first root before it has real dimensions.
+    // Keep that pass out of user code: e.g. width - padding must never be
+    // a negative canvas. useViewport subscribes this root to the real size.
+    const room = kit.useViewport();
+    if (!(room.width > 0 && room.height > 0)) return kit.h(host, { runeTag: "col", w: "full", h: "full", awaitingViewport: true });
     if (!render) {
       const mod = { exports: {} };
       factory(requireModule, mod, mod.exports, h, Fragment, stella.setTimeout, stella.setInterval);
