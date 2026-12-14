@@ -82,9 +82,9 @@ const checker = (): Promise<Checker> =>
     return { ts, files, baseRoots, lucideFile: null, lucideRoots: null, options };
   }));
 
-export async function viewTypeProblems(source: string): Promise<ViewTypeProblem[]> {
+export async function viewTypeProblems(source: string, options?: { inline?: boolean }): Promise<ViewTypeProblem[]> {
   try {
-    return await check(source);
+    return await check(source, options?.inline === true);
   } catch (error) {
     loaded = null;
     console.warn(`[views] couldn't check the view's props: ${error instanceof Error ? error.message : String(error)}`);
@@ -92,11 +92,12 @@ export async function viewTypeProblems(source: string): Promise<ViewTypeProblem[
   }
 }
 
-async function check(source: string): Promise<ViewTypeProblem[]> {
+async function check(source: string, inline: boolean): Promise<ViewTypeProblem[]> {
   const c = await checker();
   const { ts } = c;
   const rune = isRuneViewSource(source);
-  if (rune && !c.files.has(RUNE)) c.files.set(RUNE, ts.createSourceFile(RUNE, runeTypeDeclarations(), ts.ScriptTarget.ES2022, true));
+  const declarations = inline ? "/kit/rune-reply.d.ts" : RUNE;
+  if (rune && !c.files.has(declarations)) c.files.set(declarations, ts.createSourceFile(declarations, runeTypeDeclarations(inline), ts.ScriptTarget.ES2022, true));
   const usesLucide = !rune && source.indexOf("lucide") >= 0;
   if (usesLucide && !c.lucideFile) {
     c.lucideFile = ts.createSourceFile(LUCIDE, ambientLucide(), ts.ScriptTarget.ES2022, true);
@@ -118,7 +119,7 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
     readFile: () => undefined,
   };
   if (rune) {
-    const program = ts.createProgram({ rootNames: [VIEW, LIB, KIT, RUNE], options: { ...c.options, noImplicitAny: false }, host, oldProgram: c.lastRune });
+    const program = ts.createProgram({ rootNames: [VIEW, LIB, KIT, declarations], options: { ...c.options, noImplicitAny: false }, host, oldProgram: c.lastRune });
     c.lastRune = program;
     // Like the original kit, report invalid props and API calls, not general
     // language diagnostics from the deliberately small ES5 declaration lib.

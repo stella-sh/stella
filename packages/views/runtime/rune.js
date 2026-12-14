@@ -136,6 +136,7 @@ function __sv_rune(kit, factory, allowed) {
     const args = message.t === "storage" ? [message.key, message.value ?? undefined] : [message[message.t]];
     for (const fn of Array.from(listeners[message.t])) guard("event", () => fn(...args));
   };
+  Object.assign(ui, runeControls(ui, stella));
   function requireModule(name) {
     if (name === "@rune/ui") return ui;
     if (name === "@stella/view") return stella;

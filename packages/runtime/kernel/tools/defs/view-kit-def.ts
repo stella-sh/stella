@@ -1,20 +1,17 @@
 export const VIEW_KIT_TOOL_NAME = "view_kit";
 
 export const VIEW_KIT_TOOL_DESCRIPTION =
-  "The kit for a ```view block in your reply: one component's props and an example, or a check of a block.\n\n" +
-  "With `name` (a component, hook or `stella`): its props from the kit's own types, the shared types they use, and a small example written as a reply's block. " +
-  "With `check` (a block's source, as it goes between the fences): checks it the way the chat compiles it and says what would keep it from drawing (a syntax error, a name the kit doesn't have, an import from elsewhere, a wrong icon) and which props the kit would ignore. " +
-  "With neither: every name the kit has, by kind.";
-
+  "Rune for a ```view block inside a reply. Start with // @stella/rune 1 on its own line, then consts and one JSX root. ui (@rune/ui), stella and view are in scope. " +
+  "Pass name for props and an example, check for the block's source without fences, or neither for the index. Checking does not send the block.";
 export const VIEW_KIT_TOOL_PARAMETERS: Record<string, unknown> = {
   type: "object",
   properties: {
-    name: { type: "string", description: 'A kit name: "Table", "Slider", "useStorage", "stella".' },
+    name: { type: "string", description: 'A Rune name: "row", "ui.Slider", "value", "stella".' },
     check: { type: "string", description: "A ```view block's source, without the fences." },
   },
 };
 
-export const VIEW_KIT_TOOL_SEARCH_TERMS = ["view kit", "inline view", "view block", "component props", "chart table slider"] as const;
+export const VIEW_KIT_TOOL_SEARCH_TERMS = ["view kit", "inline view", "view block", "Rune", "@rune/ui", "component props", "chart checklist slider"] as const;
 
 export const VIEW_KIT_TOOL_REPLAY = "safe" as const;
 
@@ -29,9 +26,9 @@ export async function viewKitAnswer(args: Record<string, unknown>): Promise<{ ok
   if (check !== null) {
     if (!check.trim()) return { ok: false, error: "check is empty: pass the block's source, without the fences." };
     const { problems, warnings } = await checkInlineView(check, { props: true });
-    if (problems.length > 0) return { ok: true, text: `It wouldn't draw:\n${problems.map((p) => `- ${p}`).join("\n")}${warnings.length ? `\nAlso, the kit would ignore:\n${warnings.map((w) => `- ${w}`).join("\n")}` : ""}` };
-    if (warnings.length > 0) return { ok: true, text: `It compiles, but the kit ignores what doesn't fit its types, so it won't look as written:\n${warnings.map((w) => `- ${w}`).join("\n")}\n${CHECK_ONLY}` };
-    return { ok: true, text: `It compiles, and every component and prop is the kit's. ${CHECK_ONLY}` };
+    if (problems.length > 0) return { ok: true, text: `It wouldn't draw:\n${problems.map((p) => `- ${p}`).join("\n")}${warnings.length ? `\nAlso check:\n${warnings.map((w) => `- ${w}`).join("\n")}` : ""}` };
+    if (warnings.length > 0) return { ok: true, text: `It compiles, but check these Rune types:\n${warnings.map((w) => `- ${w}`).join("\n")}\n${CHECK_ONLY}` };
+    return { ok: true, text: `It compiles as an inline Rune block. ${CHECK_ONLY}` };
   }
   if (!name) return { ok: true, text: viewKitIndex() };
   const entry = viewKitEntry(name);

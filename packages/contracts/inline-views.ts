@@ -249,7 +249,7 @@ export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problem
         ? `The \`\`\`view block${broken[0]!.title ? ` "${broken[0]!.title}"` : ""} in your reply wouldn't draw, so the user sees the reply without it:`
         : `${broken.length} \`\`\`view blocks in your reply wouldn't draw, so the user sees the reply without them:`,
       ...broken.flatMap(({ title, problems }, i) => [...(broken.length > 1 ? [`Block ${title ? `"${title}"` : i + 1}:`] : []), ...problems.map((p) => `- ${p}`)]),
-      "Send the fixed block now as a message of its own, with no text around it and no word about the failure (`tools.view_kit` gives a component's props and checks a block). If your reply says enough without it, or you already sent the fix, answer <no-reply/> instead.",
+      "Send the fixed block now as a message of its own, with no text around it and no word about the failure (`tools.view_kit` gives Rune examples and checks a block). If your reply says enough without it, or you already sent the fix, answer <no-reply/> instead.",
     ].join("\n"),
   );
 

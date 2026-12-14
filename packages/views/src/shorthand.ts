@@ -1,3 +1,4 @@
+import { isRuneViewSource } from "./rune-source";
 import { loadSucraseTransform } from "./sucrase-loader";
 import { VIEW_LIMITS } from "./protocol";
 
@@ -229,12 +230,25 @@ function wrap(source: string): string {
   return starts.length ? asComponent(head, body, starts[0]!) : source;
 }
 
+// An inline Rune snippet is the body of render, not another language. Keep its
+// line numbers, support a regular full module too, and don't guess from tags:
+// an old answer might have its own component named Slider (or any other name).
+function inlineRuneModule(source: string): string {
+  if (DEFAULT_EXPORT_RE.test(source) || /\bmodule\s*\.\s*exports\s*=/u.test(source)) return source;
+  const first = source.indexOf("\n");
+  if (first < 0) return source;
+  const body = source.slice(first + 1);
+  const at = findTopLevelMarkupStart(body);
+  // A snippet may also end in a direct return, like a saved Rune render.
+  const render = at < 0 ? body : `${body.slice(0, at)}return (${body.slice(at).replace(/[;\s]+$/u, "")});`;
+  return `${source.slice(0, first + 1)}const ui=require("@rune/ui"),stella=require("@stella/view");module.exports={render(view){${render}\n}};`;
+}
 // Kept on the author's source lines so compile and runtime errors still point at them.
 export function inlineViewModule(source: string): string {
   if (source.length > VIEW_LIMITS.maxSourceBytes) return source;
   const hit = cache.get(source);
   if (hit !== undefined) return hit;
-  const module = wrap(source);
+  const module = isRuneViewSource(source) ? inlineRuneModule(source) : wrap(source);
   cache.set(source, module);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   return module;

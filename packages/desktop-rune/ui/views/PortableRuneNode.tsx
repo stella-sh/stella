@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import type { ViewNode } from "@stella/views/protocol";
+import type { ViewBodyText } from "./ViewRenderer";
 import { focusRingFor, type IconData } from "../kit";
 import { alpha, fontSize, type Tokens } from "../theme";
 import { runeBox, runeColor, runeSpans, runeText, runeVector } from "./rune-node-props";
@@ -9,6 +10,7 @@ type Props = {
   t: Tokens;
   id: string;
   still: boolean;
+  bodyText?: ViewBodyText;
   dispatch: (handler: number, event: unknown) => void;
   icon?: IconData | null;
   children: ReactNode;
@@ -17,7 +19,7 @@ type Props = {
 const fraction = (at: number, max: number) => max > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, at / max)) : 0;
 
 /** A Rune node in the existing View VM. Only host-built, typed elements leave this boundary. */
-export function PortableRuneNode({ node, t, id, still, dispatch, icon, children }: Props) {
+export function PortableRuneNode({ node, t, id, still, dispatch, icon, bodyText, children }: Props) {
   const bounds = useRef({ w: 0, h: 0 });
   const p = node.p ?? {};
   const box = runeBox(p, t, still);
@@ -48,14 +50,28 @@ export function PortableRuneNode({ node, t, id, still, dispatch, icon, children 
       });
     }
   }
+  const textStyle = () => {
+    const style = runeText(p, t.dark);
+    if (bodyText) {
+      if (p.color == null && bodyText.color) style.color = bodyText.color;
+      if (style.size === undefined) {
+        style.size = bodyText.size;
+        style.lineHeight ??= bodyText.lineHeight;
+        style.tracking ??= bodyText.tracking;
+      }
+      style.weight ??= bodyText.weight;
+      style.features ??= bodyText.features;
+    }
+    return style;
+  };
   switch (p.runeTag) {
     case "col": return <col {...box}>{children}</col>;
     case "row": return <row {...box}>{children}</row>;
     case "spacer":
     case "box": return <box {...box}>{children}</box>;
-    case "text": return <text {...box} {...runeText(p, t.dark)}>{node.c?.filter((c) => typeof c === "string").join("") ?? ""}</text>;
+    case "text": return <text {...box} {...textStyle()}>{node.c?.filter((c) => typeof c === "string").join("") ?? ""}</text>;
     case "rich": {
-      const style = runeText(p, t.dark);
+      const style = textStyle();
       return <text {...box} {...style} spans={runeSpans(p.items, t.dark, style.color)} />;
     }
     case "glass": {
@@ -68,13 +84,13 @@ export function PortableRuneNode({ node, t, id, still, dispatch, icon, children 
     }
     case "icon": {
       const size = typeof p.size === "number" && Number.isFinite(p.size) ? Math.min(512, Math.max(1, p.size)) : 16;
-      return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color ?? "text", t.dark)} /> : <box w={size} h={size} />;
+      return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color, t.dark) ?? bodyText?.color ?? runeColor("text", t.dark)} /> : <box w={size} h={size} />;
     }
     case "input": {
       const input = handler("onInput");
       const submit = handler("onSubmit");
       const value = typeof p.value === "string" ? p.value : undefined;
-      const style = runeText(p, t.dark);
+      const style = textStyle();
       return (
         <input
           {...box}

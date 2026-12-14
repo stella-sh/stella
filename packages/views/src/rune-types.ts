@@ -1,8 +1,8 @@
-import { RUNE_REQUIRED_PROPS, runePropTypes } from "./rune-contract";
+import { RUNE_CONTROLS, RUNE_REQUIRED_PROPS, runePropTypes } from "./rune-contract";
 
 // A small ambient environment, deliberately separate from the React/DOM-like
 // declarations of the original Views kit (which otherwise accepts e.g. <div>).
-export function runeTypeDeclarations(): string {
+export function runeTypeDeclarations(inline = false): string {
   const props = (tag: string) => Object.entries(runePropTypes(tag))
     .map(([name, type]) => `  ${name}${RUNE_REQUIRED_PROPS[tag]?.includes(name) ? "" : "?"}: ${type};`).join("\n");
   return `
@@ -41,6 +41,7 @@ type RuneContainer<Props = RuneProps> = {
   (children: readonly RuneChild[]): JSX.Element;
 };
 declare function require(name: "@rune/ui"): {
+  ${Object.entries(RUNE_CONTROLS).map(([name, signature]) => name + signature + ";").join("\n  ")}
   col: RuneContainer; row: RuneContainer; box: RuneContainer; spacer: RuneContainer; glass: RuneContainer<RuneGlass>;
   text(content: string | number, props?: RuneProps | null): JSX.Element;
   rich(items: readonly RuneRun[], props?: RuneProps): JSX.Element;
@@ -48,7 +49,7 @@ declare function require(name: "@rune/ui"): {
   hex(color: string): string; h(tag: any, props: any, ...children: RuneChild[]): JSX.Element; Fragment: any;
 };
 type RuneStella = typeof import("@stella/view").stella;
-declare function require(name: "@stella/view"): Omit<RuneStella, "storage"> & {
+declare function require(name: "@stella/view"): ${inline ? 'Pick<RuneStella, "send" | "haptic" | "openUrl" | "sound">' : 'Omit<RuneStella, "storage">'} & {
   readonly data: any; readonly theme: { dark: boolean; accent: string; platform: string };
   readonly viewport: { width: number; height: number };
   readonly kind: "app" | "view";

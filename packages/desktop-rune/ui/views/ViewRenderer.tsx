@@ -163,7 +163,7 @@ function textVariantsFor(body: ViewBodyText): TextVariants {
 }
 
 const PAGE_TEXT: { variants: TextVariants; color?: string } = { variants: TEXT_VARIANTS };
-const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE_TEXT);
+const TextScale = createContext<{ variants: TextVariants; color?: string; bodyText?: ViewBodyText }>(PAGE_TEXT);
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
@@ -371,7 +371,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   const paint = paintFor(t);
   const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
-  const { variants, color: bodyColor } = useContext(TextScale);
+  const { variants, color: bodyColor, bodyText } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
   }
@@ -388,7 +388,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   switch (node.t) {
     case "Rune":
       return (
-        <PortableRuneNode node={node} id={id} t={t} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
+        <PortableRuneNode node={node} id={id} t={t} bodyText={bodyText} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
           <Children nodes={node.c} path={path} />
         </PortableRuneNode>
       );
@@ -1160,12 +1160,13 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
     [onSize],
   );
   const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
-  const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
-  // Match the native Rune surface: it clips to the available viewport; only
-  // the author's explicit scroll containers should consume wheel/touch input.
+  const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color, bodyText } : { variants: TEXT_VARIANTS }), [bodyText]);
+  // Rune pages (including thumbnails) own their scrolling. In a reply, fit the
+  // widget to its content and let the bubble scroll only above its height cap.
   const rune = typeof tree === "object" && tree?.t === "Rune";
-  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : rune ? { h: maxHeight } : { maxH: maxHeight };
-  const overflow = rune ? { clip: 0, noLook: true } : { scrollY: true, scrollFade: still ? undefined : ROOT_FADE };
+  const page = rune && !bodyText;
+  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
+  const overflow = page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>
