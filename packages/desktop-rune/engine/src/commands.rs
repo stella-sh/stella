@@ -759,6 +759,10 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 #[cfg(not(feature = "webview"))]
                 return Err("built without webviews".into());
             }
+            "runepage.post" => {
+                let n = target(&v).ok_or("no target")?;
+                return crate::rune_page::post(st.node, n, s(&v, "session"), s(&v, "message"));
+            }
             c if c.starts_with("htmlpage.") => {
                 let n = target(&v).ok_or("no target")?;
                 return crate::html_page::command(c, n, &v, command_blob(&v));

@@ -402,6 +402,7 @@ fn build_kind(s: &Win, eng: &Engine, id: u32, n: &Node, p: &Props) -> El {
         Kind::Vector => media::vector(id, p),
         Kind::Surface => crate::surface::build(eng, id, p),
         Kind::HtmlPage => crate::html_page::build(eng, id, p),
+        Kind::RunePage => crate::rune_page::build(s, eng, id, n, p),
         Kind::Video => media::video(id, p),
         Kind::Audio => media::audio(id, p),
         Kind::Markdown => media::markdown(id, p),

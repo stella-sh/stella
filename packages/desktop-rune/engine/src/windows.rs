@@ -16,6 +16,7 @@ pub struct Win {
     pub node: u32,
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
+    pub rune_fields: crate::rune_page::Fields,
     pub bg: Option<rune::Color>,
 }
 
@@ -249,6 +250,10 @@ pub fn boot_appearance() -> Option<serde_json::Value> {
 
 pub fn system_dark() -> Option<bool> {
     SYSTEM_DARK.with(|d| d.get())
+}
+
+pub fn reduced_motion() -> bool {
+    crate::motion::reduced(SYSTEM_REDUCED_MOTION.with(|r| r.get()).unwrap_or(false))
 }
 
 pub fn appearance() -> serde_json::Value {
@@ -848,7 +853,7 @@ fn open(node: u32, p: &Props) {
     let props = p.clone();
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
-        .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
+        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), bg: None })
         .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
@@ -1305,6 +1310,7 @@ fn drain_bridge(polling: u32) -> bool {
         crate::media::forget(*n);
         crate::surface::forget(*n);
         crate::html_page::forget(*n);
+        crate::rune_page::forget(*n);
         forget_selection(*n);
     }
     for v in cmds {
@@ -1754,6 +1760,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::html_page::poll(node, tx);
+    changed |= crate::rune_page::poll(s, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
     if s.main {
