@@ -62,8 +62,8 @@ const asciiOnly = (text: string, name: string): string => {
 const runtime = asciiOnly(compact(source, "runtime.js"), "runtime.js");
 const intlRuntime = asciiOnly(compact(intl, "intl.js"), "intl.js");
 // Keep Sucrase behind the existing lazy loader on desktop and cloud.
-const { jsxName, jsxTagStart, jsxTagEnd, _import, _export, string } = TokenType;
-const runeTokens = { jsxName, jsxTagStart, jsxTagEnd, _import, _export, string };
+const { jsxName, jsxTagStart, jsxTagEnd, _import, _export, string, template, num, name } = TokenType;
+const runeTokens = { jsxName, jsxTagStart, jsxTagEnd, _import, _export, string, template, num, name };
 const controls = asciiOnly(compact(readFileSync(join(root, "runtime/rune-controls.js"), "utf8"), "rune-controls.js"), "rune-controls.js");
 const runeRuntime = asciiOnly(compact(readFileSync(join(root, "runtime/rune.js"), "utf8"), "rune.js"), "rune.js");
 const capabilities = asciiOnly(compact(readFileSync(join(root, "runtime/capabilities.js"), "utf8"), "capabilities.js"), "capabilities.js");
