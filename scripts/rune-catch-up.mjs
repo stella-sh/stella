@@ -397,6 +397,20 @@ function merge() {
   if (shaderChange && !flag("--shaders-done")) finish(3, "regenerate the shader packs (above), commit them on the candidate, push it, then pin");
 }
 
+// Re-resolve a manifest whose Rune rev moved. A new Rune can need a newer patch release of a crate the engine's lock
+// pins (Dec 14: accesskit_android 0.10 wants accesskit_consumer ^0.39.3, the lock had 0.39.2): update just the crates
+// cargo names, a few at most; the lock-drift check below still reports anything that moved.
+function resolveLock(toml, cwd) {
+  for (let i = 0; i < 6; i++) {
+    const r = run("cargo", ["metadata", "--format-version", "1", "--manifest-path", toml], { cwd, ok: true, quiet: true });
+    if (r.code === 0) return;
+    const crate = r.err.match(/failed to select a version for `([^`]+)`/)?.[1];
+    if (!crate || i === 5) finish(1, `cargo metadata failed for ${toml}:\n${r.err.split("\n").slice(-25).join("\n")}`);
+    say(`${toml}: cargo update -p ${crate} (the new Rune needs a newer ${crate})`);
+    run("cargo", ["update", "--manifest-path", toml, "-p", crate], { cwd, quiet: true });
+  }
+}
+
 // Registry packages in a Cargo.lock: name@version -> source.
 function lockPackages(text) {
   const out = new Map();
@@ -457,7 +471,7 @@ function pin({ rev, pending }) {
         const swap = (text) => (movePs ? text.replaceAll(old, rev).replaceAll(psOld, psRev) : text.replaceAll(old, rev));
         writeFileSync(toml, swap(tomlText));
         writeFileSync(lock, swap(before));
-        run("cargo", ["metadata", "--format-version", "1", "--manifest-path", toml], { cwd: join(wt, engine) });
+        resolveLock(toml, join(wt, engine));
         const a = lockPackages(before), b = lockPackages(readFileSync(lock, "utf8"));
         const removed = [...a.keys()].filter((k) => !b.has(k)), added = [...b.keys()].filter((k) => !a.has(k));
         if (removed.length) drift.push(`${p.branch} ${engine}: lock dropped ${removed.join(", ")}${added.length ? `; added ${added.join(", ")}` : ""}`);
