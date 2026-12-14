@@ -1,7 +1,7 @@
-stella-web 564ef7b7ed65b0964068fe8b9ebccf542ec611a7
-rust-tree 2dcb6c6f3805ed678b8c1f2c2980a99f399c9bbf
+stella-web f13471a8a52969840a24848d67720f4c42bd1902
+rust-tree f893246e4da710b1095cab3465c18a20f0d22e6b
 web-tree 1964539809c3e872a2b890aa6c39a3ea130a3cbb
-toolchain rustc 1.99.1 (macOS arm64 build)
+toolchain rustc 1.99.1 (58cf8f9c3 2026-10-13)
 wasm-bindgen 0.2.130
 wasm-opt binaryen version_133
-sha256 2077fa78dcefe56b79b550aab98e8509d5fc614c566f2822ed0738b356908fb9
+sha256 73c84f067088757db3061eb9ad993898a8c3c2757fb9e9ac7474b81c2ce333f6
