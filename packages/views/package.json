@@ -41,6 +41,7 @@
     "./ask": "./src/ask.ts",
     "./edits": "./src/edits.ts",
     "./shot": "./src/shot.ts",
+    "./review": "./src/review.ts",
     "./owner-route": "./src/owner-route.ts"
   },
   "scripts": {

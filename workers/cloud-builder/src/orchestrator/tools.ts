@@ -14,6 +14,7 @@ import { createCloudMediaTools } from "../cloud-media-tools.js";
 import { createCloudXTools } from "../cloud-x-tools.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { createCloudHtmlTool } from "../cloud-html-tool.js";
+import { ViewReviews } from "@stella/views/review";
 import { createCloudViewTool } from "../cloud-view-tool.js";
 import { createCloudViewKitTool } from "../cloud-view-kit-tool.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
@@ -68,6 +69,8 @@ import { conversationWorldName, crewScopeForConversation } from "../slack/scope.
 const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
+  private readonly viewReviews = new ViewReviews();
+
   protected async createTools(
     turn: ChatTurnRequest,
     agentHome: AgentHome,
@@ -246,6 +249,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       }),
       ...createCloudXTools(toolContext.ownerInternal),
       createCloudViewTool({
+        reviews: this.viewReviews,
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,

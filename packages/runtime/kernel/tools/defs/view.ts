@@ -1,3 +1,4 @@
+import { ViewReviews, reviewConflict } from "@stella/views/review";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
@@ -263,6 +264,7 @@ async function updateViewData(options: ViewToolOptions, slugArg: string, data: u
 
 export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
   const { stellaDataDir } = options;
+  const reviews = new ViewReviews();
   return {
     name: VIEW_TOOL_NAME,
     replay: "unsafe",
@@ -272,7 +274,10 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
     execute: async (rawArgs, callerContext) => {
       const context = options.conversationId ? { ...callerContext, conversationId: options.conversationId } : callerContext;
       const task = context.agentType !== AGENT_IDS.ORCHESTRATOR;
-      let args = rawArgs;
+      const scope = JSON.stringify([context.conversationId, context.agentId, context.agentType, context.ownerGeneration]);
+      const review = reviews.resolve(scope, rawArgs);
+      if ("error" in review) return review;
+      let args = review.args;
       let title = typeof args.title === "string" ? args.title.trim() : "";
       let source = typeof args.source === "string" ? args.source : "";
       const slugArg = typeof args.slug === "string" ? args.slug.trim() : "";
@@ -357,7 +362,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       if (restored) return restored;
 
       const html = isHtmlViewSource(source);
-      const [{ compileView, lintView }, { iconProblems }, { viewTypeProblems, viewPropsNotice }] = await Promise.all([
+      const [{ compileView, lintView, isRuneViewSource }, { iconProblems }, { viewTypeProblems, viewPropsNotice }] = await Promise.all([
         import("@stella/views/compile"),
         import("@stella/views/icons"),
         import("@stella/views/typecheck"),
@@ -368,6 +373,28 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       const misused = html ? [] : (await viewTypeProblems(source)).map((p) => withLine(`line ${p.line}: ${p.message}`, p.line, source));
       if (problems.length > 0) return { error: brokenView(title, [...problems, ...misused], edited ? "with these edits it has problems" : "it has problems", edited !== null) };
 
+      // Review only a genuinely new Rune file. Never publish the first pass to
+      // disk, Drive, history, an open tab or chat. Edits and HTML keep their paths.
+      const rune = isRuneViewSource(source);
+      let unavailable: ViewShotOutcome | null = null;
+      if ((rune || review.id) && !shown && !edited) {
+        const existing = await findView(filePath, context.conversationId ?? "", slug, options.lookup);
+        if (review.id && existing) return { error: reviewConflict };
+        if (!review.id && !existing) {
+          const draft = { title, ...(args.data !== undefined ? { data: args.data } : {}) };
+          const picture = options.rendersHere && (await liveViewHost(stellaDataDir))
+            ? await shootViewHere(stellaDataDir, filePath, source, kind, draft)
+            : await options.shoot?.({ slug, source, ...draft }).catch(() => null);
+          if (picture && "shot" in picture) {
+            const { shot } = picture;
+            const image = viewShotImage(shot, picture.path ?? (await keepViewShot(stellaDataDir, filePath, shot)));
+            if (shot.problem) return withViewShot({ error: brokenView(title, [withLine(`${shot.problem.phase}: ${shot.problem.message}`, shot.problem.line, source), ...misused], "the preview failed") }, image);
+            const note = reviews.start(scope, slug, args, shot);
+            return withViewShot({ result: note + viewPropsNotice(misused), details: { viewReview: true } }, image);
+          }
+          unavailable = picture ?? { missing: "no renderer is connected" };
+        }
+      }
       let helper: ViewHelperArgs | null = null;
       let helperAnswered: number | null = null;
       if (args.helper !== undefined && args.helper !== null) {
@@ -385,6 +412,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         helper = parsed;
       }
 
+      if (review.id && !reviews.finish(review.id)) return { error: reviewConflict };
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       const helperBefore = helper ? await writeViewHelper(filePath, helper, stellaDataDir) : null;
       const dataPath = viewDataPath(filePath);
@@ -411,7 +439,8 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         return { error: brokenView(title, [withLine(`${run.problem.phase}: ${run.problem.message}`, run.problem.line, source), ...misused], edited ? "with these edits it failed when it ran" : "it failed when it ran", edited !== null) + kept };
       }
       let pictured: ViewShotOutcome | null = null;
-      if (shown) pictured = null;
+      if (rune || review.id) pictured = unavailable;
+      else if (shown) pictured = null;
       else if (host && run) pictured = await shootViewHere(stellaDataDir, filePath, source);
       else if (!options.rendersHere && options.shoot) {
         pictured = await options
@@ -488,7 +517,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           bytes: Buffer.byteLength(source, "utf8"),
           ...(run?.renderMs != null ? { renderMs: run.renderMs } : {}),
           ...(run ? { rendered: true } : {}),
-          ...(shown || edited ? { [SHOWN_ARGS_KEY]: args } : {}),
+          ...(shown || edited || review.id ? { [SHOWN_ARGS_KEY]: args } : {}),
           ...(shot ? { shot: { width: shot.pixelWidth, height: shot.pixelHeight, contentHeight: shot.contentHeight } } : {}),
         },
       }, image);

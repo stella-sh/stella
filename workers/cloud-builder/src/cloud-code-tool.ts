@@ -63,7 +63,7 @@ import type {
 import type { ToolReplayPolicy } from "./tool-replay.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
 import type { BuiltinNamespace } from "@stella/contracts/native-api-tools";
-import { CHAT_SHOWN_TOOLS, shownCallParts, type CodeShownCall } from "@stella/contracts/code-nested-tools";
+import { CHAT_SHOWN_TOOLS, splitViewReviews, shownCallParts, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { cloudBrowserCodeSentence } from "@stella/contracts/cloud-browser";
 
 const CLOUD_CODE_MODEL_OUTPUT_MAX_BYTES = 50_000;
@@ -701,8 +701,9 @@ export const createCloudCodeAgentTool = async (
       }
       const suspension = options.browser?.suspension();
       if (suspension) throw new AgentToolSuspendedError(suspension);
-      const text = modelTextForResult(result);
-      const { maps, shownCalls } = sink;
+      const { maps } = sink;
+      const { shownCalls, withReviews } = splitViewReviews(sink.shownCalls);
+      const text = withReviews(modelTextForResult(result));
       return {
         content: [
           { type: "text", text },
