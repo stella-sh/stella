@@ -33,6 +33,10 @@
 //                                                       a follower still running is queued for it (it merges again once
 //                                                       its candidate lands). `--clear` (an agent, after fixing a
 //                                                       finding) clears it and starts `follow --no-merge` at once.
+//   node scripts/rune-catch-up.mjs health              local only (for the 15-min "Rune catch-up health" watch): JSON with
+//                                                       a `finding` when a run stopped for help (exit 1/3), a follower
+//                                                       went quiet 40 min, or for 90 min an unfinished merge or a pushed
+//                                                       candidate sits with nothing following it
 //   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   no tick runs (so nothing is pushed or
 //                                                       dispatched) for at most H hours, ending early once every named
 //                                                       stella branch is on master (a release's engine fixes that need
@@ -46,7 +50,7 @@
 // The work happens in temporary checkouts ($STELLA_RUNE_CATCHUP_DIR, default ~/.cache/stella-rune-catchup), never in the
 // checkout this runs from. Git runs with plain text merges (no mergiraf, no rerere): every resolution is reviewed.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -613,6 +617,49 @@ function hold() {
   say(JSON.stringify({ status: "held", until: new Date(Date.now() + hours * 3600_000).toISOString(), landed }));
 }
 
+// `health`: local files only (no network, no git fetch), for the frequent "Rune catch-up health" watch. A run that
+// stopped for help, a follower that went quiet, an unfinished merge nobody touches, or a pushed candidate with no
+// follower: each is a finding until someone handles it (the watch raises it again every 2 h while it stays).
+const STALL_MS = 90 * 60 * 1000;
+function health() {
+  const file = join(DIR, "tick.json");
+  const log = join(DIR, "tick.log");
+  const codeFile = join(DIR, "tick.code");
+  const mtime = (p) => (existsSync(p) ? statSync(p).mtimeMs : 0);
+  const now = Date.now();
+  const mins = (ms) => Math.round(ms / 60000);
+  const tail = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "");
+  const out = (status, finding) => say(JSON.stringify({ status, ...(finding ? { finding } : {}) }));
+  if (existsSync(HOLD)) {
+    const h = JSON.parse(readFileSync(HOLD, "utf8"));
+    if (now < h.until) return out("held");
+  }
+  const st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  const code = existsSync(codeFile) ? Number(readFileSync(codeFile, "utf8").trim()) : st?.code;
+  if (st && code === undefined) {
+    let alive = false;
+    try { process.kill(st.pid, 0); alive = true; } catch {}
+    if (alive) {
+      const quiet = now - mtime(log);
+      return quiet > 40 * 60 * 1000 ? out("stuck", `Rune catch-up follower (pid ${st.pid}) has written nothing to ${log} for ${mins(quiet)} min (it ticks every 10 min): find what it waits on.\n${tail()}`) : out("running");
+    }
+  }
+  if (code === 1 || code === 3) {
+    return out("needs-help", `Rune catch-up run exited ${code} (${code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail()}`);
+  }
+  // Nothing running: work left with nobody on it.
+  const touched = Math.max(mtime(join(CLONE, ".git", "index")), mtime(log), mtime(file), mtime(join(DIR, "merge-target")));
+  const idle = now - touched;
+  if (idle < STALL_MS) return out("ok");
+  const merging = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].find((m) => existsSync(join(CLONE, ".git", m)));
+  if (merging) return out("stalled", `An unfinished ${merging === "MERGE_HEAD" ? "merge" : "cherry-pick"} sits in ${CLONE}, untouched for ${mins(idle)} min, and no catch-up run is going: resolve it and \`merge --resume\`, as the notes say.\n${tail()}`);
+  const ref = (r) => gitOk(CLONE, "rev-parse", "--verify", "--quiet", r).out;
+  const cand = ref(`refs/remotes/origin/${CANDIDATE}`), line = ref(`refs/remotes/origin/${LINE}`);
+  if (cand && line && cand !== line && ancestor(line, cand)) {
+    return out("stalled", `Candidate ${CANDIDATE} ${cand.slice(0, 9)} is pushed but hasn't landed, and nothing has followed it for ${mins(idle)} min (last run exit ${code ?? "none"}): run \`watch --clear\` to follow it to landing, or fix what stops it.\n${tail()}`);
+  }
+  out("ok");
+}
 // The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last run's output in DIR/tick.log.
 function watchStep() {
   mkdirSync(DIR, { recursive: true });
@@ -654,6 +701,7 @@ function watchStep() {
 try {
   switch (cmd) {
     case "watch": if (DRY) finish(0, "dry run: not starting a tick"); watchStep(); break;
+    case "health": health(); break;
     case "status": { const s = status(); if (flag("--json")) say(JSON.stringify(s, null, 2)); else printStatus(s); break; }
     case "merge": merge(); break;
     case "pin": pin(plan(status(), opt("--rev"))); break;
@@ -662,7 +710,7 @@ try {
     case "tick": tick(); break;
     case "follow": if (DRY) finish(0, "dry run: use tick --dry-run"); await follow(); break;
     case "hold": hold(); break;
-    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | follow | watch | hold)`);
+    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | follow | watch | health | hold)`);
   }
 } catch (e) {
   console.error(String(e.message ?? e));
