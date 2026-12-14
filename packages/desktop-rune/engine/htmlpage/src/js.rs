@@ -1269,15 +1269,30 @@ pub(crate) fn boot(webgl_page: bool, game: Option<String>) -> Result<(), String>
     let c = host::ctx().ok_or("no page")?;
     let runner = c.runner.clone();
     if let Some(source) = game {
-        let offline = c.policy.is_offline();
-        // Never treat a game as a document (or as precompiled bytecode). Inline source comes
-        // with the synced View bridge. A pinned bundle gets only the two canvas handles.
-        let source = if offline {
-            format!("(function(module){{(function(exports){{\n{source}\n}})(module.exports);module.exports.play({{canvas:globalThis.canvas,hud:globalThis.hud}});}})({{exports:{{}}}});")
+        if c.policy.is_offline() {
+            // The optional leading data URL comments are part of the pinned bytes, but
+            // not script. Pass bulk assets as VM arguments, never compiler literals.
+            // Keep this format in sync with runeGameDocument's isolated player.
+            let mut script = source.as_str();
+            let mut assets = Vec::new();
+            while let Some(rest) = script.strip_prefix("// @rune/asset ") {
+                let (line, next) = rest.split_once('\n').ok_or("missing game module after assets")?;
+                let url = line.strip_suffix('\r').unwrap_or(line);
+                if assets.len() >= 256 || !url.starts_with("data:") {
+                    return Err("invalid game asset".into());
+                }
+                assets.push(Value::from(url));
+                script = next;
+            }
+            let factory = format!("(function(assets){{var module={{exports:{{}}}}; (function(module,exports){{\n{script}\n}}).call(module.exports,module,module.exports);module.exports.play({{canvas:globalThis.canvas,hud:globalThis.hud,assets:assets}});}})");
+            drop(source);
+            let play = ctl.load_unit(None, "stella:game-module.js", factory.as_bytes())
+                .map_err(|e| format!("game: {e}"))?.ok_or("missing game entry")?;
+            ctl.call(play, vec![Value::Array(assets)]).map_err(|e| format!("game: {e}"))?;
         } else {
-            source
-        };
-        ctl.load_unit(None, "stella:game-module.js", source.as_bytes()).map_err(|e| format!("game: {e}"))?;
+            // Synced games already contain their View bridge and module invocation.
+            ctl.load_unit(None, "stella:game-module.js", source.as_bytes()).map_err(|e| format!("game: {e}"))?;
+        }
         return ready(runner);
     }
     let d = &c.page.doc;

@@ -133,11 +133,22 @@ const viewBridgeScript = (init: HtmlViewInit): string => `window.__stellaViewIni
 
 /** Keep the module scope separate from the player, including top-level returns and bundler helpers. */
 function gameModule(game: string, synced: boolean): string {
+  // Pinned desktop files keep bulky data out of the JS compiler on native players.
+  // The sandboxed compatibility player must expose the same ordered URLs to play.
+  const assets: string[] = [];
+  const prefix = "// @rune/asset ";
+  while (!synced && game.startsWith(prefix)) {
+    const end = game.indexOf("\n");
+    const url = game.slice(prefix.length, end).replace(/\r$/u, "");
+    if (end < 0 || assets.length >= 256 || !url.startsWith("data:")) throw new Error("Invalid Rune game asset.");
+    assets.push(url);
+    game = game.slice(end + 1);
+  }
   return `;(function (module) {
     (function (module, exports) {
 ${game}
     }).call(module.exports, module, module.exports);
-    module.exports.play({canvas:globalThis.canvas, hud:globalThis.hud${synced ? ", stella:globalThis.stella" : ""}});
+    module.exports.play({canvas:globalThis.canvas, hud:globalThis.hud${synced ? ", stella:globalThis.stella" : `, assets:${safeJson(assets)}`}});
   })({exports:{}});`;
 }
 
