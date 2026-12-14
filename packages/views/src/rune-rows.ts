@@ -106,7 +106,7 @@ function lower(code: string): string {
   function template(row: Span) {
     const slots: Span[] = [];
     let height = 0, nodes = 0, fields = 0, staticBytes = 0;
-    function value([a, b]: Span, text = false): string | null {
+    function value([a, b]: Span, text = false, handler = false): string | null {
       if (a >= b || t[a] === "...") return null;
       const word = t[a]!;
       if (b === a + 1 && tokens[a]!.type === TokenType.string && !breaks(word)) {
@@ -120,8 +120,8 @@ function lower(code: string): string {
       }
       for (let i = a; i < b; i++) {
         if (t[i] === "__rune_jsx" || t[i] === "__rune_frag" ||
-            (t[i] === "{" && tokens[i]!.contextId != null) ||
-            (t[i] === "[" && tokens[i]!.subscriptStartIndex == null)) return null;
+            (!handler && t[i] === "{" && tokens[i]!.contextId != null) ||
+            (!handler && t[i] === "[" && tokens[i]!.subscriptStartIndex == null)) return null;
       }
       return `v[${slots.push([a, b]) - 1}]`;
     }
@@ -142,13 +142,24 @@ function lower(code: string): string {
       const entries: string[] = [];
       for (const [key, span] of propsMap) {
         if (key === "scrollY" || key === "scrollX" || (root && VARIABLE_HEIGHT.has(key))) return null;
-        const expr = value(span);
+        const expr = value(span, false, /^on[A-Z]/u.test(key));
         if (!expr) return null;
         entries.push(`${key}:${expr}`);
       }
       const args = [single(name)!, single(attrs) === "null" ? "null" : `{${entries.join(",")}}`];
       for (const child of children) {
-        const expr = tag === "text" ? value(child, true) : node(unwrap(child), false);
+        const [start, end] = unwrap(child);
+        // A check mark toggled by a scalar is part of the template. Never
+        // hoist dynamic work out of a short-circuited expression.
+        if (tag !== "text" && t[start + 1] === "&&" && tokens[start]?.identifierRole === 0) {
+          const test = value([start, start + 1]);
+          const n = slots.length;
+          const fixed = node(unwrap([start + 2, end]), false);
+          if (!test || !fixed || n !== slots.length) return null;
+          args.push(`${test}&&${fixed}`);
+          continue;
+        }
+        const expr = tag === "text" ? value(child, true) : node([start, end], false);
         if (!expr) return null;
         args.push(expr);
       }
@@ -164,11 +175,14 @@ function lower(code: string): string {
     if (isMap(i)) { i = mate[i + 1]!; continue; }
     if (t[i] !== "__rune_jsx") continue;
     const args = parts(i + 1);
-    if (args.length !== 3 || string(args[0]) !== "col") continue;
+    if (args.length < 3 || string(args[0]) !== "col") continue;
     const list = props(args[1]!);
     if (!list || single(list.get("scrollY")) !== "true" ||
         !(number(list.get("grow")) > 0 || number(list.get("h")) > 0 || string(list.get("h")) === "full")) continue;
-    const [start, end] = unwrap(args[2]!);
+    // Rune permits leading content above a virtual stack. The stack
+    // must be the final child, or later siblings could overlap its rows.
+    const map = args[args.length - 1]!;
+    const [start, end] = unwrap(map);
     const call = mate[end - 1]!;
     if (call <= start || !isMap(call - 1) || t[call - 2] !== "." || tokens[call]!.subscriptStartIndex !== start) continue;
     const callbacks = parts(call);
@@ -191,14 +205,19 @@ function lower(code: string): string {
     const attrStart = tokens[args[1]![0]]!.start;
     const comma = tokens[args[1]![1]]!.end;
     out += code.slice(cursor, tokens[i]!.start) + `__stellaRows(${site++},` + breaks(code.slice(tokens[i]!.start, attrStart));
-    out += code.slice(attrStart, comma) + `${plan.height},` + code.slice(comma, from) + "[";
+    if (args.length > 3) {
+      out += `[${code.slice(attrStart, tokens[map[0]]!.start)}],${plan.height},` + code.slice(tokens[map[0]]!.start, from);
+    } else {
+      out += code.slice(attrStart, comma) + `${plan.height},` + code.slice(comma, from);
+    }
+    out += "[";
     cursor = from;
     for (const [a, b] of plan.slots) {
       out += breaks(code.slice(cursor, tokens[a]!.start)) + code.slice(tokens[a]!.start, tokens[b - 1]!.end) + ",";
       cursor = tokens[b - 1]!.end;
     }
     out += breaks(code.slice(cursor, to));
-    cursor = tokens[args[2]![1] - 1]!.end;
+    cursor = tokens[map[1] - 1]!.end;
     out += "]" + code.slice(to, cursor) + `,v=>${plan.build},${plan.nodes},${plan.staticBytes}`;
     i = mate[i + 1]!;
   }

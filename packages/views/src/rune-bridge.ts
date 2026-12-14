@@ -32,7 +32,9 @@ const __stellaRows = (function(host, guest) {
     };
   }
   return function(site, props, height, rows, build, nodes, staticBytes) {
-    function eager() { return __rune_jsx("col", props, rows.map(build)); }
+    const before = Array.isArray(props) ? props.slice(1) : null;
+    if (before) props = props[0];
+    function eager() { return __rune_jsx("col", props, before, rows.map(build)); }
     if (!host.rows || !Array.isArray(rows) || rows.length < 12 || rows.length > 2048 ||
         !props.scrollY || props.scrollX || props.cols || props.wrap || props.center ||
         props.justify || props.align || props.stickBottom) return eager();
@@ -63,7 +65,7 @@ const __stellaRows = (function(host, guest) {
     }, nodes, bytes);
     if (stack === undefined) return eager();
     current.push(rows);
-    return __rune_jsx("col", props, stack);
+    return __rune_jsx("col", props, before, stack);
   };
 })(require("@stella/host"), module.exports);`;
 

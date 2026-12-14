@@ -516,6 +516,12 @@ export class ViewSession {
       return;
     }
     if (!this.options.inline && this.options.nativeRune && isRuneViewSource(source)) {
+      // Read storage while the compiler works. Identical reloads already have
+      // their compiled page; don't parse the list templates a second time.
+      if (this.pageMode && this.snapshot.rune && this.source === source && this.fileName === fileName) {
+        return this.loadPage(source, fileName, this.snapshot.rune);
+      }
+      const storage = this.storageCache ? null : this.options.storage.load().catch(() => ({}));
       const result = compileRuneViewSource(source);
       if (!result.ok) {
         this.publish({ status: "failed", problem: { ...result.error, phase: "compile" } });
@@ -523,13 +529,16 @@ export class ViewSession {
       }
       // The native leaf admits a 512 KiB module (including the bridge) and
       // 2 MiB initial JSON. Use the portable VM for larger local documents.
-      this.source = source;
-      if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
-      if (this.disposed || this.source !== source) return;
-      if (utf8Length(result.code) <= 448 * 1024 && utf8Length(JSON.stringify([this.storageCache, this.data])) <= 1984 * 1024) {
-        const rows = lowerRuneRows(result.code);
-        await this.loadPage(source, fileName, utf8Length(rows) <= 448 * 1024 ? rows : result.code);
-        return;
+      const fits = (s: string, limit: number) => s.length * 3 <= limit || utf8Length(s) <= limit;
+      const admitted = fits(result.code, 448 * 1024);
+      const rows = admitted ? lowerRuneRows(result.code) : result.code;
+      if (storage) {
+        this.source = source;
+        this.storageCache = await storage;
+        if (this.disposed || this.source !== source) return;
+      }
+      if (admitted && fits(JSON.stringify([this.storageCache, this.data]), 1984 * 1024)) {
+        return this.loadPage(source, fileName, fits(rows, 448 * 1024) ? rows : result.code);
       }
     }
     if (this.pageMode) {
