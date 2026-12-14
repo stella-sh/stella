@@ -167,7 +167,7 @@ impl Bridge {
                     errors.error(line);
                 }
             });
-        nodes::install(options, self)
+        sandbox::rows(nodes::install(options, self), self)
     }
 }
 

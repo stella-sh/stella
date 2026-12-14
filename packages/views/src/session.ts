@@ -1,4 +1,5 @@
 import { compileRuneViewSource, isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { lowerRuneRows } from "./rune-rows";
 import { utf8Length } from "./head-measure";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
@@ -526,7 +527,8 @@ export class ViewSession {
       if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
       if (this.disposed || this.source !== source) return;
       if (utf8Length(result.code) <= 448 * 1024 && utf8Length(JSON.stringify([this.storageCache, this.data])) <= 1984 * 1024) {
-        await this.loadPage(source, fileName, result.code);
+        const rows = lowerRuneRows(result.code);
+        await this.loadPage(source, fileName, utf8Length(rows) <= 448 * 1024 ? rows : result.code);
         return;
       }
     }

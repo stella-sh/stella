@@ -11,8 +11,61 @@ export function runePageSource(code: string): string {
 })(${RUNE_REQUIRE}, module, exports);
 if (!module.exports || typeof module.exports.render !== "function") {
   throw new Error("A Rune view needs module.exports = { render(view) { ... } }.");
-}`;
+}${code.includes("__stellaRows(") ? ROWS : ""}`;
 }
+
+// This runs in the guest, not in the renderer. The compiler has already
+// evaluated the expressions in source order, once, including offscreen rows.
+// Only checked node construction is deferred. A memo hit must dispatch to the
+// current closure, not to the state captured when that row was first mounted.
+const ROWS = `
+const __stellaRows = (function(host, guest) {
+  let current;
+  module.exports = { render(view) {
+    current = [];
+    return guest.render(view);
+  } };
+  function handler(list, row, slot) {
+    return event => {
+      const fn = current[list]?.[row]?.[slot];
+      if (typeof fn === "function") return fn(event);
+    };
+  }
+  return function(site, props, height, rows, build, nodes, staticBytes) {
+    function eager() { return __rune_jsx("col", props, rows.map(build)); }
+    if (!host.rows || !Array.isArray(rows) || rows.length < 12 || rows.length > 2048 ||
+        !props.scrollY || props.scrollX || props.cols || props.wrap || props.center ||
+        props.justify || props.align || props.stickBottom) return eager();
+    const versions = [];
+    let bytes = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const values = rows[i];
+      if (!Array.isArray(values)) return eager();
+      let version = values, size = staticBytes;
+      for (let j = 0; j < values.length; j++) {
+        const v = values[j];
+        if (typeof v === "function") {
+          if (version === values) version = values.slice();
+          version[j] = [];
+        } else if (typeof v === "string") {
+          size += 3 * v.length;
+        } else if (typeof v === "number") size += 32;
+        else if (v != null && typeof v !== "boolean") return eager();
+      }
+      if (size > bytes) bytes = size;
+      versions.push(version);
+    }
+    const list = current.length;
+    const stack = host.rows(site, height, props.gap ?? 0, versions, i => {
+      const values = rows[i];
+      if (versions[i] === values) return build(values);
+      return build(values.map((v, j) => typeof v === "function" ? handler(list, i, j) : v));
+    }, nodes, bytes);
+    if (stack === undefined) return eager();
+    current.push(rows);
+    return __rune_jsx("col", props, stack);
+  };
+})(require("@stella/host"), module.exports);`;
 
 // The script owns one set of values and pending calls for its entire lifetime,
 // not one per render. Only the initial snapshot and ViewMessage JSON cross in.
