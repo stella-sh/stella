@@ -13,43 +13,15 @@ import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { forkDelayed, sleep } from "@stella/node-shared/shared/effect-timers.js";
-import { startTransientScope, type ScopeProperty } from "./systemd-user-scopes.js";
-
-export type LinuxLaunchSlotHost = {
-  runtimeDir: string;
-  slice: string;
-  sliceCgroup: string;
-  memoryMax: number;
-  swapMax: number | null;
-};
-
-export type LinuxLaunchSlotHooks = {
-  readCgroup: (pid: number | "self") => string | null;
-  raiseOomScore: (pid: number) => void;
-  nextScopeUnit: (label: "shell") => string;
-  scopeProperties: (
-    host: LinuxLaunchSlotHost,
-    label: "shell",
-    pid: number,
-    withOomPolicy: boolean,
-  ) => ScopeProperty[];
-  collectIfEmpty: (host: LinuxLaunchSlotHost, unit: string) => void;
-};
-
-export type ClaimedLinuxLaunchSlot = {
-  child: ChildProcess;
-  unit: string;
-  cgroupDir: string;
-  host: LinuxLaunchSlotHost;
-};
+import { linuxProcessGroup } from "@stella/node-shared/shared/linux-task-scope.js";
+import { createLinuxScope, enterLinuxScope, releaseLinuxScope, type LinuxTaskHost, type LinuxScope } from "./linux-task-groups.js";
 
 type ReadySlot = {
-  unit: string;
-  cgroupDir: string;
+  scope: LinuxScope;
   child: ChildProcess;
   control: Writable;
   nonce: string;
-  host: LinuxLaunchSlotHost;
+  host: LinuxTaskHost;
   detachIdleListeners: () => void;
 };
 
@@ -347,123 +319,82 @@ const discardWaiter = (child: ChildProcess, control: Writable | null): void => {
   }
 };
 
-const verifyPlacement = async (
-  hooks: LinuxLaunchSlotHooks,
-  child: ChildProcess,
-  pid: number,
-  expectedCgroup: string,
-): Promise<boolean> => {
-  for (const delay of PLACEMENT_CHECK_DELAYS_MS) {
-    if (delay > 0) await sleep(delay);
-    if (!slotAlive(child)) return false;
-    if (hooks.readCgroup(pid) === expectedCgroup) return true;
-  }
-  return false;
-};
-
-const makeReadySlot = async (
-  host: LinuxLaunchSlotHost,
-  hooks: LinuxLaunchSlotHooks,
-): Promise<ReadySlot | null> => {
+const makeReadySlot = async (host: LinuxTaskHost): Promise<ReadySlot | null> => {
   const waiterBin = await ensureWaiterBinary(host.runtimeDir);
-  if (!waiterBin) return null;
-
+  if (!waiterBin || !host.alive()) return null;
   const nonce = randomBytes(16).toString("hex");
+  const scope = createLinuxScope("shell", host);
+  const launch = enterLinuxScope(scope, waiterBin, [nonce]);
   let child: ChildProcess;
   try {
-    child = spawn(waiterBin, [nonce], {
+    child = spawn(launch.command, launch.args, {
       cwd: "/",
       env: {},
       stdio: ["pipe", "pipe", "pipe", "pipe"],
       detached: true,
     });
   } catch {
+    releaseLinuxScope(scope);
     return null;
   }
-
   const control = (child.stdio[3] as Writable | null | undefined) ?? null;
   child.on("error", swallowError);
   child.stdin?.on("error", swallowError);
   child.stdout?.on("error", swallowError);
   child.stderr?.on("error", swallowError);
   control?.on("error", swallowError);
-
   child.unref();
   unrefHandle(child.stdin);
   unrefHandle(child.stdout);
   unrefHandle(child.stderr);
   unrefHandle(control);
-
+  child.once("close", () => releaseLinuxScope(scope));
   const pid = child.pid;
   if (!pid || !control) {
     discardWaiter(child, control);
     return null;
   }
-
-  hooks.raiseOomScore(pid);
-  const unit = hooks.nextScopeUnit("shell");
-  let created = false;
-  try {
-    created =
-      (await startTransientScope(
-        host.runtimeDir,
-        unit,
-        hooks.scopeProperties(host, "shell", pid, true),
-      )) ||
-      (await startTransientScope(
-        host.runtimeDir,
-        unit,
-        hooks.scopeProperties(host, "shell", pid, false),
-      ));
-  } catch {
-    discardWaiter(child, control);
-    return null;
+  for (const delay of PLACEMENT_CHECK_DELAYS_MS) {
+    if (delay) await sleep(delay);
+    if (!slotAlive(child)) return null;
+    if (linuxProcessGroup(pid) !== scope.cgroupDir) continue;
+    const idleExit = () => {
+      const index = readySlots.indexOf(slot);
+      if (index >= 0) readySlots.splice(index, 1);
+    };
+    const slot: ReadySlot = {
+      child, control, nonce, host, scope,
+      detachIdleListeners: () => {
+        child.off("exit", idleExit);
+        child.off("error", swallowError);
+        child.stdin?.off("error", swallowError);
+        child.stdout?.off("error", swallowError);
+        child.stderr?.off("error", swallowError);
+      },
+    };
+    child.once("exit", idleExit);
+    return slot;
   }
-
-  const expectedCgroup = `${host.sliceCgroup}/${unit}`;
-  const placed = created && (await verifyPlacement(hooks, child, pid, expectedCgroup));
-  if (!placed) {
-    discardWaiter(child, control);
-    if (created) hooks.collectIfEmpty(host, unit);
-    return null;
-  }
-
-  let idleExitListener: (() => void) | null = null;
-  const slot: ReadySlot = {
-    unit,
-    cgroupDir: `/sys/fs/cgroup${expectedCgroup}`,
-    child,
-    control,
-    nonce,
-    host,
-    detachIdleListeners: () => {
-      if (idleExitListener) {
-        child.off("exit", idleExitListener);
-        idleExitListener = null;
-      }
-      child.off("error", swallowError);
-      child.stdin?.off("error", swallowError);
-      child.stdout?.off("error", swallowError);
-      child.stderr?.off("error", swallowError);
-    },
-  };
-  idleExitListener = () => {
-    const index = readySlots.indexOf(slot);
-    if (index >= 0) readySlots.splice(index, 1);
-  };
-  child.once("exit", idleExitListener);
-  return slot;
+  discardWaiter(child, control);
+  return null;
 };
 
-export const fillLinuxLaunchSlots = (
-  host: LinuxLaunchSlotHost,
-  hooks: LinuxLaunchSlotHooks,
-): void => {
+export const isIdleLinuxSlot = (pid: number) => readySlots.some((slot) => slot.child.pid === pid);
+
+export const closeIdleLinuxSlots = async (): Promise<void> => {
+  await Promise.all(readySlots.splice(0).map(({ child, control }) => new Promise<void>((resolve) => {
+    if (!slotAlive(child)) return resolve();
+    child.once("close", () => resolve());
+    control.end();
+  })));
+};
+
+export const fillLinuxLaunchSlots = (host: LinuxTaskHost): void => {
   if (process.platform !== "linux") return;
   if (readySlotsFailedAt && Date.now() - readySlotsFailedAt < READY_SLOTS_RETRY_MS) return;
   while (readySlots.length + readySlotsFilling < READY_SLOTS) {
     readySlotsFilling += 1;
-    void makeReadySlot(host, hooks)
+    void makeReadySlot(host)
       .catch(() => null)
       .then((slot) => {
         readySlotsFilling -= 1;
@@ -475,7 +406,6 @@ export const fillLinuxLaunchSlots = (
         if (readySlots.length >= READY_SLOTS || !slotAlive(slot.child)) {
           slot.detachIdleListeners();
           discardWaiter(slot.child, slot.control);
-          hooks.collectIfEmpty(host, slot.unit);
           return;
         }
         readySlots.push(slot);
@@ -537,37 +467,34 @@ const encodeGoFrame = (
   return out;
 };
 
-const takeReadySlot = (): ReadySlot | null => {
+const takeReadySlot = (host: LinuxTaskHost): ReadySlot | null => {
   while (readySlots.length > 0) {
     const slot = readySlots.shift()!;
-    if (slotAlive(slot.child)) return slot;
+    if (slotAlive(slot.child) && slot.host === host) return slot;
     slot.detachIdleListeners();
+    discardWaiter(slot.child, slot.control);
   }
   return null;
 };
 
-const scheduleFillLinuxLaunchSlots = (
-  host: LinuxLaunchSlotHost,
-  hooks: LinuxLaunchSlotHooks,
-): void => {
+const scheduleFillLinuxLaunchSlots = (host: LinuxTaskHost): void => {
   if (refillScheduled) return;
   refillScheduled = true;
   queueMicrotask(() => {
     refillScheduled = false;
-    fillLinuxLaunchSlots(host, hooks);
+    fillLinuxLaunchSlots(host);
   });
 };
 
 export const claimLinuxLaunchSlot = (
-  host: LinuxLaunchSlotHost,
-  hooks: LinuxLaunchSlotHooks,
+  host: LinuxTaskHost,
   launch: {
     cwd: string;
     executablePath: string;
     argv: readonly string[];
     env: NodeJS.ProcessEnv;
   },
-): ClaimedLinuxLaunchSlot | null => {
+): { child: ChildProcess; containment: LinuxScope } | null => {
   if (process.platform !== "linux") return null;
 
   const envp: string[] = [];
@@ -575,9 +502,9 @@ export const claimLinuxLaunchSlot = (
     if (value !== undefined) envp.push(`${key}=${value}`);
   }
 
-  const slot = takeReadySlot();
+  const slot = takeReadySlot(host);
   if (!slot) {
-    scheduleFillLinuxLaunchSlots(host, hooks);
+    scheduleFillLinuxLaunchSlots(host);
     return null;
   }
 
@@ -594,7 +521,6 @@ export const claimLinuxLaunchSlot = (
     } else {
       slot.detachIdleListeners();
       discardWaiter(slot.child, slot.control);
-      hooks.collectIfEmpty(host, slot.unit);
     }
     return null;
   }
@@ -609,17 +535,14 @@ export const claimLinuxLaunchSlot = (
     slot.control.end(frame);
   } catch {
     discardWaiter(slot.child, slot.control);
-    hooks.collectIfEmpty(host, slot.unit);
-    scheduleFillLinuxLaunchSlots(host, hooks);
+    scheduleFillLinuxLaunchSlots(host);
     return null;
   }
 
-  scheduleFillLinuxLaunchSlots(host, hooks);
+  scheduleFillLinuxLaunchSlots(host);
 
   return {
     child: slot.child,
-    unit: slot.unit,
-    cgroupDir: slot.cgroupDir,
-    host: slot.host,
+    containment: slot.scope,
   };
 };

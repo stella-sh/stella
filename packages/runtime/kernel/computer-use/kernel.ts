@@ -1,9 +1,10 @@
+import { prepareTaskContainment, spawnContained } from "../shared/task-containment.js";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { spawn, type ChildProcess } from "node:child_process";
+import type { spawn, ChildProcess } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -920,7 +921,7 @@ export const createExternalNodeReplTransport = (
         identity: isolation.identity,
       })
     : { command: executable, args: commandArgs };
-  const child = (options.spawnProcess ?? spawn)(launch.command, launch.args, {
+  const { child } = spawnContained(isolation ? undefined : "code", launch.command, launch.args, {
     env: {
       ...(isolation ? isolatedNodeReplEnvironment(isolation) : env),
       ...(nodeReplChildUsesElectronRuntime(env)
@@ -939,7 +940,7 @@ export const createExternalNodeReplTransport = (
     ...("nativeIdentity" in launch && launch.nativeIdentity
       ? { uid: launch.nativeIdentity.uid, gid: launch.nativeIdentity.gid }
       : {}),
-  });
+  }, options.spawnProcess);
 
   const errorListeners = new Set<(error: Error) => void>();
   const bufferedErrors: Error[] = [];
@@ -1030,7 +1031,7 @@ const createStandbyNodeReplTransport = (
   try {
     // Marked as a code runtime like a fresh one (`CODE_RUNTIME_PROCESS_ARG`): Linux finds a worker's code runtimes by
     // their command line, and an idle standby must not count as live child work that keeps the runtime from sleeping.
-    child = spawn(executable, [assetPath, `${CODE_RUNTIME_PROCESS_ARG}standby`], {
+    child = spawnContained("code", executable, [assetPath, `${CODE_RUNTIME_PROCESS_ARG}standby`], {
       env: {
         ...env,
         ...(nodeReplChildUsesElectronRuntime(env)
@@ -1041,7 +1042,7 @@ const createStandbyNodeReplTransport = (
       cwd: os.tmpdir(),
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       windowsHide: true,
-    });
+    }).child;
   } catch {
     return null;
   }
@@ -1257,7 +1258,7 @@ const createNodeReplTransport = (
   isolation?: NodeReplProcessIsolation,
   owner?: NodeReplProcessOwner,
 ): NodeReplTransport => {
-  if (!isolation && !isBunNodeReplRuntime()) {
+  if (!isolation && !isBunNodeReplRuntime() && process.platform !== "linux") {
     return new Worker(source, { eval: true, workerData, name });
   }
   return createExternalNodeReplTransport(source, workerData, {
@@ -4859,6 +4860,7 @@ export class NodeReplKernelRegistry {
       await this.disposeKernel(id, existing);
     }
     const task = (async (): Promise<boolean> => {
+      if (process.platform === "linux" && !context.toolProcessIdentity) await prepareTaskContainment();
       if (deviceControl) {
         await ensureBrowserWorkerApiSource();
       }
@@ -4926,6 +4928,7 @@ export class NodeReplKernelRegistry {
       context.stellaAppDir,
     );
     const workerKey = this.computeWorkerKey(id, cwd, deviceControl, context);
+    if (process.platform === "linux" && !context.toolProcessIdentity) await prepareTaskContainment();
     let kernel = this.kernels.get(id);
     if (kernel && kernel.workerKey !== workerKey) {
       await this.disposeKernel(id, kernel);

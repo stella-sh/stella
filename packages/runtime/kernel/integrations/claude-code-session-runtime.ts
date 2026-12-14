@@ -1,7 +1,7 @@
 import { createClaudePlanMeter } from "./claude-plan-usage.js";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
-import { spawn, spawnSync } from "child_process";
+import { spawnSync } from "child_process";
 import { claudeCodeQuitting, claudeCodeResumed, markClaudeCodeQuitting } from "./claude-code-quitting.js";
 import { signalOwnChild } from "@stella/node-shared/shared/process-identity.js";
 import { ensurePrivateDirSync } from "@stella/node-shared/shared/private-fs.js";
@@ -41,7 +41,7 @@ import {
 } from "./effect-runtime.js";
 import { watchChildStdio } from "../shared/child-stdio.js";
 import { trackAgentProcess } from "../shared/agent-process-registry.js";
-import { adoptContainedProcess, createTaskContainment, releaseContainment } from "../shared/task-containment.js";
+import { prepareTaskContainment, spawnContained } from "../shared/task-containment.js";
 import { hasChildProcesses, recordTaskProcess } from "../shared/task-processes.js";
 import { sanitizeSensitiveData } from "@stella/contracts/sensitive-data";
 import {
@@ -3631,17 +3631,14 @@ class ClaudeCodeSessionRuntime {
         ],
         childEnv,
       );
-      child = spawn(
-        command.command,
-        command.args,
-        {
-          stdio: hostLogin?.stdio ?? ["pipe", "pipe", "pipe"],
-          detached: process.platform !== "win32",
-          windowsHide: true,
-          cwd: request.cwd,
-          env: childEnv,
-        },
-      ) as ClaudeCodeChild;
+      await prepareTaskContainment();
+      child = spawnContained("claude-code", command.command, command.args, {
+        stdio: hostLogin?.stdio ?? ["pipe", "pipe", "pipe"],
+        detached: process.platform !== "win32",
+        windowsHide: true,
+        cwd: request.cwd,
+        env: childEnv,
+      }).child as ClaudeCodeChild;
     } catch (error) {
       // Some launch failures throw here instead of arriving as an 'error'
       // event (Windows: a command line over 32,767 characters, ENAMETOOLONG).
@@ -3652,9 +3649,6 @@ class ClaudeCodeSessionRuntime {
       failure.code = "CLAUDE_CODE_SPAWN_FAILED";
       throw failure;
     }
-    const containment = createTaskContainment("claude-code");
-    adoptContainedProcess(containment, child.pid);
-    child.once("exit", () => releaseContainment(containment));
     hostLogin?.handOver(child.stdio[CLAUDE_HOST_LOGIN_FD] as Writable | null | undefined);
     // Claude Code reads its prompt file once, at launch: the file goes as soon
     // as it prints, or when it ends without printing (a relaunch writes it again).

@@ -1,13 +1,13 @@
-import { spawn } from "child_process";
+import type { spawn } from "child_process";
 import type { ToolProcessIdentity } from "../types.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { isolateToolProcessLaunch } from "../process-isolation.js";
 import {
   adoptContainedProcess,
   claimLinuxShellSlot,
-  createTaskContainment,
+  prepareContainedLaunch,
   endContainedProcesses,
-  gatedLaunch,
+  spawnContained,
   releaseContainment,
   type TaskContainment,
 } from "../../shared/task-containment.js";
@@ -24,27 +24,6 @@ export type SpawnedPtyShell = {
 
 const shellContainments = new WeakMap<object, TaskContainment>();
 
-const prepareShellContainment = (
-  shell: string,
-  args: string[],
-  env: NodeJS.ProcessEnv,
-  processIdentity: ToolProcessIdentity | undefined,
-) => {
-  const containment: TaskContainment = processIdentity
-    ? { kind: "none" }
-    : createTaskContainment("shell");
-  return { containment, ...gatedLaunch(containment, shell, args, env) };
-};
-
-const adoptShell = (
-  key: object,
-  pid: number | undefined,
-  containment: TaskContainment,
-) => {
-  adoptContainedProcess(containment, pid);
-  shellContainments.set(key, containment);
-};
-
 export const spawnShellProcess = (
   shell: string,
   args: string[],
@@ -53,29 +32,15 @@ export const spawnShellProcess = (
   windowsVerbatimArguments = false,
   processIdentity?: ToolProcessIdentity,
 ) => {
-  let preContainment: TaskContainment | undefined;
-  if (
-    process.platform === "linux" &&
-    !processIdentity &&
-    !windowsVerbatimArguments
-  ) {
-    preContainment = createTaskContainment("shell");
-    const claimed = claimLinuxShellSlot(preContainment, shell, args, cwd, env);
+  if (process.platform === "linux" && !processIdentity) {
+    const claimed = claimLinuxShellSlot(shell, args, cwd, env);
     if (claimed) {
-      adoptShell(claimed.child, claimed.child.pid, claimed.containment);
-      claimed.child.once("exit", () => releaseContainment(claimed.containment));
+      shellContainments.set(claimed.child, claimed.containment);
       return claimed.child;
     }
   }
-  const contained = preContainment
-    ? { containment: preContainment, ...gatedLaunch(preContainment, shell, args, env) }
-    : prepareShellContainment(shell, args, env, processIdentity);
-  const launch = isolateToolProcessLaunch({
-    command: contained.command,
-    commandArgs: contained.args,
-    identity: processIdentity,
-  });
-  const child = spawn(launch.command, launch.args, {
+  const launch = isolateToolProcessLaunch({ command: shell, commandArgs: args, identity: processIdentity });
+  const { child, containment } = spawnContained(processIdentity ? undefined : "shell", launch.command, launch.args, {
     cwd,
     env,
     stdio: ["pipe", "pipe", "pipe"],
@@ -89,8 +54,7 @@ export const spawnShellProcess = (
         }
       : {}),
   });
-  adoptShell(child, child.pid, contained.containment);
-  child.once("exit", () => releaseContainment(contained.containment));
+  shellContainments.set(child, containment);
   return child;
 };
 
@@ -158,15 +122,13 @@ export const spawnPtyShellProcess = (
     },
   });
 
-  const contained = prepareShellContainment(shell, args, env, processIdentity);
-  const launch = isolateToolProcessLaunch({
-    command: contained.command,
-    commandArgs: contained.args,
-    identity: processIdentity,
-  });
+  let containment: TaskContainment = { kind: "none" };
   let subprocess: Bun.Subprocess;
   try {
-    subprocess = bunRuntime.spawn([launch.command, ...launch.args], {
+    const launch = isolateToolProcessLaunch({ command: shell, commandArgs: args, identity: processIdentity });
+    const contained = prepareContainedLaunch(processIdentity ? undefined : "shell", launch.command, launch.args);
+    containment = contained.containment;
+    subprocess = bunRuntime.spawn([contained.command, ...contained.args], {
       cwd,
       env: {
         ...env,
@@ -183,7 +145,7 @@ export const spawnPtyShellProcess = (
           }
         : {}),
       onExit: (_subprocess, exitCode, signalCode, error) => {
-        releaseContainment(contained.containment);
+        releaseContainment(containment);
         const normalizedError = error
           ? error instanceof Error
             ? error
@@ -196,10 +158,11 @@ export const spawnPtyShellProcess = (
     });
   } catch (error) {
     terminal.close();
-    adoptContainedProcess(contained.containment, undefined);
+    releaseContainment(containment);
     throw error;
   }
-  adoptShell(subprocess, subprocess.pid, contained.containment);
+  adoptContainedProcess(containment, subprocess.pid);
+  shellContainments.set(subprocess, containment);
 
   let closed = false;
   const close = () => {

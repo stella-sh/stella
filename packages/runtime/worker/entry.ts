@@ -81,6 +81,13 @@ const main = async () => {
   const transport = transportResult.transport;
 
   const finalizers: Array<() => Promise<void> | void> = [];
+  if (process.platform === "linux") {
+    void import("../kernel/shared/task-containment.js").then(({ prepareTaskContainment }) => prepareTaskContainment());
+    finalizers.push(async () => {
+      const { closeIdleLinuxSlots } = await import("../kernel/shared/linux-launch-slot.js");
+      await closeIdleLinuxSlots();
+    });
+  }
   let rootScopeClosed = false;
   let telemetryTouched = false;
   const closeRootScope = async () => {
