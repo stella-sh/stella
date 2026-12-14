@@ -15,18 +15,18 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rune = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516", features = ["tooling"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516", features = ["markdown", "mermaid"] }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382", features = ["tooling"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382", features = ["markdown", "mermaid"] }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Stella Views: view programs run in PsychoScript live runs (the desktop's src/views.rs, included
 # by path). No GPU canvases (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "4005a43db5a2a88fafbdba07214e6bb3b4b55ff0", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "c82b9630bd7158c4440c0310d11470d80c86f3fb", default-features = false, features = ["locale"] }
 # Direct device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
@@ -63,13 +63,13 @@ parley_engine_013 = { path = "../../desktop-rune/engine/vendor/parley_engine-0.1
 blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
 blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
 anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
 # Rune's wgpu-core (NagaShader::rebuild, which its Vulkan shader modules need to drop their naga IR while idle).
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "d1078fd41980eff26ebbd85afabda8fa45159516" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "a5fa7312633d6a9a202f6a22187af8fc95114382" }
 
 [profile.release]
 codegen-units = 16
