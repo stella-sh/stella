@@ -1,4 +1,4 @@
-import { memo, useContext, useState } from "react";
+import { memo, useContext, useEffect, useState } from "react";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
@@ -7,6 +7,7 @@ import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/wel
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
+import { useAwaitingFirstAnswer } from "@/features/welcome/first-run";
 import { sendStarter } from "@/features/welcome/send-starter";
 import { MEET_STELLA_WELCOME_RESTING_VIEW_PATH, MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
 import { useMeetStellaWelcomeSource } from "@/features/welcome/meet-stella-guide-source";
@@ -135,13 +136,24 @@ function DefaultWelcome() {
 }
 
 export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
-  const guide = mark?.guide;
   const noUserMessageYet = useNoUserMessageYet();
+  const awaiting = useAwaitingFirstAnswer();
+  const [recovered, setRecovered] = useState<WelcomeMark["guide"]>();
+  const findTask = !mark?.guide && awaiting && noUserMessageYet && conversationId?.startsWith("local_");
+  useEffect(() => {
+    if (!findTask) return;
+    let active = true;
+    void window.desktop?.system?.getInstallGuide?.().then((task) => {
+      if (active && task) setRecovered(task);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [findTask]);
+  const guide = mark?.guide ?? recovered;
   const { onLayout } = useContext(WelcomeLayoutContext);
   if (!guide) return <DefaultWelcome />;
   return (
     <col w="full" gap={0} id="welcome-message" onLayout={onLayout}>
-      <Markdown text={welcomeTextHere(mark)} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />
+      <Markdown text={welcomeTextHere({ version: mark?.version ?? 1, guide })} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />
       <col w="full" gap={8} mt={12} mb={4}>
         {noUserMessageYet && !guide.shared ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
         {guide.needsTopModel ? (

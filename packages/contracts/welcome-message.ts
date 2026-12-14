@@ -39,7 +39,7 @@ export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface =
     return `Hey, I'm Stella. **${guide.title}** is open and ready to use, right here on your computer. No account needed.\n\nWant it to work differently, or run by itself? Tell me and I'll change it for you.`;
   }
   if (guide.ask) {
-    return "Hey, I'm Stella. Here's what you asked me on stella.sh. Tap it and I'll get started, or tell me more first.";
+    return "Hey, I'm Stella. Here's the request from your download. Tap to send it for free, or type your own. No sign-in needed.";
   }
   const opening = isPageSourceId(guide.id)
     ? `Hey, I'm Stella. Here for **${guide.title}**? I can help you get started right on this computer.`

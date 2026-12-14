@@ -499,7 +499,13 @@ export const importLocalPiChat = async (conversationId: string, fromConversation
 export const seedPiChatWelcome = async (conversationId: string): Promise<boolean | null> => {
   const chat = api();
   if (!chat) return null;
-  const guide = await window.desktop?.system?.getInstallGuide?.().catch(() => null);
+  // A slow download lookup mustn't leave chat empty. The welcome picks up a late task while still unsent.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const guide = await Promise.race([
+    window.desktop?.system?.getInstallGuide?.().catch(() => null),
+    new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), 1_200); }),
+  ]);
+  clearTimeout(timeout);
   const result = (await chat.request({ op: "welcome", conversationId, ...(guide ? { guide } : {}) })) as
     | { seeded?: boolean }
     | undefined;

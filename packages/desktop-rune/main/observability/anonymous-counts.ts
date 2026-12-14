@@ -625,10 +625,12 @@ export class AnonymousCounts {
     }
   }
 
-  async optInAnswered(allow: boolean): Promise<{ restoreAccount: boolean }> {
+  async optInAnswered(allow: boolean, firstRunPage: () => string | null): Promise<{ restoreAccount: boolean }> {
     const answer = answerTelemetryOptIn(this.options.stellaDataDirPath, allow);
     if (!answer.applied) return { restoreAccount: false };
     if (allow) {
+      const page = firstRunPage();
+      if (isInstallGuideId(page) && this.consent() === "on") this.installGuide = page;
       this.syncLauncherMarker();
       this.start();
       void this.tick();
@@ -745,6 +747,7 @@ export class AnonymousCounts {
     setAnonymousCountsEnabled(this.options.stellaDataDirPath, enabled);
     this.syncLauncherMarker();
     if (!enabled) {
+      this.installGuide = null;
       this.pendingGen = randomUUID();
       this.offSeen = true;
       this.spoolDrained = false;
