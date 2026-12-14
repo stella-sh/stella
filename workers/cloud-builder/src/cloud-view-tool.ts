@@ -332,6 +332,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         slug,
         title,
         createdAt,
+        ...(kind ? { kind } : {}),
         bytes: sourceBytes.byteLength,
         ...(saved ? { drivePath: filePath } : {}),
         ...(shown || edited ? { [SHOWN_ARGS_KEY]: args } : {}),

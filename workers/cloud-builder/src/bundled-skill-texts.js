@@ -13,6 +13,7 @@ import f11 from "../../../packages/home-seed/skills/stella-browser/reference.md"
 import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { type: "text" };
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
+import f18 from "../../../packages/home-seed/skills/stella-views/RUNE.md" with { type: "text" };
 import f16 from "../../../packages/home-seed/skills/visual-craft/SKILL.md" with { type: "text" };
 import f17 from "../../../packages/home-seed/skills/baku/SKILL.md" with { type: "text" };
 
@@ -48,6 +49,7 @@ export const BUNDLED_SKILL_FILES = {
   },
   "stella-views": {
     "SKILL.md": f15,
+    "RUNE.md": f18,
   },
   "visual-craft": {
     "SKILL.md": f16,
