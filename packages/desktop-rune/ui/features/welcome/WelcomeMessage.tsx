@@ -27,9 +27,9 @@ type LegalDocument = "terms" | "privacy";
 function useStarterLook() {
   const t = useTokens();
   return derive(t, "welcome-starter", (k) => ({
-    fill: mixOklch(k.c.foreground, k.dark ? 6 : 4, "transparent"),
-    hover: mixOklch(k.c.foreground, k.dark ? 11 : 8, "transparent"),
-    border: mixOklch(k.c.foreground, k.dark ? 12 : 10, "transparent"),
+    fill: mixOklch(k.c.primary, k.dark ? 14 : 9, "transparent"),
+    hover: mixOklch(k.c.primary, k.dark ? 22 : 15, "transparent"),
+    border: mixOklch(k.c.primary, k.dark ? 40 : 30, "transparent"),
   }));
 }
 
@@ -65,7 +65,7 @@ function StarterRow({ id, label, prompt, starter }: { id: string; label: string;
       <text grow={1} minW={0} size={fontSize.base} lineHeight={18} color={tokens.c.textStrong}>
         {label}
       </text>
-      <icon svg={Icons.stella.ArrowUp.body} name={Icons.stella.ArrowUp.name} view={Icons.stella.ArrowUp.view} size={15} color={tokens.c.textWeak} />
+      <icon svg={Icons.stella.ArrowUp.body} name={Icons.stella.ArrowUp.name} view={Icons.stella.ArrowUp.view} size={15} color={tokens.c.primary} />
     </row>
   );
 }
@@ -143,10 +143,10 @@ export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationI
     <col w="full" gap={0} id="welcome-message" onLayout={onLayout}>
       <Markdown text={welcomeTextHere(mark)} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />
       <col w="full" gap={8} mt={12} mb={4}>
+        {noUserMessageYet && !guide.shared ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
         {guide.needsTopModel ? (
           <ConnectPlanChoices conversationId={conversationId} {...(guide.recommended ? { recommended: guide.recommended } : {})} continueAfter={false} />
         ) : null}
-        {noUserMessageYet && !guide.shared ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
       </col>
     </col>
   );

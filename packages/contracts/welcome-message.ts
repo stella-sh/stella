@@ -42,14 +42,10 @@ export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface =
     return "Hey, I'm Stella. Here's what you asked me on stella.sh. Tap it and I'll get started, or tell me more first.";
   }
   const opening = `Hey, I'm Stella. You came from the “${guide.title}” guide, and I can take care of that for you right here on your computer.`;
-  if (!guide.needsTopModel) {
-    return [opening, "Tap below to start, or tell me what you want in your own words."].join("\n\n");
-  }
+  const start = "Tap the request below or type your own. You can start for free without signing in.";
+  if (!guide.needsTopModel) return [opening, start].join("\n\n");
   const best = guide.recommended ? PLAN_NAMES[guide.recommended] : "a top AI like Claude, ChatGPT or Gemini";
-  return [
-    opening,
-    `Jobs like this go best on ${best}. If you already pay for Claude, ChatGPT or Gemini (about $20 a month), connect it below and I'll run on it at no extra cost. Or start now on my built-in AI.`,
-  ].join("\n\n");
+  return [opening, `${start} If you already have a plan, ${best} works especially well for this.`].join("\n\n");
 };
 
 const guideOf = (raw: Record<string, unknown>): { guide?: InstallGuide } => {
