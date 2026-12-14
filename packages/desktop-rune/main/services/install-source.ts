@@ -272,6 +272,20 @@ const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => 
   };
 };
 
+const pageStarter = (id: string | null): InstallGuide | null => {
+  switch (id) {
+    case "ai/ai-for-game-mods":
+    case "ai/claude-for-game-modding":
+      return { id, title: "game mods", prompt: "Help me pick mods for a game. Ask me which game and what I want to change before installing anything.", needsTopModel: false };
+    case "ai/ai-for-emulation":
+    case "ai/claude-for-emulation":
+    case "ai/gemini-for-emulation":
+      return { id, title: "emulation", prompt: "Help me choose an emulator for this computer. Ask me what I want to play first.", needsTopModel: false };
+    default:
+      return null;
+  }
+};
+
 export class InstallSource {
   private readonly statePath: string;
   private pending: Promise<InstallGuide | null> | null = null;
@@ -324,7 +338,7 @@ export class InstallSource {
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
     const fetched = !appGuide && guideId && isFetchableGuideId(guideId) ? await fetchInstallGuide(guideId) : null;
-    const guide = appGuide ?? (fetched === "missing" ? null : fetched);
+    const guide = appGuide ?? pageStarter(guideId) ?? (fetched === "missing" ? null : fetched);
     await this.save({ checkedAtMs: Date.now(), guideId, guide, ...(fetched === "missing" ? { missing: true as const } : {}) });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;

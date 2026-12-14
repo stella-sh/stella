@@ -148,6 +148,7 @@ export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationI
           <ConnectPlanChoices conversationId={conversationId} {...(guide.recommended ? { recommended: guide.recommended } : {})} continueAfter={false} />
         ) : null}
       </col>
+      {platformCapabilities.localFiles && noUserMessageYet ? <LegalLine /> : null}
     </col>
   );
 });

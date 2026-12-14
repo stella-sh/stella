@@ -1,4 +1,4 @@
-import { parseInstallGuide, type InstallGuide, type InstallSourcePlan } from "./install-source.js";
+import { isPageSourceId, parseInstallGuide, type InstallGuide, type InstallSourcePlan } from "./install-source.js";
 
 export const WELCOME_CARD_TYPE = "welcome";
 export const WELCOME_VERSION = 1;
@@ -41,7 +41,9 @@ export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface =
   if (guide.ask) {
     return "Hey, I'm Stella. Here's what you asked me on stella.sh. Tap it and I'll get started, or tell me more first.";
   }
-  const opening = `Hey, I'm Stella. You came from the “${guide.title}” guide, and I can take care of that for you right here on your computer.`;
+  const opening = isPageSourceId(guide.id)
+    ? `Hey, I'm Stella. Here for **${guide.title}**? I can help you get started right on this computer.`
+    : `Hey, I'm Stella. You came from the “${guide.title}” guide, and I can take care of that for you right here on your computer.`;
   const start = "Tap the request below or type your own. You can start for free without signing in.";
   if (!guide.needsTopModel) return [opening, start].join("\n\n");
   const best = guide.recommended ? PLAN_NAMES[guide.recommended] : "a top AI like Claude, ChatGPT or Gemini";
