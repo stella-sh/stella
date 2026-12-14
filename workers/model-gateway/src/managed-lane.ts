@@ -58,6 +58,7 @@ import {
 import {
   reportHostStall,
   countHostAnswer,
+  stallShares,
   reportRouteUnavailable,
   stallingHosts,
   type HostStallKind,
@@ -852,6 +853,7 @@ export const skipStallingHosts = (
   upstreams: ManagedUpstream[],
   stalling: (model: string) => ReadonlyMap<string, number>,
   now: number,
+  shares: ReadonlyMap<string, number> = new Map(),
 ): { upstreams: ManagedUpstream[]; skipped: Array<{ upstream: ManagedUpstream; until: number }> } => {
   if (upstreams.length < 2) return { upstreams, skipped: [] };
   const hosts = stalling(model);
@@ -870,9 +872,30 @@ export const skipStallingHosts = (
     skipped.shift();
     if (skipped.length === 0) return { upstreams, skipped: [] };
   }
+  // A host that still answers most of its calls (stall share under HEAVY_STALL_SHARE) waits only behind
+  // the model's other hosts, so it serves when they refuse (e.g. Vertex at its per-minute quota)
+  // before the fallback model does; one that mostly stalls waits behind the fallbacks too.
   const moved = new Set(skipped.map(({ upstream }) => upstream));
-  return { upstreams: [...upstreams.filter((upstream) => !moved.has(upstream)), ...moved], skipped };
+  const kept = upstreams.filter((upstream) => !moved.has(upstream));
+  const light = skipped
+    .filter(({ upstream }) => (shares.get(upstreamLabel(upstream)) ?? 1) < HEAVY_STALL_SHARE)
+    .map(({ upstream }) => upstream);
+  const heavy = [...moved].filter((upstream) => !light.includes(upstream));
+  const afterOwn = kept.reduce((end, upstream, index) => (upstream.route.resolvedModel === model ? index + 1 : end), 0);
+  return { upstreams: [...kept.slice(0, afterOwn), ...light, ...kept.slice(afterOwn), ...heavy], skipped };
 };
+
+const HEAVY_STALL_SHARE = 0.5;
+
+/**
+ * Hosts that answered 429 for an exhausted per-minute quota (Vertex: 20 requests/min on Muse Ember
+ * 1.1 while an increase is pending), each until a time: they wait behind every other candidate so the
+ * spent minute isn't asked again by each request. Per instance.
+ */
+const QUOTA_COOLDOWN_MS = 30_000;
+const quotaCooling = new Map<string, number>();
+const isQuotaRefusal = (status: number | null, detail: string | undefined): boolean =>
+  status === 429 && /RESOURCE_EXHAUSTED|quota/iu.test(detail ?? "");
 
 /** Moves hosts this owner is pausing to the end, keeping the order otherwise. */
 export const demoteRefusingHosts = (
@@ -1464,8 +1487,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       ordered.upstreams,
       (model) => stallingHosts(env, deps.waitUntil, model, stallScope, deps.now()),
       deps.now(),
+      stallShares(route.resolvedModel, stallScope),
     );
-    const upstreams = unstalled.upstreams;
+    const cooling = unstalled.upstreams.filter((upstream) => (quotaCooling.get(upstreamLabel(upstream)) ?? 0) > deps.now());
+    const upstreams =
+      cooling.length > 0 && cooling.length < unstalled.upstreams.length
+        ? [...unstalled.upstreams.filter((upstream) => !cooling.includes(upstream)), ...cooling]
+        : unstalled.upstreams;
+    if (cooling.length > 0) {
+      console.log(`[model-gateway] trace=${traceId} quota_cooling=${cooling.map(upstreamLabel).join(",")}`);
+    }
     if (unstalled.skipped.length > 0) {
       console.warn(
         `[model-gateway] trace=${traceId} stalling=${unstalled.skipped
@@ -2359,6 +2390,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
         const headerless = opening.kind === "failed" && entry.abort.signal.reason === NO_HEADERS;
         if (headerless) noteStall(entry.candidate, "no_headers");
+        if (isQuotaRefusal(status, detail)) quotaCooling.set(upstreamLabel(entry.candidate), deps.now() + QUOTA_COOLDOWN_MS);
         const regionRefused = isRegionRefusal(status, detail) && entryIsOwnModel(entry.candidate);
         if (regionRefused) {
           // Meta's and Google's hosts of a Meta model refuse the same places (Meta answers
