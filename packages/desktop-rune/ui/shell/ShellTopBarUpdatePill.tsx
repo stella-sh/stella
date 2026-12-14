@@ -12,18 +12,10 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   const canAutoUpdate = useAutoUpdateAvailable();
   const { pending, run } = useAppSourceAction();
   const offer = state ? versionOffer(state) : null;
-  if (offer?.byItself) return null;
-  if (!state || !offer) return null;
-  const updating = offer.adding || pending === offer.key || state.merging !== undefined;
-  const held = state.heldForRecording || state.heldForReply;
-  const label = updating
-    ? state.heldForRecording
-      ? t("shell.appSource.afterRecording")
-      : state.heldForReply
-        ? t("shell.appSource.afterReply")
-        : t("shell.appSource.updating")
-    : t("shell.appSource.update");
-  const blocked = updating || state.busy || pending !== null;
+  // The top bar is a shortcut for a finished update that needs a click, not a progress indicator.
+  if (!state || !offer || offer.byItself || offer.conflicts || (state.autoUpdate && offer.autoPending)) return null;
+  if (state.preparing || state.merging || state.busy || state.heldForRecording || state.heldForReply) return null;
+  if (pending !== null || state.waiting.some((entry) => entry.adding)) return null;
 
   return (
     <IconButton
@@ -33,13 +25,11 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
       variant="glass"
       size="lg"
       icon={Icons.stella.Download}
-      label={label}
-      title={updating ? label : t("shell.appSource.updateAvailable")}
+      label={t("shell.appSource.update")}
+      title={t("shell.appSource.updateAvailable")}
       titleSide="bottom"
       noWindowDrag
-      busy={updating && !held}
-      disabled={blocked && !(updating && !held)}
-      onPress={blocked ? undefined : () => void run(offer.key, () => addOffer(offer))}
+      onPress={() => void run(offer.key, () => addOffer(offer))}
       onContextMenu={
         canAutoUpdate
           ? contextMenu(() => [
