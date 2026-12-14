@@ -66,7 +66,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   const onPageShown = useCallback(() => setPageShown(true), []);
   const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
   const rune = typeof snapshot?.tree === "object" && snapshot.tree?.t === "Rune";
-  const drawn = page ? pageShown : !!snapshot?.tree || snapshot?.firstRenderMs != null;
+  const drawn = page ? pageShown : !snapshot?.measuring && (!!snapshot?.tree || snapshot?.firstRenderMs != null);
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
