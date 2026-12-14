@@ -2,7 +2,8 @@ import type { TSchema } from "@sinclair/typebox";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
-import { compileView, lintView } from "@stella/views/compile";
+import { ViewReviews, reviewConflict } from "@stella/views/review";
+import { compileView, lintView, isRuneViewSource } from "@stella/views/compile";
 import { ViewEditError, applyViewEdits, viewEditsOf, viewEditsSummary, viewSourceReadout } from "@stella/views/edits";
 import { iconProblems } from "@stella/views/icons";
 import { conversationViewRelPath, viewDataPath, viewFileName } from "@stella/views/paths";
@@ -30,6 +31,7 @@ const MAX_DATA_BYTES = 1024 * 1024;
 
 export type CloudViewToolContext = Readonly<{
   turnId: string;
+  reviews: ViewReviews;
   conversationId: string;
   ownerInternal: OwnerInternalCall;
   shoot?: (view: { title: string; source: string; data?: unknown }) => Promise<CloudViewShotOutcome>;
@@ -116,7 +118,10 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
   description: VIEW_TOOL_DESCRIPTION,
   parameters: VIEW_TOOL_PARAMETERS as unknown as TSchema,
   execute: async (toolCallId, params, signal) => {
-    let args = (params ?? {}) as Record<string, unknown>;
+    const scope = JSON.stringify([context.conversationId, context.turnId, context.task?.agentId]);
+    const review = context.reviews.resolve(scope, (params ?? {}) as Record<string, unknown>);
+    if ("error" in review) return failure(review.error);
+    let args = review.args;
     let title = typeof args.title === "string" ? args.title.trim() : "";
     let source = typeof args.source === "string" ? args.source : "";
     const slugArg = typeof args.slug === "string" ? args.slug.trim() : "";
@@ -227,17 +232,22 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       );
     }
 
-    if (!hasData && !shown && context.shoot && savedData === undefined) {
+    const rune = isRuneViewSource(source);
+    let isNew = !shown && !edited;
+    if (isNew && (rune || review.id || (!hasData && context.shoot))) {
       try {
         const existing = (await context.ownerInternal("viewIndex.get", { id: viewIndexId(context.conversationId, slug) })) as IndexedViewSource | null;
+        isNew = !existing;
         savedData = existing?.data !== undefined ? { data: existing.data } : {};
-      } catch {
+      } catch (error) {
+        if (review.id) return failure(`Couldn't check for a newer version. Retry with the same review id: ${error instanceof Error ? error.message : String(error)}`);
         savedData = {};
       }
     }
+    if (review.id && !isNew) return failure(reviewConflict);
     const drawnData = hasData ? { data: args.data } : (savedData ?? {});
     const pictured: CloudViewShotOutcome | null =
-      shown || !context.shoot
+      shown || review.id || (rune && !isNew) || !context.shoot
         ? null
         : await context
             .shoot({ title, source, ...drawnData })
@@ -261,6 +271,11 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       };
     }
 
+    if (shot && rune && isNew) {
+      const note = context.reviews.start(scope, slug, args, shot);
+      return { content: [{ type: "text", text: note + notice }, ...picture], details: { viewReview: true } };
+    }
+    if (review.id && !context.reviews.finish(review.id)) return failure(reviewConflict);
     const files = [
       {
         path: filePath,
@@ -308,7 +323,8 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       createdAt,
       ...(kind ? { kind } : {}),
     };
-    if (context.task) return await publishTaskView(context, version, { saved, shot, pictured, misused, notice, edited, picture, bytes: sourceBytes.byteLength, args });
+    const reviewed = Boolean(review.id);
+    if (context.task) return await publishTaskView(context, version, { saved, reviewed, shot, pictured, misused, notice, edited, picture, bytes: sourceBytes.byteLength, args });
     if (!shown) {
       try {
         await context.ownerInternal("viewIndex.record", version);
@@ -321,7 +337,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       ? ` The cloud browser drew it as the web chat does.`
       : pictured && "missing" in pictured
         ? ` (No picture of it this time: ${pictured.missing}; a runtime error shows on the card.)`
-        : shown
+        : shown || reviewed || (rune && !isNew)
           ? ""
           : " Nothing draws it in the cloud here, so there is no on-screen check; a runtime error shows on the card.";
     const text = `View "${title}" compiled${misused.length ? "" : " cleanly"} and is sent to the user's devices: it runs live on their phone, in the web chat and in Stella's desktop app, as a card in this reply that opens full size.${where}${drawn} To change it, call view again with slug "${slug}" and edits, or the whole new file: open copies swap to it and keep their state.${moved}${edited ? viewEditsSummary(edited) : ""}${notice}${shot ? `\n${viewShotNote(shot).trim()}` : ""}`;
@@ -335,7 +351,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         ...(kind ? { kind } : {}),
         bytes: sourceBytes.byteLength,
         ...(saved ? { drivePath: filePath } : {}),
-        ...(shown || edited ? { [SHOWN_ARGS_KEY]: args } : {}),
+        ...(shown || edited || reviewed ? { [SHOWN_ARGS_KEY]: args } : {}),
       },
     };
   },
@@ -359,6 +375,7 @@ async function publishTaskView(
   version: ViewVersion,
   outcome: {
     saved: boolean;
+    reviewed: boolean;
     shot: CloudViewShot | null;
     pictured: CloudViewShotOutcome | null;
     misused: string[];
@@ -396,7 +413,9 @@ async function publishTaskView(
     ? " The cloud browser drew it as the user's devices do."
     : outcome.pictured && "missing" in outcome.pictured
       ? ` (No picture of it this time: ${outcome.pictured.missing}; a runtime error shows only on the user's devices.)`
-      : " Nothing draws it in the cloud here, so a runtime error shows only on the user's devices.";
+      : outcome.reviewed || (outcome.edited && isRuneViewSource(version.source))
+        ? ""
+        : " Nothing draws it in the cloud here, so a runtime error shows only on the user's devices.";
   const text = `View "${title}" compiled${outcome.misused.length ? "" : " cleanly"}.${reached}${kept ? ` Name it in your report by its slug "${slug}"; Stella shows it in the chat when it helps.` : ""}${where}${drawn} To change it, call view again with slug "${slug}" and edits, or the whole new file: open copies swap to it and keep their state.${outcome.edited ? viewEditsSummary(outcome.edited) : ""}${outcome.notice}${outcome.shot ? `\n${viewShotNote(outcome.shot).trim()}` : ""}`;
   return {
     content: [{ type: "text" as const, text }, ...outcome.picture],
@@ -407,7 +426,7 @@ async function publishTaskView(
       createdAt: version.createdAt,
       bytes: outcome.bytes,
       ...(outcome.saved ? { drivePath: filePath } : {}),
-      ...(outcome.edited ? { [SHOWN_ARGS_KEY]: outcome.args } : {}),
+      ...(outcome.edited || outcome.reviewed ? { [SHOWN_ARGS_KEY]: outcome.args } : {}),
     },
   };
 }

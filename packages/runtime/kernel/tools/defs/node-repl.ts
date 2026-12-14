@@ -3,6 +3,7 @@ import type {
   NodeReplCellObservation,
   NodeReplKernelManagerOptions,
 } from "../../computer-use/kernel.js";
+import { splitViewReviews } from "@stella/contracts/code-nested-tools";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { workerCodeMode } from "@stella/contracts/worker-code-mode";
 import { TOOL_RESULT_AUTHORIZED_IMAGES, type ToolDefinition } from "../types.js";
@@ -47,6 +48,7 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
     return await fallbackRegistryPromise;
   };
   const observationDetails = (observation: NodeReplCellObservation) => {
+    const { shownCalls } = splitViewReviews(observation.shownCalls);
     const media = observation.content?.filter((item) => item.type !== "text");
     return {
       ...(media && media.length > 0 ? { code: { content: media } } : {}),
@@ -56,9 +58,7 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
       ...(observation.mapArtifacts && observation.mapArtifacts.length > 1
         ? { maps: [...observation.mapArtifacts] }
         : {}),
-      ...(observation.shownCalls?.length
-        ? { shownCalls: [...observation.shownCalls] }
-        : {}),
+      ...(shownCalls.length ? { shownCalls } : {}),
     };
   };
   const withDetails = <T extends Record<string, unknown>>(
@@ -95,7 +95,7 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
     stopRequested: boolean,
     codeMode: boolean,
   ) => {
-    const text = modelText(observation);
+    const text = splitViewReviews(observation.shownCalls).withReviews(modelText(observation));
     if (observation.status === "running") {
       return withDetails(
         {

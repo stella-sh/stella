@@ -67,7 +67,11 @@ export async function awaitViewStatus(filePath: string, source: string, waitMs: 
 
 export const viewShotDir = (dataDir: string): string => join(tmpdir(), `stella-views-${user}`, `shots-${viewKey(dataDir)}`);
 
+export type ViewShotDraft = { title: string; data?: unknown };
+export const viewShotDraftKey = (id: string): string => `draft-shot:${id}`;
+
 export type ViewShotRequest = {
+  draft?: ViewShotDraft & { source: string };
   kind?: "app" | "view";
   id: string;
   filePath: string;
@@ -94,9 +98,12 @@ export type ViewShotAnswer =
 export const viewShotRequestPath = (dataDir: string, id: string): string => join(viewShotDir(dataDir), `${id}.req.json`);
 export const viewShotAnswerPath = (dataDir: string, id: string): string => join(viewShotDir(dataDir), `${id}.res.json`);
 
-export async function requestViewShot(dataDir: string, filePath: string, source: string, out: string, waitMs: number, kind?: "app" | "view"): Promise<ViewShotAnswer | null> {
+export async function requestViewShot(dataDir: string, filePath: string, source: string, out: string, waitMs: number, kind?: "app" | "view", draft?: ViewShotDraft): Promise<ViewShotAnswer | null> {
   const id = `${Date.now().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-  const request: ViewShotRequest = { id, filePath, kind, source: viewSourceHash(source), out, at: Date.now() };
+  const request: ViewShotRequest = {
+    id, filePath: draft ? viewShotDraftKey(id) : filePath, kind, source: viewSourceHash(source), out, at: Date.now(),
+    ...(draft ? { draft: { title: draft.title, data: draft.data, source } } : {}),
+  };
   const requestPath = viewShotRequestPath(dataDir, id);
   const answerPath = viewShotAnswerPath(dataDir, id);
   await mkdir(viewShotDir(dataDir), { recursive: true, mode: 0o700 });
@@ -158,8 +165,13 @@ export const readViewRestoreMark = async (dataDir: string, filePath: string): Pr
 const writeAtomic = async (file: string, text: string) => {
   await mkdir(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`;
-  await writeFile(tmp, text, "utf8");
-  await rename(tmp, file);
+  try {
+    await writeFile(tmp, text, "utf8");
+    await rename(tmp, file);
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw error;
+  }
 };
 
 export const writeViewRestoreMark = (dataDir: string, mark: ViewRestoreMark): Promise<void> => writeAtomic(viewRestoreMarkPath(dataDir, mark.filePath), JSON.stringify(mark));

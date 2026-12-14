@@ -58,6 +58,22 @@ export type CodeShownCall = {
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
+/** Keep a first-screen check in model context, never in the list of chat cards.
+ * Code may await view without printing its return value: the author still needs
+ * the finish instruction next to the picture. */
+export function splitViewReviews(calls: readonly CodeShownCall[] = []) {
+  const shownCalls: CodeShownCall[] = [];
+  const notes: string[] = [];
+  for (const call of calls) {
+    if (call.toolName === "view" && asRecord(call.details)?.viewReview === true) notes.push(call.text);
+    else shownCalls.push(call);
+  }
+  return {
+    shownCalls,
+    withReviews: (output: string) => [output, ...notes.filter((note) => !output.includes(note))].filter(Boolean).join("\n"),
+  };
+}
+
 const parseShownCall = (value: unknown): CodeShownCall | undefined => {
   const call = asRecord(value);
   if (!call || typeof call.id !== "string" || !call.id || typeof call.toolName !== "string") return undefined;

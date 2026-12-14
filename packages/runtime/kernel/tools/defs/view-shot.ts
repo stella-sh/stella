@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { requestViewShot, viewKey } from "@stella/views/files";
+import { requestViewShot, viewKey, type ViewShotDraft } from "@stella/views/files";
 import { viewShotAltText, viewShotNote, type ViewShot } from "@stella/views/shot";
 import { TOOL_RESULT_AUTHORIZED_IMAGES, type AuthorizedToolImage, type ToolResult } from "../types.js";
 
@@ -19,15 +19,16 @@ async function prune(dir: string): Promise<void> {
   await Promise.all(dated.slice(KEEP_SHOTS).map(({ name }) => fs.rm(path.join(dir, name), { force: true })));
 }
 
-export async function shootViewHere(stellaDataDir: string, filePath: string, source: string, kind?: "app" | "view"): Promise<ViewShotOutcome> {
+export async function shootViewHere(stellaDataDir: string, filePath: string, source: string, kind?: "app" | "view", draft?: ViewShotDraft): Promise<ViewShotOutcome> {
   const dir = viewShotsDir(stellaDataDir);
   await fs.mkdir(dir, { recursive: true });
-  const out = path.join(dir, `${viewKey(filePath)}-${Date.now().toString(36)}.jpg`);
-  const answer = await requestViewShot(stellaDataDir, filePath, source, out, SHOT_WAIT_MS, kind);
+  const out = path.join(dir, draft ? `draft-${crypto.randomUUID()}.jpg` : `${viewKey(filePath)}-${Date.now().toString(36)}.jpg`);
+  const answer = await requestViewShot(stellaDataDir, filePath, source, out, SHOT_WAIT_MS, kind, draft);
   void prune(dir).catch(() => undefined);
   if (!answer) return { missing: `Stella didn't draw it within ${SHOT_WAIT_MS / 1000} s` };
   if (!answer.ok) return { missing: answer.error };
-  const image = await fs.readFile(answer.out).catch(() => null);
+  if (answer.out !== out) return { missing: "unexpected picture path" };
+  const image = await fs.readFile(out).catch(() => null);
   if (!image) return { missing: "its picture couldn't be read" };
   return {
     shot: {

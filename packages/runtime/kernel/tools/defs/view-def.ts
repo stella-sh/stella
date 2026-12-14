@@ -3,9 +3,9 @@ import type { RemovedViewResult } from "@stella/contracts/backend/view-index";
 export const VIEW_TOOL_NAME = "view";
 
 export const VIEW_TOOL_DESCRIPTION =
-  "Save and show a Stella View: a live mini-app or document written as one complete HTML document (HTML, CSS and inline JS, with 2D canvas for charts or WebGL for 3D). Lightweight pages draw natively on desktop; WebGL runs inside Stella on supported devices. It is how Stella shows anything visual: reports, plans, comparisons, dashboards, trackers, tools, games, explainers and apps the user keeps. A view is kept for the user on every device (an app in Apps, anything else in Views) and can be shared as a link; the page gets window.stella for saved values that sync, the view's data, the theme and calls into Stella. Stella's own views show live as a card under her reply; a task's view stays out of the chat until Stella shows it, by calling view with just its slug. For Three.js and large offline games see the stella-views skill; a website is a web project instead.\n\n" +
-  "It checks the page and returns whether it was saved, with a picture of its first screen as the user sees it (the side panel, 480 px wide, their theme), on a create or an edit: look at it and fix what's off with edits; never build your own preview or read Stella's source to see a view. A page with problems isn't saved: the call fails with each one (in code, `await tools.view(...)` throws), and an open view keeps its last good version. To change part of a view, call it with its slug and edits instead of source: each oldString must match the current source exactly, once (or set replaceAll), and the edits apply in order, all or none, then the result is checked as a whole. They apply to the view's newest source wherever it was made (this computer, another device or the cloud). To see that source first (a view you didn't just write, or one made elsewhere), call view with its slug and read: true, which changes nothing. To rewrite it, call it again with the same slug and the whole new document. Either way open copies reload to it with their saved values. To change only its data, call it with slug and data and no source (from Stella, a task, a scheduled task or a watch): every open copy on every device gets the new stella.data live, with its code and saved values unchanged. Views made earlier as TSX still open and take edits to their TSX source; rebuild one as HTML only when the user asks. When the user asks to remove, delete or get rid of a view or App, call view with its slug and remove: true: it leaves Apps and Views on every device for the user's Recently deleted (with its data, saved values and helper), where they can restore it or delete it for good; only the user deletes one for good.\n\n" +
-  "How to write the page (window.stella, what the engine draws, design) is in the `stella-views` skill: read ~/.stella/skills/stella-views/SKILL.md before you write a view, unless you already read it in this conversation.";
+  "Save and show a Stella View or App. Write new ones in Rune TSX (first line // @stella/rune 1, @rune/ui). Read ~/.stella/skills/stella-views/SKILL.md first. Use HTML only for required web APIs or libraries Rune lacks. Keep existing Rune, HTML and kit TSX files in their own format. Reports, comparisons and explainers go in Views; reusable tools, trackers and games in Apps. Both sync across devices and can be shared. Websites are separate web projects.\n\n" +
+  "A new Rune file returns a private picture before saving. Inspect it once and immediately finish in your next call with slug, review (the returned id) and any needed edits. Omit edits if it looks right. Do this silently; never build a separate preview. A failed check saves nothing. Stella's saved View appears as a card; a task gives Stella the slug to show it.\n\n" +
+  "Use read with slug for the latest source. Send edits for small changes or source for a rewrite. Open copies reload with saved values intact. With slug and data alone, update live data everywhere. With slug alone, show a saved View. With remove, move it to Recently deleted on request.";
 
 export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
   type: "object",
@@ -21,7 +21,11 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     source: {
       type: "string",
-      description: "The whole page: one complete HTML document starting with <!doctype html> (a view made earlier as TSX keeps a TSX source; only for an explicit Rune request use // @stella/rune 1 and the stella-views Rune guide). Left out with edits, they change the current one; left out with data, only the view's data changes; left out with no data, Stella shows a view this chat already has (one a task made) in her reply.",
+      description: "One Rune file starting // @stella/rune 1. HTML fallback: one complete document starting <!doctype html>. Preserve the format when editing.",
+    },
+    review: {
+      type: "string",
+      description: "Finish a private Rune preview with its returned id and slug. Include edits if needed. No second review.",
     },
     remove: {
       type: "boolean",
@@ -48,7 +52,7 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     data: {
       description:
-        "Optional JSON the page reads as stella.data (useData() in a TSX view). With slug and no source, it replaces the data of a view this chat already has, live on every device, without changing its code.",
+        "Optional JSON the page reads as stella.data (useData() in an older kit view). With slug and no source, it replaces the data of a view this chat already has, live on every device, without changing its code.",
     },
     kind: {
       type: "string",
