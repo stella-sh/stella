@@ -5,7 +5,7 @@ import { VIEW_SHOT_HEIGHT, VIEW_SHOT_PAD, VIEW_SHOT_SETTLE_MAX_MS, VIEW_SHOT_SET
 import type { DrawnViewShot, ViewShotJob } from "../../host/views/view-shots";
 import { useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import { HtmlViewFrame, isScriptedPage, nativePageAllowed } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
 
@@ -40,7 +40,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   const latest = useRef<{ snapshot: ViewSnapshot | null; changedAt: number }>({ snapshot: null, changedAt: Date.now() });
   // The same read-only fallback as chat cards. This window is already isolated and off-screen;
   // a game asking for WebGL isn't a failed View and shouldn't be rewritten as 2D.
-  const [web, setWeb] = useState(() => !nativeHtmlViews());
+  const [web, setWeb] = useState(false);
   const painted = useRef<number | null>(null);
   const onShown = useCallback(() => {
     if (!latest.current.snapshot?.rune || painted.current === null) painted.current = Date.now();
@@ -90,7 +90,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       if (finished) return;
       const now = Date.now();
       const { snapshot: current, changedAt } = latest.current;
-      if ((current?.html || current?.rune) && !current.tree) {
+      if (isScriptedPage(current) || (current?.rune && !current.tree)) {
         const page = painted.current;
         if (page !== null) {
           const quiet = now - page >= (current.rune ? RUNE_SETTLE_MS : VIEW_SHOT_SETTLE_MS);
@@ -120,19 +120,22 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   const problem = snapshot?.problem ?? null;
   const tree = snapshot?.tree ?? null;
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
-  const page = snapshot?.html && !tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const page = isScriptedPage(snapshot) ? snapshot : null;
+  const onError = (message: string) => {
+    if (snapshot) latest.current.snapshot = { ...snapshot, problem: { phase: "render", message } };
+    onShown();
+  };
   return (
     <window id={windowId} kind="background" isolated title="Stella view picture" w={VIEW_SHOT_WIDTH} h={VIEW_SHOT_HEIGHT} position={OFF_SCREEN} bg={tk.c.background} dark={tk.dark}>
       {/* On Metal, request a composited surface so an isolated window can be copied. */}
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background} backdropBlur={process.platform === "darwin" ? 1 : undefined}>
         {snapshot?.rune ? (
-          <RunePageFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={snapshot} title={job.draftTitle} kind={job.kind} theme={theme} still onShown={onShown} onError={(message) => {
-            latest.current.snapshot = { ...snapshot, problem: { phase: "render", message } };
-            onShown();
-          }} />
+          <RunePageFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={snapshot} title={job.draftTitle} kind={job.kind} theme={theme} still onShown={onShown} onError={onError} />
         ) : page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
-            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still={web ? "webview" : true} onPainted={(state) => { if (!state.native) setWeb(true); }} onShown={onShown} drive={ownViewDrive(job.filePath)} />
+            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme}
+              still={web || !nativePageAllowed(page) ? "webview" : true} onPainted={(state) => { if (!state.native) setWeb(true); }}
+              onShown={onShown} onError={onError} drive={draft ? undefined : ownViewDrive(job.filePath)} />
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={typeof tree === "object" && tree.t === "Rune" ? 0 : VIEW_SHOT_PAD}>

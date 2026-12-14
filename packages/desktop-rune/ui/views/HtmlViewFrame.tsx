@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
-import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, runeGameScript, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import { viewDriveHrefPath } from "@stella/views/links";
 import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
+import { ViewFailed } from "./ViewProblemNote";
 import { MONA_SANS_FILE } from "../theme/fonts";
 import { useHtmlViewAudio } from "./html-view-audio";
 import { htmlViewDrive, type PictureResponse } from "./html-view-drive";
@@ -20,8 +21,15 @@ type HtmlPageEngine = {
   };
 };
 
-/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) when it confines pages, unless STELLA_NATIVE_HTML=0. */
-export const nativeHtmlViews = (): boolean => nativeHtmlAllowed(["html-page-bridge"]);
+/** Both players use the same page bridge, press grants and read-only preview rules. */
+export type ScriptedPage = ViewSnapshot & ({ html: string; game?: undefined } | { game: string; html?: undefined });
+
+export function isScriptedPage(snapshot: ViewSnapshot | null): snapshot is ScriptedPage {
+  return !!snapshot && !snapshot.tree && (snapshot.game !== undefined || !!snapshot.html);
+}
+
+export const nativePageAllowed = (page: ScriptedPage): boolean =>
+  nativeHtmlAllowed(page.game !== undefined ? ["html-page-bridge", "rune-game-v1"] : ["html-page-bridge"]);
 
 /** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
 const nativePictures = (): boolean => nativeHtmlAllowed(["html-page-bridge", "html-page-schemes"]);
@@ -70,7 +78,7 @@ const messageData = (raw: unknown): unknown => {
 export type HtmlViewFrameProps = {
   id: string;
   filePath: string;
-  snapshot: ViewSnapshot & { html: string };
+  snapshot: ScriptedPage;
   theme: Theme;
   title?: string;
   kind?: "view" | "app";
@@ -81,6 +89,7 @@ export type HtmlViewFrameProps = {
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
   /** The page is on screen: painted by the engine, or written into the WebView. */
   onShown?: () => void;
+  onError?: (message: string) => void;
   /**
    * This View's reach into the account's Drive (`ownViewDrive`), given only on the owner's own surfaces (as `ViewRoot`'s
    * `openDrive`): the page's Drive links open and its Drive pictures show, unless the View was taken from a shared link.
@@ -90,15 +99,16 @@ export type HtmlViewFrameProps = {
 };
 
 /**
- * An HTML view's page: the view's document with `window.stella` put in first, drawn by the engine
- * (`<htmlpage>`) or, where the engine can't take it, by the WebView. Calls from the page go to the
+ * A Rune game script (`<runegame>`) or a legacy HTML document (`<htmlpage>`), with the same
+ * sandboxed WebView fallback. Calls from the page go to the
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown, drive: driveGrant }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = snapshot.game !== undefined ? snapshot.kind : undefined, insets, still = false, onPainted, onShown, onError, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
-  const native = still !== "webview" && !refused && nativeHtmlViews();
+  const [failedGame, setFailedGame] = useState<string | null>(null);
+  const native = still !== "webview" && refused === null && nativePageAllowed(snapshot);
   const latest = useRef({ snapshot, theme, insets });
   latest.current = { snapshot, theme, insets };
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
@@ -114,13 +124,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   driveGrantRef.current = driveGrant;
   const drive = useMemo(() => htmlViewDrive(() => driveGrantRef.current), []);
 
-  const html = useMemo(() => {
+  const source = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
     hellos.current = 0;
-    return injectHtmlViewBridge(snapshot.html, {
+    const init: HtmlViewInit = {
       storage,
       data: s.data ?? null,
       theme: th,
@@ -128,9 +138,11 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       ...(kind ? { kind } : {}),
       ...(title ? { title } : {}),
       ...(still ? { live: false } : {}),
-    }, native ? nativeFontFaces() : "");
+    };
+    if (snapshot.game !== undefined) return native ? runeGameScript(snapshot.game, init) : runeGameDocument(snapshot.game, init);
+    return injectHtmlViewBridge(snapshot.html, init, native ? nativeFontFaces() : "");
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
-  }, [snapshot.html, theme.dark, native, still, kind, title]);
+  }, [snapshot.html, snapshot.game, theme.dark, native, still, kind, title]);
 
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
@@ -144,7 +156,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     [id, native],
   );
 
-  const { audio, player } = useHtmlViewAudio(html, () => !still && !!driveGrantRef.current?.indexedOwner(), post);
+  const { audio, player } = useHtmlViewAudio(source, () => !still && !!driveGrantRef.current?.indexedOwner(), post);
 
   useEffect(() => {
     const page = known.current;
@@ -182,6 +194,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
       if (!isHtmlViewPageMessage(m)) return;
+      if (m.type === "stella:game-error") {
+        if (snapshot.game === undefined || !fromWebview) return;
+        setFailedGame(snapshot.game);
+        onError?.(typeof m.message === "string" ? m.message.slice(0, 1024) : "The game could not start.");
+        onShownRef.current?.();
+        return;
+      }
       if (m.type === "stella:view-drive-src") {
         // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
         const pictureId = m.id;
@@ -240,7 +259,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
         .then(() => {
-          if (!views.call) throw new Error("This Stella can't answer an HTML view's calls.");
+          if (!views.call) throw new Error("This Stella can't answer a view's calls.");
           return views.call(filePath, method, args, progress);
         })
         .then(
@@ -248,7 +267,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still, drive, audio, native],
+    [views, filePath, post, still, drive, audio, native, snapshot.game, onError],
   );
 
   const servePicture = useCallback(
@@ -261,19 +280,21 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     [drive],
   );
 
+  if (failedGame === snapshot.game) return <ViewFailed onRetry={still ? undefined : () => setFailedGame(null)} />;
   if (native) {
+    const Page = snapshot.game !== undefined ? "runegame" : "htmlpage";
     return (
-      <><htmlpage
+      <><Page
         id={`${id}-native`}
         grow={1}
         minH={0}
         w="full"
-        html={html}
+        {...(snapshot.game !== undefined ? { gameSource: source } : { html: source })}
         dark={theme.dark}
         {...(still ? { inert: true, still: true } : {})}
         onPageState={(e: HtmlPageState) => {
           if (e.state === "fallback") {
-            console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
+            console.info(`[${snapshot.game !== undefined ? "rune-game" : "html-view"}] ${filePath} opens in the WebView: ${e.reason}`);
             onPaintedRef.current?.({ native: false, reason: e.reason });
             setRefused(e.reason);
           } else if (e.state === "navigate") {
@@ -288,7 +309,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
               }
             }
           } else if (e.state === "painted") {
-            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
+            console.info(`[${snapshot.game !== undefined ? "rune-game" : "html-view"}] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
             onShownRef.current?.();
           }
@@ -319,7 +340,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       w="full"
       label={title ?? translateNow("shell.display.viewKit.view")}
       transparent
-      html={html}
+      html={source}
       protocols={PICTURE_PROTOCOLS}
       onRequest={(r: WebviewRequest) => servePicture(r.url, r.headers, (res) => stella.engine.webview.respond(r.rid, res))}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}

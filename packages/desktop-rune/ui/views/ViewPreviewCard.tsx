@@ -10,6 +10,7 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
+import { isScriptedPage, type ScriptedPage } from "./HtmlViewFrame";
 import { HtmlViewPreview } from "./HtmlViewPreview";
 import type { ViewSnapshot } from "@stella/views/session";
 import { openIndexedView } from "../apps/open-indexed-view";
@@ -122,7 +123,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const [still, setStill] = useState<ViewChild | null>(() => current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
   const [failed, setFailed] = useState(false);
   const [rune, setRune] = useState<ViewSnapshot | null>(null);
-  const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
+  const [page, setPage] = useState<ScriptedPage | null>(null);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -180,8 +181,8 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
       setRune(snapshot.rune ? snapshot : null);
       if (snapshot.rune) { setPage(null); return; }
-      if (snapshot.html && !snapshot.tree) {
-        setPage(snapshot as ViewSnapshot & { html: string });
+      if (isScriptedPage(snapshot)) {
+        setPage(snapshot);
         return;
       }
       if (!snapshot.tree) {

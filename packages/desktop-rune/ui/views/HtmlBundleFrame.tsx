@@ -1,7 +1,7 @@
 import { open, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { HtmlViewBundle } from "@stella/views/html-view";
+import { runeGameDocument, type HtmlViewBundle } from "@stella/views/html-view";
 import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import { useT } from "@/shared/i18n";
@@ -67,9 +67,9 @@ async function bundleBytes(path: string, signal: AbortSignal) {
 }
 
 /** Only a live, owned desktop tab. No page calls, Stella API, account data, storage, picture
- * handler, helper credentials or signed URL. Answer only the single pinned document, as raw bytes
- * (not a huge HTML prop or NavigateToString). Its sandbox has an opaque origin and no subresources. */
-type Props = { bundle: HtmlViewBundle; id: string; title?: string; drive: ViewDriveGrant };
+ * handler, helper credentials or signed URL. Answer only the pinned script or document via the
+ * binary channel. The fallback WebView has an opaque origin and no network subresources. */
+type Props = { game?: boolean; bundle: HtmlViewBundle; id: string; title?: string; drive: ViewDriveGrant };
 
 export function HtmlBundleFrame({ cover, ...props }: Props & { cover: ReactNode }) {
   const owner = useIndexedOwner(props.drive);
@@ -77,18 +77,18 @@ export function HtmlBundleFrame({ cover, ...props }: Props & { cover: ReactNode 
   return owner ? <BundleDocument {...props} /> : cover;
 }
 
-function BundleDocument({ bundle, id, title, drive }: Props) {
+function BundleDocument({ bundle, id, title, drive, game }: Props) {
   const t = useT();
   const [attempt, retry] = useState(0);
   const [failed, fail] = useState(false);
-  const [native, setNative] = useState(() => nativeHtmlAllowed(["html-page-schemes", "html-page-webgl2"]) && typeof stella.engine.htmlpage?.respond === "function");
+  const [native, setNative] = useState(() => nativeHtmlAllowed(["html-page-schemes", game ? "rune-game-v1" : "html-page-webgl2"]) && typeof stella.engine.htmlpage?.respond === "function");
   const [controller] = useState(() => new AbortController());
   const [epoch] = useState(readBackendAccountEpoch);
   const [instance] = useState(() => crypto.randomUUID());
   const nativeId = `bundle-${instance}-native`;
   const url = `${SCHEME}://localhost/${instance}/${attempt}`;
   const allowed = () => epoch === readBackendAccountEpoch() && !controller.signal.aborted && drive.indexedOwner();
-  // A native refusal can be asynchronous. Hand the exact checked bytes to the WebView once instead
+  // A native refusal can be asynchronous. Reuse the exact checked bytes in the WebView once instead
   // of downloading them again. Don't keep a second copy in a running (or minimised) tab.
   const startup = useRef<{ bytes: Uint8Array; expiry: ReturnType<typeof setTimeout> } | null>(null);
   const release = useCallback(() => {
@@ -102,7 +102,13 @@ function BundleDocument({ bundle, id, title, drive }: Props) {
 
   const serve = async (request: HtmlPageRequest | WebviewRequest) => {
     const respond = (body?: Uint8Array) => {
-      const response = body ? { status: 200, headers, body } : { status: 404, body: "" };
+      // Only adapt verified JS for a sandboxed WebView. The native player gets the exact module bytes.
+      if (game && body && !native) {
+        const script = new TextDecoder("utf-8", { fatal: true }).decode(body);
+        body = new TextEncoder().encode(runeGameDocument(script));
+      }
+      const responseHeaders = game && native ? { ...headers, "content-type": "text/javascript; charset=utf-8" } : headers;
+      const response = body ? { status: 200, headers: responseHeaders, body } : { status: 404, body: "" };
       return native ? stella.engine.htmlpage.respond(nativeId, request.rid, response) : stella.engine.webview.respond(request.rid, response);
     };
     const get = "method" in request ? request.method === "GET" : native; // the engine requests only the document
@@ -127,8 +133,9 @@ function BundleDocument({ bundle, id, title, drive }: Props) {
   };
   if (failed) return <ViewFailed onRetry={() => { fail(false); retry(attempt + 1); }} />;
   if (native) {
+    const Page = game ? "runegame" : "htmlpage";
     return (
-      <htmlpage
+      <Page
         id={nativeId}
         grow={1}
         minH={0}

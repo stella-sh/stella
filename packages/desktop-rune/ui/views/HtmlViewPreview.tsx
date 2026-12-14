@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { viewSourceHash } from "@stella/views/paths";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useTokens } from "../theme";
-import { HtmlViewFrame, nativeHtmlViews, type HtmlViewFrameProps } from "./HtmlViewFrame";
+import { HtmlViewFrame, nativePageAllowed, type HtmlViewFrameProps } from "./HtmlViewFrame";
 import { ownViewDrive } from "./view-drive-access";
 
 type Props = Pick<HtmlViewFrameProps, "filePath" | "snapshot" | "theme" | "title"> & { width: number; height: number; scale: number; fallback: ReactNode };
@@ -94,8 +94,8 @@ export function HtmlViewPreview(props: Props) {
   const { filePath, snapshot, theme, title, width, height, scale } = props;
   const [id] = useState(() => `view-still-${++serial}`);
   const [refused, setRefused] = useState<string | null>(null);
-  const hash = snapshot.sourceHash ?? viewSourceHash(snapshot.html);
-  const capture = !platformCapabilities.webChat && (!nativeHtmlViews() || refused === hash);
+  const hash = snapshot.sourceHash ?? viewSourceHash(snapshot.game ?? snapshot.html);
+  const capture = !platformCapabilities.webChat && (!nativePageAllowed(snapshot) || refused === hash);
   const cacheKey = useMemo(() => {
     if (!capture) return null;
     // Data updates and saved selections change the picture without a new source version.

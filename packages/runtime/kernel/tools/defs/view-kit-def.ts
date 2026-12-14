@@ -1,7 +1,7 @@
 export const VIEW_KIT_TOOL_NAME = "view_kit";
 
 export const VIEW_KIT_TOOL_DESCRIPTION =
-  "Rune for a ```view block inside a reply. Start with // @stella/rune 1 on its own line, then consts and one JSX root. ui (@rune/ui), stella and view are in scope. " +
+  "Rune for a ```view block inside a reply. Start with // @stella/rune 1 on its own line, then consts and one JSX root. ui (@rune/ui), stella and view are in scope. Games and 3D need a saved Rune file via view, not a reply block. " +
   "Pass name for props and an example, check for the block's source without fences, or neither for the index. Checking does not send the block.";
 export const VIEW_KIT_TOOL_PARAMETERS: Record<string, unknown> = {
   type: "object",

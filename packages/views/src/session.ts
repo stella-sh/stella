@@ -1,11 +1,11 @@
-import { compileRuneViewSource, isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { compileInlineView, compileRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
 import { lowerRuneRows } from "./rune-rows";
 import { utf8Length } from "./head-measure";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
 import { isHtmlViewSource } from "./html-view";
 import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
-import { inlineViewModule } from "./shorthand";
+import { isRuneGameSource, isRuneViewSource, runeGameBundle, type RuneGameBundle } from "./rune-source";
 import {
   VIEW_LIMITS,
   VIEW_PROTOCOL,
@@ -140,6 +140,10 @@ export type ViewSnapshot = {
   html?: string;
   /** Versioned Rune script. Only hosts that can run it directly receive this instead of a portable tree. */
   rune?: string;
+  /** A standalone, transpiled game module. Its platform player owns its VM and canvas. */
+  game?: string;
+  /** Pinned game for an owned desktop tab only. All other surfaces render the ordinary Rune cover. */
+  runeGameBundle?: RuneGameBundle;
   kind?: "app" | "view";
   /** A page has a VM outside the session; give it the saved values and data. */
   storage?: Record<string, unknown>;
@@ -515,11 +519,23 @@ export class ViewSession {
       await this.loadPage(source, fileName);
       return;
     }
+    if (!this.options.inline && isRuneGameSource(source)) {
+      // Games always own their VM, including on hosts without the native Rune UI leaf.
+      if (this.pageMode && this.snapshot.game && this.source === source && this.fileName === fileName) {
+        return this.loadPage(source, fileName, { game: this.snapshot.game });
+      }
+      const compiled = compileRuneViewSource(source, { playback: true });
+      if (!compiled.ok) {
+        this.publish({ status: "failed", problem: { ...compiled.error, phase: "compile" } });
+        return;
+      }
+      return this.loadPage(source, fileName, { game: compiled.code });
+    }
     if (!this.options.inline && this.options.nativeRune && isRuneViewSource(source)) {
       // Read storage while the compiler works. Identical reloads already have
       // their compiled page; don't parse the list templates a second time.
       if (this.pageMode && this.snapshot.rune && this.source === source && this.fileName === fileName) {
-        return this.loadPage(source, fileName, this.snapshot.rune);
+        return this.loadPage(source, fileName, { rune: this.snapshot.rune });
       }
       const storage = this.storageCache ? null : this.options.storage.load().catch(() => ({}));
       const result = compileRuneViewSource(source);
@@ -538,16 +554,16 @@ export class ViewSession {
         if (this.disposed || this.source !== source) return;
       }
       if (admitted && fits(JSON.stringify([this.storageCache, this.data]), 1984 * 1024)) {
-        return this.loadPage(source, fileName, fits(rows, 448 * 1024) ? rows : result.code);
+        return this.loadPage(source, fileName, { rune: fits(rows, 448 * 1024) ? rows : result.code });
       }
     }
     if (this.pageMode) {
       this.pageMode = false;
-      this.snapshot = { ...this.snapshot, html: undefined, rune: undefined, storage: undefined, data: undefined };
+      this.snapshot = { ...this.snapshot, html: undefined, rune: undefined, game: undefined, runeGameBundle: undefined, kind: undefined, storage: undefined, data: undefined };
     }
     this.source = source;
     this.fileName = fileName;
-    const compiled = compileView(this.options.inline ? inlineViewModule(source) : source, fileName);
+    const compiled = this.options.inline ? compileInlineView(source, fileName) : compileView(source, fileName);
     if (!compiled.ok) {
       const { line, column } = compiled.error;
       this.publish({
@@ -563,9 +579,9 @@ export class ViewSession {
     await this.start(compiled.view, restore ?? undefined);
   }
 
-  /** Native Rune and HTML pages own their VM. The session still owns permissions, storage and live data. */
-  private async loadPage(source: string, fileName: string, rune?: string) {
-    if (this.pageMode && source === this.source && fileName === this.fileName && this.snapshot.rune === rune) {
+  /** Native Rune, games and HTML pages own their VM. The session still owns permissions, storage and live data. */
+  private async loadPage(source: string, fileName: string, { rune, game }: { rune?: string; game?: string } = {}) {
+    if (this.pageMode && this.snapshot.status !== "failed" && source === this.source && fileName === this.fileName && this.snapshot.rune === rune && this.snapshot.game === game) {
       if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
       return;
     }
@@ -599,9 +615,11 @@ export class ViewSession {
       status: "running",
       tree: null,
       measuring: false,
-      html: rune === undefined ? source : undefined,
+      html: rune === undefined && game === undefined ? source : undefined,
       rune,
-      ...(rune ? { kind: this.options.kind ?? "view" } : {}),
+      game,
+      runeGameBundle: rune ? runeGameBundle(source) ?? undefined : undefined,
+      kind: rune || game ? this.options.kind ?? "view" : undefined,
       storage: { ...this.storageCache },
       data: this.data,
       rev: this.snapshot.rev + 1,
@@ -617,7 +635,7 @@ export class ViewSession {
     this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
   }
 
-  /** A call from a native Rune or HTML page: the same rules and capabilities a TSX view's calls have. */
+  /** A call from a native Rune, game or HTML page: the same rules and capabilities a TSX view's calls have. */
   async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
     if (!this.pageMode) throw new Error("only a running page calls the session directly");
     if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
@@ -763,6 +781,7 @@ export class ViewSession {
         indexCanvases(shared, this.canvasNodes);
         const elapsed = this.options.now() - this.loadStartedAt;
         const next: Partial<ViewSnapshot> = { status: "running", tree: shared, rev: this.snapshot.rev + 1, sourceHash: sourceHashOf(view) };
+        if (firstTree) next.runeGameBundle = runeGameBundle(view.source) ?? undefined;
         if (typeof shared === "object" && shared?.t === "Rune" && shared.p?.awaitingViewport === true) {
           this.publish({ ...next, status: "loading", measuring: true });
           return;
@@ -1069,7 +1088,7 @@ export class ViewSession {
     if ((kind !== "app" && kind !== "view") || this.disposed || kind === (this.options.kind ?? "view")) return;
     this.options.kind = kind;
     if (!this.source || !isRuneViewSource(this.source)) return;
-    if (this.snapshot.rune) {
+    if (this.snapshot.rune || this.snapshot.game) {
       this.gestureAt = null;
       this.publish({ kind, rev: this.snapshot.rev + 1 });
       return;

@@ -1,5 +1,7 @@
 # Rune Apps & Views · v1
 
+For games, 3D and real-time canvas use [GAME.md](GAME.md) instead of this UI entry point.
+
 Write one `.view.tsx`, no imports, no CSS or files. The first line must be exactly `// @stella/rune 1`. CommonJS in the isolated PsychoScript VM, not React. Example:
 
 ```tsx

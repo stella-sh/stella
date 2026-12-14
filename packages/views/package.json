@@ -10,6 +10,7 @@
     "./compile": "./src/compile.ts",
     "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
+    "./rune-source": "./src/rune-source.ts",
     "./rune-bridge": "./src/rune-bridge.ts",
     "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",
@@ -51,9 +52,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@stella/contracts": "workspace:*",
+    "fflate": "0.8.4",
     "sucrase": "^3.35.1",
-    "typescript": "~6.0.3",
-    "@stella/contracts": "workspace:*"
+    "typescript": "~6.0.3"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

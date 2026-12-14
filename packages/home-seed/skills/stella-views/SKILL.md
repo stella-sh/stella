@@ -1,14 +1,15 @@
 ---
 name: stella-views
-description: Build or edit a Stella View or App (report, plan, dashboard, tracker, game, tool) with the `view` tool or `STELLA_VIEWS=1`. Start new work in Rune TSX, including reports. Keep existing formats. For one-off interactions inside a reply use a ```view block instead.
+description: Build or edit a Stella View or App (report, plan, dashboard, tracker, game, tool) with the `view` tool or `STELLA_VIEWS=1`. New work is Rune, including reports, 3D and games. Edit existing formats in place. For one-off interactions inside a reply use a ```view block instead.
 ---
 
 # Stella Views
 
 Use **Rune** for new Views and Apps on every device. A report, comparison or explainer goes in Views (default); a reusable tool, planner or game goes in Apps (`kind: "app"`). Both sync and keep version history. The View is the deliverable, not a file beside it.
 
-- **New:** read [RUNE.md](RUNE.md) for layout, controls, charts, saved state and a complete App. Use [HTML.md](HTML.md) only for a required web API or library Rune lacks (e.g. WebGL, DOM, Drive media).
-- **Editing:** `view({slug, read:true})` gets the latest source. Keep its format, slug and storage keys. Edit HTML with [HTML.md](HTML.md), Rune with [RUNE.md](RUNE.md), older kit TSX (`export default function`) in place. Don't migrate. Inside a reply use the same Rune first line, then just the body of render: consts and one JSX root. `view_kit` shows examples.
+- **Games, 3D, WebGL and real-time canvas:** read [GAME.md](GAME.md). Start with `// @stella/rune 1`, then `// @rune/game` and export `play`. Use a saved View or App, never a reply block.
+- **Other new work:** read [RUNE.md](RUNE.md) for `@rune/ui` layout, controls, charts, saved state and a complete App. No new HTML Views or Apps.
+- **Editing:** `view({slug, read:true})` gets the latest source. Keep its format, slug and storage keys. Edit HTML with [HTML.md](HTML.md), Rune with the matching guide above, older kit TSX (`export default function`) in place. Don't migrate. Inside a reply use the same Rune first line, then just the body of render: consts and one JSX root. `view_kit` shows examples.
 - **No `view` tool:** with `STELLA_VIEWS=1` use the local workflow below; with neither, deliver a standalone HTML page.
 
 ## Save and show
