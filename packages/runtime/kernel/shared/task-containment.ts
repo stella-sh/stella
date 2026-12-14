@@ -60,7 +60,9 @@ export const claimLinuxShellSlot = (
   }
   const executablePath = resolveExecutablePath(command, env);
   if (!executablePath) return null;
-  return claimLinuxLaunchSlot(linuxTaskHost(), { cwd, executablePath, argv: [command, ...args], env });
+  const host = linuxTaskHost();
+  if (!host) return null;
+  return claimLinuxLaunchSlot(host, { cwd, executablePath, argv: [command, ...args], env });
 };
 const scopeMembers = (cgroupDir: string): number[] => {
   try {
@@ -230,7 +232,9 @@ export const prepareContainedLaunch = (
   args: readonly string[],
 ) => {
   if (label && process.platform === "linux") {
-    const containment = createLinuxScope(label);
+    const host = linuxTaskHost();
+    if (!host) return { containment: { kind: "none" } as const, command, args: [...args] };
+    const containment = createLinuxScope(label, host);
     return { containment, ...enterLinuxScope(containment, command, args) };
   }
   const containment: TaskContainment = label && label !== "code" && windowsFfiLoad &&
