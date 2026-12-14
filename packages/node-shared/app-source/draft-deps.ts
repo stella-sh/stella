@@ -1,12 +1,11 @@
 import { savedAgeMs } from "@stella/contracts/server-clock";
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDirectoryLink, linkDirectorySync, linkedWorktree, removeDirectoryLinkSync, removeTree } from "./dir-links.js";
-import { forkDelayed, sleep } from "../shared/effect-timers.js";
-import { git } from "./git.js";
+import { sleep } from "../shared/effect-timers.js";
+import { git, run } from "./git.js";
 
 export type DraftDependencies = { mode: "ready" | "linked" | "installed"; ms: number };
 
@@ -97,7 +96,8 @@ const readManifest = (file: string) => {
   }
 };
 
-const sharedWorkspaceDirs = (root: string): string[] => {
+/** Workspace packages the root's overrides put in place of registry ones (and theirs): a package set holds their source. */
+export const sharedWorkspaceDirs = (root: string): string[] => {
   const byName = new Map<string, string>();
   for (const dir of workspaceDirs(root)) {
     const name = readManifest(path.join(root, dir, "package.json"))?.name;
@@ -239,28 +239,11 @@ const intact = (store: string): boolean => {
   return true;
 };
 
-const install = (bun: string, cwd: string, timeoutMs: number) =>
-  new Promise<void>((resolve, reject) => {
-    const child = spawn(bun, ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary"], {
-      cwd,
-      stdio: ["ignore", "ignore", "pipe"],
-      windowsHide: true,
-    });
-    let stderr = "";
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-      stderr = (stderr + chunk).slice(-2000);
-    });
-    const cancelKill = forkDelayed(timeoutMs, () => child.kill());
-    child.on("error", (error) => {
-      cancelKill();
-      reject(error);
-    });
-    child.on("close", (code) => {
-      cancelKill();
-      if (code === 0) resolve();
-      else reject(new Error(`Installing the draft's packages failed. ${stderr.trim().slice(-400)}`));
-    });
-  });
+// Through git.ts's run, so a caller's child scope (an update check over its budget) ends the install with it.
+const install = async (bun: string, cwd: string, timeoutMs: number, options: { background?: boolean; signal?: AbortSignal }) => {
+  const result = await run(bun, ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary"], { cwd, timeoutMs, ...options });
+  if (result.code !== 0) throw new Error(`Installing the packages failed. ${result.stderr.trim().slice(-400)}`);
+};
 
 const withLock = async <T>(lock: string, timeoutMs: number, work: () => Promise<T>): Promise<T> => {
   const until = performance.now() + timeoutMs;
@@ -310,7 +293,10 @@ export const ensurePackageSet = async (options: {
   appRoot: string;
   bun?: string;
   timeoutMs?: number;
-}): Promise<{ store: string; built: boolean }> => {
+  /** Install at low priority, as the update checks run. */
+  background?: boolean;
+  signal?: AbortSignal;
+}): Promise<{ store: string; built: boolean; fingerprint: string }> => {
   refuseEscapes(options.source);
   const fingerprint = dependencyFingerprint(options.source);
   const sets = packageSetsDir(options.appRoot);
@@ -322,11 +308,11 @@ export const ensurePackageSet = async (options: {
       return false;
     }
   };
-  if (ready()) return { store, built: false };
+  if (ready()) return { store, built: false, fingerprint };
   fs.mkdirSync(sets, { recursive: true });
   const timeoutMs = options.timeoutMs ?? 300_000;
   return withLock(`${store}.lock`, timeoutMs + 60_000, async () => {
-    if (ready()) return { store, built: false };
+    if (ready()) return { store, built: false, fingerprint };
     await removeTree(store);
     for (const file of manifestFiles(options.source)) {
       const from = path.join(options.source, file);
@@ -334,10 +320,13 @@ export const ensurePackageSet = async (options: {
       fs.mkdirSync(path.dirname(path.join(store, file)), { recursive: true });
       fs.copyFileSync(from, path.join(store, file));
     }
-    await install(options.bun ?? (process.env.STELLA_BUN_PATH?.trim() || "bun"), store, timeoutMs);
-    if (!intact(store)) throw new Error("The draft's packages are incomplete after installing them.");
+    await install(options.bun ?? (process.env.STELLA_BUN_PATH?.trim() || "bun"), store, timeoutMs, {
+      ...(options.background ? { background: true } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!intact(store)) throw new Error("The packages are incomplete after installing them.");
     fs.writeFileSync(path.join(store, READY), fingerprint);
-    return { store, built: true };
+    return { store, built: true, fingerprint };
   });
 };
 
@@ -445,6 +434,12 @@ export const ignoreLinkedModules = (appRoot: string) => {
   } catch {}
 };
 
+/** After a set was built: removes the sets nothing uses any more, keeping the app's, every worktree's and `keep`'s. */
+export const pruneUnusedPackageSets = async (appRoot: string, keep: string[]) => {
+  const others = await worktreeRoots(appRoot);
+  await removeUnusedPackageSets(appRoot, [...keep, ...others.map(dependencyFingerprint)]).catch(() => undefined);
+};
+
 const appPackagesUsable = (appRoot: string) => {
   const modules = lstat(path.join(appRoot, "node_modules"));
   return modules?.isDirectory() === true && !modules.isSymbolicLink() && intact(appRoot);
@@ -475,9 +470,6 @@ export const prepareDraftDependencies = async (options: {
   const already = linkedTo(draftRoot, store);
   await linkPackageSet(draftRoot, store);
   ignoreLinkedModules(appRoot);
-  if (built) {
-    const others = await worktreeRoots(appRoot);
-    await removeUnusedPackageSets(appRoot, [draftRoot, ...others].map(dependencyFingerprint)).catch(() => undefined);
-  }
+  if (built) await pruneUnusedPackageSets(appRoot, [dependencyFingerprint(draftRoot)]);
   return { mode: built ? "installed" : already ? "ready" : "linked", ms: Date.now() - startedAt };
 };
