@@ -17,6 +17,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 rune = { git = "https://github.com/stella-sh/rune", rev = "1959ac9493068dddf4b7888fc182e28dece531f0", features = ["tooling"] }
 rune-kit = { git = "https://github.com/stella-sh/rune", rev = "1959ac9493068dddf4b7888fc182e28dece531f0", features = ["markdown", "mermaid"] }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "1959ac9493068dddf4b7888fc182e28dece531f0" }
 rune-fx = { git = "https://github.com/stella-sh/rune", rev = "1959ac9493068dddf4b7888fc182e28dece531f0" }
 rune-light = { git = "https://github.com/stella-sh/rune", rev = "1959ac9493068dddf4b7888fc182e28dece531f0" }
 wgpu = { version = "~30.0.1", default-features = false }

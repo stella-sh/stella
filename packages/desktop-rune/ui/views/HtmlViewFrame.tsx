@@ -17,7 +17,7 @@ const engineFeatures = (): Set<string> =>
   new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
 
 /** The phone's platform (`__native.env.platform`), or null off the phone. */
-const phonePlatform = (): "ios" | "android" | null => {
+export const phonePlatform = (): "ios" | "android" | null => {
   if (!onPhone()) return null;
   const platform = (globalThis as { __native?: { env?: { platform?: string } } }).__native?.env?.platform;
   return platform === "android" ? "android" : "ios";

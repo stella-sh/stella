@@ -9,7 +9,8 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import { HtmlViewFrame, nativeHtmlViews, phonePlatform } from "./HtmlViewFrame";
+import { RunePageFrame } from "./RunePageFrame";
 import type { ViewSnapshot } from "@stella/views/session";
 import { ownViewDriveOpener } from "./view-drive-access";
 import { onPhone, usePhoneSafeTop } from "../shell/phone";
@@ -159,8 +160,9 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // view tiles composites one quad per tile rather than every scaled node in it.
   const [settled, setSettled] = useState(() => stills.has(key));
   const [failed, setFailed] = useState(false);
+  const [rune, setRune] = useState<ViewSnapshot | null>(null);
   const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
-  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
+  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: phonePlatform() ?? "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const active = useRetainedSurfaceActive();
@@ -176,6 +178,8 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     setStill(next);
     setSettled(next !== null);
     setFailed(false);
+    setRune(null);
+    setPage(null);
   }, [key, version]);
   useEffect(() => {
     if (!onScreen) return;
@@ -217,6 +221,11 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     const running = Boolean(views.snapshot(filePath)?.tree);
     let pad = DESIGN_PAD;
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
+      setRune(snapshot.rune ? snapshot : null);
+      if (snapshot.rune) {
+        setPage(null);
+        return;
+      }
       if (snapshot.html && !snapshot.tree) {
         setPage(snapshot as ViewSnapshot & { html: string });
         return;
@@ -225,6 +234,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         if (snapshot.problem) setFailed(true);
         return;
       }
+      setPage(null);
       if (!running && pad && typeof snapshot.tree === "object" && snapshot.tree.t === "Rune") {
         pad = 0;
         views.viewport(filePath, DESIGN_W, DESIGN_H);
@@ -291,7 +301,11 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} {...(phonePage ? { border: tk.c.panelSurfaceBorder, onLayout: onTileLayout } : {})}>
-        {phonePage ? (
+        {rune && onScreen ? (
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
+            <RunePageFrame id={`${scope}-page`} filePath={filePath} snapshot={rune} theme={theme} title={title} still />
+          </col>
+        ) : phonePage ? (
           <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
             <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} openDrive={ownViewDriveOpener(filePath)} />
           </col>

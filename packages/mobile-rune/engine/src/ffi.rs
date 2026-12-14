@@ -498,6 +498,9 @@ pub unsafe extern "C" fn sme_field_event(node: u32, json: *const u8, len: usize)
 /// changes nothing either, `input::echo`), so they draw nothing; the rest draws the frame they
 /// come in, as any posted job does.
 fn field_event(s: &mut Win, tx: &mut rune::Tx, n: u32, v: serde_json::Value) {
+    if crate::rune_page::is_field(n) {
+        return crate::rune_page::field_event(s, tx, n, &v);
+    }
     let e = v.get("e").and_then(|x| x.as_str()).unwrap_or("");
     if !matches!(e, "input" | "selection") {
         windows::redraw();

@@ -470,6 +470,21 @@ export type ListProps = BoxProps & {
   onVisibleRows?: (r: { first: number; last: number; end: number }) => void;
 };
 
+/** One isolated, untrusted Rune script. Events include a mount id so an old VM can't reach a new page. */
+export type RunePageProps = BoxProps & {
+  runeVersion: 1;
+  runeActive?: boolean;
+  runeSession: string;
+  runeSource: string;
+  runeInitial: string;
+  dark: boolean;
+  still?: boolean;
+  onRunePost: (event: { session: string; message: string }) => void;
+  onRuneError: (event: { session: string; message: string }) => void;
+  onRuneReady: (event: { session: string }) => void;
+  onRunePress: (event: { session: string }) => void;
+};
+
 /**
  * What a native HTML page reports: its first frame (physical `w`×`h`), the first frame at a new size (`resized`), its
  * document height in CSS px (`content`), that it must leave for a `<webview>`, or a link it was asked to follow.

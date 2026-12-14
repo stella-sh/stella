@@ -24,6 +24,7 @@ pub struct Win {
     pub node: u32,
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
+    pub rune_fields: crate::rune_page::Fields,
     /// Set by the `bg` command; wins over the `<window>`'s own `bg`.
     pub bg: Option<rune::Color>,
 }
@@ -151,6 +152,10 @@ thread_local! {
     static RIDERS: std::cell::RefCell<std::collections::HashSet<u32>> = std::cell::RefCell::new(std::collections::HashSet::new());
     static A11Y: std::cell::Cell<[bool; 4]> = const { std::cell::Cell::new([false; 4]) };
     static TEXT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+pub fn reduced_motion() -> bool {
+    crate::motion::reduced(A11Y.with(|a| a.get()[3]))
 }
 
 pub fn system_dark() -> Option<bool> {
@@ -403,6 +408,7 @@ fn drain() {
         crate::native::forget(*n);
         crate::stage::forget(*n);
         crate::html_page::forget(*n);
+        crate::rune_page::forget(*n);
         #[cfg(any(target_os = "ios", target_os = "android"))]
         crate::webview::forget(*n);
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -638,6 +644,7 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     crate::view_frames::poll(tx);
     crate::html_page::poll(node, tx);
+    changed |= crate::rune_page::poll(s, tx);
     changed
 }
 

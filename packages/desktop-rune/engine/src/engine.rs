@@ -139,6 +139,15 @@ pub fn read<R>(f: impl FnOnce(&Engine) -> R) -> R {
     ENGINE.with(|e| f(&e.borrow()))
 }
 
+/// A VM may deliver a callback during construction, which already holds a shared borrow.
+pub fn try_touch(id: u32) {
+    ENGINE.with(|e| {
+        if let Ok(mut e) = e.try_borrow_mut() {
+            e.tree.touch(id);
+        }
+    });
+}
+
 pub fn set_out(w: Box<dyn Write + Send>) {
     crate::to_host::start(w);
 }

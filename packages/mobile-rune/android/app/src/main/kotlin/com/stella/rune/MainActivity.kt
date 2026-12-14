@@ -169,6 +169,7 @@ object App : Engine.Callbacks {
       "platform" to "android",
       "musicOverlap" to true,
       "subtargetAtlasUpdates" to true,
+      "runePageV1" to true,
       "osVersion" to Build.VERSION.RELEASE,
       "model" to Build.MODEL,
       "scale" to dm.density.toDouble(),

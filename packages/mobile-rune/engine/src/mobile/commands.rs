@@ -228,6 +228,9 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
     let tkey = node.and_then(key_of);
     let r: Result<Value, String> = (|| {
         match cmd.as_str() {
+            "runepage.post" => {
+                return crate::rune_page::post(st.node, node.ok_or("no target")?, s(&v, "session"), s(&v, "message"));
+            }
             "bg" => {
                 st.bg = Some(v.get("color").and_then(|c| c.as_str()).and_then(crate::props::parse_color).ok_or("bg: needs a color")?);
             }

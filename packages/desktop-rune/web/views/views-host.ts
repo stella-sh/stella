@@ -64,6 +64,10 @@ export type WebViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<Vie
 
 export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   const platform = options.platform ?? "web";
+  // This host also runs on phones. A JS update can land on an older binary:
+  // choose native pages only when the linked phone engine advertises them.
+  const nativeRune = (platform === "ios" || platform === "android") && typeof process !== "undefined" &&
+    (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u).includes("rune-page-v1");
   const asWeb = (theme: ViewTheme): ViewTheme => (theme.platform === platform ? theme : { ...theme, platform });
   const entries = new Map<string, Entry>();
   const known = new Map<string, ConversationView>();
@@ -200,6 +204,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       id: viewKey(filePath),
       title: view?.title ?? viewTitle(filePath),
       kind: view?.kind,
+      nativeRune,
       vm,
       features: [...VIEW_HOST_FEATURES],
       storage,
@@ -247,7 +252,11 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const live = entries.get(filePath);
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
     const data = live?.data != null ? (JSON.parse(live.data) as unknown) : (known.get(filePath)?.data ?? null);
-    const session = new ViewSession({ id: viewKey(key), title: version.title, vm, features: [...VIEW_HOST_FEATURES], storage, capabilities: caps, theme: asWeb(theme), data, requestFrame, now });
+    const session = new ViewSession({
+      id: viewKey(key), title: version.title, kind: known.get(filePath)?.kind, vm,
+      nativeRune: nativeRune && !isInlineViewPath(filePath),
+      features: [...VIEW_HOST_FEATURES], storage, capabilities: caps, theme: asWeb(theme), data, requestFrame, now,
+    });
     session.setVisible(false);
     const entry: Entry = { session, filePath: key, storage, viewId: null, refs: 0, shown: 0, closeTimer: null, waitTimer: null, source: null, data: null, live: null, liveOff: null, preview: version.source };
     entries.set(key, entry);

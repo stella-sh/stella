@@ -1,4 +1,5 @@
-import { isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { compileRuneViewSource, isRuneViewSource, compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { utf8Length } from "./head-measure";
 import { hostZone } from "./zone";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
@@ -138,7 +139,10 @@ export type ViewSnapshot = {
   sourceHash?: string;
   /** An HTML view: the document, drawn by the platform's HTML renderer instead of a tree. Its calls come through `call`. */
   html?: string;
-  /** An HTML view's saved values and data, for its page (a TSX view gets these in its VM). */
+  /** Versioned Rune script. Only hosts that can run it directly receive this instead of a portable tree. */
+  rune?: string;
+  kind?: "app" | "view";
+  /** A page has a VM outside the session; give it the saved values and data. */
   storage?: Record<string, unknown>;
   data?: unknown;
 };
@@ -357,6 +361,7 @@ export type ViewSessionOptions = {
   features?: ViewHostFeature[];
   memoCheck?: boolean;
   inline?: boolean;
+  nativeRune?: boolean;
   kind?: "app" | "view";
   requestFrame: (fn: (time: number) => void) => void;
   now: () => number;
@@ -417,7 +422,7 @@ export class ViewSession {
   private gestureUsed = new Set<ViewCallMethod>();
   private gestureCalls = new Map<ViewCallMethod, number[]>();
   private gestures: { tree: ViewChild | null; ids: Map<number, ViewNode> } | null = null;
-  private htmlMode = false;
+  private pageMode = false;
   readonly logs: ViewLog[] = [];
 
   constructor(options: ViewSessionOptions) {
@@ -433,7 +438,7 @@ export class ViewSession {
           if (value === undefined || value === null) delete this.storageCache[key];
           else this.storageCache[key] = value;
         }
-        if (this.htmlMode) this.publishHtmlState();
+        if (this.pageMode) this.publishPageState();
         else if (this.run) this.run.deliver([{ t: "storage", key, value }]);
         else this.storageWhileStarting.set(key, value);
       }) ?? null;
@@ -520,12 +525,30 @@ export class ViewSession {
     this.loadStartedAt = this.options.now();
     // Inline blocks in a reply can be whole HTML documents too: the chat draws them natively, sized to their content.
     if (isHtmlViewSource(source)) {
-      await this.loadHtml(source, fileName);
+      await this.loadPage(source, fileName);
       return;
     }
-    if (this.htmlMode) {
-      this.htmlMode = false;
-      this.snapshot = { ...this.snapshot, html: undefined, storage: undefined, data: undefined };
+    if (!this.options.inline && this.options.nativeRune && isRuneViewSource(source)) {
+      const result = compileRuneViewSource(source);
+      if (!result.ok) {
+        this.publish({ status: "failed", problem: { ...result.error, phase: "compile" } });
+        return;
+      }
+      // The native leaf admits a 512 KiB module (including the bridge) and
+      // 2 MiB initial JSON. Use the portable VM for larger local documents.
+      if (!this.storageCache) {
+        this.source = source;
+        this.storageCache = await this.options.storage.load().catch(() => ({}));
+        if (this.disposed || this.source !== source) return;
+      }
+      if (utf8Length(result.code) <= 448 * 1024 && utf8Length(JSON.stringify([this.storageCache, this.data])) <= 1984 * 1024) {
+        await this.loadPage(source, fileName, result.code);
+        return;
+      }
+    }
+    if (this.pageMode) {
+      this.pageMode = false;
+      this.snapshot = { ...this.snapshot, html: undefined, rune: undefined, kind: undefined, storage: undefined, data: undefined };
     }
     this.source = source;
     this.fileName = fileName;
@@ -545,9 +568,9 @@ export class ViewSession {
     await this.start(compiled.view, restore ?? undefined);
   }
 
-  /** An HTML view has no VM: the session keeps its source, values and data for the page and answers its calls. */
-  private async loadHtml(source: string, fileName: string) {
-    if (this.htmlMode && source === this.source && fileName === this.fileName) {
+  /** Native Rune and HTML pages own their VM. The session still owns permissions, storage and live data. */
+  private async loadPage(source: string, fileName: string, rune?: string) {
+    if (this.pageMode && source === this.source && fileName === this.fileName && this.snapshot.rune === rune) {
       if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
       return;
     }
@@ -570,8 +593,10 @@ export class ViewSession {
       else this.storageCache[key] = value;
     }
     this.storageWhileStarting.clear();
-    const first = !this.htmlMode && this.snapshot.firstRenderMs === null;
-    this.htmlMode = true;
+    const first = !this.pageMode && this.snapshot.firstRenderMs === null;
+    this.pageMode = true;
+    this.gestureAt = null;
+    this.gestureLabel = undefined;
     let elapsed = this.options.now() - this.loadStartedAt;
     // The status file settles on a changed time: two loads in the same millisecond still read as a new render.
     if (elapsed === (first ? this.snapshot.firstRenderMs : this.snapshot.swapMs)) elapsed += 0.001;
@@ -579,7 +604,9 @@ export class ViewSession {
       status: "running",
       tree: null,
       measuring: false,
-      html: source,
+      html: rune === undefined ? source : undefined,
+      rune,
+      kind: rune ? this.options.kind ?? "view" : undefined,
       storage: { ...this.storageCache },
       data: this.data,
       rev: this.snapshot.rev + 1,
@@ -590,19 +617,19 @@ export class ViewSession {
     });
   }
 
-  private publishHtmlState() {
-    if (!this.htmlMode) return;
+  private publishPageState() {
+    if (!this.pageMode) return;
     this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
   }
 
-  /** A call from an HTML view's page (`window.stella`): the same rules and capabilities a TSX view's calls have. */
+  /** A call from a native Rune or HTML page: the same rules and capabilities a TSX view's calls have. */
   async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
-    if (!this.htmlMode) throw new Error("only an HTML view's page calls the session directly");
+    if (!this.pageMode) throw new Error("only a running page calls the session directly");
     if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
     const list = Array.isArray(args) ? args : [];
     if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
       await this.changeStorage(method, list);
-      this.publishHtmlState();
+      this.publishPageState();
       return undefined;
     }
     const capability = this.options.capabilities[method];
@@ -611,13 +638,13 @@ export class ViewSession {
     return await capability(list, { viewId: this.id, title: this.options.title, progress: (v) => progress?.(v) });
   }
 
-  /** The person pressed something in an HTML view's page (a real press the renderer saw, never the page's word). */
+  /** The person pressed something in a page (a real press the renderer saw, never the page's word). */
   press() {
-    if (this.htmlMode) this.grantGesture();
+    if (this.pageMode) this.grantGesture();
   }
 
   get isHtml(): boolean {
-    return this.htmlMode;
+    return this.pageMode && this.snapshot.html !== undefined;
   }
 
   private async saveState(): Promise<ViewHookState | null> {
@@ -970,8 +997,8 @@ export class ViewSession {
 
   private toRun(messages: ViewMessage[]) {
     if (messages.length === 0) return;
-    if (this.htmlMode) {
-      this.publishHtmlState();
+    if (this.pageMode) {
+      this.publishPageState();
       return;
     }
     if (this.run) this.run.deliver(messages);
@@ -1069,17 +1096,22 @@ export class ViewSession {
     if ((kind !== "app" && kind !== "view") || this.disposed || kind === (this.options.kind ?? "view")) return;
     this.options.kind = kind;
     if (!this.source || !isRuneViewSource(this.source)) return;
+    if (this.snapshot.rune) {
+      this.gestureAt = null;
+      this.publish({ kind, rev: this.snapshot.rev + 1 });
+      return;
+    }
     if (this.view) void this.restart();
   }
 
   setData(data: unknown) {
     this.data = data;
-    if (this.htmlMode) this.publishHtmlState();
+    if (this.pageMode) this.publishPageState();
     else this.deliver({ t: "data", data });
   }
 
   async restart(): Promise<void> {
-    if (this.htmlMode) {
+    if (this.pageMode) {
       this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });
       return;
     }

@@ -30,6 +30,7 @@ declare const __native: {
     musicOverlap?: boolean;
     /** Rune aa2af4ebd: small damage patches see newly added image atlas pages. */
     subtargetAtlasUpdates?: boolean;
+    runePageV1?: boolean;
     args: string[];
     env: Record<string, string>;
   };

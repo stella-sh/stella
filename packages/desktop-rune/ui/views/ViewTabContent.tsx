@@ -10,7 +10,8 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, phonePlatform } from "./HtmlViewFrame";
+import { RunePageFrame } from "./RunePageFrame";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } from "../shell/phone";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { ownViewDriveOpener } from "./view-drive-access";
@@ -35,7 +36,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;
-  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
+  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: phonePlatform() ?? "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const [live, setLive] = useState<ViewSnapshot | null>(() => views?.snapshot(filePath) ?? null);
@@ -151,7 +152,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   // On the phone, while one of this view's own fields has the keyboard (its ids start with the
-  // scope), the view's frame ends above the viewer's bottom chrome as that rides the keyboard up,
+  // scope followed by a dot, including a native page), the frame ends above the viewer's bottom chrome as it rides the keyboard up,
   // so the field can be scrolled into view over it. It keeps that until another field takes the
   // keyboard (the chat's composer), so the frame settles back with the keyboard as it goes down.
   // Only whether the focused field is this view's (and has the keyboard) re-renders it: focus and
@@ -187,6 +188,9 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
       {phone ? bar : null}
     </col>
   );
+  if (snapshot?.rune) {
+    return frame(<RunePageFrame key={target} id={`${scope}.page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
+  }
   if (snapshot?.html && !snapshot.tree) {
     const page = snapshot as ViewSnapshot & { html: string };
     return frame(

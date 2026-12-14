@@ -93,6 +93,7 @@ final class App {
       "appVideo": true,
       "musicOverlap": true,
       "subtargetAtlasUpdates": true,
+      "runePageV1": true,
       "osVersion": UIDevice.current.systemVersion,
       "model": UIDevice.current.model,
       "deviceName": UIDevice.current.name,

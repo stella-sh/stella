@@ -28,6 +28,8 @@ mod engine;
 mod fx;
 #[path = "../../../desktop-rune/engine/src/html_page.rs"]
 mod html_page;
+#[path = "../../../desktop-rune/engine/src/rune_page.rs"]
+mod rune_page;
 #[path = "../../../desktop-rune/engine/src/keys.rs"]
 mod keys;
 #[path = "../../../desktop-rune/engine/src/markdown.rs"]
