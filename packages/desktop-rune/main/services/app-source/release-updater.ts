@@ -318,6 +318,10 @@ export class ReleaseUpdater {
     return state.active;
   }
 
+  get runningAppDir() {
+    return this.currentDir;
+  }
+
   get runsFromSlot() {
     return this.currentDir !== this.options.layout.sourceAppDir;
   }

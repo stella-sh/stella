@@ -883,6 +883,10 @@ export class AppSourceService {
     return this.state;
   }
 
+  get runningAppDir() {
+    return this.plainUpdater?.runningAppDir ?? this.options.installLayout?.runningAppDir ?? this.options.stellaAppDir;
+  }
+
   start(options: { skipLaunchSettle?: boolean } = {}) {
     if (this.disposed || this.timers.length > 0) return;
     if (this.releaseKeys.problem) {

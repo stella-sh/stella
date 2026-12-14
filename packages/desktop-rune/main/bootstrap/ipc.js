@@ -443,7 +443,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     const anonymousCountsApi = createAnonymousCountsApi({
         counts: services.anonymousCounts,
         installSource: services.installSource,
-        getStellaAppDir: lifecycle.getStellaAppDir,
+        getStellaAppDir: () => state.appSourceService?.runningAppDir ?? lifecycle.getStellaAppDir(),
     });
     const scheduleApi = createScheduleApi({
         getStellaHostRunner: lifecycle.getRunner,

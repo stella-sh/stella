@@ -220,7 +220,7 @@ export const createBootstrapServices = (options) => {
         isSignedIn: async () => Boolean((await authService.getAuthToken())?.trim()),
         hasAccount: () => authService.getHostHasConnectedAccount(),
         isSelfHosted: () => Boolean(launcherServerId()),
-        getStellaAppDir: () => state.stellaAppDir ?? config.stellaAppDir,
+        getStellaAppDir: () => state.appSourceService?.runningAppDir ?? state.stellaAppDir ?? config.stellaAppDir,
     });
     anonymousCounts.start();
     authService.onAccountChange(() => {
