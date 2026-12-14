@@ -99,7 +99,20 @@ Keep the editable project in your workspace; rebuild and repack changes. To reco
 
 ## Larger offline game · owner's desktop only
 
-Bundle everything into one JS file (no headers, imports, external assets, network, Stella bridge, storage or helpers). Export `module.exports.play` as above. Use Web Audio after input where supported. Save in the user's Drive and hash those exact bytes:
+Bundle everything into one JS file (no imports, external assets, network, Stella bridge, storage or helpers). Export `module.exports.play` as above. Use Web Audio after input where supported.
+
+For large music, images or models, **don't compile base64 inside JS string literals**. Keep one pinned file, up to 48 MiB total. After bundling, prepend one `// @rune/asset data:…` line per asset (from byte zero, no blanks, at most 256). `play({canvas, hud, assets})` receives those data URLs in order. For example, make the first track `new Audio(assets[0])` and play on a press. To pack the tracks before hashing:
+
+```js
+// Run with Bun in your scratch folder.
+const tracks = ['intro.mp3', 'race.mp3'];
+const bundle = await Bun.file('game-bundled.js').text();
+const data = await Promise.all(tracks.map(async name =>
+  '// @rune/asset data:audio/mpeg;base64,' + Buffer.from(await Bun.file(name).arrayBuffer()).toString('base64') + '\n'));
+await Bun.write('Game.js', data.join('') + bundle);
+```
+
+Save in the user's Drive and hash those exact bytes:
 
 ```sh
 mkdir -p "$STELLA_DRIVE/Games"
