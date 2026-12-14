@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { forkEvery } from "@stella/node-shared/shared/effect-timers.js";
@@ -27,6 +27,34 @@ const byteOverride = (name: string) => {
   return Number.isSafeInteger(value) ? value : undefined;
 };
 
+// Decide from host capabilities at worker startup, never from a failed
+// scope request. A slow manager, lost keeper or invalid supplied root must
+// not turn a protected desktop into an unprotected one.
+const unsupportedReason = (): string | undefined => {
+  if (process.platform !== "linux" || process.env[TASK_CGROUP_ENV] !== undefined) return;
+  try {
+    const controllers = "/sys/fs/cgroup/cgroup.controllers";
+    const present = (file: string) => Boolean(statSync(file, { throwIfNoEntry: false }));
+    if (!present(controllers) || !readFileSync(controllers, "utf8").split(/\s+/).includes("memory")) {
+      return "no cgroup v2 memory controller";
+    }
+    // A jailed session may have a private D-Bus but no systemd user manager.
+    // Check the host path as well, even when XDG_RUNTIME_DIR was overridden.
+    const dirs = new Set([`/run/user/${process.getuid!()}`, process.env.XDG_RUNTIME_DIR]);
+    const systemd = present("/run/systemd/system");
+    for (const dir of dirs) {
+      if (dir && (present(`${dir}/systemd/private`) || (systemd && present(`${dir}/bus`)))) return;
+    }
+    return "no systemd user manager";
+  } catch {
+    // Inconclusive (e.g. a filesystem error) is not evidence of absence.
+    return;
+  }
+};
+
+const unsupported = unsupportedReason();
+let warned = false;
+
 let host: LinuxTaskHost | undefined;
 let connecting: Promise<void> | undefined;
 let failure = "";
@@ -49,7 +77,7 @@ const connect = async (): Promise<LinuxTaskHost> => {
 // Warm during worker startup. Only a cold launch ever waits, and a failed
 // acquisition never turns into permission to spawn in the desktop's unit.
 export const prepareLinuxTasks = (ready: (host: LinuxTaskHost) => void): Promise<void> | undefined => {
-  if (process.platform !== "linux" || host?.alive() || performance.now() < retryAt) return;
+  if (process.platform !== "linux" || unsupported || host?.alive() || performance.now() < retryAt) return;
   host = undefined;
   connecting ??= connect().then((value) => {
     host = value;
@@ -65,6 +93,13 @@ export const prepareLinuxTasks = (ready: (host: LinuxTaskHost) => void): Promise
 export const isTaskScopeKeeper = (pid: number) => host?.pid === pid && host.alive();
 
 export const linuxTaskHost = () => {
+  if (unsupported) {
+    if (!warned) {
+      warned = true;
+      console.warn(`[task-containment] ${unsupported}; local commands and code helpers will run without separate memory limits. Set ${TASK_CGROUP_ENV} to a delegated sibling cgroup to enable limits.`);
+    }
+    return undefined;
+  }
   if (!host?.alive()) {
     throw new Error([
       "Local execution stopped: Stella needs a separate Linux memory group.",
@@ -103,7 +138,7 @@ export const releaseLinuxScope = ({ cgroupDir }: LinuxScope) => {
   }
 };
 
-export const createLinuxScope = (label: TaskContainmentLabel, parent = linuxTaskHost()): LinuxScope => {
+export const createLinuxScope = (label: TaskContainmentLabel, parent: LinuxTaskHost): LinuxScope => {
   const unit = `${label}-${randomUUID()}`;
   const cgroupDir = path.join(parent.root, unit);
   const scope: LinuxScope = { kind: "linux-scope", unit, cgroupDir };
