@@ -43,7 +43,7 @@
 // The stand-in desktop (Linux): its own session bus, see privateDesktop below
 //   bun scripts/session.ts desktop [state]                       bound global shortcuts, notifications, tray items and menus, keyring items
 //   bun scripts/session.ts desktop shortcut <Ctrl+Shift+Y|id>      press a bound global shortcut (portal Activated, then Deactivated)
-//   bun scripts/session.ts desktop file-dialog <path>...           answer the next open/save dialog with these paths (none queued: it cancels; macOS and Windows too)
+//   bun scripts/session.ts desktop file-dialog <path>...           answer the next open/save dialog with these paths (none queued: it cancels)
 //   bun scripts/session.ts desktop notification <id> [--action <key>]   click a notification (default action unless named)
 //   bun scripts/session.ts desktop tray [--click <menu label>]    activate the tray icon, or pick an item from its menu
 //
@@ -962,21 +962,6 @@ const privateDesktop = async (env: Record<string, string>, show: boolean, sound 
 
 async function desktopCommand(action: string | undefined) {
   const run = readRun();
-  if (process.platform !== "linux" && action === "file-dialog") {
-    // macOS and Windows: the copy's host answers its next dialog from this queue (host/bridge.ts).
-    const paths = rest.filter((a, i) => i > 0 && !a.startsWith("--") && rest[i - 1] !== "--name").map((p) => path.resolve(p));
-    if (!paths.length) fail("usage: session.ts desktop file-dialog <path>... (answers the next open or save dialog)");
-    const queueFile = path.join(run.runDir, "file-dialog.json");
-    let queue: string[][] = [];
-    try {
-      const had = JSON.parse(readFileSync(queueFile, "utf8")) as unknown;
-      if (Array.isArray(had)) queue = had as string[][];
-    } catch {}
-    queue.push(paths);
-    writeFileSync(queueFile, JSON.stringify(queue));
-    console.log(JSON.stringify({ queued: paths, waiting: queue.length }, null, 1));
-    return;
-  }
   const sock = path.join(run.runDir, "desktop", "control.sock");
   if (!existsSync(sock)) fail("This run has no stand-in desktop (Linux only; not with --real-desktop).");
   const query = (() => {
@@ -1254,10 +1239,9 @@ async function startRun() {
   if (fixtureUrl) env.ANTHROPIC_BASE_URL = fixtureUrl.href;
   for (const key of ["PATH", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "TMPDIR", "XMODIFIERS", "DBUS_SESSION_BUS_ADDRESS"]) if (process.env[key]) env[key] = process.env[key]!;
   env.MIMALLOC_PURGE_DELAY = "0";
-  for (const [key, value] of Object.entries(process.env)) if (/^(BUN_OPTIONS$|WAYLAND_DEBUG$|GDK_DEBUG$|GDK_GL$|WEBKIT_|PULSE_SOURCE$|MIMALLOC_|STELLA_LOW_MEMORY_WINDOWS$|BUN_JSC_|GST_|RUNE_|STELLA_CHAT_FIXTURE_|STELLA_RUNE_(VOICE_HOST|CHROMIUM|UI_MODE|UI_MODULES|SWAP_FX|SWAP_FX_DEBUG|SWAP_HOLD_MS|TRACE|TRACE_WATCH|BOOT_TRACE|BOOT_TRACE_KEY|RELEASE_GPU_AFTER_S)$|STELLA_RUNTIME_(AOT|BYTECODE|FROM_SOURCE|SLEEP|SLEEP_AFTER_MS)$|STELLA_UI_(TRANSPILER|TRANSPILER_BIN|TRANSPILE_TARGET|EAGER)$|STELLA_AOT_HOST(_EXCLUDE)?$|STELLA_RUNE_HOST_EXE$|STELLA_NATIVE_HTML$|STELLA_JS_(HOST|HOST_ENTRY|JIT|HEAP_CENSUS|COMMIT_CENSUS|MAX_HEAP_MB|PROFILE|PROFILE_HZ|PROFILE_MS)$|STELLA_HOST_HIBERNATE(_AFTER_MS)?$|STELLA_VM_HEAP(_CENSUS)?$|STELLA_JSC_(OPTIONS|MEMDEBUG)$|STELLA_DICTATION_(MODEL_URL|DEBUG_WAV)$|STELLA_WAKE_MODEL_BASE_URL$|STELLA_HANDOFF_AT_TOKENS$|STELLA_MEETING_(MIC|SYSTEM)_TARGET$|STELLA_ANTIGRAVITY_CLI_(BIN|HOME)$|STELLA_APP_RELEASE_PUBLIC_KEY$|STELLA_APP_RELEASE_NAMESPACE$|STELLA_APP_BUNDLES_URL$|STELLA_SUPERVISOR_SLOTS$|STELLA_UPDATE_PREPARE_(RUN|TARGET|DAY_CAP|RETRY|DAILY)_MS$|STELLA_GIT_BIN$|(HTTPS?|ALL|NO)_PROXY$|(https?|all|no)_proxy$|NODE_EXTRA_CA_CERTS$|NODE_USE_SYSTEM_CA$)/.test(key) && value) env[key] = value;
+  for (const [key, value] of Object.entries(process.env)) if (/^(BUN_OPTIONS$|WAYLAND_DEBUG$|GDK_DEBUG$|GDK_GL$|WEBKIT_|PULSE_SOURCE$|MIMALLOC_|STELLA_LOW_MEMORY_WINDOWS$|BUN_JSC_|GST_|RUNE_|STELLA_CHAT_FIXTURE_|STELLA_RUNE_(VOICE_HOST|CHROMIUM|UI_MODE|UI_MODULES|SWAP_FX|SWAP_FX_DEBUG|SWAP_HOLD_MS|TRACE|TRACE_WATCH|BOOT_TRACE|BOOT_TRACE_KEY|RELEASE_GPU_AFTER_S)$|STELLA_RUNTIME_(AOT|BYTECODE|FROM_SOURCE|SLEEP|SLEEP_AFTER_MS)$|STELLA_UI_(TRANSPILER|TRANSPILER_BIN|TRANSPILE_TARGET|EAGER)$|STELLA_AOT_HOST(_EXCLUDE)?$|STELLA_RUNE_HOST_EXE$|STELLA_NATIVE_HTML$|STELLA_JS_(HOST|HOST_ENTRY|JIT|HEAP_CENSUS|COMMIT_CENSUS|MAX_HEAP_MB|PROFILE|PROFILE_HZ|PROFILE_MS)$|STELLA_HOST_HIBERNATE(_AFTER_MS)?$|STELLA_VM_HEAP(_CENSUS)?$|STELLA_JSC_(OPTIONS|MEMDEBUG)$|STELLA_DICTATION_(MODEL_URL|DEBUG_WAV)$|STELLA_WAKE_MODEL_BASE_URL$|STELLA_HANDOFF_AT_TOKENS$|STELLA_ANTIGRAVITY_CLI_(BIN|HOME)$|STELLA_APP_RELEASE_PUBLIC_KEY$|STELLA_APP_RELEASE_NAMESPACE$|STELLA_APP_BUNDLES_URL$|STELLA_SUPERVISOR_SLOTS$|STELLA_UPDATE_PREPARE_(RUN|TARGET|DAY_CAP|RETRY|DAILY)_MS$|STELLA_GIT_BIN$|(HTTPS?|ALL|NO)_PROXY$|(https?|all|no)_proxy$|NODE_EXTRA_CA_CERTS$|NODE_USE_SYSTEM_CA$)/.test(key) && value) env[key] = value;
   const { channel: launcherChannel, env: launcherEnv } = standInLauncher();
   Object.assign(env, launcherEnv);
-  if (has("--installed")) env.STELLA_APP_SOURCE_INSTALLED = "1";
   env.RUNE_TEST_MIC = testMic();
   const pids: Record<string, number> = {};
   const noPactl = !MAC && !WIN && !speakers && !!spawnSync("pactl", ["--version"]).error;
@@ -1300,8 +1284,6 @@ async function startRun() {
     STELLA_V2_DEV_USER_DATA_DIR: userDataDir,
     STELLA_RUNE_USER_DATA_DIR: userDataDir,
     STELLA_RUNTIME_IPC_DIR: RUN_DIR,
-    // macOS and Windows have no stand-in portal: open and save dialogs answer from a queue (`desktop file-dialog`).
-    ...(process.platform !== "linux" ? { STELLA_VERIFY_FILE_DIALOG: path.join(RUN_DIR, "file-dialog.json") } : {}),
     // The browser bridge's sockets (agent-<thread id>.sock) need a short folder: under the run's own
     // runtime folder (xdg/stella-browser/i-<hash>) they pass the 103-byte socket-path limit, and every
     // agent browser call (draft previews included) failed with "Socket path ... is too long".
