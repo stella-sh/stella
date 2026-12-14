@@ -105,7 +105,7 @@ const failed = (error?: string): Outcome => {
   return kind === "unknown" ? "no_reply" : messageErrorOutcome(kind);
 };
 
-const localOutcome = (result: PiSendResult): Outcome => {
+export const localSendOutcome = (result: PiSendResult): Outcome => {
   if (result.status !== "unanswered") return result.status;
   switch (result.reason) {
     case "model_error":
@@ -128,7 +128,7 @@ export const noteChatEvents = (conversationId: string, events: readonly PiChatEv
     const send = waiting.get(event.requestId);
     if (!send || send.conversationId !== conversationId) continue;
     if (event.type === "send_moved") send.journalId = event.userMessageId;
-    else settle(send, localOutcome(event.result));
+    else settle(send, localSendOutcome(event.result));
   }
 };
 

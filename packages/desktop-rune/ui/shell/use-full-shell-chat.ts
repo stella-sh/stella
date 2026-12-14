@@ -17,6 +17,7 @@ import {
 } from "@/features/chat/hooks/use-composer-message-state";
 import { takePendingComposerDraft } from "@/global/onboarding/chat/pending-handoff";
 import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
+import { useFirstReplyRecovery } from "@/features/chat/hooks/use-first-reply-recovery";
 import { useFirstRunWelcome } from "@/features/welcome/first-run";
 import { useComposerPrewarm } from "@/features/cloud/use-composer-prewarm";
 import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
@@ -279,6 +280,7 @@ export function useFullShellChat({
     optimisticEvents: localOptimisticEvents,
     acknowledgeMessages: acknowledgeLocalMessages,
     sendMessage: localSendMessage,
+    isSending: localSending,
     pendingUserMessageId: localPendingUserMessageId,
   } = useStreamingChat({
     conversationId: ownConversationId,
@@ -786,6 +788,15 @@ export function useFullShellChat({
   } = useAgentInputRouting({
     activeConversationId: cloudSelectionUnconfirmed ? null : activeConversationId,
     sendMessage,
+  });
+  useFirstReplyRecovery({
+    conversationId: settled && chatDrawn && !cloudChatPaused && !cloudChat.sendsThroughJournal &&
+      !localSending && !isStreaming && !piChat.isStreaming && !hasNewerMessages && !tasks.some((task) => task.status === "running")
+      ? ownConversationId : null,
+    messages: displayMessages,
+    entryId: piChat.projection.turn.entryId,
+    requestId: piChat.projection.turn.userMessageId,
+    send: sendContextlessMessage,
   });
   useStellaSendMessageBridge({
     sendContextlessMessage,

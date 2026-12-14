@@ -33,6 +33,7 @@ const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   limit: Icons.stella.Clock,
   provider: Icons.stella.KeyRound,
   setup: Icons.stella.Download,
+  retry: Icons.stella.AlertCircle,
 };
 
 function useNoticeLook() {

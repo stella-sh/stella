@@ -1,3 +1,6 @@
+import { detectLlmRouteFailureKind } from "@stella/contracts/llm-route-failure";
+import { modelUnavailableNamesModel } from "@stella/contracts/gateway/model-unavailable";
+import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { chatHead } from "@stella/contracts/chat-head";
 import { serverNow } from "@stella/contracts/server-clock";
 import type { DesktopThreadActivityRecord } from "@/features/chat/thread-activity-types";
@@ -22,10 +25,11 @@ import {
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { noteChatEvents, resumeLocalSends, submitFromHere } from "@/features/anonymous-counts/answered-sends";
 import { noteStellaReply } from "@/features/nudges/usage-nudges-store";
-import { noteFirstAnswer } from "@/features/welcome/first-run";
+import { firstAnswerPending, noteFirstAnswer } from "@/features/welcome/first-run";
 import { isSafeguardBlock, type SafeguardAction } from "@stella/contracts/safeguard-block";
 import {
   clearComposerNotices,
+  hasComposerNoticeSurface,
   dismissComposerNotice,
   showComposerNotice,
   VOICE_FAILURE_NOTICE_ID,
@@ -267,22 +271,27 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
     if (isSafeguardBlock(message)) continue;
     if (message.stopReason === "error") {
       if (!askingAgain) {
+        const { kind, detail } = classifyStellaProviderError(message.errorMessage);
         recordAnonymousCount({
           type: "turn_error",
-          kind: classifyStellaProviderError(message.errorMessage ?? null).kind,
+          kind,
           cause: turnErrorCause(message.errorMessage ?? null),
         });
-      }
-      if (!askingAgain && !presentAllowanceConnectPlan(message.errorMessage ?? null, conversationId)) {
+        if (presentAllowanceConnectPlan(message.errorMessage ?? null, conversationId)) continue;
+        const retryInChat = kind === "network" || kind === "timeout" || kind === "service-unavailable" ||
+          (kind === "unknown" && !detectLlmRouteFailureKind(message.errorMessage ?? "")) ||
+          (kind === "model-unavailable" && !modelUnavailableNamesModel(detail));
+        if (retryInChat && firstAnswerPending() && hasComposerNoticeSurface()) continue;
         presentStellaProviderError(message.errorMessage ?? null, {
           conversationId,
           noticeId: providerErrorNoticeId(conversationId),
         });
       }
     } else if (message.stopReason !== "aborted") {
-      if (message.stopReason === "stop") {
+      if ((message.stopReason === "stop" || message.stopReason === "length") && !message.stella?.hidden &&
+          !("welcome" in message) && !("reminder" in message) && !("viewRestore" in message) && splitMessageReplyRefs(message).text) {
         noteStellaReply();
-        if (!("welcome" in message) && !("reminder" in message)) noteFirstAnswer();
+        noteFirstAnswer();
       }
       clearStaleNotices(conversationId, { keepVoiceFailure: true });
       if (message.stopReason === "length") presentCutOff(conversationId);
