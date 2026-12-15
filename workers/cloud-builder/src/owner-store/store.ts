@@ -59,6 +59,10 @@ const LIVE_REAUTH_LEAD_MS = 2 * 60_000;
 const LIVE_REAUTH_RETRY_BASE_MS = 5_000;
 const LIVE_REAUTH_RETRY_MAX_MS = 60_000;
 const JOB_BATCH = 32;
+// A dispatch can re-enter this gate through a session and its sandbox. A long
+// serial drain can inherit that nested Workers request chain, even in waitUntil.
+// Leave burst overflow in owner_jobs for a fresh invocation (normally the alarm).
+export const DISPATCHES_PER_DRAIN = 3;
 const RUNNING_JOB_RECHECK_MS = 30_000;
 const JOB_MAX_PASSES = 16;
 const FLUSH_COALESCE_MS = 250;
@@ -1841,10 +1845,10 @@ export class OwnerStore {
     await this.runDueJobs(now);
   }
 
-  async runDueJobs(now = Date.now()): Promise<number> {
+  async runDueJobs(now = Date.now(), dispatchesLeft = DISPATCHES_PER_DRAIN): Promise<number> {
     this.ensureSchema();
     const ran = new Set<string>();
-    for (let pass = 0; pass < JOB_MAX_PASSES; pass += 1) {
+    for (let pass = 0; pass < JOB_MAX_PASSES && dispatchesLeft > 0; pass += 1) {
       const passNow = Math.max(now, Date.now());
       const due = this.sql
         .exec<JobRow>(
@@ -1856,26 +1860,23 @@ export class OwnerStore {
         .filter((job) => !ran.has(job.id) && !this.runningJobs.has(job.id))
         .slice(0, JOB_BATCH);
       if (due.length === 0) break;
-      for (const job of due) ran.add(job.id);
-      await this.runJobs(due, passNow);
+      for (const job of due) {
+        if (this.runningJobs.has(job.id)) continue;
+        ran.add(job.id);
+        this.runningJobs.add(job.id);
+        try {
+          await this.runJob(job, passNow);
+        } finally {
+          this.runningJobs.delete(job.id);
+        }
+        if (job.kind === "agentThreads.dispatch" && --dispatchesLeft === 0) break;
+      }
     }
     this.flush();
-    return ran.size;
+    return dispatchesLeft;
   }
 
   private readonly runningJobs = new Set<string>();
-
-  private async runJobs(due: JobRow[], now: number): Promise<void> {
-    for (const job of due) {
-      if (this.runningJobs.has(job.id)) continue;
-      this.runningJobs.add(job.id);
-      try {
-        await this.runJob(job, now);
-      } finally {
-        this.runningJobs.delete(job.id);
-      }
-    }
-  }
 
   private async runJob(job: JobRow, now: number): Promise<void> {
     const def = this.registry.jobs.get(job.kind);

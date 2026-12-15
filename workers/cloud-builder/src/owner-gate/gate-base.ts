@@ -1,7 +1,7 @@
 import { releasingStub } from "../rpc-release.js";
 import { OwnerHomeContextCache } from "../owner-home-context.js";
 import type { ModelGatewayControl } from "../managed-request-cancellation.js";
-import { OwnerStore } from "../owner-store/store.js";
+import { DISPATCHES_PER_DRAIN, OwnerStore } from "../owner-store/store.js";
 import { ownerRegistry } from "../owner-store/domains.js";
 import type {
   OwnerHost,
@@ -675,12 +675,14 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     let task: Promise<void> | null = null;
     task = (async () => {
       try {
+        // Coalesced reruns still belong to this same request.
+        let dispatchesLeft = DISPATCHES_PER_DRAIN;
         do {
           this.pendingSoonRerun = false;
-          await this.drainDueJobsSerialized(async () => {
-            await this.ownerStore().runDueJobs();
-          });
-        } while (this.pendingSoonRerun);
+          dispatchesLeft = await this.drainDueJobsSerialized(() =>
+            this.ownerStore().runDueJobs(Date.now(), dispatchesLeft),
+          );
+        } while (this.pendingSoonRerun && dispatchesLeft > 0);
       } catch (error) {
         log("error", "owner_jobs_soon_failed", {
           name,
