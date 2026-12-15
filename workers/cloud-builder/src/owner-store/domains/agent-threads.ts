@@ -2177,6 +2177,29 @@ type MessageDelivery = AgentThreadCalls["agentThreads.message"]["result"];
 /** What the sending attempt had consumed when it sent a message: its turn, and the inputs it had admitted. */
 type SentFrom = { turnId?: string | undefined; consumed?: readonly string[] | undefined };
 
+const MESSAGE_WINDOW_MS = 10 * 60_000;
+
+const limitAgentMessages = (ctx: OwnerContext, threadId: string): void => {
+  const { db, now } = ctx;
+  const sender = isPlacementThreadId(threadId) ? (placementAliasThreadId(db, threadId) ?? threadId) : threadId;
+  const sweepKey = "agentThreads.message.nextSweep";
+  if (now >= Number(db.memory?.get(sweepKey) ?? 0)) {
+    db.run(
+      "DELETE FROM owner_rate_limits WHERE scope GLOB 'agentThreads.message.sender:*' AND window_start <= ?",
+      now - MESSAGE_WINDOW_MS,
+    );
+    db.memory?.set(sweepKey, now + MESSAGE_WINDOW_MS);
+  }
+  // Dynamic sender scopes expire in SQL; don't also retain one cache entry per thread.
+  enforceOwnerRateLimit(
+    { one: db.one, all: db.all, run: db.run },
+    now,
+    `agentThreads.message.sender:${sender}`,
+    { count: 120, windowMs: MESSAGE_WINDOW_MS },
+    "This sender sent too many agent messages. Wait a moment and try again.",
+  );
+};
+
 const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: SentFrom): Promise<MessageDelivery> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.messageId)) {
     throw new RpcError("BAD_REQUEST", "That message could not be sent. Try again.");
@@ -2217,13 +2240,7 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: Sen
     return JSON.parse(receipt.result_json) as MessageDelivery;
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
+  limitAgentMessages(ctx, args.from.threadId);
   const delivery = messageDelivery(
     await deliverAgentMessage(ctx, {
       ownerGeneration: args.ownerGeneration,
@@ -2292,13 +2309,7 @@ const chatMessage = async (ctx: OwnerContext, raw: unknown): Promise<AgentContro
     throw new RpcError("NOT_FOUND", `No agent ${args.threadId} here.`, { reason: "message_target_not_found" });
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
+  limitAgentMessages(ctx, args.conversationId);
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId: args.messageId,
@@ -4006,13 +4017,7 @@ const controlRequest = async (ctx: OwnerContext, args: ControlArgs): Promise<Age
     throw new RpcError("BAD_REQUEST", "That thread_id is the sender's own.");
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
+  limitAgentMessages(ctx, command.from.threadId);
   const resolved = readConversationThread(ctx.db, args.conversationId, target)?.thread_id ?? target;
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
