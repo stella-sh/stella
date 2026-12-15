@@ -15,11 +15,11 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rune = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18", features = ["tooling"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18", features = ["markdown", "mermaid"] }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731", features = ["tooling"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731", features = ["markdown", "mermaid"] }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -63,13 +63,12 @@ parley_engine_013 = { path = "../../desktop-rune/engine/vendor/parley_engine-0.1
 blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
 blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
 anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
 # Rune's wgpu-core (NagaShader::rebuild, which its Vulkan shader modules need to drop their naga IR while idle).
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "1c42b2bd9a22b282fb82a61337d51f9b2ce17e18" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731" }
 
 [profile.release]
 codegen-units = 16
