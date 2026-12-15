@@ -116,7 +116,7 @@ Android (`android/.../Diagnostics.kt`) keeps the same folders, opt-in, 20-report
 
 ## The lag recorder
 
-On in every build, TestFlight included (`ios/StellaRune/LagRecorder.swift`, `js/lag-report.ts`). It watches every display-link tick and the JS thread, and when the app stops keeping up it writes one JSON line to the signed-in account's file, `Documents/lag/<owner>.jsonl` (the newest 300 lines; `<owner>` as in Diagnostics). When that account shares diagnostics and its file has new lines, the app saves it to that account's own Drive as `Diagnostics/Stella Rune/lag-log-<install>.jsonl`, at most every two minutes and whenever the app leaves the screen. It holds numbers and the app's own code only, nothing from a chat.
+On in every build, TestFlight included (`ios/StellaRune/LagRecorder.swift`, `js/lag-report.ts`). It watches every display-link tick and the JS thread, and when the app stops keeping up it writes one JSON line to the signed-in account's file, `Documents/lag/<owner>.jsonl` (the newest 300 lines; `<owner>` as in Diagnostics). When that account shares diagnostics and its file has new lines, the app saves it to that account's own Drive as `Diagnostics/Stella Rune/lag-log-<install>.jsonl`, at most once every two minutes, including when the app leaves the screen (failed attempts count; unsent revisions stay on disk). It holds numbers and the app's own code only, nothing from a chat.
 
 It costs about 11 µs of main-thread time per display-link tick (measured on the simulator with `-O`, 2026-12-10: under 1% of a tick's own work, about 0.1% of a 120 Hz frame) and nothing while the app rests; the JS side sends nothing for idle two-second windows.
 

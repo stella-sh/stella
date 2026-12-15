@@ -16,6 +16,7 @@ import { useViewport } from "../../../desktop-rune/ui/kit/viewport";
 import { Panel } from "../../../desktop-rune/ui/shell/topbar/chrome";
 import { GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { CHAT_ACTIVITY_SHIMMER_GROUP, TextShimmer } from "../../../desktop-rune/ui/chat/TextShimmer";
+import { useStatusMotion } from "../../../desktop-rune/ui/chat/use-status-motion";
 import { phoneGlass, rt } from "./kit";
 
 // packages/mobile's StellaStatusHeader: Stella's mark in a round glass pill in the middle of the
@@ -110,6 +111,7 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
   const offline = !useOnline();
   const showLabel = !offline && busy && label !== null && maxWidth > HEIGHT * 2;
   const showOffline = offline && maxWidth > HEIGHT * 2;
+  const moving = useStatusMotion(count, paused || open || closing || offline);
   const ariaLabel = busy && label ? t("app.chat.activityPill.openActivity", { label }) : t("app.chat.activityPill.openActivity", { label: pausedCount > 0 ? `${pausedCount} paused` : "Progress" });
 
   return (
@@ -135,11 +137,11 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
       >
         <GlassSheen radius={HEIGHT / 2} />
         <box key={`pop-${pop}`} opacity={PHONE_ATLAS_LAYER_OPACITY} w={MARK} h={MARK} center shrink={false} enter={pop > 0 ? { scale: 1.18, dur: 0.38, bounce: 0.35 } : undefined}>
-          <StellaCharacter workingIndicator size={MARK} state={markState} eyeColor={tk.c.background} paused={paused || open || closing} />
+          <StellaCharacter workingIndicator size={MARK} state={markState} eyeColor={tk.c.background} paused={!moving} />
         </box>
         {showLabel ? (
           <box key={label} minW={0} shrink enter={{ opacity: 0, dur: 0.18 }} exit={{ opacity: 0, dur: 0.12 }}>
-            <TextShimmer text={label!} look={LABEL} active={!paused && !open && !closing} durationMs={1900} exclusiveGroup={CHAT_ACTIVITY_SHIMMER_GROUP} exclusivePriority={30} />
+            <TextShimmer text={label!} look={LABEL} active={moving} durationMs={1900} exclusiveGroup={CHAT_ACTIVITY_SHIMMER_GROUP} exclusivePriority={30} />
           </box>
         ) : null}
         {showOffline ? (

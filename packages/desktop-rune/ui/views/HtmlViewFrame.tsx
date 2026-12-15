@@ -167,8 +167,24 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
   }, [snapshot.html, theme.dark, native, still, kind, title, layoutWidth, platform, inlineText]);
 
+  // A native chat card is a picture, not another live copy of the app. Match the desktop
+  // engine's settling window, starting after paint and again for late data or Drive images.
+  // The phone's pageSleep 1 keeps the last pixels and parks the entire page (including timers).
+  const nativeStill = onPhone() && native && still;
+  const [revision, setRevision] = useState(0);
+  const [frozen, setFrozen] = useState<{ html: string; revision: number } | null>(null);
+  const refreshStill = useCallback(() => {
+    if (nativeStill) setRevision((n) => n + 1);
+  }, [nativeStill]);
+  useEffect(() => {
+    if (!nativeStill || !revision) return;
+    const timer = setTimeout(() => setFrozen({ html, revision }), 1200);
+    return () => clearTimeout(timer);
+  }, [nativeStill, html, revision]);
+
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
+      refreshStill();
       const engine = stella.engine as unknown as {
         htmlpage?: { post(id: string, data: unknown): Promise<void> };
         webview: { post(id: string, data: unknown): Promise<void> };
@@ -176,7 +192,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
       const sent = native ? engine.htmlpage?.post(`${id}-native`, message) : engine.webview.post(id, message);
       void sent?.catch(() => undefined);
     },
-    [id, native],
+    [id, native, refreshStill],
   );
 
   useEffect(() => {
@@ -299,6 +315,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
           html={html}
           dark={theme.dark}
           {...(still ? { inert: true } : {})}
+          {...(nativeStill ? { pageSleep: frozen?.html === html && frozen.revision === revision ? 1 as const : 0 as const } : {})}
           onPageState={(e: HtmlPageState) => {
             if (e.state === "fallback") {
               console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
@@ -316,11 +333,13 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
                 }
               }
             } else if (e.state === "painted") {
+              refreshStill();
               console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
               onPaintedRef.current?.({ native: true, ms: e.ms });
               onShownRef.current?.();
               inlineRef.current?.onFramed();
             } else if (e.state === "resized") {
+              refreshStill();
               inlineRef.current?.onFramed();
             } else if (e.state === "content") {
               inlineRef.current?.onContent(e.h);
