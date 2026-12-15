@@ -5,7 +5,7 @@ import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
 import { sendStarter } from "@/features/welcome/send-starter";
-import { MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
+import { MEET_STELLA_WELCOME_RESTING_VIEW_PATH, MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
 import { useMeetStellaWelcomeSource } from "@/features/welcome/meet-stella-guide-source";
 import { InlineFixedView } from "../../views/InlineView";
 import { platformCapabilities } from "@/platform/capabilities";
@@ -97,11 +97,11 @@ function LegalLine() {
   );
 }
 
-function InlineGuide() {
-  const source = useMeetStellaWelcomeSource();
+function InlineGuide({ resting }: { resting: boolean }) {
+  const source = useMeetStellaWelcomeSource(resting);
   return (
     <col w="full" mt={10}>
-      <InlineFixedView filePath={MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
+      <InlineFixedView filePath={resting ? MEET_STELLA_WELCOME_RESTING_VIEW_PATH : MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
     </col>
   );
 }
@@ -117,7 +117,7 @@ function DefaultWelcome() {
     <col w="full" gap={0} id="welcome-message">
       <Markdown text={text} cacheKey="welcome" hideHorizontalRules />
       {inline ? (
-        <InlineGuide />
+        <InlineGuide resting={!noUserMessageYet} />
       ) : (
         <row wrap gap={6} minW={0} mt={10} mb={legal ? 2 : 6}>
           <FilePillButton kind="canvas" name={MEET_STELLA_GUIDE_TITLE} title={MEET_STELLA_GUIDE_TITLE} onOpen={openMeetStellaGuide} />

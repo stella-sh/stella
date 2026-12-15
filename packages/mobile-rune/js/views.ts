@@ -17,12 +17,14 @@ const FRAME_FALLBACK_MS = 50;
 function displayFrameClock() {
   let queue: Array<(time: number) => void> = [];
   let asked = false;
+  let visible = true;
   let fallback: ReturnType<typeof setTimeout> | null = null;
   let last = -Infinity;
   const run = () => {
     asked = false;
     if (fallback) clearTimeout(fallback);
     fallback = null;
+    if (!visible) return;
     const callbacks = queue;
     queue = [];
     const time = Math.max(performance.now(), last);
@@ -32,12 +34,25 @@ function displayFrameClock() {
   onEngineEvent("views", (event) => {
     if (event.kind === "frame" && event.id === "" && asked) run();
   });
-  return (fn: (time: number) => void) => {
-    queue.push(fn);
-    if (asked) return;
+  const ask = () => {
+    if (asked || !visible || !queue.length) return;
     asked = true;
     engine.views.frame();
     fallback = setTimeout(run, FRAME_FALLBACK_MS);
+  };
+  // Backgrounding stops the display link. Do not turn that into a 20 Hz fallback
+  // animation for as long as audio, uploads or another scene keep the app alive.
+  onEngineEvent("app.visible", (event) => {
+    visible = event.visible;
+    if (!visible) {
+      if (fallback) clearTimeout(fallback);
+      fallback = null;
+      asked = false;
+    } else ask();
+  });
+  return (fn: (time: number) => void) => {
+    queue.push(fn);
+    ask();
   };
 }
 
