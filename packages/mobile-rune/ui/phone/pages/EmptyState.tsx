@@ -1,3 +1,4 @@
+import { useStatusMotion } from "../../../../desktop-rune/ui/chat/use-status-motion";
 import type { Frame, Loop } from "../../../../desktop-rune/host/rune-jsx/props";
 import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
 import { alpha, hex, useTokens } from "../../../../desktop-rune/ui/theme";
@@ -25,12 +26,12 @@ const svgColor = (attr: string, css: string) => {
   return `${attr}="${h}"`;
 };
 
-/** A loop sampled from a smooth function of time, `period` seconds long. */
+// Play just the opening arc at its original speed. A one-shot sequence holds its
+// final transform, so the tiles and clock don't jump back when the display rests.
 function sampled(period: number, frame: (p: number) => Omit<Frame, "at">, samples = 32): Loop {
-  return { kind: "sequence", period, ease: "linear", frames: Array.from({ length: samples + 1 }, (_, i) => ({ at: i / samples, ...frame(i / samples) })) };
+  const duration = 2.4;
+  return { kind: "sequence", times: 1, period: duration, ease: "linear", frames: Array.from({ length: samples + 1 }, (_, i) => ({ at: i / samples, ...frame((i / samples) * (duration / period)) })) };
 }
-
-const spin = (period: number, dir: 1 | -1): Loop => ({ kind: "sequence", period, ease: "linear", frames: [0, 0.25, 0.5, 0.75, 1].map((at) => ({ at, rotate: dir * at * TAU })) });
 
 const gradientDef = (id: string) => `<defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${BRAND[0]}"/><stop offset="0.5" stop-color="${BRAND[2]}"/><stop offset="1" stop-color="${BRAND[4]}"/></linearGradient></defs>`;
 
@@ -103,7 +104,7 @@ function ScheduleMotif({ c, live, themeKey }: { c: RnColors; live: boolean; them
       <box absolute={{ left: 0, top: 0 }} w={ART} h={ART}>
         <icon svg={dial} name={`rn-empty/dial/${themeKey}`} view={ART} size={ART} />
       </box>
-      <box absolute={{ left: 0, top: 0 }} w={ART} h={ART} cache loop={live ? spin(12, 1) : undefined}>
+      <box absolute={{ left: 0, top: 0 }} w={ART} h={ART} cache loop={live ? sampled(12, (p) => ({ rotate: p * TAU })) : undefined}>
         <icon svg={hand} name="rn-empty/hand" view={ART} size={ART} />
       </box>
     </>
@@ -190,6 +191,7 @@ export function EmptyState({ id, motif, message, action, live = true }: { id: st
   const t = useTokens();
   const c = useRn();
   const themeKey = `${t.themeId}:${t.dark ? "d" : "l"}`;
+  const moving = useStatusMotion(live ? motif : null, !live);
   const low = motif === "files" || motif === "mail";
   return (
     <col id={id} role="status" grow={1} minH={0} align="center" justify="center" px={32} pb={56}>
@@ -200,7 +202,7 @@ export function EmptyState({ id, motif, message, action, live = true }: { id: st
         {motif === "apps" ? <AppsMotif c={c} live={live} themeKey={themeKey} /> : null}
         {motif === "mail" ? <MailMotif c={c} live={live} themeKey={themeKey} /> : null}
         <box absolute={{ left: CENTER - MARK / 2, top: CENTER - MARK / 2 + (low ? 26 : 0) }} w={MARK} h={MARK} center>
-          <StellaCharacter size={MARK} state="idle" eyeColor={t.c.background} paused={!live} />
+          <StellaCharacter size={MARK} state="idle" eyeColor={t.c.background} paused={!moving} />
         </box>
       </box>
       <col align="center" gap={18} mt={22} enter={{ opacity: 0, y: 12, dur: 0.48 }}>

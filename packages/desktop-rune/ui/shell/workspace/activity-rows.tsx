@@ -5,6 +5,7 @@ import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import { translateNow, useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../kit";
 import { alpha, APP_TRACKING, derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
+import { useStatusMotion } from "../../chat/use-status-motion";
 import { TextShimmer } from "../../chat/TextShimmer";
 import { usePanelOpening } from "../topbar/chrome";
 import { STATUS_GLYPHS } from "./status-glyphs";
@@ -92,8 +93,13 @@ export const ACTIVITY_SCALE = {
 
 const ScaleContext = createContext<ActivityScale>(ACTIVITY_SCALE.compact);
 
+// One deadline for the whole phone panel, not a separate timer for every running task.
+const RowMotion = createContext(true);
+
 export function ActivityScaleScope({ scale, children }: { scale: ActivityScale; children?: ReactNode }) {
-  return <ScaleContext.Provider value={scale}>{children}</ScaleContext.Provider>;
+  const opening = usePanelOpening();
+  const moving = useStatusMotion(scale === ACTIVITY_SCALE.phone ? "panel" : null, opening);
+  return <ScaleContext.Provider value={scale}><RowMotion.Provider value={moving}>{children}</RowMotion.Provider></ScaleContext.Provider>;
 }
 
 export const useActivityScale = (): ActivityScale => useContext(ScaleContext);
@@ -142,7 +148,7 @@ export const AgentLifecycleStatusIcon = memo(function AgentLifecycleStatusIcon({
 export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
   const t = useTokens();
   const s = useActivityScale();
-  const opening = usePanelOpening();
+  const moving = useContext(RowMotion);
   const box = (child: React.ReactNode) => (
     <box w={s.iconBox} h={Math.round(s.title * 1.4)} center shrink={false} inert>
       {child}
@@ -151,17 +157,17 @@ export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, pa
   if (paused) return box(<Icon icon={STATUS_GLYPHS.paused} size={s.icon} color={t.c.textMuted} />);
   if (waiting) return box(<Icon icon={STATUS_GLYPHS.waiting} size={s.icon} color={t.c.textBase} />);
   const color = status === "running" ? t.c.textStrong : status === "completed" ? t.c.textWeak : status === "error" ? t.c.destructive : t.c.textWeak;
-  return box(<AgentLifecycleStatusIcon status={status} size={s.icon} color={color} opacity={status === "canceled" ? 0.5 : status === "completed" ? 0.8 : undefined} paused={opening} />);
+  return box(<AgentLifecycleStatusIcon status={status} size={s.icon} color={color} opacity={status === "canceled" ? 0.5 : status === "completed" ? 0.8 : undefined} paused={!moving} />);
 });
 
 export const ActivityTaskLabel = memo(function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: TaskItem; text: string; isTopLevel: boolean; color: string }) {
   const rowText = useActivityText().row;
-  const opening = usePanelOpening();
+  const moving = useContext(RowMotion);
   // The shimmer is as wide as its parent at most: a box of its own in the row keeps it from running past the menu's edge.
   if (isTopLevel && isActivityTaskWorking(task))
     return (
       <box grow={1} shrink minW={0}>
-        <TextShimmer text={text} look={rowText} durationMs={2000} color={color} active={!opening} />
+        <TextShimmer text={text} look={rowText} durationMs={2000} color={color} active={moving} />
       </box>
     );
   return (
@@ -231,7 +237,7 @@ export const CompactChildState = memo(function CompactChildState({
   prioritizeFailure,
   startedAtMs,
   running = false,
-  pulse = false,
+  pulse: wantsPulse = false,
   dim = false,
   indent,
 }: {
@@ -247,6 +253,7 @@ export const CompactChildState = memo(function CompactChildState({
   const l = stripLook(t);
   const s = useActivityScale();
   const metaText = useActivityText().meta;
+  const pulse = useContext(RowMotion) && wantsPulse;
   const inset = indent ?? s.iconBox + s.rowGap - 3;
   const statusText = getCompactActivityStatusText(summary, prioritizeFailure);
   const elapsedLabel = useElapsedRunningLabel(running && typeof startedAtMs === "number" ? startedAtMs : null);
