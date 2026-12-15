@@ -227,6 +227,7 @@ export const stellaReleases: readonly StellaRelease[] = [
       { title: "Better-checked Views and games", text: "Stella checks new Views and games more strictly. Layouts that run off the side and games that draw nothing are caught and fixed before saving, and if one still isn't right, Stella tells you." },
     ],
     more: [
+      "Fixed a crash that could happen when you came back to Stella after leaving it open for a few minutes with a game or 3D preview in the chat.",
       "Opening a chat after being away no longer shows a gap or a nearly empty chat while older messages load; what you could see stays put.",
       "Text and typing look smoother, and scrolling stays steady when content folds open or changes size.",
       "Tab moves between controls properly.",
@@ -243,6 +244,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Vistas y juegos mejor revisados", text: "Stella revisa las nuevas vistas y juegos con más rigor. Los diseños que se salen por un lado y los juegos que no dibujan nada se detectan y se arreglan antes de guardarlos, y si alguno aún no está bien, Stella te lo dice." },
         ],
         more: [
+          "Se corrigió un cierre inesperado que podía ocurrir al volver a Stella tras dejarla abierta unos minutos con un juego o una vista previa 3D en el chat.",
           "Al abrir un chat después de un tiempo fuera ya no aparece un hueco ni un chat casi vacío mientras cargan los mensajes anteriores; lo que veías se queda en su sitio.",
           "El texto y la escritura se ven más fluidos, y el desplazamiento se mantiene estable cuando el contenido se pliega, se despliega o cambia de tamaño.",
           "La tecla Tab pasa de un control a otro correctamente.",
@@ -259,6 +261,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Des vues et des jeux mieux vérifiés", text: "Stella vérifie plus strictement les nouvelles vues et les jeux. Les mises en page qui débordent sur le côté et les jeux qui n'affichent rien sont repérés et corrigés avant l'enregistrement, et si l'un d'eux ne va toujours pas, Stella vous le dit." },
         ],
         more: [
+          "Correction d'un plantage qui pouvait survenir quand vous reveniez à Stella après l'avoir laissée ouverte quelques minutes avec un jeu ou un aperçu 3D dans la conversation.",
           "Quand vous rouvrez une conversation après une absence, plus de trou ni de conversation presque vide pendant le chargement des anciens messages : ce qui était affiché reste en place.",
           "Le texte et la saisie sont plus fluides, et le défilement reste stable quand du contenu se replie, se déplie ou change de taille.",
           "La touche Tab passe correctement d'une commande à l'autre.",
@@ -275,6 +278,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Gründlicher geprüfte Ansichten und Spiele", text: "Stella prüft neue Ansichten und Spiele strenger. Layouts, die seitlich überlaufen, und Spiele, die nichts anzeigen, werden vor dem Speichern erkannt und behoben, und wenn eins trotzdem nicht stimmt, sagt Stella es dir." },
         ],
         more: [
+          "Ein Absturz ist behoben, der auftreten konnte, wenn du zu Stella zurückkamst, nachdem sie ein paar Minuten mit einem Spiel oder einer 3D-Vorschau im Chat offen war.",
           "Wenn du nach einer Weile einen Chat öffnest, gibt es keine Lücke und keinen fast leeren Chat mehr, während ältere Nachrichten nachladen; was du gesehen hast, bleibt stehen.",
           "Text und Tippen wirken flüssiger, und das Scrollen bleibt ruhig, wenn Inhalte auf- oder zuklappen oder ihre Größe ändern.",
           "Mit der Tab-Taste springst du richtig von einem Bedienelement zum nächsten.",
@@ -291,6 +295,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Viste e giochi controllati meglio", text: "Stella controlla le nuove viste e i giochi in modo più rigoroso. I layout che escono di lato e i giochi che non disegnano nulla vengono individuati e sistemati prima del salvataggio, e se qualcosa ancora non va, Stella te lo dice." },
         ],
         more: [
+          "Risolto un arresto anomalo che poteva verificarsi quando tornavi su Stella dopo averla lasciata aperta per qualche minuto con un gioco o un'anteprima 3D nella chat.",
           "Quando riapri una chat dopo un po' di tempo non compaiono più vuoti né una chat quasi vuota mentre si caricano i messaggi precedenti: ciò che vedevi resta al suo posto.",
           "Il testo e la digitazione sono più fluidi, e lo scorrimento resta stabile quando i contenuti si aprono, si chiudono o cambiano dimensione.",
           "Il tasto Tab passa correttamente da un controllo all'altro.",
@@ -307,6 +312,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Vistas e jogos mais bem conferidos", text: "A Stella confere as novas vistas e jogos com mais rigor. Layouts que vazam pela lateral e jogos que não desenham nada são detectados e corrigidos antes de salvar, e se algum ainda não estiver certo, a Stella avisa você." },
         ],
         more: [
+          "Corrigida uma falha que podia fechar a Stella quando você voltava depois de deixá-la aberta por alguns minutos com um jogo ou uma prévia 3D na conversa.",
           "Abrir uma conversa depois de um tempo fora não mostra mais um vazio nem uma conversa quase vazia enquanto as mensagens antigas carregam; o que você via continua no lugar.",
           "Texto e digitação ficaram mais suaves, e a rolagem continua estável quando o conteúdo se expande, se recolhe ou muda de tamanho.",
           "A tecla Tab passa de um controle para o outro corretamente.",
@@ -323,6 +329,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Beter gecontroleerde weergaven en games", text: "Stella controleert nieuwe weergaven en games strenger. Indelingen die aan de zijkant buiten beeld lopen en games die niets tekenen, worden vóór het opslaan opgemerkt en opgelost, en als er dan nog iets niet klopt, zegt Stella dat." },
         ],
         more: [
+          "Een crash opgelost die kon optreden als je terugkwam bij Stella nadat je de app een paar minuten open had laten staan met een game of 3D-voorbeeld in de chat.",
           "Als je na een tijdje een chat opent, zie je geen gat of bijna lege chat meer terwijl oudere berichten laden; wat je zag, blijft staan.",
           "Tekst en typen voelen soepeler, en scrollen blijft rustig als inhoud in- of uitklapt of van grootte verandert.",
           "Met Tab ga je netjes van het ene bedieningselement naar het volgende.",
@@ -339,6 +346,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Тщательнее проверенные представления и игры", text: "Stella строже проверяет новые представления и игры. Макеты, которые вылезают за край, и игры, которые ничего не рисуют, обнаруживаются и исправляются до сохранения, а если что-то всё равно не так, Stella об этом скажет." },
         ],
         more: [
+          "Исправлен сбой, который мог произойти при возвращении в Stella, если она несколько минут оставалась открытой с игрой или 3D-превью в чате.",
           "Если открыть чат после перерыва, больше не появляется пробел или почти пустой чат, пока подгружаются старые сообщения: то, что было видно, остаётся на месте.",
           "Текст и ввод стали плавнее, а прокрутка остаётся ровной, когда содержимое сворачивается, разворачивается или меняет размер.",
           "Клавиша Tab правильно переводит фокус между элементами управления.",
@@ -355,6 +363,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "しっかりチェックされたビューとゲーム", text: "Stella は新しいビューとゲームをより厳しくチェックします。横にはみ出すレイアウトや何も描画しないゲームは保存前に見つけて直し、それでもうまくいかない場合は Stella がそう伝えます。" },
         ],
         more: [
+          "チャットにゲームや 3D プレビューがある状態で Stella を数分開いたままにして戻ると、クラッシュすることがある問題を修正しました。",
           "しばらく離れてからチャットを開いても、古いメッセージの読み込み中に空白やほとんど空のチャットが表示されなくなりました。見えていた内容はそのまま残ります。",
           "文字表示と入力がなめらかになり、内容が開閉したりサイズが変わったりしてもスクロールが安定します。",
           "Tab キーでコントロール間を正しく移動できます。",
@@ -371,6 +380,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "检查更严格的视图和游戏", text: "Stella 会更严格地检查新的视图和游戏。超出侧边的布局和什么都不显示的游戏会在保存前被发现并修好；如果仍有问题，Stella 会告诉你。" },
         ],
         more: [
+          "修复了一个崩溃问题：聊天中有游戏或 3D 预览时，让 Stella 开着几分钟后再回来，可能会发生崩溃。",
           "离开一段时间后再打开聊天，加载较早消息时不再出现空白或几乎空的聊天；原本看到的内容会保持不动。",
           "文字显示和输入更流畅，内容展开、收起或改变大小时滚动也更平稳。",
           "按 Tab 键能正确地在控件之间切换。",
@@ -387,6 +397,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "檢查更嚴格的檢視和遊戲", text: "Stella 會更嚴格地檢查新的檢視和遊戲。超出側邊的版面和什麼都不顯示的遊戲會在儲存前被發現並修好；如果仍有問題，Stella 會告訴你。" },
         ],
         more: [
+          "修正了一個當機問題：聊天中有遊戲或 3D 預覽時，讓 Stella 開著幾分鐘後再回來，可能會發生當機。",
           "離開一段時間後再開啟聊天，載入較早訊息時不再出現空白或幾乎空的聊天；原本看到的內容會保持不動。",
           "文字顯示和輸入更流暢，內容展開、收合或改變大小時捲動也更平穩。",
           "按 Tab 鍵能正確地在控制項之間切換。",
@@ -403,6 +414,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "더 꼼꼼하게 확인되는 뷰와 게임", text: "Stella가 새 뷰와 게임을 더 엄격하게 확인합니다. 옆으로 넘치는 레이아웃과 아무것도 그리지 않는 게임은 저장 전에 찾아서 고치고, 그래도 제대로 되지 않으면 Stella가 알려 줍니다." },
         ],
         more: [
+          "채팅에 게임이나 3D 미리보기가 있는 상태로 Stella를 몇 분 동안 열어 두었다가 돌아오면 앱이 갑자기 종료될 수 있던 문제를 고쳤습니다.",
           "한동안 자리를 비운 뒤 채팅을 열어도 이전 메시지를 불러오는 동안 빈칸이나 거의 비어 있는 채팅이 보이지 않습니다. 보이던 내용은 그대로 유지됩니다.",
           "글자 표시와 입력이 더 부드러워졌고, 내용이 접히거나 펼쳐지거나 크기가 바뀌어도 스크롤이 흔들리지 않습니다.",
           "Tab 키로 컨트롤 사이를 제대로 이동할 수 있습니다.",
@@ -419,6 +431,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Staranniej sprawdzane widoki i gry", text: "Stella sprawdza nowe widoki i gry dokładniej. Układy wychodzące poza krawędź i gry, które niczego nie rysują, są wychwytywane i poprawiane przed zapisaniem, a jeśli coś nadal jest nie tak, Stella o tym powie." },
         ],
         more: [
+          "Naprawiono awarię, która mogła wystąpić po powrocie do Stelli, gdy przez kilka minut była otwarta z grą lub podglądem 3D na czacie.",
           "Po otwarciu czatu po dłuższej przerwie nie widać już luki ani prawie pustego czatu, gdy wczytują się starsze wiadomości; to, co było widać, zostaje na miejscu.",
           "Tekst i pisanie są płynniejsze, a przewijanie pozostaje stabilne, gdy treść się zwija, rozwija lub zmienia rozmiar.",
           "Klawisz Tab poprawnie przechodzi między elementami sterującymi.",
@@ -435,6 +448,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Noggrannare kontrollerade vyer och spel", text: "Stella kontrollerar nya vyer och spel striktare. Layouter som hamnar utanför kanten och spel som inte ritar något upptäcks och rättas innan de sparas, och om något ändå inte blir rätt säger Stella det." },
         ],
         more: [
+          "Åtgärdade en krasch som kunde inträffa när du kom tillbaka till Stella efter att ha lämnat appen öppen några minuter med ett spel eller en 3D-förhandsvisning i chatten.",
           "När du öppnar en chatt efter en stund borta visas inte längre ett glapp eller en nästan tom chatt medan äldre meddelanden laddas; det du såg ligger kvar.",
           "Text och skrivande känns mjukare, och scrollningen håller sig stadig när innehåll fälls ut, fälls ihop eller ändrar storlek.",
           "Tabb flyttar mellan kontroller som den ska.",
@@ -451,6 +465,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Grundigere sjekkede visninger og spill", text: "Stella sjekker nye visninger og spill strengere. Oppsett som går ut over kanten og spill som ikke tegner noe, oppdages og rettes før de lagres, og hvis noe fortsatt ikke er riktig, sier Stella fra." },
         ],
         more: [
+          "Rettet et krasj som kunne skje når du kom tilbake til Stella etter å ha latt appen stå åpen noen minutter med et spill eller en 3D-forhåndsvisning i chatten.",
           "Når du åpner en chat etter en stund borte, vises ikke lenger et hull eller en nesten tom chat mens eldre meldinger lastes; det du så, blir stående.",
           "Tekst og skriving føles jevnere, og rullingen holder seg stødig når innhold folder seg ut, folder seg sammen eller endrer størrelse.",
           "Tab flytter mellom kontroller slik den skal.",
@@ -467,6 +482,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Grundigere tjekkede visninger og spil", text: "Stella tjekker nye visninger og spil strengere. Layouts, der løber ud over kanten, og spil, der ikke tegner noget, opdages og rettes, før de gemmes, og hvis noget stadig ikke er rigtigt, siger Stella det." },
         ],
         more: [
+          "Rettede et nedbrud, der kunne ske, når du vendte tilbage til Stella efter at have ladet appen stå åben i et par minutter med et spil eller en 3D-forhåndsvisning i chatten.",
           "Når du åbner en chat efter at have været væk, vises der ikke længere et hul eller en næsten tom chat, mens ældre beskeder indlæses; det, du kunne se, bliver stående.",
           "Tekst og skrivning føles mere glidende, og rulningen forbliver rolig, når indhold foldes ud, foldes sammen eller skifter størrelse.",
           "Tab flytter mellem kontroller, som den skal.",
@@ -483,6 +499,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Huolellisemmin tarkistetut näkymät ja pelit", text: "Stella tarkistaa uudet näkymät ja pelit tiukemmin. Reunan yli valuvat asettelut ja pelit, jotka eivät piirrä mitään, havaitaan ja korjataan ennen tallennusta, ja jos jokin ei silti ole kunnossa, Stella kertoo siitä." },
         ],
         more: [
+          "Korjattu kaatuminen, joka saattoi tapahtua, kun palasit Stellaan jätettyäsi sen muutamaksi minuutiksi auki ja keskustelussa oli peli tai 3D-esikatselu.",
           "Kun avaat keskustelun oltuasi poissa, siinä ei enää näy aukkoa tai melkein tyhjää keskustelua vanhempien viestien latautuessa; se, mitä näit, pysyy paikallaan.",
           "Teksti ja kirjoittaminen tuntuvat sujuvammilta, ja vieritys pysyy vakaana, kun sisältö avautuu, sulkeutuu tai muuttaa kokoaan.",
           "Sarkain siirtyy säätimestä toiseen oikein.",
@@ -499,6 +516,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Pečlivěji kontrolovaná zobrazení a hry", text: "Stella kontroluje nová zobrazení a hry přísněji. Rozvržení, která přetékají přes okraj, a hry, které nic nevykreslí, se před uložením odhalí a opraví, a pokud něco stále není v pořádku, Stella vám to řekne." },
         ],
         more: [
+          "Opravili jsme pád, ke kterému mohlo dojít, když jste se vrátili ke Stelle poté, co zůstala pár minut otevřená s hrou nebo 3D náhledem v chatu.",
           "Když otevřete chat po delší době, už se při načítání starších zpráv neobjeví mezera ani skoro prázdný chat; co jste viděli, zůstane na místě.",
           "Text a psaní jsou plynulejší a posouvání zůstává klidné, když se obsah rozbalí, sbalí nebo změní velikost.",
           "Klávesa Tab správně přechází mezi ovládacími prvky.",
@@ -515,6 +533,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Προβολές και παιχνίδια με καλύτερο έλεγχο", text: "Η Stella ελέγχει πιο αυστηρά τις νέες προβολές και τα παιχνίδια. Διατάξεις που ξεφεύγουν από την άκρη και παιχνίδια που δεν σχεδιάζουν τίποτα εντοπίζονται και διορθώνονται πριν την αποθήκευση, και αν κάτι εξακολουθεί να μην είναι σωστό, η Stella σου το λέει." },
         ],
         more: [
+          "Διορθώθηκε ένα σφάλμα που μπορούσε να κλείσει απότομα τη Stella όταν επέστρεφες αφού την είχες αφήσει ανοιχτή για λίγα λεπτά με ένα παιχνίδι ή μια προεπισκόπηση 3D στη συνομιλία.",
           "Όταν ανοίγεις μια συνομιλία μετά από καιρό, δεν εμφανίζεται πια κενό ή σχεδόν άδεια συνομιλία όσο φορτώνουν τα παλαιότερα μηνύματα· ό,τι έβλεπες μένει στη θέση του.",
           "Το κείμενο και η πληκτρολόγηση είναι πιο ομαλά, και η κύλιση μένει σταθερή όταν το περιεχόμενο ανοίγει, κλείνει ή αλλάζει μέγεθος.",
           "Το Tab μετακινείται σωστά από στοιχείο σε στοιχείο.",
@@ -531,6 +550,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Daha iyi kontrol edilen görünümler ve oyunlar", text: "Stella yeni görünümleri ve oyunları daha sıkı kontrol ediyor. Kenardan taşan düzenler ve hiçbir şey çizmeyen oyunlar kaydetmeden önce yakalanıp düzeltiliyor; biri hâlâ doğru değilse Stella bunu size söylüyor." },
         ],
         more: [
+          "Sohbette bir oyun veya 3D önizleme varken Stella'yı birkaç dakika açık bırakıp geri döndüğünüzde yaşanabilen bir çökme düzeltildi.",
           "Bir süre uzak kaldıktan sonra bir sohbeti açtığınızda, eski mesajlar yüklenirken artık boşluk ya da neredeyse boş bir sohbet görünmüyor; gördüğünüz şey yerinde kalıyor.",
           "Metin ve yazma daha akıcı, içerik açılıp kapandığında veya boyutu değiştiğinde kaydırma sabit kalıyor.",
           "Tab tuşu kontroller arasında düzgün geçiş yapıyor.",
@@ -547,6 +567,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Vizualizări și jocuri verificate mai bine", text: "Stella verifică mai strict noile vizualizări și jocuri. Aspectele care ies peste margine și jocurile care nu desenează nimic sunt depistate și reparate înainte de salvare, iar dacă ceva tot nu e în regulă, Stella îți spune." },
         ],
         more: [
+          "Am remediat o blocare care putea închide Stella când reveneai după ce o lăsai deschisă câteva minute cu un joc sau o previzualizare 3D în conversație.",
           "Când deschizi o conversație după o vreme, nu mai apare un gol sau o conversație aproape goală cât se încarcă mesajele mai vechi; ce vedeai rămâne la locul lui.",
           "Textul și tastarea sunt mai fluide, iar derularea rămâne stabilă când conținutul se pliază, se desfășoară sau își schimbă dimensiunea.",
           "Tasta Tab trece corect de la un control la altul.",
@@ -563,6 +584,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Alaposabban ellenőrzött nézetek és játékok", text: "A Stella szigorúbban ellenőrzi az új nézeteket és játékokat. Az oldalt kilógó elrendezéseket és a semmit sem rajzoló játékokat mentés előtt kiszűri és kijavítja, és ha valami még mindig nem jó, a Stella szól." },
         ],
         more: [
+          "Kijavítottunk egy összeomlást, amely akkor fordulhatott elő, amikor visszatértél a Stellához, miután néhány percre nyitva hagytad egy játékkal vagy 3D-előnézettel a csevegésben.",
           "Ha egy idő után megnyitsz egy csevegést, a régebbi üzenetek betöltése közben már nem jelenik meg üres rés vagy szinte üres csevegés; ami látszott, az a helyén marad.",
           "A szöveg és a gépelés gördülékenyebb, a görgetés pedig nyugodt marad, amikor a tartalom kinyílik, összecsukódik vagy átméreteződik.",
           "A Tab billentyű rendesen lép a vezérlők között.",
@@ -579,6 +601,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "طرق عرض وألعاب مفحوصة بشكل أفضل", text: "تفحص Stella طرق العرض والألعاب الجديدة بصرامة أكبر. التخطيطات التي تخرج عن الحافة والألعاب التي لا ترسم شيئًا تُكتشف وتُصلح قبل الحفظ، وإذا بقي شيء غير صحيح تخبرك Stella بذلك." },
         ],
         more: [
+          "إصلاح عطل كان قد يغلق Stella فجأة عند عودتك إليها بعد تركها مفتوحة لبضع دقائق مع لعبة أو معاينة ثلاثية الأبعاد في المحادثة.",
           "عند فتح محادثة بعد غياب، لم تعد تظهر فجوة أو محادثة شبه فارغة أثناء تحميل الرسائل الأقدم؛ ما كان ظاهرًا يبقى في مكانه.",
           "النص والكتابة أكثر سلاسة، والتمرير يبقى ثابتًا عندما ينطوي المحتوى أو ينفتح أو يتغير حجمه.",
           "مفتاح Tab ينتقل بين عناصر التحكم كما ينبغي.",
@@ -595,6 +618,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "बेहतर जाँचे गए व्यू और गेम", text: "Stella नए व्यू और गेम को ज़्यादा सख्ती से जाँचती है। किनारे से बाहर निकलने वाले लेआउट और कुछ भी न दिखाने वाले गेम सेव करने से पहले पकड़कर ठीक कर दिए जाते हैं, और अगर फिर भी कुछ ठीक न हो तो Stella आपको बताती है।" },
         ],
         more: [
+          "चैट में गेम या 3D प्रीव्यू के साथ Stella को कुछ मिनट खुला छोड़कर लौटने पर होने वाला क्रैश ठीक किया गया।",
           "कुछ देर दूर रहने के बाद चैट खोलने पर, पुराने मैसेज लोड होते समय अब खाली जगह या लगभग खाली चैट नहीं दिखती; जो दिख रहा था वह अपनी जगह बना रहता है।",
           "टेक्स्ट और टाइपिंग ज़्यादा स्मूथ हैं, और कंटेंट के खुलने, बंद होने या आकार बदलने पर स्क्रॉलिंग स्थिर रहती है।",
           "Tab कंट्रोल के बीच ठीक से आगे बढ़ता है।",
@@ -611,6 +635,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Tampilan dan game yang diperiksa lebih baik", text: "Stella memeriksa tampilan dan game baru dengan lebih ketat. Tata letak yang keluar dari sisi layar dan game yang tidak menggambar apa pun ketahuan dan diperbaiki sebelum disimpan, dan kalau masih ada yang belum benar, Stella memberi tahu kamu." },
         ],
         more: [
+          "Memperbaiki crash yang bisa terjadi saat Anda kembali ke Stella setelah membiarkannya terbuka beberapa menit dengan game atau pratinjau 3D di chat.",
           "Membuka chat setelah lama ditinggal tidak lagi menampilkan celah atau chat yang hampir kosong selama pesan lama dimuat; yang tadi terlihat tetap di tempatnya.",
           "Teks dan pengetikan terasa lebih mulus, dan guliran tetap stabil saat konten terlipat, terbuka, atau berubah ukuran.",
           "Tombol Tab berpindah antarkontrol dengan benar.",
@@ -627,6 +652,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Chế độ xem và trò chơi được kiểm tra kỹ hơn", text: "Stella kiểm tra chế độ xem và trò chơi mới chặt chẽ hơn. Bố cục tràn ra ngoài cạnh và trò chơi không vẽ gì được phát hiện và sửa trước khi lưu, và nếu vẫn còn chỗ chưa đúng, Stella sẽ báo cho bạn." },
         ],
         more: [
+          "Đã sửa lỗi khiến Stella có thể bị thoát đột ngột khi bạn quay lại sau khi để ứng dụng mở vài phút với một trò chơi hoặc bản xem trước 3D trong cuộc trò chuyện.",
           "Mở lại một cuộc trò chuyện sau một thời gian vắng mặt không còn hiện khoảng trống hay cuộc trò chuyện gần như trống trong lúc tải tin nhắn cũ; những gì bạn đang thấy vẫn giữ nguyên.",
           "Chữ và thao tác gõ mượt hơn, và thao tác cuộn vẫn ổn định khi nội dung thu gọn, mở ra hoặc đổi kích thước.",
           "Phím Tab chuyển giữa các điều khiển đúng cách.",
@@ -643,6 +669,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "มุมมองและเกมที่ตรวจละเอียดขึ้น", text: "Stella ตรวจมุมมองและเกมใหม่อย่างเข้มงวดขึ้น เลย์เอาต์ที่ล้นออกด้านข้างและเกมที่ไม่วาดอะไรเลยจะถูกพบและแก้ก่อนบันทึก และถ้ายังไม่ถูกต้อง Stella จะบอกคุณ" },
         ],
         more: [
+          "แก้ปัญหาแอปหยุดทำงานที่อาจเกิดขึ้นเมื่อกลับมาที่ Stella หลังจากเปิดทิ้งไว้ไม่กี่นาทีโดยมีเกมหรือตัวอย่าง 3D อยู่ในแชต",
           "เปิดแชตหลังจากห่างไปสักพัก จะไม่เห็นช่องว่างหรือแชตที่แทบว่างเปล่าขณะโหลดข้อความเก่าอีกต่อไป สิ่งที่เห็นอยู่จะคงอยู่ที่เดิม",
           "ข้อความและการพิมพ์ลื่นขึ้น และการเลื่อนยังนิ่งเมื่อเนื้อหาพับ กาง หรือเปลี่ยนขนาด",
           "ปุ่ม Tab เลื่อนระหว่างตัวควบคุมได้อย่างถูกต้อง",
@@ -659,6 +686,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "תצוגות ומשחקים שנבדקים טוב יותר", text: "Stella בודקת תצוגות ומשחקים חדשים בקפדנות רבה יותר. פריסות שגולשות מעבר לצד ומשחקים שלא מציירים כלום מזוהים ומתוקנים לפני השמירה, ואם משהו עדיין לא תקין, Stella אומרת לך." },
         ],
         more: [
+          "תוקנה קריסה שהייתה עלולה לקרות כשחזרת ל-Stella אחרי שהשארת אותה פתוחה לכמה דקות עם משחק או תצוגה מקדימה בתלת-ממד בשיחה.",
           "פתיחת שיחה אחרי היעדרות כבר לא מציגה רווח ריק או שיחה כמעט ריקה בזמן שהודעות ישנות נטענות; מה שראית נשאר במקומו.",
           "הטקסט וההקלדה חלקים יותר, והגלילה נשארת יציבה כשתוכן נפתח, נסגר או משנה גודל.",
           "מקש Tab עובר בין פקדים כמו שצריך.",
