@@ -4620,7 +4620,7 @@
         "nothing": "There's nothing new to apply.",
         "unavailable": "Changes to Stella can't be applied here.",
         "notReady": "Stella isn't ready for this yet. Try again in a moment.",
-        "inProgress": "A task is still working on this change. Try again when it's done.",
+        "inProgress": "Stella is busy. Try again when the current work finishes.",
         "gone": "That change isn't available anymore.",
         "wouldNotStart": "Stella wouldn't start with this change, so it wasn't applied.",
         "takenBack": "This change stopped Stella from showing, so it was taken back.",

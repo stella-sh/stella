@@ -251,12 +251,11 @@ const main = async () => {
       ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
       ...sleepHoldsMod.sleepHoldBlockers(),
     ];
+    // Sleep must account for every child. Replacement is different: the new worker
+    // restores watches and helpers; only live runs own a step worth waiting for.
     const updateBlockers = createUpdateBoundary({
       activity: runtimeServer.updateActivity,
-      holds: () => [
-        ...sleepHoldsMod.sleepHoldBlockers("update"),
-        ...(runtimeServer.holdsWorkerAlive() ? ["maintenance"] : []),
-      ],
+      holds: () => sleepHoldsMod.sleepHoldBlockers("update"),
       log: (event, data) => logger.process(event, data),
     });
     lifecycle = new lifecycleMod.WorkerLifecycleServer({

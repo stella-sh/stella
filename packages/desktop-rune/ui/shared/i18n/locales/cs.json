@@ -4670,7 +4670,7 @@
         "nothing": "Není co nového použít.",
         "unavailable": "Změny Stelly tady použít nejdou.",
         "notReady": "Stella na to ještě není připravená. Zkus to za chvíli znovu.",
-        "inProgress": "Na této změně ještě pracuje úloha. Zkus to znovu, až skončí.",
+        "inProgress": "Stella právě pracuje. Zkus to znovu, až práci dokončí.",
         "gone": "Tahle změna už není k dispozici.",
         "wouldNotStart": "Stella by se s touto změnou nespustila, takže nebyla použita.",
         "takenBack": "Kvůli této změně se Stella nezobrazovala, takže byla vrácena zpět.",

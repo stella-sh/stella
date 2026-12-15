@@ -4634,7 +4634,7 @@
         "nothing": "No hay nada nuevo que aplicar.",
         "unavailable": "Los cambios en Stella no se pueden aplicar aquí.",
         "notReady": "Stella aún no está lista para esto. Vuelve a intentarlo en un momento.",
-        "inProgress": "Una tarea sigue trabajando en este cambio. Vuelve a intentarlo cuando termine.",
+        "inProgress": "Stella está ocupada. Vuelve a intentarlo cuando termine el trabajo en curso.",
         "gone": "Ese cambio ya no está disponible.",
         "wouldNotStart": "Stella no se iniciaría con este cambio, así que no se aplicó.",
         "takenBack": "Este cambio impedía que Stella se mostrara, así que se deshizo.",

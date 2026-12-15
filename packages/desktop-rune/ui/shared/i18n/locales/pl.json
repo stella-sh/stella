@@ -4670,7 +4670,7 @@
         "nothing": "Nie ma nic nowego do zastosowania.",
         "unavailable": "Zmian w Stelli nie można tu zastosować.",
         "notReady": "Stella nie jest jeszcze na to gotowa. Spróbuj ponownie za chwilę.",
-        "inProgress": "Zadanie wciąż pracuje nad tą zmianą. Spróbuj ponownie, gdy skończy.",
+        "inProgress": "Stella jest zajęta. Spróbuj ponownie, gdy skończy bieżącą pracę.",
         "gone": "Ta zmiana nie jest już dostępna.",
         "wouldNotStart": "Stella nie uruchomiłaby się z tą zmianą, więc nie została zastosowana.",
         "takenBack": "Ta zmiana sprawiała, że Stella się nie wyświetlała, więc została cofnięta.",

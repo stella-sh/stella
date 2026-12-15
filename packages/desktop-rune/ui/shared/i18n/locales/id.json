@@ -4595,7 +4595,7 @@
         "nothing": "Tidak ada yang baru untuk diterapkan.",
         "unavailable": "Perubahan pada Stella tidak dapat diterapkan di sini.",
         "notReady": "Stella belum siap untuk ini. Coba lagi sebentar lagi.",
-        "inProgress": "Sebuah tugas masih mengerjakan perubahan ini. Coba lagi setelah selesai.",
+        "inProgress": "Stella sedang sibuk. Coba lagi setelah pekerjaan saat ini selesai.",
         "gone": "Perubahan itu sudah tidak tersedia.",
         "wouldNotStart": "Stella tidak akan bisa dimulai dengan perubahan ini, jadi perubahan ini tidak diterapkan.",
         "takenBack": "Perubahan ini membuat Stella tidak tampil, jadi perubahan ini dibatalkan.",

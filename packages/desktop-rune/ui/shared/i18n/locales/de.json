@@ -4620,7 +4620,7 @@
         "nothing": "Es gibt nichts Neues zu übernehmen.",
         "unavailable": "Änderungen an Stella können hier nicht übernommen werden.",
         "notReady": "Stella ist dafür noch nicht bereit. Versuch es gleich noch einmal.",
-        "inProgress": "Eine Aufgabe arbeitet noch an dieser Änderung. Versuch es noch einmal, wenn sie fertig ist.",
+        "inProgress": "Stella ist beschäftigt. Versuch es erneut, wenn die laufende Arbeit abgeschlossen ist.",
         "gone": "Diese Änderung ist nicht mehr verfügbar.",
         "wouldNotStart": "Mit dieser Änderung würde Stella nicht starten, deshalb wurde sie nicht übernommen.",
         "takenBack": "Durch diese Änderung wurde Stella nicht mehr angezeigt, deshalb wurde sie zurückgenommen.",

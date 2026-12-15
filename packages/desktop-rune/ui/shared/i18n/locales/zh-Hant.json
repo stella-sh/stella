@@ -4595,7 +4595,7 @@
         "nothing": "沒有可套用的新內容。",
         "unavailable": "這裡無法套用對 Stella 的變更。",
         "notReady": "Stella 還沒準備好。請稍後再試。",
-        "inProgress": "有任務仍在處理這項變更。等它完成後再試。",
+        "inProgress": "Stella 正忙。請等目前的工作完成後再試。",
         "gone": "這項變更已無法使用。",
         "wouldNotStart": "套用這項變更後 Stella 將無法啟動，所以沒有套用。",
         "takenBack": "這項變更導致 Stella 無法顯示，所以已撤回。",

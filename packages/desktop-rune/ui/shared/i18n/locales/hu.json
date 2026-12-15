@@ -4620,7 +4620,7 @@
         "nothing": "Nincs semmi új, amit alkalmazni lehetne.",
         "unavailable": "A Stella módosításai itt nem alkalmazhatók.",
         "notReady": "A Stella még nem áll készen erre. Próbáld újra egy pillanat múlva.",
-        "inProgress": "Egy feladat még dolgozik ezen a módosításon. Próbáld újra, ha végzett.",
+        "inProgress": "Stella most elfoglalt. Próbáld újra, ha befejezte a munkát.",
         "gone": "Ez a módosítás már nem érhető el.",
         "wouldNotStart": "A Stella nem indulna el ezzel a módosítással, ezért nem lett alkalmazva.",
         "takenBack": "Ez a módosítás miatt a Stella nem jelent meg, ezért visszavonásra került.",

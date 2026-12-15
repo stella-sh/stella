@@ -755,6 +755,7 @@ export class AppSourceService {
   private timeline: { last: number; startedAt: number; steps: string[] } | null =
     null;
   private readonly onFocus = () => void this.refresh();
+
   private readonly rejected = new Map<string, string>();
   private readonly refusedBases = new Set<string>();
   private autoUpdateTurningOff = 0;
@@ -1750,7 +1751,7 @@ export class AppSourceService {
         this.options.log("app-source.plain-applied", { to: done.to.slice(0, 12), mode: done.mode, files: done.files, auto });
         return { ok: true };
       } catch (error) {
-        this.options.log("app-source.plain-apply-failed", { message: errorMessage(error), auto });
+        if (!(error instanceof ActivationFailed && error.stage === "busy")) this.options.log("app-source.plain-apply-failed", { message: errorMessage(error), auto });
         const reason: AppSourceFailure = error instanceof ActivationFailed && error.stage === "busy" ? "in-progress" : error instanceof PlainUpdateRefused && error.why === "nothing" ? "nothing" : error instanceof PlainUpdateRefused && error.why === "data-newer" ? "data-newer" : "unexpected";
         return { ok: false, error: errorMessage(error), reason };
       } finally {
@@ -2449,10 +2450,10 @@ export class AppSourceService {
         this.logTimeline(outcome ? "background" : "applied");
         return { ok: true, ...(outcome ?? {}) };
       } catch (error) {
-        this.options.log("app-source.action-failed", {
-          message: errorMessage(error),
-        });
-        this.logTimeline("failed");
+        if (!(error instanceof PlainFailure && error.reason === "in-progress")) {
+          this.options.log("app-source.action-failed", { message: errorMessage(error) });
+          this.logTimeline("failed");
+        }
         return { ok: false, error: errorMessage(error), ...failureOf(error) };
       } finally {
         this.timeline = null;
@@ -3225,6 +3226,10 @@ export class AppSourceService {
     this.options.log("app-source.rejection-sent", { draft: name, told: told === true });
   }
 
+  onRunEnded() {
+    this.auto.workEnded();
+  }
+
   private autoCandidates(): AutoCandidate[] {
     const state = this.state;
     if (state.busy || state.merging) return [];
@@ -3240,9 +3245,7 @@ export class AppSourceService {
       this.auto.wait(key, AUTO_APPLY_RETRY_MS);
       return null;
     }
-    const moment = await this.quietMoment(restart, what);
-    if (!moment) this.auto.wait(key, AUTO_UPDATE_POLL_MS);
-    return moment;
+    return this.quietMoment(key, restart, what);
   }
 
   private draftCandidates(state: AppSourceState): AutoCandidate[] {
@@ -3291,14 +3294,14 @@ export class AppSourceService {
             "moment",
           ),
         );
-        this.options.log("app-source.auto-applied", {
+        if (result.ok || result.reason !== "in-progress") this.options.log("app-source.auto-applied", {
           draft: offer.name,
           ok: result.ok,
           ...(result.ok ? {} : { error: result.error }),
         });
         if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
           const { failures, inMs } = this.retryUpdate(key, result);
-          this.options.log("app-source.auto-apply-retry", { draft: offer.name, failures, inMs });
+          if (failures) this.options.log("app-source.auto-apply-retry", { draft: offer.name, failures, inMs });
           // From here on it waits for the user too, so it is offered as theirs to put in.
           if (failures === AUTO_SHOWN_AFTER_FAILURES) void this.refresh();
         } else {
@@ -5104,7 +5107,7 @@ export class AppSourceService {
         return;
       }
       const result = await run(approved);
-      this.options.log("app-source.wanted-applied", {
+      if (result.ok || result.reason !== "in-progress") this.options.log("app-source.wanted-applied", {
         what: label,
         ok: result.ok,
         ...(result.ok ? {} : { error: result.error }),
@@ -5121,7 +5124,7 @@ export class AppSourceService {
           await drop();
           return;
         }
-        this.options.log("app-source.wanted-retry", { what: label, failures, inMs });
+        if (failures) this.options.log("app-source.wanted-retry", { what: label, failures, inMs });
       } else {
         this.auto.forget(key);
         if (tried.kind === "version") this.options.onUpdateFailed?.(tried.version, updateFailureCause(result.reason));
@@ -5205,12 +5208,15 @@ export class AppSourceService {
     );
   }
 
-  // An occupied worker is an admission delay, not a failed update. A long turn must not exhaust the
-  // attempt budget, surface a broken-draft warning or wait for another UI event to try again.
+  // Keep the offer and any saved Update click. Admission delays have their own budget;
+  // they never count toward giving up on a merge or marking a draft broken.
   private retryUpdate(key: string, result: AppSourceActionResult) {
     if (!result.ok && result.reason === "in-progress") {
-      this.auto.wait(key, AUTO_UPDATE_POLL_MS);
-      return { failures: 0, inMs: AUTO_UPDATE_POLL_MS };
+      const { refusals, inMs } = this.auto.defer(key);
+      if (refusals === 1 || inMs === null) {
+        this.options.log("app-source.update-deferred", { key, refusals, inMs, reason: result.error.slice(0, 200) });
+      }
+      return { failures: 0, inMs };
     }
     return this.auto.retry(key);
   }
@@ -5235,7 +5241,7 @@ export class AppSourceService {
           return;
         }
         const { failures, inMs } = this.retryUpdate(key, result);
-        this.options.log("app-source.auto-update-retry", { version: offer.commit.slice(0, 12), failures, inMs, how: "plain" });
+        if (failures) this.options.log("app-source.auto-update-retry", { version: offer.commit.slice(0, 12), failures, inMs, how: "plain" });
       },
     };
   }
@@ -5315,7 +5321,7 @@ export class AppSourceService {
         intent.autoTaking = version;
       });
       const result = await this.exclusive((cwd) => this.takeUpstream(cwd, version, { wanted: entry, approved }));
-      this.options.log("app-source.auto-update-done", {
+      if (result.ok || result.reason !== "in-progress") this.options.log("app-source.auto-update-done", {
         version: version.slice(0, 12),
         ok: result.ok,
         ...(result.ok ? { background: result.background === true } : { reason: result.reason, error: result.error }),
@@ -5353,7 +5359,7 @@ export class AppSourceService {
     if (stopped || (!result.ok && RETRYABLE.has(result.reason ?? "unexpected"))) {
       if (!stopped) {
         const { failures, inMs } = this.retryUpdate(key, result);
-        this.options.log("app-source.auto-update-retry", { version: version.slice(0, 12), failures, inMs });
+        if (failures) this.options.log("app-source.auto-update-retry", { version: version.slice(0, 12), failures, inMs });
       }
       if (this.intent?.autoTaking === version) {
         await this.saveIntent((intent) => {
@@ -5551,11 +5557,11 @@ export class AppSourceService {
     const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, approved));
     if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
       const { failures, inMs } = this.retryUpdate(key, result);
-      this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
+      if (failures) this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
     } else {
       this.auto.finish(key);
     }
-    this.options.log("app-source.account-change-done", {
+    if (result.ok || result.reason !== "in-progress") this.options.log("app-source.account-change-done", {
       tip: change.tip.slice(0, 12),
       ok: result.ok,
       ...(result.ok ? { background: result.background === true } : { reason: result.reason, error: result.error }),
@@ -5774,7 +5780,7 @@ export class AppSourceService {
       : { moment: null, waitingOn: "typing", detail: `Input to Stella ${Math.round(quiet)} ms ago.` };
   }
 
-  private async quietMoment(restart: boolean, what: string): Promise<Moment | null> {
+  private async quietMoment(key: string, restart: boolean, what: string): Promise<Moment | null> {
     const judged = await this.judgeMoment(restart);
     const now = Date.now();
     const was = this.waits.get(what);
@@ -5791,6 +5797,8 @@ export class AppSourceService {
       }
       return judged.moment;
     }
+    if (judged.waitingOn === "reply") this.auto.defer(key);
+    else this.auto.wait(key, AUTO_UPDATE_POLL_MS);
     if (was?.on === judged.waitingOn && now - was.loggedAt < WAIT_LOG_REPEAT_MS) return null;
     if (this.waits.size > 32 && !was) this.waits.clear();
     this.waits.set(what, { on: judged.waitingOn, since: was?.since ?? now, loggedAt: now });

@@ -21,7 +21,12 @@ export const createUpdateBoundary = (options: {
       const holds = options.holds().filter((hold) => hold !== "code-recent");
       const protectedWork = holds.filter((hold) => hold === "sign-in-callback" || hold === "lent-ai");
       if (protectedWork.length > 0) return protectedWork;
-      if (activity === "ready" && holds.length === 0) return [];
+      // A started shell, code helper or upkeep job isn't evidence of a live
+      // turn. Use the run registry, never the worker's process tree, for that.
+      if (activity === "ready") {
+        deadline = 0;
+        return [];
+      }
       if (!deadline) {
         deadline = lastProbe + UPDATE_STEP_GRACE_MS;
         noted = false;
