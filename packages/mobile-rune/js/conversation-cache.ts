@@ -9,14 +9,15 @@
 // reads and writes; `replace` is versioned (`expected` must match, revisions count up) and may keep
 // a retained range of what it already holds; at most eight conversations, least recent dropped.
 // Each conversation is held in memory once read and written to its own file shortly after it
-// changes, trimmed on disk to its latest 1,000 records and 4 MB, as the RN app keeps its journal
-// tail (its window's floor moves up to match).
+// changes. The disk budget limits local history, never the server floor.
 //
 // A busy chat changes every few seconds, all day, so a write must cost what is new and nothing
 // more: each record's JSON is made once and kept (records never change once stored), the file is
 // those strings joined, and the bytes reach the disk off the JS thread (`writeFileLater`).
 // Serialising the whole window on every arrival held this thread for tens of milliseconds a time.
 
+import { lastConversationIndex } from "../../desktop-rune/ui/features/cloud/history-context";
+import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import {
   MAX_CLOUD_CONVERSATION_CACHE_CONVERSATIONS,
   type CloudConversationCacheAuthority,
@@ -28,7 +29,6 @@ import {
   type CloudConversationCacheVersion,
 } from "@stella/contracts/cloud-conversation-cache";
 
-const DISK_MAX_RECORDS = 1_000;
 const DISK_MAX_BYTES = 4 * 1024 * 1024;
 /** A change is on disk within this long of the first unwritten one; backgrounding writes at once. */
 const WRITE_DELAY_MS = 3_000;
@@ -39,6 +39,7 @@ type Entry = CloudConversationCacheAuthority &
     cachedAtMs: number;
     records: { seq: number }[];
     file: string;
+    serverFloor?: true;
   };
 
 type IndexRow = CloudConversationCacheAuthority & { cachedAtMs: number; file: string };
@@ -140,24 +141,28 @@ function recordJson(record: { seq: number }): string {
   return text;
 }
 
-/** What goes to disk, as file text: the window's latest records within the phone's budget, its floor moved up to the first kept. */
-function onDisk(e: Entry): string {
+/** Keep a contiguous checkpoint within the byte budget and the shared record cap. */
+function onDisk(e: Entry, end = e.records.length): string {
   let bytes = 0;
-  let from = e.records.length;
+  let from = end;
   const texts: string[] = [];
-  while (from > 0 && e.records.length - from < DISK_MAX_RECORDS) {
+  while (from > 0) {
     const text = recordJson(e.records[from - 1]!);
     if (bytes + text.length > DISK_MAX_BYTES) break;
     bytes += text.length;
     texts.push(text);
     from -= 1;
   }
+  if (from > 0 && end === e.records.length) {
+    const last = lastConversationIndex(e.records as JournalRecord[]);
+    if (last >= 0 && last < from && last + 1 < end) return onDisk(e, last + 1);
+  }
   texts.reverse();
   for (let older = from - 1; older >= 0 && jsonOf.delete(e.records[older]!); older -= 1);
   const { records: _records, ...head } = e;
-  const floorSeq = from === 0 ? e.floorSeq : (e.records[from]?.seq ?? e.headSeq + 1);
+  const headSeq = e.records[end - 1]?.seq ?? e.headSeq;
   // `records` last, as a plain join: the head is a few short fields.
-  return `${JSON.stringify({ ...head, floorSeq }).slice(0, -1)},"records":[${texts.join(",")}]}`;
+  return `${JSON.stringify({ ...head, headSeq }).slice(0, -1)},"records":[${texts.join(",")}]}`;
 }
 
 /** The pending write, cancelled and forgotten as one step: a timer is either armed or null, never cancelled and still held. */
@@ -249,7 +254,10 @@ export function phoneConversationCache() {
       const current = load(input);
       const version = versionOf(current);
       if (!sameVersion(version, input.expected)) return { status: "conflict", current: version };
-      if (version && version.epoch === input.epoch && (input.headSeq < version.headSeq || input.floorSeq < version.floorSeq)) {
+      // Older files raised the server floor to the disk cut. Let the first
+      // verified replacement repair it; otherwise every later write conflicts.
+      const localCut = current && !current.serverFloor && current.floorSeq === current.records[0]?.seq;
+      if (version && version.epoch === input.epoch && (input.headSeq < version.headSeq || (!localCut && input.floorSeq < version.floorSeq))) {
         return { status: "conflict", current: version };
       }
       let kept: { seq: number }[] = [];
@@ -310,6 +318,7 @@ export function phoneConversationCache() {
         epoch: input.epoch,
         headSeq: input.headSeq,
         floorSeq: input.floorSeq,
+        serverFloor: true,
         revision,
         title: input.title,
         cachedAtMs,

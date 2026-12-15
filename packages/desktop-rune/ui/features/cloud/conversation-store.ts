@@ -41,6 +41,7 @@ import {
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import type { CloudConversationCacheAuthority } from "@stella/contracts/cloud-conversation-cache";
 import { cloudConversationCacheClient } from "./cloud-conversation-cache-client";
+import { historyContextStart, lastConversationIndex } from "./history-context";
 import { ConversationCachePersister } from "./conversation-cache-persister";
 import {
   cloudReadinessNow,
@@ -123,19 +124,20 @@ class ConversationStore {
     this.cache = new ConversationCachePersister({
       authority: this.cacheAuthority,
       isCurrent: () => this.isCurrentCacheAuthority(),
-      snapshot: () =>
-        this.state.recordsSource === "canonical" && this.state.epoch !== null
-          ? {
-              epoch: this.state.epoch,
-              headSeq: this.state.headSeq,
-              floorSeq: this.state.floorSeq,
-              title: this.state.title,
-              records:
-                this.state.records.length > MAX_CLOUD_CONVERSATION_CACHE_RECORDS
-                  ? this.state.records.slice(-MAX_CLOUD_CONVERSATION_CACHE_RECORDS)
-                  : this.state.records,
-            }
-          : null,
+      snapshot: () => {
+        const { recordsSource, epoch, headSeq, floorSeq, title, records } = this.state;
+        if (recordsSource !== "canonical" || epoch === null || (records.at(-1)?.seq ?? -1) !== headSeq) return null;
+        if (records.length <= MAX_CLOUD_CONVERSATION_CACHE_RECORDS) return { epoch, headSeq, floorSeq, title, records };
+        // Keep the last screen when a suffix of silent work alone would evict it.
+        // Checkpoint at a real cursor; never splice across a hole.
+        const last = lastConversationIndex(records);
+        const context = historyContextStart(records);
+        const end = last >= context && last - context < MAX_CLOUD_CONVERSATION_CACHE_RECORDS
+          ? Math.min(records.length, context + MAX_CLOUD_CONVERSATION_CACHE_RECORDS)
+          : records.length;
+        return { epoch, headSeq: records[end - 1]!.seq, floorSeq, title,
+          records: records.slice(Math.max(0, end - MAX_CLOUD_CONVERSATION_CACHE_RECORDS), end) };
+      },
     });
   }
 
@@ -385,9 +387,11 @@ class ConversationStore {
     }
     const keep = this.deferredKeepFromSeq;
     this.deferredKeepFromSeq = null;
-    const trimmed = trimRetainedRecords(this.state, keep);
+    const records = this.state.records;
+    const context = records.length > MAX_CLIENT_RECORDS ? records[historyContextStart(records)]?.seq : undefined;
+    const trimmed = trimRetainedRecords(this.state, context === undefined ? keep : Math.min(keep ?? context, context));
     if (!trimmed) {
-      if (this.state.olderNotice === OLDER_LIMIT_NOTICE) {
+      if (this.state.olderNotice === OLDER_LIMIT_NOTICE && !olderWouldExceedRetainedLimit(records, MAX_READ_BACK_RECORDS)) {
         this.patch({ hasOlder: true, olderNotice: null });
       }
       return;
@@ -701,19 +705,24 @@ class ConversationStore {
   }
 
   private appendRecords(incoming: readonly JournalRecord[]): void {
+    // A raw count is not a safe cut. Apply the same context floor as releaseReadBack
+    // after a burst, when the new messages (if any) can contribute to it.
+    const autoTrim = (this.state.records.length <= MAX_CLIENT_RECORDS ||
+      this.state.records.length + incoming.length > MAX_READ_BACK_RECORDS) &&
+      !this.readBackHolds && !this.state.loadingOlder && !this.olderPartial;
     const appended = appendJournalRecords(this.state, incoming, {
       replaceRetained: this.cacheContainsUnverifiedRecords,
-      // Records read back past the usual window stay until `releaseReadBack` drops them, and
-      // nothing is trimmed while an older page is on its way (it must join the oldest record held).
-      overflow:
-        this.state.records.length > MAX_CLIENT_RECORDS ||
-        this.readBackHolds > 0 ||
-        this.state.loadingOlder ||
-        this.olderPartial
-          ? Number.POSITIVE_INFINITY
-          : 0,
+      overflow: Number.POSITIVE_INFINITY,
     });
     if (!appended) return;
+    if (autoTrim && appended.records.length > MAX_CLIENT_RECORDS) {
+      const start = Math.max(appended.records.length - MAX_READ_BACK_RECORDS,
+        Math.min(appended.records.length - MAX_CLIENT_RECORDS, historyContextStart(appended.records)));
+      if (start > 0) {
+        appended.records = appended.records.slice(start);
+        appended.hasOlder = true;
+      }
+    }
     for (const record of appended.fresh) {
       (this.remote ? remotePendingPrompts : pendingPrompts).resolve(
         this.authority,
