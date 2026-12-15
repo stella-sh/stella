@@ -65,7 +65,9 @@ export function splitViewReviews(calls: readonly CodeShownCall[] = []) {
   const shownCalls: CodeShownCall[] = [];
   const notes: string[] = [];
   for (const call of calls) {
-    if (call.toolName === "view" && asRecord(call.details)?.viewReview === true) notes.push(call.text);
+    const view = call.toolName === "view" ? asRecord(call.details) : undefined;
+    if (typeof view?.viewWarning === "string") notes.push(view.viewWarning);
+    if (view?.viewReview === true) notes.push(call.text);
     else shownCalls.push(call);
   }
   return {

@@ -16,7 +16,7 @@ Use **Rune** for new Views and Apps on every device. A report, comparison or exp
 
 Call `tools.view({slug, title, source, data})` with the complete source, optional JSON `data` for `stella.data`, and `kind: "app"` for an App. Fix reported errors and retry.
 
-**New Rune only:** when the tool returns a private first picture, silently look once for clipping, overlap, unreadable or missing content. In the **next code call** finish with `await tools.view({slug, review: id, edits: [{oldString, newString}]})` using the returned review ID and fixing obvious issues. Omit `edits` if sound. Never narrate, build a preview, screenshot Stella or run another review. Edits and HTML save normally.
+**New Rune only:** when the tool returns a private first picture, silently look once for clipping, overlap, unreadable or missing content. In the **next code call** finish with `await tools.view({slug, review: id, edits: [{oldString, newString}]})` using the returned review ID and fixing obvious issues. Omit `edits` if sound. If a fix fails, retry with the new ID. Disclose any remaining fault on save. Never narrate or build another preview. Edits and HTML save normally.
 
 Stella's own Views appear under her reply. A task's View stays out of chat: give Stella its slug to show it.
 

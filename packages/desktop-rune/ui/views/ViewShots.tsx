@@ -1,3 +1,4 @@
+import { GAME_REVIEW } from "@stella/views/game-review";
 import { RunePageFrame } from "./RunePageFrame";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
@@ -55,6 +56,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
         inset = 0;
         views.viewport(job.filePath, VIEW_SHOT_WIDTH, VIEW_SHOT_HEIGHT);
       }
+      if (draft && next.game) next = { ...next, game: next.game + GAME_REVIEW };
       latest.current = { snapshot: next, changedAt: Date.now() };
       setSnapshot(next);
     };
@@ -76,7 +78,8 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
         const shot = await stella.engine.control.screenshot(job.png, windowId);
         const elements = await stella.engine.control.elements(windowId).catch(() => []);
         const own = new Set([`${windowId}:frame`, `${windowId}:room`, `${windowId}-root`]);
-        const drawn = elements.filter((e) => !e.inert && e.opacity > 0.01 && e.rect[2] >= 1 && e.rect[3] >= 1 && !own.has(e.key ?? ""));
+        // Native Rune stills mark the entire guest inert, including its visible text.
+        const drawn = elements.filter((e) => (!e.inert || (draft && current.rune)) && e.opacity > 0.01 && e.rect[2] >= 1 && e.rect[3] >= 1 && !own.has(e.key ?? ""));
         const content = drawn.filter((e) => e.rect[3] < VIEW_SHOT_HEIGHT - 1 && (e.text || e.label || (e.fill && !/^#?(?:[0-9a-f]{6}00|transparent)$/iu.test(e.fill)) || (e.role && e.role !== "group")));
         const contentBottom = content.length ? Math.max(...content.map((e) => e.rect[1] + e.rect[3])) : null;
         const shown: ViewShotElement[] = drawn.map((e) => ({ role: e.role, label: e.label, text: e.text, rect: e.rect }));

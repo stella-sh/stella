@@ -57,7 +57,7 @@ module.exports = { play({ canvas, stella }) {
 
 ## WebGL / Three.js
 
-Use `canvas.getContext('webgl2')` directly for compact synced 3D. Show context errors on the HUD. For Three.js, work in a scratch folder. Start `game.ts` **without** the two marker lines, e.g.:
+Use `canvas.getContext('webgl2')` directly for compact synced 3D. Show context errors on the HUD. A mat4 needs 16 finite values, column-major. For Z rotation: `function rotZ(a){const c=Math.cos(a),s=Math.sin(a);return [c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]}`. A missing entry can hide the whole scene. For Three.js, work in a scratch folder. Start `game.ts` **without** the two marker lines, e.g.:
 
 ```ts
 import { WebGLRenderer, Scene, PerspectiveCamera, Mesh, TorusKnotGeometry, MeshNormalMaterial } from 'three';

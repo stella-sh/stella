@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-import { isRuneViewSource } from "@stella/views/compile";
+import { isRuneGameSource, isRuneViewSource } from "@stella/views/compile";
 import { answerViewShot, viewDataPath, viewShotDir, viewShotDraftKey, viewSourceHash, viewStatusPath, type ViewShotAnswer, type ViewShotRequest, type ViewStatusFile } from "@stella/views/files";
 import { VIEW_SHOT_HEIGHT, VIEW_SHOT_JPEG_QUALITY, VIEW_SHOT_PAD, VIEW_SHOT_SCALE, VIEW_SHOT_WIDTH, viewShotAlt, type ViewShotElement, type ViewShotProblem } from "@stella/views/shot";
 import { shrinkImage } from "./view-files";
@@ -184,6 +184,12 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
         const bottom = Math.round(shrunk.height / VIEW_SHOT_SCALE);
         const drawnBottom = shrunk.drawnBottom !== undefined ? shrunk.drawnBottom / scale : null;
         const lowest = Math.max(drawn.contentBottom ?? 0, drawnBottom ?? 0) || null;
+        const draft = request.draft;
+        const clipped = draft && !isRuneGameSource(draft.source) && !/\bscrollX\b/u.test(draft.source)
+          ? drawn.elements.filter(({ text, label, rect: [x, y, w, h] }) =>
+              (text || label) && y < VIEW_SHOT_HEIGHT && y + h > 0 && (x < -4 || x + w > VIEW_SHOT_WIDTH + 4))
+          : [];
+        const outside = clipped.find((el) => (el.text || el.label || "").length >= 5) ?? clipped[0];
         await answer({
           id,
           ok: true,
@@ -193,7 +199,10 @@ export function createViewShots(dataDir: string, onFolderGone?: () => void) {
           pixelHeight: shrunk.height,
           contentHeight: lowest === null ? null : Math.max(0, Math.round(lowest - VIEW_SHOT_PAD)),
           dark: drawn.dark,
-          problem: drawn.problem,
+          problem: drawn.problem ?? (outside ? {
+            phase: "layout",
+            message: `“${(outside.text || outside.label || "").slice(0, 64)}” at x=${Math.round(outside.rect[0])}–${Math.round(outside.rect[0] + outside.rect[2])} falls outside the ${VIEW_SHOT_WIDTH} pt view. <box> lays out a row; use <col> to stack.`,
+          } : null),
           alt: viewShotAlt(drawn.elements, bottom),
         });
       } catch (error) {

@@ -4,7 +4,7 @@ export const VIEW_TOOL_NAME = "view";
 
 export const VIEW_TOOL_DESCRIPTION =
   "Save and show a Stella View or App. Read ~/.stella/skills/stella-views/SKILL.md first. New work is Rune: @rune/ui for UI, @rune/game for games, 3D and real-time canvas (see GAME.md). Keep existing Rune, HTML and kit TSX files in their own format. Reports, comparisons and explainers go in Views; reusable tools, trackers and games in Apps. Both sync across devices and can be shared. Websites are separate web projects.\n\n" +
-  "If a new Rune file returns a private picture before saving, inspect it once and immediately finish in your next call with slug, review (the returned id) and any needed edits. Omit edits if it looks right. Do this silently; never build a separate preview. A failed check saves nothing. Stella's saved View appears as a card; a task gives Stella the slug to show it.\n\n" +
+  "If a new Rune file returns a private picture before saving, inspect it once and immediately finish in your next call with slug, review (the returned id) and any needed edits. Omit edits if it looks right. Do this silently; never build a separate preview. If a fix fails, retry with the new id. Disclose any unresolved issue on save. Stella's saved View appears as a card; a task gives Stella the slug to show it.\n\n" +
   "Use read with slug for the latest source. Send edits for small changes or source for a rewrite. Open copies reload with saved values intact. With slug and data alone, update live data everywhere. With slug alone, show a saved View. With remove, move it to Recently deleted on request.";
 
 export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
@@ -25,7 +25,7 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     review: {
       type: "string",
-      description: "Finish a private Rune preview with its returned id and slug. Include edits if needed. No second review.",
+      description: "Finish a private Rune preview with its returned id and slug. Include edits if needed.",
     },
     remove: {
       type: "boolean",
