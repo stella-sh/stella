@@ -520,6 +520,41 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d
          this.#taskGraph = new TaskGraphView(this, {
              blocked: (record) => this.#tasks.blockedReason(record),
              subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
+diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
+index 35d2c0b..fc2d38f 100644
+--- a/dist/harness/inbox.js
++++ b/dist/harness/inbox.js
+@@ -39,7 +39,16 @@ export async function applyBoundary(tx, boundary, at, now) {
+     const final = at === "final" || reset;
+     const pick = (mode, queueMode) => {
+         const indexes = items.flatMap((item, index) => (item.mode === mode ? [index] : []));
+-        return queueMode === "all" ? indexes : indexes.slice(0, 1);
++        if (queueMode === "all")
++            return indexes;
++        if (queueMode === "one-at-a-time")
++            return indexes.slice(0, 1);
++        let characters = 0;
++        const end = indexes.findIndex((index, count) => {
++            characters += inputCharacters(items[index].content);
++            return count > 0 && (count >= queueMode.messages || characters > queueMode.characters);
++        });
++        return end < 0 ? indexes : indexes.slice(0, end);
+     };
+     const writes = items.flatMap((item, index) => (item.mode === "write" ? [index] : []));
+     const users = [...pick("steer", boundary.steeringMode), ...(final ? pick("followUp", boundary.followUpMode) : [])];
+@@ -72,6 +81,12 @@ export async function applyBoundary(tx, boundary, at, now) {
+         items.splice(index, 1);
+     return { users: placed, first, reset };
+ }
++/** The text an input adds, for a queue mode with a limit; an image counts as 4,000 characters. */
++function inputCharacters(content) {
++    if (typeof content === "string")
++        return content.length;
++    return content.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 4_000), 0);
++}
+ /** Append the entry an input is placed as: `entry`'s kind and data, or `pi.user`, with the user message of `content`. */
+ export function appendInput(tx, conversationId, content, entry, now) {
+     const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
 index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b4eaff7b4 100644
 --- a/dist/harness/scheduler.js
@@ -810,6 +845,27 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
  function invalid(message) {
      return harnessError("invalid_arguments", message);
  }
+diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
+index 3f8cb4c..e96b17d 100644
+--- a/dist/harness/types.d.ts
++++ b/dist/harness/types.d.ts
+@@ -219,8 +219,14 @@ type NoResultFields = {
+ };
+ /** Whether the tools of one round run at once or one after another in call order. */
+ export type ToolExecutionMode = "parallel" | "sequential";
+-/** How many queued items of one mode a boundary places: the first, or all of them. */
+-export type QueueMode = "all" | "one-at-a-time";
++/**
++ * How many queued items of one mode a boundary places: the first, all of them, or the oldest up to a limit (always at
++ * least one). The rest stay queued for the next boundary.
++ */
++export type QueueMode = "all" | "one-at-a-time" | {
++    readonly messages: number;
++    readonly characters: number;
++};
+ /**
+  * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
+  * the invocation ends.
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
 index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
 --- a/dist/session/cached-storage.js

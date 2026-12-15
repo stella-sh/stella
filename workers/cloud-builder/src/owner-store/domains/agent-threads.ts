@@ -289,6 +289,8 @@ const COMMAND_WAIT_MS: Record<AgentControlCommand["kind"], number> = {
 };
 const COMMAND_TTL_MS = 8 * 24 * 60 * 60_000;
 const REPORT_OUTBOX_SOURCE = "owner:report-outbox";
+/** The outcome of a dropped command whose report no longer held. */
+export const SUPERSEDED_REPORT = "superseded";
 const OVERDUE_REPORT_RETRY_MS = 60 * 60_000;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "canceled"]);
 type TerminalStatus = "completed" | "failed" | "canceled";
@@ -3871,6 +3873,16 @@ const RETRY_REASONS = new Set(["thread_changed", "thread_starting", "thread_busy
 const isScheduledFireCommand = (row: Pick<CommandRow, "kind" | "command_id" | "source">): boolean =>
   row.kind === "message" && (row.source.startsWith("schedule:") || row.command_id.startsWith("schedule:"));
 
+/** A held report that an agent failed no longer holds once that agent has another attempt, or did not end failed after all. */
+const failureOutdated = (db: OwnerDbReader, row: Pick<CommandRow, "command_id" | "source">): boolean =>
+  row.source === REPORT_OUTBOX_SOURCE &&
+  db.one(
+    `SELECT 1 AS found FROM agent_report_outbox o JOIN agent_threads t ON t.thread_id = o.thread_id
+      WHERE o.report_id = ? AND o.kind = 'report' AND o.outcome = 'failed'
+        AND (t.attempt_generation <> o.attempt_generation OR t.status <> 'failed')`,
+    row.command_id,
+  ) !== null;
+
 const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): Promise<void> => {
   if (typeof payload?.messageId !== "string") return;
   const row = ctx.db.one<CommandRow>(
@@ -3878,6 +3890,10 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     payload.messageId,
   );
   if (!row) return;
+  if (failureOutdated(ctx.db, row)) {
+    dropCommand(ctx, row, SUPERSEDED_REPORT);
+    return;
+  }
   const neverExpires = row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
   if (!neverExpires && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
     dropCommand(ctx, row, "expired");

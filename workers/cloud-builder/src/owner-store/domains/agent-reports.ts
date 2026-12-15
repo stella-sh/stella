@@ -24,7 +24,7 @@ import {
 import { runsAsPiAgent } from "../../cloud-agent-dispatch.js";
 import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent } from "./agent-events.js";
-import { deliverReportToAgent, reportCommandState } from "./agent-threads.js";
+import { deliverReportToAgent, reportCommandState, SUPERSEDED_REPORT } from "./agent-threads.js";
 import { resolveCurrentDeviceId } from "./devices.js";
 import { ackStarter, attemptCredit } from "./starter-debt.js";
 import { object, optional, string } from "../args.js";
@@ -948,6 +948,10 @@ export const reportCommandSettled = (
       return;
     case "dropped":
     case "superseded":
+      if (command.outcome === SUPERSEDED_REPORT) {
+        settle(ctx, row, "dropped", "owner:command-outbox", { reason: "superseded" }, "superseded");
+        return;
+      }
       settle(ctx, row, "dropped", "owner:command-outbox", { reason: `not delivered to ${row.requester_id}: ${command.outcome ?? command.state}` }, "requester_not_delivered");
       return;
     case "pending":

@@ -89,7 +89,8 @@ const BACKGROUND_TEXT = "Stand-in reply.";
 
 export type StandInReply = {
   content: FauxContentBlock[];
-  stopReason: "stop" | "toolUse";
+  stopReason: "stop" | "toolUse" | "error";
+  failure?: string;
   rule: number | null;
 };
 
@@ -113,6 +114,7 @@ export const standInReply = (args: { engine: string; turn: StandInTurn; backgrou
     `${STAND_IN_LOG_PREFIX} engine=${args.engine} rule=${answer.rule ?? "fallback"} step=${turn.stepIndex} tools=${tools.map((tool) => tool.name).join(",") || "-"}` +
       `${args.background ? " kind=background" : ""}${args.model ? ` model=${args.model}` : ""} trigger=${JSON.stringify(turn.trigger.replace(/\s+/g, " ").slice(0, 80))}`,
   );
+  if (step.failure) return { content, stopReason: "error", failure: step.failure, rule: answer.rule };
   return { content, stopReason: tools.length ? "toolUse" : "stop", rule: answer.rule };
 };
 
@@ -140,7 +142,7 @@ export const standInStream =
           model: `${model.provider}/${model.id}`,
           ...(options.background ? { background: true } : {}),
         });
-        return fauxAssistantMessage(reply.content, { stopReason: reply.stopReason });
+        return fauxAssistantMessage(reply.content, { stopReason: reply.stopReason, ...(reply.failure ? { errorMessage: reply.failure } : {}) });
       },
     ]);
     const { deferred: _deferred, ...sent } = (streamOptions ?? {}) as SimpleStreamOptions & { deferred?: unknown };
