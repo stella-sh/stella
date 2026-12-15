@@ -1,26 +1,32 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useContext } from "react";
 import { useT } from "@/shared/i18n";
+import { useStatusMotion } from "../../chat/use-status-motion";
+import { ActivityRowMotion } from "../workspace/activity-rows";
 import { EmptyState } from "../../kit";
 import { WorkspaceSections } from "../workspace/WorkspaceSections";
 
 function EmptyActivityOverview({ progress }: { progress: boolean }) {
   const t = useT();
-  return <EmptyState id="activity-empty-working" motif="working" size="compact" title={t(progress ? "shell.workspace.nothingInProgress" : "shell.home.noActiveTasks")} />;
+  const moving = useContext(ActivityRowMotion);
+  return <EmptyState live={moving} id="activity-empty-working" motif="working" size="compact" title={t(progress ? "shell.workspace.nothingInProgress" : "shell.home.noActiveTasks")} />;
 }
 
 export const ActivityOverview = memo(function ActivityOverview({ onNavigate, focus }: { onNavigate?: () => void; focus?: "progress" } = {}) {
+  const moving = useStatusMotion("panel", false);
   const renderEmpty = useCallback(() => <EmptyActivityOverview progress={focus === "progress"} />, [focus]);
   return (
-    <col id="sidebar-search" grow={1} shrink minH={0}>
-      <col id="sidebar-search-body" shrink minH={0} px={8} pb={10}>
-        <WorkspaceSections
-          variant="overview"
-          searchMode="quick"
-          onNavigate={onNavigate}
-          focus={focus}
-          renderEmpty={renderEmpty}
-        />
+    <ActivityRowMotion.Provider value={moving}>
+      <col id="sidebar-search" grow={1} shrink minH={0}>
+        <col id="sidebar-search-body" shrink minH={0} px={8} pb={10}>
+          <WorkspaceSections
+            variant="overview"
+            searchMode="quick"
+            onNavigate={onNavigate}
+            focus={focus}
+            renderEmpty={renderEmpty}
+          />
+        </col>
       </col>
-    </col>
+    </ActivityRowMotion.Provider>
   );
 });

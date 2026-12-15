@@ -89,6 +89,9 @@ export const ACTIVITY_SCALE = {
   },
 } as const satisfies Record<string, ActivityScale>;
 
+// Only the task panel supplies a shared motion deadline. Other uses (files, previews, rails) stay live.
+export const ActivityRowMotion = createContext(true);
+
 const ScaleContext = createContext<ActivityScale>(ACTIVITY_SCALE.compact);
 
 export function ActivityScaleScope({ scale, children }: { scale: ActivityScale; children?: ReactNode }) {
@@ -132,7 +135,8 @@ const LIFECYCLE_ICON: Record<TaskLifecycleStatus, IconData> = {
 };
 
 export const AgentLifecycleStatusIcon = memo(function AgentLifecycleStatusIcon({ status, size, strokeWidth, color, opacity }: { status: TaskLifecycleStatus; size: number; strokeWidth?: number; color: string; opacity?: number }) {
-  return <Icon icon={LIFECYCLE_ICON[status]} size={size} strokeWidth={strokeWidth} color={color} opacity={opacity} spin={status === "running" ? 1.4 : undefined} />;
+  const moving = useContext(ActivityRowMotion);
+  return <Icon icon={LIFECYCLE_ICON[status]} size={size} strokeWidth={strokeWidth} color={color} opacity={opacity} spin={moving && status === "running" ? 1.4 : undefined} />;
 });
 
 export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
@@ -151,10 +155,11 @@ export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, pa
 
 export const ActivityTaskLabel = memo(function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: TaskItem; text: string; isTopLevel: boolean; color: string }) {
   const rowText = useActivityText().row;
+  const moving = useContext(ActivityRowMotion);
   if (isTopLevel && isActivityTaskWorking(task))
     return (
       <box grow={1} shrink minW={0}>
-        <TextShimmer text={text} look={rowText} durationMs={2000} color={color} />
+        <TextShimmer active={moving} text={text} look={rowText} durationMs={2000} color={color} />
       </box>
     );
   return (
@@ -224,7 +229,7 @@ export const CompactChildState = memo(function CompactChildState({
   prioritizeFailure,
   startedAtMs,
   running = false,
-  pulse = false,
+  pulse: wantsPulse = false,
   dim = false,
   indent,
 }: {
@@ -240,6 +245,7 @@ export const CompactChildState = memo(function CompactChildState({
   const l = stripLook(t);
   const s = useActivityScale();
   const metaText = useActivityText().meta;
+  const pulse = useContext(ActivityRowMotion) && wantsPulse;
   const inset = indent ?? s.iconBox + s.rowGap - 3;
   const statusText = getCompactActivityStatusText(summary, prioritizeFailure);
   const elapsedLabel = useElapsedRunningLabel(running && typeof startedAtMs === "number" ? startedAtMs : null);
