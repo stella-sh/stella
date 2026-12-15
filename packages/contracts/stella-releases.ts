@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-14",
     release: 110,
+    at: "2026-12-15T01:00:27.460Z",
     title: "Views that feel built in",
     summary: "New Views and Apps use Stella's own controls, games run straight on your graphics card, and getting started is easier.",
     tags: ["New", "Improvements", "Fixes"],
