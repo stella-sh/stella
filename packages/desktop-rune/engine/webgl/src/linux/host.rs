@@ -305,7 +305,12 @@ impl Frame {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<wgpu::Texture, String> {
-        if device != &self.image.device {
+        // wgpu compares per-instance device IDs. After Rune releases the GPU
+        // at idle a new instance can reuse the ID, but not a live VkDevice.
+        // SAFETY: only read the handle under the HAL guard; the image owns
+        // its original device, including while its cached copy is sampled.
+        let current = unsafe { device.as_hal::<Vulkan>() }.map(|hal| hal.raw_device().handle());
+        if current != Some(self.image.raw.handle()) {
             return Err("WebGL GPU changed".into());
         }
         self.result
