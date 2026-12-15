@@ -37,6 +37,8 @@ stella-htmlpage = { path = "../../desktop-rune/engine/htmlpage", features = ["js
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # The accessibility tree Rune builds (`src/mobile/a11y.rs`), kept between its updates and read
 # into the list VoiceOver and TalkBack move through.
+# LayerHost bypasses platform adapters, so both phone targets need the Rune ↔ AccessKit bridge.
+rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "90df6ca803f64a54f29a54069d46afc5fa7b1731", features = ["accesskit-compat"] }
 accesskit = "0.25.2"
 accesskit_consumer = "0.39.2"
 

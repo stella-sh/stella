@@ -6563,6 +6563,7 @@ dependencies = [
  "ndk-context",
  "psychoscript-mobile",
  "rune",
+ "rune-a11y",
  "rune-fx",
  "rune-kit",
  "rune-light",

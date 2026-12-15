@@ -1,4 +1,4 @@
-//! Screen readers (VoiceOver, TalkBack) on the phone. Rune builds an AccessKit tree of what it
+//! Screen readers (VoiceOver, TalkBack) on the phone. Rune builds a semantic tree of what it
 //! draws (roles, names, values, states, actions, bounds), but its platform adapters stop at the
 //! desktops and Rune's own Android activity; the phone engine draws through an embedded
 //! `LayerHost`, so it feeds the tree to the apps itself.
@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use accesskit::{Action, NodeId, Rect, Role, Toggled, TreeId};
 use accesskit_consumer::{NodeRef, Tree};
 use rune::AccessibilityLink;
+use rune_a11y::ak_compat::{from_ak_action, to_ak_tree_update};
 use serde_json::{Value, json};
 
 use crate::windows::Win;
@@ -50,7 +51,7 @@ pub fn set_active(rt: &mut rune::Runtime<Win>, on: bool) {
                 let link = AccessibilityLink::new();
                 link.activate();
                 // What shows now, at once: the link's own tree waits for the next frame.
-                let tree = Some(Tree::new(rt.accessibility_tree(), true));
+                let tree = Some(Tree::new(to_ak_tree_update(rt.accessibility_tree()), true));
                 *s = Some(Listening { link, tree, told: false, generation: 1 });
             }
             (false, true) => {
@@ -73,6 +74,7 @@ pub fn update(rt: &mut rune::Runtime<Win>) {
         let mut s = s.borrow_mut();
         let Some(l) = s.as_mut() else { return false };
         let Some(update) = l.link.service(rt, NAME) else { return false };
+        let update = to_ak_tree_update(update);
         match l.tree.as_mut() {
             Some(tree) => tree.update_and_process_changes(update, &mut Ignore),
             None if update.tree.is_some() => l.tree = Some(Tree::new(update, true)),
@@ -478,7 +480,7 @@ pub fn act(rt: &mut rune::Runtime<Win>, id: u64, action: u32) -> bool {
         }
     });
     let Some((key, a)) = target else { return false };
-    let done = rt.accessibility_action(&key, a, None);
+    let done = rt.accessibility_action(&key, from_ak_action(a), None);
     if done {
         crate::windows::wake_all();
     }
