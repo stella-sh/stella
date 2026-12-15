@@ -431,10 +431,8 @@ function useShownRows(rows: EventRowViewModel[], _conversationId: string | null 
   return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
 }
 
-/** How soon a refused request for earlier history is made again while the chat has nothing to show. */
+/** How soon a refused history request is made again while the chat is short. */
 const SEEK_HISTORY_RETRY_MS = 1_000;
-
-/** How soon a refused request for earlier history is made again while the chat has nothing to show. */
 
 export const ChatTimeline = memo(function ChatTimeline({
   rows: incomingRows,
@@ -459,11 +457,10 @@ export const ChatTimeline = memo(function ChatTimeline({
   const settling = useSettledLanding(phone ? settledLandingAt : undefined);
   const tokens = useTokens();
   const { rows, pending, olderPending, newerPending, newerRevealing } = useShownRows(incomingRows, conversationId);
-  // Records held, older ones to come, and not one message to show (the newest window is a run of
-  // background turns' hidden work, or a turn too long for the window whose prompt sits before it):
-  // earlier pages come in until a message does, under the loading state. The empty chat stands for
-  // a conversation with nothing in it, never for history not read back yet.
-  const seekingVisibleHistory = incomingRows.length === 0 && Boolean(hasOlderEvents) && Boolean(onLoadOlder);
+  // Page on projected rows, not raw journal entries or a scroll gesture. A lone
+  // schedule card still needs history. Continue even across entirely silent pages.
+  const seekingVisibleHistory = incomingRows.length < INITIAL_HYDRATE_ROWS &&
+    Boolean(hasOlderEvents) && Boolean(onLoadOlder) && !historyNotice;
   const [seekRetry, setSeekRetry] = useState(0);
   useEffect(() => {
     if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;

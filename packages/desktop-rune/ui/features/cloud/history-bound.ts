@@ -1,3 +1,4 @@
+import { historyContextStart } from "./history-context";
 import { journalAgents, type JournalAgent } from "@stella/contracts/agent-titles";
 import { completeJournalWindowRecords } from "@stella/contracts/conversation-journal-projection";
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
@@ -116,11 +117,13 @@ export const boundedHistoryRelease = (
   if (records.length <= bound.above) return null;
   const minReleased = bound.minReleased ?? MIN_RELEASED_RECORDS;
   const settledRecords = bound.settled ?? SETTLED_RECORDS;
+  const latestStart = Math.min(records.length - bound.keep, historyContextStart(records));
+  if (latestStart < minReleased) return null;
   const spans = turnSpans(records);
   const barred = barredStarts(spans, records.length, settledRecords);
   let known: ReleasedJournalFacts | undefined;
   let tried = 0;
-  for (let start = records.length - bound.keep; start >= minReleased && tried < MAX_STARTS_TRIED; start -= 1) {
+  for (let start = latestStart; start >= minReleased && tried < MAX_STARTS_TRIED; start -= 1) {
     if (barred[start]) continue;
     const cut = turnsCutAt(spans, start);
     tried += 1;
