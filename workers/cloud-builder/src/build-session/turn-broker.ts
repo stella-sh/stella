@@ -457,9 +457,12 @@ export const executeTurnStateCheckpoint = async (
   await host.assertTurnWritable(turn);
   host.assertAgentTurnIdentity(turn);
   const nativeOnly = turn.agentRole === "orchestrator";
+  // The owner derives operationId from the manifest. A sibling or background
+  // command can change the shared world between prepare and a transport retry.
+  // Replay the prepared snapshot, not the current head.
   const manifestId = nativeOnly
     ? undefined
-    : (
+    : operation.manifestId ?? (
         await host.env.WORLDS.getByName(
           await conversationWorldName(
             host.env,
@@ -516,14 +519,16 @@ export const executeTurnStateCheckpoint = async (
       current.requestId !== operation.requestId ||
       current.requestFingerprint !== operation.requestFingerprint ||
       current.createdAt !== operation.createdAt ||
+      (current.manifestId !== undefined && current.manifestId !== manifestId) ||
       (current.operationId !== undefined &&
         current.operationId !== prepared.operationId)
     ) {
       throw new Error("Turn state preparation operation changed.");
     }
-    if (current.operationId === undefined) {
+    if (current.operationId === undefined || current.manifestId !== manifestId) {
       await transaction.put(operationKey, {
         ...current,
+        manifestId,
         operationId: prepared.operationId,
       } satisfies TurnStateCheckpointOperation);
     }

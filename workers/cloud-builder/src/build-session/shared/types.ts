@@ -88,6 +88,7 @@ export type TurnStateCheckpointOperation =
       requestFingerprint: string;
       createdAt: number;
       operationId?: string;
+      manifestId?: string;
       payload?: TurnBrokerTurnStateCheckpointRequest;
     }
   | {
@@ -109,6 +110,7 @@ export type TurnStateCheckpointOperation =
       requestFingerprint: string;
       createdAt: number;
       operationId?: string;
+      manifestId?: string;
       payload?: TurnBrokerTurnStateCheckpointRequest;
       status: number;
     };
