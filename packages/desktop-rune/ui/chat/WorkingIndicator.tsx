@@ -14,13 +14,13 @@ import {
   WORKING_INDICATOR_DOTS_SETTLE_MS,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
-  WORKING_INDICATOR_POSE_ROTATE_MS,
   WORKING_INDICATOR_THINKING_LABEL_MS,
   type WorkingIndicatorCharacterState,
 } from "@/features/chat/working-indicator-state";
 import { useT } from "@/shared/i18n";
 import { radius, useTokens, fontSize } from "../theme";
 import { isChatCovered, onPhone, PHONE_ATLAS_LAYER_OPACITY, subscribeChatCovered } from "../shell/phone";
+import { useStatusMotion } from "./use-status-motion";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
@@ -80,12 +80,6 @@ export function WorkingIndicator({
   // A phone tab can hide the retained chat without hiding the app. Stop rotating poses too.
   const covered = useSyncExternalStore(subscribeChatCovered, isChatCovered, isChatCovered);
   const animationPaused = !animationActive || !windowVisible || covered;
-  const [poseEpoch, setPoseEpoch] = useState(0);
-  useEffect(() => {
-    if (animationPaused) return;
-    const timer = setInterval(() => setPoseEpoch((epoch) => epoch + 1), WORKING_INDICATOR_POSE_ROTATE_MS);
-    return () => clearInterval(timer);
-  }, [animationPaused]);
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
   const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
@@ -95,7 +89,7 @@ export function WorkingIndicator({
   // The pose belongs to its stretch (a tool call, a labelled think, a pose turn), never to the words beside it:
   // a new status line keeps the pose, and a new stretch only steps away from the one before it.
   const lastPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
-  const poseSeed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
+  const poseSeed = toolCallId ?? reasoningSeed ?? "";
   const reasoning = !toolName?.trim() && Boolean(isReasoning);
   const labelledThinking = reasoning && Boolean(thinkingText || compacting || waiting);
   const characterState = useMemo(() => {
@@ -121,6 +115,8 @@ export function WorkingIndicator({
     liveDotsOnly ? WORKING_INDICATOR_DOTS_SETTLE_MS : 0,
   );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
+  const label = compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status;
+  const moving = useStatusMotion(`${held.characterState}:${label}`, animationPaused);
   const surface = useChatSurfaceLook();
   const pill = onPhone() ? PHONE_PILL : null;
   const mark = pill?.mark ?? INDICATOR_MARK_SIZE_PX;
@@ -141,13 +137,13 @@ export function WorkingIndicator({
       minW={0}
     >
       <box w={mark} h={pill ? mark : surface.line} center shrink={false} {...(onPhone() ? { opacity: PHONE_ATLAS_LAYER_OPACITY } : {})}>
-        <StellaCharacter workingIndicator size={mark} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
+        <StellaCharacter workingIndicator size={mark} state={held.characterState} eyeColor={t.c.background} paused={!moving} />
       </box>
       {dotsOnly ? null : (
         <SwapText
-          text={compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status}
+          text={label}
           look={pill ? pill.text : { ...surface.text, weight: 500 }}
-          active={!animationPaused}
+          active={moving}
           animateInitial={false}
           shimmerGroup={CHAT_ACTIVITY_SHIMMER_GROUP}
           shimmerPriority={100}
