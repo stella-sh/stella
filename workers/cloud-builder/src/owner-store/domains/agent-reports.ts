@@ -729,7 +729,7 @@ const settle = (
   state: "delivered" | "dropped",
   via: string,
   detail?: Record<string, unknown>,
-  reasonCode?: "conversation_gone" | "requester_not_delivered" | "delivery_attempts_exhausted",
+  reasonCode?: "conversation_gone" | "requester_not_delivered" | "delivery_attempts_exhausted" | "superseded",
 ): void => {
   log("info", "agent_report_settled", {
     state,
@@ -774,7 +774,7 @@ const settle = (
       row.attempt_generation,
     );
   }
-  if (state === "dropped" && row.kind === "report") {
+  if (state === "dropped" && row.kind === "report" && reasonCode !== "superseded") {
     scheduleAudit(ctx.db, { thread_id: row.thread_id, attempt_generation: row.attempt_generation }, ctx.now, REPORT_AUDIT_CHECKS_MAX - 1, true);
   }
 };
@@ -856,6 +856,36 @@ const brainDevice = async (
   return null;
 };
 
+// An unadmitted message (including a background exit) resumes a failed thread.
+// Let it settle first: a dropped command still needs the real failure report,
+// but once a new attempt starts only that attempt can announce a failure.
+const failureDisposition = (db: OwnerDbReader, row: OutboxRow): "send" | "wait" | "superseded" => {
+  if (row.kind !== "report" || row.outcome !== "failed") return "send";
+  const current = db.one<Pick<ThreadRow, "attempt_generation" | "status">>(
+    "SELECT attempt_generation, status FROM agent_threads WHERE thread_id = ?",
+    row.thread_id,
+  );
+  if (current && (current.attempt_generation !== row.attempt_generation || current.status !== "failed")) return "superseded";
+  return db.one(
+    `SELECT 1 AS found FROM agent_commands WHERE thread_id = ? AND state IN ('pending', 'offered')
+       AND kind IN ('message', 'resume') AND COALESCE(outcome, '') <> ? LIMIT 1`,
+    row.thread_id,
+    HELD_WHILE_STOPPED,
+  ) ? "wait" : "send";
+};
+
+const holdFailure = (ctx: OwnerContext, row: OutboxRow): boolean => {
+  switch (failureDisposition(ctx.db, row)) {
+    case "send": return false;
+    case "wait":
+      ctx.jobs.schedule(AGENT_REPORT_JOB, ctx.now + 30_000, { reportId: row.report_id }, { id: deliveryJobId(row.report_id) });
+      return true;
+    case "superseded":
+      settle(ctx, row, "dropped", "owner:report-outbox", { reason: "superseded" }, "superseded");
+      return true;
+  }
+};
+
 const deliverToConversation = async (
   ctx: OwnerContext,
   row: OutboxRow,
@@ -872,6 +902,7 @@ const deliverToConversation = async (
       ? (thread?.origin_device_id ?? null)
       : (readThread(ctx.db, row.thread_id)?.origin_device_id ?? null);
   const device = await brainDevice(ctx, row, sender);
+  if (holdFailure(ctx, row)) return;
   if (device) {
     offerToDevice(ctx, row, device.deviceId, device.epoch);
     return;
@@ -949,6 +980,7 @@ const route = async (ctx: OwnerContext, row: OutboxRow): Promise<void> => {
   const thread =
     row.kind === "report" ? readThread(ctx.db, row.thread_id) : null;
   if (row.requester_kind === "agent") {
+    if (holdFailure(ctx, row)) return;
     const parent = readThread(ctx.db, row.requester_id);
     if (!parent) {
       throw new Error(
@@ -1080,7 +1112,7 @@ const auditReport = async (ctx: OwnerContext, payload: unknown): Promise<void> =
       if (typeof detail.reason === "string" && detail.reason.trim()) reason = detail.reason.trim().slice(0, 300);
     } catch {
     }
-    if (reason !== "conversation_gone") missingReportNote(ctx, thread, row, reason);
+    if (reason !== "conversation_gone" && reason !== "superseded") missingReportNote(ctx, thread, row, reason);
     return;
   }
   if (!ctx.db.one("SELECT 1 AS found FROM owner_jobs WHERE id = ?", deliveryJobId(reportId))) {
@@ -1185,6 +1217,7 @@ const deviceReports = (
       resolveCurrentDeviceId(db, args.deviceId),
       args.ownerGeneration,
     )
+    .filter((row) => failureDisposition(db, row) === "send")
     .map((row) => ({
       reportId: row.report_id,
       kind: row.kind,
@@ -1301,7 +1334,7 @@ export const agentReportsDomain = {
     "agentReports.forDevice": {
       parse: object({ deviceId: id(), ownerGeneration: id(512) }),
       key: "reportId",
-      tables: ["agent_report_outbox", "device_successors", "agent_events"],
+      tables: ["agent_report_outbox", "device_successors", "agent_events", "agent_threads", "agent_commands"],
       scopes: () => [{ table: "agent_events", key: "views_told" }],
       read: (ctx, args) => deviceReports(ctx.db, args),
     },
