@@ -84,7 +84,7 @@ import { array, boolean, empty, literal, number, object, optional, string } from
 import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { DEFAULT_CLOUD_ANTHROPIC_EXECUTION, DEFAULT_CLOUD_CODEX_EXECUTION } from "../../cloud-spawn-model.js";
 
 export const ENGINES_MIGRATION = {
@@ -1024,11 +1024,21 @@ const chosenClaudeAccount = (db: OwnerDbReader): string | null =>
     EVERY_PLACE,
   )?.account_id ?? null;
 
-type HeldLogin = { account_id: string; place: string; is_default: number };
+type HeldLogin = {
+  account_id: string;
+  place: string;
+  is_default: number;
+  limited_until: number | null;
+  personal: number;
+  login_ended: number;
+  login_ends_at: number | null;
+};
 
 const heldClaudeLogins = (db: OwnerDbReader): Map<string, HeldLogin[]> => {
   const held = db.all<HeldLogin>(
-    `SELECT p.account_id AS account_id, p.place AS place, p.is_default AS is_default
+    `SELECT p.account_id AS account_id, p.place AS place, p.is_default AS is_default,
+       p.limited_until, p.login_ended, p.login_ends_at,
+       (a.plan IN ('pro', 'max') AND a.status IS NULL AND COALESCE(a.plan_usage, 1) <> 0 AND a.email IS NOT NULL) AS personal
      FROM engine_claude_places p JOIN engine_accounts a ON a.account_id = p.account_id
      WHERE a.provider = 'anthropic' ORDER BY a.created_at, a.rowid`,
   );
@@ -1037,16 +1047,52 @@ const heldClaudeLogins = (db: OwnerDbReader): Map<string, HeldLogin[]> => {
   return byPlace;
 };
 
+const livePersonalLogin = (row: HeldLogin, now: number) =>
+  row.personal === 1 && !row.login_ended && (row.login_ends_at === null || row.login_ends_at > now);
+
+export const noteCloudClaudeLimit = (
+  db: OwnerDb,
+  message: string,
+  until: number,
+  now: number,
+): { retry: true } | { retry: false; until: number } | null => {
+  // The executor names the login that actually ran. A concurrent turn may already have moved the pool.
+  const email = /^Claude usage limit reached for ([^\s]+@[^\s]+)\.(?:\s|$)/u.exec(message)?.[1];
+  if (!email) return null;
+  const account = db.one<{ account_id: string }>(
+    "SELECT account_id FROM engine_accounts WHERE provider = 'anthropic' AND email = ? COLLATE NOCASE",
+    email,
+  );
+  if (!account) return null;
+  db.run(
+    `UPDATE engine_claude_places SET limited_until = MAX(COALESCE(limited_until, 0), ?)
+       WHERE place = ? AND account_id = ?`,
+    Math.min(now + 8 * 24 * 60 * 60_000, until), CLOUD_PLACE, account.account_id,
+  );
+  const rows = heldClaudeLogins(db).get(CLOUD_PLACE) ?? [];
+  if (!rows.some((row) => row.account_id === account.account_id && row.personal)) return null;
+  const active = resolveClaudePlace(rows, chosenClaudeAccount(db));
+  const live = rows.filter((row) => livePersonalLogin(row, now));
+  if (!live.some((row) => row.account_id === active?.accountId)) return null;
+  const earliest = Math.min(...live.map((row) => row.limited_until ?? 0));
+  return earliest <= now ? { retry: true } : { retry: false, until: earliest };
+};
+
 const resolveClaudePlace = (
   rows: readonly HeldLogin[],
   chosen: string | null,
 ): { accountId: string; reason: "selected" | "own_login" | "other_login" } | null => {
-  const selected = chosen ? rows.find((row) => row.account_id === chosen) : undefined;
-  if (selected) return { accountId: selected.account_id, reason: "selected" };
-  const own = rows.find((row) => row.is_default === 1);
-  if (own) return { accountId: own.account_id, reason: "own_login" };
-  const first = rows[0];
-  return first ? { accountId: first.account_id, reason: "other_login" } : null;
+  const preferred = rows.find((row) => row.account_id === chosen) ?? rows.find((row) => row.is_default === 1) ?? rows[0];
+  const now = Date.now();
+  if (preferred?.place === CLOUD_PLACE && preferred.personal && (preferred.limited_until ?? 0) > now) {
+    const spare = rows.find((row) => livePersonalLogin(row, now) && (row.limited_until ?? 0) <= now);
+    if (spare) return { accountId: spare.account_id, reason: "other_login" };
+  }
+  if (!preferred) return null;
+  return {
+    accountId: preferred.account_id,
+    reason: preferred.account_id === chosen ? "selected" : preferred.is_default === 1 ? "own_login" : "other_login",
+  };
 };
 
 /** The plan of the Claude login the cloud runs, unless that login has ended. */
@@ -2113,6 +2159,10 @@ export const enginesDomain = {
     CLAUDE_CLOUD_LOGIN_FILES_MIGRATION,
     ENGINE_CLAUDE_PROFILE_MIGRATION,
     ENGINE_CHATGPT_CONNECT_PLACEHOLDERS_MIGRATION,
+    {
+      id: "engines.16-claude-cloud-limit",
+      statements: ["ALTER TABLE engine_claude_places ADD COLUMN limited_until INTEGER"],
+    },
   ],
   views: {
     "engines.get": {

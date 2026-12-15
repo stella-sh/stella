@@ -79,7 +79,7 @@ import {
 import { completedResultJson, resultReportedDone, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
 import { CONVERSATION_TITLE_MAX } from "@stella/contracts/backend/conversations";
 import { readMainConversationId } from "./conversations.js";
-import { selectCloudModel } from "./engines.js";
+import { noteCloudClaudeLimit, selectCloudModel } from "./engines.js";
 import { SAFEGUARD_CONTINUE_PROMPT } from "@stella/contracts/safeguard-block";
 import {
   AGENT_REPORT_MAX_CHARS,
@@ -5571,16 +5571,18 @@ const holdAgentForUsageLimit = (
   thread: ThreadRow,
   limit: ClaudeUsageLimit,
   now: number,
+  rotate: boolean,
 ): { reason: HoldReason; until: number } => {
   const hold = limit.monthly
     ? { reason: "usage_limit_monthly" as const, until: now + USAGE_LIMIT_MONTHLY_HOLD_MS }
-    : { reason: "usage_limit" as const, until: usageLimitResumeAt(db, `agent:${thread.thread_id}`, limit, now) };
+    : { reason: "usage_limit" as const, until: rotate ? now : usageLimitResumeAt(db, `agent:${thread.thread_id}`, limit, now) };
   jobs.schedule(
     USAGE_LIMIT_AGENT_JOB,
     hold.until,
-    { threadId: thread.thread_id, attemptGeneration: thread.attempt_generation },
+    { threadId: thread.thread_id, attemptGeneration: thread.attempt_generation, ...(rotate ? { rotate } : {}) },
     { id: `usage-limit:agent:${thread.thread_id}` },
   );
+  if (rotate) return hold;
   const conversationId = thread.parent_thread_id === null ? journalConversationOf(db, thread) : null;
   if (!conversationId || !thread.owner_generation) return hold;
   effects.cards.push({
@@ -5614,7 +5616,7 @@ const postUsageLimitResumed = async (
   });
 };
 
-const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_generation: string }): Promise<void> => {
+const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_generation: string }, rotate = false): Promise<void> => {
   const commandId = `ulr-${(await sha256Hex(`${thread.thread_id}:${thread.attempt_generation}`)).slice(0, 40)}`;
   await controlAgent(ctx, {
     commandId,
@@ -5623,9 +5625,10 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
     ownerGeneration: thread.owner_generation,
     text: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
     source: "owner:usage-limit",
-    detail: { reason: "claude_usage_limit_reset" },
+    detail: { reason: rotate ? "claude_account_failover" : "claude_usage_limit_reset" },
     next: { clientMsgId: commandId, fingerprint: "usage-limit-resume" },
   });
+  if (rotate) return;
   const conversationId = thread.parent_thread_id === null ? journalConversationOf(ctx.db, thread) : null;
   if (conversationId) {
     await postUsageLimitResumed(ctx, {
@@ -5638,7 +5641,7 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
 };
 
 const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
-  const payload = raw as { threadId?: unknown; attemptGeneration?: unknown } | null;
+  const payload = raw as { threadId?: unknown; attemptGeneration?: unknown; rotate?: boolean } | null;
   if (typeof payload?.threadId !== "string" || typeof payload.attemptGeneration !== "number") return;
   const thread = readThread(ctx.db, payload.threadId);
   if (
@@ -5666,7 +5669,7 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
     return;
   }
   try {
-    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation });
+    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation }, payload.rotate === true);
   } catch (error) {
     if (ctx.now < (thread.hold_until ?? ctx.now) + USAGE_LIMIT_RESUME_GIVE_UP_MS) {
       ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, ctx.now + USAGE_LIMIT_RESUME_RETRY_MS, payload, {
@@ -6285,16 +6288,29 @@ export const applyAgentThreadEvent = (
         ended === "failed" && jobs && threadExecutor(thread).kind === "cloud"
           ? claudeUsageLimitOf(event.errorMessage ?? "")
           : null;
+      const rotation = limit && !limit.monthly && thread.execution_json &&
+        parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "anthropic"
+        ? noteCloudClaudeLimit(
+            db,
+            event.errorMessage ?? "",
+            limit.resetsAt ?? event.completedAt + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS,
+            event.completedAt,
+          )
+        : null;
+      const heldLimit = rotation && !rotation.retry ? { resetsAt: rotation.until } : limit;
       const status = limit ? "waiting_for_user" : ended;
-      const errorMessage = limit
-        ? usageLimitHoldMessage(limit)
+      const errorMessage = heldLimit
+        ? rotation?.retry ? "Continuing on another Claude account." : usageLimitHoldMessage(heldLimit)
         : status === "canceled"
           ? endedError({ status: event.status, errorMessage: event.errorMessage ?? null })
           : event.errorMessage;
-      const hold =
-        limit && jobs
-          ? holdAgentForUsageLimit(db, jobs, effects, { ...thread, attempt_generation: event.attemptGeneration }, limit, event.completedAt)
-          : null;
+      const hold = heldLimit && jobs
+        ? holdAgentForUsageLimit(
+            db, jobs, effects, { ...thread, attempt_generation: event.attemptGeneration },
+            heldLimit, event.completedAt, rotation?.retry === true,
+          )
+        : null;
+      if (rotation?.retry) console.info(JSON.stringify({ event: "claude_cloud_limit_failover", turnId: event.turnId }));
       recordAgentChange(
         db,
         {
