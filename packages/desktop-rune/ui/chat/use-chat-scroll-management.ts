@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createChatScrollFlags, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
-import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, shouldFollowSend } from "@/shell/chat-follow-target";
+import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, SEND_FOLLOW_THRESHOLD_PX } from "@/shell/chat-follow-target";
 import {
   ChatHistoryPaginationGate,
   emitChatHistoryPaginationDebug,
@@ -961,11 +961,11 @@ export function useChatScrollManagement({
   // Resting where a stop at what came in unseen left it is still the list's own place, not the reader's.
   const getShouldFollowSend = useCallback(() => {
     if (followRef.current || unseenHeldRef.current || restingShortRef.current) return true;
-    // A phone back from the background stopped following wherever it was: a send from at or
-    // near the end still goes down with it.
+    // An explicit phone send has more reach than passive following: just beyond NEAR_END_PX
+    // the new row can still land behind the composer. Keep a reader further up in place.
     if (!onPhone()) return false;
     const d = distanceFromBottom();
-    return d !== null && shouldFollowSend({ distanceFromBottomPx: d, isFollowingLatest: false });
+    return d !== null && d <= SEND_FOLLOW_THRESHOLD_PX;
   }, []);
   const getIsEffectivelyAtBottom = useCallback(() => {
     const d = distanceFromBottom();
