@@ -5,9 +5,12 @@ import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js
 export type AutoCandidate = { key: string; run: (signal: AbortSignal) => Promise<void> };
 
 const KEPT_KEYS = 64;
+// A refusal isn't a broken build. After these delays, only a real quiet signal or
+// a new session may try again. Routine state refreshes must not re-arm the timer.
+const ADMISSION_DELAYS = [5_000, 10_000, 20_000, 40_000];
 
 export class AutoTaker {
-  private readonly backoff = new Map<string, { failures: number; at: number }>();
+  private readonly backoff = new Map<string, { failures: number; at: number; refusals?: number }>();
   private readonly done = new Set<string>();
   private readonly parked = new Set<string>();
   private settled = false;
@@ -39,9 +42,30 @@ export class AutoTaker {
     return { failures, inMs };
   }
 
+  defer(key: string) {
+    this.settles(key);
+    const failures = this.failures(key);
+    const refusals = (this.backoff.get(key)?.refusals ?? 0) + 1;
+    const inMs = ADMISSION_DELAYS[refusals - 1] ?? null;
+    if (this.backoff.size > KEPT_KEYS) this.backoff.clear();
+    this.backoff.set(key, { failures, refusals, at: inMs === null ? Infinity : steadyNow() + inMs });
+    return { refusals, inMs };
+  }
+
+  workEnded() {
+    let changed = false;
+    for (const entry of this.backoff.values()) {
+      if (entry.at !== Infinity) continue;
+      entry.at = 0;
+      changed = true;
+    }
+    if (changed) this.consider();
+  }
+
   wait(key: string, ms: number) {
     this.settles(key);
-    this.backoff.set(key, { failures: this.failures(key), at: steadyNow() + ms });
+    const previous = this.backoff.get(key) ?? { failures: 0 };
+    this.backoff.set(key, { ...previous, at: steadyNow() + ms });
   }
 
   forget(key: string) {

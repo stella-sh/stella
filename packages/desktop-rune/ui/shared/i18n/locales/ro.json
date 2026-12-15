@@ -4646,7 +4646,7 @@
         "nothing": "Nu e nimic nou de aplicat.",
         "unavailable": "Modificările la Stella nu pot fi aplicate aici.",
         "notReady": "Stella nu e încă pregătită pentru asta. Încearcă din nou într-o clipă.",
-        "inProgress": "O sarcină încă lucrează la această modificare. Încearcă din nou după ce termină.",
+        "inProgress": "Stella este ocupată. Încearcă din nou după ce termină lucrul în curs.",
         "gone": "Modificarea nu mai este disponibilă.",
         "wouldNotStart": "Stella nu ar porni cu această modificare, așa că nu a fost aplicată.",
         "takenBack": "Această modificare împiedica afișarea Stellei, așa că a fost anulată.",

@@ -4621,7 +4621,7 @@
         "nothing": "Der er ikke noget nyt at anvende.",
         "unavailable": "Ændringer af Stella kan ikke anvendes her.",
         "notReady": "Stella er ikke klar til det endnu. Prøv igen om et øjeblik.",
-        "inProgress": "En opgave arbejder stadig på denne ændring. Prøv igen, når den er færdig.",
+        "inProgress": "Stella er optaget. Prøv igen, når det igangværende arbejde er færdigt.",
         "gone": "Den ændring er ikke længere tilgængelig.",
         "wouldNotStart": "Stella ville ikke starte med denne ændring, så den blev ikke anvendt.",
         "takenBack": "Denne ændring forhindrede Stella i at blive vist, så den blev trukket tilbage.",

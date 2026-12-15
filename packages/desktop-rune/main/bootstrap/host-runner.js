@@ -342,6 +342,7 @@ const connectHostRunner = async (context) => {
     });
     state.piChatEventsUnsubscribe = runner.onPiChatEvents((payload) => {
         piChatEvents.broadcast(getAllWindows(context), payload);
+        if (payload.events.some((event) => event.type === "run_end")) state.appSourceService?.onRunEnded();
     });
     state.upkeepChoiceUnsubscribe = runner.onUpkeepChoiceChanged(() => {
         upkeepChoiceChanged.broadcast(getAllWindows(context));

@@ -4635,7 +4635,7 @@
         "nothing": "Non c'è niente di nuovo da applicare.",
         "unavailable": "Le modifiche a Stella non si possono applicare qui.",
         "notReady": "Stella non è ancora pronta per questo. Riprova tra un momento.",
-        "inProgress": "Un'attività sta ancora lavorando a questa modifica. Riprova quando ha finito.",
+        "inProgress": "Stella è occupata. Riprova quando avrà finito il lavoro in corso.",
         "gone": "Quella modifica non è più disponibile.",
         "wouldNotStart": "Con questa modifica Stella non si avvierebbe, quindi non è stata applicata.",
         "takenBack": "Questa modifica impediva a Stella di comparire, quindi è stata annullata.",
