@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-15",
     release: 111,
+    at: "2026-12-15T15:08:59.523Z",
     title: "Steadier agents, calmer on battery",
     summary: "Cloud agents recover instead of getting stuck, Stella rests when nothing is changing, and new Views and games are checked more carefully.",
     tags: ["Improvements", "Fixes"],
