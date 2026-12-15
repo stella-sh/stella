@@ -306,9 +306,6 @@ const TimelineRow = memo(
   function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced, rowKey }: TimelineRowProps) {
     const eager = item.type !== "message" || followStop !== undefined || onPlaced !== undefined;
     const hydrated = useChatRowHydrated(item.id, eager);
-    // Every hook runs before the placeholder's early return: a row that hydrates later would
-    // otherwise render more hooks than before (React #310, "Stella couldn't open" on the phone).
-    const rising = useSentRowRising(item.type === "message" && item.row.kind === "user" && onPhone() ? item.row.arrivedAt : undefined);
     if (!hydrated) {
       return <box id={`chat-row:${item.id}`} w="full" h={estimatedRowHeight(item)} />;
     }
@@ -320,8 +317,8 @@ const TimelineRow = memo(
         arrivesWhole={item.type === "message"}
         followStop={followStop}
         onLayout={onPlaced}
-        // The phone's sent bubble rises up over its composer (see `useSentRowRising`).
-        raise={rising || undefined}
+        // Even during a send, stay in the list's layer. A row can open directly behind the
+        // composer while the viewport is catching up (or the reader is holding it there).
         // A sent dictation with nothing to send closes its row on the growth spring as its bubble
         // fades (`voiceSends`), so the chat settles back before the row goes.
         h={leaving ? 0 : undefined}
@@ -357,28 +354,6 @@ const TimelineRow = memo(
     a.rowKey === b.rowKey &&
     sameItem(a.item, b.item),
 );
-
-/**
- * On a phone, a message the person just sent paints above the composer's activity row and glass
- * for its rise (`raise`): its row glides open while the pinned viewport follows, so the bubble
- * slides up over the composer into its place, as iMessage's does, and drops back into the list's
- * own layer once there. (The desktop keeps every row in the list's layer: its composer stack
- * always draws over the chat, see TimelineRow.)
- */
-const SENT_ROW_RISE_MS = 1_200;
-
-/** True from a sent row's arrival until its row has glided open (`SENT_ROW_RISE_MS`). */
-function useSentRowRising(arrivedAt: number | undefined): boolean {
-  const [, recheck] = useState(0);
-  const until = arrivedAt === undefined ? 0 : arrivedAt + SENT_ROW_RISE_MS;
-  const rising = performance.now() < until;
-  useEffect(() => {
-    if (!rising) return;
-    const timer = setTimeout(() => recheck((n) => n + 1), Math.max(0, until - performance.now()) + 16);
-    return () => clearTimeout(timer);
-  }, [rising, until]);
-  return rising;
-}
 
 /** True from a settled landing until its rows have laid out still (a phone's catch-up). */
 function useSettledLanding(at: number | undefined): boolean {
