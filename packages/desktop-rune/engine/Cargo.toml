@@ -11,12 +11,12 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -38,7 +38,7 @@ psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
 objc2 = "0.6"
 block2 = "0.6"
 dispatch2 = "0.3"
@@ -123,11 +123,11 @@ blitz-paint = { path = "vendor/blitz-paint" }
 # anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
 # thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
 anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "c4fef06322bfc172d20aa0a242a6901e76a81947" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "8ab22fc26150680741b8726bf8f53b4d16d9cb93" }
 
 [profile.release]
 codegen-units = 16
