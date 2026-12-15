@@ -50,7 +50,7 @@ impl Frame {
         true
     }
     pub fn texture(&self, device: &wgpu::Device, _: &wgpu::Queue) -> Result<wgpu::Texture, String> {
-        if device != &self.0.device {
+        if !crate::gpu::same_device(&self.0.device, device) {
             return Err("WebGL compositor device changed".into());
         }
         Ok(self.0.texture.clone())
@@ -157,7 +157,7 @@ impl Worker {
                 if !slot.as_ref().is_some_and(|image| {
                     image.texture.width() == w
                         && image.texture.height() == h
-                        && image.device == device
+                        && crate::gpu::same_device(&image.device, &device)
                 }) {
                     *slot = Some(Arc::new(Image::new(device, w, h)?));
                     tag |= NEW;

@@ -14,6 +14,29 @@ pub fn device() -> Option<Device> {
     acquire()
 }
 
+/// wgpu-core's Device equality compares IDs scoped to an instance. After
+/// idle release Rune may recreate the instance and reuse those IDs. Compare
+/// the logical HAL devices themselves, not the adapter or OS device (which
+/// can be shared by distinct wgpu devices on Metal and D3D12).
+pub(crate) fn same_device(owner: &wgpu::Device, current: &wgpu::Device) -> bool {
+    #[cfg(windows)]
+    use wgpu::hal::api::Dx12 as Backend;
+    #[cfg(target_os = "macos")]
+    use wgpu::hal::api::Metal as Backend;
+    #[cfg(target_os = "linux")]
+    use wgpu::hal::api::Vulkan as Backend;
+
+    // SAFETY: both guards keep their devices alive. Only compare addresses.
+    match unsafe { (owner.as_hal::<Backend>(), current.as_hal::<Backend>()) } {
+        (Some(a), Some(b)) => std::ptr::eq(&*a, &*b),
+        // Rune's custom Metal backend has no wgpu HAL. Custom device
+        // equality already uses the Arc's address rather than a numeric ID.
+        #[cfg(target_os = "macos")]
+        (None, None) => owner == current,
+        _ => false,
+    }
+}
+
 /// A transferControlToOffscreen placeholder has no GL context on the page
 /// thread. HTMLCanvasElement.toBlob and drawImage explicitly request its last
 /// published pixels. This path is *not* used to present a frame to Rune.
