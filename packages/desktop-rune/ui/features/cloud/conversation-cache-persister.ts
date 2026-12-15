@@ -3,6 +3,7 @@ import type {
   CloudConversationCacheAuthority,
   CloudConversationCacheVersion,
 } from "@stella/contracts/cloud-conversation-cache";
+import { lastConversationIndex } from "./history-context";
 import { cloudCacheDelta } from "./cloud-cache-delta";
 import {
   cloudConversationCacheClient,
@@ -158,6 +159,12 @@ export class ConversationCachePersister {
     const view = this.snapshot();
     if (!view) return;
     if (this.isAlreadyPersisted(view)) return;
+    // A window reset can be followed by several pages of only hidden work.
+    // Do not replace a usable checkpoint while its replacement is still filling.
+    if (this.version?.epoch === view.epoch && this.persistedRecords[0] &&
+        this.persistedRecords[0].seq >= view.floorSeq && view.records[0] &&
+        view.records[0].seq > this.version.headSeq && lastConversationIndex(view.records) < 0 &&
+        lastConversationIndex(this.persistedRecords) >= 0) return;
     const records = [...view.records];
     const tail = records.length > 0 ? records[records.length - 1]!.seq : -1;
     if (tail !== view.headSeq) return;

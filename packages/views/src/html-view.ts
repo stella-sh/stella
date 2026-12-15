@@ -36,6 +36,8 @@ export type HtmlViewInit = {
   title?: string;
   /** False where the page is shown read-only (a card's still picture): calls are refused. */
   live?: boolean;
+  /** The sandboxed Rune game player reports a startup error instead of leaving a blank canvas. */
+  game?: boolean;
 };
 
 /** What the page sends. */
@@ -44,6 +46,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-press"; nonce: string; next: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
   | { type: "stella:view-drive-src"; id: number; src: string }
+  | { type: "stella:game-error"; message: string }
   | { type: "stella:view-ready"; height?: number };
 
 /** What the page is sent. */
@@ -67,7 +70,7 @@ export const HTML_VIEW_DRIVE_OPEN = "drive.open";
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready";
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready" || type === "stella:game-error";
 };
 
 /** A large offline App keeps a small, ordinary HTML cover in history and the view index. Only an
@@ -126,6 +129,52 @@ const safeJson = (value: unknown): string =>
 export const htmlViewFontFaces = (monaSansUrl: string): string =>
   `<style data-stella-view-fonts>@font-face{font-family:"Mona Sans";src:url(${JSON.stringify(monaSansUrl)});font-weight:200 900;font-style:normal}</style>`;
 
+const viewBridgeScript = (init: HtmlViewInit): string => `window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}`;
+
+/** Keep the module scope separate from the player, including top-level returns and bundler helpers. */
+function gameModule(game: string, synced: boolean): string {
+  // Pinned desktop files keep bulky data out of the JS compiler on native players.
+  // The sandboxed compatibility player must expose the same ordered URLs to play.
+  const assets: string[] = [];
+  const prefix = "// @rune/asset ";
+  while (!synced && game.startsWith(prefix)) {
+    const end = game.indexOf("\n");
+    const url = game.slice(prefix.length, end).replace(/\r$/u, "");
+    if (end < 0 || assets.length >= 256 || !url.startsWith("data:")) throw new Error("Invalid Rune game asset.");
+    assets.push(url);
+    game = game.slice(end + 1);
+  }
+  return `;(function (module) {
+    (function (module, exports) {
+${game}
+    }).call(module.exports, module, module.exports);
+    module.exports.play({canvas:globalThis.canvas, hud:globalThis.hud${synced ? ", stella:globalThis.stella" : `, assets:${safeJson(assets)}`}});
+  })({exports:{}});`;
+}
+
+/** Script only. The native Rune game host owns the two canvases; it never loads a document. */
+export function runeGameScript(game: string, init: HtmlViewInit): string {
+  return `${viewBridgeScript(init)}\n${gameModule(game, true)}`;
+}
+
+/** Only for the existing sandboxed web player. Without init this is an offline, pinned bundle:
+ * no bridge, storage or account data. Set script.text from a JSON string, never interpolate code
+ * into markup: even a literal </script>, a regexp or a raw template must reach JS unchanged. */
+export function runeGameDocument(game: string, init?: HtmlViewInit): string {
+  const bridge = init ? `<script>${viewBridgeScript({ ...init, game: true })}</script>` : "";
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#hud{pointer-events:none}</style>
+${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><script>
+(function () {
+  globalThis.canvas = document.getElementById("canvas");
+  globalThis.hud = document.getElementById("hud");
+  var script = document.createElement("script");
+  script.text = ${safeJson(gameModule(game, !!init))};
+  document.body.appendChild(script);
+})();
+</script></body></html>`;
+}
+
 /**
  * The document with the bridge as its first script (so `window.stella` and the saved values are
  * there when the page's own scripts run), after `before` (such as {@link htmlViewFontFaces}).
@@ -134,7 +183,7 @@ export const htmlViewFontFaces = (monaSansUrl: string): string =>
  * the page opens natively: keep the tag as written and every `<` in the JSON escaped.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
-  const tag = `${before}<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
+  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);
@@ -176,6 +225,20 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     : framed
       ? function (m) { window.parent.postMessage(m, "*"); }
       : function () {};
+
+  if (init.game) {
+    if (!live) {
+      // Match the native card's settle window. A row of inert previews shouldn't animate forever.
+      var requestFrame = window.requestAnimationFrame.bind(window);
+      var until = performance.now() + 1200;
+      window.requestAnimationFrame = function (frame) { return performance.now() < until ? requestFrame(frame) : 0; };
+    }
+    var reportBootError = function (event) {
+      toHost({ type: "stella:game-error", message: String(event.message || "The game could not start.").slice(0, 1024) });
+    };
+    window.addEventListener("error", reportBootError, { once: true });
+    window.addEventListener("load", function () { window.removeEventListener("error", reportBootError); }, { once: true });
+  }
 
   // Snapshot the control before the page changes its caption (e.g. to "Loading...").
   // Separate from press authorization; this optional string is untrusted display data.

@@ -93,7 +93,8 @@ export type HostStall = {
 };
 
 /** Hosts every gateway instance starts the model's requests behind, each until a time. */
-export type HostStallStatus = { skip: Array<{ host: string; until: number }> };
+/** `share`: the host's stalls as a share of the calls it took in the stall window (0-1). */
+export type HostStallStatus = { skip: Array<{ host: string; until: number; share?: number }> };
 
 /**
  * Two stalls of one host within STALL_WINDOW_MS, if they are also at least STALL_SHARE_TO_SKIP of the
@@ -344,11 +345,21 @@ export class ManagedRouteHealth extends DurableObject<Env> {
 
   async hostStallStatus(now: number = Date.now(), answers?: Readonly<Record<string, number>>): Promise<HostStallStatus> {
     this.recordHostAnswers(answers, now);
+    const sql = this.ctx.storage.sql;
     return {
-      skip: this.ctx.storage.sql
+      skip: sql
         .exec<{ host: string; until: number }>("SELECT host, until FROM host_skips WHERE until > ?", now)
         .toArray()
-        .map((row) => ({ host: row.host, until: row.until })),
+        .map((row) => {
+          const stalls = sql
+            .exec<{ count: number }>("SELECT COUNT(*) AS count FROM host_stalls WHERE host = ? AND at >= ?", row.host, now - STALL_WINDOW_MS)
+            .one().count;
+          const answered =
+            sql
+              .exec<{ total: number | null }>("SELECT SUM(count) AS total FROM host_answers WHERE host = ? AND at >= ?", row.host, now - STALL_WINDOW_MS)
+              .one().total ?? 0;
+          return { host: row.host, until: row.until, ...(stalls > 0 ? { share: stalls / (stalls + answered) } : {}) };
+        }),
     };
   }
 
@@ -448,13 +459,13 @@ export class ManagedRouteHealth extends DurableObject<Env> {
  */
 const STALL_VIEW_FRESH_MS = 15_000;
 const STALL_VIEW_RETRY_MS = 5_000;
-type StallView = { skip: Map<string, number>; fetchedAt: number; refreshStartedAt: number };
+type StallView = { skip: Map<string, number>; shares: Map<string, number>; fetchedAt: number; refreshStartedAt: number };
 const stallViews = new Map<string, StallView>();
 
 const stallViewFor = (model: string): StallView => {
   let view = stallViews.get(model);
   if (!view) {
-    view = { skip: new Map(), fetchedAt: Number.NEGATIVE_INFINITY, refreshStartedAt: Number.NEGATIVE_INFINITY };
+    view = { skip: new Map(), shares: new Map(), fetchedAt: Number.NEGATIVE_INFINITY, refreshStartedAt: Number.NEGATIVE_INFINITY };
     stallViews.set(model, view);
   }
   return view;
@@ -463,6 +474,7 @@ const stallViewFor = (model: string): StallView => {
 const applyStallStatus = (model: string, status: HostStallStatus): void => {
   const view = stallViewFor(model);
   view.skip = new Map(status.skip.map((entry) => [entry.host, entry.until]));
+  view.shares = new Map(status.skip.flatMap((entry) => (entry.share !== undefined ? [[entry.host, entry.share] as const] : [])));
   view.fetchedAt = Date.now();
 };
 
@@ -517,6 +529,10 @@ export const stallingHosts = (
   }
   return view.skip;
 };
+
+/** A stalling host's latest known stall share (see HostStallStatus); read after `stallingHosts`. */
+export const stallShares = (model: string, scope: string | null): ReadonlyMap<string, number> =>
+  stallViewFor(stallKey(model, scope)).shares;
 
 export const reportHostStall = (
   env: Pick<Env, "MANAGED_ROUTE_HEALTH">,

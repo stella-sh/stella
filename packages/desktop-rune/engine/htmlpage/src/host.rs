@@ -51,6 +51,16 @@ pub struct Embed {
     pub frames: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
+/// A Rune game is a script, not a document. A verified offline module has no bridge or origin.
+pub struct Game {
+    pub source: String,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+    pub dark: bool,
+    pub offline: bool,
+}
+
 pub struct Open {
     pub html: String,
     pub base_url: Option<String>,
@@ -68,6 +78,24 @@ pub enum Button {
     Right,
 }
 
+/// A channel for a single interval of focused, visible game input. The window discards
+/// it on blur, so a late VM request can never capture a different surface or window.
+#[derive(Debug, Default)]
+pub struct GameControls {
+    pub lock: AtomicBool,
+    pub pads: AtomicBool,
+}
+
+#[derive(Debug, Clone)]
+pub enum GameInput {
+    Focus(Option<Arc<GameControls>>),
+    Key { down: bool, code: String, key: String, mods: u32, repeat: bool },
+    Lock(bool),
+    Motion { dx: f32, dy: f32, mods: u32 },
+    Cancel,
+    Pad { index: u32, values: Option<Vec<f64>> },
+}
+
 /// Input in CSS pixels relative to the page's top left; `mods` as keyboard-types bits.
 #[derive(Debug, Clone)]
 pub enum Input {
@@ -82,6 +110,7 @@ pub enum Input {
     /// `key`: a DOM key name ("Enter", "ArrowLeft") or the produced text.
     Key { down: bool, key: String, text: Option<String>, mods: u32, repeat: bool },
     Paste(String),
+    Game(GameInput),
 }
 
 /// Where a wheel delta comes from.
@@ -130,6 +159,7 @@ impl Runner {
 /// The page's state on its thread.
 pub(crate) struct Ctx {
     pub page: Page,
+    pub game: bool,
     pub embed: Embed,
     pub scroll: Option<crate::scroll::Scroll>,
     /// What the page may load (its folder, the origins it may reach), fixed when it opens.
@@ -566,6 +596,11 @@ struct Inbox {
 /// wheel deltas of one kind and modifiers in the middle of a gesture (their sum counts).
 fn merge(last: &mut Input, next: &Input) -> bool {
     match (last, next) {
+        (Input::Game(GameInput::Motion { dx, dy, mods }), Input::Game(GameInput::Motion { dx: nx, dy: ny, mods: nm })) if mods == nm => {
+            *dx += nx;
+            *dy += ny;
+            true
+        }
         (Input::Move { x, y, buttons, mods }, Input::Move { x: nx, y: ny, buttons: nb, mods: nm }) if buttons == nb && mods == nm => {
             (*x, *y) = (*nx, *ny);
             true
@@ -657,6 +692,7 @@ fn ui_event(input: Input) -> Option<UiEvent> {
             if down { UiEvent::KeyDown(ev) } else { UiEvent::KeyUp(ev) }
         }
         Input::Paste(text) => UiEvent::Paste(text),
+        Input::Game(_) => return None,
     })
 }
 
@@ -664,13 +700,13 @@ impl PageHost {
     /// Opens a page natively, or says why it can't (the caller then uses the WebView).
     pub fn open(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
         let policy = crate::policy::Policy::for_page(o.base_url.as_deref());
-        Self::open_with_policy(o, embed, policy, None)
+        Self::open_with_policy(o, embed, policy, None, None)
     }
 
     /// For a full-page embedder with a native scroll viewport.
     pub fn open_scrolling(o: Open, embed: Embed, publish: crate::scroll::Publish) -> Result<PageHost, Vec<String>> {
         let policy = crate::policy::Policy::for_page(o.base_url.as_deref());
-        Self::open_with_policy(o, embed, policy, Some(publish))
+        Self::open_with_policy(o, embed, policy, Some(publish), None)
     }
 
     /// Position already displayed by the compositor, in CSS pixels.
@@ -679,7 +715,25 @@ impl PageHost {
     }
 
     /// A single integrity-checked document, not a local file or a View with a bridge.
-    pub fn open_offline(mut o: Open, mut embed: Embed) -> Result<PageHost, Vec<String>> {
+    pub fn open_offline(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
+        Self::isolated(o, embed, None)
+    }
+
+    /// Desktop games install the same standard graphics, timing and audio APIs, but have no
+    /// document source to parse, scan or execute. GL is allocated lazily at getContext().
+    pub fn open_game(g: Game, embed: Embed) -> Result<PageHost, Vec<String>> {
+        if !cfg!(feature = "js") || g.source.is_empty() {
+            return Err(vec!["Rune game script unavailable".into()]);
+        }
+        let o = Open { html: String::new(), base_url: None, width: g.width, height: g.height, scale: g.scale, dark: g.dark };
+        if g.offline {
+            Self::isolated(o, embed, Some(g.source))
+        } else {
+            Self::open_with_policy(o, embed, crate::policy::Policy::for_page(None), None, Some(g.source))
+        }
+    }
+
+    fn isolated(mut o: Open, mut embed: Embed, game: Option<String>) -> Result<PageHost, Vec<String>> {
         o.base_url = None;
         embed.remote = false;
         embed.custom = None;
@@ -690,11 +744,15 @@ impl PageHost {
                 state(event);
             }
         });
-        Self::open_with_policy(o, embed, crate::policy::Policy::offline(), None)
+        Self::open_with_policy(o, embed, crate::policy::Policy::offline(), None, game)
     }
 
-    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>) -> Result<PageHost, Vec<String>> {
-        let verdict = crate::scan(&o.html, cfg!(feature = "js"));
+    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>, game: Option<String>) -> Result<PageHost, Vec<String>> {
+        let verdict = if game.is_some() {
+            crate::Verdict { scripts: true, webgl: true, reasons: Vec::new() }
+        } else {
+            crate::scan(&o.html, cfg!(feature = "js"))
+        };
         if policy.is_offline() && !verdict.webgl {
             return Err(vec!["standalone page requires the WebView".into()]);
         }
@@ -736,14 +794,15 @@ impl PageHost {
             let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote, policy.clone()));
             let pending = net.pending.clone();
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
-            let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
+            let config = PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell };
+            let mut page = Page::surface(config, game.is_some());
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
             let scroll = publish.filter(|_| !webgl).map(crate::scroll::Scroll::new);
-            let c = Box::new(Ctx { page, embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
+            let c = Box::new(Ctx { page, game: game.is_some(), embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
-                if let Err(e) = crate::js::boot(webgl) {
+                if let Err(e) = crate::js::boot(webgl, game) {
                     fail(e);
                     return;
                 }
@@ -807,12 +866,19 @@ impl PageHost {
                 return;
             }
             let before = c.page.cursor();
+            #[cfg(feature = "js")]
+            let game = c.game;
             for input in batch {
                 #[cfg(feature = "js")]
-                if matches!(input, Input::Down { .. } | Input::Key { down: true, repeat: false, .. })
+                if matches!(input, Input::Down { .. } | Input::Key { down: true, repeat: false, .. } | Input::Game(GameInput::Key { down: true, repeat: false, .. }))
                     && ctx().is_some_and(|c| c.shown.load(Ordering::Acquire))
                 {
                     crate::webaudio::activate();
+                }
+                #[cfg(feature = "js")]
+                if game {
+                    crate::js::game_input::dispatch(input);
+                    continue;
                 }
                 if let Input::Wheel { x, y, dx, dy, mods, kind: WheelKind::Notch, .. } = input {
                     let Some(c) = ctx() else { return };

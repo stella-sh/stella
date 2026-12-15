@@ -14,7 +14,6 @@ import {
   WORKING_INDICATOR_DOTS_SETTLE_MS,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
-  WORKING_INDICATOR_POSE_ROTATE_MS,
   WORKING_INDICATOR_THINKING_LABEL_MS,
   type WorkingIndicatorCharacterState,
 } from "@/features/chat/working-indicator-state";
@@ -23,6 +22,7 @@ import { useTokens } from "../theme";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
+import { useStatusMotion } from "./use-status-motion";
 
 const INDICATOR_MARK_SIZE_PX = 24;
 
@@ -83,22 +83,16 @@ export function WorkingIndicator({
   const tr = useT();
   const windowVisible = useDocumentVisible();
   const animationPaused = !animationActive || !windowVisible;
-  const [poseEpoch, setPoseEpoch] = useState(0);
-  useEffect(() => {
-    if (animationPaused) return;
-    const timer = setInterval(() => setPoseEpoch((epoch) => epoch + 1), WORKING_INDICATOR_POSE_ROTATE_MS);
-    return () => clearInterval(timer);
-  }, [animationPaused]);
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
   const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
   const thinkingText = thinking ? getWorkingIndicatorThinkingText(stretchMs) : "";
   const longTool = Boolean(toolName) && stretchMs >= WORKING_INDICATOR_LONG_TOOL_MS;
 
-  // The pose belongs to its stretch (a tool call, a labelled think, a pose turn), never to the words beside it:
+  // The pose belongs to its stretch (a tool call, a labelled think), never to the words beside it:
   // a new status line keeps the pose, and a new stretch only steps away from the one before it.
   const lastPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
-  const poseSeed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
+  const poseSeed = toolCallId ?? reasoningSeed ?? "";
   const reasoning = !toolName?.trim() && Boolean(isReasoning);
   // A status the engine reports while the model hasn't answered yet (Claude Code retrying an unreachable API,
   // repairing its install, a harness retry) says more than the time-based thinking label, so it wins.
@@ -157,6 +151,8 @@ export function WorkingIndicator({
     sameStepRenamed,
   );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
+  const label = compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status;
+  const moving = useStatusMotion(`${held.characterState}:${label}`, animationPaused);
   const surface = useChatSurfaceLook();
 
   return (
@@ -172,13 +168,13 @@ export function WorkingIndicator({
       minW={0}
     >
       <box w={INDICATOR_MARK_SIZE_PX} h={surface.line} center shrink={false}>
-        <StellaCharacter size={INDICATOR_MARK_SIZE_PX} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
+        <StellaCharacter size={INDICATOR_MARK_SIZE_PX} state={held.characterState} eyeColor={t.c.background} paused={!moving} />
       </box>
       {dotsOnly ? null : (
         <SwapText
-          text={compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status}
+          text={label}
           look={{ ...surface.text, weight: 500 }}
-          active={animationActive}
+          active={moving}
           animateInitial={false}
           shimmerGroup={CHAT_ACTIVITY_SHIMMER_GROUP}
           shimmerPriority={100}

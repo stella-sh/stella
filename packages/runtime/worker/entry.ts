@@ -81,6 +81,13 @@ const main = async () => {
   const transport = transportResult.transport;
 
   const finalizers: Array<() => Promise<void> | void> = [];
+  if (process.platform === "linux") {
+    void import("../kernel/shared/task-containment.js").then(({ prepareTaskContainment }) => prepareTaskContainment());
+    finalizers.push(async () => {
+      const { closeIdleLinuxSlots } = await import("../kernel/shared/linux-launch-slot.js");
+      await closeIdleLinuxSlots();
+    });
+  }
   let rootScopeClosed = false;
   let telemetryTouched = false;
   const closeRootScope = async () => {
@@ -244,12 +251,11 @@ const main = async () => {
       ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
       ...sleepHoldsMod.sleepHoldBlockers(),
     ];
+    // Sleep must account for every child. Replacement is different: the new worker
+    // restores watches and helpers; only live runs own a step worth waiting for.
     const updateBlockers = createUpdateBoundary({
       activity: runtimeServer.updateActivity,
-      holds: () => [
-        ...sleepHoldsMod.sleepHoldBlockers("update"),
-        ...(runtimeServer.holdsWorkerAlive() ? ["maintenance"] : []),
-      ],
+      holds: () => sleepHoldsMod.sleepHoldBlockers("update"),
       log: (event, data) => logger.process(event, data),
     });
     lifecycle = new lifecycleMod.WorkerLifecycleServer({

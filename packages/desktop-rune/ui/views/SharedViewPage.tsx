@@ -3,7 +3,7 @@ import { useT } from "@/shared/i18n";
 import { Button, StellaMark } from "../kit";
 import { fontSize, look, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, isScriptedPage } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { SHARED_VIEW_OPEN_SUFFIX } from "@stella/contracts/view-share";
@@ -61,10 +61,10 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   useEffect(() => {
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
-  // An HTML view is drawn once its page is on screen, not when its source arrives (the boot screen and the cloud's picture wait for it).
+  // A scripted page is drawn once its page is on screen, not when its source arrives (the boot screen and the cloud's picture wait for it).
   const [pageShown, setPageShown] = useState(false);
   const onPageShown = useCallback(() => setPageShown(true), []);
-  const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const page = isScriptedPage(snapshot) ? snapshot : null;
   const rune = typeof snapshot?.tree === "object" && snapshot.tree?.t === "Rune";
   const drawn = page ? pageShown : !snapshot?.measuring && (!!snapshot?.tree || snapshot?.firstRenderMs != null);
   useEffect(() => {

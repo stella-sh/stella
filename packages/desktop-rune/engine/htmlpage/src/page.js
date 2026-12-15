@@ -2326,10 +2326,16 @@
     for (var k = 0; k < ros.length; k++) ros[k]._check(now);
     if (!rafs.length) N.frames(false);
   }
+  var gameInput;
+  if (N.isGame && N.isGame()) g.__installGameInput = function (install) {
+    delete g.__installGameInput;
+    gameInput = install(N, g, g.canvas, fireSimple, handlerProp);
+  };
   N.bind(function (kind, a, b, c, d, e, f) {
     try {
       switch (kind) {
         case "event": N.result(engineEvent(a, b, c, d, e, f)); break;
+        case "game": gameInput(a, b, c, d, e, f); break;
         case "frame": frame(); break;
         case "canvas": flushCanvases(); break;
         case "message": bridgeMessage(a); break;

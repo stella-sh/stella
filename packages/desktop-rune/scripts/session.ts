@@ -884,7 +884,7 @@ const showOnHyprland = async (env: Record<string, string>, command: string[], w:
 
 /** What of the user's runtime folder a run with the stand-in desktop shares (privateDesktop links them into its own,
  * the home jail binds them back): sound and, with --show, the real display's Wayland socket. Never a socket that
- * starts programs outside the copy: the systemd user manager (so task containment is off in a copy) or Hyprland's
+ * starts programs outside the copy: the systemd user manager (the warden holds the copy’s task scope) or Hyprland's
  * control socket (the harness places a --show window from outside). */
 const sharedRuntime = (show: boolean, sound = true): string[] => {
   const real = process.env.XDG_RUNTIME_DIR;
@@ -1202,7 +1202,7 @@ async function startRun() {
   const owner = runOwner();
   writeGen({ mark: runMark, state: "starting", starter: { pid: process.pid, born: birthOf(process.pid) ?? 0 }, ...(owner ? { owner } : {}), pids: {}, born: {}, evidenceDir });
   process.on("exit", () => updateGen(runMark, (gen) => (gen.state === "starting" ? { state: "failed" } : {})));
-  const guard = startWarden(runMark, evidenceDir);
+  const guard = await startWarden(runMark, evidenceDir);
   // The NVIDIA driver keeps its shader cache in ~/.cache only if the folder exists; without it every launch compiles
   // every shader again and the engine keeps ~100 MB more, so timings and memory wouldn't match a real home.
   mkdirSync(path.join(homeDir, ".cache"), { recursive: true });
@@ -1415,6 +1415,12 @@ async function startRun() {
 
   const log = openSync(path.join(RUN_DIR, "host.log"), "a");
   if (guard.lifeline) env.STELLA_RUNE_LIFELINE = guard.lifeline;
+  if (guard.taskRoot) env.STELLA_TASK_CGROUP = guard.taskRoot;
+  if (process.platform === "linux") {
+    for (const key of ["STELLA_TASK_MEMORY_MAX", "STELLA_TASK_SWAP_MAX"]) {
+      if (process.env[key]) env[key] = process.env[key]!;
+    }
+  }
   let display: string | undefined;
   let softwareVulkan: string | undefined;
   let slot: string | undefined;
@@ -2077,7 +2083,7 @@ async function withRunLock<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function startWarden(runMark: string, evidenceDir: string): { lifeline?: string } {
+async function startWarden(runMark: string, evidenceDir: string): Promise<{ lifeline?: string; taskRoot?: string }> {
   const lifeline = WIN ? undefined : path.join(RUN_DIR, "lifeline");
   let end: number | undefined;
   if (lifeline) {
@@ -2093,7 +2099,7 @@ function startWarden(runMark: string, evidenceDir: string): { lifeline?: string 
   const child = spawn(process.execPath, [import.meta.path, "warden", "--name", runName], {
     cwd: REPO,
     env: { ...process.env, STELLA_RUNE_WARDEN_MARK: runMark },
-    stdio: ["ignore", out, out, ...(end !== undefined ? [end] : [])],
+    stdio: ["ignore", process.platform === "linux" ? "pipe" : out, out, ...(end !== undefined ? [end] : [])],
     detached: true,
   });
   child.unref();
@@ -2102,6 +2108,13 @@ function startWarden(runMark: string, evidenceDir: string): { lifeline?: string 
   if (!child.pid) fail("the run's warden did not start.");
   updateGen(runMark, () => ({ warden: { pid: child.pid!, born: birthOf(child.pid!) ?? 0 } }));
   recordInTaskLedger([child.pid!]);
+  if (process.platform === "linux" && child.stdout) {
+    let line = "";
+    for await (const chunk of child.stdout) {
+      line += chunk;
+      if (line.includes("\n")) return { lifeline, taskRoot: line.trim() };
+    }
+  }
   return { lifeline };
 }
 
@@ -2116,6 +2129,13 @@ async function warden() {
   const say = (line: string) => console.error(`[warden ${new Date().toISOString()}] ${runName}: ${line}`);
   const first = readGen();
   if (!first || first.mark !== mark) { say("no such run generation"); process.exit(0); }
+  // Only the warden can reach the user manager; the jailed desktop receives
+  // a delegated cgroup path, never a socket that can start programs outside.
+  if (process.platform === "linux") {
+    const { openLinuxTaskScope } = await import("@stella/node-shared/shared/linux-task-scope");
+    const scope = await openLinuxTaskScope().catch((error) => { say(String(error)); return undefined; });
+    process.stdout.write((scope?.root ?? "") + "\n");
+  }
   const owner = first!.owner;
   say(owner ? `watching owner ${owner.pid} (${owner.exe})` : "no owner: the run lives until stopped");
   let ending = false;

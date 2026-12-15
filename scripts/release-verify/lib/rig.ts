@@ -7,6 +7,7 @@
 //   with its own HOME (Windows: USERPROFILE, APPDATA, LOCALAPPDATA under it), a launcher key file instead of the OS key
 //   store, and on macOS a scratch keychain file of its own. Its processes are the launcher started (by PID and birth
 //   time), what descends from it, and anything that names or holds files under its root (process-table.ts).
+import type { LinuxTaskScope } from "../../../packages/node-shared/shared/linux-task-scope.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -80,7 +81,7 @@ function swayBinary() {
   return { bin: found, libDir: found.startsWith(cache) ? path.join(cache, "usr/lib") : undefined };
 }
 
-export type Display = { pid: number; socket: string; runtime: string };
+export type Display = { pid: number; socket: string; runtime: string; taskScope?: LinuxTaskScope };
 
 /** A private headless sway (wlroots headless backend, pixman), like session.ts gives test copies. On macOS and Windows
  *  the native session draws the window (the control port reads it and takes screenshots): nothing to start. */
@@ -101,11 +102,21 @@ export async function startDisplay(work: string): Promise<Display> {
   const socket = path.join(runtime, "wayland-1");
   for (let i = 0; i < 200 && !existsSync(socket); i++) await sleep(50);
   if (!existsSync(socket)) throw new Error("the private display (sway) did not start");
-  return { pid: child.pid!, socket, runtime };
+  // Hold delegation across launcher handovers and cold restarts. Only the
+  // cgroup path crosses the jail, never the host's user manager socket.
+  const { openLinuxTaskScope } = await import("../../../packages/node-shared/shared/linux-task-scope.ts");
+  const taskScope = await openLinuxTaskScope().catch((error) => {
+    console.warn("The release rig could not delegate a Linux task scope:", String(error));
+    return undefined;
+  });
+  return { pid: child.pid!, socket, runtime, taskScope };
 }
 
 export function stopDisplay(d: Display | undefined) {
   if (!d?.pid) return;
+  if (d.taskScope?.alive()) {
+    try { process.kill(d.taskScope.pid, "SIGTERM"); } catch {}
+  }
   try { process.kill(d.pid, "SIGTERM"); } catch {}
 }
 
@@ -395,6 +406,7 @@ export class Install {
     const env: Record<string, string> = {
       HOME: this.home, USER: "stella", LANG: "C.UTF-8", PATH: `${this.o.bootstrapUrl ? `${path.join(this.run, "bin")}:` : ""}/usr/local/bin:/usr/bin:/bin`,
       ...(this.o.bootstrapUrl ? { RV_BOOTSTRAP_URL: this.o.bootstrapUrl } : {}),
+      ...(this.o.display.taskScope ? { STELLA_TASK_CGROUP: this.o.display.taskScope.root } : {}),
       XDG_RUNTIME_DIR: rt, WAYLAND_DISPLAY: this.o.display.socket, XDG_SESSION_TYPE: "wayland",
       XDG_CONFIG_HOME: path.join(this.home, ".config"), XDG_DATA_HOME: path.join(this.home, ".local/share"), XDG_CACHE_HOME: path.join(this.home, ".cache"),
       STELLA_LAUNCHER_ROOT: this.root, STELLA_RUNE_CTL_PORT: String(this.o.ctlPort),

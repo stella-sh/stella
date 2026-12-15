@@ -73,7 +73,7 @@ if (!payload) {
         {
           type: "tool_result",
           timestamp: payload.createdAt,
-          payload: { toolName: "view", details: { filePath, slug, title: payload.title, source: payload.source, createdAt: payload.createdAt, ...(payload.data !== undefined ? { data: payload.data } : {}) } },
+          payload: { toolName: "view", details: { filePath, slug, title: payload.title, kind: payload.kind, source: payload.source, createdAt: payload.createdAt, ...(payload.data !== undefined ? { data: payload.data } : {}) } },
         },
       ],
     },

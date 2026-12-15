@@ -11,10 +11,10 @@ import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { RunePageFrame } from "./RunePageFrame";
 import { ViewRoot } from "./ViewRenderer";
-import { htmlViewBundle } from "@stella/views/html-view";
+import { htmlViewBundle, type HtmlViewBundle } from "@stella/views/html-view";
 import { stellaHostKind } from "@/platform/capabilities";
 import { HtmlBundleFrame } from "./HtmlBundleFrame";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, isScriptedPage } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { prefetchIndexedView } from "../apps/open-indexed-view";
 import { ownViewDrive, useIndexedViewAlias, useOwnViewDriveOpener } from "./view-drive-access";
@@ -128,26 +128,30 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const problem = snapshot?.problem ?? null;
   const title = preview?.title ?? versions.at(-1)?.title ?? "";
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} /> : null;
+  // Only the owner's current desktop tab can replace the small cover. Cards, history,
+  // tool shots and shares render the cover (a native or portable Rune page for games).
+  const desktop = !preview && stellaHostKind() === "desktop";
+  const bundled = (cover: ReactNode, bundle: HtmlViewBundle, game = false) => (
+    <HtmlBundleFrame key={`${target}:${bundle.path}:${bundle.sha256}`} id={`${scope}-bundle`} bundle={bundle} game={game}
+      cover={cover} title={title || undefined} drive={ownViewDrive(filePath)} />
+  );
   const frame = (body: ReactNode) => (
     <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={onHover}>
       {bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null)}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
-      {body}
+      {desktop && snapshot?.runeGameBundle && (snapshot.rune || snapshot.tree) ? bundled(body, snapshot.runeGameBundle, true) : body}
     </col>
   );
   if (snapshot?.rune && !snapshot.tree) {
     return frame(<RunePageFrame key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
   }
-  if (snapshot?.html && !snapshot.tree) {
-    const page = snapshot as ViewSnapshot & { html: string };
-    // A card, old version, shared page or unsupported device shows the small HTML cover, not the bundle.
-    const cover = <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />;
-    const bundle = !preview && stellaHostKind() === "desktop" ? htmlViewBundle(page.html) : null;
+  if (isScriptedPage(snapshot)) {
+    const key = snapshot.game === undefined ? target : `${target}:game:${snapshot.sourceHash}`;
+    const cover = <HtmlViewFrame key={key} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />;
+    const bundle = desktop && snapshot.html ? htmlViewBundle(snapshot.html) : null;
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        {bundle ? (
-          <HtmlBundleFrame key={`${target}:${bundle.path}:${bundle.sha256}`} id={`${scope}-bundle`} bundle={bundle} cover={cover} title={title || undefined} drive={ownViewDrive(filePath)} />
-        ) : cover}
+        {bundle ? bundled(cover, bundle) : cover}
       </col>,
     );
   }

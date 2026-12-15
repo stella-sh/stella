@@ -1,22 +1,14 @@
-# HTML fallback
+# Editing existing HTML Views and Apps
 
-For existing HTML or a required web API or library Rune lacks. Start other new work in [Rune](SKILL.md).
+Keep these in HTML. For new work use [Rune](SKILL.md), including [games and 3D](GAME.md).
 
 An HTML View is one complete HTML document: HTML, CSS and inline JavaScript, with 2D canvas for charts and drawings or WebGL for 3D. Desktop draws lightweight pages natively and runs WebGL in an accelerated in-app WebView where supported, without launching a browser. The page gets `window.stella` before its own scripts run: values that sync to the user's devices, the view's data, the theme, and calls into Stella (send to the chat, ask the model, files, folders, microphone, sound).
 
 A view the `view` tool makes is the user's to keep on every device: an app (`kind: "app"`, a tool they come back to and use: a tracker, calculator, planner, game) in Apps, and anything to read or look at (a report, comparison, benchmark, chart, explainer, one-pager; the default `kind: "view"`) in Views. It keeps a version history they can undo, and they can share it as a link (visitors get their own copy of its saved values; `stella.ask` works only inside Stella). An app the user asks for, for their phone or every device, is a view.
 
-## Make one
+## Editing
 
-Call `view` with a `slug`, a `title` and the whole document as `source` (starting with `<!doctype html>`), plus `data` for `stella.data` if the page shows data you have. It checks the page, saves it and keeps it in Apps or Views by its `kind` (left out on later calls, the view keeps its list). A page with problems isn't saved: the call fails with each one (`await tools.view(...)` throws in `code`), so fix the source and call again.
-
-- **HTML saves directly**, without the Rune review step. If a new page returns a picture (side panel, about 480 px wide and up to 800 tall, in the user's theme), fix cut-off text, overflow, an empty chart or an error. A WebGL page belongs in the in-app WebView; keep ordinary reports native. Never build your own preview or screenshot Stella's window.
-- **Change part of it** with `edits` instead of `source`: `[{ oldString, newString }]`, each `oldString` copied exactly from the current source with enough around it to match once (or `replaceAll: true`), applied in order, all or none. For a view you didn't just write (a task's, another device's, the cloud's), `view({ slug, read: true })` returns its newest source and changes nothing. To rewrite it, send the whole new document. Open copies reload to it with their saved values.
-- **Change only its data** with `view({ slug, data })` and no source: every open copy on every device gets the new `stella.data` live, code and saved values unchanged. Stella, a task, a scheduled task or a watch can do it, so a schedule keeps a dashboard current.
-- **Remove one** when the user asks to remove or delete a view or App: `view({ slug, remove: true })`. It leaves Apps and Views on every device for the user's Recently deleted (Files), with its data, saved values and helper, where they can restore it or delete it for good; only they delete one for good. It doesn't touch files, folders or media the App worked with. Moving an App to Views (`kind: "view"`) is not removing it.
-- **Showing it:** Stella's own views show live as a card under her reply. A task's view stays out of the chat: name it in your report by its slug and Stella shows it. The view is the deliverable: no HTML file or Markdown copy beside it.
-
-Without the tool (`STELLA_VIEWS=1` only), the view reaches only this computer: write the document to `~/.stella/outputs/views/<slug>.view.tsx` (the file keeps that name; its content is the HTML), in one step (write `<file>.tmp`, then `mv`), check it with `bun "$STELLA_APP_DIR/packages/views/scripts/check.ts" <file>`, which prints its problems, then the path of a picture of it when Stella is open (Read it), and name it in your report by slug and path. Data goes in `<slug>.data.json` beside it.
+Read the current source first and follow [Save and show](SKILL.md#save-and-show). Keep the complete document beginning with `<!doctype html>` and preserve its saved values.
 
 ## A complete App
 
@@ -170,10 +162,10 @@ Without the tool (`STELLA_VIEWS=1` only), the view reaches only this computer: w
 - Not drawn natively yet, so avoid them (they move the page to the WebView or look wrong): `<video>`, `<audio controls>`, canvas `ctx.filter`, `opacity` on inline elements (put it on a block), `::placeholder` colours, SVG `fill="var(--x)"`/`stroke="var(--x)"` attributes (set `fill: var(--x)` in CSS instead), and a `var()` inside a button's `border` shorthand (set `border-color: var(--x)` on its own).
 - Canvas: size the backing store by `devicePixelRatio` (as in the example), and redraw on resize (`ResizeObserver`) and on `stella.onTheme`.
 
-## 3D and games
+## Existing HTML games
 
 - Use `canvas.getContext("webgl2")` or inline Three.js (bundle to one classic script with Bun or esbuild). Show a useful message if context creation fails. Cap resolution, use modest texture and shadow maps, pause animation and sound when hidden. Never launch Chrome or add a helper for graphics.
-- Keep synced source under 256 KiB. For a larger, self-contained desktop game, save a single offline HTML file in Drive (up to 48 MiB, inline scripts/styles and embedded assets). Compute the SHA-256 of those exact bytes. Pass `kind: "app"` and a small HTML cover as `source`, starting exactly with `<!doctype html><html data-stella-bundle="sha256:HEX stella://drive/Games/Game.html">` (replace HEX with the 64 hex digits and use the real, URL-encoded Drive path). The cover is the preview; include a title, artwork and “Open in Stella desktop”. Re-pin after any change. Don't use this for a shared or phone game.
+- Keep synced source under 256 KiB. When updating an existing pinned desktop game, keep its single offline HTML file in Drive (up to 48 MiB, inline scripts/styles and embedded assets). Compute the SHA-256 of those exact bytes. Pass `kind: "app"` and a small HTML cover as `source`, starting exactly with `<!doctype html><html data-stella-bundle="sha256:HEX stella://drive/Games/Game.html">` (replace HEX with the 64 hex digits and use the real, URL-encoded Drive path). The cover is the preview; include a title, artwork and “Open in Stella desktop”. Re-pin after any change. Don't use this for a shared or phone game.
 - Only the owner's live desktop tab runs that pinned file. It has an opaque origin and **no** `window.stella`, storage, network resources, helpers or file access. Use embedded media and Web Audio after a press. The cover and a regular inline WebGL View still have the usual Stella API.
 
 ## Helper (desktop Apps)

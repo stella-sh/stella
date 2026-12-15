@@ -26,9 +26,17 @@ export const loadPhoton = async (): Promise<PhotonModule | null> => {
       // A failed load must not disable image input for the lifetime of the worker.
     }
   }
+  // The cloud executor has no workspace node_modules: its image installs photon,
+  // found by a plain import (which also keeps photon in the image's traced deps).
+  try {
+    const photon = await import("@silvia-odwyer/photon-node");
+    if (typeof photon.PhotonImage?.new_from_byteslice === "function") return (photonModule = photon);
+  } catch {
+    // Fall through to the warning below.
+  }
   if (!warned) {
     warned = true;
-    console.warn("[images] Could not load the image decoder from the runtime or desktop workspace.");
+    console.warn("[images] Could not load the image decoder.");
   }
   return null;
 };

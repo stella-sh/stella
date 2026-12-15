@@ -9,6 +9,7 @@ import {
 import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/composer-context";
 import { canSubmitDraft } from "@/features/chat/chat-column-types";
 import { newestSequence, placeInConversation } from "@/features/chat/lib/message-order";
+import { useOpeningHistory } from "@/features/cloud/use-opening-history";
 import { useConversationDisplayMessages } from "@/features/chat/hooks/use-conversation-display-messages";
 import { useLocalConversationFeeds } from "@/features/chat/hooks/use-local-conversation-feeds";
 import {
@@ -764,11 +765,16 @@ export function useFullShellChat({
       if (shownElsewhere?.has(entry.id)) voiceSends.remove(entry.id);
     }
   }, [optimisticEvents, persistedMessages, voiceEntries]);
-  const displayMessages = useConversationDisplayMessages({
+  const projectedMessages = useConversationDisplayMessages({
     conversationId: activeConversationId,
     persistedMessages,
     optimisticEvents: shownOptimisticEvents,
   });
+  const displayMessages = useOpeningHistory(
+    journalState,
+    cloudChatShown && !isPrivateChat ? cloudChat.conversation.loadOlder : null,
+    projectedMessages,
+  );
   const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
   useEffect(() => {
     if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));

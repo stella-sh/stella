@@ -5,7 +5,7 @@ import { git, gitRaw, run } from "@stella/node-shared/app-source/git.js";
 import { installs, LAUNCHER_MANIFEST } from "./update-plan.js";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { manifestEscapes } from "@stella/node-shared/app-source/draft-deps.js";
+import { ensurePackageSet, linkPackageSet, pruneUnusedPackageSets, sharedWorkspaceDirs } from "@stella/node-shared/app-source/draft-deps.js";
 import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 
 export type GateResult = { ok: true; bootBundles?: string; runtimeChecked?: boolean } | { ok: false; output: string };
@@ -78,24 +78,28 @@ const writeTree = async (
   }
 };
 
+/** What `commit`'s packages are made from: its root files, patches, every package.json, and the source of the workspace
+ * packages its overrides put in place of registry ones (draft-deps.ts `sharedWorkspaceDirs`). */
 const writeManifests = async (cwd: string, commit: string, scratch: string, signal?: AbortSignal) => {
   await removeScratchDir(scratch);
   await fs.mkdir(scratch, { recursive: true });
   const index = `${scratch}.index`;
   const gitOptions = { env: { GIT_INDEX_FILE: index }, background: true, signal };
-  try {
-    await git(cwd, ["read-tree", commit], gitOptions);
-    const files = (await git(cwd, ["ls-files", "-z"], gitOptions))
-      .split("\0")
-      .filter(
-        (file) =>
-          file &&
-          (!file.includes("/") || file.startsWith("patches/") || path.posix.basename(file) === "package.json"),
-      );
-    await git(cwd, ["checkout-index", "-f", "-z", "--stdin", `--prefix=${scratch}${path.sep}`], {
+  const checkout = (files: string[]) =>
+    git(cwd, ["checkout-index", "-f", "-z", "--stdin", `--prefix=${scratch}${path.sep}`], {
       ...gitOptions,
       input: `${files.join("\0")}\0`,
     });
+  try {
+    await git(cwd, ["read-tree", commit], gitOptions);
+    const all = (await git(cwd, ["ls-files", "-z"], gitOptions)).split("\0").filter(Boolean);
+    const manifests = all.filter(
+      (file) => !file.includes("/") || file.startsWith("patches/") || path.posix.basename(file) === "package.json",
+    );
+    await checkout(manifests);
+    const shared = sharedWorkspaceDirs(scratch).map((dir) => `${dir}/`);
+    const sources = all.filter((file) => shared.some((dir) => file.startsWith(dir)) && path.posix.basename(file) !== "package.json");
+    if (sources.length > 0) await checkout(sources);
   } finally {
     await fs.rm(index, { force: true });
   }
@@ -493,11 +497,17 @@ export const buildOnScratch = async (args: {
   const { cwd, commit, scratch } = args;
   const options = { background: args.background, signal: args.signal };
   const startedAt = Date.now();
+  // Built once for both attempts: the set depends on the commit, not on which files the scratch tree holds.
+  let packageSet: ReturnType<typeof commitPackageSet> | undefined;
   const runAttempt = async (filter: boolean, install = Boolean(args.installPackages)) => {
     const { skipped } = await writeTree(cwd, commit, scratch, { ...options, filter });
     if (install) {
-      const installed = await installPackagesIn(scratch, args.signal);
-      if (installed.code !== 0) return { result: installed, skipped, filter };
+      packageSet ??= commitPackageSet(cwd, commit, `${scratch}-deps`, args.signal);
+      const set = await packageSet;
+      if (!set.ok) return { result: set.result, skipped, filter };
+      await linkPackageSet(scratch, set.store).catch((error: unknown) => {
+        throw error instanceof DirectoryLinkError ? error : new DirectoryLinkError(path.join(scratch, "node_modules"), error);
+      });
     } else {
       await linkNodeModules(args.nodeModulesSource ?? cwd, scratch);
     }
@@ -682,22 +692,34 @@ const lockedPackages = (text: string) => {
   return found;
 };
 
-const installPackagesIn = async (dir: string, signal?: AbortSignal, background = true) => {
-  const escapes = manifestEscapes(dir);
-  if (escapes.length > 0) {
-    return { code: 1, stdout: "", stderr: `The change's package manifests name paths outside it or through a link: ${escapes.slice(0, 5).join(", ")}` };
+/**
+ * `commit`'s packages, installed into the short-path package set drafts use (draft-deps.ts), never inside the job's
+ * scratch folder: bun's store nests every package as node_modules/.bun/<name>@<version>+<hash>/node_modules/<name>/…,
+ * and under a Windows userData job folder those paths pass 260 characters (ENAMETOOLONG). The set is built from the
+ * commit's manifests checked out in `manifests`, shared with a draft on the same packages, and kept for the restart.
+ */
+const commitPackageSet = async (
+  cwd: string,
+  commit: string,
+  manifests: string,
+  signal?: AbortSignal,
+): Promise<{ ok: true; store: string } | { ok: false; result: { code: number; stdout: string; stderr: string } }> => {
+  try {
+    await writeManifests(cwd, commit, manifests, signal);
+    const set = await ensurePackageSet({
+      source: manifests,
+      appRoot: cwd,
+      timeoutMs: 10 * 60_000,
+      background: true,
+      ...(signal ? { signal } : {}),
+    });
+    if (set.built) await pruneUnusedPackageSets(cwd, [set.fingerprint]);
+    return { ok: true, store: set.store };
+  } catch (error) {
+    return { ok: false, result: { code: 1, stdout: "", stderr: error instanceof Error ? error.message : String(error) } };
+  } finally {
+    await removeScratchDir(manifests).catch(() => undefined);
   }
-  return run(process.env.STELLA_BUN_PATH?.trim() || "bun", ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary", "--filter", "!./"], {
-    cwd: dir,
-    timeoutMs: 10 * 60_000,
-    background,
-    signal,
-  });
-};
-
-const installManifests = async (cwd: string, to: string, scratch: string, signal?: AbortSignal) => {
-  await writeManifests(cwd, to, scratch, signal);
-  return installPackagesIn(scratch, signal);
 };
 
 export const warmDependencies = async (args: {
@@ -718,8 +740,13 @@ export const warmDependencies = async (args: {
     const before = lockedPackages(beforeRaw);
     const added = [...lockedPackages(afterRaw)].filter((spec) => !before.has(spec));
     if (added.length === 0) return;
-    const install = await installManifests(cwd, to, scratch, signal);
-    log("app-source.prepare-deps", { packages: added.length, code: install.code, ms: Date.now() - startedAt });
+    const set = await commitPackageSet(cwd, to, scratch, signal);
+    log("app-source.prepare-deps", {
+      packages: added.length,
+      code: set.ok ? 0 : set.result.code,
+      ms: Date.now() - startedAt,
+      ...(set.ok ? {} : { output: set.result.stderr.slice(-OUTPUT_LIMIT) }),
+    });
   } catch (error) {
     log("app-source.prepare-deps", {
       code: -1,

@@ -81,7 +81,7 @@ function changes(): BroadcastChannel | null {
   return channel;
 }
 
-export function browserStorage(viewKey: string): ViewStorage {
+export function browserStorage(viewKey: string, checkpoint = false): ViewStorage {
   let values: Record<string, unknown> | null = null;
   let loading: Promise<Record<string, unknown>> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -107,6 +107,9 @@ export function browserStorage(viewKey: string): ViewStorage {
     return await load();
   };
   const flush = () => {
+    // Shared games have no account sync. Don't acknowledge a saved checkpoint before
+    // IndexedDB commits it: a restart or reload can discard a pending write timer.
+    if (checkpoint) return write(viewKey, values);
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
@@ -118,19 +121,19 @@ export function browserStorage(viewKey: string): ViewStorage {
     load: async () => ({ ...(await load()) }),
     set: async (key, value) => {
       (await loadToChange())[key] = value;
-      flush();
       changed(key, value);
+      return flush();
     },
     remove: async (key) => {
       delete (await loadToChange())[key];
-      flush();
       changed(key, null);
+      return flush();
     },
     clear: async () => {
       const keys = Object.keys(await loadToChange());
       values = {};
-      flush();
       for (const key of keys) changed(key, null);
+      return flush();
     },
     subscribe: (listener) => {
       changes();

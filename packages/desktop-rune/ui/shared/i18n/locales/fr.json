@@ -4639,7 +4639,7 @@
         "nothing": "Il n'y a rien de nouveau à appliquer.",
         "unavailable": "Les modifications de Stella ne peuvent pas être appliquées ici.",
         "notReady": "Stella n'est pas encore prête pour ça. Réessaie dans un instant.",
-        "inProgress": "Une tâche travaille encore sur cette modification. Réessaie quand elle aura terminé.",
+        "inProgress": "Stella est occupée. Réessaie quand elle aura terminé ce qu’elle fait.",
         "gone": "Cette modification n'est plus disponible.",
         "wouldNotStart": "Stella ne démarrerait pas avec cette modification, elle n'a donc pas été appliquée.",
         "takenBack": "Cette modification empêchait Stella de s'afficher, elle a donc été annulée.",

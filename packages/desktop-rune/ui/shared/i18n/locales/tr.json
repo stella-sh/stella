@@ -4621,7 +4621,7 @@
         "nothing": "Uygulanacak yeni bir şey yok.",
         "unavailable": "Stella'daki değişiklikler burada uygulanamaz.",
         "notReady": "Stella henüz buna hazır değil. Birazdan tekrar dene.",
-        "inProgress": "Bir görev bu değişiklik üzerinde hâlâ çalışıyor. Bittiğinde tekrar dene.",
+        "inProgress": "Stella meşgul. Devam eden iş bittiğinde tekrar dene.",
         "gone": "Bu değişiklik artık kullanılamıyor.",
         "wouldNotStart": "Stella bu değişiklikle açılmayacaktı, bu yüzden uygulanmadı.",
         "takenBack": "Bu değişiklik Stella'nın görünmesini engelledi, bu yüzden geri alındı.",

@@ -1,3 +1,4 @@
+import { prepareTaskContainment } from "../../shared/task-containment.js";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import {
@@ -339,6 +340,10 @@ export const handleExecCommand = async (
     } catch (error) {
       return { error: toolErrorMessage(error) };
     }
+  }
+  if (!prepared.processIdentity && process.platform === "linux") {
+    await prepareTaskContainment();
+    if (signal?.aborted) return { error: toolErrorMessage(signal.reason ?? new Error("Aborted")) };
   }
   let emittedUpdateChunks = 0;
   const emitOneUpdate = (
