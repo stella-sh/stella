@@ -559,6 +559,7 @@ type AgentLease = {
   lease: PiComputeLease;
   threadId: string;
   inFlight: number;
+  drained?: { promise: Promise<void>; resolve(): void };
   used: boolean;
   linked: Set<string>;
   resized?: boolean;
@@ -1586,7 +1587,11 @@ export class PiConversationRuntime {
     };
   }
 
-  async #attachedTool(call: PiAttachedToolCall, context: Context): Promise<SerializedAgentToolResult> {
+  async #attachedTool(
+    call: PiAttachedToolCall,
+    context: Context,
+    retry?: { resume: boolean },
+  ): Promise<SerializedAgentToolResult> {
     const toolRequestedAt = Date.now();
     const toolT0 = performance.now();
     const { harness } = await this.open();
@@ -1600,6 +1605,11 @@ export class PiConversationRuntime {
     });
     const isFirstTool = !held.used;
     held.inFlight += 1;
+    if (!held.drained) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => (resolve = done));
+      held.drained = { promise, resolve };
+    }
     const signal = context.abortSignal;
     const stop = () => {
       void this.#endLease(agentConversationId, { aborted: true }).catch((error: unknown) => this.#options.report(error));
@@ -1614,7 +1624,7 @@ export class PiConversationRuntime {
       const callStart = performance.now();
       const { record } = held.lease;
       const sentKey = `${attachedCallSentPrefix(agentConversationId)}${record.turnId}:${call.callId}`;
-      const resume = (await this.#options.storage.get<AttachedCallSent>(sentKey)) !== undefined;
+      const resume = retry?.resume ?? ((await this.#options.storage.get<AttachedCallSent>(sentKey)) !== undefined);
       const sent: AttachedCallSent = {
         at: Date.now(),
         turnId: record.turnId,
@@ -1622,7 +1632,7 @@ export class PiConversationRuntime {
         settled: false,
       };
       await this.#options.storage.put(sentKey, sent);
-      let result: SerializedAgentToolResult;
+      let result: SerializedAgentToolResult | "not_dispatched";
       try {
         result = await held.lease.call({
           toolCallId: call.callId,
@@ -1635,6 +1645,13 @@ export class PiConversationRuntime {
         if (resume) {
           void this.#releaseParked(agentConversationId, false).catch((error: unknown) => this.#options.report(error));
         }
+      }
+      // Only a pre-dispatch refusal can be retried. Preserve resume-only delivery
+      // across generations, even if the previous daemon never saw this request.
+      if (result === "not_dispatched") {
+        if (retry) throw new Error("The replacement workspace was lost before the call could be sent.");
+        signal?.throwIfAborted();
+        return this.#attachedTool(call, context, { resume });
       }
       if (isFirstTool) {
         this.#options.log("pi_agent_first_tool_timing", {
@@ -1661,6 +1678,10 @@ export class PiConversationRuntime {
     } finally {
       signal?.removeEventListener("abort", stop);
       held.inFlight -= 1;
+      if (!held.inFlight) {
+        held.drained?.resolve();
+        held.drained = undefined;
+      }
     }
   }
 
@@ -1873,16 +1894,17 @@ export class PiConversationRuntime {
   async #lease(agentConversationId: ConversationId, active: ActiveRun, context: Context): Promise<AgentLease> {
     if (this.#driveMissing.get(agentConversationId) === active.turnId) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
     const current = this.#leases.get(agentConversationId);
-    if (current) {
-      const held = await current;
-      if (held.inFlight > 0 || held.lease.expiresAt - Date.now() > LEASE_RENEW_MS) return held;
-      if (this.#leases.get(agentConversationId) === current) {
-        this.#leases.delete(agentConversationId);
-        await this.#releaseLease(agentConversationId, held, {}, { renewing: true });
+    const held = current && (await current);
+    if (this.#leases.get(agentConversationId) !== current) return this.#lease(agentConversationId, active, context);
+    if (held && !held.lease.stale && (held.inFlight > 0 || held.lease.expiresAt - Date.now() > LEASE_RENEW_MS)) return held;
+    // Publish one replacement promise before yielding. Concurrent callers must
+    // neither race teardown nor release the new holder's slot or broker.
+    const opening = (async (previous?: AgentLease): Promise<AgentLease> => {
+      if (previous) {
+        await previous.drained?.promise;
+        await this.#releaseLease(agentConversationId, previous, {}, { renewing: true });
+        context.abortSignal?.throwIfAborted();
       }
-      return await this.#lease(agentConversationId, active, context);
-    }
-    const opening = (async (): Promise<AgentLease> => {
       const { authority } = active;
       const { harness } = await this.open();
       const role = await harness.snapshot(StellaAgentDoc, agentConversationId, context);
@@ -1906,7 +1928,7 @@ export class PiConversationRuntime {
       const held: AgentLease = { lease, threadId, inFlight: 0, used: false, linked: new Set() };
       this.#live.set(`${lease.record.turnId}:${lease.record.attemptGeneration}`, held);
       return held;
-    })();
+    })(held);
     this.#leases.set(agentConversationId, opening);
     opening.catch(() => {
       if (this.#leases.get(agentConversationId) === opening) this.#leases.delete(agentConversationId);
@@ -1971,7 +1993,7 @@ export class PiConversationRuntime {
     const { lease } = held;
     const { record } = lease;
     if (end.aborted) lease.abort();
-    const up = !end.aborted && held.used && (await lease.ready.then(() => true, () => false));
+    const up = !end.aborted && !lease.lost && held.used && (await lease.ready.then(() => true, () => false));
     let background: AgentBackgroundWork | undefined;
     if (up) {
       try {
@@ -2030,6 +2052,7 @@ export class PiConversationRuntime {
       this.#options.report(error),
     );
     await this.#releaseParked(agentConversationId, true).catch((error: unknown) => this.#options.report(error));
+    if (options.renewing) return; // Redelivery within the turn must still be resume-only.
     const sent = await this.#options.storage.list<AttachedCallSent>({ prefix: attachedCallSentPrefix(agentConversationId) });
     const done = [...sent].filter(([, marker]) => marker.settled).map(([key]) => key);
     if (done.length > 0) await this.#options.storage.delete(done);

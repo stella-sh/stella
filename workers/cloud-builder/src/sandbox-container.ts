@@ -194,6 +194,7 @@ export type SandboxSessionHints = {
 };
 
 export type SandboxPortFetchRequest = {
+  processId?: string;
   port: number;
   path: string;
   method?: string;
@@ -203,6 +204,7 @@ export type SandboxPortFetchRequest = {
 };
 
 export type SandboxPortFetchResponse = {
+  notDispatched?: true;
   ok: boolean;
   status: number;
   text: string;
@@ -3131,7 +3133,18 @@ export class Sandbox extends DurableObject<Env> {
     request: SandboxPortFetchRequest,
   ): Promise<SandboxPortFetchResponse> {
     return await this.#active(async () => {
+      // A daemon port belongs to one process, not to the reusable sandbox name.
+      // Only this pre-fetch fence can certify that no bytes were dispatched.
+      const missing = () => request.processId !== undefined && (
+        !this.#container.running || this.#startedProcesses?.has(request.processId) === false
+      );
+      const stale = { ok: false, status: 410, text: "", notDispatched: true } as const;
+      if (missing()) {
+        this.#throwIfBudgetStopped();
+        return stale;
+      }
       await this.#ensure(boot);
+      if (missing()) return stale;
       const path = request.path.startsWith("/") ? request.path : `/${request.path}`;
       const response = await this.#container.getTcpPort(request.port).fetch(
         `http://127.0.0.1:${request.port}${path}`,

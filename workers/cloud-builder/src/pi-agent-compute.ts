@@ -98,7 +98,9 @@ export type PiWorkspaceCall = {
 export type PiComputeLease = {
   readonly record: PiComputeRecord;
   readonly ready: Promise<void>;
-  call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult>;
+  readonly stale: boolean;
+  readonly lost: boolean;
+  call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult | "not_dispatched">;
   quiesce(linkedPaths: readonly string[]): Promise<{
     deliveredFiles: readonly string[];
     settled: boolean;
@@ -719,6 +721,8 @@ export const openPiComputeLease = async (
     record,
     ready,
     expiresAt,
+    get stale() { return attachment.stale; },
+    get lost() { return attachment.lost; },
     async call({ toolCallId, toolName, params, resume }) {
       if (!isAttachedToolName(toolName)) return failure(`${toolName} is not a tool the workspace can run.`);
       await ready;
@@ -733,6 +737,7 @@ export const openPiComputeLease = async (
         ...(resume ? { resume: true as const } : {}),
       } as const;
       let response = await attachment.callTool({ sandboxId: record.sandboxId, request });
+      if (response === "not_dispatched") return response;
       const joinUntil = Date.now() + PENDING_JOIN_MS;
       const join = { ...request, resume: true as const };
       let joined = false;
@@ -746,6 +751,9 @@ export const openPiComputeLease = async (
         await context.cancellation.sleep(PENDING_POLL_MS);
         context.assertActive();
         response = await attachment.callTool({ sandboxId: record.sandboxId, request: join });
+        if (response === "not_dispatched") {
+          return failure("The workspace stopped answering after accepting that call. It was not run again; check its effects before repeating it.");
+        }
       }
       if (response.status !== "completed") {
         return failure(
@@ -772,7 +780,7 @@ export const openPiComputeLease = async (
             })
             .catch((error: unknown) => ({
               version: ATTACHED_TOOL_PROTOCOL_VERSION,
-              status: "failed" as const,
+              ...(attachment.stale ? { status: "unsettled" as const, running: 1 } : { status: "failed" as const }),
               error: error instanceof Error ? error.message : String(error),
             }));
         let response = await ask();
