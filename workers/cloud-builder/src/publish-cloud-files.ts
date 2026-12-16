@@ -70,6 +70,7 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
   const world = releasingStub(env.WORLDS.getByName(await worldName(task.ownerId)));
   const gate = ownerGateStub(env.OWNER_GATES, task.ownerId);
   const call = async (name: string, args: unknown) => unwrapRpc(await gate.ownerInternal({ name, args, ownerGeneration: task.ownerGeneration }));
+  const canCopy = env.DRIVE && await call("drive.allowLinkedFileCopies", {}).catch(() => false) === true;
   // Flush each page before copying more bytes. Retry a changed file or a
   // removed copy, but do not rewrite the same upload on a View/reply replay.
   for (let start = 0; start < entries.length; start += batchSize) {
@@ -84,7 +85,7 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
       const name = sourcePath.split("/").at(-1)!;
       const file = { sourcePath, sha256: entry.sha256, sizeBytes: entry.size, contentType: attachmentContentType({ name, declared: contentTypeForName(name) }) };
       let drivePath: string | undefined;
-      if (env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
+      if (canCopy && env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
         const folder = deviceFileCopyDigestFolder(digestOf(deviceId, sourcePath));
         const destination = `${HIDDEN_DEVICE_FILES_DRIVE_FOLDER}/Cloud/${folder}/${name}`;
         drivePath = await copyFile(call, env.DRIVE, destination, file, (offset, length) =>
