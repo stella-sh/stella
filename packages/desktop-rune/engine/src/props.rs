@@ -867,6 +867,7 @@ pub struct Props {
     pub fit: Option<String>,
     pub touch: Option<String>,
     pub max_raster_pt: Option<f32>,
+    pub warm_image: Option<bool>,
     pub local_thumbnail_revision: Option<String>,
     pub tint: Option<C>,
     pub svg: Option<String>,

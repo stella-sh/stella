@@ -365,6 +365,8 @@ export type ImageProps = BoxProps & {
   fit?: "cover" | "contain" | "stretch";
   /** Longest displayed side, with zoom, in points. Bounds static JPEG/PNG blob decoding without changing layout or the source. */
   maxRasterPt?: number;
+  /** iOS: prepare an adjacent pager image before the first pixels slide on screen. */
+  warmImage?: boolean;
   /** For square local-file filmstrip cells only: its file identity for a device-pixel cover thumb. */
   localThumbnailRevision?: string;
   tint?: Color;
