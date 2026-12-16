@@ -216,6 +216,295 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-16",
+    release: 113,
+    title: "Cloud GPUs, and a sharper Browser",
+    summary: "Stella can now rent a powerful graphics card when a job needs one, schedules can use the model you choose, and pages in the Browser panel are sharper.",
+    tags: ["New", "Improvements", "Fixes"],
+    demos: [
+      { id: "cloud-gpu", label: "Cloud GPUs" },
+      { id: "sharp-browser", label: "Sharper Browser" },
+    ],
+    highlights: [
+      { title: "Cloud GPUs", text: "Ask for something that needs a powerful graphics card, and Stella rents one, brings the result back and shuts it down. It counts toward your Stella usage.", demo: "cloud-gpu" },
+      { title: "Pick a model for a schedule", text: "Scheduled tasks can now run on the model you choose. Just say which one when you set it up." },
+      { title: "Sharper Browser", text: "Pages in the Browser panel now show at your screen's full sharpness.", demo: "sharp-browser" },
+    ],
+    more: ["Cloud tasks are more reliable: long or busy ones keep going instead of stopping partway, and very large results come through.", "Cloud tasks no longer stop for budget when you still have enough credit.", "Cloud tasks can use Stella's cloud browser on the first try.", "Closing the tasks list puts the cursor back in the message box, so you can keep typing.", "On an unsteady connection, Stella's installer picks up an interrupted download where it left off."],
+    translations: {
+      es: {
+        title: "GPU en la nube y un Navegador más nítido",
+        summary: "Stella ya puede alquilar una tarjeta gráfica potente cuando un trabajo la necesita, las tareas programadas pueden usar el modelo que elijas y las páginas del panel Navegador se ven más nítidas.",
+        highlights: [
+          { title: "GPU en la nube", text: "Pide algo que necesite una tarjeta gráfica potente y Stella alquila una, te trae el resultado y la apaga. Cuenta como parte de tu uso de Stella.", demo: "cloud-gpu" },
+          { title: "Elige un modelo para una tarea programada", text: "Las tareas programadas ya pueden funcionar con el modelo que elijas. Solo di cuál quieres al crearlas." },
+          { title: "Un Navegador más nítido", text: "Las páginas del panel Navegador ahora se ven con toda la nitidez de tu pantalla.", demo: "sharp-browser" },
+        ],
+        more: ["Las tareas en la nube son más fiables: las largas o con mucho trabajo siguen adelante en lugar de pararse a medias, y los resultados muy grandes llegan bien.", "Las tareas en la nube ya no se detienen por presupuesto cuando aún te queda crédito suficiente.", "Las tareas en la nube pueden usar el navegador en la nube de Stella a la primera.", "Al cerrar la lista de tareas, el cursor vuelve al cuadro de mensaje para que sigas escribiendo.", "Con una conexión inestable, el instalador de Stella retoma la descarga interrumpida donde se quedó."],
+      },
+      fr: {
+        title: "Des GPU dans le cloud et un Navigateur plus net",
+        summary: "Stella peut désormais louer une carte graphique puissante quand une tâche en a besoin, les tâches planifiées peuvent utiliser le modèle de votre choix et les pages du panneau Navigateur sont plus nettes.",
+        highlights: [
+          { title: "GPU dans le cloud", text: "Demandez quelque chose qui nécessite une carte graphique puissante : Stella en loue une, vous rapporte le résultat, puis l'éteint. C'est compté dans votre utilisation de Stella.", demo: "cloud-gpu" },
+          { title: "Choisissez un modèle pour une tâche planifiée", text: "Les tâches planifiées peuvent désormais s'exécuter avec le modèle de votre choix. Dites simplement lequel au moment de les créer." },
+          { title: "Un Navigateur plus net", text: "Les pages du panneau Navigateur s'affichent désormais avec toute la netteté de votre écran.", demo: "sharp-browser" },
+        ],
+        more: ["Les tâches dans le cloud sont plus fiables : celles qui sont longues ou chargées continuent au lieu de s'arrêter en cours de route, et les très gros résultats arrivent bien.", "Les tâches dans le cloud ne s'arrêtent plus pour une question de budget quand il vous reste assez de crédit.", "Les tâches dans le cloud peuvent utiliser le navigateur cloud de Stella du premier coup.", "Quand vous fermez la liste des tâches, le curseur revient dans la zone de message et vous pouvez continuer à écrire.", "Si la connexion est instable, le programme d'installation de Stella reprend le téléchargement interrompu là où il s'était arrêté."],
+      },
+      de: {
+        title: "Cloud-GPUs und ein schärferer Browser",
+        summary: "Stella kann jetzt eine leistungsstarke Grafikkarte mieten, wenn eine Aufgabe sie braucht, geplante Aufgaben können das Modell deiner Wahl nutzen, und Seiten im Browser-Panel sind schärfer.",
+        highlights: [
+          { title: "Cloud-GPUs", text: "Bitte um etwas, das eine leistungsstarke Grafikkarte braucht: Stella mietet eine, bringt dir das Ergebnis und schaltet sie wieder ab. Das zählt zu deiner Stella-Nutzung.", demo: "cloud-gpu" },
+          { title: "Ein Modell für geplante Aufgaben wählen", text: "Geplante Aufgaben können jetzt mit dem Modell deiner Wahl laufen. Sag beim Einrichten einfach, welches es sein soll." },
+          { title: "Schärferer Browser", text: "Seiten im Browser-Panel werden jetzt in der vollen Schärfe deines Bildschirms angezeigt.", demo: "sharp-browser" },
+        ],
+        more: ["Cloud-Aufgaben sind zuverlässiger: Lange oder umfangreiche laufen weiter, statt mittendrin zu stoppen, und sehr große Ergebnisse kommen an.", "Cloud-Aufgaben stoppen nicht mehr wegen des Budgets, wenn du noch genug Guthaben hast.", "Cloud-Aufgaben können Stellas Cloud-Browser gleich beim ersten Versuch nutzen.", "Wenn du die Aufgabenliste schließt, steht der Cursor wieder im Eingabefeld und du kannst weiterschreiben.", "Bei instabiler Verbindung setzt das Installationsprogramm von Stella einen unterbrochenen Download dort fort, wo er aufgehört hat."],
+      },
+      it: {
+        title: "GPU nel cloud e un Browser più nitido",
+        summary: "Ora Stella può noleggiare una scheda grafica potente quando un lavoro lo richiede, le attività programmate possono usare il modello che scegli e le pagine nel pannello Browser sono più nitide.",
+        highlights: [
+          { title: "GPU nel cloud", text: "Chiedi qualcosa che richiede una scheda grafica potente: Stella ne noleggia una, ti porta il risultato e la spegne. Rientra nel tuo utilizzo di Stella.", demo: "cloud-gpu" },
+          { title: "Scegli un modello per un'attività programmata", text: "Le attività programmate ora possono usare il modello che scegli. Basta dire quale quando le imposti." },
+          { title: "Un Browser più nitido", text: "Le pagine nel pannello Browser ora si vedono con tutta la nitidezza del tuo schermo.", demo: "sharp-browser" },
+        ],
+        more: ["Le attività nel cloud sono più affidabili: quelle lunghe o impegnative vanno avanti invece di fermarsi a metà, e i risultati molto grandi arrivano a destinazione.", "Le attività nel cloud non si fermano più per il budget quando hai ancora credito sufficiente.", "Le attività nel cloud riescono a usare il browser cloud di Stella al primo tentativo.", "Quando chiudi l'elenco delle attività, il cursore torna nella casella del messaggio e puoi continuare a scrivere.", "Con una connessione instabile, il programma di installazione di Stella riprende il download interrotto da dove si era fermato."],
+      },
+      pt: {
+        title: "GPUs na nuvem e um Navegador mais nítido",
+        summary: "Agora a Stella pode alugar uma placa de vídeo potente quando um trabalho precisa, as tarefas agendadas podem usar o modelo que você escolher e as páginas no painel Navegador estão mais nítidas.",
+        highlights: [
+          { title: "GPUs na nuvem", text: "Peça algo que precise de uma placa de vídeo potente, e a Stella aluga uma, traz o resultado e a desliga. Isso conta no seu uso da Stella.", demo: "cloud-gpu" },
+          { title: "Escolha um modelo para uma tarefa agendada", text: "As tarefas agendadas agora podem rodar no modelo que você escolher. É só dizer qual na hora de criar." },
+          { title: "Navegador mais nítido", text: "As páginas no painel Navegador agora aparecem com toda a nitidez da sua tela.", demo: "sharp-browser" },
+        ],
+        more: ["As tarefas na nuvem estão mais confiáveis: as longas ou com muito trabalho seguem em frente em vez de parar no meio, e resultados muito grandes chegam direitinho.", "As tarefas na nuvem não param mais por causa do orçamento quando você ainda tem crédito suficiente.", "As tarefas na nuvem conseguem usar o navegador na nuvem da Stella de primeira.", "Ao fechar a lista de tarefas, o cursor volta para a caixa de mensagem e você pode continuar digitando.", "Com uma conexão instável, o instalador da Stella retoma o download interrompido de onde parou."],
+      },
+      nl: {
+        title: "GPU's in de cloud en een scherpere browser",
+        summary: "Stella kan nu een krachtige grafische kaart huren als een klus die nodig heeft, geplande taken kunnen het model gebruiken dat jij kiest en pagina's in het browserpaneel zijn scherper.",
+        highlights: [
+          { title: "GPU's in de cloud", text: "Vraag om iets waarvoor een krachtige grafische kaart nodig is, en Stella huurt er een, brengt je het resultaat en zet hem weer uit. Het telt mee voor je Stella-gebruik.", demo: "cloud-gpu" },
+          { title: "Kies een model voor een geplande taak", text: "Geplande taken kunnen nu draaien op het model dat jij kiest. Zeg er gewoon bij welk model je wilt als je de taak instelt." },
+          { title: "Scherpere browser", text: "Pagina's in het browserpaneel worden nu op de volledige scherpte van je scherm getoond.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudtaken zijn betrouwbaarder: lange of drukke taken gaan door in plaats van halverwege te stoppen, en heel grote resultaten komen goed aan.", "Cloudtaken stoppen niet meer vanwege het budget als je nog genoeg tegoed hebt.", "Cloudtaken kunnen Stella's cloudbrowser meteen bij de eerste poging gebruiken.", "Als je de takenlijst sluit, staat de cursor weer in het berichtvak en kun je verder typen.", "Bij een haperende verbinding gaat het installatieprogramma van Stella met een onderbroken download verder waar die was gebleven."],
+      },
+      ru: {
+        title: "Облачные GPU и более чёткий браузер",
+        summary: "Stella теперь может арендовать мощную видеокарту, когда она нужна для задачи, задачи по расписанию могут работать на выбранной вами модели, а страницы на панели «Браузер» стали чётче.",
+        highlights: [
+          { title: "Облачные GPU", text: "Попросите о чём-то, для чего нужна мощная видеокарта: Stella арендует её, принесёт результат и отключит её. Это учитывается в вашем использовании Stella.", demo: "cloud-gpu" },
+          { title: "Выбор модели для задачи по расписанию", text: "Задачи по расписанию теперь могут работать на выбранной вами модели. Просто скажите, на какой, когда будете создавать задачу." },
+          { title: "Более чёткий браузер", text: "Страницы на панели «Браузер» теперь отображаются со всей чёткостью вашего экрана.", demo: "sharp-browser" },
+        ],
+        more: ["Облачные задачи стали надёжнее: долгие и насыщенные продолжают работу, а не останавливаются на полпути, а очень большие результаты доходят.", "Облачные задачи больше не останавливаются из-за бюджета, если на балансе ещё достаточно средств.", "Облачные задачи могут пользоваться облачным браузером Stella с первой попытки.", "Когда вы закрываете список задач, курсор возвращается в поле сообщения, и можно печатать дальше.", "При нестабильном соединении установщик Stella продолжает прерванную загрузку с того места, где она остановилась."],
+      },
+      ja: {
+        title: "クラウド GPU と、よりくっきりしたブラウザ",
+        summary: "作業に必要なとき、Stella が高性能なグラフィックカードをレンタルできるようになりました。スケジュールしたタスクで使うモデルを選べるようになり、ブラウザパネルのページもよりくっきり表示されます。",
+        highlights: [
+          { title: "クラウド GPU", text: "高性能なグラフィックカードが必要なことを頼むと、Stella が 1 台レンタルし、結果を届けてから停止します。Stella の利用量に含まれます。", demo: "cloud-gpu" },
+          { title: "スケジュールのモデルを選べる", text: "スケジュールしたタスクを、選んだモデルで実行できるようになりました。設定するときに、使いたいモデルを伝えるだけです。" },
+          { title: "よりくっきりしたブラウザ", text: "ブラウザパネルのページが、お使いの画面の鮮明さをフルに生かして表示されるようになりました。", demo: "sharp-browser" },
+        ],
+        more: ["クラウドのタスクがより安定しました。長いタスクや処理の多いタスクも途中で止まらずに続き、とても大きな結果もきちんと届きます。", "クレジットが十分に残っているのに、クラウドのタスクが予算を理由に止まることがなくなりました。", "クラウドのタスクが、Stella のクラウドブラウザを 1 回目から使えるようになりました。", "タスク一覧を閉じるとカーソルがメッセージ入力欄に戻り、そのまま入力を続けられます。", "接続が不安定なときも、Stella のインストーラーは中断したダウンロードを途中から再開します。"],
+      },
+      "zh-Hans": {
+        title: "云端 GPU，以及更清晰的浏览器",
+        summary: "任务需要时，Stella 现在可以租用强大的显卡；定时任务可以使用你选择的模型；“浏览器”面板中的页面也更清晰了。",
+        highlights: [
+          { title: "云端 GPU", text: "提出需要强大显卡的请求，Stella 就会租用一块，把结果带回来，然后将它关闭。这会计入你的 Stella 用量。", demo: "cloud-gpu" },
+          { title: "为定时任务选择模型", text: "定时任务现在可以用你选择的模型运行。设置时说一声要用哪个就行。" },
+          { title: "更清晰的浏览器", text: "“浏览器”面板中的页面现在会以你屏幕的最高清晰度显示。", demo: "sharp-browser" },
+        ],
+        more: ["云端任务更可靠了：耗时长或工作量大的任务会继续运行，不再中途停下，非常大的结果也能顺利送达。", "只要你的额度还足够，云端任务就不会再因预算而停止。", "云端任务第一次尝试就能用上 Stella 的云端浏览器。", "关闭任务列表后，光标会回到消息输入框，你可以接着输入。", "网络不稳定时，Stella 的安装程序会从中断的地方继续下载。"],
+      },
+      "zh-Hant": {
+        title: "雲端 GPU，以及更清晰的瀏覽器",
+        summary: "工作需要時，Stella 現在可以租用強大的顯示卡；排程任務可以使用你選擇的模型；「瀏覽器」面板中的頁面也更清晰了。",
+        highlights: [
+          { title: "雲端 GPU", text: "提出需要強大顯示卡的要求，Stella 就會租用一張，把結果帶回來，然後將它關閉。這會計入你的 Stella 用量。", demo: "cloud-gpu" },
+          { title: "為排程任務選擇模型", text: "排程任務現在可以用你選擇的模型執行。設定時說一聲要用哪個就行。" },
+          { title: "更清晰的瀏覽器", text: "「瀏覽器」面板中的頁面現在會以你螢幕的最高清晰度顯示。", demo: "sharp-browser" },
+        ],
+        more: ["雲端任務更可靠了：耗時長或工作量大的任務會繼續執行，不再中途停下，非常大的結果也能順利送達。", "只要你的額度還足夠，雲端任務就不會再因預算而停止。", "雲端任務第一次嘗試就能用上 Stella 的雲端瀏覽器。", "關閉任務列表後，游標會回到訊息輸入框，你可以接著輸入。", "網路不穩定時，Stella 的安裝程式會從中斷的地方繼續下載。"],
+      },
+      ko: {
+        title: "클라우드 GPU, 그리고 더 선명해진 브라우저",
+        summary: "이제 작업에 필요하면 Stella가 강력한 그래픽 카드를 빌릴 수 있고, 예약 작업에 원하는 모델을 쓸 수 있으며, 브라우저 패널의 페이지가 더 선명해졌습니다.",
+        highlights: [
+          { title: "클라우드 GPU", text: "강력한 그래픽 카드가 필요한 일을 부탁하면 Stella가 하나를 빌려 결과를 가져온 뒤 종료합니다. Stella 사용량에 포함됩니다.", demo: "cloud-gpu" },
+          { title: "예약 작업의 모델 선택", text: "이제 예약 작업을 원하는 모델로 실행할 수 있습니다. 설정할 때 어떤 모델을 쓸지 말하기만 하면 됩니다." },
+          { title: "더 선명해진 브라우저", text: "이제 브라우저 패널의 페이지가 화면이 낼 수 있는 최대 선명도로 표시됩니다.", demo: "sharp-browser" },
+        ],
+        more: ["클라우드 작업이 더 안정적입니다. 길거나 처리할 일이 많은 작업도 도중에 멈추지 않고 계속되며, 아주 큰 결과도 제대로 전달됩니다.", "크레딧이 충분히 남아 있으면 클라우드 작업이 더 이상 예산 때문에 멈추지 않습니다.", "클라우드 작업이 Stella의 클라우드 브라우저를 첫 시도에 바로 사용할 수 있습니다.", "작업 목록을 닫으면 커서가 메시지 입력창으로 돌아와 계속 입력할 수 있습니다.", "연결이 불안정해도 Stella 설치 프로그램이 중단된 다운로드를 멈춘 지점부터 이어서 받습니다."],
+      },
+      pl: {
+        title: "GPU w chmurze i ostrzejsza Przeglądarka",
+        summary: "Stella może teraz wynająć mocną kartę graficzną, gdy wymaga tego zadanie, zaplanowane zadania mogą korzystać z wybranego przez ciebie modelu, a strony w panelu Przeglądarka są ostrzejsze.",
+        highlights: [
+          { title: "GPU w chmurze", text: "Poproś o coś, co wymaga mocnej karty graficznej, a Stella ją wynajmie, dostarczy wynik i ją wyłączy. Wlicza się to do twojego wykorzystania Stelli.", demo: "cloud-gpu" },
+          { title: "Wybierz model dla zaplanowanego zadania", text: "Zaplanowane zadania mogą teraz działać na wybranym przez ciebie modelu. Po prostu powiedz, na którym, gdy je ustawiasz." },
+          { title: "Ostrzejsza Przeglądarka", text: "Strony w panelu Przeglądarka wyświetlają się teraz z pełną ostrością twojego ekranu.", demo: "sharp-browser" },
+        ],
+        more: ["Zadania w chmurze są bardziej niezawodne: długie lub intensywne działają dalej, zamiast zatrzymywać się w połowie, a bardzo duże wyniki docierają bez problemu.", "Zadania w chmurze nie zatrzymują się już z powodu budżetu, gdy masz jeszcze wystarczająco dużo środków.", "Zadania w chmurze mogą korzystać z przeglądarki Stelli w chmurze już za pierwszym razem.", "Po zamknięciu listy zadań kursor wraca do pola wiadomości i możesz pisać dalej.", "Przy niestabilnym połączeniu instalator Stelli wznawia przerwane pobieranie od miejsca, w którym się zatrzymało."],
+      },
+      sv: {
+        title: "GPU:er i molnet och en skarpare webbläsare",
+        summary: "Stella kan nu hyra ett kraftfullt grafikkort när ett jobb behöver det, schemalagda uppgifter kan använda modellen du väljer och sidor i webbläsarpanelen är skarpare.",
+        highlights: [
+          { title: "GPU:er i molnet", text: "Be om något som kräver ett kraftfullt grafikkort, så hyr Stella ett, kommer tillbaka med resultatet och stänger av det. Det räknas in i din Stella-användning.", demo: "cloud-gpu" },
+          { title: "Välj modell för en schemalagd uppgift", text: "Schemalagda uppgifter kan nu köras på modellen du väljer. Säg bara vilken när du lägger upp uppgiften." },
+          { title: "Skarpare webbläsare", text: "Sidor i webbläsarpanelen visas nu med skärmens fulla skärpa.", demo: "sharp-browser" },
+        ],
+        more: ["Molnuppgifter är mer tillförlitliga: långa eller intensiva uppgifter fortsätter i stället för att stanna halvvägs, och mycket stora resultat kommer fram.", "Molnuppgifter stannar inte längre på grund av budgeten när du har tillräckligt med saldo kvar.", "Molnuppgifter kan använda Stellas molnwebbläsare på första försöket.", "När du stänger uppgiftslistan hamnar markören i meddelandefältet igen, så att du kan fortsätta skriva.", "Vid en ostadig anslutning återupptar Stellas installationsprogram en avbruten nedladdning där den slutade."],
+      },
+      nb: {
+        title: "GPU-er i skyen og en skarpere nettleser",
+        summary: "Stella kan nå leie et kraftig skjermkort når en jobb trenger det, planlagte oppgaver kan bruke modellen du velger, og sider i nettleserpanelet er skarpere.",
+        highlights: [
+          { title: "GPU-er i skyen", text: "Be om noe som krever et kraftig skjermkort, så leier Stella et, kommer tilbake med resultatet og slår det av. Det teller med i Stella-bruken din.", demo: "cloud-gpu" },
+          { title: "Velg modell for en planlagt oppgave", text: "Planlagte oppgaver kan nå kjøre på modellen du velger. Bare si hvilken når du setter opp oppgaven." },
+          { title: "Skarpere nettleser", text: "Sider i nettleserpanelet vises nå med skjermens fulle skarphet.", demo: "sharp-browser" },
+        ],
+        more: ["Skyoppgaver er mer pålitelige: Lange eller travle oppgaver fortsetter i stedet for å stoppe halvveis, og svært store resultater kommer fram.", "Skyoppgaver stopper ikke lenger på grunn av budsjettet når du fortsatt har nok kreditt.", "Skyoppgaver kan bruke Stellas skynettleser på første forsøk.", "Når du lukker oppgavelisten, er markøren tilbake i meldingsfeltet, så du kan skrive videre.", "Ved en ustabil tilkobling fortsetter Stellas installasjonsprogram en avbrutt nedlasting der den slapp."],
+      },
+      da: {
+        title: "GPU'er i skyen og en skarpere browser",
+        summary: "Stella kan nu leje et kraftigt grafikkort, når en opgave kræver det, planlagte opgaver kan bruge den model, du vælger, og sider i browserpanelet er skarpere.",
+        highlights: [
+          { title: "GPU'er i skyen", text: "Bed om noget, der kræver et kraftigt grafikkort, så lejer Stella et, kommer tilbage med resultatet og slukker det igen. Det tæller med i dit Stella-forbrug.", demo: "cloud-gpu" },
+          { title: "Vælg en model til en planlagt opgave", text: "Planlagte opgaver kan nu køre på den model, du vælger. Sig bare hvilken, når du sætter opgaven op." },
+          { title: "Skarpere browser", text: "Sider i browserpanelet vises nu med din skærms fulde skarphed.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudopgaver er mere pålidelige: Lange eller travle opgaver fortsætter i stedet for at stoppe halvvejs, og meget store resultater når frem.", "Cloudopgaver stopper ikke længere på grund af budgettet, når du stadig har nok kredit.", "Cloudopgaver kan bruge Stellas cloudbrowser i første forsøg.", "Når du lukker opgavelisten, er markøren tilbage i beskedfeltet, så du kan skrive videre.", "Ved en ustabil forbindelse genoptager Stellas installationsprogram en afbrudt download, hvor den slap."],
+      },
+      fi: {
+        title: "Pilven grafiikkasuorittimet ja terävämpi selain",
+        summary: "Stella voi nyt vuokrata tehokkaan näytönohjaimen, kun työ sitä vaatii, ajastetut tehtävät voivat käyttää valitsemaasi mallia, ja Selain-paneelin sivut ovat terävämpiä.",
+        highlights: [
+          { title: "Pilven grafiikkasuorittimet", text: "Pyydä jotain, mihin tarvitaan tehokas näytönohjain, niin Stella vuokraa sellaisen, tuo tuloksen ja sammuttaa sen. Se lasketaan mukaan Stella-käyttöösi.", demo: "cloud-gpu" },
+          { title: "Valitse malli ajastetulle tehtävälle", text: "Ajastetut tehtävät voivat nyt toimia valitsemallasi mallilla. Kerro vain, millä, kun luot tehtävän." },
+          { title: "Terävämpi selain", text: "Selain-paneelin sivut näkyvät nyt näyttösi täydellä terävyydellä.", demo: "sharp-browser" },
+        ],
+        more: ["Pilvitehtävät ovat luotettavampia: pitkät tai työläät tehtävät jatkuvat eivätkä pysähdy kesken, ja hyvin suuret tulokset tulevat perille.", "Pilvitehtävät eivät enää pysähdy budjetin takia, kun saldoa on vielä riittävästi.", "Pilvitehtävät voivat käyttää Stellan pilviselainta heti ensimmäisellä yrittämällä.", "Kun suljet tehtäväluettelon, kohdistin palaa viestikenttään ja voit jatkaa kirjoittamista.", "Kun yhteys pätkii, Stellan asennusohjelma jatkaa keskeytynyttä latausta siitä, mihin se jäi."],
+      },
+      cs: {
+        title: "GPU v cloudu a ostřejší Prohlížeč",
+        summary: "Stella si teď může pronajmout výkonnou grafickou kartu, když ji úkol potřebuje, naplánované úkoly můžou používat model, který si vyberete, a stránky v panelu Prohlížeč jsou ostřejší.",
+        highlights: [
+          { title: "GPU v cloudu", text: "Požádejte o něco, co potřebuje výkonnou grafickou kartu, a Stella si ji pronajme, přinese výsledek a vypne ji. Započítává se to do vašeho využití Stelly.", demo: "cloud-gpu" },
+          { title: "Vyberte model pro naplánovaný úkol", text: "Naplánované úkoly teď můžou běžet na modelu, který si vyberete. Stačí při nastavování říct, na kterém." },
+          { title: "Ostřejší Prohlížeč", text: "Stránky v panelu Prohlížeč se teď zobrazují v plné ostrosti vaší obrazovky.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudové úkoly jsou spolehlivější: dlouhé nebo náročné pokračují dál, místo aby se zastavily uprostřed, a velmi velké výsledky dorazí v pořádku.", "Cloudové úkoly se už nezastavují kvůli rozpočtu, když máte ještě dost kreditu.", "Cloudové úkoly můžou používat cloudový prohlížeč Stelly hned na první pokus.", "Když zavřete seznam úkolů, kurzor se vrátí do pole zprávy a můžete psát dál.", "Při nestabilním připojení naváže instalátor Stelly na přerušené stahování tam, kde skončilo."],
+      },
+      el: {
+        title: "GPU στο cloud και πιο ευκρινές πρόγραμμα περιήγησης",
+        summary: "Η Stella μπορεί πλέον να νοικιάζει μια ισχυρή κάρτα γραφικών όταν τη χρειάζεται μια δουλειά, οι προγραμματισμένες εργασίες μπορούν να χρησιμοποιούν το μοντέλο που επιλέγετε, και οι σελίδες στο πλαίσιο «Πρόγραμμα περιήγησης» είναι πιο ευκρινείς.",
+        highlights: [
+          { title: "GPU στο cloud", text: "Ζητήστε κάτι που χρειάζεται ισχυρή κάρτα γραφικών και η Stella νοικιάζει μία, σας φέρνει το αποτέλεσμα και την απενεργοποιεί. Υπολογίζεται στη χρήση σας στη Stella.", demo: "cloud-gpu" },
+          { title: "Επιλέξτε μοντέλο για μια προγραμματισμένη εργασία", text: "Οι προγραμματισμένες εργασίες μπορούν πλέον να εκτελούνται με το μοντέλο που επιλέγετε. Απλώς πείτε ποιο θέλετε όταν τις ρυθμίζετε." },
+          { title: "Πιο ευκρινές πρόγραμμα περιήγησης", text: "Οι σελίδες στο πλαίσιο «Πρόγραμμα περιήγησης» εμφανίζονται πλέον με όλη την ευκρίνεια της οθόνης σας.", demo: "sharp-browser" },
+        ],
+        more: ["Οι εργασίες στο cloud είναι πιο αξιόπιστες: όσες είναι μεγάλες ή απαιτητικές συνεχίζουν αντί να σταματούν στη μέση, και τα πολύ μεγάλα αποτελέσματα φτάνουν κανονικά.", "Οι εργασίες στο cloud δεν σταματούν πλέον λόγω προϋπολογισμού όταν έχετε ακόμα αρκετή πίστωση.", "Οι εργασίες στο cloud μπορούν να χρησιμοποιούν το πρόγραμμα περιήγησης της Stella στο cloud με την πρώτη προσπάθεια.", "Όταν κλείνετε τη λίστα εργασιών, ο δρομέας επιστρέφει στο πλαίσιο μηνύματος για να συνεχίσετε να γράφετε.", "Με ασταθή σύνδεση, το πρόγραμμα εγκατάστασης της Stella συνεχίζει μια λήψη που διακόπηκε από το σημείο όπου σταμάτησε."],
+      },
+      tr: {
+        title: "Bulut GPU'ları ve daha net bir Tarayıcı",
+        summary: "Stella artık bir iş gerektirdiğinde güçlü bir ekran kartı kiralayabiliyor, zamanlanmış görevler seçtiğiniz modeli kullanabiliyor ve Tarayıcı panelindeki sayfalar daha net görünüyor.",
+        highlights: [
+          { title: "Bulut GPU'ları", text: "Güçlü bir ekran kartı gerektiren bir şey isteyin; Stella bir tane kiralar, sonucu getirir ve kartı kapatır. Bu, Stella kullanımınıza dahil edilir.", demo: "cloud-gpu" },
+          { title: "Zamanlanmış görev için model seçin", text: "Zamanlanmış görevler artık seçtiğiniz modelle çalışabiliyor. Görevi ayarlarken hangisini istediğinizi söylemeniz yeterli." },
+          { title: "Daha net Tarayıcı", text: "Tarayıcı panelindeki sayfalar artık ekranınızın tam netliğinde görünüyor.", demo: "sharp-browser" },
+        ],
+        more: ["Bulut görevleri daha güvenilir: uzun veya yoğun görevler yarıda durmak yerine devam ediyor ve çok büyük sonuçlar sorunsuz ulaşıyor.", "Hâlâ yeterli krediniz varken bulut görevleri artık bütçe yüzünden durmuyor.", "Bulut görevleri, Stella'nın bulut tarayıcısını ilk denemede kullanabiliyor.", "Görev listesini kapattığınızda imleç mesaj kutusuna geri dönüyor, böylece yazmaya devam edebiliyorsunuz.", "Bağlantı kararsız olduğunda Stella'nın yükleyicisi, yarıda kesilen indirmeye kaldığı yerden devam ediyor."],
+      },
+      ro: {
+        title: "GPU-uri în cloud și un Browser mai clar",
+        summary: "Stella poate închiria acum o placă grafică puternică atunci când o lucrare are nevoie de ea, sarcinile programate pot folosi modelul ales de tine, iar paginile din panoul Browser sunt mai clare.",
+        highlights: [
+          { title: "GPU-uri în cloud", text: "Cere ceva ce are nevoie de o placă grafică puternică, iar Stella închiriază una, îți aduce rezultatul și o oprește. Se adaugă la utilizarea ta Stella.", demo: "cloud-gpu" },
+          { title: "Alege un model pentru o sarcină programată", text: "Sarcinile programate pot rula acum pe modelul ales de tine. Spune doar pe care îl vrei când le configurezi." },
+          { title: "Browser mai clar", text: "Paginile din panoul Browser se văd acum la claritatea maximă a ecranului tău.", demo: "sharp-browser" },
+        ],
+        more: ["Sarcinile din cloud sunt mai fiabile: cele lungi sau solicitante merg mai departe în loc să se oprească la jumătate, iar rezultatele foarte mari ajung cu bine.", "Sarcinile din cloud nu se mai opresc din cauza bugetului când mai ai destul credit.", "Sarcinile din cloud pot folosi browserul din cloud al Stellei din prima încercare.", "Când închizi lista de sarcini, cursorul revine în caseta de mesaj, ca să poți scrie în continuare.", "La o conexiune instabilă, programul de instalare Stella reia descărcarea întreruptă de unde a rămas."],
+      },
+      hu: {
+        title: "Felhőalapú GPU-k és élesebb Böngésző",
+        summary: "Stella mostantól erős videokártyát bérelhet, ha egy munkához szükség van rá, az ütemezett feladatok az általad választott modellt használhatják, és a Böngésző panel oldalai élesebbek.",
+        highlights: [
+          { title: "Felhőalapú GPU-k", text: "Kérj valamit, amihez erős videokártya kell, és Stella bérel egyet, elhozza az eredményt, majd leállítja. Ez beleszámít a Stella-használatodba.", demo: "cloud-gpu" },
+          { title: "Válassz modellt egy ütemezett feladathoz", text: "Az ütemezett feladatok mostantól az általad választott modellel futhatnak. Csak mondd meg, melyikkel, amikor beállítod a feladatot." },
+          { title: "Élesebb Böngésző", text: "A Böngésző panel oldalai mostantól a képernyőd teljes élességével jelennek meg.", demo: "sharp-browser" },
+        ],
+        more: ["A felhőbeli feladatok megbízhatóbbak: a hosszú vagy sok munkával járó feladatok folytatódnak, és nem állnak le félúton, a nagyon nagy eredmények pedig rendben megérkeznek.", "A felhőbeli feladatok már nem állnak le a keret miatt, ha még van elég kredited.", "A felhőbeli feladatok már első próbálkozásra használni tudják Stella felhőböngészőjét.", "Ha bezárod a feladatlistát, a kurzor visszakerül az üzenetmezőbe, így folytathatod a gépelést.", "Ingadozó kapcsolatnál Stella telepítője onnan folytatja a megszakadt letöltést, ahol abbamaradt."],
+      },
+      ar: {
+        title: "وحدات معالجة رسومات سحابية ومتصفح أوضح",
+        summary: "يمكن لـ Stella الآن استئجار بطاقة رسومات قوية عندما تحتاج إليها مهمة ما، ويمكن للمهام المجدولة استخدام النموذج الذي تختاره، وأصبحت الصفحات في لوحة المتصفح أكثر وضوحًا.",
+        highlights: [
+          { title: "وحدات معالجة الرسومات السحابية", text: "اطلب شيئًا يحتاج إلى بطاقة رسومات قوية، فتستأجر Stella واحدة وتعود إليك بالنتيجة ثم توقف تشغيلها. ويُحتسب ذلك ضمن استخدامك لـ Stella.", demo: "cloud-gpu" },
+          { title: "اختر نموذجًا لمهمة مجدولة", text: "يمكن الآن تشغيل المهام المجدولة على النموذج الذي تختاره. ما عليك سوى ذكر النموذج عند إعداد المهمة." },
+          { title: "متصفح أوضح", text: "تظهر الصفحات في لوحة المتصفح الآن بكامل وضوح شاشتك.", demo: "sharp-browser" },
+        ],
+        more: ["أصبحت المهام السحابية أكثر موثوقية: تواصل المهام الطويلة أو الكثيفة عملها بدلًا من أن تتوقف في منتصف الطريق، وتصل النتائج الكبيرة جدًا كما ينبغي.", "لم تعد المهام السحابية تتوقف بسبب الميزانية ما دام لديك رصيد كافٍ.", "يمكن للمهام السحابية استخدام متصفح Stella السحابي من المحاولة الأولى.", "عند إغلاق قائمة المهام يعود المؤشر إلى مربع الرسالة لتواصل الكتابة.", "عندما يكون الاتصال غير مستقر، يستأنف برنامج تثبيت Stella التنزيل الذي انقطع من حيث توقف."],
+      },
+      hi: {
+        title: "क्लाउड GPU और ज़्यादा साफ़ ब्राउज़र",
+        summary: "अब ज़रूरत पड़ने पर Stella किसी काम के लिए दमदार ग्राफ़िक्स कार्ड किराए पर ले सकती है, शेड्यूल किए गए कार्य आपका चुना हुआ मॉडल इस्तेमाल कर सकते हैं, और ब्राउज़र पैनल में पेज ज़्यादा साफ़ दिखते हैं।",
+        highlights: [
+          { title: "क्लाउड GPU", text: "कुछ ऐसा माँगें जिसके लिए दमदार ग्राफ़िक्स कार्ड चाहिए, और Stella एक किराए पर लेती है, नतीजा आप तक लाती है और उसे बंद कर देती है। यह आपके Stella उपयोग में गिना जाता है।", demo: "cloud-gpu" },
+          { title: "शेड्यूल किए गए कार्य के लिए मॉडल चुनें", text: "शेड्यूल किए गए कार्य अब आपके चुने हुए मॉडल पर चल सकते हैं। कार्य सेट करते समय बस बता दें कि कौन-सा मॉडल चाहिए।" },
+          { title: "ज़्यादा साफ़ ब्राउज़र", text: "ब्राउज़र पैनल में पेज अब आपकी स्क्रीन की पूरी स्पष्टता के साथ दिखते हैं।", demo: "sharp-browser" },
+        ],
+        more: ["क्लाउड कार्य अब ज़्यादा भरोसेमंद हैं: लंबे या भारी कार्य बीच में रुकने के बजाय चलते रहते हैं, और बहुत बड़े नतीजे भी ठीक से पहुँचते हैं।", "पर्याप्त क्रेडिट बचा हो, तो क्लाउड कार्य अब बजट की वजह से नहीं रुकते।", "क्लाउड कार्य Stella के क्लाउड ब्राउज़र को पहली ही कोशिश में इस्तेमाल कर सकते हैं।", "कार्य सूची बंद करने पर कर्सर वापस मैसेज बॉक्स में आ जाता है, ताकि आप लिखना जारी रख सकें।", "कनेक्शन अस्थिर हो, तो Stella का इंस्टॉलर रुके हुए डाउनलोड को वहीं से आगे बढ़ाता है जहाँ वह रुका था।"],
+      },
+      id: {
+        title: "GPU di cloud, dan Browser yang lebih tajam",
+        summary: "Stella kini bisa menyewa kartu grafis bertenaga saat suatu pekerjaan membutuhkannya, tugas terjadwal bisa memakai model pilihan Anda, dan halaman di panel Browser tampil lebih tajam.",
+        highlights: [
+          { title: "GPU di cloud", text: "Minta sesuatu yang membutuhkan kartu grafis bertenaga, lalu Stella menyewanya, membawakan hasilnya, dan mematikannya. Ini dihitung dalam penggunaan Stella Anda.", demo: "cloud-gpu" },
+          { title: "Pilih model untuk tugas terjadwal", text: "Tugas terjadwal kini bisa berjalan dengan model pilihan Anda. Cukup sebutkan modelnya saat Anda mengaturnya." },
+          { title: "Browser lebih tajam", text: "Halaman di panel Browser kini tampil dengan ketajaman penuh layar Anda.", demo: "sharp-browser" },
+        ],
+        more: ["Tugas cloud lebih andal: tugas yang panjang atau sibuk terus berjalan alih-alih berhenti di tengah jalan, dan hasil yang sangat besar tetap sampai.", "Tugas cloud tidak lagi berhenti karena anggaran saat kredit Anda masih cukup.", "Tugas cloud bisa memakai browser cloud Stella pada percobaan pertama.", "Saat daftar tugas ditutup, kursor kembali ke kotak pesan sehingga Anda bisa terus mengetik.", "Saat koneksi tidak stabil, penginstal Stella melanjutkan unduhan yang terputus dari titik terakhirnya."],
+      },
+      vi: {
+        title: "GPU trên đám mây và Trình duyệt sắc nét hơn",
+        summary: "Stella giờ có thể thuê card đồ họa mạnh khi công việc cần đến, tác vụ theo lịch có thể dùng mô hình bạn chọn, và các trang trong bảng Trình duyệt sắc nét hơn.",
+        highlights: [
+          { title: "GPU trên đám mây", text: "Hãy yêu cầu một việc cần card đồ họa mạnh, Stella sẽ thuê một chiếc, mang kết quả về rồi tắt nó đi. Phần này được tính vào mức sử dụng Stella của bạn.", demo: "cloud-gpu" },
+          { title: "Chọn mô hình cho tác vụ theo lịch", text: "Tác vụ theo lịch giờ có thể chạy trên mô hình bạn chọn. Chỉ cần nói rõ mô hình nào khi bạn thiết lập." },
+          { title: "Trình duyệt sắc nét hơn", text: "Các trang trong bảng Trình duyệt giờ hiển thị với độ sắc nét tối đa của màn hình bạn.", demo: "sharp-browser" },
+        ],
+        more: ["Tác vụ trên đám mây đáng tin cậy hơn: tác vụ dài hoặc nhiều việc vẫn tiếp tục thay vì dừng giữa chừng, và các kết quả rất lớn vẫn đến nơi.", "Tác vụ trên đám mây không còn dừng vì ngân sách khi bạn vẫn còn đủ tín dụng.", "Tác vụ trên đám mây có thể dùng trình duyệt đám mây của Stella ngay từ lần thử đầu tiên.", "Khi bạn đóng danh sách tác vụ, con trỏ trở lại ô nhập tin nhắn để bạn gõ tiếp.", "Khi kết nối không ổn định, trình cài đặt Stella tiếp tục lượt tải bị gián đoạn từ chỗ đã dừng."],
+      },
+      th: {
+        title: "GPU บนคลาวด์ และเบราว์เซอร์ที่คมชัดขึ้น",
+        summary: "ตอนนี้ Stella เช่าการ์ดจอแรงๆ ได้เมื่องานต้องใช้ งานตามกำหนดเวลาใช้โมเดลที่คุณเลือกได้ และหน้าเว็บในแผงเบราว์เซอร์คมชัดขึ้น",
+        highlights: [
+          { title: "GPU บนคลาวด์", text: "ขอสิ่งที่ต้องใช้การ์ดจอแรงๆ แล้ว Stella จะเช่ามาให้ นำผลลัพธ์กลับมา แล้วปิดเครื่องที่เช่า โดยนับรวมในการใช้งาน Stella ของคุณ", demo: "cloud-gpu" },
+          { title: "เลือกโมเดลให้งานตามกำหนดเวลา", text: "ตอนนี้งานตามกำหนดเวลาทำงานบนโมเดลที่คุณเลือกได้แล้ว แค่บอกว่าจะใช้โมเดลไหนตอนตั้งค่างาน" },
+          { title: "เบราว์เซอร์คมชัดขึ้น", text: "ตอนนี้หน้าเว็บในแผงเบราว์เซอร์แสดงด้วยความคมชัดเต็มที่ของหน้าจอคุณ", demo: "sharp-browser" },
+        ],
+        more: ["งานบนคลาวด์เชื่อถือได้มากขึ้น งานที่ยาวหรือมีอะไรต้องทำเยอะจะทำต่อไปแทนที่จะหยุดกลางคัน และผลลัพธ์ขนาดใหญ่มากก็ส่งมาถึง", "งานบนคลาวด์จะไม่หยุดเพราะงบประมาณอีกต่อไปเมื่อคุณยังมีเครดิตเพียงพอ", "งานบนคลาวด์ใช้เบราว์เซอร์บนคลาวด์ของ Stella ได้ตั้งแต่ครั้งแรกที่ลอง", "เมื่อปิดรายการงาน เคอร์เซอร์จะกลับไปอยู่ในช่องข้อความ คุณจึงพิมพ์ต่อได้เลย", "เมื่อการเชื่อมต่อไม่เสถียร ตัวติดตั้ง Stella จะดาวน์โหลดส่วนที่ค้างไว้ต่อจากจุดที่หยุด"],
+      },
+      he: {
+        title: "מעבדים גרפיים בענן ודפדפן חד יותר",
+        summary: "Stella יכולה עכשיו לשכור כרטיס מסך חזק כשעבודה צריכה אותו, משימות מתוזמנות יכולות להשתמש במודל שבחרת, והדפים בחלונית הדפדפן חדים יותר.",
+        highlights: [
+          { title: "מעבדים גרפיים בענן", text: "אפשר לבקש משהו שדורש כרטיס מסך חזק, ו-Stella שוכרת אחד, מביאה את התוצאה ומכבה אותו. זה נכלל בשימוש שלך ב-Stella.", demo: "cloud-gpu" },
+          { title: "בחירת מודל למשימה מתוזמנת", text: "משימות מתוזמנות יכולות עכשיו לרוץ על המודל שבחרת. פשוט אומרים איזה מודל כשמגדירים את המשימה." },
+          { title: "דפדפן חד יותר", text: "הדפים בחלונית הדפדפן מוצגים עכשיו בחדות המלאה של המסך שלך.", demo: "sharp-browser" },
+        ],
+        more: ["משימות בענן אמינות יותר: משימות ארוכות או עמוסות ממשיכות במקום לעצור באמצע, ותוצאות גדולות מאוד מגיעות כמו שצריך.", "משימות בענן כבר לא נעצרות בגלל התקציב כשעדיין יש לך מספיק קרדיט.", "משימות בענן יכולות להשתמש בדפדפן הענן של Stella כבר בניסיון הראשון.", "כשסוגרים את רשימת המשימות, הסמן חוזר לתיבת ההודעה ואפשר להמשיך להקליד.", "כשהחיבור לא יציב, תוכנית ההתקנה של Stella ממשיכה הורדה שנקטעה מהמקום שבו נעצרה."],
+      },
+    },
+  },
+  {
     date: "2026-12-15",
     release: 112,
     at: "2026-12-16T02:02:52.879Z",
