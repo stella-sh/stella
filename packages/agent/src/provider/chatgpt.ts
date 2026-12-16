@@ -25,7 +25,7 @@ const TRANSPORT_PLACEHOLDER_KEY = "stella-chatgpt-plan";
 
 export type ChatGptTransport = {
   baseUrl: string;
-  fetch(request: Request, route: { sessionId?: string }): Promise<Response>;
+  fetch(input: string | Request, init: RequestInit | undefined, route: StellaRequestRoute): Promise<Response>;
 };
 
 export const chatGptModel = (key: string): Model<"openai-responses"> | undefined => {
@@ -229,9 +229,10 @@ export function chatGptProvider(options: {
   const routed = (route: StellaRequestRoute): typeof fetch | undefined =>
     transport
       ? (((input: string | URL | Request, init?: RequestInit) => {
-          const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-          const url = transport.baseUrl.replace(/\/+$/, "") + request.url.slice(OPENAI_BASE_URL.length);
-          return transport.fetch(new Request(url, request), route);
+          const request = input instanceof Request ? new Request(input, init) : undefined;
+          const url = transport.baseUrl.replace(/\/+$/, "") + (request?.url ?? String(input)).slice(OPENAI_BASE_URL.length);
+          // The body stays the one string the SDK wrote: a Request would hold a second copy of it.
+          return request ? transport.fetch(new Request(url, request), undefined, route) : transport.fetch(url, init, route);
         }) as typeof fetch)
       : undefined;
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
