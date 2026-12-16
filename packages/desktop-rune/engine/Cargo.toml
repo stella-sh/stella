@@ -123,11 +123,6 @@ blitz-paint = { path = "vendor/blitz-paint" }
 # anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
 # thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
 anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
-# Match Rune's vendored GPU dependencies (including the Metal fallback).
-wgpu = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
 
 [profile.release]
 codegen-units = 16
