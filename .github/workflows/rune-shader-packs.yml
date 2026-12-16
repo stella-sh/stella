@@ -69,6 +69,8 @@ jobs:
           git checkout --detach "$RUNE_REF" 2>/dev/null || git checkout --detach "origin/$RUNE_REF"
           echo "RUNE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           git log -1 --format='%H %s'
+          # Compiles (and counts) what the direct DX12 backend's archives lack, as Stella's engine does.
+          if grep -q '^stella-wgsl' crates/rune-gpu/Cargo.toml; then echo "WGSL_FEATURES=--features rune-gpu/stella-wgsl" >> "$GITHUB_ENV"; fi
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -79,7 +81,7 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/before.json"
+          cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use | tee "$RUNNER_TEMP/before.json"
 
       # Since upstream's direct DX12 backend, each crate's built-ins also have an offline DXBC archive.
       - name: Regenerate the offline DXBC archives
@@ -95,7 +97,7 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light --example shader_first_use
+          RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use
           # None when the offline archives cover every built-in: then there is no wgpu pack to rebuild.
           mkdir -p "$RUNNER_TEMP/hlsl"
           echo "CAPTURED=$(find "$RUNNER_TEMP/hlsl" -name '*.hlsl' | wc -l | tr -d ' ')" | tee -a "$GITHUB_ENV" "$RUNNER_TEMP/summary.txt"
@@ -109,7 +111,8 @@ jobs:
           table=crates/rune-render/src/uber/wgpu_dxbc_table.rs
           [ -f "$table" ] || table=crates/rune/src/render/uber/wgpu_dxbc_table.rs
           old_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
-          cargo run --release -p rune --example regen_dxbc
+          # It reads the HLSL wgpu-hal logs, which the direct backend doesn't go through.
+          grep -q '"--dxbc"' tools/shader-precompile/src/main.rs 2>/dev/null || cargo run --release -p rune --example regen_dxbc
           cargo run --release -p rune --example regen_wgpu_dxbc -- "$RUNNER_TEMP/hlsl"
           new_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
           {
@@ -123,7 +126,7 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/after.json"
+          cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use | tee "$RUNNER_TEMP/after.json"
           echo "before: $(cat "$RUNNER_TEMP/before.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
           echo "after: $(cat "$RUNNER_TEMP/after.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
 
