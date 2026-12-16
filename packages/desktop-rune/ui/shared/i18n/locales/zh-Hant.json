@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "內建",
         "email": "郵件",
-        "music": "音樂",
-        "meetings": "會議"
+        "music": "音樂"
       },
       "sharedRun": {
         "title": "執行「{title}」？",
@@ -6563,8 +6562,6 @@
     "sourcesBoth": "麥克風和電腦聲音",
     "sourcesMic": "僅麥克風",
     "sourcesSystem": "僅電腦聲音",
-    "micLost": "麥克風已中斷連線",
-    "systemLost": "電腦聲音已停止",
     "pause": "暫停",
     "resume": "繼續",
     "paused": "已暫停",
