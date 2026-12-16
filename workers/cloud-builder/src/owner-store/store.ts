@@ -2217,6 +2217,14 @@ export class OwnerStore {
       this.sql.exec("DELETE FROM owner_jobs WHERE id = ?", job.id);
       return;
     }
+    // A job deleted or rescheduled since this drain listed it (an account erase, a cancel) no longer runs.
+    if (
+      this.sql
+        .exec("SELECT 1 AS found FROM owner_jobs WHERE id = ? AND run_at = ? AND stamp IS ?", job.id, job.run_at, job.stamp)
+        .toArray().length === 0
+    ) {
+      return;
+    }
     try {
       await def.run(this.context(null, now), JSON.parse(job.payload));
       this.sql.exec(

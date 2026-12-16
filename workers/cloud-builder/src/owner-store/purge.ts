@@ -11,6 +11,8 @@ import { deleteConversationViewStorage } from "./domains/view-storage.js";
 import { deleteConversationViewIndex } from "./domains/view-index.js";
 import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
+import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
+import { WITHDRAWN_KEY_FINGERPRINT } from "../owner-gate/schema.js";
 
 const PURGE_BATCH = 25;
 const PURGE_JOB_MAX_ATTEMPTS = Number.POSITIVE_INFINITY;
@@ -49,7 +51,61 @@ const purgeOrchestrator = async (
   }
 };
 
-const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
+const TERMINAL_STATES = TERMINAL_DISPATCH_STATES.map((state) => `'${state}'`).join(", ");
+const PURGE_DISPATCH_RECHECK_MS = 5 * 60_000;
+
+const gateTables = (db: OwnerDb): boolean =>
+  db.one("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'dispatches'") !== null;
+
+/**
+ * The conversation's placement rows. Ended dispatches stay only as their idempotency key and cloud turn id, with no
+ * payload, result or error text: a replayed send is answered as withdrawn instead of running again, and a late cloud
+ * completion for one is dropped. Their offers and cloud completions go. Returns how many dispatches are still
+ * running; those are scrubbed on a later pass once they end.
+ */
+export const eraseConversationDispatches = (
+  db: OwnerDb,
+  conversationId: string,
+  turnIds: readonly string[],
+): number => {
+  if (!gateTables(db)) return 0;
+  for (const turnId of turnIds) db.run("DELETE FROM cloud_dispatch_terminals WHERE turn_id = ?", turnId);
+  db.run(
+    `DELETE FROM cloud_dispatch_terminals WHERE turn_id IN (
+       SELECT cloud_turn_id FROM dispatches WHERE conversation_id = ? AND cloud_turn_id IS NOT NULL
+         AND state IN (${TERMINAL_STATES}))`,
+    conversationId,
+  );
+  db.run(
+    `DELETE FROM dispatch_offers WHERE dispatch_id IN (
+       SELECT dispatch_id FROM dispatches WHERE conversation_id = ? AND state IN (${TERMINAL_STATES}))`,
+    conversationId,
+  );
+  db.run(
+    `UPDATE dispatches SET routing_fingerprint = ?, subject = 'cloud', required_capabilities = '[]', payload_hash = '',
+       payload_json = NULL, payload_expires_at = NULL, result_json = NULL, error_message = NULL, error_code = NULL,
+       cancel_reason = NULL, fallback_reason = NULL
+     WHERE conversation_id = ? AND state IN (${TERMINAL_STATES})
+       AND (routing_fingerprint <> ? OR payload_json IS NOT NULL OR result_json IS NOT NULL
+         OR error_message IS NOT NULL OR cancel_reason IS NOT NULL OR fallback_reason IS NOT NULL)`,
+    WITHDRAWN_KEY_FINGERPRINT,
+    conversationId,
+    WITHDRAWN_KEY_FINGERPRINT,
+  );
+  return (
+    db.one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM dispatches WHERE conversation_id = ? AND state NOT IN (${TERMINAL_STATES})`,
+      conversationId,
+    )?.n ?? 0
+  );
+};
+
+const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): number => {
+  db.run(
+    `DELETE FROM agent_starter_inputs
+      WHERE thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)`,
+    conversationId,
+  );
   const turns = db.all<{ turn_id: string }>(
     `SELECT turn_id FROM agent_turns WHERE conversation_id = ?
        OR thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)`,
@@ -91,7 +147,9 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
   deleteConversationAgentReports(db, jobs, conversationId);
   deleteConversationAgentEvents(db, conversationId);
   deleteConversationAgentLogs(db, jobs, conversationId);
+  const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
+  return running;
 };
 
 const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
@@ -100,7 +158,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   if (!(await purgeOrchestrator(ctx.env, conversationId))) {
     throw new Error("The conversation's storage is not purged yet.");
   }
-  deleteThreadRows(ctx.db, ctx.jobs, conversationId);
+  const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
   deleteConversationViewStorage(ctx.db, conversationId);
   deleteConversationViewIndex(ctx.db, conversationId);
   deleteConversationActivity(ctx.db, conversationId);
@@ -109,6 +167,8 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
       WHERE conversation_id = ? AND deleted_at IS NOT NULL`,
     conversationId,
   );
+  // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
+  if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 
 export const conversationPurgeJob: JobDef = {
@@ -163,6 +223,7 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_message_receipts",
     "agent_device_messages",
     "agent_commands",
+    "agent_starter_inputs",
     "agent_report_outbox",
     "agent_teammate_waits",
     "agent_events",

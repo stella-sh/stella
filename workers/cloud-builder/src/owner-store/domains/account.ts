@@ -12,7 +12,7 @@ import type { OwnerContext, OwnerDb, OwnerDomain, OwnerPurgeMode } from "../regi
 import { REMINDER_RETURN_JOB, SCHEDULE_FIRE_JOB } from "./schedules.js";
 
 export const ACCOUNT_PURGE_JOB = "account.purge";
-const ACCOUNT_PURGE_JOB_ID = "account.purge";
+export const ACCOUNT_PURGE_JOB_ID = "account.purge";
 
 const ACCOUNT_MIGRATION = {
   id: "account.1-owner-state",
@@ -88,7 +88,7 @@ const REVOKED_SESSIONS_CACHE_KEY = "account:revoked_sessions";
 
 type CachedRevokedSessions = { entries: Array<{ sessionId: string; untilMs: number }> };
 
-const invalidateOwnerState = (db: OwnerDb): void => {
+export const invalidateOwnerState = (db: OwnerDb): void => {
   db.memory?.delete(OWNER_STATE_CACHE_KEY);
 };
 
@@ -202,8 +202,12 @@ export const beginOwnerPurge = (ctx: OwnerContext, mode: OwnerPurgeMode): void =
       `reset:${generation}`,
     );
   } else {
+    // A new generation on first close: every writer still holding the old one (a late completion, an internal
+    // call, an owner event) is refused as stale from here on.
     ctx.db.run(
-      `UPDATE owner_state SET writable = 0, closed = 1, purge_request_id = ?, purge_mode = 'delete' WHERE id = 1`,
+      `UPDATE owner_state SET generation = CASE WHEN closed = 1 THEN generation ELSE ? END,
+         writable = 0, closed = 1, purge_request_id = ?, purge_mode = 'delete' WHERE id = 1`,
+      crypto.randomUUID(),
       state.purge?.requestId ?? `close:${ctx.ownerId}`,
     );
   }
@@ -240,10 +244,15 @@ const PURGE_WAIT_LOUD_AFTER = 12;
 const runAccountPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { purge } = readOwnerState(ctx.db);
   if (!purge) return;
-  const { pending } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
+  const { pending, progressed } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
   if (pending.length > 0) {
     const previous = (payload as { waits?: unknown } | null)?.waits;
-    const waits = (typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0) + 1;
+    // A pass that erased a bounded slice and stopped carries on at once, not after a backoff.
+    const waits = progressed ? 0 : (typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0) + 1;
+    if (progressed) {
+      ctx.jobs.schedule(ACCOUNT_PURGE_JOB, ctx.now, { waits }, { id: ACCOUNT_PURGE_JOB_ID });
+      return;
+    }
     log(waits >= PURGE_WAIT_LOUD_AFTER ? "error" : "info", "owner_purge_waiting", {
       mode: purge.mode,
       pending,

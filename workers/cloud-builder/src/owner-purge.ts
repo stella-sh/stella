@@ -13,6 +13,8 @@ import type { TurnStateOwnerResult } from "./turn-state-owner-routes.js";
 
 export type OwnerPurgePass = {
   pending: string[];
+  /** The pass stopped after a bounded slice of the account database's erase; run the next one at once. */
+  progressed?: boolean;
 };
 
 export type OwnerPurgeFenceHandle = {
@@ -92,6 +94,8 @@ export const runOwnerPurge = async (input: {
   requestId: string;
   slackConversations: () => string[];
   purgeOwnerData: () => Promise<{ pending: string[] }>;
+  /** Account deletion's last step: erases every table and key of the owner's object not kept on purpose. */
+  eraseOwnerDatabase: () => Promise<{ done: boolean }>;
   fence: OwnerPurgeFenceHandle;
 }): Promise<OwnerPurgePass> => {
   const { env, ownerId, mode, fence } = input;
@@ -132,6 +136,20 @@ export const runOwnerPurge = async (input: {
     const released = await fence.release(generation);
     if (!released.ok) pending.push("fence");
   }
+  // Last, once every other store is gone: earlier steps still read the owner's tables (conversation lists, Slack
+  // threads, Drive files) to find what to delete elsewhere.
+  let progressed = false;
+  if (pending.length === 0 && mode === "delete") {
+    try {
+      if (!(await input.eraseOwnerDatabase()).done) {
+        pending.push("owner-database");
+        progressed = true;
+      }
+    } catch (error) {
+      pending.push("owner-database");
+      log("error", "owner_storage_purge_step_failed", { store: "owner-database", message: errorMessage(error) });
+    }
+  }
   log("info", "owner_purge_pass", { mode, deleted: storage.deleted, pending });
-  return { pending };
+  return { pending, ...(progressed ? { progressed } : {}) };
 };

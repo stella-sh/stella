@@ -3233,13 +3233,35 @@ const executorDevice = (ctx: OwnerContext, executor: ThreadExecutor): string | n
     ? resolveCurrentDeviceId(ctx.db, executor.deviceId)
     : null;
 
+/**
+ * Ended commands go after COMMAND_TTL_MS, except a dropped or superseded message the thread's starter ledger still
+ * holds above its acknowledged frontier: starter debt counts an input with no command as live, so deleting that row
+ * would make a message that never reached the agent owed again. Those stay, without their text, until the frontier
+ * passes them or the thread is deleted.
+ */
+const pruneCommands = (db: OwnerDb, now: number): void => {
+  const cutoff = now - COMMAND_TTL_MS;
+  const ledgerHolds = `state IN ('dropped', 'superseded') AND EXISTS (
+       SELECT 1 FROM agent_starter_inputs s JOIN agent_threads t ON t.thread_id = s.thread_id
+        WHERE s.input_id = agent_commands.command_id AND s.seq > COALESCE(t.starter_ack, 0))`;
+  db.run(
+    `DELETE FROM agent_commands WHERE created_at < ? AND state NOT IN ('pending', 'offered') AND NOT (${ledgerHolds})`,
+    cutoff,
+  );
+  db.run(
+    `UPDATE agent_commands SET text = '', next_json = NULL, result_json = NULL
+      WHERE created_at < ? AND (text <> '' OR next_json IS NOT NULL OR result_json IS NOT NULL) AND ${ledgerHolds}`,
+    cutoff,
+  );
+};
+
 const recordCommand = (
   ctx: OwnerContext,
   input: ControlInput,
   executor: AgentControlExecutor,
   deviceId: string | null,
 ): void => {
-  ctx.db.run("DELETE FROM agent_commands WHERE created_at < ? AND state NOT IN ('pending', 'offered')", ctx.now - COMMAND_TTL_MS);
+  pruneCommands(ctx.db, ctx.now);
   ctx.db.run(
     `INSERT INTO agent_commands
        (command_id, thread_id, kind, executor, device_id, owner_generation, text, next_json, source,
