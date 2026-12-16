@@ -1,7 +1,7 @@
 import { purgeSlackOwner } from "./slack/store.js";
 import type { Env } from "./build-session/shared/env.js";
 import { errorMessage, log } from "./build-session/shared/keys.js";
-import { purgeOwnerStorage } from "./build-session/owner-purge-transfer.js";
+import { deleteOwnerWorlds, purgeOwnerStorage } from "./build-session/owner-purge-transfer.js";
 import type { OwnerPurgeMode } from "./owner-store/registry.js";
 import type {
   OwnerFenceBeginInput,
@@ -90,6 +90,7 @@ export const runOwnerPurge = async (input: {
   ownerId: string;
   mode: OwnerPurgeMode;
   requestId: string;
+  slackConversations: () => string[];
   purgeOwnerData: () => Promise<{ pending: string[] }>;
   fence: OwnerPurgeFenceHandle;
 }): Promise<OwnerPurgePass> => {
@@ -102,10 +103,18 @@ export const runOwnerPurge = async (input: {
     input.requestId,
   );
   const pending: string[] = [];
+  if (mode === "delete") {
+    try {
+      if (!(await deleteOwnerWorlds(env, ownerId, input.slackConversations()))) return { pending: ["worlds"] };
+    } catch (error) {
+      log("error", "owner_storage_purge_step_failed", { store: "worlds", message: errorMessage(error) });
+      return { pending: ["worlds"] };
+    }
+  }
   if (await purgeTurnState(fence, generation)) pending.push("turn-state");
   if (await purgeBrowserProfile(env, ownerId)) pending.push("browser-profile:default");
   try {
-    await purgeSlackOwner(env as unknown as Cloudflare.Env, ownerId, mode === "delete" ? "delete" : "reset");
+    if (env.DB) await purgeSlackOwner(env as unknown as Cloudflare.Env, ownerId, mode === "delete" ? "delete" : "reset");
   } catch (error) {
     pending.push("slack");
     log("error", "owner_storage_purge_step_failed", { store: "slack", message: errorMessage(error) });

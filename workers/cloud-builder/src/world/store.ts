@@ -561,7 +561,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     return stored;
   }
 
-  private scopedR2Prefix(): string {
+  scopedR2Prefix(): string {
     return `world-blobs/${this.r2Scope()}/`;
   }
 
@@ -3778,7 +3778,7 @@ export class WorldSqlStore implements WorldToolFileApi {
    * True while an export started within WORLD_EXPORT_GC_FENCE_MS is still streaming. An export nobody finishes or
    * cancels stops holding collection back after that long.
    */
-  private exportsStreaming(): boolean {
+  exportsStreaming(): boolean {
     const oldest = this.now() - WORLD_EXPORT_GC_FENCE_MS;
     for (const [token, startedAt] of this.streamingExports) {
       if (startedAt < oldest) this.streamingExports.delete(token);
