@@ -126,6 +126,7 @@ export async function stagePiDetails(db: SqliteDatabase, source: ReadableStream<
     validate();
     if (!staged) return JSON.parse(new TextDecoder().decode(block.subarray(0, filled))) as JsonValue;
     if (filled) await save();
+    console.info(JSON.stringify({ event: "pi_detail_referenced", bytes, parts }));
     return { $stellaPiDetails: id, bytes };
   } catch (error) {
     await reader.cancel(error).catch(() => undefined);

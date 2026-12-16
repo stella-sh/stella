@@ -317,6 +317,7 @@ export class PiEntryArchive {
       return 0;
     }
     let text = "";
+    const details = { records: 0, objects: 0, bytes: 0 };
     for (const row of rows) {
       let record: string | undefined;
       if (row.record.startsWith(PI_CHUNK_PREFIX)) {
@@ -331,6 +332,9 @@ export class PiEntryArchive {
           record = marker.hot;
           row.cold = cold;
           await this.uploadCold(range.r2_key, cold);
+          details.records++;
+          details.objects += cold.parts;
+          details.bytes += cold.bytes;
         }
       }
       text += `${JSON.stringify({ ...row, record: record ?? readPiJson(this.sql, row.record) })}\n`;
@@ -373,6 +377,7 @@ export class PiEntryArchive {
       this.discard(range);
       return 0;
     }
+    if (details.records) this.log("info", "pi_details_archived", details);
     this.log("info", "pi_entries_archived", {
       piConversationId: range.conversation_id,
       firstId: range.first_id,
