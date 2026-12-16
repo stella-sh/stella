@@ -11,34 +11,57 @@ import { stellaHarnessSettings } from "@stella/agent/harness";
 
 // Building a request allocates many times its size for a moment (the stored
 // rows, the transcript, the body, its JSON, the upload), and garbage counts
-// against the isolate's 128 MB until it is collected.
+// against the isolate's 128 MB until it is collected. Admission is by those
+// bytes alone: a place costs what the agent's next request will, so many small
+// requests go together and one large one goes alone.
 const REQUEST_BYTES = 3 * 1024 * 1024;
-const AGENT_CONTEXTS = 12;
 const FIRST_REQUEST_BYTES = 1024 * 1024;
 const LEAST_REQUEST_BYTES = 256 * 1024;
+// The most places the budget can give out at once, for the engine's cache of open transcripts.
+const MOST_CONTEXTS = Math.floor(REQUEST_BYTES / LEAST_REQUEST_BYTES);
 
-type Waiting = { id: ConversationId; admit: () => void };
+type Waiting = { id: ConversationId; cost: number; admit: () => void };
 
-export function cloudHarnessSettings(log: (event: string, fields: Record<string, unknown>) => void) {
+/**
+ * Where each agent's last request size is kept. After a restart every running agent asks again at once: with sizes
+ * remembered, those requests are admitted by what they weigh, not by a guess that a long transcript is four times over.
+ */
+export type RequestSizes = {
+  get(id: ConversationId): Promise<number | undefined>;
+  put(id: ConversationId, size: number): void;
+};
+
+export function cloudHarnessSettings(
+  log: (event: string, fields: Record<string, unknown>) => void,
+  remembered?: RequestSizes,
+) {
   let active = 0;
   let bytes = 0;
   const waiting = new Set<Waiting>();
   // What each agent's last request came to: its next one is about that size.
   const sizes = new Map<ConversationId, number>();
-  const costOf = (id: ConversationId) => Math.max(sizes.get(id) ?? FIRST_REQUEST_BYTES, LEAST_REQUEST_BYTES);
-  const fits = (id: ConversationId) =>
-    active === 0 || (active < AGENT_CONTEXTS && bytes + costOf(id) <= REQUEST_BYTES);
-  const take = (id: ConversationId) => {
-    const cost = costOf(id);
+  const costOf = async (id: ConversationId) => {
+    let size = sizes.get(id);
+    if (size === undefined && remembered) {
+      size = await remembered.get(id).catch(() => undefined);
+      if (size !== undefined) sizes.set(id, size);
+    }
+    return Math.max(size ?? FIRST_REQUEST_BYTES, LEAST_REQUEST_BYTES);
+  };
+  const fits = (cost: number) => active === 0 || bytes + cost <= REQUEST_BYTES;
+  const take = (id: ConversationId, cost: number) => {
     active++;
     bytes += cost;
     return (size?: number) => {
       active--;
       bytes -= cost;
-      if (size !== undefined) sizes.set(id, size);
+      if (size !== undefined) {
+        sizes.set(id, size);
+        remembered?.put(id, size);
+      }
       // In turn: a large request waits for room instead of being passed over.
       for (const next of waiting) {
-        if (!fits(next.id)) break;
+        if (!fits(next.cost)) break;
         next.admit();
       }
     };
@@ -46,7 +69,9 @@ export function cloudHarnessSettings(log: (event: string, fields: Record<string,
   const acquireContext = async (id: ConversationId, signal: AbortSignal) => {
     signal.throwIfAborted();
     if (id === ROOT_CONVERSATION_ID) return undefined;
-    if (waiting.size === 0 && fits(id)) return take(id);
+    const cost = await costOf(id);
+    signal.throwIfAborted();
+    if (waiting.size === 0 && fits(cost)) return take(id, cost);
     return await new Promise<(size?: number) => void>((resolve, reject) => {
       const cancel = () => {
         waiting.delete(entry);
@@ -54,10 +79,11 @@ export function cloudHarnessSettings(log: (event: string, fields: Record<string,
       };
       const entry: Waiting = {
         id,
+        cost,
         admit: () => {
           waiting.delete(entry);
           signal.removeEventListener("abort", cancel);
-          resolve(take(id));
+          resolve(take(id, cost));
         },
       };
       waiting.add(entry);
@@ -69,7 +95,7 @@ export function cloudHarnessSettings(log: (event: string, fields: Record<string,
   };
   return stellaHarnessSettings({
     acquireContext,
-    contextCacheLimit: AGENT_CONTEXTS + 1,
+    contextCacheLimit: MOST_CONTEXTS + 1,
     contextRetentionMs: 0,
     documentRetentionMs: 15_000,
   });
