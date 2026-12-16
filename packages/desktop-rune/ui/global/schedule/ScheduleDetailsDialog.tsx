@@ -9,10 +9,7 @@ import type {
 import { describeScheduleTiming } from "@stella/contracts/schedule-format";
 import { scheduleTimingText } from "@stella/contracts/schedule-notice";
 import type { ScheduleEventSource, WebhookVerifyType } from "@stella/contracts/schedule-triggers";
-import { splitFastMode } from "@stella/contracts/agent-engine";
-import type { ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
-import { getModelPickerDisplayLabel } from "@/global/settings/lib/model-defaults";
-import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { eventSourceText, localizeTimingClocks, nextRunText, scheduleModelText } from "@/shell/sidebar-sections/schedule-labels";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useI18n, useT, useTPlural } from "@/shared/i18n";
 import { Button, Button as KitButton, ConfirmDialog, Dialog, DialogBody, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, Icons } from "../../kit";
@@ -79,18 +76,10 @@ const recurrenceText = (row: DialogRow, nowMs: number, i18n: TimingI18n): string
   );
 };
 
-const modelText = (model: string, t: Translate): string => {
-  const [reference, effort] = splitFastMode(model).reference.split(/:(?=(?:low|medium|high|xhigh|max)$)/u) as [string, ReasoningEffortLevel?];
-  const name = /^claude(-code)?$/u.test(reference) ? "Claude Code" : getModelPickerDisplayLabel(reference, new Map()).replace(/^.* · /u, "");
-  const label = name.slice(name.indexOf("/") + 1);
-  return effort ? `${label} ${t(`settings.reasoningEffort.${effort}`)}` : label;
-};
-
 const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
   const { payload } = record;
   const on = payload.kind === "watch" ? payload.on : undefined;
-  const model =
-    (payload.kind === "task" || payload.kind === "watch") && (payload.threadId || payload.route === "agent") ? payload.model : undefined;
+  const model = scheduleModelText(payload, t);
   return {
     kind: "cron",
     id: record.id,
@@ -99,7 +88,7 @@ const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
     nextRunAtMs: record.nextRunAtMs,
     ...(on ? { on } : { schedule: record.schedule }),
     ...(record.zone ? { zone: record.zone } : {}),
-    ...(model ? { model: modelText(model, t) } : {}),
+    ...(model ? { model } : {}),
     conversationId: record.conversationId,
   };
 };

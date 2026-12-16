@@ -9,7 +9,7 @@ import { useI18n, useT } from "@/shared/i18n";
 import { useScheduleFocus } from "@/features/schedule/schedule-focus";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useCloudScheduleRevision } from "@/global/schedule/use-cloud-schedule-revision";
-import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { eventSourceText, localizeTimingClocks, nextRunText, scheduleModelText } from "@/shell/sidebar-sections/schedule-labels";
 import { draftOf, editableScheduleOf, sameTiming, scheduleOf, type EveryUnit, type TimingDraft } from "@/shell/sidebar-sections/schedule-editing";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { contextMenu } from "../../chat/context-menu";
@@ -551,7 +551,7 @@ const ScheduleItem = memo(function ScheduleItem({
   const waiting = job.enabled && job.waitingSinceMs !== undefined;
   const route = job.payload.kind === "watch" || job.payload.kind === "task" ? (job.payload.route === "agent" ? t("schedule.toAgent") : t("schedule.toStella")) : null;
   const once = job.payload.kind === "watch" && job.payload.once ? t("schedule.once") : null;
-  const detail = [kindLabel(job, t), cadence, waiting ? t("schedule.waiting") : !job.enabled ? t("schedule.paused") : nextRun ? t("schedule.next", { when: nextRun }) : null, where, route, once].filter(Boolean).join(" · ");
+  const detail = [kindLabel(job, t), cadence, waiting ? t("schedule.waiting") : !job.enabled ? t("schedule.paused") : nextRun ? t("schedule.next", { when: nextRun }) : null, where, route, scheduleModelText(job.payload, t), once].filter(Boolean).join(" · ");
 
   const api = useContext(ScheduleApiContext);
   const act = async (action: () => Promise<unknown> | undefined) => {
