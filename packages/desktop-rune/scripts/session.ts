@@ -1462,8 +1462,14 @@ async function startRun() {
     if (!MAC && !WIN && jailPrefix.length && pids.host) { const init = await jailInit(pids.host); if (init) { pids.jail = init; track(); } }
     closeSync(stdoutLog);
   } else {
-    const w = Number(process.env.W ?? 1400);
-    const h = Number(process.env.H ?? 940);
+    // Shell scripts also export W/H for unrelated purposes (e.g. a workspace path).
+    // Never forward NaN to a pinned engine or use it to configure the private display.
+    const dimension = (value: string | undefined, fallback: number) => {
+      const n = Number(value);
+      return n >= 1 && n <= 16384 ? n : fallback;
+    };
+    const w = dimension(process.env.W, 1400);
+    const h = dimension(process.env.H, 940);
     if (WIN) {
       env.RUNE_OPEN_INACTIVE = "1";
       for (const key of ["SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "ProgramW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "SystemDrive"]) {
