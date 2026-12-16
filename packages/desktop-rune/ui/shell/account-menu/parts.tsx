@@ -57,7 +57,7 @@ export function MenuRow({ id, leading, icon, name, children, selected, disabled,
   const k = useMenuInk();
   const pressable = Boolean(onPress) && !disabled;
   return (
-    <row id={id} role={selected === undefined ? "button" : "radio"} checked={selected} label={label ?? name} focusable={pressable} focusRing={focusRingFor(k.t)} w="full" h={MENU_ROW_H} px={10} gap={10} align="center" radius={radius.lg} fill={selected ? k.on : undefined} hoverFill={selected || !pressable ? undefined : k.hover} disabled={disabled} onPress={pressable ? onPress : undefined} shrink={false}>
+    <row id={id} role={selected === undefined ? "button" : "menuitemradio"} checked={selected} label={label ?? name} focusable={pressable} focusRing={focusRingFor(k.t)} w="full" h={MENU_ROW_H} px={10} gap={10} align="center" radius={radius.lg} fill={selected ? k.on : undefined} hoverFill={selected || !pressable ? undefined : k.hover} disabled={disabled} onPress={pressable ? onPress : undefined} shrink={false}>
       <box w={20} h={20} center shrink={false}>
         {leading ?? (icon ? <Icon icon={icon} size={16} color={k.t.c.textWeak} /> : null)}
       </box>

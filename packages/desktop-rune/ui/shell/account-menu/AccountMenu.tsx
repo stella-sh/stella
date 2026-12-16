@@ -37,6 +37,7 @@ const HOUR = 60 * 60 * 1000;
 const K = "shell.accountMenu";
 const PLANS: AiPlan[] = ["claude", "chatgpt", "gemini"];
 const FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
+const LONG_NAME = 26;
 const REVEAL = { dur: 0.12 } as const;
 
 const touchOnly = () => window.matchMedia?.("(pointer: coarse)").matches === true;
@@ -135,7 +136,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       onPress={press}
       trailing={account.actions.length > 0 ? <RowActions account={account} onPick={onPick} selected={account.inUse} /> : <DotSlot on={account.inUse} />}
     >
-      <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name}>{account.name}</MenuText>
+      <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name.length > LONG_NAME ? account.name : undefined}>{account.name}</MenuText>
       {signIn ? (
         <MenuPill label={`${t("common.signIn")}, ${account.name}`} onPress={press}>{t("common.signIn")}</MenuPill>
       ) : !reading ? null : reading.left <= 0 ? (
@@ -247,7 +248,7 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
   const plans = PLANS.filter((plan) => plan !== "gemini" || geminiAvailable).filter((plan) => plan !== "claude" || platformCapabilities.nativeBridges || hasConnectedAccount);
   return (
     <Page>
-      <col w="full" minH={0} shrink scrollY role="radiogroup" label={t("settings.tabs.ai")}>
+      <col w="full" minH={0} shrink scrollY role="group" label={t("settings.tabs.ai")}>
         <StellaRow inUse={stella.inUse} use={stella.use} hasOther={accounts.length > 0} />
         <AddRow plans={plans} />
         {accounts.map((account) => <AccountRow key={account.key} account={account} onPick={onPick} />)}
