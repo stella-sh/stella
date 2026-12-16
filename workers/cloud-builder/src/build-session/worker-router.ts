@@ -937,18 +937,25 @@ const isRoutineRequestLogPath = (path: string): boolean =>
   path === "/api/gpu/heartbeat" ||
   path === "/api/rpc/agentLogs.append" ||
   path === "/api/rpc/claudeSessions.append" ||
+  path === "/api/rpc/activity.trace" ||
   path === "/api/rpc/owner.identity" ||
   path === "/api/rpc/drive.list" ||
+  path === "/api/rpc/drive.changes" ||
   path === "/api/rpc/drive.fileUrl" ||
   path === "/api/rpc/memory.files.list" ||
   path === "/api/rpc/computerThreads.running" ||
+  path === "/api/rpc/computerThreads.start" ||
+  path === "/api/rpc/computerThreads.complete" ||
+  path === "/api/stella/models" ||
   path === "/owners/me/apps" ||
   path === "/api/socket-ticket" ||
   path === "/api/auth/token" ||
   path === "/api/auth/get-session" ||
   path === "/api/user-asks" ||
   path.endsWith("/history/query") ||
-  path.endsWith("/pi-brain");
+  path.endsWith("/pi-brain") ||
+  (path.startsWith("/sessions/") && path.endsWith("/turn-broker")) ||
+  (path.startsWith("/internal/worlds/") && path.endsWith("/changes"));
 
 const app = new Hono<RouterEnv>();
 
