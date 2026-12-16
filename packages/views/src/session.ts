@@ -560,7 +560,10 @@ export class ViewSession {
       // The native leaf admits a 512 KiB module (including the bridge) and
       // 2 MiB initial JSON. Use the portable VM for larger local documents.
       const fits = (s: string, limit: number) => s.length * 3 <= limit || utf8Length(s) <= limit;
-      const admitted = fits(result.code, 448 * 1024);
+      // The native leaf has no resource loader. Route media to the portable
+      // Rune VM: only its trusted renderer can resolve an owned Drive path.
+      const media = /(?:__rune_jsx\(\s*["']|\.)(?:image|video|audio)\b/u.test(result.code);
+      const admitted = !media && fits(result.code, 448 * 1024);
       const rows = admitted ? lowerRuneRows(result.code) : result.code;
       if (storage) {
         this.source = source;

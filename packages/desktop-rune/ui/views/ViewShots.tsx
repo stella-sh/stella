@@ -127,7 +127,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={typeof tree === "object" && tree.t === "Rune" ? 0 : VIEW_SHOT_PAD}>
-            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={draft ? undefined : ownViewDriveOpener(job.filePath)} />
+            <ViewRoot mediaFile={job.filePath} tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={draft ? undefined : ownViewDriveOpener(job.filePath)} />
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>
