@@ -299,13 +299,6 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
   const retry = useCallback(() => setArrival((was) => ({ url, attempt: (was.url === url ? was.attempt : 0) + 1, state: "arriving" })), [url]);
   const zoomed = zoom.zoomed;
   const handleDoublePress = useCallback((at: { x: number; y: number }) => zoom.toggle(at), [zoom]);
-  // The picture is decoded at the frame's size (in 128 pt steps), and at the deepest zoom's once zoomed,
-  // rather than at its full resolution.
-  const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
-  const onFrame = (s: { w: number; h: number }) => {
-    zoom.onFrame(s);
-    if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
-  };
   return (
     <box
       id={`media-image-${path}`}
@@ -318,7 +311,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
       clip={0}
       center
       cursor={zoomed ? "grab" : "default"}
-      onSize={onFrame}
+      onSize={zoom.onFrame}
       onDoublePress={handleDoublePress}
       onMagnify={(m) => {
         if (m.phase === "start") pager?.cancel();
@@ -354,17 +347,15 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
         <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} />
       ) : (
-      // The zoom rides this box, set on the engine for each move (`useImageZoom`); the picture's own
-      // scale is the zoom it is decoded for, which changes only once a zoom has come to rest.
+      // Keep both the placeholder and the actual picture fitted inside the inverse-scaled wrapper.
       <box ref={zoom.wrap} w="full" h="full" center>
-        {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+        {under ? <image src={under} scale={ZOOM_MAX} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
         <image
           // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
           key={picture ? path : url}
-          ref={zoom.pic}
+          scale={ZOOM_MAX}
           src={shown.url}
           fit="contain"
-          maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
           w="full"
           h="full"
           maxW="full"

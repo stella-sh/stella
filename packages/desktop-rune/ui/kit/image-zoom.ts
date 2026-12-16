@@ -10,10 +10,6 @@ export const ZOOM_GLIDE = { dur: 0.3, bounce: 0 };
 const AT_ONCE = { dur: 0 };
 /** The picture's own `motion`: its decode scale changes in the frame the wrapper's does, whatever spring an ancestor has. */
 export const PICTURE_MOTION = AT_ONCE;
-/** After a zoom has come to rest, how long before the picture decodes again for it (the glide's length and a little). */
-const REDECODE_MS = ZOOM_GLIDE.dur * 1000 + 80;
-/** A zoom this close to the one the picture is decoded for keeps that decode: no new one for a nudge. */
-const REDECODE_RATIO = 1.15;
 export type ZoomView = { scale: number; x: number; y: number };
 type Size = { w: number; h: number };
 const FIT: ZoomView = { scale: 1, x: 0, y: 0 };
@@ -32,72 +28,41 @@ const clampPan = (v: ZoomView, image: Size | null): ZoomView => {
  * Nothing here re-renders while a finger moves. The zoom rides `wrap`, a box around the picture the
  * size of its frame, set straight on the engine (`HostElement.set`) for each move: a React render per
  * move (the viewer, its strip, its chrome) on a JIT-less phone left the picture a frame or two
- * behind the fingers, and every move also rebuilt the picture's element. The picture's own `scale`
- * is the zoom the engine decodes it for (the phone decodes a raster for the pixels it draws at, zoom
- * included): it only changes once a zoom has come to rest, the wrapper taking the rest in the same
- * frame, so a pinch on a 2x screenshot no longer decodes and uploads it again at every 256 px step.
- * Give the picture `pic`, `motion={PICTURE_MOTION}` and no `scale`, `x` or `y`; the wrapper no transform or motion of its own.
+ * behind the fingers, and every move also rebuilt the picture's element.
+ *
+ * Keep the active picture at a single decode scale: swapping its raster after each glide can
+ * leave a frame with no pixels. Give the image `scale={ZOOM_MAX}`. The phone engine
+ * decodes for the image's own scale (capped at its natural size and 4096 px); the wrapper divides
+ * that scale back out. Only the wrapper changes during a zoom, including when it comes to rest.
  */
 export function useImageZoom(resetKey: unknown) {
   // Whether the picture is in past its fit: the one thing a render needs (chrome hides, cursors, the pager).
   const [zoomed, setZoomed] = useState(false);
   const wrapEl = useRef<HostElement | null>(null);
-  const picEl = useRef<HostElement | null>(null);
   const frame = useRef<Size>({ w: 0, h: 0 });
   const image = useRef<Size | null>(null);
   // Where the picture is going (or stands): what a gesture starts from.
   const current = useRef<ZoomView>(FIT);
-  // The zoom the picture's pixels are decoded for, its own `scale`.
-  const decoded = useRef(1);
-  const live = useRef(false);
   const pinching = useRef(false);
   const panFrom = useRef<ZoomView | null>(null);
   const overflow = useRef(0);
-  const redecode = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Draws `v` on the wrapper, at once (a finger's move) or gliding there. */
   const draw = useCallback((v: ZoomView, motion: { dur: number; bounce?: number }) => {
     current.current = v;
-    wrapEl.current?.set({ scale: v.scale / decoded.current, x: v.x, y: v.y, motion });
+    wrapEl.current?.set({ scale: v.scale / ZOOM_MAX, x: v.x, y: v.y, motion });
     setZoomed(v.scale > 1);
   }, []);
 
-  /** Once a zoom rests, the picture decodes for it: its own scale takes the zoom and the wrapper the remainder, in one frame. */
-  const restLater = useCallback(() => {
-    if (redecode.current) clearTimeout(redecode.current);
-    redecode.current = setTimeout(() => {
-      redecode.current = null;
-      if (live.current) return;
-      const v = current.current;
-      const want = v.scale > 1.02 ? Math.min(ZOOM_MAX, v.scale) : 1;
-      const ratio = want / decoded.current;
-      if (want === decoded.current || (want > 1 && decoded.current > 1 && ratio < REDECODE_RATIO && ratio > 1 / REDECODE_RATIO)) return;
-      decoded.current = want;
-      picEl.current?.set({ scale: want });
-      wrapEl.current?.set({ scale: v.scale / want, x: v.x, y: v.y, motion: AT_ONCE });
-    }, REDECODE_MS);
-  }, []);
-
-  useEffect(() => () => {
-    if (redecode.current) clearTimeout(redecode.current);
-  }, []);
-
   useEffect(() => {
-    live.current = false;
     pinching.current = false;
     panFrom.current = null;
     pinchFrom.current = null;
-    if (redecode.current) clearTimeout(redecode.current);
-    redecode.current = null;
-    decoded.current = 1;
-    picEl.current?.set({ scale: 1 });
     draw(FIT, AT_ONCE);
   }, [resetKey, draw]);
 
   const settle = (v: ZoomView) => {
-    live.current = false;
     draw(v.scale <= 1.02 ? FIT : clampPan({ ...v, scale: Math.min(ZOOM_MAX, v.scale) }, image.current), ZOOM_GLIDE);
-    restLater();
   };
 
   /** Where the pinch began: the view then, and the fingers' midpoint from the frame's middle. */
@@ -107,7 +72,6 @@ export function useImageZoom(resetKey: unknown) {
     const fy = m.y - frame.current.h / 2;
     if (m.phase === "start" || !pinchFrom.current) {
       pinching.current = true;
-      live.current = true;
       panFrom.current = null;
       pinchFrom.current = { view: current.current, fx, fy };
     }
@@ -130,7 +94,6 @@ export function useImageZoom(resetKey: unknown) {
     if (d.phase === "start") {
       overflow.current = 0;
       panFrom.current = current.current.scale > 1 ? current.current : null;
-      if (panFrom.current) live.current = true;
       return Boolean(panFrom.current);
     }
     const from = panFrom.current;
@@ -147,7 +110,6 @@ export function useImageZoom(resetKey: unknown) {
 
   /** Double tap: back to the fit, or in to `ZOOM_DOUBLE` about `at` (the frame's own points), the point staying under the finger. */
   const toggle = (at?: { x: number; y: number }) => {
-    live.current = false;
     const v = current.current;
     if (v.scale > 1) draw(FIT, ZOOM_GLIDE);
     else {
@@ -155,7 +117,6 @@ export function useImageZoom(resetKey: unknown) {
       const fy = at ? at.y - frame.current.h / 2 : 0;
       draw(clampPan({ scale: ZOOM_DOUBLE, x: fx * (1 - ZOOM_DOUBLE), y: fy * (1 - ZOOM_DOUBLE) }, image.current), ZOOM_GLIDE);
     }
-    restLater();
   };
   const onFrame = (s: Size) => {
     frame.current = s;
@@ -167,14 +128,9 @@ export function useImageZoom(resetKey: unknown) {
   const wrap = useCallback((el: HostElement | null) => {
     wrapEl.current = el;
     const v = current.current;
-    el?.set({ scale: v.scale / decoded.current, x: v.x, y: v.y, motion: AT_ONCE });
-  }, []);
-  /** The picture itself: its scale is the zoom its pixels are decoded for. */
-  const pic = useCallback((el: HostElement | null) => {
-    picEl.current = el;
-    el?.set({ scale: decoded.current });
+    el?.set({ scale: v.scale / ZOOM_MAX, x: v.x, y: v.y, motion: AT_ONCE });
   }, []);
   /** How far the current one-finger pan of a zoomed image has gone on past its left or right edge (0 at its fit), for a pager to take over. */
   const overflowX = () => overflow.current;
-  return { zoomed, wrap, pic, onMagnify, onDrag, overflowX, toggle, onFrame, onImage };
+  return { zoomed, wrap, onMagnify, onDrag, overflowX, toggle, onFrame, onImage };
 }
