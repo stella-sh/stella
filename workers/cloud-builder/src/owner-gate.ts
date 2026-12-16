@@ -697,10 +697,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return historyStorage(this.ctx.storage.sql, page);
   }
 
-  historyStorageReport(page: HistoryPage) {
-    return historyStorage(this.ctx.storage.sql, page);
-  }
-
   contentStorageReport(page: ContentPage) {
     return contentStorage(this.ctx.storage.sql, page);
   }
