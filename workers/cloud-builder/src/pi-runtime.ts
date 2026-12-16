@@ -1,3 +1,4 @@
+import { JsonPieces, markTakesJsonPieces } from "@stella/provider-http/json-pieces.ts";
 import { Buffer } from "node:buffer";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
@@ -544,21 +545,36 @@ export const assistantText = (entry: EntryRecord | undefined): string => {
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 };
 
-/** `body` is the request's JSON in pieces, sent in order: images are filled in without joining a new copy of it. */
-type Outgoing = { url: string; method: string; headers: Headers; signal?: AbortSignal | null; body: string[] };
+/**
+ * `body` is the request's JSON in pieces, sent in order: images are filled in without joining a new copy of it.
+ * Pieces still to be written come one at a time as the upload asks, so the whole request is never text at once.
+ */
+type Outgoing = {
+  url: string;
+  method: string;
+  headers: Headers;
+  signal?: AbortSignal | null;
+  body: string[] | AsyncIterable<string>;
+};
 
 const UPLOAD_CHARS = 64 * 1024;
 
 /** The text as UTF-8, a piece at a time: encoding it whole would be one more copy of a large request. */
-const utf8 = (pieces: string[]): ReadableStream<Uint8Array> => {
+const utf8 = (pieces: string[] | AsyncIterable<string>): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder();
+  const written = Array.isArray(pieces) ? undefined : pieces[Symbol.asyncIterator]();
   let left = "";
   let at = 0;
   return new ReadableStream<Uint8Array>(
     {
-      pull(controller) {
-        while (at >= left.length && pieces.length) {
-          left = pieces.shift()!;
+      async pull(controller) {
+        while (at >= left.length) {
+          if (written) {
+            const next = await written.next();
+            if (next.done) break;
+            left = next.value;
+          } else if (Array.isArray(pieces) && pieces.length) left = pieces.shift()!;
+          else break;
           at = 0;
         }
         if (at >= left.length) {
@@ -575,11 +591,19 @@ const utf8 = (pieces: string[]): ReadableStream<Uint8Array> => {
       },
       cancel() {
         left = "";
-        pieces.length = 0;
+        if (Array.isArray(pieces)) pieces.length = 0;
+        else void written?.return?.();
       },
     },
     { highWaterMark: 0 },
   );
+};
+
+const joined = async (body: string[] | AsyncIterable<string>): Promise<string> => {
+  if (Array.isArray(body)) return body.join("");
+  let text = "";
+  for await (const piece of body) text += piece;
+  return text;
 };
 
 /**
@@ -591,8 +615,17 @@ const uploading = (
   { url, body, ...request }: Outgoing,
   onSent: ((bytes?: number) => void) | undefined,
 ): { upload: Request; answered: () => void } => {
-  const bytes = body.reduce((sum, piece) => sum + Buffer.byteLength(piece), 0);
-  const { readable, writable } = new FixedLengthStream(bytes);
+  // Pieces still to be written have no length yet: those go without one, counted as they leave.
+  let bytes = Array.isArray(body) ? body.reduce((sum, piece) => sum + Buffer.byteLength(piece), 0) : 0;
+  const counted = Array.isArray(body)
+    ? undefined
+    : new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          bytes += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      });
+  const { readable, writable } = counted ?? new FixedLengthStream(bytes);
   let waiting = true;
   void utf8(body)
     .pipeTo(writable)
@@ -604,7 +637,7 @@ const uploading = (
       () => undefined,
     );
   return {
-    upload: new Request(url, { ...request, body: readable }),
+    upload: new Request(url, { ...request, body: readable, ...(counted ? { duplex: "half" } : {}) } as RequestInit),
     answered: () => {
       waiting = false;
     },
@@ -1001,27 +1034,34 @@ export class PiConversationRuntime {
 
   /** Undefined for a request without a JSON body. */
   async #outgoing(input: string | URL | Request, init: RequestInit | undefined): Promise<Outgoing | undefined> {
-    const request = !(input instanceof Request) && typeof init?.body === "string" ? undefined : new Request(input, init);
+    const given: unknown = init?.body;
+    const pieces = given instanceof JsonPieces ? given : undefined;
+    const request =
+      !(input instanceof Request) && (typeof init?.body === "string" || pieces) ? undefined : new Request(input, init);
     if (request && (request.method !== "POST" || !request.body)) return undefined;
     const headers = new Headers(request?.headers ?? init?.headers);
     const type = headers.get("content-type") ?? "";
     if (type && !type.includes("json")) return undefined;
-    const text = request ? await request.clone().text() : (init!.body as string);
     headers.delete("content-length");
-    return {
+    const sent = {
       url: request?.url ?? String(input),
       method: request?.method ?? init?.method ?? "POST",
       headers,
       signal: request?.signal ?? init?.signal,
-      body: this.#options.images ? await this.#options.images.rewriteBody(text) : [text],
     };
+    if (pieces) {
+      const images = this.#options.images;
+      return { ...sent, body: images ? images.rewritePieces(pieces) : (async function* () { yield* pieces; })() };
+    }
+    const text = request ? await request.clone().text() : (init!.body as string);
+    return { ...sent, body: this.#options.images ? await this.#options.images.rewriteBody(text) : [text] };
   }
 
   #access(): StellaGatewayAccess {
     return {
       relayBaseUrl: gatewayRelayBaseUrl(this.#options.gatewayOrigin),
       capability: async () => "stella-routed",
-      fetch: async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
+      fetch: markTakesJsonPieces(async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
         let outgoing = await this.#outgoing(input, init);
         const plain = outgoing ? undefined : new Request(input, init);
         const signal = outgoing?.signal ?? plain?.signal;
@@ -1031,7 +1071,8 @@ export class PiConversationRuntime {
         if (!route?.sessionId || route.sessionId === rootSession) {
           const turn = await this.#turn(signal);
           const { url, body, ...request } = outgoing ?? { url: "" };
-          if (body) Object.assign(request, { body: body.join("") });
+          // The conversation's own turn, one at a time: it goes as one string, as before.
+          if (body) Object.assign(request, { body: await joined(body) });
           return await turn.fetch(withBearer(plain ?? new Request(url, request), turn.capability));
         }
         const run = await this.#agentRun(route.sessionId, signal);
@@ -1043,7 +1084,7 @@ export class PiConversationRuntime {
         } finally {
           answered();
         }
-      },
+      }),
     };
   }
 
