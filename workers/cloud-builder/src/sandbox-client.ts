@@ -28,6 +28,7 @@ export type {
 export type ExecResult = SandboxExecResult;
 
 export type ExecOptions = {
+  saving?: boolean;
   timeout?: number;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -146,6 +147,7 @@ const scoped = (
         cwd: options.cwd ?? session?.cwd,
         env: env(options.env),
         timeoutMs: options.timeout ?? session?.commandTimeoutMs,
+        ...(options.saving ? { saving: true } : {}),
       }),
     readFile: (async (
       path: string,

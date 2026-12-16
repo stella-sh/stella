@@ -88,6 +88,7 @@ export type SandboxBoot = {
 };
 
 export type SandboxExecRequest = {
+  saving?: boolean;
   command: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -3409,6 +3410,7 @@ export class Sandbox extends DurableObject<Env> {
   ): Promise<SandboxExecResult> {
     return await this.#active(async () => {
       await this.#ensure(boot);
+      if (!request.saving) this.#throwIfBudgetStopped();
       return await this.#run(
         [...timeoutArgv(request.timeoutMs), "bash", "-c", request.command],
         { cwd: request.cwd ?? DEFAULT_CWD, env: cleanEnv(request.env) },
@@ -3559,6 +3561,7 @@ export class Sandbox extends DurableObject<Env> {
   ): Promise<SandboxProcessInfo> {
     return await this.#active(async () => {
       await this.#ensure(boot);
+      this.#throwIfBudgetStopped();
       const dir = processDirectory(request.processId);
       if (this.#startingProcesses.has(request.processId)) {
         throw new Error(`Sandbox process ${request.processId} is already running.`);

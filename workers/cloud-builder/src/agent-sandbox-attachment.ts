@@ -345,6 +345,7 @@ export const createAgentSandboxAttachment = (
         ]),
         {
           cwd: EXECUTOR_ROOT,
+          ...("control" in frame && frame.control === "quiesce" ? { saving: true } : {}),
         },
       );
       if (!call.success) {
