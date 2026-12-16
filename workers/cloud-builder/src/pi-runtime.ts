@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
@@ -543,34 +544,61 @@ export const assistantText = (entry: EntryRecord | undefined): string => {
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 };
 
-type Outgoing = { request: Request; bytes?: number };
+type Outgoing = { url: string; method: string; headers: Headers; signal?: AbortSignal | null; body: string };
+
+const UPLOAD_CHARS = 64 * 1024;
+
+/** The text as UTF-8, a piece at a time: encoding it whole would be one more copy of a large request. */
+const utf8 = (text: string): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  let left = text;
+  let at = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (at >= left.length) {
+          left = "";
+          controller.close();
+          return;
+        }
+        let end = Math.min(at + UPLOAD_CHARS, left.length);
+        const last = left.charCodeAt(end - 1);
+        // Never between the halves of one character.
+        if (end < left.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+        controller.enqueue(encoder.encode(left.slice(at, end)));
+        at = end;
+      },
+      cancel() {
+        left = "";
+      },
+    },
+    { highWaterMark: 0 },
+  );
+};
 
 /**
- * The same request with a body that is freed as it leaves, and word when all of
- * it has. A Request keeps the text it was made from for as long as it is
+ * The request with a body that is freed as it leaves, and word when all of it
+ * has. A Request keeps the text it was made from for as long as it is
  * reachable, which for a waiting agent is the whole reply.
  */
 const uploading = (
-  { request, bytes }: Outgoing,
+  { url, body, ...request }: Outgoing,
   onSent: ((bytes?: number) => void) | undefined,
 ): { upload: Request; answered: () => void } => {
-  if (!onSent || !request.body || !bytes) return { upload: request, answered: () => undefined };
+  const bytes = Buffer.byteLength(body);
   const { readable, writable } = new FixedLengthStream(bytes);
   let waiting = true;
-  void request.body.pipeTo(writable).then(
-    () => {
-      if (waiting) onSent(bytes);
-    },
-    // Refused before all of it was read: the response or the failed fetch says so.
-    () => undefined,
-  );
+  void utf8(body)
+    .pipeTo(writable)
+    .then(
+      () => {
+        if (waiting) onSent?.(bytes);
+      },
+      // Refused before all of it was read: the response or the failed fetch says so.
+      () => undefined,
+    );
   return {
-    upload: new Request(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: readable,
-      signal: request.signal,
-    }),
+    upload: new Request(url, { ...request, body: readable }),
     answered: () => {
       waiting = false;
     },
@@ -965,8 +993,22 @@ export class PiConversationRuntime {
     });
   }
 
-  async #outgoing(request: Request): Promise<Outgoing> {
-    return this.#options.images ? await this.#options.images.rewriteRequest(request) : { request };
+  /** Undefined for a request without a JSON body. */
+  async #outgoing(input: string | URL | Request, init: RequestInit | undefined): Promise<Outgoing | undefined> {
+    const request = !(input instanceof Request) && typeof init?.body === "string" ? undefined : new Request(input, init);
+    if (request && (request.method !== "POST" || !request.body)) return undefined;
+    const headers = new Headers(request?.headers ?? init?.headers);
+    const type = headers.get("content-type") ?? "";
+    if (type && !type.includes("json")) return undefined;
+    const text = request ? await request.clone().text() : (init!.body as string);
+    headers.delete("content-length");
+    return {
+      url: request?.url ?? String(input),
+      method: request?.method ?? init?.method ?? "POST",
+      headers,
+      signal: request?.signal ?? init?.signal,
+      body: this.#options.images ? await this.#options.images.rewriteBody(text) : text,
+    };
   }
 
   #access(): StellaGatewayAccess {
@@ -974,17 +1016,19 @@ export class PiConversationRuntime {
       relayBaseUrl: gatewayRelayBaseUrl(this.#options.gatewayOrigin),
       capability: async () => "stella-routed",
       fetch: async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
-        let outgoing: Outgoing | undefined = await this.#outgoing(
-          input instanceof Request ? new Request(input, init) : new Request(String(input), init),
-        );
-        input = outgoing.request.url;
+        let outgoing = await this.#outgoing(input, init);
+        const plain = outgoing ? undefined : new Request(input, init);
+        const signal = outgoing?.signal ?? plain?.signal;
+        input = "";
         init = undefined;
         const { rootSession } = await this.open();
         if (!route?.sessionId || route.sessionId === rootSession) {
-          const turn = await this.#turn(outgoing.request.signal);
-          return await turn.fetch(withBearer(outgoing.request, turn.capability));
+          const turn = await this.#turn(signal);
+          const { url, ...request } = outgoing ?? { url: "" };
+          return await turn.fetch(withBearer(plain ?? new Request(url, request), turn.capability));
         }
-        const run = await this.#agentRun(route.sessionId, outgoing.request.signal);
+        const run = await this.#agentRun(route.sessionId, signal);
+        if (!outgoing) return await this.#agentFetch(run, plain!);
         const { upload, answered } = uploading(outgoing, route.onRequestSent);
         outgoing = undefined;
         try {
@@ -1028,7 +1072,7 @@ export class PiConversationRuntime {
       this.#models.setProvider(
         chatGptProvider({
           models: plans,
-          transport: { baseUrl: access.relayBaseUrl, fetch: (request, route) => access.fetch(request, undefined, route) },
+          transport: { baseUrl: access.relayBaseUrl, fetch: access.fetch },
         }),
       );
     }
