@@ -1,3 +1,4 @@
+import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
 import { deleteConversationAgentLogs } from "./domains/agent-logs.js";
@@ -396,7 +397,14 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
 const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { conversationId } = payload as ConversationPurgeJob;
   if (typeof conversationId !== "string" || !conversationId) return;
+  // A reset can finish while remote erasure is in flight. Never let an old
+  // cleanup job remove rows belonging to a newly reused conversation ID.
+  const { generation } = readOwnerState(ctx.db);
+  const current = () => generation === readOwnerState(ctx.db).generation &&
+    !!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId);
+  if (!current()) return;
   const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
+  if (!current()) return;
   if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
   {
     // A conversation another account now holds: only sessions that record this account as their owner are erased.
@@ -406,6 +414,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
       { calls: SESSION_ERASE_CALLS_PER_PASS },
       orchestrator === "not_ours",
     );
+    if (!current()) return;
     if (!sessions.done) {
       // A bounded slice is done: carry on at once. Only refusals left: ask them again a little later.
       scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + (sessions.progressed ? 0 : SESSION_ERASE_RETRY_MS));
