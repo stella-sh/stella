@@ -126,10 +126,10 @@ pub fn route(v: Value) {
             reply(rid, Ok(out));
         }
         "gpuMemory" => {
-            let textures: Vec<Value> = wgpu::hal::work::textures().into_iter().map(|(what, bytes)| json!([what, bytes])).collect();
+            let textures: Vec<Value> = rune_gpu::work::textures().into_iter().map(|(what, bytes)| json!([what, bytes])).collect();
             reply(rid, Ok(json!({
-                "texture_mb": wgpu::hal::work::texture_bytes() as f64 / 1048576.0,
-                "buffer_mb": wgpu::hal::work::buffer_bytes() as f64 / 1048576.0,
+                "texture_mb": rune_gpu::work::texture_bytes() as f64 / 1048576.0,
+                "buffer_mb": rune_gpu::work::buffer_bytes() as f64 / 1048576.0,
                 "textures": textures,
             })));
         }

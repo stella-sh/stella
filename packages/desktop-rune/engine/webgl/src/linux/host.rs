@@ -10,7 +10,6 @@ use std::{
     sync::{Arc, OnceLock, Weak},
     time::{Duration, Instant},
 };
-use wgpu::hal::api::Vulkan;
 
 const MEM: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
 const SEM: vk::ExternalSemaphoreHandleTypeFlags = vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD;
@@ -20,20 +19,16 @@ fn vk_error(err: vk::Result) -> String {
 
 pub(crate) fn gpu_id() -> Result<[u8; 32], String> {
     let (device, _) = crate::gpu::device().ok_or("WebGL has no desktop GPU")?;
-    // SAFETY: all physical-device queries borrow the live wgpu device.
+    if !device.has_external_memory_fd() || !device.has_external_semaphore_fd() {
+        return Err("Vulkan external sharing unavailable".into());
+    }
+    // SAFETY: all physical-device queries borrow the live Rune device.
     unsafe {
-        let hal = device.as_hal::<Vulkan>().ok_or("WebGL requires Vulkan")?;
-        let ext = hal.enabled_device_extensions();
-        if !ext.contains(&khr::external_memory_fd::NAME)
-            || !ext.contains(&khr::external_semaphore_fd::NAME)
-        {
-            return Err("Vulkan external sharing unavailable".into());
-        }
         let mut ids = vk::PhysicalDeviceIDProperties::default();
         let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut ids);
-        hal.shared_instance()
-            .raw_instance()
-            .get_physical_device_properties2(hal.raw_physical_device(), &mut props);
+        device
+            .raw_vk_instance()
+            .get_physical_device_properties2(device.raw_physical_device(), &mut props);
         if props.properties.device_type == vk::PhysicalDeviceType::CPU {
             return Err("WebGL needs hardware Vulkan".into());
         }
@@ -45,16 +40,16 @@ pub(crate) fn gpu_id() -> Result<[u8; 32], String> {
 }
 
 struct Image {
-    device: wgpu::Device,
+    device: rune_gpu::Device,
     raw: ash::Device,
     image: vk::Image,
     family: u32,
     memory: vk::DeviceMemory,
-    size: wgpu::Extent3d,
+    size: rune_gpu::Extent3d,
 }
 impl Drop for Image {
     fn drop(&mut self) {
-        // SAFETY: wgpu's HAL drop callback also holds a strong reference for
+        // SAFETY: Rune's imported texture also holds a strong reference for
         // the lifetime of every use by a submitted command buffer.
         unsafe {
             self.raw.destroy_image(self.image, None);
@@ -68,15 +63,14 @@ struct Handles {
     bytes: u64,
 }
 impl Image {
-    fn new(device: &wgpu::Device, w: u32, h: u32) -> Result<(Self, Handles), String> {
+    fn new(device: &rune_gpu::Device, w: u32, h: u32) -> Result<(Self, Handles), String> {
         crate::dims(w, h)?;
         // SAFETY: every Vulkan object belongs to this device. Use dedicated
         // allocations, never an exportable slice of the engine's own heap.
         unsafe {
-            let hal = device.as_hal::<Vulkan>().ok_or("WebGL requires Vulkan")?;
-            let raw = hal.raw_device();
-            let instance = hal.shared_instance().raw_instance();
-            let physical = hal.raw_physical_device();
+            let raw = device.raw_vk_device();
+            let instance = device.raw_vk_instance();
+            let physical = device.raw_physical_device();
             let usage = vk::ImageUsageFlags::from_raw(USAGE);
             let mut external =
                 vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEM);
@@ -122,9 +116,9 @@ impl Image {
                 device: device.clone(),
                 raw: raw.clone(),
                 image: raw.create_image(&create, None).map_err(vk_error)?,
-                family: hal.queue_family_index(),
+                family: device.graphics_queue_family(),
                 memory: vk::DeviceMemory::null(),
-                size: wgpu::Extent3d {
+                size: rune_gpu::Extent3d {
                     width: w,
                     height: h,
                     depth_or_array_layers: 1,
@@ -178,7 +172,7 @@ impl Image {
         }
     }
 
-    fn barrier(&self, encoder: &mut wgpu::CommandEncoder, acquire: bool) -> Result<(), String> {
+    fn barrier(&self, encoder: &mut rune_gpu::CommandEncoder, acquire: bool) -> Result<(), String> {
         let external = vk::QUEUE_FAMILY_EXTERNAL;
         let read = vk::AccessFlags::TRANSFER_READ;
         let none = vk::AccessFlags::empty();
@@ -202,74 +196,59 @@ impl Image {
             .dst_access_mask(dst)
             .subresource_range(range);
         // SAFETY: encoder and source use the same device. Only transfer queue
-        // ownership here, leaving the layout tracked by wgpu unchanged.
+        // ownership here, leaving the layout tracked by Rune unchanged.
         unsafe {
-            encoder.as_hal_mut::<Vulkan, _, _>(|hal| {
-                let command = hal.ok_or("not a Vulkan command encoder")?.raw_handle();
-                self.raw.cmd_pipeline_barrier(
-                    command,
-                    vk::PipelineStageFlags::ALL_COMMANDS,
-                    vk::PipelineStageFlags::ALL_COMMANDS,
-                    vk::DependencyFlags::empty(),
-                    &[],
-                    &[],
-                    &[barrier],
-                );
-                Ok(())
-            })
+            encoder
+                .with_raw_vk_cmd(|raw, command| {
+                    raw.cmd_pipeline_barrier(
+                        command,
+                        vk::PipelineStageFlags::ALL_COMMANDS,
+                        vk::PipelineStageFlags::ALL_COMMANDS,
+                        vk::DependencyFlags::empty(),
+                        &[],
+                        &[],
+                        &[barrier],
+                    );
+                })
+                .ok_or_else(|| "no Vulkan command encoder".into())
         }
     }
 
     fn copy(
         self: &Arc<Self>,
-        queue: &wgpu::Queue,
+        queue: &rune_gpu::Queue,
         lease: Arc<()>,
-    ) -> Result<wgpu::Texture, String> {
+    ) -> Result<rune_gpu::Texture, String> {
         let device = &self.device;
-        let mut desc = wgpu::TextureDescriptor {
+        let mut desc = rune_gpu::TextureDescriptor {
             label: Some("WebGL shared source"),
             size: self.size,
             mip_level_count: 1,
             sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::COPY_SRC,
+            dimension: rune_gpu::TextureDimension::D2,
+            format: rune_gpu::TextureFormat::Rgba8Unorm,
+            usage: rune_gpu::TextureUsages::COPY_SRC,
             view_formats: &[],
-        };
-        let usage = wgpu::TextureUses::COPY_SRC;
-        let raw_desc = wgpu::hal::TextureDescriptor {
-            label: desc.label,
-            size: self.size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: desc.dimension,
-            format: desc.format,
-            usage,
-            memory_flags: wgpu::hal::MemoryFlags::empty(),
-            view_formats: vec![],
         };
         let keep = self.clone();
         // SAFETY: ANGLE released this exact image in TRANSFER_SRC_OPTIMAL
         // and completed glFinish before the socket acknowledgement. The drop
         // callback holds image + memory even if the context closes mid-copy.
         let source = unsafe {
-            let raw = device
-                .as_hal::<Vulkan>()
-                .ok_or("no Vulkan device")?
-                .texture_from_raw(
-                    self.image,
-                    &raw_desc,
-                    Some(Box::new(move || drop(keep))),
-                    wgpu::hal::vulkan::TextureMemory::External,
-                );
-            device.create_texture_from_hal::<Vulkan>(raw, &desc, usage)
+            device.texture_from_vk_image_with_components(
+                self.image,
+                &desc,
+                Some(Box::new(move || drop(keep))),
+                vk::ComponentMapping::default(),
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            )
         };
         desc.label = Some("WebGL canvas");
         // The same retained copy is sampled for display and used for explicit
         // canvas snapshots. A normal frame never maps or reads its pixels.
-        desc.usage = wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC;
+        desc.usage = rune_gpu::TextureUsages::COPY_DST
+            | rune_gpu::TextureUsages::TEXTURE_BINDING
+            | rune_gpu::TextureUsages::COPY_SRC;
         let dst = device.create_texture(&desc);
         let mut commands = device.create_command_encoder(&Default::default());
         let mut acquire = device.create_command_encoder(&Default::default());
@@ -287,7 +266,7 @@ impl Image {
 pub struct Frame {
     image: Arc<Image>,
     lease: Arc<()>,
-    result: Arc<OnceLock<Result<wgpu::Texture, String>>>,
+    result: Arc<OnceLock<Result<rune_gpu::Texture, String>>>,
 }
 impl Frame {
     pub fn width(&self) -> u32 {
@@ -301,9 +280,9 @@ impl Frame {
     }
     pub fn texture(
         &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Result<wgpu::Texture, String> {
+        device: &rune_gpu::Device,
+        queue: &rune_gpu::Queue,
+    ) -> Result<rune_gpu::Texture, String> {
         if !crate::gpu::same_device(&self.image.device, device) {
             return Err("WebGL GPU changed".into());
         }

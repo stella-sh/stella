@@ -644,9 +644,9 @@ struct Lighting {
 struct Lit {
     renderer: LightRenderer,
     size: (u32, u32),
-    view: wgpu::TextureView,
-    uniform: wgpu::Buffer,
-    bind: Option<wgpu::BindGroup>,
+    view: rune_gpu::TextureView,
+    uniform: rune_gpu::Buffer,
+    bind: Option<rune_gpu::BindGroup>,
     drew: bool,
     seen: bool,
 }
@@ -655,11 +655,11 @@ struct Gpu {
     #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
     pages: crate::gl_compositor::Pages,
     key: DeviceKey,
-    format: wgpu::TextureFormat,
+    format: rune_gpu::TextureFormat,
     fx: FxRenderer,
     lights: HashMap<u32, Lit>,
     blit: Option<Blit>,
-    clear: wgpu::TextureView,
+    clear: rune_gpu::TextureView,
 }
 
 struct SlideTrack {
@@ -757,8 +757,8 @@ pub struct Comp {
     animating: bool,
     morphs: HashMap<u32, Morph>,
     swap: crate::swapfx::Swap,
-    warming: Option<std::sync::mpsc::Receiver<(wgpu::Device, wgpu::TextureFormat, FxRenderer)>>,
-    ahead_for: Option<(DeviceKey, wgpu::TextureFormat)>,
+    warming: Option<std::sync::mpsc::Receiver<(rune_gpu::Device, rune_gpu::TextureFormat, FxRenderer)>>,
+    ahead_for: Option<(DeviceKey, rune_gpu::TextureFormat)>,
     looks: HashMap<SlotKey, Look>,
     painted: HashMap<SlotKey, (usize, [f32; 4])>,
     order: Vec<SlotKey>,
@@ -814,11 +814,11 @@ impl Comp {
     /// on `device` on another thread meanwhile. On a cold Metal shader cache (the first launch
     /// after an update) the first frame would otherwise compile them on the drawing thread.
     #[cfg(any(target_os = "ios", target_os = "android"))]
-    pub fn prewarmed(window: Option<u32>, device: wgpu::Device, format: wgpu::TextureFormat, effects: Vec<(Fx, FxSlot)>) -> Comp {
+    pub fn prewarmed(window: Option<u32>, device: rune_gpu::Device, format: rune_gpu::TextureFormat, effects: Vec<(Fx, FxSlot)>) -> Comp {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let built = std::thread::Builder::new().name("fx-prewarm".into()).spawn(move || {
             let mut fx = FxRenderer::new(&device, format, FxOptions { dither: true });
-            fx.add_format(&device, wgpu::TextureFormat::Rgba16Float);
+            fx.add_format(&device, rune_gpu::TextureFormat::Rgba16Float);
             fx.warm(&effects);
             tx.send((device, format, fx)).ok();
         });
@@ -828,9 +828,9 @@ impl Comp {
     }
 
     #[cfg(any(windows, target_os = "linux"))]
-    pub fn warm_cache(device: &wgpu::Device, format: wgpu::TextureFormat) {
+    pub fn warm_cache(device: &rune_gpu::Device, format: rune_gpu::TextureFormat) {
         let mut fx = FxRenderer::new(device, format, FxOptions { dither: true });
-        fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+        fx.add_format(device, rune_gpu::TextureFormat::Rgba16Float);
         fx.warm(&[Comp::frosted_glass()]);
     }
 
@@ -838,7 +838,7 @@ impl Comp {
         (Fx::lens(LensParams { frost: 1.0, ..LensParams::default() }), FxSlot::default().measure(true))
     }
 
-    fn take_warmed(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, wait: bool) -> Result<Option<FxRenderer>, ()> {
+    fn take_warmed(&mut self, device: &rune_gpu::Device, format: rune_gpu::TextureFormat, wait: bool) -> Result<Option<FxRenderer>, ()> {
         let Some(rx) = self.warming.take() else { return Ok(None) };
         let built = if wait {
             rx.recv().ok()
@@ -1364,7 +1364,7 @@ impl Compositor<Win> for Comp {
         self.animating || (self.window.is_none() && self.swap.animating())
     }
 
-    fn gpu_ahead(&mut self, gpu: &GpuHandle, format: wgpu::TextureFormat) {
+    fn gpu_ahead(&mut self, gpu: &GpuHandle, format: rune_gpu::TextureFormat) {
         #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
         crate::gl_compositor::remember(gpu);
         let ahead = (gpu.key(), format);
@@ -1376,7 +1376,7 @@ impl Compositor<Win> for Comp {
         let built = std::thread::Builder::new().name("fx-ahead".into()).spawn(move || {
             gpu.with(|device, _| {
                 let mut fx = FxRenderer::new(device, format, FxOptions { dither: true });
-                fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+                fx.add_format(device, rune_gpu::TextureFormat::Rgba16Float);
                 fx.warm(&[Comp::frosted_glass()]);
                 tx.send((device.clone(), format, fx)).ok();
             });
@@ -1412,7 +1412,7 @@ impl Compositor<Win> for Comp {
         })
     }
 
-    fn trim(&mut self, device: &wgpu::Device) {
+    fn trim(&mut self, device: &rune_gpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
         }
@@ -1421,7 +1421,7 @@ impl Compositor<Win> for Comp {
         }
     }
 
-    fn give_back(&mut self, device: &wgpu::Device) {
+    fn give_back(&mut self, device: &rune_gpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
             gpu.fx.give_back();
@@ -2074,16 +2074,16 @@ impl Compositor<Win> for Comp {
                 return;
             };
             let mut fx = warmed.unwrap_or_else(|| FxRenderer::new(device, f.format, FxOptions { dither: true }));
-            fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+            fx.add_format(device, rune_gpu::TextureFormat::Rgba16Float);
             let clear = device
-                .create_texture(&wgpu::TextureDescriptor {
+                .create_texture(&rune_gpu::TextureDescriptor {
                     label: Some("fx clear"),
-                    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                    size: rune_gpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
                     mip_level_count: 1,
                     sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    dimension: rune_gpu::TextureDimension::D2,
+                    format: rune_gpu::TextureFormat::Rgba16Float,
+                    usage: rune_gpu::TextureUsages::TEXTURE_BINDING | rune_gpu::TextureUsages::COPY_DST,
                     view_formats: &[],
                 })
                 .create_view(&Default::default());
@@ -2405,25 +2405,25 @@ fn settings(s: &LightSpec, t: f32) -> Settings {
 }
 
 impl Lit {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32)) -> Lit {
-        let out = device.create_texture(&wgpu::TextureDescriptor {
+    fn new(device: &rune_gpu::Device, queue: &rune_gpu::Queue, size: (u32, u32)) -> Lit {
+        let out = device.create_texture(&rune_gpu::TextureDescriptor {
             label: Some("light out"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            size: rune_gpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            dimension: rune_gpu::TextureDimension::D2,
+            format: rune_gpu::TextureFormat::Rgba16Float,
+            usage: rune_gpu::TextureUsages::RENDER_ATTACHMENT | rune_gpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+        let uniform = device.create_buffer(&rune_gpu::BufferDescriptor {
             label: Some("light blit"),
             size: 64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            usage: rune_gpu::BufferUsages::UNIFORM | rune_gpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         Lit {
-            renderer: LightRenderer::new(device, queue, size.0, size.1, wgpu::TextureFormat::Rgba16Float),
+            renderer: LightRenderer::new(device, queue, size.0, size.1, rune_gpu::TextureFormat::Rgba16Float),
             size,
             view: out.create_view(&Default::default()),
             uniform,
@@ -2465,27 +2465,27 @@ fn sd(p: vec2f, half: vec2f, r: f32) -> f32 {
 "#;
 
 struct Blit {
-    module: wgpu::ShaderModule,
-    layout: wgpu::BindGroupLayout,
-    pipes: std::cell::RefCell<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
+    module: rune_gpu::ShaderModule,
+    layout: rune_gpu::BindGroupLayout,
+    pipes: std::cell::RefCell<HashMap<rune_gpu::TextureFormat, rune_gpu::RenderPipeline>>,
 }
 
 impl Blit {
-    fn new(device: &wgpu::Device) -> Blit {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("light blit"), source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+    fn new(device: &rune_gpu::Device) -> Blit {
+        let module = device.create_shader_module(rune_gpu::ShaderModuleDescriptor { label: Some("light blit"), source: rune_gpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
+        let layout = device.create_bind_group_layout(&rune_gpu::BindGroupLayoutDescriptor {
             label: Some("light blit"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
+                rune_gpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    visibility: rune_gpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: rune_gpu::BindingType::Buffer { ty: rune_gpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
+                rune_gpu::BindGroupLayoutEntry {
                     binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                    visibility: rune_gpu::ShaderStages::FRAGMENT,
+                    ty: rune_gpu::BindingType::Texture { sample_type: rune_gpu::TextureSampleType::Float { filterable: false }, view_dimension: rune_gpu::TextureViewDimension::D2, multisampled: false },
                     count: None,
                 },
             ],
@@ -2493,15 +2493,15 @@ impl Blit {
         Blit { module, layout, pipes: Default::default() }
     }
 
-    fn bind(&self, device: &wgpu::Device, uniform: &wgpu::Buffer, view: &wgpu::TextureView) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+    fn bind(&self, device: &rune_gpu::Device, uniform: &rune_gpu::Buffer, view: &rune_gpu::TextureView) -> rune_gpu::BindGroup {
+        device.create_bind_group(&rune_gpu::BindGroupDescriptor {
             label: Some("light blit"),
             layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) }],
+            entries: &[rune_gpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }, rune_gpu::BindGroupEntry { binding: 1, resource: rune_gpu::BindingResource::TextureView(view) }],
         })
     }
 
-    fn write(&self, queue: &wgpu::Queue, uniform: &wgpu::Buffer, rect: [f32; 4], radii: [f32; 4], size: (u32, u32)) {
+    fn write(&self, queue: &rune_gpu::Queue, uniform: &rune_gpu::Buffer, rect: [f32; 4], radii: [f32; 4], size: (u32, u32)) {
         let v: [f32; 16] = [
             rect[0], rect[1], rect[2], rect[3],
             radii[0].abs(), radii[1].abs(), radii[2].abs(), radii[3].abs(),
@@ -2515,19 +2515,19 @@ impl Blit {
         queue.write_buffer(uniform, 0, &bytes);
     }
 
-    fn draw(&self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, bind: &wgpu::BindGroup) {
+    fn draw(&self, device: &rune_gpu::Device, pass: &mut rune_gpu::RenderPass<'_>, format: rune_gpu::TextureFormat, bind: &rune_gpu::BindGroup) {
         let mut pipes = self.pipes.borrow_mut();
         let pipe = pipes.entry(format).or_insert_with(|| {
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("light blit"), bind_group_layouts: &[Some(&self.layout)], immediate_size: 0 });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            let layout = device.create_pipeline_layout(&rune_gpu::PipelineLayoutDescriptor { label: Some("light blit"), bind_group_layouts: &[Some(&self.layout)], immediate_size: 0 });
+            device.create_render_pipeline(&rune_gpu::RenderPipelineDescriptor {
                 label: Some("light blit"),
                 layout: Some(&layout),
-                vertex: wgpu::VertexState { module: &self.module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-                fragment: Some(wgpu::FragmentState {
+                vertex: rune_gpu::VertexState { module: &self.module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+                fragment: Some(rune_gpu::FragmentState {
                     module: &self.module,
                     entry_point: Some("fs"),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(rune_gpu::ColorTargetState { format, blend: Some(rune_gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: rune_gpu::ColorWrites::ALL })],
                 }),
                 primitive: Default::default(),
                 depth_stencil: None,

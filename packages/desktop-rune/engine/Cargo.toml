@@ -17,7 +17,8 @@ rune-notify = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cdd
 rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 rune-light = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
-wgpu = { version = "~30.0.1", default-features = false }
+# Stella's shaders share bindings across entry points and use the full WGSL dialect.
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
@@ -30,7 +31,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "1c55ee4fa422bbead881ab3fe229b9dfdcef5776", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "ce0c1e64910d086ac6b8e79d6eb982f28f362f73", default-features = false, features = ["locale"] }
 
 
 
@@ -38,7 +39,6 @@ psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 objc2 = "0.6"
 block2 = "0.6"
 dispatch2 = "0.3"
@@ -114,7 +114,7 @@ wry = { path = "vendor/wry" }
 # blocking as published plus `vendor/blocking.patch` (an idle pool thread that never stops waits for work without waking twice a second); re-made by `scripts/vendor-blocking.sh`.
 blocking = { path = "vendor/blocking" }
 # parley_engine 0.13 (under Blitz, for native HTML pages) as published with its icu ~2.3 pins lifted to 2.4 and the
-# dictionary markers moved to V2; the 0.12 the rest of the engine uses stays Rune's fork below.
+# dictionary markers moved to V2.
 parley_engine_013 = { path = "vendor/parley_engine-0.13", package = "parley_engine" }
 # Blitz as published plus `vendor/blitz.patch` (native HTML pages: <canvas> 2D backing stores, inline box
 # margins/padding, form controls, inline background-clip: text, position: sticky); re-made by `scripts/vendor-blitz.sh`.
@@ -123,10 +123,11 @@ blitz-paint = { path = "vendor/blitz-paint" }
 # anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
 # thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
 anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
+# Match Rune's vendored GPU dependencies (including the Metal fallback).
+wgpu = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 naga = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "a360f418e37cddda8f66867e745a2cc8b9b02236" }
 
 [profile.release]
 codegen-units = 16

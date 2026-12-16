@@ -16,6 +16,8 @@ mod dictation;
 #[cfg(target_os = "linux")]
 mod driver_env;
 mod display_watch;
+#[cfg(windows)]
+mod dxbc;
 mod engine;
 mod font_files;
 mod fx;
@@ -748,13 +750,13 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
 /// Windows: render pipelines come from (and new ones go to) an on-disk D3D12 pipeline library
 /// under the launcher root's `cache`, one file per engine build: a launch or GPU wake makes its
 /// pipelines without converting DXBC or running the driver's compiler
-/// (`wgpu::hal::dx12::pipeline_store`; the Vulkan one is in `trim::init`). Files of other builds
+/// (`rune_gpu::dx12::pipeline_store`; the Vulkan one is in `trim::init`). Files of other builds
 /// go. `STELLA_GPU_PIPELINE_CACHE` names the file instead, `0` turns it off.
 #[cfg(windows)]
 fn dx12_pipeline_store() {
     match std::env::var_os("STELLA_GPU_PIPELINE_CACHE") {
         Some(v) if v == "0" => return,
-        Some(path) if !path.is_empty() => return wgpu::hal::dx12::pipeline_store::set_file(path.into()),
+        Some(path) if !path.is_empty() => return rune_gpu::dx12::pipeline_store::set_file(path.into()),
         _ => {}
     }
     let Some(dir) = launcher_root().map(|r| r.join("cache")) else { return };
@@ -764,7 +766,7 @@ fn dx12_pipeline_store() {
         h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
     }
     let name = format!("dx12-pipelines-{h:016x}.bin");
-    wgpu::hal::dx12::pipeline_store::set_file(dir.join(&name));
+    rune_gpu::dx12::pipeline_store::set_file(dir.join(&name));
     let _ = std::thread::Builder::new().name("dx12-pipelines-tidy".into()).spawn(move || {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let other = entry.file_name().to_string_lossy().into_owned();
@@ -806,23 +808,22 @@ fn main() {
         let root = std::env::args().nth(2).unwrap_or_else(rune_root);
         std::process::exit(js_modules::graph_status(std::path::Path::new(&root)));
     }
+    // Both warm-up paths run before App::compositor installs the WGSL compiler.
+    rune_gpu::register_wgsl_compiler();
     #[cfg(windows)]
-    dx12_pipeline_store();
+    {
+        dx12_pipeline_store();
+        // Register before either the headless cache warm-up or normal GPU startup.
+        dxbc::register();
+    }
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
     // Windows Defender's binary scan and the D3D12 per-exe shader cache DB (a window never shown);
     // on Linux the driver's per-executable shader cache (NVIDIA's), with no window or display.
     #[cfg(any(windows, target_os = "linux"))]
     if std::env::args().nth(1).as_deref() == Some("--warm-gpu-cache") {
-        #[cfg(windows)]
-        {
-            mod dxbc {
-                include!("dxbc/wgpu_dxbc_table.rs");
-            }
-            rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
-        }
         let ok = rune::warm_gpu_cache_with(fx::Comp::warm_cache).is_ok();
         #[cfg(windows)]
-        wgpu::hal::dx12::pipeline_store::save();
+        rune_gpu::dx12::pipeline_store::save();
         std::process::exit(if ok { 0 } else { 1 });
     }
     #[cfg(all(target_os = "linux", feature = "webview"))]
@@ -844,15 +845,6 @@ fn main() {
     }
     #[cfg(unix)]
     catch_quit_signals();
-    // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
-    // them with FXC on the window thread; Rune's own come with Rune.
-    #[cfg(windows)]
-    {
-        mod dxbc {
-            include!("dxbc/wgpu_dxbc_table.rs");
-        }
-        rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
-    }
     metrics::mark_process_start();
     windows::seed_appearance();
     let last_frame = (cfg!(any(windows, target_os = "linux", target_os = "macos"))
@@ -886,7 +878,7 @@ fn main() {
     let boot = spawn_ts();
     boot_probe::mark(if js_host::active() { "vm-up" } else { "host-spawned" });
     {
-        rune::render::warm_gpu(wgpu::Features::empty());
+        rune::render::warm_gpu(rune_gpu::Features::empty());
         let root = rune_root();
         for rel in ["ui/theme/fonts/manrope.ttf", "ui/theme/fonts/mona-sans.ttf"] {
             if let Ok(bytes) = font_files::load(&format!("{root}/{rel}")) {
