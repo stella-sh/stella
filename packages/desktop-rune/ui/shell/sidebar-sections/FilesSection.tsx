@@ -22,7 +22,8 @@ import { bucketByRecency } from "@/shared/lib/recency-buckets";
 import { fileMenu } from "@/platform/context-menu";
 import { openWithMenuItem } from "@/shared/lib/open-with";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
-import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
+import { useBackendAccountEpoch, useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
 import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
 import { KeptMark } from "@/features/cloud/DriveKeepMark";
@@ -758,6 +759,20 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   );
 });
 
+const AutomaticCopiesLink = memo(function AutomaticCopiesLink({ onPress }: { onPress: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const { isCloudConversationReady } = useCloudConversationSession();
+  if (!useHasAutomaticCopies(isCloudConversationReady)) return null;
+  return (
+    <row id="files-automatic-copies" role="button" label={t("shell.files.copies.title")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={2} px={6} radius={radius.sm} hover={filesLook(tk).rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onPress}>
+      <Icon icon={Icons.stella.CloudIcon} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
+      <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>{t("shell.files.copies.title")}</text>
+      <Icon icon={Icons.stella.ChevronRight} size={14} color={tk.c.textMuted} />
+    </row>
+  );
+});
+
 const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count: number; onPress: () => void }) {
   const t = useT();
   const tk = useTokens();
@@ -775,7 +790,7 @@ const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count:
   );
 });
 
-const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: () => void }) {
+const FilesSubheader = memo(function FilesSubheader({ title, onBack }: { title: string; onBack: () => void }) {
   const t = useT();
   const tk = useTokens();
   const l = filesLook(tk);
@@ -783,7 +798,7 @@ const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: ()
     <row id="files-other-back" role="button" label={t("shell.files.backToFiles")} focusable shrink={false} align="center" gap={6} h={32} mx={10} mt={8} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onBack}>
       <Icon icon={Icons.stella.ChevronLeft} size={15} strokeWidth={2} color={tk.c.textMuted} />
       <text {...look(fontSize.base, 500)} grow={1} minW={0} color={tk.c.textStrong} nowrap truncate>
-        {t("shell.files.otherFiles")}
+        {title}
       </text>
     </row>
   );
@@ -794,20 +809,32 @@ export function FilesSection() {
   const entries = useWorkFileEntries();
   const split = splitWorkFiles(entries);
   const [otherOpen, setOtherOpen] = useViewState("files.otherOpen", false);
+  const epoch = useBackendAccountEpoch();
+  const [copiesFor, setCopiesFor] = useState<number | null>(null);
   const showingOther = otherOpen && split.other.length > 0;
   return (
     <col id="work-section" grow={1} minH={0} minW={0} clip={0}>
       <col id="work-section-body" grow={1} minH={0} minW={0} w="full" maxW={880} px={20} selfAlign="center" clip={0}>
-        {showingOther ? <OtherFilesHeader onBack={() => setOtherOpen(false)} /> : null}
-        <WorkListFilesOnly
-          key={showingOther ? "other" : "everyday"}
-          section={showingOther ? "files-other" : "files"}
-          idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title={t("shell.files.onlyOtherTitle")} body={t("shell.files.onlyOtherBody")} /> : null}
-          embedded={false}
-          entries={showingOther ? split.other : split.everyday}
-        />
-        {!showingOther && split.other.length > 0 ? <OtherFilesLink count={split.other.length} onPress={() => setOtherOpen(true)} /> : null}
-        {showingOther ? null : <RecentlyDeletedLink />}
+        {copiesFor === epoch ? (
+          <>
+            <FilesSubheader title={t("shell.files.copies.title")} onBack={() => setCopiesFor(null)} />
+            <AutomaticCopies />
+          </>
+        ) : (
+          <>
+            {showingOther ? <FilesSubheader title={t("shell.files.otherFiles")} onBack={() => setOtherOpen(false)} /> : null}
+            <WorkListFilesOnly
+              key={showingOther ? "other" : "everyday"}
+              section={showingOther ? "files-other" : "files"}
+              idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title={t("shell.files.onlyOtherTitle")} body={t("shell.files.onlyOtherBody")} /> : null}
+              embedded={false}
+              entries={showingOther ? split.other : split.everyday}
+            />
+            {!showingOther && split.other.length > 0 ? <OtherFilesLink count={split.other.length} onPress={() => setOtherOpen(true)} /> : null}
+            {showingOther ? null : <AutomaticCopiesLink onPress={() => setCopiesFor(epoch)} />}
+            {showingOther ? null : <RecentlyDeletedLink />}
+          </>
+        )}
       </col>
     </col>
   );

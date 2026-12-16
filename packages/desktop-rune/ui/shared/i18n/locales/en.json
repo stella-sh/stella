@@ -5417,6 +5417,15 @@
       "emptyTitle": "No files yet",
       "emptyBody": "Files from Stella show up here.",
       "recentlyDeleted": "Recently deleted",
+      "copies": {
+        "title": "Automatic copies",
+        "about": "Stella saves copies of files linked in replies and Views so you can open them on other devices.",
+        "empty": "No automatic copies in Drive.",
+        "remove": "Remove copy",
+        "removeAll": "Remove all copies",
+        "impact": "Original files stay where they are. You may need the source device online to open the links again.",
+        "loadFailed": "Couldn’t load automatic copies."
+      },
       "otherFiles": "Other files",
       "otherFilesLabel": "Other files, {count}",
       "otherFilesTitle": "Code, logs, archives and the rest",

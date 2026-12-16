@@ -5417,6 +5417,15 @@
       "emptyTitle": "Inga filer ännu",
       "emptyBody": "Filer från Stella visas här.",
       "recentlyDeleted": "Nyligen raderade",
+      "copies": {
+        "title": "Automatiska kopior",
+        "about": "Stella sparar kopior av filer som länkas i svar och vyer så att du kan öppna dem på andra enheter.",
+        "empty": "Inga automatiska kopior i Drive.",
+        "remove": "Ta bort kopia",
+        "removeAll": "Ta bort alla kopior",
+        "impact": "Originalfilerna ligger kvar. Enheten där de finns kan behöva vara online för att länkarna ska gå att öppna igen.",
+        "loadFailed": "Det gick inte att läsa in automatiska kopior."
+      },
       "otherFiles": "Övriga filer",
       "otherFilesLabel": "Övriga filer, {count}",
       "otherFilesTitle": "Kod, loggar, arkiv och resten",

@@ -5417,6 +5417,15 @@
       "emptyTitle": "Ei vielä tiedostoja",
       "emptyBody": "Stellan tiedostot näkyvät täällä.",
       "recentlyDeleted": "Äskettäin poistetut",
+      "copies": {
+        "title": "Automaattiset kopiot",
+        "about": "Stella tallentaa kopiot vastauksissa ja näkymissä linkitetyistä tiedostoista, jotta voit avata ne muilla laitteilla.",
+        "empty": "Drivessa ei ole automaattisia kopioita.",
+        "remove": "Poista kopio",
+        "removeAll": "Poista kaikki kopiot",
+        "impact": "Alkuperäiset tiedostot säilyvät paikoillaan. Linkkien avaaminen uudelleen saattaa edellyttää, että lähdelaite on verkossa.",
+        "loadFailed": "Automaattisia kopioita ei voitu ladata."
+      },
       "otherFiles": "Muut tiedostot",
       "otherFilesLabel": "Muut tiedostot, {count}",
       "otherFilesTitle": "Koodi, lokit, arkistot ja muut",

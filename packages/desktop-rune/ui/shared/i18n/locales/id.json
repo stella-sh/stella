@@ -5370,6 +5370,15 @@
       "emptyTitle": "Belum ada file",
       "emptyBody": "File dari Stella muncul di sini.",
       "recentlyDeleted": "Baru dihapus",
+      "copies": {
+        "title": "Salinan otomatis",
+        "about": "Stella menyimpan salinan file yang ditautkan dalam balasan dan tampilan agar Anda dapat membukanya di perangkat lain.",
+        "empty": "Tidak ada salinan otomatis di Drive.",
+        "remove": "Hapus salinan",
+        "removeAll": "Hapus semua salinan",
+        "impact": "File asli tetap di tempatnya. Perangkat asal mungkin harus online agar tautan bisa dibuka lagi.",
+        "loadFailed": "Salinan otomatis tidak dapat dimuat."
+      },
       "otherFiles": "File lainnya",
       "otherFilesLabel": "File lainnya, {count}",
       "otherFilesTitle": "Kode, log, arsip, dan lainnya",

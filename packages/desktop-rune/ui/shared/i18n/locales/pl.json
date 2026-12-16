@@ -5511,6 +5511,15 @@
       "emptyTitle": "Nie ma jeszcze plików",
       "emptyBody": "Tutaj pojawiają się pliki od Stelli.",
       "recentlyDeleted": "Ostatnio usunięte",
+      "copies": {
+        "title": "Automatyczne kopie",
+        "about": "Stella zapisuje kopie plików, do których prowadzą linki w odpowiedziach i widokach, aby można je było otwierać na innych urządzeniach.",
+        "empty": "Brak automatycznych kopii na Dysku.",
+        "remove": "Usuń kopię",
+        "removeAll": "Usuń wszystkie kopie",
+        "impact": "Oryginalne pliki pozostaną na swoim miejscu. Aby ponownie otworzyć linki, urządzenie źródłowe może wymagać połączenia z internetem.",
+        "loadFailed": "Nie udało się wczytać automatycznych kopii."
+      },
       "otherFiles": "Inne pliki",
       "otherFilesLabel": "Inne pliki, {count}",
       "otherFilesTitle": "Kod, logi, archiwa i cała reszta",

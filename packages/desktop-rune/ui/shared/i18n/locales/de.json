@@ -5417,6 +5417,15 @@
       "emptyTitle": "Noch keine Dateien",
       "emptyBody": "Dateien von Stella erscheinen hier.",
       "recentlyDeleted": "Zuletzt gelöscht",
+      "copies": {
+        "title": "Automatische Kopien",
+        "about": "Stella speichert Kopien der in Antworten und Ansichten verlinkten Dateien, damit du sie auf anderen Geräten öffnen kannst.",
+        "empty": "Keine automatischen Kopien in Drive.",
+        "remove": "Kopie entfernen",
+        "removeAll": "Alle Kopien entfernen",
+        "impact": "Die Originaldateien bleiben erhalten. Um die Links erneut zu öffnen, muss das Quellgerät eventuell online sein.",
+        "loadFailed": "Automatische Kopien konnten nicht geladen werden."
+      },
       "otherFiles": "Andere Dateien",
       "otherFilesLabel": "Andere Dateien, {count}",
       "otherFilesTitle": "Code, Protokolle, Archive und der Rest",

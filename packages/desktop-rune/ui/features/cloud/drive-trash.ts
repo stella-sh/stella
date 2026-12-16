@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { copyDisplayPath } from "./copy-display-path";
 import type { DriveTrashEntry } from "@stella/contracts/backend/drive";
 import { backendClient } from "@/platform/backend/backend-client";
 import { displayTabs } from "@/features/workspace-display/tab-store";
@@ -75,7 +76,7 @@ export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> =
       showToast({
         title:
           restored.length === 1
-            ? translateNow("cloudDrive.trash.restoredTo", { path: restored[0]!.path })
+            ? translateNow("cloudDrive.trash.restoredTo", { path: copyDisplayPath(restored[0]!.path) })
             : translatePluralNow("cloudDrive.trash.restoredMany", restored.length),
         ...(renamed > 0 ? { description: translatePluralNow("cloudDrive.trash.renamed", renamed) } : {}),
       });

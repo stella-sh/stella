@@ -5370,6 +5370,15 @@
       "emptyTitle": "Chưa có tệp nào",
       "emptyBody": "Các tệp Stella tạo hoặc chia sẻ sẽ hiển thị ở đây.",
       "recentlyDeleted": "Đã xóa gần đây",
+      "copies": {
+        "title": "Bản sao tự động",
+        "about": "Stella lưu bản sao của các tệp được liên kết trong câu trả lời và chế độ xem để bạn có thể mở trên thiết bị khác.",
+        "empty": "Không có bản sao tự động trong Drive.",
+        "remove": "Xóa bản sao",
+        "removeAll": "Xóa tất cả bản sao",
+        "impact": "Tệp gốc vẫn ở nguyên vị trí. Bạn có thể cần kết nối thiết bị nguồn với mạng để mở lại các liên kết.",
+        "loadFailed": "Không thể tải bản sao tự động."
+      },
       "otherFiles": "Tệp khác",
       "otherFilesLabel": "Tệp khác, {count}",
       "otherFilesTitle": "Mã, nhật ký, tệp nén và các tệp còn lại",

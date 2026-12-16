@@ -5441,6 +5441,15 @@
       "emptyTitle": "Nenhum arquivo ainda",
       "emptyBody": "Os arquivos da Stella aparecem aqui.",
       "recentlyDeleted": "Apagados recentemente",
+      "copies": {
+        "title": "Cópias automáticas",
+        "about": "A Stella salva cópias dos arquivos vinculados em respostas e visualizações para que você possa abri-los em outros dispositivos.",
+        "empty": "Nenhuma cópia automática no Drive.",
+        "remove": "Remover cópia",
+        "removeAll": "Remover todas as cópias",
+        "impact": "Os arquivos originais permanecem onde estão. Talvez o dispositivo de origem precise estar online para abrir os links de novo.",
+        "loadFailed": "Não foi possível carregar as cópias automáticas."
+      },
       "otherFiles": "Outros arquivos",
       "otherFilesLabel": "Outros arquivos, {count}",
       "otherFilesTitle": "Código, logs, arquivos compactados e o restante",

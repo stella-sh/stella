@@ -5417,6 +5417,15 @@
       "emptyTitle": "Henüz dosya yok",
       "emptyBody": "Stella'dan gelen dosyalar burada görünür.",
       "recentlyDeleted": "Son silinenler",
+      "copies": {
+        "title": "Otomatik kopyalar",
+        "about": "Stella, diğer cihazlarda açabilmeniz için yanıtlarda ve görünümlerde bağlantısı verilen dosyaların kopyalarını kaydeder.",
+        "empty": "Drive’da otomatik kopya yok.",
+        "remove": "Kopyayı kaldır",
+        "removeAll": "Tüm kopyaları kaldır",
+        "impact": "Orijinal dosyalar yerinde kalır. Bağlantıları yeniden açmak için kaynak cihazın çevrimiçi olması gerekebilir.",
+        "loadFailed": "Otomatik kopyalar yüklenemedi."
+      },
       "otherFiles": "Diğer dosyalar",
       "otherFilesLabel": "Diğer dosyalar, {count}",
       "otherFilesTitle": "Kod, günlükler, arşivler ve diğerleri",

@@ -5511,6 +5511,15 @@
       "emptyTitle": "Zatím žádné soubory",
       "emptyBody": "Tady se zobrazují soubory od Stelly.",
       "recentlyDeleted": "Nedávno smazané",
+      "copies": {
+        "title": "Automatické kopie",
+        "about": "Stella ukládá kopie souborů odkazovaných v odpovědích a zobrazeních, abyste je mohli otevřít na jiných zařízeních.",
+        "empty": "Na Disku nejsou žádné automatické kopie.",
+        "remove": "Odebrat kopii",
+        "removeAll": "Odebrat všechny kopie",
+        "impact": "Původní soubory zůstanou na svém místě. K opětovnému otevření odkazů může být nutné připojit původní zařízení k internetu.",
+        "loadFailed": "Automatické kopie se nepodařilo načíst."
+      },
       "otherFiles": "Ostatní soubory",
       "otherFilesLabel": "Ostatní soubory, {count}",
       "otherFilesTitle": "Kód, protokoly, archivy a všechno ostatní",
