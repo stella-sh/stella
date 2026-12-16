@@ -61,10 +61,17 @@ const open = (file) => {
     if (!(st.mode & 0o200)) fs.chmodSync(realDir, (st.mode & 0o7777) | 0o200);
   }
   file.fd = fs.openSync(path.join(realDir, path.basename(target)), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600);
+  file.target = path.join(realDir, path.basename(target));
   fs.ftruncateSync(file.fd, file.size);
   return file.fd;
 };
 const finish = (file) => {
+  if (file.skipped) {
+    const held = fs.fstatSync(file.fd), current = fs.lstatSync(file.target, { throwIfNoEntry: false });
+    fs.closeSync(file.fd);
+    if (current && held.dev === current.dev && held.ino === current.ino) fs.unlinkSync(file.target);
+    return;
+  }
   fs.fchmodSync(file.fd, file.mode & 0o7777);
   // 100 ns past the millisecond, so float rounding can't land the time just below it.
   const when = file.mtime / 1000 + 1e-7;
@@ -79,12 +86,25 @@ for (const file of files) {
 }
 const fetchRange = async (job) => {
   const fd = open(job.file);
-  if (job.end < job.at) return;
+  if (job.end < job.at || job.file.skipped) return;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const response = await fetch(base + "/" + job.file.sha256, { headers: { authorization: "Bearer " + auth, range: "bytes=" + job.at + "-" + job.end } });
+      const url = base + "/" + job.file.sha256;
+      const headers = { authorization: "Bearer " + auth, range: "bytes=" + job.at + "-" + job.end };
+      let response = await fetch(url, { headers });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        headers["x-stella-world-deferred"] = encodeURIComponent(job.file.path);
+        response = await fetch(url, { headers });
+        if (response.status === 404 && response.headers.get("x-stella-world-superseded") === "1") {
+          await response.body?.cancel();
+          job.file.skipped = true;
+          return;
+        }
+      }
       const expected = "bytes " + job.at + "-" + job.end + "/" + job.file.size;
       if (response.status !== 206 || response.headers.get("content-range") !== expected) {
+        await response.body?.cancel();
         throw new Error("HTTP " + response.status + " " + response.headers.get("content-range") + ", wanted " + expected);
       }
       let position = job.at;
@@ -174,6 +194,7 @@ export const worldMaterializationCommand = (args: {
     `in_world_root() { if grep -qs " $root/drive ${DRIVE_VIEW_FS_TYPE} " /proc/mounts; then ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 ! -path "$root/drive" -exec "$@" -- {} +; else ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 -exec "$@" -- {} +; fi; }`,
     "in_world_root rm -rf || { in_world_root chmod -R u+rwX && in_world_root rm -rf; }",
     `if ${restorerAlive}; then kill "$old" 2>/dev/null || true; fi`,
+    `rm -rf -- ${shellQuote(restore.ready + ".skipped")}`,
     `rm -f -- ${shellQuote(restore.pid)} ${shellQuote(restore.ready)} ${shellQuote(restore.seed)} ${shellQuote(restore.pending)} ${shellQuote(restore.failed)}`,
     `rm -f -- ${shellQuote(index)} ${shellQuote(pendingPush)}`,
     "t_wipe=$(date +%s%3N)",

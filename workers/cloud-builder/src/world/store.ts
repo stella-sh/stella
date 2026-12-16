@@ -5,6 +5,7 @@ import {
   parentPath,
   pathWithin,
 } from "./path.js";
+import { WORLD_CAPABILITY_TTL_MS } from "../world-capability.js";
 import { abortUpload } from "./abort-uploads.js";
 import { executeWorldTool, type WorldToolFileApi } from "./tools.js";
 import {
@@ -46,6 +47,15 @@ import {
   storedViewPath,
   type WorldView,
 } from "./view.js";
+
+type TarPage = {
+  manifest: string;
+  sqlite: Set<string>;
+  objects: Set<string>;
+  paused?: { since: number; expire(): void };
+};
+
+type EmitChunk = (chunk: Uint8Array) => Promise<void>;
 
 type NodeRow = {
   node_id: number;
@@ -297,7 +307,9 @@ const LEGACY_SAVE_META = "legacy_save";
 const UPLOAD_PART_META = "upload_part:";
 /** R2 multipart parts other than the last must all be one size of at least 5 MiB. */
 export const WORLD_R2_MIN_PART_BYTES = 5 * 1024 * 1024;
-const WORLD_EXPORT_GC_FENCE_MS = 15 * 60_000;
+// Only a paused stream (never an active read) can be abandoned. Explicitly
+// close it before unlinking sources; a normal long pull can take many hours.
+const WORLD_EXPORT_IDLE_MS = 30 * 60_000;
 export const WORLD_R2_MAX_PART_BYTES = 96 * 1024 * 1024;
 const WORLD_R2_UPLOAD_TTL_MS = 7 * 86_400_000;
 
@@ -480,8 +492,8 @@ export class WorldSqlStore implements WorldToolFileApi {
     null;
   private snapGenCache: number | null = null;
   private verifiedDirs: Set<string> | null = null;
-  /** Exports still streaming, by start time. Garbage collection waits for them (see collectGarbage). */
-  private readonly streamingExports = new Map<symbol, number>();
+  private readonly streamingExports = new Set<symbol>();
+  private readonly tarPages = new Set<TarPage>();
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
   private earliestPinExpiryCache: number | null | undefined = undefined;
@@ -494,14 +506,14 @@ export class WorldSqlStore implements WorldToolFileApi {
     private readonly atomic: (run: () => void) => void,
   ) {
     this.objects = new ObjectJournal(sql, bucket, now);
-    this.archive = new WorldArchive(sql, bucket, this.objects, () => this.scopedR2Prefix(), atomic, () => this.exportsStreaming());
+    this.archive = new WorldArchive(sql, bucket, this.objects, () => this.scopedR2Prefix(), atomic, () => this.streamingExports.size > 0);
   }
 
   /** Snapshot lookups can now also await R2 pages. Hold the same fence as tar
    * readers until a complete response is ready, including across cold GC. */
   async reading<T>(run: () => Promise<T>): Promise<T> {
     const token = Symbol("read");
-    this.streamingExports.set(token, this.now());
+    this.streamingExports.add(token);
     try {
       return await run();
     } finally {
@@ -749,7 +761,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   /** Deletes a node nothing points at any more; its blob becomes a collection candidate. */
-  private dropNodeIfUnused(nodeId: number): void {
+  private dropNodeIfUnused(nodeId: number, erase = false): void {
     const dropped = this.sql
       .exec<{ blob_sha256: string | null }>(
         `DELETE FROM world_nodes
@@ -762,7 +774,32 @@ export class WorldSqlStore implements WorldToolFileApi {
         nodeId,
       )
       .toArray()[0];
-    if (dropped?.blob_sha256) this.noteBlobCandidate(dropped.blob_sha256);
+    if (dropped?.blob_sha256) {
+      const sha = dropped.blob_sha256;
+      this.noteBlobCandidate(sha);
+      if (erase) this.unpinBlobs([sha]);
+      else if (this.deferredWindow() > this.now() && this.blobRow(sha)?.storage === "r2") {
+        this.pinBlob(sha, this.now() + WORLD_CAPABILITY_TTL_MS);
+      }
+    }
+  }
+
+  // A deferred restore has one non-renewable capability for the tar and
+  // every subsequent range. Remember that an export could still be fetching,
+  // not a pin per listed file per sandbox. Only actual releases get a durable
+  // grace period; opening another tar never prolongs an already retired hash.
+  private deferredThrough?: number;
+
+  private deferredWindow(): number {
+    return this.deferredThrough ??= Number(this.sql.exec<MetaRow>(
+      "SELECT value FROM world_meta WHERE key='deferred_through'",
+    ).toArray()[0]?.value ?? 0);
+  }
+
+  private startDeferredWindow(): void {
+    const until = this.now() + WORLD_CAPABILITY_TTL_MS;
+    this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES ('deferred_through',?)", String(until));
+    this.deferredThrough = until;
   }
 
   private noteBlobCandidate(sha256: string): void {
@@ -1729,10 +1766,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     return { revision: mutation.revision };
   }
 
-  private pinBlob(sha256: string): void {
-    const expiresAt = this.now() + WORLD_BLOB_PIN_TTL_MS;
+  private pinBlob(sha256: string, expiresAt = this.now() + WORLD_BLOB_PIN_TTL_MS): void {
     this.sql.exec(
-      "INSERT INTO world_blob_pins(sha256, expires_at) VALUES (?, ?) ON CONFLICT(sha256) DO UPDATE SET expires_at = excluded.expires_at",
+      "INSERT INTO world_blob_pins(sha256, expires_at) VALUES (?, ?) ON CONFLICT(sha256) DO UPDATE SET expires_at = max(expires_at, excluded.expires_at)",
       sha256,
       expiresAt,
     );
@@ -2152,6 +2188,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       .toArray()
       .map((row) => row.r2_key);
     for (const key of keys) {
+      if (this.tarUses("objects", key)) continue;
       if (this.sql.exec("SELECT 1 FROM world_blobs WHERE r2_key = ? LIMIT 1", key).toArray().length > 0) {
         this.sql.exec("DELETE FROM world_r2_garbage WHERE r2_key = ?", key);
         continue;
@@ -2632,6 +2669,7 @@ export class WorldSqlStore implements WorldToolFileApi {
             (left, right) => right.path.length - left.path.length,
           )) {
             this.deleteLiveEntryRow(entry, manifest, forkId);
+            if (entry.blob_sha256) this.unpinBlobs([entry.blob_sha256]);
           }
           removed += 1;
         } else {
@@ -2778,7 +2816,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
     }
     if (span) scrubSpan(span);
-    for (const nodeId of released) this.dropNodeIfUnused(nodeId);
+    for (const nodeId of released) this.dropNodeIfUnused(nodeId, true);
     this.clearCleanParent(forkId);
     return dropped;
   }
@@ -3499,9 +3537,23 @@ export class WorldSqlStore implements WorldToolFileApi {
     };
   }
 
+  // Admission hint only, never the plan. Resolve the actual locations again
+  // after queueing; a migration could have replaced them in the meantime.
+  smallStandaloneBatch(hashes: string[]): boolean {
+    if (hashes.length < 6 || hashes.length > 64 || hashes.some((sha) => !/^[0-9a-f]{64}$/u.test(sha))) return false;
+    const rows = this.blobRows(hashes);
+    let bytes = 0;
+    for (const hash of hashes) {
+      const row = rows.get(hash);
+      if (!row || row.storage !== "r2" || row.pack_offset !== null) return false;
+      bytes += row.size;
+    }
+    return bytes <= WORLD_CHUNK_BYTES;
+  }
+
   /** The incremental client asks for the files in apply order. Resolve the entire
    * group before sending even the first byte (a missing file means re-list). */
-  async download(sha256s: string[]): Promise<Uint8Array | null> {
+  async download(sha256s: string[]) {
     if (!sha256s.length || sha256s.length > 64 || sha256s.some((sha) => !/^[0-9a-f]{64}$/u.test(sha))) {
       throw new Error("Invalid world download.");
     }
@@ -3515,45 +3567,124 @@ export class WorldSqlStore implements WorldToolFileApi {
       total += row.size;
       if (total > WORLD_READ_LIMIT_BYTES) throw new Error("World download exceeds 8 MiB.");
     }
-    const token = Symbol("download");
-    this.streamingExports.set(token, this.now());
-    try {
-      const files = new Map<string, Uint8Array>();
-      await readPacked(this.bucket, rows.values(), files);
-      const result = new Uint8Array(total);
-      let offset = 0;
-      for (const sha of sha256s) {
-        const row = rows.get(sha)!;
-        const bytes = files.get(sha) ?? await this.blobBytes(sha, 0, row.size);
-        if (bytes.byteLength !== row.size) throw new Error("Truncated world download.");
-        result.set(bytes, offset);
-        offset += row.size;
+    return {
+      size: total,
+      send: async (emit: EmitChunk) => {
+        // A whole fan-out lane, including any coalesced gaps, gets 512 KiB.
+        // Never retain a prefetched pack while reading SQLite or single keys.
+        let buffer: Uint8Array | undefined;
+        const prefetched = new Map<string, Uint8Array>();
+        if (total <= WORLD_CHUNK_BYTES && [...rows.values()].every((row) => row.pack_offset !== null)) {
+          const gap = Math.floor((WORLD_CHUNK_BYTES - total) / sha256s.length);
+          await readPacked(this.bucket, rows.values(), prefetched, Math.min(gap, 16_384));
+        }
+        for (let i = 0; i < sha256s.length; i++) {
+          const row = rows.get(sha256s[i]!)!;
+          if (!row.size) continue;
+          const data = prefetched.get(row.sha256);
+          if (data) {
+            await emit(data);
+            continue;
+          }
+          if (row.storage === "r2" && row.pack_offset === null && row.size <= WORLD_CHUNK_BYTES) {
+            // The stopgap wrote small files as individual objects. Start up to
+            // six GETs together; wait for every started GET even on failure,
+            // and write in the request's order, not the order of completion.
+            const group = [row];
+            let bytes = row.size;
+            while (group.length < 6 && i + 1 < sha256s.length) {
+              const next = rows.get(sha256s[i + 1]!)!;
+              if (!next.size || next.storage !== "r2" || next.pack_offset !== null || bytes + next.size > WORLD_CHUNK_BYTES) break;
+              group.push(next);
+              bytes += next.size;
+              i++;
+            }
+            const results = await Promise.allSettled(group.map(async (file) => {
+              const object = await this.bucket.get(this.blobR2Key(file), { range: { offset: 0, length: file.size } });
+              if (!object) throw new Error("Missing world R2 blob.");
+              const data = new Uint8Array(await object.arrayBuffer());
+              if (data.length !== file.size) throw new Error("Truncated world R2 blob.");
+              return data;
+            }));
+            for (const result of results) {
+              if (result.status === "rejected") throw result.reason;
+              await emit(result.value);
+            }
+            continue;
+          }
+          // Consecutive packed members in request order share one
+          // R2 range. Never bridge a gap, a repeated member or another key.
+          let length = row.size;
+          if (row.pack_offset !== null && row.r2_key) {
+            while (i + 1 < sha256s.length) {
+              const next = rows.get(sha256s[i + 1]!)!;
+              if (next.r2_key !== row.r2_key || next.pack_offset !== row.pack_offset + length) break;
+              length += next.size;
+              i++;
+            }
+          }
+          buffer = await this.sendRange(emit, row, 0, length, buffer);
+        }
+      },
+    };
+  }
+
+  private async sendRange(emit: EmitChunk, blob: BlobRow, offset: number, length: number, buffer?: Uint8Array) {
+    if (!length) return;
+    if (blob.storage === "r2") {
+      const object = await this.bucket.get(this.blobR2Key(blob), {
+        range: { offset: offset + (blob.pack_offset ?? 0), length },
+      });
+      if (!object) throw new Error("Missing world R2 blob.");
+      // A native pipe has no progress callback. Reuse one bounded buffer and
+      // reset the idle clock only after the receiver accepted the next chunk.
+      const reader = object.body.getReader({ mode: "byob" });
+      buffer ??= new Uint8Array(128 * 1024);
+      let remaining = length;
+      try {
+        while (remaining) {
+          const { value, done }: ReadableStreamReadResult<Uint8Array> = await reader.readAtLeast(Math.min(buffer.length, remaining), buffer);
+          if (done || !value.byteLength || value.byteLength > remaining) throw new Error("Truncated world R2 blob.");
+          await emit(value);
+          remaining -= value.byteLength;
+          buffer = new Uint8Array(value.buffer);
+        }
+      } finally {
+        if (remaining) void reader.cancel().catch(() => undefined);
+        reader.releaseLock();
       }
-      return result;
-    } finally {
-      this.streamingExports.delete(token);
+      return buffer;
+    }
+    const end = offset + length;
+    while (offset < end) {
+      const ordinal = Math.floor(offset / WORLD_CHUNK_BYTES);
+      const chunk = this.sql.exec<ChunkRow>(
+        `SELECT c.bytes FROM world_blob_chunks bc JOIN world_chunks c ON c.sha256 = bc.chunk_sha256
+          WHERE bc.blob_sha256 = ? AND bc.ordinal = ?`, blob.sha256, ordinal,
+      ).toArray()[0];
+      if (!chunk) throw new Error("Missing world blob chunk.");
+      const from = offset % WORLD_CHUNK_BYTES;
+      const count = Math.min(end - offset, WORLD_CHUNK_BYTES - from);
+      const data = byteView(chunk.bytes).subarray(from, from + count);
+      if (data.byteLength !== count) throw new Error("Truncated world blob.");
+      await emit(data);
+      offset += count;
     }
   }
 
   async exportBlob(
     sha256: string,
     range?: { offset: number; length: number },
-  ): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null> {
+  ) {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
     const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
     if (!blob) return null;
     const { offset, length } = range ?? { offset: 0, length: blob.size };
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) ||
         offset < 0 || length < 0 || offset + length > blob.size) throw new Error("Invalid world range.");
-    // Finish reading small files before returning the stream: no stale SQLite
-    // chunk cursor or location can survive migration, repacking, or collection.
-    if (length <= WORLD_READ_LIMIT_BYTES) {
-      const bytes = await this.blobBytes(sha256, offset, length);
-      return { size: length, body: new Response(bytes).body! };
-    }
-    const object = await this.bucket.get(this.blobR2Key(blob), range ? { range } : {});
-    return object ? { size: length, body: object.body } : null;
+    return { size: length, send: async (emit: EmitChunk) => { await this.sendRange(emit, blob, offset, length); } };
   }
+
   private fetchSingleChunkBlobsByShas(
     shas: readonly string[],
   ): Map<string, Uint8Array> {
@@ -3576,15 +3707,32 @@ export class WorldSqlStore implements WorldToolFileApi {
     return prefetched;
   }
 
-  async blobLocation(sha256: string): Promise<{ size: number; r2Key?: string } | null> {
+  blobLocation(
+    sha256: string,
+    readCold: <T>(run: () => Promise<T>) => Promise<T> = (run) => this.reading(run),
+  ) {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
-    const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
-    if (!blob) return null;
-    return blob.storage === "r2" && blob.pack_offset === null && blob.size > WORLD_R2_THRESHOLD_BYTES
+    const blob = this.blobRow(sha256);
+    // A hot lookup is synchronous. The Worker streams standalone keys
+    // directly; only the asynchronous archive lookup needs a read slot.
+    if (blob) return this.location(blob);
+    return readCold(async () => {
+      const cold = await this.archive.get("b", sha256);
+      return cold ? this.location(cold) : null;
+    });
+  }
+
+  private location(blob: BlobRow): { size: number; r2Key?: string } {
+    return blob.storage === "r2" && blob.pack_offset === null
       ? { size: blob.size, r2Key: this.blobR2Key(blob) } : { size: blob.size };
   }
 
-  async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}): Promise<{
+  async exportTar(
+    manifestId?: string,
+    view?: WorldView,
+    options: { deferR2?: boolean } = {},
+    readPage: <T>(run: () => Promise<T>) => Promise<T> = (run) => this.reading(run),
+  ): Promise<{
     manifestId: string;
     revision: number;
     body: ReadableStream<Uint8Array>;
@@ -3622,14 +3770,14 @@ export class WorldSqlStore implements WorldToolFileApi {
      * at, and every reader goes on to pull the changes since that revision, so a path saved mid-export (sent in its
      * old or its new form, or not at all) is set right by that pull. Aborting instead meant that with many sandboxes
      * saving every few seconds an export of a large world almost never finished, and each sandbox started it over.
-     * What the export does rely on is that a row it read still has its blob and chunks, so garbage collection waits
-     * while exports stream.
+     * Pin just the current physical locations, not all of workspace storage.
+     * No newer export can claim a retired location: lookup is serialized with
+     * retirement, and published object keys are never reused.
      */
-    const exportToken = Symbol("export");
-    store.streamingExports.set(exportToken, store.now());
-    const finishExport = (): void => {
-      store.streamingExports.delete(exportToken);
-    };
+    if (options.deferR2) this.startDeferredWindow();
+    const lease: TarPage = { manifest: exportedManifestId, sqlite: new Set(), objects: new Set() };
+    store.tarPages.add(lease);
+    const finishExport = (): void => { store.tarPages.delete(lease); };
     const zeroPad = new Uint8Array(512);
     const deferred: Array<{ path: string; sha256: string; size: number; mode: number; mtime: number }> = [];
     async function* generate(): AsyncGenerator<Uint8Array> {
@@ -3819,9 +3967,21 @@ export class WorldSqlStore implements WorldToolFileApi {
         let cursor = range.from;
         let includeCursor = true;
         for (;;) {
-          const rows = snapshot
-            ? await store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
-            : store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
+          // Acquire and publish the exact page pins in the same read turn as
+          // the lookup. Between pages only a cursor and owned bytes survive;
+          // the next lookup sees the current hot/cold root after any GC step.
+          const rows = await readPage(async () => {
+            const page = snapshot
+              ? await store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
+              : store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
+            lease.sqlite.clear();
+            lease.objects.clear();
+            for (const row of page) {
+              if (row.blob_storage === "sqlite" && row.blob_sha256) lease.sqlite.add(row.blob_sha256);
+              if (row.blob_r2_key) lease.objects.add(row.blob_r2_key);
+            }
+            return page;
+          });
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
           includeCursor = false;
@@ -3858,36 +4018,63 @@ export class WorldSqlStore implements WorldToolFileApi {
       body: new ReadableStream<Uint8Array>({
         async pull(controller) {
           try {
-            store.streamingExports.set(exportToken, store.now());
+            delete lease.paused;
             const next = await iterator.next();
             if (next.done) {
               finishExport();
               controller.close();
-            } else controller.enqueue(next.value);
+            } else if (store.tarPages.has(lease)) {
+              controller.enqueue(next.value);
+              lease.paused = {
+                since: store.now(),
+                expire: () => {
+                  controller.error(new Error("Workspace export idle for 30 minutes. Restart the download."));
+                  void iterator.return(undefined).catch(() => undefined);
+                },
+              };
+            }
           } catch (error) {
             finishExport();
             throw error;
           }
         },
         async cancel() {
-          finishExport();
-          await iterator.return(undefined);
+          delete lease.paused;
+          try {
+            await iterator.return(undefined);
+          } finally {
+            finishExport();
+          }
         },
       }),
     };
   }
 
-  /**
-   * While a read is active or an export pulled a chunk within WORLD_EXPORT_GC_FENCE_MS. An export nobody finishes or
-   * cancels stops holding collection back after that long.
-   */
-  exportsStreaming(): boolean {
-    const oldest = this.now() - WORLD_EXPORT_GC_FENCE_MS;
-    for (const [token, startedAt] of this.streamingExports) {
-      if (startedAt < oldest) this.streamingExports.delete(token);
+  private expireIdleExports(): void {
+    const oldest = this.now() - WORLD_EXPORT_IDLE_MS;
+    for (const lease of this.tarPages) {
+      if (lease.paused && lease.paused.since < oldest) {
+        lease.paused.expire();
+        this.tarPages.delete(lease);
+      }
     }
-    return this.streamingExports.size > 0;
   }
+
+  /** Account deletion still waits for the whole stream. Ordinary collection
+   * only waits for page lookup, then observes that page's physical pins. */
+  exportsStreaming(): boolean {
+    this.expireIdleExports();
+    return this.streamingExports.size > 0 || this.tarPages.size > 0;
+  }
+
+  private tarUses(field: "sqlite" | "objects", key: string): boolean {
+    for (const page of this.tarPages) if (page[field].has(key)) return true;
+    return false;
+  }
+
+  // Rotate past protected rows. An export sitting on the first page of
+  // candidates must not prevent reclamation of later pages.
+  private gcAfter = "";
 
   /**
    * Collection looks only at what changes released: blobs whose last node went (world_gc_blobs), blobs whose upload pin
@@ -3895,7 +4082,8 @@ export class WorldSqlStore implements WorldToolFileApi {
    * A world upgraded from schema 5 is swept in full once, a phase per call, for what the old full scans would have found.
    */
   async collectGarbage(limit: number): Promise<boolean> {
-    if (this.exportsStreaming()) {
+    this.expireIdleExports();
+    if (this.streamingExports.size) {
       this.markGcDirty();
       return false;
     }
@@ -3912,6 +4100,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.earliestPinExpiry();
     }
     let more = false;
+    const held = new Set([...this.tarPages].map((page) => GC_MANIFEST_META + page.manifest));
     // A collected manifest releases its parent, so a chain is followed within one call (up to the limit).
     for (let examined = 0; ; ) {
       const released = this.sql
@@ -3919,9 +4108,14 @@ export class WorldSqlStore implements WorldToolFileApi {
           "SELECT key FROM world_meta WHERE key > ? AND key < ? LIMIT ?",
           GC_MANIFEST_META,
           `${GC_MANIFEST_META.slice(0, -1)};`,
-          limit - examined,
+          limit - examined + held.size,
         )
-        .toArray();
+        .toArray()
+        .filter(({ key }) => {
+          if (!held.has(key)) return true;
+          more = true;
+          return false;
+        }).slice(0, limit - examined);
       if (released.length === 0) break;
       for (const { key } of released) {
         this.sql.exec("DELETE FROM world_meta WHERE key = ?", key);
@@ -3939,9 +4133,15 @@ export class WorldSqlStore implements WorldToolFileApi {
       .toArray()[0];
     if (sweep && this.sweepStep(sweep.value, limit)) more = true;
     const candidates = this.sql
-      .exec<{ sha256: string }>("SELECT sha256 FROM world_gc_blobs LIMIT ?", limit)
+      .exec<{ sha256: string }>("SELECT sha256 FROM world_gc_blobs WHERE sha256 > ? ORDER BY sha256 LIMIT ?", this.gcAfter, limit)
       .toArray();
+    if (this.gcAfter) more = true;
+    this.gcAfter = candidates.length === limit ? candidates.at(-1)!.sha256 : "";
     for (const { sha256 } of candidates) {
+      if (this.tarUses("sqlite", sha256)) {
+        more = true;
+        continue;
+      }
       this.sql.exec("DELETE FROM world_gc_blobs WHERE sha256 = ?", sha256);
       if (!this.blobReferenced(sha256)) this.dropBlob(sha256);
     }
@@ -3953,7 +4153,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.clearGcDirty();
     }
     await this.deleteR2Garbage(limit);
-    await this.objects.drain(limit);
+    await this.objects.drain(limit, (key) => this.tarUses("objects", key));
     return more;
   }
 
@@ -4098,6 +4298,7 @@ export class WorldSqlStore implements WorldToolFileApi {
           )
           .toArray()[0];
         if (!manifest) break;
+        if ([...this.tarPages].some((page) => page.manifest === manifest.manifest_id)) return true;
         const row = this.manifestRow(manifest.manifest_id);
         if (row) this.dropManifest(row);
         dropped += 1;
@@ -4135,7 +4336,10 @@ export class WorldSqlStore implements WorldToolFileApi {
           limit,
         )
         .toArray();
-      for (const { sha256 } of found) this.dropBlob(sha256);
+      for (const { sha256 } of found) {
+        if (this.tarUses("sqlite", sha256)) this.noteBlobCandidate(sha256);
+        else this.dropBlob(sha256);
+      }
       return found.length === limit ? next(`blobs|${found.at(-1)!.sha256}`) : next("chunks|");
     }
     this.sql.exec(
