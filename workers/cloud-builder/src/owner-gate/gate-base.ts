@@ -701,14 +701,48 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     return task;
   }
 
+  /**
+   * The alarm's drain. Requests from other objects that want jobs run while it works join it, as they join an in-turn
+   * drain, so a busy owner keeps draining from this request of its own instead of arming the alarm again for each.
+   */
+  protected async drainDueJobsFromAlarm(now: number): Promise<void> {
+    if (this.pendingSoonDrain) await this.pendingSoonDrain.catch(() => undefined);
+    let task: Promise<void> | null = null;
+    task = (async () => {
+      try {
+        this.pendingSoonRerun = false;
+        await this.drainDueJobsSerialized(() => this.ownerStore().onAlarm(now));
+        let dispatchesLeft = DISPATCHES_PER_DRAIN;
+        while (this.pendingSoonRerun && dispatchesLeft > 0) {
+          this.pendingSoonRerun = false;
+          dispatchesLeft = await this.drainDueJobsSerialized(() =>
+            this.ownerStore().runDueJobs(Date.now(), dispatchesLeft),
+          );
+        }
+      } finally {
+        if (this.pendingSoonDrain === task) this.pendingSoonDrain = null;
+      }
+    })();
+    this.pendingSoonDrain = task;
+    await task;
+  }
+
   protected async flushScheduledJobs(
     name: string,
     now = Date.now(),
-    options?: { alwaysScheduleAlarm?: boolean },
+    options?: { alwaysScheduleAlarm?: boolean; fromObject?: boolean },
   ): Promise<void> {
     const store = this.ownerStore();
     const wantedSoon = store.consumeJobsWantedSoon(now);
     const deadlinesDirty = store.consumeDeadlinesDirty();
+    // A drain inside a request from another object would run its jobs one level deeper than that request, and those
+    // jobs call objects that call back here: with many agents working the chain reached Cloudflare's subrequest depth
+    // limit and their calls and reports failed. Such a request joins a drain already running or leaves it to the
+    // alarm, a request of its own; the user's own requests still drain at once.
+    if (wantedSoon && options?.fromObject && !this.pendingSoonDrain) {
+      await this.scheduleAlarm(now);
+      return;
+    }
     if (wantedSoon) {
       // Drain immediately in-turn; runDueJobsNow's finally block calls scheduleAlarm(Date.now())
       // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff. A durable
