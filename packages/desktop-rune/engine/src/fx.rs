@@ -1215,7 +1215,7 @@ struct Morph {
     t0: f64,
     /// How round a unified morph's blob was when it last turned around (see `roundness`).
     round0: f32,
-    /// When a non-unified morph's content was last posed for (`Ride`): a pose set while one frame
+    /// When a morph's content was last posed for (`Ride`): a pose set while one frame
     /// draws shows on the next, so that's when its glass is drawn there.
     posed: Option<f64>,
     /// Whether the open has visibly begun (`glass_morph` metric, measured runs only).
@@ -1275,11 +1275,18 @@ impl Morph {
     /// - Closing (`target == 0.0`): 1.00× (`283.5 ms`) momentum-arrival return with a capped
     ///   mid-flight arc (zero at p=1 and p=0) plus a size-scaled jelly landing wave on `from`
     ///   (`2.1–6.0 pt` cap, volume-preserving squash/spread, zero second-shape splitting).
-    fn pose(&self, from: Shape, to: Shape, axis: Option<usize>, now: f64) -> Pose {
+    fn pose(&self, from: Shape, to: Shape, axis: Option<usize>, in_place: bool, now: f64) -> Pose {
         let tau = (now - self.t0).max(0.0) as f32;
         let raw_p = self.at(now).0;
         let p = if self.target == 0.0 { raw_p.max(0.0) } else { raw_p };
         let mut s = mix_shape(from, to, p);
+        // An in-place phone menu shares its near edge with the pill. The free-flight
+        // arc moves that edge by up to a fifth of the entire menu height, pulling a
+        // tall panel off its button before it has grown. Keep the spring, but pin
+        // the common edge and relax the radius with the shape, in both directions.
+        if in_place {
+            return Pose { shape: s, tau };
+        }
         let (fc, tc) = (centre(from), centre(to));
         let ax = axis.unwrap_or(if (tc[1] - fc[1]).abs() >= (tc[0] - fc[0]).abs() { 1 } else { 0 });
         let travel = tc[ax] - fc[ax];
@@ -1632,12 +1639,9 @@ impl Compositor<Win> for Comp {
                     }
                 }
             }
-            // On phones during a drawer stage swipe/open (`stage_live().0 > 0`), the sliding page
-            // carries a full-page `BackdropBlur` + veil (`phone-stage-blur`) while FloatingChevron
-            // floats over the solid top bar / veiled strip. Drawing glass lenses as backdrop-free
-            // translucent tinted glass (preserving exact tint, translucency, specular rim and
-            // shadows) eliminates all full-screen TBDR glass splits and `fx blur` compute pyramids
-            // from frame 0 of the swipe.
+            // A drawer's page veil sits ABOVE the chrome: it cannot frost the chat under
+            // the composer or status pill. Keep the grouped chrome lenses live as the page
+            // moves. Only independent decorative lenses can use the tint-only shortcut.
             #[cfg(any(target_os = "ios", target_os = "android"))]
             let stage_active = crate::windows::stage_live().0 > 1e-4;
             // How many isolated layers enclose the record: a glass inside one (a page or sheet mid-fade)
@@ -1807,8 +1811,19 @@ impl Compositor<Win> for Comp {
                                                     Some("left" | "right" | "start" | "end") => Some(0),
                                                     _ => None,
                                                 };
+                                                // Use the requested anchor, not the measured edge: the
+                                                // safe area can nudge a top menu inward by a few points.
+                                                let in_place = cfg!(any(target_os = "ios", target_os = "android"))
+                                                    && axis == Some(1) && p.anchor.as_ref().is_some_and(|a| a.gap < 0.0);
                                                 let from = m.from;
-                                                let pose = (!settled).then(|| m.pose(from, shape, axis, now));
+                                                // Draw exactly the pose the content and its clip received on
+                                                // the previous tick, even if this display interval was late.
+                                                #[cfg(any(target_os = "ios", target_os = "android"))]
+                                                let shown = m.posed.filter(|&t| t >= m.t0).unwrap_or(now);
+                                                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                                                let shown = now;
+                                                let pose = (!settled).then(|| m.pose(from, shape, axis, in_place, shown));
+                                                m.posed = (!settled).then_some(now + frame_dt);
                                                 // The menu's material from the start, as UIKit's.
                                                 lens = mix_lens(&m.from_lens.unwrap_or(lens), &lens, smoothstep(0.0, 0.2, at_c));
                                                 #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -1826,7 +1841,7 @@ impl Compositor<Win> for Comp {
                                                     // once the blob reaches `from` (at <= 0.03 or after
                                                     // UNIFIED_CLOSE_HIT_T) it finishes as a single
                                                     // unified pill with zero split during jelly settle.
-                                                    if closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
+                                                    if !in_place && closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
                                                         let g = smoothstep(0.3, 0.12, at);
                                                         let (c, r) = (centre(from), from.rect);
                                                         let (w, h) = (r.w * g, r.h * g);
@@ -1835,7 +1850,7 @@ impl Compositor<Win> for Comp {
                                                         lens.morph = 0.0;
                                                     }
                                                 }
-                                                let next = pose.map(|_| m.pose(from, m.to, axis, now + frame_dt));
+                                                let next = pose.map(|_| m.pose(from, m.to, axis, in_place, now + frame_dt));
                                                 let chrome = match &next {
                                                     _ if closing => 0.0,
                                                     Some(n) => chrome_shown(m.open, n.tau),
@@ -2021,7 +2036,7 @@ impl Compositor<Win> for Comp {
                                     grouped.push((g.clone(), layers.len(), shape));
                                 }
                                 #[cfg(any(target_os = "ios", target_os = "android"))]
-                                if stage_active && morph.is_none() {
+                                if stage_active && morph.is_none() && group.is_none() {
                                     // Hardware SrcOver with `veil = 1.0` and `opacity *= orig_veil`
                                     // reproduces `mix(dst, tint, orig_veil)` plus exact rim & shadow
                                     // with zero backdrop split and zero fx blur compute work.
@@ -2351,7 +2366,7 @@ impl Compositor<Win> for Comp {
         let swap = &mut self.swap;
         let clear = f.rt.clear_color();
         // The phone keeps its own partial-frame bookkeeping: a morphing or pressed glass damages
-        // only its slot (plus last frame's reach when it shrank), stage glass reads no backdrop.
+        // only its slot (plus last frame's reach when it shrank), tint-only stage glass reads no backdrop.
         #[cfg(any(target_os = "ios", target_os = "android"))]
         {
             // A frame that changed only some of the scene redraws only that (Rune's kept frame), and
