@@ -36,8 +36,16 @@ if ! "$runtime" image inspect "$image" >/dev/null 2>&1; then
   done
   [ -n "$base" ] || { echo "[build-compat] no registry handed over $pinned" >&2; exit 1; }
   echo "[build-compat] building $image (Ubuntu 22.04) from $base"
-  sed "s|^FROM docker\.io/library/.*|FROM $base|" "$compat/Dockerfile" |
-    "$runtime" build ${platform[@]+"${platform[@]}"} -t "$image" -f - "$compat"
+  compat_image() {
+    { echo "FROM $base"; printf '%s\n' "$@"; sed '/^FROM /d' "$compat/Dockerfile"; } |
+      "$runtime" build ${platform[@]+"${platform[@]}"} -t "$image" -f - "$compat"
+  }
+  # Ubuntu's servers disagree with each other while they sync, which fails apt for hours: once more from a mirror of
+  # the same signed packages (x64 only; arm64's server has no such mirror and is just tried again).
+  compat_image || {
+    echo "[build-compat] the image did not build; once more from Azure's Ubuntu mirror" >&2
+    compat_image "RUN sed -i -E 's#http://(archive|security)\.ubuntu\.com#http://azure.archive.ubuntu.com#' /etc/apt/sources.list"
+  }
 fi
 
 # Runs as the caller, so everything written to the checkout and the cache stays theirs (podman: the caller's uid
