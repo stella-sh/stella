@@ -10,6 +10,7 @@ import { saveExpiryMs, type WorldView } from "./world/view.js";
 
 const WORLD_CLOSED = "workspaceClosed";
 const WORLD_FINAL_SWEEP = "workspaceFinalSweep";
+const WORLD_READ_LANES = 4;
 const SAVES_SWEEP_KEY = "savesSweptAt";
 const SAVES_SWEEP_EVERY_MS = 6 * 3_600_000;
 
@@ -188,11 +189,11 @@ export class WorldStore extends DurableObject<Env> {
     path: string,
     options: { offset?: number; length?: number; sha256?: string } = {},
   ) {
-    return this.world.reading(() => this.world.readFile(path, options));
+    return this.reading(() => this.world.readFile(path, options));
   }
 
   async readFiles(paths: string[]): Promise<Array<Uint8Array | null>> {
-    return await this.world.reading(() => Promise.all(paths.map((path) => this.world.readFile(path))));
+    return await this.reading(() => Promise.all(paths.map((path) => this.world.readFile(path))));
   }
 
   writeFile(
@@ -300,7 +301,7 @@ export class WorldStore extends DurableObject<Env> {
 
   tool(call: WorldToolCall) {
     return call.name === "Read" || call.name === "Grep" || call.name === "glob"
-      ? this.world.reading(() => this.world.tool(call))
+      ? this.reading(() => this.world.tool(call))
       : this.exclusive(() => this.world.tool(call));
   }
 
@@ -332,7 +333,7 @@ export class WorldStore extends DurableObject<Env> {
     manifestId: string,
     options: { cursor?: string; limit?: number } = {},
   ) {
-    return this.world.reading(() => this.world.manifest(manifestId, options));
+    return this.reading(() => this.world.manifest(manifestId, options));
   }
 
   head() {
@@ -470,26 +471,75 @@ export class WorldStore extends DurableObject<Env> {
     return await this.world.changesSince(revision, view);
   }
 
+  // A lane stays occupied until the response body has drained, not just until
+  // its headers are sent. The alarm takes all lanes in turn, so a continuous
+  // stream of new reads cannot keep postponing collection. No DO input gate:
+  // the admitted calls must be able to wake up and finish their R2 I/O.
+  private readLanes = WORLD_READ_LANES;
+  private readonly readQueue: { lanes: number; start(): void }[] = [];
+
+  private admitReads(): void {
+    while (this.readQueue.length && this.readQueue[0]!.lanes <= this.readLanes) {
+      const next = this.readQueue.shift()!;
+      this.readLanes -= next.lanes;
+      next.start();
+    }
+  }
+
+  private async reading<T>(run: () => Promise<T>, maintenance = false): Promise<T> {
+    const lanes = maintenance ? WORLD_READ_LANES : 1;
+    await new Promise<void>((start) => {
+      this.readQueue.push({ lanes, start });
+      this.admitReads();
+    });
+    try {
+      // Recheck deletion on admission, not when joining the queue.
+      return await (maintenance ? this.writing(run) : this.world.reading(run));
+    } finally {
+      this.readLanes += lanes;
+      this.admitReads();
+    }
+  }
+
+  private sendDownload(plan: () => ReturnType<WorldSqlStore["download"]>) {
+    return new Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>((resolve, reject) => {
+      this.ctx.waitUntil(this.reading(async () => {
+        const download = await plan();
+        if (!download) return resolve(null);
+        const { readable, writable } = new FixedLengthStream(download.size);
+        resolve({ size: download.size, body: readable });
+        try {
+          await download.send(writable);
+          await writable.close();
+        } catch (error) {
+          // A cut-short response is retried by the client. Also releases the
+          // lane on a cancelled response or when the remote reader disconnects.
+          await writable.abort(error).catch(() => undefined);
+        }
+      }).catch(reject));
+    });
+  }
+
   download(sha256s: string[]) {
-    return this.world.reading(() => this.world.download(sha256s));
+    return this.sendDownload(() => this.world.download(sha256s));
   }
 
   exportBlob(sha256: string, range?: { offset: number; length: number }) {
-    return this.world.reading(() => this.world.exportBlob(sha256, range));
+    return this.sendDownload(() => this.world.exportBlob(sha256, range));
   }
 
   blobLocation(sha256: string) {
-    return this.world.reading(() => this.world.blobLocation(sha256));
+    return this.reading(() => this.world.blobLocation(sha256));
   }
 
   async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}) {
     await this.#viewReady(view);
-    return this.world.reading(() => this.world.exportTar(manifestId, view, options));
+    return this.reading(() => this.world.exportTar(manifestId, view, options));
   }
 
   async alarm(): Promise<void> {
     if (this.closing) return this.finishWorkspaceDeletion();
-    await this.writing(() => this.maintain());
+    await this.reading(() => this.maintain(), true);
   }
 
   private async maintain(): Promise<void> {

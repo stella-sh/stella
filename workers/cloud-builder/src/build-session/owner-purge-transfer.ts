@@ -648,15 +648,15 @@ const serveWorldRoute = async (
       if (requested.length > 64 || requested.some((sha) => !/^[0-9a-f]{64}$/u.test(sha)) || request.headers.has("range")) {
         return json({ error: "Malformed world blob batch." }, 400);
       }
-      let bytes: Uint8Array | null;
+      let download;
       try {
-        bytes = await stub.download(requested);
+        download = await stub.download(requested);
       } catch (error) {
         if (errorMessage(error).includes("World download exceeds")) return json({ error: "Batch too large." }, 413);
         throw error;
       }
-      if (!bytes) return json({ error: "World blob was not found." }, 404);
-      return new Response(bytes, {
+      if (!download) return json({ error: "World blob was not found." }, 404);
+      return new Response(download.body, {
         headers: {
           "content-type": "application/octet-stream",
           "x-stella-world-batch": "1",

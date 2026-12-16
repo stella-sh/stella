@@ -57,7 +57,7 @@ export const readPacked = async (
   }
   // Limit parallelism and retained memory even for badly fragmented pages.
   for (let i = 0; i < requests.length; i += 4) {
-    await Promise.all(requests.slice(i, i + 4).map(async ({ key, items, offset, length }) => {
+    const results = await Promise.allSettled(requests.slice(i, i + 4).map(async ({ key, items, offset, length }) => {
       const object = await bucket.get(key, { range: { offset, length } });
       if (!object) throw new Error("Missing world pack.");
       const data = new Uint8Array(await object.arrayBuffer());
@@ -67,6 +67,8 @@ export const readPacked = async (
         into.set(item.sha256, data.subarray(start, start + item.size));
       }
     }));
+    // Don't release the caller's read lane with sibling GETs still in flight.
+    for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 };
 
