@@ -32,7 +32,10 @@ import type {
   TurnBrokerRecord,
   TurnBrokerTarget,
 } from "../turn-credential-broker.js";
-import { uploadTurnStateArchive } from "../turn-state-archive.js";
+import {
+  resolveTurnStateArchiveFormat,
+  uploadTurnStateArchive,
+} from "../turn-state-archive.js";
 import {
   parseTurnStateCheckpointRequest,
   publicTurnStateCheckpointReceipt,
@@ -554,6 +557,7 @@ export const executeTurnStateCheckpoint = async (
       | Awaited<ReturnType<typeof uploadTurnStateArchive>>
       | undefined;
     if (prepared.objectKeys.native) {
+      const archiveFormat = resolveTurnStateArchiveFormat(host.env);
       nativeUpload = await uploadTurnStateArchive({
         session,
         bucket: host.env.BACKUP_BUCKET,
@@ -562,7 +566,10 @@ export const executeTurnStateCheckpoint = async (
           kind: "native",
           threadHash: await nativeStateThreadHash(turn),
         },
-        ...(prepared.baseArchive ? { baseArchive: prepared.baseArchive } : {}),
+        format: archiveFormat,
+        ...(archiveFormat === "chunked-v1" && prepared.baseArchive
+          ? { baseArchive: prepared.baseArchive }
+          : {}),
         onStep: (name) => {
           const [label, detail] = name.split(":");
           if (label === "reusedBytes" || label === "newBytes") {

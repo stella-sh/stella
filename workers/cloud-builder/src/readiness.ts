@@ -2,6 +2,7 @@ import { parseHybridJwsSecret } from "@stella/contracts/hybrid-jws";
 import { isSandboxStandardTier } from "./instance-size.js";
 import { isValidSandboxIdleTimeoutMs } from "./sandbox-lifecycle.js";
 import { isValidServiceBearerSecret } from "./service-bearer.js";
+import { isTurnStateArchiveFormat } from "./turn-state-archive.js";
 
 export const CLOUD_BUILDER_REQUIRED_FIELDS = [
   "Sandbox",
@@ -51,7 +52,8 @@ export type CloudBuilderReadinessInput = Partial<
     | HybridKeyField
     | "OWNER_SECRETS_KEK"
     | "STELLA_PLAINTEXT_STORAGE"
-    | "SANDBOX_STANDARD_TIER",
+    | "SANDBOX_STANDARD_TIER"
+    | "TURN_STATE_ARCHIVE_FORMAT",
     unknown
   >
 >;
@@ -59,7 +61,13 @@ export type CloudBuilderReadinessInput = Partial<
 export type CloudBuilderReadiness = {
   ready: boolean;
   missing: Array<CloudBuilderRequiredField | HybridKeyField | "OWNER_SECRETS_KEK">;
-  invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField | HybridKeyField | "SANDBOX_STANDARD_TIER">;
+  invalid: Array<
+    | CloudBuilderRequiredField
+    | CloudBuilderRotationField
+    | HybridKeyField
+    | "SANDBOX_STANDARD_TIER"
+    | "TURN_STATE_ARCHIVE_FORMAT"
+  >;
 };
 
 const isNonEmptyString = (value: unknown): boolean =>
@@ -190,6 +198,13 @@ export const evaluateCloudBuilderReadiness = (
 
   if (isPresent(input.SANDBOX_STANDARD_TIER) && !isSandboxStandardTier(input.SANDBOX_STANDARD_TIER)) {
     invalid.push("SANDBOX_STANDARD_TIER");
+  }
+
+  if (
+    isPresent(input.TURN_STATE_ARCHIVE_FORMAT) &&
+    !isTurnStateArchiveFormat(input.TURN_STATE_ARCHIVE_FORMAT)
+  ) {
+    invalid.push("TURN_STATE_ARCHIVE_FORMAT");
   }
 
   if (
