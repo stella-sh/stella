@@ -12,11 +12,34 @@ const candidate = fs.readFileSync(path.join(root, manifest), "utf8");
 const previous = process.env.STELLA_DEPLOYED_BUILDER_SHA ?? "";
 
 const requireBase = () => {
-  if (!has(candidate, "content.1-reader")) return;
   if (!/^[a-f0-9]{40}$/i.test(previous)) {
     throw new Error("Set STELLA_DEPLOYED_BUILDER_SHA to the full commit verified serving 100% of this environment.");
   }
-  const base = execFileSync("git", ["show", `${previous}:${manifest}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const show = file => execFileSync("git", ["show", `${previous}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const base = show(manifest);
+  // Reader-only rollback is a forward deploy. It must accept every floor
+  // activated by this family, but cannot know a later content format.
+  if (!has(candidate, "content.1-reader") && has(base, "content.1-reader")) {
+    throw new Error("Use the complete content rollback reader, never a pre-content image.");
+  }
+  const requireReader = (migration) => {
+    const signature = candidate.split("\n").find(line => has(line, migration))?.trim();
+    if (!signature || !base.includes(signature)) {
+      throw new Error(`Deploy the preceding reader first; the deployed schema lacks a compatible ${migration}.`);
+    }
+  };
+  for (const id of ["history.1-routes", "history.1-upload-drain", "history.1-ownership", "event-shelf.1-read"]) requireReader(id);
+  if (has(candidate, "history.2-transfer")) {
+    for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read"]) requireReader(id);
+    const bridge = show("workers/cloud-builder/src/build-session/agent-log-bridge.ts");
+    if (!bridge.includes("AGENT_LOG_OWNERSHIP_CONFLICT_REASON")) {
+      throw new Error("Deploy the v17/v18 reader that retains disputed sandbox mirrors first.");
+    }
+  }
+  if (has(candidate, "driveCatalog.2-transfer")) {
+    for (const id of ["history.2-transfer", "event-shelf.2-enable"]) requireReader(id);
+  }
+  if (!has(candidate, "content.1-reader")) return;
   const floors = ["history.2-transfer", "event-shelf.2-enable", "driveCatalog.2-transfer", "archive.3-enable", "dormant.2-enable"];
   for (const migration of floors) {
     if (!has(base, migration)) throw new Error(`Owner content requires floor 10 first; deployed base lacks ${migration}.`);

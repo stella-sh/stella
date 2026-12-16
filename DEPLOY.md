@@ -200,13 +200,16 @@ its patch or when workspaces link different copies of one patched package (two
 copies of `@earendil-works/pi-durable` in one bundle fail every cloud chat turn
 with "Not a Harness").
 
-For an owner-content release, verify which cloud-builder source revision is
+From the v17/v18 owner reader onward, verify which cloud-builder source revision is
 serving **100% of this environment**. Set `STELLA_DEPLOYED_BUILDER_SHA` for
 this invocation to that full 40-hex Git commit (not the next build's SHA).
 If traffic is split or provenance is unknown, stop. The rollout guard checks
 its activated schema, not just the advertised writer generation. See
-[owner content](workers/cloud-builder/src/owner-store/CONTENT.md) for the
-required floor, reader-first sequence and rollback boundary.
+[owner storage](workers/cloud-builder/src/owner-store/HISTORY.md) for the
+required floor, reader-first sequence, drain and rollback boundary. This is
+a source compatibility gate, not live attestation. Before any manual fallback
+or non-strict deploy run `node scripts/check-owner-rollout.mjs` from the root
+with the same variable and `bun run schema:check` in cloud-builder.
 
 Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
