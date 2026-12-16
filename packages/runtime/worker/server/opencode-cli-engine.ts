@@ -14,14 +14,18 @@ import type { OpenSession } from "./sessions.js";
 // OpenCode 2.x: one private server lease per turn. The user's OpenCode owns provider
 // sign-in, model requests and session history. Never import a key or use its shared daemon.
 const problem = (error: unknown) => {
+  // OpenCode reports a paused/lapsed Go plan as a 403 too. Reauth won't fix it.
   const text = JSON.stringify(error) ?? "";
-  if (/usage.limit|rate.limit|too many requests|\b429\b|quota|out of credits|insufficient.balance/i.test(text)) {
+  if (text.includes("provider.go-access")) {
+    return new Error("OpenCode Go isn't active for this workspace. Check your plan in OpenCode or choose another model.");
+  }
+  if (/provider\.[a-z-]+-limit|usage.limit|rate.limit|too many requests|\b429\b|quota|out of credits|insufficient.balance/i.test(text)) {
     return new Error("[opencode-cli/usage-limit] Your OpenCode model has reached its usage limit. Wait for it to reset or choose another model.");
   }
-  if (/\b40[13]\b|sign.in|log.in|authenticat|unauthorized|credential|access.denied|api.key|token.expired/i.test(text)) {
+  if (/\b40[13]\b|provider\.auth|needs_auth|sign.in|log.in|authenticat|unauthorized|credential|access.denied|api.key|token.expired/i.test(text)) {
     return new Error("[opencode-cli/login-required] Sign in to this provider with opencode auth login on this computer, then try again.");
   }
-  if (/model.*(?:unavailable|not.found|unknown)|unknown.model/i.test(text)) {
+  if (/provider\.no-route|model.*(?:unavailable|not.found|unknown)|unknown.model/i.test(text)) {
     return new Error("OpenCode can't use this model. Refresh your OpenCode models or connect its provider with opencode auth login.");
   }
   // Provider responses can contain headers, credentials or a copy of the prompt.

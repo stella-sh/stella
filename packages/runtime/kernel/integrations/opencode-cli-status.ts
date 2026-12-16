@@ -58,7 +58,8 @@ const discover = async (): Promise<OpenCodeStatus> => {
     try {
       const auth: unknown = JSON.parse(await readCli(executable, ["auth", "list", "--standalone", "--format", "json"]));
       signedIn = Array.isArray(auth) && auth.some((entry) =>
-        Array.isArray(entry?.connections) && entry.connections.length > 0 &&
+        // OpenCode uses the first connection even when other saved sign-ins exist.
+        Array.isArray(entry?.connections) && entry.connections[0] && entry.connections[0].status?.status !== "needs_auth" &&
         models.some(({ id }) => id.startsWith(`${entry.id}/`) || (entry.id === "opencode" && id.startsWith("opencode-go/"))),
       );
     } catch {
