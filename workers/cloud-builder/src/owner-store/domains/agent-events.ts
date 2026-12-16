@@ -412,10 +412,9 @@ const coldEvents = (
   const through = coldThrough(ctx.db, args.threadId);
   if (!through) return undefined;
   const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
-  return readEventPage(ctx, args, through, limit + 1).then(({rows, unavailable}) => ({
+  return readEventPage(ctx, args, through, limit + 1).then(({ rows, truncated }) => ({
     events: rows.slice(0, limit).map(record),
-    hasMore: !!unavailable || rows.length > limit,
-    ...(unavailable ? { unavailable: 'An archived event page is unavailable. Retry from the original cursor.' } : {}),
+    hasMore: truncated || rows.length > limit,
   }));
 };
 export const deleteConversationAgentEvents = (
