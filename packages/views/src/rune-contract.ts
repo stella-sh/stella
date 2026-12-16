@@ -50,7 +50,7 @@ for (const key of Object.keys(specials)) RUNE_ALLOWED_PROPS[key] = Object.keys(s
 // These are ordinary functions that return Rune nodes, not extra primitives.
 // The type checker and view_kit read their signatures from the same table.
 export const RUNE_CONTROLS = {
-  Choices: '(props: { options: readonly string[]; selected?: string; onPick: (option: string) => void }): JSX.Element',
+  Choices: '(props: { options: readonly string[]; onPick: (option: string) => void; selected?: string; id?: string }): JSX.Element',
   Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }): JSX.Element',
   Checklist: '(props: { id: string; items: readonly string[] }): JSX.Element',
   Bars: '(props: { data: Record<string, number>; suffix?: string; color?: string }): JSX.Element',

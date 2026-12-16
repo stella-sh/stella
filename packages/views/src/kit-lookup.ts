@@ -33,7 +33,7 @@ const EXAMPLES: Record<string, string> = {
 };
 
 const NOTES: Record<string, string> = {
-  Choices: "Wrapping buttons. onPick receives the pressed option; a reply is sent only if you explicitly call stella.send.",
+  Choices: "Wrapping buttons. The pressed option stays marked (saved with the message, on every device); pressing another moves it. onPick receives the pressed option; a reply is sent only if you explicitly call stella.send. Pass selected to own the mark yourself.",
   Checklist: "Checked labels are saved with the message. Use unique items and one stable id per list.",
   Bars: "Horizontal comparison. Map labels to non-negative numbers, e.g. minutes, in display order.",
   Slider: "Drag to change a number. Defaults: min 0, max 100, step 1. Never send from onChange.",
