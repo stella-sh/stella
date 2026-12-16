@@ -95,15 +95,30 @@ const protocolForPath = (pathname: string): string | undefined => {
 };
 
 export function managedRelayFetch(host: StellaGatewayAccess["fetch"]) {
-  return (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute): Promise<Response> =>
-    relayed(host, input instanceof Request ? new Request(input, init) : new Request(String(input), init), route);
+  return (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute): Promise<Response> => {
+    const request = input instanceof Request ? new Request(input, init) : undefined;
+    const url = request?.url ?? String(input);
+    const protocol = protocolForPath(new URL(url).pathname);
+    if ((request?.method ?? init?.method) !== "POST" || protocol === undefined) {
+      return request ? host(request, undefined, route) : host(url, init, route);
+    }
+    const text = !request && typeof init?.body === "string" ? init.body : undefined;
+    const prepared =
+      text === undefined
+        ? relayRequest(request ?? new Request(url, init))
+        : relayRequest({ url, headers: new Headers(init?.headers), signal: init?.signal, json: async () => JSON.parse(text) });
+    return relayed(host, protocol, prepared, route);
+  };
 }
 
 // The relay answers only when the whole reply is written, so what waits for it keeps no copy of the request.
-const relayed = async (host: StellaGatewayAccess["fetch"], request: Request, route?: StellaRequestRoute): Promise<Response> => {
-  const protocol = protocolForPath(new URL(request.url).pathname);
-  if (request.method !== "POST" || protocol === undefined) return host(request, undefined, route);
-  const { url, init, streamed } = await relayRequest(request);
+const relayed = async (
+  host: StellaGatewayAccess["fetch"],
+  protocol: string,
+  prepared: ReturnType<typeof relayRequest>,
+  route?: StellaRequestRoute,
+): Promise<Response> => {
+  const { url, init, streamed } = await prepared;
   const sending = host(url, { ...init }, route);
   delete init.body;
   const response = await sending;
@@ -117,7 +132,9 @@ const relayed = async (host: StellaGatewayAccess["fetch"], request: Request, rou
   return new Response(text, { status: 200, statusText: "OK", headers: replayHeaders });
 };
 
-const relayRequest = async (request: Request): Promise<{ url: string; init: RequestInit; streamed: boolean }> => {
+type RelayedRequest = { url: string; headers: Headers; signal?: AbortSignal | null; json(): Promise<unknown> };
+
+const relayRequest = async (request: RelayedRequest): Promise<{ url: string; init: RequestInit; streamed: boolean }> => {
   const body = (await request.json()) as Record<string, unknown>;
   const headers = new Headers(request.headers);
   const streamed = body.stream === true;
