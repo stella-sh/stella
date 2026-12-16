@@ -728,7 +728,8 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
           }
         : { inert: true })}
     >
-      {underlay && !(clock.duration > 0) ? (
+      {/* Duration can arrive before the first decoded frame. Keep the poster behind the paused picture until playback advances. */}
+      {underlay && !(clock.current > 0) ? (
         <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert>
           {underlay}
         </box>
