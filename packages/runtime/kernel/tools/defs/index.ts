@@ -161,6 +161,7 @@ export const buildBuiltinTools = (
         ...(lookup ? { lookup } : {}),
         ...(remove ? { remove } : {}),
         ...(options.viewConversationId ? { conversationId: options.viewConversationId } : {}),
+        ...(options.publishViewFiles ? { publishViewFiles: options.publishViewFiles } : {}),
         ...(options.shootView ? { shoot: options.shootView } : {}),
         ...(ownerAuth
           ? {

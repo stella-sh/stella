@@ -1,6 +1,6 @@
 export const DEVICE_FILE_COPY_LIMITS = {
   maxFileBytes: 25 * 1024 * 1024,
-  maxFilesPerMessage: 20,
+  publishBatchSize: 20,
   maxLocatePaths: 50,
 } as const;
 
@@ -62,7 +62,7 @@ export const deviceFileCopyDrivePath = (args: {
   contentType?: string | null;
 }): string =>
   [
-    isPersonFacingFile(args.fileName, args.contentType) ? DEVICE_FILES_DRIVE_FOLDER : HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
+    HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
     driveSegment(friendlyDeviceName(args.deviceName), "computer"),
     deviceFileCopyDigestFolder(args.sourceDigest),
     driveSegment(args.fileName, "file"),

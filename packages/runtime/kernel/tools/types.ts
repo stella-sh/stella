@@ -200,6 +200,7 @@ export type ToolHostOptions = {
   mediaOutputDir?: string;
   mediaFileRoots?: { drive?: string };
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  publishViewFiles?: import("../device-files/linked-file-publisher.js").LinkedFilePublisher["publishViewFiles"];
   publishView?: import("./defs/view.js").ViewPublisher;
   setViewData?: import("./defs/view.js").ViewDataSetter;
   lookupView?: import("./defs/view.js").ViewLookup;

@@ -121,6 +121,7 @@ export const createRunnerContext = ({
     context.state?.backendUrl ?? null;
 
   const linkedFilePublisher = createLinkedFilePublisher({
+    stellaDataDir,
     deviceId,
     deviceName: hostname().trim().slice(0, 96) || deviceId,
     getBackendUrl: () => context.state?.backendUrl ?? null,
@@ -386,6 +387,7 @@ export const createRunnerContext = ({
   };
 
   const toolHost = createToolHost({
+    publishViewFiles: linkedFilePublisher.publishViewFiles,
     stellaAppDir,
     stellaDataDir,
     deviceId,
