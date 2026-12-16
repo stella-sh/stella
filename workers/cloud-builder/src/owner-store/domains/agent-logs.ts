@@ -139,20 +139,23 @@ const inlineMs = (ctx: OwnerContext): number => {
 };
 
 const ARCHIVE_SCHEDULED_CACHE_KEY = "agentLogs.archiveScheduled";
+/** How long the queued job is trusted to still exist: one that failed too often is dropped without clearing the cache. */
+const ARCHIVE_SCHEDULED_TRUST_MS = 10 * 60_000;
 
 const scheduleArchive = (ctx: OwnerContext, at: number): void => {
-  if (ctx.db.memory?.get(ARCHIVE_SCHEDULED_CACHE_KEY) === true) return;
+  const seenAt = ctx.db.memory?.get(ARCHIVE_SCHEDULED_CACHE_KEY);
+  if (typeof seenAt === "number" && ctx.now - seenAt < ARCHIVE_SCHEDULED_TRUST_MS) return;
   const queued = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", AGENT_LOG_ARCHIVE_JOB_ID);
   if (queued) {
     const soon = ctx.now + AGENT_LOG_ARCHIVE_CONTINUE_MS;
     if (queued.run_at > soon && databasePressed(ctx)) {
       ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, soon, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
     }
-    ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, true);
+    ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, ctx.now);
     return;
   }
   ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, at, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
-  ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, true);
+  ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, ctx.now);
 };
 
 const nextInlineCreatedAt = (db: OwnerDbReader, threadId: string): number | null =>
