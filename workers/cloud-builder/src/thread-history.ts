@@ -153,10 +153,12 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
           }
           if (row.thread_id !== id.threadId) throw unavailable();
           const columns = Object.keys(row);
+          if (columns.length > 100) throw unavailable();
           const values =
             table === "agent_log_records" && row.segment === null && row.revision === null
               ? { ...row, segment: pack, payload_json: "" }
               : row;
+          // sql-binds: one history row at a time, checked at most 100 columns above.
           this.db.run(
             `INSERT OR REPLACE INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
             ...columns.map((c) => values[c]!),
