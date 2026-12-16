@@ -42,7 +42,7 @@ export type EraseProgress = { done: boolean; rows: number; keys: number; tables:
 
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
-const yieldToOthers = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const yieldToOthers = (): Promise<void> => scheduler.wait(0);
 
 /**
  * The erase checks for itself, before its first delete and again after every yield, that this account is being

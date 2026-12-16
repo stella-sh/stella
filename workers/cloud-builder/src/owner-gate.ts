@@ -360,6 +360,55 @@ const CLOSE_CAPABILITY_TIMEOUT_MS = 2_000;
 
 const STORAGE_REPORT_COUNT_CAP = 2_000;
 
+const MONEY_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "past_due"]);
+
+/**
+ * What a Stripe event for a deleted account says about money, from the event itself (no Stripe requests, no owner,
+ * customer or personal details), or null when it isn't about money: a refund, a dispute, a paid invoice, a completed
+ * checkout, or a subscription Stripe still reports as active.
+ */
+const stripeMoneyFacts = (event: StripeEvent): Record<string, unknown> | null => {
+  const object = (event.data?.object ?? {}) as Record<string, unknown>;
+  const kind = typeof object.object === "string" ? object.object : "";
+  const money =
+    event.type === "charge.refunded" ||
+    event.type.startsWith("charge.dispute.") ||
+    event.type === "invoice.paid" ||
+    event.type === "invoice.payment_succeeded" ||
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded" ||
+    (kind === "subscription" && MONEY_SUBSCRIPTION_STATUSES.has(String(object.status)));
+  if (!money) return null;
+  const id = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
+  const own = (name: string): string | undefined => (kind === name ? id(object.id) : undefined);
+  const amount = [object.amount, object.amount_total, object.amount_paid].find((value) => typeof value === "number");
+  const evidence = object.evidence_details as { due_by?: unknown } | undefined;
+  const facts: Record<string, unknown> = {
+    id: event.id,
+    type: event.type,
+    charge: own("charge") ?? id(object.charge),
+    paymentIntent: id(object.payment_intent),
+    dispute: own("dispute"),
+    invoice: own("invoice") ?? id(object.invoice),
+    subscription:
+      own("subscription") ??
+      id(object.subscription) ??
+      id((object.parent as { subscription_details?: { subscription?: unknown } } | undefined)?.subscription_details?.subscription),
+    checkoutSession: own("checkout.session"),
+    amount,
+    amountRefunded: typeof object.amount_refunded === "number" ? object.amount_refunded : undefined,
+    currency: id(object.currency),
+    ...(kind === "subscription" ? { subscriptionStatus: id(object.status) } : {}),
+    ...(kind === "dispute"
+      ? {
+          disputeStatus: id(object.status),
+          disputeReason: id(object.reason),
+          evidenceDueBy: typeof evidence?.due_by === "number" ? new Date(evidence.due_by * 1000).toISOString() : undefined,
+        }
+      : {}),
+  };
+  return Object.fromEntries(Object.entries(facts).filter(([, value]) => value !== undefined));
+};
 export class OwnerGate extends OwnerGateCloudDispatch {
   private testClaudeChecked = false;
   private readonly holderTurns = new Map<string, Promise<unknown>>();
@@ -1092,7 +1141,11 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     // A deleted account keeps no billing state. Stripe still sends events for it (a dispute or refund on an old
     // payment, the subscription ending when the customer is deleted); they are acknowledged and dropped.
     if (this.ownerClosed()) {
-      log("info", "stripe_event_for_deleted_account", { type: event.type, id: event.id });
+      const money = stripeMoneyFacts(event);
+      // Money still moving for a deleted account (a dispute with a deadline, a payment that landed while it
+      // closed) needs a person: it is logged loudly with Stripe's own ids, never the owner's or customer's.
+      if (money) log("error", "stripe_money_event_for_deleted_account", money);
+      else log("info", "stripe_event_for_deleted_account", { type: event.type, id: event.id });
       return;
     }
     await this.billingWrite((ctx) => applyStripeEvent(ctx, event));
