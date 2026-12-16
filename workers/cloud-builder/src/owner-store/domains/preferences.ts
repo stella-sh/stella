@@ -166,7 +166,7 @@ const readPreferenceValue = (db: OwnerDbReader, key: string): string | undefined
   db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", key)?.value;
 
 /**
- * Whether cloud work may move to another connected account at a plan's usage limit. Off for every account, and not part
+ * Whether cloud work may move to another connected Claude or ChatGPT account at a plan's usage limit. Off for every account, and not part
  * of `Preferences`: no client reads or sets it. Only `POST /api/admin/owners/account-failover` grants it.
  */
 export const accountFailoverGranted = (db: OwnerDbReader): boolean => readPreferenceValue(db, ACCOUNT_FAILOVER_KEY) === "on";
