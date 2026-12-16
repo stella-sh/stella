@@ -11,14 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
 # Stella's shaders share bindings across entry points and use the full WGSL dialect.
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", features = ["stella-wgsl"] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
