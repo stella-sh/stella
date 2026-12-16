@@ -86,10 +86,11 @@ export const turnStateArchiveContentType = (
 
 const CHUNKED_MANIFEST_SUFFIX_PROBE_BYTES = 131_072;
 const CHUNKED_MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
+export const CHUNKED_MAX_WRITE_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const CHUNKED_MAX_RECONSTRUCTED_BYTES = 512 * 1024 * 1024;
 const CHUNKED_MAX_EXTERNAL_OBJECTS = 8;
 const CHUNKED_RANGE_COALESCE_GAP_BYTES = 16 * 1024;
-const CHUNKED_MAX_COALESCED_RANGE_BYTES = 16 * 1024 * 1024;
-const CHUNKED_FETCH_CONCURRENCY = 6;
+const CHUNKED_MAX_COALESCED_RANGE_BYTES = 4 * 1024 * 1024;
 const CHUNKED_TRAILER_MAGIC = "STCK1END";
 const CHUNKED_HEADER_MAGIC = "STCK1\0\0\0";
 const RESTORE_BUNDLE_MAGIC = "STRP1\0\0\0";
@@ -931,6 +932,8 @@ const BASE_INDEX = process.env.STELLA_BASE_INDEX || "";
 const RESTORE_DIR = process.env.STELLA_RESTORE_DIR || "";
 const SELF_KEY = process.env.STELLA_SELF_KEY || "";
 const MAX_EXT = Number(process.env.STELLA_MAX_EXT || "8");
+const MAX_MANIFEST_BYTES = Number(process.env.STELLA_MAX_MANIFEST_BYTES || String(16 * 1024 * 1024));
+const MAX_RECONSTRUCTED_BYTES = Number(process.env.STELLA_MAX_RECONSTRUCTED_BYTES || String(512 * 1024 * 1024));
 
 const MIN_CHUNK = 16 * 1024;
 const AVG_CHUNK = 64 * 1024;
@@ -1059,28 +1062,101 @@ const computeTreeDigestFromEntries = (entries) => {
   return h.digest("hex");
 };
 
-const hashFileSync = (absPath) => {
-  const buf = fs.readFileSync(absPath);
-  return { buf, sha256: sha256Hex(buf) };
+const readExactSync = (fd, buf, offset) => {
+  let filled = 0;
+  while (filled < buf.length) {
+    const n = fs.readSync(fd, buf, filled, buf.length - filled, offset + filled);
+    if (n <= 0) {
+      throw new Error("Unexpected EOF while reading archive/file.");
+    }
+    filled += n;
+  }
+};
+
+const hashFileStreamSync = (absPath) => {
+  const h = crypto.createHash("sha256");
+  const fd = fs.openSync(absPath, "r");
+  const tmp = Buffer.allocUnsafe(65536);
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, tmp, 0, tmp.length, null);
+      if (n <= 0) break;
+      h.update(tmp.subarray(0, n));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return h.digest("hex");
+};
+
+const isUnsafeManifestPath = (p) => {
+  if (typeof p !== "string") return true;
+  if (p === "") return false;
+  if (path.isAbsolute(p) || p.includes("\0") || p.includes("\\")) return true;
+  const segments = p.split("/");
+  return segments.some((seg) => seg === "" || seg === "." || seg === "..");
+};
+
+const packReadBuf = Buffer.allocUnsafe(MAX_CHUNK);
+
+const chunkFileStreamSync = (absPath, fileSize) => {
+  const fileHash = crypto.createHash("sha256");
+  if (fileSize === 0) {
+    return { sha256: fileHash.digest("hex"), chunks: [] };
+  }
+  const fd = fs.openSync(absPath, "r");
+  try {
+    if (fileSize <= AVG_CHUNK) {
+      const slice = packReadBuf.subarray(0, fileSize);
+      readExactSync(fd, slice, 0);
+      fileHash.update(slice);
+      const sha256 = fileHash.digest("hex");
+      return {
+        sha256,
+        chunks: [{ sha256, size: fileSize, start: 0, end: fileSize }],
+      };
+    }
+    const chunks = [];
+    let start = 0;
+    while (start < fileSize) {
+      const remaining = fileSize - start;
+      const toRead = Math.min(MAX_CHUNK, remaining);
+      const win = packReadBuf.subarray(0, toRead);
+      readExactSync(fd, win, start);
+      let chunkLen;
+      if (remaining <= MIN_CHUNK) {
+        chunkLen = remaining;
+      } else {
+        let pos = MIN_CHUNK;
+        let fp = 0;
+        while (pos < toRead) {
+          fp = ((fp << 1) + GEAR[win[pos]]) >>> 0;
+          pos += 1;
+          if ((fp & CDC_MASK) === 0) break;
+        }
+        chunkLen = pos;
+      }
+      const slice = win.subarray(0, chunkLen);
+      fileHash.update(slice);
+      chunks.push({
+        sha256: sha256Hex(slice),
+        size: chunkLen,
+        start,
+        end: start + chunkLen,
+      });
+      start += chunkLen;
+    }
+    return { sha256: fileHash.digest("hex"), chunks };
+  } finally {
+    fs.closeSync(fd);
+  }
 };
 
 if (MODE === "digest") {
   const entries = walkTree(SOURCE);
   for (const e of entries) {
     if (e.type === "file") {
-      const h = crypto.createHash("sha256");
-      const fd = fs.openSync(e.absPath, "r");
-      const tmp = Buffer.allocUnsafe(65536);
-      try {
-        for (;;) {
-          const n = fs.readSync(fd, tmp, 0, tmp.length, null);
-          if (n <= 0) break;
-          h.update(tmp.subarray(0, n));
-        }
-      } finally {
-        fs.closeSync(fd);
-      }
-      e.sha256 = h.digest("hex");
+      e.sha256 = hashFileStreamSync(e.absPath);
     }
   }
   const treeDigest = computeTreeDigestFromEntries(entries);
@@ -1105,8 +1181,7 @@ if (MODE === "pack") {
   const rawEntries = walkTree(SOURCE);
   let totalBytes = 0;
   const baseChunks = base ? base.chunks : {};
-  // Only store raw bytes for chunks NOT in base (or re-read from file if compaction drops a base object).
-  const newChunkBufs = new Map(); // sha256 -> Buffer
+  // Stream-only: keep only source file locations (never raw chunk buffers) in RAM.
   const chunkSourceLoc = new Map(); // sha256 -> { absPath, start, end }
   const filePlans = [];
 
@@ -1115,22 +1190,17 @@ if (MODE === "pack") {
       filePlans.push(e);
       continue;
     }
-    const buf = fs.readFileSync(e.absPath);
-    const sha256 = sha256Hex(buf);
-    totalBytes += buf.length;
-    const slices = chunkSlices(buf);
+    totalBytes += e.size;
+    if (MAX_RECONSTRUCTED_BYTES > 0 && totalBytes > MAX_RECONSTRUCTED_BYTES) {
+      process.stdout.write("STELLA_CHUNKED_FALLBACK=reconstructed_size_limit\n");
+      process.exit(0);
+    }
+    const { sha256, chunks: rawChunks } = chunkFileStreamSync(e.absPath, e.size);
     const chunks = [];
-    for (const [s, end] of slices) {
-      const slice = buf.subarray(s, end);
-      const cSha = slices.length === 1 ? sha256 : sha256Hex(slice);
-      chunks.push({ sha256: cSha, size: slice.length });
-      const inBase = base && baseChunks[cSha] && baseChunks[cSha][3] === slice.length;
-      if (!inBase) {
-        if (!newChunkBufs.has(cSha)) {
-          newChunkBufs.set(cSha, Buffer.from(slice));
-        }
-      } else if (!chunkSourceLoc.has(cSha)) {
-        chunkSourceLoc.set(cSha, { absPath: e.absPath, start: s, end });
+    for (const c of rawChunks) {
+      chunks.push({ sha256: c.sha256, size: c.size });
+      if (!chunkSourceLoc.has(c.sha256)) {
+        chunkSourceLoc.set(c.sha256, { absPath: e.absPath, start: c.start, end: c.end });
       }
     }
     filePlans.push({
@@ -1139,7 +1209,7 @@ if (MODE === "pack") {
       mode: e.mode,
       uid: e.uid,
       gid: e.gid,
-      size: buf.length,
+      size: e.size,
       sha256,
       chunks,
     });
@@ -1204,6 +1274,7 @@ if (MODE === "pack") {
 
   // Write STCK1 container: header + new compressed chunks + gzipped manifest + manifestLen + trailer.
   const fd = fs.openSync(ARCHIVE, "w", 0o600);
+  let fdClosed = false;
   let cursor = 0;
   let reusedBytes = 0;
   let newBytes = 0;
@@ -1235,17 +1306,15 @@ if (MODE === "pack") {
         }
         let placed = writtenNewChunks.get(c.sha256);
         if (!placed) {
-          let raw = newChunkBufs.get(c.sha256);
-          if (!raw) {
-            const loc = chunkSourceLoc.get(c.sha256);
-            if (!loc) throw new Error("Missing chunk source for compaction: " + c.sha256);
-            raw = Buffer.allocUnsafe(loc.end - loc.start);
-            const sfd = fs.openSync(loc.absPath, "r");
-            try {
-              fs.readSync(sfd, raw, 0, raw.length, loc.start);
-            } finally {
-              fs.closeSync(sfd);
-            }
+          const loc = chunkSourceLoc.get(c.sha256);
+          if (!loc) throw new Error("Missing chunk source: " + c.sha256);
+          const rawLen = loc.end - loc.start;
+          const raw = packReadBuf.subarray(0, rawLen);
+          const sfd = fs.openSync(loc.absPath, "r");
+          try {
+            readExactSync(sfd, raw, loc.start);
+          } finally {
+            fs.closeSync(sfd);
           }
           const compressed = compressChunk(raw, codec);
           const offset = cursor;
@@ -1284,7 +1353,18 @@ if (MODE === "pack") {
       objectSizes,
       entries: manifestEntries,
     };
-    const manifestGz = zlib.gzipSync(Buffer.from(JSON.stringify(manifest), "utf8"), { level: 6 });
+    const manifestRaw = Buffer.from(JSON.stringify(manifest), "utf8");
+    const manifestGz = zlib.gzipSync(manifestRaw, { level: 6 });
+    if (
+      MAX_MANIFEST_BYTES > 0 &&
+      (manifestRaw.length > MAX_MANIFEST_BYTES || manifestGz.length > MAX_MANIFEST_BYTES)
+    ) {
+      fs.closeSync(fd);
+      fdClosed = true;
+      try { fs.rmSync(ARCHIVE, { force: true }); } catch {}
+      process.stdout.write("STELLA_CHUNKED_FALLBACK=manifest_size_limit\n");
+      process.exit(0);
+    }
     const lenBuf = Buffer.alloc(4);
     lenBuf.writeUInt32BE(manifestGz.length, 0);
     fs.writeSync(fd, manifestGz);
@@ -1292,23 +1372,11 @@ if (MODE === "pack") {
     fs.writeSync(fd, TRAILER_MAGIC);
     cursor += manifestGz.length + 4 + TRAILER_MAGIC.length;
   } finally {
-    fs.closeSync(fd);
+    if (!fdClosed) fs.closeSync(fd);
   }
   fs.chmodSync(ARCHIVE, 0o600);
 
-  const hash = crypto.createHash("sha256");
-  const rfd = fs.openSync(ARCHIVE, "r");
-  const rbuf = Buffer.allocUnsafe(65536);
-  try {
-    for (;;) {
-      const n = fs.readSync(rfd, rbuf, 0, rbuf.length, null);
-      if (n <= 0) break;
-      hash.update(rbuf.subarray(0, n));
-    }
-  } finally {
-    fs.closeSync(rfd);
-  }
-  const archiveSha = hash.digest("hex");
+  const archiveSha = hashFileStreamSync(ARCHIVE);
   const referencedKeys = objects.slice(1);
   process.stdout.write(
     "STELLA_ARCHIVE_SIZE=" + cursor + "\n" +
@@ -1327,99 +1395,128 @@ if (MODE === "pack") {
 }
 
 if (MODE === "extract") {
-  const bundle = fs.readFileSync(ARCHIVE);
-  if (bundle.length < 16 || !bundle.subarray(0, 8).equals(RESTORE_MAGIC)) {
-    throw new Error("Invalid chunked restore bundle header.");
-  }
-  let pos = 8;
-  const manifestLen = bundle.readUInt32BE(pos);
-  pos += 4;
-  const manifestGz = bundle.subarray(pos, pos + manifestLen);
-  pos += manifestLen;
-  const manifest = JSON.parse(zlib.gunzipSync(manifestGz).toString("utf8"));
-  if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.entries)) {
-    throw new Error("Invalid chunked manifest.");
-  }
-  const codec = manifest.codec;
-  if (codec !== "zstd" && codec !== "gzip") {
-    throw new Error("Unsupported chunk codec: " + codec);
-  }
-  const chunkCount = bundle.readUInt32BE(pos);
-  pos += 4;
-  const chunkMap = new Map();
-  for (let i = 0; i < chunkCount; i++) {
-    const sha = bundle.subarray(pos, pos + 32).toString("hex");
-    pos += 32;
-    const csize = bundle.readUInt32BE(pos);
+  // Stream-index the STRP1 restore bundle on disk without reading the whole bundle into RAM.
+  const bfd = fs.openSync(ARCHIVE, "r");
+  let manifest;
+  let codec;
+  const chunkIndex = new Map(); // sha256 -> { offset, csize }
+  try {
+    const bSize = fs.fstatSync(bfd).size;
+    if (bSize < 16) {
+      throw new Error("Invalid chunked restore bundle header.");
+    }
+    const hdr = Buffer.allocUnsafe(12);
+    readExactSync(bfd, hdr, 0);
+    if (!hdr.subarray(0, 8).equals(RESTORE_MAGIC)) {
+      throw new Error("Invalid chunked restore bundle header.");
+    }
+    let pos = 12;
+    const manifestLen = hdr.readUInt32BE(8);
+    if (manifestLen === 0 || pos + manifestLen + 4 > bSize) {
+      throw new Error("Invalid chunked restore bundle manifest length.");
+    }
+    const manifestGz = Buffer.allocUnsafe(manifestLen);
+    readExactSync(bfd, manifestGz, pos);
+    pos += manifestLen;
+    manifest = JSON.parse(zlib.gunzipSync(manifestGz).toString("utf8"));
+    if (!manifest || manifest.version !== 1 || !Array.isArray(manifest.entries)) {
+      throw new Error("Invalid chunked manifest.");
+    }
+    codec = manifest.codec;
+    if (codec !== "zstd" && codec !== "gzip") {
+      throw new Error("Unsupported chunk codec: " + codec);
+    }
+    const countBuf = Buffer.allocUnsafe(4);
+    readExactSync(bfd, countBuf, pos);
     pos += 4;
-    const data = bundle.subarray(pos, pos + csize);
-    pos += csize;
-    chunkMap.set(sha, data);
-  }
-
-  fs.mkdirSync(RESTORE_DIR, { mode: 0o700 });
-  const dirEntries = [];
-
-  for (const e of manifest.entries) {
-    if (e.path.includes("..") || path.isAbsolute(e.path)) {
-      throw new Error("Unsafe manifest path: " + e.path);
+    const chunkCount = countBuf.readUInt32BE(0);
+    const chunkHdr = Buffer.allocUnsafe(36);
+    for (let i = 0; i < chunkCount; i++) {
+      if (pos + 36 > bSize) {
+        throw new Error("Truncated chunk header in restore bundle.");
+      }
+      readExactSync(bfd, chunkHdr, pos);
+      pos += 36;
+      const sha = chunkHdr.subarray(0, 32).toString("hex");
+      const csize = chunkHdr.readUInt32BE(32);
+      if (pos + csize > bSize) {
+        throw new Error("Truncated chunk payload in restore bundle.");
+      }
+      chunkIndex.set(sha, { offset: pos, csize });
+      pos += csize;
     }
-    const full = e.path ? path.join(RESTORE_DIR, e.path) : RESTORE_DIR;
-    if (e.type === "dir") {
-      if (e.path) fs.mkdirSync(full, { recursive: true, mode: 0o700 });
-      dirEntries.push({ full, entry: e });
+    if (pos !== bSize) {
+      throw new Error("Unexpected trailing bytes in restore bundle.");
     }
-  }
 
-  for (const e of manifest.entries) {
-    if (e.type === "file") {
-      const full = path.join(RESTORE_DIR, e.path);
-      fs.mkdirSync(path.dirname(full), { recursive: true, mode: 0o700 });
-      const fd = fs.openSync(full, "w", 0o600);
-      const fileHash = crypto.createHash("sha256");
-      let written = 0;
-      try {
-        for (const c of e.chunks) {
-          const compressed = chunkMap.get(c.sha256);
-          if (!compressed) {
-            throw new Error("Missing chunk in restore bundle: " + c.sha256);
+    fs.mkdirSync(RESTORE_DIR, { mode: 0o700 });
+    const dirEntries = [];
+
+    for (const e of manifest.entries) {
+      if (isUnsafeManifestPath(e.path)) {
+        throw new Error("Unsafe manifest path: " + e.path);
+      }
+      const full = e.path ? path.join(RESTORE_DIR, e.path) : RESTORE_DIR;
+      if (e.type === "dir") {
+        if (e.path) fs.mkdirSync(full, { recursive: true, mode: 0o700 });
+        dirEntries.push({ full, entry: e });
+      }
+    }
+
+    for (const e of manifest.entries) {
+      if (e.type === "file") {
+        const full = path.join(RESTORE_DIR, e.path);
+        fs.mkdirSync(path.dirname(full), { recursive: true, mode: 0o700 });
+        const fd = fs.openSync(full, "w", 0o600);
+        const fileHash = crypto.createHash("sha256");
+        let written = 0;
+        try {
+          for (const c of e.chunks) {
+            const loc = chunkIndex.get(c.sha256);
+            if (!loc) {
+              throw new Error("Missing chunk in restore bundle: " + c.sha256);
+            }
+            const compressed = Buffer.allocUnsafe(loc.csize);
+            readExactSync(bfd, compressed, loc.offset);
+            const raw = decompressChunk(compressed, codec);
+            if (raw.length !== c.size || sha256Hex(raw) !== c.sha256) {
+              throw new Error("Chunk integrity check failed: " + c.sha256);
+            }
+            fs.writeSync(fd, raw);
+            fileHash.update(raw);
+            written += raw.length;
           }
-          const raw = decompressChunk(compressed, codec);
-          if (raw.length !== c.size || sha256Hex(raw) !== c.sha256) {
-            throw new Error("Chunk integrity check failed: " + c.sha256);
-          }
-          fs.writeSync(fd, raw);
-          fileHash.update(raw);
-          written += raw.length;
+        } finally {
+          fs.closeSync(fd);
         }
-      } finally {
-        fs.closeSync(fd);
+        if (written !== e.size || fileHash.digest("hex") !== e.sha256) {
+          throw new Error("File integrity check failed: " + e.path);
+        }
+        fs.chmodSync(full, e.mode);
+        try { fs.chownSync(full, e.uid, e.gid); } catch {}
+      } else if (e.type === "symlink") {
+        const full = path.join(RESTORE_DIR, e.path);
+        fs.mkdirSync(path.dirname(full), { recursive: true, mode: 0o700 });
+        fs.symlinkSync(e.target, full);
+        try { fs.lchownSync(full, e.uid, e.gid); } catch {}
       }
-      if (written !== e.size || fileHash.digest("hex") !== e.sha256) {
-        throw new Error("File integrity check failed: " + e.path);
-      }
-      fs.chmodSync(full, e.mode);
-      try { fs.chownSync(full, e.uid, e.gid); } catch {}
-    } else if (e.type === "symlink") {
-      const full = path.join(RESTORE_DIR, e.path);
-      fs.mkdirSync(path.dirname(full), { recursive: true, mode: 0o700 });
-      fs.symlinkSync(e.target, full);
-      try { fs.lchownSync(full, e.uid, e.gid); } catch {}
     }
+
+    // Apply directory permissions/ownership bottom-up so read-only dirs do not block children.
+    dirEntries.sort((a, b) => b.entry.path.length - a.entry.path.length);
+    for (const { full, entry } of dirEntries) {
+      fs.chmodSync(full, entry.mode);
+      try { fs.chownSync(full, entry.uid, entry.gid); } catch {}
+    }
+  } finally {
+    fs.closeSync(bfd);
   }
 
-  // Apply directory permissions/ownership bottom-up so read-only dirs do not block children.
-  dirEntries.sort((a, b) => b.entry.path.length - a.entry.path.length);
-  for (const { full, entry } of dirEntries) {
-    fs.chmodSync(full, entry.mode);
-    try { fs.chownSync(full, entry.uid, entry.gid); } catch {}
-  }
-
-  // Verify restored tree digest byte-for-byte.
+  // Verify restored tree digest byte-for-byte (streaming).
   const verifiedEntries = walkTree(RESTORE_DIR);
   for (const e of verifiedEntries) {
     if (e.type === "file") {
-      e.sha256 = hashFileSync(e.absPath).sha256;
+      e.sha256 = hashFileStreamSync(e.absPath);
     }
   }
   const actualDigest = computeTreeDigestFromEntries(verifiedEntries);
@@ -1448,17 +1545,27 @@ const runChunkedHelperCommand = (env: Record<string, string>): string => {
   ].join("\n");
 };
 
+type ChunkedWriteLimits = {
+  maxManifestBytes?: number;
+  maxReconstructedBytes?: number;
+};
+
 const buildChunkedArchiveCommand = (
   target: TurnStateArchiveTarget,
   scratchId: string,
   selfKey: string,
   hasBaseIndex: boolean,
+  limits?: ChunkedWriteLimits,
 ): string => {
   const source = targetSource(target);
   const { archivePath, baseIndexPath, priorPath, failedPath } = scratchPaths(
     target,
     scratchId,
   );
+  const maxManifestBytes =
+    limits?.maxManifestBytes ?? CHUNKED_MAX_WRITE_MANIFEST_BYTES;
+  const maxReconstructedBytes =
+    limits?.maxReconstructedBytes ?? CHUNKED_MAX_RECONSTRUCTED_BYTES;
   return [
     "set -eu",
     "umask 077",
@@ -1474,10 +1581,14 @@ const buildChunkedArchiveCommand = (
       STELLA_BASE_INDEX: hasBaseIndex ? baseIndexPath : "",
       STELLA_SELF_KEY: selfKey,
       STELLA_MAX_EXT: String(CHUNKED_MAX_EXTERNAL_OBJECTS),
+      STELLA_MAX_MANIFEST_BYTES: String(maxManifestBytes),
+      STELLA_MAX_RECONSTRUCTED_BYTES: String(maxReconstructedBytes),
     }),
-    `test -f ${archivePath}`,
-    `test ! -L ${archivePath}`,
-    `test "$(/usr/bin/stat -c '%u:%g:%a:%h' -- ${archivePath})" = 0:0:600:1`,
+    `if [ -e ${archivePath} ] || [ -L ${archivePath} ]; then`,
+    `  test -f ${archivePath}`,
+    `  test ! -L ${archivePath}`,
+    `  test "$(/usr/bin/stat -c '%u:%g:%a:%h' -- ${archivePath})" = 0:0:600:1`,
+    "fi",
   ].join("\n");
 };
 
@@ -1531,19 +1642,29 @@ const extractChunkedArchiveCommand = (
   ].join("\n");
 };
 
-type ChunkedPackOutput = {
-  sizeBytes: number;
-  sha256: string;
-  treeDigest: string;
-  referencedKeys: string[];
-  stats: UploadTurnStateArchiveResult["stats"];
-};
+type ChunkedPackOutput =
+  | {
+      kind: "fallback";
+      fallbackReason: string;
+    }
+  | {
+      kind: "packed";
+      sizeBytes: number;
+      sha256: string;
+      treeDigest: string;
+      referencedKeys: string[];
+      stats: UploadTurnStateArchiveResult["stats"];
+    };
 
 const parseChunkedPackOutput = (stdout: string): ChunkedPackOutput => {
   const values = new Map<string, string>();
   for (const line of stdout.split(/\r?\n/u)) {
     const eq = line.indexOf("=");
     if (eq > 0) values.set(line.slice(0, eq), line.slice(eq + 1));
+  }
+  const fallbackReason = values.get("STELLA_CHUNKED_FALLBACK");
+  if (fallbackReason && /^[a-z0-9_]+$/u.test(fallbackReason)) {
+    return { kind: "fallback", fallbackReason };
   }
   const sizeBytes = Number(values.get("STELLA_ARCHIVE_SIZE"));
   const sha256 = values.get("STELLA_ARCHIVE_SHA256") ?? "";
@@ -1568,7 +1689,7 @@ const parseChunkedPackOutput = (stdout: string): ChunkedPackOutput => {
     throw new Error("Chunked turn state archive referencedKeys is invalid.");
   }
   const stats = JSON.parse(rawStats) as UploadTurnStateArchiveResult["stats"];
-  return { sizeBytes, sha256, treeDigest, referencedKeys, stats };
+  return { kind: "packed", sizeBytes, sha256, treeDigest, referencedKeys, stats };
 };
 
 const gunzipBytes = async (compressed: Uint8Array): Promise<Uint8Array> => {
@@ -1733,25 +1854,12 @@ const buildBaseIndexJson = (manifest: ChunkedManifest): string => {
   });
 };
 
-const bytesToStream = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
-  new ReadableStream<Uint8Array>({
-    start(controller) {
-      const CHUNK = 256 * 1024;
-      for (let off = 0; off < bytes.byteLength; off += CHUNK) {
-        controller.enqueue(
-          bytes.subarray(off, Math.min(bytes.byteLength, off + CHUNK)),
-        );
-      }
-      controller.close();
-    },
-  });
-
-const buildRestoreBundle = async (args: {
+const createRestoreBundleStream = async (args: {
   bucket: Pick<R2Bucket, "get">;
   archive: TurnStateArchive;
   manifest: ChunkedManifest;
   manifestGz: Uint8Array;
-}): Promise<Uint8Array> => {
+}): Promise<{ stream: ReadableStream<Uint8Array>; totalBytes: number }> => {
   const { bucket, archive, manifest, manifestGz } = args;
   const allowedKeys = new Set<string>([
     archive.key,
@@ -1765,13 +1873,32 @@ const buildRestoreBundle = async (args: {
       throw new Error("Chunked manifest references an unauthorized object.");
     }
   }
+  if (
+    !Number.isSafeInteger(manifest.totalBytes) ||
+    manifest.totalBytes < 0 ||
+    manifest.totalBytes > CHUNKED_MAX_RECONSTRUCTED_BYTES
+  ) {
+    throw new Error("Chunked turn state manifest exceeds reconstructed size limit.");
+  }
 
-  // Deduplicate all unique chunks needed across all files.
+  // Deduplicate all unique chunks needed across all files and validate reconstructed size.
   const uniqueByObj = new Map<number, Map<string, ChunkedManifestChunk>>();
+  let reconstructedBytes = 0;
   for (const entry of manifest.entries) {
     if (entry.type !== "file") continue;
+    if (
+      !Number.isSafeInteger(entry.size) ||
+      entry.size < 0 ||
+      reconstructedBytes + entry.size > CHUNKED_MAX_RECONSTRUCTED_BYTES
+    ) {
+      throw new Error("Chunked turn state manifest exceeds reconstructed size limit.");
+    }
+    reconstructedBytes += entry.size;
     for (const c of entry.chunks) {
       if (
+        !HEX_SHA256.test(c.sha256) ||
+        !Number.isSafeInteger(c.size) ||
+        c.size <= 0 ||
         !Number.isSafeInteger(c.obj) ||
         c.obj < 0 ||
         c.obj >= manifest.objects.length ||
@@ -1791,7 +1918,7 @@ const buildRestoreBundle = async (args: {
     }
   }
 
-  // Coalesce sorted chunks per object into bounded byte ranges.
+  // Coalesce sorted, strictly non-overlapping chunks per object into bounded byte ranges.
   type RangeTask = {
     objectKey: string;
     etag?: string;
@@ -1809,11 +1936,11 @@ const buildRestoreBundle = async (args: {
       const cEnd = chunk.offset + chunk.csize;
       if (
         current &&
+        cStart >= current.end &&
         cStart <= current.end + CHUNKED_RANGE_COALESCE_GAP_BYTES &&
-        Math.max(current.end, cEnd) - current.start <=
-          CHUNKED_MAX_COALESCED_RANGE_BYTES
+        cEnd - current.start <= CHUNKED_MAX_COALESCED_RANGE_BYTES
       ) {
-        current.end = Math.max(current.end, cEnd);
+        current.end = cEnd;
         current.chunks.push(chunk);
       } else {
         current = {
@@ -1828,76 +1955,160 @@ const buildRestoreBundle = async (args: {
     }
   }
 
-  // Fetch ranges in parallel with bounded concurrency.
-  const fetchedChunks = new Map<string, Uint8Array>();
-  let nextIdx = 0;
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const idx = nextIdx;
-      nextIdx += 1;
-      if (idx >= tasks.length) return;
-      const task = tasks[idx]!;
-      const length = task.end - task.start;
-      const stored = await bucket.get(task.objectKey, {
-        ...(task.etag ? { onlyIf: { etagMatches: task.etag } } : {}),
-        range: { offset: task.start, length },
-      });
-      if (!stored) {
-        throw new Error(
-          `Chunked turn state object is missing: ${task.objectKey}`,
-        );
-      }
-      const rangeBytes = await readBodyBytes(stored);
-      if (rangeBytes.byteLength !== length) {
-        throw new Error(
-          `Chunked turn state range read was truncated: ${task.objectKey}`,
-        );
-      }
-      for (const chunk of task.chunks) {
-        const rel = chunk.offset - task.start;
-        fetchedChunks.set(
-          chunk.sha256,
-          rangeBytes.subarray(rel, rel + chunk.csize),
-        );
-      }
-    }
-  };
-  const workers = Array.from(
-    { length: Math.min(CHUNKED_FETCH_CONCURRENCY, Math.max(1, tasks.length)) },
-    () => worker(),
-  );
-  await Promise.all(workers);
-
-  // Pack STRP1 binary restore bundle:
+  // Compute exact STRP1 binary restore bundle size upfront:
   // [8B magic][4B manifestGzLen][manifestGz][4B chunkCount][chunkCount * (32B sha256 + 4B csize + csize bytes)]
   const finalManifestGz =
     manifestGz.byteLength > 0
       ? manifestGz
       : await gzipBytes(new TextEncoder().encode(JSON.stringify(manifest)));
-  let totalSize = 8 + 4 + finalManifestGz.byteLength + 4;
-  for (const data of fetchedChunks.values()) {
-    totalSize += 32 + 4 + data.byteLength;
+  if (finalManifestGz.byteLength > CHUNKED_MAX_MANIFEST_BYTES) {
+    throw new Error("Chunked turn state manifest exceeds maximum size.");
   }
-  const bundle = new Uint8Array(totalSize);
-  const view = new DataView(bundle.buffer);
-  let pos = 0;
-  bundle.set(new TextEncoder().encode(RESTORE_BUNDLE_MAGIC), pos);
-  pos += 8;
-  view.setUint32(pos, finalManifestGz.byteLength, false);
-  pos += 4;
-  bundle.set(finalManifestGz, pos);
-  pos += finalManifestGz.byteLength;
-  view.setUint32(pos, fetchedChunks.size, false);
-  pos += 4;
-  for (const [sha, data] of fetchedChunks.entries()) {
-    bundle.set(new Uint8Array(hexToArrayBuffer(sha)), pos);
-    pos += 32;
-    view.setUint32(pos, data.byteLength, false);
-    pos += 4;
-    bundle.set(data, pos);
-    pos += data.byteLength;
+  let uniqueChunkCount = 0;
+  let totalBytes = 8 + 4 + finalManifestGz.byteLength + 4;
+  for (const task of tasks) {
+    for (const chunk of task.chunks) {
+      uniqueChunkCount += 1;
+      totalBytes += 32 + 4 + chunk.csize;
+    }
   }
-  return bundle;
+
+  // Stream R2 Range GETs directly into a TransformStream with backpressure — never
+  // buffering full ranges or the full bundle in Worker RAM.
+  const pipe = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = pipe.writable.getWriter();
+  let cancelled = false;
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  const produce = async (): Promise<void> => {
+    try {
+      const prefix = new Uint8Array(12);
+      prefix.set(new TextEncoder().encode(RESTORE_BUNDLE_MAGIC), 0);
+      new DataView(prefix.buffer).setUint32(
+        8,
+        finalManifestGz.byteLength,
+        false,
+      );
+      await writer.write(prefix);
+      await writer.write(finalManifestGz);
+      const countBuf = new Uint8Array(4);
+      new DataView(countBuf.buffer).setUint32(0, uniqueChunkCount, false);
+      await writer.write(countBuf);
+
+      for (const task of tasks) {
+        if (cancelled) return;
+        const length = task.end - task.start;
+        const stored = await bucket.get(task.objectKey, {
+          ...(task.etag ? { onlyIf: { etagMatches: task.etag } } : {}),
+          range: { offset: task.start, length },
+        });
+        if (!stored) {
+          throw new Error(
+            `Chunked turn state object is missing: ${task.objectKey}`,
+          );
+        }
+        const body = objectBody(stored) as ReadableStream<Uint8Array>;
+        const reader = body.getReader();
+        activeReader = reader;
+        let rangePos = task.start;
+        let chunkIdx = 0;
+        let headerEmitted = false;
+        try {
+          for (;;) {
+            if (cancelled) {
+              await reader.cancel().catch(() => undefined);
+              return;
+            }
+            const { done, value } = await reader.read();
+            if (done) break;
+            let vOff = 0;
+            while (vOff < value.byteLength && chunkIdx < task.chunks.length) {
+              const chunk = task.chunks[chunkIdx]!;
+              const cStart = chunk.offset;
+              const cEnd = chunk.offset + chunk.csize;
+              if (rangePos < cStart) {
+                const skip = Math.min(cStart - rangePos, value.byteLength - vOff);
+                rangePos += skip;
+                vOff += skip;
+                continue;
+              }
+              if (!headerEmitted) {
+                const chunkHdr = new Uint8Array(36);
+                chunkHdr.set(new Uint8Array(hexToArrayBuffer(chunk.sha256)), 0);
+                new DataView(chunkHdr.buffer).setUint32(32, chunk.csize, false);
+                await writer.write(chunkHdr);
+                headerEmitted = true;
+              }
+              const take = Math.min(cEnd - rangePos, value.byteLength - vOff);
+              const slice =
+                vOff === 0 && take === value.byteLength
+                  ? value
+                  : value.subarray(vOff, vOff + take);
+              await writer.write(slice);
+              rangePos += take;
+              vOff += take;
+              if (rangePos === cEnd) {
+                chunkIdx += 1;
+                headerEmitted = false;
+              }
+            }
+            if (vOff < value.byteLength) {
+              rangePos += value.byteLength - vOff;
+            }
+          }
+          if (rangePos !== task.end || chunkIdx !== task.chunks.length) {
+            throw new Error(
+              `Chunked turn state range read was truncated: ${task.objectKey}`,
+            );
+          }
+        } finally {
+          if (activeReader === reader) activeReader = null;
+          reader.releaseLock();
+        }
+      }
+      if (!cancelled) {
+        await writer.close();
+      }
+    } catch (error) {
+      cancelled = true;
+      if (activeReader) {
+        await activeReader.cancel().catch(() => undefined);
+        activeReader = null;
+      }
+      await writer.abort(error).catch(() => undefined);
+    } finally {
+      writer.releaseLock();
+    }
+  };
+
+  void produce();
+
+  const readable = pipe.readable;
+  const wrapped = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const reader = readable.getReader();
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    },
+    async cancel(reason) {
+      cancelled = true;
+      if (activeReader) {
+        await activeReader.cancel(reason).catch(() => undefined);
+        activeReader = null;
+      }
+      await readable.cancel(reason).catch(() => undefined);
+    },
+  });
+
+  return { stream: wrapped, totalBytes };
 };
 
 export const uploadTurnStateArchive = async (args: {
@@ -1907,6 +2118,7 @@ export const uploadTurnStateArchive = async (args: {
   target: TurnStateArchiveTarget;
   baseArchive?: TurnStateArchive;
   format?: TurnStateObjectFormat;
+  chunkedLimits?: ChunkedWriteLimits;
   onStep?: (step: string) => void;
 }): Promise<UploadTurnStateArchiveResult> => {
   assertArchiveKey(args.key, args.target.kind);
@@ -1919,8 +2131,9 @@ export const uploadTurnStateArchive = async (args: {
     args.target,
     scratchId,
     async () => {
-      let expected: ArchiveExpectation;
+      let expected: ArchiveExpectation | undefined;
       let stats: UploadTurnStateArchiveResult["stats"];
+      let scratchClaimed = false;
 
       if (format === TURN_STATE_CHUNKED_OBJECT_FORMAT) {
         let baseIndexJson: string | null = null;
@@ -1940,9 +2153,10 @@ export const uploadTurnStateArchive = async (args: {
             baseIndexJson = null;
           }
         }
-        const inlineBaseIndex =
-          baseIndexJson !== null && baseIndexJson.length <= 256 * 1024;
-        if (baseIndexJson !== null && !inlineBaseIndex) {
+        // Always deliver baseIndexJson via session.writeFile (never inline into bash -c)
+        // so large file counts cannot exceed Linux MAX_ARG_STRLEN (128 KiB).
+        let hasBaseIndex = false;
+        if (baseIndexJson !== null) {
           await runLockedCommand(
             args.session,
             args.target,
@@ -1952,97 +2166,101 @@ export const uploadTurnStateArchive = async (args: {
             ].join("\n"),
             "Turn state archive scratch preparation",
           );
+          scratchClaimed = true;
           const writeBase = await args.session.writeFile(
             baseIndexPath,
             baseIndexJson,
             { encoding: "utf-8" },
           );
-          if (!writeBase.success) {
-            baseIndexJson = null;
-          }
+          hasBaseIndex = writeBase.success === true;
         }
-        const packCmd =
-          inlineBaseIndex && baseIndexJson !== null
-            ? [
-                claimTargetScratchCommand(args.target, scratchId),
-                prepareScratchCommand(args.target, scratchId),
-                `cat > ${baseIndexPath} <<'STELLA_BASE_INDEX_EOF'`,
-                baseIndexJson,
-                "STELLA_BASE_INDEX_EOF",
-                buildChunkedArchiveCommand(
-                  args.target,
-                  scratchId,
-                  args.key,
-                  true,
-                ),
-                heartbeatTargetScratchCommand(args.target, scratchId),
-              ].join("\n")
-            : baseIndexJson !== null
-              ? [
-                  heartbeatTargetScratchCommand(args.target, scratchId),
-                  buildChunkedArchiveCommand(
-                    args.target,
-                    scratchId,
-                    args.key,
-                    true,
-                  ),
-                  heartbeatTargetScratchCommand(args.target, scratchId),
-                ].join("\n")
-              : [
-                  claimTargetScratchCommand(args.target, scratchId),
-                  prepareScratchCommand(args.target, scratchId),
-                  buildChunkedArchiveCommand(
-                    args.target,
-                    scratchId,
-                    args.key,
-                    false,
-                  ),
-                  heartbeatTargetScratchCommand(args.target, scratchId),
-                ].join("\n");
+        const packCmd = scratchClaimed
+          ? [
+              heartbeatTargetScratchCommand(args.target, scratchId),
+              buildChunkedArchiveCommand(
+                args.target,
+                scratchId,
+                args.key,
+                hasBaseIndex,
+                args.chunkedLimits,
+              ),
+              heartbeatTargetScratchCommand(args.target, scratchId),
+            ].join("\n")
+          : [
+              claimTargetScratchCommand(args.target, scratchId),
+              prepareScratchCommand(args.target, scratchId),
+              buildChunkedArchiveCommand(
+                args.target,
+                scratchId,
+                args.key,
+                false,
+                args.chunkedLimits,
+              ),
+              heartbeatTargetScratchCommand(args.target, scratchId),
+            ].join("\n");
         const packed = parseChunkedPackOutput(
-          inlineBaseIndex || baseIndexJson === null
-            ? await runLockedCommand(
+          scratchClaimed
+            ? await runOwnedLockedCommand(
                 args.session,
                 args.target,
                 packCmd,
                 "Turn state chunked archive creation",
               )
-            : await runOwnedLockedCommand(
+            : await runLockedCommand(
                 args.session,
                 args.target,
                 packCmd,
                 "Turn state chunked archive creation",
               ),
         );
-        stats = packed.stats;
-        step(`archiveBuilt:${packed.sizeBytes}`);
-        if (packed.stats) {
-          step(`reusedBytes:${packed.stats.reusedBytes}`);
-          step(`newBytes:${packed.stats.newBytes}`);
+        scratchClaimed = true;
+        if (packed.kind === "fallback") {
+          step(`chunkedFallback:${packed.fallbackReason}`);
+        } else {
+          stats = packed.stats;
+          step(`archiveBuilt:${packed.sizeBytes}`);
+          if (packed.stats) {
+            step(`reusedBytes:${packed.stats.reusedBytes}`);
+            step(`newBytes:${packed.stats.newBytes}`);
+          }
+          expected = {
+            kind: args.target.kind,
+            format: TURN_STATE_CHUNKED_OBJECT_FORMAT,
+            key: args.key,
+            sizeBytes: packed.sizeBytes,
+            sha256: packed.sha256,
+            referencedKeys: packed.referencedKeys,
+            treeDigest: packed.treeDigest,
+            target: args.target,
+          };
         }
-        expected = {
-          kind: args.target.kind,
-          format: TURN_STATE_CHUNKED_OBJECT_FORMAT,
-          key: args.key,
-          sizeBytes: packed.sizeBytes,
-          sha256: packed.sha256,
-          referencedKeys: packed.referencedKeys,
-          treeDigest: packed.treeDigest,
-          target: args.target,
-        };
-      } else {
+      }
+
+      if (!expected) {
         const digest = parseArchiveDigest(
-          await runLockedCommand(
-            args.session,
-            args.target,
-            [
-              claimTargetScratchCommand(args.target, scratchId),
-              prepareScratchCommand(args.target, scratchId),
-              buildArchiveCommand(args.target, scratchId),
-              heartbeatTargetScratchCommand(args.target, scratchId),
-            ].join("\n"),
-            "Turn state archive creation",
-          ),
+          scratchClaimed
+            ? await runOwnedLockedCommand(
+                args.session,
+                args.target,
+                [
+                  heartbeatTargetScratchCommand(args.target, scratchId),
+                  `/usr/bin/rm -f -- ${archivePath}`,
+                  buildArchiveCommand(args.target, scratchId),
+                  heartbeatTargetScratchCommand(args.target, scratchId),
+                ].join("\n"),
+                "Turn state archive creation",
+              )
+            : await runLockedCommand(
+                args.session,
+                args.target,
+                [
+                  claimTargetScratchCommand(args.target, scratchId),
+                  prepareScratchCommand(args.target, scratchId),
+                  buildArchiveCommand(args.target, scratchId),
+                  heartbeatTargetScratchCommand(args.target, scratchId),
+                ].join("\n"),
+                "Turn state archive creation",
+              ),
         );
         step(`archiveBuilt:${digest.sizeBytes}`);
         expected = {
@@ -2219,17 +2437,15 @@ export const restoreTurnStateArchive = async (args: {
           "Turn state archive claim heartbeat",
         );
 
-        const bundle = await buildRestoreBundle({
-          bucket: args.bucket,
-          archive: args.archive,
-          manifest,
-          manifestGz,
-        });
-        const fixed = new FixedLengthStream(bundle.byteLength);
-        const transfer = boundedArchivePipe(
-          bytesToStream(bundle),
-          fixed.writable,
-        );
+        const { stream: bundleStream, totalBytes } =
+          await createRestoreBundleStream({
+            bucket: args.bucket,
+            archive: args.archive,
+            manifest,
+            manifestGz,
+          });
+        const fixed = new FixedLengthStream(totalBytes);
+        const transfer = boundedArchivePipe(bundleStream, fixed.writable);
         let writeResult: { success: boolean };
         try {
           const write = args.session.writeFile(archivePath, fixed.readable);

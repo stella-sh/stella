@@ -97,7 +97,9 @@ type OperationRecord = {
   nativeOnly?: true;
   nativeCheckpoint?: TurnStateNativeCheckpoint;
   objectKeys: { native?: string };
+  baseArchive?: TurnStateArchive;
   baseReferencedKeys?: string[];
+  uploadedReferencedKeys?: string[];
   state: "prepared" | "committed";
   receipt?: string;
   publicationReceipt?: string;
@@ -309,24 +311,17 @@ export const prepareTurnStateOperation = async (
     if (marker && marker.ownerHash !== hashes.ownerHash) {
       throw new Error("Turn state owner registry mismatch.");
     }
-    const thread = await tx.get<ThreadRecord>(
-      threadRecordKey(hashes.workspaceHash, hashes.threadHash),
-    );
-    const baseArchive =
-      args.nativeCheckpoint &&
-      thread?.committed?.native?.format === TURN_STATE_CHUNKED_OBJECT_FORMAT
-        ? thread.committed.native
-        : undefined;
-    const baseReferencedKeys = baseArchive
-      ? [baseArchive.key, ...(baseArchive.referencedKeys ?? [])]
-      : undefined;
     const key = operationRecordKey(operationId);
     const existing = await tx.get<OperationRecord>(key);
     if (existing) {
-      const { baseReferencedKeys: _existingBase, ...existingWithoutBase } =
-        existing;
+      const {
+        baseArchive: _existingBaseArchive,
+        baseReferencedKeys: _existingBaseRefs,
+        uploadedReferencedKeys: _existingUploadedRefs,
+        ...existingWithoutDynamic
+      } = existing;
       if (
-        !sameJson(existingWithoutBase, operation) &&
+        !sameJson(existingWithoutDynamic, operation) &&
         existing.state !== "committed"
       ) {
         throw new Error(
@@ -346,8 +341,19 @@ export const prepareTurnStateOperation = async (
           "Turn state operation conflicts with its durable replay.",
         );
       }
-      return { replayed: true, baseArchive };
+      return { replayed: true, baseArchive: existing.baseArchive };
     }
+    const thread = await tx.get<ThreadRecord>(
+      threadRecordKey(hashes.workspaceHash, hashes.threadHash),
+    );
+    const baseArchive =
+      args.nativeCheckpoint &&
+      thread?.committed?.native?.format === TURN_STATE_CHUNKED_OBJECT_FORMAT
+        ? thread.committed.native
+        : undefined;
+    const baseReferencedKeys = baseArchive
+      ? [baseArchive.key, ...(baseArchive.referencedKeys ?? [])]
+      : undefined;
     const workspaceState = await tx.get<WorkspaceRecord>(
       workspaceRecordKey(hashes.workspaceHash),
     );
@@ -372,6 +378,7 @@ export const prepareTurnStateOperation = async (
     }
     await tx.put(key, {
       ...operation,
+      ...(baseArchive ? { baseArchive } : {}),
       ...(baseReferencedKeys ? { baseReferencedKeys } : {}),
     } satisfies OperationRecord);
     for (const kind of ["native"] as const) {
@@ -507,6 +514,10 @@ export const markTurnStateObjectUploaded = async (
           );
         }
       }
+      await tx.put(operationRecordKey(args.operationId), {
+        ...operation,
+        uploadedReferencedKeys: [...args.archive.referencedKeys],
+      } satisfies OperationRecord);
     }
     await tx.put(key, {
       ...existing,
@@ -594,6 +605,29 @@ export const commitTurnStateOperation = async (
     ) {
       throw new Error("Turn state operation has incomplete archive uploads.");
     }
+    if (nativeRecord?.descriptor?.referencedKeys?.length) {
+      const threadPrefix = `${TURN_STATE_OBJECT_PREFIX}/${operation.ownerHash}/${operation.workspaceHash}/${operation.threadHash}/`;
+      for (const refKey of nativeRecord.descriptor.referencedKeys) {
+        if (!refKey.startsWith(threadPrefix)) {
+          throw new Error(
+            "Turn state archive referenced key escaped its thread scope.",
+          );
+        }
+        const refRecord = await tx.get<ObjectRecord>(objectRecordKey(refKey));
+        if (
+          !refRecord ||
+          refRecord.ownerHash !== operation.ownerHash ||
+          refRecord.ownerGeneration !== operation.identity.ownerGeneration ||
+          refRecord.workspaceHash !== operation.workspaceHash ||
+          refRecord.threadHash !== operation.threadHash ||
+          refRecord.state !== "referenced"
+        ) {
+          throw new Error(
+            "Turn state archive references a retired or missing object.",
+          );
+        }
+      }
+    }
     if (
       thread.candidates.some(
         (candidate) => candidate.historyCursor === operation.historyCursor,
@@ -647,7 +681,13 @@ export const commitTurnStateOperation = async (
       state: "committed",
       receipt,
     } satisfies OperationRecord);
-    if (operation.baseReferencedKeys?.length) {
+    const releasedPins = [
+      ...new Set([
+        ...(operation.baseReferencedKeys ?? []),
+        ...(operation.uploadedReferencedKeys ?? []),
+      ]),
+    ];
+    if (releasedPins.length > 0) {
       const liveKeys = await collectThreadLiveKeys(
         tx,
         updatedThread,
@@ -659,7 +699,7 @@ export const commitTurnStateOperation = async (
       );
       await retireUnreferencedKeys(
         tx,
-        operation.baseReferencedKeys,
+        releasedPins,
         liveKeys,
         operation.ownerHash,
         operation.identity.ownerGeneration,
@@ -748,6 +788,7 @@ const collectThreadPreparedKeys = async (
     }
     if (op.objectKeys.native) keys.add(op.objectKeys.native);
     for (const refKey of op.baseReferencedKeys ?? []) keys.add(refKey);
+    for (const refKey of op.uploadedReferencedKeys ?? []) keys.add(refKey);
   }
   return keys;
 };
@@ -865,23 +906,6 @@ const upsertActivePin = (
   );
   kept.push(pin);
   return kept.length > MAX_ACTIVE_PINS ? kept.slice(-MAX_ACTIVE_PINS) : kept;
-};
-
-const threadHasActivePin = (
-  pins: TurnStateActivePin[] | undefined,
-  now: number,
-  activeTurnIds: ReadonlySet<string> | undefined,
-  activeLeaseIds: ReadonlySet<string> | undefined,
-): boolean => {
-  if (!pins || pins.length === 0) return false;
-  if (activeTurnIds !== undefined || activeLeaseIds !== undefined) {
-    return pins.some(
-      (pin) =>
-        Boolean(activeTurnIds?.has(pin.turnId)) ||
-        Boolean(pin.leaseId && activeLeaseIds?.has(pin.leaseId)),
-    );
-  }
-  return pins.some((pin) => now - pin.pinnedAt < TURN_STATE_ACTIVE_PIN_TTL_MS);
 };
 
 export type PublishedTurnStateWorkspace = {
@@ -1291,7 +1315,7 @@ const retireExpiredTurnState = async (
     maxAgeMs: number;
     limit: number;
     activeTurnIds?: ReadonlySet<string>;
-    activeLeaseIds?: ReadonlySet<string>;
+    isTurnActive?: (turnId: string) => boolean;
   },
 ): Promise<{ pending: boolean }> => {
   const {
@@ -1301,111 +1325,24 @@ const retireExpiredTurnState = async (
     maxAgeMs,
     limit,
     activeTurnIds,
-    activeLeaseIds,
+    isTurnActive,
   } = args;
   let remainingBudget = limit;
   let pending = false;
 
+  const isLiveTurn = (turnId: string): boolean =>
+    Boolean(activeTurnIds?.has(turnId)) || Boolean(isTurnActive?.(turnId));
+
+  // NOTE (correctness > savings): 7-day ThreadRecord expiry sweep is intentionally
+  // disabled here. turn-state-registry cannot atomically check durable held/paused/
+  // resumable conversation state or pre-rollout active turns without risking permanent
+  // erasure of live or resumable native sessions. Superseded checkpoints are retired
+  // immediately on confirmTurnStateRestore/commitTurnStateOperation, and abandoned
+  // prepared operations are retired below after 24h once verified inactive inside tx.
   const preparedCutoff = Math.min(
     maxAgeMs,
     TURN_STATE_PREPARED_OPERATION_MAX_AGE_MS,
   );
-
-  const threads = [
-    ...(await listAll<ThreadRecord>(storage, "turn-state:v1:thread:")).entries(),
-  ]
-    .filter(
-      ([, record]) =>
-        record.ownerHash === ownerHash &&
-        record.ownerGeneration === ownerGeneration,
-    )
-    .sort(([left], [right]) => left.localeCompare(right));
-
-  for (const [threadKey, record] of threads) {
-    const all = [
-      ...(record.committed ? [record.committed] : []),
-      ...record.candidates,
-    ];
-    const latestCreatedAt = all.reduce(
-      (max, candidate) => Math.max(max, candidate.createdAt),
-      0,
-    );
-    if (all.length > 0 && now - latestCreatedAt < maxAgeMs) continue;
-    if (
-      threadHasActivePin(record.activePins, now, activeTurnIds, activeLeaseIds)
-    ) {
-      continue;
-    }
-    if (remainingBudget <= 0) {
-      pending = true;
-      break;
-    }
-    remainingBudget -= 1;
-    await storage.transaction(async (tx) => {
-      const current = await tx.get<ThreadRecord>(threadKey);
-      if (
-        !current ||
-        current.ownerHash !== ownerHash ||
-        current.ownerGeneration !== ownerGeneration
-      ) {
-        return;
-      }
-      const currentAll = [
-        ...(current.committed ? [current.committed] : []),
-        ...current.candidates,
-      ];
-      const currentLatest = currentAll.reduce(
-        (max, candidate) => Math.max(max, candidate.createdAt),
-        0,
-      );
-      if (currentAll.length > 0 && now - currentLatest < maxAgeMs) return;
-      if (
-        threadHasActivePin(
-          current.activePins,
-          now,
-          activeTurnIds,
-          activeLeaseIds,
-        )
-      ) {
-        return;
-      }
-      // Do not expire a thread while a live or non-expired prepared operation
-      // is still in flight on it.
-      const ops = await listAll<OperationRecord>(tx, "turn-state:v1:operation:");
-      for (const op of ops.values()) {
-        if (
-          op.state === "prepared" &&
-          op.ownerHash === current.ownerHash &&
-          op.identity.ownerGeneration === current.ownerGeneration &&
-          op.workspaceHash === current.workspaceHash &&
-          op.threadHash === current.threadHash &&
-          (now - op.createdAt < preparedCutoff ||
-            Boolean(activeTurnIds?.has(op.identity.turnId)))
-        ) {
-          return;
-        }
-      }
-      await retireThreadCandidates(
-        tx,
-        currentAll,
-        new Set<string>(),
-        current.ownerHash,
-        current.ownerGeneration,
-        current.workspaceHash,
-        current.threadHash,
-        now,
-      );
-      for (const candidate of currentAll) {
-        if (candidate.native) continue;
-        const operationKey = operationRecordKey(candidate.operationId);
-        const operation = await tx.get<OperationRecord>(operationKey);
-        if (operation?.operationId === candidate.operationId) {
-          await tx.delete(operationKey);
-        }
-      }
-      await tx.delete(threadKey);
-    });
-  }
 
   const operations = [
     ...(
@@ -1418,7 +1355,7 @@ const retireExpiredTurnState = async (
         record.identity.ownerGeneration === ownerGeneration &&
         record.state === "prepared" &&
         now - record.createdAt >= preparedCutoff &&
-        !activeTurnIds?.has(record.identity.turnId),
+        !isLiveTurn(record.identity.turnId),
     )
     .sort(([left], [right]) => left.localeCompare(right));
 
@@ -1436,7 +1373,7 @@ const retireExpiredTurnState = async (
         current.identity.ownerGeneration !== ownerGeneration ||
         current.state !== "prepared" ||
         now - current.createdAt < preparedCutoff ||
-        activeTurnIds?.has(current.identity.turnId)
+        isLiveTurn(current.identity.turnId)
       ) {
         return;
       }
@@ -1454,7 +1391,13 @@ const retireExpiredTurnState = async (
       } else {
         await tx.delete(operationKey);
       }
-      if (current.baseReferencedKeys?.length) {
+      const releasedPins = [
+        ...new Set([
+          ...(current.baseReferencedKeys ?? []),
+          ...(current.uploadedReferencedKeys ?? []),
+        ]),
+      ];
+      if (releasedPins.length > 0) {
         const thread = await tx.get<ThreadRecord>(
           threadRecordKey(current.workspaceHash, current.threadHash),
         );
@@ -1469,7 +1412,7 @@ const retireExpiredTurnState = async (
         );
         await retireUnreferencedKeys(
           tx,
-          current.baseReferencedKeys,
+          releasedPins,
           liveKeys,
           current.ownerHash,
           current.identity.ownerGeneration,
@@ -1495,6 +1438,7 @@ export const drainTurnStateRetirements = async (
     maxAgeMs?: number;
     activeTurnIds?: ReadonlySet<string>;
     activeLeaseIds?: ReadonlySet<string>;
+    isTurnActive?: (turnId: string) => boolean;
   },
 ): Promise<{ pending: boolean; deleted: number; completed: number }> => {
   if (!exactText(args.ownerId) || !exactText(args.ownerGeneration)) {
@@ -1522,7 +1466,7 @@ export const drainTurnStateRetirements = async (
     maxAgeMs,
     limit,
     ...(args.activeTurnIds ? { activeTurnIds: args.activeTurnIds } : {}),
-    ...(args.activeLeaseIds ? { activeLeaseIds: args.activeLeaseIds } : {}),
+    ...(args.isTurnActive ? { isTurnActive: args.isTurnActive } : {}),
   });
   const prefix = `${TURN_STATE_OBJECT_PREFIX}/${ownerHash}/`;
   const retirements = [
