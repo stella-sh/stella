@@ -230,7 +230,9 @@ export class WorldStore extends DurableObject<Env> {
     return this.world.recordR2Part(input.sha256, input.uploadId, input.partNumber, input.etag);
   }
 
-  async finishR2Upload(input: { sha256: string; uploadId: string }) {
+  async finishR2Upload(input: { sha256: string; uploadId: string; verifiedSha256: string }) {
+    // Refuse a completion from a pre-verification Worker still draining.
+    if (input.verifiedSha256 !== input.sha256) return false;
     const stored = await this.world.finishR2Upload(input.sha256, input.uploadId);
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return stored;
