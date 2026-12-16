@@ -1,3 +1,4 @@
+import { threadBody } from "../../integrations/mail-links.js";
 import { EMAIL_PUSH_KIND, type EmailCalls, type EmailPageState, type EmailPushData } from "@stella/contracts/backend/email";
 import {
   cleanEmailText,
@@ -2389,7 +2390,7 @@ const readThreadText = async (ctx: OwnerContext, zone: string, args: ToolArgs): 
   let budget = THREAD_TEXT_CHARS;
   const parts: string[] = [];
   for (const message of [...messages].reverse()) {
-    const body = message.text.slice(0, Math.min(MESSAGE_TEXT_CHARS, Math.max(0, budget)));
+    const body = threadBody(message.text, message.links, Math.min(MESSAGE_TEXT_CHARS, Math.max(0, budget)));
     budget -= body.length;
     parts.unshift(
       [
