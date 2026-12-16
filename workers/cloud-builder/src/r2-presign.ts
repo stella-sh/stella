@@ -247,8 +247,15 @@ type SignedRequest = {
   now?: number;
 };
 
-export const signR2Request = (signer: R2S3Signer, args: SignedRequest & { key: string }) =>
-  signRequest(signer, r2ObjectUrl(signer, args.key), args);
+export const signR2Request = (signer: R2S3Signer, args: SignedRequest & { key: string | { listUploadsUnder: string } }) => {
+  if (typeof args.key === "string") return signRequest(signer, r2ObjectUrl(signer, args.key), args);
+  if (args.method !== "GET" || !args.key.listUploadsUnder) throw new Error("Invalid R2 upload listing.");
+  const { origin, encodedBucket } = validatedEndpointAndBucket(signer.endpoint, signer.bucket);
+  const url = new URL(`/${encodedBucket}`, origin);
+  // Workspace cleanup expects the non-percent-encoded response; Drive decodes it explicitly.
+  url.search = `max-uploads=32&prefix=${encodeRfc3986(args.key.listUploadsUnder)}&uploads=`;
+  return signRequest(signer, url, args);
+};
 
 const signRequest = async (
   signer: R2S3Signer,
