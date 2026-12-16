@@ -125,6 +125,7 @@
     },
   ],
   "services": [
+    // GPU_EXPIRY_BIND { "binding": "GPU_EXPIRY", "service": "stella-v2-gpu-expiry-dev", "entrypoint": "GpuExpiryService" },
     {
       "binding": "TELEMETRY",
       "service": "stella-v2-telemetry-dev",
@@ -768,6 +769,7 @@
         },
       ],
       "services": [
+        // GPU_EXPIRY_BIND { "binding": "GPU_EXPIRY", "service": "stella-v2-gpu-expiry-prod", "entrypoint": "GpuExpiryService" },
         {
           "binding": "TELEMETRY",
           "service": "stella-v2-telemetry",

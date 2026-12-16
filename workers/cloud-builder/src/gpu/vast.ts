@@ -1,3 +1,4 @@
+import { vastCommand } from "./guest-expiry.js";
 import { Buffer } from "node:buffer";
 import { usdToMicroCents } from "@stella/contracts/billing-tariffs";
 import { gzipSync } from "node:zlib";
@@ -376,21 +377,10 @@ export class VastProvider implements GpuProvider {
       cancel_unavail: true,
       // Vast's CLI encodes -p as an env flag. Publish only the bootstrap's
       // sshd; don't invoke Vast's SSH/Jupyter setup or install account keys.
-      // Exec with a clean environment so even /proc/1/environ drops Vast's
-      // injected per-instance key. Use an account without saved env secrets.
+      // The supervisor strips the environment before starting the guest.
       runtype: "args",
       env: { "-p 22:22": "1" },
-      args: [
-        "/usr/bin/env",
-        "-i",
-        "LANG=C.UTF-8",
-        "PATH=/usr/local/nvidia/bin:/usr/local/cuda/bin:/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-        "LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64",
-        "python3",
-        "-u",
-        "-c",
-        `import base64,gzip;exec(gzip.decompress(base64.b64decode('${packed}')))`,
-      ],
+      args: ["python3", "-I", "-S", "-c", vastCommand(packed)],
     });
     let id: string;
     try {

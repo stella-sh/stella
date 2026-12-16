@@ -934,6 +934,7 @@ const SLOW_REQUEST_LOG_MS = 1_000;
 const ROUTINE_REQUEST_SAMPLE_RATE = 0.02;
 
 const isRoutineRequestLogPath = (path: string): boolean =>
+  path === "/api/gpu/heartbeat" ||
   path === "/api/rpc/agentLogs.append" ||
   path === "/api/rpc/claudeSessions.append" ||
   path === "/api/rpc/activity.trace" ||
@@ -989,6 +990,10 @@ app.use(async (c, next) => {
   }
 });
 
+app.post("/api/gpu/heartbeat", async (c) => {
+  const { gpuHeartbeat } = await import("../gpu/heartbeat.js");
+  return gpuHeartbeat(c.req.raw, c.env as unknown as Cloudflare.Env);
+});
 app.get("/healthz", () => json({ ok: true, service: "stella-v2-cloud-builder" }));
 app.get("/version", (c) => {
   const env = c.env as unknown as Record<string, unknown>;

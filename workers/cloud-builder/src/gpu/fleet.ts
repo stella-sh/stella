@@ -1,3 +1,5 @@
+import { guardExpiry, heartbeatHost } from "./expiry.js";
+import { watchVast } from "./guest-expiry.js";
 import { DurableObject } from "cloudflare:workers";
 import type { GpuRental, GpuTaskArgs, GpuTaskResult } from "@stella/contracts/backend/gpu";
 import { MICRO_CENTS_PER_USD } from "@stella/contracts/billing-tariffs";
@@ -6,11 +8,11 @@ import { ownerGateStub } from "../rpc-release.js";
 import { bootstrap } from "./bootstrap.js";
 import { catalog, providers, Quotes } from "./catalog.js";
 import { healthy, type Health } from "./health.js";
-import { cappedGpuSeconds, gpuCentsPerHour, maxConcurrent } from "./policy.js";
+import { GPU_HOLD_SECONDS, cappedGpuSeconds, gpuCentsPerHour, maxConcurrent } from "./policy.js";
 import { GpuNotSubmitted, type GpuOffer } from "./provider.js";
 import { rememberVastAttempt } from "./reconcile.js";
 import { alertGpuCosts, alertGpuRates } from "./alerts.js";
-import { draining, GPU_GUARDS, settings } from "./settings.js";
+import { draining, expiryConfigured, GPU_GUARDS, settings } from "./settings.js";
 
 type Task = Exclude<GpuTaskArgs, { action: "rent" }>;
 type Rent = Extract<GpuTaskArgs, { action: "rent" }>;
@@ -36,6 +38,8 @@ type Lease = {
   started?: number;
   health?: Health;
   fundedUntil?: number;
+  pulse?: string;
+  guestUntil?: number;
   charged: number;
   meterAt?: number;
   remindAt?: number;
@@ -49,10 +53,11 @@ type Lease = {
   verified?: boolean;
 };
 const failure = (message: string): GpuTaskResult => ({ status: "failed", message });
-const seconds = (l: Lease) =>
-  l.started && l.accepted
-    ? Math.max(0, Math.ceil((Math.min(l.stoppedAt ?? Date.now(), l.fundedUntil ?? Infinity) - l.started) / 1000))
-    : 0;
+const seconds = (l: Lease) => {
+  if (!l.started || !l.accepted) return 0;
+  const end = Math.min(l.stoppedAt ?? Date.now(), l.fundedUntil ?? Infinity, l.guestUntil ?? Infinity);
+  return Math.max(0, Math.ceil((end - l.started) / 1000));
+};
 const publicRental = (l: Lease): GpuRental => ({
   leaseId: l.id,
   provider: l.offer.provider,
@@ -143,6 +148,19 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     if (!current || current > at) await this.ctx.storage.setAlarm(at);
   }
 
+  async heartbeat(id: string, capability: string) {
+    const l = this.#get(id);
+    const at = now();
+    if (!l || l.pulse !== capability || !l.fundedUntil || !l.started) return null;
+    if (l.phase !== "creating" && l.phase !== "booting" && l.phase !== "running") return null;
+    // A missed cutoff is terminal. Never resurrect a guest that may have
+    // already destroyed itself or extend beyond the last confirmed reserve.
+    if ((l.guestUntil ?? l.fundedUntil) <= at) return { now: at, until: at };
+    const until = Math.min(l.fundedUntil, at + GPU_GUARDS.maxSilenceSeconds * 1000);
+    this.#update(id, { guestUntil: until });
+    return { now: at, until };
+  }
+
   async rent(owner: string, ownerGeneration: string, args: Rent): Promise<GpuTaskResult> {
     const key = `request:${owner}:${args.requestId}`;
     const existing = this.#kv.get<string>(key);
@@ -217,6 +235,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     )
       return status(l);
     const endpoint = l.endpoint;
+    if (l.pulse && (l.guestUntil ?? 0) <= now()) return status(l);
     if (!endpoint || !l.sealed || !l.hostKey || (l.fundedUntil ?? 0) <= now()) return status(l);
     if (l.phase === "booting" && args.probe && args.probe.attempt === l.attempt) {
       const { ok, health } = args.probe;
@@ -283,8 +302,23 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     if (this.#get(l.id)?.phase !== "reserving") return;
     if (this.#paused(l.offer.provider)) return this.#stop(l, "failed", "Provider paused.");
     if (hold.fundedUntil <= now()) return this.#stop(l, "balance", "Not enough usage left to start the GPU.");
+    const pulse = crypto.randomUUID();
+    let supervisor: string;
+    try {
+      if (l.offer.provider !== "vast") throw new Error("Unprotected GPU provider");
+      supervisor = watchVast({ host: heartbeatHost(this.env), capability: `${l.id}.${pulse}`, until: hold.fundedUntil });
+      await guardExpiry(this.env, { attempt: l.attempt, provider: l.offer.provider, until: hold.fundedUntil });
+    } catch {
+      return this.#stop(l, "failed", "The independent GPU expiry service is unavailable.");
+    }
+    const held = this.#get(l.id);
+    if (held?.phase !== "reserving" || held.attempt !== l.attempt) return;
+    if (this.#paused(l.offer.provider) || hold.fundedUntil <= now()) {
+      return this.#stop(held, "failed", "GPU offer paused or expired before startup.");
+    }
     this.#update(l.id, {
       phase: "creating",
+      pulse,
       sealed: keys.sealed,
       hostKey: keys.hostKey,
       fundedUntil: hold.fundedUntil,
@@ -294,7 +328,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     await this.ctx.storage.sync();
     let machine;
     try {
-      machine = await provider.create(l.attempt, l.offer, bootstrap(keys.publicKey, keys.hostSecret));
+      machine = await provider.create(l.attempt, l.offer, supervisor + bootstrap(keys.publicKey, keys.hostSecret));
     } catch (error) {
       // Provider adapters use sanitized errors; never include request data.
       console.error(
@@ -331,7 +365,20 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       this.#stop(current, cap ? "cap" : "balance", cap ? "The GPU reached its spending cap." : receipt.message);
       return;
     }
-    this.#update(l.id, { fundedUntil: receipt.fundedUntil });
+    // Never tell a guest it can outlive the independent provider cleanup.
+    // Legacy machines cannot gain an in-guest switch in place, but can be
+    // armed on their next metering tick. Billing rounds up to whole seconds.
+    const until = Math.min(receipt.fundedUntil, now() + GPU_HOLD_SECONDS * 1000);
+    if (current.pulse || expiryConfigured(this.env, current.offer.provider)) {
+      await guardExpiry(this.env, {
+        attempt: current.attempt,
+        provider: current.offer.provider,
+        instanceId: current.instance,
+        until,
+      });
+      if (this.#get(l.id)?.phase === "stopping") return;
+    }
+    this.#update(l.id, { fundedUntil: until });
   }
 
   async #remind(l: Lease) {
@@ -359,6 +406,9 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   async #running(l: Lease) {
     const provider = providers(this.env)[l.offer.provider];
     if (!provider || !l.instance) throw new Error("Missing GPU provider or instance");
+    if (l.pulse && l.guestUntil && l.guestUntil <= now() && l.guestUntil < l.fundedUntil!) {
+      return this.#stop(l, "expired", "The GPU did not renew its safety timer.");
+    }
     if (l.phase === "booting" && now() - l.started! >= GPU_GUARDS.bootMs)
       return this.#stop(l, "failed", "The GPU did not come online over SSH.", true);
     if (!l.meterAt || l.meterAt <= now() || l.fundedUntil! <= now() || (l.remindAt && l.remindAt <= now())) {
@@ -405,6 +455,14 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
           checkAt: now() + 15_000,
           expires: now() + GPU_GUARDS.retentionMs,
         });
+      }
+      // A lost create response stays guarded by its exact attempt label.
+      if (l.pulse && l.instance) {
+        this.ctx.waitUntil(
+          guardExpiry(this.env, { attempt: l.attempt }).catch(() => {
+            console.warn("gpu_expiry_close_retry", l.attempt);
+          }),
+        );
       }
       this.#update(l.id, { verified: true });
     }

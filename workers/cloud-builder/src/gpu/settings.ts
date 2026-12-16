@@ -2,9 +2,15 @@ import { billingMetered } from "../billing/plans.js";
 import type { GpuCredential } from "./provider.js";
 import { releasingStub } from "../rpc-release.js";
 
+// Provider clients stay usable for old leases, even when admission is disabled.
+// No new provider can be sold until it supports both expiry mechanisms.
+export const expiryConfigured = (env: Cloudflare.Env, provider: "runpod" | "vast") =>
+  GPU_GUARDS.expiryProviders.includes(provider) && Boolean((env as Cloudflare.Env & { GPU_EXPIRY?: Fetcher }).GPU_EXPIRY);
+
 // Drain only new allocations. The provider keys must remain available to
 // meter, recover, stop and verify existing rentals (including lost replies).
 export const draining = (env: Cloudflare.Env, provider: "runpod" | "vast") => {
+  if (!expiryConfigured(env, provider)) return true;
   const drain = (env as Cloudflare.Env & { GPU_DRAIN?: string }).GPU_DRAIN?.trim().toLowerCase();
   if (!drain || drain === "off") return false;
   if (drain === "runpod" || drain === "vast") return drain === provider;
@@ -45,6 +51,13 @@ export const GPU_GUARDS = {
   bootMs: 240_000,
   maxReplacements: 2,
   meterMs: 15_000,
+  expiryProviders: ["vast"],
+  expiryTimeoutMs: 8_000,
+  heartbeatSeconds: 20,
+  maxSilenceSeconds: 120,
+  guestHttpTimeoutSeconds: 5,
+  destroyRetrySeconds: 3,
+  guestShutdownSeconds: 20,
   reminderMs: 4 * 60 * 60_000,
   retentionMs: 24 * 60 * 60_000,
 };
