@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DocumentMedia } from "./document-media";
 import { injectCanvasActionBridge } from "@stella/contracts/canvas-actions";
 import { injectCanvasBridge } from "@stella/contracts/canvas-bridge";
 import { dispatchComposeText } from "@/shared/lib/stella-orb-chat";
@@ -14,7 +15,7 @@ import { useTheme } from "@/context/theme-context";
 /** Local HTML documents open in the engine's own renderer unless STELLA_NATIVE_HTML=0. */
 const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
 
-export type CanvasFrameSource = { src: string } | { html: string };
+export type CanvasFrameSource = { src: string } | { html: string; media?: DocumentMedia };
 
 const OUTGOING = ["stella:canvas-link", "stella:canvas-open-external", "stella:canvas-compose", "stella:canvas-selection", "stella:canvas-scrolled", "stella:rune-canvas-port-out"];
 
@@ -200,11 +201,16 @@ export function CanvasFrame({
   latest.current = { onDocument, onNavigatedAway, onMessage };
   const web = stella.host?.web;
   const protocols = useMemo(() => web?.schemes() ?? [], [web]);
-  const html = "html" in source ? source.html : undefined;
+  const raw = "html" in source ? source.html : undefined;
+  const assets = "html" in source ? source.media : undefined;
+  const media = useMemo(() => raw && assets ? assets.mount(id, raw) : null, [assets, id, raw]);
+  const html = media?.html ?? raw;
   const frameRect = useRef<Layout | null>(null);
   const showsChip = useRef(false);
   const isMain = viewerWindow === window;
   const active = useRetainedSurfaceActive();
+  useEffect(() => media?.follow(), [media]);
+  useEffect(() => { media?.setVisible(active); }, [media, active]);
   const activeRef = useRef(active);
   activeRef.current = active;
   const appDark = useTokens().dark;
@@ -241,7 +247,7 @@ export function CanvasFrame({
 
   const onLoad = useCallback(
     (e: { phase: "started" | "finished" }) => {
-      if (e.phase !== "finished") return;
+      if (e.phase === "started") { media?.reset(); return; }
       if (insetsRef.current.top > 0) {
         host.post({ type: "stella:web-insets", top: insetsRef.current.top, bottom: 0, safeTop: insetsRef.current.safeTop });
       }
@@ -256,13 +262,17 @@ export function CanvasFrame({
         latest.current.onNavigatedAway?.();
       }
     },
-    [host, id],
+    [host, id, media],
   );
 
   const onPageMessage = useCallback(
     (m: WebviewMessage) => {
       const data = messageData(m);
       if (!data) return;
+      if (data.type === "stella:view-drive-src") {
+        void media?.reply(data, host.post);
+        return;
+      }
       if (data.type === "stella:rune-canvas-port-out") {
         portListener.current?.(data.data, m.activated);
         return;
@@ -289,10 +299,10 @@ export function CanvasFrame({
       }
       latest.current.onMessage?.(data, host, m.activated);
     },
-    [host, id, isMain],
+    [host, id, isMain, media],
   );
 
-  if (native && !nativeRefused && nativeHtmlPages()) {
+  if (!media && native && !nativeRefused && nativeHtmlPages()) {
     return (
       <htmlpage
         id={`${id}-native`}
