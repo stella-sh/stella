@@ -486,6 +486,7 @@ function PlanSection({
   const suggested =
     planRank(plan) < planRank(RECOMMENDED_PLAN) ? RECOMMENDED_PLAN : nextPlanUp(plan);
   const cols = layout.narrow ? 2 : 4;
+  const planRows = Array.from({ length: Math.ceil(PLAN_ORDER.length / cols) }, (_, row) => PLAN_ORDER.slice(row * cols, (row + 1) * cols));
 
   const actionFor = (id: BillingPlan): PlanAction | null => {
     if (id === plan) return null;
@@ -501,14 +502,15 @@ function PlanSection({
 
   return (
     <Section id="billing-plans" first={first} title={t("billing.v3.plan.heading")} lede={t("billing.v3.includes.pooled")}>
-      <row {...s.billingPlans} columns={cols} role="list">
-        {PLAN_ORDER.map((id, index) => {
+      <col w="full" role="list">
+        {planRows.map((plans, rowIndex) => (
+        <row key={plans[0]} {...s.billingPlans} py={undefined} pt={rowIndex === 0 ? 1 : 0} pb={1} borderSides={[rowIndex === 0 ? 1 : 0, 0, 1, 0]} columns={cols}>
+        {plans.map((id, column) => {
           const def = PLAN_CATALOG[id];
           const current = id === plan;
           const recommended = id === RECOMMENDED_PLAN && !current;
           const action = actionFor(id);
-          const column = index % cols;
-          const sides: [number, number, number, number] = [index >= cols ? 1 : 0, 0, 0, column === 0 ? 0 : 1];
+          const sides: [number, number, number, number] = [0, 0, 0, column === 0 ? 0 : 1];
           return (
             <col
               {...s.billingPlan}
@@ -517,7 +519,6 @@ function PlanSection({
               role="listitem"
               border={sides.some(Boolean) ? s.billingLine.fill : undefined}
               borderSides={sides}
-              pt={(s.billingPlan.pt as number) + sides[0]}
               pl={column === 0 ? 0 : (s.billingPlan.px as number) + sides[3]}
               pr={column === cols - 1 ? 0 : s.billingPlan.px}
             >
@@ -550,7 +551,9 @@ function PlanSection({
             </col>
           );
         })}
-      </row>
+        </row>
+        ))}
+      </col>
       {busy === "checkout" || busy === "portal" ? (
         <text {...s.billingPlansNote}>{t("billing.v3.opening")}</text>
       ) : null}

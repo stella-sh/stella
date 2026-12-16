@@ -1703,7 +1703,7 @@
       "openAiPlans": "เปิดแพ็กเกจ AI",
       "chatGptMissing": {
         "title": "ลงชื่อเข้าใช้ ChatGPT บนคอมพิวเตอร์เครื่องนี้",
-        "description": "โมเดล ChatGPT ที่คุณเลือกต้องลงชื่อเข้าใช้ ChatGPT บนเครื่องนี้ก่อน ลงชื่อเข้าใช้ได้ที่การตั้งค่า › แพ็กเกจ AI หรือเลือกโมเดลอื่น"
+        "description": "โมเดล ChatGPT ที่คุณเลือกต้องลงชื่อเข้าใช้ ChatGPT บนเครื่องนี้ก่อน ลงชื่อเข้าใช้ได้ที่แพ็กเกจ AI หรือเลือกโมเดลอื่น"
       },
       "keyNeeded": {
         "title": "ต้องใช้คีย์ของผู้ให้บริการ",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini ออกจากระบบอยู่บนคอมพิวเตอร์เครื่องนี้",
-        "description": "ลงชื่อเข้าใช้ด้วย Google ที่การตั้งค่า › แพ็กเกจ AI หรือเลือกโมเดลอื่น"
+        "description": "ลงชื่อเข้าใช้ด้วย Google ที่แพ็กเกจ AI หรือเลือกโมเดลอื่น"
       },
       "providerUsageLimit": {
         "title": "ถึงขีดจำกัดของผู้ให้บริการโมเดลแล้ว",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "บัญชีของคุณถูกกำหนดให้ลบแล้ว เราจะส่งอีเมลแจ้งเมื่อเสร็จสิ้น",
         "signInBeforeDelete": "ลงชื่อเข้าใช้ก่อนลบบัญชีของคุณ"
       },
-      "signedInToStellaAs": "ลงชื่อเข้าใช้ Stella ด้วย {email}",
-      "aiManage": "จัดการ",
-      "aiSummary": "Claude, ChatGPT และ Gemini"
+      "signedInToStellaAs": "ลงชื่อเข้าใช้ Stella ด้วย {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "ตัวเลือกโมเดลผู้ช่วย",

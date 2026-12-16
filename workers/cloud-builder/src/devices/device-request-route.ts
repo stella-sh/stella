@@ -105,7 +105,7 @@ const routeDeviceRequest = async (
   if (isDeviceClaudeLoginRequestMethod(method)) {
     return deviceRequestErrorResponse(
       "forbidden",
-      "Claude sign-ins on another computer go through Settings › AI plans.",
+      "Claude sign-ins on another computer go through AI plans.",
     );
   }
   const paramsJson = JSON.stringify(params);

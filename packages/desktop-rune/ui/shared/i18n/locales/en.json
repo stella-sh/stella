@@ -1718,7 +1718,7 @@
       "openAiPlans": "Open AI plans",
       "chatGptMissing": {
         "title": "Sign in to ChatGPT on this computer",
-        "description": "Your selected ChatGPT model needs ChatGPT signed in here. Sign in under Settings › AI plans, or pick another model."
+        "description": "Your selected ChatGPT model needs ChatGPT signed in here. Sign in under AI plans, or pick another model."
       },
       "keyNeeded": {
         "title": "Provider key needed",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini is signed out on this computer",
-        "description": "Sign in with Google under Settings › AI plans, or choose another model."
+        "description": "Sign in with Google under AI plans, or choose another model."
       },
       "providerUsageLimit": {
         "title": "Your model provider's limit was reached",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "Your account is scheduled for deletion. We'll email you when it's done.",
         "signInBeforeDelete": "Sign in before deleting your account."
       },
-      "signedInToStellaAs": "Signed in to Stella as {email}",
-      "aiManage": "Manage",
-      "aiSummary": "Claude, ChatGPT, and Gemini"
+      "signedInToStellaAs": "Signed in to Stella as {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Assistant model picker",

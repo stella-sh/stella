@@ -1,6 +1,10 @@
 import { SETTINGS_TABS, type SettingsTab } from "@/global/settings/settings-tabs";
 import { ANONYMOUS_COUNTS_ENABLED } from "@stella/contracts/telemetry/anonymous-counts";
 
+/** AI plans has its own window; Settings search still finds it and opens it. */
+export const AI_PLANS = "aiPlans";
+export type SettingsSearchPlace = SettingsTab | typeof AI_PLANS;
+
 export type SettingsSearchTranslate = (key: string) => string;
 export type SettingsSearchHost = "native" | "website";
 export type SettingsSearchAvailability = "all" | "native";
@@ -8,7 +12,7 @@ export type SettingsSearchPlatform = "darwin" | "linux" | "win32";
 export type SettingsSearchRequirement = "realtimeVoice" | "autoUpdate";
 
 export interface SettingsSearchEntryDef {
-  tab: SettingsTab;
+  tab: SettingsSearchPlace;
   availability?: SettingsSearchAvailability;
   platforms?: readonly SettingsSearchPlatform[];
   requires?: SettingsSearchRequirement;
@@ -19,7 +23,7 @@ export interface SettingsSearchEntryDef {
 }
 
 export interface ResolvedSettingsSearchEntry {
-  tab: SettingsTab;
+  tab: SettingsSearchPlace;
   availability: SettingsSearchAvailability;
   platforms?: readonly SettingsSearchPlatform[];
   requires?: SettingsSearchRequirement;
@@ -365,7 +369,7 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   },
 
   {
-    tab: "ai",
+    tab: AI_PLANS,
     titleKey: "settings.engineAccounts.claudeTitle",
     descriptionKey: "settings.engineAccounts.cardIntro",
     keywords: [
@@ -384,7 +388,7 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
     ],
   },
   {
-    tab: "ai",
+    tab: AI_PLANS,
     titleKey: "settings.engineAccounts.antigravityTitle",
     descriptionKey: "settings.engineAccounts.antigravityHint",
     keywords: [
@@ -401,7 +405,7 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
     ],
   },
   {
-    tab: "ai",
+    tab: AI_PLANS,
     titleKey: "settings.engineAccounts.chatgptTitle",
     descriptionKey: "settings.engineAccounts.cardIntro",
     keywords: [
@@ -732,7 +736,7 @@ let normalizedCache: NormalizedEntry[] = [];
 
 function getNormalizedEntries(t: SettingsSearchTranslate): NormalizedEntry[] {
   if (normalizedCacheKey === t) return normalizedCache;
-  const tabLabels = new Map(SETTINGS_TABS.map((tab) => [tab.key, t(tab.labelKey)]));
+  const tabLabels = new Map<SettingsSearchPlace, string>([...SETTINGS_TABS.map((tab) => [tab.key, t(tab.labelKey)] as const), [AI_PLANS, t("settings.tabs.ai")]]);
   normalizedCache = resolveEntries(t).map((entry) => ({
     entry,
     titleText: normalizeSearchText(entry.title),

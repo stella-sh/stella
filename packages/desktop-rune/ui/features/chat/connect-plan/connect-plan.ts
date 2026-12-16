@@ -1,6 +1,7 @@
 import { CONNECT_PLAN_OFFER_ENABLED } from "@stella/contracts/connect-plan-offer";
 import { stellaFreeAllowanceOnOtherAccount } from "@stella/contracts/stella-usage-limit";
 import { openModelPickerAt } from "@/global/billing/byok-action";
+import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
 import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
 import { isWebsiteHost } from "@/platform/capabilities";
 import { presentComposerNotice } from "@/features/chat/composer-notice-store";
@@ -56,7 +57,7 @@ export const openOtherModels = (): void => openModelPickerAt();
 export const openEngineConnectFallback = (): void => {
   if (typeof window === "undefined") return;
   if (connectPlanChatGptOnly()) {
-    void import("@/shell/settings-dialog-store").then(({ settingsDialog }) => settingsDialog.openAt("ai"));
+    aiPlansDialog.open();
     return;
   }
   openModelPickerAt();

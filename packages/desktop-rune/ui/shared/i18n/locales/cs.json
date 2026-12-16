@@ -1748,7 +1748,7 @@
       "openAiPlans": "Otevřít Tarify AI",
       "chatGptMissing": {
         "title": "Přihlaste se k ChatGPT na tomto počítači",
-        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se v Nastavení › Tarify AI, nebo vyberte jiný model."
+        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se v části Tarify AI, nebo vyberte jiný model."
       },
       "keyNeeded": {
         "title": "Je potřeba klíč poskytovatele",
@@ -1790,7 +1790,7 @@
       },
       "geminiLogin": {
         "title": "Gemini je na tomto počítači odhlášen",
-        "description": "Přihlaste se přes Google v Nastavení › Tarify AI, nebo vyberte jiný model."
+        "description": "Přihlaste se přes Google v části Tarify AI, nebo vyberte jiný model."
       },
       "providerUsageLimit": {
         "title": "Byl dosažen limit poskytovatele modelu",
@@ -3646,9 +3646,7 @@
         "deletionScheduled": "Smazání vašeho účtu je naplánováno. Až bude hotovo, pošleme vám e-mail.",
         "signInBeforeDelete": "Před smazáním účtu se přihlaste."
       },
-      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}",
-      "aiManage": "Spravovat",
-      "aiSummary": "Claude, ChatGPT a Gemini"
+      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Výběr modelu asistenta",

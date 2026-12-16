@@ -21,7 +21,6 @@ import { ServerSettingsCard } from "../../global/self-host/ServerSettingsCard";
 import { DevicesCard } from "../../global/devices/DevicesCard";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
-import { settingsDialog } from "@/shell/settings-dialog-store";
 
 type AccountDeleteAction = "data" | "account";
 
@@ -166,22 +165,6 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
   return (
     <SettingsTabContent account>
       <SettingsTabHeader titleKey="settings.account.title" cardKey="settings.account.title" />
-      <SettingsCard>
-        <SettingsRow>
-          <col {...s.settingsRowInfo}>
-            <text w="full" {...s.settingsRowLabel}>
-              {t("settings.tabs.ai")}
-            </text>
-            <text w="full" {...s.settingsRowSublabel}>
-              {t("settings.account.aiSummary")}
-            </text>
-          </col>
-          <row {...s.settingsRowControl}>
-            <Button size="sm" onPress={() => settingsDialog.openAt("ai")}>{t("settings.account.aiManage")}
-            </Button>
-          </row>
-        </SettingsRow>
-      </SettingsCard>
       <SettingsCard>
         <SettingsRow>
           <col {...s.settingsRowInfo}>

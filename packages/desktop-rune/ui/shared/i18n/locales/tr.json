@@ -1718,7 +1718,7 @@
       "openAiPlans": "Yapay zekâ planlarını aç",
       "chatGptMissing": {
         "title": "Bu bilgisayarda ChatGPT oturumu aç",
-        "description": "Seçtiğin ChatGPT modeli için burada ChatGPT oturumunun açık olması gerekiyor. Ayarlar › Yapay zekâ planları bölümünden oturum aç veya başka bir model seç."
+        "description": "Seçtiğin ChatGPT modeli için burada ChatGPT oturumunun açık olması gerekiyor. Yapay zekâ planları bölümünden oturum aç veya başka bir model seç."
       },
       "keyNeeded": {
         "title": "Sağlayıcı anahtarı gerekli",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Bu bilgisayarda Gemini oturumu kapalı",
-        "description": "Ayarlar › Yapay zekâ planları bölümünden Google ile oturum aç veya başka bir model seç."
+        "description": "Yapay zekâ planları bölümünden Google ile oturum aç veya başka bir model seç."
       },
       "providerUsageLimit": {
         "title": "Model sağlayıcının sınırına ulaşıldı",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "Hesabınız silinmek üzere planlandı. Tamamlandığında size e-posta göndereceğiz.",
         "signInBeforeDelete": "Hesabınızı silmeden önce giriş yapın."
       },
-      "signedInToStellaAs": "Stella'ya {email} olarak giriş yapıldı",
-      "aiManage": "Yönet",
-      "aiSummary": "Claude, ChatGPT ve Gemini"
+      "signedInToStellaAs": "Stella'ya {email} olarak giriş yapıldı"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Asistan modeli seçici",

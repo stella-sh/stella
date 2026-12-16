@@ -1718,7 +1718,7 @@
       "openAiPlans": "AI-abonnementen openen",
       "chatGptMissing": {
         "title": "Log op deze computer in bij ChatGPT",
-        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via Instellingen › AI-abonnementen of kies een ander model."
+        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via AI-abonnementen of kies een ander model."
       },
       "keyNeeded": {
         "title": "Providersleutel nodig",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini is uitgelogd op deze computer",
-        "description": "Log in met Google via Instellingen › AI-abonnementen of kies een ander model."
+        "description": "Log in met Google via AI-abonnementen of kies een ander model."
       },
       "providerUsageLimit": {
         "title": "De limiet van je modelprovider is bereikt",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "Je account staat gepland voor verwijdering. We mailen je zodra het klaar is.",
         "signInBeforeDelete": "Meld je aan voordat je je account verwijdert."
       },
-      "signedInToStellaAs": "Ingelogd bij Stella als {email}",
-      "aiManage": "Beheren",
-      "aiSummary": "Claude, ChatGPT en Gemini"
+      "signedInToStellaAs": "Ingelogd bij Stella als {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modelkiezer voor assistent",

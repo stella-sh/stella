@@ -3,17 +3,12 @@ import { useDismissLayer } from "../../kit/dismiss-layer";
 import { useEnginePlace } from "./engine-place.styles";
 import type { ReactNode } from "react";
 import type { DeviceEngine } from "@stella/contracts/execution-context";
-import { settingsPlace } from "@/global/settings/settings-place";
+import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
 import { useT } from "@/shared/i18n";
 import { planSignedInAt, type ModelDestination } from "@/features/execution-placement/use-model-destination";
 
 const K = "settings.engineAccounts";
 const P = "settings.modelPlace";
-
-const openAccounts = () =>
-  void import("@/shell/settings-dialog-store").then(({ settingsDialog }) =>
-    settingsDialog.openAt("ai"),
-  );
 
 export function enginePlaceBadge(
   t: ReturnType<typeof useT>,
@@ -53,14 +48,14 @@ export function EnginePlace({
                 inCloud
                   ? ""
                   : t(`${P}.signInThere`, {
-                      settings: settingsPlace(t, "settings.tabs.ai"),
+                      settings: t("settings.tabs.ai"),
                     })
               }`.trim()}
         </text>
         {plan === "antigravity" || (plan === "chatgpt" && !inCloud) || destination.linked ? null : (
           <Button size="sm" onPress={() => {
               dismiss?.();
-              openAccounts();
+              aiPlansDialog.open();
             }}>{t(`${K}.signIn`)}</Button>
         )}
       </row>

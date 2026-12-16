@@ -1726,7 +1726,7 @@
       "openAiPlans": "Ouvrir Forfaits IA",
       "chatGptMissing": {
         "title": "Connectez-vous à ChatGPT sur cet ordinateur",
-        "description": "Le modèle ChatGPT sélectionné nécessite une connexion à ChatGPT sur cet ordinateur. Connectez-vous dans Paramètres › Forfaits IA, ou choisissez un autre modèle."
+        "description": "Le modèle ChatGPT sélectionné nécessite une connexion à ChatGPT sur cet ordinateur. Connectez-vous dans Forfaits IA, ou choisissez un autre modèle."
       },
       "keyNeeded": {
         "title": "Clé du fournisseur requise",
@@ -1768,7 +1768,7 @@
       },
       "geminiLogin": {
         "title": "Gemini est déconnecté sur cet ordinateur",
-        "description": "Connectez-vous avec Google dans Paramètres › Forfaits IA, ou choisissez un autre modèle."
+        "description": "Connectez-vous avec Google dans Forfaits IA, ou choisissez un autre modèle."
       },
       "providerUsageLimit": {
         "title": "La limite de votre fournisseur de modèle est atteinte",
@@ -3618,9 +3618,7 @@
         "deletionScheduled": "La suppression de votre compte est programmée. Nous vous enverrons un e-mail une fois terminée.",
         "signInBeforeDelete": "Connectez-vous avant de supprimer votre compte."
       },
-      "signedInToStellaAs": "Connecté à Stella en tant que {email}",
-      "aiManage": "Gérer",
-      "aiSummary": "Claude, ChatGPT et Gemini"
+      "signedInToStellaAs": "Connecté à Stella en tant que {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Sélecteur de modèle d'assistant",

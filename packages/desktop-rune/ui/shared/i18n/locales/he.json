@@ -1733,7 +1733,7 @@
       "openAiPlans": "פתיחת מינויי AI",
       "chatGptMissing": {
         "title": "התחברו ל-ChatGPT במחשב הזה",
-        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו בהגדרות › מינויי AI, או בחרו מודל אחר."
+        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו במינויי AI, או בחרו מודל אחר."
       },
       "keyNeeded": {
         "title": "נדרש מפתח ספק",
@@ -1775,7 +1775,7 @@
       },
       "geminiLogin": {
         "title": "Gemini מנותק במחשב הזה",
-        "description": "התחברו עם Google בהגדרות › מינויי AI, או בחרו מודל אחר."
+        "description": "התחברו עם Google במינויי AI, או בחרו מודל אחר."
       },
       "providerUsageLimit": {
         "title": "הגעתם למגבלה של ספק המודל",
@@ -3625,9 +3625,7 @@
         "deletionScheduled": "החשבון שלך מתוזמן למחיקה. נשלח לך אימייל כשזה יסתיים.",
         "signInBeforeDelete": "התחבר לפני מחיקת החשבון שלך."
       },
-      "signedInToStellaAs": "מחובר ל-Stella בתור {email}",
-      "aiManage": "ניהול",
-      "aiSummary": "Claude, ChatGPT ו-Gemini"
+      "signedInToStellaAs": "מחובר ל-Stella בתור {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "בורר מודל העוזר",

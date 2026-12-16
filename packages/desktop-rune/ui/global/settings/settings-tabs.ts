@@ -4,7 +4,6 @@ export const SETTINGS_TAB_KEYS = [
   "general",
   "audio",
   "shortcuts",
-  "ai",
   "account",
   "privacy",
   "savedValues",
@@ -22,7 +21,6 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   { key: "general", labelKey: "settings.tabs.general", icon: Icons.stella.Settings },
   { key: "audio", labelKey: "settings.tabs.audio", icon: Icons.stella.AudioLines },
   { key: "shortcuts", labelKey: "settings.tabs.shortcuts", icon: Icons.stella.Keyboard },
-  { key: "ai", labelKey: "settings.tabs.ai", icon: Icons.stella.Sparkles },
   { key: "account", labelKey: "settings.tabs.account", icon: Icons.stella.User },
   { key: "privacy", labelKey: "settings.tabs.privacy", icon: Icons.stella.Lock },
   {
@@ -42,7 +40,7 @@ export const SETTINGS_TAB_GROUPS: {
   },
   {
     labelKey: "settings.groups.personal",
-    tabs: ["ai", "account", "privacy", "savedValues"],
+    tabs: ["account", "privacy", "savedValues"],
   },
 ];
 

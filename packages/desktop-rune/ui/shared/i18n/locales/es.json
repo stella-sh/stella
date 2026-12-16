@@ -1724,7 +1724,7 @@
       "openAiPlans": "Abrir Planes de IA",
       "chatGptMissing": {
         "title": "Inicia sesión en ChatGPT en este ordenador",
-        "description": "El modelo de ChatGPT que has seleccionado necesita que inicies sesión en ChatGPT aquí. Inicia sesión en Ajustes › Planes de IA o elige otro modelo."
+        "description": "El modelo de ChatGPT que has seleccionado necesita que inicies sesión en ChatGPT aquí. Inicia sesión en Planes de IA o elige otro modelo."
       },
       "keyNeeded": {
         "title": "Se necesita la clave del proveedor",
@@ -1766,7 +1766,7 @@
       },
       "geminiLogin": {
         "title": "La sesión de Gemini está cerrada en este ordenador",
-        "description": "Inicia sesión con Google en Ajustes › Planes de IA o elige otro modelo."
+        "description": "Inicia sesión con Google en Planes de IA o elige otro modelo."
       },
       "providerUsageLimit": {
         "title": "Se alcanzó el límite de tu proveedor de modelos",
@@ -3614,9 +3614,7 @@
         "deletionScheduled": "Tu cuenta está programada para eliminarse. Te enviaremos un correo cuando esté hecho.",
         "signInBeforeDelete": "Inicia sesión antes de eliminar tu cuenta."
       },
-      "signedInToStellaAs": "Sesión iniciada en Stella como {email}",
-      "aiManage": "Gestionar",
-      "aiSummary": "Claude, ChatGPT y Gemini"
+      "signedInToStellaAs": "Sesión iniciada en Stella como {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Selector de modelo del asistente",

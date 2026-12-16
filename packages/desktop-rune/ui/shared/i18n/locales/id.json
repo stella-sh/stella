@@ -1703,7 +1703,7 @@
       "openAiPlans": "Buka Paket AI",
       "chatGptMissing": {
         "title": "Masuk ke ChatGPT di komputer ini",
-        "description": "Model ChatGPT yang kamu pilih memerlukan ChatGPT yang sudah masuk di sini. Masuk di Pengaturan › Paket AI, atau pilih model lain."
+        "description": "Model ChatGPT yang kamu pilih memerlukan ChatGPT yang sudah masuk di sini. Masuk di Paket AI, atau pilih model lain."
       },
       "keyNeeded": {
         "title": "Kunci penyedia diperlukan",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini sudah keluar di komputer ini",
-        "description": "Masuk dengan Google di Pengaturan › Paket AI, atau pilih model lain."
+        "description": "Masuk dengan Google di Paket AI, atau pilih model lain."
       },
       "providerUsageLimit": {
         "title": "Batas penyedia modelmu tercapai",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "Akun Anda dijadwalkan untuk dihapus. Kami akan mengirim email setelah selesai.",
         "signInBeforeDelete": "Masuk sebelum menghapus akun Anda."
       },
-      "signedInToStellaAs": "Masuk ke Stella sebagai {email}",
-      "aiManage": "Kelola",
-      "aiSummary": "Claude, ChatGPT, dan Gemini"
+      "signedInToStellaAs": "Masuk ke Stella sebagai {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Pemilih model asisten",

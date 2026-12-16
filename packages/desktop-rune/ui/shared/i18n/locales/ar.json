@@ -1778,7 +1778,7 @@
       "openAiPlans": "فتح خطط الذكاء الاصطناعي",
       "chatGptMissing": {
         "title": "سجّل الدخول إلى ChatGPT على هذا الكمبيوتر",
-        "description": "نموذج ChatGPT الذي اخترته يتطلب تسجيل الدخول إلى ChatGPT هنا. سجّل الدخول من الإعدادات › خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
+        "description": "نموذج ChatGPT الذي اخترته يتطلب تسجيل الدخول إلى ChatGPT هنا. سجّل الدخول من خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
       },
       "keyNeeded": {
         "title": "مطلوب مفتاح المزوّد",
@@ -1820,7 +1820,7 @@
       },
       "geminiLogin": {
         "title": "تم تسجيل الخروج من Gemini على هذا الكمبيوتر",
-        "description": "سجّل الدخول باستخدام Google من الإعدادات › خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
+        "description": "سجّل الدخول باستخدام Google من خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
       },
       "providerUsageLimit": {
         "title": "تم بلوغ الحد لدى مزوّد النموذج",
@@ -3688,9 +3688,7 @@
         "deletionScheduled": "تمت جدولة حذف حسابك. سنرسل إليك بريدًا إلكترونيًا عند الانتهاء.",
         "signInBeforeDelete": "سجّل الدخول قبل حذف حسابك."
       },
-      "signedInToStellaAs": "مسجّل الدخول إلى Stella باسم {email}",
-      "aiManage": "إدارة",
-      "aiSummary": "Claude وChatGPT وGemini"
+      "signedInToStellaAs": "مسجّل الدخول إلى Stella باسم {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "منتقي نموذج المساعد",

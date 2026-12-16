@@ -35,7 +35,6 @@ import { buildEngineReasoningPatch, buildEngineRoutingPatch, buildEngineTransiti
 import { isWebsiteHost } from "@/platform/capabilities";
 import { LocalFastModeSwitch } from "./FastModeSwitch";
 import { WebsiteModelPicker } from "./WebsiteModelPicker";
-import { settingsPlace } from "@/global/settings/settings-place";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import {
@@ -586,7 +585,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
                         throw new Error(t("settings.agentModelPicker.errors.chatGptNotConnected"));
                     }
                     if (!profile.planUsage) {
-                        throw new Error(t("settings.agentModelPicker.errors.chatGptPlanUsageOff", { place: settingsPlace(t, "settings.tabs.ai") }));
+                        throw new Error(t("settings.agentModelPicker.errors.chatGptPlanUsageOff", { place: t("settings.tabs.ai") }));
                     }
                     announceChatGptPlanUse();
                     const freshAccountModels = await refreshChatGptAccountModels({ force: true, profileId: profile.id });

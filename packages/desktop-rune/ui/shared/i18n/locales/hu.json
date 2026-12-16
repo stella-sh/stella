@@ -1718,7 +1718,7 @@
       "openAiPlans": "AI-csomagok megnyitása",
       "chatGptMissing": {
         "title": "Jelentkezz be a ChatGPT-be ezen a számítógépen",
-        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be a Beállítások › AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be az AI-csomagok alatt, vagy válassz másik modellt."
       },
       "keyNeeded": {
         "title": "Szolgáltatói kulcs szükséges",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "A Gemini ki van jelentkezve ezen a számítógépen",
-        "description": "Jelentkezz be Google-lel a Beállítások › AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "Jelentkezz be Google-lel az AI-csomagok alatt, vagy válassz másik modellt."
       },
       "providerUsageLimit": {
         "title": "Elérted a modellszolgáltatód korlátját",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "A fiókod törlése ütemezve van. E-mailt küldünk, ha kész.",
         "signInBeforeDelete": "Jelentkezz be a fiókod törlése előtt."
       },
-      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}",
-      "aiManage": "Kezelés",
-      "aiSummary": "Claude, ChatGPT és Gemini"
+      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Asszisztensmodell-választó",

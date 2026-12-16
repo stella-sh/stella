@@ -1703,7 +1703,7 @@
       "openAiPlans": "打开 AI 套餐",
       "chatGptMissing": {
         "title": "在这台电脑上登录 ChatGPT",
-        "description": "你选择的 ChatGPT 模型需要在这台电脑上登录 ChatGPT。请在“设置 › AI 套餐”中登录，或选择其他模型。"
+        "description": "你选择的 ChatGPT 模型需要在这台电脑上登录 ChatGPT。请在“AI 套餐”中登录，或选择其他模型。"
       },
       "keyNeeded": {
         "title": "需要提供商密钥",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "这台电脑上的 Gemini 已退出登录",
-        "description": "请在“设置 › AI 套餐”中使用 Google 登录，或选择其他模型。"
+        "description": "请在“AI 套餐”中使用 Google 登录，或选择其他模型。"
       },
       "providerUsageLimit": {
         "title": "已达到模型提供商的限制",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "你的账户已安排删除。完成后我们会发邮件通知你。",
         "signInBeforeDelete": "请先登录，然后再删除账户。"
       },
-      "signedInToStellaAs": "已用 {email} 登录 Stella",
-      "aiManage": "管理",
-      "aiSummary": "Claude、ChatGPT 和 Gemini"
+      "signedInToStellaAs": "已用 {email} 登录 Stella"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "助手模型选择器",

@@ -1703,7 +1703,7 @@
       "openAiPlans": "Mở Gói AI",
       "chatGptMissing": {
         "title": "Đăng nhập ChatGPT trên máy tính này",
-        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập trong Gói AI, hoặc chọn mô hình khác."
       },
       "keyNeeded": {
         "title": "Cần khóa nhà cung cấp",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini đã đăng xuất trên máy tính này",
-        "description": "Hãy đăng nhập bằng Google trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+        "description": "Hãy đăng nhập bằng Google trong Gói AI, hoặc chọn mô hình khác."
       },
       "providerUsageLimit": {
         "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "Tài khoản của bạn đã được lên lịch xóa. Chúng tôi sẽ gửi email khi hoàn tất.",
         "signInBeforeDelete": "Đăng nhập trước khi xóa tài khoản của bạn."
       },
-      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}",
-      "aiManage": "Quản lý",
-      "aiSummary": "Claude, ChatGPT và Gemini"
+      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Bộ chọn mô hình trợ lý",

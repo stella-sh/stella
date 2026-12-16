@@ -1718,7 +1718,7 @@
       "openAiPlans": "AI प्लान खोलें",
       "chatGptMissing": {
         "title": "इस कंप्यूटर पर ChatGPT में साइन इन करें",
-        "description": "आपके चुने हुए ChatGPT मॉडल के लिए यहाँ ChatGPT में साइन इन होना ज़रूरी है। सेटिंग्स › AI प्लान में साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+        "description": "आपके चुने हुए ChatGPT मॉडल के लिए यहाँ ChatGPT में साइन इन होना ज़रूरी है। AI प्लान में साइन इन करें, या कोई दूसरा मॉडल चुनें।"
       },
       "keyNeeded": {
         "title": "प्रदाता की कुंजी चाहिए",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "इस कंप्यूटर पर Gemini साइन आउट है",
-        "description": "सेटिंग्स › AI प्लान में Google से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+        "description": "AI प्लान में Google से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
       },
       "providerUsageLimit": {
         "title": "आपके मॉडल प्रदाता की सीमा पूरी हो गई",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "आपका खाता हटाने के लिए शेड्यूल है। पूरा होने पर हम आपको ईमेल करेंगे।",
         "signInBeforeDelete": "अपना खाता हटाने से पहले साइन इन करें।"
       },
-      "signedInToStellaAs": "Stella में {email} के रूप में साइन इन",
-      "aiManage": "प्रबंधित करें",
-      "aiSummary": "Claude, ChatGPT और Gemini"
+      "signedInToStellaAs": "Stella में {email} के रूप में साइन इन"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "सहायक मॉडल पिकर",

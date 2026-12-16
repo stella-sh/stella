@@ -1718,7 +1718,7 @@
       "openAiPlans": "Öppna AI-abonnemang",
       "chatGptMissing": {
         "title": "Logga in på ChatGPT på den här datorn",
-        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in under Inställningar › AI-abonnemang eller välj en annan modell."
+        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in under AI-abonnemang eller välj en annan modell."
       },
       "keyNeeded": {
         "title": "Leverantörsnyckel krävs",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini är utloggat på den här datorn",
-        "description": "Logga in med Google under Inställningar › AI-abonnemang eller välj en annan modell."
+        "description": "Logga in med Google under AI-abonnemang eller välj en annan modell."
       },
       "providerUsageLimit": {
         "title": "Din modelleverantörs gräns har nåtts",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "Ditt konto är schemalagt för radering. Vi mejlar dig när det är klart.",
         "signInBeforeDelete": "Logga in innan du raderar ditt konto."
       },
-      "signedInToStellaAs": "Inloggad i Stella som {email}",
-      "aiManage": "Hantera",
-      "aiSummary": "Claude, ChatGPT och Gemini"
+      "signedInToStellaAs": "Inloggad i Stella som {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellväljare för assistent",

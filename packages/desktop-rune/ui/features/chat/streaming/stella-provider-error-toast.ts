@@ -15,6 +15,7 @@ import { showToast, type ToastOptions } from "@/kit";
 import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
 import { modelUnavailableDetailText } from '@/features/chat/turn-notice-text'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
+import { aiPlansDialog } from '@/global/ai-plans/ai-plans-dialog-store'
 import { planUsageDialog } from '@/global/billing/plan-usage-dialog-store'
 import {
   detectLlmRouteFailure,
@@ -72,12 +73,6 @@ const openModelPicker = () => {
   window.dispatchEvent(new Event(OPEN_MODEL_PICKER_EVENT))
 }
 
-const openAiSettings = () => {
-  void import('@/shell/settings-dialog-store').then(({ settingsDialog }) =>
-    settingsDialog.openAt('ai'),
-  )
-}
-
 const CHATGPT_PROVIDER = 'chatgpt'
 
 const chooseModelAction = () => ({
@@ -111,7 +106,7 @@ const signInAction = () => ({
 
 const openAiPlansAction = () => ({
   label: translateNow('chat.providerError.openAiPlans'),
-  onClick: openAiSettings,
+  onClick: () => aiPlansDialog.open(),
 })
 
 export const isStellaLimitOrAuthReason = (

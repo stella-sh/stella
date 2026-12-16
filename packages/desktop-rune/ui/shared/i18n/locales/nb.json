@@ -1718,7 +1718,7 @@
       "openAiPlans": "Åpne AI-abonnementer",
       "chatGptMissing": {
         "title": "Logg inn på ChatGPT på denne datamaskinen",
-        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn under Innstillinger › AI-abonnementer, eller velg en annen modell."
+        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn under AI-abonnementer, eller velg en annen modell."
       },
       "keyNeeded": {
         "title": "Leverandørnøkkel kreves",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini er logget ut på denne datamaskinen",
-        "description": "Logg inn med Google under Innstillinger › AI-abonnementer, eller velg en annen modell."
+        "description": "Logg inn med Google under AI-abonnementer, eller velg en annen modell."
       },
       "providerUsageLimit": {
         "title": "Grensen hos modelleverandøren din er nådd",
@@ -3604,9 +3604,7 @@
         "deletionScheduled": "Kontoen din er planlagt slettet. Vi sender deg en e-post når det er gjort.",
         "signInBeforeDelete": "Logg på før du sletter kontoen din."
       },
-      "signedInToStellaAs": "Logget på Stella som {email}",
-      "aiManage": "Administrer",
-      "aiSummary": "Claude, ChatGPT og Gemini"
+      "signedInToStellaAs": "Logget på Stella som {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellvelger for assistent",

@@ -1703,7 +1703,7 @@
       "openAiPlans": "AI プランを開く",
       "chatGptMissing": {
         "title": "このコンピュータで ChatGPT にサインインしてください",
-        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。「設定 › AI プラン」でサインインするか、別のモデルを選んでください。"
+        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。「AI プラン」でサインインするか、別のモデルを選んでください。"
       },
       "keyNeeded": {
         "title": "プロバイダのキーが必要です",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "このコンピュータでは Gemini からサインアウトしています",
-        "description": "「設定 › AI プラン」で Google でサインインするか、別のモデルを選んでください。"
+        "description": "「AI プラン」で Google でサインインするか、別のモデルを選んでください。"
       },
       "providerUsageLimit": {
         "title": "モデルプロバイダの上限に達しました",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "アカウントの削除が予約されました。完了したらメールでお知らせします。",
         "signInBeforeDelete": "アカウントを削除する前にサインインしてください。"
       },
-      "signedInToStellaAs": "{email} で Stella にサインイン中",
-      "aiManage": "管理",
-      "aiSummary": "Claude、ChatGPT、Gemini"
+      "signedInToStellaAs": "{email} で Stella にサインイン中"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "アシスタントのモデルピッカー",

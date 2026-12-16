@@ -1703,7 +1703,7 @@
       "openAiPlans": "開啟 AI 方案",
       "chatGptMissing": {
         "title": "在這台電腦上登入 ChatGPT",
-        "description": "你選擇的 ChatGPT 模型需要在這台電腦上登入 ChatGPT。請在「設定 › AI 方案」中登入，或選擇其他模型。"
+        "description": "你選擇的 ChatGPT 模型需要在這台電腦上登入 ChatGPT。請在「AI 方案」中登入，或選擇其他模型。"
       },
       "keyNeeded": {
         "title": "需要供應商金鑰",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "這台電腦上的 Gemini 已登出",
-        "description": "請在「設定 › AI 方案」中使用 Google 登入，或選擇其他模型。"
+        "description": "請在「AI 方案」中使用 Google 登入，或選擇其他模型。"
       },
       "providerUsageLimit": {
         "title": "已達到模型供應商的限制",
@@ -3583,9 +3583,7 @@
         "deletionScheduled": "你的帳號已排定刪除。完成後我們會寄電子郵件通知你。",
         "signInBeforeDelete": "請先登入，再刪除帳號。"
       },
-      "signedInToStellaAs": "已用 {email} 登入 Stella",
-      "aiManage": "管理",
-      "aiSummary": "Claude、ChatGPT 和 Gemini"
+      "signedInToStellaAs": "已用 {email} 登入 Stella"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "助理模型選擇器",

@@ -1733,7 +1733,7 @@
       "openAiPlans": "Deschide Abonamente AI",
       "chatGptMissing": {
         "title": "Conectează-te la ChatGPT pe acest computer",
-        "description": "Modelul ChatGPT selectat are nevoie ca ChatGPT să fie conectat aici. Conectează-te din Setări › Abonamente AI sau alege alt model."
+        "description": "Modelul ChatGPT selectat are nevoie ca ChatGPT să fie conectat aici. Conectează-te din Abonamente AI sau alege alt model."
       },
       "keyNeeded": {
         "title": "Este necesară cheia furnizorului",
@@ -1775,7 +1775,7 @@
       },
       "geminiLogin": {
         "title": "Gemini este deconectat pe acest computer",
-        "description": "Conectează-te cu Google din Setări › Abonamente AI sau alege alt model."
+        "description": "Conectează-te cu Google din Abonamente AI sau alege alt model."
       },
       "providerUsageLimit": {
         "title": "Limita furnizorului tău de modele a fost atinsă",
@@ -3625,9 +3625,7 @@
         "deletionScheduled": "Contul tău este programat pentru ștergere. Îți vom trimite un e-mail când este gata.",
         "signInBeforeDelete": "Conectează-te înainte de a-ți șterge contul."
       },
-      "signedInToStellaAs": "Conectat la Stella ca {email}",
-      "aiManage": "Gestionează",
-      "aiSummary": "Claude, ChatGPT și Gemini"
+      "signedInToStellaAs": "Conectat la Stella ca {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Selector de model pentru asistent",

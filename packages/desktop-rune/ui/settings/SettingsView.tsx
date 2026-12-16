@@ -23,7 +23,9 @@ import {
 } from "@/global/settings/settings-tabs";
 import { useViewState } from "@/platform/view-state/view-state";
 import { GeneralTab } from "./tabs/GeneralTab";
-import type { ScoredSettingsSearchEntry } from "@/global/settings/lib/settings-search-index";
+import { AI_PLANS, type ScoredSettingsSearchEntry } from "@/global/settings/lib/settings-search-index";
+import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
+import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useT } from "@/shared/i18n";
 import {
   clearPendingSettingsCard,
@@ -34,9 +36,6 @@ import { useTopInset } from "../shell/top-inset";
 
 const AccountTab = lazy(() =>
   import("./tabs/AccountTab").then((module) => ({ default: module.AccountTab })),
-);
-const AiTab = lazy(() =>
-  import("./tabs/AiTab").then((module) => ({ default: module.AiTab })),
 );
 const AudioTab = lazy(() =>
   import("./AudioTab").then((module) => ({ default: module.AudioTab })),
@@ -109,6 +108,11 @@ export const SettingsScreen = ({
   const handleResultSelect = useCallback(
     (result: ScoredSettingsSearchEntry) => {
       setSearchQuery("");
+      if (result.tab === AI_PLANS) {
+        settingsDialog.close();
+        aiPlansDialog.open();
+        return;
+      }
       handleTabClick(result.tab);
       requestSettingsCard(result.cardKey);
     },
@@ -203,8 +207,6 @@ function SettingsTabContent({
         <Suspense fallback={null}>
           {activeTab === "shortcuts" && platformCapabilities.shortcuts ? (
             <ShortcutsTab />
-          ) : activeTab === "ai" ? (
-            <AiTab />
           ) : activeTab === "account" ? (
             <AccountTab onSignOut={onSignOut} onOpenLegal={onOpenLegal} />
           ) : activeTab === "audio" ? (
