@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { DAY_MS, VAST_LOOKBACK_DAYS } from "../gpu/policy.js";
 import { RpcError } from "./errors.js";
 import { ARCHIVE_ACTIVE } from "./ledger-format.js";
-import type { OwnerContext, OwnerDbReader } from "./registry.js";
+import type { OwnerContext, OwnerDbReader, PurgeResult } from "./registry.js";
 
 const HOUR = 3_600_000;
 const HOT = 12 * HOUR;
@@ -329,22 +329,22 @@ export const ledgerArchiveJobs = {
   },
 };
 
-export const purgeLedgerArchive = async (ctx: OwnerContext): Promise<boolean> => {
+export const purgeLedgerArchive = async (ctx: OwnerContext): Promise<PurgeResult> => {
   ctx.jobs.cancel(JOB);
   // The account is already closed: no further PUT may start. Do not pass
   // the deletion barrier while one is in flight. A restarted object also
   // sweeps keys with no published manifest (crashes before the switch).
-  if (ctx.db.memory?.get(ARCHIVE_WORKING) === JOB) return true;
+  if (ctx.db.memory?.get(ARCHIVE_WORKING) === JOB) return { pending: true };
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   for (let batch = 0; batch < 8; batch++) {
     const listed = await bucket.list({ prefix: prefix(ctx), limit: 1_000 });
     if (!listed.objects.length) {
-      if (listed.truncated) return true;
+      if (listed.truncated) return { pending: true, progressed: batch > 0 };
       ctx.db.run("DELETE FROM billing_ledger_garbage");
       // The final closed-owner erase handles manifests and digest rows.
-      return false;
+      return { pending: false };
     }
     await bucket.delete(listed.objects.map((o) => o.key));
   }
-  return true;
+  return { pending: true, progressed: true };
 };

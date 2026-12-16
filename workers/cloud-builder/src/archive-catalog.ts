@@ -326,6 +326,9 @@ export class ArchiveCatalog extends DurableObject<Cloudflare.Env> {
       const prefix = `conversations/${createHash("sha256").update(write.ownerId).digest("hex")}/catalog/v1/${write.incarnation}/`;
       const objects = await this.env.CONVERSATION_ARCHIVE.list({ prefix, limit: 1000 });
       if (objects.objects.length) await this.env.CONVERSATION_ARCHIVE.delete(objects.objects.map((o) => o.key));
+      // A true result promises the gate that this slice advanced. An empty
+      // truncated listing is not evidence of progress; back off and retry.
+      if (objects.truncated && !objects.objects.length) throw unavailable();
       if (objects.truncated) return true;
       if (objects.objects.length && (await this.env.CONVERSATION_ARCHIVE.list({ prefix, limit: 1 })).objects.length) return true;
       if (remove) {

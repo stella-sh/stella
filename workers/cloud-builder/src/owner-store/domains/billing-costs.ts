@@ -1,6 +1,6 @@
 import { normalizeBillingPlan, PLAN_CATALOG } from "@stella/contracts/billing-plans";
 import { MICRO_CENTS_PER_USD, TARIFF_VERSION } from "@stella/contracts/billing-tariffs";
-import type { OwnerContext, OwnerPurgeMode } from "../registry.js";
+import type { OwnerContext, OwnerPurgeMode, PurgeResult } from "../registry.js";
 import { ledgerPage, purgeLedgerArchive } from "../ledger-archive.js";
 import { log } from "../../build-session/shared/keys.js";
 
@@ -249,9 +249,10 @@ export const costExportJobs = {
   [COST_EXPORT_JOB]: { run: runCostExport, maxAttempts: 20 },
 };
 
-export const purgeCostExport = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
+export const purgeCostExport = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<PurgeResult> => {
   if (mode !== "delete") return { pending: false };
-  if (await purgeLedgerArchive(ctx)) return { pending: true };
+  const archive = await purgeLedgerArchive(ctx);
+  if (archive.pending) return archive;
   ctx.jobs.cancel(COST_EXPORT_JOB);
   ctx.db.memory?.delete(COST_EXPORT_MEMORY_KEY);
   const database = ctx.env.DB;

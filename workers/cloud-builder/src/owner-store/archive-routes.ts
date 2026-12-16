@@ -237,6 +237,8 @@ export const archiveDomain = {
     const pending = await catalog(ctx, write).purge(write, mode === "delete");
     if (!pending) ctx.db.run("DELETE FROM archive_media");
     if (!pending && mode === "delete") ctx.db.run("DELETE FROM archive_route");
-    return { pending };
+    // The catalog returns true only after deleting a bounded slice. The
+    // copying/mutation fence above is a wait, not a reason to spin.
+    return { pending, progressed: pending };
   },
 } satisfies OwnerDomain;
