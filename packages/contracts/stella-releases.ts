@@ -222,8 +222,8 @@ export const stellaReleases: readonly StellaRelease[] = [
     summary: "Stella can now rent a powerful graphics card when a job needs one, schedules can use the model you choose, and pages in the Browser panel are sharper.",
     tags: ["New", "Improvements", "Fixes"],
     demos: [
-      { id: "cloud-gpu", label: "Cloud GPUs" },
-      { id: "sharp-browser", label: "Sharper Browser" },
+      { id: "cloud-gpu", label: "Asked to make a Lisbon photo sharp enough for a poster, Stella's task rents a cloud GPU, upscales the photo, saves it to Drive and shuts the GPU down, then she replies that it's ready." },
+      { id: "sharp-browser", label: "A Lisbon walking guide open in the Browser panel turns from soft to sharp as a line sweeps across the page." },
     ],
     highlights: [
       { title: "Cloud GPUs", text: "Ask for something that needs a powerful graphics card, and Stella rents one, brings the result back and shuts it down. It counts toward your Stella usage.", demo: "cloud-gpu" },
