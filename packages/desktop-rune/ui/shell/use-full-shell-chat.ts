@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/composer-context";
 import { canSubmitDraft } from "@/features/chat/chat-column-types";
@@ -69,7 +70,8 @@ import {
 } from "@/features/dictation/services/voice-sends";
 import { localSentMessageShown, type SendPreview } from "@/features/chat/lib/sent-message-content";
 import { usePiChat } from "@/features/chat/pi/use-pi-chat";
-import { useDesktopSendOutbox } from "@/features/chat/pi/use-desktop-send-outbox";
+import { useDesktopSendOutbox, withFailedSends } from "@/features/chat/pi/use-desktop-send-outbox";
+import { desktopSendOutbox } from "@/features/chat/pi/desktop-send-outbox";
 import { activeCloudUserMessageIds } from "@/features/cloud/journal-message-records";
 import { remoteTurnRunning } from "@/features/chat/pi/remote-turn-running";
 import { journalWorkingActivity } from "@stella/contracts/journal-working-activity";
@@ -373,8 +375,13 @@ export function useFullShellChat({
     recordLoaded,
     recordStartSeq,
   ]);
+  const outboxSends = useSyncExternalStore(
+    desktopSendOutbox.subscribe,
+    desktopSendOutbox.getSnapshot,
+    desktopSendOutbox.getSnapshot,
+  );
   const persistedMessages = useMemo(() => {
-    const all =
+    const placed =
       piPending.messages.length > 0
         ? placeInConversation(
             cloudChat.persistedMessages,
@@ -382,10 +389,11 @@ export function useFullShellChat({
             piPending.beforeIds,
           )
         : cloudChat.persistedMessages;
+    const all = cloudChat.sendsThroughJournal ? placed : withFailedSends(placed, outboxSends, activeConversationId);
     return all.some(isSilentAssistantChatEvent)
       ? all.filter((message) => !isSilentAssistantChatEvent(message))
       : all;
-  }, [cloudChat.persistedMessages, piPending]);
+  }, [activeConversationId, cloudChat.persistedMessages, cloudChat.sendsThroughJournal, outboxSends, piPending]);
   useEffect(() => {
     acknowledgeLocalMessages(persistedMessages);
   }, [acknowledgeLocalMessages, persistedMessages, localOptimisticEvents]);
@@ -486,12 +494,18 @@ export function useFullShellChat({
   const heldStatusText = useTurnHoldStatus(
     runningElsewhere && !piChat.isRunningHere ? cloudChat.conversation.state.live?.hold : null,
   );
+  const pendingUserMessageId = cloudChat.sendsThroughJournal
+    ? cloudChat.pendingUserMessageId
+    : localPendingUserMessageId;
   const awaitingTurnHandoff = useTurnHandoff({
     conversationId: activeConversationId,
+    sentMessageId: pendingUserMessageId,
     optimisticEvents,
     persistedMessages,
     awaitingAdmission: awaitingMessageAdmission,
     turnRunning: piChat.isRunningHere || runningElsewhere,
+    turnKey: piChat.runKey ?? (elsewhereTurn !== null ? `elsewhere:${elsewhereTurn}` : null),
+    runningPromptIds,
   });
   const activity = turnActivity({
     admitting: awaitingMessageAdmission,
@@ -523,9 +537,6 @@ export function useFullShellChat({
   const activeToolCallId = run?.tool?.callId ?? null;
   const isToolActive = activeToolName !== null;
   const hasToolActivity = piChat.hasToolActivity || isToolActive;
-  const pendingUserMessageId = cloudChat.sendsThroughJournal
-    ? cloudChat.pendingUserMessageId
-    : localPendingUserMessageId;
   const queueWhilePaused = useCallback(
     async (args: SendMessageArgs) => {
       const withAttachments =
