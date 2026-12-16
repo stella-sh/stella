@@ -34,6 +34,7 @@
     "@stella/executor-cloud": "workspace:*",
     "@stella/model-catalog": "workspace:*",
     "@stella/node-shared": "workspace:*",
+    "@stella/provider-http": "workspace:*",
     "@stella/owner-store": "workspace:*",
     "@stella/runtime": "workspace:*",
     "@stella/views": "workspace:*",

@@ -1,3 +1,4 @@
+import { JsonPieces, takesJsonPieces } from "./json-pieces.ts";
 import { buildHeaders, type HeadersLike, type NullableHeaders } from "./headers.ts";
 import { stainlessPlatformHeaders } from "./platform.ts";
 
@@ -275,6 +276,10 @@ export abstract class StainlessClient {
         body = raw as NonNullable<RequestInit["body"]>;
       } else if (typeof raw === "string" && buildHeaders([options.headers]).values.has("content-type")) {
         body = raw;
+      } else if (takesJsonPieces(this.fetch)) {
+        // Written while it is sent, so a large request is never also one string.
+        body = new JsonPieces(raw) as unknown as NonNullable<RequestInit["body"]>;
+        bodyHeaders = { "content-type": "application/json" };
       } else {
         body = JSON.stringify(raw);
         bodyHeaders = { "content-type": "application/json" };
