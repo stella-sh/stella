@@ -8,6 +8,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
     ["conversations.4-drop-catch-ups","7e81322ae7c5db15"],
+    ["conversations.5-repair-deleted-content","74f6052a979c9cfc"],
     ["agent-threads.1-init","847eee9fd245d358"],
     ["agent-threads.2-dispatch-prompts","4315be5810aa0468"],
     ["agent-threads.3-drop-workspace-fork","82c36bb810034029"],
@@ -861,6 +862,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER catalog_watch_drive_space_adoptions_DELETE AFTER DELETE ON drive_space_adoptions\n    WHEN EXISTS (SELECT 1 FROM catalog_copy WHERE edits <= 65536)\n    BEGIN\n      UPDATE catalog_copy SET edits = edits + 1;\n      INSERT INTO catalog_edits (kind, rid, stamp) VALUES ('drive_space_adoptions', OLD.rowid, (SELECT edits FROM catalog_copy))\n      ON CONFLICT (kind, rid) DO UPDATE SET stamp = excluded.stamp;\n    END",
   ],
   seeds: [
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload) VALUES ('conversations.repairDeletedContent','conversations.repairDeletedContent',0,'{}')",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",

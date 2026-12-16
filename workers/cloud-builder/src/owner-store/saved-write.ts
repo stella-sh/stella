@@ -9,9 +9,12 @@ export const savesContent = (name: string) =>
   name === "conversations.publishView" || name === "conversations.bootstrap" ||
   (name.startsWith("schedules.") && !["schedules.get", "schedules.computerBack", "schedules.runSettled"].includes(name));
 
-export const fenceSavedWrite = (ctx: OwnerContext, name: string, expected?: string): OwnerContext => {
+export const fenceSavedWrite = (ctx: OwnerContext, name: string, args: unknown, expected?: string): OwnerContext => {
   if (!savesContent(name)) return ctx;
   const { db } = ctx;
+  const input = args as { viewId?: string; conversationId?: string } | undefined;
+  const scope = name === "viewStorage.write" && typeof input?.viewId === "string" ? input.viewId.split("/")[0]
+    : name === "viewIndex.record" || name === "viewIndex.setData" || name === "conversations.publishView" ? input?.conversationId : undefined;
   const generation = expected ?? readOwnerState(db).generation;
   const check = () => {
     const state = readOwnerState(db);
@@ -22,6 +25,9 @@ export const fenceSavedWrite = (ctx: OwnerContext, name: string, expected?: stri
     if (state.purge) throw accountResettingError();
   };
   check();
+  if (typeof scope === "string" && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", scope)) {
+    throw new RpcError("NOT_FOUND", "That conversation was deleted.", { retryable: false });
+  }
   // Recheck inside the synchronous save, not just at admission. Device,
   // webhook and script validation can all yield to a complete reset. The
   // captured database still uses the same per-owner state cache.
