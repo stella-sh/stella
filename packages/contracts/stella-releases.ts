@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-16",
     release: 113,
+    at: "2026-12-16T18:57:58.082Z",
     title: "Cloud GPUs, and a sharper Browser",
     summary: "Stella can now rent a powerful graphics card when a job needs one, schedules can use the model you choose, and pages in the Browser panel are sharper.",
     tags: ["New", "Improvements", "Fixes"],
