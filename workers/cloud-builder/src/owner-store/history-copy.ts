@@ -267,14 +267,17 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
 export const copyJob = (ctx: OwnerContext): void => {
   if (!ctx.db.one("SELECT 1 FROM history_enabled") || readOwnerState(ctx.db).purge) return;
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, {}, { id: COPY_JOB });
-  if (ctx.db.memory?.has(COPYING)) return;
+  if (ctx.db.memory?.has(COPYING) || Number(ctx.db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
+    ctx.jobs.schedule(COPY_JOB, Date.now() + 1200, {}, { id: COPY_JOB });
+    return;
+  }
   ctx.db.memory?.set(COPYING, true);
   const work = async () => {
     const start = Date.now();
     let copied = 0,
       switched = 0;
     try {
-      for (let pass = 0; pass < 36 && Date.now() - start < 4_000; pass++) {
+      for (let pass = 0; pass < 24 && Date.now() - start < 4_000; pass++) {
         const result = await moveHistoryPage(ctx);
         if (result === "done") {
           ctx.jobs.cancel(COPY_JOB);
@@ -293,6 +296,7 @@ export const copyJob = (ctx: OwnerContext): void => {
       console.error("history_copy_deferred", String(error));
     } finally {
       ctx.db.memory?.delete(COPYING);
+      ctx.db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       console.log(
         JSON.stringify({
           event: "history_copy",

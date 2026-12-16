@@ -1,3 +1,4 @@
+import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
@@ -302,6 +303,11 @@ const keepFact = (db: OwnerDb, e: EventRow, now: number) => {
       .filter((k) => detail[k] !== undefined)
       .map((k) => [k, detail[k]]),
   );
+  if(e.kind==='resumed' && typeof detail.from==='string' && e.thread_id){
+    const task=db.one<{parent_thread_id:string|null;conversation_id:string;origin_conversation_id:string|null}>(
+      'SELECT parent_thread_id,conversation_id,origin_conversation_id FROM agent_threads WHERE thread_id=?',e.thread_id);
+    if(task)projected.starter=sentByStarter({parentThreadId:task.parent_thread_id,conversationIds:[task.conversation_id,task.origin_conversation_id]},detail.from);
+  }
   const oldError = e.kind === "canceled" && e.thread_patch ? JSON.parse(e.thread_patch)?.error_message : null;
   db.run(
     "INSERT OR IGNORE INTO event_health VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -449,7 +455,7 @@ export const sealJob = (ctx: OwnerContext) => {
   const db = ctx.db;
   if (!state(db) || readOwnerState(db).purge) return;
   ctx.jobs.schedule(EVENT_COPY, Date.now() + 5000, {}, { id: EVENT_COPY });
-  if (db.memory?.has(WORKING)) {
+  if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(EVENT_COPY, Date.now() + 750, {}, { id: EVENT_COPY });
     return;
   }
@@ -493,6 +499,7 @@ export const sealJob = (ctx: OwnerContext) => {
       console.warn("event_archive_deferred", String(err));
     } finally {
       db.memory?.delete(WORKING);
+      db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       if (moved) console.log(JSON.stringify({ event: "event_seal", moved, ms: Date.now() - start }));
     }
   };

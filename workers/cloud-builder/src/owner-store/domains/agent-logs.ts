@@ -110,7 +110,7 @@ const AGENT_LOG_RECLAIM_ROWS = 2_000;
 const AGENT_LOG_RECLAIM_CONTINUE_MS = 5_000;
 const SEGMENT_MAX_RECORDS = 200;
 const SEGMENT_MAX_BYTES = 384 * 1024;
-const SEGMENTS_PER_PASS = 10;
+const SEGMENTS_PER_PASS = 5;
 
 type SegmentBody = { threadId: string; records: Array<[number, string]> };
 
@@ -206,12 +206,19 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
   // budget. Never hold the foreground input gate while another job owns it.
   const memory = ctx.db.memory;
   const slot = "owner.archiveWorking";
-  if (memory?.has(slot)) {
+  if (memory?.has(slot) || Number(memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, Date.now() + 5000, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
     return;
   }
   memory?.set(slot, true);
-  try { await archiveLegacyPage(ctx); } finally { memory?.delete(slot); }
+  try {
+    await archiveLegacyPage(ctx);
+  } finally {
+    memory?.delete(slot);
+    // A completed foreground mover can otherwise be followed immediately by
+    // a second archive job in the same alarm before scratch is released.
+    memory?.set("owner.archiveCooldown", Date.now() + 350);
+  }
 };
 
 const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
@@ -340,7 +347,7 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) return;
   // Migrated threads can still reference v1 objects with no gate rows.
-  if (ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) return;
+  if (ctx.db.one("SELECT 1 AS busy FROM history_enabled LIMIT 1")) return;
   const cursor = (payload as { cursor?: unknown } | null)?.cursor;
   const prefix = await agentLogsPrefix(ctx.ownerId);
   const listed = await bucket.list({
@@ -370,7 +377,7 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
       ) !== null;
     if (!named) orphans.push(object.key);
   }
-  if (orphans.length > 0 && !ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) await bucket.delete(orphans);
+  if (orphans.length > 0 && !ctx.db.one("SELECT 1 AS busy FROM history_enabled LIMIT 1")) await bucket.delete(orphans);
   log("info", "agent_logs_orphans_swept", {
     listed: listed.objects.length,
     deleted: orphans.length,

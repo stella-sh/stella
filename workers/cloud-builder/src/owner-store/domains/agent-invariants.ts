@@ -69,7 +69,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
       "SELECT parent_thread_id, conversation_id, origin_conversation_id FROM agent_threads WHERE thread_id = ?",
       row.thread_id,
     );
-    const byStarter =
+    const byStarter = !task && typeof detail.starter === 'boolean' ? detail.starter :
       from === undefined ||
       sentByStarter(
         { parentThreadId: task?.parent_thread_id, conversationIds: [task?.conversation_id, task?.origin_conversation_id] },
