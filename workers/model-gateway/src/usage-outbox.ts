@@ -44,8 +44,20 @@ export const flushUsageOutbox = async (
   now = Date.now(),
 ): Promise<void> => {
   for (;;) {
-    const due = store.dueUsage(now, BATCH_SIZE);
-    if (due.length === 0) return;
+    const batch = store.dueUsage(now, BATCH_SIZE);
+    if (!batch.length) return;
+    const due: OutboxEntry[] = [];
+    const expired: string[] = [];
+    for (const entry of batch) {
+      const age = now - entry.createdAt;
+      if (age < GIVE_UP_AFTER_MS) due.push(entry);
+      else {
+        logUnreconciled(entry.event, "expired_before_send", { tries: entry.tries, droppedAfterMs: age });
+        expired.push(entry.id);
+      }
+    }
+    if (expired.length) store.deliveredUsage(expired);
+    if (!due.length) continue;
     let rejected = new Map<string, string>();
     let landed = new Set<string>();
     let failure: string | null = null;
@@ -80,11 +92,6 @@ export const flushUsageOutbox = async (
 
 const defer = (store: LedgerStore, entry: OutboxEntry, reason: string, now: number): void => {
   const tries = entry.tries + 1;
-  if (now - entry.createdAt >= GIVE_UP_AFTER_MS) {
-    logUnreconciled(entry.event, reason, { tries, droppedAfterMs: now - entry.createdAt });
-    store.deliveredUsage([entry.id]);
-    return;
-  }
   if (tries === UNRECONCILED_AFTER_TRIES) logUnreconciled(entry.event, reason, { tries, retrying: true });
   else {
     console.warn(
