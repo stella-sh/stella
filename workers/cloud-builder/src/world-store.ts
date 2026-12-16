@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { log } from "./build-session/shared/keys.js";
+import { abortUpload, sweepOpenUploads } from "./world/abort-uploads.js";
+import { UploadChecks } from "./world/upload-checks.js";
 import { WorldSqlStore } from "./world/store.js";
 import { dependencyBackupPrefix, type StoredDependencyBackup } from "./sandbox-dependencies.js";
 import type { DiskClass } from "./instance-size.js";
@@ -69,16 +71,13 @@ export class WorldStore extends DurableObject<Env> {
     this.closing = true;
     storage.kv.put(WORLD_CLOSED, "closing");
     if (this.writers || this.store.exportsStreaming()) return false;
+    if (!await this.store.retryAborts()) return false;
     const uploads = storage.sql.exec<{ r2_key: string; upload_id: string }>(
       "SELECT r2_key, upload_id FROM world_r2_uploads LIMIT 32",
     ).toArray();
     const bucket = this.env.WORLDS_BUCKET;
     for (const row of uploads) {
-      try {
-        await bucket.resumeMultipartUpload(row.r2_key, row.upload_id).abort();
-      } catch (error) {
-        if (!/NoSuchUpload|upload does not exist|10024/iu.test(String(error))) throw error;
-      }
+      await abortUpload(bucket, row.r2_key, row.upload_id);
       storage.sql.exec("DELETE FROM world_r2_uploads WHERE upload_id = ?", row.upload_id);
     }
     if (uploads.length === 32) return false;
@@ -99,6 +98,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   private async sweepWorkspaceFiles(prefix: string): Promise<boolean> {
+    if (!await sweepOpenUploads(this.env, prefix)) return false;
     const bucket = this.env.WORLDS_BUCKET;
     for (let page = 0; page < 16; page++) {
       const listing = await bucket.list({ prefix, limit: 1000 });
@@ -238,6 +238,13 @@ export class WorldStore extends DurableObject<Env> {
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
     const state = await this.writing((world) => world.beginR2Upload(input.sha256, input.size, input.partBytes));
     if (state.exists) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+    else {
+      // A retry after an interrupted save may find an assembled, unpublished
+      // object. Resume checking it before asking for any more file bytes.
+      const target = this.world.r2UploadTarget(input.sha256);
+      if (target && Object.keys(target.parts).length === Math.ceil(target.size / target.partBytes) &&
+          await this.env.WORLDS_BUCKET.head(target.r2Key)) return { checking: target.uploadId };
+    }
     return state;
   }
 
@@ -249,6 +256,16 @@ export class WorldStore extends DurableObject<Env> {
     return this.world.recordR2Part(input.sha256, input.uploadId, input.partNumber, input.etag);
   }
 
+  private readonly uploadChecks = new UploadChecks(this.ctx);
+
+  async verifyR2Upload(input: { sha256: string; uploadId: string; until: number }) {
+    const status = await this.writing((world) =>
+      this.uploadChecks.step(world, this.env.WORLDS_BUCKET, input.sha256, input.uploadId, input.until),
+    );
+    if (status === "stored") await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+    return status;
+  }
+
   async finishR2Upload(input: { sha256: string; uploadId: string; verifiedSha256: string }) {
     // Refuse a completion from a pre-verification Worker still draining.
     if (input.verifiedSha256 !== input.sha256) return false;
@@ -258,7 +275,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   discardR2Upload(input: { sha256: string; uploadId: string }) {
-    return this.world.discardR2Upload(input.sha256, input.uploadId);
+    return this.writing((world) => world.discardR2Upload(input.sha256, input.uploadId));
   }
 
   mkdir(path: string, options: { mode?: number } = {}) {
