@@ -9,6 +9,7 @@ export type BrowserBilling = {
     ownerId: string;
     run: string;
     seq: number;
+    replayThrough?: number;
     seconds: number;
     basis: "actual" | "estimated";
     final: boolean;
@@ -379,6 +380,7 @@ export class BrowserSessionMeter {
         ownerId: row.owner_id,
         run: row.run,
         seq: row.seq,
+        ...(row.pending_through !== null ? { replayThrough: interval.through } : {}),
         seconds,
         basis: interval.basis,
         final: interval.final,

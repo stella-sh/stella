@@ -49,7 +49,7 @@ const isStripeError = (error: unknown): error is Error & { status: number } =>
   error instanceof Error &&
   error.name === "StripeError" &&
   typeof (error as { status?: unknown }).status === "number";
-import { costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
+import { COST_EXPORT_MEMORY_KEY, costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
 import { freeAllowanceWithheld, type FreeComputerStanding } from "./free-computer.js";
 import { accountUsageLevel, type AccountStanding } from "@stella/contracts/account-standing";
 import { log } from "../../build-session/shared/keys.js";
@@ -904,7 +904,7 @@ const rollUp = (
 const allocateFixedInfra = (ctx: OwnerContext, currentPlan: string, level: number): void => {
   const day = utcDay(ctx.now);
   const id = `infra:${day}`;
-  if (ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", id)) return;
+  if (hasLedgerId(ctx, id)) return;
   const cost = usdToMicroCents(FIXED_INFRA_TARIFF.usdPerActiveDay);
   ctx.db.run(
     `INSERT INTO billing_cost_ledger
@@ -932,12 +932,28 @@ const allocateFixedInfra = (ctx: OwnerContext, currentPlan: string, level: numbe
   });
 };
 
+// Receipts expire before cost detail. Check the ledger in the same transaction
+// as the receipt, grant, debit and rollups, never only after charging.
+const hasLedgerId = (ctx: OwnerContext, id: string): boolean =>
+  !!ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", id);
+
 export const recordCost = (
   ctx: OwnerContext,
   entry: CostEntry,
   chargedMicroCents: number,
   fromCreditMicroCents = 0,
 ): boolean => {
+  if (hasLedgerId(ctx, entry.id)) return false;
+  appendCost(ctx, entry, chargedMicroCents, fromCreditMicroCents);
+  return true;
+};
+
+const appendCost = (
+  ctx: OwnerContext,
+  entry: CostEntry,
+  chargedMicroCents: number,
+  fromCreditMicroCents: number,
+): void => {
   const row = ensureAccount(ctx.db, ctx.now);
   const currentPlan = plan(row);
   const level = identityLevel(row);
@@ -945,7 +961,6 @@ export const recordCost = (
   const charged = Math.max(0, Math.floor(chargedMicroCents));
   const fromCredit = Math.min(charged, Math.max(0, Math.floor(fromCreditMicroCents)));
   const tariffVersion = entry.tariffVersion ?? TARIFF_VERSION;
-  if (ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", entry.id)) return false;
   ctx.db.run(
     `INSERT INTO billing_cost_ledger
        (id, at, category, provider, sku, quantity_json, provider_cost, basis, outcome, ended_by, reason, platform,
@@ -989,7 +1004,16 @@ export const recordCost = (
   if (Math.random() < 0.01) {
     ctx.db.run("DELETE FROM billing_cost_ledger WHERE at < ?", ctx.now - COST_LEDGER_RETENTION_MS);
   }
-  return true;
+};
+
+const settleAtomically = <T>(ctx: OwnerContext, apply: () => T): T => {
+  try {
+    return ctx.storage.transactionSync(apply);
+  } catch (error) {
+    // SQLite rolls back a scheduled export on failure, but not its cache.
+    ctx.db.memory?.delete(COST_EXPORT_MEMORY_KEY);
+    throw error;
+  }
 };
 
 export const settleSpend = (
@@ -1000,13 +1024,40 @@ export const settleSpend = (
     cost?: CostEntry;
     reservationId?: string;
     release?: boolean;
+    // Only previously journaled intervals, never a first attempt. Their
+    // immutable end is no later than the first possible settlement.
+    replayThrough?: number;
   },
-): { charged: boolean } => {
+): { charged: boolean } => settleAtomically(ctx, () => {
   pruneReceipts(ctx);
   const amount = Math.max(0, Math.floor(input.chargeMicroCents));
-  const fresh = claimReceipt(ctx, input.receiptId, amount);
+  if ((amount > 0 && !input.cost) || (input.cost && input.cost.id !== input.receiptId)) {
+    throw new Error("A debit needs a matching cost ID.");
+  }
+  const known = hasLedgerId(ctx, input.receiptId);
+  const expired = input.replayThrough !== undefined &&
+    (!Number.isFinite(input.replayThrough) || input.replayThrough < ctx.now - COST_LEDGER_RETENTION_MS);
+  const fresh = !known && !expired && claimReceipt(ctx, input.receiptId, amount);
   if (!fresh) {
     const first = ctx.db.one<{ charged: number }>("SELECT charged FROM billing_receipts WHERE id = ?", input.receiptId);
+    if (!known && !first && expired) {
+      // The meter lost its acknowledgement and both proofs may have expired.
+      // Acknowledge without a speculative debit. Retain an actionable alert
+      // even if this particular interval had never reached us before.
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "billing_meter_unreconciled",
+          reason: "outside_ledger_window",
+          ownerId: ctx.ownerId,
+          receiptId: input.receiptId,
+          through: input.replayThrough,
+          chargeMicroCents: amount,
+          providerCostMicroCents: input.cost?.providerCostMicroCents,
+          category: input.cost?.category,
+        }),
+      );
+    }
     if (first && first.charged !== amount) {
       console.error(
         JSON.stringify({
@@ -1024,11 +1075,11 @@ export const settleSpend = (
     if (input.reservationId && amount > 0) {
       ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", amount, input.reservationId);
     }
-    if (input.cost) recordCost(ctx, input.cost, amount, fromCredit);
+    if (input.cost) appendCost(ctx, input.cost, amount, fromCredit);
   }
   if (input.reservationId && input.release) releaseSpend(ctx, input.reservationId);
   return { charged: fresh };
-};
+});
 
 export const receiptCharged = (ctx: OwnerContext, id: string): number | null =>
   ctx.db.one<{ charged: number }>("SELECT charged FROM billing_receipts WHERE id = ?", id)?.charged ?? null;
@@ -1054,59 +1105,71 @@ export type UsageBatchResult = {
   rejected: Array<{ requestId: string; reason: string }>;
 };
 
-export const applyGatewayUsage = (ctx: OwnerContext, events: GatewayUsageEvent[]): UsageBatchResult => {
-  const result: UsageBatchResult = { accepted: [], duplicate: [], rejected: [] };
-  pruneReceipts(ctx);
-  for (const event of events) {
-    if (event.ownerId !== ctx.ownerId) {
-      result.rejected.push({ requestId: event.requestId, reason: "owner_mismatch" });
-      continue;
+export const applyGatewayUsage = (ctx: OwnerContext, events: GatewayUsageEvent[]): UsageBatchResult =>
+  settleAtomically(ctx, () => {
+    const result: UsageBatchResult = { accepted: [], duplicate: [], rejected: [] };
+    pruneReceipts(ctx);
+    for (const event of events) {
+      if (event.ownerId !== ctx.ownerId) {
+        result.rejected.push({ requestId: event.requestId, reason: "owner_mismatch" });
+        continue;
+      }
+      try {
+        // A nested transaction is a savepoint. Report success only after it
+        // commits; a bad event must not strand the other debits in the outbox.
+        const status = settleAtomically(ctx, () => applyGatewayEvent(ctx, event));
+        result[status].push(event.requestId);
+      } catch {
+        result.rejected.push({ requestId: event.requestId, reason: "settlement_failed" });
+      }
     }
-    const charged = event.billable ? Math.max(0, Math.floor(event.chargedMicroCents)) : 0;
-    const attempt = Math.max(1, Math.floor(event.attempt ?? 1));
-    const scope = `${event.capabilityId}:${event.requestId}${attempt > 1 ? `:${attempt}` : ""}`;
-    const legacyReceipt =
-      attempt === 1 && ctx.db.one("SELECT 1 AS seen FROM billing_receipts WHERE id = ?", `gw:${event.requestId}`);
-    if (legacyReceipt || !claimReceipt(ctx, `gw:${scope}`, charged)) {
-      result.duplicate.push(event.requestId);
-      continue;
-    }
-    ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, event.capabilityId);
-    if (event.kind === "turn" && event.turnId) {
-      ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, `turn:${event.turnId}`);
-    }
-    const fromCredit = charged > 0 ? charge(ctx, charged) : 0;
-    const providerCost = event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents;
-    if (event.billable || providerCost > 0) {
-      recordCost(
-        ctx,
-        {
-          id: `model:${scope}`,
-          category: "model",
-          provider: event.provider,
-          sku: event.resolvedModel || event.requestedModel,
-          quantity: {
-            inputTokens: event.usage.inputTokens,
-            outputTokens: event.usage.outputTokens,
-            cachedInputTokens: event.usage.cachedInputTokens ?? 0,
-            cacheWriteTokens: event.usage.cacheWriteTokens ?? 0,
-            reasoningTokens: event.usage.reasoningTokens ?? 0,
-            durationMs: Math.max(0, event.finishedAt - event.startedAt),
-          },
-          providerCostMicroCents: event.billable ? providerCost : 0,
-          basis: event.costBasis ?? (event.usage.reported && event.usage.costMicroCents !== undefined ? "actual" : "estimated"),
-          outcome: event.outcome === "succeeded" ? "succeeded" : event.outcome === "aborted" ? "aborted" : "failed",
-          attempt,
-          requestId: event.requestId,
-          ...(event.tariffVersion ? { tariffVersion: event.tariffVersion } : {}),
-        },
-        charged,
-        fromCredit,
-      );
-    }
-    result.accepted.push(event.requestId);
+    return result;
+  });
+
+const applyGatewayEvent = (ctx: OwnerContext, event: GatewayUsageEvent): "accepted" | "duplicate" => {
+  const charged = event.billable ? Math.max(0, Math.floor(event.chargedMicroCents)) : 0;
+  const attempt = Math.max(1, Math.floor(event.attempt ?? 1));
+  const scope = `${event.capabilityId}:${event.requestId}${attempt > 1 ? `:${attempt}` : ""}`;
+  const legacyReceipt =
+    attempt === 1 && ctx.db.one("SELECT 1 AS seen FROM billing_receipts WHERE id = ?", `gw:${event.requestId}`);
+  const costId = `model:${scope}`;
+  if (legacyReceipt || hasLedgerId(ctx, costId) || !claimReceipt(ctx, `gw:${scope}`, charged)) {
+    return "duplicate";
   }
-  return result;
+  ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, event.capabilityId);
+  if (event.kind === "turn" && event.turnId) {
+    ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, `turn:${event.turnId}`);
+  }
+  const fromCredit = charged > 0 ? charge(ctx, charged) : 0;
+  const providerCost = event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents;
+  if (event.billable || providerCost > 0) {
+    appendCost(
+      ctx,
+      {
+        id: costId,
+        category: "model",
+        provider: event.provider,
+        sku: event.resolvedModel || event.requestedModel,
+        quantity: {
+          inputTokens: event.usage.inputTokens,
+          outputTokens: event.usage.outputTokens,
+          cachedInputTokens: event.usage.cachedInputTokens ?? 0,
+          cacheWriteTokens: event.usage.cacheWriteTokens ?? 0,
+          reasoningTokens: event.usage.reasoningTokens ?? 0,
+          durationMs: Math.max(0, event.finishedAt - event.startedAt),
+        },
+        providerCostMicroCents: event.billable ? providerCost : 0,
+        basis: event.costBasis ?? (event.usage.reported && event.usage.costMicroCents !== undefined ? "actual" : "estimated"),
+        outcome: event.outcome === "succeeded" ? "succeeded" : event.outcome === "aborted" ? "aborted" : "failed",
+        attempt,
+        requestId: event.requestId,
+        ...(event.tariffVersion ? { tariffVersion: event.tariffVersion } : {}),
+      },
+      charged,
+      fromCredit,
+    );
+  }
+  return "accepted";
 };
 
 export const setAdminPlan = (
