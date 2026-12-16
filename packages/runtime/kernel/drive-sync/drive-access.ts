@@ -5,9 +5,11 @@ import type { DriveOnDemand, DriveLocalResult } from "./drive-sync.js";
 
 /**
  * Drive files kept online only, as tools meet them. A computer keeps only some of its Drive's bytes (see drive-sync's
- * on-demand files); the rest stand in the folder as placeholders nothing can read. Any tool call that names one of
- * those files (a shell command, a code cell, a file tool's path, a stella://drive link) downloads it first, and a call
- * that still ran into one (a program that found it by itself) downloads what its error names and says to run again.
+ * on-demand files); the rest stand in the folder as placeholders nothing can read. Opening one downloads it: the code
+ * tool's file functions and agent shells ask for the exact files as they open them (drive-open.ts). Here, around each
+ * tool call, is what that doesn't cover: the files its arguments write out are fetched together beforehand (which is
+ * also how a file tool's path, a Windows shell and a script's text are served), and a program that still ran into one
+ * by itself has what its error names downloaded, with a note to run it again.
  */
 export type DriveAccess = { folder: string; drive: DriveOnDemand };
 
@@ -25,6 +27,8 @@ const METADATA_COMMANDS = new Set([
   "dirname", "echo", "printf", "cd", "pwd", "chmod", "chown", "ln", "tree", "df", "which", "type", "true", "false",
 ]);
 const GLOB_LIMIT = 200;
+// Commands that open files of their own finding: a script in their arguments or input, a list from a pipe, a loop's input.
+const RUNS_OTHERS = /\b(?:python[\d.]*|node|bun|deno|tsx|ruby|perl|php|osascript|pwsh|powershell|xargs|parallel)\b|\s-(?:exec|execdir|ok)\b|\bdone\s*</;
 // How long a tool call waits for Drive files to come down before it runs anyway (they keep downloading, and the result
 // says so): Drive must never hold up a tool call for long, whatever the network or the sync is doing.
 const PREPARE_WAIT_MS = 90_000;
@@ -147,6 +151,72 @@ export const drivePathsNamed = (text: string, folder: string, candidates: readon
   return [...found];
 };
 
+/** Text with its quotes, escapes and joins gone, so a path reads the way it names the file: "$D"/a\ b, join(d, "a", "b"). */
+const plainText = (text: string): string[] => {
+  const joined = text.replace(/["'`]\s*[,+]\s*["'`]/g, "/").replace(/\\([ '"()&;$`[\]])/g, "$1").replace(/["'`]/g, "").replace(/\\/g, "/");
+  const out = [joined];
+  try {
+    const decoded = joined.replace(/stella:\/\/drive\/[^\s)<>\]]+/g, (link) => decodeURI(link));
+    if (decoded !== joined) out.push(decoded);
+  } catch {
+    // A malformed escape: the text as written is enough.
+  }
+  return out;
+};
+
+type DriveTree = Map<string, DriveTree | null>;
+
+/**
+ * What a text names in the Drive, found by walking the Drive's own names from each place the text names the Drive, so
+ * spaces and quotes don't matter: files written out in full, and for a path that ends in something only running it
+ * tells (a wildcard, a variable), the folder up to there. The whole Drive is never named this way.
+ */
+export const driveFoldersNamed = (text: string, folder: string, candidates: readonly string[], cwd?: string): { files: string[]; folders: string[] } => {
+  const files = new Set<string>(drivePathsNamed(text, folder, candidates, cwd));
+  const folders = new Set<string>();
+  if (!text || candidates.length === 0 || !mentionsDrive(text, folder, false)) return { files: [...files], folders: [] };
+  const tree: DriveTree = new Map();
+  for (const rel of candidates) {
+    let at = tree;
+    const segments = rel.split("/");
+    for (const [index, segment] of segments.entries()) {
+      if (index === segments.length - 1) at.set(segment, null);
+      else {
+        let next = at.get(segment);
+        if (!next) at.set(segment, (next = new Map()));
+        at = next;
+      }
+    }
+  }
+  const prefixes = [...new Set(folderPrefixes(folder).map((prefix) => prefix.replace(/\\/g, "/").replace(/"/g, "")))];
+  for (const plain of plainText(text)) {
+    // The variable alone, then the path: os.environ[STELLA_DRIVE] + /a, process.env.STELLA_DRIVE, a/b
+    const normal = plain.replace(/STELLA_DRIVE[\])}]*\s*[,+/]?\s*\/?/g, "$STELLA_DRIVE/").replace(/\$+(?:\{|env:)?\$/g, "$");
+    for (const prefix of prefixes) {
+      for (let from = normal.indexOf(prefix); from !== -1; from = normal.indexOf(prefix, from + prefix.length)) {
+        let at: DriveTree | null = tree;
+        let cursor = from + prefix.length;
+        const walked: string[] = [];
+        while (at) {
+          let name = "";
+          for (const child of at.keys()) {
+            if (child.length > name.length && normal.startsWith(child, cursor) && /^(?:$|[/\s,;)|&<>\]])/.test(normal.slice(cursor + child.length, cursor + child.length + 1))) name = child;
+          }
+          if (!name) break;
+          at = at.get(name) ?? null;
+          walked.push(name);
+          cursor += name.length;
+          if (normal[cursor] !== "/") break;
+          cursor += 1;
+        }
+        if (walked.length === 0) continue;
+        (at ? folders : files).add(walked.join("/"));
+      }
+    }
+  }
+  return { files: [...files], folders: [...folders] };
+};
+
 /** Drive paths an error output names on a line saying access was denied. */
 const deniedPathsIn = (output: string, folder: string, candidates: readonly string[], cwd?: string): string[] => {
   const lines = output.split("\n").filter((line) => DENIED.test(line));
@@ -165,6 +235,12 @@ const deniedPathsIn = (output: string, folder: string, candidates: readonly stri
   }).slice(0, 20);
 };
 
+/** The online-only files of what a text names, its folders whole up to a limit. */
+const filesUnder = (named: { files: string[]; folders: string[] }, online: readonly string[]): string[] => {
+  const inside = online.filter((path) => named.folders.some((dir) => path.startsWith(`${dir}/`)));
+  return [...new Set([...named.files, ...(inside.length <= GLOB_LIMIT ? inside : [])])];
+};
+
 const textOf = (toolName: string, args: Record<string, unknown>, folder?: string): { text: string; shell: boolean; cwd?: string } => {
   const shell = SHELL_TOOLS.has(toolName);
   const cwd = [args.workdir, args.cwd, args.working_directory].find((value): value is string => typeof value === "string" && value.trim() !== "");
@@ -178,7 +254,9 @@ const textOf = (toolName: string, args: Record<string, unknown>, folder?: string
       : undefined;
     const cdCwd = resolved && path.isAbsolute(resolved) ? path.resolve(resolved) : undefined;
     const at = cdCwd ?? cwd;
-    return { text: contentSegments(command), shell, ...(at ? { cwd: at } : {}) };
+    const content = contentSegments(command);
+    // `find … | xargs cat`: the folder is in the part that only looks.
+    return { text: /\b(?:xargs|parallel)\b|\s-(?:exec|execdir|ok)\b/.test(command) ? command : content, shell, ...(at ? { cwd: at } : {}) };
   }
   const strings: string[] = [];
   const collect = (value: unknown, depth: number) => {
@@ -220,7 +298,7 @@ const ensureWithin = async (access: DriveAccess, paths: string[], ms: number, si
 const stillComing = (paths: readonly string[], ms: number): string =>
   `Stella Drive: ${listNames(paths)} ${paths.length === 1 ? "is" : "are"} kept online only on this computer and still downloading after ${Math.round(ms / 1000)}s, so this ran without waiting for ${paths.length === 1 ? "it" : "them"}; ${paths.length === 1 ? "it keeps" : "they keep"} downloading. Run it again in a moment if it needed ${paths.length === 1 ? "that file" : "those files"}.`;
 
-const describeFailures = (failures: Array<Extract<DriveLocalResult, { state: "failed" }>>): string => {
+export const describeDriveFailures = (failures: Array<Extract<DriveLocalResult, { state: "failed" }>>): string => {
   const names = failures.slice(0, 5).map((failure) => failure.path).join(", ");
   const more = failures.length > 5 ? ` and ${failures.length - 5} more` : "";
   return failures.every((failure) => failure.offline)
@@ -239,17 +317,23 @@ export const prepareDriveFiles = async (
 ): Promise<string | null> => {
   const access = current;
   if (!access) return null;
-  const { text, cwd } = textOf(toolName, args, access.folder);
+  const { text, cwd, shell } = textOf(toolName, args, access.folder);
   const resolvedCwd = cwd ? path.resolve(cwd) : null;
   if (!mentionsDrive(text, access.folder, Boolean(resolvedCwd?.startsWith(access.folder)))) return null;
   const kept = drivePathsNamed(text, access.folder, access.drive.keptPaths(), cwd);
   if (kept.length > 0) access.drive.markUsed(kept);
-  const named = drivePathsNamed(text, access.folder, access.drive.onlineOnlyPaths(), cwd);
+  const online = access.drive.onlineOnlyPaths();
+  const named = drivePathsNamed(text, access.folder, online, cwd);
+  // A path only running it completes: the code tool and agent shells ask for the exact file themselves as they open
+  // it. A Windows shell, and a program given its script or its files by the command, open theirs with nothing asking.
+  if (shell && (process.platform === "win32" || RUNS_OTHERS.test(text))) {
+    for (const path of filesUnder(driveFoldersNamed(text, access.folder, online, cwd), online)) if (!named.includes(path)) named.push(path);
+  }
   if (named.length === 0) return null;
   const results = await ensureWithin(access, named, PREPARE_WAIT_MS, signal);
   if (results === "late") return stillComing(named, PREPARE_WAIT_MS);
   const failures = results.filter((result): result is Extract<DriveLocalResult, { state: "failed" }> => result.state === "failed");
-  return failures.length > 0 ? describeFailures(failures) : null;
+  return failures.length > 0 ? describeDriveFailures(failures) : null;
 };
 
 /**
@@ -279,6 +363,6 @@ export const recoverDriveFiles = async (
       `Stella Drive: ${downloaded.slice(0, 5).join(", ")}${downloaded.length > 5 ? ` and ${downloaded.length - 5} more` : ""} ${downloaded.length === 1 ? "was" : "were"} kept online only (that is why reading failed) and ${downloaded.length === 1 ? "is" : "are"} downloaded now; run it again.`,
     );
   }
-  if (failures.length > 0) notes.push(describeFailures(failures));
+  if (failures.length > 0) notes.push(describeDriveFailures(failures));
   return notes.length > 0 ? notes.join("\n") : null;
 };

@@ -19,6 +19,7 @@ import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-s
 import { Button, EmptyState, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
 import { FileAudioControls } from "./FileAudio";
+import { LargeImageView, useLargeImage } from "./LargeImageView";
 import { VideoPlayer } from "./MediaControls";
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
@@ -143,10 +144,13 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const { files, error, missing, missingMessages } = useDisplayFileBlobs(filePaths, t("shell.display.media.desktopRequired"));
   const active = files[0];
   const path = filePaths[0] ?? "";
+  const large = useLargeImage(active);
   const zoom = useImageZoom(path);
   return (
     <col grow={1} minH={0} w="full" align="center">
-      {active ? (
+      {active && large ? (
+        <LargeImageView file={active} image={large} label={prompt ?? filenameOf(path)} />
+      ) : active ? (
         <box
           id={`media-image-${path}`}
           role="img"

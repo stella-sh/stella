@@ -143,8 +143,8 @@ export const callAntigravityAcp = async (
 };
 
 export const isAntigravityAuthRequired = (error: unknown): boolean => {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-  return Number(code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
+  const { code, acpCode, message } = (error ?? {}) as { code?: unknown; acpCode?: unknown; message?: unknown };
+  return Number(acpCode ?? code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
 };
 
 /**
@@ -218,6 +218,13 @@ const writeJson = (file: string, value: unknown): void => {
   } catch (error) {
     console.warn("[antigravity-cli] couldn't write", { file: path.basename(file), error: error instanceof Error ? error.message : String(error) });
   }
+};
+
+// Only a public CLI release number, never a build string, path, plan or account identifier.
+export const noteAntigravityVersion = (home: string, result: unknown): void => {
+  const version = (result as { agentInfo?: { version?: unknown } } | undefined)?.agentInfo?.version;
+  const release = typeof version === "string" ? /^v?(\d{1,2}\.\d{1,3}\.\d{1,4})(?:[-+].*)?$/u.exec(version)?.[1] : undefined;
+  writeJson(path.join(home, "stella-cli-version.json"), release ?? null);
 };
 
 const writeRecord = (home: string, record: SignInRecord): void => writeJson(antigravitySignInRecordFile(home), record);

@@ -11,7 +11,6 @@ import {
   type RuntimeSleepAnswer,
   type RuntimeSleepRequest,
   type RuntimeSleepTicket,
-  type UpdatePatience,
 } from "@stella/contracts/protocol/runtime-client";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { RuntimeServerIdentity } from "../worker/server-identity.js";
@@ -63,7 +62,7 @@ export type RuntimeClientServerOptions = {
   ) => RuntimeClientServerHost | Promise<RuntimeClientServerHost>;
   clientWaitMs?: number;
   update?: {
-    blockers: (patient?: UpdatePatience) => Promise<string[]>;
+    blockers: () => Promise<string[]>;
     retire: () => RuntimeSleepTicket;
     verifyStartup: () => Promise<void>;
   };
@@ -247,7 +246,7 @@ export class RuntimeClientServer {
     const settleBy = performance.now() + UPDATE_SETTLE_MS;
     let blockers: string[];
     for (;;) {
-      const activity = await update.blockers(request.patient);
+      const activity = await update.blockers();
       if (this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
         throw invalidParams("Update attachment changed while waiting for a step.");
       }

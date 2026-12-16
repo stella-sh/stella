@@ -81,7 +81,7 @@ const LEDGER_INSERT = `INSERT INTO count_events (
   value, attempt, once_key, startup_app_release, startup_engine, startup_termination, startup_phase
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(install, event_id) DO UPDATE SET
-  detail = excluded.detail, received_at_ms = excluded.received_at_ms
+  detail = excluded.detail, value = excluded.value, received_at_ms = excluded.received_at_ms
 WHERE excluded.type = count_events.type AND excluded.occurred_at_ms = count_events.occurred_at_ms
   AND ((count_events.type = 'message_outcome' AND count_events.detail = 'pending' AND excluded.detail <> 'pending')
     OR (count_events.type = 'answered_by' AND length(excluded.detail) > length(count_events.detail)))

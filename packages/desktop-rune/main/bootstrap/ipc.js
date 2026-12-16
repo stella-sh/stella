@@ -622,7 +622,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             handoff: new HostHandoff(),
             reportLive: reportLauncherLiveUpdate,
             live: {
-                canActivateRuntime: async (patient) => (await state.stellaHostRunner?.canActivateRuntime(patient)) === true,
+                canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
                 activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),
                 activateRuntime: async (targetDir, rollback, commit, sourceDir) => {
                     const runner = state.stellaHostRunner;
@@ -645,6 +645,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             pendingDialogs: () => hostDialogs.pending.size > 0,
             replying: async () => (await state.stellaHostRunner?.replying?.()) === true,
             answering: async () => (await state.stellaHostRunner?.answering?.()) === true,
+            working: async () => (await state.stellaHostRunner?.working?.()) === true,
             stellaFocused: () => Boolean(state.showStella?.isActive()) || stellaWindowFocused(),
             isUserAway: () => {
                 if (state.showStella?.isActive()) return false;

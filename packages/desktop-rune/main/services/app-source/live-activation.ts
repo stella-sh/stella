@@ -1,4 +1,3 @@
-import type { UpdatePatience } from "@stella/contracts/protocol/runtime-client";
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
 
 export type RuntimeActivation =
@@ -7,7 +6,7 @@ export type RuntimeActivation =
   | { status: "failed"; detail: string };
 
 export type LiveActivation = {
-  canActivateRuntime: (patient?: UpdatePatience) => Promise<boolean>;
+  canActivateRuntime: () => Promise<boolean>;
   activeRuntimeDir: () => string | undefined;
   activateRuntime: (
     targetDir: string,
@@ -23,9 +22,8 @@ export class ActivationFailed extends Error {
   }
 }
 
-/** `patient`: an update going in by itself first looks for a gap between the tasks' steps (update-boundary.ts). */
-export const requireIdleRuntime = async (live: LiveActivation, patient?: UpdatePatience) => {
-  if (!(await live.canActivateRuntime(patient).catch(() => false))) {
+export const requireIdleRuntime = async (live: LiveActivation) => {
+  if (!(await live.canActivateRuntime().catch(() => false))) {
     throw new ActivationFailed("busy", "Stella is still working. The change can go in when the runtime is free.");
   }
 };

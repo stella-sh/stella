@@ -72,10 +72,14 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   // run at all; its viewport height is the cap, not the height it draws into it.
   const rune = isRuneViewSource(source);
   const width = useRef(0);
+  // A Rune block draws nothing until it has room. Its wait for a first tree only counts from when the chat laid it out
+  // (a reply landing while the window is away or the row is off screen gets no size yet, and that isn't a failure).
+  const [room, setRoom] = useState(false);
   const onSize = useCallback((w: number, h: number) => {
     if (!rune) return views.viewport(filePath, Math.round(w), Math.round(h));
     if (Math.round(w) <= 0) return;
     width.current = Math.round(w);
+    setRoom(true);
     views.viewport(filePath, width.current, maxHeight);
   }, [views, filePath, rune, maxHeight]);
   const measure = useCallback((r: { w: number; h: number }) => onSize(r.w, r.h), [onSize]);
@@ -125,7 +129,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     [views, filePath],
   );
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
-  const waiting = activated && !live && !snapshot?.problem;
+  const waiting = activated && !live && !snapshot?.problem && (!rune || room);
   const [undrawn, setUndrawn] = useState(false);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -157,7 +161,8 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
-    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} />;
+    // The note keeps measuring too: the width it reports is what a Rune block that is only waiting for room needs to draw.
+    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} onSize={rune ? measure : undefined} />;
     return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} onSize={rune ? measure : undefined} />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
@@ -187,11 +192,11 @@ export function InlineViewStreaming({ source }: { source: string }) {
   return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewHold h={PENDING_H} />;
 }
 
-function InlineViewNote({ text, onRetry, scope }: { text: string; onRetry?: () => void; scope?: string }) {
+function InlineViewNote({ text, onRetry, scope, onSize }: { text: string; onRetry?: () => void; scope?: string; onSize?: (r: { w: number; h: number }) => void }) {
   const t = useT();
   const tk = useTokens();
   return (
-    <row w="full" align="center" gap={8} py={4} role="note">
+    <row w="full" align="center" gap={8} py={4} role="note" onSize={onSize}>
       <Icon icon={Icons.stella.AlertCircle} size={14} color={tk.c.textMuted} />
       <text {...NOTE} color={tk.c.textWeak} grow={1} minW={0} maxLines={2} truncate>
         {text}

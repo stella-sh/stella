@@ -25,8 +25,27 @@ fi
 
 image="stella-linux-compat:$(sha256sum "$compat/Dockerfile" | cut -c1-12)-$arch"
 if ! "$runtime" image inspect "$image" >/dev/null 2>&1; then
-  echo "[build-compat] building $image (Ubuntu 22.04)"
-  "$runtime" build ${platform[@]+"${platform[@]}"} -t "$image" -f "$compat/Dockerfile" "$compat"
+  # Docker Hub sometimes refuses a pull (a login limit on a shared build machine): the same image, by the same digest,
+  # comes from the first registry that hands it over. Chosen here, as the Dockerfile is part of the engine's key.
+  pinned="$(sed -n 's/^FROM docker\.io\/library\/\([^ ]*@sha256:[0-9a-f]*\)$/\1/p' "$compat/Dockerfile")"
+  [ -n "$pinned" ] || { echo "[build-compat] $compat/Dockerfile names no pinned docker.io/library image" >&2; exit 1; }
+  base=""
+  for registry in docker.io/library public.ecr.aws/docker/library mirror.gcr.io/library; do
+    if "$runtime" pull ${platform[@]+"${platform[@]}"} "$registry/$pinned"; then base="$registry/$pinned"; break; fi
+    echo "[build-compat] $registry did not hand over $pinned" >&2
+  done
+  [ -n "$base" ] || { echo "[build-compat] no registry handed over $pinned" >&2; exit 1; }
+  echo "[build-compat] building $image (Ubuntu 22.04) from $base"
+  compat_image() {
+    { echo "FROM $base"; printf '%s\n' "$@"; sed '/^FROM /d' "$compat/Dockerfile"; } |
+      "$runtime" build ${platform[@]+"${platform[@]}"} -t "$image" -f - "$compat"
+  }
+  # Ubuntu's servers disagree with each other while they sync, which fails apt for hours: once more from a mirror of
+  # the same signed packages (x64 only; arm64's server has no such mirror and is just tried again).
+  compat_image || {
+    echo "[build-compat] the image did not build; once more from Azure's Ubuntu mirror" >&2
+    compat_image "RUN sed -i -E 's#http://(archive|security)\.ubuntu\.com#http://azure.archive.ubuntu.com#' /etc/apt/sources.list"
+  }
 fi
 
 # Runs as the caller, so everything written to the checkout and the cache stays theirs (podman: the caller's uid

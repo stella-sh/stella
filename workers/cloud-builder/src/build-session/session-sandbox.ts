@@ -44,6 +44,7 @@ import { buildCloudGeneralAgentSystemPrompt } from "./container-turn.js";
 import { builderServiceSecret } from "../secret-rotation.js";
 import { snapshotAllowsCloudSandbox } from "../owner-gate.js";
 import { agentSandboxId, agentTurnSessionId, WORLD_ROOT, worldName } from "../workspace.js";
+import { agentSaveHold, agentStartedAt } from "./agent-save-hold.js";
 import { defaultStandardInstanceSize, initialInstanceSize, isInstanceSize } from "../instance-size.js";
 import type { InstanceSize } from "../instance-size.js";
 import type {
@@ -848,9 +849,18 @@ export const currentSandbox = async (host: SessionSandboxHost) => {
     : undefined;
 };
 
+/** Why a turn's session is being ended without a result. Only an agent that was lost has work worth holding. */
+export type AgentSessionEnding = {
+  /** The executor crashed, hung past the watchdog or lost its session: stop what is left, save, hold on failure. */
+  agentLost?: true;
+};
+
+const AGENT_LOST_REASON = "The agent stopped before it could save its workspace.";
+
 export const terminateCurrentAgentSession = async (
   host: SessionSandboxHost,
   turn: TurnRequest,
+  ending: AgentSessionEnding = {},
 ): Promise<void> => {
   const target = await host.ctx.storage.transaction(async (txn) => {
     const markerKey =
@@ -890,7 +900,15 @@ export const terminateCurrentAgentSession = async (
     };
   });
   if (!target) return;
-  await host.releaseAgentSessionResources({ ...target, warm: false });
+  // Owner purge, account deletion, user Stop and start timeouts pass no ending, so nothing is held for them.
+  const unsaved =
+    ending.agentLost && target.executorAdmitted ? await agentSaveHold(host, turn, AGENT_LOST_REASON) : undefined;
+  const startedAt = unsaved ? await agentStartedAt(host.ctx.storage, turn) : undefined;
+  await host.releaseAgentSessionResources({
+    ...target,
+    warm: false,
+    ...(unsaved ? { unsaved, stopAgent: true, ...(startedAt ? { agentStartedAt: startedAt } : {}) } : {}),
+  });
 };
 
 export const releaseAgentSessionResources = async (
@@ -907,6 +925,10 @@ export const releaseAgentSessionResources = async (
     unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">;
     /** The turn's end-of-turn save succeeded: it ends an earlier turn's hold. */
     saved?: boolean;
+    /** With unsaved: the agent never saved; stop its leftovers and save before deciding to hold. */
+    stopAgent?: boolean;
+    /** With stopAgent: when the turn began, for the note if its container is already gone. */
+    agentStartedAt?: number;
   },
 ): Promise<void> => {
   const turn = await host.ctx.storage.get<TurnRequest>("turn");
@@ -944,7 +966,11 @@ export const releaseAgentSessionResources = async (
               ? { background: { ...target.background, sandboxId: target.sandboxId, holder: target.sessionId } }
               : {}),
             ...(target.unsaved
-              ? { unsaved: { ...target.unsaved, sandboxId: target.sandboxId, holder: target.sessionId } }
+              ? {
+                  unsaved: { ...target.unsaved, sandboxId: target.sandboxId, holder: target.sessionId },
+                  ...(target.stopAgent ? { stopAgent: true } : {}),
+                  ...(target.stopAgent && target.agentStartedAt ? { agentStartedAt: target.agentStartedAt } : {}),
+                }
               : target.saved
                 ? { saved: true }
                 : {}),

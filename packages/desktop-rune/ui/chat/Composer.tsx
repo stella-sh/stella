@@ -62,7 +62,7 @@ export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX 
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
 const NO_KEYS: string[] = [];
-const INPUT_MAX_H = 200;
+export const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
 const WIDE_ASCII_GLYPHS = "MWmw@%#&QGODHNU";
@@ -543,6 +543,7 @@ function ComposerImpl({
         id={inputId}
         value={fieldValue}
         dictationPartial={dictation.partial}
+        dictating={dictationInFlight}
         placeholder={placeholder}
         disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}

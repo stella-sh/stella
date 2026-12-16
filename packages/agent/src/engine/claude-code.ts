@@ -357,6 +357,13 @@ const CLI_FAILURE_MARKS: Readonly<Record<string, string>> = {
   CLAUDE_CODE_SPAWN_FAILED: "spawn-failed",
   CLAUDE_CODE_PROCESS_ENDED: "process-ended",
   CLAUDE_CODE_RESULT_ERROR: "result-error",
+  ANTIGRAVITY_CLI_MODEL_RESTRICTION: "model-restriction",
+  ANTIGRAVITY_CLI_EMPTY_RESULT: "empty-result",
+  ANTIGRAVITY_CLI_IDLE_TIMEOUT: "idle-timeout",
+  ANTIGRAVITY_CLI_RESULT_ERROR: "result-error",
+  ANTIGRAVITY_CLI_TURN_FAILED: "warning",
+  ANTIGRAVITY_CLI_SPAWN_FAILED: "spawn-failed",
+  ANTIGRAVITY_CLI_PROCESS_ENDED: "process-ended",
   CLAUDE_CODE_EMPTY_RESULT: "empty-result",
   CLAUDE_CODE_COMPACTION_LOOP: "compaction-loop",
   CLAUDE_CODE_IDLE_TIMEOUT: "idle-timeout",
@@ -365,14 +372,14 @@ const CLI_FAILURE_MARKS: Readonly<Record<string, string>> = {
 };
 
 const markedError = (error: unknown, flavor: CliEngineFlavor = CLAUDE_CODE_FLAVOR): string => {
-  const marked = knownMarkedError(error);
+  const marked = knownMarkedError(error, flavor);
   if (engineFailureMarkOf(marked)) return marked;
   const code = (error as { code?: unknown })?.code;
   const reason = (typeof code === "string" && CLI_FAILURE_MARKS[code]) || "failed";
   return `[${flavor === ANTIGRAVITY_CLI_FLAVOR ? "antigravity" : "claude-code"}/${reason}] ${marked}`;
 };
 
-const knownMarkedError = (error: unknown): string => {
+const knownMarkedError = (error: unknown, flavor: CliEngineFlavor = CLAUDE_CODE_FLAVOR): string => {
   const code = (error as { code?: unknown })?.code;
   const message = errorText(error);
   if (code === "CLAUDE_CODE_AUTH_REAUTH_REQUIRED") return `[claude-code/login-required] ${message}`;
@@ -382,7 +389,7 @@ const knownMarkedError = (error: unknown): string => {
   if (code === "CLAUDE_CODE_CLI_UNUSABLE") return `[claude-code/cli-unusable] ${message}`;
   if (code === "ANTIGRAVITY_CLI_LOGIN_REQUIRED") return `[antigravity/login-required] ${message}`;
   if (code === "ANTIGRAVITY_CLI_USAGE_LIMIT") return `[antigravity/usage-limit] ${message}`;
-  if (code === "CLAUDE_CODE_SAFEGUARD_BLOCK" || isSafeguardBlockText(message)) return markSafeguardBlock("claude-code", message);
+  if (code === "CLAUDE_CODE_SAFEGUARD_BLOCK" || isSafeguardBlockText(message)) return markSafeguardBlock(flavor === ANTIGRAVITY_CLI_FLAVOR ? "antigravity" : "claude-code", message);
   return message;
 };
 
@@ -1585,7 +1592,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             out.push({ type: "text_end", contentIndex: index, content: outcome.text, partial: output });
           }
           if (flavor === ANTIGRAVITY_CLI_FLAVOR && messageStop === "refusal") {
-            fail("error", 'The model refused to complete the request (stop_reason "refusal").');
+            output.rawStopReason = "refusal";
+            fail("error", "[antigravity/refusal] Gemini refused to complete this request. Try rephrasing it.");
             return;
           }
           stop(flavor === ANTIGRAVITY_CLI_FLAVOR && messageStop === "max_tokens" ? "length" : "stop");
@@ -1721,6 +1729,22 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     return key !== undefined && key !== record.boundary && !record.seen.includes(key);
   };
 
+  const failStream = (out: AssistantMessageEventStream, modelInfo: Model<Api>, message: string) => {
+    const output: AssistantMessage = {
+      role: "assistant",
+      content: [],
+      api: modelInfo.api,
+      provider: modelInfo.provider,
+      model: modelInfo.id,
+      usage: ZERO_USAGE(),
+      stopReason: "error",
+      errorMessage: message,
+      timestamp: Date.now(),
+    };
+    out.push({ type: "error", reason: "error", error: output });
+    out.end(output);
+  };
+
   const streamRound = async (
     registered: Model<Api>,
     context: TranscriptContext,
@@ -1729,25 +1753,11 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
   ): Promise<void> => {
     const { reference, fastMode } = speedOf(registered.id);
     const modelInfo = fastMode ? { ...registered, id: reference } : registered;
-    const fail = (message: string) => {
-      const output: AssistantMessage = {
-        role: "assistant",
-        content: [],
-        api: modelInfo.api,
-        provider: modelInfo.provider,
-        model: modelInfo.id,
-        usage: ZERO_USAGE(),
-        stopReason: "error",
-        errorMessage: message,
-        timestamp: Date.now(),
-      };
-      out.push({ type: "error", reason: "error", error: output });
-      out.end(output);
-    };
+    const fail = (message: string) => failStream(out, modelInfo, message);
     const piSessionId = streamOptions?.sessionId;
     const session = piSessionId ? sessions.get(piSessionId) : undefined;
     if (!session) {
-      fail(`${flavor.label} can't run this conversation here: it was not opened on the ${flavor.label} engine.`);
+      fail(markedError(new Error(`${flavor.label} can't run this conversation here: it was not opened on the ${flavor.label} engine.`), flavor));
       return;
     }
     const messages = context.messages;
@@ -1903,6 +1913,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
   const stream = (modelInfo: Model<Api>, context: TranscriptContext, streamOptions?: StreamOptions | SimpleStreamOptions) => {
     const out = createAssistantMessageEventStream();
     void streamRound(modelInfo, context, streamOptions as SimpleStreamOptions | undefined, out).catch((error: unknown) => {
+      // An exception outside the transport (for example while building the request) must also settle pi's stream.
+      failStream(out, modelInfo, markedError(error, flavor));
       report(error);
     });
     return out;

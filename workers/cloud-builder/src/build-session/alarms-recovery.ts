@@ -271,8 +271,8 @@ const stalledText = (
   const stopped = `The agent made no progress for ${minutes} minutes, so Stella stopped it.`;
   return {
     message: recovered
-      ? `${stopped} Its workspace changes were saved, and ${recoveredLead(recovered)}:\n\n${recovered.text}`
-      : `${stopped} Its workspace changes were saved. Try again.`,
+      ? `${stopped} Its workspace is saved separately (you are told if it cannot be), and ${recoveredLead(recovered)}:\n\n${recovered.text}`
+      : `${stopped} Its workspace is saved separately (you are told if it cannot be). Try again.`,
     threadError: stopped,
   };
 };
@@ -471,7 +471,7 @@ export const runAlarm = async (
   if (marker) {
     const lost = stalled
       ? stalledText(turn, null).threadError
-      : "The agent stopped unexpectedly. Its workspace changes were saved, but its report could not be recovered.";
+      : "The agent stopped unexpectedly. Its workspace is saved separately (you are told if it cannot be), but its report could not be recovered.";
     try {
       await host.recoverAgentTurnAfterExecutorLoss(
         turn,
@@ -500,7 +500,7 @@ export const runAlarm = async (
           "The agent stopped unexpectedly and its workspace could not be recovered afterwards. Its report was lost.",
         threadError:
           "The agent stopped unexpectedly and its workspace could not be recovered.",
-      });
+      }, { agentLost: true });
       return;
     }
     await host.deliverExecutorLossTerminal(
@@ -510,6 +510,7 @@ export const runAlarm = async (
         : stalled
           ? stalledText(turn, recoveredAgentReport(host, turn))
           : executorLossText(recoveredAgentReport(host, turn)),
+      residentLeftover ? {} : { agentLost: true },
     );
     return;
   }
@@ -630,14 +631,14 @@ const executorLossText = (
 ): { message: string; threadError: string } =>
   recovered
     ? {
-        message: `The agent stopped unexpectedly before it could publish its report. Its workspace changes were saved, and ${recoveredLead(recovered)}:\n\n${recovered.text}`,
+        message: `The agent stopped unexpectedly before it could publish its report. Its workspace is saved separately (you are told if it cannot be), and ${recoveredLead(recovered)}:\n\n${recovered.text}`,
         threadError: recovered.finished
-          ? "The agent stopped unexpectedly after saving its workspace changes. Its finished report was recovered from its transcript."
-          : "The agent stopped unexpectedly after saving its workspace changes, before it finished; its last update was recovered from its transcript.",
+          ? "The agent stopped unexpectedly. Its finished report was recovered from its transcript."
+          : "The agent stopped unexpectedly before it finished; its last update was recovered from its transcript.",
       }
     : {
         message:
-          "The agent stopped unexpectedly. Its workspace changes were saved, but its report could not be recovered.",
+          "The agent stopped unexpectedly. Its workspace is saved separately (you are told if it cannot be), but its report could not be recovered.",
         threadError:
           "The agent stopped unexpectedly after saving its workspace changes.",
       };

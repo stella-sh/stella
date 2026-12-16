@@ -48,7 +48,7 @@ import { pruneUnusedRuntimes } from "./runtime-pruner.js";
 import { readRefFromFiles } from "./source-hygiene.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
 import { activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
-import { classifyChangeSet, LOCALE_CATALOG_PREFIX, type ChangeSetClassification } from "./update-plan.js";
+import { classifyChangeSet, disturbs, LOCALE_CATALOG_PREFIX, type ChangeSetClassification, type Disturbs } from "./update-plan.js";
 
 /**
  * Where this Stella runs from and where its editable source is (#105):
@@ -901,10 +901,10 @@ export class ReleaseUpdater {
   }
 
   /**
-   * Whether the staged release would restart Stella (true) or swap into the open window (false); null with nothing
-   * staged. What an automatic update waits for depends on it: a restart waits for a moment that may move the window.
+   * What taking the staged release would disturb; null with nothing staged. What an automatic update waits for depends on
+   * it: a restart waits for a moment that may move the window.
    */
-  async restartsFor(): Promise<boolean | null> {
+  async disturbs(): Promise<Disturbs | null> {
     const staged = this.staged;
     if (!staged || staged.commit !== this.offer?.commit) return null;
     const from = await this.runningCommit();
@@ -913,8 +913,8 @@ export class ReleaseUpdater {
       canonical: Boolean(from),
       trees: { from: this.currentDir, to: staged.slotDir },
     });
-    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return false;
-    return cls.mode === "restart" || (!this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()));
+    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return "tasks";
+    return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : disturbs(cls.mode, false);
   }
 
   /**
@@ -957,7 +957,7 @@ export class ReleaseUpdater {
         });
       };
       if (live && cls.mode !== "restart" && from) {
-        if (cls.hasRuntime) await requireIdleRuntime(live, options.auto ? "take" : undefined);
+        if (cls.hasRuntime) await requireIdleRuntime(live);
         const oldUi = this.uiSlot;
         const prior = await readReleaseSlots(root);
         if (prior.kind !== "ok" || prior.state.active !== from) throw new PlainUpdateRefused("nothing", "The active release changed.");
@@ -1006,7 +1006,6 @@ export class ReleaseUpdater {
         this.options.relaunch({ retained: true, keepRuntime: true });
         return { mode: "retained-host", to, from, files: paths.length };
       }
-      if (options.auto && cls.hasRuntime && this.options.live) await requireIdleRuntime(this.options.live, "take");
       await this.stepDataBackTo(staged.slotDir, to);
       await select();
       await this.restartInto(to, paths.length, startedAt);

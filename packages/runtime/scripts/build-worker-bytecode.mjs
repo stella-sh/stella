@@ -235,6 +235,13 @@ const buildLazyChunks = async (chunksDir) => {
         const filter = new RegExp(String.raw`packages[/\\]views[/\\]src[/\\]${source.replace(".", "\\.")}$`);
         build.onLoad({ filter }, () => ({ contents: `module.exports = require(${CHUNK_LOAD_EXPR(chunk)});`, loader: "js" }));
       }
+      // The compiler (10 MB) is one chunk the views chunks share.
+      build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\](?:typecheck|file-references)\.ts$/ }, (args) => {
+        const source = readFileSync(args.path, "utf8");
+        const call = 'import("typescript")';
+        if (!source.includes(call)) throw new Error(`${args.path} no longer loads typescript with ${call}; update this rewrite.`);
+        return { contents: source.replaceAll(call, `Promise.resolve(require(${CHUNK_LOAD_EXPR("typescript.js")}))`), loader: "ts" };
+      });
     },
   });
   const chunkBuild = (entry, file, plugins = []) =>
@@ -261,6 +268,9 @@ const buildLazyChunks = async (chunksDir) => {
     viewsIconsRes,
     viewsTypecheckRes,
     viewsKitLookupRes,
+    typescriptRes,
+    viewsFileReferencesRes,
+    stellaReleasesRes,
   ] = await Promise.all([
     Bun.build({
       entrypoints: [sucraseEntry],
@@ -338,7 +348,7 @@ const buildLazyChunks = async (chunksDir) => {
     // The conversation database's thread imports pi-durable's SqliteStorage by URL (bun-sqlite.ts): this chunk.
     chunkBuild(piDurableSqliteEntry, "pi-durable-sqlite.js"),
     chunkBuild(path.join(viewsSrc, "icons.ts"), "views-icons.js"),
-    // TypeScript itself is bundled in (typecheck.ts's `import("typescript")`, kit-texts.js's lib text).
+    // kit-texts.js's lib text is bundled in; the compiler is the shared typescript.js chunk.
     chunkBuild(path.join(viewsSrc, "typecheck.ts"), "views-typecheck.js", [
       viewsChunkPlugin("stella-views-typecheck-chunk", { "icons.ts": "views-icons.js" }),
     ]),
@@ -349,6 +359,12 @@ const buildLazyChunks = async (chunksDir) => {
         "typecheck.ts": "views-typecheck.js",
       }),
     ]),
+    chunkBuild(Bun.resolveSync("typescript", path.join(repoRoot, "packages", "views")), "typescript.js"),
+    chunkBuild(path.join(viewsSrc, "file-references.ts"), "views-file-references.js", [
+      viewsChunkPlugin("stella-views-file-references-chunk", {}),
+    ]),
+    // What's New's text in every language, which grows with each release: read only for a question about an update.
+    chunkBuild(path.join(repoRoot, "packages", "contracts", "stella-releases.ts"), "stella-releases.js"),
   ]);
   for (const [label, res] of [
     ["sucrase", sucraseRes],
@@ -360,6 +376,9 @@ const buildLazyChunks = async (chunksDir) => {
     ["views-icons", viewsIconsRes],
     ["views-typecheck", viewsTypecheckRes],
     ["views-kit-lookup", viewsKitLookupRes],
+    ["typescript", typescriptRes],
+    ["views-file-references", viewsFileReferencesRes],
+    ["stella-releases", stellaReleasesRes],
   ]) {
     if (!res.success) {
       throw new Error(
@@ -450,14 +469,20 @@ const runtimeBytecodePlugin = {
       );
       return { contents: source, loader: "ts" };
     });
-    build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view(?:-kit-def)?\.ts$/ }, (args) => {
+    build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]host[/\\]stella-update-notes\.ts$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      const call = 'import("@stella/contracts/stella-releases")';
+      if (!source.includes(call)) throw new Error(`${args.path} no longer loads the release notes with ${call}; update this rewrite.`);
+      return { contents: source.replaceAll(call, `Promise.resolve(require(${CHUNK_LOAD_EXPR("stella-releases.js")}))`), loader: "ts" };
+    });
+    build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view(?:-kit-def|-files)?\.ts$/ }, (args) => {
       let source = readFileSync(args.path, "utf8")
         .replace(
           /import\("@stella\/views\/compile"\)/g,
           `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
         )
         .replace(
-          /import\("@stella\/views\/(icons|typecheck|kit-lookup)"\)/g,
+          /import\("@stella\/views\/(icons|typecheck|kit-lookup|file-references)"\)/g,
           (_m, name) => `Promise.resolve(require(${CHUNK_LOAD_EXPR(`views-${name}.js`)}))`,
         );
       if (MODULE_PATHS.test(source)) {
