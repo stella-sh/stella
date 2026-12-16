@@ -160,6 +160,8 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
   openDriveRef.current = openDrive;
   const drive = useMemo(() => htmlViewDrive(() => openDriveRef.current), []);
 
+  const mediaDocument = useMemo(() => platform && ownAudio && !still && !inline && game === undefined
+    ? crypto.randomUUID() : undefined, [platform, ownAudio, still, !!inline, game, filePath, snapshot.html]);
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
@@ -167,6 +169,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     nonce.current = null;
     const init: HtmlViewInit = {
       storage,
+      mediaDocument,
       data: s.data ?? null,
       theme: th,
       ...(ins ? { insets: ins } : {}),
@@ -182,7 +185,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
     return injectHtmlViewBridge(page, init);
     // A theme flip reloads legacy documents, but a game hears it live, without a restart.
-  }, [snapshot.html, game, game === undefined && theme.dark, native, still, kind, title, layoutWidth, platform, inlineText]);
+  }, [snapshot.html, game, game === undefined && theme.dark, native, still, kind, title, layoutWidth, platform, inlineText, mediaDocument]);
 
   // A native chat card is a picture, not another live copy of the app. Match the desktop
   // engine's settling window, starting after paint and again for late data or Drive images.
@@ -264,6 +267,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
   const { audio, player } = useHtmlViewAudio(html, grant.allowed, post);
   const media = useMemo(() => htmlViewMedia(id, platform, grant), [id, platform, grant, html]);
   useEffect(media.follow, [media]);
+  useEffect(() => { media.setVisible(active); }, [media, active]);
 
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
@@ -281,7 +285,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
         return;
       }
       if (m.type === "stella:view-drive-src") {
-        if (!platform || !ownAudio || still || inline || game !== undefined) return;
+        if (!mediaDocument || m.document !== mediaDocument) return;
         if (!fromWebview) { setRefused("Drive media"); return; }
         const pictureId = m.id;
         if (typeof pictureId !== "number") return;
@@ -337,7 +341,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, audio, still, drive, game, phoneGame, platform, ownAudio, inline, media],
+    [views, filePath, post, audio, still, drive, game, phoneGame, mediaDocument, media],
   );
 
   if (game !== undefined && failedGame === game) {
@@ -410,7 +414,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
         {...(radius ? { radius } : {})}
         label={title ?? translateNow("shell.display.viewKit.view")}
         onLoad={(e: { phase: string }) => {
-          if (e.phase === "started") audio.reset();
+          if (e.phase === "started") { audio.reset(); media.reset(); }
           if (e.phase !== "finished") return;
           if (liveGame) post({ type: "stella:view-active", active });
           onLoaded?.();

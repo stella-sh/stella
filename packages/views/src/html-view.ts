@@ -34,6 +34,8 @@ export type HtmlViewInit = {
   title?: string;
   /** False where the page is shown read-only (a card's still picture): calls are refused. */
   live?: boolean;
+  /** Bound to the owner's injected document; a later navigation doesn't inherit its media bridge. */
+  mediaDocument?: string;
   /** A sandboxed Rune game reports startup failures rather than leaving a blank surface. */
   game?: boolean;
 };
@@ -44,7 +46,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
-  | { type: "stella:view-drive-src"; id: number; src: string }
+  | { type: "stella:view-drive-src"; id: number; src: string; document?: string }
   | { type: "stella:view-ready"; height?: number }
   /** The document's height (CSS px) changed after it loaded, for a host that sizes the page's box to it. */
   | { type: "stella:view-size"; height: number };
@@ -350,7 +352,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
       id = driveNext++;
       drivePending[src] = id;
       driveAsked[id] = { src: src, targets: [] };
-      try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+      try { toHost({ type: "stella:view-drive-src", id: id, src: src, document: init.mediaDocument }); } catch (e) {}
     }
     driveAsked[id].targets.push({ el: el, attr: attr });
   }
