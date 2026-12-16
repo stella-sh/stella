@@ -4,10 +4,12 @@ import {
   DISPATCH_SUBMIT_PATH,
   PLACEMENT_PROTOCOL,
   dispatchCancelPath,
+  dispatchKeyPath,
   dispatchKeyWithdrawPath,
   dispatchPath,
   type DevicesResponse,
   type DispatchCancelRequest,
+  type DispatchKeyLookupResponse,
   type DispatchKeyWithdrawRequest,
   type DispatchError,
   type DispatchErrorCode,
@@ -330,6 +332,27 @@ export const withdrawDispatchKey = async (
   });
   if (!response.ok) throw await toClientError(response);
   return await readDispatch(response);
+};
+
+// null = no answer (offline, an error, or a server without this lookup); the caller asks again later.
+export const lookupDispatchKey = async (
+  args: PlacementRequestBase & { idempotencyKey: string },
+): Promise<boolean | null> => {
+  try {
+    const response = await placementRequest({
+      ...args,
+      path: dispatchKeyPath(args.idempotencyKey),
+      method: "GET",
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const payload = (await response.json().catch(() => null)) as Partial<DispatchKeyLookupResponse> | null;
+    return typeof payload?.known === "boolean" ? payload.known : null;
+  } catch {
+    return null;
+  }
 };
 
 export const listExecutionDevices = async (
