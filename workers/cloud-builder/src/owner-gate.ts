@@ -1,4 +1,5 @@
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
+import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
@@ -631,6 +632,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   async driveObjectReport(page: DriveObjectPage) {
     if (!this.env.DRIVE) throw new Error("Drive storage unavailable");
     return await driveObjects(this.ctx.storage.sql, this.env.DRIVE, page);
+  }
+
+  historyStorageReport(page: HistoryPage) {
+    return historyStorage(this.ctx.storage.sql, page);
   }
 
   contentStorageReport(page: ContentPage) {
