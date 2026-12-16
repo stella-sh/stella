@@ -418,6 +418,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 },
               },
             }),
+          agentStellaModel: (model, authority) =>
+            piModelSpec("general", { engine: "stella", provider: "stella", model, reasoningEffort: authority.execution.reasoningEffort }, authority.audience),
           wakeSources: async (threadId, authority) => {
             const listed = (await Effect.runPromise(
               Effect.tryPromise({

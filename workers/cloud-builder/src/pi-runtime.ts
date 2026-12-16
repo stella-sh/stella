@@ -25,6 +25,7 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { clearContext, entriesOfJournalSpan, removeFromContext } from "@stella/agent/stella/safeguard";
 import {
+  AgentDoc,
   AssistantEntry,
   defineExtension,
   hook,
@@ -70,6 +71,7 @@ import { accountByokProvider, listedAccountProviderModel } from "@stella/agent/p
 import { effectiveContextModels } from "@stella/agent/provider/effective-context";
 import {
   STELLA_PROVIDER_ID,
+  parseStellaModelId,
   stellaModelId,
   stellaProvider,
   type StellaGatewayAccess,
@@ -445,6 +447,7 @@ export type PiRuntimeOptions = {
   agentStopped?(event: PiAgentInfo & { threadId: string; turnId: string }): void;
   agentWaiting?(event: PiAgentInfo & { threadId: string; turnId: string; waitingFor: string }): void;
   wakeSources?(threadId: string, authority: PiAuthority): Promise<string[]>;
+  agentStellaModel?(model: string, authority: PiAuthority): StellaModelSpec;
   agentsChanged?(): void;
   agentLedger?(event: PiAgentLedgerEvent): void;
   agentIdle?(event: PiAgentIdleEvent): void;
@@ -698,6 +701,8 @@ export class PiConversationRuntime {
   #state: PiAgentState | undefined;
   #memoryEnabled: boolean | undefined;
   readonly #threadAgents = new Map<string, ThreadAgent>();
+  /** Stella models agents were started on by name, beside the conversation's own. */
+  readonly #agentModels = new Map<string, StellaModelSpec>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
   readonly #traceAuthority = new Map<string, PiAuthority>();
@@ -900,7 +905,7 @@ export class PiConversationRuntime {
   async #setModels(state: Pick<PiAgentState, "models" | "authority"> | undefined): Promise<void> {
     if (!state && this.#threadAgents.size === 0) return;
     const models = [...(state?.models ?? [])];
-    for (const { model } of this.#threadAgents.values()) {
+    for (const model of [...[...this.#threadAgents.values()].map((agent) => agent.model), ...this.#agentModels.values()]) {
       if (model && !models.some((known) => known.agentType === model.agentType && known.alias === model.alias)) {
         models.push(model);
       }
@@ -1194,6 +1199,13 @@ export class PiConversationRuntime {
         return { error: `This conversation cannot start an agent on device ${destination.deviceId}.` };
       },
       remote: (placement) => (placement.kind === "device" ? this.#deviceAgentHost(placement.deviceId) : undefined),
+      ensureModel: async (ref) => {
+        const alias = ref.provider === STELLA_PROVIDER_ID ? parseStellaModelId(ref.modelId)?.alias : undefined;
+        if (!alias || !this.#options.agentStellaModel) return;
+        const state = await this.#agentState();
+        this.#agentModels.set(alias, this.#options.agentStellaModel(alias, state.authority));
+        await this.#setModels(state);
+      },
       agentModel: async (requested, caller, placement) => {
         if (placement) return { there: true };
         if (requested.startsWith("stella/") && caller.model?.provider === STELLA_PROVIDER_ID) {
@@ -1241,8 +1253,7 @@ export class PiConversationRuntime {
         },
       },
       beginAgentRun: async (run, context) => {
-        const inherited = await this.#runAuthority(run, context);
-        const authority = { ...inherited };
+        const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
         const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
@@ -2680,6 +2691,17 @@ export class PiConversationRuntime {
       threadId = (await harness.snapshot(StellaAgentDoc, conversationId, context))?.threadId;
     }
     return inherited((await this.#agentState()).authority);
+  }
+
+  /** The gateway pins a run to its capability's model, so an agent started on another Stella model needs one for its own. */
+  async #onAgentModel(authority: PiAuthority, run: AgentRun, context: Context): Promise<PiAuthority> {
+    const { execution } = authority;
+    if (execution.engine !== "stella") return { ...authority };
+    const { harness } = await this.open();
+    const agent = await harness.snapshot(AgentDoc, run.agentConversationId, context);
+    const alias = agent?.model?.provider === STELLA_PROVIDER_ID ? parseStellaModelId(agent.model.modelId)?.alias : undefined;
+    if (!alias || alias === execution.model) return { ...authority };
+    return { ...authority, execution: { ...execution, model: alias, reasoningEffort: agent?.thinkingLevel ? normalizeReasoningEffortLevel(agent.thinkingLevel) : execution.reasoningEffort } };
   }
 
   async #hostedConversation(threadId: string, context: Context): Promise<number | undefined> {
