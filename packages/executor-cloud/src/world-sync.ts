@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -14,6 +15,8 @@ import type { WorldSyncTiming } from "./attached-tool-protocol.js";
 import { CLOUD_TOOL_PROCESS_IDENTITY } from "./cloud-process-isolation.js";
 import {
   encodeWorldTreeFrame,
+  paxFileHash,
+  paxRecords,
   isSyncedPath,
   validateRelativePath,
   WORLD_ENTRY_LIMIT,
@@ -87,7 +90,15 @@ export type WorldMarker = Readonly<{
   manifestId: string;
   revision: number;
   view?: string;
+  unavailable?: readonly string[];
 }>;
+
+export const worldPullNotice = (marker: WorldMarker): string | undefined => {
+  const paths = marker.unavailable;
+  if (!paths?.length) return undefined;
+  const names = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
+  return `Couldn't verify the saved copy of ${names}. The rest of the workspace synced. Any earlier local copy was kept; restore the affected file from a trusted copy.`;
+};
 
 export const worldCapabilityView = (capability: string): string | undefined => {
   const payload = capability.split(".")[1];
@@ -426,6 +437,7 @@ export const readWorldMarker = async (root: string): Promise<WorldMarker> => {
   return {
     manifestId: row.manifestId,
     revision: Number(row.revision),
+    ...(Array.isArray(row.unavailable) ? { unavailable: row.unavailable.map(validateRelativePath) } : {}),
     ...(typeof row.view === "string" ? { view: row.view } : {}),
   };
 };
@@ -752,7 +764,7 @@ const fetchBlobBatch = async (
   access: WorldSyncAccess,
   files: readonly WorldFileOperation[],
   signal: AbortSignal,
-): Promise<{ joined: boolean; blobs: Map<string, Uint8Array> }> => {
+): Promise<{ joined: boolean; blobs: Map<string, Uint8Array | null> }> => {
   const [first, ...rest] = files.map((file) => file.sha256);
   const route = `blob/${first}${rest.length > 0 ? `?batch=${rest.join(",")}` : ""}`;
   // The body is read inside the retry: nothing has been written yet, so one cut short is simply asked for again.
@@ -771,15 +783,14 @@ const fetchBlobBatch = async (
     return { joined, answered, bytes, long: size > bytes.byteLength };
   }, signal);
   if (long) throw new Error(`World blob size mismatch among ${answered.length} files from ${files[0]!.path}.`);
-  const blobs = new Map<string, Uint8Array>();
+  const blobs = new Map<string, Uint8Array | null>();
   let at = 0;
   for (const file of answered) {
     const blob = bytes.subarray(at, at + file.size);
     at += file.size;
-    if (createHash("sha256").update(blob).digest("hex") !== file.sha256) {
-      throw new Error(`World blob integrity check failed for ${file.path}.`);
-    }
-    blobs.set(file.sha256, blob);
+    // Only a completed frame whose hash is wrong is isolated. Undefined
+    // still means an older server sent just the first file of the batch.
+    blobs.set(file.sha256, createHash("sha256").update(blob).digest("hex") === file.sha256 ? blob : null);
   }
   return { joined, blobs };
 };
@@ -788,8 +799,7 @@ const fetchBlobBatch = async (
 class BlobDownloads {
   private readonly batches: WorldFileOperation[][] = [];
   private readonly batchOf = new Map<WorldFileOperation, number>();
-  private readonly fetched = new Map<number, Promise<Map<string, Uint8Array>>>();
-  private readonly stopped = new AbortController();
+  private readonly fetched = new Map<number, Promise<Map<string, Uint8Array | null>>>();
   private current = 0;
   /** One until a server shows that it joins files, then several; none once it shows that it does not. */
   private ahead = 1;
@@ -797,6 +807,7 @@ class BlobDownloads {
   constructor(
     private readonly access: WorldSyncAccess,
     operations: readonly WorldTreeOperation[],
+    private readonly signal: AbortSignal,
   ) {
     let batch: WorldFileOperation[] = [];
     let sizes = new Map<string, number>();
@@ -825,16 +836,12 @@ class BlobDownloads {
   }
 
   /** The file's checked contents, or undefined when it has to be fetched on its own. Ask in the operations' order. */
-  async take(file: WorldFileOperation): Promise<Uint8Array | undefined> {
+  async take(file: WorldFileOperation): Promise<Uint8Array | null | undefined> {
     const at = this.batchOf.get(file);
     if (at === undefined) return undefined;
     for (; this.current < at; this.current += 1) this.fetched.delete(this.current);
     this.fill();
     return (await this.fetched.get(at))?.get(file.sha256);
-  }
-
-  stop(): void {
-    this.stopped.abort();
   }
 
   private fill(): void {
@@ -847,8 +854,8 @@ class BlobDownloads {
     }
   }
 
-  private async fetch(files: readonly WorldFileOperation[]): Promise<Map<string, Uint8Array>> {
-    const { joined, blobs } = await fetchBlobBatch(this.access, files, this.stopped.signal);
+  private async fetch(files: readonly WorldFileOperation[]): Promise<Map<string, Uint8Array | null>> {
+    const { joined, blobs } = await fetchBlobBatch(this.access, files, this.signal);
     if (files.length > 1) {
       this.ahead = joined ? WORLD_DOWNLOAD_BATCH_CONCURRENCY : 0;
       this.fill();
@@ -861,7 +868,7 @@ const keptEntry = (entry: WorldIndexEntry): WorldIndexEntry =>
   entry.kind === "file" ? { ...entry, ino: -1, ctimeMs: -1 } : entry;
 
 const parseApplyResult = (value: unknown): WorldApplyResult => {
-  const row = value as { applied?: unknown; kept?: unknown; identities?: unknown } | null;
+  const row = value as { applied?: unknown; kept?: unknown; identities?: unknown; unavailable?: unknown } | null;
   if (!row || !Array.isArray(row.kept) || !row.identities || typeof row.identities !== "object") {
     throw new Error("World apply result is invalid.");
   }
@@ -874,6 +881,7 @@ const parseApplyResult = (value: unknown): WorldApplyResult => {
   }
   return {
     applied: Number(row.applied) || 0,
+    unavailable: Array.isArray(row.unavailable) ? row.unavailable.map(validateRelativePath) : [],
     kept: row.kept.filter((entry): entry is string => typeof entry === "string").map(validateRelativePath),
     identities,
   };
@@ -884,6 +892,7 @@ const applyChanges = async (
   access: WorldSyncAccess,
   received: WorldChanges,
   base: WorldIndex,
+  unavailable: Set<string>,
 ): Promise<string[]> => {
   const operations: WorldTreeOperation[] = [];
   const next: WorldIndex = { ...base };
@@ -933,28 +942,42 @@ const applyChanges = async (
   for (const entry of [...directories].reverse()) {
     operations.push({ op: "times", path: entry.path, mtime: entry.mtime });
   }
-  let result: WorldApplyResult = { applied: 0, kept: [], identities: {} };
+  let result: WorldApplyResult = { applied: 0, kept: [], identities: {}, unavailable: [] };
+  const failed = new Set<string>();
   if (operations.length > 0) {
-    const downloads = new BlobDownloads(access, operations);
-    try {
-      result = await withWorldTree(root, async (tree) => {
+    // Always close speculative downloads, including when a sibling stream fails.
+    const run = async (signal: AbortSignal) => {
+      const downloads = new BlobDownloads(access, operations, signal);
+      return await withWorldTree(root, async (tree) => {
         await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "apply" })));
         for (const operation of operations) {
+          const blob = operation.op === "file" ? await downloads.take(operation) : undefined;
+          if (blob === null) {
+            failed.add(operation.path);
+            continue;
+          }
           await sendDataToWorldTree(tree, `${JSON.stringify(operation)}\n`);
           if (operation.op !== "file" || operation.size === 0) continue;
-          const blob = await downloads.take(operation);
           if (blob) await sendDataToWorldTree(tree, blob);
           else await fetchBlobInto(tree, access, operation);
         }
         await sendToWorldTree(tree, "Z");
         return parseApplyResult(await worldTreeResult(tree));
       });
-    } finally {
-      downloads.stop();
-    }
+    };
+    result = await Effect.runPromise(Effect.scoped(Effect.flatMap(Effect.abortSignal, (signal) =>
+      Effect.tryPromise({ try: () => run(signal), catch: asError }),
+    )));
   }
+  for (const entryPath of result.unavailable) failed.add(entryPath);
+  for (const deleted of received.deleted) unavailable.delete(deleted);
+  for (const entry of received.entries) unavailable.delete(entry.path);
+  for (const entryPath of failed) unavailable.add(entryPath);
   const kept = new Set(result.kept);
   for (const { path: entryPath, ...entry } of entries) {
+    // Preserve the old baseline (or absence), never advertise bad bytes or
+    // infer a deletion from a remote file that could not be restored.
+    if (failed.has(entryPath)) continue;
     const identity = result.identities[entryPath];
     next[entryPath] = kept.has(entryPath) ? keptEntry(entry) : { ...entry, ...(identity ?? {}) };
   }
@@ -984,6 +1007,8 @@ class TarEndWatch {
   private readonly header = Buffer.alloc(512);
   private headerBytes = 0;
   private skip = 0;
+  private pax?: { bytes: Buffer; at: number };
+  readonly hashes = new Map<string, string>();
   ended = false;
 
   feed(chunk: Uint8Array): void {
@@ -991,6 +1016,18 @@ class TarEndWatch {
     while (at < chunk.byteLength && !this.ended) {
       if (this.skip > 0) {
         const skipped = Math.min(this.skip, chunk.byteLength - at);
+        if (this.pax) {
+          const { bytes, at: offset } = this.pax;
+          const take = Math.min(skipped, bytes.length - offset);
+          bytes.set(chunk.subarray(at, at + take), offset);
+          this.pax.at += take;
+          if (this.pax.at === bytes.length) {
+            const records = paxRecords(bytes);
+            const hash = paxFileHash(records);
+            if (hash && records.path) this.hashes.set(validateRelativePath(records.path), hash);
+            this.pax = undefined;
+          }
+        }
         this.skip -= skipped;
         at += skipped;
         continue;
@@ -1005,7 +1042,11 @@ class TarEndWatch {
         this.ended = true;
         return;
       }
-      this.skip = Math.ceil(tarEntrySize(this.header) / 512) * 512;
+      const size = tarEntrySize(this.header);
+      this.skip = Math.ceil(size / 512) * 512;
+      // A documented PAX comment needs at least 88 bytes. Only capture
+      // bounded metadata, not file bodies or the usual tiny mtime records.
+      if (this.header[156] === 120 && size >= 88 && size <= 8192) this.pax = { bytes: Buffer.alloc(size), at: 0 };
     }
   }
 }
@@ -1026,9 +1067,9 @@ const restoreWorldExport = async (
   await Promise.all(
     [state.index, state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })),
   );
+  const end = new TarEndWatch();
   await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "extract" })));
-    const end = new TarEndWatch();
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
       end.feed(chunk);
       await sendDataToWorldTree(tree, chunk);
@@ -1037,8 +1078,15 @@ const restoreWorldExport = async (
     await sendToWorldTree(tree, "Z");
     await worldTreeResult(tree);
   });
-  const marker = { manifestId, revision, ...(view !== undefined ? { view } : {}) };
-  await baseFromExport(root, await restoredNodeModules(root));
+  const base = (await listWorldProjection(root, await restoredNodeModules(root))).index;
+  const unavailable = [...end.hashes].filter(([key, hash]) => base[key] && base[key]?.sha256 !== hash).map(([key]) => key);
+  if (unavailable.length) {
+    // The native extractor is fast even for 130k entries. Before publishing
+    // the base, remove only mismatches still matching what we just observed.
+    await applyChanges(root, access, { entries: [], deleted: unavailable, revision, resync: false }, base, new Set());
+  }
+  const marker = { manifestId, revision, unavailable, ...(view !== undefined ? { view } : {}) };
+  await writeIndex(root, base);
   await writeWorldMarker(root, marker);
   return marker;
 };
@@ -1062,7 +1110,7 @@ const resyncWorldExport = async (
     }
     await sendToWorldTree(tree, "Z");
     return await worldTreeResult(tree);
-  })) as { index?: unknown; kept?: unknown } | null;
+  })) as { index?: unknown; kept?: unknown; unavailable?: unknown } | null;
   if (!merged || !Array.isArray(merged.kept)) throw new Error("World merge result is invalid.");
   const index = parseIndexEntries(merged.index);
   const kept = merged.kept.filter((entry): entry is string => typeof entry === "string");
@@ -1076,7 +1124,8 @@ const resyncWorldExport = async (
   const state = statePaths(root);
   await Promise.all([state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })));
   await writeIndex(root, index);
-  const marker = { manifestId, revision, ...(view !== undefined ? { view } : {}) };
+  const unavailable = Array.isArray(merged.unavailable) ? merged.unavailable.map(validateRelativePath) : [];
+  const marker = { manifestId, revision, unavailable, ...(view !== undefined ? { view } : {}) };
   await writeWorldMarker(root, marker);
   return marker;
 };
@@ -1195,6 +1244,7 @@ export const pullWorldProjection = async (args: {
     }
     let marker = await resolvePendingPush(args.root, args.access, held);
     const base = await establishedBase(args.root);
+    const unavailable = new Set(marker.unavailable);
     for (let superseded = 0; ; ) {
       const changes = await getChanges(args.access, marker.revision);
       if (changes.resync || filesToFetch(changes, base) > WORLD_PULL_EXPORT_THRESHOLD) {
@@ -1203,7 +1253,7 @@ export const pullWorldProjection = async (args: {
       if (changes.revision <= marker.revision) return marker;
       let kept: string[];
       try {
-        kept = await applyChanges(args.root, args.access, changes, base);
+        kept = await applyChanges(args.root, args.access, changes, base, unavailable);
       } catch (error) {
         // A listed file was saved again by another sandbox before its contents were fetched, and the old contents
         // are gone: nothing was applied, so ask again for the changes, which now name the newer version.
@@ -1214,7 +1264,7 @@ export const pullWorldProjection = async (args: {
       if (kept.length > 0) {
         console.error(JSON.stringify({ event: "world_pull_kept_local", count: kept.length, paths: kept.slice(0, 20) }));
       }
-      marker = { ...marker, revision: changes.revision };
+      marker = { ...marker, revision: changes.revision, unavailable: [...unavailable] };
       await writeIndex(args.root, base);
       await writeWorldMarker(args.root, marker);
     }
@@ -1621,7 +1671,7 @@ const uploadMissingBlobs = async (
   const direct =
     !directUploads || directUploadUnsupported.has(access.origin)
       ? []
-      : uploads.filter((blob) => blob.size >= WORLD_DIRECT_UPLOAD_MIN_BYTES);
+      : uploads.filter((blob) => blob.size > WORLD_DIRECT_UPLOAD_MIN_BYTES);
   const batched = uploads.filter((blob) => !direct.includes(blob));
   const partSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
   const blobSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
@@ -1761,10 +1811,12 @@ export const pushWorldProjection = async (args: {
       await uploadMissingBlobs(args.root, args.access, uploads, pushed.directUploads, listedAt);
       pushed = await withWorldRetry(() => postChanges(args.access, { entries, deleted, pushId }));
     }
-    const nextMarker =
-      pushed.previousRevision === marker.revision
-        ? { ...marker, revision: pushed.revision }
-        : marker;
+    const touched = new Set([...entries.map((entry) => entry.path), ...deleted]);
+    const nextMarker = {
+      ...marker,
+      revision: pushed.previousRevision === marker.revision ? pushed.revision : marker.revision,
+      unavailable: marker.unavailable?.filter((file) => !touched.has(file)),
+    };
     await writeIndex(args.root, projection.index);
     await writeWorldMarker(args.root, nextMarker);
     await rm(statePaths(args.root).pendingPush, { force: true });

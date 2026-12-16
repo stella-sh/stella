@@ -411,7 +411,7 @@ const tarHeader = (
   return header;
 };
 
-const paxRecord = (key: "path" | "linkpath" | "mtime", value: string): Uint8Array => {
+const paxRecord = (key: "path" | "linkpath" | "mtime" | "comment", value: string): Uint8Array => {
   const body = `${key}=${value}\n`;
   let length = encoder.encode(`0 ${body}`).byteLength;
   for (;;) {
@@ -424,8 +424,12 @@ const paxRecord = (key: "path" | "linkpath" | "mtime", value: string): Uint8Arra
 const paxPayload = (entry: WorldEntry): Uint8Array | null => {
   const records: Uint8Array[] = [];
   const archivePath = entry.kind === "dir" ? `${entry.path}/` : entry.path;
-  if (!splitUstarPath(archivePath))
-    records.push(paxRecord("path", archivePath));
+  // Old multipart uploaders could store equal-length bytes under the wrong
+  // SHA. Let a streaming restore verify those files against the original hash.
+  // PAX comment is ignored by ordinary tar, including older sandboxes.
+  const checked = entry.kind === "file" && entry.size >= WORLD_R2_THRESHOLD_BYTES && entry.sha256;
+  if (checked || !splitUstarPath(archivePath)) records.push(paxRecord("path", archivePath));
+  if (checked) records.push(paxRecord("comment", "stella-sha256:" + checked));
   if (
     entry.kind === "symlink" &&
     encoder.encode(entry.target ?? "").byteLength > 100
