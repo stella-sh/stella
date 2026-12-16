@@ -132,6 +132,7 @@ export type JournalSyncState = {
   adoptedCheckpoint?: number;
   mirrored?: number;
   relayed?: string[];
+  relayFailed?: string[];
   turns?: MirrorTurn[];
   open?: JournalOpenTurn;
   epoch?: number;

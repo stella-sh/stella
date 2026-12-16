@@ -3,6 +3,7 @@ import { ALWAYS_ON_CAPABILITY, type AlwaysOnChoice } from "@stella/contracts/alw
 import { topTierPlansFrom } from "@stella/contracts/always-on-status";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
+import { typedTextAsPasted } from "@stella/contracts/pasted-text";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { EventEmitter } from "node:events";
@@ -282,6 +283,11 @@ const placementUnavailable = (error: unknown) =>
     ? !(error instanceof loadedPlacementBridgeModule.PlacementRouteError) || error.retryable
     : !(error instanceof Error && error.name === "PlacementRouteError") ||
       (error as { retryable?: unknown }).retryable === true;
+const placementRefusedMessage = (error: unknown) =>
+  error instanceof Error &&
+  (error.name === "PlacedChatTooLargeError" ||
+    (error.name === "PlacementRouteError" &&
+      ((error as { status?: unknown }).status === 400 || (error as { status?: unknown }).status === 413)));
 export class StellaRuntimeHost {
   options: StellaRuntimeHostOptions;
   workerMode: "child" | "inproc" = "child";
@@ -2424,6 +2430,19 @@ export class StellaRuntimeHost {
     );
   }
   async piChat(request: PiChatRequest | PiJournalRequest) {
+    if (request?.op === "submit") {
+      const asPasted = typedTextAsPasted(request.text, request.send?.chatContext?.pastedTexts);
+      if (asPasted) {
+        request = {
+          ...request,
+          text: asPasted.text,
+          send: {
+            ...request.send,
+            chatContext: { ...(request.send?.chatContext ?? { window: null }), pastedTexts: asPasted.pastedTexts },
+          },
+        };
+      }
+    }
     const target =
       request?.op === "submit"
         ? await this.brainTarget(
@@ -2468,7 +2487,7 @@ export class StellaRuntimeHost {
           placed: { runId: placed.runId, userMessageId: placed.userMessageId },
         };
       } catch (error) {
-        if (target.mode !== "device" && !placementUnavailable(error)) throw error;
+        if (placementRefusedMessage(error) || (target.mode !== "device" && !placementUnavailable(error))) throw error;
         console.warn(
           "[pi-chat] Where Stella runs could not take this message; this computer answers it.",
           error,
