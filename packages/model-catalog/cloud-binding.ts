@@ -74,6 +74,10 @@ const validateNativeReasoning = (args: {
   return null;
 };
 
+/** The model ChatGPT is asked for, for a request that names `requestedModel`; null when it is not one this lane serves. */
+export const nativeUpstreamModel = (requestedModel: string): string | null =>
+  nativeRequestedModel(requestedModel);
+
 export const validateConnectedCloudBinding = (args: {
   execution?: CloudExecutionBinding;
   credentialProvider: "chatgpt";
