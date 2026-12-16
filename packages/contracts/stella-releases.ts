@@ -217,6 +217,263 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-15",
+    release: 112,
+    title: "Long messages always arrive",
+    summary: "Long typed or dictated messages now reach Stella in full, and a message that can't be sent is clearly marked.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Long messages get through", text: "Very long typed or dictated messages now always reach Stella in full. Before, one could look sent without arriving." },
+      { title: "Not sent, with Retry", text: "If a message can't be sent, it's marked “Not sent” and you can try again." },
+    ],
+    more: ["The working indicator stays on while a queued message waits its turn."],
+    translations: {
+      es: {
+        title: "Los mensajes largos siempre llegan",
+        summary: "Los mensajes largos, escritos o dictados, ahora llegan completos a Stella, y si un mensaje no se puede enviar, lo ves enseguida.",
+        highlights: [
+          { title: "Los mensajes largos llegan completos", text: "Los mensajes muy largos, escritos o dictados, ahora siempre llegan completos a Stella. Antes, alguno podía parecer enviado sin haber llegado." },
+          { title: "«No enviado», con opción de reintentar", text: "Si un mensaje no se puede enviar, se marca como «No enviado» y puedes reintentarlo." },
+        ],
+        more: ["El indicador de actividad sigue visible mientras un mensaje en cola espera su turno."],
+      },
+      fr: {
+        title: "Les longs messages arrivent toujours",
+        summary: "Les longs messages, tapés ou dictés, parviennent désormais en entier à Stella, et un message qui ne peut pas être envoyé est clairement signalé.",
+        highlights: [
+          { title: "Les longs messages arrivent en entier", text: "Les très longs messages, tapés ou dictés, parviennent désormais toujours en entier à Stella. Avant, un message pouvait sembler envoyé sans être arrivé." },
+          { title: "« Non envoyé », avec Réessayer", text: "Si un message ne peut pas être envoyé, il est marqué « Non envoyé » et vous pouvez réessayer." },
+        ],
+        more: ["L'indicateur d'activité reste affiché pendant qu'un message en file d'attente attend son tour."],
+      },
+      de: {
+        title: "Lange Nachrichten kommen immer an",
+        summary: "Lange getippte oder diktierte Nachrichten erreichen Stella jetzt vollständig, und wenn eine Nachricht nicht gesendet werden kann, siehst du das sofort.",
+        highlights: [
+          { title: "Lange Nachrichten kommen durch", text: "Sehr lange getippte oder diktierte Nachrichten erreichen Stella jetzt immer vollständig. Bisher konnte eine Nachricht gesendet aussehen, ohne anzukommen." },
+          { title: "„Nicht gesendet“ mit erneutem Versuch", text: "Kann eine Nachricht nicht gesendet werden, wird sie als „Nicht gesendet“ markiert und du kannst es erneut versuchen." },
+        ],
+        more: ["Die Aktivitätsanzeige bleibt sichtbar, während eine Nachricht in der Warteschlange wartet."],
+      },
+      it: {
+        title: "I messaggi lunghi arrivano sempre",
+        summary: "I messaggi lunghi, scritti o dettati, ora arrivano interi a Stella, e se un messaggio non può essere inviato lo vedi subito.",
+        highlights: [
+          { title: "I messaggi lunghi arrivano interi", text: "I messaggi molto lunghi, scritti o dettati, ora arrivano sempre interi a Stella. Prima un messaggio poteva sembrare inviato senza essere arrivato." },
+          { title: "“Non inviato”, con Riprova", text: "Se un messaggio non può essere inviato, viene contrassegnato come “Non inviato” e puoi riprovare." },
+        ],
+        more: ["L'indicatore di attività resta visibile mentre un messaggio in coda aspetta il suo turno."],
+      },
+      pt: {
+        title: "Mensagens longas sempre chegam",
+        summary: "Mensagens longas, digitadas ou ditadas, agora chegam completas à Stella, e quando uma mensagem não pode ser enviada, você vê na hora.",
+        highlights: [
+          { title: "Mensagens longas chegam completas", text: "Mensagens muito longas, digitadas ou ditadas, agora sempre chegam completas à Stella. Antes, uma delas podia parecer enviada sem ter chegado." },
+          { title: "“Não enviada”, com opção de tentar novamente", text: "Se uma mensagem não puder ser enviada, ela é marcada como “Não enviada” e você pode tentar novamente." },
+        ],
+        more: ["O indicador de atividade continua visível enquanto uma mensagem na fila espera a vez."],
+      },
+      nl: {
+        title: "Lange berichten komen altijd aan",
+        summary: "Lange getypte of gedicteerde berichten komen nu volledig bij Stella aan, en als een bericht niet verzonden kan worden, zie je dat meteen.",
+        highlights: [
+          { title: "Lange berichten komen door", text: "Heel lange getypte of gedicteerde berichten komen nu altijd volledig bij Stella aan. Eerder kon een bericht verzonden lijken zonder aan te komen." },
+          { title: "‘Niet verzonden’, met opnieuw proberen", text: "Kan een bericht niet worden verzonden, dan staat er ‘Niet verzonden’ bij en kun je het opnieuw proberen." },
+        ],
+        more: ["De activiteitsindicator blijft zichtbaar terwijl een bericht in de wachtrij op zijn beurt wacht."],
+      },
+      ru: {
+        title: "Длинные сообщения всегда доходят",
+        summary: "Длинные набранные или надиктованные сообщения теперь доходят до Stella целиком, а если сообщение не удалось отправить, это сразу видно.",
+        highlights: [
+          { title: "Длинные сообщения доходят целиком", text: "Очень длинные набранные или надиктованные сообщения теперь всегда доходят до Stella целиком. Раньше сообщение могло выглядеть отправленным, но не дойти." },
+          { title: "«Не отправлено» и кнопка «Повторить»", text: "Если сообщение не удаётся отправить, оно помечается как «Не отправлено», и можно попробовать ещё раз." },
+        ],
+        more: ["Индикатор работы не пропадает, пока сообщение в очереди ждёт своей очереди на обработку."],
+      },
+      ja: {
+        title: "長いメッセージも必ず届くように",
+        summary: "長い入力や音声入力のメッセージが、最後まで Stella に届くようになりました。送信できなかったときは、はっきり表示されます。",
+        highlights: [
+          { title: "長いメッセージも最後まで届く", text: "とても長い入力や音声入力のメッセージも、必ず全文が Stella に届くようになりました。以前は、送信済みに見えても届いていないことがありました。" },
+          { title: "「未送信」と再試行", text: "メッセージを送信できないときは「未送信」と表示され、再試行できます。" },
+        ],
+        more: ["順番待ちのメッセージがある間も、作業中の表示が消えなくなりました。"],
+      },
+      "zh-Hans": {
+        title: "长消息总能送达",
+        summary: "无论是输入还是语音听写的长消息，现在都会完整送达 Stella；如果消息发不出去，也会清楚地提示。",
+        highlights: [
+          { title: "长消息完整送达", text: "很长的输入或听写消息现在总会完整送达 Stella。以前，有的消息看起来已发送，实际上却没有送达。" },
+          { title: "显示“未发送”，可以重试", text: "如果消息无法发送，会标记为“未发送”，你可以重试。" },
+        ],
+        more: ["排队的消息等待处理时，工作指示会一直显示。"],
+      },
+      "zh-Hant": {
+        title: "長訊息一定會送達",
+        summary: "無論是輸入還是語音聽寫的長訊息，現在都會完整送達 Stella；如果訊息傳不出去，也會清楚提示。",
+        highlights: [
+          { title: "長訊息完整送達", text: "很長的輸入或聽寫訊息現在一定會完整送達 Stella。以前，有的訊息看起來已傳送，實際上卻沒有送達。" },
+          { title: "顯示「未傳送」，可以重試", text: "如果訊息無法傳送，會標示為「未傳送」，你可以重試。" },
+        ],
+        more: ["排隊的訊息等待處理時，工作指示會持續顯示。"],
+      },
+      ko: {
+        title: "긴 메시지도 항상 전달됩니다",
+        summary: "길게 입력하거나 받아쓴 메시지가 이제 Stella에게 온전히 전달되고, 보낼 수 없는 메시지는 바로 알 수 있습니다.",
+        highlights: [
+          { title: "긴 메시지가 온전히 전달됩니다", text: "아주 길게 입력하거나 받아쓴 메시지도 이제 항상 Stella에게 온전히 전달됩니다. 이전에는 보낸 것처럼 보여도 전달되지 않는 경우가 있었습니다." },
+          { title: "‘전송 안 됨’ 표시와 다시 시도", text: "메시지를 보낼 수 없으면 ‘전송 안 됨’으로 표시되고, 다시 시도할 수 있습니다." },
+        ],
+        more: ["대기 중인 메시지가 차례를 기다리는 동안에도 작업 표시가 계속 켜져 있습니다."],
+      },
+      pl: {
+        title: "Długie wiadomości zawsze docierają",
+        summary: "Długie wiadomości, wpisane lub podyktowane, docierają teraz do Stelli w całości, a jeśli wiadomości nie da się wysłać, od razu to widać.",
+        highlights: [
+          { title: "Długie wiadomości docierają w całości", text: "Bardzo długie wiadomości, wpisane lub podyktowane, docierają teraz do Stelli zawsze w całości. Wcześniej wiadomość mogła wyglądać na wysłaną, choć nie dotarła." },
+          { title: "„Nie wysłano” z możliwością ponowienia", text: "Jeśli wiadomości nie da się wysłać, zostaje oznaczona „Nie wysłano” i możesz spróbować ponownie." },
+        ],
+        more: ["Wskaźnik pracy pozostaje widoczny, gdy wiadomość w kolejce czeka na swoją kolej."],
+      },
+      sv: {
+        title: "Långa meddelanden kommer alltid fram",
+        summary: "Långa skrivna eller dikterade meddelanden når nu Stella i sin helhet, och om ett meddelande inte kan skickas syns det direkt.",
+        highlights: [
+          { title: "Långa meddelanden kommer fram", text: "Mycket långa skrivna eller dikterade meddelanden når nu alltid Stella i sin helhet. Tidigare kunde ett meddelande se skickat ut utan att ha kommit fram." },
+          { title: "”Inte skickat”, med nytt försök", text: "Om ett meddelande inte kan skickas markeras det ”Inte skickat” och du kan försöka igen." },
+        ],
+        more: ["Aktivitetsindikatorn syns hela tiden medan ett köat meddelande väntar på sin tur."],
+      },
+      nb: {
+        title: "Lange meldinger kommer alltid fram",
+        summary: "Lange skrevne eller dikterte meldinger når nå Stella i sin helhet, og hvis en melding ikke kan sendes, ser du det med en gang.",
+        highlights: [
+          { title: "Lange meldinger kommer fram", text: "Veldig lange skrevne eller dikterte meldinger når nå alltid Stella i sin helhet. Før kunne en melding se sendt ut uten å ha kommet fram." },
+          { title: "«Ikke sendt», med nytt forsøk", text: "Hvis en melding ikke kan sendes, merkes den «Ikke sendt», og du kan prøve igjen." },
+        ],
+        more: ["Aktivitetsindikatoren vises hele tiden mens en melding i kø venter på tur."],
+      },
+      da: {
+        title: "Lange beskeder når altid frem",
+        summary: "Lange skrevne eller dikterede beskeder når nu frem til Stella i deres helhed, og hvis en besked ikke kan sendes, kan du se det med det samme.",
+        highlights: [
+          { title: "Lange beskeder når frem", text: "Meget lange skrevne eller dikterede beskeder når nu altid frem til Stella i deres helhed. Før kunne en besked se sendt ud uden at være nået frem." },
+          { title: "„Ikke sendt“ med nyt forsøg", text: "Hvis en besked ikke kan sendes, markeres den „Ikke sendt“, og du kan prøve igen." },
+        ],
+        more: ["Aktivitetsindikatoren bliver vist, mens en besked i kø venter på sin tur."],
+      },
+      fi: {
+        title: "Pitkät viestit menevät aina perille",
+        summary: "Pitkät kirjoitetut tai sanellut viestit menevät nyt Stellalle kokonaisina, ja jos viestiä ei voi lähettää, näet sen heti.",
+        highlights: [
+          { title: "Pitkät viestit menevät perille", text: "Hyvin pitkät kirjoitetut tai sanellut viestit menevät nyt aina Stellalle kokonaisina. Aiemmin viesti saattoi näyttää lähetetyltä, vaikka se ei ollut mennyt perille." },
+          { title: "”Ei lähetetty” ja uusi yritys", text: "Jos viestiä ei voi lähettää, se merkitään ”Ei lähetetty” ja voit yrittää uudelleen." },
+        ],
+        more: ["Toimintailmaisin pysyy näkyvissä, kun jonossa oleva viesti odottaa vuoroaan."],
+      },
+      cs: {
+        title: "Dlouhé zprávy vždy dorazí",
+        summary: "Dlouhé psané nebo diktované zprávy teď ke Stelle dorazí celé, a když zprávu nejde odeslat, hned to uvidíte.",
+        highlights: [
+          { title: "Dlouhé zprávy dorazí celé", text: "Velmi dlouhé psané nebo diktované zprávy teď ke Stelle vždy dorazí celé. Dříve mohla zpráva vypadat jako odeslaná, i když nedorazila." },
+          { title: "„Neodesláno“ s možností zkusit to znovu", text: "Když zprávu nejde odeslat, označí se „Neodesláno“ a můžete to zkusit znovu." },
+        ],
+        more: ["Ukazatel činnosti zůstává vidět, dokud zpráva ve frontě čeká na svou řadu."],
+      },
+      el: {
+        title: "Τα μεγάλα μηνύματα φτάνουν πάντα",
+        summary: "Τα μεγάλα μηνύματα, πληκτρολογημένα ή υπαγορευμένα, φτάνουν πλέον ολόκληρα στη Stella, και αν ένα μήνυμα δεν μπορεί να σταλεί, το βλέπετε αμέσως.",
+        highlights: [
+          { title: "Τα μεγάλα μηνύματα φτάνουν ολόκληρα", text: "Τα πολύ μεγάλα μηνύματα, πληκτρολογημένα ή υπαγορευμένα, φτάνουν πλέον πάντα ολόκληρα στη Stella. Πριν, ένα μήνυμα μπορούσε να φαίνεται σταλμένο χωρίς να έχει φτάσει." },
+          { title: "«Δεν στάλθηκε», με νέα δοκιμή", text: "Αν ένα μήνυμα δεν μπορεί να σταλεί, επισημαίνεται ως «Δεν στάλθηκε» και μπορείτε να δοκιμάσετε ξανά." },
+        ],
+        more: ["Η ένδειξη εργασίας παραμένει ορατή όσο ένα μήνυμα στην ουρά περιμένει τη σειρά του."],
+      },
+      tr: {
+        title: "Uzun mesajlar her zaman ulaşıyor",
+        summary: "Yazılan veya dikte edilen uzun mesajlar artık Stella'ya eksiksiz ulaşıyor; gönderilemeyen bir mesaj da açıkça belirtiliyor.",
+        highlights: [
+          { title: "Uzun mesajlar eksiksiz ulaşıyor", text: "Yazılan veya dikte edilen çok uzun mesajlar artık Stella'ya her zaman eksiksiz ulaşıyor. Önceden bir mesaj ulaşmadığı hâlde gönderilmiş gibi görünebiliyordu." },
+          { title: "“Gönderilmedi” ve tekrar deneme", text: "Bir mesaj gönderilemezse “Gönderilmedi” olarak işaretlenir ve tekrar deneyebilirsiniz." },
+        ],
+        more: ["Sıradaki bir mesaj beklerken çalışma göstergesi görünür kalıyor."],
+      },
+      ro: {
+        title: "Mesajele lungi ajung mereu",
+        summary: "Mesajele lungi, scrise sau dictate, ajung acum complet la Stella, iar dacă un mesaj nu poate fi trimis, vezi imediat.",
+        highlights: [
+          { title: "Mesajele lungi ajung complet", text: "Mesajele foarte lungi, scrise sau dictate, ajung acum mereu complet la Stella. Înainte, un mesaj putea părea trimis fără să fi ajuns." },
+          { title: "„Netrimis”, cu reîncercare", text: "Dacă un mesaj nu poate fi trimis, este marcat „Netrimis” și poți încerca din nou." },
+        ],
+        more: ["Indicatorul de activitate rămâne vizibil cât timp un mesaj din coadă își așteaptă rândul."],
+      },
+      hu: {
+        title: "A hosszú üzenetek mindig megérkeznek",
+        summary: "A hosszú, begépelt vagy diktált üzenetek mostantól teljes egészében eljutnak Stellához, és ha egy üzenetet nem lehet elküldeni, azt rögtön látod.",
+        highlights: [
+          { title: "A hosszú üzenetek célba érnek", text: "A nagyon hosszú, begépelt vagy diktált üzenetek mostantól mindig teljes egészében eljutnak Stellához. Korábban egy üzenet elküldöttnek tűnhetett akkor is, ha nem érkezett meg." },
+          { title: "„Nincs elküldve”, újrapróbálással", text: "Ha egy üzenetet nem lehet elküldeni, „Nincs elküldve” jelölést kap, és újra megpróbálhatod." },
+        ],
+        more: ["A munkajelző látható marad, amíg egy sorban álló üzenet a sorára vár."],
+      },
+      ar: {
+        title: "الرسائل الطويلة تصل دائمًا",
+        summary: "تصل الرسائل الطويلة، المكتوبة أو المُملاة، إلى Stella كاملةً الآن، وإذا تعذّر إرسال رسالة فسترى ذلك فورًا.",
+        highlights: [
+          { title: "الرسائل الطويلة تصل كاملة", text: "تصل الرسائل الطويلة جدًا، المكتوبة أو المُملاة، إلى Stella كاملةً دائمًا. في السابق، كان من الممكن أن تبدو الرسالة مُرسلة دون أن تصل." },
+          { title: "«لم تُرسل» مع إعادة المحاولة", text: "إذا تعذّر إرسال رسالة، تظهر عليها علامة «لم تُرسل» ويمكنك إعادة المحاولة." },
+        ],
+        more: ["يبقى مؤشر العمل ظاهرًا بينما تنتظر رسالة في قائمة الانتظار دورها."],
+      },
+      hi: {
+        title: "लंबे संदेश हमेशा पहुँचते हैं",
+        summary: "टाइप किए या बोलकर लिखवाए गए लंबे संदेश अब Stella तक पूरे पहुँचते हैं, और कोई संदेश न भेजा जा सके तो यह साफ़ दिखता है।",
+        highlights: [
+          { title: "लंबे संदेश पूरे पहुँचते हैं", text: "टाइप किए या बोलकर लिखवाए गए बहुत लंबे संदेश अब हमेशा Stella तक पूरे पहुँचते हैं। पहले कोई संदेश बिना पहुँचे भी भेजा हुआ दिख सकता था।" },
+          { title: "“नहीं भेजा गया”, फिर से कोशिश के साथ", text: "अगर कोई संदेश नहीं भेजा जा सका, तो उस पर “नहीं भेजा गया” लिखा आता है और आप फिर कोशिश कर सकते हैं।" },
+        ],
+        more: ["कतार में लगा संदेश जब अपनी बारी का इंतज़ार करता है, तब भी काम चलने का संकेत दिखता रहता है।"],
+      },
+      id: {
+        title: "Pesan panjang selalu sampai",
+        summary: "Pesan panjang yang diketik atau didikte kini sampai ke Stella secara utuh, dan pesan yang tidak bisa dikirim langsung terlihat.",
+        highlights: [
+          { title: "Pesan panjang sampai utuh", text: "Pesan yang sangat panjang, diketik atau didikte, kini selalu sampai ke Stella secara utuh. Sebelumnya, pesan bisa tampak terkirim padahal tidak sampai." },
+          { title: "“Tidak terkirim”, dengan opsi coba lagi", text: "Jika pesan tidak bisa dikirim, pesan itu ditandai “Tidak terkirim” dan Anda bisa mencoba lagi." },
+        ],
+        more: ["Indikator kerja tetap tampil selama pesan dalam antrean menunggu giliran."],
+      },
+      vi: {
+        title: "Tin nhắn dài luôn đến nơi",
+        summary: "Tin nhắn dài, dù gõ hay đọc, giờ đến với Stella đầy đủ, và nếu tin nhắn không gửi được, bạn sẽ thấy ngay.",
+        highlights: [
+          { title: "Tin nhắn dài đến đầy đủ", text: "Những tin nhắn rất dài, dù gõ hay đọc, giờ luôn đến với Stella đầy đủ. Trước đây, có tin trông như đã gửi nhưng thực ra không đến nơi." },
+          { title: "“Chưa gửi”, kèm nút thử lại", text: "Nếu không gửi được, tin nhắn được đánh dấu “Chưa gửi” và bạn có thể thử lại." },
+        ],
+        more: ["Chỉ báo đang làm việc vẫn hiển thị trong khi tin nhắn trong hàng đợi chờ đến lượt."],
+      },
+      th: {
+        title: "ข้อความยาวส่งถึงเสมอ",
+        summary: "ข้อความยาวที่พิมพ์หรือพูดให้จดจะไปถึง Stella ครบถ้วน และหากส่งข้อความไม่ได้ คุณจะเห็นทันที",
+        highlights: [
+          { title: "ข้อความยาวส่งถึงครบถ้วน", text: "ข้อความที่ยาวมาก ไม่ว่าจะพิมพ์หรือพูดให้จด จะไปถึง Stella ครบถ้วนเสมอ ก่อนหน้านี้บางข้อความอาจดูเหมือนส่งแล้วแต่ไปไม่ถึง" },
+          { title: "“ยังไม่ได้ส่ง” พร้อมลองอีกครั้ง", text: "หากส่งข้อความไม่ได้ ข้อความนั้นจะมีเครื่องหมาย “ยังไม่ได้ส่ง” และคุณลองอีกครั้งได้" },
+        ],
+        more: ["ตัวบอกสถานะการทำงานจะแสดงต่อเนื่องระหว่างที่ข้อความในคิวรอถึงลำดับ"],
+      },
+      he: {
+        title: "הודעות ארוכות תמיד מגיעות",
+        summary: "הודעות ארוכות, שהוקלדו או הוכתבו, מגיעות עכשיו ל-Stella במלואן, ואם אי אפשר לשלוח הודעה, רואים זאת מיד.",
+        highlights: [
+          { title: "הודעות ארוכות מגיעות במלואן", text: "הודעות ארוכות מאוד, שהוקלדו או הוכתבו, מגיעות עכשיו תמיד ל-Stella במלואן. בעבר הודעה יכלה להיראות כאילו נשלחה בלי שהגיעה." },
+          { title: "„לא נשלחה”, עם ניסיון חוזר", text: "אם אי אפשר לשלוח הודעה, היא מסומנת „לא נשלחה” ואפשר לנסות שוב." },
+        ],
+        more: ["מחוון הפעילות נשאר גלוי בזמן שהודעה בתור ממתינה לתורה."],
+      },
+    },
+  },
+  {
+    date: "2026-12-15",
     release: 111,
     at: "2026-12-15T15:08:59.523Z",
     title: "Steadier agents, calmer on battery",
