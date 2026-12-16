@@ -13,7 +13,12 @@ export type GpuInstance = {
   status: string;
   usdPerHour: number | null;
   gpuTypeId: string | null;
+  ssh?: { host: string; port: number };
 };
+
+// Only fail fast when we know the allocation request was never submitted.
+// Any ambiguous provider response must still be reconciled by attempt UUID.
+export class GpuNotSubmitted extends Error {}
 
 export interface GpuProvider {
   offers(needs?: GpuNeeds): Promise<GpuOffer[]>;

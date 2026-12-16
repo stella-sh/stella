@@ -167,7 +167,7 @@ const nativeApi =
     try {
       body = text ? JSON.parse(text) : null;
     } catch {
-      body = { error: text };
+      body = { error: api === "gpu" ? "Invalid GPU response." : text };
     }
     return { status: response.status, body };
   };

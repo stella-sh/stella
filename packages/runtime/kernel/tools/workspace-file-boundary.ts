@@ -13,6 +13,7 @@
  * they reject the same aliases, though Node does not expose openat2 there.
  */
 
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import {
   lstat,
@@ -20,6 +21,7 @@ import {
   open,
   realpath,
   rename,
+  unlink,
   type FileHandle,
 } from "node:fs/promises";
 import path from "node:path";
@@ -450,69 +452,36 @@ export const statWorkspaceFileNoFollow = async (
   }
 };
 
-export type WorkspaceFileChunk = { offset: number; expected?: WorkspaceFileIdentity };
-
-export const readWorkspaceChunkNoFollow = async (
+export const writeWorkspacePrivateFile = async (
   filePath: string,
   workspaceRoot: string,
-  range: WorkspaceFileChunk,
-  limit: number,
+  content: Uint8Array,
   options: { owner?: WorkspaceFileOwner } = {},
-) => withWorkspaceFileNoFollow(filePath, workspaceRoot, async (handle, stat) => {
-  if (range.offset > stat.size || (range.expected && !sameAuthorizedIdentity(stat, range.expected))) {
-    throw new Error("The source file changed during transfer.");
-  }
-  const bytes = Buffer.alloc(Math.min(Number(stat.size) - range.offset, limit));
-  let read = 0;
-  while (read < bytes.length) {
-    const { bytesRead } = await handle.read(bytes, read, bytes.length - read, range.offset + read);
-    if (!bytesRead) throw new Error("The source file ended early.");
-    read += bytesRead;
-  }
-  if (!sameAuthorizedIdentity(await handle.stat(), stat)) throw new Error("The source file changed during transfer.");
-  return { bytes, stat };
-}, options);
-
-export const stageWorkspaceChunkNoFollow = async (
-  filePath: string,
-  workspaceRoot: string,
-  range: WorkspaceFileChunk,
-  bytes: Uint8Array,
-  commitAs: string | undefined,
-  options: { owner?: WorkspaceFileOwner } = {},
-): Promise<WorkspaceFileIdentity> => {
+): Promise<string> => {
   const opened = await openWorkspaceFile({
-    filePath,
+    filePath: path.join(path.dirname(filePath), `.${randomUUID()}.part`),
     workspaceRoot,
-    flags: fsConstants.O_WRONLY | fsConstants.O_APPEND | (range.expected ? 0 : fsConstants.O_CREAT | fsConstants.O_EXCL),
-    createParents: !range.expected,
+    flags: fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL,
+    createParents: true,
     mode: 0o600,
     ...(options.owner ? { owner: options.owner, expectedFileOwner: options.owner } : {}),
   });
   try {
-    const initial = await opened.handle.stat();
-    if (initial.size !== range.offset || (range.expected && !sameAuthorizedIdentity(initial, range.expected))) {
-      throw new Error("The partial file changed during transfer.");
+    const destination = path.join(path.dirname(opened.entryPath), path.basename(filePath));
+    const existing = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    if (existing && (!existing.isFile() || existing.nlink !== 1 || !ownedBy(existing, options.owner))) {
+      throw new Error("Cannot replace a linked or foreign workspace file.");
     }
-    await opened.handle.writeFile(bytes);
-    const stat = await opened.handle.stat();
-    if (stat.size !== range.offset + bytes.length) throw new Error("Incomplete file transfer.");
+    await opened.handle.writeFile(content);
     await assertEntryStillOpenedFile(opened);
-    if (commitAs !== undefined) {
-      if (!commitAs || path.basename(commitAs) !== commitAs || commitAs === "." || commitAs === "..") {
-        throw new Error("Invalid destination name.");
-      }
-      const destination = path.join(path.dirname(opened.entryPath), commitAs);
-      const existing = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return undefined;
-      });
-      if (existing && (!existing.isFile() || !ownedBy(existing, options.owner))) {
-        throw new Error("Can't replace a link, directory or foreign-owned file.");
-      }
-      await rename(opened.entryPath, destination);
-    }
-    return stat;
+    await rename(opened.entryPath, destination);
+    return filePath;
+  } catch (error) {
+    await unlink(opened.entryPath).catch(() => undefined);
+    throw error;
   } finally {
     await closeAll([...opened.parentHandles, opened.handle]);
   }
@@ -670,7 +639,6 @@ export const unlinkWorkspaceFileNoFollow = async (
       throw new Error("Workspace file changed after it was authorized.");
     }
     await assertEntryStillOpenedFile(opened);
-    const { unlink } = await import("node:fs/promises");
     await unlink(opened.entryPath);
     return opened.displayPath;
   } finally {

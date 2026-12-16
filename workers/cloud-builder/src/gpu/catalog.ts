@@ -28,7 +28,7 @@ export const catalog = async (env: Cloudflare.Env, needs: GpuNeeds) => {
 export class Quotes {
   constructor(private readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS gpu_quotes (
-      id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL, price INTEGER NOT NULL, offer TEXT NOT NULL
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL, price REAL NOT NULL, offer TEXT NOT NULL
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS gpu_quotes_expiry ON gpu_quotes(expires)");
   }

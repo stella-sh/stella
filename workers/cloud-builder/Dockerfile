@@ -42,7 +42,7 @@ WORKDIR /opt/stella
 # ghostscript (+53 MB) and tesseract OCR (+25 MB) so scanned PDFs stay opaque.
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ca-certificates curl wget procps git unzip zip jq file inotify-tools \
+    ca-certificates curl wget procps git unzip zip jq file inotify-tools openssh-client rsync \
     libssl3 zlib1g libbz2-1.0 libreadline8 libsqlite3-0 libncursesw6 \
     libtinfo6 libxml2 libffi8 liblzma5 \
     poppler-utils \
