@@ -2743,7 +2743,9 @@ export class Sandbox extends DurableObject<Env> {
           continue;
         }
         let charge: MeterCharge;
+        let charged: boolean;
         while (true) {
+          const replay = entry.meter.pending !== undefined;
           if (entry.meter.pending) {
             charge = entry.meter.pending;
           } else {
@@ -2752,7 +2754,8 @@ export class Sandbox extends DurableObject<Env> {
             this.#replaceClosing(entry);
             await this.ctx.storage.sync();
           }
-          await this.#gate(entry.meter.owner).settleSpend(chargeRequest(entry.meter, charge));
+          const result = await this.#gate(entry.meter.owner).settleSpend(chargeRequest(entry.meter, charge, replay));
+          charged = result.charged;
           if (charge.final) break;
           entry = { ...entry, meter: advancedMeter(entry.meter, charge) };
           this.#replaceClosing(entry);
@@ -2765,7 +2768,7 @@ export class Sandbox extends DurableObject<Env> {
           intervalSeconds: charge.cost.quantity?.seconds,
           cpuSeconds: charge.cost.quantity?.cpuSeconds,
           basis: charge.cost.basis,
-          chargedMicroCents: charge.chargeMicroCents,
+          chargedMicroCents: charged ? charge.chargeMicroCents : 0,
           outcome: charge.outcome,
         });
         settled.add(entry.meter.run);
@@ -2836,7 +2839,7 @@ export class Sandbox extends DurableObject<Env> {
         await this.ctx.storage.sync();
       }
       const gate = this.#gate(meter.owner);
-      await gate.settleSpend(chargeRequest(meter, charge));
+      await gate.settleSpend(chargeRequest(meter, charge, meter.pending !== undefined));
       if (!this.#meterLive(current)) return;
       current = { ...advancedMeter(current, charge), lastSeenAt: now };
       kv.put(METER_KEY, current);

@@ -44,8 +44,25 @@ export const flushUsageOutbox = async (
   now = Date.now(),
 ): Promise<void> => {
   for (;;) {
-    const due = store.dueUsage(now, BATCH_SIZE);
-    if (due.length === 0) return;
+    const batch = store.dueUsage(now, BATCH_SIZE);
+    if (!batch.length) return;
+    const due: OutboxEntry[] = [];
+    // The RPC acknowledges by requestId, not by attempt. Never let a rejected
+    // attempt cause a sibling to be retried; pick it up in the next batch.
+    const requests = new Set<string>();
+    const expired: string[] = [];
+    for (const entry of batch) {
+      const age = now - entry.createdAt;
+      if (age >= GIVE_UP_AFTER_MS) {
+        logUnreconciled(entry.event, "expired_before_send", { tries: entry.tries, droppedAfterMs: age });
+        expired.push(entry.id);
+      } else if (!requests.has(entry.event.requestId)) {
+        requests.add(entry.event.requestId);
+        due.push(entry);
+      }
+    }
+    if (expired.length) store.deliveredUsage(expired);
+    if (!due.length) continue;
     let rejected = new Map<string, string>();
     let landed = new Set<string>();
     let failure: string | null = null;
@@ -74,17 +91,14 @@ export const flushUsageOutbox = async (
       defer(store, entry, reason ?? "not_acknowledged", now);
     }
     store.deliveredUsage(delivered);
-    if (failure || delivered.length < due.length) return;
+    // Deferred rows now have next_at > now. Drain the other due rows even
+    // after a per-event rejection, but stop on a transport failure.
+    if (failure) return;
   }
 };
 
 const defer = (store: LedgerStore, entry: OutboxEntry, reason: string, now: number): void => {
   const tries = entry.tries + 1;
-  if (now - entry.createdAt >= GIVE_UP_AFTER_MS) {
-    logUnreconciled(entry.event, reason, { tries, droppedAfterMs: now - entry.createdAt });
-    store.deliveredUsage([entry.id]);
-    return;
-  }
   if (tries === UNRECONCILED_AFTER_TRIES) logUnreconciled(entry.event, reason, { tries, retrying: true });
   else {
     console.warn(

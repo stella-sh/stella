@@ -7,7 +7,7 @@ import type { OwnerContext, OwnerDbReader } from "./registry.js";
 
 const HOUR = 3_600_000;
 const HOT = 12 * HOUR;
-const RETENTION = 120 * DAY_MS;
+export const COST_LEDGER_RETENTION_MS = 120 * DAY_MS;
 const PACK_ROWS = 512;
 const PACK_BYTES = 512 * 1024;
 const INDEX_BATCH = 32;
@@ -38,7 +38,7 @@ const prefix = (ctx: OwnerContext) => `billing-ledger/v1/${createHash("sha256").
 
 export const hasLedgerId = (ctx: OwnerContext, id: string): boolean =>
   !!ctx.db.one("SELECT 1 FROM billing_cost_ledger WHERE id = ?", id) ||
-  !!ctx.db.one("SELECT 1 FROM billing_ledger_ids WHERE digest = ? AND at >= ?", digest(id), ctx.now - RETENTION);
+  !!ctx.db.one("SELECT 1 FROM billing_ledger_ids WHERE digest = ? AND at >= ?", digest(id), ctx.now - COST_LEDGER_RETENTION_MS);
 
 type LedgerRow = {
   id: string;
@@ -109,7 +109,7 @@ export const ledgerPage = async (
      ORDER BY at DESC, id DESC LIMIT ?`,
     from, end.at, end.at, end.id, count,
   );
-  const lower = Math.max(from, ctx.now - RETENTION, page.length === count ? page[count - 1]!.at : 0);
+  const lower = Math.max(from, ctx.now - COST_LEDGER_RETENTION_MS, page.length === count ? page[count - 1]!.at : 0);
   if (lower > end.at) return page;
   // Packs never span a UTC hour. Include every pack straddling the cursor
   // (e.g. a later sweep of GPU ticks), then at most count earlier packs:
@@ -181,7 +181,7 @@ export const pruneExpiredLedger = (ctx: OwnerContext): boolean =>
     `DELETE FROM billing_cost_ledger WHERE rowid IN (
        SELECT rowid FROM billing_cost_ledger WHERE at < ? AND NOT (${VOICE_HANGUP_ROWS}) LIMIT ?
      )`,
-    ctx.now - RETENTION, PACK_ROWS,
+    ctx.now - COST_LEDGER_RETENTION_MS, PACK_ROWS,
   ).rowsWritten > 0;
 
 const selectBatch = (ctx: OwnerContext, after: Position | null) => {
@@ -274,7 +274,7 @@ const collectGarbage = async (ctx: OwnerContext) => {
 const archivePass = async (ctx: OwnerContext, cursor: Position | null) => {
   await collectGarbage(ctx);
   const oldest = ctx.db.one<Pack>("SELECT * FROM billing_ledger_packs ORDER BY last_at LIMIT 1");
-  const expiry = oldest ? oldest.last_at + RETENTION + 1 : Infinity;
+  const expiry = oldest ? oldest.last_at + COST_LEDGER_RETENTION_MS + 1 : Infinity;
   if (oldest && expiry <= ctx.now) {
     await retire(ctx, oldest);
   } else if (ARCHIVE_ACTIVE && !closed(ctx.db)) {

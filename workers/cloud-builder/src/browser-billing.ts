@@ -44,6 +44,7 @@ export const settleBrowser = async (
     ownerId: string;
     run: string;
     seq: number;
+    replayThrough?: number;
     seconds: number;
     basis: CostBasis;
     final: boolean;
@@ -59,6 +60,7 @@ export const settleBrowser = async (
   const receiptId = `${reservationId(input.run)}:${input.seq}`;
   await ownerGateStub(env.OWNER_GATES, input.ownerId).settleSpend({
     receiptId,
+    ...(input.replayThrough !== undefined ? { replayThrough: input.replayThrough } : {}),
     chargeMicroCents: microCents,
     reservationId: reservationId(input.run),
     release: input.final,
