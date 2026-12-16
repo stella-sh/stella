@@ -70,7 +70,37 @@ export async function alertGpuCosts(env: Cloudflare.Env, storage: DurableObjectS
   )
     .bind(yesterday)
     .all<{ day: string; provider: Provider; cost: number }>();
+  const totals = new Map<string, number>();
   for (const { day, provider, cost } of results) {
+    totals.set(day, (totals.get(day) ?? 0) + cost);
     await notify(env, storage, provider, day, "daily", cost / MICRO_CENTS_PER_USD);
+  }
+  for (const [day, total] of totals) await alertOperator(env, storage, day, total);
+}
+// Only the production fleet has this private operator-watch binding. Route the
+// verified event through our own hook handler, not an external URL or recursive
+// fetch. Send the total only; never tenant or allocation identifiers.
+async function alertOperator(env: Cloudflare.Env, storage: DurableObjectStorage, day: string, cost: number) {
+  const limit = providerAlerts.aggregateDaily;
+  const hook = (env as Cloudflare.Env & { GPU_SPEND_ALERT?: SecretsStoreSecret }).GPU_SPEND_ALERT;
+  if (!hook || cost < limit * MICRO_CENTS_PER_USD) return;
+  const key = `spend-alert:${day}:all:daily`;
+  if (storage.kv.get(key)) return;
+  storage.kv.put(key, true);
+  try {
+    const { url, token } = JSON.parse(await hook.get()) as { url: string; token: string };
+    const { handleIntegrationsRoute } = await import("../integrations/routes.js");
+    if (!new URL(url).pathname.startsWith("/api/hooks/")) throw new Error("Invalid operator watch");
+    const request = new Request(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-stella-gpu-alert": token },
+      body: JSON.stringify({ day, providerSpendUsd: cost / MICRO_CENTS_PER_USD, thresholdUsd: limit }),
+    });
+    const reply = await handleIntegrationsRoute(request, env);
+    if (reply?.status !== 202) throw new Error("GPU operator watch did not accept the event");
+    console.warn("gpu_spend_alert", "all", day, "daily", cost / MICRO_CENTS_PER_USD, limit);
+  } catch {
+    storage.kv.delete(key);
+    console.error("gpu_spend_alert_failed", "all", day, "daily");
   }
 }

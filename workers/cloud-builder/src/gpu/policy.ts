@@ -31,6 +31,7 @@ export const cappedGpuSeconds = (rate: number, capCents: number) =>
 // Operator notifications only, USD by provider. Never a customer spending cap.
 // Configure corresponding wallet warnings in each provider's billing console.
 export const providerAlerts = {
+  aggregateDaily: 40,
   vast: { hourly: 4, daily: 20, lowBalance: 15 },
   runpod: { hourly: 2, daily: 10, lowBalance: 8 },
 };
