@@ -159,6 +159,10 @@ const INITIAL_NON_VIEW_TABLES = [
   "owner_rate_limits",
   "agent_log_records",
   "agent_log_holders",
+  "history_routes",
+  "history_deletions",
+  "history_copy",
+  "history_edits",
   "claude_sessions",
   "claude_session_files",
   "claude_session_chunks",
@@ -1029,6 +1033,7 @@ export class OwnerStore {
       jobs: this.jobs(),
       env: this.env,
       storage: this.ctx.storage,
+      waitUntil: (promise) => this.ctx.waitUntil(promise),
       now,
     };
   }

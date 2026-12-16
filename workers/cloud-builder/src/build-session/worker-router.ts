@@ -116,7 +116,7 @@ import {
 import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
 import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
-import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
+import { readSessionObject, verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { LINKED_FILE_ROUTE, verifyLiveFileUrl } from "../linked-file.js";
@@ -1377,7 +1377,7 @@ app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
   if (!bucket) {
     return json({ error: "Session archive unavailable." }, 503);
   }
-  const object = await bucket.get(verified.objectKey);
+  const object = await readSessionObject(bucket, verified.objectKey);
   if (!object) {
     return json({ error: "Session chunk not found." }, 404);
   }

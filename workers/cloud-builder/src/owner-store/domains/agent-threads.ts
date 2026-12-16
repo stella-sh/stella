@@ -1905,6 +1905,8 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
     );
   }
   const synced = ctx.db.one<{ entries: number; synced_at: number | null }>(
+    'SELECT entries, synced_at FROM history_routes WHERE thread_id = ?', thread.thread_id,
+  ) ?? ctx.db.one<{ entries: number; synced_at: number | null }>(
     "SELECT COUNT(*) AS entries, MAX(created_at) AS synced_at FROM agent_log_records WHERE thread_id = ?",
     thread.thread_id,
   );
@@ -2056,6 +2058,13 @@ const threadDeviceId = (row: ThreadRow): string | null => {
 type DirectoryResult = AgentThreadCalls["agentThreads.directory"]["result"];
 
 const openCallOf = (db: OwnerDbReader, threadId: string, now: number): { longCall?: CurrentToolCall } => {
+  const summary = db.one<{tool: string | null; since: number | null}>(
+    'SELECT tool, since FROM history_routes WHERE thread_id = ?', threadId,
+  );
+  if (summary) {
+    const longCall = summary.tool && summary.since !== null && longToolCall({tool: summary.tool, since: summary.since}, now);
+    return longCall ? {longCall} : {};
+  }
   const newest = db.one<{ role: string; payload_json: string; created_at: number; segment: string | null }>(
     `SELECT role, payload_json, created_at, segment FROM agent_log_records
       WHERE thread_id = ? AND role <> 'checkpoint' ORDER BY seq DESC LIMIT 1`,

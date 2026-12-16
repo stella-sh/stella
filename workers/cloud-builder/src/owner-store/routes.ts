@@ -29,7 +29,6 @@ import { CLIENT_CAPABILITIES_HEADER, parseClientCapabilities } from "@stella/con
 import type { OwnerCaller, OwnerRegistry, PublicCallDef } from "./registry.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { requestPlatform } from "../billing/cost-ending.js";
-import { stageClaudeSessionChunk, type StagedClaudeSessionChunk } from "./domains/claude-sessions.js";
 
 const MAX_RPC_BODY_BYTES = 1024 * 1024;
 
@@ -37,40 +36,6 @@ type RouteEnv = Pick<
   Cloudflare.Env,
   "OWNER_GATES" | "CLOUD_BUILDER_PUBLIC_URL" | "BUILDER_SERVICE_SECRET" | "CONVERSATION_ARCHIVE"
 >;
-
-const appendClaudeSessionChunk = async (
-  env: RouteEnv,
-  caller: OwnerCaller,
-  args: unknown,
-): Promise<RpcResponse> => {
-  const commit = async (raw: boolean): Promise<{ staged: StagedClaudeSessionChunk; response: RpcResponse }> => {
-    const staged = await stageClaudeSessionChunk(env, caller.ownerId, args, { raw });
-    const response = (await ownerGateStub(env.OWNER_GATES, caller.ownerId).claudeSessionCommit({
-      staged,
-      caller,
-    })) as RpcResponse;
-    return { staged, response };
-  };
-  const first = await commit(false);
-  let response = first.response;
-  if (
-    !response.ok &&
-    first.staged.encoding &&
-    response.error.code === "BAD_REQUEST" &&
-    response.error.message === "encoding is not allowed."
-  ) {
-    response = (await commit(true)).response;
-  }
-  if (!response.ok) return response;
-  const { head, retired } = response.value as {
-    head: unknown;
-    retired: string[];
-  };
-  if (retired.length > 0 && env.CONVERSATION_ARCHIVE) {
-    await env.CONVERSATION_ARCHIVE.delete(retired).catch(() => undefined);
-  }
-  return { ok: true, value: head };
-};
 
 const rpcJson = (body: RpcResponse): Response =>
   Response.json(body, {
@@ -152,13 +117,7 @@ export const handleRpc = async (
   } catch (error) {
     return rpcJson({ ok: false, error: toBackendError(error) });
   }
-  if (name === "claudeSessions.append") {
-    try {
-      return rpcJson(await appendClaudeSessionChunk(env, caller, args));
-    } catch (error) {
-      return rpcJson({ ok: false, error: toBackendError(error) });
-    }
-  }
+  // Route before staging: small session writes join the thread’s next R2 bundle.
   if (def.scope === "owner") {
     const response = await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({
       name,

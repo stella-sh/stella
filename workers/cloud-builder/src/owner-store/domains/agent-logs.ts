@@ -25,7 +25,7 @@ import {
 import { array, json, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { sha256Hex } from "../../hash.js";
 import { log } from "../../build-session/shared/keys.js";
 
@@ -111,19 +111,18 @@ const AGENT_LOG_RECLAIM_CONTINUE_MS = 5_000;
 const SEGMENT_MAX_RECORDS = 200;
 const SEGMENT_MAX_BYTES = 2 * 1024 * 1024;
 const SEGMENTS_PER_PASS = 10;
-const SEGMENT_DELETE_BATCH = 500;
 
 type SegmentBody = { threadId: string; records: Array<[number, string]> };
 
-const agentLogsPrefix = async (ownerId: string): Promise<string> =>
+export const agentLogsPrefix = async (ownerId: string): Promise<string> =>
   `conversations/${await sha256Hex(ownerId)}/agent-logs/v1/`;
 
-const gzip = async (text: string): Promise<ArrayBuffer> =>
+export const gzip = async (text: string): Promise<ArrayBuffer> =>
   await new Response(
     new Blob([text]).stream().pipeThrough(new CompressionStream("gzip")),
   ).arrayBuffer();
 
-const gunzip = async (body: ReadableStream): Promise<string> =>
+export const gunzip = async (body: ReadableStream): Promise<string> =>
   await new Response(body.pipeThrough(new DecompressionStream("gzip"))).text();
 
 const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
@@ -264,7 +263,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
           first,
           last,
         )?.count === records.length;
-      if (!unchanged) {
+      if (!unchanged || ctx.db.one("SELECT 1 FROM history_routes WHERE thread_id = ?", oldest.thread_id)) {
         await bucket.delete(key);
         continue;
       }
@@ -327,6 +326,8 @@ const ORPHAN_MIN_AGE_MS = 60 * 60_000;
 const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) return;
+  // Migrated threads can still reference v1 objects with no gate rows.
+  if (ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) return;
   const cursor = (payload as { cursor?: unknown } | null)?.cursor;
   const prefix = await agentLogsPrefix(ctx.ownerId);
   const listed = await bucket.list({
@@ -356,7 +357,7 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
       ) !== null;
     if (!named) orphans.push(object.key);
   }
-  if (orphans.length > 0) await bucket.delete(orphans);
+  if (orphans.length > 0 && !ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) await bucket.delete(orphans);
   log("info", "agent_logs_orphans_swept", {
     listed: listed.objects.length,
     deleted: orphans.length,
@@ -375,7 +376,7 @@ const historyMissing = (): RpcError =>
 const segmentPayloads = async (ctx: OwnerContext, threadId: string, key: string): Promise<Map<number, string>> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "This agent's older history isn't available right now.");
-  const object = await bucket.get(key);
+  const object = await bucket.get(key.startsWith("@") && ctx.historyPrefix ? `${ctx.historyPrefix}log/${key.slice(1)}.json.gz` : key);
   if (!object) throw historyMissing();
   const body = JSON.parse(await gunzip(object.body)) as SegmentBody;
   if (body.threadId !== threadId) throw historyMissing();
@@ -405,13 +406,17 @@ export const setAgentLogHolder = (
 ): void => {
   const previous = db.one<{ holder: string }>("SELECT holder FROM agent_log_holders WHERE thread_id = ?", args.threadId)?.holder;
   const moved = previous !== undefined && previous !== args.holder;
-  const sealedFrom = moved
+  const routed = moved && !db.memory?.has("history.shard") && db.one("SELECT 1 FROM history_routes WHERE thread_id = ?", args.threadId);
+  if (routed) {
+    db.run("UPDATE history_routes SET epoch = epoch + 1 WHERE thread_id = ?", args.threadId);
+  }
+  const sealedFrom = moved && !routed
     ? (db.one<{ created: number | null }>(
         "SELECT MIN(created_at) AS created FROM agent_log_records WHERE thread_id = ? AND revision IS NOT NULL AND segment IS NULL",
         args.threadId,
       )?.created ?? null)
     : null;
-  if (moved) db.run("UPDATE agent_log_records SET revision = NULL WHERE thread_id = ? AND revision IS NOT NULL", args.threadId);
+  if (moved && !routed) db.run("UPDATE agent_log_records SET revision = NULL WHERE thread_id = ? AND revision IS NOT NULL", args.threadId);
   db.run(
     `INSERT INTO agent_log_holders (thread_id, conversation_id, holder, cwd, updated_at, archive_after) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (thread_id) DO UPDATE SET holder = excluded.holder,
@@ -541,6 +546,9 @@ const commitAppend = (
   staged?: { plan: Array<number | undefined>; keys: Map<number, string> },
 ): AppendResult | undefined => {
   const write = (): AppendResult | undefined => {
+    if (!ctx.historyPrefix && ctx.db.one("SELECT 1 FROM history_deletions WHERE thread_id = ?", args.threadId)) {
+      throw new RpcError("CONFLICT", "This history was erased.");
+    }
     const held = readHolder(ctx.db, args.threadId);
     if (held && held.holder !== args.holder) refuseMoved();
     if (staged) {
@@ -639,7 +647,7 @@ const commitAppend = (
 const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
-  const prefix = await agentLogsPrefix(ctx.ownerId);
+  const prefix = ctx.historyPrefix ?? await agentLogsPrefix(ctx.ownerId);
   for (let attempt = 0; attempt < STAGE_ATTEMPTS; attempt += 1) {
     const held = readHolder(ctx.db, args.threadId);
     if (held && held.holder !== args.holder) refuseMoved();
@@ -691,7 +699,7 @@ const append = async (ctx: OwnerContext, sent: AppendArgs): Promise<AppendResult
     "Agent sync is going too fast. It will retry shortly.",
   );
   const result = args.records.some(isLarge) ? await appendLarge(ctx, args) : commitAppend(ctx, args)!;
-  scheduleArchive(ctx, ctx.now + Math.min(AGENT_LOG_ARCHIVE_EVERY_MS, inlineMs(ctx) + AGENT_LOG_ARCHIVE_CONTINUE_MS));
+  if (!ctx.historyPrefix) scheduleArchive(ctx, ctx.now + Math.min(AGENT_LOG_ARCHIVE_EVERY_MS, inlineMs(ctx) + AGENT_LOG_ARCHIVE_CONTINUE_MS));
   return result;
 };
 
@@ -715,10 +723,15 @@ const read = async (
   let after = args.afterSeq;
   let checkpoint: AgentLogCalls["agentLogs.read"]["result"]["checkpoint"];
   if (after < 0 && !exact) {
-    const newest = ctx.db.one<{ payload_json: string }>(
-      "SELECT payload_json FROM agent_log_records WHERE thread_id = ? AND role = 'checkpoint' ORDER BY seq DESC LIMIT 1",
+    const newest = ctx.db.one<{ seq: number; payload_json: string; segment: string | null }>(
+      "SELECT seq, payload_json, segment FROM agent_log_records WHERE thread_id = ? AND role = 'checkpoint' ORDER BY seq DESC LIMIT 1",
       args.threadId,
     );
+    if (newest?.segment) {
+      const checkpoint = (await segmentPayloads(ctx, args.threadId, newest.segment)).get(newest.seq);
+      if (checkpoint === undefined) throw historyMissing();
+      newest.payload_json = checkpoint;
+    }
     const payload = newest ? (JSON.parse(newest.payload_json) as AgentLogCheckpointPayload) : undefined;
     if (payload?.firstKeptSeq !== undefined) {
       after = payload.firstKeptSeq - 1;
@@ -840,28 +853,6 @@ const threadHistory = async (
   };
 };
 
-export const deleteConversationAgentLogs = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  const threads = db
-    .all<{ thread_id: string }>("SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?", conversationId)
-    .map((row) => row.thread_id);
-  const segments: string[] = [];
-  for (const threadId of threads) {
-    for (const row of db.all<{ segment: string }>(
-      "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
-      threadId,
-    )) {
-      segments.push(row.segment);
-    }
-  }
-  for (let index = 0; index < segments.length; index += SEGMENT_DELETE_BATCH) {
-    jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments.slice(index, index + SEGMENT_DELETE_BATCH) });
-  }
-  for (const threadId of threads) {
-    db.run("DELETE FROM agent_log_records WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
-  }
-  db.run("DELETE FROM agent_log_holders WHERE conversation_id = ?", conversationId);
-};
-
 const threadIdArg = string({ min: 1, max: 256 });
 
 const recordsArg = array(
@@ -918,6 +909,13 @@ const parseHistory = (raw: unknown): AgentLogCalls["agentLogs.history"]["args"] 
   const query = args.query;
   if (!query || typeof query !== "object" || Array.isArray(query)) throw new RpcError("BAD_REQUEST", "query must be an object.");
   return { threadId: args.threadId, query: query as Record<string, unknown> };
+};
+
+export const stopLegacyLogArchive = (ctx: OwnerContext): void => {
+  ctx.jobs.cancel(AGENT_LOG_ARCHIVE_JOB_ID);
+  ctx.jobs.cancel(AGENT_LOG_ORPHAN_SWEEP_JOB_ID);
+  ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
+  ctx.storage.kv.delete(AGENT_LOG_RECLAIM_KEY);
 };
 
 export const agentLogsDomain = {
@@ -977,15 +975,5 @@ export const agentLogsDomain = {
     "agentLogs.cloudRead": (ctx, raw) => read(ctx, readParser(raw)),
     "agentLogs.cloudHistory": (ctx, raw) => threadHistory(ctx, parseHistory(raw)),
   },
-  purge: async (ctx) => {
-    ctx.db.run("DELETE FROM agent_log_records");
-    ctx.db.run("DELETE FROM agent_log_holders");
-    ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
-    ctx.storage.kv.delete(AGENT_LOG_RECLAIM_KEY);
-    const bucket = ctx.env.CONVERSATION_ARCHIVE;
-    if (!bucket) return { pending: false };
-    const listed = await bucket.list({ prefix: await agentLogsPrefix(ctx.ownerId), limit: 1_000 });
-    if (listed.objects.length > 0) await bucket.delete(listed.objects.map((entry) => entry.key));
-    return { pending: listed.truncated };
-  },
+  // historyDomain owns the bounded account deletion for both generations.
 } satisfies OwnerDomain;

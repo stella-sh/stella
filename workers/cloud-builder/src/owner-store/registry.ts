@@ -258,6 +258,9 @@ export type OwnerContext = {
   jobs: OwnerJobs;
   env: Cloudflare.Env;
   storage: DurableObjectStorage;
+  /** Only set on the history object, never on the owner's gate. */
+  historyPrefix?: string;
+  waitUntil?(promise: Promise<void>): void;
   now: number;
 };
 

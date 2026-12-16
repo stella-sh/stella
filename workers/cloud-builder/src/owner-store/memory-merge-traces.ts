@@ -1,4 +1,4 @@
-import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
+import { deleteThreadHistory } from "./history-routes.js";
 import type { OwnerContext } from "./registry.js";
 
 /** The agent threads under `threadPrefix` that left anything with this owner. */
@@ -6,10 +6,12 @@ export const agentThreadsWithPrefix = (ctx: OwnerContext, threadPrefix: string):
   const named = `substr(thread_id, 1, ${threadPrefix.length}) = ?`;
   const rows = ctx.db.all<{ thread_id: string }>(
     `SELECT thread_id FROM agent_threads WHERE ${named}
+     UNION SELECT thread_id FROM history_routes WHERE ${named}
      UNION SELECT thread_id FROM agent_log_holders WHERE ${named}
      UNION SELECT thread_id FROM agent_report_outbox WHERE ${named}
      UNION SELECT thread_id FROM agent_events WHERE ${named}
      UNION SELECT thread_id FROM claude_sessions WHERE ${named}`,
+    threadPrefix,
     threadPrefix,
     threadPrefix,
     threadPrefix,
@@ -46,6 +48,7 @@ export const purgeAgentThreadTraces = async (
   const list = JSON.stringify(threads);
   for (const row of ctx.db.all<{ conversation_id: string | null }>(
     `SELECT conversation_id FROM agent_threads WHERE ${named}
+     UNION SELECT conversation_id FROM history_routes WHERE ${named}
      UNION SELECT conversation_id FROM agent_log_holders WHERE ${named}
      UNION SELECT conversation_id FROM agent_report_outbox WHERE ${named}
      UNION SELECT conversation_id FROM agent_events WHERE ${named}
@@ -55,9 +58,11 @@ export const purgeAgentThreadTraces = async (
     list,
     list,
     list,
+    list,
   )) {
     if (row.conversation_id) conversationIds.add(row.conversation_id);
-  }  const conversations = [...conversationIds].sort();
+  }
+  const conversations = [...conversationIds].sort();
   const cleaned = new Set(cleanedConversations);
   let requests = 0;
   for (const conversationId of conversations) {
@@ -82,7 +87,7 @@ export const purgeAgentThreadTraces = async (
       if (verdict.done === true) break;
     }
     cleaned.add(conversationId);
-  }  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+  }
   for (const threadId of threads) {
     for (const { turn_id } of ctx.db.all<{ turn_id: string }>("SELECT turn_id FROM agent_turns WHERE thread_id = ?", threadId)) {
       ctx.jobs.cancel(`dispatch:${turn_id}`);
@@ -116,26 +121,7 @@ export const purgeAgentThreadTraces = async (
     ctx.db.run("DELETE FROM agent_hosted_turns WHERE thread_id = ?", threadId);
     ctx.db.run("DELETE FROM usage_limit_pauses WHERE thread_id = ?", threadId);
     ctx.db.run("DELETE FROM agent_events WHERE thread_id = ?", threadId);
-    const segments = ctx.db
-      .all<{ segment: string }>(
-        "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
-        threadId,
-      )
-      .map((row) => row.segment);
-    if (segments.length > 0) ctx.jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments });
-    ctx.db.run("DELETE FROM agent_log_records WHERE thread_id = ?", threadId);
-    ctx.db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
-    const chunks = ctx.db
-      .all<{ object_key: string }>("SELECT object_key FROM claude_session_chunks WHERE thread_id = ?", threadId)
-      .map((row) => row.object_key);
-    if (chunks.length > 0) {
-      if (!bucket) throw new Error("Session sync storage isn't available.");
-      for (let index = 0; index < chunks.length; index += 500) await bucket.delete(chunks.slice(index, index + 500));
-    }
-    ctx.db.run("DELETE FROM claude_session_chunks WHERE thread_id = ?", threadId);
-    ctx.db.run("DELETE FROM claude_session_files WHERE thread_id = ?", threadId);
-    ctx.db.run("DELETE FROM claude_session_supersessions WHERE thread_id = ?", threadId);
-    ctx.db.run("DELETE FROM claude_sessions WHERE thread_id = ?", threadId);
+    deleteThreadHistory(ctx.db, ctx.jobs, threadId);
     ctx.db.run("DELETE FROM agent_threads WHERE thread_id = ?", threadId);
   }
   return { done: true, cleanedConversations: [...cleaned], threads: threads.length, conversations: conversations.length };
