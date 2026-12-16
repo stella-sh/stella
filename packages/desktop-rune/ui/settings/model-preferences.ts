@@ -23,7 +23,7 @@ const CHAT_MODEL_KEYS = new Set<keyof LocalModelPreferences>([
   "claudeCodeReasoningEffort",
 ]);
 
-const EVERY_PROVIDER: ReadonlySet<string> = { has: () => true } as unknown as ReadonlySet<string>;
+export const EVERY_PROVIDER: ReadonlySet<string> = { has: () => true } as unknown as ReadonlySet<string>;
 
 const system = () => window.desktop?.system;
 

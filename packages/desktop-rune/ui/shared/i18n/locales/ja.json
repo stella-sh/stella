@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "モデルを選択",
       "upgrade": "アップグレード",
-      "openAiPlans": "AI プランを開く",
+      "openAiPlans": "アカウントメニューを開く",
       "chatGptMissing": {
         "title": "このコンピュータで ChatGPT にサインインしてください",
-        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。「設定 › AI プラン」でサインインするか、別のモデルを選んでください。"
+        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。アカウントメニューからサインインするか、別のモデルを選んでください。"
       },
       "keyNeeded": {
         "title": "プロバイダのキーが必要です",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT にもう一度サインインしてください",
-        "description": "ChatGPT がこのコンピュータのサインインを終了しました。「AI プラン」でもう一度サインインするか、別のモデルを選んでください。"
+        "description": "ChatGPT がこのコンピュータのサインインを終了しました。アカウントメニューからもう一度サインインするか、別のモデルを選んでください。"
       },
       "chatGptPlanUnavailable": {
         "title": "このアカウントでは ChatGPT で Stella を利用できません",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "このコンピュータでは Gemini からサインアウトしています",
-        "description": "「設定 › AI プラン」で Google でサインインするか、別のモデルを選んでください。"
+        "description": "アカウントメニューから Google でサインインするか、別のモデルを選んでください。"
       },
       "providerUsageLimit": {
         "title": "モデルプロバイダの上限に達しました",
@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "既存の Stella セッションは引き続き有効です。もう一度サインインをお試しいただけます。"
     },
     "integrations": {
-      "connectStellaApp": "Stella アプリに接続",
       "connectTitle": "接続",
       "connected": "接続済み",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "あなたのスマートフォン",
       "signInHeadline": "サインインして始めましょう",
       "signInSub": "{provider} を接続するには、Stella アカウントにサインインしてください。",
-      "signInToConnect": "接続するには Stella にサインインしてください",
       "getApp": {
         "appStoreQrAlt": "スキャンして App Store から Stella をダウンロード",
         "platformLabel": "モバイルプラットフォームを選択",
         "playStoreQrAlt": "スキャンして Google Play から Stella をダウンロード",
-        "title": "アプリを入手"
+        "title": "アプリを入手",
+        "sameAccount": "スマホとこのコンピュータで同じ Stella アカウントを使ってください。"
       }
     },
     "legal": {
@@ -3583,9 +3582,7 @@
         "deletionScheduled": "アカウントの削除が予約されました。完了したらメールでお知らせします。",
         "signInBeforeDelete": "アカウントを削除する前にサインインしてください。"
       },
-      "signedInToStellaAs": "{email} で Stella にサインイン中",
-      "aiManage": "管理",
-      "aiSummary": "Claude、ChatGPT、Gemini"
+      "signedInToStellaAs": "{email} で Stella にサインイン中"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "アシスタントのモデルピッカー",
@@ -3796,56 +3793,23 @@
     },
     "engineAccounts": {
       "active": "使用中",
-      "addInCloud": "クラウド",
-      "addOnComputer": "このコンピュータ",
       "cardIntro": "契約済みの Claude、ChatGPT、または Gemini のプランを使います。",
       "chatgptBrowserWaiting": "ブラウザで ChatGPT へのサインインを完了してください。",
-      "chatgptCloudSignedIn": "クラウドは ChatGPT にサインイン済みです。",
-      "chatgptComputerSignedIn": "このコンピュータは ChatGPT にサインイン済みです。",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "{place} で追加",
         "automatic": "デフォルト",
-        "automaticToast": "各コンピュータが自身の Claude Code ログインを使うようになりました。",
         "chosen": "選択済み",
-        "chosenToast": "{email} がすべてのコンピュータとクラウドで使われるようになりました。",
-        "cliMissing": "Claude Code がインストールされていません",
         "cloud": "クラウド",
-        "notSignedIn": "未サインイン",
         "offline": "オフライン",
         "otherComputer": "別のコンピュータ",
-        "signedInOn": "{place} は Claude にサインイン済みです。",
-        "signedInOnAs": "{place} は {email} で Claude にサインイン済みです。",
         "thisComputer": "{name}（このコンピュータ）",
-        "thisComputerUnnamed": "このコンピュータ",
         "unknown": "まだ Claude Code のログインが報告されていません",
         "ownLogin": "各コンピュータ自身のログイン",
-        "ownLoginHint": "各コンピュータで Claude Code がサインインしているアカウント",
-        "ownLoginHere": "このコンピュータの Claude Code ログイン",
-        "everywhere": "すべてのコンピュータとクラウド",
         "usedOn": "{places} で使用",
-        "noteEnded": "{place}: サインインの期限が切れました。",
-        "noteEnding": "{place}: サインインは {date} に期限切れになります。",
-        "noteMissingChosen": "{place} は {email} にサインインしていません。",
         "noteSignedOut": "{place} はサインインしていません。",
         "cloudStart": "クラウド",
         "cloudInline": "クラウド",
-        "thisComputerInline": "このコンピュータ",
-        "rowNotChosen": "{chosen} ではなく {email} を使用",
-        "rowEnded": "サインインの期限切れ",
-        "rowEnding": "サインインは {date} に期限切れ",
-        "automaticHint": "各コンピュータの Claude Code で既にサインインしているアカウントを使います",
-        "chooseNote": "選んだアカウントは、すべてのコンピュータとクラウドで使われます。",
-        "inUseTitle": "現在使用中",
-        "missingChosen": "{email} はここではサインインしていません。",
-        "missingChosenFallback": "{email} はここではサインインしていないため、このコンピュータのログインを使います。",
-        "ownLoginNote": "このコンピュータの Claude Code ログイン：{email}",
-        "reasonCloudLogin": "クラウドのログイン",
-        "reasonOtherLogin": "Stella で追加",
-        "reasonOwnLogin": "このコンピュータの Claude Code ログイン",
-        "reasonSelected": "Stella で選択",
-        "noteKeychain": "{place}: サインインは保存されたままですが、Mac のキーチェーンで見つかりません。",
-        "rowKeychain": "キーチェーンに見つかりません"
+        "automaticHint": "各コンピュータの Claude Code で既にサインインしているアカウントを使います"
       },
       "claudeLogin": {
         "approve": "開いた Anthropic のページで承認すると、自動的に完了します。",
@@ -3865,59 +3829,36 @@
       "claudeSyncNote": "ツールの出力を含む Claude Code のセッション全体が Stella のクラウドに同期されます。",
       "claudeSyncNoteSelfHosted": "ツールの出力を含む Claude Code のセッション全体が、あなたの Stella サーバーに同期されます。",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "ここで Claude を使うには、このコンピュータに Claude Code をインストールしてください。",
       "connecting": "接続中…",
       "enablePlanUsage": "ChatGPT のプランの使用を有効にする",
-      "enablePlanUsageCloud": "クラウドで ChatGPT のプランの使用を有効にする",
       "errorGeneric": "うまくいきませんでした。もう一度お試しください。",
       "finish": "接続",
       "moreLabel": "{name} のオプション",
       "openChatgptAgain": "ChatGPT をもう一度開く",
       "pasteHintChatgpt": "ChatGPT が開いたページのアドレスをコピーして、ここに貼り付けてください。",
       "pastePlaceholderUrl": "ここにアドレスを貼り付け",
-      "placeComputer": "このコンピュータ",
-      "placeInUse": "{place}：使用中",
-      "placeSignedIn": "{place}：サインイン済み",
-      "placeSignedOut": "{place}：未サインイン",
-      "planUsageOffBody": "アカウントで「ChatGPT のプランの使用を有効にする」を選ぶか、別のモデルを選んでください。",
+      "planUsageOffBody": "アカウントメニューで該当するアカウントの「サインイン」を押すか、別のモデルを選んでください。",
       "planUsageOffTitle": "サインイン済みですが、ChatGPT プランの使用が有効になっていません",
       "remove": "削除",
       "removed": "削除しました。",
-      "revokeTitleCloud": "クラウドで ChatGPT からサインアウトしました",
-      "revokeTitleComputer": "このコンピュータでサインアウトしました",
-      "revokeUnconfirmed": "ChatGPT でサインアウトが確認されませんでした。ChatGPT の設定で Stella の接続を解除できます。",
       "signIn": "サインイン",
       "signInAgain": "もう一度サインイン",
-      "signInCloud": "クラウドでサインイン",
       "signInComputer": "このコンピュータでサインイン",
       "signOut": "サインアウト",
       "signOutCloud": "クラウドからサインアウト",
       "signOutComputer": "このコンピュータでサインアウト",
       "signedOut": "サインアウトしました。",
       "signedOutLogin": "サインアウト済みの Claude Code ログイン",
-      "statusPlanUsageOff": "ChatGPT のプランの使用が有効になっていません",
-      "statusReauth": "引き続き使うにはもう一度サインインしてください",
-      "statusReauthCloud": "クラウドで使うにはもう一度サインインしてください",
-      "statusReauthComputer": "このコンピュータで使うにはもう一度サインインしてください",
-      "useAccount": "このアカウントを使う",
       "inUse": "使用中",
       "use": "使用",
       "notConnected": "未接続",
       "manageUsage": "使用量を管理",
-      "detailsLabel": "すべてのアカウントとコンピュータ",
-      "detailsLabelChatgpt": "すべてのアカウント",
       "accountsLabel": "アカウント",
-      "computersLabel": "コンピュータ",
       "addAccount": "アカウントを追加",
-      "whereBoth": "このコンピュータとクラウド",
       "whereComputer": "このコンピュータのみ",
       "whereCloud": "クラウドのみ",
-      "whereNone": "サインインしていません",
-      "stellaModels": "Stella のモデル",
-      "stellaModelsHint": "Stella プランに含まれます",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Google でログイン",
-      "antigravitySignedIn": "このコンピュータは Gemini にログインしています。",
       "antigravityHint": "Google のプランを使います",
       "antigravityOpened": "Google のログインページをブラウザで開きました。そこでログインし、表示されたコードを貼り付けてください。",
       "antigravityCode": "Google に表示されたコードを貼り付け",
@@ -3938,7 +3879,7 @@
       "continueWithChatgpt": "ChatGPT で続ける",
       "planWelcomeTitle": "ChatGPT プランを使用中です",
       "planWelcomeBody": "Stella での ChatGPT へのリクエストは、ChatGPT プランの利用枠から消費されます。使用量の確認と Stella の上限の設定は、ChatGPT の設定で行えます。",
-      "openAiPlans": "AI プランを開く"
+      "openAiPlans": "アカウントメニューを開く"
     },
     "engineModels": {
       "ariaLabel": "{engine} のモデル",
@@ -3976,15 +3917,11 @@
       },
       "offline": "オフライン",
       "online": "オンライン",
-      "state": {
-        "asking": "そのコンピュータで回答待ち",
-        "declined": "そのコンピュータで拒否",
-        "enabled": "作業を受け付け中",
-        "notEnabled": "有効になっていません"
-      },
       "thisComputer": "このコンピュータ",
-      "title": "あなたのコンピュータ",
-      "unnamed": "コンピュータ"
+      "title": "ほかのデバイスからの作業",
+      "unnamed": "コンピュータ",
+      "description": "スマートフォンやほかのコンピュータの Stella が、オンにしたコンピュータでタスクを始められるようにします。",
+      "asking": "そのコンピュータで回答待ち"
     },
     "language": {
       "description": "アプリと Stella の返答に使います。",
@@ -4220,7 +4157,8 @@
         "permissions": "macOS でアクセシビリティ・画面収録・マイクへのアクセスを許可します。",
         "shortcuts": "音声入力と音声のショートカットを変更します。",
         "speaker": "Stella の声を再生するスピーカーまたはヘッドフォンを選びます。",
-        "wakeWord": "「Hey Stella」を待ち受けて音声会話または音声入力を開始します。"
+        "wakeWord": "「Hey Stella」を待ち受けて音声会話または音声入力を開始します。",
+        "connectors": "Stella が Gmail、Google Calendar、Google Docs、Google Drive を使えるようにします。"
       },
       "noResultsBody": "より短い、または別の言葉でお試しください。",
       "noResultsTitle": "「{query}」に一致する設定はありません",
@@ -4410,10 +4348,6 @@
       "title": "匿名の利用カウントを送信",
       "description": "インストール数、日々の利用、回答した AI の種類を数えます。メッセージやファイルは含まれません。",
       "error": "この設定を変更できませんでした。もう一度お試しください。"
-    },
-    "thisComputerWork": {
-      "description": "スマートフォンやほかのコンピュータの Stella が、このコンピュータでタスクを始められるようにします。",
-      "title": "ほかのデバイスからの作業"
     },
     "approvalRules": {
       "title": "確認なしで許可",
@@ -4715,28 +4649,26 @@
       "failedTitle": "キャプチャできませんでした"
     },
     "connectors": {
-      "desktopRequired": "コネクタは Stella デスクトップアプリで利用できます。",
       "empty": "利用できるコネクタはまだありません。",
       "loading": "コネクタを読み込み中…",
       "noMatches": "その検索に一致するコネクタはありません。",
       "searchLabel": "コネクタを検索",
-      "searchPlaceholder": "検索",
       "title": "コネクタ",
-      "noMatchesTitle": "一致なし",
-      "noMatchesBody": "別の名前で試してください。",
       "addAccount": "別のアカウントを追加",
       "setPrimary": "メインに設定",
       "primary": "メイン",
       "removeAccountBody": "Stella は {connector} でこのアカウントを使わなくなります。",
       "removeAccountTitle": "{account} を削除しますか？",
       "removeAccount": "削除",
-      "on": "オン",
-      "off": "オフ",
-      "categoryTools": {
-        "other": "{category} · {count} 個のツール"
-      },
       "accountsLabel": "{connector} のアカウント",
-      "genericError": "問題が発生しました。"
+      "genericError": "問題が発生しました。",
+      "reconnect": "再接続",
+      "about": {
+        "gmail": "メールの検索、ラベル付け、下書き、送信。",
+        "googlecalendar": "予定の確認と変更、空き時間の検索。",
+        "googledocs": "ドキュメントの閲覧、作成、コメント。",
+        "googledrive": "ファイルの検索、ダウンロード、整理。"
+      }
     },
     "display": {
       "agentThread": {
@@ -5287,8 +5219,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "プランと使用量",
       "theme": "テーマ",
+      "add": "追加",
+      "devices": "デバイス",
+      "upgrade": "アップグレード",
+      "managePlan": "管理",
+      "back": "{when}に再開",
+      "usedUp": "使い切りました",
+      "left": "残り{percent}",
+      "starterAi": "スターター AI",
+      "planUsage": "プランと使用量",
       "phone": "スマホで Stella"
     },
     "cloudStartup": {
@@ -5312,21 +5252,16 @@
         "offline": "オフライン",
         "updating": "アップデート中",
         "reconnecting": "再接続中",
-        "notEnabled": "有効になっていません",
         "asking": "承認待ち",
-        "declined": "拒否されました",
         "notReady": "準備ができていません"
       },
-      "title": "Stella が作業する場所",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella は移動できませんでした",
       "cloud": "クラウド",
-      "cloudSignIn": "クラウド、サインイン",
       "computer": "コンピュータ",
       "automatic": "自動",
       "thisComputer": "このコンピュータ",
       "deviceWithNote": "{name}、{note}",
-      "enableComputer": "コンピュータを有効にする…"
+      "turnOn": "オンにする"
     },
     "stellaMenu": {
       "showPet": "ペットを表示",
@@ -5414,6 +5349,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella が作業する場所",
+      "withPlan": "プランで利用可能",
+      "phone": "スマートフォン",
+      "addPhone": "スマートフォンを追加",
+      "addAnotherPhone": "別のスマートフォンを追加"
     }
   },
   "sidebar": {

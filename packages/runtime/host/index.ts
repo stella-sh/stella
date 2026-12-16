@@ -3694,6 +3694,12 @@ export class StellaRuntimeHost {
       },
     );
     peer.registerNotificationHandler(
+      NOTIFICATION_NAMES.PLAN_READINGS_CHANGED,
+      () => {
+        this.events.emit("plan-readings-changed", undefined);
+      },
+    );
+    peer.registerNotificationHandler(
       NOTIFICATION_NAMES.PI_CHAT_EVENTS,
       (params) => {
         this.events.emit("pi-chat-events", params);

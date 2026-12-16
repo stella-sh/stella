@@ -164,6 +164,7 @@ export class ClaudeLocalAccounts {
   private readonly installListeners = new Set<(progress: ClaudeCliInstallProgress) => void>();
   private readonly installAbort = new AbortController();
   private readonly rejected = new Map<string, number | null>();
+  private pickedHere: string | null | undefined;
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   private configsFull = false;
   private refreshingFull = false;
@@ -818,7 +819,7 @@ export class ClaudeLocalAccounts {
 
   private activeConfig(): ConfigStatus | null {
     const signedIn = (this.configs ?? []).filter((config) => config.loggedIn);
-    const wanted = lower(this.chosenAccount()?.email);
+    const wanted = lower(this.chosenAccount()?.email ?? this.localChoice());
     return (
       (wanted ? signedIn.find((config) => lower(config.email) === wanted) : undefined) ??
       signedIn.find((config) => config.isDefault) ??
@@ -827,8 +828,30 @@ export class ClaudeLocalAccounts {
     );
   }
 
+  /** A pick made without a Stella account, which is where a pick for every computer is kept. */
+  private localChoice(): string | undefined {
+    if (this.options.engineAccounts.settings()) return undefined;
+    if (this.pickedHere === undefined) {
+      let saved: { pickedHere?: unknown } = {};
+      try {
+        saved = JSON.parse(fs.readFileSync(path.join(this.accountsDir, ACTIVE_FILE), "utf8")) as { pickedHere?: unknown };
+      } catch {}
+      this.pickedHere = text(saved.pickedHere) ?? null;
+    }
+    return this.pickedHere ?? undefined;
+  }
+
+  async choose(configId: string): Promise<{ ok: true }> {
+    if (!this.configs) await this.refresh();
+    const config = this.configs?.find((entry) => entry.configId === configId);
+    if (!config?.email) throw new Error(t("claudeLogin.errors.noLogin"));
+    this.pickedHere = config.email;
+    this.broadcastIfChanged();
+    return { ok: true };
+  }
+
   private reasonFor(config: ConfigStatus): "selected" | "own_login" | "other_login" {
-    const wanted = lower(this.chosenAccount()?.email);
+    const wanted = lower(this.chosenAccount()?.email ?? this.localChoice());
     if (wanted && lower(config.email) === wanted) return "selected";
     return config.isDefault ? "own_login" : "other_login";
   }
@@ -940,10 +963,11 @@ export class ClaudeLocalAccounts {
   private rememberActive(state: ClaudeLocalAccountsState): void {
     if (!this.configs || this.configs.some((config) => !config.known)) return;
     const file = path.join(this.accountsDir, ACTIVE_FILE);
-    let previous: { chosenEmail?: unknown } = {};
+    let previous: { chosenEmail?: unknown; pickedHere?: unknown } = {};
     try {
-      previous = JSON.parse(fs.readFileSync(file, "utf8")) as { chosenEmail?: unknown };
+      previous = JSON.parse(fs.readFileSync(file, "utf8")) as { chosenEmail?: unknown; pickedHere?: unknown };
     } catch {}
+    const pickedHere = this.pickedHere === undefined ? text(previous.pickedHere) : this.pickedHere;
     const chosenEmail = this.options.engineAccounts.settings()
       ? state.chosenEmail
       : text(previous.chosenEmail);
@@ -952,6 +976,7 @@ export class ClaudeLocalAccounts {
       configId: state.activeConfigId,
       ...(active?.email ? { email: active.email } : {}),
       ...(chosenEmail ? { chosenEmail } : {}),
+      ...(pickedHere ? { pickedHere } : {}),
       ...(this.rejected.size ? { rejected: Object.fromEntries(this.rejected) } : {}),
     };
     try {

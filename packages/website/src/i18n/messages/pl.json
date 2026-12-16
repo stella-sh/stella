@@ -1831,7 +1831,7 @@
       "questions": [
         {
           "q": "Czy Stella może korzystać z mojego planu Gemini?",
-          "a": "Tak. Zaloguj się przez Google w Ustawieniach, Plany AI, a Gemini zadziała na komputerze, na którym się zalogowałeś. Kroki znajdziesz w [Używaj planu Gemini na swoim komputerze](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Tak. Zaloguj się przez Google w sekcji Plany AI, a Gemini zadziała na komputerze, na którym się zalogowałeś. Kroki znajdziesz w [Używaj planu Gemini na swoim komputerze](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Czy Stella może pracować z moim kontem Google?",
