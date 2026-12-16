@@ -934,6 +934,10 @@ fn main() {
         Some(after) => app.release_gpu_after(after),
         None => app,
     };
+    let app = match release_gpu_minimized_after() {
+        Some(after) => app.release_gpu_when_minimized(after),
+        None => app,
+    };
     // A visible window nobody touches lands its decorative loops, then holds its last frame
     // without the GPU (RUNE_LAND_LOOPS_AFTER_S / RUNE_VISIBLE_GPU_SLEEP_AFTER_S override, 0 = never).
     #[cfg(target_os = "macos")]
@@ -1068,10 +1072,19 @@ fn main() {
 }
 
 fn release_gpu_after() -> Option<std::time::Duration> {
-    const DEFAULT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-    match std::env::var("STELLA_RUNE_RELEASE_GPU_AFTER_S").ok().and_then(|s| s.trim().parse::<f64>().ok()) {
+    secs_from_env("STELLA_RUNE_RELEASE_GPU_AFTER_S", std::time::Duration::from_secs(5 * 60))
+}
+
+/// How long the window stays minimized before its GPU goes: long enough that minimizing for a moment costs nothing.
+fn release_gpu_minimized_after() -> Option<std::time::Duration> {
+    secs_from_env("STELLA_RUNE_RELEASE_GPU_MINIMIZED_AFTER_S", std::time::Duration::from_secs(30))
+}
+
+/// The seconds `key` sets (0 never), or `default`.
+fn secs_from_env(key: &str, default: std::time::Duration) -> Option<std::time::Duration> {
+    match std::env::var(key).ok().and_then(|s| s.trim().parse::<f64>().ok()) {
         Some(secs) if secs == 0.0 => None,
-        Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(DEFAULT)),
-        None => Some(DEFAULT),
+        Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(default)),
+        None => Some(default),
     }
 }
