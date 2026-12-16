@@ -1059,7 +1059,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       case "agent_thought_chunk":
         if (!turn) return endStray(proc);
         if (update.content?.type === "text" && update.content.text) releaseNotice(proc, turn);
-        if ( update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
+        if (update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
         return;
       case "tool_call":
         if (!turn) return endStray(proc);
@@ -1460,7 +1460,9 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       // A slash command can complete silently, as can a worker that delivered its report through a tool.
       if (!turn.finalText.trim() && result?.stopReason !== "refusal" &&
           !text.startsWith("/") && !(request.ref.role === "worker" && turn.calls.size)) {
-        throw errorWith("ANTIGRAVITY_CLI_EMPTY_RESULT", "Gemini finished without a reply. Send your message again.");
+        throw errorWith("ANTIGRAVITY_CLI_EMPTY_RESULT", turn.calls.size || turn.worked
+          ? "Gemini stopped after starting work. Ask it to continue and check what it already did."
+          : "Gemini finished without a reply. Send your message again.");
       }
       const usage = result?.usage;
       const finalStop = result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn";

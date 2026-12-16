@@ -179,6 +179,18 @@ export const messageErrorOutcome = (kind: Exclude<TurnErrorKind, "usage-limit-pa
   }
 };
 
+// Bounded terminal evidence. Never transmit model text, provider messages, plans or account IDs.
+const MESSAGE_DIAGNOSTICS = [
+  "hidden", "empty", "model-error", "faulted", "restart-limit", "interrupted", "journal-empty", "journal-partial",
+  "agy-empty-result", "agy-idle-timeout", "agy-result-error", "agy-spawn-failed", "agy-process-ended",
+  "agy-warning", "agy-refusal", "agy-model-restriction", "agy-failed",
+] as const;
+export type MessageDiagnostic = (typeof MESSAGE_DIAGNOSTICS)[number];
+export const isMessageDiagnostic = (value: unknown): value is MessageDiagnostic =>
+  typeof value === "string" && (MESSAGE_DIAGNOSTICS as readonly string[]).includes(value);
+export const isAgyVersion = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{1,2}\.\d{1,3}\.\d{1,4}$/u.test(value);
+
 export type MessageOutcome = "pending" | "answered" | "cancelled" | "no_reply" | ReturnType<typeof messageErrorOutcome>;
 
 const MESSAGE_OUTCOMES: ReadonlySet<string> = new Set([
@@ -422,7 +434,7 @@ export type AnonymousCountEvent =
     }
   | { type: "found_via"; answer: FoundViaChoice }
   | { type: "setup_step"; step: SetupStep }
-  | { type: "message_outcome"; outcome: MessageOutcome; engine: AnonymousCountEngine }
+  | { type: "message_outcome"; outcome: MessageOutcome; engine: AnonymousCountEngine; diagnostic?: MessageDiagnostic; agyVersion?: string }
   | { type: "answered_by"; engines: AnswerEngine[] }
   | { type: "day1_message"; n: number; engine: AnonymousCountEngine }
   | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine }
@@ -480,7 +492,7 @@ export type AnonymousCountRequest =
   | { type: "first_reply" }
   | { type: "setup_step"; step: SetupStep }
   | { type: "message_sent"; sendId: string; alias?: string }
-  | { type: "message_result"; sendId: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine }
+  | { type: "message_result"; sendId: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine; diagnostic?: MessageDiagnostic }
   | { type: "turn_error"; kind: TurnErrorKind; cause?: string }
   | { type: "plan_connected"; plan: InstallSourcePlan }
   | { type: "signin_started"; from: SignInFrom }
@@ -643,7 +655,9 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       );
     case "message_outcome":
       return (
-        hasOnlyKeys(value, ["type", "outcome", "engine"]) &&
+        hasOnlyKeys(value, ["type", "outcome", "engine", "diagnostic", "agyVersion"]) &&
+        (value.diagnostic === undefined || (value.outcome !== "pending" && isMessageDiagnostic(value.diagnostic))) &&
+        (value.agyVersion === undefined || (value.engine === "gemini" && isAgyVersion(value.agyVersion))) &&
         isMessageOutcome(value.outcome) &&
         isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES)
       );
@@ -845,7 +859,7 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
     case "setup_step":
       return event.step;
     case "message_outcome":
-      return event.outcome;
+      return event.diagnostic ? `${event.outcome}:${event.diagnostic}` : event.outcome;
     case "answered_by":
       return formatAnswerEngines(event.engines);
     case "day1_message":
@@ -887,8 +901,14 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
 export const anonymousCountIsRevised = (event: AnonymousCountEvent): boolean =>
   event.type === "message_outcome" || event.type === "answered_by";
 
-export const anonymousCountValue = (event: AnonymousCountEvent): number | null =>
-  event.type === "setup_outcome" ? event.seconds : event.type === "update_outcome" ? event.minutes : null;
+export const anonymousCountValue = (event: AnonymousCountEvent): number | null => {
+  // Public CLI semver in the existing numeric column: major (2), minor (3), patch (4).
+  if (event.type === "message_outcome" && event.agyVersion) {
+    const [major, minor, patch] = event.agyVersion.split(".").map(Number);
+    return major! * 10_000_000 + minor! * 10_000 + patch!;
+  }
+  return event.type === "setup_outcome" ? event.seconds : event.type === "update_outcome" ? event.minutes : null;
+};
 
 export const anonymousCountAttempt = (event: AnonymousCountEvent): number | null =>
   event.type === "setup_outcome" && event.attempt !== undefined ? event.attempt : null;
