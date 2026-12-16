@@ -285,9 +285,9 @@ const claimTaskSpare = async (
   host: Pick<BuildSessionInternals, "ctx" | "env">,
   turn: TurnRequest,
 ): Promise<AgentSpareClaim | null> => {
-  const asked = initialInstanceSize({ workspace: turn.workspace, env: host.env });
+  const asked = initialInstanceSize({ workspace: turn.workspace });
   const size =
-    asked === initialInstanceSize({ env: host.env })
+    asked === initialInstanceSize({})
       ? await agentContainerSize(host.ctx.storage, BUILD_SESSION_CONTAINER_SIZE_KEYS, asked)
       : asked;
   const conversationId = turn.conversationId ?? turn.originConversationId;

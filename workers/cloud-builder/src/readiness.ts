@@ -1,6 +1,4 @@
 import { parseHybridJwsSecret } from "@stella/contracts/hybrid-jws";
-import { isSandboxStandardTier } from "./instance-size.js";
-import { isValidSandboxIdleTimeoutMs } from "./sandbox-lifecycle.js";
 import { isValidServiceBearerSecret } from "./service-bearer.js";
 
 export const CLOUD_BUILDER_REQUIRED_FIELDS = [
@@ -50,8 +48,7 @@ export type CloudBuilderReadinessInput = Partial<
     | CloudBuilderRotationField
     | HybridKeyField
     | "OWNER_SECRETS_KEK"
-    | "STELLA_PLAINTEXT_STORAGE"
-    | "SANDBOX_STANDARD_TIER",
+    | "STELLA_PLAINTEXT_STORAGE",
     unknown
   >
 >;
@@ -59,7 +56,7 @@ export type CloudBuilderReadinessInput = Partial<
 export type CloudBuilderReadiness = {
   ready: boolean;
   missing: Array<CloudBuilderRequiredField | HybridKeyField | "OWNER_SECRETS_KEK">;
-  invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField | HybridKeyField | "SANDBOX_STANDARD_TIER">;
+  invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField | HybridKeyField>;
 };
 
 const isNonEmptyString = (value: unknown): boolean =>
@@ -140,7 +137,7 @@ const validators: Readonly<
   LOADER: (value) => hasMethods(value, ["get", "load"]),
   BUILDER_SERVICE_SECRET: isValidServiceBearerSecret,
   TURN_TIMEOUT_MS: isPositiveIntegerString,
-  SANDBOX_IDLE_TIMEOUT_MS: isValidSandboxIdleTimeoutMs,
+  SANDBOX_IDLE_TIMEOUT_MS: isPositiveIntegerString,
   MODEL_GATEWAY_URL: isHttpsOrigin,
   CLOUD_BUILDER_PUBLIC_URL: isHttpsOrigin,
   CAPABILITY_SIGNING_KEY: (value) =>
@@ -186,10 +183,6 @@ export const evaluateCloudBuilderReadiness = (
     if (!validators.CAPABILITY_SIGNING_KID(input[kidField])) invalid.push(kidField);
     if (!isPresent(input[keyField])) missing.push(keyField);
     else if (typeof input[keyField] !== "string" || !parseHybridJwsSecret(input[keyField])) invalid.push(keyField);
-  }
-
-  if (isPresent(input.SANDBOX_STANDARD_TIER) && !isSandboxStandardTier(input.SANDBOX_STANDARD_TIER)) {
-    invalid.push("SANDBOX_STANDARD_TIER");
   }
 
   if (
