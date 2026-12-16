@@ -1853,7 +1853,24 @@ const executionForCloudMove = async (
   throw new RpcError("CONFLICT", executionUnavailableMessage(candidates[0]!));
 };
 
+// Concurrent retries can both wake the same packed helper, observe the old
+// holder and then race the generation check. Share only identical calls until
+// the durable receipt takes over; changed arguments still take the normal
+// conflict path. The entire post-move bookkeeping must run just once, too.
 const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveResult> => {
+  const key = "agentThreads.move:" + JSON.stringify(args);
+  const pending = ctx.db.memory?.get(key) as Promise<MoveResult> | undefined;
+  if (pending) return await pending;
+  const moving = performOutsideMove(ctx, args);
+  ctx.db.memory?.set(key, moving);
+  try {
+    return await moving;
+  } finally {
+    ctx.db.memory?.delete(key);
+  }
+};
+
+const performOutsideMove = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveResult> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.moveId)) {
     throw new RpcError("BAD_REQUEST", "That move could not be sent. Try again.");
   }
