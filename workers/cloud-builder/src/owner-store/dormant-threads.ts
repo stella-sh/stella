@@ -622,7 +622,12 @@ const scan = async (ctx: OwnerContext) => {
 };
 const work = (ctx: OwnerContext, kind: string) => {
   const { db } = ctx;
-  if (!state(db) || !writable(db)) return;
+  if (!state(db)) return;
+  if (!writable(db)) {
+    if (kind === SEAL && db.one("SELECT 1 FROM owner_state WHERE closed=0"))
+      ctx.jobs.schedule(SEAL, Date.now() + 60000, {}, { id: SEAL });
+    return;
+  }
   const next = (ms: number) => ctx.jobs.schedule(kind, Date.now() + ms, {}, { id: kind });
   next(5000);
   if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
@@ -688,14 +693,19 @@ const purge = async (ctx: OwnerContext) => {
 };
 export const dormantDomain = {
   name: "dormant",
-  migrations: [READER],
-  jobs: {
-    [SEAL]: {
-      run: (ctx) => {
-        ctx.jobs.schedule(SEAL, ctx.now + 60000, {}, { id: SEAL });
-      },
-      maxAttempts: Infinity,
+  migrations: [
+    READER,
+    {
+      id: "dormant.2-enable",
+      writerFloor: 10,
+      statements: [
+        `INSERT OR IGNORE INTO dormant_state(id,root) VALUES(1,lower(hex(randomblob(16))))`,
+        `INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('${SEAL}','${SEAL}',0,'{}',0)`,
+      ],
     },
+  ],
+  jobs: {
+    [SEAL]: { run: (ctx) => work(ctx, SEAL), maxAttempts: Infinity },
     [ERASE]: { run: (ctx) => work(ctx, ERASE), maxAttempts: Infinity },
   },
   purge,
