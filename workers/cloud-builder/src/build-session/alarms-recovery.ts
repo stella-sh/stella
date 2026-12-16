@@ -95,32 +95,6 @@ export type AlarmsRecoveryHost = Pick<
   | "unregisterTurnLease"
 >;
 
-const WATCHDOG_REARM_SLOW_LOG_MS = 1_000;
-const WATCHDOG_REARM_SAMPLE_RATE = 0.02;
-const WATCHDOG_REARM_TRACKED_TURNS = 64;
-const watchdogRearmCounts = new WeakMap<
-  AlarmsRecoveryHost,
-  Map<string, number>
->();
-
-const recordWatchdogRearm = (
-  host: AlarmsRecoveryHost,
-  turnId: string,
-): number => {
-  let counts = watchdogRearmCounts.get(host);
-  if (!counts) {
-    counts = new Map<string, number>();
-    watchdogRearmCounts.set(host, counts);
-  }
-  const next = (counts.get(turnId) ?? 0) + 1;
-  counts.set(turnId, next);
-  if (counts.size > WATCHDOG_REARM_TRACKED_TURNS) {
-    const oldest = counts.keys().next().value;
-    if (oldest !== undefined) counts.delete(oldest);
-  }
-  return next;
-};
-
 export const runScheduledTurnAlarm = async (
   host: AlarmsRecoveryHost,
 ): Promise<void> => {
@@ -141,28 +115,17 @@ export const runScheduledTurnAlarm = async (
       Number.isFinite(watchdogDeadlineAt) &&
       watchdogDeadlineAt > Date.now()
     ) {
-      const rearmStartedAt = Date.now();
       await renewRunningAgentCredentials(host, turn);
       // setAlarm() can race an alarm delivery that Cloudflare has already begun.
       await host.setExactTurnAlarm(
         turn,
         Math.min(watchdogDeadlineAt, Date.now() + AGENT_TURN_HEARTBEAT_MS),
       );
-      const rearmMs = Date.now() - rearmStartedAt;
-      const rearmCount = recordWatchdogRearm(host, turn.turnId);
-      if (
-        rearmCount === 1 ||
-        rearmMs >= WATCHDOG_REARM_SLOW_LOG_MS ||
-        Math.random() < WATCHDOG_REARM_SAMPLE_RATE
-      ) {
-        log("info", "agent_watchdog_alarm_rearmed", {
-          turnId: turn.turnId,
-          threadId: turn.threadId,
-          watchdogDeadlineAt,
-          rearmCount,
-          ms: rearmMs,
-        });
-      }
+      log("info", "agent_watchdog_alarm_rearmed", {
+        turnId: turn.turnId,
+        threadId: turn.threadId,
+        watchdogDeadlineAt,
+      });
       return;
     }
     const running = host.agentTurnExecutions.get(turn.turnId);
