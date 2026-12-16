@@ -1454,7 +1454,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     const cursor = this.packCursor();
     let candidates: (BlobRow & { position?: string | number })[];
     let progress: ((position: string | number | undefined) => string) | undefined;
-    if (this.stagePending() && (cursor === "done" || !this.preferLegacy)) {
+    // Don't starve sparse-pack rewrites when every alarm also finds new saves.
+    if (this.stagePending() && (!this.preferLegacy ||
+        (cursor === "done" && !this.sparsePack() && this.smallPacks().length < 8))) {
       this.preferLegacy = true;
       candidates = this.sql.exec<BlobRow>(
         `SELECT b.* FROM world_stage s JOIN world_blobs b ON b.sha256=s.sha256 ORDER BY s.rowid LIMIT ?`,
@@ -1479,6 +1481,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         progress = (path) => path === undefined ? "id:0" : `path:${path}`;
       }
     } else {
+      this.preferLegacy = false;
       const sparse = this.sparsePack();
       const group = sparse ? [sparse] : this.smallPacks();
       if (!sparse && group.length !== 8) return;

@@ -9,7 +9,7 @@ readers first for a format the previous version cannot read.
 1. Deploy only the reader (the parent of the writer). Let all previous workers
    and live objects drain. This installs nullable `pack_offset` and empty tables,
    can serve and erase archived versions and ranges, and still writes the legacy
-   file layout. **Roll out the batched-download executor image and drain older
+   file layout. **Roll out the batched-download executor bundle and drain older
    sandboxes before enabling the writer.** Old readers are byte-compatible but
    issue one R2 GET per small file. In a real sandbox a 520-file pull went from
    9.2 s in SQLite to 42 s in packs on the old client, versus 0.8 s on either
@@ -22,6 +22,42 @@ readers first for a format the previous version cannot read.
    file backfill cursor so re-upgrade also checks files made during the rollback.
    Keep the batched client installed on rollback: existing packs stay packed.
 
+### Release gate (read-only)
+
+The Docker image digest is **not** the client version. `world-sync.ts` ships in
+`sandboxCode.sha256` (see `DEPLOY.md`). Record the bundle hash containing the
+batch client. Confirm that only reader+batch versions serve traffic and old
+Worker isolates have drained; record that UTC cutoff as `SAFE_AFTER`. Check that
+fresh and snapshot `sandbox_container_started` events have the expected
+`codeBundle` using `scripts/worker-logs.mjs --worker <script> --search
+sandbox_container_started --json` from the repo root. Do not infer that old
+instances disappeared merely because the recent logs all look good.
+
+From `workers/cloud-builder`, set `SANDBOX_APP` to the target environment's
+Sandbox application name from `wrangler.jsonc`. Enumerate **all** instance pages:
+
+```sh
+node --input-type=module <<'JS'
+import { createWranglerReader } from './scripts/sandbox-inventory-lib.mjs';
+const cutoff = Date.parse(process.env.SAFE_AFTER);
+const api = createWranglerReader();
+const app = api.listApplications().find(a => a.name === process.env.SANDBOX_APP);
+if (!app || !Number.isFinite(cutoff)) throw Error('Missing application or UTC cutoff');
+const pending = api.listInstances(app.id).filter(i => Date.parse(i.created) <= cutoff);
+console.log(pending.map(({id, state, created}) => ({id, state, created})));
+if (pending.length) process.exitCode = 1;
+JS
+```
+
+Require zero old or unknown live instances, including warm spares. If the cutoff
+is inconclusive, verify the actual installed bundle (`readlink
+/run/stella-code/current`) or wait for natural retirement and recheck. Don't
+kill a turn to satisfy the gate. Idle superseded instances recycle between
+sessions; recovery snapshots install current code on boot. A straggler can
+still read exact file-relative bytes via `/blob`; there is no automatic batching
+for it, and a long pull may hit a timeout. Rollback does not undo stored packs.
+
+### Storage and maintenance
 A pack is a private immutable concatenation. Keys are scoped to the owning
 world. Every new key is durably journaled before PUT. The transaction publishing
 its index removes the journal entry. Unpublished keys are retried for cleanup
@@ -42,7 +78,10 @@ root points at copy-on-write R2 directories and sorted leaves, with a separate S
 and reverse index for cold compaction. A path scrub first installs a read fence,
 then clears cold versions and rewrites affected cold packs. No deletion of older
 checkpoints to meet a size budget. The archive trigger is 512 generations past
-the previous floor, leaving the newest 256 untouched per pass. Old full-copy
+the previous floor, leaving the newest 256 untouched per pass. Archive
+work prefetches and rewrites up to 34 records at once with six R2 lanes; index
+pages require R2's SHA-256 acknowledgement or a full read-back. Moved file
+bytes always get the full read-back. Old full-copy
 pre-generation snapshots remain in their native indexed layout.
 
 Watch `world_storage_retry` and `world_index_pressure`, notably sustained retries

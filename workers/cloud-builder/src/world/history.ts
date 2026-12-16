@@ -37,7 +37,9 @@ type Bucket = Pick<R2Bucket, "put" | "get">;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 const LEAF_BYTES = 128 * 1024;
-const MAX_EDITS = 24;
+// Up to 34 random SHA branches plus one path and one membership branch:
+// six lanes, six waves per level. A batch still owns at most 8 MiB of file data.
+const MAX_EDITS = 34;
 const pathKey = (path: string) => Array.from(encoder.encode(path), (b) => b.toString(16).padStart(2, "0")).join("");
 // A delimiter below every hex digit preserves both UTF-8 order and the order
 // between a path and its descendants. No NULs in SQLite text keys.
@@ -205,6 +207,7 @@ export class WorldArchive {
          WHERE (h.path,h.to_gen)>(?,?) AND h.to_gen<=? ORDER BY h.path,h.to_gen LIMIT ?`, path, to, floor, MAX_EDITS,
       ).toArray();
       if (versions.length) {
+        await edit.prefetch("b", versions.flatMap((row) => row.sha256 ? [row.sha256] : []));
         const files = new Map<string, Locator>();
         let bytes = 0;
         const transferred: string[] = [];
@@ -256,6 +259,7 @@ export class WorldArchive {
         this.sql.exec("DELETE FROM world_meta WHERE key IN ('archive_moving','archive_cursor')");
         return;
       }
+      await edit.prefetch("m", manifests.map((row) => row.manifest_id));
       for (const row of manifests) await edit.set("m", row.manifest_id, row);
       await edit.commit(() => !this.scrubRow(), () => {
         for (const row of manifests) this.sql.exec("DELETE FROM world_manifests WHERE manifest_id=?", row.manifest_id);
@@ -268,7 +272,7 @@ export class WorldArchive {
 
   private async repack(edit: Edit, files: Map<string, Locator>): Promise<void> {
     const data = new Map<string, Uint8Array>();
-    await readPacked(this.bucket, files.values(), data);
+    await readPacked(this.bucket, files.values(), data, 6);
     const payload = new Uint8Array([...files.values()].reduce((sum, row) => sum + row.size, 0));
     let offset = 0;
     for (const row of files.values()) {
@@ -348,6 +352,16 @@ export class WorldArchive {
   }
 }
 
+// Bound competing R2 requests and wait even for siblings of a failed write:
+// none may outlive the protection of this edit's durable PUT intents.
+async function parallel<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
+  let cursor = 0;
+  const done = await Promise.allSettled(Array.from({ length: Math.min(6, items.length) }, async () => {
+    while (cursor < items.length) await run(items[cursor++]!);
+  }));
+  for (const result of done) if (result.status === "rejected") throw result.reason;
+}
+
 class Edit {
   private readonly pages = new Map<string, Page>();
   private readonly published: string[] = [];
@@ -370,6 +384,29 @@ class Edit {
     return page;
   }
 
+  /** Load only distinct branches. There must be exactly one writable page
+   * per range in an edit, even for adjacent or duplicate hashes. */
+  async prefetch(kind: Kind, keys: readonly string[]): Promise<void> {
+    const parents = new Map<string, Leaf>();
+    for (const key of keys) {
+      const root = this.archive.directory(kind, key);
+      if (root) parents.set(root.lo, root);
+    }
+    await parallel([...parents.values()], async (root) => {
+      await this.open(this.parents, kind, root, "");
+    });
+    const leaves = new Map<string, Leaf>();
+    for (const key of keys) {
+      const root = this.archive.directory(kind, key);
+      if (!root) continue;
+      const leaf = child(this.parents.get(kind + root.lo)!.rows, key);
+      if (leaf) leaves.set(leaf.lo, leaf);
+    }
+    await parallel([...leaves.values()], async (leaf) => {
+      await this.open(this.pages, kind, leaf, "");
+    });
+  }
+
   private async page(kind: Kind, key: string): Promise<Page> {
     const parent = await this.open(this.parents, kind, this.archive.directory(kind, key), "");
     const page = await this.open(this.pages, kind, child(parent.rows, key), parent.lo);
@@ -387,13 +424,22 @@ class Edit {
     page.changed = true;
   }
 
-  async put(bytes: Uint8Array): Promise<string> {
+  async put(bytes: Uint8Array, metadata = false): Promise<string> {
     const { objects, prefix, bucket } = this.archive;
     const sha256 = sha256BytesHexSync(bytes);
     const key = `${prefix()}history/1/${crypto.randomUUID()}/${sha256}`;
     objects.begin(key);
     this.published.push(key);
-    await bucket.put(key, bytes, { sha256 });
+    const stored = await bucket.put(key, bytes, { sha256 });
+    if (!stored || stored.size !== bytes.length) throw new Error("Incomplete workspace archive write.");
+    // R2 validates the supplied SHA-256 before accepting a PUT. Its returned
+    // checksum is evidence for index pages without a second cross-region GET.
+    // Keep full read-back for all file bytes and for a missing checksum.
+    const returned = stored.checksums.toJSON().sha256;
+    if (metadata && returned) {
+      if (returned !== sha256) throw new Error("Workspace archive checksum mismatch.");
+      return key;
+    }
     const obj = await bucket.get(key);
     if (!obj || sha256BytesHexSync(new Uint8Array(await obj.arrayBuffer())) !== sha256) {
       throw new Error("Workspace archive read-back mismatch.");
@@ -435,7 +481,7 @@ class Edit {
         size += length;
         end++;
       }
-      const object = await this.put(encoder.encode(JSON.stringify(items.slice(start, end))));
+      const object = await this.put(encoder.encode(JSON.stringify(items.slice(start, end))), true);
       next.push({ kind: page.kind, lo: start ? items[start]![0] : page.lo, object, first_gen: min, last_gen: max });
       if (!items.length) break;
       start = end;
@@ -447,21 +493,16 @@ class Edit {
     const roots: Leaf[] = [];
     for (const level of [this.pages, this.parents]) {
       const changed = [...level.values()].filter((page) => page.changed);
-      for (let i = 0; i < changed.length; i += 4) {
-        // Wait even for the siblings of a failed PUT: none may outlive this
-        // edit's intent protection. Only the SQL root is mutable in place.
-        const done = await Promise.allSettled(changed.slice(i, i + 4).map(async (page) => {
-          const next = await this.split(page, level === this.parents);
-          if (level === this.parents) roots.push(...next);
-          else {
-            const parent = this.owners.get(page)!;
-            parent.changed = true;
-            parent.rows.delete(page.lo);
-            for (const row of next) parent.rows.set(row.lo, row);
-          }
-        }));
-        for (const result of done) if (result.status === "rejected") throw result.reason;
-      }
+      await parallel(changed, async (page) => {
+        const next = await this.split(page, level === this.parents);
+        if (level === this.parents) roots.push(...next);
+        else {
+          const parent = this.owners.get(page)!;
+          parent.changed = true;
+          parent.rows.delete(page.lo);
+          for (const row of next) parent.rows.set(row.lo, row);
+        }
+      });
     }
     const { atomic, reading, sql, objects } = this.archive;
     if (reading() || !check()) return;
