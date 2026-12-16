@@ -15,7 +15,7 @@ import type {
   OwnerDomain,
   SqlValue,
 } from "../registry.js";
-import { addWriteScope, withWriteScope } from "../store.js";
+import { addWriteScope, registerIncrementalView, withWriteScope, type FlushDelta } from "../store.js";
 
 type Row = Record<string, SqlValue>;
 
@@ -163,7 +163,7 @@ export const appendAgentEvent = (
       ? null
       : (agentStatusOf(input.status) ?? input.status);
   const eventScopes = [
-    ...(input.threadId ? [`thread:${input.threadId}`] : []),
+    ...(input.threadId ? [`thread:${input.threadId}`, `append:${input.threadId}`] : []),
     ...(input.kind === "views_told" ? ["views_told"] : []),
   ];
   withWriteScope(db, [{ table: "agent_events", keys: eventScopes }], () => {
@@ -473,3 +473,62 @@ export const agentEventsDomain = {
     },
   },
 } satisfies OwnerDomain;
+
+type IncrementalThreadEventsState = {
+  events: AgentEventRecord[];
+  hasMore: boolean;
+  lastSeq: number;
+  limit: number;
+};
+
+registerIncrementalView<
+  { threadId: string; after?: number; limit?: number },
+  { events: AgentEventRecord[]; hasMore: boolean },
+  IncrementalThreadEventsState
+>("agentEvents.forThread", {
+  init(ctx, args) {
+    const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
+    const result = threadEvents(ctx.db, args);
+    const lastSeq = result.events.length > 0 ? result.events[result.events.length - 1]!.seq : (args.after ?? 0);
+    return {
+      value: result,
+      state: { events: result.events, hasMore: result.hasMore, lastSeq, limit },
+    };
+  },
+  apply(ctx, args, prev, delta: FlushDelta) {
+    if (delta.written === null) return null;
+    if (!delta.written.has("agent_events")) {
+      return { value: { events: prev.events, hasMore: prev.hasMore }, state: prev };
+    }
+    const scopes = delta.scopes.get("agent_events");
+    if (!scopes || !scopes.has(`append:${args.threadId}`)) return null;
+    if (prev.hasMore) {
+      return { value: { events: prev.events, hasMore: true }, state: prev };
+    }
+    const remaining = prev.limit - prev.events.length;
+    if (remaining <= 0) {
+      const nextRows = ctx.db.all<EventRow>(
+        "SELECT * FROM agent_events WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT 1",
+        args.threadId,
+        prev.lastSeq,
+      );
+      const hasMore = nextRows.length > 0;
+      const state: IncrementalThreadEventsState = { ...prev, hasMore };
+      return { value: { events: prev.events, hasMore }, state };
+    }
+    const rows = ctx.db.all<EventRow>(
+      "SELECT * FROM agent_events WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+      args.threadId,
+      prev.lastSeq,
+      remaining + 1,
+    );
+    const appended = rows.slice(0, remaining).map(record);
+    const events = appended.length > 0 ? [...prev.events, ...appended] : prev.events;
+    const hasMore = rows.length > remaining;
+    const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : prev.lastSeq;
+    return {
+      value: { events, hasMore },
+      state: { events, hasMore, lastSeq, limit: prev.limit },
+    };
+  },
+});

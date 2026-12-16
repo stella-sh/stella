@@ -1,5 +1,6 @@
 import { isCloudClaudeAccountKey, parseCloudModelSwitch, type CloudModelSwitch } from "@stella/contracts/cloud-native-state";
 import { Effect } from "effect";
+import { registerIncrementalView, type FlushDelta } from "../store.js";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
   usageLimitResumePrompt,
@@ -5698,7 +5699,7 @@ const holdAgentForUsageLimit = (
 const postUsageLimitResumed = async (
   ctx: OwnerContext,
   args: { conversationId: string; ownerGeneration: string; key: string; threadId?: string },
-): Promise<void> => {
+): Promise<boolean> =>
   await ctx.host.postConversationCard({
     conversationId: args.conversationId,
     ownerGeneration: args.ownerGeneration,
@@ -5709,7 +5710,6 @@ const postUsageLimitResumed = async (
       ...(args.threadId ? { threadId: args.threadId } : {}),
     } satisfies ClaudeUsageLimitCard,
   });
-};
 
 const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_generation: string }, rotate = false): Promise<void> => {
   const commandId = `ulr-${(await sha256Hex(`${thread.thread_id}:${thread.attempt_generation}`)).slice(0, 40)}`;
@@ -5752,7 +5752,7 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
   ) {
     return;
   }
-  const end = async (errorMessage: string, detail: Record<string, unknown>) =>
+  const end = async (errorMessage: string, detail: Record<string, unknown>) => {
     await settleCloudAttempt(ctx, thread, {
       from: ["waiting_for_user"],
       status: "failed",
@@ -5760,6 +5760,16 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
       source: "owner:usage-limit",
       detail,
     });
+    const conversationId = thread.parent_thread_id === null ? journalConversationOf(ctx.db, thread) : null;
+    if (conversationId && thread.owner_generation) {
+      await postUsageLimitResumed(ctx, {
+        conversationId,
+        ownerGeneration: thread.owner_generation,
+        key: `${thread.thread_id}:${thread.attempt_generation}:ended`,
+        threadId: thread.thread_id,
+      });
+    }
+  };
   if (thread.hold_reason === "usage_limit_monthly") {
     await end(
       "Claude's monthly spend limit was still reached after three days, so this agent stopped. send_message continues it once the limit is raised.",
@@ -5854,7 +5864,14 @@ const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown
     );
   }
   const key = String(held.created_at);
-  if (!payload.requestId) await postUsageLimitResumed(ctx, { conversationId: payload.conversationId, ownerGeneration: payload.ownerGeneration, key });
+  const jobId = `usage-limit:conversation:${payload.conversationId}`;
+  const job = payload.requestId
+    ? null
+    : ctx.db.one<{ attempts: number }>("SELECT attempts FROM owner_jobs WHERE id = ?", jobId);
+  const resumeKey = job && job.attempts > 0 ? `${key}:a${job.attempts}` : key;
+  const resumedPosted = !payload.requestId
+    ? await postUsageLimitResumed(ctx, { conversationId: payload.conversationId, ownerGeneration: payload.ownerGeneration, key: resumeKey })
+    : false;
   try {
     await ctx.host.startAgentMessageTurn({
       ownerGeneration: payload.ownerGeneration,
@@ -5863,16 +5880,19 @@ const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown
       prompt: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
     });
   } catch (error) {
-    const jobId = `usage-limit:conversation:${payload.conversationId}`;
-    const job = payload.requestId
-      ? null
-      : ctx.db.one<{ attempts: number }>("SELECT attempts FROM owner_jobs WHERE id = ?", jobId);
     const exhausted = !payload.requestId && (
       !job ||
       job.attempts + 1 >= USAGE_LIMIT_CONVERSATION_MAX_ATTEMPTS ||
       ctx.now >= (held.until ?? held.created_at) + USAGE_LIMIT_RESUME_GIVE_UP_MS
     );
     if (exhausted) {
+      if (!resumedPosted) {
+        await postUsageLimitResumed(ctx, {
+          conversationId: payload.conversationId,
+          ownerGeneration: payload.ownerGeneration,
+          key: `${key}:exhausted`,
+        });
+      }
       ctx.db.run(
         "DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL AND created_at = ?",
         payload.conversationId,
@@ -7112,7 +7132,7 @@ export const agentThreadsDomain = {
     "agentThreads.get": {
       parse: object({ conversationId: id(), threadId: id() }),
       tables: ["agent_threads", "device_successors"],
-      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
+      scopes: (args) => [{ table: "agent_threads", key: `thread:${args.threadId}` }],
       read: (ctx, args) => {
         const row = readConversationThread(ctx.db, args.conversationId, args.threadId);
         return row &&
@@ -7294,3 +7314,318 @@ export const agentThreadsDomain = {
     },
   },
 } satisfies OwnerDomain;
+
+// Incremental live-view support for agentThreads.* views.
+// On scoped single-thread writes, fetches only the changed thread rows once per flush
+// (shared across all agentThreads.* views in the same flush) instead of rescanning up to 1,000 rows per view.
+const INCREMENTAL_MAX_DIRTY_THREADS = 50;
+const FLUSH_CACHE_THREADS_KEY = "agent_threads:rows";
+const FLUSH_CACHE_DEVICES_KEY = "device_successors:resolved";
+
+const dirtyThreadIdsFromDelta = (delta: FlushDelta): string[] | null => {
+  if (delta.written === null) return null;
+  if (delta.written.has("device_successors")) return null;
+  if (!delta.written.has("agent_threads")) return [];
+  const scopeKeys = delta.scopes.get("agent_threads");
+  if (!scopeKeys) return null;
+  const ids: string[] = [];
+  for (const key of scopeKeys) {
+    if (key.startsWith("thread:")) {
+      ids.push(key.slice(7));
+      if (ids.length > INCREMENTAL_MAX_DIRTY_THREADS) return null;
+    }
+  }
+  return ids.length > 0 ? ids : null;
+};
+
+const fetchChangedThreads = (
+  db: OwnerDbReader,
+  delta: FlushDelta,
+  threadIds: readonly string[],
+): Map<string, ThreadRow | null> => {
+  let cache = delta.flushCache.get(FLUSH_CACHE_THREADS_KEY) as Map<string, ThreadRow | null> | undefined;
+  if (!cache) {
+    cache = new Map();
+    delta.flushCache.set(FLUSH_CACHE_THREADS_KEY, cache);
+  }
+  const missing = threadIds.filter((tid) => !cache!.has(tid));
+  if (missing.length > 0) {
+    for (const tid of missing) cache.set(tid, null);
+    for (let i = 0; i < missing.length; i += 50) {
+      const batch = missing.slice(i, i + 50);
+      const placeholders = batch.map(() => "?").join(", "); // sql-binds: batched in chunks of <= 50 thread_ids
+      for (const row of db.all<ThreadRow>(
+        `SELECT * FROM agent_threads WHERE thread_id IN (${placeholders})`,
+        ...batch,
+      )) {
+        cache.set(row.thread_id, row);
+      }
+    }
+  }
+  return cache;
+};
+
+const sharedResolvedDevices = (delta: FlushDelta): Map<string, string> => {
+  let map = delta.flushCache.get(FLUSH_CACHE_DEVICES_KEY) as Map<string, string> | undefined;
+  if (!map) {
+    map = new Map();
+    delta.flushCache.set(FLUSH_CACHE_DEVICES_KEY, map);
+  }
+  return map;
+};
+
+const compareThreadOrder = (
+  a: { updatedAt: number; threadId: string },
+  b: { updatedAt: number; threadId: string },
+): number =>
+  b.updatedAt - a.updatedAt || (a.threadId < b.threadId ? 1 : a.threadId > b.threadId ? -1 : 0);
+
+type IncrementalLinkEntry = {
+  threadId: string;
+  parentThreadId: string | null;
+  updatedAt: number;
+};
+
+type IncrementalLinksState = {
+  byId: Map<string, IncrementalLinkEntry>;
+  floor: { updatedAt: number; threadId: string } | null;
+  capped: boolean;
+};
+
+const linkOutput = (entry: IncrementalLinkEntry): AgentThreadLink =>
+  entry.parentThreadId !== null
+    ? { threadId: entry.threadId, parentThreadId: entry.parentThreadId }
+    : { threadId: entry.threadId };
+
+registerIncrementalView<{ conversationId: string; limit?: number }, AgentThreadLink[], IncrementalLinksState>(
+  "agentThreads.links",
+  {
+    init(ctx, args) {
+      const limit = args.limit ?? CONVERSATION_AGENT_THREADS_MAX;
+      const rows = new Map<string, IncrementalLinkEntry>();
+      for (const column of ["conversation_id", "origin_conversation_id"] as const) {
+        for (const row of ctx.db.all<{ thread_id: string; parent_thread_id: string | null; updated_at: number }>(
+          `SELECT thread_id, parent_thread_id, updated_at FROM agent_threads WHERE ${column} = ?
+            ORDER BY updated_at DESC LIMIT ?`,
+          args.conversationId,
+          limit,
+        )) {
+          rows.set(row.thread_id, {
+            threadId: row.thread_id,
+            parentThreadId: row.parent_thread_id,
+            updatedAt: row.updated_at,
+          });
+        }
+      }
+      const sorted = [...rows.values()].sort(compareThreadOrder).slice(0, limit);
+      const byId = new Map(sorted.map((e) => [e.threadId, e]));
+      const floor = sorted.length > 0 ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, threadId: sorted[sorted.length - 1]!.threadId } : null;
+      return {
+        value: sorted.map(linkOutput),
+        state: { byId, floor, capped: sorted.length >= limit },
+      };
+    },
+    apply(ctx, args, prev, delta) {
+      const limit = args.limit ?? CONVERSATION_AGENT_THREADS_MAX;
+      const dirtyIds = dirtyThreadIdsFromDelta(delta);
+      if (dirtyIds === null) return null;
+      if (dirtyIds.length === 0) {
+        const sorted = [...prev.byId.values()].sort(compareThreadOrder);
+        return { value: sorted.map(linkOutput), state: prev };
+      }
+      const fetched = fetchChangedThreads(ctx.db, delta, dirtyIds);
+      const nextMap = new Map(prev.byId);
+      for (const tid of dirtyIds) {
+        const row = fetched.get(tid) ?? null;
+        const wasIn = nextMap.has(tid);
+        const matches = row !== null && (row.conversation_id === args.conversationId || row.origin_conversation_id === args.conversationId);
+        if (wasIn && !matches) {
+          if (prev.capped) return null;
+          nextMap.delete(tid);
+        } else if (matches) {
+          if (wasIn && prev.capped && prev.floor && compareThreadOrder({ updatedAt: row.updated_at, threadId: row.thread_id }, prev.floor) > 0) {
+            return null;
+          }
+          nextMap.set(tid, {
+            threadId: row.thread_id,
+            parentThreadId: row.parent_thread_id,
+            updatedAt: row.updated_at,
+          });
+        }
+      }
+      const sorted = [...nextMap.values()].sort(compareThreadOrder).slice(0, limit);
+      const byId = new Map(sorted.map((e) => [e.threadId, e]));
+      const floor = sorted.length > 0 ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, threadId: sorted[sorted.length - 1]!.threadId } : null;
+      return {
+        value: sorted.map(linkOutput),
+        state: { byId, floor, capped: prev.capped || sorted.length >= limit },
+      };
+    },
+  },
+);
+
+type IncrementalSummaryEntry = {
+  threadId: string;
+  updatedAt: number;
+  summary: AgentThreadSummary;
+};
+
+type IncrementalSummariesState = {
+  byId: Map<string, IncrementalSummaryEntry>;
+  floor: { updatedAt: number; threadId: string } | null;
+  capped: boolean;
+};
+
+const initSummaryWindow = (
+  ctx: { db: OwnerDbReader; ownerId: string },
+  conversationId: string,
+  filter: string,
+  windowSize: number,
+): { sorted: IncrementalSummaryEntry[]; state: IncrementalSummariesState } => {
+  const rows = conversationThreadRows(ctx.db, conversationId, filter, windowSize);
+  const resolvedDevices = new Map<string, string>();
+  const sorted: IncrementalSummaryEntry[] = rows.map((row) => ({
+    threadId: row.thread_id,
+    updatedAt: row.updated_at,
+    summary: presentedSummary(ctx.db, row, ctx.ownerId, resolvedDevices),
+  }));
+  const byId = new Map(sorted.map((e) => [e.threadId, e]));
+  const floor = sorted.length > 0 ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, threadId: sorted[sorted.length - 1]!.threadId } : null;
+  return {
+    sorted,
+    state: { byId, floor, capped: sorted.length >= windowSize },
+  };
+};
+
+const applySummaryWindow = (
+  ctx: { db: OwnerDbReader; ownerId: string },
+  conversationId: string,
+  liveOnly: boolean,
+  windowSize: number,
+  prev: IncrementalSummariesState,
+  delta: FlushDelta,
+): { sorted: IncrementalSummaryEntry[]; state: IncrementalSummariesState } | null => {
+  const dirtyIds = dirtyThreadIdsFromDelta(delta);
+  if (dirtyIds === null) return null;
+  if (dirtyIds.length === 0) {
+    const sorted = [...prev.byId.values()].sort(compareThreadOrder);
+    return { sorted, state: prev };
+  }
+  const fetched = fetchChangedThreads(ctx.db, delta, dirtyIds);
+  const resolvedDevices = sharedResolvedDevices(delta);
+  const nextMap = new Map(prev.byId);
+  for (const tid of dirtyIds) {
+    const row = fetched.get(tid) ?? null;
+    const wasIn = nextMap.has(tid);
+    const matches =
+      row !== null &&
+      (row.conversation_id === conversationId || row.origin_conversation_id === conversationId) &&
+      (!liveOnly || LIVE_STATUSES.has(row.status));
+    if (wasIn && !matches) {
+      if (prev.capped) return null;
+      nextMap.delete(tid);
+    } else if (matches) {
+      if (wasIn && prev.capped && prev.floor && compareThreadOrder({ updatedAt: row.updated_at, threadId: row.thread_id }, prev.floor) > 0) {
+        return null;
+      }
+      nextMap.set(tid, {
+        threadId: row.thread_id,
+        updatedAt: row.updated_at,
+        summary: presentedSummary(ctx.db, row, ctx.ownerId, resolvedDevices),
+      });
+    }
+  }
+  const sorted = [...nextMap.values()].sort(compareThreadOrder).slice(0, windowSize);
+  const byId = new Map(sorted.map((e) => [e.threadId, e]));
+  const floor = sorted.length > 0 ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, threadId: sorted[sorted.length - 1]!.threadId } : null;
+  return {
+    sorted,
+    state: { byId, floor, capped: prev.capped || sorted.length >= windowSize },
+  };
+};
+
+registerIncrementalView<{ conversationId: string; limit: number }, AgentThreadSummary[], IncrementalSummariesState>(
+  "agentThreads.recent",
+  {
+    init(ctx, args) {
+      const { sorted, state } = initSummaryWindow(ctx, args.conversationId, "", args.limit);
+      return { value: sorted.map((e) => e.summary), state };
+    },
+    apply(ctx, args, prev, delta) {
+      const next = applySummaryWindow(ctx, args.conversationId, false, args.limit, prev, delta);
+      if (!next) return null;
+      return { value: next.sorted.map((e) => e.summary), state: next.state };
+    },
+  },
+);
+
+registerIncrementalView<
+  { conversationId: string; limit?: number },
+  { threads: AgentThreadSummary[]; hasMore: boolean },
+  IncrementalSummariesState
+>("agentThreads.forConversation", {
+  init(ctx, args) {
+    const limit = args.limit ?? 30;
+    const { sorted, state } = initSummaryWindow(ctx, args.conversationId, "", limit + 1);
+    return {
+      value: { threads: sorted.slice(0, limit).map((e) => e.summary), hasMore: sorted.length > limit },
+      state,
+    };
+  },
+  apply(ctx, args, prev, delta) {
+    const limit = args.limit ?? 30;
+    const next = applySummaryWindow(ctx, args.conversationId, false, limit + 1, prev, delta);
+    if (!next) return null;
+    return {
+      value: { threads: next.sorted.slice(0, limit).map((e) => e.summary), hasMore: next.sorted.length > limit },
+      state: next.state,
+    };
+  },
+});
+
+registerIncrementalView<{ conversationId: string }, AgentThreadSummary[], IncrementalSummariesState>(
+  "agentThreads.running",
+  {
+    init(ctx, args) {
+      const { sorted, state } = initSummaryWindow(
+        ctx,
+        args.conversationId,
+        ` AND status IN ${LIVE_STATUSES_SQL}`,
+        RUNNING_AGENT_THREADS_LIMIT,
+      );
+      return { value: sorted.map((e) => e.summary), state };
+    },
+    apply(ctx, args, prev, delta) {
+      const next = applySummaryWindow(ctx, args.conversationId, true, RUNNING_AGENT_THREADS_LIMIT, prev, delta);
+      if (!next) return null;
+      return { value: next.sorted.map((e) => e.summary), state: next.state };
+    },
+  },
+);
+
+registerIncrementalView<
+  { conversationId: string; threadId: string },
+  AgentThreadSummary | null,
+  AgentThreadSummary | null
+>("agentThreads.get", {
+  init(ctx, args) {
+    const row = readConversationThread(ctx.db, args.conversationId, args.threadId);
+    const value =
+      row && (row.conversation_id === args.conversationId || row.origin_conversation_id === args.conversationId)
+        ? presentedSummary(ctx.db, row, ctx.ownerId)
+        : null;
+    return { value, state: value };
+  },
+  apply(ctx, args, prev, delta) {
+    const dirtyIds = dirtyThreadIdsFromDelta(delta);
+    if (dirtyIds === null) return null;
+    if (!dirtyIds.includes(args.threadId)) return { value: prev, state: prev };
+    const fetched = fetchChangedThreads(ctx.db, delta, [args.threadId]);
+    const row = fetched.get(args.threadId) ?? null;
+    const value =
+      row && (row.conversation_id === args.conversationId || row.origin_conversation_id === args.conversationId)
+        ? presentedSummary(ctx.db, row, ctx.ownerId, sharedResolvedDevices(delta))
+        : null;
+    return { value, state: value };
+  },
+});
