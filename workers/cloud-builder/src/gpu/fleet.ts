@@ -8,6 +8,7 @@ import { catalog, providers, Quotes } from "./catalog.js";
 import { healthy, type Health } from "./health.js";
 import { cappedGpuSeconds, gpuCentsPerHour, maxConcurrent } from "./policy.js";
 import { GpuNotSubmitted, type GpuOffer } from "./provider.js";
+import { rememberVastAttempt } from "./reconcile.js";
 import { alertGpuCosts, alertGpuRates } from "./alerts.js";
 import { draining, GPU_GUARDS, settings } from "./settings.js";
 
@@ -92,6 +93,7 @@ const offerKey = (o: GpuOffer) => (o.provider === "vast" ? o.offerId.split(":", 
 export class GpuFleet extends DurableObject<Cloudflare.Env> {
   #quotes = new Quotes(this.ctx.storage.sql);
   #busy = new Set<string>();
+  #costSweep?: Promise<void>;
   get #kv() {
     return this.ctx.storage.kv;
   }
@@ -413,6 +415,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       final: true,
       providerSeconds: l.started ? Math.max(0, Math.ceil((now() - l.started) / 1000)) : 0,
     });
+    rememberVastAttempt(this.ctx.storage, l);
     l = this.#update(l.id, {
       charged: receipt.chargedMicroCents,
       verified: true,
@@ -498,6 +501,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     this.#quotes.prune();
     if (this.#active().length) await this.#arm(now());
     for (const [key, l] of this.#kv.list<Lease>({ prefix: "closed:" })) {
+      rememberVastAttempt(this.ctx.storage, l, l.stoppedAt);
       if (now() - l.stoppedAt! > GPU_GUARDS.retentionMs) {
         this.#kv.delete(`request:${l.owner}:${l.requestId}`);
         this.#kv.delete(key);
@@ -505,7 +509,9 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     }
     await Promise.all([
       this.#reconcile(true),
-      alertGpuCosts(this.env, this.ctx.storage),
+      this.#costSweep ??= alertGpuCosts(this.env, this.ctx.storage, this.#active()).finally(() => {
+        this.#costSweep = undefined;
+      }),
       alertGpuRates(this.env, this.ctx.storage, this.#active()),
     ]);
   }

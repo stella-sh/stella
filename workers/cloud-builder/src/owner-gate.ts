@@ -77,6 +77,7 @@ import {
   CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
 } from "@stella/contracts/backend/billing";
 import { PLAN_CATALOG } from "@stella/contracts/billing-plans";
+import { reconcileVastCost, type VastActual } from "./gpu/actuals.js";
 import { reserveGpu, settleGpu, type GpuReservation, type GpuSettlement } from "./gpu/billing.js";
 import { TARIFF_VERSION, hostingCostMicroCents } from "@stella/contracts/billing-tariffs";
 import {
@@ -1060,6 +1061,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return { ok: false, revoked: true };
     }
     return { ok: true, access: billingAccess(ctx) };
+  }
+
+  async reconcileVastCost(input: VastActual): Promise<number | null> {
+    return await this.billingWrite((ctx) => reconcileVastCost(ctx, input));
   }
 
   async reserveGpu(input: GpuReservation): ReturnType<typeof reserveGpu> {

@@ -1,5 +1,7 @@
 import { MICRO_CENTS_PER_USD, usdToMicroCents } from "@stella/contracts/billing-tariffs";
 
+export const DAY_MS = 86_400_000;
+export const VAST_LOOKBACK_DAYS = 7;
 export const maxConcurrent = 2;
 export const GPU_HOLD_SECONDS = 5 * 60;
 

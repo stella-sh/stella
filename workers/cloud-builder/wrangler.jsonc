@@ -4,6 +4,7 @@
   // GPU launch only: Vast only after funding and release approval; leave RunPod unbound. See src/gpu/README.md.
   // GPU_BIND "secrets_store_secrets": [
   // GPU_BIND   { "binding": "GPU_VAST_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-dev" },
+  // GPU_BIND   { "binding": "GPU_VAST_BILLING_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-billing-dev" },
   // GPU_BIND ],
   "workers_dev": true,
   "preview_urls": false,
@@ -685,6 +686,7 @@
       // GPU launch only: Vast only after funding and release approval; leave RunPod unbound. See src/gpu/README.md.
       // GPU_BIND "secrets_store_secrets": [
       // GPU_BIND   { "binding": "GPU_VAST_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-production" },
+      // GPU_BIND   { "binding": "GPU_VAST_BILLING_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-billing-production" },
       // GPU_BIND   { "binding": "GPU_SPEND_ALERT", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-spend-alert" },
       // GPU_BIND ],
       "routes": [{ "pattern": "auth.stella.sh", "custom_domain": true }],

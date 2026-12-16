@@ -1,9 +1,9 @@
 import { MICRO_CENTS_PER_USD } from "@stella/contracts/billing-tariffs";
-import { providerAlerts } from "./policy.js";
+import { dayAt, reconcileVast } from "./reconcile.js";
+import { DAY_MS, providerAlerts, VAST_LOOKBACK_DAYS } from "./policy.js";
 import type { GpuOffer } from "./provider.js";
 
 type Provider = GpuOffer["provider"];
-const dayAt = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 // A single fleet per environment claims the alert before yielding. No owner,
 // job, provider payload or GPU credentials go into operator mail or logs.
@@ -22,7 +22,7 @@ async function notify(
   storage.kv.put(key, true);
   const rate = kind === "hourly";
   const unit = rate ? "/h" : "";
-  const measure = rate ? "combined active rental rate" : "exported provider cost";
+  const measure = rate ? "combined active rental rate" : "provider cost";
   const prefix = env.TELEMETRY_ENVIRONMENT === "production" ? "" : "[dev] ";
   const subject = `${prefix}Stella GPUs: ${provider} reached $${limit}${unit}`;
   const text = `${day} UTC: ${provider} ${measure} was $${usd.toFixed(2)}${unit}. Check the dedicated GPU balance and running machines. This alert does not stop jobs or add funds.`;
@@ -57,26 +57,38 @@ export async function alertGpuRates(
   ]);
 }
 
-// Include yesterday so a delayed export cannot hide a midnight crossing.
-export async function alertGpuCosts(env: Cloudflare.Env, storage: DurableObjectStorage) {
-  const yesterday = dayAt(Date.now() - 86_400_000);
+export async function alertGpuCosts(
+  env: Cloudflare.Env,
+  storage: DurableObjectStorage,
+  active: Parameters<typeof reconcileVast>[2],
+) {
+  const first = dayAt(Date.now() - VAST_LOOKBACK_DAYS * DAY_MS);
   for (const [key] of storage.kv.list({ prefix: "spend-alert:" })) {
-    if (key < `spend-alert:${yesterday}:`) storage.kv.delete(key);
+    if (key < `spend-alert:${first}:`) storage.kv.delete(key);
   }
-  if (!env.DB) return;
-  const { results } = await env.DB.prepare(
-    `SELECT day, provider, SUM(provider_cost) AS cost FROM owner_cost_daily
-     WHERE day >= ? AND category = 'gpu' AND provider IN ('vast','runpod') GROUP BY day, provider`,
-  )
-    .bind(yesterday)
-    .all<{ day: string; provider: Provider; cost: number }>();
-  const totals = new Map<string, number>();
-  for (const { day, provider, cost } of results) {
-    totals.set(day, (totals.get(day) ?? 0) + cost);
-    await notify(env, storage, provider, day, "daily", cost / MICRO_CENTS_PER_USD);
+  const actuals = await reconcileVast(env, storage, active);
+  const totals = new Map(actuals);
+  for (const [day, cost] of actuals) await notify(env, storage, "vast", day, "daily", cost / MICRO_CENTS_PER_USD);
+  if (env.DB) {
+    const { results } = await env.DB.prepare(
+      `SELECT day, provider, SUM(provider_cost) AS cost FROM owner_cost_daily
+       WHERE day >= ? AND category = 'gpu' AND provider IN ('vast','runpod') GROUP BY day, provider`,
+    )
+      .bind(first)
+      .all<{ day: string; provider: Provider; cost: number }>()
+      .catch(() => {
+        console.error("gpu_spend_export_read_failed");
+        return { results: [] };
+      });
+    for (const { day, provider, cost } of results) {
+      if (provider === "vast" && actuals.has(day)) continue;
+      totals.set(day, (totals.get(day) ?? 0) + cost);
+      await notify(env, storage, provider, day, "daily", cost / MICRO_CENTS_PER_USD);
+    }
   }
   for (const [day, total] of totals) await alertOperator(env, storage, day, total);
 }
+
 // Only the production fleet has this private operator-watch binding. Route the
 // verified event through our own hook handler, not an external URL or recursive
 // fetch. Send the total only; never tenant or allocation identifiers.
