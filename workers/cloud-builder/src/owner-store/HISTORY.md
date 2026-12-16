@@ -40,9 +40,9 @@ Hot-only `agentEvents.forThread` is the existing synchronous incremental view. C
 On this branch use these boundaries (and retain later non-storage fixes at every step):
 
 1. Deploy through `aa5c718948` (v15 + v16 readers) everywhere.
-2. Deploy `70289c3085` and `76178d28d8` (floors 6 and 7) together or in order. Include the safety fixes through `2874e94f5f`. The rollback target for this wave is the v16 reader, with safety fixes retained.
-3. Deploy the reader wave through this generation-10 reader: v17 including signed upload drain, dispatch/outbox compatibility, v18 including ledger, and dormant helpers. No new floors in this wave. Keep this build for rollback.
-4. Only after every instance runs that reader, deploy the separate activations for Drive (8), dispatch/media (9), ledger (shares 9), and terminal helpers (10), together or in order.
+2. Deploy `70289c3085` and `76178d28d8` (floors 6 and 7) together or in order. Include the safety fixes through `2874e94f5f`. The rollback target for this wave is the v16 reader, with safety fixes retained. In particular keep master’s account and session deletion changes, including `9db984e6ee` and `cd35251c10`, on every release candidate. Do not replace current master with these historical checkouts.
+3. Deploy the reader wave through `b0f874e5d5`: v17 including signed upload drain (`a46e0db758`), dispatch/outbox compatibility, v18 including ledger (`697f3e53a0`), and the generation-10 dormant helper reader with build-session cleanup. No new floors in this wave. Keep this build for rollback.
+4. Only after every instance runs that reader, deploy the separate activations for Drive (`d093d762ab`, floor 8), dispatch/media (`bda02be5f2`, floor 9), ledger (`7cd1130793`, shares 9), and terminal helpers (`b424ac63c0`, floor 10), together or in order.
 
 Never deploy a class chain with gaps, remove a deployed class, or roll back below the newest class reader or the highest activated floor. The reader release for each wave remains able to read, write, delete and replay migrated records while pausing that wave’s transfers. After any writer has run, keep its migration and enabled state intact; the floor is not a downgrade knob.
 
