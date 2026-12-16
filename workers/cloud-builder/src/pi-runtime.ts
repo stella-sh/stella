@@ -1,3 +1,4 @@
+import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { defaultAgentExecution } from "./cloud-spawn-model.js";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
@@ -6,7 +7,7 @@ import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-hom
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
-import type { Api, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import { parseReminderCard, reminderAssistantMessage } from "@stella/contracts/reminders";
@@ -711,7 +712,8 @@ export class PiConversationRuntime {
     transport: () => this.#agentLogTransport(),
     report: (error) => this.#options.report(error),
     onAppend: (stat) => this.#options.log("pi_agent_log_append", stat),
-    prepare: async (message) => await this.#inlineMessage(message),
+    // Keep stored image references. A computer moving the task resolves them on import
+    // (withImageBytes); expanding every log entry here duplicates the entire image batch.
     context: BACKGROUND_CONTEXT,
   });
 
@@ -867,14 +869,6 @@ export class PiConversationRuntime {
       waitUntil: (work) => this.#options.waitUntil(work),
       fetch: send,
     });
-  }
-
-  async #inlineMessage(message: Message): Promise<Message> {
-    const images = this.#options.images;
-    if (!images || typeof message.content === "string") return message;
-    const parts = message.content as ReadonlyArray<{ type: string }>;
-    const content = await images.inlineContent(parts);
-    return content === parts ? message : ({ ...message, content: [...content] } as Message);
   }
 
   #access(): StellaGatewayAccess {
@@ -2427,6 +2421,7 @@ export class PiConversationRuntime {
         {
           storage,
           models: this.#modelsWithSpeculativePrewarm(),
+          settings: cloudHarnessSettings(this.#options.log),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           sources: this.#sources(),

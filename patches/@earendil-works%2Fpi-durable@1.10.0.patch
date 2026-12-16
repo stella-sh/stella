@@ -77,6 +77,19 @@ index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b89
  }
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
+diff --git a/dist/harness/agent.js b/dist/harness/agent.js
+index a7c25dbcd85a20e9323eb3054c38b43b373756ba..200e28bdc342ff9b1f10eb18a0ab28b0c5cbeb04 100644
+--- a/dist/harness/agent.js
++++ b/dist/harness/agent.js
+@@ -56,6 +56,8 @@ export function resolveSettings(settings) {
+         toolExecution: settings?.toolExecution ?? "parallel",
+         steeringMode: settings?.steeringMode ?? "one-at-a-time",
+         followUpMode: settings?.followUpMode ?? "one-at-a-time",
++        ...(settings?.acquireContext ? { acquireContext: settings.acquireContext } : {}),
++        ...(settings?.contextCacheLimit !== undefined ? { contextCacheLimit: settings.contextCacheLimit } : {}),
+         contextRetentionMs: settings?.contextRetentionMs ?? DEFAULT_CONTEXT_RETENTION_MS,
+         documentRetentionMs: documentRetention(settings?.documentRetentionMs),
+         afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
 index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080f66638f5 100644
 --- a/dist/harness/compaction.js
@@ -521,7 +534,7 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d
              blocked: (record) => this.#tasks.blockedReason(record),
              subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 35d2c0b..fc2d38f 100644
+index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57eab69b0d 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
 @@ -39,7 +39,16 @@ export async function applyBoundary(tx, boundary, at, now) {
@@ -556,7 +569,7 @@ index 35d2c0b..fc2d38f 100644
  export function appendInput(tx, conversationId, content, entry, now) {
      const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b4eaff7b4 100644
+index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6acf6676b 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -1845,13 +1845,22 @@ export class TaskScheduler {
@@ -583,7 +596,26 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b
                      reservations.push({ invocation, task: resolution.task, snapshot, publication });
                  }
              }, this.#context);
-@@ -2315,7 +2324,9 @@ export class TaskScheduler {
+@@ -2154,7 +2163,17 @@ export class TaskScheduler {
+                 phase.agent = undefined;
+                 let previous;
+                 try {
+-                    await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
++                    const heavy = (task.kind === "pi.generation" && (checkpoint.phase === "prepare" || checkpoint.phase === "request")) ||
++                        (task.kind === "pi.compaction" && (checkpoint.phase === "select" || checkpoint.phase === "summarize"));
++                    const acquire = heavy ? this.#settings().acquireContext : undefined;
++                    const release = acquire && await acquire(task.conversationId, invocation.controller.signal);
++                    try {
++                        if (release) invocation.controller.signal.throwIfAborted();
++                        await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
++                    }
++                    finally {
++                        release?.();
++                    }
+                     previous = { checkpoint };
+                 }
+                 catch (error) {
+@@ -2315,7 +2334,9 @@ export class TaskScheduler {
              const continued = await this.#session.commitInternal(async (tx) => {
                  const decided = await this.#region(() => {
                      const found = this.#liveRecord(invocation.taskId);
@@ -594,7 +626,22 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2834,7 +2845,9 @@ export class TaskScheduler {
+@@ -2751,6 +2772,14 @@ export class TaskScheduler {
+                     !this.#closing &&
+                     !invocation.ended &&
+                     (kept === undefined || kept.range.bounds.tail <= range.bounds.tail)) {
++                    const limit = this.#settings().contextCacheLimit;
++                    if (limit !== undefined) {
++                        if (limit <= 0) return view;
++                        // Refresh insertion order on a hit. Evict even live ranges: a long-running tool can
++                        // otherwise pin the full transcript of every agent for the tool's entire lifetime.
++                        this.#contexts.delete(conversationId);
++                        while (this.#contexts.size >= limit) this.#dropContext(this.#contexts.keys().next().value);
++                    }
+                     // A read of another, idle conversation starts or continues its retention period.
+                     if (!this.#inactive(conversationId)) {
+                         this.#contexts.set(conversationId, { range, idleSince: undefined });
+@@ -2834,7 +2863,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -846,7 +893,7 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 3f8cb4c..e96b17d 100644
+index 3f8cb4c526574682416f8b6593a5836deb78d374..da240bdcd62367fe6f2101a358e3f65c5f8a4c1e 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -219,8 +219,14 @@ type NoResultFields = {
@@ -866,6 +913,26 @@ index 3f8cb4c..e96b17d 100644
  /**
   * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
   * the invocation ends.
+@@ -692,6 +698,10 @@ export type HarnessSettings = {
+      * always keep it; `0` drops it once the conversation is inactive.
+      */
+     readonly contextRetentionMs?: number;
++    /** Hard limit including active ranges. Eviction never changes the durable transcript. */
++    readonly contextCacheLimit?: number;
++    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
++    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<() => void>;
+     /**
+      * How long a loaded document that no watch observes stays in memory after its last read or write;
+      * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
+@@ -733,6 +743,8 @@ export type Settings = {
+     readonly steeringMode: QueueMode;
+     readonly followUpMode: QueueMode;
+     readonly contextRetentionMs: number;
++    readonly contextCacheLimit?: number;
++    readonly acquireContext?: HarnessSettings["acquireContext"];
+     readonly documentRetentionMs: number;
+     readonly afterFailedRun: AfterFailedRun;
+     readonly restartLimit: number;
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
 index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
 --- a/dist/session/cached-storage.js
