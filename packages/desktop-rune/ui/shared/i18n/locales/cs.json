@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Počítač, ve kterém tento soubor je, teď není připojený.",
+      "copyLoadFailed": "Kopii tohoto souboru na vašem Drive se nepodařilo načíst."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Načítání aplikací…",

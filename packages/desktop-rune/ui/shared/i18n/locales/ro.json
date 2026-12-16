@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Computerul pe care se află acest fișier nu este conectat acum.",
+      "copyLoadFailed": "Nu s-a putut încărca copia acestui fișier din Drive-ul tău."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Se încarcă aplicațiile…",

@@ -1,3 +1,5 @@
+import { isLinkedFilePath } from "@stella/contracts/device-files";
+import { translateNow } from "@/shared/i18n";
 // Draws a Stella View's node tree (packages/views/src/protocol.ts) with Rune elements and Stella's
 // kit, so views look like the rest of Stella and follow its theme. Handlers in the tree are ids;
 // every event goes back to the view's program through `dispatch`. The same file renders on the
@@ -542,24 +544,40 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   }
 });
 
-/** Resolve only for an indexed owner. Never send the resulting URL back to the VM,
- * reuse the previous source while loading, or keep it visible after revocation. */
-function useMediaSrc(src: string, kind: "image" | "audio" | "video" = "image"): string {
+/** Resolve only for an indexed owner. A new account or path must never see the previous URL. */
+function useMediaSrc(src: string, kind: "image" | "audio" | "video" = "image") {
   const { mediaOwner } = useContext(RenderCtx);
   const drive = /^stella:/iu.test(src.trim());
   const named = kind === "image" ? viewDrivePicturePath(src) : kind === "audio" ? viewDriveAudioPath(src) : null; // This Play binary has no video surface.
-  const path = mediaOwner && named && !named.split("/").some((part) => part.startsWith(".")) ? named : null;
-  const [resolved, setResolved] = useState<{ path: string; owner: object; url: string }>();
+  const path = mediaOwner && named ? named : null;
+  const [resolved, setResolved] = useState<{ path: string; owner: object; url: string; error?: string }>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!path || !mediaOwner) return;
     let live = true;
     void driveMediaUrl(path).then((url) => {
       if (live) setResolved({ path, owner: mediaOwner, url });
-    }, () => { if (live) setResolved(undefined); });
+    }, (cause: unknown) => {
+      const reason = (cause as { details?: { reason?: string } } | null)?.details?.reason;
+      const error = reason === "linked_file_offline" || isLinkedFilePath(path)
+        ? translateNow("cloudDrive.file.peerOffline") : translateNow("cloudDrive.file.copyLoadFailed");
+      if (live) setResolved({ path, owner: mediaOwner, url: "", error });
+    });
     return () => { live = false; };
-  }, [path, mediaOwner]);
-  if (!drive) return src;
-  return resolved && resolved.owner === mediaOwner && resolved.path === path ? resolved.url : "";
+  }, [path, mediaOwner, attempt]);
+  const current = resolved && resolved.owner === mediaOwner && resolved.path === path ? resolved : undefined;
+  const retry = () => { setResolved(undefined); setAttempt((n) => n + 1); };
+  return { src: drive ? current?.url ?? "" : src, error: current?.error, retry };
+}
+
+function MediaUnavailable({ error, retry }: { error: string; retry: () => void }) {
+  const t = useTokens();
+  return (
+    <col w="full" center gap={5} pad={8} fill={t.c.background} role="button" label={`${error} ${translateNow("common.tryAgain")}`} onPress={retry} cursor="pointer">
+      <text {...look(fontSize.sm, 400)} color={t.c.textMuted} maxLines={3}>{error}</text>
+      <text {...look(fontSize.sm, 500)} color={t.c.interactive}>{translateNow("common.tryAgain")}</text>
+    </col>
+  );
 }
 
 /** Images open full size on press unless they sit in a Pressable, are icon-sized, or say `zoomable={false}`. */
@@ -586,7 +604,7 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   const inRow = useContext(InRow);
   const given = sealedSrc(sealed, String(p.src ?? ""));
   const zoomable = !still && given !== "" && (typeof p.zoomable === "boolean" ? p.zoomable : zoomsByDefault(p, inPressable));
-  const src = useMediaSrc(given);
+  const { src, error, retry } = useMediaSrc(given);
   const known = imageSize(given);
   const [seen, setSeen] = useState<ImageSize | undefined>(known);
   const current = useRef({ given, src });
@@ -620,6 +638,7 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
     box.maxW = Number.isFinite(cap) ? cap : (maxW ?? "full");
   } else box.maxW = maxW ?? "full";
   if (maxH !== undefined) box.maxH = maxH;
+  if (error) return <box {...box} center clip={0}><MediaUnavailable error={error} retry={retry} /></box>;
   const preload = Array.isArray(p.preload) ? [...new Set(p.preload.filter((s): s is string => typeof s === "string" && s !== "" && s !== given && (!sealed || isContainedSource(s))))].slice(0, PRELOAD_MAX) : [];
   return (
     <>
@@ -653,7 +672,7 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
 
 /** One of an Image's `preload` sources, fetched and decoded out of sight, its size noted for when the Image moves to it. */
 function PreloadImage({ given }: { given: string }) {
-  const src = useMediaSrc(given);
+  const { src } = useMediaSrc(given);
   const onLoad = useCallback((e: { src: string; w: number; h: number }) => noteImageSize(given, { w: e.w, h: e.h }), [given]);
   return src ? <image src={src} referrer="none" w={0} h={0} preload onLoad={onLoad} /> : null;
 }
@@ -665,7 +684,7 @@ function PreloadImage({ given }: { given: string }) {
  */
 function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed, still } = useContext(RenderCtx);
-  const src = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "video");
+  const { src, error, retry } = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "video");
   const windowId = useEngineWindowId();
   const [full, setFull] = useState(false);
   // Whether this player put the window into full screen, so leaving only undoes its own.
@@ -725,6 +744,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const w = size(p.width);
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : h === undefined ? 16 / 9 : undefined;
+  if (error) return <box w={w ?? "full"} h={h} aspect={aspect} center clip={0}><MediaUnavailable error={error} retry={retry} /></box>;
   if (!src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill="#000000" {...(r !== undefined ? { radius: r } : {})} />;
   return (
     <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false}>
@@ -752,7 +772,8 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
 /** `<Audio>`: play and pause, a timeline to scrub, time, volume and keys. It never starts by itself: sound waits for a press. */
 function ViewAudio({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed } = useContext(RenderCtx);
-  const src = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "audio");
+  const { src, error, retry } = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "audio");
+  if (error) return <MediaUnavailable error={error} retry={retry} />;
   if (!src) return null;
   return <AudioPlayer key={src} id={`${id}-audio`} src={src} referrer="none" loop={Boolean(p.loop)} muted={Boolean(p.muted)} {...(typeof p.title === "string" && p.title ? { title: p.title } : {})} />;
 }

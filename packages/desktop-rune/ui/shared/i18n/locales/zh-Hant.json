@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "存放此檔案的電腦目前未連線。",
+      "copyLoadFailed": "無法載入此檔案在你 Drive 中的副本。"
+    }
+  },
   "app": {
     "apps": {
       "loading": "正在載入 App…",

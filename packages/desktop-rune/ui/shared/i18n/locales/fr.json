@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "L’ordinateur où se trouve ce fichier n’est pas connecté pour le moment.",
+      "copyLoadFailed": "Impossible de charger la copie de ce fichier dans votre Drive."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Chargement des apps…",

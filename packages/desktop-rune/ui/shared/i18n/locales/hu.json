@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "A számítógép, amelyen ez a fájl van, most nincs csatlakoztatva.",
+      "copyLoadFailed": "Nem sikerült betölteni ennek a fájlnak a Drive-odban lévő másolatát."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Alkalmazások betöltése…",

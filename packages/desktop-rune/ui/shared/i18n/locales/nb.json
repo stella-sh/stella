@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Datamaskinen denne filen ligger på, er ikke tilkoblet akkurat nå.",
+      "copyLoadFailed": "Kunne ikke laste inn kopien av denne filen i Drive-en din."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Laster inn apper…",

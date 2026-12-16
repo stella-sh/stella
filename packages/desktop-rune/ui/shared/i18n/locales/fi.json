@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Tietokone, jolla tämä tiedosto on, ei ole juuri nyt yhteydessä.",
+      "copyLoadFailed": "Tämän tiedoston Drivessasi olevaa kopiota ei voitu ladata."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Ladataan sovelluksia…",
