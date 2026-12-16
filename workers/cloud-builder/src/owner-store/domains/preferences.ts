@@ -26,6 +26,7 @@ const USAGE_COUNTS_KEY = "usage_counts";
 const EMOTES_ENABLED_KEY = "emotes_enabled";
 const SUPPORT_UNTIL_KEY = "support_access_until";
 const SUPPORT_LOG_KEY = "support_access_log";
+const ACCOUNT_FAILOVER_KEY = "account_failover";
 /**
  * Emotes rollout gate (personal-only testing, DMCA-1087934): only accounts whose owner id
  * appears in the EMOTES_ALLOWLIST worker var may turn Emotes on; "*" allows any signed-in
@@ -163,6 +164,12 @@ const setSupportAccess = (ctx: OwnerContext, grant: boolean): Preferences => {
 
 const readPreferenceValue = (db: OwnerDbReader, key: string): string | undefined =>
   db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", key)?.value;
+
+/**
+ * Whether cloud work may move to another connected account at a plan's usage limit. Off for every account, and not part
+ * of `Preferences`: no client reads or sets it. Only `POST /api/admin/owners/account-failover` grants it.
+ */
+export const accountFailoverGranted = (db: OwnerDbReader): boolean => readPreferenceValue(db, ACCOUNT_FAILOVER_KEY) === "on";
 
 const setPreferences = (
   ctx: OwnerContext,
@@ -310,6 +317,12 @@ export const preferencesDomain = {
     },
   },
   internal: {
+    "preferences.setAccountFailover": (ctx, raw) => {
+      const on = (raw as { on?: unknown } | null)?.on === true;
+      if (on) writePreference(ctx, ACCOUNT_FAILOVER_KEY, "on");
+      else ctx.db.run("DELETE FROM preferences WHERE key = ?", ACCOUNT_FAILOVER_KEY);
+      return { on };
+    },
     "alwaysOn.active": (ctx) => alwaysOnActive(ctx.db, ctx.now),
     "preferences.telemetryEnabled": (ctx) => readPreferenceValue(ctx.db, TELEMETRY_ENABLED_KEY) !== "0",
     "preferences.emotesEnabled": (ctx) =>

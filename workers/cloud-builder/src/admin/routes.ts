@@ -73,6 +73,9 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
   const owner = await ownerGate(env, ownerId);
   if (owner.response) return owner.response;
   const { snapshot } = owner;
+  const failover = await ownerInternal(env, ownerId, "engines.accountFailover", {});
+  if (failover instanceof Response) return failover;
+  if (!failover.ok) return failRpc(failover);
   const [billing, freeComputer, risk] = await Promise.all([
     owner.gate.billingAccess(),
     owner.gate.freeComputer(),
@@ -89,6 +92,7 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
     enforcement: snapshot.enforcement ?? { status: "ok" },
     billing,
     freeComputer,
+    accountFailover: failover.value,
     risk: risk ?? null,
   });
 };
@@ -251,6 +255,22 @@ const billingPlan = async (request: Request, env: AdminEnv): Promise<Response> =
   });
   console.log(JSON.stringify({ event: "admin_billing_plan", ownerId, plan: plan || null, usageMode: usageMode || null }));
   return json(await owner.gate.billingAccess());
+};
+
+/** Lets one account's cloud work move to another login it has connected at a usage limit. */
+const accountFailover = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const body = await readBody(request);
+  const ownerId = ownerIdOf(body?.ownerId);
+  if (!ownerId) return fail(400, "Missing ownerId.");
+  const on = body?.on;
+  if (typeof on !== "boolean") return fail(400, "on must be true or false.");
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
+  if (!note) return fail(400, "Missing note.");
+  const response = await ownerInternal(env, ownerId, "preferences.setAccountFailover", { on });
+  if (response instanceof Response) return response;
+  if (!response.ok) return failRpc(response);
+  console.log(JSON.stringify({ event: "admin_account_failover", ownerId, on, note }));
+  return json({ ownerId, accountFailover: response.value });
 };
 
 const billingCredit = async (request: Request, env: AdminEnv): Promise<Response> => {
@@ -630,6 +650,7 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     run: async (_request, url, env) => (await import("./costs.js")).costsReport(url, db(env)),
   },
   "/api/admin/owners/enforcement": { method: "POST", run: (request, _url, env) => enforcement(request, env) },
+  "/api/admin/owners/account-failover": { method: "POST", run: (request, _url, env) => accountFailover(request, env) },
   "/api/admin/billing/plan": { method: "POST", run: (request, _url, env) => billingPlan(request, env) },
   "/api/admin/billing/credit": { method: "POST", run: (request, _url, env) => billingCredit(request, env) },
   "/api/admin/billing/free-computer": { method: "POST", run: (request, _url, env) => billingFreeComputer(request, env) },
