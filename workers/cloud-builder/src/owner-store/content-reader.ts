@@ -125,15 +125,19 @@ const queued = (ctx: OwnerContext, kind: Kind, item: string) => {
       ctx.checkEdit?.();
     };
     assertCurrent();
+    // Another queued reader can restore the snapshot first. If its View was
+    // then permanently deleted, the later reader (or a no-op seed write) is
+    // still a fresh use; no subsequent INSERT/UPDATE trigger will run.
+    const alreadyWarm = () => { if (kind === "storage") useStorage(ctx, item); };
     const packId = location(ctx.db, kind, item);
-    if (packId === null) return;
+    if (packId === null) return alreadyWarm();
     const pack = ctx.db.one<Pack>("SELECT * FROM content_packs WHERE id=?", packId);
     if (!pack || pack.pending_until || purging(ctx, pack.scope)) throw unavailable();
     const bytes = await checkedBytes(ctx, pack);
     assertCurrent();
     if (purging(ctx, pack.scope)) throw unavailable();
     const current = location(ctx.db, kind, item);
-    if (current === null) return;
+    if (current === null) return alreadyWarm();
     if (current !== packId) throw unavailable();
     const direct = pack.count === 1 && kind === "view" && bytes.length <= 1_800_000 &&
       ctx.storage.transactionSync(() => singleton(ctx, item, pack, bytes));

@@ -68,7 +68,9 @@ const drain = async (ctx: OwnerContext, current: () => boolean, scope?: string):
 };
 
 export const eraseConversationContent = async (ctx: OwnerContext, id: string, current: () => boolean) =>
-  (await drain(ctx, current, id)) || !current() || (await erasePacks(ctx, current, id)).pending;
+  await drain(ctx, current, id) || !current()
+    ? { pending: true, progressed: true }
+    : erasePacks(ctx, current, id);
 
 export const contentDomain = {
   name: "content",

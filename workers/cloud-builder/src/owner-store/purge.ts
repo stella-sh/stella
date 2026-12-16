@@ -403,7 +403,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
   const pending = await purgeDispatchArchive(ctx, conversationId);
   if (!current()) return;
-  const contentPending = await eraseConversationContent(ctx, conversationId, current);
+  const content = await eraseConversationContent(ctx, conversationId, current);
   if (!current()) return;
   deleteConversationActivity(ctx.db, conversationId);
   ctx.db.run(
@@ -412,7 +412,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     conversationId,
   );
   // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
-  if (pending || contentPending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
+  if (pending || content.pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + (content.progressed ? 0 : 2_000));
   else if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 

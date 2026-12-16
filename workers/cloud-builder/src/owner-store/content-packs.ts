@@ -84,7 +84,7 @@ export const collectPack = async (ctx: OwnerContext, id: number): Promise<void> 
 
 // The caller owns the account or conversation fence. Sweep even with no
 // manifests: a previous invocation could have died after the object write.
-const unavailableDuringErase = { pending: true };
+const unavailableDuringErase = { pending: true, progressed: false };
 const erasePass = async (ctx: OwnerContext, current: () => boolean, scope?: string) => {
   const { db } = ctx;
   if (scope === undefined) ctx.jobs.cancel(CONTENT_JOB);
