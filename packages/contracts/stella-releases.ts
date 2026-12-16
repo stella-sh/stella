@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-15",
     release: 112,
+    at: "2026-12-16T02:02:52.879Z",
     title: "Long messages always arrive",
     summary: "Long typed or dictated messages now reach Stella in full, and a message that can't be sent is clearly marked.",
     tags: ["Fixes"],
