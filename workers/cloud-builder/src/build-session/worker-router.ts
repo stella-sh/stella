@@ -1511,7 +1511,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
   }
   const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string };
   const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
-  const dropObject = () => c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
   try {
     const body = c.req.raw.body;
     if (declaredLen === 0 || !body) {
@@ -1521,7 +1520,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       await bucket.put(target.r2Key, body.pipeThrough(new FixedLengthStream(declaredLen)), { httpMetadata: { contentType } });
     }
   } catch (error) {
-    dropObject();
     log("info", "drive_direct_put_body_failed", {
       ownerId: verified.caller.ownerId,
       declaredBytes: declaredLen,
@@ -1532,7 +1530,9 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       { status: 409, headers: { "cache-control": "no-store" } },
     );
   }
-  // A commit that throws leaves the object to its cleanup debt, which deletes it only if no file took it.
+  // Even an error response can follow a successful commit (lost reply or replay).
+  // Only the durable cleanup job may delete this key. It checks live files and trash;
+  // a successful commit cancels the debt atomically with installing the file.
   const response = (await gate.driveCommitDirectPut({
     direct: {
       path: target.path,
@@ -1547,7 +1547,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
     },
     caller: verified.caller,
   })) as RpcResponse;
-  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) dropObject();
   return Response.json(response, {
     status: response.ok ? 200 : rpcErrorStatus(response.error.code),
     headers: { "cache-control": "no-store" },
