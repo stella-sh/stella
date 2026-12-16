@@ -5,6 +5,7 @@ import {
 import type { OwnerKeks } from "./secret-rotation.js";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { formatMessageRefTag, splitReplyRefs } from "@stella/contracts/reply-refs";
+import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import {
   parseSafeguardBlockInfo,
   type SafeguardBlockInfo,
@@ -2813,6 +2814,37 @@ export class Journal {
     } catch {
       return false;
     }
+  }
+
+  /** The kind of AI whose visible reply ended a turn a person's own message started. */
+  answerEngineOfTurn(turnId: string): AnswerEngine | undefined {
+    const asked = this.sql
+      .exec(
+        `SELECT 1 FROM journal WHERE turn_id = ? AND kind = 'message' AND role = 'user' AND hidden = 0 LIMIT 1`,
+        turnId,
+      )
+      .toArray().length;
+    if (!asked) return undefined;
+    const replies = this.sql
+      .exec<{ payload_json: string; spill_key: string | null }>(
+        `SELECT payload_json, spill_key FROM journal
+          WHERE turn_id = ? AND kind = 'message' AND role = 'assistant' AND hidden = 0
+          ORDER BY seq DESC LIMIT 20`,
+        turnId,
+      )
+      .toArray();
+    if (!replies[0] || !this.postsReply(replies[0])) return undefined;
+    // A spilled row keeps only its text here; an earlier step of the same turn still names the AI.
+    for (const row of replies) {
+      if (row.spill_key) continue;
+      try {
+        const engine = answerEngineOf(JSON.parse(this.decodePayload(row.payload_json)));
+        if (engine) return engine;
+      } catch {
+        continue;
+      }
+    }
+    return undefined;
   }
 
   private postedAfter(turnId: string, until: number): boolean {

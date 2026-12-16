@@ -4430,7 +4430,7 @@
     },
     "anonymousCounts": {
       "title": "Névtelen használati számok küldése",
-      "description": "Véletlenszerű azonosítóval számolja a telepítéseket és a napi használatot. Soha nem az üzeneteid vagy fájljaid.",
+      "description": "A telepítéseket, a napi használatot és a válaszoló AI fajtáját számolja. Soha nem az üzeneteid vagy fájljaid.",
       "error": "Nem sikerült módosítani ezt a beállítást. Próbáld újra."
     },
     "thisComputerWork": {

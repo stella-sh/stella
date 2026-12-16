@@ -37,6 +37,7 @@ import { activityDomain } from "./domains/activity.js";
 import { presenceDomain } from "./domains/presence.js";
 import { alwaysOnDomain } from "./domains/always-on.js";
 import { repeatedAsksDomain } from "./domains/repeated-asks.js";
+import { answerDaysDomain } from "./domains/answer-days.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
 import type { ViewName } from "@stella/contracts/backend/api";
 import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
@@ -93,6 +94,7 @@ export const ownerDomains: OwnerDomain[] = [
   freeComputerDomain,
   alwaysOnDomain,
   repeatedAsksDomain,
+  answerDaysDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

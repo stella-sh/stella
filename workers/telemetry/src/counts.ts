@@ -3,6 +3,7 @@ import {
   anonymousCountAttempt,
   anonymousCountDetail,
   anonymousCountEngineDetail,
+  anonymousCountIsRevised,
   anonymousCountOnceKey,
   anonymousCountValue,
   parseAnonymousCountsBatch,
@@ -81,9 +82,9 @@ const LEDGER_INSERT = `INSERT INTO count_events (
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(install, event_id) DO UPDATE SET
   detail = excluded.detail, received_at_ms = excluded.received_at_ms
-WHERE count_events.type = 'message_outcome' AND count_events.detail = 'pending'
-  AND excluded.type = 'message_outcome' AND excluded.detail <> 'pending'
-  AND excluded.occurred_at_ms = count_events.occurred_at_ms
+WHERE excluded.type = count_events.type AND excluded.occurred_at_ms = count_events.occurred_at_ms
+  AND ((count_events.type = 'message_outcome' AND count_events.detail = 'pending' AND excluded.detail <> 'pending')
+    OR (count_events.type = 'answered_by' AND length(excluded.detail) > length(count_events.detail)))
 ON CONFLICT DO NOTHING`;
 
 const toLedger = async (
@@ -202,8 +203,8 @@ export const handleCounts = async (
   // points of one install at once), so it is the quick view, not the count:
   // the ledger is. Only counts the ledger just added are written here.
   for (const item of fresh) {
-    // An append-only sample can't represent the ledger's pending → terminal transition.
-    if (!added.has(item.eventId) || item.event.type === "message_outcome") continue;
+    // An append-only sample can't hold a row the ledger revises.
+    if (!added.has(item.eventId) || anonymousCountIsRevised(item.event)) continue;
     const startup = item.event.type === "setup_outcome" ? item.event.startup : undefined;
     env.COUNTS.writeDataPoint({
       indexes: [install],

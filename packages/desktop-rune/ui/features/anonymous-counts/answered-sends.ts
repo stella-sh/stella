@@ -3,6 +3,7 @@ import { sha256Hex } from "@stella/contracts/placement-thread-id";
 import type { JournalRecord, JournalTurnRecord } from "@stella/contracts/conversation-protocol";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { isSafeguardBlock, isSafeguardBlockText } from "@stella/contracts/safeguard-block";
+import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import { messageErrorOutcome, type MessageOutcome } from "@stella/contracts/telemetry/anonymous-counts";
 import { classifyStellaProviderError, turnErrorCause } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { userMessageEventId } from "@/features/cloud/sent-message-ids";
@@ -17,6 +18,7 @@ type Send = {
   journalId?: string;
   accepted?: Promise<boolean>;
   outcome?: Outcome;
+  answeredBy?: AnswerEngine;
 };
 
 const waiting = new Map<string, Send>();
@@ -50,13 +52,16 @@ export const resumeLocalSends = async (conversationId: string, entries: readonly
   }
 };
 
-const settle = (send: Send, outcome: Outcome): void => {
-  send.outcome ??= outcome;
+const settle = (send: Send, outcome: Outcome, answeredBy?: AnswerEngine): void => {
+  if (!send.outcome) {
+    send.outcome = outcome;
+    send.answeredBy = answeredBy;
+  }
   if (!send.accepted || waiting.get(send.sendId) !== send) return;
   waiting.delete(send.sendId);
   const result = send.outcome;
   void send.accepted.then(async () => {
-    const taken = await recordAnonymousCountNow({ type: "message_result", sendId: send.origin ?? send.sendId, outcome: result });
+    const taken = await recordAnonymousCountNow({ type: "message_result", sendId: send.origin ?? send.sendId, outcome: result, ...(send.answeredBy ? { answeredBy: send.answeredBy } : {}) });
     if (taken && result === "answered") uiState.setItem("stella:anonymous-counts:first-reply", "1");
   });
 };
@@ -83,7 +88,7 @@ export const submitFromHere = async <T>(
     send.journalId ??= response?.placed?.userMessageId;
     if (origin) waiting.delete(origin);
     send.accepted = recordAnonymousCountNow({ type: "message_sent", sendId: origin ?? sendId, alias: send.journalId ?? sendId });
-    if (send.outcome) settle(send, send.outcome);
+    if (send.outcome) settle(send, send.outcome, send.answeredBy);
     return result;
   } catch (error) {
     waiting.delete(sendId);
@@ -128,11 +133,11 @@ export const noteChatEvents = (conversationId: string, events: readonly PiChatEv
     const send = waiting.get(event.requestId);
     if (!send || send.conversationId !== conversationId) continue;
     if (event.type === "send_moved") send.journalId = event.userMessageId;
-    else settle(send, localSendOutcome(event.result));
+    else settle(send, localSendOutcome(event.result), event.result.status === "answered" ? event.result.answeredBy : undefined);
   }
 };
 
-type Turn = { sends: Send[]; terminal?: JournalTurnRecord; visible?: boolean; error?: string; blocked?: boolean };
+type Turn = { sends: Send[]; terminal?: JournalTurnRecord; visible?: boolean; answeredBy?: AnswerEngine; error?: string; blocked?: boolean };
 
 const journalOutcome = (turn: Turn, end: JournalTurnRecord): Outcome | undefined => {
   if (end.phase === "started") return;
@@ -178,17 +183,20 @@ export const noteJournalRecords = async (conversationId: string, records: readon
     if (!turn) continue;
     if (record.kind === "turn") turn.terminal = record;
     if (record.kind !== "message" || record.role !== "assistant" || record.hidden) continue;
-    const { stopReason, errorMessage, rawStopReason, text, content, stella } = record.payload;
+    const { stopReason, errorMessage, rawStopReason, text, content, stella, api, provider } = record.payload;
     if (stella && typeof stella === "object" && "hidden" in stella && stella.hidden) continue;
     if (stopReason === "error") {
       turn.error = typeof errorMessage === "string" ? errorMessage : undefined;
       turn.blocked = isSafeguardBlock({ stopReason, errorMessage: turn.error, rawStopReason: typeof rawStopReason === "string" ? rawStopReason : undefined });
     } else if (!stopReason || stopReason === "stop" || stopReason === "length") {
-      if (splitMessageReplyRefs({ content: text ?? content }).text) turn.visible = true;
+      if (splitMessageReplyRefs({ content: text ?? content }).text) {
+        turn.visible = true;
+        turn.answeredBy = answerEngineOf({ api, provider }) ?? turn.answeredBy;
+      }
     }
   }
   for (const turn of turns.values()) {
     const outcome = turn.terminal && journalOutcome(turn, turn.terminal);
-    if (outcome) for (const send of turn.sends) settle(send, outcome);
+    if (outcome) for (const send of turn.sends) settle(send, outcome, outcome === "answered" ? turn.answeredBy : undefined);
   }
 };

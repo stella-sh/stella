@@ -4407,7 +4407,7 @@
     },
     "anonymousCounts": {
       "title": "Gửi số liệu sử dụng ẩn danh",
-      "description": "Đếm lượt cài đặt và sử dụng hằng ngày bằng một ID ngẫu nhiên. Không bao giờ gồm tin nhắn hay tệp của bạn.",
+      "description": "Đếm lượt cài đặt, việc sử dụng hằng ngày và loại AI trả lời. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "error": "Không thể thay đổi cài đặt này. Hãy thử lại."
     },
     "thisComputerWork": {

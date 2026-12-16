@@ -45,6 +45,7 @@ import { deviceEngineSignIns, deviceModelRefusal, type ExecutionContextSnapshot,
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { answerEngineOf } from "@stella/contracts/telemetry/answer-engine";
 import {
   isPiAgentText,
   mergePiEntries,
@@ -3264,7 +3265,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       const message = (page.items[0] as unknown as PiEntry | undefined)?.model?.[0];
       if (message?.role !== "assistant") return;
       if (message.stopReason !== "stop" && message.stopReason !== "length") return;
-      tell({ status: !message.stella?.hidden && splitMessageReplyRefs(message).text ? "answered" : "no_reply" });
+      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) return tell({ status: "no_reply" });
+      const answeredBy = answerEngineOf(message);
+      tell({ status: "answered", ...(answeredBy ? { answeredBy } : {}) });
     } else if (record.status === "unanswered" && !chat.mirror?.handedOn(requestId)) {
       if (record.reason === "aborted" || record.reason === "withdrawn") tell({ status: "cancelled" });
       else if (record.entry !== undefined) {

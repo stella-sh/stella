@@ -1612,6 +1612,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       this.journal.setTurnSpan(turnId, terminal.seq);
       this.journal.setTurnTerminal(turnId, terminalPhase, terminalAt);
       if (terminal.inserted) this.publish(terminal.record);
+      if (terminal.inserted && terminalPhase === "completed") this.noteAnsweredBy(lease);
     } catch (error) {
       log("error", "conversation_local_turn_finish_failed", {
         turnId,

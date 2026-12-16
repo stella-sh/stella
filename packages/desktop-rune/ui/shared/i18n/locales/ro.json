@@ -4453,7 +4453,7 @@
     },
     "anonymousCounts": {
       "title": "Trimite numărători anonime de utilizare",
-      "description": "Numără instalările și utilizarea zilnică cu un ID aleatoriu. Niciodată mesajele sau fișierele tale.",
+      "description": "Numără instalările, utilizarea zilnică și tipul de AI care răspunde. Niciodată mesajele sau fișierele tale.",
       "error": "Setarea nu a putut fi schimbată. Încearcă din nou."
     },
     "thisComputerWork": {

@@ -4442,7 +4442,7 @@
     },
     "anonymousCounts": {
       "title": "Enviar recuentos de uso anónimos",
-      "description": "Cuenta instalaciones y uso diario con un ID aleatorio. Nunca tus mensajes ni archivos.",
+      "description": "Cuenta instalaciones, uso diario y el tipo de IA que responde. Nunca tus mensajes ni archivos.",
       "error": "No se pudo cambiar este ajuste. Inténtalo de nuevo."
     },
     "thisComputerWork": {

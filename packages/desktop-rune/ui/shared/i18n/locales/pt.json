@@ -4442,7 +4442,7 @@
     },
     "anonymousCounts": {
       "title": "Enviar contagens de uso anônimas",
-      "description": "Conta instalações e uso diário com um ID aleatório. Nunca suas mensagens ou arquivos.",
+      "description": "Conta instalações, uso diário e o tipo de IA que responde. Nunca suas mensagens ou arquivos.",
       "error": "Não foi possível alterar esta configuração. Tente novamente."
     },
     "thisComputerWork": {

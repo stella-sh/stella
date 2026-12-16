@@ -1,6 +1,7 @@
 import { executionMismatchText, modelUnavailableNotice } from "./gateway/model-unavailable.js";
 import type { InstallGuide } from "./install-source.js";
 import type { AgentStatus } from "./agent-status.js";
+import type { AnswerEngine } from "./telemetry/answer-engine.js";
 import type { LocalAgentPause } from "./agent-pause.js";
 import type { ChatContext } from "./index.js";
 import type { CurrentToolCall } from "./long-tool-call.js";
@@ -108,7 +109,8 @@ export type PiSubmission = {
 };
 
 export type PiSendResult =
-  | { status: "answered" | "cancelled" | "no_reply" }
+  | { status: "answered"; answeredBy?: AnswerEngine }
+  | { status: "cancelled" | "no_reply" }
   | { status: "unanswered"; reason: string; detail?: string };
 
 export type PiChatEvent =

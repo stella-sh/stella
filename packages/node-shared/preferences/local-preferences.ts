@@ -937,6 +937,14 @@ export const getAnonymousCountsEnabled = (stellaDataDir: string): boolean => {
   }
 };
 
+export const getAnonymousCountsTurnedOff = (stellaDataDir: string): boolean => {
+  try {
+    return loadLocalPreferences(stellaDataDir).anonymousCountsEnabled === false;
+  } catch {
+    return false;
+  }
+};
+
 export const getTelemetryWanted = (stellaDataDir: string): boolean => {
   try {
     const prefs = loadLocalPreferences(stellaDataDir);

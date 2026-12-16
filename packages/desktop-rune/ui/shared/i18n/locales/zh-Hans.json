@@ -4407,7 +4407,7 @@
     },
     "anonymousCounts": {
       "title": "发送匿名使用计数",
-      "description": "用随机 ID 统计安装和每日使用情况。绝不包含你的消息或文件。",
+      "description": "统计安装、每日使用情况和作答的 AI 类型。绝不包含你的消息或文件。",
       "error": "无法更改此设置。请重试。"
     },
     "thisComputerWork": {
