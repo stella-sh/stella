@@ -141,6 +141,7 @@ const blocked = (db: OwnerDbReader, id: string, now: number) => {
     "SELECT 1 FROM history_uploads WHERE thread_id=?",
     "SELECT 1 FROM history_deletions WHERE thread_id=?",
     "SELECT 1 FROM history_conflicts WHERE thread_id=?",
+    // sql-binds: each independent statement tests just one thread id.
     ...historyTables.map((table) => `SELECT 1 FROM ${table} WHERE thread_id=?`),
   ])
     if (db.one(sql + " LIMIT 1", id)) return true;
