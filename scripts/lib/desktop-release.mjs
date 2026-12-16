@@ -124,9 +124,22 @@ export function checkPrepared(dir, { base, source }) {
   return plan;
 }
 
+// The owner may ship without one OS's rehearsal (say, no machine for it). That is written down for this exact cut in
+// gate-waivers.json ({ base, source, waived: { linux: { approvedBy, reason } } }), never as a made-up pass.
+function waivedGate(dir, { base, source }, os) {
+  const file = path.join(dir, "gate-waivers.json");
+  if (!fs.existsSync(file)) return false;
+  const saved = read(file), waiver = saved.waived?.[os];
+  if (!waiver) return false;
+  if (saved.base !== base || saved.source !== source || !waiver.approvedBy?.trim() || !waiver.reason?.trim()) throw new Error(`The ${os} waiver is not for this cut or names no approval.`);
+  console.warn(`NOT REHEARSED on ${os}: ${waiver.reason} (approved: ${waiver.approvedBy})`);
+  return true;
+}
+
 export function checkProof(dir, { base, source, commit, tip }) {
   const plan = checkPrepared(dir, { base, source });
   for (const gate of plan.gates) {
+    if (waivedGate(dir, plan, gate.os)) continue;
     const report = read(path.join(dir, `${gate.os}.json`));
     if (report.verdict !== "pass" || report.candidate?.commit !== commit || !report.candidate.signed || !report.candidate.staged ||
         report.candidate.source !== "real Artifacts, staged" || report.liveTip !== tip || !report.platform?.startsWith(`${gate.os}-`) || (gate.launcher && !report.launcher?.custom)) {
