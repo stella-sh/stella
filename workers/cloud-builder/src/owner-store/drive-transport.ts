@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { releasingStub } from "../rpc-release.js";
 import { sessionRevokedBy } from "../session-revocation.js";
 import { catalogRoute, type CatalogRequest, type CatalogResult, type CatalogRoute } from "./drive-format.js";
@@ -29,21 +30,17 @@ export const callCatalog = async (
 ): Promise<CatalogResult> => {
   checkDriveAccess(ctx);
   const ms = /^(?:drive\.(?:list|changes|files|versions|trash|usage)|catalog\.(?:files|link))$/.test(name) ? 10_000 : 90_000;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let result: CatalogResult;
   try {
     const stub = releasingStub(ctx.env.DRIVE_CATALOGS.getByName(route.incarnation));
-    result = await Promise.race([
-      stub.operate({
+    result = await Effect.runPromise(
+      Effect.tryPromise(async (): Promise<CatalogResult> => await stub.operate({
         ownerId: ctx.ownerId, incarnation: route.incarnation, ticket: route.ticket,
         ack: route.ack, deadline: Date.now() + ms, ...facts,
-      }, name, args),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(retry()), ms); }),
-    ]);
+      }, name, args)).pipe(Effect.timeout(ms)),
+    );
   } catch {
     throw retry();
-  } finally {
-    clearTimeout(timer);
   }
   checkDriveAccess(ctx);
   if (catalogRoute(ctx.db, facts.crew?.space)?.incarnation !== route.incarnation) throw retry();
