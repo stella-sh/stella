@@ -23,6 +23,8 @@ export type {
 } from "@stella/owner-store/core";
 
 export type OwnerHost = {
+  finishDispatch?(id: string, from?: import("@stella/contracts/turn-plane/placement").DispatchState): Promise<void>;
+  runArchive?(work: () => Promise<void>): void;
   snapshot(): Promise<OwnerSnapshot>;
   dispatchAgentTurn(input: AgentTurnDispatch): Promise<void>;
   deviceDestinations(): Promise<import("@stella/contracts/turn-plane/placement").DeviceDestination[]>;

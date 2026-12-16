@@ -6,6 +6,7 @@ import {
   chatTurnFingerprintSource,
   type CloudChatHandoff,
   cloudChatHandoffKey,
+  cloudChatHandoffModelKey,
   type CloudChatPreparation,
   cloudChatTurnKey,
 } from "../cloud-chat-admission.js";
@@ -71,8 +72,6 @@ import { OwnerGateDispatch } from "./dispatch.js";
 
 type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: string };
 
-const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
-
 const promptAndContext = (
   payload: DispatchPayload,
 ): { prompt: string; context: DispatchPayload["context"] } =>
@@ -106,7 +105,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       (current.state === "reconciliation_required" &&
         !current.cancel_request_id);
     if (!wanted) return { applied: false, row: current };
-    return await this.transitionDispatch(
+    const running = await this.transitionDispatch(
       current,
       "cloud_running",
       {
@@ -122,6 +121,19 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       },
       now,
     );
+    // A terminal may already have arrived before the start RPC replied.
+    // Converge even when no client polls status. On a crash before this
+    // checkpoint, the archive sweep also joins every outstanding receipt.
+    const bound = running.row;
+    if (running.applied && bound.cloud_turn_id && this.ctx.storage.sql.exec(
+      "SELECT 1 FROM cloud_dispatch_terminals WHERE turn_id = ? AND owner_generation = ?",
+      bound.cloud_turn_id, bound.owner_generation,
+    ).toArray().length) {
+      this.ownerStore().context(null).jobs.schedule("archive.report", Date.now(),
+        { dispatchId: bound.dispatch_id }, { id: `archive.report:${bound.dispatch_id}` });
+      await this.scheduleAlarm(Date.now());
+    }
+    return running;
   }
 
   protected async stopUnwantedCloudAgent(

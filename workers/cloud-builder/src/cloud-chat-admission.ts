@@ -27,6 +27,7 @@ export type CloudChatHandoff =
   | { phase: "allocating"; turnId: string; leaseId: string }
   | { phase: "registered"; authority: AdmittedCloudChat }
   | { phase: "retired"; turnId: string; leaseId: string };
+export const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
 export const cloudChatHandoffKey = (dispatchId: string) =>
   `cloudChatHandoff:${dispatchId}`;
 export const cloudChatTurnKey = (turnId: string) =>

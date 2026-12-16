@@ -4,6 +4,7 @@ import type { OwnerSchemaSnapshot } from "./owner-schema.js";
 export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   migrations: [
     ["platform.2-rate-limits","70e9c142f0ce7ae3"],
+    ["archive.1-reader","fec7e9bd26bdfaac"],
     ["conversations.1-init","2bcae97da0c4b77d"],
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
@@ -122,6 +123,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["media.3-model","84ec4ef25c35b9f8"],
     ["media.4-webhook-token","6af17a81622fdc9c"],
     ["media.5-settlement","d7d0d8baf46bdb2f"],
+    ["archive.2-media","415728b0d60b3cb0"],
     ["voice.1-init","49645768b35b66d1"],
     ["voice.2-dictation-sessions","8855564b78de6cbc"],
     ["voice.3-call-attempt","9812b0d70ac10485"],
@@ -232,6 +234,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   ],
   tables: [
     "owner_rate_limits",
+    "archive_route",
     "conversations",
     "conversation_main",
     "agent_threads",
@@ -311,6 +314,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "conversation_sockets",
     "shares",
     "media_jobs",
+    "archive_media",
     "voice_leases",
     "tts_streams",
     "tts_daily",
@@ -412,6 +416,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   ],
   ddl: [
     "CREATE TABLE owner_rate_limits (\n       scope TEXT PRIMARY KEY,\n       window_start INTEGER NOT NULL,\n       count INTEGER NOT NULL\n     )",
+    "CREATE TABLE archive_route (id INTEGER PRIMARY KEY CHECK(id = 1), incarnation TEXT NOT NULL,\n       ready INTEGER NOT NULL DEFAULT 0, ticket INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE conversations (\n       conversation_id TEXT PRIMARY KEY,\n       title TEXT NOT NULL DEFAULT '',\n       created_at INTEGER NOT NULL,\n       updated_at INTEGER NOT NULL,\n       deleted_at INTEGER,\n       client_create_id TEXT,\n       allow_empty INTEGER NOT NULL DEFAULT 0,\n       execution_json TEXT,\n       epoch INTEGER NOT NULL DEFAULT 0,\n       last_seq INTEGER NOT NULL DEFAULT -1,\n       last_preview TEXT,\n       last_role TEXT,\n       activity TEXT\n     )",
     "CREATE TABLE conversation_main (\n       id INTEGER PRIMARY KEY CHECK (id = 1),\n       conversation_id TEXT NOT NULL,\n       pinned_at INTEGER NOT NULL\n     )",
     "CREATE TABLE agent_threads (\n       thread_id TEXT PRIMARY KEY,\n       conversation_id TEXT NOT NULL,\n       owner_generation TEXT,\n       parent_turn_id TEXT,\n       parent_thread_id TEXT,\n       origin_device_id TEXT,\n       origin_conversation_id TEXT,\n       origin_delivery_ack_at INTEGER,\n       description TEXT NOT NULL,\n       placement TEXT NOT NULL,\n       agent_type TEXT NOT NULL,\n       execution_json TEXT,\n       attempt_generation INTEGER NOT NULL DEFAULT 0,\n       status TEXT NOT NULL,\n       result_json TEXT,\n       error_message TEXT,\n       created_at INTEGER NOT NULL,\n       updated_at INTEGER NOT NULL\n     , executor_device_id TEXT, requested_model TEXT, harness TEXT, hold_reason TEXT CHECK (hold_reason IN ('usage_limit', 'usage_limit_monthly')), hold_until INTEGER, idle_json TEXT, workspace TEXT, scheduled INTEGER, owes_starter INTEGER, starter_ack INTEGER, starter_clock INTEGER, carried_report TEXT)",
@@ -491,6 +496,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE conversation_sockets (\n       conversation_id TEXT PRIMARY KEY,\n       noted_at INTEGER NOT NULL\n     )",
     "CREATE TABLE shares (\n       slug TEXT PRIMARY KEY,\n       title TEXT,\n       r2_key TEXT NOT NULL,\n       created_at INTEGER NOT NULL,\n       expires_at INTEGER NOT NULL\n     , canvas TEXT, visibility TEXT NOT NULL DEFAULT 'public', file_path TEXT, file_source_key TEXT, asset_count INTEGER NOT NULL DEFAULT 0, view_id TEXT, document TEXT)",
     "CREATE TABLE media_jobs (\n       job_id TEXT PRIMARY KEY,\n       client_request_key TEXT UNIQUE,\n       model TEXT NOT NULL,\n       provider_request_id TEXT,\n       status TEXT NOT NULL,\n       request_json TEXT NOT NULL,\n       outputs_json TEXT,\n       error_json TEXT,\n       cost_micro_cents INTEGER,\n       billed INTEGER NOT NULL DEFAULT 0,\n       conversation_id TEXT,\n       turn_id TEXT,\n       created_at INTEGER NOT NULL,\n       updated_at INTEGER NOT NULL\n     , webhook_token TEXT, reserved_micro_cents INTEGER NOT NULL DEFAULT 0, settled_at INTEGER)",
+    "CREATE TABLE archive_media (id INTEGER PRIMARY KEY CHECK(id=1), through INTEGER NOT NULL, revision INTEGER NOT NULL)",
     "CREATE TABLE voice_leases (\n       lease_id TEXT PRIMARY KEY,\n       model TEXT NOT NULL,\n       voice TEXT NOT NULL,\n       session_config TEXT NOT NULL,\n       status TEXT NOT NULL,\n       call_id TEXT,\n       call_started_at INTEGER,\n       charged INTEGER NOT NULL DEFAULT 0,\n       created_at INTEGER NOT NULL,\n       last_seen_at INTEGER NOT NULL,\n       closed_at INTEGER,\n       close_reason TEXT,\n       hangup_pending INTEGER NOT NULL DEFAULT 0\n     , call_attempt TEXT, max_ms INTEGER, call_created_at INTEGER, call_confirm TEXT, platform TEXT)",
     "CREATE TABLE tts_streams (\n       id TEXT PRIMARY KEY,\n       status TEXT NOT NULL,\n       created_at INTEGER NOT NULL\n     )",
     "CREATE TABLE tts_daily (\n       day TEXT PRIMARY KEY,\n       chars INTEGER NOT NULL\n     )",

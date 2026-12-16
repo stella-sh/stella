@@ -293,6 +293,7 @@ const archivePass = async (ctx: OwnerContext, cursor: Position | null) => {
   const inline = ctx.db.one("SELECT 1 FROM billing_cost_ledger LIMIT 1");
   const next = Math.min(expiry, inline ? ctx.now + HOUR : Infinity);
   if (Number.isFinite(next)) schedule(ctx, Math.max(ctx.now + 1_000, next));
+  else ctx.jobs.cancel(JOB);
 };
 
 // Share the owner's scratch budget with the other archive movers. No
@@ -314,7 +315,18 @@ const runArchive = async (ctx: OwnerContext, payload: unknown) => {
 };
 
 export const ledgerArchiveJobs = {
-  [JOB]: { run: runArchive, maxAttempts: Infinity },
+  [JOB]: {
+    maxAttempts: Infinity,
+    run: (ctx: OwnerContext, payload: unknown) => {
+      if (closed(ctx.db)) return;
+      // Do not hold the owner's serialized job drain (including device
+      // deliveries) over R2. Keep the old cursor durable until the page
+      // commits; runArchive releases owner.archiveWorking on every exit.
+      if (!ctx.host.runArchive) return runArchive(ctx, payload);
+      schedule(ctx, ctx.now + 60_000, payload as Position | null);
+      ctx.host.runArchive(() => runArchive(ctx, payload));
+    },
+  },
 };
 
 export const purgeLedgerArchive = async (ctx: OwnerContext): Promise<boolean> => {

@@ -27,7 +27,9 @@ import { presignR2Url, r2Signer, type R2Signer } from "../../r2-presign.js";
 import { json, literal, number, object, optional, string, type Parser } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
+import { armArchive } from "../archive-routes.js";
+import { mediaArchiveReader, mediaInFlight as inFlight, readMedia, removeMedia, serialMedia, through, type MediaRecord } from "../media-archive.js";
+import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "../registry.js";
 import { billingAccess, reserveSpend, settleSpend } from "./billing.js";
 import { costEnding, type CostEnding } from "../../billing/cost-ending.js";
 
@@ -119,7 +121,7 @@ export const MEDIA_SETTLEMENT_MIGRATION = {
   ],
 };
 
-type JobRow = {
+export type JobRow = {
   job_id: string;
   client_request_key: string | null;
   model: string;
@@ -144,7 +146,6 @@ type StoredRequest = {
   hash: string;
 };
 
-const inFlight = new Set<string>();
 
 const log = (event: string, fields: Record<string, unknown>) =>
   console.log(JSON.stringify({ event, ...fields }));
@@ -556,6 +557,7 @@ const settleJob = (
     jobId,
   );
   ctx.jobs.cancel(settleJobId(jobId));
+  armArchive(ctx);
   log("media_job_settled", { jobId, model: row.model, outcome: input.outcome, chargedMicroCents: charge });
 };
 
@@ -736,7 +738,12 @@ const startJob = async (
   const clientRequestKey = request.clientRequestKey?.trim() || null;
   const hash = request.requestHash?.trim() || (await sha256Hex(stableStringify({ model: request.model, input: request.input })));
   if (clientRequestKey) {
-    const existing = ctx.db.one<JobRow>("SELECT * FROM media_jobs WHERE client_request_key = ?", clientRequestKey);
+    const local = () => ctx.db.one<JobRow>("SELECT * FROM media_jobs WHERE client_request_key = ?", clientRequestKey);
+    let existing = local();
+    if (!existing && through(ctx) !== undefined) {
+      const [archived] = await readMedia(ctx, { clientRequestKey });
+      existing = local() ?? archived ?? null;
+    }
     if (existing) {
       if (parseJson<StoredRequest>(existing.request_json)?.hash !== hash) {
         throw new RpcError("CONFLICT", "This idempotency key was already used with a different media request.");
@@ -838,6 +845,13 @@ const findRow = (ctx: OwnerContext, args: { jobId?: string; clientRequestKey?: s
       ? ctx.db.one<JobRow>("SELECT * FROM media_jobs WHERE client_request_key = ?", args.clientRequestKey)
       : null;
 
+const findAnywhere = async (ctx: OwnerContext, args: { jobId?: string; clientRequestKey?: string }): Promise<JobRow | null> => {
+  const local = findRow(ctx, args);
+  if (local || through(ctx) === undefined) return local;
+  const [row] = await readMedia(ctx, args);
+  return findRow(ctx, args) ?? row ?? null;
+};
+
 const cancelOnProvider = async (ctx: OwnerContext, row: Pick<JobRow, "job_id" | "model" | "provider_request_id">) => {
   const provider = mediaProvider(row.model);
   const apiKey = providerKey(ctx.env, provider);
@@ -851,7 +865,7 @@ const cancelJob = async (
   ctx: OwnerContext,
   args: { jobId?: string; clientRequestKey?: string },
 ): Promise<MediaCalls["media.cancel"]["result"]> => {
-  const row = findRow(ctx, args);
+  const row = findRow(ctx, args) ?? await findAnywhere(ctx, args);
   if (!row) return { state: "not_found" };
   if (TERMINAL.has(row.status) || row.settled_at !== null) return { state: "terminal", jobId: row.job_id };
   ctx.db.run("UPDATE media_jobs SET status = 'canceled', updated_at = ? WHERE job_id = ?", Date.now(), row.job_id);
@@ -1184,20 +1198,30 @@ const generateForTurn = async (ctx: OwnerContext, raw: unknown): Promise<MediaGe
 };
 
 const lookup = async (ctx: OwnerContext, raw: unknown): Promise<MediaJob | null> => {
-  const row = findRow(ctx, lookupArgs(raw));
+  const row = await findAnywhere(ctx, lookupArgs(raw));
   if (!row) return null;
   const stored = parseJson<unknown>(row.outputs_json);
   return toJob(row, stored === undefined ? undefined : await resignOutputs(ctx, stored));
 };
 
+// Persist the name of an explicit user deletion before the cross-object
+// mutation. Removing an already-deleted job is safe after a dropped reply.
+const MEDIA_REMOVE_JOB = "media.remove";
+const eraseJob = async (ctx: OwnerContext, jobId: string) => {
+  await removeMedia(ctx, jobId);
+  ctx.db.run("DELETE FROM media_jobs WHERE job_id = ?", jobId);
+  await deleteJobObjects(ctx, jobId);
+  ctx.jobs.cancel(`media.remove:${jobId}`);
+};
+
 const deleteJob = async (
   ctx: OwnerContext,
   raw: unknown,
-): Promise<{ deleted: boolean; kind: "media_job"; id: string }> => {
+): Promise<{ deleted: boolean; kind: "media_job"; id: string }> => serialMedia(ctx, async () => {
   const { jobId } = object({ jobId: string({ min: 1, max: 100 }) })(raw);
-  const row = getRow(ctx.db, jobId);
+  const row = await findAnywhere(ctx, { jobId });
   if (!row) return { deleted: false, kind: "media_job", id: jobId };
-  await cancelJob(ctx, { jobId });
+  if (!TERMINAL.has(row.status)) await cancelJob(ctx, { jobId });
   clearJobs(ctx, jobId);
   settleJob(ctx, jobId, {
     chargeMicroCents: 0,
@@ -1205,20 +1229,23 @@ const deleteJob = async (
     reachedProvider: row.provider_request_id !== null,
     providerCostMicroCents: row.status === "running" ? estimatedCost(row) : 0,
   });
-  ctx.db.run("DELETE FROM media_jobs WHERE job_id = ?", jobId);
-  await deleteJobObjects(ctx, jobId);
+  ctx.jobs.schedule(MEDIA_REMOVE_JOB, Date.now() + 30_000, { jobId }, { id: `media.remove:${jobId}` });
+  await eraseJob(ctx, jobId);
   return { deleted: true, kind: "media_job", id: jobId };
-};
+});
 
 const purgeMedia = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   const rows = ctx.db.all<Pick<JobRow, "job_id" | "model" | "provider_request_id" | "status">>(
-    "SELECT job_id, model, provider_request_id, status FROM media_jobs",
+    "SELECT job_id, model, provider_request_id, status FROM media_jobs LIMIT 256",
   );
   for (const row of rows) {
     clearJobs(ctx, row.job_id);
+    ctx.jobs.cancel(settleJobId(row.job_id));
+    ctx.jobs.cancel(`media.remove:${row.job_id}`);
     if (!TERMINAL.has(row.status)) await cancelOnProvider(ctx, row);
   }
-  ctx.db.run("DELETE FROM media_jobs");
+  ctx.db.run("DELETE FROM media_jobs WHERE job_id IN (SELECT value FROM json_each(?))", JSON.stringify(rows.map((r) => r.job_id)));
+  if (rows.length === 256) return { pending: true };
   const bucket = bucketOf(ctx);
   const listed = await bucket.list({ prefix: await mediaOwnerPrefix(ctx.ownerId), limit: 1_000 });
   if (listed.objects.length > 0) await bucket.delete(listed.objects.map((object) => object.key));
@@ -1226,6 +1253,43 @@ const purgeMedia = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
 };
 
 const statusArg = literal("queued", "running", "succeeded", "failed", "canceled");
+
+type ListArgs = { since: number; status?: MediaJobStatus; kind?: MediaModelKind; limit?: number };
+const hotList = (ctx: OwnerViewContext, args: ListArgs): MediaRecord[] => {
+  const where = ["updated_at >= ?"];
+  const params: Array<string | number> = [args.since];
+  if (args.status) {
+    where.push("status IN (?, ?)");
+    params.push(args.status, args.status === "queued" ? "submitting" : args.status);
+  }
+  if (args.kind) {
+    const models = storedMediaModelIds(args.kind);
+    if (models.length === 0) return [];
+    where.push("model IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(models));
+  }
+  return ctx.db.all<MediaRecord>(
+    `SELECT rowid AS ordinal, * FROM media_jobs WHERE ${where.join(" AND ")} ORDER BY updated_at DESC, rowid DESC LIMIT ?`,
+    ...params, args.limit ?? DEFAULT_LIST_LIMIT,
+  );
+};
+
+const coldList = (ctx: OwnerViewContext, args: ListArgs): Promise<MediaJob[]> | undefined => {
+  const until = through(ctx);
+  if (until === undefined || args.since > until || (args.status && !TERMINAL.has(args.status))) return;
+  const limit = args.limit ?? DEFAULT_LIST_LIMIT;
+  const hot = hotList(ctx, args);
+  if (hot.length === limit && hot[limit - 1]!.updated_at > until) return;
+  return readMedia(ctx, {
+    since: args.since, limit, ...(args.kind ? { models: storedMediaModelIds(args.kind) } : {}),
+    ...(args.status ? { status: args.status } : {}),
+  }).then((cold) => {
+    // An import can already be durable before its final owner-side DELETE.
+    const jobs = new Map([...cold, ...hot].map((r) => [r.job_id, r]));
+    return [...jobs.values()].sort((a, b) => b.updated_at - a.updated_at || b.ordinal - a.ordinal)
+      .slice(0, limit).map((r) => toJob(r));
+  });
+};
 
 export const mediaDomain = {
   name: "media",
@@ -1235,6 +1299,7 @@ export const mediaDomain = {
     MEDIA_MODEL_MIGRATION,
     MEDIA_WEBHOOK_TOKEN_MIGRATION,
     MEDIA_SETTLEMENT_MIGRATION,
+    mediaArchiveReader,
   ],
   calls: {
     "media.generate": {
@@ -1260,6 +1325,10 @@ export const mediaDomain = {
         const row = getRow(ctx.db, args.jobId);
         return row ? toJob(row) : null;
       },
+      readAsync: (ctx, args) => {
+        if (getRow(ctx.db, args.jobId) || through(ctx) === undefined) return;
+        return readMedia(ctx, args).then(([row]) => row ? toJob(row) : null);
+      },
     },
     "media.jobs": {
       parse: object({
@@ -1268,27 +1337,8 @@ export const mediaDomain = {
         kind: optional(literal("image", "video", "music", "speech", "transcription", "3d")),
         limit: optional(number({ int: true, min: 1, max: MAX_LIST_LIMIT })),
       }),
-      read: (ctx, args) => {
-        const limit = args.limit ?? DEFAULT_LIST_LIMIT;
-        const where = ["updated_at >= ?"];
-        const params: Array<string | number> = [args.since];
-        if (args.status) {
-          where.push("status IN (?, ?)");
-          params.push(args.status, args.status === "queued" ? "submitting" : args.status);
-        }
-        if (args.kind) {
-          const models = storedMediaModelIds(args.kind);
-          if (models.length === 0) return [];
-          where.push("model IN (SELECT value FROM json_each(?))");
-          params.push(JSON.stringify(models));
-        }
-        const rows = ctx.db.all<JobRow>(
-          `SELECT * FROM media_jobs WHERE ${where.join(" AND ")} ORDER BY updated_at DESC LIMIT ?`,
-          ...params,
-          limit,
-        );
-        return rows.map((row) => toJob(row));
-      },
+      read: (ctx, args) => hotList(ctx, args).map((row) => toJob(row)),
+      readAsync: coldList,
     },
   },
   internal: {
@@ -1300,6 +1350,10 @@ export const mediaDomain = {
     "media.deleteJob": deleteJob,
   },
   jobs: {
+    [MEDIA_REMOVE_JOB]: {
+      maxAttempts: Infinity,
+      run: (ctx, raw) => serialMedia(ctx, () => eraseJob(ctx, object({ jobId: string({ min: 1, max: 100 }) })(raw).jobId)),
+    },
     [MEDIA_POLL_JOB]: { run: runPoll },
     [MEDIA_EXPIRE_JOB]: { run: runExpire },
     [MEDIA_SETTLE_JOB]: { run: runSettle },

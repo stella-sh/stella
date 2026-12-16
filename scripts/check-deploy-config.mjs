@@ -135,6 +135,20 @@ const check = (worker, env) => {
   const problems = [];
   const config = readConfig(worker);
   const target = envConfig(config, env);
+  if (worker === "cloud-builder") {
+    const migrations = target.migrations ?? config.migrations ?? [];
+    const bindings = target.durable_objects?.bindings ?? [];
+    const exports = fs.readFileSync(path.join(root, "workers/cloud-builder/src/index.ts"), "utf8");
+    for (const [tag, klass, binding] of [
+      ["v18", "ArchiveCatalog", "ARCHIVE_CATALOGS"],
+    ]) {
+      if (!migrations.some(m => m.tag === tag && m.new_sqlite_classes?.includes(klass)) ||
+          migrations.some(m => m.deleted_classes?.includes(klass)) ||
+          !bindings.some(b => b.name === binding && b.class_name === klass) || !exports.includes(klass)) {
+        problems.push(`Keep the ${tag} ${klass} reader, binding and class migration. Never delete this class to resolve a rollout conflict: it holds user data.`);
+      }
+    }
+  }
   const production = env === "production" || (worker === "canvas-share" && !env);
   const vars = target.vars ?? {};
 
