@@ -572,6 +572,15 @@ const runMemoryWipe = async (ctx: OwnerContext, rawPayload: unknown): Promise<vo
 const parseMergeTracesPayload = object({
   threadIds: array(string({ min: 1, max: 256 }), { max: 50_000 }),
   cleanedConversations: array(string({ min: 1, max: 256 }), { max: 50_000 }),
+  // Absent in jobs queued before sessions were erased here: they start the session erase fresh.
+  sessionErase: optional(
+    object({
+      cursor: nullable(string({ min: 1, max: 256 })),
+      retry: array(string({ min: 1, max: 256 }), { max: 512 }),
+      retryAt: optional(number({ min: 0 })),
+      fixedDone: boolean(),
+    }),
+  ),
 });
 
 const runMergeTracesPurge = async (ctx: OwnerContext, rawPayload: unknown): Promise<void> => {
@@ -581,12 +590,14 @@ const runMergeTracesPurge = async (ctx: OwnerContext, rawPayload: unknown): Prom
     MEMORY_MERGE_THREAD_PREFIX,
     payload.threadIds,
     payload.cleanedConversations,
+    payload.sessionErase ?? undefined,
   );
   if (!result.done) {
+    // Carry on at once after progress; when only refusing sessions are left, ask them again a little later.
     ctx.jobs.schedule(
       MERGE_TRACES_JOB,
-      Date.now(),
-      { threadIds: payload.threadIds, cleanedConversations: result.cleanedConversations },
+      Date.now() + (result.progressed ? 0 : 30_000),
+      { threadIds: payload.threadIds, cleanedConversations: result.cleanedConversations, sessionErase: result.sessionErase },
       { id: MERGE_TRACES_JOB },
     );
   }
