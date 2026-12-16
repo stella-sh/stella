@@ -6533,6 +6533,7 @@
     },
     "errors": {
       "connection": "בדקו את החיבור ונסו שוב.",
+      "executionDenied": "{name} לא אישר את החיבור.",
       "notACode": "זה לא קוד צימוד של Stella.",
       "codeIncomplete": "קוד הצימוד הזה חלקי. העתיקו אותו שוב.",
       "codeDamaged": "קוד הצימוד הזה פגום. העתיקו אותו שוב.",

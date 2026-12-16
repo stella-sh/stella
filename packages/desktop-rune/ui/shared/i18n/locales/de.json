@@ -6447,6 +6447,7 @@
     },
     "errors": {
       "connection": "Prüfe deine Verbindung und versuche es erneut.",
+      "executionDenied": "{name} hat es nicht erlaubt.",
       "notACode": "Das ist kein Stella-Kopplungscode.",
       "codeIncomplete": "Dieser Kopplungscode ist unvollständig. Kopiere ihn noch einmal.",
       "codeDamaged": "Dieser Kopplungscode ist beschädigt. Kopiere ihn noch einmal.",

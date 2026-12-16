@@ -6447,6 +6447,7 @@
     },
     "errors": {
       "connection": "Controleer je verbinding en probeer het opnieuw.",
+      "executionDenied": "{name} heeft het niet toegestaan.",
       "notACode": "Dat is geen koppelcode van Stella.",
       "codeIncomplete": "Die koppelcode is onvolledig. Kopieer hem opnieuw.",
       "codeDamaged": "Die koppelcode is beschadigd. Kopieer hem opnieuw.",

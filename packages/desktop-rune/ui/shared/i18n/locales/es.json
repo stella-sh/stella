@@ -6509,6 +6509,7 @@
     },
     "errors": {
       "connection": "Comprueba tu conexión e inténtalo de nuevo.",
+      "executionDenied": "{name} no lo ha permitido.",
       "notACode": "Eso no es un código de vinculación de Stella.",
       "codeIncomplete": "Ese código de vinculación está incompleto. Vuelve a copiarlo.",
       "codeDamaged": "Ese código de vinculación está dañado. Vuelve a copiarlo.",

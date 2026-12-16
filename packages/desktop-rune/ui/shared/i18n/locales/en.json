@@ -6447,6 +6447,7 @@
     },
     "errors": {
       "connection": "Check your connection and try again.",
+      "executionDenied": "{name} didn't allow it.",
       "notACode": "That isn't a Stella pairing code.",
       "codeIncomplete": "That pairing code is incomplete. Copy it again.",
       "codeDamaged": "That pairing code is damaged. Copy it again.",

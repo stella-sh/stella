@@ -6447,6 +6447,7 @@
     },
     "errors": {
       "connection": "Tarkista yhteys ja yritä uudelleen.",
+      "executionDenied": "{name} ei sallinut yhteyttä.",
       "notACode": "Tämä ei ole Stellan pariliitoskoodi.",
       "codeIncomplete": "Pariliitoskoodi on puutteellinen. Kopioi se uudelleen.",
       "codeDamaged": "Pariliitoskoodi on vioittunut. Kopioi se uudelleen.",

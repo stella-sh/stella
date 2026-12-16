@@ -6361,6 +6361,7 @@
     },
     "errors": {
       "connection": "接続を確認して、もう一度お試しください。",
+      "executionDenied": "{name} が許可しませんでした。",
       "notACode": "Stella のペアリングコードではありません。",
       "codeIncomplete": "ペアリングコードが不完全です。もう一度コピーしてください。",
       "codeDamaged": "ペアリングコードが壊れています。もう一度コピーしてください。",

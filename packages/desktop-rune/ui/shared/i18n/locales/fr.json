@@ -6526,6 +6526,7 @@
     },
     "errors": {
       "connection": "Vérifiez votre connexion et réessayez.",
+      "executionDenied": "{name} n’a pas autorisé la connexion.",
       "notACode": "Ce n’est pas un code d’association Stella.",
       "codeIncomplete": "Ce code d’association est incomplet. Copiez-le à nouveau.",
       "codeDamaged": "Ce code d’association est endommagé. Copiez-le à nouveau.",

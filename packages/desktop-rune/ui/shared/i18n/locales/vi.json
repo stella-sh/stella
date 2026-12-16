@@ -6361,6 +6361,7 @@
     },
     "errors": {
       "connection": "Hãy kiểm tra kết nối rồi thử lại.",
+      "executionDenied": "{name} không cho phép.",
       "notACode": "Đây không phải mã ghép nối của Stella.",
       "codeIncomplete": "Mã ghép nối này chưa đầy đủ. Hãy sao chép lại.",
       "codeDamaged": "Mã ghép nối này bị hỏng. Hãy sao chép lại.",

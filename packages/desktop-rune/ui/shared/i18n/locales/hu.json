@@ -6447,6 +6447,7 @@
     },
     "errors": {
       "connection": "Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "executionDenied": "{name} nem engedélyezte.",
       "notACode": "Ez nem Stella-párosítási kód.",
       "codeIncomplete": "A párosítási kód hiányos. Másold ki újra.",
       "codeDamaged": "A párosítási kód sérült. Másold ki újra.",
