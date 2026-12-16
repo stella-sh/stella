@@ -1,3 +1,4 @@
+import { restoreTranscript } from "../provider/request-route.ts";
 import type { Context } from "@earendil-works/chord/context";
 import {
   createAssistantMessageEventStream,
@@ -258,7 +259,9 @@ export function createImageBudget(): ImageBudget {
           continue;
         }
         if (event.type === "error") {
-          const floor = isImageLimitError(event.error) ? emergencyFloor(context.messages) : undefined;
+          const refused = isImageLimitError(event.error) && !options?.signal?.aborted;
+          if (refused) await restoreTranscript(options);
+          const floor = refused ? emergencyFloor(context.messages) : undefined;
           if (floor === undefined || options?.signal?.aborted) {
             for (const queued of held) out.push(queued);
             out.push(event);
