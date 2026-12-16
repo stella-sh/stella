@@ -34,6 +34,14 @@ export const viewDriveHrefPath = (href: unknown): string | null => {
   return path && !UNSAFE_DRIVE_PATH.test(path) ? path : null;
 };
 
+const PICTURE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|heif)$/iu;
+
+/** Only picture files, never documents or arbitrary URLs. */
+export const viewDrivePicturePath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  return path && PICTURE_FILE.test(path) ? path : null;
+};
+
 /** Only non-hidden audio files, never a page-supplied URL or a private Drive namespace. */
 export const viewDriveAudioPath = (src: unknown): string | null => {
   const path = viewDriveHrefPath(src);

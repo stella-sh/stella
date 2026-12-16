@@ -107,7 +107,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
         {tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
-            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+            <ViewRoot mediaFile={job.filePath} tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>
