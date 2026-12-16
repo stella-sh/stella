@@ -6,13 +6,23 @@ export type SaveAsResult = { ok: boolean; path?: string; canceled?: boolean; err
 
 const nameOf = (path: string): string => path.split("/").pop() || path;
 
-export const canSaveDriveFile = (): boolean => typeof window.desktop?.system?.saveUrlAs === "function";
+const browserDownload = () => !window.desktop && typeof document !== "undefined";
+export const canSaveDriveFile = (): boolean => typeof window.desktop?.system?.saveUrlAs === "function" || browserDownload();
 
 export const saveDriveFileAs = async (drivePath: string, owner?: DriveOwner, name?: string): Promise<SaveAsResult | undefined> => {
   const saveUrlAs = window.desktop?.system?.saveUrlAs;
-  if (!saveUrlAs) return undefined;
+  if (!saveUrlAs && (!browserDownload() || owner)) return undefined;
   const link = await driveFileLink(drivePath, owner);
-  return await saveUrlAs(link.url, name ?? nameOf(drivePath));
+  const fileName = name ?? nameOf(drivePath);
+  if (saveUrlAs) return await saveUrlAs(link.url, fileName);
+  // Hand the signed URL to the browser instead of buffering a live video in JS.
+  const a = document.createElement("a");
+  a.href = link.url;
+  a.download = fileName;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.click();
+  return undefined;
 };
 
 /** A context menu's "Save as…" for a Drive file: a real copy wherever the person picks, from the cloud copy, so it works for files kept online only. */

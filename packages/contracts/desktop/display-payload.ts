@@ -19,6 +19,8 @@ export type DisplayFileArtifactKind =
 export type DisplayPayload = {
   cloudDrivePath?: string;
   cloudDriveOwner?: string;
+  /** A reply's original link. Its owner-only copy is a source, not another item in Files. */
+  replySourcePath?: string;
 } & (
   | {
       kind: "canvas-html";

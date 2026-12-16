@@ -362,7 +362,8 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   const { detail: meta, actions } = useViewerItem(item.id);
   const drivePath = item.payload?.cloudDrivePath ?? null;
   const driveOwner = item.payload?.cloudDriveOwner ?? null;
-  const path = drivePath ?? payloadPath(item.payload);
+  const replySource = item.payload?.replySourcePath;
+  const path = replySource ?? drivePath ?? payloadPath(item.payload);
   const filePath = drivePath ? null : localFilePath(item.payload);
   const attachment = useViewerChatAttachment(item);
   const [status, setStatus] = useState<string | null>(null);
@@ -410,7 +411,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   }, [driveOwner, drivePath, filePath, saving, t]);
 
   const fileShareTarget = useMemo<ShareTarget | null>(() => (Boolean(drivePath || filePath) && item.kind !== "canvas" ? { kind: "file", drivePath, driveOwner, filePath } : null), [drivePath, driveOwner, filePath, item.kind]);
-  const shareMenuTarget = shareTarget ?? fileShareTarget;
+  const shareMenuTarget = replySource ? null : shareTarget ?? fileShareTarget;
   const shareControl = useRef<ShareControl | null>(null);
 
   const copyBody = useCallback(async () => {
@@ -431,7 +432,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   }, [item.payload?.kind, path, t]);
 
   const driveDelete = useCallback(() => (drivePath ? deleteFromDrive([drivePath]) : undefined), [drivePath]);
-  const remove = actions?.remove ?? (drivePath && !driveOwner ? driveDelete : undefined);
+  const remove = replySource ? undefined : actions?.remove ?? (drivePath && !driveOwner ? driveDelete : undefined);
 
   const buildMenu: MenuBuilder = async () => {
     const sections: MenuSection[] = [];

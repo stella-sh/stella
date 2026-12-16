@@ -1,3 +1,4 @@
+import { isLinkedFilePath } from "@stella/contracts/device-files";
 import {
   CloudFileSource,
   prefetchDriveFile,
@@ -496,7 +497,7 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
     id: owner ? `drive:${owner}:${spec.id}` : `drive:${spec.id}`,
     render: nativeDriveCanvas
       ? spec.render
-      : owner || payload.kind === "canvas-html"
+      : owner || payload.kind === "canvas-html" || isLinkedFilePath(path)
         ? () => createElement(CloudFileSource, { path, owner, children: spec.render() })
         : // This account's Drive file: from this computer's Drive folder when it is all here, else the cloud copy.
           () =>
@@ -507,6 +508,12 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
               cloud: (copy) => createElement(CloudFileSource, { path, onlineOnly: copy?.state === "online-only", children: spec.render() }),
             }),
   };
+  // Keep the same slot as the original link when moving between files in a reply. In
+  // particular, never list the hidden copy or the virtual live path as a second artifact.
+  if (payload.replySourcePath && !owner) {
+    if (isLinkedFilePath(payload.replySourcePath)) return cloudSpec;
+    return { ...cloudSpec, id: spec.id.slice(0, spec.id.indexOf(":") + 1) + payload.replySourcePath };
+  }
   recordArtifactFileEntry({ id: cloudSpec.id, kind: cloudSpec.kind, title: cloudSpec.title,
     filePath: path, createdAt: ("createdAt" in payload ? payload.createdAt : null) ?? Date.now(), payload });
   return rememberInFiles(cloudSpec);
