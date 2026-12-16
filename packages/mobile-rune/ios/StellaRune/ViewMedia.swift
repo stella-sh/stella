@@ -97,18 +97,46 @@ final class ViewMedia: NSObject, URLSessionDataDelegate {
     return port != 0 && url?.port == Int(port) && ["127.0.0.1", "localhost"].contains(url?.host?.lowercased() ?? "")
   }
 
-  /// Gives page `page` its key, in the cookies of its own (never a shared or lasting) data store.
-  func admit(page: UInt32, _ store: WKWebsiteDataStore) {
-    guard !store.isPersistent else { return }
-    var raw = [UInt8](repeating: 0, count: 32)
-    guard SecRandomCopyBytes(kSecRandomDefault, raw.count, &raw) == errSecSuccess else { return }
-    let key = raw.map { String(format: "%02x", $0) }.joined()
-    guard let cookie = HTTPCookie(properties: [
-      .domain: "127.0.0.1", .path: "/", .name: "stella-view-media", .value: key,
-      HTTPCookiePropertyKey("HttpOnly"): "TRUE",
-    ]) else { return }
-    store.httpCookieStore.setCookie(cookie)
-    queue.async { self.keys[page] = key }
+  /// Gives page `page` its key, in the cookies of its own (never a shared or lasting) data store,
+  /// then calls `done`: the page loads after that. Cookies don't know ports, so the page is first
+  /// kept from every other port of this phone, where another app could be waiting for the key; a
+  /// page that can't be gets no key, so no Drive media. Main thread.
+  func admit(page: UInt32, _ config: WKWebViewConfiguration, _ done: @escaping () -> Void) {
+    let store = config.websiteDataStore
+    let pages = config.userContentController
+    fence { [weak self] rules in
+      var raw = [UInt8](repeating: 0, count: 32)
+      guard let self, let rules, !store.isPersistent, SecRandomCopyBytes(kSecRandomDefault, raw.count, &raw) == errSecSuccess else { return done() }
+      let key = raw.map { String(format: "%02x", $0) }.joined()
+      guard let cookie = HTTPCookie(properties: [
+        .domain: "127.0.0.1", .path: "/", .name: "stella-view-media", .value: key,
+        HTTPCookiePropertyKey("HttpOnly"): "TRUE",
+      ]) else { return done() }
+      pages.add(rules)
+      self.queue.async { self.keys[page] = key }
+      store.httpCookieStore.setCookie(cookie) { done() }
+    }
+  }
+
+  /// The rules that keep a page to this server's port among the phone's own; made once for the port.
+  private var rules: WKContentRuleList?
+  private func fence(_ done: @escaping (WKContentRuleList?) -> Void) {
+    if let rules { return done(rules) }
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard let origin = self.origin() else { return DispatchQueue.main.async { done(nil) } }
+      let only = origin.replacingOccurrences(of: ".", with: "\\\\.")
+      let list = """
+        [{"trigger":{"url-filter":"^[a-z]+://127\\\\.0\\\\.0\\\\.1[:/]"},"action":{"type":"block"}},
+         {"trigger":{"url-filter":"^\(only)/"},"action":{"type":"ignore-previous-rules"}}]
+        """
+      DispatchQueue.main.async {
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "stella-view-media", encodedContentRuleList: list) { made, error in
+          if let error { AppLog.shared.write("warn", "view media: no page rules (\(error.localizedDescription))") }
+          self.rules = made
+          done(made)
+        }
+      }
+    }
   }
 
   /// The page went.

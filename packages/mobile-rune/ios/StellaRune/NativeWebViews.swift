@@ -106,6 +106,9 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     let view: PageView
     var url: String?
     var html: String?
+    /// Its key to its Drive media is on the way: what it was last given to show loads after it.
+    var admitting = false
+    var waiting: [String: Any]?
     var preload: String?
     var scrollInsetTop: CGFloat = 0
     var scrollInsetBottom: CGFloat = 0
@@ -254,6 +257,10 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
   }
 
   private func load(_ page: Page, _ m: [String: Any]) {
+    if page.admitting {
+      page.waiting = m
+      return
+    }
     let view = page.view
     if let html = m["html"] as? String {
       if html != page.html {
@@ -280,7 +287,6 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     let config = WKWebViewConfiguration()
     if document {
       config.websiteDataStore = .nonPersistent()
-      ViewMedia.shared.admit(page: n, config.websiteDataStore)
     }
     config.userContentController.add(self, name: "stella")
     config.userContentController.addUserScript(Self.bridge)
@@ -296,6 +302,17 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     view.scrollView.showsHorizontalScrollIndicator = false
     view.scrollView.contentInsetAdjustmentBehavior = .never
     let page = Page(view: view)
+    if document {
+      page.admitting = true
+      ViewMedia.shared.admit(page: n, config) { [weak self, weak page] in
+        guard let self, let page, self.pages[n] === page else { return }
+        page.admitting = false
+        if let m = page.waiting {
+          page.waiting = nil
+          self.load(page, m)
+        }
+      }
+    }
     pages[n] = page
     // Place web views behind native text fields so a floating composer over the page keeps its
     // caret, text and touches on top.
