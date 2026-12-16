@@ -1,3 +1,4 @@
+import { markTakesJsonPieces, takesJsonPieces } from "@stella/provider-http/json-pieces.ts";
 import { requestRoute, type StellaRequestRoute } from "./request-route.ts";
 import { splitFastMode } from "@stella/contracts/agent-engine";
 import { raceAbort } from "./credential-abort.ts";
@@ -226,15 +227,16 @@ export function chatGptProvider(options: {
     return out;
   };
   const asOpenAI = <M extends Model<Api>>(model: M): M => ({ ...model, id: splitFastMode(model.id).reference, provider: "openai", baseUrl: OPENAI_BASE_URL });
-  const routed = (route: StellaRequestRoute): typeof fetch | undefined =>
-    transport
-      ? (((input: string | URL | Request, init?: RequestInit) => {
-          const request = input instanceof Request ? new Request(input, init) : undefined;
-          const url = transport.baseUrl.replace(/\/+$/, "") + (request?.url ?? String(input)).slice(OPENAI_BASE_URL.length);
-          // The body stays the one string the SDK wrote: a Request would hold a second copy of it.
-          return request ? transport.fetch(new Request(url, request), undefined, route) : transport.fetch(url, init, route);
-        }) as typeof fetch)
-      : undefined;
+  const routed = (route: StellaRequestRoute): typeof fetch | undefined => {
+    if (!transport) return undefined;
+    const send = ((input: string | URL | Request, init?: RequestInit) => {
+      const request = input instanceof Request ? new Request(input, init) : undefined;
+      const url = transport.baseUrl.replace(/\/+$/, "") + (request?.url ?? String(input)).slice(OPENAI_BASE_URL.length);
+      // The body stays what the SDK wrote, one string or pieces still to be written: a Request would hold a second copy of it.
+      return request ? transport.fetch(new Request(url, request), undefined, route) : transport.fetch(url, init, route);
+    }) as typeof fetch;
+    return takesJsonPieces(transport.fetch) ? markTakesJsonPieces(send) : send;
+  };
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
     options: O | undefined,
     key: string,
