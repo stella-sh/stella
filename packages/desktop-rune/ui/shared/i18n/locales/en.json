@@ -73,8 +73,7 @@
         "add": "Add",
         "attachFiles": "Attach files…",
         "capture": "Screenshot",
-        "showStella": "Record screen",
-        "chooseFiles": "Choose Files"
+        "showStella": "Record screen"
       },
       "agentCompletion": {
         "openNamedThread": "Open task: {title}",

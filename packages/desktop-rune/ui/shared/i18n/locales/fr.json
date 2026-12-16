@@ -75,8 +75,7 @@
         "add": "Ajouter",
         "attachFiles": "Joindre des fichiers…",
         "capture": "Capture d’écran",
-        "showStella": "Enregistrer l’écran",
-        "chooseFiles": "Choisir des fichiers"
+        "showStella": "Enregistrer l’écran"
       },
       "agentCompletion": {
         "openNamedThread": "Ouvrir la tâche : {title}",

@@ -52,6 +52,8 @@ export function ComposerSubmitButton({ disabled, id, title, label, onPress }: Bu
 }
 
 export type ComposerTextareaProps = {
+  /** Its accessible name; its placeholder otherwise. */
+  label?: string;
   dictationPartial?: string;
   id: string;
   value: string;
@@ -92,6 +94,7 @@ export function ComposerTextarea({ dictationPartial = "", tone = "default", disa
     <>
       <input
         {...props}
+        label={props.label ?? props.placeholder}
         {...style}
         marks={marks}
         multiline

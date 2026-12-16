@@ -160,7 +160,7 @@ export const MusicField = memo(function MusicField({
   return (
     <box w="full" h={height} clip={0} inert onSize={(r) => setWidth(Math.round(r.w))}>
       {/* Held still (nothing playing, paused, off screen), it's drawn once into a texture, so scrolling the page past it costs nothing. */}
-      {width > 0 ? <vector ref={vector} w={width} h={height} viewBox={[width, height]} cache={!(live && playing)} /> : null}
+      {width > 0 ? <vector a11yHidden ref={vector} w={width} h={height} viewBox={[width, height]} cache={!(live && playing)} /> : null}
     </box>
   );
 });

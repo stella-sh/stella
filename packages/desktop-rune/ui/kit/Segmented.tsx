@@ -24,7 +24,8 @@ const SIZES = {
 const INSET = 2;
 const THUMB_MOTION = { dur: 0.3, bounce: 0.14 } as const;
 const MOTION_120 = { dur: 0.12 } as const;
-const FILL_ABS = { left: 0, right: 0, top: 0, bottom: 0 } as const;
+/** The thumb sits inside the track; a segment itself takes presses over the track's whole height. */
+const FILL_ABS = { left: 0, right: 0, top: INSET, bottom: INSET } as const;
 
 function segmentedLook(t: Tokens) {
   return derive(t, "kit-segmented", (t) => {
@@ -45,10 +46,9 @@ export function Segmented<T extends string = string>({ id, value, onValueChange,
   const t = useTokens();
   const s = SIZES[size];
   const l = segmentedLook(t);
-  const inner = s.h - INSET * 2;
   const stretch = w !== undefined;
   return (
-    <row id={id} role={role} label={label} focusGroup h={s.h} w={w ?? "fit"} pad={INSET} gap={0} align="center" shrink={false} radius={radius.full} fill={l.track}>
+    <row id={id} role={role} label={label} focusGroup h={s.h} w={w ?? "fit"} px={INSET} gap={0} align="center" shrink={false} radius={radius.full} fill={l.track}>
       {items.map((it) => {
         const on = it.value === value;
         const off = disabled || !!it.disabled;
@@ -64,7 +64,7 @@ export function Segmented<T extends string = string>({ id, value, onValueChange,
             disabled={off}
             focusable={!off}
             focusRing={focusRingFor(t)}
-            h={inner}
+            h={s.h}
             px={s.px}
             gap={6}
             grow={stretch ? 1 : undefined}

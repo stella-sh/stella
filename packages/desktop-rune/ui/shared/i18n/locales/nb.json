@@ -73,8 +73,7 @@
         "add": "Legg til",
         "attachFiles": "Legg ved filer…",
         "capture": "Skjermbilde",
-        "showStella": "Ta opp skjermen",
-        "chooseFiles": "Velg filer"
+        "showStella": "Ta opp skjermen"
       },
       "agentCompletion": {
         "openNamedThread": "Åpne oppgave: {title}",

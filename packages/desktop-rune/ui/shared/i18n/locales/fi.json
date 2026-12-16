@@ -73,8 +73,7 @@
         "add": "Lisää",
         "attachFiles": "Liitä tiedostoja…",
         "capture": "Kuvakaappaus",
-        "showStella": "Tallenna näyttö",
-        "chooseFiles": "Valitse tiedostot"
+        "showStella": "Tallenna näyttö"
       },
       "agentCompletion": {
         "openNamedThread": "Avaa tehtävä: {title}",

@@ -534,7 +534,6 @@ function ComposerImpl({
   const radius = isExpanded || hasAttachedChips ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
   const addTitle = t("app.chat.composer.add");
   const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
-  const hiddenFileInput = <ComposerAddMenu setChatContext={setChatContext} buttonHidden />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
   const field = (
     <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize}>
@@ -609,6 +608,7 @@ function ComposerImpl({
           ) : null}
           <BrowserAttachmentTray />
           <col w="full" gap={isExpanded ? 8 : 0} role="form" label="chat-composer">
+            {inputDisabled ? null : <box absolute={{ left: 0, right: 0, top: 0, bottom: 0 }} a11yHidden noWindowDrag cursor="text" onPress={focusInput} />}
             <row
               w="full"
               align="center"
@@ -617,13 +617,12 @@ function ComposerImpl({
               py={isExpanded ? 0 : 5}
               px={isExpanded ? 0 : 8}
             >
-              {isExpanded ? hiddenFileInput : (
+              {isExpanded ? null : (
                 <box key="add" matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
                   {addMenu}
                 </box>
               )}
               {field}
-              {isExpanded ? null : hiddenFileInput}
               {isExpanded ? null : rightControls}
             </row>
             {/* `enter="none"`: this row mounts as the composer expands, and Rune's default fade-in

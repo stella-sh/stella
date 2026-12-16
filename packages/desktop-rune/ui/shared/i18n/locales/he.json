@@ -75,8 +75,7 @@
         "add": "הוסף",
         "attachFiles": "צרף קבצים…",
         "capture": "צילום מסך",
-        "showStella": "הקלטת מסך",
-        "chooseFiles": "בחירת קבצים"
+        "showStella": "הקלטת מסך"
       },
       "agentCompletion": {
         "openNamedThread": "פתיחת המשימה: {title}",

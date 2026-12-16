@@ -75,8 +75,7 @@
         "add": "Adaugă",
         "attachFiles": "Atașează fișiere…",
         "capture": "Captură de ecran",
-        "showStella": "Înregistrează ecranul",
-        "chooseFiles": "Alege fișiere"
+        "showStella": "Înregistrează ecranul"
       },
       "agentCompletion": {
         "openNamedThread": "Deschide sarcina: {title}",

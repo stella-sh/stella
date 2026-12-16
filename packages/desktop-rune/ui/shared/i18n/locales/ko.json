@@ -71,8 +71,7 @@
         "add": "추가",
         "attachFiles": "파일 첨부…",
         "capture": "스크린샷",
-        "showStella": "화면 녹화",
-        "chooseFiles": "파일 선택"
+        "showStella": "화면 녹화"
       },
       "agentCompletion": {
         "openNamedThread": "작업 열기: {title}",

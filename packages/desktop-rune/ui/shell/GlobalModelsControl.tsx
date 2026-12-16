@@ -302,7 +302,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
               title={tr("shell.models.title")}
               trailing={
                 <row gap={8} align="center">
-                  <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap onPress={() => composerModelPin.toggle()}>
+                  <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap py={3.6} a11yHidden onPress={() => composerModelPin.toggle()}>
                     {tr("shell.models.showInComposer")}
                   </text>
                   <Switch id="work-models-pin-switch" label={tr("shell.models.showInComposer")} hideLabel checked={modelPinned} onCheckedChange={() => composerModelPin.toggle()} />

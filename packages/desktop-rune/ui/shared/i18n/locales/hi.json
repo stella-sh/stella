@@ -73,8 +73,7 @@
         "add": "जोड़ें",
         "attachFiles": "फ़ाइलें संलग्न करें…",
         "capture": "स्क्रीनशॉट",
-        "showStella": "स्क्रीन रिकॉर्ड करें",
-        "chooseFiles": "फ़ाइलें चुनें"
+        "showStella": "स्क्रीन रिकॉर्ड करें"
       },
       "agentCompletion": {
         "openNamedThread": "कार्य खोलें: {title}",

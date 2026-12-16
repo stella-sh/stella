@@ -238,7 +238,6 @@ const MoreNotes = memo(function MoreNotes({ notes }: { notes: readonly StellaRel
     <col {...s.whatsNewMore}>
       <row
         role="button"
-        label={t("shell.whatsNew.moreInRelease")}
         focusable
         expanded={open}
         hoverGroup
@@ -361,7 +360,7 @@ const DayRailRow = memo(function DayRailRow({
       id={dayId(day.key)}
       role="tab"
       selected={active}
-      label={`${date}: ${titles}`}
+      label={`${date} ${titles}`}
       focusable
       hoverGroup
       align="center"

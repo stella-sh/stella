@@ -73,8 +73,7 @@
         "add": "Hozzáadás",
         "attachFiles": "Fájlok csatolása…",
         "capture": "Képernyőkép",
-        "showStella": "Képernyő rögzítése",
-        "chooseFiles": "Fájlok kiválasztása"
+        "showStella": "Képernyő rögzítése"
       },
       "agentCompletion": {
         "openNamedThread": "Feladat megnyitása: {title}",

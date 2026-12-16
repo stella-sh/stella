@@ -71,8 +71,7 @@
         "add": "Thêm",
         "attachFiles": "Đính kèm tệp…",
         "capture": "Ảnh chụp màn hình",
-        "showStella": "Ghi màn hình",
-        "chooseFiles": "Chọn tệp"
+        "showStella": "Ghi màn hình"
       },
       "agentCompletion": {
         "openNamedThread": "Mở tác vụ: {title}",

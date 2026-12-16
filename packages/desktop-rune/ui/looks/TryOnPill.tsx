@@ -121,7 +121,7 @@ const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { n
               role="button"
               focusable
               cursor="pointer"
-              label={t("app.looks.title")}
+              label={`${name}, ${t("app.looks.title")}`}
               expanded={trigger.open}
               minW={NAME_MIN_W}
               maxW={narrow ? 150 : 220}

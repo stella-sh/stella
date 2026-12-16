@@ -252,6 +252,8 @@ export type BoxProps = {
   /** Selectable texts inside select as one (drag across paragraphs, Cmd+A). */
   selectionGroup?: boolean;
   role?: string; label?: string; checked?: boolean; expanded?: boolean; selected?: boolean;
+  /** Assistive tech skips it and everything inside (aria-hidden): decoration, or a pointer-only copy of a control. An `<icon>` with no `label` or `title` is skipped already. */
+  a11yHidden?: boolean;
   anchor?: { to: string; side?: Side; align?: "start" | "center" | "end"; gap?: number; fit?: boolean };
   /** Escape and (optionally) an outside click call `onDismiss`; traps focus, makes the rest inert. */
   modal?: { clickOutside?: boolean; wheelOutside?: boolean; /** `false`: closing leaves nothing focused (a Radix `onCloseAutoFocus` that prevents the return). */ returnFocus?: boolean; /** Native pages under it stay live and take their own presses, as under a non-modal Radix popover. */ livePages?: boolean };

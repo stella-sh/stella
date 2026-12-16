@@ -73,8 +73,7 @@
         "add": "Lägg till",
         "attachFiles": "Bifoga filer…",
         "capture": "Skärmbild",
-        "showStella": "Spela in skärmen",
-        "chooseFiles": "Välj filer"
+        "showStella": "Spela in skärmen"
       },
       "agentCompletion": {
         "openNamedThread": "Öppna uppgift: {title}",

@@ -71,8 +71,7 @@
         "add": "追加",
         "attachFiles": "ファイルを添付…",
         "capture": "スクリーンショット",
-        "showStella": "画面を録画",
-        "chooseFiles": "ファイルを選択"
+        "showStella": "画面を録画"
       },
       "agentCompletion": {
         "openNamedThread": "タスクを開く: {title}",

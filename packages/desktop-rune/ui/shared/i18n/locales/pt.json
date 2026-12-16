@@ -75,8 +75,7 @@
         "add": "Adicionar",
         "attachFiles": "Anexar arquivos…",
         "capture": "Captura de ecrã",
-        "showStella": "Gravar ecrã",
-        "chooseFiles": "Escolher arquivos"
+        "showStella": "Gravar ecrã"
       },
       "agentCompletion": {
         "openNamedThread": "Abrir tarefa: {title}",

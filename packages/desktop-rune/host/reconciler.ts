@@ -589,6 +589,7 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
     if (typeof out.src === "string") out.src = resolveSrc(inst, out.src);
     delete out.preload;
   }
+  if (inst.type === "icon" && out.label === undefined && out.title === undefined && out.role === undefined && out.on === undefined) out.a11yHidden = true;
   if (inst.type === "markdown") {
     const held = new Set<string>();
     if (out.images && typeof out.images === "object") out.images = resolveImages(inst, out.images as Record<string, unknown>, held);

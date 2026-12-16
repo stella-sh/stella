@@ -71,8 +71,7 @@
         "add": "Tambah",
         "attachFiles": "Lampirkan berkas…",
         "capture": "Tangkapan layar",
-        "showStella": "Rekam layar",
-        "chooseFiles": "Pilih file"
+        "showStella": "Rekam layar"
       },
       "agentCompletion": {
         "openNamedThread": "Buka tugas: {title}",

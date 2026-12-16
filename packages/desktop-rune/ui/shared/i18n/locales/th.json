@@ -71,8 +71,7 @@
         "add": "เพิ่ม",
         "attachFiles": "แนบไฟล์…",
         "capture": "ภาพหน้าจอ",
-        "showStella": "บันทึกหน้าจอ",
-        "chooseFiles": "เลือกไฟล์"
+        "showStella": "บันทึกหน้าจอ"
       },
       "agentCompletion": {
         "openNamedThread": "เปิดงาน: {title}",

@@ -71,8 +71,7 @@
         "add": "添加",
         "attachFiles": "附加文件…",
         "capture": "截图",
-        "showStella": "录制屏幕",
-        "chooseFiles": "选择文件"
+        "showStella": "录制屏幕"
       },
       "agentCompletion": {
         "openNamedThread": "打开任务：{title}",

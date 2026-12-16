@@ -73,8 +73,7 @@
         "add": "Προσθήκη",
         "attachFiles": "Επισύναψη αρχείων…",
         "capture": "Στιγμιότυπο οθόνης",
-        "showStella": "Εγγραφή οθόνης",
-        "chooseFiles": "Επιλογή αρχείων"
+        "showStella": "Εγγραφή οθόνης"
       },
       "agentCompletion": {
         "openNamedThread": "Άνοιγμα εργασίας: {title}",

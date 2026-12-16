@@ -177,7 +177,7 @@ export function ConnectorsPopover({
                     <row align="center" gap={10} minH={40} py={5} px={6} radius={radius.md} hoverFill={l.rowHover}>
                       {connector.iconUrl ? (
                         <box w={22} h={22} shrink={false} radius={radius.sm} clip={radius.sm}>
-                          <image src={connector.iconUrl} w={22} h={22} fit="contain" />
+                          <image a11yHidden src={connector.iconUrl} w={22} h={22} fit="contain" />
                         </box>
                       ) : (
                         <box w={22} h={22} shrink={false} center radius={radius.sm} fill={l.iconFallbackFill} inert>

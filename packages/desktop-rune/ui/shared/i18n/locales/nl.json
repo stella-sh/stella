@@ -73,8 +73,7 @@
         "add": "Toevoegen",
         "attachFiles": "Bestanden bijvoegen…",
         "capture": "Schermafbeelding",
-        "showStella": "Scherm opnemen",
-        "chooseFiles": "Bestanden kiezen"
+        "showStella": "Scherm opnemen"
       },
       "agentCompletion": {
         "openNamedThread": "Taak openen: {title}",

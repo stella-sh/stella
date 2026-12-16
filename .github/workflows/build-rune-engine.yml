@@ -530,6 +530,24 @@ jobs:
           "$BUN" scripts/session.ts eval "$media" | tee "$out/media-page-after-probe.json" || true
           jq -r '"media page again, after a web window closed: \(.value // .error)"' "$out/media-page-after-probe.json" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
+      # Reports without failing the job until it has had a clean run on this runner; then drop continue-on-error.
+      - name: Accessibility of the main screens
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.json
+          STELLA_VERIFY_HOME_JAIL: "0"
+        working-directory: packages/desktop-rune
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/launch"
+          export BIN="$RUNNER_TEMP/engine/stella-engine-linux-x64"
+          "$BUN" scripts/a11y-audit.ts --contrast --shots "$out/a11y" 2>&1 | tee "$out/a11y.txt"
+          status=$?
+          tail -n 30 "$out/a11y.txt" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

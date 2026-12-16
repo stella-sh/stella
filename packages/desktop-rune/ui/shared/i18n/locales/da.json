@@ -73,8 +73,7 @@
         "add": "Tilføj",
         "attachFiles": "Vedhæft filer…",
         "capture": "Skærmbillede",
-        "showStella": "Optag skærm",
-        "chooseFiles": "Vælg filer"
+        "showStella": "Optag skærm"
       },
       "agentCompletion": {
         "openNamedThread": "Åbn opgave: {title}",

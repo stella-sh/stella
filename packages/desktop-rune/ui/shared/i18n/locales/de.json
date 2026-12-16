@@ -73,8 +73,7 @@
         "add": "Hinzufügen",
         "attachFiles": "Dateien anhängen…",
         "capture": "Bildschirmfoto",
-        "showStella": "Bildschirm aufnehmen",
-        "chooseFiles": "Dateien auswählen"
+        "showStella": "Bildschirm aufnehmen"
       },
       "agentCompletion": {
         "openNamedThread": "Aufgabe öffnen: {title}",

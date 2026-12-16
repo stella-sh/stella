@@ -75,8 +75,7 @@
         "add": "Añadir",
         "attachFiles": "Adjuntar archivos…",
         "capture": "Captura de pantalla",
-        "showStella": "Grabar pantalla",
-        "chooseFiles": "Elegir archivos"
+        "showStella": "Grabar pantalla"
       },
       "agentCompletion": {
         "openNamedThread": "Abrir tarea: {title}",

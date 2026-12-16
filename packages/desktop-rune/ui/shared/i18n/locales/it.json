@@ -75,8 +75,7 @@
         "add": "Aggiungi",
         "attachFiles": "Allega file…",
         "capture": "Screenshot",
-        "showStella": "Registra schermo",
-        "chooseFiles": "Scegli file"
+        "showStella": "Registra schermo"
       },
       "agentCompletion": {
         "openNamedThread": "Apri attività: {title}",

@@ -73,8 +73,7 @@
         "add": "Ekle",
         "attachFiles": "Dosya ekle…",
         "capture": "Ekran görüntüsü",
-        "showStella": "Ekranı kaydet",
-        "chooseFiles": "Dosya seç"
+        "showStella": "Ekranı kaydet"
       },
       "agentCompletion": {
         "openNamedThread": "Görevi aç: {title}",

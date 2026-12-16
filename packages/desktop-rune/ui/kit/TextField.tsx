@@ -31,6 +31,8 @@ export type TextFieldProps = {
 
 export const FIELD_TEXT = look(fontSize.base, font.sansWeight, { lh: 1.45 });
 export const FIELD_H = 32;
+/** Makes a one-line input itself 24 pt tall, the least a press target should be. */
+const INPUT_PAD = Math.max(0, (24 - FIELD_TEXT.lineHeight) / 2);
 const CODE_TEXT = { family: "mono", tracking: Math.round(fontSize.base * 0.14 * 1000) / 1000 } as const;
 const META_TEXT = look(fontSize.sm, font.sansWeight, { lh: 1.5 });
 const LABEL_TEXT = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
@@ -88,6 +90,7 @@ export function TextField({ id, value, placeholder, label, hideLabel, descriptio
       grow={1}
       shrink
       minW={0}
+      py={multiline || variant === "bare" ? undefined : INPUT_PAD}
       minH={multiline && rows ? rows * FIELD_TEXT.lineHeight : undefined}
       onFocus={setFocused}
       onInput={maxLength && onValueChange ? (next: string) => onValueChange(next.slice(0, maxLength)) : onValueChange}

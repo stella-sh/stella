@@ -81,8 +81,7 @@
         "add": "إضافة",
         "attachFiles": "أرفق ملفات…",
         "capture": "لقطة شاشة",
-        "showStella": "تسجيل الشاشة",
-        "chooseFiles": "اختيار ملفات"
+        "showStella": "تسجيل الشاشة"
       },
       "agentCompletion": {
         "openNamedThread": "افتح المهمة: {title}",

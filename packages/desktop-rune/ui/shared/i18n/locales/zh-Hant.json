@@ -71,8 +71,7 @@
         "add": "新增",
         "attachFiles": "附加檔案…",
         "capture": "截圖",
-        "showStella": "錄製螢幕",
-        "chooseFiles": "選擇檔案"
+        "showStella": "錄製螢幕"
       },
       "agentCompletion": {
         "openNamedThread": "開啟任務：{title}",
