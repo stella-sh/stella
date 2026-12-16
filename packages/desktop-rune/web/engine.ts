@@ -365,6 +365,7 @@ export const webEngine: Engine = {
   },
   webview: {
     post: async (id, data, origin) => { frameOf(id)?.contentWindow?.postMessage(data, origin ?? "*"); },
+    driveMedia: () => unsupported("webview.driveMedia"),
     eval: () => unsupported("webview.eval"),
     debugHost: () => unsupported("webview.debugHost"),
     load: async (id, url) => {
