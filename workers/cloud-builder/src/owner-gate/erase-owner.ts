@@ -2,7 +2,6 @@ import { OWNER_FENCE_KEY } from "../owner-fence.js";
 import {
   ALARM_BACKOFF_KEY,
   ALARM_HOT_STREAK_KEY,
-  ALARM_RECENT_FIRES_KEY,
   WORLD_MEMORY_EMPTY_KEY,
 } from "./constants.js";
 import { ACCOUNT_PURGE_JOB_ID } from "../owner-store/domains/account.js";
@@ -30,7 +29,6 @@ export const KEPT_AFTER_DELETION: Readonly<Record<string, string>> = {
 export const KEPT_KEYS_AFTER_DELETION: ReadonlySet<string> = new Set([
   OWNER_FENCE_KEY,
   WORLD_MEMORY_EMPTY_KEY,
-  ALARM_RECENT_FIRES_KEY,
   ALARM_HOT_STREAK_KEY,
   ALARM_BACKOFF_KEY,
 ]);
