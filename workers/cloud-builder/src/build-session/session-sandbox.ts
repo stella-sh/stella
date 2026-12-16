@@ -1,4 +1,4 @@
-import type { SandboxBackgroundHold } from "../sandbox-container.js";
+import type { SandboxBackgroundHold, SandboxUnsavedHold } from "../sandbox-container.js";
 import { attachedToolPaths } from "@stella/executor-cloud/attached-tool-protocol";
 import {
   advanceSandboxDestroyDebt,
@@ -903,6 +903,10 @@ export const releaseAgentSessionResources = async (
     daemonDirectory: string;
     warm?: boolean;
     background?: Omit<SandboxBackgroundHold, "sandboxId" | "holder">;
+    /** The turn's end-of-turn save failed: hold the container and retry it, as pi agents do. */
+    unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">;
+    /** The turn's end-of-turn save succeeded: it ends an earlier turn's hold. */
+    saved?: boolean;
   },
 ): Promise<void> => {
   const turn = await host.ctx.storage.get<TurnRequest>("turn");
@@ -939,6 +943,11 @@ export const releaseAgentSessionResources = async (
             ...(target.background
               ? { background: { ...target.background, sandboxId: target.sandboxId, holder: target.sessionId } }
               : {}),
+            ...(target.unsaved
+              ? { unsaved: { ...target.unsaved, sandboxId: target.sandboxId, holder: target.sessionId } }
+              : target.saved
+                ? { saved: true }
+                : {}),
           },
     log,
   });

@@ -791,6 +791,11 @@ export const runAgentTurn = (
       });
       markTurnStep("worldPushStarted");
       const unsaved = new Set<string>();
+      // A server that asks for workspaceSave holds this container and retries a failed save, so a failed save is
+      // reported in that field instead of failing the turn. Older servers get the old error.
+      const reportsSave = input.resultFields?.includes("workspaceSave") === true;
+      let driveSaveError: string | undefined;
+      let lastPushError: Error | undefined;
       const executorBoundaryPushFailure = yield* Effect.promise(async () => {
         try {
           const pushed = await pushWorldProjection({
@@ -805,7 +810,7 @@ export const runAgentTurn = (
           markTurnStep("worldPushed");
         }
       });
-      if (executorBoundaryPushFailure && !execution.errorMessage) {
+      if (executorBoundaryPushFailure && !execution.errorMessage && !reportsSave) {
         execution.errorMessage = executorBoundaryPushFailure.message;
       }
       if (produced.length === 0) {
@@ -886,12 +891,16 @@ export const runAgentTurn = (
               ]),
               post: postJson,
             });
+            if (writeBack.unsaved.length > 0) {
+              driveSaveError = `${writeBack.unsaved.slice(0, 5).join(", ")}${writeBack.unsaved.length > 5 ? ` and ${writeBack.unsaved.length - 5} more` : ""} could not be saved to the Drive`;
+            }
             return {
               files: writeBack.files,
               stored: new Set(writeBack.files.map((file) => file.path)),
               notice: writeBack.notice,
             };
           } catch (failure) {
+            driveSaveError = asError(failure).message || "The Drive write-back failed.";
             console.error(
               `drive write-back failed: ${asError(failure).message}`,
             );
@@ -943,6 +952,9 @@ export const runAgentTurn = (
           world.fresh().then(async (access) => {
             const pushed = await pushWorldProjection({ root: workspaceRoot, access });
             for (const file of pushed.notSaved ?? []) unsaved.add(file);
+          }).catch((error: unknown) => {
+            if (!reportsSave) throw error;
+            lastPushError = asError(error);
           }),
         ]);
         return results.flatMap((result) =>
@@ -951,6 +963,16 @@ export const runAgentTurn = (
       });
 
       const savedNotice = (): string => (unsaved.size > 0 ? `\n\n${notSavedNotice([...unsaved])}` : "");
+      // Only the last push counts: once it lands, everything an earlier failed push missed is saved too.
+      const saveReport = (): Pick<AgentTurnTerminalResult, "workspaceSave"> =>
+        reportsSave
+          ? {
+              workspaceSave: {
+                ...(lastPushError ? { world: lastPushError.message || "The workspace save failed." } : {}),
+                ...(driveSaveError ? { drive: driveSaveError } : {}),
+              },
+            }
+          : {};
       const ending = (): { finalText: string; waitingFor?: string; wakers?: string[]; finished?: true } =>
         execution.errorMessage
           ? { finalText: execution.finalText }
@@ -973,7 +995,7 @@ export const runAgentTurn = (
           execution.errorMessage ||
           shutdownReason ||
           "The executor could not prove that every workspace writer stopped.";
-        return receipted(createBuilderFallbackAgentTurnResult({
+        return receipted({ ...createBuilderFallbackAgentTurnResult({
           finalText: execution.finalText,
           notice: `${outputs.notice}${savedNotice()}`,
           error,
@@ -983,7 +1005,7 @@ export const runAgentTurn = (
           ...(nativeStateCheckpoint
             ? { nativeCheckpoint: nativeStateCheckpoint }
             : {}),
-        }));
+        }), ...saveReport() });
       }
 
       {
@@ -1024,7 +1046,7 @@ export const runAgentTurn = (
         });
         checkpointMs = Math.round(performance.now() - checkpointStarted);
         if ("error" in checkpointAttempt) {
-          return receipted(createBuilderFallbackAgentTurnResult({
+          return receipted({ ...createBuilderFallbackAgentTurnResult({
             ...ending(),
             notice: `${outputs.notice}${savedNotice()}`,
             ...(execution.errorMessage
@@ -1036,7 +1058,7 @@ export const runAgentTurn = (
             ...(nativeStateCheckpoint
               ? { nativeCheckpoint: nativeStateCheckpoint }
               : {}),
-          }));
+          }), ...saveReport() });
         }
         turnStateCheckpoint = checkpointAttempt.receipt;
       }
@@ -1053,6 +1075,7 @@ export const runAgentTurn = (
         usage: { inputTokens, outputTokens, llmCalls },
         checkpointMs,
         ...(turnStateCheckpoint ? { turnStateCheckpoint } : {}),
+        ...saveReport(),
       } satisfies AgentTurnResult);
     }),
   );

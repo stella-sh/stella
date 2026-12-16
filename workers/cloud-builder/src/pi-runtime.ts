@@ -228,7 +228,7 @@ import {
 import { ownerGateStub } from "./rpc-release.js";
 import { BROWSER_BUDGET_MESSAGE } from "./browser-billing.js";
 import { containerBudgetMessage } from "./container-meter.js";
-import { piAgentContainerSizeKeys, raiseAgentContainerSize } from "./agent-container.js";
+import { piAgentContainerSizeKeys, raiseAgentContainerSize, unsavedWorkspaceNote } from "./agent-container.js";
 import { initialInstanceSize } from "./instance-size.js";
 
 const toolResultErrorFields = (result: { isError?: boolean; details?: unknown }): { isError: boolean; errorClass?: string } => {
@@ -606,10 +606,6 @@ const keeperWakersOf = (work: AgentBackgroundWork): string[] => {
 };
 const LEASE_STOP_WAIT_MS = 30_000;
 const deliveredFilesKey = (threadId: string) => `piAgentFiles:${threadId}`;
-const unsavedNote = (threadId: string, unsaved: { world?: string; drive?: string }): string => {
-  const reason = (unsaved.world ?? unsaved.drive ?? "").replace(/\s+/gu, " ").slice(0, 300);
-  return `[NOT SAVED: task ${threadId}'s ${unsaved.world ? "workspace" : "Drive"} changes from its last run could not be saved (${reason}). They are kept in its cloud workspace and the save is retried; you are told when they are saved or if they are lost. Tell the user.]`;
-};
 const REPORT_FILES_WAIT_MS = 15 * 60_000;
 
 const answerLinkedPaths = (answer: string): string[] => [
@@ -2014,7 +2010,7 @@ export class PiConversationRuntime {
                 {
                   rootConversationId: root.id,
                   threadId: held.threadId,
-                  text: unsavedNote(held.threadId, unsaved),
+                  text: unsavedWorkspaceNote(held.threadId, unsaved),
                   requestId: `unsaved:${record.turnId}:${record.attemptGeneration}`,
                 },
                 authority,
