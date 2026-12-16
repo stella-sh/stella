@@ -10,7 +10,7 @@ export type ArchiveIdentity = { ownerId: string; incarnation: string };
 export type ArchiveWrite = ArchiveIdentity & { ticket: number };
 type Route = { incarnation: string; ready: number; ticket: number };
 type Reader = Pick<OwnerViewContext, "ownerId" | "db" | "env">;
-export const ARCHIVE_ACTIVE = false;
+export const ARCHIVE_ACTIVE = true;
 const JOB = "archive.copy";
 const RETRY = 60_000;
 const HOT = 6 * 3_600_000;
@@ -209,7 +209,12 @@ async function movePage(ctx: OwnerContext): Promise<void> {
 
 export const archiveDomain = {
   name: "archive",
-  migrations: [reader],
+  migrations: [reader, {
+    id: "archive.3-enable", writerFloor: 9,
+    statements: [
+      "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES ('archive.copy','archive.copy',0,'null',0)",
+    ],
+  }],
   jobs: {
     "archive.report": { maxAttempts: Infinity, run: async (ctx, raw) => {
       if (readOwnerState(ctx.db).purge) return;

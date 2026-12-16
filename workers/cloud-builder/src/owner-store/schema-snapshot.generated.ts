@@ -5,6 +5,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   migrations: [
     ["platform.2-rate-limits","70e9c142f0ce7ae3"],
     ["archive.1-reader","fec7e9bd26bdfaac"],
+    ["archive.3-enable","1d1ec4e36d08fd7d"],
     ["conversations.1-init","2bcae97da0c4b77d"],
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
@@ -734,6 +735,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER google_accounts_grant_on_insert\n       AFTER INSERT ON google_accounts\n       WHEN NEW.grant_id IS NULL\n     BEGIN\n       UPDATE google_accounts SET grant_id = lower(hex(randomblob(16))), grant_writes = grant_writes + 1\n       WHERE email = NEW.email;\n     END",
   ],
   seeds: [
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES ('archive.copy','archive.copy',0,'null',0)",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",
