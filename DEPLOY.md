@@ -230,7 +230,10 @@ cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, sites-host: bun run deploy:production
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
-# canvas-share (only when it changed): bun run deploy
+# canvas-share: redeploy with every desktop release. It bundles the Views runtime, so a stale one can't open
+#   newer Views (shared links and cloud first pictures say "This view couldn't load"), even when its own files
+#   didn't change. Set VITE_STELLA_BACKEND_URL, VITE_STELLA_APPS_AUTH_HOST, VITE_CANVAS_SHARE_BASE_URL and
+#   VITE_TURNSTILE_SITE_KEY to the production values, then: bun run deploy
 ```
 
 New bindings, vars or secrets: add them to the `env.production` block of the
