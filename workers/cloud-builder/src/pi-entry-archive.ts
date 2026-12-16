@@ -32,13 +32,23 @@ type ArchiveRow = {
   created_at: number;
 };
 
-type EntryRow = {
+// The manifest exists before the first PUT, including on interrupted uploads.
+// The same descriptor travels with the JSONL row for recovery without SQLite.
+const COLD_DDL = `CREATE TABLE IF NOT EXISTS pi_archive_details (
+  id TEXT NOT NULL, first_id INTEGER NOT NULL, parts INTEGER NOT NULL, bytes INTEGER NOT NULL,
+  PRIMARY KEY(first_id, id), UNIQUE(id)
+) WITHOUT ROWID`;
+type Cold = { id: string; parts: number; bytes: number };
+const partKey = (key: string, id: string, part: number) => `${key}.details/${id}/${part}`;
+
+type StoredRow = {
   id: number;
   conversation_id: number;
   head: number | null;
   commit_seq: number;
   record: string;
 };
+type EntryRow = StoredRow & { cold?: Cold };
 
 export type ArchivedPiEntry = { id: number; record: unknown };
 
@@ -89,15 +99,86 @@ export class PiEntryArchive {
 
   allKeys(): string[] {
     if (!this.hasTable("pi_entry_archives")) return [];
-    return this.sql
+    const keys = this.sql
       .exec<{ r2_key: string }>(`SELECT r2_key FROM pi_entry_archives`)
       .toArray()
       .map((row) => row.r2_key);
+    if (this.hasTable("pi_archive_details")) {
+      for (const row of this.sql.exec<Cold & { r2_key: string }>(
+        `SELECT d.*, a.r2_key FROM pi_archive_details d JOIN pi_entry_archives a USING(first_id)`,
+      )) {
+        for (let part = 0; part < row.parts; part++) keys.push(partKey(row.r2_key, row.id, part));
+      }
+    }
+    return keys;
+  }
+
+  /** Exact original UTF-8 entry, not just its details. Never inflate it for session/history reads. */
+  async *readColdEntry(id: string): AsyncGenerator<Uint8Array> {
+    if (!this.hasTable("pi_archive_details")) return;
+    const cold = this.sql.exec<Cold & { r2_key: string }>(
+      `SELECT d.*, a.r2_key FROM pi_archive_details d JOIN pi_entry_archives a USING(first_id)
+       WHERE d.id = ? AND a.state = 'committed'`, id,
+    ).toArray()[0];
+    if (!cold) return;
+    let remaining = cold.bytes;
+    for (let part = 0; part < cold.parts; part++) {
+      const bytes = await this.readBytes(partKey(cold.r2_key, cold.id, part));
+      if (!bytes) throw new Error("Missing archived Pi detail part.");
+      remaining -= bytes.byteLength;
+      yield bytes;
+    }
+    if (remaining !== 0) throw new Error("Incomplete archived Pi details.");
+  }
+
+  private async uploadCold(key: string, cold: Cold): Promise<void> {
+    const sealer = this.sealer();
+    let remaining = cold.bytes;
+    for (let part = 0; part < cold.parts; part++) {
+      const { data } = this.sql.exec<{ data: ArrayBuffer }>(
+        `SELECT data FROM stella_pi_chunks WHERE id = ? AND part = ?`, cold.id, part,
+      ).one();
+      remaining -= data.byteLength;
+      const bytes = new Uint8Array(data);
+      await this.bucket.put(partKey(key, cold.id, part), sealer ? sealer.sealBytes(bytes) : bytes, {
+        customMetadata: { sealed: sealer ? "1" : "0" },
+      });
+    }
+    if (remaining !== 0) throw new Error("Incomplete stored Pi details.");
+  }
+
+  // In the same transaction as changing the archive index. Reconcile from
+  // the surviving rows even on replay after a successful R2 overwrite.
+  private retire(object: ArchiveRow, kept: EntryRow[]): number {
+    const ids = new Set(kept.map(row => row.cold?.id));
+    let retired = 0;
+    for (const cold of this.sql.exec<Cold>(
+      `SELECT * FROM pi_archive_details WHERE first_id = ?`, object.first_id,
+    ).toArray()) {
+      if (ids.has(cold.id)) continue;
+      for (let part = 0; part < cold.parts; part++) this.enqueue(partKey(object.r2_key, cold.id, part));
+      this.sql.exec(`DELETE FROM pi_archive_details WHERE id = ?`, cold.id);
+      retired++;
+    }
+    return retired;
+  }
+
+  private enqueue(key: string): void {
+    this.sql.exec(`INSERT OR IGNORE INTO purge_queue (r2_key, queued_at) VALUES (?, ?)`, key, Date.now());
+  }
+
+  private discard(object: ArchiveRow): void {
+    this.storage.transactionSync(() => {
+      this.retire(object, []);
+      this.enqueue(object.r2_key);
+      this.sql.exec(`DELETE FROM pi_entry_archives WHERE first_id = ?`, object.first_id);
+    });
   }
 
   async prune(prefix: string, stop: () => boolean, now: number): Promise<number> {
     if (!this.hasTable("entries") || !this.hasTable("conversations")) return 0;
     this.sql.exec(DDL);
+    this.sql.exec(COLD_DDL);
     let moved = 0;
     let objects = 0;
     for (const pending of this.sql
@@ -200,7 +281,7 @@ export class PiEntryArchive {
       conversation_id: conversationId,
       rows,
       bytes,
-      r2_key: `${prefix}/pi-entries/${conversationId}/${pad(firstId)}-${pad(lastId)}.jsonl.gz`,
+      r2_key: `${prefix}/pi-entries/${conversationId}/${pad(firstId)}-${pad(lastId)}-${crypto.randomUUID()}.jsonl.gz`,
       state: "uploading",
       created_at: now,
     };
@@ -222,8 +303,8 @@ export class PiEntryArchive {
   }
 
   private async upload(range: ArchiveRow): Promise<number> {
-    const rows = this.sql
-      .exec<EntryRow>(
+    const rows: EntryRow[] = this.sql
+      .exec<StoredRow>(
         `SELECT id, conversation_id, head, commit_seq, record FROM entries
           WHERE conversation_id = ? AND id >= ? AND id <= ? ORDER BY id`,
         range.conversation_id,
@@ -232,26 +313,49 @@ export class PiEntryArchive {
       )
       .toArray();
     if (rows.length === 0) {
-      this.sql.exec(
-        `UPDATE pi_entry_archives SET state = 'committed' WHERE first_id = ?`,
-        range.first_id,
-      );
+      this.discard(range);
       return 0;
     }
     let text = "";
     for (const row of rows) {
-      text += `${JSON.stringify({ ...row, record: readPiJson(this.sql, row.record) })}\n`;
+      let record: string | undefined;
+      if (row.record.startsWith(PI_CHUNK_PREFIX)) {
+        const marker = JSON.parse(row.record);
+        if (typeof marker.hot === "string") {
+          const cold = { id: marker.$stellaPiChunks, parts: marker.parts, bytes: marker.bytes };
+          this.sql.exec(
+            `INSERT INTO pi_archive_details (id, first_id, parts, bytes) VALUES (?, ?, ?, ?)
+             ON CONFLICT(first_id, id) DO NOTHING`,
+            cold.id, range.first_id, cold.parts, cold.bytes,
+          );
+          record = marker.hot;
+          row.cold = cold;
+          await this.uploadCold(range.r2_key, cold);
+        }
+      }
+      text += `${JSON.stringify({ ...row, record: record ?? readPiJson(this.sql, row.record) })}\n`;
     }
     const packed = await streamThrough(new TextEncoder().encode(text), new CompressionStream("gzip"));
     const sealer = this.sealer();
     const body = sealer ? sealer.sealBytes(packed) : packed;
-    await withTimeout(
-      this.bucket.put(range.r2_key, body, {
-        customMetadata: { sealed: sealer ? "1" : "0", rows: String(rows.length) },
-      }),
-      R2_TIMEOUT_MS,
-    );
-    this.storage.transactionSync(() => {
+    // Do not race PUTs against a timer: abandoning a live write could
+    // recreate the object after erase has already drained its purge key.
+    await this.bucket.put(range.r2_key, body, {
+      customMetadata: { sealed: sealer ? "1" : "0", rows: String(rows.length) },
+    });
+    // A thread scrub can change the source rows while R2 is in flight.
+    // Never publish that stale snapshot or delete its newer replacements.
+    const committed = this.storage.transactionSync(() => {
+      let index = 0;
+      for (const row of this.sql.exec<{ id: number; record: string }>(
+        `SELECT id, record FROM entries WHERE conversation_id = ? AND id BETWEEN ? AND ? ORDER BY id`,
+        range.conversation_id, range.first_id, range.last_id,
+      )) {
+        const original = rows[index++];
+        if (row.id !== original?.id || row.record !== original.record) return false;
+      }
+      if (index !== rows.length) return false;
+      this.retire(range, rows);
       this.sql.exec(
         `DELETE FROM entries WHERE conversation_id = ? AND id >= ? AND id <= ?`,
         range.conversation_id,
@@ -263,7 +367,12 @@ export class PiEntryArchive {
         rows.length,
         range.first_id,
       );
+      return true;
     });
+    if (!committed) {
+      this.discard(range);
+      return 0;
+    }
     this.log("info", "pi_entries_archived", {
       piConversationId: range.conversation_id,
       firstId: range.first_id,
@@ -278,47 +387,65 @@ export class PiEntryArchive {
   /** Writes each committed object again without the entries `drop` picks from it; returns how many went. */
   async rewrite(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
     if (!this.hasTable("pi_entry_archives")) return 0;
+    this.sql.exec(COLD_DDL);
     let dropped = 0;
     for (const object of this.sql
-      .exec<ArchiveRow>(`SELECT * FROM pi_entry_archives WHERE state = 'committed' ORDER BY first_id`)
+      .exec<ArchiveRow>(`SELECT * FROM pi_entry_archives ORDER BY first_id`)
       .toArray()) {
+      // Scrub has already deleted targeted child conversations from SQLite.
+      // Cancel partial uploads too: SQLite still owns their surviving rows,
+      // and the next prune uses a fresh key, safe from delayed purge retries.
+      if (object.state === "uploading" || !this.sql.exec(
+        `SELECT id FROM conversations WHERE id = ?`, object.conversation_id,
+      ).toArray().length) {
+        this.discard(object);
+        dropped += object.state === "uploading" ? 0 : object.rows;
+        continue;
+      }
       const rows = await this.readRows(object);
       const gone = drop(rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown })));
-      if (gone.size === 0) continue;
+      if (gone.size === 0) {
+        dropped += this.storage.transactionSync(() => this.retire(object, rows));
+        continue;
+      }
       const kept = rows.filter((row) => !gone.has(row.id));
       let text = "";
       for (const row of kept) text += `${JSON.stringify(row)}\n`;
       const packed = await streamThrough(new TextEncoder().encode(text), new CompressionStream("gzip"));
       const sealer = this.sealer();
       const body = sealer ? sealer.sealBytes(packed) : packed;
-      await withTimeout(
-        this.bucket.put(object.r2_key, body, {
-          customMetadata: { sealed: sealer ? "1" : "0", rows: String(kept.length) },
-        }),
-        R2_TIMEOUT_MS,
-      );
-      this.sql.exec(`UPDATE pi_entry_archives SET rows = ? WHERE first_id = ?`, kept.length, object.first_id);
+      await this.bucket.put(object.r2_key, body, {
+        customMetadata: { sealed: sealer ? "1" : "0", rows: String(kept.length) },
+      });
+      this.storage.transactionSync(() => {
+        this.retire(object, kept);
+        this.sql.exec(`UPDATE pi_entry_archives SET rows = ? WHERE first_id = ?`, kept.length, object.first_id);
+      });
       dropped += gone.size;
     }
     return dropped;
   }
 
-  private async readRows(object: ArchiveRow): Promise<EntryRow[]> {
-    const stored = await withTimeout(this.bucket.get(object.r2_key), R2_TIMEOUT_MS);
-    if (!stored) return [];
+  private async readBytes(key: string): Promise<Uint8Array | null> {
+    const stored = await withTimeout(this.bucket.get(key), R2_TIMEOUT_MS);
+    if (!stored) return null;
     let bytes: Uint8Array = new Uint8Array(await stored.arrayBuffer());
     if (stored.customMetadata?.sealed === "1") {
       const sealer = this.sealer();
       if (!sealer) throw new Error("Journal encryption key unavailable.");
       bytes = sealer.openBytes(bytes);
     }
+    return bytes;
+  }
+
+  private async readRows(object: ArchiveRow): Promise<EntryRow[]> {
+    const bytes = await this.readBytes(object.r2_key);
+    if (!bytes) throw new Error("Missing archived Pi entries during erase.");
     const text = Buffer.from(await streamThrough(bytes, new DecompressionStream("gzip"))).toString("utf8");
     const out: EntryRow[] = [];
     for (const line of text.split("\n")) {
       if (!line) continue;
-      try {
-        out.push(JSON.parse(line) as EntryRow);
-      } catch {}
+      out.push(JSON.parse(line) as EntryRow);
     }
     return out;
   }
@@ -371,16 +498,10 @@ export class PiEntryArchive {
   }
 
   private async readObject(object: ArchiveRow): Promise<ArchivedPiEntry[]> {
-    const stored = await withTimeout(this.bucket.get(object.r2_key), R2_TIMEOUT_MS);
-    if (!stored) {
+    const bytes = await this.readBytes(object.r2_key);
+    if (!bytes) {
       this.log("error", "pi_entries_archive_missing", { r2Key: object.r2_key });
       return [];
-    }
-    let bytes: Uint8Array = new Uint8Array(await stored.arrayBuffer());
-    if (stored.customMetadata?.sealed === "1") {
-      const sealer = this.sealer();
-      if (!sealer) throw new Error("Journal encryption key unavailable.");
-      bytes = sealer.openBytes(bytes);
     }
     const text = Buffer.from(
       await streamThrough(bytes, new DecompressionStream("gzip")),
