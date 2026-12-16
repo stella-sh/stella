@@ -4102,6 +4102,24 @@ export const driveDomain = {
     },
   },
   internal: {
+    // Only a trusted publisher can compare a task's saved content hash. An
+    // overwritten or cleared copy must be refreshed rather than trusted.
+    "drive.cloudFileVersions": (ctx: OwnerContext, raw: unknown) => {
+      const { deviceId, paths } = object({
+        deviceId: string({ min: 7, max: 256, pattern: /^cloud:/ }),
+        paths: array(string({ min: 1, max: MAX_DEVICE_FILE_SOURCE_CHARS }), { max: MAX_DEVICE_FILES_PER_RECORD }),
+      })(raw);
+      if (!paths.length) return {};
+      const rows = ctx.db.all<{ source_path: string; cloud_sha256: string }>(
+        `SELECT f.source_path, f.cloud_sha256 FROM drive_device_files f
+         LEFT JOIN drive_files d ON d.space = ? AND d.path = f.drive_path
+         WHERE f.device_id = ? AND f.source_path IN (SELECT value FROM json_each(?))
+           AND f.cloud_sha256 IS NOT NULL AND f.linked_path IS NOT NULL
+           AND (f.size_bytes > ? OR (d.updated_at <= f.updated_at AND d.size_bytes = f.size_bytes))`,
+        PERSONAL_DRIVE_SPACE, deviceId, JSON.stringify(paths), DEVICE_FILE_COPY_LIMITS.maxFileBytes,
+      );
+      return Object.fromEntries(rows.map(row => [row.source_path, row.cloud_sha256]));
+    },
     "drive.recordCloudFiles": (ctx: OwnerContext, raw: unknown) => {
       const input = object({
         deviceId: string({ min: 7, max: 256 }),

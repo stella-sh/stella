@@ -1,4 +1,4 @@
-import { cloudViewPathsKey, publishCloudFiles } from "../publish-cloud-files.js";
+import { pendingViewPaths, publishCloudFiles } from "../publish-cloud-files.js";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
@@ -1202,7 +1202,7 @@ const completeAgentTurn = async (
     };
   }
   if (result.ok && turn.agentRole !== "orchestrator") {
-    const viewPaths = await host.ctx.storage.get<string[]>(cloudViewPathsKey(turn));
+    const viewPaths = await pendingViewPaths(host.ctx.storage, turn);
     await publishCloudFiles(host.env, turn, result.finalText ?? "", viewPaths).catch(() =>
       log("error", "agent_linked_files_failed", { turnId: turn.turnId }),
     );
