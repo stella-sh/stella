@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella で Gemini のプランを使えますか?",
-          "a": "はい。「設定」の「AI プラン」で Google にサインインすると、サインインしたコンピュータで Gemini が動きます。手順は [コンピュータで Gemini のプランを使う](/ai/use-your-gemini-plan-on-your-computer) をご覧ください。"
+          "a": "はい。「AI プラン」で Google にサインインすると、サインインしたコンピュータで Gemini が動きます。手順は [コンピュータで Gemini のプランを使う](/ai/use-your-gemini-plan-on-your-computer) をご覧ください。"
         },
         {
           "q": "Stella は Google アカウントと連携できますか?",

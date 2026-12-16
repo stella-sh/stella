@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Επιλογή μοντέλου",
       "upgrade": "Αναβάθμιση",
-      "openAiPlans": "Άνοιγμα Προγραμμάτων AI",
+      "openAiPlans": "Άνοιγμα μενού λογαριασμού",
       "chatGptMissing": {
         "title": "Συνδεθείτε στο ChatGPT σε αυτόν τον υπολογιστή",
-        "description": "Το επιλεγμένο μοντέλο ChatGPT απαιτεί σύνδεση στο ChatGPT σε αυτόν τον υπολογιστή. Συνδεθείτε από τις Ρυθμίσεις › Προγράμματα AI ή επιλέξτε άλλο μοντέλο."
+        "description": "Το επιλεγμένο μοντέλο ChatGPT απαιτεί σύνδεση στο ChatGPT σε αυτόν τον υπολογιστή. Συνδεθείτε από το μενού λογαριασμού ή επιλέξτε άλλο μοντέλο."
       },
       "keyNeeded": {
         "title": "Απαιτείται κλειδί παρόχου",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Συνδεθείτε ξανά στο ChatGPT",
-        "description": "Το ChatGPT τερμάτισε τη σύνδεση αυτού του υπολογιστή. Συνδεθείτε ξανά από τα Προγράμματα AI ή επιλέξτε άλλο μοντέλο."
+        "description": "Το ChatGPT τερμάτισε τη σύνδεση αυτού του υπολογιστή. Συνδεθείτε ξανά από το μενού λογαριασμού ή επιλέξτε άλλο μοντέλο."
       },
       "chatGptPlanUnavailable": {
         "title": "Το ChatGPT δεν επιτρέπει τη χρήση της Stella με αυτόν τον λογαριασμό",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Το Gemini είναι αποσυνδεδεμένο σε αυτόν τον υπολογιστή",
-        "description": "Συνδεθείτε με Google από τις Ρυθμίσεις › Προγράμματα AI ή επιλέξτε άλλο μοντέλο."
+        "description": "Συνδεθείτε με Google από το μενού λογαριασμού ή επιλέξτε άλλο μοντέλο."
       },
       "providerUsageLimit": {
         "title": "Συμπληρώθηκε το όριο του παρόχου του μοντέλου σας",
@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Η υπάρχουσα συνεδρία σας στη Stella παραμένει ενεργή. Μπορείτε να δοκιμάσετε να συνδεθείτε ξανά."
     },
     "integrations": {
-      "connectStellaApp": "Σύνδεση με την εφαρμογή Stella",
       "connectTitle": "Σύνδεση",
       "connected": "Συνδεδεμένο",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Το τηλέφωνό σου",
       "signInHeadline": "Συνδεθείτε για να ξεκινήσετε",
       "signInSub": "Συνδεθείτε στον λογαριασμό σας Stella για να συνδέσετε το {provider}.",
-      "signInToConnect": "Συνδεθείτε στη Stella για να συνδέσετε",
       "getApp": {
         "appStoreQrAlt": "Σαρώστε για λήψη της Stella από το App Store",
         "platformLabel": "Επιλέξτε πλατφόρμα κινητού",
         "playStoreQrAlt": "Σαρώστε για λήψη της Stella από το Google Play",
-        "title": "Αποκτήστε την εφαρμογή"
+        "title": "Αποκτήστε την εφαρμογή",
+        "sameAccount": "Χρησιμοποιήστε τον ίδιο λογαριασμό Stella στο τηλέφωνο και σε αυτόν τον υπολογιστή."
       }
     },
     "legal": {
@@ -3604,9 +3603,7 @@
         "deletionScheduled": "Ο λογαριασμός σας έχει προγραμματιστεί για διαγραφή. Θα σας στείλουμε email όταν ολοκληρωθεί.",
         "signInBeforeDelete": "Συνδεθείτε πριν διαγράψετε τον λογαριασμό σας."
       },
-      "signedInToStellaAs": "Συνδεδεμένος στη Stella ως {email}",
-      "aiManage": "Διαχείριση",
-      "aiSummary": "Claude, ChatGPT και Gemini"
+      "signedInToStellaAs": "Συνδεδεμένος στη Stella ως {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Επιλογέας μοντέλου βοηθού",
@@ -3817,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Ενεργός",
-      "addInCloud": "Στο cloud",
-      "addOnComputer": "Σε αυτόν τον υπολογιστή",
       "cardIntro": "Χρησιμοποιήστε το πρόγραμμα Claude, ChatGPT ή Gemini που ήδη πληρώνετε.",
       "chatgptBrowserWaiting": "Ολοκληρώστε τη σύνδεση στο ChatGPT στο πρόγραμμα περιήγησης.",
-      "chatgptCloudSignedIn": "Το cloud σας είναι συνδεδεμένο στο ChatGPT.",
-      "chatgptComputerSignedIn": "Αυτός ο υπολογιστής είναι συνδεδεμένος στο ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Σε: {place}",
         "automatic": "Προεπιλογή",
-        "automaticToast": "Κάθε υπολογιστής χρησιμοποιεί πλέον τη δική του σύνδεση στο Claude Code.",
         "chosen": "Επιλεγμένος",
-        "chosenToast": "Ο λογαριασμός {email} χρησιμοποιείται πλέον σε όλους τους υπολογιστές σας και στο cloud.",
-        "cliMissing": "Το Claude Code δεν είναι εγκατεστημένο",
         "cloud": "Cloud",
-        "notSignedIn": "Μη συνδεδεμένο",
         "offline": "Εκτός σύνδεσης",
         "otherComputer": "Άλλος υπολογιστής",
-        "signedInOn": "{place}: συνδεδεμένο στο Claude.",
-        "signedInOnAs": "{place}: συνδεδεμένο στο Claude ως {email}.",
         "thisComputer": "{name} (αυτός ο υπολογιστής)",
-        "thisComputerUnnamed": "Αυτός ο υπολογιστής",
         "unknown": "Δεν έχει αναφέρει ακόμη σύνδεση στο Claude Code",
         "ownLogin": "Η δική του σύνδεση σε κάθε υπολογιστή",
-        "ownLoginHint": "Όποιος λογαριασμός είναι συνδεδεμένος στο Claude Code σε κάθε υπολογιστή",
-        "ownLoginHere": "Η σύνδεση του Claude Code σε αυτόν τον υπολογιστή",
-        "everywhere": "Σε όλους τους υπολογιστές σας και στο cloud",
         "usedOn": "Σε: {places}",
-        "noteEnded": "{place}: η σύνδεση έληξε.",
-        "noteEnding": "{place}: η σύνδεση λήγει {date}.",
-        "noteMissingChosen": "{place}: δεν έχει γίνει σύνδεση στο {email}.",
         "noteSignedOut": "{place}: δεν έχει γίνει σύνδεση.",
         "cloudStart": "Το cloud",
         "cloudInline": "το cloud",
-        "thisComputerInline": "αυτός ο υπολογιστής",
-        "rowNotChosen": "Χρησιμοποιεί {email}, όχι {chosen}",
-        "rowEnded": "Η σύνδεση έληξε",
-        "rowEnding": "Η σύνδεση λήγει {date}",
-        "automaticHint": "Χρησιμοποιεί τον λογαριασμό με τον οποίο είναι ήδη συνδεδεμένο το Claude Code σε κάθε υπολογιστή",
-        "chooseNote": "Ο λογαριασμός που επιλέγετε χρησιμοποιείται σε όλους τους υπολογιστές σας και στο cloud.",
-        "inUseTitle": "Σε χρήση τώρα",
-        "missingChosen": "Ο λογαριασμός {email} δεν είναι συνδεδεμένος εδώ.",
-        "missingChosenFallback": "Ο λογαριασμός {email} δεν είναι συνδεδεμένος εδώ, οπότε χρησιμοποιείται η δική του σύνδεση.",
-        "ownLoginNote": "Η σύνδεση αυτού του υπολογιστή στο Claude Code: {email}",
-        "reasonCloudLogin": "Η σύνδεση του cloud",
-        "reasonOtherLogin": "Προστέθηκε στο Stella",
-        "reasonOwnLogin": "Η σύνδεση αυτού του υπολογιστή στο Claude Code",
-        "reasonSelected": "Επιλέχθηκε στη Stella",
-        "noteKeychain": "{place}: η σύνδεση είναι ακόμη αποθηκευμένη, αλλά η Κλειδοθήκη του Mac δεν τη βρίσκει.",
-        "rowKeychain": "Δεν βρέθηκε στην Κλειδοθήκη"
+        "automaticHint": "Χρησιμοποιεί τον λογαριασμό με τον οποίο είναι ήδη συνδεδεμένο το Claude Code σε κάθε υπολογιστή"
       },
       "claudeLogin": {
         "approve": "Εγκρίνετε στη σελίδα της Anthropic που άνοιξε και η σύνδεση θα ολοκληρωθεί αυτόματα.",
@@ -3886,59 +3850,36 @@
       "claudeSyncNote": "Οι πλήρεις συνεδρίες του Claude Code, μαζί με τα αποτελέσματα των εργαλείων, συγχρονίζονται στο cloud της Stella.",
       "claudeSyncNoteSelfHosted": "Οι πλήρεις συνεδρίες του Claude Code, μαζί με τα αποτελέσματα των εργαλείων, συγχρονίζονται στον διακομιστή Stella σας.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Εγκαταστήστε το Claude Code σε αυτόν τον υπολογιστή για να χρησιμοποιείτε το Claude εδώ.",
       "connecting": "Σύνδεση…",
       "enablePlanUsage": "Ενεργοποίηση χρήσης προγράμματος ChatGPT",
-      "enablePlanUsageCloud": "Ενεργοποίηση χρήσης προγράμματος ChatGPT στο cloud",
       "errorGeneric": "Δεν λειτούργησε. Δοκιμάστε ξανά.",
       "finish": "Σύνδεση",
       "moreLabel": "Επιλογές για {name}",
       "openChatgptAgain": "Άνοιγμα του ChatGPT ξανά",
       "pasteHintChatgpt": "Αντιγράψτε τη διεύθυνση της σελίδας που ανοίγει το ChatGPT και επικολλήστε την εδώ.",
       "pastePlaceholderUrl": "Επικολλήστε τη διεύθυνση εδώ",
-      "placeComputer": "Αυτός ο υπολογιστής",
-      "placeInUse": "{place}: σε χρήση",
-      "placeSignedIn": "{place}: συνδεδεμένο",
-      "placeSignedOut": "{place}: μη συνδεδεμένο",
-      "planUsageOffBody": "Επιλέξτε «Ενεργοποίηση χρήσης προγράμματος ChatGPT» στον λογαριασμό ή άλλο μοντέλο.",
+      "planUsageOffBody": "Πατήστε «Σύνδεση» δίπλα στον λογαριασμό, στο μενού λογαριασμού, ή επιλέξτε άλλο μοντέλο.",
       "planUsageOffTitle": "Συνδεδεμένο, αλλά η χρήση του προγράμματος ChatGPT δεν είναι ενεργή",
       "remove": "Αφαίρεση",
       "removed": "Καταργήθηκε.",
-      "revokeTitleCloud": "Αποσυνδεθήκατε από το ChatGPT στο cloud",
-      "revokeTitleComputer": "Αποσυνδεθήκατε σε αυτόν τον υπολογιστή",
-      "revokeUnconfirmed": "Το ChatGPT δεν επιβεβαίωσε την αποσύνδεση. Μπορείτε να αποσυνδέσετε τη Stella από τις Ρυθμίσεις του ChatGPT.",
       "signIn": "Σύνδεση",
       "signInAgain": "Σύνδεση ξανά",
-      "signInCloud": "Σύνδεση στο cloud",
       "signInComputer": "Σύνδεση σε αυτόν τον υπολογιστή",
       "signOut": "Αποσύνδεση",
       "signOutCloud": "Αποσύνδεση από το cloud",
       "signOutComputer": "Αποσύνδεση σε αυτόν τον υπολογιστή",
       "signedOut": "Αποσυνδέθηκε.",
       "signedOutLogin": "Αποσυνδεδεμένη σύνδεση Claude Code",
-      "statusPlanUsageOff": "Η χρήση του προγράμματος ChatGPT δεν είναι ενεργή",
-      "statusReauth": "Συνδεθείτε ξανά για να συνεχίσετε να τον χρησιμοποιείτε",
-      "statusReauthCloud": "Συνδεθείτε ξανά για να τον χρησιμοποιήσετε στο cloud",
-      "statusReauthComputer": "Συνδεθείτε ξανά για να τον χρησιμοποιήσετε σε αυτόν τον υπολογιστή",
-      "useAccount": "Χρήση αυτού του λογαριασμού",
       "inUse": "Σε χρήση",
       "use": "Χρήση",
       "notConnected": "Δεν έχει συνδεθεί",
       "manageUsage": "Διαχείριση χρήσης",
-      "detailsLabel": "Όλοι οι λογαριασμοί και υπολογιστές",
-      "detailsLabelChatgpt": "Όλοι οι λογαριασμοί",
       "accountsLabel": "Λογαριασμοί",
-      "computersLabel": "Υπολογιστές",
       "addAccount": "Προσθήκη λογαριασμού",
-      "whereBoth": "Σε αυτόν τον υπολογιστή και στο cloud",
       "whereComputer": "Μόνο σε αυτόν τον υπολογιστή",
       "whereCloud": "Μόνο στο cloud",
-      "whereNone": "Δεν έχει γίνει σύνδεση",
-      "stellaModels": "Μοντέλα της Stella",
-      "stellaModelsHint": "Μέρος του πλάνου σας στη Stella",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Σύνδεση με Google",
-      "antigravitySignedIn": "Αυτός ο υπολογιστής έχει συνδεθεί στο Gemini.",
       "antigravityHint": "Χρησιμοποιεί το πρόγραμμα Google σας",
       "antigravityOpened": "Η σελίδα σύνδεσης της Google άνοιξε στο πρόγραμμα περιήγησής σας. Συνδεθείτε εκεί και μετά επικολλήστε τον κωδικό που εμφανίζεται.",
       "antigravityCode": "Επικολλήστε τον κωδικό που δείχνει η Google",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Συνέχεια με ChatGPT",
       "planWelcomeTitle": "Χρησιμοποιείτε το πρόγραμμα ChatGPT σας",
       "planWelcomeBody": "Τα αιτήματα ChatGPT στη Stella χρεώνονται στο πρόγραμμα ChatGPT σας. Δείτε τη χρήση και ορίστε το όριο της Stella στις ρυθμίσεις του ChatGPT.",
-      "openAiPlans": "Άνοιγμα προγραμμάτων AI"
+      "openAiPlans": "Άνοιγμα μενού λογαριασμού"
     },
     "engineModels": {
       "ariaLabel": "Μοντέλα {engine}",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Εκτός σύνδεσης",
       "online": "Σε σύνδεση",
-      "state": {
-        "asking": "Αναμονή απάντησης εκεί",
-        "declined": "Απορρίφθηκε εκεί",
-        "enabled": "Δέχεται εργασίες",
-        "notEnabled": "Μη ενεργοποιημένο"
-      },
       "thisComputer": "Αυτός ο υπολογιστής",
-      "title": "Οι υπολογιστές σας",
-      "unnamed": "Υπολογιστής"
+      "title": "Εργασίες από τις άλλες συσκευές σας",
+      "unnamed": "Υπολογιστής",
+      "description": "Η Stella στο τηλέφωνο ή σε άλλους υπολογιστές μπορεί να ξεκινά εργασίες στους υπολογιστές που ενεργοποιείτε.",
+      "asking": "Αναμονή απάντησης εκεί"
     },
     "language": {
       "description": "Για την εφαρμογή και τις απαντήσεις της Stella.",
@@ -4241,7 +4178,8 @@
         "permissions": "Παραχωρήστε πρόσβαση σε προσβασιμότητα, καταγραφή οθόνης και μικρόφωνο σε macOS.",
         "shortcuts": "Αλλάξτε τις συντομεύσεις υπαγόρευσης και φωνής.",
         "speaker": "Επιλέξτε το ηχείο ή τα ακουστικά από τα οποία αναπαράγεται η φωνή της Stella.",
-        "wakeWord": "Ακούει για «Hey Stella» και ξεκινά φωνητική συνομιλία ή υπαγόρευση."
+        "wakeWord": "Ακούει για «Hey Stella» και ξεκινά φωνητική συνομιλία ή υπαγόρευση.",
+        "connectors": "Επιτρέψτε στο Stella να χρησιμοποιεί τα Gmail, Google Calendar, Google Docs και Google Drive."
       },
       "noResultsBody": "Δοκιμάστε μια συντομότερη ή διαφορετική λέξη.",
       "noResultsTitle": "Καμία ρύθμιση δεν ταιριάζει με «{query}»",
@@ -4433,10 +4371,6 @@
       "title": "Αποστολή ανώνυμων μετρήσεων χρήσης",
       "description": "Μετρά εγκαταστάσεις, καθημερινή χρήση και το είδος της AI που απαντά. Ποτέ τα μηνύματα ή τα αρχεία σας.",
       "error": "Δεν ήταν δυνατή η αλλαγή αυτής της ρύθμισης. Δοκίμασε ξανά."
-    },
-    "thisComputerWork": {
-      "description": "Η Stella στο τηλέφωνο ή σε άλλους υπολογιστές μπορεί να ξεκινά εργασίες σε αυτόν τον υπολογιστή.",
-      "title": "Εργασίες από τις άλλες συσκευές σας"
     },
     "approvalRules": {
       "title": "Επιτρέπεται χωρίς ερώτηση",
@@ -4741,29 +4675,26 @@
       "failedTitle": "Δεν ήταν δυνατή η λήψη"
     },
     "connectors": {
-      "desktopRequired": "Οι συνδέσεις είναι διαθέσιμες στην εφαρμογή Stella για υπολογιστή.",
       "empty": "Δεν υπάρχουν ακόμη διαθέσιμες συνδέσεις.",
       "loading": "Φόρτωση συνδέσεων…",
       "noMatches": "Καμία σύνδεση δεν ταιριάζει με την αναζήτηση.",
       "searchLabel": "Αναζήτηση συνδέσεων",
-      "searchPlaceholder": "Αναζήτηση",
       "title": "Συνδέσεις",
-      "noMatchesTitle": "Κανένα αποτέλεσμα",
-      "noMatchesBody": "Δοκιμάστε άλλο όνομα.",
       "addAccount": "Προσθήκη άλλου λογαριασμού",
       "setPrimary": "Ορισμός ως κύριου",
       "primary": "Κύριος",
       "removeAccountBody": "Το Stella θα σταματήσει να χρησιμοποιεί αυτόν τον λογαριασμό για {connector}.",
       "removeAccountTitle": "Αφαίρεση {account};",
       "removeAccount": "Κατάργηση",
-      "on": "Ενεργό",
-      "off": "Ανενεργό",
-      "categoryTools": {
-        "one": "{category} · {count} εργαλείο",
-        "other": "{category} · {count} εργαλεία"
-      },
       "accountsLabel": "Λογαριασμοί {connector}",
-      "genericError": "Κάτι πήγε στραβά."
+      "genericError": "Κάτι πήγε στραβά.",
+      "reconnect": "Επανασύνδεση",
+      "about": {
+        "gmail": "Αναζήτηση, ετικέτες, πρόχειρα και αποστολή email.",
+        "googlecalendar": "Προβολή και αλλαγή συμβάντων και εύρεση ελεύθερου χρόνου.",
+        "googledocs": "Ανάγνωση, σύνταξη και σχολιασμός εγγράφων.",
+        "googledrive": "Εύρεση, λήψη και οργάνωση αρχείων."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5265,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Πρόγραμμα και χρήση",
       "theme": "Θέμα",
+      "add": "Προσθήκη",
+      "devices": "Συσκευές",
+      "upgrade": "Αναβάθμιση",
+      "managePlan": "Διαχείριση",
+      "back": "Πίσω {when}",
+      "usedUp": "Εξαντλήθηκε",
+      "left": "Απομένει {percent}",
+      "starterAi": "Αρχική AI",
+      "planUsage": "Πρόγραμμα και χρήση",
       "phone": "Η Stella στο κινητό σου"
     },
     "cloudStartup": {
@@ -5359,21 +5298,16 @@
         "offline": "Εκτός σύνδεσης",
         "updating": "Ενημερώνεται",
         "reconnecting": "Επανασύνδεση",
-        "notEnabled": "Μη ενεργοποιημένο",
         "asking": "Αναμονή έγκρισης",
-        "declined": "Απορρίφθηκε",
         "notReady": "Δεν είναι έτοιμος"
       },
-      "title": "Πού δουλεύει η Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Η Stella δεν μπόρεσε να μετακινηθεί",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, σύνδεση",
       "computer": "Υπολογιστής",
       "automatic": "Αυτόματα",
       "thisComputer": "Αυτός ο υπολογιστής",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ενεργοποίηση υπολογιστή…"
+      "turnOn": "Ενεργοποίηση"
     },
     "stellaMenu": {
       "showPet": "Εμφάνιση συντρόφου",
@@ -5461,6 +5395,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Η Stella δουλεύει σε",
+      "withPlan": "Με συνδρομή",
+      "phone": "Κινητό",
+      "addPhone": "Πρόσθεσε το κινητό σου",
+      "addAnotherPhone": "Πρόσθεσε άλλο κινητό"
     }
   },
   "sidebar": {

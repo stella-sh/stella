@@ -4,14 +4,13 @@ import type { Run } from "../rune";
 import { useSettings } from "./settings.styles";
 import { memo, useMemo, useState } from "react";
 import {
+  AI_PLANS,
   expandedMatchTerms,
   searchSettings,
   type ScoredSettingsSearchEntry,
+  type SettingsSearchPlace,
 } from "@/global/settings/lib/settings-search-index";
-import {
-  SETTINGS_TABS,
-  type SettingsTab,
-} from "@/global/settings/settings-tabs";
+import { SETTINGS_TABS } from "@/global/settings/settings-tabs";
 import { useT, useTPlural } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
@@ -23,9 +22,10 @@ interface SettingsSearchResultsProps {
   onClear: () => void;
 }
 
-const TAB_LABEL_KEY_MAP = new Map<SettingsTab, string>(
-  SETTINGS_TABS.map((entry) => [entry.key, entry.labelKey]),
-);
+const TAB_LABEL_KEY_MAP = new Map<SettingsSearchPlace, string>([
+  ...SETTINGS_TABS.map((entry) => [entry.key, entry.labelKey] as const),
+  [AI_PLANS, "settings.tabs.ai"],
+]);
 
 const SettingsSearchResultRow = memo(function SettingsSearchResultRow({
   entry,

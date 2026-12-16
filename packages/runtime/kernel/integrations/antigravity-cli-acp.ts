@@ -131,7 +131,7 @@ const agyFailureForPeople = (detail: string) => {
   return `Gemini stopped before finishing: ${googleReason(detail)}`;
 };
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
-  "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
+  "This computer isn't signed in to Gemini. Sign in with Google in the Account menu.";
 
 export type AntigravityToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
 export type AntigravitySessionRef = {
