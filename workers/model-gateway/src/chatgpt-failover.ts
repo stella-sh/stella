@@ -55,7 +55,7 @@ const limitOfEvent = (event: Record<string, unknown>, now: number): ChatGptLimit
       : undefined;
 
 /** Refuses as ChatGPT does, in the caller's words: an error reply would reach the chat as raw JSON. */
-export const chatGptRefusal = (error: { message: string; code: string }): Response => {
+export const chatGptRefusal = (error: { message: string; code?: string }): Response => {
   const response = { id: `resp_${crypto.randomUUID().replaceAll("-", "")}`, object: "response", status: "failed", output: [], error };
   const events = [{ type: "error", error }, { type: "response.failed", response }];
   return new Response(

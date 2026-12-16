@@ -62,6 +62,10 @@ const MAX_LIMIT_BODY_BYTES = 64 * 1024;
 const ALL_CHATGPT_ACCOUNTS_LIMITED =
   "Every ChatGPT account connected to Stella's cloud has reached its ChatGPT usage limit. Work on ChatGPT continues once one of them resets.";
 
+/** Shown on the chat's working line while the agent asks again; "rate limit" is what makes it ask again. */
+const MOVING_TO_OTHER_ACCOUNT =
+  "This ChatGPT account reached its rate limit, so Stella is switching to your other one.";
+
 export const subscriptionLimitOf = (status: number, bodyText: string): boolean => {
   if (status !== 429) return false;
   try {
@@ -364,7 +368,8 @@ export const handleNativeRelay = async (args: {
       console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
       if (!upload.complete()) {
         // Its images have left memory. The spent account is noted, so the agent's own retry goes to the other one.
-        throw new GatewayError(503, "internal", "ChatGPT work is moving to another account.", { retryable: true });
+        upstream = chatGptRefusal({ message: MOVING_TO_OTHER_ACCOUNT });
+        break;
       }
       access = next;
       upstream = await send();
