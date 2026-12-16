@@ -1080,7 +1080,7 @@ export class StellaRuntimeHost {
             ...(antigravity ? (["antigravity"] as const) : []),
             ...(alwaysOn ? ([ALWAYS_ON_CAPABILITY] as const) : []),
           ],
-          ...(openCode.models.length ? { openCodeModels: openCode.models.map(({ id }) => id) } : {}),
+          ...(openCode.signedIn && openCode.models.length ? { openCodeModels: openCode.models.map(({ id }) => id) } : {}),
           ...(antigravity && antigravity.models.length > 0 ? { antigravityModels: antigravity.models } : {}),
           ...(topTierPlans.length > 0 ? { topTierPlans } : {}),
           ...(machine ? { machine } : {}),

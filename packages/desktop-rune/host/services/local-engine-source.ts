@@ -58,7 +58,7 @@ export const localModelOffer = async (root: string): Promise<LocalModelOffer> =>
       return key && key.length >= 8 ? { id, method, last4: key.slice(-4) } : { id, method };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
-  if (openCode?.models.length) providers.push({ id: "opencode-cli", method: "oauth" });
+  if (openCode?.signedIn) providers.push({ id: "opencode-cli", method: "oauth" });
   if (antigravity?.signedIn) providers.push({ id: ANTIGRAVITY, method: "oauth" });
   return { claudeCode: claudeLogin?.signedIn === true, ...(claudeFableUsesCredits(claudeLogin) ? { claudeFableOnCredits: true as const } : {}), chatGpt: hasUsableChatGptProfile(root), providers };
 };
