@@ -10,6 +10,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use rune::{FrameEncoded, FrameOutcome};
+use rune_gpu::work;
 
 static BASE: LazyLock<(Instant, f64)> = LazyLock::new(|| {
     let sys = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0);
@@ -69,9 +70,9 @@ pub struct Metrics {
     rec_first_at: Option<f64>,
     rec_last_at: Option<f64>,
     rec_dropped: u64,
-    /// The GPU work totals when the recording began (`wgpu::hal::work`), and whether it keeps
+    /// The GPU work totals when the recording began (`work`), and whether it keeps
     /// the list of passes and copies.
-    rec_work: Option<(wgpu::hal::work::Work, bool)>,
+    rec_work: Option<(work::Work, bool)>,
     /// How each frame had drawn (part of itself, or why whole) when the recording began.
     rec_drew: Vec<(&'static str, u64)>,
     /// The engine process's CPU time when the recording began (`process_cpu_ms`).
@@ -88,7 +89,7 @@ impl Metrics {
         });
         // A measured run counts the GPU's work from the start, so `gpuMemory` lists every texture.
         if file.is_some() {
-            wgpu::hal::work::enable();
+            work::enable();
         }
         Metrics {
             line_buf: if file.is_some() { Vec::with_capacity(512) } else { Vec::new() },
@@ -136,7 +137,7 @@ impl Metrics {
     /// Reports shaders compiled at runtime because precompiled code lacked them, whenever the count
     /// grows: macOS, pipelines Metal compiled (stale `builtin_native.metallib`); Windows, shaders
     /// DX12 compiled with FXC (stale or missing DXBC, Rune's or `src/dxbc`).
-    pub fn runtime_compiles(device: &wgpu::Device) {
+    pub fn runtime_compiles(device: &rune_gpu::Device) {
         static SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let Some(n) = rune::render::precompiled_misses(device) else { return };
         if n > SEEN.swap(n, std::sync::atomic::Ordering::Relaxed) {
@@ -298,13 +299,13 @@ impl Metrics {
         self.rec_first_at = None;
         self.rec_last_at = None;
         self.rec_dropped = 0;
-        wgpu::hal::work::enable();
-        wgpu::hal::work::log(gpu_log);
+        work::enable();
+        work::log(gpu_log);
         if gpu_log {
-            let _ = wgpu::hal::work::take_log();
+            let _ = work::take_log();
         }
-        self.rec_work = Some((wgpu::hal::work::totals(), gpu_log));
-        self.rec_drew = wgpu::hal::work::tallies();
+        self.rec_work = Some((work::totals(), gpu_log));
+        self.rec_drew = work::tallies();
         self.rec_cpu = process_cpu_ms();
         self.unchanged = 0;
         self.skipped = 0;
@@ -318,13 +319,13 @@ impl Metrics {
         let elapsed_cpu_ms = (process_cpu_ms() - self.rec_cpu).max(0.0);
         let mem = process_memory_json();
         let rec_work = self.rec_work.take().map(|(before, logged)| {
-            let now = wgpu::hal::work::totals();
-            let tallies = wgpu::hal::work::tallies();
-            let tex_mb = wgpu::hal::work::texture_bytes() as f64 / 1048576.0;
-            let buf_mb = wgpu::hal::work::buffer_bytes() as f64 / 1048576.0;
+            let now = work::totals();
+            let tallies = work::tallies();
+            let tex_mb = work::texture_bytes() as f64 / 1048576.0;
+            let buf_mb = work::buffer_bytes() as f64 / 1048576.0;
             let gpu_log = if logged {
-                let log = wgpu::hal::work::take_log();
-                wgpu::hal::work::log(false);
+                let log = work::take_log();
+                work::log(false);
                 Some(log)
             } else {
                 None
