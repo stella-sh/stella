@@ -2179,27 +2179,58 @@ type MessageDelivery = AgentThreadCalls["agentThreads.message"]["result"];
 /** What the sending attempt had consumed when it sent a message: its turn, and the inputs it had admitted. */
 type SentFrom = { turnId?: string | undefined; consumed?: readonly string[] | undefined };
 
-const MESSAGE_WINDOW_MS = 10 * 60_000;
+// Fan-out is cheap per destination, but a feedback loop between two threads
+// must not be able to spend a whole coordinator's allowance on one inbox.
+const MESSAGE_SENDER = { burst: 240, refillMs: 1_000 };
+const MESSAGE_PAIR = { burst: 30, refillMs: 5_000 };
+const MESSAGE_SWEEP_MS = 10 * 60_000;
 
-const limitAgentMessages = (ctx: OwnerContext, threadId: string): void => {
+const limitAgentMessages = (ctx: OwnerContext, from: string, to: string): void => {
   const { db, now } = ctx;
-  const sender = isPlacementThreadId(threadId) ? (placementAliasThreadId(db, threadId) ?? threadId) : threadId;
+  const canonical = (id: string) => isPlacementThreadId(id) ? (placementAliasThreadId(db, id) ?? id) : id;
+  const sender = canonical(from);
   const sweepKey = "agentThreads.message.nextSweep";
   if (now >= Number(db.memory?.get(sweepKey) ?? 0)) {
+    // Longer than a full refill of either bucket. Also retire old fixed windows.
     db.run(
-      "DELETE FROM owner_rate_limits WHERE scope GLOB 'agentThreads.message.sender:*' AND window_start <= ?",
-      now - MESSAGE_WINDOW_MS,
+      "DELETE FROM owner_rate_limits WHERE scope GLOB 'agentThreads.message.*' AND window_start <= ?",
+      now - MESSAGE_SWEEP_MS,
     );
-    db.memory?.set(sweepKey, now + MESSAGE_WINDOW_MS);
+    db.memory?.set(sweepKey, now + MESSAGE_SWEEP_MS);
   }
-  // Dynamic sender scopes expire in SQL; don't also retain one cache entry per thread.
-  enforceOwnerRateLimit(
-    { one: db.one, all: db.all, run: db.run },
-    now,
-    `agentThreads.message.sender:${sender}`,
-    { count: 120, windowMs: MESSAGE_WINDOW_MS },
-    "This sender sent too many agent messages. Wait a moment and try again.",
-  );
+  // Store outstanding tokens and the last refill boundary in SQLite. Retain
+  // fractional refill time across sends and owner evictions, not per-thread JS state.
+  const buckets = [
+    { scope: `agentThreads.message.fanout:${sender}`, ...MESSAGE_SENDER },
+    { scope: `agentThreads.message.pair:${JSON.stringify([sender, canonical(to)])}`, ...MESSAGE_PAIR },
+  ].map(({ scope, burst, refillMs }) => {
+    const row = db.one<{ window_start: number; count: number }>(
+      "SELECT window_start, count FROM owner_rate_limits WHERE scope = ?",
+      scope,
+    );
+    const start = row?.window_start ?? now;
+    const refilled = Math.max(0, Math.floor((now - start) / refillMs));
+    const used = Math.max(0, (row?.count ?? 0) - refilled);
+    const boundary = used ? start + refilled * refillMs : now;
+    return { scope, boundary, used, retryMs: used >= burst ? boundary + refillMs - now : 0 };
+  });
+  // Check both before charging either: a blocked pair must not starve other helpers.
+  const retryAfterMs = Math.max(...buckets.map((bucket) => bucket.retryMs));
+  if (retryAfterMs > 0) {
+    const seconds = Math.ceil(retryAfterMs / 1_000);
+    throw new RpcError("RATE_LIMITED", `Too many agent messages. Retry in ${seconds} second${seconds === 1 ? "" : "s"}.`, {
+      retryAfterMs,
+    });
+  }
+  for (const { scope, boundary, used } of buckets) {
+    db.run(
+      `INSERT INTO owner_rate_limits (scope, window_start, count) VALUES (?, ?, ?)
+       ON CONFLICT (scope) DO UPDATE SET window_start = excluded.window_start, count = excluded.count`,
+      scope,
+      boundary,
+      used + 1,
+    );
+  }
 };
 
 const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: SentFrom): Promise<MessageDelivery> => {
@@ -2242,7 +2273,7 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: Sen
     return JSON.parse(receipt.result_json) as MessageDelivery;
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  limitAgentMessages(ctx, args.from.threadId);
+  limitAgentMessages(ctx, args.from.threadId, to);
   const delivery = messageDelivery(
     await deliverAgentMessage(ctx, {
       ownerGeneration: args.ownerGeneration,
@@ -2311,7 +2342,7 @@ const chatMessage = async (ctx: OwnerContext, raw: unknown): Promise<AgentContro
     throw new RpcError("NOT_FOUND", `No agent ${args.threadId} here.`, { reason: "message_target_not_found" });
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  limitAgentMessages(ctx, args.conversationId);
+  limitAgentMessages(ctx, args.conversationId, thread.thread_id);
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId: args.messageId,
@@ -4033,8 +4064,8 @@ const controlRequest = async (ctx: OwnerContext, args: ControlArgs): Promise<Age
     throw new RpcError("BAD_REQUEST", "That thread_id is the sender's own.");
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  limitAgentMessages(ctx, command.from.threadId);
   const resolved = readConversationThread(ctx.db, args.conversationId, target)?.thread_id ?? target;
+  limitAgentMessages(ctx, command.from.threadId, resolved);
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId,
