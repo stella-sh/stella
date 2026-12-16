@@ -156,6 +156,7 @@ import {
 import { Effect } from "effect";
 import { ownerGateStub } from "../rpc-release.js";
 import type { SandboxUnsavedHold } from "../sandbox-container.js";
+import { agentSaveHold } from "./agent-save-hold.js";
 import { importAgentLogIntoThread } from "./agent-log-bridge.js";
 import {
   agentDevicesSection,
@@ -533,6 +534,17 @@ const resizeAfterOutOfMemory = async (
   const larger = sizeAfterOutOfMemory(size);
   if (!larger || !(await host.ownsExactTurn(turn)) || (await host.ctx.storage.get<boolean>("terminal"))) {
     return null;
+  }
+  // Save the old container's files (or keep a disk copy the larger one starts from) before it is destroyed, so they
+  // never depend on the new size starting, and no late save from the old container can follow the next turn's work.
+  const save = await agentSaveHold(host, turn, "The agent ran out of memory before it could save its workspace.");
+  if (save) {
+    await host
+      .sandbox(sandboxId, size, "world")
+      .destroy({ keepSnapshot: true, save: { ...save, sandboxId, holder: `replaced:${turn.turnId}:${turn.attemptGeneration}` } })
+      .catch((error: unknown) =>
+        log("error", "agent_oom_resize_save_failed", { turnId: turn.turnId, message: errorMessage(error) }),
+      );
   }
   await host.ctx.storage.delete(agentExecutionMarkerKey(turn.turnId, turn.attemptGeneration!));
   await host.destroySandboxDurably({ sandboxId, size, workload: "world" }, "agent_oom_resize", true);
@@ -972,6 +984,14 @@ const workspaceSaveRelease = async (
   return { unsaved };
 };
 
+const agentLostRelease = async (
+  host: ContainerTurnHost,
+  turn: TurnRequest,
+): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; stopAgent?: true }> => {
+  const unsaved = await agentSaveHold(host, turn, "The agent stopped before it could save its workspace.");
+  return unsaved ? { unsaved, stopAgent: true } : {};
+};
+
 type AgentTurnCompletion = {
   turn: TurnRequest;
   execution: TurnExecutionContext;
@@ -1299,7 +1319,9 @@ const completeAgentTurn = async (
       daemonDirectory,
       ...(pressure?.resizedTo ? { warm: false } : {}),
       ...(background ? { background } : {}),
-      ...(await workspaceSaveRelease(host, turn, attempt.result)),
+      ...(attempt.agentLost
+        ? await agentLostRelease(host, turn)
+        : await workspaceSaveRelease(host, turn, attempt.result)),
     })
     .catch(() => undefined);
   if (delivered && (await host.ownsExactTurn(turn))) {
@@ -2501,7 +2523,7 @@ export const runAgentAttempt = async (
             teardownPending,
             Date.now() + 1_000,
           );
-          await host.terminateCurrentAgentSession(turn);
+          await host.terminateCurrentAgentSession(turn, { agentLost: true });
           await host.ctx.storage
             .transaction(async (transaction) => {
               if (
@@ -2677,6 +2699,8 @@ export const runAgentAttempt = async (
 type AgentAttemptOutcome = {
   result: AgentExecutorResult;
   oom: boolean;
+  /** The executor exited without a readable result, so it never reported its own save: save, else hold. */
+  agentLost?: true;
   coldContainerStartMs: number;
   restoreMs: number;
 };
@@ -2765,6 +2789,7 @@ const agentAttemptOutcome = (
           checkpointPolicy: "builder_fallback",
         },
         oom: false,
+        agentLost: true,
         coldContainerStartMs,
         restoreMs,
       };
@@ -2794,6 +2819,7 @@ const agentAttemptOutcome = (
       checkpointPolicy: oom ? "preserve_prior" : "builder_fallback",
     },
     oom,
+    agentLost: true,
     coldContainerStartMs,
     restoreMs,
   };
