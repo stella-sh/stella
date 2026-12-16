@@ -120,8 +120,6 @@ const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const LIST_RETRY_MAX_MS = 5 * 60_000;
-const AUTH_RETRY_BASE_MS = 15_000;
-const AUTH_RETRY_MAX_MS = 5 * 60_000;
 // A transfer that failed is retried on its backoff; while it has failed at most this many times in a row, a worker that
 // goes to sleep is woken for the retry (later ones wait for the next wake).
 const RETRY_WAKE_MAX_FAILURES = 5;
@@ -319,9 +317,7 @@ export const startDriveSync = (deps: {
   let listRetryAt = 0;
   let listRetryTimer: (() => void) | null = null;
   let lastAuthKey: string | null = null;
-  let authFailures = 0;
-  let authRetryAt = 0;
-  let authRetryTimer: (() => void) | null = null;
+  let authPausedKey: string | null = null;
   let localTimer: (() => void) | null = null;
 
   const isAuthError = (error: unknown): boolean =>
@@ -335,30 +331,6 @@ export const startDriveSync = (deps: {
     listRetryAt = 0;
     listRetryTimer?.();
     listRetryTimer = null;
-  };
-
-  const clearAuthRetry = () => {
-    authFailures = 0;
-    authRetryAt = 0;
-    authRetryTimer?.();
-    authRetryTimer = null;
-  };
-
-  const noteAuthFailure = (key: string, event: string, fields: Record<string, unknown>) => {
-    const now = Date.now();
-    if (lastAuthKey === key && authRetryAt > now) return;
-    lastAuthKey = key;
-    authFailures += 1;
-    const wait = Math.min(AUTH_RETRY_MAX_MS, AUTH_RETRY_BASE_MS * 2 ** (authFailures - 1));
-    authRetryAt = now + wait;
-    clearListRetry();
-    authRetryTimer?.();
-    authRetryTimer = later(wait, () => {
-      authRetryTimer = null;
-      remoteDirty = true;
-      schedule();
-    });
-    log(event, { ...fields, retryInMs: wait, failures: authFailures });
   };
   let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
   // Paths a download on demand, a placeholder or giving space back is working on outside a pass's own jobs. A pass
@@ -2162,11 +2134,10 @@ export const startDriveSync = (deps: {
       const currentAuth = deps.getAuth();
       if (currentAuth) {
         const key = authKeyOf(currentAuth);
-        if (lastAuthKey !== null && key !== lastAuthKey) {
-          remoteDirty = true;
-          schedule();
-        } else {
-          noteAuthFailure(key, "sync-auth-backoff", { path: group[0], error: describe(error) });
+        if (authPausedKey !== key) {
+          authPausedKey = key;
+          clearListRetry();
+          log("sync-auth-paused", { path: group[0], error: describe(error) });
         }
       }
       return;
@@ -2357,18 +2328,18 @@ export const startDriveSync = (deps: {
     const auth = deps.getAuth();
     if (!auth) {
       lastAuthKey = null;
-      clearAuthRetry();
+      authPausedKey = null;
       clearListRetry();
       return;
     }
     const currentAuthKey = authKeyOf(auth);
     if (currentAuthKey !== lastAuthKey) {
-      if (authFailures > 0) remoteDirty = true;
+      if (authPausedKey !== null) remoteDirty = true;
       lastAuthKey = currentAuthKey;
-      clearAuthRetry();
+      authPausedKey = null;
       clearListRetry();
     }
-    if (authRetryAt > Date.now()) return;
+    if (authPausedKey === currentAuthKey) return;
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
@@ -2382,13 +2353,15 @@ export const startDriveSync = (deps: {
       try {
         remote = await refreshRemote(client);
         clearListRetry();
-        clearAuthRetry();
+        authPausedKey = null;
       } catch (error) {
         remoteDirty = true;
         if (isAuthError(error)) {
           const latestAuth = deps.getAuth();
           if (latestAuth && authKeyOf(latestAuth) === currentAuthKey) {
-            noteAuthFailure(currentAuthKey, "list-auth-backoff", { error: describe(error) });
+            authPausedKey = currentAuthKey;
+            clearListRetry();
+            log("list-auth-paused", { error: describe(error) });
           } else {
             again = true;
           }

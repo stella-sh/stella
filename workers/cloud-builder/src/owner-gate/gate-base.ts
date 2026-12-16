@@ -728,7 +728,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   abstract purgeOwnerData(input: {
     mode: OwnerPurgeMode;
   }): Promise<{ pending: string[] }>;
-  /** Makes sure an alarm fires no later than `at`, subject to minimum-delay guard (never delayed by non-urgent alarm-rate caps). */
+  /** Makes sure an alarm fires no later than `at`, subject to minimum-delay and alarm-rate backoff guards. */
   protected abstract armSoonDrainBackstop(at: number): Promise<void>;
   protected abstract scheduleAlarm(
     now: number,

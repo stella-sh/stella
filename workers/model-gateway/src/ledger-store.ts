@@ -12,7 +12,7 @@ import type { GatewayUsageEvent } from "@stella/contracts/gateway/usage";
 
 export const RESERVATION_LEASE_MS = GATEWAY_UPSTREAM_MAX_DURATION_MS + 60_000;
 export const LEDGER_SWEEP_BUCKET_MS = 30_000;
-const USAGE_OUTBOX_MIN_DELAY_MS = 3_000;
+const USAGE_OUTBOX_MIN_DELAY_MS = 15_000;
 
 export const bucketSweepAt = (
   at: number,
