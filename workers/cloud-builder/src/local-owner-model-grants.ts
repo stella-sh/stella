@@ -6,6 +6,10 @@ import {
   parseOwnerModelGrant,
   type OwnerModelGrant,
 } from "./owner-model-grants.js";
+import { OWNER_FENCE_LEASE_RENEW_BEFORE_MS } from "./owner-fence.js";
+
+/** A grant ends with its fence lease, and asking for a new one extends that lease only from here on. */
+const OWNER_MODEL_GRANT_RENEW_BEFORE_MS = OWNER_FENCE_LEASE_RENEW_BEFORE_MS;
 
 export type LocalOwnerModelGrantExpectation = Readonly<{
   ownerId: string;
@@ -156,6 +160,42 @@ export class LocalOwnerModelGrants {
     }
   }
 }
+
+/**
+ * The grant for each model request of a long run. Grants last as long as the owner fence lease behind them, and a run
+ * can go longer than that between two requests (one long reply or tool call), so one that has run out, is about to, or
+ * failed to renew is asked for again on the next request. The owner's fence decides every time; nothing here outlives a
+ * refusal, and a refusal isn't remembered either, so the run's own retry can succeed.
+ */
+export const renewingOwnerModelGrant = <T extends { grant: OwnerModelGrant; expected: LocalOwnerModelGrantExpectation }>(args: {
+  initial: Promise<T>;
+  grants: LocalOwnerModelGrants;
+  renew: (last: T | undefined) => Promise<T>;
+  now?: () => number;
+}): (() => Promise<T>) => {
+  const now = args.now ?? Date.now;
+  let held = args.initial;
+  void held.catch(() => undefined);
+  let last: T | undefined;
+  let renewing: Promise<T> | undefined;
+  return async () => {
+    const current = await (renewing ?? held).catch(() => undefined);
+    if (current) last = current;
+    if (
+      current &&
+      args.grants.valid(current.grant, current.expected) &&
+      current.grant.expiresAt - now() > OWNER_MODEL_GRANT_RENEW_BEFORE_MS
+    )
+      return current;
+    renewing ??= args.renew(last).then((next) => {
+      held = Promise.resolve(next);
+      return next;
+    }).finally(() => {
+      renewing = undefined;
+    });
+    return await renewing;
+  };
+};
 
 export const releaseOwnerModelGrantAfterBody = (
   response: Response,

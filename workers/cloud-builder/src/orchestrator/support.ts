@@ -30,7 +30,12 @@ import type {
 import { isSlackConversationId } from "../slack/workspace.js";
 import { TERMINAL_NOTICE } from "./constants.js";
 
-export class OwnerPurgeFenceError extends Error {}
+export class OwnerPurgeFenceError extends Error {
+  constructor() {
+    super("This account's cloud activity is being cleared.");
+    this.name = "OwnerPurgeFenceError";
+  }
+}
 export class OwnerFenceLeaseConflictError extends Error {}
 export class OwnerFenceRegistrationUncertainError extends Error {}
 
