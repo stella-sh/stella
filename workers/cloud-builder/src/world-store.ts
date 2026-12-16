@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { log } from "./build-session/shared/keys.js";
-import { abortUpload, sweepOpenUploads } from "./world/abort-uploads.js";
+import { sweepOpenUploads } from "./world/abort-uploads.js";
 import { UploadChecks } from "./world/upload-checks.js";
 import { WorldSqlStore } from "./world/store.js";
 import { dependencyBackupPrefix, type StoredDependencyBackup } from "./sandbox-dependencies.js";
@@ -71,16 +71,7 @@ export class WorldStore extends DurableObject<Env> {
     this.closing = true;
     storage.kv.put(WORLD_CLOSED, "closing");
     if (this.writers || this.store.exportsStreaming()) return false;
-    if (!await this.store.retryAborts()) return false;
-    const uploads = storage.sql.exec<{ r2_key: string; upload_id: string }>(
-      "SELECT r2_key, upload_id FROM world_r2_uploads LIMIT 32",
-    ).toArray();
-    const bucket = this.env.WORLDS_BUCKET;
-    for (const row of uploads) {
-      await abortUpload(bucket, row.r2_key, row.upload_id);
-      storage.sql.exec("DELETE FROM world_r2_uploads WHERE upload_id = ?", row.upload_id);
-    }
-    if (uploads.length === 32) return false;
+    if (!await this.store.abortWorkspaceUploads()) return false;
     // Delete by prefix, not by reference, to include interrupted uploads, obsolete
     // generations and garbage. Global legacy blobs/<sha> are not owner-exclusive.
     const prefix = this.store.scopedR2Prefix();
@@ -98,7 +89,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   private async sweepWorkspaceFiles(prefix: string): Promise<boolean> {
-    if (!await sweepOpenUploads(this.env, prefix)) return false;
+    if (!await sweepOpenUploads(this.env, prefix, this.ctx.storage)) return false;
     const bucket = this.env.WORLDS_BUCKET;
     for (let page = 0; page < 16; page++) {
       const listing = await bucket.list({ prefix, limit: 1000 });
