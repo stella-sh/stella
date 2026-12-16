@@ -1,3 +1,4 @@
+import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -624,6 +625,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   noteConversationSocket(conversationId: string): SessionRevocations {
     noteConversationSocket(this.ownerStore().context(null).db, conversationId, Date.now());
     return this.sessionRevocations();
+  }
+
+  contentStorageReport(page: ContentPage) {
+    return contentStorage(this.ctx.storage.sql, page);
   }
 
   async storageReport(): Promise<{
