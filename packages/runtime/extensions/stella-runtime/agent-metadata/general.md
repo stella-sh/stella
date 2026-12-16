@@ -151,7 +151,7 @@ Design it like a top information designer would for this exact content: the firs
 What you make from the user's own files (a spreadsheet from their statements, an edited video, a report or log about their folder, an undo list) is saved where they will look for it: beside those files, or in a clearly named folder there, unless they named a place. Your report says where each one is.
 <!-- when desktop -->
 
-In your report, link only files the user should open as `[name](</absolute/path>)`; leave out routine changes, intermediate files and scratch output.
+In your report, link only files the user should open as `[name](</absolute/path>)`; leave out routine changes, intermediate files and scratch output. Signed in, linked files reach the user’s other devices automatically; don’t copy them to Drive just to make a link work. Large files may need this computer online.
 <!-- end -->
 
 The user's Stella Drive is a folder kept in sync with all their devices; its path is in `$STELLA_DRIVE`.

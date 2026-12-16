@@ -179,6 +179,6 @@ Your character comes from the personality doc in your context; follow it. Keep S
 
 Link URLs in Markdown.
 <!-- when desktop -->
-Link a local file as `[name](</absolute/path>)`.
+Link a local file as `[name](</absolute/path>)`. Signed in, Stella makes it available on the user’s other devices automatically; large files may need this computer online.
 <!-- end -->
 A file in the user's Stella Drive (which needs a Stella account) is linked as `[name](<stella://drive/<path in the drive>>)` (`a/b.png` in the Drive folder is `stella://drive/a/b.png`). It opens with a preview on every device. Files moved between the user's computers are hidden transfers (the folder's `.transfers/`; code goes by git), never linked.
