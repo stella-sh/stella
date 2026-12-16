@@ -1731,7 +1731,10 @@ export class WorldSqlStore implements WorldToolFileApi {
         } else {
           written.catch(() => undefined);
           r2Writes.push(written);
-          if (r2Writes.length >= WORLD_R2_WRITES_AT_ONCE) await Promise.all(r2Writes.splice(0));
+          if (r2Writes.length >= WORLD_R2_WRITES_AT_ONCE) {
+            await Promise.all(r2Writes);
+            r2Writes.length = 0;
+          }
         }
         return { sha256: expectedSha256, accepted: true };
       }
@@ -1895,7 +1898,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     });
     const r2Key = this.newScopedR2Key(sha256);
     try {
-      await Promise.all([staged.pipeTo(r2Stream.writable), this.bucket.put(r2Key, r2Stream.readable)]);
+      await this.bucket.put(r2Key, staged.pipeThrough(r2Stream));
       const received = hasher.digestHex();
       if (received !== sha256) {
         await this.bucket.delete(r2Key).catch(() => undefined);
@@ -2243,25 +2246,32 @@ export class WorldSqlStore implements WorldToolFileApi {
     );
     const outcomes: WorldBlobPutOutcome[] = [];
     const r2Writes: Promise<void>[] = [];
-    let declaredBytes = 0;
-    for (;;) {
-      const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
-        allowEnd: true,
-      });
-      if (!header) {
-        await Promise.all(r2Writes);
-        return outcomes;
+    try {
+      let declaredBytes = 0;
+      for (;;) {
+        const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
+          allowEnd: true,
+        });
+        if (!header) {
+          await Promise.all(r2Writes);
+          return outcomes;
+        }
+        if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
+          throw new Error("World blob batch exceeds the 512 blob limit.");
+        }
+        const sha256 = bytesToHex(header.subarray(0, 32));
+        const size = frameLength(header);
+        declaredBytes += size;
+        if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
+          throw new Error("World blob batch exceeds the 32 MiB request limit.");
+        }
+        outcomes.push(await this.storeIncomingBlob(reader, sha256, size, r2Writes));
       }
-      if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
-        throw new Error("World blob batch exceeds the 512 blob limit.");
-      }
-      const sha256 = bytesToHex(header.subarray(0, 32));
-      const size = frameLength(header);
-      declaredBytes += size;
-      if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
-        throw new Error("World blob batch exceeds the 32 MiB request limit.");
-      }
-      outcomes.push(await this.storeIncomingBlob(reader, sha256, size, r2Writes));
+    } catch (error) {
+      // A malformed later frame or a rejected sibling must not release the
+      // WorldStore writer fence while any earlier R2 PUT can still land.
+      await Promise.allSettled(r2Writes);
+      throw error;
     }
   }
 
