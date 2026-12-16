@@ -8,6 +8,7 @@ import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload
 import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
 import { useSearchDriveFiles } from "@/features/workspace-display/work-files";
 import { openInList } from "@/shell/workspace-stage/viewer-siblings";
+import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
 import { deleteFromDrive, driveFilePath, driveFolderPath } from "@/features/cloud/drive-trash";
 import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
@@ -19,7 +20,7 @@ import { setViewKind, useIndexedViews, viewKindOf } from "../../../../desktop-ru
 import { contextMenu } from "../../../../desktop-rune/ui/chat/context-menu";
 import { alpha, radius } from "../../../../desktop-rune/ui/theme";
 import { useViewIcon } from "../../../../desktop-rune/ui/views/ViewRenderer";
-import { phoneMenu, type SheetAction } from "../ask";
+import { phoneMenu, phoneSheet, type SheetAction } from "../ask";
 import { glyph } from "../icons";
 import { topBarOverride } from "../topbar-override";
 import { useWindowSize } from "../stage";
@@ -269,14 +270,16 @@ const FileListRow = memo(function FileListRow({
   );
 });
 
-const RecentlyDeletedRow = memo(function RecentlyDeletedRow({ count, onPress }: { count: number; onPress: () => void }) {
+const StorageRow = memo(function StorageRow({ count, onPress }: { count?: number; onPress: () => void }) {
   const c = useRn();
   const t = useT();
+  const copies = count === undefined;
+  const title = t(copies ? "shell.files.copies.title" : "mobile.activityHub.files.recentlyDeleted");
   return (
     <row
-      id="phone-files-recently-deleted"
+      id={copies ? "phone-files-automatic-copies" : "phone-files-recently-deleted"}
       role="button"
-      label={`${t("mobile.activityHub.files.recentlyDeleted")}, ${count}`}
+      label={copies ? title : `${title}, ${count}`}
       focusable
       w="full"
       h={46}
@@ -290,13 +293,11 @@ const RecentlyDeletedRow = memo(function RecentlyDeletedRow({ count, onPress }: 
       {...PRESS}
       onPress={onPress}
     >
-      <Icon icon={glyph("trash")} size={17} color={c.textMuted} />
+      <Icon icon={glyph(copies ? "cloud" : "trash")} size={17} color={c.textMuted} />
       <text {...TRASH_LINK_TITLE} grow={1} minW={0} color={c.text} maxLines={1}>
-        {t("mobile.activityHub.files.recentlyDeleted")}
+        {title}
       </text>
-      <text {...TRASH_LINK_COUNT} color={c.textMuted} features="'tnum' 1" shrink={false}>
-        {String(count)}
-      </text>
+      {!copies ? <text {...TRASH_LINK_COUNT} color={c.textMuted} features="'tnum' 1" shrink={false}>{String(count)}</text> : null}
       <Icon icon={glyph("chevron-right")} size={14} color={c.textMuted} />
     </row>
   );
@@ -392,7 +393,8 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   const [measured, setMeasured] = useState<number | null>(null);
   const contentWidth = measured ?? windowWidth - GUTTER * 2;
   const [folder, setFolder] = useState("");
-  const [trashOpen, setTrashOpen] = useState(false);
+  const [storage, setStorage] = useState<"trash" | "copies" | null>(null);
+  const hasCopies = useHasAutomaticCopies(session.isCloudConversationReady && active);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
@@ -400,7 +402,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   // Reset sub-views if the account/session changes so stale folder/trash views never bleed across accounts.
   useEffect(() => {
     setFolder("");
-    setTrashOpen(false);
+    setStorage(null);
   }, [accountEpoch]);
 
   const deleteDriveRow = useCallback(
@@ -625,23 +627,23 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     () =>
       topBarOverride.onReset("files", () => {
         setFolder("");
-        setTrashOpen(false);
+        setStorage(null);
       }),
     [],
   );
   const allFilesLabel = t("mobile.activityHub.files.filterAll");
-  const recentlyDeletedLabel = t("mobile.activityHub.files.recentlyDeleted");
+  const storageLabel = t(storage === "copies" ? "shell.files.copies.title" : "mobile.activityHub.files.recentlyDeleted");
   useEffect(() => {
-    if (trashOpen) {
+    if (storage) {
       return topBarOverride.set("files", {
-        title: recentlyDeletedLabel,
-        back: { label: allFilesLabel, onPress: () => setTrashOpen(false) },
+        title: storageLabel,
+        back: { label: allFilesLabel, onPress: () => setStorage(null) },
       });
     }
     if (!folder) return topBarOverride.set("files", null);
     const parent = folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
     topBarOverride.set("files", { title: folder.split("/").pop() ?? folder, back: { label: parent.split("/").pop() || allFilesLabel, onPress: () => setFolder(parent) } });
-  }, [allFilesLabel, folder, recentlyDeletedLabel, trashOpen]);
+  }, [allFilesLabel, folder, storage, storageLabel]);
   useEffect(() => () => topBarOverride.set("files", null), []);
 
   // Each source shows as soon as it arrives: one that is slow or failing never hides the others.
@@ -652,12 +654,22 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   useEffect(() => {
     if (folderGone) setFolder("");
   }, [folderGone]);
-  useEffect(() => filesView.showToggle(!trashOpen && hasAnything), [hasAnything, trashOpen]);
+  useEffect(() => filesView.showToggle(!storage && hasAnything), [hasAnything, storage]);
 
   const typeOptions = useMemo<TypeOption<TypeFilter>[]>(() => [{ value: "all", label: t("mobile.activityHub.files.types.all") }, ...presentTypes.map((type) => ({ value: type, label: type === "views" ? t("app.apps.viewsHeading") : t(`mobile.activityHub.files.types.${type}`) }))], [presentTypes, t]);
   const filtering = needle.length > 0 || sourceFilter !== "all" || activeType !== "all";
 
-  if (trashOpen) {
+  if (storage === "copies") {
+    return (
+      <AutomaticCopies
+        bottom={bottom}
+        confirmRemoval={async ({ title, body, confirmLabel }) =>
+          (await phoneSheet({ title, message: body, actions: [{ id: "remove", label: confirmLabel }], destructive: "remove", cancel: t("common.cancel"), alert: true })) === "remove"
+        }
+      />
+    );
+  }
+  if (storage === "trash") {
     return <RecentlyDeletedView state={trashState} active={active} bottom={bottom} />;
   }
 
@@ -669,13 +681,17 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
       </col>
     );
   }
+  const storageRows = (
+    <>
+      {hasCopies ? <StorageRow onPress={() => setStorage("copies")} /> : null}
+      {trashCount > 0 ? <StorageRow count={trashCount} onPress={() => setStorage("trash")} /> : null}
+    </>
+  );
   if (!hasAnything) {
     return (
       <col id="phone-files-empty-wrap" grow={1} minH={0} w="full">
-        {trashCount > 0 ? (
-          <col px={GUTTER} pt={10} shrink={false}>
-            <RecentlyDeletedRow count={trashCount} onPress={() => setTrashOpen(true)} />
-          </col>
+        {hasCopies || trashCount > 0 ? (
+          <col px={GUTTER} pt={10} shrink={false}>{storageRows}</col>
         ) : null}
         <EmptyState id="phone-files-empty" motif="files" message={t(loadFailed ? "mobile.activityHub.files.loadFailed" : "mobile.activityHub.files.empty")} bottom={bottom} live={active} />
       </col>
@@ -686,7 +702,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     <col id="phone-files" grow={1} minH={0} w="full">
       <col id="phone-files-scroll" scrollY grow={1} minH={0} px={GUTTER} pb={SEARCH_STACK_HEIGHT + bottom + 28} onSize={(size) => setMeasured((w) => (w !== null && Math.abs(w - (size.w - GUTTER * 2)) < 0.5 ? w : size.w - GUTTER * 2))}>
         {folder === "" && (presentTypes.length > 1 || holdsBack) ? <TypeStrip options={typeOptions} value={activeType} onChange={setTypeFilter} /> : null}
-        {folder === "" && !filtering && trashCount > 0 ? <RecentlyDeletedRow count={trashCount} onPress={() => setTrashOpen(true)} /> : null}
+        {folder === "" && !filtering ? storageRows : null}
         {canDeleteCurrentFolder ? (
           <row id="phone-files-folder-bar" w="full" justify="end" pt={4} pb={8} shrink={false}>
             <box

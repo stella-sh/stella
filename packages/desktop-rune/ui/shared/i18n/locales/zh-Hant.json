@@ -5264,6 +5264,15 @@
       "emptyTitle": "還沒有檔案",
       "emptyBody": "Stella 建立或分享的檔案會顯示在這裡。",
       "recentlyDeleted": "最近刪除",
+      "copies": {
+        "title": "自動副本",
+        "about": "Stella 會為回覆和檢視中連結的檔案儲存副本，方便你在其他裝置上開啟。",
+        "empty": "雲端硬碟中沒有自動副本。",
+        "remove": "移除副本",
+        "removeAll": "移除所有副本",
+        "impact": "原始檔案會保留在原處。再次開啟連結時，來源裝置可能需要連線。",
+        "loadFailed": "無法載入自動副本。"
+      },
       "otherFiles": "其他檔案",
       "otherFilesLabel": "其他檔案，{count} 個",
       "otherFilesTitle": "程式碼、記錄、壓縮檔及其他檔案",
