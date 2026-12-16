@@ -3698,6 +3698,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }
       await this.expirePresence(now);
       await this.expireDispatches(now);
+      this.pruneClosedOffers(now);
       await this.drainDueJobsSerialized(() => this.ownerStore().onAlarm(now));
       const pendingPolicy = await this.memoryPolicy().pending();
       this.pendingMemoryPolicyCache = pendingPolicy;
