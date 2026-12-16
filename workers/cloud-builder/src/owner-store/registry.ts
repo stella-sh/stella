@@ -315,6 +315,8 @@ export type ViewDef<K extends ViewName> = {
   clock?: boolean;
   scopes?: (args: ViewArgs<K>) => readonly ViewScope[];
   read: (ctx: OwnerViewContext, args: ViewArgs<K>) => ViewResult<K>;
+  /** Return undefined to take the synchronous hot path. Deferred reads send full values. Declare every invalidating table in tables. */
+  readAsync?: (ctx: OwnerViewContext, args: ViewArgs<K>) => Promise<ViewResult<K>> | undefined;
 };
 
 export type JobDef = {

@@ -1316,9 +1316,17 @@ export class OwnerStore {
           existing && (existing.view !== frame.view || existing.args !== argsJson)
             ? evalKeyOf(existing.view, existing.args, attachment.caller.subject)
             : null;
-        const evaluated = this.evaluateView(frame.view, argsJson, attachment.caller, now);
         const sk = subKey(attachment.connId, frame.id);
-        this.viewDeps.set(sk, {
+        this.pendingReads.delete(sk);
+        const deferred = this.deferredView(socket, {
+          conn_id: attachment.connId, sub_id: frame.id, view: frame.view, args: argsJson, hash: null,
+        }, attachment.caller, now);
+        // A sentinel forces a full refresh rather than patching an older sync
+        // snapshot if a cutover or purge takes this subscription back to hot.
+        const evaluated: EvaluatedView = deferred
+          ? { ok: true, hash: "@async", jsonText: "", rawValue: null, tables: new Set(this.registry.views.get(frame.view)?.tables), clock: false }
+          : this.evaluateView(frame.view, argsJson, attachment.caller, now);
+        if (!deferred) this.viewDeps.set(sk, {
           tables: evaluated.tables,
           clock: evaluated.clock,
           at: now,
@@ -1405,6 +1413,7 @@ export class OwnerStore {
           hash: sqlHash,
         });
         if (prevEvalKey) this.forgetUnwatchedSnapshots([prevEvalKey]);
+        if (deferred) return false;
         if (evaluated.ok) {
           this.sendValueFrame(socket, frame.id, evaluated.jsonText);
         } else {
@@ -1435,6 +1444,7 @@ export class OwnerStore {
           );
         }
         const sk = subKey(attachment.connId, subId);
+        this.pendingReads.delete(sk);
         this.viewDeps.delete(sk);
         this.subScopes.delete(sk);
         if (!attachment.hashesSpilled && attachment.hashes) {
@@ -1538,6 +1548,7 @@ export class OwnerStore {
       this.sql.exec("DELETE FROM owner_live_subs WHERE conn_id = ?", connId);
     }
     const prefix = subKey(connId, "");
+    for (const key of this.pendingReads.keys()) if (key.startsWith(prefix)) this.pendingReads.delete(key);
     for (const key of this.viewDeps.keys()) {
       if (key.startsWith(prefix)) this.viewDeps.delete(key);
     }
@@ -1849,6 +1860,13 @@ export class OwnerStore {
         const key = subKey(row.conn_id, row.sub_id);
         if (!this.isSubStale(key, row, written, writtenScopes, now)) continue;
         rerun += 1;
+        if (this.deferredView(live.socket, row, live.attachment.caller, now)) {
+          if (!live.attachment.hashesSpilled) live.hashes[row.sub_id] = "@async";
+          if ((row.hash ?? live.hashes[row.sub_id]) !== "@async" || !live.attachment.hashesSpilled) {
+            live.pendingHashUpdates.push({ row, hash: "@async" });
+          }
+          continue;
+        }
         const evalKey = evalKeyOf(row.view, row.args, live.attachment.caller.subject);
         let evaluated = evaluatedCache.get(evalKey);
         if (!evaluated) {
@@ -1997,6 +2015,62 @@ export class OwnerStore {
     }
   }
 
+  // One in-flight read and one dirty bit per subscription. A busy subscription
+  // never fans out reads or publishes an obsolete generation. On hibernation
+  // its normal durable (view, args, deps) subscription still drives refresh.
+  private readonly pendingReads = new Map<string, { again: boolean }>();
+
+  private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
+    const def = this.registry.views.get(row.view);
+    if (!def?.readAsync) return false;
+    const key = subKey(row.conn_id, row.sub_id);
+    const running = this.pendingReads.get(key);
+    if (running) {
+      running.again = true;
+      return true;
+    }
+    const read = (at: number): Promise<unknown> | undefined => {
+      try {
+        const args = def.parse(JSON.parse(row.args));
+        const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
+        return def.readAsync!(ctx, args as never);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
+    const first = read(now);
+    if (!first) return false;
+    const tables = def.tables ? new Set(this.staticViewTables(row.view, def.tables)) : null;
+    this.viewDeps.set(key, { tables, clock: !!def.clock, at: now });
+    const state = { again: false };
+    this.pendingReads.set(key, state);
+    const work = async () => {
+      let result: Promise<unknown> | undefined = first;
+      try {
+        for (;;) {
+          const value = result ? await result.then(
+            (data) => ({ ok: true as const, jsonText: encodeJson(data) }),
+            (error) => ({ ok: false as const, error: toBackendError(error) }),
+          ) : this.evaluateView(row.view, row.args, caller, Date.now());
+          if (this.pendingReads.get(key) !== state) return;
+          const attachment = this.liveAttachment(socket);
+          if (!attachment || attachment.connId !== row.conn_id || attachment.caller.expiresAtMs <= Date.now()) return;
+          if (state.again) {
+            state.again = false;
+            result = read(Date.now());
+            continue;
+          }
+          if (value.ok) this.sendValueFrame(socket, row.sub_id, value.jsonText);
+          else this.send(socket, { t: 'error', id: row.sub_id, error: value.error });
+          return;
+        }
+      } finally {
+        if (this.pendingReads.get(key) === state) this.pendingReads.delete(key);
+      }
+    };
+    this.ctx.waitUntil(work());
+    return true;
+  }
   private evaluateView(
     view: string,
     argsJson: string,
