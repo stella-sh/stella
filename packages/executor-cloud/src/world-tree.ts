@@ -303,6 +303,16 @@ export const listWorldTree = async (
     }
   };
   await walk("");
+  // A save can beat the next pull. Don't publish an unlink performed by the
+  // restorer itself as a local deletion of the new remote version.
+  if (existsSync(path.join(path.dirname(root), ".world-restore.ready.skipped"))) {
+    for (const [relative, prior] of Object.entries(previous)) {
+      if (!index[relative] && skippedDeferred(root, relative, prior)) {
+        entries.push({ path: relative, ...prior });
+        index[relative] = prior;
+      }
+    }
+  }
   return { entries, index, oversized };
 };
 
