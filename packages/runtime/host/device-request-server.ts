@@ -1,5 +1,7 @@
+import { readLinkedRange, type LinkedFileScope } from "../kernel/device-files/linked-file-grants.js";
 import {
   DEVICE_REQUEST_LIMITS,
+  DEVICE_REQUEST_CLOUD_ASKER,
   isDeviceRequestMethod,
   type DeviceRequestDeviceFrame,
   type DeviceRequestErrorCode,
@@ -19,6 +21,24 @@ export type ServeDeviceRequest = (request: {
   params: Record<string, unknown>;
   mobileDeviceId: string;
 }) => Promise<DeviceRequestAnswer>;
+
+
+/** Invoked only on the authenticated placement channel. Fence both ends of the
+ * disk read: a bridge can be shutting down while another account signs in. */
+export const serveLinkedFile = async (
+  request: Parameters<ServeDeviceRequest>[0],
+  scope: LinkedFileScope,
+  current: () => boolean,
+): Promise<DeviceRequestAnswer> => {
+  if (request.mobileDeviceId !== DEVICE_REQUEST_CLOUD_ASKER || !current()) {
+    return { ok: false, code: "forbidden", message: "Linked files are opened through Drive only." };
+  }
+  const bytes = await readLinkedRange(scope, request.params).catch(() => null);
+  if (!bytes || !current()) {
+    return { ok: false, code: "not_found", message: "This linked file is unavailable." };
+  }
+  return { ok: true, contentType: "application/octet-stream", bodyBase64: bytes.toString("base64") };
+};
 
 const ERROR_CODES = new Set<DeviceRequestErrorCode>([
   "device_offline",

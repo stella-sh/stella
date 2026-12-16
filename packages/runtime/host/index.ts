@@ -87,6 +87,8 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
+import { serveLinkedFile } from "./device-request-server.js";
 import { tokenSubject } from "../kernel/runner/backend-session.js";
 import type { PlacementSleepResume } from "./execution-placement-bridge.js";
 import type {
@@ -318,6 +320,7 @@ export class StellaRuntimeHost {
   hostAuthTokenForcePromise: Promise<string> | null = null;
   deviceSuccessionClaimPromise: Promise<void> | null = null;
   hostAccountServicesKey: string | null = null;
+  private placementOwnerScope: string | null = null;
   hostExecutionPlacementBridge: ExecutionPlacementBridge | null = null;
   hostExecutionPlacementSyncQueue: Promise<void> = Promise.resolve();
   hostExecutionPlacementRetryTimer: HostTimerHandle | null = null;
@@ -878,10 +881,12 @@ export class StellaRuntimeHost {
       }
       this.hostExecutionPlacementOffReason = missing;
     }
+    const ownerScope = resolveJwtOwnerScope(eligibility.authToken);
     const client = eligible ? this.ensureHostBackendClient() : null;
     if (
       this.hostExecutionPlacementBridge &&
       client &&
+      this.placementOwnerScope === ownerScope &&
       this.hostExecutionPlacementBridge.client === client &&
       this.hostExecutionPlacementBridge.isRunning
     ) {
@@ -961,6 +966,20 @@ export class StellaRuntimeHost {
         );
       },
       serveDeviceRequest: async (request) => {
+        if (request.method === "linkedFile.read") {
+          if (!ownerScope || !eligibility.backendUrl || !eligibility.deviceIdentity) {
+            return { ok: false, code: "forbidden", message: "Sign in to open linked files." };
+          }
+          return serveLinkedFile(request, {
+            stellaDataDir: this.options.initializeParams.stellaDataDirPath,
+            baseUrl: eligibility.backendUrl,
+            deviceId: eligibility.deviceIdentity.deviceId,
+            ownerScope,
+          }, () => this.hostExecutionPlacementBridge === bridge && bridge.isRegistered &&
+            this.configCache.hasConnectedAccount === true && this.configCache.cloudSyncEnabled === true &&
+            this.getConfiguredHostBackendUrl() === eligibility.backendUrl &&
+            resolveJwtOwnerScope(this.getConfiguredHostAuthToken()) === ownerScope);
+        }
         if (request.method === "mcp.listTools" || request.method === "mcp.callTool") {
           if (request.mobileDeviceId !== DEVICE_REQUEST_CLOUD_ASKER) {
             return {
@@ -1406,6 +1425,7 @@ export class StellaRuntimeHost {
         }
       },
     });
+    this.placementOwnerScope = ownerScope;
     this.hostExecutionPlacementBridge = bridge;
     try {
       await bridge.start();
