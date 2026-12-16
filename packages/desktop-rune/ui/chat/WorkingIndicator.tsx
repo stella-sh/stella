@@ -20,7 +20,6 @@ import {
 import { useT } from "@/shared/i18n";
 import { radius, useTokens, fontSize } from "../theme";
 import { isChatCovered, onPhone, PHONE_ATLAS_LAYER_OPACITY, subscribeChatCovered } from "../shell/phone";
-import { useStatusMotion } from "./use-status-motion";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
@@ -116,7 +115,8 @@ export function WorkingIndicator({
   );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
   const label = compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status;
-  const moving = useStatusMotion(`${held.characterState}:${label}`, animationPaused);
+  // A long, unchanged step is still running. Keep the mark and shimmer moving until hidden or leaving.
+  const moving = !animationPaused;
   const surface = useChatSurfaceLook();
   const pill = onPhone() ? PHONE_PILL : null;
   const mark = pill?.mark ?? INDICATOR_MARK_SIZE_PX;
