@@ -412,12 +412,13 @@ jobs:
           set -euo pipefail
           # The engine job uploads stella-engine-<platform> when its build is done; the run lists it while it goes on.
           api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          have() { [ "$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count)" != 0 ]; }
+          # An API error is not an answer: ask again on the next turn.
+          have() { local n; n=$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count) && [ "$n" -gt 0 ]; }
           for _ in $(seq 480); do
             have && exit 0
-            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status")
+            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status") || state=unknown
             if [ "$state" = completed ]; then
-              have && exit 0
+              for _ in 1 2 3 4 5 6; do have && exit 0; sleep 10; done
               echo "engine ($PLATFORM) finished without stella-engine-$PLATFORM"; exit 1
             fi
             sleep 10
@@ -575,12 +576,13 @@ jobs:
           set -euo pipefail
           # The engine job uploads stella-engine-<platform> when its build is done; the run lists it while it goes on.
           api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          have() { [ "$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count)" != 0 ]; }
+          # An API error is not an answer: ask again on the next turn.
+          have() { local n; n=$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count) && [ "$n" -gt 0 ]; }
           for _ in $(seq 480); do
             have && exit 0
-            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status")
+            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status") || state=unknown
             if [ "$state" = completed ]; then
-              have && exit 0
+              for _ in 1 2 3 4 5 6; do have && exit 0; sleep 10; done
               echo "engine ($PLATFORM) finished without stella-engine-$PLATFORM"; exit 1
             fi
             sleep 10
