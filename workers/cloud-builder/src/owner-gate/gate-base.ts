@@ -732,7 +732,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   abstract purgeOwnerData(input: {
     mode: OwnerPurgeMode;
   }): Promise<{ pending: string[] }>;
-  abstract eraseOwnerDatabase(): Promise<{ done: boolean }>;
+  abstract eraseOwnerDatabase(): Promise<{ done: boolean; waiting?: "stripe" }>;
   /** Makes sure an alarm fires no later than `at` (it only ever moves an alarm earlier). */
   protected abstract armSoonDrainBackstop(at: number): Promise<void>;
   protected abstract scheduleAlarm(
