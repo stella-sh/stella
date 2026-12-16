@@ -956,6 +956,10 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     // `deleteAll()` drops the tables while this instance keeps serving.
     await this.journal.bootstrap();
     if (this.ctx.id.name) this.journal.setConversationId(this.ctx.id.name);
+    // The id stays marked deleted (the id and the day, nothing else: no owner, no content), so no account can start a
+    // conversation under it again and a later purge of it is a no-op erase. Nothing here ties the id to a person once
+    // the account's own records of it are gone.
+    this.journal.markDeleted(now - (now % 86_400_000));
     if (identity) {
       await this.deferOwnerEvents([
         {
