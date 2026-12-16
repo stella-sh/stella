@@ -71,6 +71,9 @@ pub extern "C" fn sme_init(events: EventCb, native: EventCb, ctx: *mut c_void) {
         e.main_waker = waker;
     });
     crate::metrics::mark_process_start();
+    // Before any shader is made: Stella's effects are WGSL text, which Rune's own Vulkan backend compiles through this.
+    #[cfg(target_os = "android")]
+    rune_gpu::register_wgsl_compiler();
     // A frame is one Metal command buffer instead of one per pass and copy group (27 on a chat
     // frame). `STELLA_JOIN_CB=0` is the comparison.
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -167,7 +170,7 @@ pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f
     // Started before the host builds its own pipelines so the two compile side by side. Metal
     // layers draw `Bgra8Unorm` (sRGB-encoded by the renderer); a different format just builds anew.
     let comp = match rune::embed::shared_device() {
-        Ok(device) => crate::fx::Comp::prewarmed(None, device, wgpu::TextureFormat::Bgra8Unorm, vec![crate::fx::Comp::frosted_glass()]),
+        Ok(device) => crate::fx::Comp::prewarmed(None, device, rune_gpu::TextureFormat::Bgra8Unorm, vec![crate::fx::Comp::frosted_glass()]),
         Err(_) => crate::fx::Comp::new(None),
     };
     // SAFETY: the app passes its view's live CAMetalLayer and calls on the main thread.
@@ -207,7 +210,7 @@ pub unsafe extern "C" fn sme_create_android(window: *mut c_void, w: f32, h: f32,
             // Compile frosted glass Vulkan pipelines on a background thread while JS finishes
             // evaluating; Android surfaces use Rgba8Unorm (a different format builds anew).
             let comp = match rune::embed::shared_device() {
-                Ok(device) => crate::fx::Comp::prewarmed(None, device, wgpu::TextureFormat::Rgba8Unorm, vec![crate::fx::Comp::frosted_glass()]),
+                Ok(device) => crate::fx::Comp::prewarmed(None, device, rune_gpu::TextureFormat::Rgba8Unorm, vec![crate::fx::Comp::frosted_glass()]),
                 Err(_) => crate::fx::Comp::new(None),
             };
             let mut host = host.with_compositor(comp);

@@ -15,12 +15,50 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rune = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", features = ["tooling"] }
+# Rune's default features without `metal-backend` and `metal-ray-query`: either makes iOS draw with Rune's own Metal
+# backend, and the phone stays on rune-gpu's wgpu one, whose command-buffer joining (`join_command_buffers`) and GPU
+# time (`gpu_busy_us`) it uses. rune-gpu, rune-media and rune-render must stay without their defaults too.
+rune = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = [
+    "tooling",
+    "accessibility",
+    "audio-decode",
+    "bmp",
+    "cpu-boot",
+    "dbus",
+    "devtools",
+    "embedded-fonts",
+    "gif",
+    "gles",
+    "hunspell",
+    "icc",
+    "ico",
+    "jpeg",
+    "json",
+    "jspi",
+    "macos-media",
+    "macos-standard-menus",
+    "media",
+    "metal-wgsl-compiler",
+    "ogg-audio",
+    "pdf-preview",
+    "png",
+    "svg",
+    "svg-raster",
+    "wayland-csd-frame",
+    "wayland-csd-title",
+    "web-browser",
+    "web-video",
+    "webp",
+    "wgpu-metal-fallback",
+    "windows-media",
+    "x11",
+] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false }
+rune-media = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = ["ios-media"] }
 rune-kit = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", features = ["markdown", "mermaid"] }
 rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 rune-fx = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 rune-light = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -37,10 +75,7 @@ stella-htmlpage = { path = "../../desktop-rune/engine/htmlpage", features = ["js
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # The accessibility tree Rune builds (`src/mobile/a11y.rs`), kept between its updates and read
 # into the list VoiceOver and TalkBack move through.
-# LayerHost bypasses platform adapters, so both phone targets need the Rune ↔ AccessKit bridge.
-rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", features = ["accesskit-compat"] }
-accesskit = "0.25.2"
-accesskit_consumer = "0.39.2"
+rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -51,6 +86,8 @@ wgpu-hal = { version = "30.0.1", default-features = false, features = ["metal"] 
 
 # The Android app's JNI bridge (src/android.rs).
 [target.'cfg(target_os = "android")'.dependencies]
+# `stella-wgsl`: Stella's own effect shaders are WGSL text, compiled when first used (`register_wgsl_compiler`).
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = ["stella-wgsl"] }
 jni = "0.21"
 # The app's JVM and Context for crates that reach Android's Java APIs themselves (Iroh's DNS
 # resolver in stella-p2p reads the system's DNS servers through it); set in `nativeInit`.
@@ -67,7 +104,6 @@ wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c
 # Rune's wgpu-core (NagaShader::rebuild, which its Vulkan shader modules need to drop their naga IR while idle).
 wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 naga = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 
 [profile.release]
 codegen-units = 16
