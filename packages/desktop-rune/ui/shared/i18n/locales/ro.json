@@ -6531,6 +6531,7 @@
     },
     "errors": {
       "connection": "Verifică conexiunea și încearcă din nou.",
+      "executionDenied": "{name} nu a permis conectarea.",
       "notACode": "Acesta nu este un cod de asociere Stella.",
       "codeIncomplete": "Codul de asociere este incomplet. Copiază-l din nou.",
       "codeDamaged": "Codul de asociere este deteriorat. Copiază-l din nou.",

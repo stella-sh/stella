@@ -6445,6 +6445,7 @@
     },
     "errors": {
       "connection": "Sjekk tilkoblingen og prøv igjen.",
+      "executionDenied": "{name} tillot det ikke.",
       "notACode": "Det er ikke en paringskode for Stella.",
       "codeIncomplete": "Paringskoden er ufullstendig. Kopier den på nytt.",
       "codeDamaged": "Paringskoden er skadet. Kopier den på nytt.",

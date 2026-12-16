@@ -6445,6 +6445,7 @@
     },
     "errors": {
       "connection": "Kontrollera anslutningen och försök igen.",
+      "executionDenied": "{name} tillät inte det.",
       "notACode": "Det är ingen parkopplingskod för Stella.",
       "codeIncomplete": "Parkopplingskoden är ofullständig. Kopiera den igen.",
       "codeDamaged": "Parkopplingskoden är skadad. Kopiera den igen.",

@@ -6359,6 +6359,7 @@
     },
     "errors": {
       "connection": "请检查网络连接后重试。",
+      "executionDenied": "{name} 未允许连接。",
       "notACode": "这不是 Stella 配对码。",
       "codeIncomplete": "这个配对码不完整。请重新复制。",
       "codeDamaged": "这个配对码已损坏。请重新复制。",

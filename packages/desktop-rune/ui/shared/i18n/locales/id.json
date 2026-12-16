@@ -6359,6 +6359,7 @@
     },
     "errors": {
       "connection": "Periksa koneksi Anda dan coba lagi.",
+      "executionDenied": "{name} tidak mengizinkannya.",
       "notACode": "Itu bukan kode penyandingan Stella.",
       "codeIncomplete": "Kode penyandingan itu tidak lengkap. Salin lagi.",
       "codeDamaged": "Kode penyandingan itu rusak. Salin lagi.",

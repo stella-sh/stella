@@ -133,7 +133,7 @@ export function useWorkplace() {
       await backendClient.call("devices.setRemoteExecution", { deviceId: id, enabled: true });
       moveWhenAllowed(id, {
         onAllowed: () => void choose({ mode: "device", deviceId: id }),
-        onDeclined: () => showToast({ title: t("shell.executionTarget.moveFailed"), description: t("devices.nearby.denied", { name }), variant: "error" }),
+        onDeclined: () => showToast({ title: t("shell.executionTarget.moveFailed"), description: t("devices.errors.executionDenied", { name }), variant: "error" }),
       });
     } catch {
       showToast({ description: t("settings.executionDevices.errors.update"), variant: "error" });
