@@ -7,8 +7,8 @@ import { IconButton } from "./Button";
 import { Icon, Icons } from "./icons";
 import { DismissLayer, useDismissLayer } from "./dismiss-layer";
 
-const SIZES = { sm: { w: 420, h: 360 }, md: { w: 480, h: 512 }, lg: { w: 720, h: 512 }, accounts: { w: 640, h: 680 }, xl: { w: 860, h: 860 }, page: { w: 1120, h: 820 } } as const;
-const FULL_HEIGHT: ReadonlySet<DialogSize> = new Set(["accounts", "xl", "page"]);
+const SIZES = { sm: { w: 420, h: 360 }, md: { w: 480, h: 512 }, lg: { w: 720, h: 512 }, xl: { w: 860, h: 860 }, page: { w: 1120, h: 820 } } as const;
+const FULL_HEIGHT: ReadonlySet<DialogSize> = new Set(["xl", "page"]);
 const SCRIM_ENTER = { opacity: 0, dur: 0.25 } as const;
 const SCRIM_EXIT = { opacity: 0, dur: 0.15 } as const;
 const DIALOG_ENTER = { opacity: 0, scale: 0.96, dur: 0.3 } as const;
