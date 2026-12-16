@@ -457,6 +457,19 @@ export const ChatTimeline = memo(function ChatTimeline({
     return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, newerRevealing || (jumpingToLatest?.current ?? false));
   }, [conversationId, jumpingToLatest, listItems, newerRevealing, scrollFlags, seenAt]);
   const listRef = list?.ref;
+  // A loading viewport can lay out at offset zero before its first page
+  // arrives. Stick-to-bottom preserves a pin, but cannot create a lost one.
+  // Establish it once for the opening, never for prepends or later replies.
+  useLayoutEffect(() => {
+    if (!hasRows || !listRef || !scrollFlags) return;
+    const frame = requestAnimationFrame(() => {
+      const flags = scrollFlags.get();
+      if (flags.isFollowingLatest && !flags.isUserScrolling) {
+        void listRef.current?.scrollToEnd({ animated: false });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [conversationId, hasRows, listRef, scrollFlags]);
   const followEnd = list?.followEnd;
   const engineAtBottom = list?.atBottom;
   useEffect(() => {
