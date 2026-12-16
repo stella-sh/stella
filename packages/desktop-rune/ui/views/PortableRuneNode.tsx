@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react";
+import { viewHrefTarget } from "@stella/views/links";
 import type { ViewNode } from "@stella/views/protocol";
 import type { ViewBodyText } from "./ViewRenderer";
 import { focusRingFor, type IconData } from "../kit";
@@ -7,6 +8,8 @@ import { runeBox, runeColor, runeSpans, runeText, runeVector } from "./rune-node
 
 type Props = {
   node: ViewNode;
+  openLink: (href: string) => void;
+  driveLinks: boolean;
   t: Tokens;
   id: string;
   still: boolean;
@@ -19,7 +22,7 @@ type Props = {
 const fraction = (at: number, max: number) => max > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, at / max)) : 0;
 
 /** A Rune node in the existing View VM. Only host-built, typed elements leave this boundary. */
-export function PortableRuneNode({ node, t, id, still, dispatch, icon, bodyText, children }: Props) {
+export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dispatch, icon, bodyText, children }: Props) {
   const bounds = useRef({ w: 0, h: 0 });
   const p = node.p ?? {};
   const box = runeBox(p, t, still);
@@ -69,7 +72,17 @@ export function PortableRuneNode({ node, t, id, still, dispatch, icon, bodyText,
     case "row": return <row {...box}>{children}</row>;
     case "spacer":
     case "box": return <box {...box}>{children}</box>;
-    case "text": return <text {...box} {...textStyle()}>{node.c?.filter((c) => typeof c === "string").join("") ?? ""}</text>;
+    case "text": {
+      const content = node.c?.filter((c) => typeof c === "string").join("") ?? "";
+      const style = textStyle();
+      const href = typeof p.href === "string" ? p.href : "";
+      const target = href && !still && !box.disabled && !box.onPress ? viewHrefTarget(href) : null;
+      if (!target || (target.kind === "drive" && !driveLinks)) return <text {...box} {...style}>{content}</text>;
+      // One native run, one host-validated destination. Neither the VM nor
+      // the link event supplies a new target at press time.
+      const color = p.color == null ? t.c.interactive : style.color;
+      return <text {...box} {...style} spans={[{ t: content, href, c: color, u: color }]} onLink={() => openLink(href)} />;
+    }
     case "rich": {
       const style = textStyle();
       return <text {...box} {...style} spans={runeSpans(p.items, t.dark, style.color)} />;
