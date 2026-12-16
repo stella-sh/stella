@@ -6,6 +6,7 @@ import { bearerCredential } from "../../../shared/bearer.js";
 import { fail, json } from "../http/response.js";
 import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { driveObjectPage } from "./drive-objects.js";
 import { contentPage } from "./content-storage.js";
 import { adminAccessDenied } from "./access.js";
 
@@ -97,6 +98,14 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
     accountFailover: failover.value,
     risk: risk ?? null,
   });
+};
+
+const auditDrive = async (url: URL, env: AdminEnv): Promise<Response> => {
+  const params = url.searchParams;
+  const ownerId = ownerIdOf(params.get("ownerId"));
+  const page = driveObjectPage(params);
+  if (!ownerId || params.getAll("ownerId").length !== 1 || !page) return fail(400, "Invalid owner, cursor or paths option.");
+  return json(await ownerGateStub(env.OWNER_GATES, ownerId).driveObjectReport(page));
 };
 
 const storage = async (url: URL, env: AdminEnv): Promise<Response> => {
@@ -657,6 +666,7 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   "/api/admin/slack/crew-drive-spaces": { method: "POST", run: (_request, _url, env) => crewDriveSpaces(env) },
   "/api/admin/owners/lookup": { method: "GET", run: (_request, url, env) => lookup(url, env) },
   "/api/admin/owners/top": { method: "GET", run: (_request, url, env) => top(url, env) },
+  "/api/admin/owners/drive-objects": { method: "GET", run: (_request, url, env) => auditDrive(url, env) },
   "/api/admin/owners/storage": { method: "GET", run: (_request, url, env) => storage(url, env) },
   "/api/admin/owners/agent-invariants": { method: "GET", run: (_request, url, env) => agentInvariantsReport(url, env) },
   "/api/admin/owners/agent-thread": { method: "GET", run: (_request, url, env) => agentThreadEvents(url, env) },
