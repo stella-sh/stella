@@ -6468,17 +6468,14 @@
     "forgetBody": "Questo dispositivo smette di collegarsi. Le chat restano su quel computer.",
     "computerChat": "Stella su {name}",
     "pair": {
-      "intro": "Scansiona questo codice con Stella sul telefono. Su un altro computer, inserisci il codice qui sotto in Stella, in «Usa la Stella di un altro computer».",
-      "copy": "Copia codice",
+      "intro": "Scansiona con Stella sul telefono o inserisci il codice qui sotto su un altro computer.",
+      "scan": "Scansiona questo codice con Stella sul telefono.",
       "shortLabel": "Codice di abbinamento breve",
-      "useOffline": "Usa codice offline",
-      "noShort": "I codici brevi richiedono Internet. Incolla invece questo codice sull’altro computer.",
       "finishing": "In attesa che {name} completi la connessione…"
     },
     "enter": {
       "title": "Usa la Stella di un altro computer",
       "intro": "Inserisci il codice da Impostazioni › Account › Connetti un dispositivo di quel computer.",
-      "introAfterNearby": "Oppure inserisci il codice da Impostazioni › Account › Connetti un dispositivo di quel computer.",
       "label": "Codice",
       "connect": "Collega",
       "connecting": "Collegamento…"
@@ -6488,7 +6485,6 @@
       "lastSeen": "Visto {time}",
       "notYet": "Non ancora collegato",
       "online": "Online",
-      "onlineRelay": "Online tramite relay",
       "offline": "In stop o offline",
       "updateComputer": "Stella va aggiornata",
       "updateDevice": "Aggiorna Stella qui per collegarti",
@@ -6508,26 +6504,6 @@
       "appsTitle": "App di {name}",
       "memoryEmpty": "Non c’è ancora niente di salvato."
     },
-    "local": {
-      "label": "Trova dispositivi su questa rete",
-      "description": "Telefoni e computer sulla stessa rete possono associarsi senza codice. Il computer potrebbe chiedere di consentire l’accesso alla rete locale."
-    },
-    "nearby": {
-      "title": "Computer nelle vicinanze",
-      "looking": "Ricerca di computer su questa rete…",
-      "waiting": "Consentilo su {name} per continuare.",
-      "connectTo": "Connetti a {name}",
-      "digitsTitle": "Connetti a {name}",
-      "digitsIntro": "Inserisci le sei cifre che {name} mostra ora.",
-      "digitsLabel": "Codice a sei cifre",
-      "denied": "{name} non ha consentito l’accesso.",
-      "ended": "{name} ha chiuso la richiesta. Riprova.",
-      "requestTitle": "{name} vuole usare la Stella di questo computer",
-      "requestIntro": "Inserisci questo codice su {name} per consentire l’accesso. Se non l’hai richiesto, non consentirlo.",
-      "deny": "Non consentire",
-      "allow": "Consenti",
-      "allowIntro": "Consentilo solo se stai collegando {name} in questo momento."
-    },
     "errors": {
       "notACode": "Questo non è un codice di abbinamento di Stella.",
       "codeIncomplete": "Il codice di abbinamento è incompleto. Copialo di nuovo.",
@@ -6541,33 +6517,7 @@
       "closed": "Il computer ha chiuso la connessione.",
       "codeUsed": "Il codice di abbinamento è scaduto o è già stato usato. Mostrane uno nuovo sul computer.",
       "notPaired": "Questo dispositivo non è abbinato a quel computer.",
-      "nearbyUnavailable": "La ricerca di computer su questa rete non è disponibile qui.",
-      "nearbyOff": "La ricerca di computer su questa rete è disattivata. Attivala in Impostazioni.",
-      "nearbyBusy": "Quel computer sta rispondendo a un altro dispositivo. Riprova tra un attimo.",
-      "nearbyRefused": "Quel computer non accetta dispositivi nelle vicinanze.",
-      "nearbyNotLocal": "Quel computer abbina i dispositivi nelle vicinanze solo sulla propria rete. Usa invece il suo codice QR o il codice breve.",
-      "nearbyPaused": {
-        "many": "Quel computer ha sospeso l’abbinamento nelle vicinanze dopo troppi tentativi. Riprova tra {count} minuti o usa il suo codice QR.",
-        "one": "Quel computer ha sospeso l’abbinamento nelle vicinanze dopo troppi tentativi. Riprova tra {count} minuto o usa il suo codice QR.",
-        "other": "Quel computer ha sospeso l’abbinamento nelle vicinanze dopo troppi tentativi. Riprova tra {count} minuti o usa il suo codice QR."
-      },
-      "nearbyDeclined": "Quel computer non ha accettato la richiesta.",
-      "nearbyDenied": "Quel computer non l’ha consentito.",
-      "digitsNeeded": "Inserisci le sei cifre mostrate sul computer.",
-      "requestEnded": "La richiesta è terminata. Chiedi di nuovo al computer.",
-      "digitsWrong": {
-        "many": "Le cifre non corrispondono. Restano {count} tentativi.",
-        "one": "Le cifre non corrispondono. Resta {count} tentativo.",
-        "other": "Le cifre non corrispondono. Restano {count} tentativi."
-      },
-      "digitsUsedUp": "Le cifre non corrispondevano. Chiedi di nuovo al computer.",
-      "requestEndedByComputer": "Il computer ha terminato la richiesta. Chiedi di nuovo.",
-      "serviceUnreachable": "Impossibile raggiungere il servizio di abbinamento di Stella. Controlla la connessione a Internet o usa il codice offline.",
-      "shortOff": "I codici brevi sono disattivati su questo dispositivo. Usa il codice offline.",
       "shortUsedUp": "I tentativi errati hanno esaurito i codici brevi per questo abbinamento. Usa il codice QR o ricomincia l’abbinamento.",
-      "tooManyCodes": "Troppi codici da questa rete in questo momento. Attendi un minuto o usa il codice offline.",
-      "serviceRefused": "Il servizio di abbinamento di Stella ha rifiutato il codice ({status}). Usa il codice offline.",
-      "serviceBusy": "Il servizio di abbinamento di Stella è occupato. Riprova o usa il codice offline.",
       "shortFormat": "Il codice deve avere 9 lettere e numeri, come K7M-Q2X-49P.",
       "shortGone": "Il codice è scaduto o non esiste. Controllalo o mostrane uno nuovo sul computer.",
       "tooManyTries": "Troppi tentativi da questa rete in questo momento. Attendi un minuto e riprova.",

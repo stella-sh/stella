@@ -11,11 +11,6 @@ export const useDevices = (): P2pPeers => {
   return useSyncExternalStore(api ? api.subscribe : noop, api ? api.peers : () => EMPTY, () => EMPTY);
 };
 
-export const useLocalNetwork = (): boolean => {
-  const api = p2p();
-  return useSyncExternalStore(api ? api.subscribeLocalNetwork : noop, api ? api.localNetwork : () => false, () => false);
-};
-
 export const useChatComputer = (conversationId: string | null | undefined): P2pComputer | null => {
   const { computers } = useDevices();
   const computer = p2p()?.computerForConversation(conversationId) ?? null;

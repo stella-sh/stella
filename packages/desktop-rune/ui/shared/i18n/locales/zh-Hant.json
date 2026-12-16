@@ -6323,17 +6323,14 @@
     "forgetBody": "此裝置將不再連線到它。聊天記錄仍保留在那台電腦上。",
     "computerChat": "{name} 上的 Stella",
     "pair": {
-      "intro": "用手機上的 Stella 掃描。在另一台電腦上，開啟 Stella 的「使用另一台電腦上的 Stella」，輸入下方代碼。",
-      "copy": "複製代碼",
+      "intro": "用手機上的 Stella 掃描，或在另一台電腦上輸入下方代碼。",
+      "scan": "用手機上的 Stella 掃描。",
       "shortLabel": "短配對碼",
-      "useOffline": "使用離線代碼",
-      "noShort": "短碼需要網路連線。請改為在另一台電腦上貼上此代碼。",
       "finishing": "正在等待 {name} 完成連線…"
     },
     "enter": {
       "title": "使用另一台電腦上的 Stella",
       "intro": "輸入那台電腦的「設定 › 帳號 › 連線裝置」中顯示的代碼。",
-      "introAfterNearby": "或輸入那台電腦的「設定 › 帳號 › 連線裝置」中顯示的代碼。",
       "label": "代碼",
       "connect": "連線",
       "connecting": "正在連線…"
@@ -6343,7 +6340,6 @@
       "lastSeen": "上次上線 {time}",
       "notYet": "尚未連線",
       "online": "在線",
-      "onlineRelay": "透過中繼在線",
       "offline": "睡眠或離線",
       "updateComputer": "需要更新 Stella",
       "updateDevice": "在此更新 Stella 以連線",
@@ -6363,26 +6359,6 @@
       "appsTitle": "{name} 的應用程式",
       "memoryEmpty": "尚未儲存任何內容。"
     },
-    "local": {
-      "label": "尋找此網路上的裝置",
-      "description": "同一網路上的手機和電腦不需代碼即可配對。電腦可能會要求允許存取區域網路。"
-    },
-    "nearby": {
-      "title": "附近的電腦",
-      "looking": "正在尋找此網路上的電腦…",
-      "waiting": "請在 {name} 上允許以繼續。",
-      "connectTo": "連線至 {name}",
-      "digitsTitle": "連線至 {name}",
-      "digitsIntro": "輸入 {name} 目前顯示的六位數字。",
-      "digitsLabel": "六位數代碼",
-      "denied": "{name} 未允許連線。",
-      "ended": "{name} 已結束請求。請重試。",
-      "requestTitle": "{name} 想使用這台電腦上的 Stella",
-      "requestIntro": "在 {name} 上輸入此代碼以允許存取。如果不是你發起的請求，請勿允許。",
-      "deny": "不允許",
-      "allow": "允許",
-      "allowIntro": "只有在你正在連接 {name} 時才允許。"
-    },
     "errors": {
       "notACode": "這不是 Stella 配對碼。",
       "codeIncomplete": "這個配對碼不完整。請重新複製。",
@@ -6396,29 +6372,7 @@
       "closed": "電腦關閉了連線。",
       "codeUsed": "這個配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
       "notPaired": "此裝置未與那台電腦配對。",
-      "nearbyUnavailable": "這裡無法尋找此網路上的電腦。",
-      "nearbyOff": "尋找此網路上的電腦已關閉。請在設定中開啟。",
-      "nearbyBusy": "那台電腦正在回應另一台裝置。請稍後再試。",
-      "nearbyRefused": "那台電腦不接受附近的裝置。",
-      "nearbyNotLocal": "那台電腦只與同一網路中的附近裝置配對。請改用它的 QR 碼或短碼。",
-      "nearbyPaused": {
-        "other": "嘗試次數過多，那台電腦已暫停附近配對。請在 {count} 分鐘後再試，或使用它的 QR 碼。"
-      },
-      "nearbyDeclined": "那台電腦沒有接受要求。",
-      "nearbyDenied": "那台電腦沒有允許。",
-      "digitsNeeded": "輸入電腦上顯示的六位數字。",
-      "requestEnded": "該要求已結束。請重新向電腦提出要求。",
-      "digitsWrong": {
-        "other": "數字不符。還剩 {count} 次機會。"
-      },
-      "digitsUsedUp": "數字不符。請重新向電腦提出要求。",
-      "requestEndedByComputer": "電腦結束了要求。請重新提出。",
-      "serviceUnreachable": "無法連線到 Stella 的配對服務。請檢查網路連線，或使用離線代碼。",
-      "shortOff": "此裝置已關閉短碼。請使用離線代碼。",
       "shortUsedUp": "錯誤嘗試已用完此次配對的短碼。請使用 QR 碼，或重新開始配對。",
-      "tooManyCodes": "此網路剛才要求的代碼過多。請等一分鐘，或使用離線代碼。",
-      "serviceRefused": "Stella 的配對服務拒絕了該代碼（{status}）。請使用離線代碼。",
-      "serviceBusy": "Stella 的配對服務忙碌中。請再試一次，或使用離線代碼。",
       "shortFormat": "代碼應為 9 位英文字母和數字，例如 K7M-Q2X-49P。",
       "shortGone": "該代碼已過期或不存在。請檢查，或在電腦上顯示新的代碼。",
       "tooManyTries": "此網路剛才的嘗試次數過多。請等一分鐘後再試。",

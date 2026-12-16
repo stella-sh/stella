@@ -1,8 +1,7 @@
 import { fixed } from "../../theme";
-import { Button, Icons, Dialog, DialogHeader, DialogTitle } from "../../kit";
+import { Button, Dialog, DialogHeader, DialogTitle } from "../../kit";
 import { useSelfHost } from "../self-host/self-host.styles";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useT, useTPlural } from "@/shared/i18n";
 import { localizeP2pError } from "@stella/contracts/p2p-errors";
 import type { P2pPairing } from "@stella/contracts/p2p";
@@ -32,8 +31,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
   const tPlural = useTPlural();
   const [state, setState] = useState<State>({ kind: "starting" });
   const [now, setNow] = useState(() => Date.now());
-  const [copied, setCopied] = useState(false);
-  const [offline, setOffline] = useState(false);
   const live = useRef(true);
   const owner = useRef<number | undefined>(undefined);
 
@@ -41,7 +38,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
     const api = p2p();
     if (!api) return;
     setState({ kind: "starting" });
-    setOffline(false);
     try {
       const short = await api.createShortCode(owner.current).catch(() => null);
       if (!live.current) return;
@@ -49,7 +45,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
       const qr = qrFor(pairing.url);
       if (!live.current) return;
       setState({ kind: "ready", pairing, short: short?.short ?? null, qr });
-      if (!short) setOffline(true);
     } catch (error) {
       if (live.current) setState({ kind: "failed", error });
     }
@@ -91,12 +86,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
     return () => window.clearInterval(tick);
   }, [expiresAt]);
 
-  const copyCode = useCallback(async (code: string) => {
-    const ok = await copyTextToClipboard(code);
-    setCopied(ok);
-    if (ok) window.setTimeout(() => setCopied(false), 1_500);
-  }, []);
-
   return (
     <Dialog id="pair-device-dialog" open onOpenChange={(open) => (!open ? onClose() : undefined)} fit>
         <DialogHeader>
@@ -108,7 +97,7 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
               ? t("selfHost.device.claimedNamed", { name: state.name })
               : state.kind === "accepted"
                 ? t("devices.pair.finishing", { name: state.name })
-                : t("devices.pair.intro")}
+                : t(state.kind === "ready" && state.short ? "devices.pair.intro" : "devices.pair.scan")}
           </text>
 
           {state.kind === "ready" ? (
@@ -116,35 +105,16 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
               <col w="full" {...s.selfHostQr}>
                 <image src={state.qr} label={t("selfHost.device.qrAlt")} />
               </col>
-              {state.short ? (
-                <col w="full" {...d.shortBlock}>
+              <col w="full" {...d.shortBlock}>
+                {state.short ? (
                   <text {...d.shortCode} selectable label={t("devices.pair.shortLabel")}>
                     {state.short}
                   </text>
-                  <text w="full" {...s.selfHostDialogMeta}>
-                    {t("selfHost.device.expires", { time: remaining(state.pairing.expiresAt, now) })}
-                  </text>
-                </col>
-              ) : null}
-              {offline ? (
-                <col w="full" {...d.offlineBlock}>
-                  {!state.short ? (
-                    <text w="full" {...s.selfHostDialogMeta}>
-                      {t("devices.pair.noShort")}
-                    </text>
-                  ) : null}
-                  <row {...s.selfHostLink}>
-                    <text {...s.selfHostLinkText}>{state.pairing.code}</text>
-                    <Button size="sm" icon={Icons.stella.Copy} onPress={() => void copyCode(state.pairing.code)}>
-                      {copied ? t("selfHost.device.copied") : t("devices.pair.copy")}
-                    </Button>
-                  </row>
-                </col>
-              ) : (
-                <row {...d.quietLink}>
-                  <Button variant="ghost" size="sm" onPress={() => setOffline(true)}>{t("devices.pair.useOffline")}</Button>
-                </row>
-              )}
+                ) : null}
+                <text w="full" {...s.selfHostDialogMeta}>
+                  {t("selfHost.device.expires", { time: remaining(state.pairing.expiresAt, now) })}
+                </text>
+              </col>
             </>
           ) : state.kind === "starting" ? (
             <col w="full" {...s.selfHostQr} {...s.selfHostQrPlaceholder} />
@@ -159,7 +129,7 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
           ) : null}
 
           <row {...s.selfHostDialogActions}>
-            {state.kind === "expired" || state.kind === "failed" ? (
+            {state.kind === "expired" || state.kind === "failed" || (state.kind === "ready" && !state.short) ? (
               <Button size="lg" onPress={() => void start()}>{t("selfHost.device.newCode")}</Button>
             ) : null}
             <Button variant="primary" size="lg" onPress={onClose}>{t("selfHost.device.done")}</Button>

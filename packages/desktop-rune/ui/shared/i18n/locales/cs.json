@@ -6581,17 +6581,14 @@
     "forgetBody": "Toto zařízení se k němu přestane připojovat. Chaty zůstanou na tom počítači.",
     "computerChat": "Stella na {name}",
     "pair": {
-      "intro": "Naskenujte to pomocí Stella na telefonu. Na jiném počítači zadejte kód níže v aplikaci Stella v části „Použít Stellu jiného počítače“.",
-      "copy": "Kopírovat kód",
+      "intro": "Naskenujte QR kód ve Stelle na telefonu nebo zadejte kód níže na jiném počítači.",
+      "scan": "Naskenujte to pomocí Stella na telefonu.",
       "shortLabel": "Krátký párovací kód",
-      "useOffline": "Použít offline kód",
-      "noShort": "Krátké kódy potřebují internet. Místo toho vložte tento kód na druhém počítači.",
       "finishing": "Čeká se, až {name} dokončí připojení…"
     },
     "enter": {
       "title": "Použít Stellu jiného počítače",
       "intro": "Zadejte kód z nabídky Nastavení › Účet › Připojit zařízení na daném počítači.",
-      "introAfterNearby": "Nebo zadejte kód z nabídky Nastavení › Účet › Připojit zařízení na daném počítači.",
       "label": "Kód",
       "connect": "Připojit",
       "connecting": "Připojování…"
@@ -6601,7 +6598,6 @@
       "lastSeen": "Naposledy {time}",
       "notYet": "Zatím nepřipojeno",
       "online": "Online",
-      "onlineRelay": "Online přes relay",
       "offline": "V režimu spánku nebo offline",
       "updateComputer": "Potřebuje aktualizovat Stellu",
       "updateDevice": "Pro připojení aktualizujte Stellu zde",
@@ -6621,26 +6617,6 @@
       "appsTitle": "Aplikace – {name}",
       "memoryEmpty": "Zatím nic uloženo."
     },
-    "local": {
-      "label": "Hledat zařízení v této síti",
-      "description": "Telefony a počítače ve stejné síti se mohou spárovat bez kódu. Počítač se může zeptat na povolení přístupu k místní síti."
-    },
-    "nearby": {
-      "title": "Počítače v okolí",
-      "looking": "Hledání počítačů v této síti…",
-      "waiting": "Pro pokračování to povolte na {name}.",
-      "connectTo": "Připojit k {name}",
-      "digitsTitle": "Připojit k {name}",
-      "digitsIntro": "Zadejte šest číslic, které teď zobrazuje {name}.",
-      "digitsLabel": "Šestimístný kód",
-      "denied": "{name} připojení nepovolil.",
-      "ended": "{name} ukončil žádost. Zkuste to znovu.",
-      "requestTitle": "{name} chce používat Stella na tomto počítači",
-      "requestIntro": "Zadejte tento kód na {name} a povolte přístup. Pokud jste o to nežádali, přístup nepovolujte.",
-      "deny": "Nepovolit",
-      "allow": "Povolit",
-      "allowIntro": "Povolte to, jen pokud právě připojujete {name}."
-    },
     "errors": {
       "notACode": "Toto není párovací kód Stelly.",
       "codeIncomplete": "Párovací kód je neúplný. Zkopírujte ho znovu.",
@@ -6654,35 +6630,7 @@
       "closed": "Počítač ukončil spojení.",
       "codeUsed": "Platnost párovacího kódu vypršela nebo už byl použit. Zobrazte na počítači nový.",
       "notPaired": "Toto zařízení není spárované s tím počítačem.",
-      "nearbyUnavailable": "Hledání počítačů v této síti tu není k dispozici.",
-      "nearbyOff": "Hledání počítačů v této síti je vypnuté. Zapněte ho v Nastavení.",
-      "nearbyBusy": "Počítač právě odpovídá jinému zařízení. Zkuste to za chvíli znovu.",
-      "nearbyRefused": "Počítač nepřijímá zařízení v okolí.",
-      "nearbyNotLocal": "Počítač páruje zařízení v okolí jen ve své vlastní síti. Použijte místo toho jeho QR kód nebo krátký kód.",
-      "nearbyPaused": {
-        "few": "Počítač po příliš mnoha pokusech pozastavil párování v okolí. Zkuste to znovu za {count} minuty, nebo použijte jeho QR kód.",
-        "many": "Počítač po příliš mnoha pokusech pozastavil párování v okolí. Zkuste to znovu za {count} minuty, nebo použijte jeho QR kód.",
-        "one": "Počítač po příliš mnoha pokusech pozastavil párování v okolí. Zkuste to znovu za {count} minutu, nebo použijte jeho QR kód.",
-        "other": "Počítač po příliš mnoha pokusech pozastavil párování v okolí. Zkuste to znovu za {count} minut, nebo použijte jeho QR kód."
-      },
-      "nearbyDeclined": "Počítač žádost nepřijal.",
-      "nearbyDenied": "Počítač to nepovolil.",
-      "digitsNeeded": "Zadejte šest číslic zobrazených na počítači.",
-      "requestEnded": "Žádost skončila. Požádejte počítač znovu.",
-      "digitsWrong": {
-        "few": "Číslice nesouhlasí. Zbývají {count} pokusy.",
-        "many": "Číslice nesouhlasí. Zbývá {count} pokusu.",
-        "one": "Číslice nesouhlasí. Zbývá {count} pokus.",
-        "other": "Číslice nesouhlasí. Zbývá {count} pokusů."
-      },
-      "digitsUsedUp": "Číslice nesouhlasily. Požádejte počítač znovu.",
-      "requestEndedByComputer": "Počítač žádost ukončil. Požádejte ho znovu.",
-      "serviceUnreachable": "Párovací službu Stelly se nepodařilo zastihnout. Zkontrolujte připojení k internetu, nebo použijte offline kód.",
-      "shortOff": "Krátké kódy jsou na tomto zařízení vypnuté. Použijte offline kód.",
       "shortUsedUp": "Chybné pokusy vyčerpaly krátké kódy pro toto párování. Použijte QR kód, nebo začněte párování znovu.",
-      "tooManyCodes": "Z této sítě teď přišlo příliš mnoho kódů. Počkejte minutu, nebo použijte offline kód.",
-      "serviceRefused": "Párovací služba Stelly kód odmítla ({status}). Použijte offline kód.",
-      "serviceBusy": "Párovací služba Stelly je zaneprázdněná. Zkuste to znovu, nebo použijte offline kód.",
       "shortFormat": "Kód by měl mít 9 písmen a číslic, například K7M-Q2X-49P.",
       "shortGone": "Platnost kódu vypršela nebo kód neexistuje. Zkontrolujte ho, nebo zobrazte na počítači nový.",
       "tooManyTries": "Z této sítě teď přišlo příliš mnoho pokusů. Počkejte minutu a zkuste to znovu.",

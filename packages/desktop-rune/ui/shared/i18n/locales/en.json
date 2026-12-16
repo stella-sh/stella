@@ -6409,17 +6409,14 @@
     "forgetBody": "This device stops connecting to it. Its chats stay on that computer.",
     "computerChat": "{name}'s Stella",
     "pair": {
-      "intro": "Scan this with Stella on your phone. On another computer, enter the code below in Stella under Use another computer's Stella.",
-      "copy": "Copy code",
+      "intro": "Scan with Stella on your phone or enter the code below on another computer.",
+      "scan": "Scan this with Stella on your phone.",
       "shortLabel": "Short pairing code",
-      "useOffline": "Use offline code",
-      "noShort": "Short codes need the internet. Paste this code on the other computer instead.",
       "finishing": "Waiting for {name} to finish connecting…"
     },
     "enter": {
       "title": "Use another computer's Stella",
       "intro": "Enter the code from that computer's Settings › Account › Connect a device.",
-      "introAfterNearby": "Or enter the code from that computer's Settings › Account › Connect a device.",
       "label": "Code",
       "connect": "Connect",
       "connecting": "Connecting…"
@@ -6429,7 +6426,6 @@
       "lastSeen": "Last seen {time}",
       "notYet": "Not connected yet",
       "online": "Online",
-      "onlineRelay": "Online through a relay",
       "offline": "Asleep or offline",
       "updateComputer": "Needs a Stella update",
       "updateDevice": "Update Stella here to connect",
@@ -6449,26 +6445,6 @@
       "appsTitle": "{name}'s apps",
       "memoryEmpty": "Nothing saved yet."
     },
-    "local": {
-      "label": "Find devices on this network",
-      "description": "Phones and computers on the same network can pair without a code. Your computer may ask to allow local network access."
-    },
-    "nearby": {
-      "title": "Nearby computers",
-      "looking": "Looking for computers on this network…",
-      "waiting": "Allow it on {name} to continue.",
-      "connectTo": "Connect to {name}",
-      "digitsTitle": "Connect to {name}",
-      "digitsIntro": "Enter the six digits {name} is showing now.",
-      "digitsLabel": "Six-digit code",
-      "denied": "{name} didn't allow it.",
-      "ended": "{name} ended the request. Try again.",
-      "requestTitle": "{name} wants to use this computer's Stella",
-      "requestIntro": "Enter this code on {name} to let it in. If you didn't ask for this, don't allow it.",
-      "deny": "Don't allow",
-      "allow": "Allow",
-      "allowIntro": "Allow it only if you're connecting {name} right now."
-    },
     "errors": {
       "notACode": "That isn't a Stella pairing code.",
       "codeIncomplete": "That pairing code is incomplete. Copy it again.",
@@ -6482,31 +6458,7 @@
       "closed": "The computer closed the connection.",
       "codeUsed": "That pairing code has expired or was already used. Show a new one on the computer.",
       "notPaired": "This device isn't paired to that computer.",
-      "nearbyUnavailable": "Finding computers on this network isn't available here.",
-      "nearbyOff": "Finding computers on this network is off. Turn it on in Settings.",
-      "nearbyBusy": "That computer is answering another device. Try again in a moment.",
-      "nearbyRefused": "That computer doesn't take nearby devices.",
-      "nearbyNotLocal": "That computer only pairs nearby devices on its own network. Use its QR code or short code instead.",
-      "nearbyPaused": {
-        "one": "That computer paused nearby pairing after too many tries. Try again in {count} minute, or use its QR code.",
-        "other": "That computer paused nearby pairing after too many tries. Try again in {count} minutes, or use its QR code."
-      },
-      "nearbyDeclined": "That computer didn't accept the request.",
-      "nearbyDenied": "That computer didn't allow it.",
-      "digitsNeeded": "Enter the six digits shown on the computer.",
-      "requestEnded": "Ask the computer again: that request ended.",
-      "digitsWrong": {
-        "one": "Those digits don't match. {count} try left.",
-        "other": "Those digits don't match. {count} tries left."
-      },
-      "digitsUsedUp": "Those digits didn't match. Ask the computer again.",
-      "requestEndedByComputer": "The computer ended the request. Ask it again.",
-      "serviceUnreachable": "Couldn't reach Stella's pairing service. Check the internet connection, or use the offline code.",
-      "shortOff": "Short codes are off on this device. Use the offline code.",
       "shortUsedUp": "Wrong tries used up the short codes for this pairing. Use the QR code, or start pairing again.",
-      "tooManyCodes": "Too many codes from this network just now. Wait a minute, or use the offline code.",
-      "serviceRefused": "Stella's pairing service refused the code ({status}). Use the offline code.",
-      "serviceBusy": "Stella's pairing service is busy. Try again, or use the offline code.",
       "shortFormat": "That code should be 9 letters and numbers, like K7M-Q2X-49P.",
       "shortGone": "That code has expired or doesn't exist. Check it, or show a new one on the computer.",
       "tooManyTries": "Too many tries from this network just now. Wait a minute and try again.",

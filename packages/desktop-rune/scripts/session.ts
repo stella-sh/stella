@@ -1317,7 +1317,6 @@ async function startRun() {
     STELLA_BUN_PATH: BUN,
     ...(claudeLogin ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {}),
     ...(process.env.STELLA_P2P_NAME?.trim() ? { STELLA_P2P_NAME: process.env.STELLA_P2P_NAME.trim() } : {}),
-    ...(process.env.STELLA_P2P_RELAY?.trim() ? { STELLA_P2P_RELAY: process.env.STELLA_P2P_RELAY.trim() } : {}),
     ...(process.env.STELLA_P2P_RENDEZVOUS?.trim() ? { STELLA_P2P_RENDEZVOUS: process.env.STELLA_P2P_RENDEZVOUS.trim() } : {}),
     ...(backendUrl ? { VITE_STELLA_BACKEND_URL: backendUrl } : {}),
     ...(process.env.STELLA_WEB_URL?.trim() ? { VITE_STELLA_WEB_URL: process.env.STELLA_WEB_URL.trim() } : {}),
