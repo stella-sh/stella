@@ -2026,6 +2026,7 @@ const hookEvent = async (ctx: OwnerContext, raw: unknown): Promise<HookOutcome> 
   const args = hookArgs(raw);
   const row = readWakeRow(ctx.db, args.scheduleId);
   const trigger = row ? triggerOf(row) : null;
+  if (!row && ctx.db.one("SELECT 1 FROM content_schedules WHERE schedule_id=?", args.scheduleId)) return { outcome: "gone", revoke: false };
   if (!row || trigger?.source !== "webhook" || trigger.tokenHash !== args.tokenHash) return { outcome: "gone", revoke: true };
   if (row.status === "done") return { outcome: "gone", revoke: false };
   const headers = stringMap(args.headers);

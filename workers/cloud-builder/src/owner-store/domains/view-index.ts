@@ -93,6 +93,7 @@ const idFromRecordArgs = (args: unknown): string | null => {
 
 export const viewIndexDomain = {
   ...baseDomain,
+  purge: undefined,
   calls: {
     ...baseDomain.calls,
     "viewIndex.record": {

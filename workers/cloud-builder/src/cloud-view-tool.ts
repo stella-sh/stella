@@ -201,7 +201,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       try {
         shown = (await context.ownerInternal("viewIndex.get", { id: viewIndexId(context.conversationId, wanted) })) as IndexedViewSource | null;
       } catch {
-        shown = null;
+        return failure("The saved view couldn't be read. Try again.");
       }
       if (!shown) return failure(`This chat has no view with slug "${wanted}". Give the slug a task reported, or write the view with title and source.`);
       title ||= shown.title;
@@ -254,7 +254,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         isNew = !existing;
         savedData = existing?.data !== undefined ? { data: existing.data } : {};
       } catch {
-        savedData = {};
+        return failure("The saved view could not be checked. Try again.");
       }
     }
     if (review.id && !isNew) return failure(reviewConflict);
@@ -353,7 +353,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       try {
         await context.ownerInternal("viewIndex.record", version);
       } catch {
-        // The version still reaches the devices through this call; only the Apps list misses it.
+        return failure("The view couldn't be saved to your account. Try again.");
       }
     }
     const where = saved ? ` A copy is in their Drive at ${filePath}${hasData ? ` (data in ${slug}.data.json)` : ""}.` : "";

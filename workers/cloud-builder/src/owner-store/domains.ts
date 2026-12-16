@@ -1,3 +1,4 @@
+import { contentDomain } from "./content-domain.js";
 import { dormantDomain } from './dormant-threads.js';
 import { eventArchiveDomain } from "./event-archive.js";
 import { catalogDomain, routeDrive } from "./drive-routes.js";
@@ -102,6 +103,7 @@ export const ownerDomains: OwnerDomain[] = [
   viewStorageDomain,
   viewsDomain,
   viewIndexDomain,
+  contentDomain,
   activityDomain,
   presenceDomain,
   freeComputerDomain,

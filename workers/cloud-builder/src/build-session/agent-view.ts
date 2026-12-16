@@ -24,7 +24,8 @@ export const serveAgentViewRequest = async (
       const found = (await ownerGateStub(env.OWNER_GATES, turn.ownerId)
         .ownerInternal({ name: "viewIndex.get", args: { id: viewIndexId(conversationId, body.slug) }, ownerGeneration: turn.ownerGeneration })
         .catch(() => null)) as RpcResponse<IndexedViewSource | null> | null;
-      if (found?.ok && found.value?.data !== undefined) data = { data: found.value.data };
+      if (!found?.ok) return reply({ ok: false, error: "The saved view couldn't be checked. Try again." });
+      if (found.value?.data !== undefined) data = { data: found.value.data };
     }
     const outcome = await renderCloudViewShot(env, turn.ownerId, { title: body.title, source: body.source, ...data });
     return reply({ ok: true, ...outcome });
