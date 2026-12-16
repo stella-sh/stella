@@ -2135,7 +2135,9 @@ export class OwnerStore {
           if (this.pendingReads.get(key) !== state) return;
           const attachment = this.liveAttachment(socket);
           if (!attachment || attachment.connId !== row.conn_id || attachment.caller.expiresAtMs <= Date.now()) return;
-          if (state.again) {
+          // A reset between GET and completion can win the race with the
+          // coalesced invalidation. Re-evaluate reads; never replay an edit.
+          if (state.again || (content && !value.ok && value.error.code === "CONFLICT")) {
             state.again = false;
             result = read(Date.now());
             continue;

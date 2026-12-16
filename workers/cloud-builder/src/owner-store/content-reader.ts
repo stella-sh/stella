@@ -37,24 +37,38 @@ const integrity = (problem: string) => {
   });
 };
 
-const checkedBytes = async (ctx: OwnerContext, pack: Pack, current?: () => boolean): Promise<Uint8Array> => {
-  let object: R2ObjectBody | null;
-  let bytes: Uint8Array;
+// Do not leave an uncancellable arrayBuffer() accumulating bytes after a
+// timeout. Reserve exactly the advertised size and cancel before yielding
+// the archive lane. A GET that times out before headers never starts a read.
+const download = async (ctx: OwnerContext, pack: Pack) => {
   try {
-    object = await withTimeout(ctx.env.CONVERSATION_ARCHIVE.get(objectKey(ctx, pack)), 10_000, "Saved content GET timed out.");
-    if (object && object.size <= 8 * 1024 * 1024) {
-      bytes = new Uint8Array(await withTimeout(object.arrayBuffer(), 10_000, "Saved content download timed out."));
+    const object = await withTimeout(ctx.env.CONVERSATION_ARCHIVE.get(objectKey(ctx, pack)), 10_000, "Saved content GET timed out.");
+    if (!object) return "missing";
+    if (object.size === 0 || object.size > 8 * 1024 * 1024) {
+      await object.body.cancel().catch(() => undefined);
+      return "size";
+    }
+    const reader = object.body.getReader({ mode: "byob" });
+    try {
+      const response = await withTimeout(reader.readAtLeast(object.size, new Uint8Array(object.size)), 10_000, "Saved content download timed out.");
+      if (response.done || response.value.byteLength !== object.size) throw unavailable();
+      return response.value;
+    } finally {
+      await reader.cancel().catch(() => undefined);
     }
   } catch {
     // Network, timeout and R2 service errors tell us nothing about the bytes.
     throw unavailable();
   }
+};
+
+const checkedBytes = async (ctx: OwnerContext, pack: Pack, current?: () => boolean): Promise<Uint8Array> => {
+  const bytes = await download(ctx, pack);
   // A re-pack or deletion during GET can legitimately remove the old key.
   if (current && !current()) throw unavailable();
-  if (!object) throw integrity("missing");
-  if (object.size > 8 * 1024 * 1024) throw integrity("size");
-  if (digest(bytes!) !== pack.sha) throw integrity("digest");
-  return bytes!;
+  if (typeof bytes === "string") throw integrity(bytes);
+  if (digest(bytes) !== pack.sha) throw integrity("digest");
+  return bytes;
 };
 
 const unpack = (pack: Pack, bytes: Uint8Array) => {
