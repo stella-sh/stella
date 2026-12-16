@@ -109,7 +109,7 @@ export const CONVERSATIONS_DROP_CATCH_UPS_MIGRATION = {
   statements: [`DROP TABLE IF EXISTS catch_ups`],
 };
 
-const REPAIR_DELETED = "conversations.repairDeletedContent";
+export const REPAIR_DELETED = "conversations.repairDeletedContent";
 const REPAIR_PAGE = 32;
 
 // Old deletion events could arrive before conversation.created and leave a
@@ -118,8 +118,9 @@ const REPAIR_PAGE = 32;
 const repairDeleted: JobDef = {
   maxAttempts: Infinity,
   run: (ctx, payload) => {
-    if (readOwnerState(ctx.db).purge) return;
-    const { after = 0 } = payload as { after?: number };
+    const { after = 0, approvedGeneration } = payload as { after?: number; approvedGeneration?: string };
+    const state = readOwnerState(ctx.db);
+    if (state.purge || state.generation !== approvedGeneration) return;
     const rows = ctx.db.all<{ cursor: number; conversation_id: string; deleted_at: number | null }>(
       "SELECT rowid AS cursor, conversation_id, deleted_at FROM conversations WHERE rowid > ? ORDER BY rowid LIMIT ?",
       after, REPAIR_PAGE,
@@ -135,7 +136,7 @@ const repairDeleted: JobDef = {
       }
     }
     if (rows.length === REPAIR_PAGE) {
-      ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { after: rows.at(-1)!.cursor }, { id: REPAIR_DELETED });
+      ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { after: rows.at(-1)!.cursor, approvedGeneration }, { id: REPAIR_DELETED });
     }
   },
 };
@@ -618,12 +619,7 @@ export const conversationsDomain = {
     CONVERSATIONS_DROP_EDITS_MIGRATION,
     CONVERSATIONS_MAIN_MIGRATION,
     CONVERSATIONS_DROP_CATCH_UPS_MIGRATION,
-    {
-      id: "conversations.5-repair-deleted-content",
-      statements: [
-        `INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload) VALUES ('${REPAIR_DELETED}','${REPAIR_DELETED}',0,'{}')`,
-      ],
-    },
+
   ],
   purge: purgeConversationData,
   internal: {

@@ -8,7 +8,6 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
     ["conversations.4-drop-catch-ups","7e81322ae7c5db15"],
-    ["conversations.5-repair-deleted-content","74f6052a979c9cfc"],
     ["agent-threads.1-init","847eee9fd245d358"],
     ["agent-threads.2-dispatch-prompts","4315be5810aa0468"],
     ["agent-threads.3-drop-workspace-fork","82c36bb810034029"],
@@ -783,7 +782,6 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER event_move_cleanup AFTER DELETE ON agent_turns BEGIN DELETE FROM event_facts WHERE turn_id=OLD.turn_id; END",
   ],
   seeds: [
-    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload) VALUES ('conversations.repairDeletedContent','conversations.repairDeletedContent',0,'{}')",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",
