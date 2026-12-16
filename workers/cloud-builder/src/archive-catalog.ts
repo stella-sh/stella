@@ -28,11 +28,17 @@ const schema = [
   `CREATE TABLE garbage (path TEXT PRIMARY KEY) WITHOUT ROWID`,
 ];
 
-const digest = (text: string) => Uint8Array.from(createHash("sha256").update(text).digest().subarray(0, 16)).buffer;
+const digest = (text: string, bytes = 16) =>
+  Uint8Array.from(createHash("sha256").update(text).digest().subarray(0, bytes)).buffer;
+// Client keys are arbitrary, including another dispatch's ID. Separate both
+// hash inputs and stored widths: even a synthetic 16-byte status alias can
+// only match a retired client key, never an ID or an active dispatch.
+const dispatchIdDigest = (id: string) => digest(`dispatch-id\0${id}`, 17);
+const clientDigest = (key: string) => digest(`dispatch-client\0${key}`);
 const reserved = "dsp:retired:";
 const keyOf = (text: string) => text.startsWith(reserved) && /^[0-9a-f]{32}$/.test(text.slice(reserved.length))
   ? Uint8Array.from(Buffer.from(text.slice(reserved.length), "hex")).buffer
-  : digest(text);
+  : dispatchIdDigest(text);
 const unavailable = () => new Error("The archive is unavailable. Try again shortly.");
 export type ArchivedDispatch = DispatchRow | { retired: string } | null;
 
@@ -118,7 +124,7 @@ export class ArchiveCatalog extends DurableObject<Cloudflare.Env> {
 
   async dispatch(id: ArchiveIdentity, key: string, byId: boolean): Promise<ArchivedDispatch> {
     this.check(id);
-    const hash = byId ? keyOf(key) : digest(key);
+    const hash = byId ? keyOf(key) : clientDigest(key);
     const retired = () => ({ retired: byId ? key : reserved + Buffer.from(hash).toString("hex") });
     if (this.guarded(hash)) return retired();
     const row = this.db.exec<{ path: string; slot: number }>(
@@ -137,8 +143,8 @@ export class ArchiveCatalog extends DurableObject<Cloudflare.Env> {
       this.accept(write);
       const groups = new Map<string, DispatchRow[]>();
       for (const row of rows) {
-        const id = digest(row.dispatch_id);
-        const key = digest(row.idempotency_key);
+        const id = dispatchIdDigest(row.dispatch_id);
+        const key = clientDigest(row.idempotency_key);
         if (this.guarded(id) || this.guarded(key)) {
           this.db.exec("INSERT OR IGNORE INTO retired VALUES (?), (?)", id, key);
           continue;
@@ -161,7 +167,7 @@ export class ArchiveCatalog extends DurableObject<Cloudflare.Env> {
             "INSERT INTO packs(path,conversation,expires) VALUES(?,?,?) RETURNING id", path, conversation, expires,
           ).one();
           group.forEach((row, slot) => this.db.exec("INSERT INTO placed VALUES(?,?,?,?)",
-            digest(row.dispatch_id), digest(row.idempotency_key), pack.id, slot));
+            dispatchIdDigest(row.dispatch_id), clientDigest(row.idempotency_key), pack.id, slot));
         });
       }
     });

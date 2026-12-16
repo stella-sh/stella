@@ -46,8 +46,10 @@ its own compact expiring index in the gate. The two SQLite budgets are separate.
 - Move only closed, released and fully reported dispatches after six hours.
   Keep full replay including routing fingerprint for at least 180 days since
   update (one UTC day of expiry granularity per conversation). Atomically
-  retire both dispatch ID and client key to a permanent SHA-256/128
-  `WITHOUT ROWID` set. No link between keys, text or original ID survives
+  retire dispatch IDs and client keys to a permanent `WITHOUT ROWID` set.
+  Use separate SHA-256 domains, 17 bytes for IDs and 16 for client keys; a
+  key may literally be another ID. Every reader, including rollback, needs
+  this format before the first import. No link between keys or original text survives
   there. This includes withdrawals. Conversation erasure retires its packs;
   reset keeps guards. Only account deletion destroys them.
 - Client UUIDs have no trustworthy age. Desktop submit retries (10 min),
@@ -125,8 +127,8 @@ Local SQLite measured 132 B for media UUIDs, 150 B for container UUIDs and
 200-character caller IDs plus attempt suffix would make it ~3.9 GB if every
 request used them. No production ID distribution was assumed available.
 
-The child separately projects ~5.1 GB at five years with batching: 62.3M
-retired digests × 23.8 B, 3.4M current entries × 121 B, 9.1M media entries
+The child separately projects ~5.2 GB at five years with batching: 62.3M
+retired digests × ~24.5 B, 3.4M current entries × ~125 B, 9.1M media entries
 × 344 B, plus manifests (~294 B per dispatch pack). Singleton packs and long
 identifiers use more. Guards and media keep growing with account lifetime.
 Long outages, giant payloads, unresolved starts/settlements and unusual GPU
