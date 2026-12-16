@@ -437,7 +437,6 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_starter_inputs",
     "agent_report_outbox",
     "agent_teammate_waits",
-    "agent_events",
     "usage_limit_backoff",
     "usage_limit_pauses",
     "claude_model_switches",

@@ -276,15 +276,19 @@ const enqueuePurge = (ctx: OwnerContext): void => {
     retireHistory(ctx.db, ctx.jobs, thread_id);
   }
 };
-const erasePage = async (ctx: OwnerContext, prefix: string) => {
+type Progress = { progressed: boolean };
+const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new Error("History archive unavailable during deletion");
   const page = await bucket.list({ prefix, limit: 1000 });
-  if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
+  if (page.objects.length) {
+    await bucket.delete(page.objects.map((o) => o.key));
+    progress.progressed = true;
+  }
   return !page.truncated;
 };
 
-const retireBatch = async (ctx: OwnerContext) => {
+const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed: false }) => {
   pruneUploads(ctx.db);
   const rows = ctx.db.all<{ incarnation: string; thread_id: string; legacy: number }>(
     "SELECT * FROM history_deletions LIMIT 8",
@@ -299,19 +303,20 @@ const retireBatch = async (ctx: OwnerContext) => {
         return;
       if (!incarnation.startsWith("legacy:")) {
         await releasingStub(ctx.env.THREAD_HISTORIES.getByName(incarnation)).retire();
-        if (!(await erasePage(ctx, await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation })))) return;
+        if (!(await erasePage(ctx, await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation }), progress))) return;
       }
       if (legacy) {
         for (const table of historyTables) {
-          reclaimHistoryPage(ctx, table, threadId);
+          if (reclaimHistoryPage(ctx, table, threadId)) progress.progressed = true;
           if (ctx.db.one(`SELECT 1 FROM ${table} WHERE thread_id = ? LIMIT 1`, threadId)) return;
         }
       }
       // An old request Worker can have staged v1 chunks even for a routed thread.
       const suffix = `${await sha256Hex(threadId)}/`;
-      if (!(await erasePage(ctx, (await agentLogsPrefix(ctx.ownerId)) + suffix))) return;
-      if (!(await erasePage(ctx, (await ownerPrefix(ctx.ownerId)) + suffix))) return;
+      if (!(await erasePage(ctx, (await agentLogsPrefix(ctx.ownerId)) + suffix, progress))) return;
+      if (!(await erasePage(ctx, (await ownerPrefix(ctx.ownerId)) + suffix, progress))) return;
       ctx.db.run("DELETE FROM history_deletions WHERE incarnation = ?", incarnation);
+      progress.progressed = true;
     }),
   );
   return !!ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1");
@@ -320,29 +325,24 @@ const retireBatch = async (ctx: OwnerContext) => {
 // Account purge may start before a single helper was copied. A full-table
 // DELETE with millions of indexed rows can outlive every alarm retry. Use
 // the same persistent drain even for an old owner with no routes at all.
-const eraseAccountPage = async (ctx: OwnerContext): Promise<boolean> => {
+const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<boolean> => {
   enqueuePurge(ctx);
-  if (await retireBatch(ctx)) return true;
+  if (await retireBatch(ctx, progress)) return true;
   if (ctx.db.one("SELECT 1 FROM history_routes LIMIT 1") || ctx.db.one("SELECT 1 FROM history_uploads LIMIT 1")) return true;
   for (const table of [...historyTables, "agent_log_holders"] as const) {
-    reclaimHistoryPage(ctx, table);
+    if (reclaimHistoryPage(ctx, table)) progress.progressed = true;
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
   ctx.db.run("DELETE FROM history_conflicts");
   if (ctx.db.memory && [...ctx.db.memory.keys()].some((key) => key.startsWith("history.writers:"))) return true;
   if (ctx.env.CONVERSATION_ARCHIVE) {
     for (const prefix of [historyRoot, agentLogsPrefix, ownerPrefix]) {
-      if (!(await erasePage(ctx, await prefix(ctx.ownerId)))) return true;
+      if (!(await erasePage(ctx, await prefix(ctx.ownerId), progress))) return true;
     }
   }
   return false;
 };
 
-const drain = async (ctx: OwnerContext, all: boolean) => {
-  const pending = all ? await eraseAccountPage(ctx) : await retireBatch(ctx);
-  if (pending) ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
-  return { pending };
-};
 // Never make unrelated dispatches wait on a child RPC or a bucket sweep. A
 // crash just leaves the next alarm to pick up the durable retirement list.
 const retireJob = (ctx: OwnerContext) => {
@@ -389,6 +389,8 @@ export const historyDomain = {
     ctx.jobs.cancel(COPY_JOB);
     stopLegacyLogArchive(ctx);
     if (ctx.db.memory?.has("history.retiring") || ctx.db.memory?.has("owner.archiveWorking")) return { pending: true };
-    return await drain(ctx, true);
+    const progress = { progressed: false };
+    const pending = await eraseAccountPage(ctx, progress);
+    return { pending, progressed: progress.progressed };
   },
 } satisfies OwnerDomain;

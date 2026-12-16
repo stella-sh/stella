@@ -25,7 +25,7 @@ const editTriggers = historyTables.flatMap((table) =>
   ["INSERT", "UPDATE", "DELETE"].map((action) => {
     const ref = action === "DELETE" ? "OLD" : "NEW";
     return `CREATE TRIGGER history_${table}_${action} AFTER ${action} ON ${table}
-    WHEN EXISTS (SELECT 1 FROM history_copy WHERE thread_id = ${ref}.thread_id)
+    WHEN EXISTS (SELECT 1 FROM history_copy WHERE thread_id = ${ref}.thread_id AND position <> 'overflow')
     BEGIN INSERT INTO history_edits (kind, row_key) VALUES
       ('${table}', json_array(${historyKeys[table].map((k) => `${ref}.${k}`).join(", ")})); END`;
   }),
@@ -47,6 +47,11 @@ export const HISTORY_READER: Migration = {
     `CREATE TABLE history_edits (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, row_key TEXT NOT NULL)`,
     `CREATE TABLE history_deletions (incarnation TEXT PRIMARY KEY, thread_id TEXT NOT NULL, legacy INTEGER NOT NULL)`,
     "CREATE INDEX history_deletions_thread ON history_deletions(thread_id)",
+    // A parked rollback reader may see unbounded edits to the same helper.
+    // On overflow stop journalling. The source is still authoritative; the
+    // writer must retire this incomplete child before restarting from scratch.
+    `CREATE TRIGGER history_backlog AFTER INSERT ON history_edits WHEN NEW.id >= 4096
+      BEGIN UPDATE history_copy SET position='overflow' WHERE id=1; END`,
     ...editTriggers,
   ],
 };
@@ -206,6 +211,11 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   if (!copy) return "done";
   if (copy === "cleanup") return "cleanup";
   const threadId = copy.thread_id;
+  if (copy.position === "overflow") {
+    await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
+    if (copying(ctx.db)?.incarnation === copy.incarnation) ctx.storage.transactionSync(() => clear(ctx.db));
+    return "cleanup";
+  }
   const cursor = JSON.parse(copy.position) as Cursor;
   const rows = snapshot(ctx, threadId, cursor);
   const { page, through } = rows.length ? { page: rows, through: 0 } : delta(ctx.db, threadId);
@@ -249,7 +259,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
       stub.importPage({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation }, ticket, page),
     ]);
     const current = copying(ctx.db);
-    if (current?.incarnation !== copy.incarnation || current.ticket !== ticket) return "busy";
+    if (current?.incarnation !== copy.incarnation || current.ticket !== ticket || current.position === "overflow") return "busy";
     if (actual !== expected) throw new Error("History readback mismatch; original retained");
     ctx.storage.transactionSync(() => {
       ctx.db.run("UPDATE history_copy SET position = ? WHERE id = 1", JSON.stringify(cursor));
