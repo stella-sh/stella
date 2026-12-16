@@ -59,7 +59,9 @@ import {
   orchestratorFenceLeaseReceiptKey,
 } from "./constants.js";
 import {
+  OwnerFenceBusyError,
   OwnerPurgeFenceError,
+  ownerFenceRefused,
   OwnerFenceLeaseConflictError,
   OwnerFenceRegistrationUncertainError,
   mintOrchestratorTurnCapability,
@@ -749,9 +751,12 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
                 admittedDestinations = result.destinations;
               if (result.admission.ok && "spareThreadId" in result)
                 admittedSpareThreadId = result.spareThreadId;
-              return result.lease.status === "registered"
-                ? { generation: result.lease.generation }
-                : null;
+              if (result.lease.status === "registered") return { generation: result.lease.generation };
+              if (result.lease.status === "refused") {
+                const refused = ownerFenceRefused({ status: result.lease.httpStatus, code: result.lease.code });
+                if (refused instanceof OwnerFenceBusyError) throw refused;
+              }
+              return null;
             },
           );
           admission = observed.result?.admission;
@@ -773,6 +778,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
             admission = result.admission;
           } else {
             await this.releaseOwnerGate({ ownerId, turnId });
+            if (error instanceof OwnerFenceBusyError) return turnStartErrorResponse("internal", error.message, true);
             return turnStartErrorResponse(
               error instanceof OwnerFenceRegistrationUncertainError
                 ? "internal"
@@ -1055,6 +1061,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           );
         }
         await this.unregisterOwnerTurn(turn);
+        if (error instanceof OwnerFenceBusyError) return await refuse("internal", error.message, true);
         if (error instanceof OwnerPurgeFenceError) {
           return await refuse(
             "owner_purged",

@@ -283,7 +283,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ownerGeneration: authority.ownerGeneration,
       turnId,
     };
-    const fenceGeneration = await this.registerOwnerTurn(fenced);
+    const fenceGeneration = await this.registerOwnerTurn(fenced).catch(async (error: unknown) => {
+      await this.unregisterOwnerTurn(fenced).catch(() => undefined);
+      throw error;
+    });
     const leaseId = fenced.ownerPurgeLeaseId;
     try {
       if (!leaseId) throw new OwnerPurgeFenceError();
@@ -314,15 +317,29 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       });
       const gateway = this.env.MODEL_GATEWAY;
       if (!gateway) throw new Error("Model gateway is not configured.");
+      const release = async () => {
+        if (released) return;
+        released = true;
+        await this.unregisterOwnerTurn(fenced);
+      };
+      let requests = 0;
+      let retired = false;
+      const answered = () => {
+        requests -= 1;
+        if (retired && requests === 0) this.ctx.waitUntil(release().catch(() => undefined));
+      };
       return {
         memoryEnabled: memory.preference.memoryEnabled,
         fetch: async (request) => {
-          const current = await currentGrant();
-          const active = this.localOwnerModelGrants.begin(
-            current.grant,
-            current.expected,
-            request.signal,
-          );
+          requests += 1;
+          let active: ReturnType<typeof this.localOwnerModelGrants.begin>;
+          try {
+            const current = await currentGrant();
+            active = this.localOwnerModelGrants.begin(current.grant, current.expected, request.signal);
+          } catch (error) {
+            answered();
+            throw error;
+          }
           try {
             const response = await guardedModelFetch({
               request: new Request(request, { signal: active.requestSignal }),
@@ -333,15 +350,20 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 active.assertValid();
               },
             });
-            return releaseOwnerModelGrantAfterBody(response, active.release);
+            return releaseOwnerModelGrantAfterBody(response, () => {
+              active.release();
+              answered();
+            });
           } catch (error) {
             active.release();
+            answered();
             throw error;
           }
         },
-        release: async () => {
-          released = true;
-          await this.unregisterOwnerTurn(fenced);
+        release,
+        retire: async () => {
+          retired = true;
+          if (requests === 0) await release();
         },
       };
     } catch (error) {
