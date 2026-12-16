@@ -93,8 +93,8 @@ export function PhonePictureStage({ src, drawn = null }: { src: string; drawn?: 
   return (
     <col grow={1} minH={0} w="full" align="center" pt={insets.safeTop + 6} pb={insets.mediaBottom}>
       <box grow={1} minH={0} w="full" clip={0} center>
-        {under ? <image src={under} fit="contain" absolute={STAGE_FILL} w="full" h="full" radius={0} /> : null}
-        <image src={src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+        {under ? <image src={under} fit="contain" absolute={STAGE_FILL} w={448} minW="full" maxW="full" h="full" radius={0} /> : null}
+        <image src={src} fit="contain" w={448} minW="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
       </box>
     </col>
   );

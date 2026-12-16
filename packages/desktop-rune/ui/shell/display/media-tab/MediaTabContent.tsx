@@ -18,7 +18,7 @@ import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useT } from "@/shared/i18n";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
-import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
+import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
 import { AudioControls, AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
@@ -349,16 +349,15 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
         <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} />
       ) : (
-      // Keep both the placeholder and the actual picture fitted inside the inverse-scaled wrapper.
+      // Zoom only the wrapper: use the same raster as the sliding preview.
       <box ref={zoom.wrap} w="full" h="full" center>
-        {under ? <image src={under} scale={ZOOM_MAX} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+        {under ? <image src={under} fit="contain" absolute={FILL} w={448} minW="full" maxW="full" h="full" radius={0} /> : null}
         <image
           // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
           key={picture ? path : url}
-          scale={ZOOM_MAX}
           src={shown.url}
           fit="contain"
-          w="full"
+          w={448} minW="full"
           h="full"
           maxW="full"
           maxH="full"
@@ -607,8 +606,8 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
         {picture ? (
           picture.src ? (
             <>
-              {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
-              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+              {under ? <image src={under} fit="contain" absolute={FILL} w={448} minW="full" maxW="full" h="full" radius={0} /> : null}
+              <image src={picture.src} fit="contain" w={448} minW="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
             </>
           ) : picture.state === "arriving" ? (
             <ImageArriving />
@@ -626,7 +625,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
             }}
           />
         ) : null}
-        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
+        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w={448} minW="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
       </box>
     </col>
   );
