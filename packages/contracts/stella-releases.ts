@@ -217,6 +217,292 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-16",
+    release: 114,
+    at: "2026-12-16T23:37:50.000Z",
+    title: "Your files on every computer",
+    summary: "Open a file Stella links to on another computer, play videos right in a View, and let Stella update while tasks are running.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Open files on another computer", text: "If Stella links to a file in a reply or a View, you can open it on your other computers too. No need to copy it to Drive yourself." },
+      { title: "Pictures, audio and video in Views", text: "See pictures from Drive and play audio and video without leaving the View." },
+      { title: "Automatic updates", text: "When you step away from Stella, updates now go in by themselves even if tasks are still running." },
+    ],
+    more: ["In Files, you can clear the copies Stella makes for links without deleting the originals.", "If a reply stalls or your message gets no answer, Stella now says so instead of waiting.", "The working mark in chat keeps moving until Stella finishes.", "A long chat opens at the newest message even on a slow connection.", "As you dictate a long message, the message box scrolls with your words unless you scroll back up.", "When you pick an option in a reply, your choice stays marked on every device.", "If a cloud task can't save its files, Stella keeps them and tries again."],
+    translations: {
+      es: {
+        title: "Tus archivos en todos tus ordenadores",
+        summary: "Abre en otro ordenador los archivos que enlaza Stella, reproduce vídeos en una Vista y deja que Stella se actualice mientras hay tareas en marcha.",
+        highlights: [
+          { title: "Abre archivos en otro ordenador", text: "Si Stella incluye un enlace a un archivo en una respuesta o una Vista, también puedes abrirlo en tus otros ordenadores. No hace falta que lo copies a Drive." },
+          { title: "Imágenes, audio y vídeo en las Vistas", text: "Mira imágenes de Drive y reproduce audio y vídeo sin salir de la Vista." },
+          { title: "Actualizaciones automáticas", text: "Cuando dejas de usar Stella un rato, las actualizaciones se instalan solas aunque haya tareas en marcha." },
+        ],
+        more: ["En Archivos puedes borrar las copias que Stella crea para los enlaces sin eliminar los originales.", "Si una respuesta se atasca o tu mensaje se queda sin respuesta, Stella te avisa en vez de seguir esperando.", "El indicador de actividad del chat sigue moviéndose hasta que Stella termina.", "Los chats largos se abren en el último mensaje incluso con una conexión lenta.", "Al dictar un mensaje largo, el cuadro de texto se desplaza al ritmo de tus palabras, salvo que te desplaces hacia arriba.", "Si eliges una opción en una respuesta, queda marcada en todos tus dispositivos.", "Si una tarea en la nube no puede guardar sus archivos, Stella los conserva y vuelve a intentarlo."],
+      },
+      fr: {
+        title: "Vos fichiers sur tous vos ordinateurs",
+        summary: "Ouvrez sur un autre ordinateur les fichiers liés par Stella, regardez des vidéos dans une Vue et laissez Stella se mettre à jour pendant les tâches.",
+        highlights: [
+          { title: "Ouvrir un fichier sur un autre ordinateur", text: "Si Stella ajoute un lien vers un fichier dans une réponse ou une Vue, vous pouvez aussi l’ouvrir sur vos autres ordinateurs. Inutile de le copier vous-même sur Drive." },
+          { title: "Images, son et vidéo dans les Vues", text: "Affichez les images de Drive et lisez des fichiers audio et vidéo sans quitter la Vue." },
+          { title: "Mises à jour automatiques", text: "Quand vous laissez Stella de côté, les mises à jour s’installent toutes seules, même si des tâches sont en cours." },
+        ],
+        more: ["Dans Fichiers, vous pouvez effacer les copies que Stella crée pour les liens sans supprimer les originaux.", "Si une réponse se bloque ou si votre message reste sans réponse, Stella vous prévient au lieu d’attendre.", "L’indicateur d’activité du chat reste animé jusqu’à ce que Stella ait terminé.", "Même avec une connexion lente, une longue conversation s’ouvre sur le dernier message.", "Quand vous dictez un long message, la zone de saisie défile au fil de vos mots, sauf si vous remontez dans le texte.", "L’option que vous choisissez dans une réponse reste cochée sur tous vos appareils.", "Si une tâche dans le cloud ne peut pas enregistrer ses fichiers, Stella les conserve et réessaie."],
+      },
+      de: {
+        title: "Deine Dateien auf jedem Computer",
+        summary: "Öffne von Stella verlinkte Dateien auf einem anderen Computer, spiele Videos direkt in einer Ansicht ab und lass Stella auch bei laufenden Aufgaben Updates installieren.",
+        highlights: [
+          { title: "Dateien auf einem anderen Computer öffnen", text: "Verlinkt Stella in einer Antwort oder Ansicht eine Datei, kannst du sie auch auf deinen anderen Computern öffnen. Du musst sie nicht selbst in Drive kopieren." },
+          { title: "Bilder, Audio und Video in Ansichten", text: "Sieh dir Bilder aus Drive an und spiele Audio und Videos ab, ohne die Ansicht zu verlassen." },
+          { title: "Automatische Updates", text: "Wenn du Stella eine Weile nicht benutzt, werden Updates von selbst installiert, auch wenn noch Aufgaben laufen." },
+        ],
+        more: ["Unter „Dateien“ kannst du die Kopien löschen, die Stella für Links erstellt, ohne die Originale zu löschen.", "Wenn eine Antwort hängen bleibt oder deine Nachricht unbeantwortet bleibt, sagt Stella dir Bescheid, statt weiter zu warten.", "Die Aktivitätsanzeige im Chat bewegt sich, bis Stella fertig ist.", "Auch bei einer langsamen Verbindung öffnet sich ein langer Chat bei der neuesten Nachricht.", "Beim Diktieren einer langen Nachricht scrollt das Eingabefeld mit, es sei denn, du scrollst nach oben.", "Wählst du in einer Antwort eine Option aus, bleibt sie auf allen Geräten markiert.", "Kann eine Cloud-Aufgabe ihre Dateien nicht speichern, behält Stella sie und versucht es erneut."],
+      },
+      it: {
+        title: "I tuoi file su ogni computer",
+        summary: "Apri su un altro computer i file a cui Stella rimanda, guarda i video direttamente in una Vista e lascia che Stella si aggiorni mentre le attività sono in corso.",
+        highlights: [
+          { title: "Apri i file su un altro computer", text: "Se Stella inserisce un link a un file in una risposta o in una Vista, puoi aprirlo anche sugli altri tuoi computer. Non serve copiarlo su Drive." },
+          { title: "Immagini, audio e video nelle Viste", text: "Guarda le immagini di Drive e riproduci audio e video senza uscire dalla Vista." },
+          { title: "Aggiornamenti automatici", text: "Quando smetti di usare Stella per un po’, gli aggiornamenti si installano da soli anche se ci sono attività in corso." },
+        ],
+        more: ["In File puoi eliminare le copie che Stella crea per i link senza cancellare gli originali.", "Se una risposta si blocca o un messaggio resta senza risposta, Stella ti avvisa invece di aspettare.", "L’indicatore di attività nella chat continua a muoversi finché Stella non ha finito.", "Anche con una connessione lenta, le chat lunghe si aprono sull’ultimo messaggio.", "Quando detti un messaggio lungo, il testo scorre man mano che parli, a meno che non torni verso l’alto.", "Se scegli un’opzione in una risposta, resta selezionata su tutti i dispositivi.", "Se un’attività nel cloud non riesce a salvare i file, Stella li conserva e riprova."],
+      },
+      pt: {
+        title: "Seus arquivos em todos os computadores",
+        summary: "Abra em outro computador os arquivos que a Stella envia por link, assista a vídeos em uma Visualização e deixe a Stella se atualizar enquanto as tarefas estão em andamento.",
+        highlights: [
+          { title: "Abra arquivos em outro computador", text: "Se a Stella incluir um link para um arquivo em uma resposta ou Visualização, você também poderá abri-lo nos seus outros computadores. Não é preciso copiá-lo para o Drive." },
+          { title: "Imagens, áudio e vídeo nas Visualizações", text: "Veja imagens do Drive e reproduza áudio e vídeo sem sair da Visualização." },
+          { title: "Atualizações automáticas", text: "Quando você para de usar a Stella por um tempo, as atualizações são instaladas automaticamente, mesmo com tarefas em andamento." },
+        ],
+        more: ["Em Arquivos, você pode apagar as cópias que a Stella cria para os links sem excluir os originais.", "Se uma resposta travar ou sua mensagem ficar sem resposta, a Stella avisa em vez de continuar esperando.", "O indicador de atividade no chat continua se mexendo até a Stella terminar.", "Mesmo com uma conexão lenta, as conversas longas abrem na mensagem mais recente.", "Ao ditar uma mensagem longa, a caixa de texto acompanha sua fala, a menos que você role para cima.", "Quando você escolhe uma opção em uma resposta, ela fica marcada em todos os dispositivos.", "Se uma tarefa na nuvem não conseguir salvar os arquivos, a Stella os mantém e tenta de novo."],
+      },
+      nl: {
+        title: "Je bestanden op elke computer",
+        summary: "Open bestanden waar Stella naar linkt op een andere computer, speel video’s af in een Weergave en laat Stella updates installeren terwijl er taken lopen.",
+        highlights: [
+          { title: "Bestanden openen op een andere computer", text: "Zet Stella een link naar een bestand in een antwoord of Weergave? Dan kun je het ook op je andere computers openen. Je hoeft het niet zelf naar Drive te kopiëren." },
+          { title: "Afbeeldingen, audio en video in Weergaven", text: "Bekijk afbeeldingen uit Drive en speel audio en video af zonder de Weergave te verlaten." },
+          { title: "Automatische updates", text: "Als je Stella even niet gebruikt, worden updates vanzelf geïnstalleerd, ook als er nog taken lopen." },
+        ],
+        more: ["In Bestanden kun je de kopieën die Stella voor links maakt wissen zonder de originelen te verwijderen.", "Als een antwoord blijft hangen of je bericht onbeantwoord blijft, laat Stella het je weten in plaats van te wachten.", "De activiteitsindicator in de chat blijft bewegen tot Stella klaar is.", "Ook bij een trage verbinding opent een lange chat bij het nieuwste bericht.", "Als je een lang bericht dicteert, scrolt het tekstvak met je woorden mee, tenzij je zelf omhoog scrolt.", "Kies je een optie in een antwoord, dan blijft die op al je apparaten gemarkeerd.", "Als een cloudtaak de bestanden niet kan opslaan, bewaart Stella ze en probeert het opnieuw."],
+      },
+      ru: {
+        title: "Ваши файлы на любом компьютере",
+        summary: "Открывайте файлы по ссылкам от Stella на другом компьютере, смотрите видео прямо в Представлении и обновляйте Stella, пока задачи выполняются.",
+        highlights: [
+          { title: "Открывайте файлы на другом компьютере", text: "Если Stella добавит ссылку на файл в ответ или Представление, вы сможете открыть его и на других своих компьютерах. Копировать файл в Drive вручную не нужно." },
+          { title: "Изображения, аудио и видео в Представлениях", text: "Смотрите изображения из Drive, слушайте аудио и смотрите видео, не выходя из Представления." },
+          { title: "Автоматические обновления", text: "Когда вы на время отвлекаетесь от Stella, обновления устанавливаются сами, даже если задачи ещё выполняются." },
+        ],
+        more: ["В разделе «Файлы» можно удалить копии, которые Stella создаёт для ссылок, не затронув оригиналы.", "Если ответ завис или сообщение осталось без ответа, Stella сообщит об этом, а не будет ждать дальше.", "Индикатор в чате движется, пока Stella не закончит работу.", "Даже при медленном соединении длинный чат открывается на последнем сообщении.", "Когда вы диктуете длинное сообщение, текст прокручивается вслед за вашими словами, если только вы не прокрутите его вверх.", "Выбранный в ответе вариант остаётся отмеченным на всех устройствах.", "Если облачной задаче не удаётся сохранить файлы, Stella оставляет их у себя и повторяет попытку."],
+      },
+      ja: {
+        title: "どのパソコンでも自分のファイルを",
+        summary: "Stella がリンクしたファイルを別のパソコンで開いたり、ビューで動画を再生したりできます。タスクの実行中も Stella は自動で更新されます。",
+        highlights: [
+          { title: "別のパソコンでファイルを開く", text: "Stella が返信やビューに載せたリンクから、ほかのパソコンでもファイルを開けます。自分で Drive にコピーする必要はありません。" },
+          { title: "ビューで画像・音声・動画を楽しむ", text: "ビューを開いたまま、Drive の画像を見たり、音声や動画を再生したりできます。" },
+          { title: "自動更新", text: "Stella をしばらく操作しないと、タスクの実行中でも更新が自動で適用されます。" },
+        ],
+        more: ["「ファイル」では、元のファイルを残したまま、Stella がリンク用に作ったコピーを削除できます。", "返信が途中で止まったり、メッセージに返事がなかったりすると、Stella は待ち続けずにそのことをお知らせします。", "チャットの作業中マークが、Stella の作業が終わるまで動き続けます。", "通信が遅くても、長いチャットは最新のメッセージの位置で開きます。", "長いメッセージを音声で入力すると、話すのに合わせて入力欄がスクロールします。自分で上にスクロールすると止まります。", "返信の中で選んだ項目は、どのデバイスでも選択されたままになります。", "クラウドのタスクでファイルを保存できなかった場合、Stella はファイルを保持してもう一度保存を試みます。"],
+      },
+      "zh-Hans": {
+        title: "在每台电脑上打开你的文件",
+        summary: "在另一台电脑上打开 Stella 链接的文件，直接在视图里播放视频，还能让 Stella 在任务运行时自动更新。",
+        highlights: [
+          { title: "在另一台电脑上打开文件", text: "如果 Stella 在回复或视图中放了文件链接，你也可以在自己的其他电脑上打开文件，不必自己复制到 Drive。" },
+          { title: "视图里的图片、音频和视频", text: "不用离开视图，就能查看 Drive 中的图片，播放音频和视频。" },
+          { title: "自动更新", text: "当你暂时不使用 Stella 时，即使还有任务在运行，更新也会自动安装。" },
+        ],
+        more: ["在“文件”中，你可以清除 Stella 为链接创建的副本，不会删掉原件。", "如果回复卡住了，或你的消息没有得到回复，Stella 会告诉你，而不是一直等下去。", "聊天中的工作指示图标会一直动到 Stella 完成工作。", "即使网速很慢，打开很长的聊天时也会直接显示最新消息。", "语音输入长消息时，输入框会跟着你说的话滚动，除非你手动向上滚动。", "在回复中选定一个选项后，所有设备上都会保留选中标记。", "如果云端任务无法保存文件，Stella 会保留文件并再次尝试。"],
+      },
+      "zh-Hant": {
+        title: "在每台電腦上開啟你的檔案",
+        summary: "在另一台電腦上開啟 Stella 連結的檔案，直接在檢視中播放影片，還能讓 Stella 在任務執行時自動更新。",
+        highlights: [
+          { title: "在另一台電腦上開啟檔案", text: "如果 Stella 在回覆或檢視中附上檔案連結，你也能在自己的其他電腦上開啟檔案，不必自己複製到 Drive。" },
+          { title: "檢視中的圖片、音訊和影片", text: "不用離開檢視，就能查看 Drive 中的圖片，播放音訊和影片。" },
+          { title: "自動更新", text: "當你暫時不使用 Stella 時，即使還有任務在執行，更新也會自動安裝。" },
+        ],
+        more: ["在「檔案」中，你可以清除 Stella 為連結建立的副本，不會刪除原始檔案。", "如果回覆卡住，或你的訊息沒有得到回覆，Stella 會告訴你，不再一直等下去。", "聊天中的工作指示圖示會持續動到 Stella 完成工作為止。", "即使網路很慢，開啟很長的對話時也會直接顯示最新訊息。", "用語音輸入長訊息時，輸入框會隨著你說的話捲動，除非你手動往上捲動。", "在回覆中選定一個選項後，所有裝置都會保留選取標記。", "如果雲端任務無法儲存檔案，Stella 會保留檔案並再次嘗試。"],
+      },
+      ko: {
+        title: "어느 컴퓨터에서나 내 파일 열기",
+        summary: "Stella가 링크한 파일을 다른 컴퓨터에서 열고, 뷰에서 바로 동영상을 재생하세요. 작업이 진행 중이어도 Stella가 자동으로 업데이트됩니다.",
+        highlights: [
+          { title: "다른 컴퓨터에서 파일 열기", text: "Stella가 답변이나 뷰에 파일 링크를 넣으면 다른 컴퓨터에서도 파일을 열 수 있어요. 직접 Drive에 복사할 필요가 없어요." },
+          { title: "뷰에서 사진, 오디오, 동영상 보기", text: "뷰를 벗어나지 않고 Drive의 사진을 보고 오디오와 동영상을 재생할 수 있어요." },
+          { title: "자동 업데이트", text: "Stella를 잠시 사용하지 않으면 작업이 진행 중이어도 업데이트가 자동으로 설치돼요." },
+        ],
+        more: ["파일에서 원본은 그대로 두고 Stella가 링크용으로 만든 사본만 삭제할 수 있어요.", "답변이 멈추거나 메시지에 답이 오지 않으면 Stella가 계속 기다리는 대신 알려 줘요.", "채팅의 작업 중 표시가 Stella가 일을 마칠 때까지 계속 움직여요.", "연결이 느려도 긴 채팅을 열면 최신 메시지가 바로 보여요.", "긴 메시지를 받아쓰기로 입력할 때 직접 위로 스크롤하지 않는 한 말하는 내용에 맞춰 입력창이 스크롤돼요.", "답변에서 선택한 항목은 모든 기기에서 선택된 상태로 유지돼요.", "클라우드 작업에서 파일을 저장하지 못하면 Stella가 파일을 보관하고 다시 시도해요."],
+      },
+      pl: {
+        title: "Twoje pliki na każdym komputerze",
+        summary: "Otwieraj pliki z linków od Stelli na innym komputerze, oglądaj filmy w Widoku i pozwól Stelli aktualizować się w trakcie zadań.",
+        highlights: [
+          { title: "Otwieraj pliki na innym komputerze", text: "Jeśli Stella doda link do pliku w odpowiedzi lub Widoku, otworzysz go też na innych swoich komputerach. Nie musisz samodzielnie kopiować pliku do Drive." },
+          { title: "Obrazy, dźwięk i wideo w Widokach", text: "Oglądaj obrazy z Drive i odtwarzaj dźwięk oraz filmy bez wychodzenia z Widoku." },
+          { title: "Automatyczne aktualizacje", text: "Gdy przez chwilę nie korzystasz ze Stelli, aktualizacje instalują się same, nawet jeśli zadania nadal trwają." },
+        ],
+        more: ["W sekcji Pliki możesz usunąć kopie tworzone przez Stellę na potrzeby linków, nie usuwając oryginałów.", "Jeśli odpowiedź utknie lub wiadomość pozostanie bez odpowiedzi, Stella da Ci znać, zamiast dalej czekać.", "Wskaźnik pracy na czacie porusza się, dopóki Stella nie skończy.", "Nawet przy wolnym połączeniu długi czat otwiera się na najnowszej wiadomości.", "Gdy dyktujesz długą wiadomość, pole tekstowe przewija się w miarę mówienia, chyba że przewiniesz je w górę.", "Opcja wybrana w odpowiedzi pozostaje zaznaczona na wszystkich urządzeniach.", "Jeśli zadanie w chmurze nie może zapisać plików, Stella zachowuje je i próbuje ponownie."],
+      },
+      sv: {
+        title: "Dina filer på alla datorer",
+        summary: "Öppna filer som Stella länkar till på en annan dator, spela upp videor direkt i en Vy och låt Stella uppdateras medan uppgifter körs.",
+        highlights: [
+          { title: "Öppna filer på en annan dator", text: "Om Stella länkar till en fil i ett svar eller en Vy kan du öppna den på dina andra datorer också. Du behöver inte kopiera den till Drive själv." },
+          { title: "Bilder, ljud och video i Vyer", text: "Se bilder från Drive och spela upp ljud och video utan att lämna Vyn." },
+          { title: "Automatiska uppdateringar", text: "När du tar en paus från Stella installeras uppdateringar av sig själva även om uppgifter fortfarande körs." },
+        ],
+        more: ["I Filer kan du ta bort kopiorna som Stella skapar för länkar utan att radera originalen.", "Om ett svar fastnar eller ditt meddelande blir utan svar säger Stella till i stället för att vänta.", "Aktivitetsindikatorn i chatten fortsätter att röra sig tills Stella är klar.", "Även med en långsam anslutning öppnas en lång chatt vid det senaste meddelandet.", "När du dikterar ett långt meddelande rullar textfältet med medan du pratar, om du inte själv rullar uppåt.", "När du väljer ett alternativ i ett svar förblir det markerat på alla enheter.", "Om en molnuppgift inte kan spara sina filer behåller Stella dem och försöker igen."],
+      },
+      nb: {
+        title: "Filene dine på alle datamaskiner",
+        summary: "Åpne filer Stella lenker til på en annen datamaskin, spill av videoer rett i en Visning og la Stella oppdatere seg mens oppgaver kjører.",
+        highlights: [
+          { title: "Åpne filer på en annen datamaskin", text: "Hvis Stella lenker til en fil i et svar eller en Visning, kan du også åpne den på de andre datamaskinene dine. Du trenger ikke kopiere den til Drive selv." },
+          { title: "Bilder, lyd og video i Visninger", text: "Se bilder fra Drive og spill av lyd og video uten å forlate Visningen." },
+          { title: "Automatiske oppdateringer", text: "Når du tar en pause fra Stella, installeres oppdateringer automatisk selv om oppgaver fortsatt kjører." },
+        ],
+        more: ["I Filer kan du fjerne kopiene Stella lager til lenker uten å slette originalene.", "Hvis et svar stopper opp eller meldingen din blir stående ubesvart, sier Stella fra i stedet for å vente.", "Aktivitetsindikatoren i chatten fortsetter å bevege seg til Stella er ferdig.", "Selv med treg forbindelse åpnes en lang chat på den nyeste meldingen.", "Når du dikterer en lang melding, ruller tekstfeltet i takt med det du sier, med mindre du ruller opp selv.", "Når du velger et alternativ i et svar, forblir det merket på alle enhetene dine.", "Hvis en skyoppgave ikke får lagret filene sine, beholder Stella dem og prøver igjen."],
+      },
+      da: {
+        title: "Dine filer på alle computere",
+        summary: "Åbn filer, som Stella linker til, på en anden computer, afspil videoer direkte i en Visning, og lad Stella opdatere, mens opgaver kører.",
+        highlights: [
+          { title: "Åbn filer på en anden computer", text: "Hvis Stella linker til en fil i et svar eller en Visning, kan du også åbne den på dine andre computere. Du behøver ikke selv kopiere den til Drive." },
+          { title: "Billeder, lyd og video i Visninger", text: "Se billeder fra Drive, og afspil lyd og video uden at forlade Visningen." },
+          { title: "Automatiske opdateringer", text: "Når du holder en pause fra Stella, installeres opdateringer af sig selv, selvom der stadig kører opgaver." },
+        ],
+        more: ["I Filer kan du fjerne de kopier, Stella laver til links, uden at slette originalerne.", "Hvis et svar går i stå, eller din besked ikke får et svar, siger Stella til i stedet for at vente.", "Aktivitetsindikatoren i chatten bevæger sig, indtil Stella er færdig.", "Selv med en langsom forbindelse åbner en lang chat ved den nyeste besked.", "Når du dikterer en lang besked, ruller tekstfeltet i takt med dine ord, medmindre du selv ruller op.", "Når du vælger en mulighed i et svar, forbliver den markeret på alle dine enheder.", "Hvis en opgave i skyen ikke kan gemme sine filer, beholder Stella dem og prøver igen."],
+      },
+      fi: {
+        title: "Tiedostosi kaikilla tietokoneillasi",
+        summary: "Avaa Stellan linkittämä tiedosto toisella tietokoneella, katso videoita suoraan Näkymässä ja anna Stellan päivittyä tehtävien aikana.",
+        highlights: [
+          { title: "Avaa tiedostoja toisella tietokoneella", text: "Jos Stella lisää tiedostolinkin vastaukseen tai Näkymään, voit avata tiedoston myös muilla tietokoneillasi. Sinun ei tarvitse kopioida sitä itse Driveen." },
+          { title: "Kuvat, ääni ja videot Näkymissä", text: "Katsele Driven kuvia ja toista ääntä ja videoita poistumatta Näkymästä." },
+          { title: "Automaattiset päivitykset", text: "Kun pidät tauon Stellan käytöstä, päivitykset asentuvat itsestään, vaikka tehtäviä olisi vielä käynnissä." },
+        ],
+        more: ["Tiedostot-osiossa voit poistaa Stellan linkkejä varten tekemät kopiot poistamatta alkuperäisiä tiedostoja.", "Jos vastaus jumittuu tai viestisi jää ilman vastausta, Stella ilmoittaa siitä eikä jää odottamaan.", "Keskustelun työskentelymerkki liikkuu, kunnes Stella on valmis.", "Pitkä keskustelu avautuu uusimman viestin kohdalta myös hitaalla yhteydellä.", "Kun sanelet pitkää viestiä, tekstikenttä vierii puheesi tahdissa, ellet itse vieritä ylöspäin.", "Vastauksesta valitsemasi vaihtoehto pysyy merkittynä kaikilla laitteillasi.", "Jos pilvitehtävä ei pysty tallentamaan tiedostojaan, Stella säilyttää ne ja yrittää uudelleen."],
+      },
+      cs: {
+        title: "Vaše soubory na každém počítači",
+        summary: "Otevřete soubor z odkazu od Stelly na jiném počítači, přehrávejte videa přímo v Zobrazení a nechte Stellu aktualizovat i během práce na úkolech.",
+        highlights: [
+          { title: "Otevírejte soubory na jiném počítači", text: "Pokud Stella vloží odkaz na soubor do odpovědi nebo Zobrazení, můžete soubor otevřít i na svých dalších počítačích. Nemusíte ho sami kopírovat do Drive." },
+          { title: "Obrázky, zvuk a video v Zobrazeních", text: "Prohlížejte si obrázky z Drive a přehrávejte zvuk a video přímo v Zobrazení." },
+          { title: "Automatické aktualizace", text: "Když Stellu chvíli nepoužíváte, aktualizace se nainstalují samy, i když ještě běží úkoly." },
+        ],
+        more: ["V části Soubory můžete odstranit kopie, které Stella vytváří pro odkazy, aniž byste smazali originály.", "Když se odpověď zasekne nebo vaše zpráva zůstane bez odpovědi, Stella vám dá vědět, místo aby dál čekala.", "Ukazatel aktivity v chatu se pohybuje, dokud Stella práci nedokončí.", "I při pomalém připojení se dlouhý chat otevře u nejnovější zprávy.", "Když diktujete dlouhou zprávu, textové pole se posouvá podle toho, jak mluvíte, pokud sami neposunete text nahoru.", "Možnost vybraná v odpovědi zůstane označená na všech zařízeních.", "Když se úkolu v cloudu nepodaří uložit soubory, Stella je uchová a zkusí to znovu."],
+      },
+      el: {
+        title: "Τα αρχεία σου σε κάθε υπολογιστή",
+        summary: "Άνοιξε αρχεία από συνδέσμους της Stella σε άλλον υπολογιστή, δες βίντεο σε μια Προβολή και άφησε τη Stella να ενημερώνεται ενώ εκτελούνται εργασίες.",
+        highlights: [
+          { title: "Άνοιξε αρχεία σε άλλον υπολογιστή", text: "Αν η Stella βάλει σύνδεσμο προς ένα αρχείο σε απάντηση ή Προβολή, μπορείς να το ανοίξεις και στους άλλους υπολογιστές σου. Δεν χρειάζεται να το αντιγράψεις στο Drive." },
+          { title: "Εικόνες, ήχος και βίντεο στις Προβολές", text: "Δες εικόνες από το Drive και παίξε αρχεία ήχου και βίντεο χωρίς να φύγεις από την Προβολή." },
+          { title: "Αυτόματες ενημερώσεις", text: "Όταν σταματάς για λίγο να χρησιμοποιείς τη Stella, οι ενημερώσεις εγκαθίστανται αυτόματα, ακόμα κι αν εκτελούνται εργασίες." },
+        ],
+        more: ["Στα Αρχεία μπορείς να διαγράψεις τα αντίγραφα που φτιάχνει η Stella για τους συνδέσμους χωρίς να διαγράψεις τα πρωτότυπα.", "Αν μια απάντηση κολλήσει ή το μήνυμά σου μείνει αναπάντητο, η Stella σε ενημερώνει αντί να περιμένει.", "Η ένδειξη δραστηριότητας στη συνομιλία συνεχίζει να κινείται μέχρι να τελειώσει η Stella.", "Ακόμα και με αργή σύνδεση, μια μεγάλη συνομιλία ανοίγει στο πιο πρόσφατο μήνυμα.", "Όταν υπαγορεύεις ένα μεγάλο μήνυμα, το πεδίο κειμένου κυλά όσο μιλάς, εκτός αν κάνεις κύλιση προς τα πάνω.", "Η επιλογή που κάνεις σε μια απάντηση παραμένει σημειωμένη σε όλες τις συσκευές σου.", "Αν μια εργασία στο cloud δεν μπορεί να αποθηκεύσει τα αρχεία της, η Stella τα κρατά και δοκιμάζει ξανά."],
+      },
+      tr: {
+        title: "Dosyalarınız her bilgisayarda",
+        summary: "Stella’nın bağlantı verdiği dosyaları başka bir bilgisayarda açın, videoları doğrudan Görünüm içinde oynatın ve görevler sürerken Stella’nın güncellenmesine izin verin.",
+        highlights: [
+          { title: "Dosyaları başka bir bilgisayarda açın", text: "Stella bir yanıta veya Görünüme dosya bağlantısı eklediğinde dosyayı diğer bilgisayarlarınızda da açabilirsiniz. Drive’a kendiniz kopyalamanız gerekmez." },
+          { title: "Görünümlerde resim, ses ve video", text: "Görünümden ayrılmadan Drive’daki resimlere bakın, ses ve video dosyalarını oynatın." },
+          { title: "Otomatik güncellemeler", text: "Stella’yı kullanmaya ara verdiğinizde görevler hâlâ sürse bile güncellemeler kendiliğinden yüklenir." },
+        ],
+        more: ["Dosyalar bölümünde, Stella’nın bağlantılar için oluşturduğu kopyaları asıl dosyaları silmeden kaldırabilirsiniz.", "Bir yanıt takılırsa veya mesajınız yanıtsız kalırsa Stella beklemek yerine size haber verir.", "Sohbetteki çalışma göstergesi Stella işini bitirene kadar hareket eder.", "Bağlantı yavaş olsa bile uzun sohbetler en yeni mesajdan açılır.", "Sesle uzun bir mesaj yazarken siz yukarı kaydırmadıkça mesaj kutusu konuşmanızı takip eder.", "Bir yanıtta seçtiğiniz seçenek tüm cihazlarınızda işaretli kalır.", "Buluttaki bir görev dosyalarını kaydedemezse Stella dosyaları saklar ve tekrar dener."],
+      },
+      ro: {
+        title: "Fișierele tale pe orice computer",
+        summary: "Deschide pe alt computer fișierele către care Stella trimite linkuri, redă videoclipuri direct într-o Vizualizare și lasă Stella să se actualizeze în timp ce rulează sarcini.",
+        highlights: [
+          { title: "Deschide fișiere pe alt computer", text: "Dacă Stella include un link către un fișier într-un răspuns sau într-o Vizualizare, îl poți deschide și pe celelalte computere ale tale. Nu trebuie să-l copiezi tu în Drive." },
+          { title: "Imagini, sunet și video în Vizualizări", text: "Vezi imagini din Drive și redă fișiere audio și video fără să ieși din Vizualizare." },
+          { title: "Actualizări automate", text: "Când iei o pauză de la Stella, actualizările se instalează singure chiar dacă încă rulează sarcini." },
+        ],
+        more: ["În Fișiere poți șterge copiile create de Stella pentru linkuri fără să ștergi originalele.", "Dacă un răspuns se blochează sau mesajul tău rămâne fără răspuns, Stella te anunță în loc să mai aștepte.", "Indicatorul de activitate din chat se mișcă până când Stella termină.", "Chiar și cu o conexiune lentă, o conversație lungă se deschide la cel mai recent mesaj.", "Când dictezi un mesaj lung, textul se derulează pe măsură ce vorbești, dacă nu derulezi tu în sus.", "Opțiunea aleasă într-un răspuns rămâne bifată pe toate dispozitivele tale.", "Dacă o sarcină din cloud nu își poate salva fișierele, Stella le păstrează și încearcă din nou."],
+      },
+      hu: {
+        title: "A fájljaid minden számítógépeden",
+        summary: "Nyisd meg a Stella által belinkelt fájlokat másik gépen, játssz le videókat közvetlenül a Nézetben, és hagyd, hogy Stella futó feladatok mellett is frissüljön.",
+        highlights: [
+          { title: "Fájlok megnyitása másik gépen", text: "Ha Stella egy fájlra mutató linket tesz egy válaszba vagy Nézetbe, a többi gépeden is megnyithatod a fájlt. Nem kell magadnak a Drive-ra másolnod." },
+          { title: "Képek, hang és videó a Nézetekben", text: "A Nézetből való kilépés nélkül megnézheted a Drive-on tárolt képeket, és lejátszhatsz hangfájlokat és videókat." },
+          { title: "Automatikus frissítések", text: "Ha egy ideig nem használod Stellát, a frissítések maguktól települnek, akkor is, ha még futnak feladatok." },
+        ],
+        more: ["A Fájlok között az eredeti fájlok törlése nélkül eltávolíthatod a Stella által a linkekhez készített másolatokat.", "Ha egy válasz elakad, vagy az üzeneted válasz nélkül marad, Stella várakozás helyett szól.", "A csevegésben a munka jelzője addig mozog, amíg Stella végez.", "A hosszú beszélgetések lassú kapcsolat esetén is a legújabb üzenetnél nyílnak meg.", "Ha hosszú üzenetet diktálsz, a szövegmező követi a szavaidat, hacsak nem görgetsz feljebb.", "A válaszban kiválasztott lehetőség minden eszközödön bejelölve marad.", "Ha egy felhőben futó feladat nem tudja menteni a fájljait, Stella megőrzi őket, és újra próbálkozik."],
+      },
+      ar: {
+        title: "ملفاتك على كل أجهزة الكمبيوتر",
+        summary: "افتح الملفات التي تضع Stella روابطها على جهاز كمبيوتر آخر، وشاهد الفيديو مباشرةً في أي عرض، واسمح بتحديث Stella تلقائيًا أثناء تنفيذ المهام.",
+        highlights: [
+          { title: "فتح الملفات على كمبيوتر آخر", text: "إذا أضافت Stella رابطًا لملف في رد أو عرض، يمكنك فتحه على أجهزة الكمبيوتر الأخرى أيضًا. لا حاجة لنسخه بنفسك إلى Drive." },
+          { title: "الصور والصوت والفيديو في العروض", text: "شاهد صورك من Drive وشغّل الصوت والفيديو من دون مغادرة العرض." },
+          { title: "التحديثات التلقائية", text: "عندما تتوقف عن استخدام Stella لبعض الوقت، تُثبَّت التحديثات تلقائيًا حتى لو كانت هناك مهام قيد التنفيذ." },
+        ],
+        more: ["في «الملفات»، يمكنك حذف النسخ التي تنشئها Stella للروابط من دون حذف الملفات الأصلية.", "إذا تعثّر الرد أو بقيت رسالتك بلا إجابة، تخبرك Stella بذلك بدلًا من الانتظار.", "يظل مؤشر العمل في المحادثة متحركًا إلى أن تنتهي Stella.", "تُفتح المحادثات الطويلة عند أحدث رسالة حتى لو كان الاتصال بطيئًا.", "عند إملاء رسالة طويلة، يتحرك النص في مربع الرسالة مع كلامك ما لم تمرّر إلى أعلى.", "عندما تختار أحد الخيارات في رد، يظل اختيارك محددًا على جميع أجهزتك.", "إذا تعذّر على مهمة سحابية حفظ ملفاتها، تحتفظ بها Stella وتحاول مجددًا."],
+      },
+      hi: {
+        title: "हर कंप्यूटर पर आपकी फ़ाइलें",
+        summary: "Stella के दिए लिंक से दूसरे कंप्यूटर पर फ़ाइल खोलें, सीधे व्यू में वीडियो चलाएँ और काम चलते हुए भी Stella को अपडेट होने दें।",
+        highlights: [
+          { title: "दूसरे कंप्यूटर पर फ़ाइलें खोलें", text: "अगर Stella किसी जवाब या व्यू में किसी फ़ाइल का लिंक देती है, तो आप उसे अपने दूसरे कंप्यूटरों पर भी खोल सकते हैं। आपको खुद उसे Drive में कॉपी करने की ज़रूरत नहीं है।" },
+          { title: "व्यू में तस्वीरें, ऑडियो और वीडियो", text: "व्यू से बाहर जाए बिना Drive की तस्वीरें देखें और ऑडियो और वीडियो चलाएँ।" },
+          { title: "अपने आप अपडेट", text: "जब आप कुछ देर के लिए Stella का इस्तेमाल बंद करते हैं, तो काम जारी रहने पर भी अपडेट अपने आप इंस्टॉल हो जाते हैं।" },
+        ],
+        more: ["“फ़ाइलें” में आप मूल फ़ाइलें मिटाए बिना वे कॉपी हटा सकते हैं जो Stella लिंक के लिए बनाती है।", "अगर जवाब अटक जाए या आपके मैसेज का कोई जवाब न आए, तो Stella इंतज़ार करने के बजाय आपको बता देती है।", "चैट में काम जारी होने का निशान तब तक हिलता रहता है जब तक Stella का काम पूरा नहीं हो जाता।", "कनेक्शन धीमा हो तब भी लंबी चैट सबसे नए मैसेज पर खुलती है।", "जब आप बोलकर लंबा मैसेज लिखते हैं, तो मैसेज बॉक्स आपके शब्दों के साथ स्क्रॉल होता रहता है, जब तक कि आप खुद ऊपर स्क्रॉल न करें।", "जवाब में आप जो विकल्प चुनते हैं, वह आपके सभी डिवाइस पर चुना हुआ दिखता है।", "अगर क्लाउड में चल रहा कोई काम अपनी फ़ाइलें सेव नहीं कर पाता, तो Stella उन्हें रखती है और फिर से कोशिश करती है।"],
+      },
+      id: {
+        title: "File Anda di setiap komputer",
+        summary: "Buka file dari tautan Stella di komputer lain, putar video langsung di Tampilan, dan biarkan Stella memperbarui diri saat tugas berjalan.",
+        highlights: [
+          { title: "Buka file di komputer lain", text: "Jika Stella menyertakan tautan file dalam balasan atau Tampilan, Anda juga bisa membukanya di komputer Anda yang lain. Anda tidak perlu menyalinnya sendiri ke Drive." },
+          { title: "Gambar, audio, dan video di Tampilan", text: "Lihat gambar dari Drive serta putar audio dan video tanpa meninggalkan Tampilan." },
+          { title: "Pembaruan otomatis", text: "Saat Anda berhenti menggunakan Stella sejenak, pembaruan terpasang otomatis meski tugas masih berjalan." },
+        ],
+        more: ["Di File, Anda bisa menghapus salinan yang dibuat Stella untuk tautan tanpa menghapus file asli.", "Jika balasan terhenti atau pesan Anda tidak dijawab, Stella akan memberi tahu Anda alih-alih terus menunggu.", "Penanda aktivitas di obrolan terus bergerak hingga Stella selesai bekerja.", "Obrolan panjang terbuka di pesan terbaru meski koneksi lambat.", "Saat Anda mendiktekan pesan panjang, kotak pesan bergulir mengikuti ucapan Anda kecuali jika Anda menggulir ke atas.", "Opsi yang Anda pilih dalam balasan tetap ditandai di semua perangkat Anda.", "Jika tugas di cloud gagal menyimpan file, Stella mempertahankan file tersebut dan mencoba lagi."],
+      },
+      vi: {
+        title: "Tệp của bạn trên mọi máy tính",
+        summary: "Mở tệp từ liên kết Stella gửi trên máy tính khác, phát video ngay trong Chế độ xem và để Stella cập nhật khi các tác vụ vẫn đang chạy.",
+        highlights: [
+          { title: "Mở tệp trên máy tính khác", text: "Nếu Stella chèn liên kết đến một tệp trong câu trả lời hoặc Chế độ xem, bạn cũng có thể mở tệp đó trên các máy tính khác của mình. Bạn không cần tự sao chép tệp vào Drive." },
+          { title: "Hình ảnh, âm thanh và video trong Chế độ xem", text: "Xem ảnh từ Drive, phát âm thanh và video mà không cần rời Chế độ xem." },
+          { title: "Tự động cập nhật", text: "Khi bạn tạm ngừng dùng Stella, các bản cập nhật sẽ tự cài đặt dù vẫn có tác vụ đang chạy." },
+        ],
+        more: ["Trong mục Tệp, bạn có thể xóa các bản sao mà Stella tạo cho liên kết mà không xóa tệp gốc.", "Nếu câu trả lời bị gián đoạn hoặc tin nhắn của bạn không có hồi âm, Stella sẽ báo cho bạn thay vì tiếp tục chờ.", "Biểu tượng đang làm việc trong cuộc trò chuyện liên tục chuyển động cho đến khi Stella làm xong.", "Ngay cả khi kết nối chậm, cuộc trò chuyện dài vẫn mở ở tin nhắn mới nhất.", "Khi bạn đọc một tin nhắn dài để nhập bằng giọng nói, ô tin nhắn sẽ cuộn theo lời bạn nói trừ khi bạn cuộn lên.", "Khi bạn chọn một phương án trong câu trả lời, lựa chọn đó vẫn được đánh dấu trên mọi thiết bị.", "Nếu một tác vụ trên đám mây không lưu được tệp, Stella sẽ giữ lại các tệp đó và thử lại."],
+      },
+      th: {
+        title: "ไฟล์ของคุณบนคอมพิวเตอร์ทุกเครื่อง",
+        summary: "เปิดไฟล์จากลิงก์ที่ Stella ส่งให้บนคอมพิวเตอร์อีกเครื่อง เล่นวิดีโอในมุมมองได้เลย และให้ Stella อัปเดตขณะที่งานยังดำเนินอยู่",
+        highlights: [
+          { title: "เปิดไฟล์บนคอมพิวเตอร์อีกเครื่อง", text: "หาก Stella ใส่ลิงก์ไฟล์ไว้ในคำตอบหรือมุมมอง คุณก็เปิดไฟล์นั้นบนคอมพิวเตอร์เครื่องอื่นของคุณได้โดยไม่ต้องคัดลอกไปยัง Drive เอง" },
+          { title: "รูปภาพ เสียง และวิดีโอในมุมมอง", text: "ดูรูปภาพจาก Drive และเล่นเสียงกับวิดีโอได้โดยไม่ต้องออกจากมุมมอง" },
+          { title: "อัปเดตอัตโนมัติ", text: "เมื่อคุณหยุดใช้ Stella สักพัก ระบบจะติดตั้งอัปเดตให้เองแม้งานยังดำเนินอยู่" },
+        ],
+        more: ["ในส่วนไฟล์ คุณลบสำเนาที่ Stella สร้างไว้สำหรับลิงก์ได้โดยไม่ต้องลบต้นฉบับ", "หากคำตอบค้างหรือข้อความของคุณไม่ได้รับคำตอบ Stella จะแจ้งให้ทราบแทนที่จะรอต่อไป", "สัญลักษณ์การทำงานในแชตจะเคลื่อนไหวจนกว่า Stella จะทำงานเสร็จ", "แม้การเชื่อมต่อจะช้า แชตยาว ๆ ก็จะเปิดที่ข้อความล่าสุด", "เมื่อคุณพูดเพื่อพิมพ์ข้อความยาว ๆ ช่องข้อความจะเลื่อนตามคำพูดของคุณ เว้นแต่คุณจะเลื่อนกลับขึ้นไปเอง", "เมื่อเลือกตัวเลือกในคำตอบ ตัวเลือกนั้นจะยังมีเครื่องหมายกำกับบนอุปกรณ์ทุกเครื่องของคุณ", "หากงานบนคลาวด์บันทึกไฟล์ไม่ได้ Stella จะเก็บไฟล์ไว้แล้วลองอีกครั้ง"],
+      },
+      he: {
+        title: "הקבצים שלך בכל מחשב",
+        summary: "אפשר לפתוח במחשב אחר קובץ ש־Stella קישרה אליו, לנגן סרטונים ישירות בתצוגה ולתת ל־Stella להתעדכן בזמן שמשימות רצות.",
+        highlights: [
+          { title: "פתיחת קבצים במחשב אחר", text: "אם Stella מוסיפה קישור לקובץ בתשובה או בתצוגה, אפשר לפתוח אותו גם במחשבים האחרים שלך. אין צורך להעתיק אותו ל־Drive בעצמך." },
+          { title: "תמונות, שמע ווידאו בתצוגות", text: "אפשר לראות תמונות מ־Drive ולנגן שמע ווידאו בלי לצאת מהתצוגה." },
+          { title: "עדכונים אוטומטיים", text: "כשלוקחים הפסקה מהשימוש ב־Stella, העדכונים מותקנים אוטומטית גם אם משימות עדיין רצות." },
+        ],
+        more: ["ב״קבצים״ אפשר למחוק את העותקים ש־Stella יוצרת עבור קישורים בלי למחוק את הקבצים המקוריים.", "אם תשובה נתקעת או שההודעה שלך נשארת ללא מענה, Stella מודיעה על כך במקום להמשיך לחכות.", "סמל הפעילות בצ׳אט ממשיך לזוז עד ש־Stella מסיימת לעבוד.", "גם בחיבור איטי, שיחה ארוכה נפתחת בהודעה האחרונה.", "בהכתבת הודעה ארוכה, תיבת ההודעה נגללת בקצב הדיבור שלך, אלא אם גוללים חזרה למעלה.", "אפשרות שבחרת בתשובה נשארת מסומנת בכל המכשירים שלך.", "אם משימה בענן לא מצליחה לשמור את הקבצים שלה, Stella שומרת אותם אצלה ומנסה שוב."],
+      },
+    },
+  },
+  {
+    date: "2026-12-16",
     release: 113,
     at: "2026-12-16T18:57:58.082Z",
     title: "Cloud GPUs, and a sharper Browser",
