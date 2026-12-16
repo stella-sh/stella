@@ -1,12 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { mkdir } from "node:fs/promises";
+import { cliSessionStore } from "./cli-session-store.js";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type {
   ClaudeCodeEngine,
-  ClaudeCodeSessionRecord,
   ClaudeCodeSessionRef,
-  ClaudeCodeSessionStore,
   ClaudeCodeToolOutcome,
   ClaudeCodeTransport,
 } from "@stella/agent/engine/claude-code";
@@ -40,54 +37,6 @@ const toToolResult = (outcome: ClaudeCodeToolOutcome): ToolResult => {
   return {
     ...(outcome.isError ? { error: text || "The tool failed." } : { result: text }),
     ...(images.length > 0 ? { [TOOL_RESULT_AUTHORIZED_IMAGES]: images } : {}),
-  };
-};
-
-const sessionStore = (dataDir: string): ClaudeCodeSessionStore => {
-  const directory = path.join(dataDir, "agent", "antigravity-cli");
-  const file = (piSessionId: string) => path.join(directory, `${piSessionId.replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
-  const writes = new Map<string, Promise<void>>();
-  const save = async (target: string, contents: string) => {
-    await mkdir(directory, { recursive: true });
-    const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporary, contents);
-      await rename(temporary, target);
-    } catch (error) {
-      await rm(temporary, { force: true }).catch(() => undefined);
-      throw error;
-    }
-  };
-  return {
-    read: async (piSessionId) => {
-      try {
-        const parsed = JSON.parse(await readFile(file(piSessionId), "utf8")) as Partial<ClaudeCodeSessionRecord>;
-        const strings = (value: unknown) => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
-        const undelivered = strings(parsed.undelivered);
-        return {
-          ...(typeof parsed.cliSessionId === "string" ? { cliSessionId: parsed.cliSessionId } : {}),
-          ...(parsed.open === true ? { open: true as const } : {}),
-          seen: strings(parsed.seen),
-          ...(undelivered.length > 0 ? { undelivered } : {}),
-          ...(typeof parsed.context === "string" ? { context: parsed.context } : {}),
-          ...(typeof parsed.boundary === "string" ? { boundary: parsed.boundary } : {}),
-        };
-      } catch {
-        return undefined;
-      }
-    },
-    write: (piSessionId, record) => {
-      const target = file(piSessionId);
-      const contents = JSON.stringify(record);
-      const next = (writes.get(target) ?? Promise.resolve()).catch(() => undefined).then(() => save(target, contents));
-      writes.set(target, next);
-      void next
-        .catch(() => undefined)
-        .finally(() => {
-          if (writes.get(target) === next) writes.delete(target);
-        });
-      return next;
-    },
   };
 };
 
@@ -170,7 +119,7 @@ export const antigravityCliEngineFor = (session: OpenSession): Promise<ClaudeCod
       createClaudeCodeEngine({
         flavor: ANTIGRAVITY_CLI_FLAVOR,
         transport: transportFor(session, runtime),
-        sessions: sessionStore(session.config.get().stellaDataDirPath),
+        sessions: cliSessionStore(session.config.get().stellaDataDirPath, "antigravity-cli"),
         report: (error) => console.error("[antigravity-cli-engine]", error),
       }),
     );

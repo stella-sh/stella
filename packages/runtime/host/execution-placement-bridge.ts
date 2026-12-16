@@ -1190,7 +1190,8 @@ export class ExecutionPlacementBridge {
     presenceSessionId: string,
     challenge: { connectionId: string; nonce: string; hybrid: boolean },
   ) {
-    const availability = await this.currentAvailability();
+    // A hibernating socket's pre-proof attachment is limited to 2 KiB. Send the catalog after proof.
+    const { openCodeModels: _models, ...availability } = await this.currentAvailability();
     if (this.socket !== socket || socket.readyState !== 1) return;
     const begin: DevicePresenceDeviceFrame = {
       type: "begin",
@@ -1514,6 +1515,7 @@ export class ExecutionPlacementBridge {
     return {
       ready: availability.ready,
       capabilities: [...new Set(availability.capabilities)].sort(),
+      ...(availability.openCodeModels ? { openCodeModels: availability.openCodeModels } : {}),
       ...(availability.antigravityModels ? { antigravityModels: availability.antigravityModels } : {}),
       ...(availability.topTierPlans ? { topTierPlans: availability.topTierPlans } : {}),
       ...(availability.machine ? { machine: availability.machine } : {}),

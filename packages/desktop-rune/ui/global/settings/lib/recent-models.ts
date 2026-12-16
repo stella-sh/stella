@@ -43,6 +43,7 @@ export const recordRecentModel = (modelId: string): string[] => {
 };
 
 const OPEN_ENDED_ID_PREFIXES = [
+  "opencode-cli/",
   "openrouter/",
   "vercel-ai-gateway/",
   "local/",

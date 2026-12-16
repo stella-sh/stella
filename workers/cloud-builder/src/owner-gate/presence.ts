@@ -1,3 +1,4 @@
+import { isOpenCodeModelId } from "@stella/contracts/opencode-cli";
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import { topTierPlansOf } from "@stella/contracts/always-on-status";
 import { machineLoadOf } from "@stella/contracts/machine-load";
@@ -7,6 +8,7 @@ import {
   DEVICE_PRESENCE_RESTART_GRACE_MS,
   type DeviceAvailability,
   type DeviceDestination,
+  EXECUTION_CAPABILITIES,
   knownExecutionCapabilities,
   type ExecutionCapability,
 } from "@stella/contracts/turn-plane/placement";
@@ -182,6 +184,12 @@ const antigravityModelsField = (
   return antigravityModels.length > 0 ? { antigravityModels } : {};
 };
 
+const openCodeModelsField = (reported: unknown): Pick<DeviceAvailability, "openCodeModels"> => {
+  if (!Array.isArray(reported)) return {};
+  const openCodeModels = [...new Set(reported.filter(isOpenCodeModelId))].slice(0, 4096);
+  return openCodeModels.length ? { openCodeModels } : {};
+};
+
 const topTierPlansField = (reported: unknown): Pick<DeviceAvailability, "topTierPlans"> => {
   const topTierPlans = topTierPlansOf(reported);
   return topTierPlans.length > 0 ? { topTierPlans } : {};
@@ -206,13 +214,14 @@ export const parseAvailability = (
 ): DeviceAvailability | null => {
   if (!isRecord(value)) return null;
   if (typeof value.ready !== "boolean") return null;
-  if (!Array.isArray(value.capabilities) || value.capabilities.length > 16) {
+  if (!Array.isArray(value.capabilities) || value.capabilities.length > EXECUTION_CAPABILITIES.length) {
     return null;
   }
   return {
     ready: value.ready,
     capabilities: knownExecutionCapabilities(value.capabilities),
     ...antigravityModelsField(value.antigravityModels),
+    ...openCodeModelsField(value.openCodeModels),
     ...topTierPlansField(value.topTierPlans),
     ...machineField(value.machine),
   };
@@ -226,6 +235,7 @@ export type PresenceRow = {
   ready: number;
   capabilities: string;
   antigravity_models?: string | null;
+  opencode_models?: string | null;
   top_tier_plans?: string | null;
   machine_load?: string | null;
   protocol_version: number;
@@ -245,6 +255,7 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
     row.antigravity_models ? JSON.parse(row.antigravity_models) : undefined,
   ),
   ...topTierPlansField(row.top_tier_plans ? JSON.parse(row.top_tier_plans) : undefined),
+  ...openCodeModelsField(parsedJson(row.opencode_models)),
   ...machineField(parsedJson(row.machine_load)),
   protocolVersion: row.protocol_version,
   lastSeenAt: row.last_seen_at,
@@ -312,6 +323,7 @@ export const deviceDestination = (
             ready: connected && presence.ready,
             capabilities: presence.capabilities,
             ...antigravityModelsField(presence.antigravityModels),
+            ...openCodeModelsField(presence.openCodeModels),
             ...topTierPlansField(presence.topTierPlans),
             ...(connected ? machineField(presence.machine) : {}),
           }),

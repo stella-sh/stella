@@ -51,7 +51,7 @@ const PROVIDER_ALIASES: Record<string, string> = {
   codex: CHATGPT_PROVIDER_ID,
 };
 const PROVIDER_FAMILIES: Record<string, string[]> = { moonshotai: ["moonshotai", "kimi-coding"] };
-const ENGINE_PROVIDERS = new Set(["claude-code", "antigravity"]);
+const ENGINE_PROVIDERS = new Set(["claude-code", "antigravity", "opencode-cli"]);
 
 const parseLocal = (raw: string): ModelPick | undefined => {
   const trimmed = raw.trim();
@@ -79,6 +79,8 @@ export const parseModelPick = (pick: string | undefined): ModelPick | undefined 
   if (slash <= 0) return undefined;
   const provider = trimmed.slice(0, slash);
   const modelId = trimmed.slice(slash + 1).trim();
+  // A native OpenCode pick has two components. Leave existing OpenCode Zen API-key picks alone.
+  if (provider === "opencode" && modelId.includes("/")) return { kind: "engine", engine: "opencode-cli", modelId };
   if (ENGINE_PROVIDERS.has(provider.toLowerCase())) {
     return { kind: "engine", engine: provider.toLowerCase(), modelId: modelId || "default" };
   }

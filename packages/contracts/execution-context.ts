@@ -10,6 +10,7 @@ import {
   DEVICE_PRESENCE_RESTART_GRACE_MS,
   type DeviceDestination,
 } from "./turn-plane/placement.js";
+import { isOpenCodeCliReference } from "./opencode-cli.js";
 import { readEmoteAccess, renderEmoteAccess, type EmoteAccess } from "./emotes.js";
 import { ALWAYS_ON_ORCHESTRATOR_GUIDANCE } from "./always-on.js";
 import { machineLoadOf, machineLoadText, type MachineLoad } from "./machine-load.js";
@@ -18,18 +19,19 @@ export type ExecutionDestination =
   | { kind: "cloud" }
   | { kind: "device"; deviceId: string; label: string };
 
-export type DeviceEngine = "claude-code" | "chatgpt" | "antigravity";
+export type DeviceEngine = "claude-code" | "chatgpt" | "antigravity" | "opencode-cli";
 
 export type ExecutionContextDevice = Pick<
   DeviceDestination,
   "deviceId" | "label" | "online" | "reconnecting" | "updating" | "remoteExecutionEnabled" | "remoteExecution"
 > & { signedIn?: DeviceEngine[]; machine?: MachineLoad };
 
-const DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt", "antigravity"];
+const DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt", "antigravity", "opencode-cli"];
 const EXPECTED_DEVICE_ENGINES: readonly DeviceEngine[] = ["claude-code", "chatgpt"];
 const DEVICE_ENGINE_NAMES: Record<DeviceEngine, string> = {
   "claude-code": "Claude Code",
   chatgpt: "ChatGPT",
+  "opencode-cli": "OpenCode (opencode-cli/<provider>/<model>)",
   antigravity: "Google Antigravity (antigravity/<model> runs there, e.g. antigravity/gemini-4-neon)",
 };
 
@@ -40,6 +42,7 @@ export const deviceEngineSignIns = (capabilities: readonly unknown[] | undefined
 
 export const deviceEngineOfModel = (model: string): DeviceEngine | undefined => {
   const pick = model.trim().replace(/:fast$/u, "").replace(/:(?:low|medium|high|xhigh|max)$/u, "").toLowerCase();
+  if (isOpenCodeCliReference(pick)) return "opencode-cli";
   if (/^claude-code(?:\/|$)/u.test(pick)) return "claude-code";
   if (/^antigravity(?:\/|$)/u.test(pick)) return "antigravity";
   if (/^(?:chatgpt|codex|codex-cli)\//u.test(pick)) return "chatgpt";
@@ -50,6 +53,7 @@ const DEVICE_ENGINE_SIGN_IN: Record<DeviceEngine, string> = {
   "claude-code": "Claude Code",
   chatgpt: "ChatGPT",
   antigravity: "Google Antigravity",
+  "opencode-cli": "OpenCode",
 };
 
 export const deviceModelRefusal = (
@@ -59,6 +63,12 @@ export const deviceModelRefusal = (
   const engine = deviceEngineOfModel(model);
   if (!engine || !device?.online) return undefined;
   const capabilities: readonly unknown[] | undefined = device.availability?.capabilities;
+  if (engine === "opencode-cli" && capabilities?.includes("engine-sign-ins")) {
+    const id = model.trim().slice(model.trim().indexOf("/") + 1);
+    return device.availability?.openCodeModels?.includes(id)
+      ? undefined
+      : `${device.label?.trim() || device.deviceId} doesn’t offer "${model}" in OpenCode. Pick an available model or configure that provider on that computer.`;
+  }
   const runs =
     engine === "claude-code"
       ? !capabilities || capabilities.includes("claude-code")

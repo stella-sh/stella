@@ -66,7 +66,7 @@ import { claudeCodeTranscript, type ClaudeCodeTranscriptMeta } from "@stella/run
 import { isImageRef } from "@stella/runtime/kernel/shared/image-ref";
 import { isPiCompactionBoundary } from "../stella/handover.ts";
 import { isSafeguardContextBoundary } from "../stella/safeguard.ts";
-import { ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_ENGINE_EXTENSION, CLAUDE_CODE_PROVIDER_ID } from "./selection.ts";
+import { OPENCODE_CLI_ENGINE_EXTENSION, OPENCODE_CLI_PROVIDER_ID, ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_ENGINE_EXTENSION, CLAUDE_CODE_PROVIDER_ID } from "./selection.ts";
 import { abandonToolCall } from "./abandoned-calls.ts";
 import { noteNativeToolCall } from "./native-calls.ts";
 
@@ -155,6 +155,20 @@ export const ANTIGRAVITY_CLI_FLAVOR: CliEngineFlavor = {
   webTools: [],
   contextWindow: () => 1_048_576,
   toolSet: resolveAntigravityToolSet,
+};
+
+export const OPENCODE_CLI_FLAVOR: CliEngineFlavor = {
+  providerId: OPENCODE_CLI_PROVIDER_ID,
+  extensionName: OPENCODE_CLI_ENGINE_EXTENSION,
+  api: "opencode-cli-server",
+  label: "OpenCode",
+  modelAliases: [],
+  engineOnlyTools: [],
+  wrappedTools: [],
+  builtinTools: [],
+  webTools: [],
+  contextWindow: () => 128_000,
+  toolSet: ({ catalog }) => ({ tools: catalog, nativeTools: [] }),
 };
 
 const CLAUDE_CODE_CONTEXT_WINDOW = 100_000_000;
@@ -369,7 +383,7 @@ const markedError = (error: unknown, flavor: CliEngineFlavor = CLAUDE_CODE_FLAVO
   if (engineFailureMarkOf(marked)) return marked;
   const code = (error as { code?: unknown })?.code;
   const reason = (typeof code === "string" && CLI_FAILURE_MARKS[code]) || "failed";
-  return `[${flavor === ANTIGRAVITY_CLI_FLAVOR ? "antigravity" : "claude-code"}/${reason}] ${marked}`;
+  return `[${flavor.providerId}/${reason}] ${marked}`;
 };
 
 const knownMarkedError = (error: unknown): string => {
@@ -1588,7 +1602,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             fail("error", 'The model refused to complete the request (stop_reason "refusal").');
             return;
           }
-          stop(flavor === ANTIGRAVITY_CLI_FLAVOR && messageStop === "max_tokens" ? "length" : "stop");
+          stop(flavor !== CLAUDE_CODE_FLAVOR && messageStop === "max_tokens" ? "length" : "stop");
           return;
         }
         const event = item.event;

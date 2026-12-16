@@ -71,6 +71,8 @@ export const appServiceCalls: Record<RuntimeAppServiceCall, AppServiceCall> = {
     (await loadLlmSignIn()).cancelLlmOAuthSignIn(request),
   checkAntigravityCliUpdate: async (context) =>
     await (await loadAntigravity()).checkAntigravityCliUpdate(dataDir(context)),
+  openCodeStatus: async (_context, request) =>
+    (await import("../../kernel/integrations/opencode-cli-status.js")).openCodeStatus(request?.refresh === true),
   antigravityStatus: async (context) =>
     await (await loadAntigravity()).antigravityStatusForApp(dataDir(context)),
   signInAntigravity: async (context, request) =>

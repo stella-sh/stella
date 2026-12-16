@@ -1,5 +1,6 @@
 import { watch } from "node:fs";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import type { OpenCodeStatus } from "@stella/contracts/opencode-cli";
 import type { AntigravityStatus } from "@stella/contracts/antigravity";
 import type { ProviderModel } from "@stella/contracts/backend/providers";
 import { listChatGptModels } from "@stella/contracts/chatgpt-siwc-flows";
@@ -31,6 +32,7 @@ const catalog = async (): Promise<RuntimeModelCatalogSnapshot> =>
 const runtimeService = async <T>(method: string, ...args: unknown[]): Promise<T> =>
   (await (await connectedRunner(RUNTIME_WAIT_MS)).callRuntime(method, ...args)) as T;
 
+const openCodeStatus = () => runtimeService<OpenCodeStatus>("openCodeStatus").catch(() => null);
 const antigravityStatus = () => runtimeService<AntigravityStatus | null>("antigravityStatus").catch(() => null);
 
 type ClaudeAccounts = { configForTurn(options: { cached?: boolean }): Promise<{ signedIn?: boolean } & ClaudeLoginPlan> };
@@ -41,7 +43,9 @@ const claudeCodeLogin = async () => {
 };
 
 export const localModelOffer = async (root: string): Promise<LocalModelOffer> => {
-  const [claudeLogin, snapshot, antigravity] = await Promise.all([claudeCodeLogin(), catalog().catch(() => null), antigravityStatus()]);
+  const [claudeLogin, snapshot, antigravity, openCode] = await Promise.all([
+    claudeCodeLogin(), catalog().catch(() => null), antigravityStatus(), openCodeStatus(),
+  ]);
   const withModels = new Set(expandRuntimeModelCatalogModels(snapshot).map((model) => model.provider));
   const methods = new Map<string, "api_key" | "oauth">();
   for (const managed of snapshot?.runtimeManagedProviders ?? []) if (managed.credentialless || managed.authManaged) methods.set(managed.id, "oauth");
@@ -54,6 +58,7 @@ export const localModelOffer = async (root: string): Promise<LocalModelOffer> =>
       return key && key.length >= 8 ? { id, method, last4: key.slice(-4) } : { id, method };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
+  if (openCode?.models.length) providers.push({ id: "opencode-cli", method: "oauth" });
   if (antigravity?.signedIn) providers.push({ id: ANTIGRAVITY, method: "oauth" });
   return { claudeCode: claudeLogin?.signedIn === true, ...(claudeFableUsesCredits(claudeLogin) ? { claudeFableOnCredits: true as const } : {}), chatGpt: hasUsableChatGptProfile(root), providers };
 };
@@ -74,6 +79,10 @@ const claudeCodeModels = async (root: string): Promise<EngineModel[]> => {
 };
 
 const providerModels = async (provider: string): Promise<ProviderModel[]> => {
+  if (provider === "opencode-cli") {
+    const status = await openCodeStatus();
+    return (status?.models ?? []).map((model) => ({ ...model, reasoning: false, supportsImages: false }));
+  }
   if (provider === ANTIGRAVITY) {
     const status = await antigravityStatus();
     return antigravityModelOptions(status?.models).map((model) => ({ id: model.id, name: model.name, reasoning: true, supportsImages: true }));

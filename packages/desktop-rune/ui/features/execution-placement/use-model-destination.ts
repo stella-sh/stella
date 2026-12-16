@@ -42,6 +42,7 @@ export type ModelDestination =
       place: string;
       signedIn: readonly DeviceEngine[] | undefined;
       antigravityModels?: readonly string[];
+      openCodeModels?: readonly { id: string; name: string }[];
       accountProviders: ReadonlySet<string> | undefined;
       linked?: boolean;
       fableUsesCredits?: boolean;
@@ -52,6 +53,7 @@ export function useOtherComputers(): {
   labelOf: (deviceId: string) => string;
   signInsOf: (deviceId: string) => readonly DeviceEngine[] | undefined;
   fableUsesCreditsOn: (deviceId: string) => boolean;
+  openCodeModelsOf: (deviceId: string) => readonly string[] | undefined;
   antigravityModelsOf: (deviceId: string) => readonly string[] | undefined;
 } {
   const t = useT();
@@ -88,6 +90,7 @@ export function useOtherComputers(): {
       signInsOf: (deviceId: string) =>
         deviceEngineSignIns(find(deviceId)?.availability?.capabilities),
       fableUsesCreditsOn: (deviceId: string) => find(deviceId)?.availability?.capabilities.includes("claude-fable-on-credits") === true,
+      openCodeModelsOf: (deviceId: string) => find(deviceId)?.availability?.openCodeModels,
       antigravityModelsOf: (deviceId: string) =>
         find(deviceId)?.availability?.antigravityModels,
     };
@@ -103,7 +106,7 @@ export function useModelDestination(): {
   const { isCloudConversationReady } = useCloudConversationSession();
   const { hasConnectedAccount } = useAuthSessionState();
   const { state: uiState } = useUiState();
-  const { computers, labelOf, signInsOf, antigravityModelsOf, fableUsesCreditsOn } = useOtherComputers();
+  const { computers, labelOf, signInsOf, openCodeModelsOf, antigravityModelsOf, fableUsesCreditsOn } = useOtherComputers();
   const { brain } = useConversationBrain(
     conversationBrainAvailable() &&
       !isPrivate &&
@@ -127,6 +130,7 @@ export function useModelDestination(): {
         place: label,
         signedIn: computer?.signedIn,
         antigravityModels: computer?.antigravity,
+        openCodeModels: computer?.openCode,
         accountProviders: computer ? new Set(computer.providers) : undefined,
         linked: true,
         fableUsesCredits: computer?.fableUsesCredits || (computer?.signedIn.includes("claude-code") && computer.claudeCode.length > 0 && !computer.claudeCode.some(({ id }) => isClaudeFableModel(id))),
@@ -161,9 +165,10 @@ export function useModelDestination(): {
       signedIn: signInsOf(target.deviceId),
       fableUsesCredits: fableUsesCreditsOn(target.deviceId),
       antigravityModels: antigravityModelsOf(target.deviceId),
+      openCodeModels: openCodeModelsOf(target.deviceId)?.map((id) => ({ id, name: id })),
       accountProviders,
     };
-  }, [antigravityModelsOf, fableUsesCreditsOn, brainLabel, computer, computerLabel, engines, labelOf, providers, signInsOf, t, target]);
+  }, [openCodeModelsOf, antigravityModelsOf, fableUsesCreditsOn, brainLabel, computer, computerLabel, engines, labelOf, providers, signInsOf, t, target]);
   return { destination, computers };
 }
 
@@ -181,7 +186,7 @@ export const planOfModel = (modelId: string): DeviceEngine | undefined =>
       ? "chatgpt"
       : modelId.startsWith("antigravity/")
         ? "antigravity"
-        : undefined;
+        : modelId.startsWith("opencode-cli/") ? "opencode-cli" : undefined;
 
 export const planSignedInAt = (
   destination: ModelDestination,
@@ -197,9 +202,10 @@ export const providerOnlyHere = (
   destination.accountProviders !== undefined &&
   provider !== "stella" &&
   provider !== "antigravity" &&
+  provider !== "opencode-cli" &&
   !destination.accountProviders.has(provider);
 
-export type ModelBlock = "signed-out" | "only-here";
+export type ModelBlock = "signed-out" | "only-here" | "unavailable";
 
 export const modelBlockedAt = (
   destination: ModelDestination,
@@ -207,6 +213,11 @@ export const modelBlockedAt = (
 ): ModelBlock | undefined => {
   if (destination.kind === "here" || !modelId) return undefined;
   const plan = planOfModel(modelId);
+  if (plan === "opencode-cli") {
+    if (destination.kind === "cloud") return "only-here";
+    const nativeId = modelId.slice("opencode-cli/".length);
+    return destination.openCodeModels?.some(({ id }) => id === nativeId) ? undefined : "unavailable";
+  }
   if (plan) return planSignedInAt(destination, plan) === false ? "signed-out" : undefined;
   const slash = modelId.indexOf("/");
   return slash > 0 && providerOnlyHere(destination, modelId.slice(0, slash))

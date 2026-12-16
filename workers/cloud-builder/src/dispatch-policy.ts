@@ -123,12 +123,15 @@ export const failsOverToDevices = (row: {
   row.on_no_eligible_computer === "cloud";
 
 export const runsExecutionOn = (
-  presence: Pick<DevicePresenceState, "capabilities" | "antigravityModels">,
+  presence: Pick<DevicePresenceState, "capabilities" | "antigravityModels" | "openCodeModels">,
   execution: CloudExecutionSelection | undefined,
 ): boolean => {
   if (!execution) return true;
   if (execution.engine === "anthropic") return presence.capabilities.includes("claude-code");
   if (execution.engine === "chatgpt") return presence.capabilities.includes("chatgpt");
+  if (execution.engine === "provider" && execution.provider === "opencode-cli") {
+    return presence.openCodeModels?.includes(execution.model) ?? false;
+  }
   if (execution.engine === "provider" && execution.provider === "antigravity") {
     if (!presence.capabilities.includes("antigravity")) return false;
     const models = presence.antigravityModels ?? [];
@@ -149,6 +152,7 @@ export type DevicePresenceState = {
   ready: boolean;
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
+  openCodeModels?: string[];
   topTierPlans?: TopTierPlan[];
   machine?: MachineLoad;
   protocolVersion: number;

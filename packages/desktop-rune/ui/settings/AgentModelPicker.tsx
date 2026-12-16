@@ -26,6 +26,8 @@ import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 import { EnginePlace, enginePlaceBadge } from "../global/execution-placement/EnginePlace";
 import { modelBlockedAt, planSignedInAt, useModelDestination } from "@/features/execution-placement/use-model-destination";
+import { useOpenCode } from "@/features/opencode/use-open-code";
+import { openCodeSection } from "../global/opencode/OpenCode";
 import { AntigravityModelSection } from "../global/antigravity/AntigravityModelSection";
 import { antigravityModelInUse, antigravityModelOptions, currentModelReference } from "@stella/contracts/engine-model-catalog";
 import { announceChatGptPlanUse, ChatGptPlanInUse } from "../global/chatgpt/ChatGptBrand";
@@ -79,12 +81,13 @@ const CHATGPT_SECTION_KEY = "chatgpt-engine";
 const CLAUDE_CODE_SECTION_KEY = "claude-code-engine";
 const ANTIGRAVITY_SECTION_KEY = "antigravity";
 const antigravityRows = (models: readonly string[] | undefined) => antigravityModelOptions(models).map((model) => ({ id: model.id, label: model.name, description: model.description }));
-const HIDDEN_CATALOG_PROVIDERS = ["chatgpt", ANTIGRAVITY_SECTION_KEY];
+const HIDDEN_CATALOG_PROVIDERS = ["chatgpt", ANTIGRAVITY_SECTION_KEY, "opencode-cli"];
 const SECTION_ORDER = [
     "stella",
     CLAUDE_CODE_SECTION_KEY,
     CHATGPT_SECTION_KEY,
     ANTIGRAVITY_SECTION_KEY,
+    "opencode-cli",
     "xai",
     "meta",
     "openrouter",
@@ -174,6 +177,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     const { destination, computers } = useModelDestination();
     const fableOnCredits = useClaudeFableUsesCredits(destination);
     const antigravityHere = useAntigravity().status;
+    const openCode = useOpenCode(active && destination.kind === "here");
     const runsElsewhere = destination.kind !== "here";
     const askToSignInForStella = useStellaModelsSignIn();
     const imageProviderOptions = useByokProviderOptions(IMAGE_PROVIDER_OPTIONS);
@@ -997,13 +1001,13 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     const handleCatalogRefresh = useCallback(() => {
         migrationAttemptedRef.current = null;
         rediscoverLocalModels({ force: true });
-        const jobs: Promise<unknown>[] = [refresh()];
+        const jobs: Promise<unknown>[] = [refresh(), openCode.refresh()];
         if (claudeCodeSectionOpen || committedEngine === "claude_code_local")
             jobs.push(claudeCodeCatalog.refresh());
         if (!onComputer && chatGptConnection === "connected")
             jobs.push(refreshChatGptAccountModels({ force: true }));
         void Promise.all(jobs);
-    }, [chatGptConnection, claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, onComputer, refresh, refreshChatGptAccountModels]);
+    }, [chatGptConnection, claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, onComputer, openCode.refresh, refresh, refreshChatGptAccountModels]);
     const restrictedStellaPicks = isRestrictedModelOverrideAudience(audience);
     const restrictedPlanLabel = audience ? getPlanLabel(audience) : null;
     const { isAuthenticated } = useAuthState();
@@ -1055,7 +1059,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             {destination.kind !== "here" && currentAnsweredElsewhere ? (<text w="full" {...sEnginePlace.enginePlaceLine} role="note">
                 {t("settings.modelPlace.currentElsewhere", { place: destination.placeStart })}
               </text>) : null}
-            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} stellaNote={starterTier ? t("settings.modelPicker.starterNote") : null} plansLead={starterTier ? t("settings.modelPicker.plansLead") : null} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={HIDDEN_CATALOG_PROVIDERS} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing ||
+            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} stellaNote={starterTier ? t("settings.modelPicker.starterNote") : null} plansLead={starterTier ? t("settings.modelPicker.plansLead") : null} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={HIDDEN_CATALOG_PROVIDERS} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing || openCode.isFetching ||
                 ((claudeCodeSectionOpen || committedEngine === "claude_code_local") &&
                     claudeCodeModelsLoading)} extraSections={[
                 {
@@ -1082,6 +1086,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
                         {(models) => (<EngineScopedModelList engineLabel="Gemini" hideHead selectedRowExtra={reasoningControl} models={antigravityRows(models)} value={current.startsWith(`${ANTIGRAVITY_SECTION_KEY}/`) ? antigravityModelInUse(current.slice(ANTIGRAVITY_SECTION_KEY.length + 1), models) : ""} onSelect={(modelId) => void handleSelect(`${ANTIGRAVITY_SECTION_KEY}/${modelId}`)} disabled={!preferences || pendingAgent !== null}/>)}
                       </AntigravityModelSection>),
                 },
+                openCodeSection(destination, openCode, current, !preferences || pendingAgent !== null, handleSelect),
                 {
                     key: CHATGPT_SECTION_KEY,
                     label: "ChatGPT",

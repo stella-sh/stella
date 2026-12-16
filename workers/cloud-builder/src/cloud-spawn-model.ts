@@ -57,6 +57,8 @@ export const resolveCloudSpawnExecution = (
   const { reference: trimmed, fastMode } = parseSpeed(model?.trim() ?? "");
   if (!trimmed || trimmed === "default") return defaultAgentExecution(inherited);
   const speed = fastMode ? { fastMode: true } : {};
+  const computerOnly = computerOnlyProviderOf(trimmed);
+  if (computerOnly) throw new Error(computerOnlyInCloudMessage(computerOnly));
   const accountRoute = /^([a-z0-9-]+)\/(.+?)(?::(low|medium|high|xhigh|max))?$/.exec(trimmed);
   if (accountRoute && isAccountProviderId(accountRoute[1])) {
     return {
@@ -67,8 +69,6 @@ export const resolveCloudSpawnExecution = (
         (accountRoute[3] as SpawnEffort | undefined) ?? inheritedEffort(inherited),
     };
   }
-  const computerOnly = computerOnlyProviderOf(trimmed);
-  if (computerOnly) throw new Error(computerOnlyInCloudMessage(computerOnly));
   if (!CLOUD_SPAWN_MODEL.test(trimmed)) throw new Error(CLOUD_SPAWN_MODEL_HELP);
   const effortMatch = /:(low|medium|high|xhigh|max)$/.exec(trimmed);
   const reasoningEffort: CloudExecutionSelection["reasoningEffort"] =

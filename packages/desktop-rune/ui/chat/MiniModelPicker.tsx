@@ -13,6 +13,7 @@ import { buildModelDefaultsMap, buildResolvedModelDefaultsMap, getConfigurableAg
 import { buildEngineReasoningPatch, buildRecentModelSelectionPatch, getActiveEngineModelId, isStellaModelId } from "@/global/settings/lib/engine-model-routing";
 import { listReasoningEffortOptions, reasoningLevelsForModel } from "@/global/settings/lib/reasoning-effort-options";
 import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/contracts/reasoning-effort";
+import { useOpenCode } from "@/features/opencode/use-open-code";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { buildRecentModelRows, createKnownModelIdPredicate, readRecentModels, recordRecentModel } from "@/global/settings/lib/recent-models";
 import { modelBlockedAt, planOfModel, useDestinationAntigravityModels, useModelDestination } from "@/features/execution-placement/use-model-destination";
@@ -268,6 +269,7 @@ function MiniModelPickerPopoverBody({
   const l = useMiniPickerLook();
   const { destination } = useModelDestination();
   const antigravityHere = useAntigravity().status;
+  const openCode = useOpenCode(destination.kind === "here" && [currentId, ...recentIds].some((id) => id.startsWith("opencode-cli/")));
   const askToSignInForStella = useStellaModelsSignIn();
 
   const configurableAgentKeys = useMemo(() => getConfigurableAgents(modelDefaults).map((agent) => agent.key), [modelDefaults]);
@@ -288,8 +290,13 @@ function MiniModelPickerPopoverBody({
   const hiddenFable = useCallback((id: string) => fableOnCredits && id.startsWith("claude-code/") && isClaudeFableModel(id), [fableOnCredits]);
   const isKnownModelId = useMemo(() => {
     const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
-    return (id: string) => known(id) && !hiddenFable(id);
-  }, [allModels, hiddenFable]);
+    return (id: string) => {
+      if (destination.kind === "here" && id.startsWith("opencode-cli/")) {
+        return !openCode.error && !!openCode.data?.models.some((model) => `opencode-cli/${model.id}` === id);
+      }
+      return known(id) && !hiddenFable(id);
+    };
+  }, [allModels, destination.kind, hiddenFable, openCode.data, openCode.error]);
   const recentRows = useMemo(() => buildRecentModelRows({ currentId: hiddenFable(currentId) ? "" : currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, hiddenFable, isKnownModelId, recentIds]);
 
   const handleReasoningEffortSelect = useCallback(
@@ -368,11 +375,14 @@ function MiniModelPickerPopoverBody({
       ) : null}
       {recentRows.length > 0 ? (
         <col role="listbox" label={t("app.chat.miniModelPicker.modelsLabel")} w="full" gap={1} mt={isStellaPlanModel || reasoningEffortOptions.length === 0 ? 0 : 4} align="stretch" focusGroup>
+          {recentRows.some((row) => row.id.startsWith("opencode-cli/")) ? (
+            <text w="full" px={9} py={4} {...XS_MEDIUM} color={c.textWeak}>OpenCode · {t("settings.engineAccounts.openCodeFree")}</text>
+          ) : null}
           {recentRows.map((row) => {
             const selected = row.id === currentId;
             const blocked = modelBlockedAt(destination, row.id);
             const plan = planOfModel(row.id);
-            const note = row.unavailable
+            const note = row.unavailable || blocked === "unavailable"
               ? t("app.chat.miniModelPicker.unavailable")
               : blocked === "only-here"
                 ? t("settings.engineAccounts.whereComputer")

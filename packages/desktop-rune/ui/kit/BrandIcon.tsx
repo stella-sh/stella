@@ -3,7 +3,7 @@ import { BRAND_TINTS } from "../theme/brand";
 import { Icon, Icons, type IconData } from "./icons";
 import { StellaMark } from "./Misc";
 
-const BRAND_KEY_ALIASES: Record<string, string> = { chatgpt: "openai", "kimi-coding": "kimi", "vercel-ai-gateway": "vercel", "github-copilot": "githubcopilot", antigravity: "gemini" };
+const BRAND_KEY_ALIASES: Record<string, string> = { chatgpt: "openai", "kimi-coding": "kimi", "vercel-ai-gateway": "vercel", "github-copilot": "githubcopilot", antigravity: "gemini", "opencode-cli": "opencode" };
 
 export function BrandIcon({ brand, size = 16, color }: { brand: string; size?: number; color?: string }) {
   const t = useTokens();

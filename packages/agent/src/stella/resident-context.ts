@@ -14,7 +14,7 @@
 import { GenerationTask, hook } from "@earendil-works/pi-durable";
 import type { Message, ModelThinkingLevel, SystemMessage, UserMessage } from "@earendil-works/pi-ai";
 import { SYSTEM_REMINDER_TAG, wrapSystemReminder } from "@stella/contracts/system-reminders";
-import { ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
+import { OPENCODE_CLI_PROVIDER_ID, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
 import { accountProviderOfRegistryId } from "../provider/account-byok-ids.ts";
 import { CHATGPT_PROVIDER_ID } from "../provider/chatgpt.ts";
 import { LOCAL_MODEL_PROVIDER_ID } from "@stella/contracts/local-model";
@@ -43,7 +43,7 @@ export const ENGINE_MODEL_SECTION = "engine-model";
 
 export const SYSTEM_PROMPT_SECTION = "preamble";
 
-export type RunsOn = { engine: "Stella" | "Claude Code" | "Google Antigravity"; model: string; reasoning?: string };
+export type RunsOn = { engine: "Stella" | "Claude Code" | "Google Antigravity" | "OpenCode"; model: string; reasoning?: string };
 
 const CLAUDE_CODE_ALIASES = ["opus", "sonnet", "haiku", "fable"];
 
@@ -65,7 +65,7 @@ export const BUILT_IN_MODEL_TEXT = [
 ].join("\n");
 
 const sectionRunsOn = (text: string | undefined): RunsOn | undefined => {
-  const match = text?.match(/You run on (Stella|Claude Code|Google Antigravity), model (.+?)(?:, reasoning (\w+))?\.\n?<\/engine-model>/);
+  const match = text?.match(/You run on (Stella|Claude Code|Google Antigravity|OpenCode), model (.+?)(?:, reasoning (\w+))?\.\n?<\/engine-model>/);
   if (!match) return undefined;
   return { engine: match[1] as RunsOn["engine"], model: match[2]!, ...(match[3] ? { reasoning: match[3] } : {}) };
 };
@@ -73,6 +73,7 @@ const sectionRunsOn = (text: string | undefined): RunsOn | undefined => {
 export const runsOn = (provider: string, modelId: string, thinkingLevel?: ModelThinkingLevel): RunsOn => {
   const reasoning = thinkingLevel === undefined || thinkingLevel === "off" ? {} : { reasoning: thinkingLevel };
   if (provider === CLAUDE_CODE_PROVIDER_ID) return { engine: "Claude Code", model: modelId, ...reasoning };
+  if (provider === OPENCODE_CLI_PROVIDER_ID) return { engine: "OpenCode", model: `${provider}/${modelId}` };
   if (provider === ANTIGRAVITY_CLI_PROVIDER_ID) return { engine: "Google Antigravity", model: modelId, ...reasoning };
   const model =
     provider === STELLA_PROVIDER_ID

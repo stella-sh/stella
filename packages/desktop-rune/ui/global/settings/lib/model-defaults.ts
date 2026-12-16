@@ -117,6 +117,10 @@ export function getModelPickerDisplayLabel(
   if (modelId.startsWith("antigravity/")) {
     return antigravityModelName(modelId.slice("antigravity/".length));
   }
+  if (modelId.startsWith("opencode-cli/")) {
+    const native = modelId.slice("opencode-cli/".length);
+    return `OpenCode · ${native.replace(/^opencode\//u, "")}`;
+  }
   if (modelId.startsWith("local/")) {
     const localId = modelId.slice("local/".length);
     const slash = localId.indexOf("/");

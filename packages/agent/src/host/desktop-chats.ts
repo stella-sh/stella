@@ -186,7 +186,8 @@ import {
 } from "../stella/conversation-events.ts";
 import { conversationHistoryQuery } from "../stella/own-history.ts";
 import type { ClaudeCodeEngine, ClaudeCodeStatus } from "../engine/claude-code.ts";
-import { ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine, sameBaseModel } from "../engine/selection.ts";
+import { isOpenCodeModelId } from "@stella/contracts/opencode-cli";
+import { OPENCODE_CLI_PROVIDER_ID, ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine, sameBaseModel } from "../engine/selection.ts";
 import { agentLogDeviceHolder, type AgentLogCalls } from "@stella/contracts/backend/agent-logs";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import { agentLogSync, importAgentLog, type AgentLogTransport } from "../stella/agent-log-sync.ts";
@@ -336,6 +337,7 @@ export type DesktopChatsOptions = {
   account?(): string | null;
   claudeCodeEngine?: ClaudeCodeEngine;
   claudeCodeProblem?(): Promise<string | undefined>;
+  openCodeCliEngine?: ClaudeCodeEngine;
   antigravityCliEngine?: ClaudeCodeEngine;
   antigravityCliProblem?(): Promise<string | undefined>;
   cloudThreads?(conversationId: string): DesktopEngineAgents | undefined;
@@ -875,7 +877,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           : {},
       ),
     ),
-    [CLAUDE_CODE_PROVIDER_ID, ANTIGRAVITY_CLI_PROVIDER_ID],
+    [CLAUDE_CODE_PROVIDER_ID, ANTIGRAVITY_CLI_PROVIDER_ID, OPENCODE_CLI_PROVIDER_ID],
   );
   const renewChatGptKey = async (refused: string) =>
     await options.credentials?.oauthToken(CHATGPT_PROVIDER_ID, {
@@ -1196,6 +1198,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   const usageLimitPaused = (conversationId: string, threadId: string): boolean =>
     heldThreads.has(threadId) || (usageLimitPauses.get(conversationId)?.held.has(threadId) ?? false);
   const claudeCodeEngine = options.claudeCodeEngine;
+  const openCodeCliEngine = options.openCodeCliEngine;
   const antigravityCliEngine = options.antigravityCliEngine;
   const taskTeardowns = new Map<string, Promise<number>>();
   const liveRuns = new Map<string, Set<string>>();
@@ -1234,15 +1237,18 @@ export function desktopChats(options: DesktopChatsOptions) {
     taskTeardowns.set(threadId, teardown);
     return teardown;
   };
-  const cliEngines: ClaudeCodeEngine[] = [claudeCodeEngine, antigravityCliEngine].filter(
+  const cliEngines: ClaudeCodeEngine[] = [claudeCodeEngine, antigravityCliEngine, openCodeCliEngine].filter(
     (engine): engine is ClaudeCodeEngine => engine !== undefined,
   );
   const engineOkAt = new Map<string, number>();
   const cliEngineOf = (provider: string | undefined): ClaudeCodeEngine | undefined =>
-    provider === CLAUDE_CODE_PROVIDER_ID ? claudeCodeEngine : provider === ANTIGRAVITY_CLI_PROVIDER_ID ? antigravityCliEngine : undefined;
+    provider === CLAUDE_CODE_PROVIDER_ID ? claudeCodeEngine :
+    provider === ANTIGRAVITY_CLI_PROVIDER_ID ? antigravityCliEngine :
+    provider === OPENCODE_CLI_PROVIDER_ID ? openCodeCliEngine : undefined;
   for (const [engineName, cliEngine] of [
     ["claude-code", claudeCodeEngine],
     ["antigravity", antigravityCliEngine],
+    [OPENCODE_CLI_PROVIDER_ID, openCodeCliEngine],
   ] as const) {
     if (!cliEngine) continue;
     models.setProvider(cliEngine.provider());
@@ -1429,6 +1435,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       return stellaModelRef(agentType, alias);
     }
     if (pick.kind === "engine") {
+      if (pick.engine === OPENCODE_CLI_PROVIDER_ID && !isOpenCodeModelId(pick.modelId)) {
+        throw new Error("Choose a specific OpenCode provider and model in Models. OpenCode has no automatic default here.");
+      }
       const engine = cliEngineOf(pick.engine);
       if (!engine) throw new Error(`${pick.engine} doesn't run on this computer.`);
       const claudeFast = fastMode && pick.engine === CLAUDE_CODE_PROVIDER_ID;
@@ -1720,6 +1729,10 @@ export function desktopChats(options: DesktopChatsOptions) {
               `${name} isn't signed in to Google Antigravity, so "${model}" can't run there and nothing was started. Pick a computer that is (see the devices list), or ask the user to sign in with Google under Settings › AI plans on ${name}.`,
             );
           }
+        }
+        if (model && pick?.kind === "engine" && pick.engine === OPENCODE_CLI_PROVIDER_ID) {
+          const unfit = deviceModelRefusal(await device(), model);
+          if (unfit) throw new Error(`${unfit} Nothing was started.`);
         }
         const started = await agents.start({
           key,

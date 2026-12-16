@@ -1,6 +1,6 @@
 import { LOCAL_MODEL_PROVIDER_ID } from "../local-model.js";
 
-export const ANSWER_ENGINES = ["stella", "claude_code", "chatgpt", "gemini", "api_key", "local"] as const;
+export const ANSWER_ENGINES = ["stella", "claude_code", "chatgpt", "gemini", "opencode", "api_key", "local"] as const;
 export type AnswerEngine = (typeof ANSWER_ENGINES)[number];
 
 export const isAnswerEngine = (value: unknown): value is AnswerEngine =>
@@ -11,6 +11,7 @@ const ENGINE_OF_PROVIDER: Readonly<Record<string, AnswerEngine>> = {
   "claude-code": "claude_code",
   chatgpt: "chatgpt",
   antigravity: "gemini",
+  "opencode-cli": "opencode",
   [LOCAL_MODEL_PROVIDER_ID]: "local",
 };
 

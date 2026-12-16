@@ -44,7 +44,7 @@ export const sameTurnHold = (a: TurnHold | null | undefined, b: TurnHold | null 
   return false;
 };
 
-const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", antigravity: "Gemini" };
+const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", antigravity: "Gemini", "opencode-cli": "OpenCode" };
 
 export type TurnHoldCopy =
   | { key: "signIn"; values: { provider: string; computer: string } }

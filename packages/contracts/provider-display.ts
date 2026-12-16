@@ -11,6 +11,7 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   minimax: "MiniMax",
   "minimax-cn": "MiniMax China",
   opencode: "OpenCode",
+  "opencode-cli": "OpenCode",
   "opencode-go": "OpenCode Go",
   openai: "OpenAI",
   "chatgpt": "ChatGPT",

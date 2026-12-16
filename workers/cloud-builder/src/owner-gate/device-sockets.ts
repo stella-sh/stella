@@ -71,7 +71,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     for (const row of this.ctx.storage.sql
       .exec<PresenceRow>(
         `SELECT device_id, presence_session_id, connection_id, connected, ready,
-                chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, machine_load, protocol_version,
+                chat_slots, agent_slots, capabilities, antigravity_models, opencode_models, top_tier_plans, machine_load, protocol_version,
                 last_seen_at, updated_at, restarting_until
            FROM device_presence`,
       )
@@ -237,6 +237,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         return;
       }
       attachment.presenceSessionId = presenceSessionId;
+      delete availability.openCodeModels;
       attachment.availability = availability;
       attachment.phase = "begun";
       attachment.lastSeenAtMs = now;
@@ -372,11 +373,13 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         return;
       }
       const becameReady = availability.ready && !attachment.availability?.ready;
-      attachment.availability = availability;
+      // Catalogs can exceed the hibernation attachment limit. Keep them in device_presence only.
+      const { openCodeModels: _models, ...compact } = availability;
+      attachment.availability = compact;
       attachment.lastSeenAtMs = now;
       this.lastSeenMemory.set(socket, now);
       socket.serializeAttachment(attachment);
-      this.writePresence(attachment, now, true);
+      this.writePresence({ ...attachment, availability }, now, true);
       if (becameReady) {
         const offered = await this.offerAgainTo(attachment, now);
         await this.wakeWaitingSchedules(attachment.deviceId, now);
@@ -611,9 +614,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ctx.storage.sql.exec(
       `INSERT INTO device_presence (
          device_id, presence_session_id, connection_id, connected, ready,
-         chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, machine_load,
+         chat_slots, agent_slots, capabilities, antigravity_models, opencode_models, top_tier_plans, machine_load,
          protocol_version, last_seen_at, updated_at, restarting_until
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id) DO UPDATE SET
          presence_session_id = excluded.presence_session_id,
          connection_id = excluded.connection_id,
@@ -623,6 +626,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
          agent_slots = excluded.agent_slots,
          capabilities = excluded.capabilities,
          antigravity_models = excluded.antigravity_models,
+         opencode_models = excluded.opencode_models,
          top_tier_plans = excluded.top_tier_plans,
          machine_load = excluded.machine_load,
          protocol_version = excluded.protocol_version,
@@ -640,6 +644,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       availability.antigravityModels
         ? JSON.stringify(availability.antigravityModels)
         : null,
+      availability.openCodeModels ? JSON.stringify(availability.openCodeModels) : null,
       availability.topTierPlans ? JSON.stringify(availability.topTierPlans) : null,
       availability.machine ? JSON.stringify(availability.machine) : null,
       DEVICE_PRESENCE_PROTOCOL_VERSION,
@@ -657,6 +662,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         ...(availability.antigravityModels
           ? { antigravityModels: [...availability.antigravityModels] }
           : {}),
+        ...(availability.openCodeModels ? { openCodeModels: [...availability.openCodeModels] } : {}),
         ...(availability.topTierPlans ? { topTierPlans: [...availability.topTierPlans] } : {}),
         ...(availability.machine ? { machine: { ...availability.machine } } : {}),
         protocolVersion: DEVICE_PRESENCE_PROTOCOL_VERSION,

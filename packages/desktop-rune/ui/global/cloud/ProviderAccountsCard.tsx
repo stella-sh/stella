@@ -12,6 +12,7 @@ import { DEFAULT_REASONING_EFFORT } from "@stella/contracts/reasoning-effort";
 import { useT } from "@/shared/i18n";
 import { ChatGptAccountsSection } from "../chatgpt/ChatGptAccountsSection";
 import { ClaudeAccountsSection } from "../claude/ClaudeAccountsSection";
+import { OpenCodeAccountSection } from "../opencode/OpenCode";
 import { AntigravityAccountSection } from "../antigravity/AntigravityAccountSection";
 import { cloudEnginesApi, useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { publishCloudExecutionSelection } from "@/features/cloud/cloud-execution-store";
@@ -80,6 +81,7 @@ export function ProviderAccountsCard() {
       <ClaudeAccountsSection settings={connections} refreshing={refreshing} cloudAvailable={isAuthenticated} engineInUse={isAuthenticated && chatEngine === "anthropic"} {...engineChoice("anthropic")} />
       <ChatGptAccountsSection settings={connections} refreshing={refreshing} cloudAvailable={isAuthenticated} engineInUse={isAuthenticated && chatEngine === "chatgpt"} {...engineChoice("chatgpt")} />
       <AntigravityAccountSection engineInUse={chosen?.engine === "provider" && chosen.provider === "antigravity"} />
+      <OpenCodeAccountSection engineInUse={chosen?.engine === "provider" && chosen.provider === "opencode-cli"} />
       {isAuthenticated && managedModels ? (
         <SettingsCard>
           <AiPrimaryAccount name={t(`${K}.stellaModels`)} meta={t(`${K}.stellaModelsHint`)} status={

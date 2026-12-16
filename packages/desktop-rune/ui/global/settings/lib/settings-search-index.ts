@@ -385,6 +385,12 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   },
   {
     tab: "ai",
+    titleKey: "settings.engineAccounts.openCodeTitle",
+    descriptionKey: "settings.engineAccounts.openCodeLogin",
+    keywords: ["opencode", "open code", "cli", "auth login", "free models"],
+  },
+  {
+    tab: "ai",
     titleKey: "settings.engineAccounts.antigravityTitle",
     descriptionKey: "settings.engineAccounts.antigravityHint",
     keywords: [

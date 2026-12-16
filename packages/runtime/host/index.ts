@@ -125,6 +125,7 @@ import type {
   PiChatSendStatus,
 } from "@stella/contracts/pi-chat";
 import type { InprocWorkerAttach } from "./inproc-connection.js";
+import { openCodePresence } from "../kernel/integrations/opencode-cli-status.js";
 import { appServiceCalls } from "./app-services/index.js";
 import { republishLentAi, setLentAiFront } from "../kernel/shared/lent-ai-endpoint.js";
 import {
@@ -1045,6 +1046,7 @@ export class StellaRuntimeHost {
           this.chatGptSignedIn(),
           this.antigravityHere(),
         ]);
+        const openCode = openCodePresence(() => this.hostExecutionPlacementBridge?.availabilityChanged());
         const topTierPlans = topTierPlansFrom({
           claude: claudeCode ? this.claudeCodeLogin.plan : null,
           chatGptPlanType: chatGpt ? this.planLogins.chatGptPlanType : null,
@@ -1074,9 +1076,11 @@ export class StellaRuntimeHost {
             ...(claudeCode ? (["claude-code"] as const) : []),
             ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
             ...(chatGpt ? (["chatgpt"] as const) : []),
+            ...(openCode.signedIn ? (["opencode-cli"] as const) : []),
             ...(antigravity ? (["antigravity"] as const) : []),
             ...(alwaysOn ? ([ALWAYS_ON_CAPABILITY] as const) : []),
           ],
+          ...(openCode.models.length ? { openCodeModels: openCode.models.map(({ id }) => id) } : {}),
           ...(antigravity && antigravity.models.length > 0 ? { antigravityModels: antigravity.models } : {}),
           ...(topTierPlans.length > 0 ? { topTierPlans } : {}),
           ...(machine ? { machine } : {}),

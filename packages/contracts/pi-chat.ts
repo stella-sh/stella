@@ -563,7 +563,7 @@ export const piTerminalNotice = (message: {
             (message.errorMessage?.trimStart().startsWith("[claude-code/not-installed]")
               ? "Stella couldn't answer: Claude Code isn't installed on this computer."
               : null) ??
-            (/^\s*\[(?:claude-code\/(?:login-required|keychain-unreachable)|antigravity\/login-required|local-model\/(?:unreachable|missing))\]/.test(message.errorMessage ?? "")
+            (/^\s*\[(?:claude-code\/(?:login-required|keychain-unreachable)|antigravity\/login-required|opencode-cli\/(?:login-required|usage-limit|not-installed)|local-model\/(?:unreachable|missing))\]/.test(message.errorMessage ?? "")
               ? (message.errorMessage ?? "").replace(ENGINE_ERROR_MARK, "").trim()
               : null) ??
             `Stella couldn't answer: ${message.errorMessage?.replace(ENGINE_ERROR_MARK, "").replace(TRAILING_ENGINE_ERROR_MARK, "").trim() || "the model request failed."}`,

@@ -23,6 +23,7 @@ export const ANONYMOUS_COUNT_ENGINES = [
   "claude_code",
   "chatgpt",
   "gemini",
+  "opencode",
   "api_key",
   "local",
   "none",
@@ -128,6 +129,9 @@ export const TURN_ERROR_KINDS = [
   "free-allowance-exhausted",
   "gemini-login",
   "gemini-usage-limit",
+  "opencode-login",
+  "opencode-not-installed",
+  "opencode-usage-limit",
   "local-model-missing",
   "local-model-unreachable",
   "malformed-request",
@@ -157,6 +161,7 @@ export const messageErrorOutcome = (kind: Exclude<TurnErrorKind, "usage-limit-pa
     case "claude-code-usage-limit":
     case "free-allowance-exhausted":
     case "gemini-usage-limit":
+    case "opencode-usage-limit":
     case "provider-usage-limit":
     case "rate-limit":
       return `usage:${kind}` as const;
@@ -167,6 +172,8 @@ export const messageErrorOutcome = (kind: Exclude<TurnErrorKind, "usage-limit-pa
     case "claude-code-login":
     case "claude-code-not-installed":
     case "gemini-login":
+    case "opencode-login":
+    case "opencode-not-installed":
     case "local-model-missing":
     case "login-required":
     case "model-restriction":
@@ -465,13 +472,16 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
 
 export const ANONYMOUS_COUNT_LATER_ENGINES: Readonly<
   Partial<Record<AnonymousCountEngine, AnonymousCountEngine>>
-> = { gemini: "api_key" };
+> = { gemini: "api_key", opencode: "api_key" };
 export const ANONYMOUS_COUNT_LATER_TURN_ERROR_KINDS: Readonly<
   Partial<Record<TurnErrorKind, TurnErrorKind>>
 > = {
   "chatgpt-plan-unavailable": "provider-access",
   "gemini-login": "unknown",
   "gemini-usage-limit": "unknown",
+  "opencode-login": "login-required",
+  "opencode-not-installed": "unknown",
+  "opencode-usage-limit": "rate-limit",
   "provider-usage-limit": "rate-limit",
 };
 

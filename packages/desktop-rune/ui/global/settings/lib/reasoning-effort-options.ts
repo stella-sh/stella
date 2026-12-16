@@ -42,6 +42,7 @@ export function reasoningLevelsForModel(args: {
     args.engine === "codex_cli" && !args.modelId.startsWith(CHATGPT_PREFIX)
       ? `${CHATGPT_PREFIX}${args.modelId}`
       : args.modelId;
+  if (id.startsWith("opencode-cli/")) return [];
   if (id.startsWith(ANTIGRAVITY_PREFIX)) {
     return antigravityModelLevels(args.antigravityModels, id.slice(ANTIGRAVITY_PREFIX.length));
   }

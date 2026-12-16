@@ -1237,6 +1237,8 @@ export const createSystemApi = (options) => {
                     }
                 }),
             ),
+            /** @type {() => Promise<import("@stella/contracts/opencode-cli").OpenCodeStatus>} */
+            openCodeStatus: async () => await callRuntimeAppService("openCodeStatus", { refresh: true }),
             /** @type {() => AntigravityStatus | Promise<AntigravityStatus>} */
             antigravityStatus: async () => {
                 return await antigravityStatus();

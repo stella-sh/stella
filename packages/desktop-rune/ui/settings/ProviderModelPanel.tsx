@@ -91,7 +91,8 @@ export type ProviderModelExtraSection = {
   brandKey?: string;
   badge?: string;
   selected?: boolean;
-  content: () => ReactNode;
+  matchesSearch?: (query: string) => boolean;
+  content: (query: string) => ReactNode;
 };
 
 export interface ProviderModelPanelProps {
@@ -852,10 +853,10 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
       </col>);
     };
     const renderExtraSection = (extra: ProviderModelExtraSection) => {
-        const open = openSections.has(extra.key);
+        const open = Boolean(trimmedQuery) || openSections.has(extra.key);
         return (<col {...s.modelPickerGroup} key={extra.key} role="group" label={extra.label}>
         <row w="full" {...s.modelPickerGroupHead} {...s.modelPickerGroupHeadCollapsible}>
-          <row role="button" focusable focusRing={focusRing} {...s.modelPickerGroupToggle} expanded={open} onPress={() => toggleSection(extra.key)}>
+          <row role="button" focusable={!trimmedQuery} focusRing={focusRing} {...s.modelPickerGroupToggle} expanded={open} disabled={Boolean(trimmedQuery)} onPress={trimmedQuery ? undefined : () => toggleSection(extra.key)}>
             <row {...s.modelPickerGroupIcon}>
               <BrandIcon brand={extra.brandKey ?? extra.key} size={13} />
             </row>
@@ -868,7 +869,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
               </box>
           </row>
         </row>
-        {open ? extra.content() : null}
+        {open ? extra.content(trimmedQuery) : null}
       </col>);
     };
     const orderedSections = useMemo(() => {
@@ -881,8 +882,8 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             tab,
             models,
         }));
-        if (!trimmedQuery) {
-            for (const extra of extraSections) {
+        for (const extra of extraSections) {
+            if (!trimmedQuery || extra.matchesSearch?.(trimmedQuery)) {
                 entries.push({ kind: "extra", key: extra.key, extra });
             }
         }
@@ -928,7 +929,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                 ? t("settings.modelPicker.empty.none")
                 : t("settings.modelPicker.empty.noMatch")}
             </text>) : (() => {
-                const firstExtraIdx = plansLead ? orderedSections.findIndex((other) => other.kind === "extra") : -1;
+                const firstExtraIdx = plansLead && !trimmedQuery ? orderedSections.findIndex((other) => other.kind === "extra") : -1;
                 return orderedSections.map((entry, index) => {
                     const section = entry.kind === "extra"
                         ? renderExtraSection(entry.extra)

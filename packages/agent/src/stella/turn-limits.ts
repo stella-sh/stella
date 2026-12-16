@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { LOCAL_PROVIDER_ID } from "../provider/byok.ts";
 import { STELLA_PROVIDER_ID } from "../provider/stella.ts";
-import { CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
+import { CLAUDE_CODE_PROVIDER_ID, OPENCODE_CLI_PROVIDER_ID } from "../engine/selection.ts";
 import { isContextHandoffNotesRequest } from "@stella/contracts/context-handoff";
 
 const isBackgroundHandoffRequest = (messages: readonly Message[]): boolean => {
@@ -180,7 +180,9 @@ export function createTurnLimits(options: TurnLimitsOptions, report: (error: unk
       }
       const signs = engines.flatMap((engine) => engine.lastSignAt(sessionId) ?? []);
       const signAt = Math.max(lastEventAt, ...signs);
-      const limit = !begun
+      const limit = model.provider === OPENCODE_CLI_PROVIDER_ID && phase === "opening"
+        ? UNSTREAMED_LIMIT_MS // OpenCode can be loading a local model and its full prompt.
+        : !begun
         ? model.provider === STELLA_PROVIDER_ID
           ? UNSTREAMED_LIMIT_MS
           : MODEL_START_LIMIT_MS

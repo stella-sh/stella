@@ -29,6 +29,9 @@ export type StellaProviderErrorKind =
   | 'content-blocked'
   | 'context-limit'
   | 'free-allowance-exhausted'
+  | 'opencode-login'
+  | 'opencode-not-installed'
+  | 'opencode-usage-limit'
   | 'gemini-login'
   | 'gemini-usage-limit'
   | 'local-model-missing'
@@ -399,6 +402,9 @@ export const classifyStellaProviderError = (
 ): StellaProviderErrorClassification => {
   const message = (reason ?? '').trim()
   const normalized = message.toLowerCase()
+  if (normalized.includes('[opencode-cli/login-required]')) return { kind: 'opencode-login', message }
+  if (normalized.includes('[opencode-cli/not-installed]')) return { kind: 'opencode-not-installed', message }
+  if (normalized.includes('[opencode-cli/usage-limit]')) return { kind: 'opencode-usage-limit', message }
   const usageLimit = stellaUsageLimitOf(normalized)
   if (usageLimit === 'free_allowance') {
     return { kind: 'free-allowance-exhausted', message }
@@ -577,6 +583,9 @@ const LIMIT_OR_AUTH_KINDS = new Set<StellaProviderErrorKind>([
   'claude-code-not-installed',
   'claude-code-usage-limit',
   'free-allowance-exhausted',
+  'opencode-login',
+  'opencode-not-installed',
+  'opencode-usage-limit',
   'gemini-login',
   'gemini-usage-limit',
   'provider-access',
@@ -790,6 +799,8 @@ export const turnErrorCause = (
       ? 'trial'
       : normalized.includes('[claude-code/')
         ? 'claude_code'
+        : normalized.includes('[opencode-cli/')
+          ? 'opencode'
         : normalized.includes('[antigravity/')
           ? 'antigravity'
         : isCodexTransportError(normalized)

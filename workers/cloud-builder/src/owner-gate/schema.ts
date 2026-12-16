@@ -86,6 +86,7 @@ export const DDL = [
      agent_slots         INTEGER NOT NULL,
      capabilities        TEXT    NOT NULL,
      antigravity_models  TEXT,
+     opencode_models     TEXT,
      top_tier_plans      TEXT,
      machine_load        TEXT,
      protocol_version    INTEGER NOT NULL,

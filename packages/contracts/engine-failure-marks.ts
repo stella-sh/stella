@@ -16,6 +16,7 @@ export const ENGINE_FAILURE_MARKS = {
     "unreachable",
     "failed",
   ],
+  "opencode-cli": ["login-required", "usage-limit", "not-installed", "failed"],
   antigravity: ["login-required", "usage-limit", "safeguard-block", "failed"],
   "local-model": ["unreachable", "missing"],
   stella: ["free-allowance", "plan-limit"],

@@ -122,6 +122,7 @@ export const EXECUTION_CAPABILITIES = [
   "claude-code",
   "chatgpt",
   "antigravity",
+  "opencode-cli",
   "engine-sign-ins",
   "claude-fable-on-credits",
   "email-page",
@@ -322,6 +323,7 @@ export type DeviceAvailability = {
   ready: boolean;
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
+  openCodeModels?: string[];
   topTierPlans?: TopTierPlan[];
   /** How loaded the computer is and its free disk (contracts/machine-load.ts). */
   machine?: MachineLoad;

@@ -13,6 +13,8 @@ import type { CatalogModel } from "@/global/settings/lib/model-catalog";
 export const MODEL_PREFERENCES_CHANGED_EVENT = "stella:local-model-preferences-changed";
 
 const ANTIGRAVITY = "antigravity";
+const OPEN_CODE = "opencode-cli";
+const isDirectProvider = (provider: string) => provider !== ANTIGRAVITY && provider !== OPEN_CODE;
 
 export type ChatComputerModels = {
   label: string;
@@ -22,6 +24,7 @@ export type ChatComputerModels = {
   claudeCode: Array<{ id: string; displayName: string; description?: string }>;
   chatGpt: Array<{ id: string; name: string }>;
   antigravity: string[];
+  openCode: readonly { id: string; name: string }[];
   directModels: CatalogModel[];
 };
 
@@ -92,14 +95,16 @@ const load = async (target: ChatComputer): Promise<void> => {
     signedIn: [
       ...(signedIn.has("anthropic") ? (["claude-code"] as const) : []),
       ...(signedIn.has("chatgpt") ? (["chatgpt"] as const) : []),
+      ...(connected.includes(OPEN_CODE) ? ([OPEN_CODE] as const) : []),
       ...(connected.includes(ANTIGRAVITY) ? (["antigravity"] as const) : []),
     ],
-    providers: connected.filter((provider) => provider !== ANTIGRAVITY),
+    providers: connected.filter(isDirectProvider),
+    openCode: lists.find(([provider]) => provider === OPEN_CODE)?.[1] ?? [],
     claudeCode: claudeModelsOffered(claude, fableUsesCredits).map((model) => ({ id: model.id, displayName: model.name, ...(model.description ? { description: model.description } : {}) })),
     chatGpt: chatGpt.map((model) => ({ id: model.id, name: model.name })),
     antigravity,
     directModels: lists
-      .filter(([provider]) => provider !== ANTIGRAVITY)
+      .filter(([provider]) => isDirectProvider(provider))
       .flatMap(([provider, list]) =>
         list.map(
           (model): CatalogModel => ({

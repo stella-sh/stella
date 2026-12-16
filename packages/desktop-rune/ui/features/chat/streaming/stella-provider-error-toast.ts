@@ -140,7 +140,7 @@ export const resolveStellaProviderErrorToast = (
   const message = classification.message
   const onChatGptPlan = isChatGptPlanError(message)
 
-  const routeFailure = detectLlmRouteFailure(message)
+  const routeFailure = classification.kind.startsWith('opencode-') ? null : detectLlmRouteFailure(message)
   const routeFailureKind = routeFailure?.kind ?? null
   if (routeFailureKind === 'missing-credential') {
     const provider = routeFailure?.provider
@@ -279,6 +279,25 @@ export const resolveStellaProviderErrorToast = (
         duration: 10000,
         action: chooseModelAction(),
         secondaryAction: BYOK_TOAST_ACTION,
+      }
+    case 'opencode-login':
+    case 'opencode-not-installed':
+      return {
+        title: 'OpenCode',
+        description: translateNow(classification.kind === 'opencode-login' ? 'settings.engineAccounts.openCodeLogin' : 'settings.engineAccounts.openCodeInstall'),
+        variant: 'error',
+        duration: 10000,
+        action: openAiPlansAction(),
+        secondaryAction: chooseModelAction(),
+      }
+    case 'opencode-usage-limit':
+      return {
+        title: `OpenCode · ${translateNow('chat.providerError.rateLimit.title')}`,
+        description: translateNow('chat.providerError.providerUsageLimit.description'),
+        variant: 'error',
+        duration: 10000,
+        action: chooseModelAction(),
+        secondaryAction: openAiPlansAction(),
       }
     case 'gemini-usage-limit':
       return {
@@ -510,6 +529,9 @@ const COMPOSER_NOTICE_KIND_BY_ERROR: Partial<
   'model-unavailable': 'limit',
   'provider-usage-limit': 'limit',
   'chatgpt-usage-limit': 'limit',
+  'opencode-usage-limit': 'limit',
+  'opencode-login': 'provider',
+  'opencode-not-installed': 'provider',
   'gemini-usage-limit': 'limit',
   'chatgpt-auth': 'provider',
   'chatgpt-plan-unavailable': 'provider',
