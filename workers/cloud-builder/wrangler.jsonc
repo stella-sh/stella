@@ -224,6 +224,10 @@
         "class_name": "OrchestratorSession",
       },
       {
+        "name": "THREAD_HISTORIES",
+        "class_name": "ThreadHistory",
+      },
+      {
         "name": "OWNER_GATES",
         "class_name": "OwnerGate",
       },
@@ -306,6 +310,10 @@
     {
       "tag": "v14",
       "new_sqlite_classes": ["GpuFleet"],
+    },
+    {
+      "tag": "v15",
+      "new_sqlite_classes": ["ThreadHistory"],
     },
   ],
   "previews": {
@@ -451,6 +459,10 @@
         {
           "name": "ORCHESTRATOR_SESSIONS",
           "class_name": "OrchestratorSession",
+        },
+        {
+          "name": "THREAD_HISTORIES",
+          "class_name": "ThreadHistory",
         },
         {
           "name": "OWNER_GATES",
@@ -603,6 +615,10 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -685,6 +701,10 @@
         {
           "tag": "v14",
           "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
         },
       ],
     },
@@ -870,6 +890,10 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -952,6 +976,10 @@
         {
           "tag": "v14",
           "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
         },
       ],
     },
