@@ -175,6 +175,10 @@ ${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><sc
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
   const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
+  return withFirstScript(html, tag);
+}
+
+function withFirstScript(html: string, tag: string): string {
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);
@@ -182,6 +186,155 @@ export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = 
   const doctype = /<!doctype[^>]*>/iu.exec(html);
   if (doctype) return html.slice(0, doctype.index + doctype[0].length) + tag + html.slice(doctype.index + doctype[0].length);
   return tag + html;
+}
+
+const MEDIA_BRIDGE = String.raw`
+  // Resolve media added in markup or by a script. The returned URL is meaningful only in this WebView.
+  var DRIVE = /^\s*stella:\/\/drive\//i;
+  var driveUrls = Object.create(null);
+  var driveAsked = Object.create(null);
+  var drivePending = Object.create(null);
+  var driveNext = 1;
+  function showDriveMedia(el, attr, src) {
+    if (attr === "sheet" || attr === "style" || attr === "srcset") {
+      if (driveUrls[src]) driveList(el, attr, true);
+      return;
+    }
+    var url = driveUrls[src];
+    if (!url || el.getAttribute(attr) !== src) return;
+    if (attr === "poster") el.removeAttribute(attr); // WebKit keeps a failed poster's place until it is taken away
+    el.setAttribute(attr, url);
+    if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
+  }
+  // Never leave an empty frame when the source computer is asleep. Keep the original
+  // node and event listeners intact so a retry or a later source change can recover it.
+  var driveNotices = new WeakMap();
+  function clearDriveNotice(el) {
+    var notice = driveNotices.get(el);
+    if (!notice) return;
+    notice.button.remove();
+    notice.node.style.display = notice.display;
+    driveNotices.delete(el);
+  }
+  function driveFailure(target, src, message, retry) {
+    var el = target.el;
+    if (target.attr !== "src" || el.getAttribute("src") !== src || driveNotices.has(el)) return;
+    var node = String(el.tagName).toLowerCase() === "source" ? el.parentNode : el;
+    if (!node || !node.parentNode || !node.style) return;
+    var button = document.createElement("button");
+    button.type = "button";
+    button.style.cssText = "display:block;width:100%;min-height:64px;padding:12px;border:0;border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:inherit;font-size:14px;line-height:1.45;white-space:normal;cursor:pointer";
+    button.textContent = message + " " + retry;
+    driveNotices.set(el, { button: button, node: node, display: node.style.display });
+    node.parentNode.insertBefore(button, node);
+    node.style.display = "none";
+    button.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      clearDriveNotice(el);
+      driveSource(el, "src");
+    });
+  }
+  function driveSource(el, attr) {
+    var src = el.getAttribute(attr);
+    if (!src || !DRIVE.test(src)) return;
+    if (driveUrls[src]) return showDriveMedia(el, attr, src);
+    askDrive(el, attr, src);
+  }
+  function askDrive(el, attr, src) {
+    var id = drivePending[src];
+    if (!id) {
+      id = driveNext++;
+      drivePending[src] = id;
+      driveAsked[id] = { src: src, targets: [] };
+      try { toHost({ type: "stella:view-drive-src", id: id, src: src, document: init.mediaDocument }); } catch (e) {}
+    }
+    driveAsked[id].targets.push({ el: el, attr: attr });
+  }
+  // Only substitute inside actual media sinks. Never rewrite a script, the data it
+  // reads or a link. Re-read on reply: a script may already have changed the list.
+  var CSS_URL = /url\(\s*(?:"(stella:\/\/drive\/[^"]+)"|'(stella:\/\/drive\/[^']+)'|(stella:\/\/drive\/[^\s)]+))\s*\)/gi;
+  var CANDIDATE = /(?:^|,)\s*(stella:\/\/drive\/[^\s,]+)/gi;
+  function driveList(el, attr, apply) {
+    var text = attr === "sheet" ? el.textContent : el.getAttribute(attr);
+    if (!text || !/stella:\/\/drive\//i.test(text)) return;
+    var images = attr === "srcset";
+    var next = text.replace(images ? CANDIDATE : CSS_URL, function (match, a, b, c) {
+      var src = images ? a : a || b || c;
+      if (driveUrls[src]) return match.replace(src, driveUrls[src]);
+      if (!apply) askDrive(el, attr, src);
+      return match;
+    });
+    if (next === text) return;
+    if (attr === "sheet") el.textContent = next;
+    else el.setAttribute(attr, next);
+  }
+  function driveMedia(el) {
+    if (!el || !el.getAttribute) return;
+    var tag = String(el.tagName).toLowerCase();
+    if (tag === "style") driveList(el, "sheet");
+    driveList(el, "style");
+    if (tag === "img" || tag === "source") driveList(el, "srcset");
+    if (tag === "video") driveSource(el, "poster");
+    if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
+  }
+  function driveImagesIn(node) {
+    if (!node || node.nodeType !== 1) return;
+    driveMedia(node);
+    if (node.querySelectorAll) {
+      var found = node.querySelectorAll("img,video,audio,source,style,[style]");
+      for (var i = 0; i < found.length; i++) driveMedia(found[i]);
+    }
+  }
+  function watchDriveImages() {
+    driveImagesIn(document.documentElement);
+    if (typeof MutationObserver !== "function") return;
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        if (r.type === "characterData") {
+          if (r.target.parentNode && r.target.parentNode.localName === "style") driveList(r.target.parentNode, "sheet");
+          continue;
+        }
+        if (r.target.localName === "style") { driveList(r.target, "sheet"); continue; }
+        if (r.type === "attributes" && r.attributeName === "style") { driveList(r.target, "style"); continue; }
+        if (r.type === "attributes") { if (r.attributeName === "src") clearDriveNotice(r.target); driveMedia(r.target); }
+        else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
+        else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
+      }
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ["src", "poster", "style", "srcset"] });
+  }
+  watchDriveImages();
+  document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
+
+  function receiveMedia(m) {
+    var asked = driveAsked[m.id];
+    if (!asked) return true;
+    delete driveAsked[m.id];
+    delete drivePending[asked.src];
+    if (!m.url && m.problem && m.retry) {
+      for (var f = 0; f < asked.targets.length; f++) driveFailure(asked.targets[f], asked.src, m.problem, m.retry);
+      return true;
+    }
+    if (typeof m.url !== "string" || !/^((http:\/\/127\.0\.0\.1:\d{1,5}|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
+    driveUrls[asked.src] = m.url;
+    for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
+    return true;
+  }
+`;
+
+/** Standalone HTML has no View session or APIs. Only install the media observer;
+ * its host accepts the embedding loader's placeholders for this page alone. */
+export function injectDocumentMedia(html: string, mediaDocument: string): string {
+  return withFirstScript(html, `<script>(function () {
+    var init = ${safeJson({ mediaDocument })};
+    function toHost(m) { window.__stellaBridge.post(m, "*"); }
+    ${MEDIA_BRIDGE}
+    window.addEventListener("message", function (event) {
+      var m = event.data;
+      if (m && m.type === "stella:view-drive-src") receiveMedia(m);
+    });
+  })();</script>`);
 }
 
 /** The page side: `window.stella`, the same API a TSX view has, over the message bridge. */
@@ -331,123 +484,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
-  // Resolve media added in markup or by a script. The returned URL is meaningful only in this WebView.
-  var DRIVE = /^\s*stella:\/\/drive\//i;
-  var driveUrls = Object.create(null);
-  var driveAsked = Object.create(null);
-  var drivePending = Object.create(null);
-  var driveNext = 1;
-  function showDriveMedia(el, attr, src) {
-    if (attr === "sheet" || attr === "style" || attr === "srcset") {
-      if (driveUrls[src]) driveList(el, attr, true);
-      return;
-    }
-    var url = driveUrls[src];
-    if (!url || el.getAttribute(attr) !== src) return;
-    if (attr === "poster") el.removeAttribute(attr); // WebKit keeps a failed poster's place until it is taken away
-    el.setAttribute(attr, url);
-    if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
-  }
-  // Never leave an empty frame when the source computer is asleep. Keep the original
-  // node and event listeners intact so a retry or a later source change can recover it.
-  var driveNotices = new WeakMap();
-  function clearDriveNotice(el) {
-    var notice = driveNotices.get(el);
-    if (!notice) return;
-    notice.button.remove();
-    notice.node.style.display = notice.display;
-    driveNotices.delete(el);
-  }
-  function driveFailure(target, src, message, retry) {
-    var el = target.el;
-    if (target.attr !== "src" || el.getAttribute("src") !== src || driveNotices.has(el)) return;
-    var node = String(el.tagName).toLowerCase() === "source" ? el.parentNode : el;
-    if (!node || !node.parentNode || !node.style) return;
-    var button = document.createElement("button");
-    button.type = "button";
-    button.style.cssText = "display:block;width:100%;min-height:64px;padding:12px;border:0;border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:inherit;font-size:14px;line-height:1.45;white-space:normal;cursor:pointer";
-    button.textContent = message + " " + retry;
-    driveNotices.set(el, { button: button, node: node, display: node.style.display });
-    node.parentNode.insertBefore(button, node);
-    node.style.display = "none";
-    button.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      clearDriveNotice(el);
-      driveSource(el, "src");
-    });
-  }
-  function driveSource(el, attr) {
-    var src = el.getAttribute(attr);
-    if (!src || !DRIVE.test(src)) return;
-    if (driveUrls[src]) return showDriveMedia(el, attr, src);
-    askDrive(el, attr, src);
-  }
-  function askDrive(el, attr, src) {
-    var id = drivePending[src];
-    if (!id) {
-      id = driveNext++;
-      drivePending[src] = id;
-      driveAsked[id] = { src: src, targets: [] };
-      try { toHost({ type: "stella:view-drive-src", id: id, src: src, document: init.mediaDocument }); } catch (e) {}
-    }
-    driveAsked[id].targets.push({ el: el, attr: attr });
-  }
-  // Only substitute inside actual media sinks. Never rewrite a script, the data it
-  // reads or a link. Re-read on reply: a script may already have changed the list.
-  var CSS_URL = /url\(\s*(?:"(stella:\/\/drive\/[^"]+)"|'(stella:\/\/drive\/[^']+)'|(stella:\/\/drive\/[^\s)]+))\s*\)/gi;
-  var CANDIDATE = /(?:^|,)\s*(stella:\/\/drive\/[^\s,]+)/gi;
-  function driveList(el, attr, apply) {
-    var text = attr === "sheet" ? el.textContent : el.getAttribute(attr);
-    if (!text || !/stella:\/\/drive\//i.test(text)) return;
-    var images = attr === "srcset";
-    var next = text.replace(images ? CANDIDATE : CSS_URL, function (match, a, b, c) {
-      var src = images ? a : a || b || c;
-      if (driveUrls[src]) return match.replace(src, driveUrls[src]);
-      if (!apply) askDrive(el, attr, src);
-      return match;
-    });
-    if (next === text) return;
-    if (attr === "sheet") el.textContent = next;
-    else el.setAttribute(attr, next);
-  }
-  function driveMedia(el) {
-    if (!el || !el.getAttribute) return;
-    var tag = String(el.tagName).toLowerCase();
-    if (tag === "style") driveList(el, "sheet");
-    driveList(el, "style");
-    if (tag === "img" || tag === "source") driveList(el, "srcset");
-    if (tag === "video") driveSource(el, "poster");
-    if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
-  }
-  function driveImagesIn(node) {
-    if (!node || node.nodeType !== 1) return;
-    driveMedia(node);
-    if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img,video,audio,source,style,[style]");
-      for (var i = 0; i < found.length; i++) driveMedia(found[i]);
-    }
-  }
-  function watchDriveImages() {
-    driveImagesIn(document.documentElement);
-    if (typeof MutationObserver !== "function") return;
-    new MutationObserver(function (records) {
-      for (var i = 0; i < records.length; i++) {
-        var r = records[i];
-        if (r.type === "characterData") {
-          if (r.target.parentNode && r.target.parentNode.localName === "style") driveList(r.target.parentNode, "sheet");
-          continue;
-        }
-        if (r.target.localName === "style") { driveList(r.target, "sheet"); continue; }
-        if (r.type === "attributes" && r.attributeName === "style") { driveList(r.target, "style"); continue; }
-        if (r.type === "attributes") { if (r.attributeName === "src") clearDriveNotice(r.target); driveMedia(r.target); }
-        else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
-        else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
-      }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ["src", "poster", "style", "srcset"] });
-  }
-  watchDriveImages();
-  document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
+${MEDIA_BRIDGE}
 
   function receive(m) {
     if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
@@ -497,20 +534,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
           applyInsets();
         }
         return true;
-      case "stella:view-drive-src": {
-        var asked = driveAsked[m.id];
-        if (!asked) return true;
-        delete driveAsked[m.id];
-        delete drivePending[asked.src];
-        if (!m.url && m.problem && m.retry) {
-          for (var f = 0; f < asked.targets.length; f++) driveFailure(asked.targets[f], asked.src, m.problem, m.retry);
-          return true;
-        }
-        if (typeof m.url !== "string" || !/^((http:\/\/127\.0\.0\.1:\d{1,5}|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
-        driveUrls[asked.src] = m.url;
-        for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
-        return true;
-      }
+      case "stella:view-drive-src": return receiveMedia(m);
     }
     return true;
   }
