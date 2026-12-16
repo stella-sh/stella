@@ -14,7 +14,6 @@ use crate::store::{Computer, now_ms};
 use crate::{ALPN, CLOSE_INSECURE, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, ComputerLink, Inner, PAIR_ALPN, lock, pq, wire};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const DIRECT_HEAD_START: Duration = Duration::from_millis(150);
 const FAST_MAX_BACKOFF: Duration = Duration::from_secs(5);
 const IDLE_MAX_BACKOFF: Duration = Duration::from_secs(20);
 const SUSTAINED_OFFLINE_AFTER: Duration = Duration::from_secs(30);
@@ -29,50 +28,12 @@ fn parse_id(id: &str) -> Result<EndpointId, String> {
     id.parse().map_err(|_| format!("{id} isn't a device id"))
 }
 
-async fn connect_prefer_direct(
-    inner: &Inner,
-    host: EndpointId,
-    relay: Option<&str>,
-    addrs: &[String],
-    alpn: &[u8],
-    timeout: Duration,
-) -> Result<Connection, String> {
-    let full = pairing::endpoint_addr(host, relay, addrs);
-    let has_ip = full.ip_addrs().next().is_some();
-    let has_relay = inner.relay_enabled && full.relay_urls().next().is_some();
-    if !has_ip || !has_relay {
-        return tokio::time::timeout(timeout, inner.endpoint.connect(full, alpn))
-            .await
-            .map_err(|_| "unreachable".to_owned())?
-            .map_err(|e| e.to_string());
-    }
-    let direct_addr = pairing::endpoint_addr(host, None, addrs);
-    let race = async {
-        let direct = inner.endpoint.connect(direct_addr, alpn);
-        tokio::pin!(direct);
-        tokio::select! {
-            res = &mut direct => match res {
-                Ok(conn) => return Ok(conn),
-                Err(_) => {}
-            },
-            _ = tokio::time::sleep(DIRECT_HEAD_START) => {
-                let fallback = inner.endpoint.connect(full, alpn);
-                tokio::pin!(fallback);
-                tokio::select! {
-                    res = &mut direct => match res {
-                        Ok(conn) => return Ok(conn),
-                        Err(_) => return fallback.await.map_err(|e| e.to_string()),
-                    },
-                    res = &mut fallback => match res {
-                        Ok(conn) => return Ok(conn),
-                        Err(e) => return direct.await.map_err(|_| e.to_string()),
-                    },
-                }
-            }
-        }
-        inner.endpoint.connect(full, alpn).await.map_err(|e| e.to_string())
-    };
-    tokio::time::timeout(timeout, race).await.map_err(|_| "unreachable".to_owned())?
+async fn connect_relay(inner: &Inner, host: EndpointId, relay: Option<&str>, alpn: &[u8], timeout: Duration) -> Result<Connection, String> {
+    let addr = pairing::endpoint_addr(host, relay);
+    tokio::time::timeout(timeout, inner.endpoint.connect(addr, alpn))
+        .await
+        .map_err(|_| "unreachable".to_owned())?
+        .map_err(|e| e.to_string())
 }
 
 pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
@@ -86,7 +47,7 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
         return Err(unproven());
     }
     let pin = code.pq.clone().or(known_pin);
-    let conn = connect_prefer_direct(inner, code.host, code.relay.as_deref(), &code.addrs, PAIR_ALPN, Duration::from_secs(20))
+    let conn = connect_relay(inner, code.host, code.relay.as_deref(), PAIR_ALPN, Duration::from_secs(20))
         .await
         .map_err(|e| {
             if e == "unreachable" {
@@ -122,7 +83,7 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
         }
         return Err("That pairing code has expired or was already used. Show a new one on the computer.".into());
     }
-    saved(inner, code.host, &reply, code.relay, code.addrs, admitted)
+    saved(inner, code.host, &reply, code.relay, admitted)
 }
 
 pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
@@ -131,7 +92,7 @@ pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
         return Err("That's this device's own pairing code. Open it on the other device.".into());
     }
     let reach = || "Couldn't reach that computer. Check that Stella is open on it and try again.".to_owned();
-    let conn = connect_prefer_direct(inner, code.host, code.relay.as_deref(), &code.addrs, PAIR_ALPN, Duration::from_secs(20))
+    let conn = connect_relay(inner, code.host, code.relay.as_deref(), PAIR_ALPN, Duration::from_secs(20))
         .await
         .map_err(|_| reach())?;
     let ask = async {
@@ -164,9 +125,9 @@ fn ratchet_computer(inner: &Inner, id: &str, admitted: &pq::Admitted) -> Result<
     })
 }
 
-pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: Option<String>, addrs: Vec<String>, admitted: pq::Admitted) -> Result<Value, String> {
+pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: Option<String>, admitted: pq::Admitted) -> Result<Value, String> {
     let text = |k: &str, fallback: &str| reply.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
-    let computer = Computer { id: host.to_string(), name: text("name", "Computer"), platform: text("platform", "unknown"), paired_at: now_ms(), relay, addrs, last_seen_at: Some(now_ms()), pq_key: admitted.pin, pq_kx: admitted.hybrid };
+    let computer = Computer { id: host.to_string(), name: text("name", "Computer"), platform: text("platform", "unknown"), paired_at: now_ms(), relay, last_seen_at: Some(now_ms()), pq_key: admitted.pin, pq_kx: admitted.hybrid };
     let rev = {
         let mut store = lock(&inner.store);
         if let Some(known) = store.computer(&computer.id)
@@ -211,7 +172,6 @@ pub fn connect(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
 }
 
 pub fn disconnect(inner: &Inner, id: &str) -> Result<Value, String> {
-    crate::bulk::drop_pool(inner, id);
     if let Some(link) = lock(&inner.computers).remove(id) {
         let _ = link.stop.send(true);
         if let Some(conn) = link.conn {
@@ -319,7 +279,7 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
             set_state(&inner, &id, generation, json!({ "state": "connecting" }), None);
         }
         let attempt = async {
-            let conn = connect_prefer_direct(&inner, host, computer.relay.as_deref(), &computer.addrs, ALPN, CONNECT_TIMEOUT).await?;
+            let conn = connect_relay(&inner, host, computer.relay.as_deref(), ALPN, CONNECT_TIMEOUT).await?;
             if (computer.pq_key.is_some() || computer.pq_kx) && !pq::hybrid(&conn) {
                 conn.close(CLOSE_INSECURE.into(), b"insecure");
                 return Err(pq::INSECURE.to_owned());
@@ -371,13 +331,6 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                         {
                             computer.name = name.to_owned();
                             changed = true;
-                        }
-                        if let Some(addrs) = hello.get("addrs").and_then(|a| a.as_array()) {
-                            let addrs: Vec<String> = addrs.iter().filter_map(|a| a.as_str().map(str::to_owned)).collect();
-                            if !addrs.is_empty() && computer.addrs != addrs {
-                                computer.addrs = addrs;
-                                changed = true;
-                            }
                         }
                         if let Some(relay) = hello.get("relay").and_then(|r| r.as_str())
                             && computer.relay.as_deref() != Some(relay)

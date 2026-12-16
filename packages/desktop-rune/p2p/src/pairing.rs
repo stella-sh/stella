@@ -17,8 +17,6 @@ struct Wire {
     s: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     r: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    a: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     q: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -29,7 +27,6 @@ pub struct Code {
     pub host: EndpointId,
     pub secret: [u8; 16],
     pub relay: Option<String>,
-    pub addrs: Vec<String>,
     /// The pin of the computer's hybrid identity (crate::pq): a device must see it proven before it sends the secret.
     pub pq: Option<String>,
     /// Sealed into a short code's offer when the mailbox carried the computer's X-Wing key, so a
@@ -39,7 +36,7 @@ pub struct Code {
 
 impl Code {
     pub fn encode(&self) -> String {
-        let wire = Wire { v: 1, h: self.host.to_string(), s: BASE64URL_NOPAD.encode(&self.secret), r: self.relay.clone(), a: self.addrs.clone(), q: self.pq.clone(), k: self.short_pq };
+        let wire = Wire { v: 1, h: self.host.to_string(), s: BASE64URL_NOPAD.encode(&self.secret), r: self.relay.clone(), q: self.pq.clone(), k: self.short_pq };
         format!("{PREFIX}{}", BASE64URL_NOPAD.encode(&serde_json::to_vec(&wire).unwrap_or_default()))
     }
 
@@ -54,16 +51,16 @@ impl Code {
         }
         let host: EndpointId = wire.h.parse().map_err(|_| "That pairing code names no computer.")?;
         let secret = BASE64URL_NOPAD.decode(wire.s.as_bytes()).ok().and_then(|s| <[u8; 16]>::try_from(s.as_slice()).ok()).ok_or("That pairing code is damaged. Copy it again.")?;
-        Ok(Code { host, secret, relay: wire.r, addrs: wire.a, pq: wire.q, short_pq: wire.k })
+        Ok(Code { host, secret, relay: wire.r, pq: wire.q, short_pq: wire.k })
     }
 }
 
-pub fn endpoint_addr(id: EndpointId, relay: Option<&str>, addrs: &[String]) -> EndpointAddr {
-    let mut transports: Vec<TransportAddr> = addrs.iter().filter_map(|a| a.parse().ok()).map(TransportAddr::Ip).collect();
-    if let Some(url) = relay.and_then(|r| r.parse::<RelayUrl>().ok()) {
-        transports.push(TransportAddr::Relay(url));
-    }
-    EndpointAddr::from_parts(id, transports)
+pub fn endpoint_addr(id: EndpointId, relay: Option<&str>) -> EndpointAddr {
+    // Legacy codes and peer records can contain arbitrary addresses. Only seed n0 relays;
+    // when no usable hint remains, resolve the computer's current relay by its public key.
+    let relay = relay.and_then(|s| s.parse::<RelayUrl>().ok())
+        .filter(|url| iroh::defaults::prod::default_relay_map().contains(url));
+    EndpointAddr::from_parts(id, relay.into_iter().map(TransportAddr::Relay))
 }
 
 pub struct Offer {

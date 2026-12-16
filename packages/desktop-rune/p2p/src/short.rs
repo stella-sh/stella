@@ -46,7 +46,7 @@ async fn call(base: &str, method: Method, path: &str, token: Option<&str>, body:
     if let Some(body) = body {
         req = req.header("content-type", "application/json").body(body.to_string());
     }
-    let res = req.send().await.map_err(|_| "Couldn't reach Stella's pairing service. Check the internet connection, or use the offline code.".to_owned())?;
+    let res = req.send().await.map_err(|_| "Couldn't reach Stella's pairing service. Check the internet connection, or use the QR code.".to_owned())?;
     let status = res.status();
     let bytes = res.bytes().await.map_err(|e| e.to_string())?;
     Ok(Reply { status, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null) })
@@ -61,7 +61,7 @@ fn unb64(v: &Value, k: &str) -> Vec<u8> {
 }
 
 fn rendezvous(inner: &Inner) -> Result<String, String> {
-    inner.rendezvous.clone().ok_or_else(|| "Short codes are off on this device. Use the offline code.".to_owned())
+    inner.rendezvous.clone().ok_or_else(|| "Short codes are off on this device. Use the QR code.".to_owned())
 }
 
 pub fn withdraw(inner: &Inner) {
@@ -98,11 +98,11 @@ pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, Str
                 placed = Some((slot, short, exchange, token, a, reply.body.get("x").and_then(|x| x.as_bool()) == Some(true)));
                 break;
             }
-            StatusCode::TOO_MANY_REQUESTS => return Err("Too many codes from this network just now. Wait a minute, or use the offline code.".into()),
-            s => return Err(format!("Stella's pairing service refused the code ({s}). Use the offline code.")),
+            StatusCode::TOO_MANY_REQUESTS => return Err("Too many codes from this network just now. Wait a minute, or use the QR code.".into()),
+            s => return Err(format!("Stella's pairing service refused the code ({s}). Use the QR code.")),
         }
     }
-    let (slot, short, exchange, token, a, carried) = placed.ok_or("Stella's pairing service is busy. Try again, or use the offline code.")?;
+    let (slot, short, exchange, token, a, carried) = placed.ok_or("Stella's pairing service is busy. Try again, or use the QR code.")?;
     let pinned = lock(&inner.store).peers.rendezvous_pq.contains(&base);
     if pinned && !carried {
         tokio::spawn(async move {

@@ -76,19 +76,6 @@ impl Keys {
         self.mac(side).verify_slice(proof).is_ok()
     }
 
-    /// A confirmation that also covers what both sides must agree on (crate::pq::nearby_binding).
-    pub fn confirm_bound(&self, side: &str, bound: &[u8]) -> Vec<u8> {
-        let mut mac = self.mac(&format!("{side} bound"));
-        mac.update(bound);
-        mac.finalize().into_bytes().to_vec()
-    }
-
-    pub fn check_bound(&self, side: &str, bound: &[u8], proof: &[u8]) -> bool {
-        let mut mac = self.mac(&format!("{side} bound"));
-        mac.update(bound);
-        mac.verify_slice(proof).is_ok()
-    }
-
     pub fn seal(&self, plain: &[u8]) -> Vec<u8> {
         let mut nonce = [0u8; 12];
         getrandom::fill(&mut nonce).expect("the OS has no random source");
@@ -106,22 +93,6 @@ impl Keys {
         let nonce: [u8; 12] = sealed[..12].try_into().map_err(|_| "the sealed offer is too short".to_owned())?;
         cipher.decrypt(&Nonce::from(nonce), &sealed[12..]).map_err(|_| "the sealed offer didn't open".to_owned())
     }
-}
-
-/// Six digits for a nearby device, without a bias towards low numbers.
-pub fn six_digits() -> String {
-    loop {
-        let mut bytes = [0u8; 4];
-        getrandom::fill(&mut bytes).expect("the OS has no random source");
-        let n = u32::from_be_bytes(bytes);
-        if n < u32::MAX - u32::MAX % 1_000_000 {
-            return format!("{:06}", n % 1_000_000);
-        }
-    }
-}
-
-pub fn digits_only(code: &str) -> String {
-    code.chars().filter(|c| c.is_ascii_digit()).collect()
 }
 
 pub fn random_symbols(n: usize) -> String {
