@@ -30,6 +30,7 @@ type RuneRun = RuneText | { text: string | number; color?: string; bold?: boolea
 type RuneBox = RuneProps & { children?: RuneChild };
 declare namespace JSX {
   interface IntrinsicElements {
+    ${inline ? "" : ["image", "video", "audio"].map(tag => `${tag}: {${props(tag)}};`).join("\n    ")}
     col: RuneBox; row: RuneBox; box: RuneBox; spacer: RuneBox;
     text: RuneProps & { children?: RuneText | readonly RuneText[] };
     rich: RuneProps & { children?: RuneRun | readonly RuneRun[] };
@@ -46,6 +47,7 @@ declare function require(name: "@rune/ui"): {
   text(content: string | number, props?: RuneProps | null): JSX.Element;
   rich(items: readonly RuneRun[], props?: RuneProps): JSX.Element;
   input(props: RuneInput): JSX.Element; icon(props: RuneIcon): JSX.Element; vector(props: RuneVector): JSX.Element;
+  ${inline ? "" : ["image", "video", "audio"].map(tag => `${tag}(props: JSX.IntrinsicElements["${tag}"]): JSX.Element;`).join("\n  ")}
   hex(color: string): string; h(tag: any, props: any, ...children: RuneChild[]): JSX.Element; Fragment: any;
 };
 type RuneStella = typeof import("@stella/view").stella;

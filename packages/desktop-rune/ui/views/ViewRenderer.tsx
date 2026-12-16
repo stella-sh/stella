@@ -18,8 +18,9 @@ import { ViewMap } from "./ViewMap";
 import { ViewTable } from "./ViewTable";
 import { ViewFailed } from "./ViewProblemNote";
 import { reportRendererError } from "@/platform/diagnostics/report-error";
-import { driveImagePath } from "@stella/views/picked-files";
-import { viewDriveUrls as driveUrls } from "./view-drive";
+import { viewDriveAudioPath, viewDriveHrefPath, viewDrivePicturePath } from "@stella/views/links";
+import { driveMediaUrl } from "@/features/cloud/CloudFileSource";
+import { useViewMediaOwner } from "./view-media-owner";
 import { imageSize, noteImageSize, type ImageSize } from "./view-image-sizes";
 import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaControls";
 import { useEngineWindowId } from "../host/engine-window";
@@ -37,7 +38,7 @@ const TYPED: ViewDispatchOptions = { gesture: false };
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
 /** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
 export type OpenViewDrive = (drivePath: string) => void;
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; viewportWidth: number; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; viewportWidth: number; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean; mediaOwner?: object };
 const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", viewportWidth: 0, sealed: false, still: false, openLink: () => {}, driveLinks: false });
 export function useViewViewportWidth(): number {
   return useContext(RenderCtx).viewportWidth;
@@ -396,6 +397,14 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   };
   switch (node.t) {
     case "Rune":
+      if (p.runeTag === "image" || p.runeTag === "video" || p.runeTag === "audio") {
+        // Rune accepts Drive references only, never a URL from the page.
+        const src = viewDriveHrefPath(p.src) ? p.src : "";
+        const media = { ...p, src, width: p.w, height: p.h };
+        if (p.runeTag === "image") return <ViewImage id={id} p={media} t={t} />;
+        if (p.runeTag === "video") return <ViewVideo id={id} p={media} />;
+        return <ViewAudio id={id} p={media} />;
+      }
       return (
         <PortableRuneNode node={node} id={id} t={t} bodyText={bodyText} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
           <Children nodes={node.c} path={path} />
@@ -566,22 +575,25 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       return renderKids();
   }
 });
-
-function useImageSrc(src: string): string {
-  const path = driveImagePath(src);
-  const [resolved, setResolved] = useState<{ path: string; url: string | null } | null>(() => (path ? { path, url: driveUrls.peek(path) } : null));
+/** Resolve only for an indexed owner. Never send the resulting URL back to the VM,
+ * reuse the previous source while loading, or keep it visible after revocation. */
+function useMediaSrc(src: string, kind: "image" | "audio" | "video" = "image"): string {
+  const { mediaOwner } = useContext(RenderCtx);
+  const drive = /^stella:/iu.test(src.trim());
+  const named = kind === "image" ? viewDrivePicturePath(src) : kind === "audio" ? viewDriveAudioPath(src) : viewDriveHrefPath(src);
+  const path = mediaOwner && named && !named.split("/").some((part) => part.startsWith(".")) &&
+    (kind !== "video" || /\.(?:mp4|mov|m4v|webm|mkv|avi|ogv)$/iu.test(named)) ? named : null;
+  const [resolved, setResolved] = useState<{ path: string; owner: object; url: string }>();
   useEffect(() => {
-    if (!path) return;
+    if (!path || !mediaOwner) return;
     let live = true;
-    void driveUrls.resolve(path).then((url) => {
-      if (live) setResolved({ path, url });
-    });
-    return () => {
-      live = false;
-    };
-  }, [path]);
-  if (!path) return src;
-  return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? resolved?.url ?? "");
+    void driveMediaUrl(path).then((url) => {
+      if (live) setResolved({ path, owner: mediaOwner, url });
+    }, () => { if (live) setResolved(undefined); });
+    return () => { live = false; };
+  }, [path, mediaOwner]);
+  if (!drive) return src;
+  return resolved && resolved.owner === mediaOwner && resolved.path === path ? resolved.url : "";
 }
 
 const ZOOM_MIN = 96;
@@ -600,7 +612,7 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   const inRow = useContext(InRow);
   const given = sealedSrc(sealed, String(p.src ?? ""));
   const zoomable = !still && given !== "" && (typeof p.zoomable === "boolean" ? p.zoomable : zoomsByDefault(p, inPressable));
-  const src = useImageSrc(given);
+  const src = useMediaSrc(given);
   const known = imageSize(given);
   const [seen, setSeen] = useState<ImageSize | undefined>(known);
   const current = useRef({ given, src });
@@ -665,14 +677,14 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
 }
 
 function PreloadImage({ given }: { given: string }) {
-  const src = useImageSrc(given);
+  const src = useMediaSrc(given);
   const onLoad = useCallback((e: { src: string; w: number; h: number }) => noteImageSize(given, { w: e.w, h: e.h }), [given]);
   return src ? <image src={src} referrer="none" w={0} h={0} preload onLoad={onLoad} /> : null;
 }
 
 function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed, still } = useContext(RenderCtx);
-  const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
+  const src = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "video");
   const windowId = useEngineWindowId();
   const [full, setFull] = useState(false);
   const owned = useRef(false);
@@ -729,7 +741,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const w = size(p.width);
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : h === undefined ? 16 / 9 : undefined;
-  if (sealed && !src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill={fixed.black} {...(r !== undefined ? { radius: r } : {})} />;
+  if (!src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill={fixed.black} {...(r !== undefined ? { radius: r } : {})} />;
   return (
     <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false}>
       <VideoPlayer
@@ -755,8 +767,8 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
 
 function ViewAudio({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed } = useContext(RenderCtx);
-  const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
-  if (!src && sealed) return null;
+  const src = useMediaSrc(sealedSrc(sealed, String(p.src ?? "")), "audio");
+  if (!src) return null;
   return <AudioPlayer key={src} id={`${id}-audio`} src={src} referrer="none" loop={Boolean(p.loop)} muted={Boolean(p.muted)} {...(typeof p.title === "string" && p.title ? { title: p.title } : {})} />;
 }
 
@@ -1203,7 +1215,7 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bindCanvas, bodyText, mode, scrollFade = true, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead). */ scrollFade?: boolean; openDrive?: OpenViewDrive }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bindCanvas, bodyText, mode, scrollFade = true, openDrive, mediaFile }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead). */ scrollFade?: boolean; openDrive?: OpenViewDrive; mediaFile?: string }) {
   useEffect(loadIconCatalog, []);
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -1218,7 +1230,8 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
     },
     [onSize],
   );
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
+  const mediaOwner = useViewMediaOwner(!sealed && openDrive ? mediaFile : undefined);
+  const ctx = useMemo(() => ({ dispatch, scope, mediaOwner, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive, mediaOwner]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color, bodyText } : { variants: TEXT_VARIANTS }), [bodyText]);
   // Rune pages (including thumbnails) own their scrolling. In a reply, fit the
   // widget to its content and let the bubble scroll only above its height cap.
