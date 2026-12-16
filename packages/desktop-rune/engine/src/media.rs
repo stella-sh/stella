@@ -540,7 +540,14 @@ pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
     let scaled = decodes_scaled(eng, src);
     let fixed = side(dw).is_some() || side(dh).is_some();
     let zoom = p.scale.unwrap_or(1.0).max(1.0);
-    let drawn = (scaled && (!fixed || zoom > 1.0)).then(|| drawn_scaled(eng, n, src, zoom)).flatten();
+    // One stable raster from neighbour preview through live zoom. Three square
+    // 2304px photos, including mipmaps, take at most 81 MiB of the 96 MiB budget.
+    // Decoding again at handoff stalls the spring and can evict the sliding pages.
+    let drawn = if scaled && cfg!(target_os = "ios") && p.warm_image == Some(true) {
+        load_scaled(eng, src, 2304.0)
+    } else {
+        (scaled && (!fixed || zoom > 1.0)).then(|| drawn_scaled(eng, n, src, zoom)).flatten()
+    };
     let base = if scaled && !fixed { MAX_DECODE_PX / DECODE_SCALE } else { size };
     let valid_dim = |[w, h]: &[f32; 2]| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0;
     let header = if scaled && !fixed && dw != Dim::Fit && dh != Dim::Fit {
