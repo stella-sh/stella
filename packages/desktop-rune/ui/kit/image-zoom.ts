@@ -30,6 +30,8 @@ const clampPan = (v: ZoomView, image: Size | null): ZoomView => {
  * move (the viewer, its strip, its chrome) on a JIT-less phone left the picture a frame or two
  * behind the fingers, and every move also rebuilt the picture's element.
  *
+ * Temporary for the TF7/8 worker’s 32 MiB cache: numeric width limits the raster to
+ * 448 pt × 3 (≤1344 px), while minW/maxW="full" keep the layout full-width.
  * Keep one fitted raster from preview to live page. Only the wrapper moves, so a zoom
  * never has to replace the picture on screen, and two sliding pages fit in the GPU cache.
  */
