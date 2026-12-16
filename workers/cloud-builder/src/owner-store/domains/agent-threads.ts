@@ -5609,6 +5609,7 @@ const USAGE_LIMIT_HOLD_PREFIX = "Waiting for the Claude usage limit to reset";
 const USAGE_LIMIT_MONTHLY_HOLD_MS = 3 * 24 * 60 * 60_000;
 const USAGE_LIMIT_RESUME_RETRY_MS = 10 * 60_000;
 const USAGE_LIMIT_RESUME_GIVE_UP_MS = 6 * 60 * 60_000;
+const USAGE_LIMIT_CONVERSATION_MAX_ATTEMPTS = 10;
 
 const USAGE_LIMIT_MIN_HOLD_MS = 5 * 60_000;
 const USAGE_LIMIT_MAX_MIN_HOLD_MS = 2 * 60 * 60_000;
@@ -5769,7 +5770,7 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
   try {
     await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation }, payload.rotate === true);
   } catch (error) {
-    if (ctx.now < (thread.hold_until ?? ctx.now) + USAGE_LIMIT_RESUME_GIVE_UP_MS) {
+    if (ctx.now < (thread.hold_until ?? thread.updated_at ?? 0) + USAGE_LIMIT_RESUME_GIVE_UP_MS) {
       ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, ctx.now + USAGE_LIMIT_RESUME_RETRY_MS, payload, {
         id: `usage-limit:agent:${thread.thread_id}`,
       });
@@ -5862,6 +5863,24 @@ const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown
       prompt: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
     });
   } catch (error) {
+    const jobId = `usage-limit:conversation:${payload.conversationId}`;
+    const job = payload.requestId
+      ? null
+      : ctx.db.one<{ attempts: number }>("SELECT attempts FROM owner_jobs WHERE id = ?", jobId);
+    const exhausted = !payload.requestId && (
+      !job ||
+      job.attempts + 1 >= USAGE_LIMIT_CONVERSATION_MAX_ATTEMPTS ||
+      ctx.now >= (held.until ?? held.created_at) + USAGE_LIMIT_RESUME_GIVE_UP_MS
+    );
+    if (exhausted) {
+      ctx.db.run(
+        "DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL AND created_at = ?",
+        payload.conversationId,
+        held.created_at,
+      );
+      ctx.jobs.cancel(jobId);
+      throw error;
+    }
     if (ctx.db.one("SELECT 1 FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL AND created_at = ?", payload.conversationId, held.created_at)) {
       await ctx.host.postConversationCard({
         conversationId: payload.conversationId,
@@ -7270,7 +7289,7 @@ export const agentThreadsDomain = {
       run: async (ctx, payload) => await resumeAgentAfterUsageLimit(ctx, payload),
     },
     [USAGE_LIMIT_CONVERSATION_JOB]: {
-      maxAttempts: 10,
+      maxAttempts: USAGE_LIMIT_CONVERSATION_MAX_ATTEMPTS,
       run: async (ctx, payload) => await resumeConversationAfterUsageLimit(ctx, payload),
     },
   },

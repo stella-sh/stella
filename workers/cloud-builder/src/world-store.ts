@@ -264,27 +264,50 @@ export class WorldStore extends DurableObject<Env> {
     return this.ctx.storage.kv.get<StoredDependencyBackup>(sandboxKey(DEPENDENCY_BACKUP_KEY, slot, sandbox)) ?? null;
   }
 
-  replaceDependencyBackup(
+  async replaceDependencyBackup(
     next: StoredDependencyBackup,
     slot: DiskClass,
     sandbox: string,
-  ): StoredDependencyBackup | null {
+  ): Promise<StoredDependencyBackup | null> {
+    const key = sandboxKey(DEPENDENCY_BACKUP_KEY, slot, sandbox);
     const previous = this.#dependencyBackupIn(slot, sandbox);
-    this.ctx.storage.kv.put(sandboxKey(DEPENDENCY_BACKUP_KEY, slot, sandbox), next);
+    if (next.bytes <= 0 || next.record.size <= 0) {
+      this.ctx.storage.kv.delete(key);
+      await this.#deleteDependencyBackup(next).catch(() => undefined);
+      return previous;
+    }
+    this.ctx.storage.kv.put(key, next);
+    await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
     return previous;
   }
 
-  forgetDependencyBackup(recordId: string): void {
+  async forgetDependencyBackup(recordId: string): Promise<void> {
+    const backups: StoredDependencyBackup[] = [];
     for (const key of this.#containerStateKeys()) {
       if (!key.startsWith(DEPENDENCY_BACKUP_KEY)) continue;
-      if (this.ctx.storage.kv.get<StoredDependencyBackup>(key)?.record.id === recordId) {
+      const value = this.ctx.storage.kv.get<StoredDependencyBackup>(key);
+      if (value?.record.id === recordId) {
+        backups.push(value);
         this.ctx.storage.kv.delete(key);
       }
     }
+    for (const backup of backups) {
+      await this.#deleteDependencyBackup(backup).catch(() => undefined);
+    }
   }
 
-  forgetContainerState(): void {
-    for (const key of this.#containerStateKeys()) this.ctx.storage.kv.delete(key);
+  async forgetContainerState(): Promise<void> {
+    const backups: StoredDependencyBackup[] = [];
+    for (const key of this.#containerStateKeys()) {
+      if (key.startsWith(DEPENDENCY_BACKUP_KEY)) {
+        const value = this.ctx.storage.kv.get<StoredDependencyBackup>(key);
+        if (value) backups.push(value);
+      }
+      this.ctx.storage.kv.delete(key);
+    }
+    for (const backup of backups) {
+      await this.#deleteDependencyBackup(backup).catch(() => undefined);
+    }
   }
 
   async #deleteDependencyBackup(backup: StoredDependencyBackup): Promise<void> {
