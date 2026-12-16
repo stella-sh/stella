@@ -119,6 +119,7 @@ import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/prot
 import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { LINKED_FILE_ROUTE, verifyLiveFileUrl } from "../linked-file.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
 
@@ -1387,6 +1388,18 @@ app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
       "x-stella-chunk-encoding": verified.encoding,
       "cache-control": "private, max-age=300",
     },
+  });
+});
+
+app.get(LINKED_FILE_ROUTE, async (c) => {
+  const grant = await verifyLiveFileUrl(c.env, new URL(c.req.url));
+  if (!grant) return new Response(null, { status: 403, headers: { "cache-control": "no-store" } });
+  const url = new URL("https://owner-gate/linked-file");
+  url.searchParams.set("path", grant.path);
+  url.searchParams.set("revision", String(grant.revision));
+  const range = c.req.header("range");
+  return ownerGateStub(c.env.OWNER_GATES, grant.ownerId).fetch(url.toString(), {
+    method: c.req.raw.method, headers: range === undefined ? {} : { range }, signal: c.req.raw.signal,
   });
 });
 

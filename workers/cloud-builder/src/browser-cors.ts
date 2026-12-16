@@ -1,3 +1,4 @@
+import { LINKED_FILE_ROUTE } from "./linked-file.js";
 import { SOCKET_TICKET_PATH } from "@stella/contracts/socket-ticket";
 import { APP_SOURCE_RELEASES_PATH } from "@stella/contracts/backend/app-source";
 import {
@@ -31,6 +32,7 @@ const isBrowserRoute = (path: string): boolean =>
   ) ||
   /^\/owners\/me\/(devices|dispatches|apps)(\/|$)/u.test(path) ||
   path.startsWith("/cloud-home/") ||
+  path === LINKED_FILE_ROUTE ||
   path === SOCKET_TICKET_PATH ||
   path === APP_SOURCE_RELEASES_PATH ||
   path.startsWith("/api/rpc/") ||
@@ -66,6 +68,7 @@ export async function withBrowserCors(
   const path = new URL(request.url).pathname;
   const appRoute =
     /^\/owners\/me\/apps(\/|$)/.test(path) ||
+    path === LINKED_FILE_ROUTE ||
     path === SOCKET_TICKET_PATH ||
     path.startsWith("/api/rpc/") ||
     path.startsWith("/api/media/v1/") ||
@@ -94,7 +97,7 @@ export async function withBrowserCors(
       !allowed ||
       !method ||
       !["GET", "POST"].includes(method) ||
-      headers.some((header) => !ALLOWED_HEADERS.has(header))
+      headers.some((header) => !ALLOWED_HEADERS.has(header) && !(path === LINKED_FILE_ROUTE && header === "range"))
     ) {
       return new Response(null, { status: 403, headers: { Vary: "Origin" } });
     }
@@ -103,7 +106,7 @@ export async function withBrowserCors(
       headers: {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "GET, POST",
-        "Access-Control-Allow-Headers": [...ALLOWED_HEADERS].join(", "),
+        "Access-Control-Allow-Headers": [...ALLOWED_HEADERS, ...(path === LINKED_FILE_ROUTE ? ["range"] : [])].join(", "),
         "Access-Control-Max-Age": "7200",
         Vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
       },
