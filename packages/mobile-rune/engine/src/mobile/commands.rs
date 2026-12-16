@@ -110,6 +110,10 @@ pub fn route(v: Value) {
             let n = target(&v);
             match (c, n) {
                 (_, None) => reply(rid, Err("no target".into())),
+                // Host-only capability registration. The signed source must never enter webEval.
+                ("webview.driveMedia", Some(n)) => crate::native::send(json!({
+                    "t": "webDriveMedia", "n": n, "token": s(&v, "token"), "url": s(&v, "url"), "mime": s(&v, "mime")
+                })),
                 ("webview.load", Some(n)) => crate::native::send(json!({ "t": "webLoad", "n": n, "url": s(&v, "url") })),
                 ("webview.loadHtml", Some(n)) => crate::native::send(json!({ "t": "webLoad", "n": n, "html": s(&v, "html") })),
                 _ => {}

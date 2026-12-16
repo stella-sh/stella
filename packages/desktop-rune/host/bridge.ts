@@ -286,6 +286,8 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
     },
     webview: {
+      /** Phone only. Register an opaque, page-local media source without posting it to the document. */
+      driveMedia: (target: string, token: string, url: string, mime: string) => request("webview.driveMedia", { target, token, url, mime }),
       post: (target: string, data: unknown, origin?: string) => request("webview.post", { target, data, origin }),
       eval: (target: string, js: string) => request("webview.eval", { target, js }),
       load: (target: string, url: string) => request("webview.load", { target, url }),
