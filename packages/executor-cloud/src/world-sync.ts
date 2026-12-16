@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -584,29 +584,36 @@ const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestIni
   }
 };
 
-const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
+const withWorldRetry = async <T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await run();
     } catch (error) {
       const status = error instanceof WorldHttpError ? error.status : 0;
       const final = status >= 400 && status < 500 && ![408, 429].includes(status);
-      if (final || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
-      await delay(worldRetryDelayMs(attempt));
+      if (final || signal?.aborted || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
+      await delay(worldRetryDelayMs(attempt), undefined, { signal });
     }
   }
 };
 
+const requestWorldDownload = async (
+  access: WorldSyncAccess,
+  route: string,
+  what: string,
+  signal?: AbortSignal,
+): Promise<Response> => {
+  const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access), signal });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
+  }
+  return response;
+};
+
 /** Opens a world download, retrying until the server answers with a body; the caller then streams it once. */
 const openWorldDownload = async (access: WorldSyncAccess, route: string, what: string): Promise<Response> =>
-  await withWorldRetry(async () => {
-    const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access) });
-    if (!response.ok || !response.body) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
-    }
-    return response;
-  });
+  await withWorldRetry(() => requestWorldDownload(access, route, what));
 
 const parseRevision = (value: unknown): number => {
   if (!Number.isSafeInteger(value) || Number(value) < 0) {
@@ -711,10 +718,12 @@ export const listWorldProjection = async (
   return { entries, index, oversized };
 };
 
+type WorldFileOperation = Extract<WorldTreeOperation, { op: "file" }>;
+
 const fetchBlobInto = async (
   tree: WorldTreeHelper,
   access: WorldSyncAccess,
-  entry: Extract<WorldTreeOperation, { op: "file" }>,
+  entry: WorldFileOperation,
 ): Promise<void> => {
   const response = await openWorldDownload(access, `blob/${entry.sha256}`, "World blob fetch");
   let size = 0;
@@ -729,6 +738,124 @@ const fetchBlobInto = async (
     throw new Error(`World blob size mismatch for ${entry.path}.`);
   }
 };
+
+/**
+ * A pull asks for small files together: `blob/<first>?batch=<the rest>` answers their bytes joined in the order asked,
+ * marked `x-stella-world-batch: 1`. A server without that header answered with the first file only.
+ */
+export const WORLD_DOWNLOAD_BATCH_MAX_COUNT = 64;
+export const WORLD_DOWNLOAD_BATCH_MAX_BYTES = 8 * 1024 * 1024;
+/** Batches held at once, on their way or waiting to be written: the most memory a pull's downloads take. */
+export const WORLD_DOWNLOAD_BATCH_CONCURRENCY = 4;
+
+const fetchBlobBatch = async (
+  access: WorldSyncAccess,
+  files: readonly WorldFileOperation[],
+  signal: AbortSignal,
+): Promise<{ joined: boolean; blobs: Map<string, Uint8Array> }> => {
+  const [first, ...rest] = files.map((file) => file.sha256);
+  const route = `blob/${first}${rest.length > 0 ? `?batch=${rest.join(",")}` : ""}`;
+  // The body is read inside the retry: nothing has been written yet, so one cut short is simply asked for again.
+  const { joined, answered, bytes, long } = await withWorldRetry(async () => {
+    const response = await requestWorldDownload(access, route, "World blob fetch", signal);
+    const joined = response.headers.get("x-stella-world-batch") === "1";
+    const answered = joined ? files : files.slice(0, 1);
+    const bytes = new Uint8Array(answered.reduce((sum, file) => sum + file.size, 0));
+    let size = 0;
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+      if (size + chunk.byteLength <= bytes.byteLength) bytes.set(chunk, size);
+      size += chunk.byteLength;
+      if (size > bytes.byteLength) break;
+    }
+    if (size < bytes.byteLength) throw new Error("World blob fetch ended early.");
+    return { joined, answered, bytes, long: size > bytes.byteLength };
+  }, signal);
+  if (long) throw new Error(`World blob size mismatch among ${answered.length} files from ${files[0]!.path}.`);
+  const blobs = new Map<string, Uint8Array>();
+  let at = 0;
+  for (const file of answered) {
+    const blob = bytes.subarray(at, at + file.size);
+    at += file.size;
+    if (createHash("sha256").update(blob).digest("hex") !== file.sha256) {
+      throw new Error(`World blob integrity check failed for ${file.path}.`);
+    }
+    blobs.set(file.sha256, blob);
+  }
+  return { joined, blobs };
+};
+
+/** Fetches a pull's small files in batches, a few ahead of the one being written. */
+class BlobDownloads {
+  private readonly batches: WorldFileOperation[][] = [];
+  private readonly batchOf = new Map<WorldFileOperation, number>();
+  private readonly fetched = new Map<number, Promise<Map<string, Uint8Array>>>();
+  private readonly stopped = new AbortController();
+  private current = 0;
+  /** One until a server shows that it joins files, then several; none once it shows that it does not. */
+  private ahead = 1;
+
+  constructor(
+    private readonly access: WorldSyncAccess,
+    operations: readonly WorldTreeOperation[],
+  ) {
+    let batch: WorldFileOperation[] = [];
+    let sizes = new Map<string, number>();
+    let bytes = 0;
+    for (const file of operations) {
+      if (file.op !== "file" || file.size === 0 || file.size > WORLD_DOWNLOAD_BATCH_MAX_BYTES) continue;
+      const known = sizes.get(file.sha256);
+      if (known !== undefined && known !== file.size) throw new Error(`World blob size mismatch for ${file.path}.`);
+      if (known === undefined) {
+        if (
+          batch.length === 0 ||
+          batch.length >= WORLD_DOWNLOAD_BATCH_MAX_COUNT ||
+          bytes + file.size > WORLD_DOWNLOAD_BATCH_MAX_BYTES
+        ) {
+          batch = [];
+          sizes = new Map();
+          bytes = 0;
+          this.batches.push(batch);
+        }
+        batch.push(file);
+        sizes.set(file.sha256, file.size);
+        bytes += file.size;
+      }
+      this.batchOf.set(file, this.batches.length - 1);
+    }
+  }
+
+  /** The file's checked contents, or undefined when it has to be fetched on its own. Ask in the operations' order. */
+  async take(file: WorldFileOperation): Promise<Uint8Array | undefined> {
+    const at = this.batchOf.get(file);
+    if (at === undefined) return undefined;
+    for (; this.current < at; this.current += 1) this.fetched.delete(this.current);
+    this.fill();
+    return (await this.fetched.get(at))?.get(file.sha256);
+  }
+
+  stop(): void {
+    this.stopped.abort();
+  }
+
+  private fill(): void {
+    const end = Math.min(this.batches.length, this.current + this.ahead);
+    for (let at = this.current; at < end; at += 1) {
+      if (this.fetched.has(at)) continue;
+      const fetching = this.fetch(this.batches[at]!);
+      fetching.catch(() => undefined);
+      this.fetched.set(at, fetching);
+    }
+  }
+
+  private async fetch(files: readonly WorldFileOperation[]): Promise<Map<string, Uint8Array>> {
+    const { joined, blobs } = await fetchBlobBatch(this.access, files, this.stopped.signal);
+    if (files.length > 1) {
+      this.ahead = joined ? WORLD_DOWNLOAD_BATCH_CONCURRENCY : 0;
+      this.fill();
+    }
+    return blobs;
+  }
+}
 
 const keptEntry = (entry: WorldIndexEntry): WorldIndexEntry =>
   entry.kind === "file" ? { ...entry, ino: -1, ctimeMs: -1 } : entry;
@@ -808,17 +935,23 @@ const applyChanges = async (
   }
   let result: WorldApplyResult = { applied: 0, kept: [], identities: {} };
   if (operations.length > 0) {
-    result = await withWorldTree(root, async (tree) => {
-      await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "apply" })));
-      for (const operation of operations) {
-        await sendDataToWorldTree(tree, `${JSON.stringify(operation)}\n`);
-        if (operation.op === "file") {
-          await fetchBlobInto(tree, access, operation);
+    const downloads = new BlobDownloads(access, operations);
+    try {
+      result = await withWorldTree(root, async (tree) => {
+        await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "apply" })));
+        for (const operation of operations) {
+          await sendDataToWorldTree(tree, `${JSON.stringify(operation)}\n`);
+          if (operation.op !== "file" || operation.size === 0) continue;
+          const blob = await downloads.take(operation);
+          if (blob) await sendDataToWorldTree(tree, blob);
+          else await fetchBlobInto(tree, access, operation);
         }
-      }
-      await sendToWorldTree(tree, "Z");
-      return parseApplyResult(await worldTreeResult(tree));
-    });
+        await sendToWorldTree(tree, "Z");
+        return parseApplyResult(await worldTreeResult(tree));
+      });
+    } finally {
+      downloads.stop();
+    }
   }
   const kept = new Set(result.kept);
   for (const { path: entryPath, ...entry } of entries) {
