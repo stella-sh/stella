@@ -5,6 +5,7 @@ import {
   parentPath,
   pathWithin,
 } from "./path.js";
+import { abortUpload } from "./abort-uploads.js";
 import { executeWorldTool, type WorldToolFileApi } from "./tools.js";
 import {
   IncrementalSha256,
@@ -2072,14 +2073,16 @@ export class WorldSqlStore implements WorldToolFileApi {
       return { exists: false, parts: [] };
     }
     if (pending) {
-      this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", sha256, pending.upload_id);
-      await this.abortR2Upload(pending);
+      this.queueAbort(pending);
+      await this.tryAbort(pending);
     }
     const r2Key = this.newScopedR2Key(sha256);
     const upload = await this.bucket.createMultipartUpload(r2Key);
     const raced = this.r2UploadRow(sha256);
     if (raced || this.blobRow(sha256)) {
-      await upload.abort().catch(() => undefined);
+      const extra = { r2_key: r2Key, upload_id: upload.uploadId };
+      this.queueAbort(extra);
+      await this.tryAbort(extra);
       return this.beginR2Upload(sha256, size, partBytes);
     }
     this.sql.exec(
@@ -2138,9 +2141,8 @@ export class WorldSqlStore implements WorldToolFileApi {
   async discardR2Upload(sha256: string, uploadId: string): Promise<void> {
     const row = this.r2UploadRow(sha256);
     if (!row || row.upload_id !== uploadId) return;
-    this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", sha256, uploadId);
-    await this.bucket.delete(row.r2_key).catch(() => undefined);
-    await this.abortR2Upload(row);
+    this.queueAbort(row);
+    await this.tryAbort(row);
   }
 
   private async deleteR2Garbage(limit: number): Promise<void> {
@@ -2200,25 +2202,19 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   hasR2Uploads(): boolean {
-    return this.sql.exec("SELECT 1 FROM world_r2_uploads LIMIT 1").toArray().length > 0;
+    return this.sql.exec("SELECT 1 FROM world_r2_uploads LIMIT 1").toArray().length > 0 || this.pendingAborts(1).length > 0;
   }
 
   /** Abandons uploads to R2 that stopped more than a week ago (R2 itself forgets unfinished uploads after that). */
   async dropStaleR2Uploads(): Promise<number> {
     const stale = this.sql
       .exec<WorldR2UploadRow>(
-        "SELECT * FROM world_r2_uploads WHERE created_at < ?",
+        "SELECT * FROM world_r2_uploads WHERE created_at < ? LIMIT 32",
         this.now() - WORLD_R2_UPLOAD_TTL_MS,
       )
       .toArray();
-    for (const row of stale) {
-      this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", row.sha256, row.upload_id);
-      if (this.blobRow(row.sha256)?.r2_key !== row.r2_key) {
-        this.sql.exec("INSERT OR IGNORE INTO world_r2_garbage(r2_key) VALUES (?)", row.r2_key);
-      }
-    }
-    for (const row of stale) await this.abortR2Upload(row);
-    await this.deleteR2Garbage(stale.length);
+    for (const row of stale) this.queueAbort(row);
+    await this.retryAborts();
     return stale.length;
   }
 
@@ -2233,8 +2229,36 @@ export class WorldSqlStore implements WorldToolFileApi {
     return Object.fromEntries(Object.entries(parsed).map(([n, etag]) => [Number(n), etag]));
   }
 
-  private async abortR2Upload(row: Pick<WorldR2UploadRow, "r2_key" | "upload_id">): Promise<void> {
-    await this.bucket.resumeMultipartUpload(row.r2_key, row.upload_id).abort().catch(() => undefined);
+  // Transfer ownership before the first await. An assembled-but-unpublished
+  // object can exist even after R2 reports NoSuchUpload; remove both forms.
+  private queueAbort(row: { r2_key: string; upload_id: string; sha256?: string }): void {
+    this.sql.exec("INSERT OR IGNORE INTO world_meta(key, value) VALUES (?, ?)", "abort_upload:" + row.upload_id, row.r2_key);
+    if (row.sha256) {
+      this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", row.sha256, row.upload_id);
+    }
+  }
+
+  private pendingAborts(limit: number) {
+    return this.sql.exec<{ r2_key: string; upload_id: string }>(
+      "SELECT value AS r2_key, substr(key, length('abort_upload:') + 1) AS upload_id FROM world_meta WHERE key > 'abort_upload:' AND key < 'abort_upload;' LIMIT ?",
+      limit,
+    ).toArray();
+  }
+
+  private async tryAbort(row: { r2_key: string; upload_id: string }): Promise<void> {
+    try {
+      await abortUpload(this.bucket, row.r2_key, row.upload_id);
+      const sha256 = row.r2_key.split("/").at(-2);
+      if (!sha256 || this.blobRow(sha256)?.r2_key !== row.r2_key) await this.bucket.delete(row.r2_key);
+    } catch {
+      return; // keep the durable entry for the alarm or account purge
+    }
+    this.sql.exec("DELETE FROM world_meta WHERE key = ? AND value = ?", "abort_upload:" + row.upload_id, row.r2_key);
+  }
+
+  async retryAborts(): Promise<boolean> {
+    for (const row of this.pendingAborts(32)) await this.tryAbort(row);
+    return this.pendingAborts(1).length === 0;
   }
 
   async putBlobs(

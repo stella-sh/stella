@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { log } from "./build-session/shared/keys.js";
+import { abortUpload, sweepOpenUploads } from "./world/abort-uploads.js";
 import { UploadChecks } from "./world/upload-checks.js";
 import { WorldSqlStore } from "./world/store.js";
 import { dependencyBackupPrefix, type StoredDependencyBackup } from "./sandbox-dependencies.js";
@@ -70,16 +71,13 @@ export class WorldStore extends DurableObject<Env> {
     this.closing = true;
     storage.kv.put(WORLD_CLOSED, "closing");
     if (this.writers || this.store.exportsStreaming()) return false;
+    if (!await this.store.retryAborts()) return false;
     const uploads = storage.sql.exec<{ r2_key: string; upload_id: string }>(
       "SELECT r2_key, upload_id FROM world_r2_uploads LIMIT 32",
     ).toArray();
     const bucket = this.env.WORLDS_BUCKET;
     for (const row of uploads) {
-      try {
-        await bucket.resumeMultipartUpload(row.r2_key, row.upload_id).abort();
-      } catch (error) {
-        if (!/NoSuchUpload|upload does not exist|10024/iu.test(String(error))) throw error;
-      }
+      await abortUpload(bucket, row.r2_key, row.upload_id);
       storage.sql.exec("DELETE FROM world_r2_uploads WHERE upload_id = ?", row.upload_id);
     }
     if (uploads.length === 32) return false;
@@ -100,6 +98,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   private async sweepWorkspaceFiles(prefix: string): Promise<boolean> {
+    if (!await sweepOpenUploads(this.env, prefix)) return false;
     const bucket = this.env.WORLDS_BUCKET;
     for (let page = 0; page < 16; page++) {
       const listing = await bucket.list({ prefix, limit: 1000 });
@@ -276,7 +275,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   discardR2Upload(input: { sha256: string; uploadId: string }) {
-    return this.world.discardR2Upload(input.sha256, input.uploadId);
+    return this.writing((world) => world.discardR2Upload(input.sha256, input.uploadId));
   }
 
   mkdir(path: string, options: { mode?: number } = {}) {
