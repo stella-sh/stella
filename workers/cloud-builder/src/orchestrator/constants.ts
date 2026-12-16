@@ -105,3 +105,5 @@ export const TERMINAL_NOTICE = {
 
 export const CLOUD_CONTEXT_NOTICE =
   "Stella couldn't load the required cloud context safely. Try again.";
+/** The running-agents list is read at most this often, however many agents start or finish at once. */
+export const AGENTS_REFRESH_MIN_MS = 1_000;

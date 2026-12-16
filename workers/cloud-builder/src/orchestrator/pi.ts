@@ -122,6 +122,7 @@ import {
   JOURNAL_CHECKPOINT_KEY,
   BRAIN_HANDOFF_KEY,
   AGENT_RECONCILE_INTERVAL_MS,
+  AGENTS_REFRESH_MIN_MS,
   AGENTS_VIEW_KEY,
   AGENTS_UNOWNED_SETTLED_KEY,
   AGENT_OWNER_RECORD_LAG_MS,
@@ -2231,7 +2232,11 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     }
     const refresh = (async () => {
       do {
+        // Many helpers starting or finishing together ask once each: the list is read at most once a second.
+        const wait = this.agentsRefreshedAt + AGENTS_REFRESH_MIN_MS - Date.now();
+        if (wait > 0) await scheduler.wait(wait);
         this.agentsRefreshAgain = false;
+        this.agentsRefreshedAt = Date.now();
         await this.refreshAgents();
       } while (this.agentsRefreshAgain);
     })()
