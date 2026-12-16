@@ -41,9 +41,11 @@ export const CATALOG_READER: Migration = {
 export const COPY_ACTIVE = false;
 // The same Gate also serves the user's live turns. Bound its synchronous
 // slice even for a full index with a large set of randomly ordered keys.
-const ROWS = 96;
-const PAGE_BYTES = 128 * 1024;
-const COPY_RUNNING = "driveCatalog.copyRunning";
+const ROWS = 16;
+// Draining files also fans out into usage and unlisting triggers.
+const DELETE_ROWS = 8;
+const PAGE_BYTES = 32 * 1024;
+const COPY_RUNNING = "owner.archiveWorking";
 type Copy = { incarnation: string; idx: number; rid: number; ticket: number; verified: number; edits: number };
 const copying = (db: OwnerDb) => db.one<Copy>("SELECT * FROM catalog_copy WHERE id = 1");
 
@@ -55,12 +57,12 @@ const removePage = (db: OwnerDb, table: string): boolean => {
 
 // A route already points at the checked copy. The first remaining source
 // row is the restart position; no shadow index or free-list rebuild needed.
-export const drainSourcePage = (ctx: OwnerContext): boolean => {
+export const drainSourcePage = (ctx: OwnerContext, limit = DELETE_ROWS): boolean => {
   // Retired rows aren't visible. In particular, don't dirty all live Drive
   // subscriptions on every cleanup page after an otherwise invisible switch.
   for (const table of ["catalog_edits", ...driveTables]) {
     if (!ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) continue;
-    ctx.storage.sql.exec(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} ORDER BY rowid LIMIT ?)`, ROWS);
+    ctx.storage.sql.exec(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} ORDER BY rowid LIMIT ?)`, limit);
     return true;
   }
   return false;
@@ -199,7 +201,7 @@ export const copyDrive = (ctx: OwnerContext): void => {
     let rows = 0;
     let switched = false;
     try {
-      for (let i = 0; i < 192 && Date.now() - start < 4_000; i++) {
+      for (let i = 0; i < 384 && Date.now() - start < 4_000; i++) {
         const result = await moveDrivePage(ctx);
         if (result === "done") {
           ctx.jobs.cancel(COPY_JOB);
@@ -208,7 +210,7 @@ export const copyDrive = (ctx: OwnerContext): void => {
         if (result === "busy") break;
         if (result === "switched") switched = true;
         if (typeof result === "number") rows += result;
-        await scheduler.wait(20);
+        await scheduler.wait(6);
       }
     } catch (error) {
       console.error("drive_catalog_deferred", String(error));
