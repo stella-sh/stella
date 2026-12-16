@@ -9,7 +9,7 @@ import { useViewport } from "../../kit/viewport";
 import { useMenuTriggerPress } from "../../kit/menu-switch";
 import { look, useTokens, fontSize } from "../../theme";
 import { chromeGlass, GlassSheen } from "../glass";
-import { ActivityOverview } from "../sidebar-sections/HomeSection";
+import { ActivityOverview, useActivityDismiss } from "../sidebar-sections/HomeSection";
 import { ActivityPreview } from "./ActivityPreview";
 import { useActivityDiscovery } from "./use-activity-discovery";
 import { useActivity, type ActivityModel } from "../workspace/ActivityParts";
@@ -90,6 +90,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
   const setOpen = stellaBubbleMenu.set;
   const openMenu = useCallback(() => setOpen(true), [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const dismiss = useActivityDismiss(close);
   useMenuTriggerPress("shell-topbar-stella-bubble", openMenu);
   const menuW = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.desktop, w, h).w, open);
   const menuMaxH = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.desktop, w, h).maxH, open);
@@ -100,6 +101,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
       anchor="shell-topbar-stella-bubble"
       open={open}
       onClose={manual ? close : preview.dismiss}
+      onDismiss={manual ? dismiss : undefined}
       side="bottom"
       align="center"
       gap={-BUBBLE_SIZE}

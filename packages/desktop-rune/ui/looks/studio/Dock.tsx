@@ -8,7 +8,7 @@ import type { Drag } from "../../rune";
 import { minimizedTray } from "../../shell/dock/minimized-tray-store";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { WorkList } from "../../shell/sidebar-sections/FilesSection";
-import { ActivityOverview } from "../../shell/sidebar-sections/HomeSection";
+import { ActivityOverview, useActivityDismiss } from "../../shell/sidebar-sections/HomeSection";
 import { Panel } from "../../shell/topbar/chrome";
 import { useWindowKeys } from "../../shell/window-keys";
 import { ACTIVITY_SCALE, ActivityScaleScope, activityMenuSize } from "../../shell/workspace/activity-rows";
@@ -181,6 +181,7 @@ export const Dock = memo(function Dock() {
   const jobs = useUpcomingSchedules();
 
   const closeMenu = useCallback(() => railMenu.set(null), []);
+  const dismissTasks = useActivityDismiss(closeMenu);
   const toggleMenu = railMenu.toggle;
   const toggleSearch = useCallback(() => railMenu.toggle("search"), []);
   useEffect(() => closeMenu, [closeMenu]);
@@ -314,7 +315,7 @@ export const Dock = memo(function Dock() {
           <WorkList section="home" embedded onPick={closeMenu} />
         </col>
       </Panel>
-      <Panel {...stripPanel("tasks")} w={tasksW} maxH={tasksMaxH} label={words.tasks}>
+      <Panel {...stripPanel("tasks")} onDismiss={dismissTasks} w={tasksW} maxH={tasksMaxH} label={words.tasks}>
         <col w="full" maxH={tasksMaxH} shrink minH={0} clip={0}>
           <>
             <ActivityScaleScope scale={ACTIVITY_SCALE.desktop}>

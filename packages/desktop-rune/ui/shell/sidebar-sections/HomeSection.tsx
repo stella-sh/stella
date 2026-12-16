@@ -1,10 +1,25 @@
+import type { BoxProps } from "../../../host/rune-jsx/props";
 import { memo, useCallback, useContext } from "react";
+import { useChatComposer } from "@/context/use-chat-runtime";
+import { isMobileRuneHost, isWebsiteHost } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { ActivityRowMotion } from "../workspace/activity-rows";
 import { ActivityTraceLive } from "../workspace/TaskInk";
 import { EmptyState } from "../../kit";
 import { WorkspaceSections } from "../workspace/WorkspaceSections";
+
+// The modal otherwise restores focus to the task button. Leave touch keyboards alone.
+export function useActivityDismiss(close: () => void) {
+  const { requestFocus } = useChatComposer();
+  return useCallback<NonNullable<BoxProps["onDismiss"]>>((outsidePress) => {
+    close();
+    if (isMobileRuneHost() || (isWebsiteHost() && window.matchMedia("(pointer: coarse)").matches)) return;
+    // Otherwise mousedown blurs the composer again after the pointerdown handler.
+    if (isWebsiteHost()) outsidePress?.preventDefault();
+    requestFocus?.();
+  }, [close, requestFocus]);
+}
 
 function EmptyActivityOverview({ progress }: { progress: boolean }) {
   const t = useT();

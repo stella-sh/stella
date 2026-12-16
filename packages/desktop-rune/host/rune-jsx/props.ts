@@ -274,7 +274,8 @@ export type BoxProps = {
   onBackdrop?: (b: Backdrop) => void;
   onFarFromBottom?: (far: boolean) => void;
   onKey?: (e: KeyEvent) => void;
-  onDismiss?: () => void;
+  /** Web outside presses can cancel the browser’s default focus change. */
+  onDismiss?: (outsidePress?: { preventDefault(): void }) => void;
   onDropFiles?: (paths: string[]) => void;
   /** Plain text dropped from another app; on an element that also takes files, a drag carrying files drops as files. */
   onDropText?: (text: string) => void;

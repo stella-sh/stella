@@ -1,3 +1,4 @@
+import type { BoxProps } from "../../../host/rune-jsx/props";
 import { memo, type ReactNode } from "react";
 import { AppModeScope, layer, useTokens } from "../../theme";
 import { menuGlass, POPOVER_GLASS_RADIUS } from "../../kit/menu-glass";
@@ -12,6 +13,8 @@ export type PanelProps = {
   anchor: string;
   open: boolean;
   onClose: () => void;
+  /** Escape or outside press only, not a switch to another menu. */
+  onDismiss?: BoxProps["onDismiss"];
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   gap?: number;
@@ -45,6 +48,7 @@ export const Panel = memo(
       prev.id === next.id &&
       prev.anchor === next.anchor &&
       prev.onClose === next.onClose &&
+      prev.onDismiss === next.onDismiss &&
       prev.side === next.side &&
       prev.align === next.align &&
       prev.gap === next.gap &&
@@ -62,7 +66,7 @@ export const Panel = memo(
   },
 );
 
-function PanelGlass({ id, anchor, onClose, side = "bottom", align = "end", gap = 8, w, h, maxH, label, onHover, modal = true, focusSelf = false, replace = false, radius: r = POPOVER_GLASS_RADIUS, behind, children }: PanelProps) {
+function PanelGlass({ id, anchor, onClose, onDismiss, side = "bottom", align = "end", gap = 8, w, h, maxH, label, onHover, modal = true, focusSelf = false, replace = false, radius: r = POPOVER_GLASS_RADIUS, behind, children }: PanelProps) {
   const g = menuGlass(useTokens());
   const fx = replace ? g.morphReplace : g.morph;
   return (
@@ -74,7 +78,7 @@ function PanelGlass({ id, anchor, onClose, side = "bottom", align = "end", gap =
         anchor={{ to: anchor, side, align, gap }}
         raise={layer.popover}
         modal={modal ? { clickOutside: true } : undefined}
-        onDismiss={onClose}
+        onDismiss={onDismiss ?? onClose}
         onHover={onHover}
         focusable={focusSelf || undefined}
         tabIndex={focusSelf ? -1 : undefined}
