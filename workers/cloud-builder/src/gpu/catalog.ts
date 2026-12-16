@@ -3,7 +3,7 @@ import type { GpuNeeds, GpuOffer, GpuProvider } from "./provider.js";
 import { gpuCentsPerHour } from "./policy.js";
 import { RunPodProvider } from "./runpod.js";
 import { VastProvider } from "./vast.js";
-import { GPU_GUARDS, settings } from "./settings.js";
+import { draining, GPU_GUARDS, settings } from "./settings.js";
 
 export const providers = (env: Cloudflare.Env): Partial<Record<GpuOffer["provider"], GpuProvider>> => {
   const config = settings(env);
@@ -14,12 +14,16 @@ export const providers = (env: Cloudflare.Env): Partial<Record<GpuOffer["provide
 };
 
 export const catalog = async (env: Cloudflare.Env, needs: GpuNeeds) => {
-  const sources = Object.entries(providers(env));
+  const sources = Object.entries(providers(env)).filter(([provider]) => !draining(env, provider as GpuOffer["provider"]));
   const results = await Promise.allSettled(sources.map(([, provider]) => provider.offers(needs)));
   const unavailable = sources.filter((_, index) => results[index].status === "rejected").map(([name]) => name);
   const offers = results
     .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
-    .sort((a, b) => a.usdPerHour - b.usdPerHour || b.vramGb - a.vramGb);
+    .sort((a, b) =>
+      a.usdPerHour - b.usdPerHour ||
+      Number(a.provider === "runpod") - Number(b.provider === "runpod") ||
+      b.vramGb - a.vramGb,
+    );
   return { offers, unavailable };
 };
 

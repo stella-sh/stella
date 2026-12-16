@@ -8,7 +8,8 @@ import { catalog, providers, Quotes } from "./catalog.js";
 import { healthy, type Health } from "./health.js";
 import { cappedGpuSeconds, gpuCentsPerHour, maxConcurrent } from "./policy.js";
 import { GpuNotSubmitted, type GpuOffer } from "./provider.js";
-import { GPU_GUARDS, settings } from "./settings.js";
+import { alertGpuCosts, alertGpuRates } from "./alerts.js";
+import { draining, GPU_GUARDS, settings } from "./settings.js";
 
 type Task = Exclude<GpuTaskArgs, { action: "rent" }>;
 type Rent = Extract<GpuTaskArgs, { action: "rent" }>;
@@ -129,6 +130,8 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     const quote = this.#quotes.forOwner(owner, args.offerId);
     if (!quote || (args.needs && JSON.stringify(quote.offer.needs) !== JSON.stringify(args.needs)))
       return failure("Please list GPUs again for a fresh quote with those requirements.");
+    if (!providers(this.env)[quote.offer.provider] || draining(this.env, quote.offer.provider))
+      return failure("Provider paused. List GPUs again for other offers.");
     if (args.maxCentsPerHour && quote.centsPerHour > args.maxCentsPerHour)
       return failure("The quoted rate exceeds the hourly limit.");
     if (this.#active().filter((l) => l.owner === owner).length >= maxConcurrent)
@@ -238,7 +241,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   async #start(l: Lease) {
     const provider = providers(this.env)[l.offer.provider];
     const config = settings(this.env);
-    if (!provider || !config) return this.#stop(l, "failed", "The GPU provider is unavailable.");
+    if (!provider || !config || draining(this.env, l.offer.provider)) return this.#stop(l, "failed", "The GPU provider is unavailable.");
     this.#update(l.id, { phase: "reserving" });
     const hold = await this.#owner(l).reserveGpu({
       leaseId: l.attempt,
@@ -278,6 +281,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
         this.#stop(l, "failed", "GPU allocation failed or the quote changed.", true);
       return;
     }
+    this.ctx.waitUntil(alertGpuRates(this.env, this.ctx.storage, this.#active()));
     const current = this.#get(l.id)!;
     this.#update(l.id, {
       instance: machine.id,
@@ -475,7 +479,11 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
         this.#kv.delete(key);
       }
     }
-    await this.#reconcile(true);
+    await Promise.all([
+      this.#reconcile(true),
+      alertGpuCosts(this.env, this.ctx.storage),
+      alertGpuRates(this.env, this.ctx.storage, this.#active()),
+    ]);
   }
 
   async #reconcile(backup = false) {

@@ -27,3 +27,10 @@ export const fundedGpuSeconds = (centsPerHour: number, microCents: number): numb
 
 export const cappedGpuSeconds = (rate: number, capCents: number) =>
   fundedGpuSeconds(rate, capCents * MICRO_CENTS_PER_CENT);
+
+// Operator notifications only, USD by provider. Never a customer spending cap.
+// Configure corresponding wallet warnings in each provider's billing console.
+export const providerAlerts = {
+  vast: { hourly: 4, daily: 20, lowBalance: 15 },
+  runpod: { hourly: 2, daily: 10, lowBalance: 8 },
+};
