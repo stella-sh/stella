@@ -40,6 +40,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
+import { piStorage } from "./pi-sqlite.js";
 import { dropPiTableSnapshot, keepPiTableSnapshots, snapshotPiTablesBeforeUpgrade, stepBackPiTables } from "./pi-table-snapshot.js";
 import {
   appendedEntries,
@@ -2378,7 +2379,8 @@ export class PiConversationRuntime {
   }
 
   open(): Promise<Opened> {
-    this.#opening ??= (async () => {
+    if (this.#opening) return this.#opening;
+    const opening: Promise<Opened> = (async () => {
       const kept = await this.#options.storage.get<PiAgentState>(PI_AGENT_STATE_KEY);
       for (const [key, agent] of await this.#options.storage.list<ThreadAgent>({ prefix: THREAD_AGENT_PREFIX })) {
         this.#threadAgents.set(key.slice(THREAD_AGENT_PREFIX.length), agent);
@@ -2391,7 +2393,7 @@ export class PiConversationRuntime {
         this.#options.log("pi_tables_kept_before_upgrade", {});
       }
       if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version, ToolTask.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
-      const storage = await openDurableObjectSqliteStorage(this.#options.storage);
+      const storage = await openDurableObjectSqliteStorage(piStorage(this.#options.storage));
       const handoffAt = parseHandoffTokens(this.#options.env.STELLA_HANDOFF_AT_TOKENS);
       let rootId: ConversationId | undefined;
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
@@ -2425,7 +2427,6 @@ export class PiConversationRuntime {
       this.#harnessRef = harness;
       // A storage error fails the pi session for good (pi-durable 1.2): the next use opens it again from storage,
       // and clients attach to the new one.
-      const opening = this.#opening;
       void harness.closed.then((end) => {
         if (end.kind !== "failed" || this.#opening !== opening) return;
         this.#opening = undefined;
@@ -2450,10 +2451,11 @@ export class PiConversationRuntime {
         agents: { startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory },
       };
     })().catch((error: unknown) => {
-      this.#opening = undefined;
+      if (this.#opening === opening) this.#opening = undefined;
       throw error;
     });
-    return this.#opening;
+    this.#opening = opening;
+    return opening;
   }
 
   async bind(binding: PiTurnBinding): Promise<() => void> {
