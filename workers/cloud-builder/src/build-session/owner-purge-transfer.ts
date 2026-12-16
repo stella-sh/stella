@@ -606,6 +606,9 @@ export const handleWorldRoute = async (
   try {
     return await serveWorldRoute(request, env, world, action);
   } catch (error) {
+    if (errorMessage(error).includes("world_index_capacity")) {
+      return json({ error: "Workspace index is full. Smaller saves and deletes are still available." }, 413);
+    }
     const busy = busyWorldResponse(error, action.kind);
     if (busy) return busy;
     throw error;

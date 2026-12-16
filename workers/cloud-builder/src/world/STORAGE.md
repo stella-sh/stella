@@ -6,7 +6,7 @@ version the independently deployed cloud-builder database. It must remain curren
 sandbox upload protocol changes. As in scripts/storage-formats/README.md, ship
 readers first for a format the previous version cannot read.
 
-1. Deploy only the reader (the parent of the writer). Let all previous workers
+1. Deploy only the reader on `release/world-reader-batch`. Let all previous workers
    and live objects drain. This installs nullable `pack_offset` and empty tables,
    can serve and erase archived versions and ranges, and still writes the legacy
    file layout. **Roll out the batched-download executor bundle and drain older
@@ -62,8 +62,14 @@ A pack is a private immutable concatenation. Keys are scoped to the owning
 world. Every new key is durably journaled before PUT. The transaction publishing
 its index removes the journal entry. Unpublished keys are retried for cleanup
 by the alarm; replaced objects are queued in that same transaction. Range
-requests use logical offsets only. During an export all pointer replacement and
-collection waits. `defer=r2` defers only conventional standalone objects. Existing
+requests use logical offsets only. A fair read queue includes maintenance. Four
+wide streams or sixteen combined small-object batches share the same budget;
+the latter prefetch up to six files at once. A receiver stalled for 60 seconds
+gets a truncated response and retries. Tar exports hold the current 512-entry
+page's R2 keys and SQLite hashes across network waits, not a global GC lock.
+If a migration changes the live locator, GC keeps the old chunks or object
+until the last page using them advances. Only a tar idle for 30 minutes is
+explicitly closed; an actively pulled tar can run for hours. `defer=r2` defers only conventional standalone objects. Existing
 unscoped `blobs/<sha>` objects may be shared and are never deleted as one owner's.
 
 The durable small-write journal is limited to 8 MiB / 1,024 blobs. Under pressure
@@ -76,7 +82,11 @@ on its next wake. No global enumerate-and-rewrite operation is needed.
 Cold path intervals and manifests retain their generation and id. The hot SQL
 root points at copy-on-write R2 directories and sorted leaves, with a separate SHA directory
 and reverse index for cold compaction. A path scrub first installs a read fence,
-then clears cold versions and rewrites affected cold packs. No deletion of older
+then clears cold versions and rewrites affected cold packs. Cold hash lookups
+are unavailable until surviving references are proven. Explicit erasure removes
+upload pins on unlinked files and marks touched hot packs for a rewrite even
+above the usual density threshold. The journal also survives an unsuccessful
+metadata PUT or a restart. No deletion of older
 checkpoints to meet a size budget. The archive trigger is 512 generations past
 the previous floor, leaving the newest 256 untouched per pass. Archive
 work prefetches and rewrites up to 34 records at once with six R2 lanes; index
@@ -84,10 +94,17 @@ pages require R2's SHA-256 acknowledgement or a full read-back. Moved file
 bytes always get the full read-back. Old full-copy
 pre-generation snapshots remain in their native indexed layout.
 
+A bad migration source logs `world_blob_quarantined` and stays on its original
+locator, including its SQL history. Neither compaction nor archival retries the
+same poisoned hash on the next page. Temporary bucket errors stay retryable.
+The three alarm operations (GC, pack move, archive) fail independently.
+
 Watch `world_storage_retry` and `world_index_pressure`, notably sustained retries
 or pressure after `packs_swept=done`. The latter warns at 6 GiB of active SQLite
 pages. Last-resort admission headroom: 8 GiB for a migrated index, 9 GiB while
 backfill is still running (also the hard legacy multipart staging ceiling). Stop
-new growth before the platform limit, not reads, garbage collection or evacuation.
+new growth before the platform limit, not reads, garbage collection, evacuation,
+deletes or smaller replacements. The push ID is not an admission criterion.
+Above 8 GiB, unlinked uploads and pins have an additional 262,144-entry cap.
 The remaining index is not infinite: live paths/links, a sparse root per history
 directory, and transient pins, receipt, change and upload windows still require space.

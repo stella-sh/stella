@@ -136,10 +136,20 @@ export class WorldStore extends DurableObject<Env> {
   // object, so a sandbox retrying saves could repeatedly interrupt the deletion.
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
     if (this.closing) throw new Error("Workspace deleted.");
-    return this.ctx.blockConcurrencyWhile(async () => {
-      const result = await operation();
-      await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
-      return result;
+    return this.ctx.blockConcurrencyWhile<{ value: T } | { error: Error }>(async () => {
+      // A capacity refusal is a preflight outcome, not a failed transaction.
+      // Propagate it outside the gate without restarting other active streams.
+      try {
+        const value = await operation();
+        await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+        return { value };
+      } catch (error) {
+        if (error instanceof Error && error.message === "world_index_capacity") return { error };
+        throw error;
+      }
+    }).then((result) => {
+      if ("error" in result) throw result.error;
+      return result.value;
     });
   }
 
