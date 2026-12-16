@@ -315,7 +315,8 @@ export const deriveAgentReport = (
     return;
   }
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
-  if (db.one("SELECT 1 AS found FROM agent_report_outbox WHERE report_id = ?", reportId)) return;
+  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId) ||
+      (db.one("SELECT 1 FROM event_archive") && db.one("SELECT 1 FROM agent_report_outbox WHERE report_id = ?", reportId))) return;
   scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
   const outcome = thread.status as AgentReportOutcome;
   fileReport(db, thread, reportId, outcome, reportText(thread, outcome), now);
@@ -331,7 +332,8 @@ export const fileEarlierAttemptReport = (
   const thread = readThread(db, threadId);
   if (!thread || attemptGeneration >= thread.attempt_generation || !text.trim()) return;
   const reportId = agentReportId(thread.thread_id, attemptGeneration);
-  if (db.one("SELECT 1 AS found FROM agent_report_outbox WHERE report_id = ?", reportId)) return;
+  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId) ||
+      (db.one("SELECT 1 FROM event_archive") && db.one("SELECT 1 FROM agent_report_outbox WHERE report_id = ?", reportId))) return;
   fileReport(db, { ...thread, attempt_generation: attemptGeneration, status: "completed" }, reportId, "completed", boundReportText(text.trim(), thread.thread_id), now);
 };
 

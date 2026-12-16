@@ -20,6 +20,7 @@ import {
 } from "@stella/contracts/backend/claude-sessions";
 import { array, boolean, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
+import { assertHistoryWrite } from "../history-owner.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain } from "../registry.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
@@ -388,6 +389,9 @@ const upsertSession = (db: OwnerDb, now: number, tag: ClaudeSessionSyncTag): voi
     tag.threadId,
     tag.sessionId,
   );
+  if (current && current.conversation_id !== tag.conversationId) {
+    throw new RpcError("CONFLICT", "A session cannot change conversations.");
+  }
   if (
     current &&
     now - current.updated_at < SESSION_TOUCH_MS &&
@@ -622,6 +626,7 @@ const insertChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk, chunkInd
 
 const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): CommitResult => {
   assertAppendShape(args);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
   if (!ctx.historyPrefix && ctx.db.one('SELECT 1 FROM history_deletions WHERE thread_id = ?', args.threadId)) {
     throw new RpcError('CONFLICT', 'This session was erased.');
   }
@@ -756,6 +761,7 @@ const tagSession = (
   args: ClaudeSessionSyncTag,
 ): null => {
   assertTag(args);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
   assertLease(ctx.db, args);
   upsertSession(ctx.db, ctx.now, args);
   return null;
