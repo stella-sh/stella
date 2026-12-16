@@ -4,6 +4,12 @@
 
 ## First release and its forward fallback
 
+### Workspace compatibility during this release
+
+Deploy the Worker with the batched reader before replacing the sandbox clients. Old images retain the 30-minute server grace for deferred restores. Skipping a superseded file after a confirmed 404 requires **all three**: this Worker, the new `stella-saves-fs` binary in the sandbox image, and the new `sandboxCode` executor client. Rebuild and publish both client artifacts. Do not write any workspace pack until the executor image with the batched client is live and **no sandbox runs the old image**, including long-lived or resumed sessions. A traffic percentage or an image tag alone is not a drain. If in doubt, keep pack writes off. The pre-activation fallback is no longer safe after the first pack.
+
+### Owner storage
+
 This release registers **both** new classes, v15 `ThreadHistory` (`THREAD_HISTORIES`) and v16 `EventShelf` (`EVENT_SHELVES`). Keep the full migration history, in order, v1 through v16, on **every** subsequent cloud-builder deployment. Keep all existing active classes: Sandbox, BuildSession, OrchestratorSession, OwnerGate, WorldStore, AppReleaseChannel, SlackPreviewData and GpuFleet. Never remove a class, binding or migration, issue an additional `deleted_classes` migration, or restore a Gate independently of its children. Cloudflare [forbids rollback across a Durable Object lifecycle change](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/#limitations). Use a full Worker deploy, not `versions upload`. Apply the same staging and recovery order to self-hosted servers. No desktop or wire upgrade is required.
 
 The reader understands writer generations 6 and 7 but **does not raise the existing floor (5)**. No transfers, event sealing, changed report deduplication, or new conversation retirement start here. The previous conversation log-deletion path remains in force, guarded against a contradictory owner. New segment bodies must pass a GET/readback comparison. Existing mismatch, deletion and reset work is preserved; successful bounded erase slices count as progress, not as stalled retries.
