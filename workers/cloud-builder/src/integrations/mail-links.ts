@@ -56,7 +56,7 @@ export const threadBody = (text: string, links: MailLink[], limit: number): stri
   let suffix = "";
   for (const { label, url } of links) {
     if (count === 6) break;
-    const line = `${label}: ${url}`;
+    const line = label === url ? url : `${label}: ${url}`;
     const next = `${suffix || "\n\nLinks:"}\n${line}`;
     if (next.length > limit || (count > 0 && next.length > Math.max(2_400, limit - 1_200))) continue;
     count++;
@@ -64,6 +64,6 @@ export const threadBody = (text: string, links: MailLink[], limit: number): stri
   }
   const room = limit - suffix.length;
   const body = text.slice(0, room);
-  if (body === text || /s/u.test(text[room] ?? "")) return body + suffix;
+  if (body === text || /\s/u.test(text[room] ?? "")) return body + suffix;
   return body.replace(/https?:\/\/\S*$/iu, "").trimEnd() + suffix;
 };
