@@ -24,7 +24,7 @@ import { setViewKind, useIndexedView, viewKindOf } from "../../apps/view-kind";
 import { MENU_GLASS_RADIUS, menuGlass } from "../../kit/menu-glass";
 import { alpha, AppModeScope, derive, layer, look, mix, mixOklch, useTokens, type Tokens } from "../../theme";
 import { phoneViewerMaterial } from "../phone-viewer-material";
-import { COMPOSER_GLASS_ID, GlassSheen } from "../glass";
+import { chromeGlass, COMPOSER_GLASS_ID, GlassSheen } from "../glass";
 import { CHAT_GLIDE } from "../../chat/glide";
 import { notePhoneMoment, notePhoneViewerRowTop, PHONE_COMPOSER_ABOVE_ID, phoneBottomBarBase, phoneFileSaver, setPhoneViewerCovers, usePhoneComposerHasAbove, usePhoneComposerReach, usePhoneSafeBottom, usePhoneSafeTop, ViewerInsetsContext } from "../phone";
 import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayContent";
@@ -707,6 +707,19 @@ function FilenameMenuTrigger({
   onPull: (d: DragEvent) => void;
 }) {
   const t = useTokens();
+  // The compositor returns the moving lens to its trigger's effect slot, under
+  // the returning filename. Keep that slot through the landing (440 ms), never
+  // during ordinary scrolling or a keyboard lift over the viewer.
+  const [landing, setLanding] = useState(false);
+  useEffect(() => {
+    if (menuOpen) {
+      setLanding(true);
+      return;
+    }
+    if (!landing) return;
+    const timer = setTimeout(() => setLanding(false), 650);
+    return () => clearTimeout(timer);
+  }, [menuOpen, landing]);
   const m = phoneViewerMaterial(t, "controls");
   const subtitle = status ?? (attached ? "In chat" : meta);
   return (
@@ -724,10 +737,11 @@ function FilenameMenuTrigger({
       align="center"
       justify="between"
       radius={BAR_CONTROL_H / 2}
-      fx={m.fx}
+      fx={menuOpen || landing ? chromeGlass(t).controls.fx : m.fx}
       shadows={m.shadows}
       fill={m.fill ?? "transparent"}
       border={m.border}
+      motion={INSTANT}
       pressScale={0.97}
       onPress={onPress}
       onDrag={onPull}
@@ -751,7 +765,7 @@ function FilenameMenuTrigger({
   );
 }
 
-/** Liquid Glass options popover anchored cleanly above the center filename pill (fixed final layout, pure GPU transform, zero pill absorption or text jitter). */
+/** Pages of the menu that replaces the filename pill. */
 type MenuPage = "menu" | "share" | "links" | "history";
 
 function FilenameOptionsMenu({
@@ -821,7 +835,7 @@ function FilenameOptionsMenu({
       id="phone-viewer-options-menu"
       role="menu"
       // Grows out of the file name's pill, over its own spot, and goes back into it on close: the
-      // glass morph the top pill's menu opens with (`Panel`, `menuGlass().morph`).
+      // glass morph the top pill's menu opens with (`Panel replace`, `menuGlass().pillMorph`).
       anchor={{ to: "phone-viewer-title-pill", side: "top", align: "center", gap: -BAR_CONTROL_H }}
       raise={layer.menu}
       modal={{ clickOutside: true }}
@@ -830,11 +844,11 @@ function FilenameOptionsMenu({
       pad={7}
       radius={MENU_GLASS_RADIUS}
       border={g.border}
-      fx={g.morph ?? g.fx}
+      fx={g.morphReplace ? g.pillMorph : g.fx}
       // Transparent fill marks the menu as painting over WKWebView so webCuts cuts its rounded Liquid Glass box cleanly.
       fill={g.fill ?? "transparent"}
       shadows={g.shadows}
-      enter={g.morph ? undefined : g.enter}
+      enter={g.morphReplace ? undefined : g.enter}
     >
       {page === "share" && viewFile ? (
         <MenuSubPage title={tr("shell.display.canvasShare.share")} onBack={() => setPage("menu")}>
@@ -849,7 +863,8 @@ function FilenameOptionsMenu({
           <ViewVersionsPage filePath={viewFile} versions={history.versions} preview={history.preview} onPicked={onDismiss} />
         </MenuSubPage>
       ) : (
-      <>
+      // One riding child: the rounded clip and row fade share a single pass.
+      <col w="full">
       {attachment ? (
         <OptionsMenuRow
           id="phone-viewer-menu-attach"
@@ -916,7 +931,7 @@ function FilenameOptionsMenu({
           />
         </>
       ) : null}
-      </>
+      </col>
       )}
     </col>
   );
@@ -1166,12 +1181,18 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
   const nativeScrollFeather = Boolean(shown && shown.kind !== "image" && shown.kind !== "video" && shown.kind !== "canvas" && shown.kind !== "url" && safeTop > 0);
   const featherH = safeTop + 12;
 
+  // A tap on the filename also sends drag start/end. Until there is actual
+  // travel, keep the opaque viewer covering the chat: waking the timeline and
+  // its three glass controls for a zero-distance snap-back costs the whole bloom.
+  const pullMoved = useRef(false);
   const onPull = useCallback((d: DragEvent) => {
     if (d.phase === "start") {
-      setPull(0);
+      pullMoved.current = false;
       return;
     }
     if (d.phase === "end" || d.phase === "cancel") {
+      if (!pullMoved.current && d.dy <= DISMISS_PULL) return;
+      pullMoved.current = false;
       setPull(null);
       if (d.dy > DISMISS_PULL) {
         fileViewer.close();
@@ -1180,6 +1201,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       setSettling(true);
       return;
     }
+    if (!pullMoved.current && Math.abs(d.dy) < 3) return;
+    pullMoved.current = true;
     setPull(d.dy > 0 ? d.dy : d.dy * 0.14);
   }, []);
 
@@ -1262,6 +1285,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       {shown && open && menuOpen ? (
         <box
           id="phone-viewer-menu-scrim"
+          enter={NO_PRESENCE}
+          exit={NO_PRESENCE}
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           raise={layer.menu - 1}
           onPress={() => setMenuOpen(false)}

@@ -27,6 +27,9 @@ export function menuGlass(t: Tokens) {
       morph: glass ? ({ glass: { ...glass, morphFrom: true, morphUnified: false } } as FxLayer) : undefined,
       /** Apple in-place replace-morph (`morphUnified: true`): for standalone single buttons anchored on their own spot. */
       morphReplace: glass ? ({ glass: { ...glass, morphFrom: true, morphUnified: true } } as FxLayer) : undefined,
+      // A phone pill occupies the menu's near edge. Absorb it instead of laying
+      // another lens on top, and let the expansion read before the rows settle.
+      pillMorph: glass ? ({ glass: { ...glass, morphFrom: true, morphUnified: true, morphMotion: { dur: 0.32, bounce: 0.12 } } } as FxLayer) : undefined,
       enter: GLASS_ENTER,
       /** The hover and selection pill, as the top bar's shown tab. */
       pill: mixOklch(t.c.foreground, t.dark ? 12 : 8, "transparent"),
