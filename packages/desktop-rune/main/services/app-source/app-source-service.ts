@@ -841,6 +841,7 @@ export class AppSourceService {
             allowLocal: this.testOverrides && Boolean(process.env.STELLA_APP_BUNDLES_URL?.trim()),
             log: options.log,
             ...(options.stellaDataDir ? { stellaDataDir: options.stellaDataDir } : {}),
+            webviewDataDir: path.join(app.getPath("userData"), "WebView2"),
             applyRelease: (slotDir) => options.applyRelease?.(slotDir),
             applyRendererChanges: (paths, sourceDir) => options.applyRendererChanges(paths, sourceDir),
             reloadCatalogs: (fromAppDir) => reloadMainCatalogs(fromAppDir),

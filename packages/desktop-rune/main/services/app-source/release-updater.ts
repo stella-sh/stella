@@ -44,6 +44,7 @@ import {
   releaseSlotPath,
   updateReleaseSlots,
 } from "./release-slots.js";
+import { pruneUnusedRuntimes } from "./runtime-pruner.js";
 import { readRefFromFiles } from "./source-hygiene.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
 import { activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
@@ -108,6 +109,8 @@ export type ReleaseUpdaterOptions = {
   allowLocal: boolean;
   log: (event: string, data: Record<string, unknown>) => void;
   stellaDataDir?: string;
+  /** Where web pages keep their data (runtime-pruner.ts). */
+  webviewDataDir?: string;
   /** Swaps the open window to a release slot's interface (renderer-source.ts applyRelease). */
   applyRelease: (slotDir: string) => Promise<RendererApplyOutcome> | undefined;
   /** Swaps changed interface files of the running checkout (the bridge for launchers from before #105). */
@@ -142,6 +145,8 @@ const DISK_FREE_MARGIN = 512 * 1024 * 1024;
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const KNOWN_GOOD_POLL_MS = 10_000;
+/** Engines nothing needs go once the start is over (the launcher calls a version known-good after a minute). */
+const PRUNE_RUNTIMES_AFTER_MS = 2 * 60_000;
 
 const freeBytes = async (dir: string): Promise<number | null> => {
   try {
@@ -229,6 +234,7 @@ export class ReleaseUpdater {
   private readonly ledger: PrepareLedger | null;
   private diskHold: { at: number; free: number } | null = null;
   private heldLogged: string | null = null;
+  private runtimesPrune: ReturnType<typeof setTimeout> | null = null;
   private syncRetry: { timer: ReturnType<typeof setTimeout> | null; attempts: number } = { timer: null, attempts: 0 };
 
   constructor(private readonly options: ReleaseUpdaterOptions) {
@@ -682,6 +688,10 @@ export class ReleaseUpdater {
   async prune() {
     const root = this.installRoot;
     if (!root) return;
+    this.runtimesPrune ??= this.later(PRUNE_RUNTIMES_AFTER_MS, () => {
+      this.runtimesPrune = null;
+      void this.pruneRuntimes(root);
+    });
     const keep = new Set(this.current ? [this.current] : []);
     for (const dir of [this.uiSlot, this.options.live?.activeRuntimeDir()]) {
       if (dir && isReleaseCommit(path.basename(dir))) keep.add(path.basename(dir));
@@ -694,6 +704,24 @@ export class ReleaseUpdater {
         removed: result.removed.length,
         failed: result.failed.length,
         ...(result.failed.length ? { notRemoved: result.failed.slice(0, 3).map((entry) => `${entry.name.slice(0, 24)}: ${entry.error}`).join(", ") } : {}),
+        skipped: result.skipped ?? null,
+      });
+    }
+  }
+
+  /** Removes the engines and Buns in <installRoot>/runtimes no version needs any more (runtime-pruner.ts). */
+  private async pruneRuntimes(root: string) {
+    const { sourceAppDir, runningAppDir } = this.options.layout;
+    const { webviewDataDir } = this.options;
+    const result = await pruneUnusedRuntimes({ installRoot: root, sourceAppDir, runningAppDir, ...(webviewDataDir ? { webviewDataDir } : {}) }).catch(
+      (error: unknown) => ({ removed: [] as string[], kept: [] as string[], failed: [] as Array<{ name: string; error: string }>, skipped: errorText(error) }),
+    );
+    if (result.removed.length || result.failed.length || result.skipped) {
+      this.options.log("app-source.runtimes-pruned", {
+        removed: result.removed.length,
+        kept: result.kept.join(", "),
+        failed: result.failed.length,
+        ...(result.failed.length ? { notRemoved: result.failed.slice(0, 3).map((entry) => `${entry.name}: ${entry.error}`).join(", ") } : {}),
         skipped: result.skipped ?? null,
       });
     }
