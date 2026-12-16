@@ -825,6 +825,12 @@ export class PiConversationRuntime {
   readonly #agentModels = new Map<string, StellaModelSpec>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
+  /**
+   * Agents found with no run since this runtime opened. Listing the running agents reads each other agent's live
+   * document; a conversation keeps every helper it ever had, so without this a list read thousands, and a start or
+   * finish of many helpers at once asks for the list again with each.
+   */
+  readonly #idleAgents = new Set<number>();
   readonly #guards = new Map<AgentRun["agentConversationId"], AgentGuard>();
   readonly #traceAuthority = new Map<string, PiAuthority>();
   readonly #leases = new Map<number, Promise<AgentLease>>();
@@ -1451,6 +1457,7 @@ export class PiConversationRuntime {
         },
       },
       beginAgentRun: async (run, context) => {
+        this.#idleAgents.delete(run.agentConversationId);
         const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
         const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
@@ -3005,7 +3012,8 @@ export class PiConversationRuntime {
   async runningAgents(context: Context): Promise<AgentActivityEntry[]> {
     const { harness, root } = await this.open();
     const state = await harness.snapshot(StellaAgentsDoc, root.id, context);
-    const calls = Object.values(state?.calls ?? {});
+    const attempts = new Map<string, number>();
+    for (const call of Object.values(state?.calls ?? {})) attempts.set(call.threadId, (attempts.get(call.threadId) ?? 0) + 1);
     const admitted = new Map<number, ActiveRun>();
     for (const runs of this.#runs.values()) {
       for (const active of runs) admitted.set(active.run.agentConversationId, active);
@@ -3015,7 +3023,12 @@ export class PiConversationRuntime {
       if (agent.remote || agent.origin) continue;
       const conversationId = agent.conversationId as ConversationId;
       const active = admitted.get(conversationId);
-      if (!active && (await harness.snapshot(LiveDoc, conversationId, context))?.run === undefined) continue;
+      if (!active && this.#idleAgents.has(conversationId)) continue;
+      if (!active && (await harness.snapshot(LiveDoc, conversationId, context))?.run === undefined) {
+        // A run that begins later takes it off again (beginAgentRun).
+        this.#idleAgents.add(conversationId);
+        continue;
+      }
       const first = active
         ? undefined
         : await harness.commit(async (tx) => (await tx.scanEntries({ conversationId, order: "ascending" }, 1)).items[0], context);
@@ -3027,7 +3040,7 @@ export class PiConversationRuntime {
         status: "running",
         createdAtMs: startedAt,
         updatedAtMs: startedAt,
-        attemptGeneration: Math.max(1, calls.filter((call) => call.threadId === threadId).length),
+        attemptGeneration: Math.max(1, attempts.get(threadId) ?? 0),
       });
     }
     return running;

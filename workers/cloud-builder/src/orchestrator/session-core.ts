@@ -136,6 +136,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected agentsView: AgentsView | null = null;
   protected agentsRefresh: Promise<void> | null = null;
   protected agentsRefreshAgain = false;
+  protected agentsRefreshedAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
