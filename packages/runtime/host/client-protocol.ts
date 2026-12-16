@@ -99,6 +99,7 @@ export const RUNTIME_HOST_HANDLERS = [
   "getDeviceIdentity",
   "clearSupersededDeviceId",
   "signDeviceInput",
+  "requestLinkedFileCopyPermission",
   "requestRuntimeAuthRefresh",
   "getChallengeToken",
   "getScheduleScriptAuth",

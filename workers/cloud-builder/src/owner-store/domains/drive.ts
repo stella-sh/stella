@@ -33,12 +33,14 @@ import { renderDrivePagePreview } from "../../drive-page-preview.js";
 import {
   DEVICE_FILE_COPY_LIMITS,
   DEVICE_FILES_DRIVE_FOLDER,
+  HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
   deviceFileCopyDigestFolder,
   deviceFileCopyDigestInput,
   deviceFileLinkedPath,
   isLinkedFilePath,
   isPersonFacingFile,
 } from "@stella/contracts/device-files";
+import { allowLinkedFileCopies } from "./linked-file-copies.js";
 import { linkedFile, liveFileUrl } from "../../linked-file.js";
 import { cloudFilePath } from "../../linked-cloud-file.js";
 import { driveListRange, driveListRangeSql } from "@stella/contracts/drive-list-range";
@@ -1638,7 +1640,7 @@ const sendableWithoutSaving = (contentType: string, sizeBytes: number): boolean 
 
 const prepareUpload = async (
   ctx: OwnerContext,
-  args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean },
+  args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean },
 ) => {
   enforceOwnerRateLimit(
     ctx.db,
@@ -1648,6 +1650,18 @@ const prepareUpload = async (
     "Too many drive uploads. Wait a moment and try again.",
   );
   const path = normalizeDrivePath(args.path);
+  // Old publishers also copied folder contents and HTML siblings. Only the
+  // new publisher marks an explicit link. Match its replace-mode digest slots
+  // (and thumbnails), not ordinary Devices folders, create-only or direct sync.
+  if (!args.ifAbsent && !ctx.crew) {
+    const parts = path.split("/");
+    if (parts[0] === EVIDENCE_THUMBNAIL_DRIVE_ROOT) parts.shift();
+    if (parts.length === 4 && (parts[0] === HIDDEN_DEVICE_FILES_DRIVE_FOLDER || parts[0] === DEVICE_FILES_DRIVE_FOLDER) &&
+        /^[a-f0-9]{12}$/.test(parts[2]!)) {
+      if (!args.automaticLinkedFile) throw new RpcError("FORBIDDEN", "Only explicitly linked files can be copied automatically.");
+      if (!(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
+    }
+  }
   const sizeBytes = normalizeSize(args.sizeBytes);
   const contentType = normalizeContentType(args.contentType);
   const verdict = partitionWrite(ctx, [{ path, sizeBytes }]);
@@ -3955,6 +3969,7 @@ export const driveDomain = {
         sizeBytes: number({ min: 0 }),
         contentType: optional(string({ max: 1_000 })),
         sendWithoutSavingIfFull: optional(boolean()),
+        automaticLinkedFile: optional(boolean()),
         ifAbsent: optional(boolean()),
       }),
       handler: prepareUpload,
@@ -4107,6 +4122,7 @@ export const driveDomain = {
     },
   },
   internal: {
+    "drive.allowLinkedFileCopies": allowLinkedFileCopies,
     // Only a trusted publisher can compare a task's saved content hash. An
     // overwritten or cleared copy must be refreshed rather than trusted.
     "drive.cloudFileVersions": (ctx: OwnerContext, raw: unknown) => {

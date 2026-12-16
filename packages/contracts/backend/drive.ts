@@ -148,7 +148,7 @@ export type DriveChangesResult = {
 
 export type DriveCalls = {
   "drive.prepareUpload": {
-    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean };
+    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean };
     result: { path: string; uploadId: string; uploadUrl: string; contentType: string; savedToDrive?: false };
   };
   "drive.finalizeUpload": {

@@ -70,6 +70,7 @@ export type StellaHostRunnerOptions = {
         reason: "declined" | "cancelled" | "timeout" | "unsupported" | string;
       }
   >;
+  requestLinkedFileCopyPermission?: () => Promise<boolean>;
   requestRuntimeAuthRefresh?: (payload: {
     source: RuntimeAuthRefreshSource;
   }) => Promise<HostRuntimeAuthRefreshResult>;
