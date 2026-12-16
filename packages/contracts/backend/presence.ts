@@ -18,7 +18,7 @@ export const PRESENCE_NOTE_THREAD = "stella-presence";
 
 export type PresenceCalls = {
   "presence.active": {
-    args: { surface: PresenceSurface; label: string };
+    args: { surface: PresenceSurface; label: string; installId?: string };
     result: { activeAt: number };
   };
 };

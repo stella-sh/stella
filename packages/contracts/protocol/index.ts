@@ -87,6 +87,7 @@ export const METHOD_NAMES = {
   HOST_SYSTEM_OPEN_EXTERNAL: "host.system.openExternal",
   HOST_WINDOW_SHOW: "host.window.show",
   HOST_WINDOW_FOCUS: "host.window.focus",
+  HOST_LINKED_FILE_COPY_PERMISSION: "host.linkedFile.copyPermission",
   HOST_RUNTIME_AUTH_REFRESH: "host.runtimeAuth.refresh",
   INTERNAL_WORKER_INITIALIZE: "internal.worker.initialize",
   INTERNAL_WORKER_CONFIGURE: "internal.worker.configure",
