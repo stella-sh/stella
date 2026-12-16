@@ -4,6 +4,7 @@ import { EmptyState } from "../../kit";
 import { fontSize, look, useTokens } from "../../theme";
 import { onPhone } from "../phone";
 import { WorkspaceSections, type FirstFill } from "../workspace/WorkspaceSections";
+import { ActivityTraceLive } from "../workspace/TaskInk";
 
 const PHONE_EMPTY_TEXT = look(fontSize.sm, 400, { lh: 1.4 });
 
@@ -42,7 +43,9 @@ export const ActivityOverview = memo(function ActivityOverview({
   focus,
 }: { onNavigate?: () => void; firstFill?: FirstFill; focus?: "progress" } = {}) {
   const renderEmpty = useCallback(() => <EmptyActivityOverview progress={focus === "progress"} />, [focus]);
+  // Working tasks' traces flow for as long as the list is open (each trace still rests when its surface is hidden).
   return (
+    <ActivityTraceLive.Provider value>
     <col id="sidebar-search" grow={1} shrink minH={0}>
       {/* The overview's inset is inside its scroller (WorkspaceSections), so rows scroll under the panel's edge fades. */}
       <col id="sidebar-search-body" shrink minH={0}>
@@ -56,5 +59,6 @@ export const ActivityOverview = memo(function ActivityOverview({
         />
       </col>
     </col>
+    </ActivityTraceLive.Provider>
   );
 });
