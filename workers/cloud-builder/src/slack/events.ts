@@ -415,7 +415,7 @@ const handleMessage = async (
   const gate = ownerGateStub(env.OWNER_GATES, ownerId);
   const { ownerGeneration } = await gate.snapshot();
   // A new binding's id is derived, so two first messages at once agree on it. The owner generation (rotated by a cloud
-  // reset) and an attempt number keep it off a purged conversation: a purged id stays deleted for every account.
+  // reset) and an attempt number keep it off a purged conversation, which answers 410 until its object is evicted.
   const slackConversationId = async (attempt: number): Promise<string> =>
     `slack-${await sha256Short(
       `${install.teamId}:${channelId}:${threadKey}:${ownerId}:${ownerGeneration}${attempt > 0 ? `:${attempt}` : ""}`,
