@@ -1,3 +1,4 @@
+import { mailLinks, type MailLink } from "./mail-links.js";
 import { GMAIL_API, GoogleApiError, gmailHeader, gmailMessageText, type Fetcher } from "./google.js";
 
 type JsonObject = Record<string, unknown>;
@@ -302,6 +303,7 @@ const THREAD_MESSAGES = 20;
 const THREAD_TEXT_CHARS = 8_000;
 
 export type GmailThreadMessage = {
+  links: MailLink[];
   id: string;
   from: string;
   fromName: string;
@@ -325,7 +327,7 @@ export const gmailReadThread = async (get: Fetcher, threadId: string): Promise<G
     throw error;
   }
   const messages = (Array.isArray(thread.messages) ? thread.messages : []).filter(isRecord).slice(-THREAD_MESSAGES);
-  return messages.map((message) => {
+  return Promise.all(messages.map(async (message) => {
     const payload = isRecord(message.payload) ? message.payload : {};
     const headers = payload.headers;
     const from = gmailHeader(headers, "From") ?? "";
@@ -341,6 +343,7 @@ export const gmailReadThread = async (get: Fetcher, threadId: string): Promise<G
       cc: gmailHeader(headers, "Cc") ?? "",
       subject: (gmailHeader(headers, "Subject") ?? "").trim() || "(no subject)",
       receivedAt: Number.isFinite(internal) && internal > 0 ? internal : 0,
+      links: await mailLinks(body.html),
       text: plainText(body.text || str(message.snippet))
         .replace(/\n*On .{0,200}wrote:\s*$/su, "")
         .trim()
@@ -349,7 +352,7 @@ export const gmailReadThread = async (get: Fetcher, threadId: string): Promise<G
       draft: Array.isArray(message.labelIds) && message.labelIds.map(String).includes("DRAFT"),
       sent: Array.isArray(message.labelIds) && message.labelIds.map(String).includes("SENT"),
     };
-  });
+  }));
 };
 
 export const gmailSetThreadInbox = async (get: Fetcher, threadId: string, inInbox: boolean): Promise<void> => {
