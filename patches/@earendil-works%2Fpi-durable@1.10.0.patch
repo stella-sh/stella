@@ -91,10 +91,15 @@ index a7c25dbcd85a20e9323eb3054c38b43b373756ba..200e28bdc342ff9b1f10eb18a0ab28b0
          documentRetentionMs: documentRetention(settings?.documentRetentionMs),
          afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080f66638f5 100644
+index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..5a84ced10f15fe92f1b55a1570e31f0f9f8c1af8 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
-@@ -7,6 +7,18 @@ import { addCompactionStatus, compactionStatus, cutOffCount, cutOffTooOften, fai
+@@ -1,3 +1,4 @@
++import { releaseOnceSent } from "./request-release.js";
+ import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
+ import { isRetryableAssistantError, retryDelayMs } from "@earendil-works/pi-ai/utils/retry";
+ import { CompactionEntry } from "../entries.js";
+@@ -7,6 +8,18 @@ import { addCompactionStatus, compactionStatus, cutOffCount, cutOffTooOften, fai
  import { ensureProviderSessionId } from "./provider.js";
  import { admitSubmission } from "./submissions.js";
  import { recordUsage } from "./usage.js";
@@ -113,7 +118,32 @@ index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080
  /** Longest tool result text a serialized summary source keeps. */
  const TOOL_RESULT_MAX_CHARS = 2000;
  const SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
-@@ -239,7 +251,7 @@ export function selectCut(view, keepRecentTokens) {
+@@ -109,14 +122,12 @@ export const CompactionTask = defineTask({
+             if (model === undefined)
+                 return failNoModel(runtime, ref, context);
+             // The context at `tail` is immutable, so this is the range `select` chose.
+-            const view = await runtime.context(runtime.conversationId, context, { at: tail });
+-            const cut = view.entries.findIndex((entry) => entry.id === firstKept);
+             const now = runtime.now();
+             const messages = [
+                 { role: "system", content: SUMMARIZATION_SYSTEM_PROMPT, timestamp: now },
+                 {
+                     role: "user",
+-                    content: [{ type: "text", text: summaryPrompt(summarizedMessages(view, cut), task.input.instructions) }],
++                    content: [{ type: "text", text: await summaryRequest(runtime, tail, firstKept, task.input.instructions, context) }],
+                     timestamp: now,
+                 },
+             ];
+@@ -130,7 +141,7 @@ export const CompactionTask = defineTask({
+                 sessionId: await ensureProviderSessionId(runtime, context),
+                 ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
+             };
+-            const message = await runtime.models.completeSimple(model, { messages }, options);
++            const message = await runtime.models.completeSimple(model, { messages }, releaseOnceSent(runtime, model, messages, options));
+             // An abort mark or close: the abort invocation or the reopened task handles the committed state.
+             runtime.signal.throwIfAborted();
+             const summary = summaryText(message);
+@@ -239,7 +250,7 @@ export function selectCut(view, keepRecentTokens) {
      let cut;
      for (let index = contributions.length - 1; index >= start; index--) {
          for (const message of contributions[index])
@@ -122,7 +152,7 @@ index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080
          if (kept < keepRecentTokens)
              continue;
          cut = candidates.find((candidate) => candidate >= index) ?? candidates.at(-1);
-@@ -298,10 +310,10 @@ export function estimateContext(view, extra) {
+@@ -298,10 +309,10 @@ export function estimateContext(view, extra) {
      }
      const from = measured === undefined ? 0 : view.messages.lastIndexOf(measured) + 1;
      let tokens = measured === undefined ? 0 : calculateContextTokens(measured.usage);
@@ -136,6 +166,19 @@ index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080
      return tokens;
  }
  /** The summary of a clean `stop` with text and no tool call; anything else is not a summary. */
+@@ -324,6 +335,12 @@ function summaryFailure(message) {
+         return "Summarization attempted to call a tool";
+     return "Summarization produced no text";
+ }
++/** Its own function, so the transcript it reads is not kept while the summary streams. */
++async function summaryRequest(runtime, tail, firstKept, instructions, context) {
++    const view = await runtime.context(runtime.conversationId, context, { at: tail });
++    const cut = view.entries.findIndex((entry) => entry.id === firstKept);
++    return summaryPrompt(summarizedMessages(view, cut), instructions);
++}
+ /** The summarizer's user message: the serialized conversation, the prompt, and any instructions. */
+ function summaryPrompt(messages, instructions) {
+     const focus = instructions === undefined ? "" : `\n\nAdditional focus: ${instructions}`;
 diff --git a/dist/harness/context.js b/dist/harness/context.js
 index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d34f9586ff 100644
 --- a/dist/harness/context.js
@@ -210,10 +253,15 @@ index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d3
  /** The visible range of `bounds`: from the head marker's head, or transcript start, through the tail. */
  function rangeQuery(bounds) {
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb637ebe3b 100644
+index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed22ae57d24 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
-@@ -6,13 +6,14 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
+@@ -1,3 +1,4 @@
++import { releaseOnceSent } from "./request-release.js";
+ import { copyJson } from "@earendil-works/chord/json";
+ import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
+ import { isRetryableAssistantError, retryDelayMs } from "@earendil-works/pi-ai/utils/retry";
+@@ -6,13 +7,14 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
  import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
@@ -230,7 +278,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
  import { recordUsage } from "./usage.js";
  import { optionalExtension } from "./util.js";
  const DEFAULT_POLL_AFTER_MS = 5000;
-@@ -104,9 +105,13 @@ export const GenerationTask = defineTask({
+@@ -104,9 +106,13 @@ export const GenerationTask = defineTask({
                  if (entry !== undefined)
                      cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
                  // Checked in this commit, so a compaction admitted during preparation counts.
@@ -245,7 +293,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
                  const request = {
                      attempt,
                      ...(compacted === undefined ? {} : { compacted }),
-@@ -129,12 +134,18 @@ export const GenerationTask = defineTask({
+@@ -129,22 +135,33 @@ export const GenerationTask = defineTask({
              const conversationId = runtime.conversationId;
              // The attempt shown is presentation, stored like progress (`PROGRESS_COMMIT`); converting a partial left by an
              // interrupted attempt appends an entry, which makes the commit immediate.
@@ -270,7 +318,40 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
              const model = runtime.models.getModel(ref.provider, ref.modelId);
              if (model === undefined)
                  return failNoModel(runtime, ref, context);
-@@ -340,8 +351,12 @@ async function readCalls(runtime, assistant, callIds, context) {
+-            const view = await runtime.context(conversationId, context, { at: cutoff });
+-            let messages = view.messages;
+-            await runtime.hooks.each("beforeRequest", async (hook) => {
+-                const replaced = await hook({ messages }, runtime, context);
+-                if (replaced !== undefined)
+-                    messages = replaced.messages;
+-            });
++            let offered;
++            const load = async () => {
++                const { messages } = await runtime.context(conversationId, context, { at: cutoff });
++                offered = getCurrentTools(messages).map((tool) => tool.name);
++                const request = { messages };
++                await runtime.hooks.each("beforeRequest", async (hook) => {
++                    const replaced = await hook({ messages: request.messages }, runtime, context);
++                    if (replaced !== undefined)
++                        request.messages = replaced.messages;
++                });
++                return request.messages;
++            };
+             const options = {
+                 ...streamOptions,
+                 signal: runtime.signal,
+@@ -153,8 +170,8 @@ export const GenerationTask = defineTask({
+                 ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
+                 onPayload: (payload) => providerPayload(runtime, model, payload, context),
+             };
+-            const message = await streamResponse(runtime, model, messages, options, attempt, context);
+-            const request = { attempt, compacted, model: ref, thinkingLevel, cutoff, messages: view.messages };
++            const message = await streamResponse(runtime, model, load, options, attempt, context);
++            const request = { attempt, compacted, model: ref, thinkingLevel, cutoff, offered };
+             await classify(runtime, request, message, context);
+         },
+         /** After the backoff's sleep; a run before `until` (an early wake, or a record of an earlier version) sleeps again. */
+@@ -340,8 +357,12 @@ async function readCalls(runtime, assistant, callIds, context) {
      return callIds.flatMap((id) => calls.filter((call) => call.id === id).slice(0, 1));
  }
  /** A tool task for call `callId`, owned by the generation; `unoffered` for a call to a tool its request did not offer. */
@@ -285,9 +366,51 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
  }
  /**
   * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
-@@ -932,9 +947,11 @@ async function startToolRound(runtime, request, message, calls, context) {
-     const messages = request.messages ?? (await runtime.context(conversationId, context, { at: request.cutoff })).messages;
-     const offered = new Set(getCurrentTools(messages).map((tool) => tool.name));
+@@ -550,7 +571,7 @@ async function providerPayload(runtime, model, payload, context) {
+  * thinking grew by and applies the argument changes since the last one (`PartialChanges`), so its cost follows the new
+  * text, not the strings' length.
+  */
+-async function streamResponse(runtime, model, messages, options, attempt, context) {
++async function streamResponse(runtime, model, load, options, attempt, context) {
+     const interval = runtime.settings.progress.partialIntervalMs;
+     let pending;
+     let timer;
+@@ -593,7 +614,18 @@ async function streamResponse(runtime, model, messages, options, attempt, contex
+         });
+     };
+     try {
+-        const events = runtime.models.streamSimple(model, { messages: [...messages] }, options);
++        const messages = [...(await load())];
++        const events = runtime.models.streamSimple(model, { messages }, {
++            ...releaseOnceSent(runtime, model, messages, options),
++            /** For a layer that asks again after the transcript was let go. */
++            restoreTranscript: async () => {
++                if (messages.length > 0)
++                    return;
++                await runtime.transcript.hold();
++                for (const message of await load())
++                    messages.push(message);
++            },
++        });
+         for await (const event of events) {
+             // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred response
+             // never gets past it, so it never leaves a partial.
+@@ -655,6 +687,7 @@ async function classify(runtime, request, message, context) {
+         ? compactionPolicy(settings, ref, (await runtime.agent(context)).compaction)
+         : undefined;
+     if (compaction?.enabled === true) {
++        await runtime.transcript.hold();
+         const view = await runtime.context(conversationId, context, { at: cutoff });
+         if (selectCut(view, compaction.keepRecentTokens) !== undefined) {
+             const text = message.errorMessage ?? "Context overflow";
+@@ -929,12 +962,14 @@ function takesContinuation(continuation, boundary) {
+  */
+ async function startToolRound(runtime, request, message, calls, context) {
+     const conversationId = runtime.conversationId;
+-    const messages = request.messages ?? (await runtime.context(conversationId, context, { at: request.cutoff })).messages;
+-    const offered = new Set(getCurrentTools(messages).map((tool) => tool.name));
++    const offered = new Set(request.offered ??
++        getCurrentTools((await runtime.context(conversationId, context, { at: request.cutoff })).messages).map((tool) => tool.name));
      // Read as the round starts; a tool is resolved as its tool task resolves it.
 -    const tools = (await runtime.agent(context)).tools;
 +    const agent = await runtime.agent(context);
@@ -299,7 +422,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
      await runtime.commit(async (tx) => {
          const live = await tx.doc(LiveDoc, conversationId);
          const entry = await appendAssistant(tx, conversationId, message);
-@@ -948,9 +965,15 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -948,9 +983,15 @@ async function startToolRound(runtime, request, message, calls, context) {
                  slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
                  continue;
              }
@@ -317,7 +440,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
          }
          delete live.generation;
          live.tools = slots;
-@@ -1013,10 +1036,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1013,10 +1054,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // The last handoff in call order wins.
      const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
@@ -379,7 +502,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
          if (added.length > 0)
              await addTools(tx, conversationId, added);
          const live = await tx.doc(LiveDoc, conversationId);
-@@ -1065,7 +1138,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1065,7 +1156,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
                  delete live.nestedTools;
                  if (live.run?.taskId === runtime.taskId)
                      live.run.inputs.push(...users);
@@ -413,7 +536,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb
              }
          }
          return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
-@@ -1084,16 +1182,70 @@ async function appendAssistant(tx, conversationId, message) {
+@@ -1084,16 +1200,70 @@ async function appendAssistant(tx, conversationId, message) {
   * takes `pi.live.run`. Removes `runFailure`, unless `keepFailure`: a run started in the commit that ended the failed one
   * keeps its failure.
   */
@@ -568,8 +691,66 @@ index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57
  /** Append the entry an input is placed as: `entry`'s kind and data, or `pi.user`, with the user message of `content`. */
  export function appendInput(tx, conversationId, content, entry, now) {
      const message = { role: "user", content, timestamp: now };
+diff --git a/dist/harness/request-release.js b/dist/harness/request-release.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..eda629abc006ed5e5b2a3aafb69df51a50cc3235
+--- /dev/null
++++ b/dist/harness/request-release.js
+@@ -0,0 +1,51 @@
++/** The request body fields that carry the transcript, across the providers' formats. */
++const TRANSCRIPT_FIELDS = ["input", "messages", "contents", "instructions", "system", "tools"];
++/** Characters of text in a JSON value, near enough to its serialized size to budget memory by. */
++function textSize(value) {
++    if (typeof value === "string")
++        return value.length;
++    if (value === null || typeof value !== "object")
++        return 8;
++    let size = 2;
++    for (const key in value)
++        size += key.length + 4 + textSize(value[key]);
++    return size;
++}
++const forget = (body) => {
++    if (body === null || typeof body !== "object")
++        return;
++    for (const field of TRANSCRIPT_FIELDS)
++        if (body[field] !== undefined)
++            body[field] = undefined;
++};
++/**
++ * Request options that end the phase's context hold (`HarnessSettings.acquireContext`) once the provider has the whole
++ * request, and drop what the request was built from: a reply can stream for minutes, with many at once. The host's
++ * transport calls `onRequestSent` when the body has left; without that, a successful response does it. `messages` is
++ * emptied in place, since every layer below shares the array. Without a hold, nothing is dropped.
++ */
++export function releaseOnceSent(runtime, model, messages, options) {
++    let payload;
++    const sent = (body, bytes = 0) => {
++        if (!runtime.transcript.held() || payload === undefined)
++            return;
++        const size = Math.max(textSize(payload), bytes);
++        messages.length = 0;
++        forget(payload);
++        forget(body);
++        payload = undefined;
++        runtime.transcript.release(size);
++    };
++    return {
++        ...options,
++        onPayload: async (body, target) => (payload = (await options.onPayload?.(body, target)) ?? body),
++        onResponse: async (response, target) => {
++            await options.onResponse?.(response, target);
++            if (response.status >= 200 && response.status < 300)
++                sent();
++        },
++        // This adapter may send the same request again, changed, after a refusal: it keeps it until the response.
++        ...(model.api === "anthropic-messages" || options.maxRetries > 0 ? {} : { onRequestSent: sent }),
++    };
++}
++//# sourceMappingURL=request-release.js.map
+\ No newline at end of file
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6acf6676b 100644
+index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac4a73e86d 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -1845,13 +1845,22 @@ export class TaskScheduler {
@@ -596,26 +777,58 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6
                      reservations.push({ invocation, task: resolution.task, snapshot, publication });
                  }
              }, this.#context);
-@@ -2154,7 +2163,17 @@ export class TaskScheduler {
-                 phase.agent = undefined;
-                 let previous;
-                 try {
+@@ -2146,22 +2155,34 @@ export class TaskScheduler {
+         const runtime = this.#runtime(invocation, phase);
+         const progress = (tx, current) => this.#progress(tx, current, state, invocation.extension, invocation.context);
+         let current = await this.#step(invocation, (task) => this.#rules(task, undefined), progress);
+-        while (current !== undefined && !this.#closing) {
+-            const task = current;
+-            current = await this.#phase(invocation, task, async () => {
+-                const checkpoint = task.state.checkpoint;
+-                // Each phase handler resolves its agent afresh, at first use.
+-                phase.agent = undefined;
+-                let previous;
+-                try {
 -                    await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
-+                    const heavy = (task.kind === "pi.generation" && (checkpoint.phase === "prepare" || checkpoint.phase === "request")) ||
-+                        (task.kind === "pi.compaction" && (checkpoint.phase === "select" || checkpoint.phase === "summarize"));
-+                    const acquire = heavy ? this.#settings().acquireContext : undefined;
-+                    const release = acquire && await acquire(task.conversationId, invocation.controller.signal);
+-                    previous = { checkpoint };
+-                }
+-                catch (error) {
+-                    previous = { checkpoint, failure: { error } };
+-                }
+-                return this.#step(invocation, (next) => this.#rules(next, previous), progress);
+-            });
++        try {
++            while (current !== undefined && !this.#closing) {
++                const task = current;
++                current = await this.#phase(invocation, task, async () => {
++                    const checkpoint = task.state.checkpoint;
++                    // Each phase handler resolves its agent afresh, at first use.
++                    phase.agent = undefined;
++                    let previous;
 +                    try {
-+                        if (release) invocation.controller.signal.throwIfAborted();
++                        const heavy = (task.kind === "pi.generation" && (checkpoint.phase === "prepare" || checkpoint.phase === "request")) ||
++                            (task.kind === "pi.compaction" && (checkpoint.phase === "select" || checkpoint.phase === "summarize"));
++                        // Kept from one heavy phase to the next, so the transcript is read once for both.
++                        if (heavy)
++                            await runtime.transcript.hold();
++                        else
++                            runtime.transcript.release();
 +                        await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
++                        previous = { checkpoint };
 +                    }
-+                    finally {
-+                        release?.();
++                    catch (error) {
++                        previous = { checkpoint, failure: { error } };
 +                    }
-                     previous = { checkpoint };
-                 }
-                 catch (error) {
-@@ -2315,7 +2334,9 @@ export class TaskScheduler {
++                    return this.#step(invocation, (next) => this.#rules(next, previous), progress);
++                });
++            }
++        }
++        finally {
++            runtime.transcript.release();
+         }
+         // A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh one,
+         // so it is woken as a publication would have woken it.
+@@ -2315,7 +2336,9 @@ export class TaskScheduler {
              const continued = await this.#session.commitInternal(async (tx) => {
                  const decided = await this.#region(() => {
                      const found = this.#liveRecord(invocation.taskId);
@@ -626,7 +839,35 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2751,6 +2772,14 @@ export class TaskScheduler {
+@@ -2597,7 +2620,27 @@ export class TaskScheduler {
+         };
+         const settings = this.#settings;
+         const models = this.#models;
++        let release;
++        const transcript = {
++            held: () => release !== undefined,
++            hold: async () => {
++                if (release !== undefined)
++                    return;
++                release = await settings().acquireContext?.(invocation.conversationId, invocation.controller.signal);
++                if (release !== undefined)
++                    invocation.controller.signal.throwIfAborted();
++            },
++            release: (size) => {
++                if (release === undefined)
++                    return;
++                const end = release;
++                release = undefined;
++                this.#dropContext(invocation.conversationId);
++                end(size);
++            },
++        };
+         const runtime = {
++            transcript,
+             taskId: invocation.taskId,
+             conversationId: invocation.conversationId,
+             signal: invocation.controller.signal,
+@@ -2751,6 +2794,14 @@ export class TaskScheduler {
                      !this.#closing &&
                      !invocation.ended &&
                      (kept === undefined || kept.range.bounds.tail <= range.bounds.tail)) {
@@ -641,7 +882,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6
                      // A read of another, idle conversation starts or continues its retention period.
                      if (!this.#inactive(conversationId)) {
                          this.#contexts.set(conversationId, { range, idleSince: undefined });
-@@ -2834,7 +2863,9 @@ export class TaskScheduler {
+@@ -2834,7 +2885,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -893,7 +1134,7 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 3f8cb4c526574682416f8b6593a5836deb78d374..da240bdcd62367fe6f2101a358e3f65c5f8a4c1e 100644
+index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12876ac2e0 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -219,8 +219,14 @@ type NoResultFields = {
@@ -920,7 +1161,7 @@ index 3f8cb4c526574682416f8b6593a5836deb78d374..da240bdcd62367fe6f2101a358e3f65c
 +    /** Hard limit including active ranges. Eviction never changes the durable transcript. */
 +    readonly contextCacheLimit?: number;
 +    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
-+    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<() => void>;
++    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<((size?: number) => void) | undefined>;
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right

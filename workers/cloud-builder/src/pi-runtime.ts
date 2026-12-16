@@ -550,6 +550,40 @@ export const assistantText = (entry: EntryRecord | undefined): string => {
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 };
 
+type Outgoing = { request: Request; bytes?: number };
+
+/**
+ * The same request with a body that is freed as it leaves, and word when all of
+ * it has. A Request keeps the text it was made from for as long as it is
+ * reachable, which for a waiting agent is the whole reply.
+ */
+const uploading = (
+  { request, bytes }: Outgoing,
+  onSent: ((bytes?: number) => void) | undefined,
+): { upload: Request; answered: () => void } => {
+  if (!onSent || !request.body || !bytes) return { upload: request, answered: () => undefined };
+  const { readable, writable } = new FixedLengthStream(bytes);
+  let waiting = true;
+  void request.body.pipeTo(writable).then(
+    () => {
+      if (waiting) onSent(bytes);
+    },
+    // Refused before all of it was read: the response or the failed fetch says so.
+    () => undefined,
+  );
+  return {
+    upload: new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: readable,
+      signal: request.signal,
+    }),
+    answered: () => {
+      waiting = false;
+    },
+  };
+};
+
 const withBearer = (request: Request, capability: string): Request => {
   const headers = new Headers(request.headers);
   headers.set("authorization", `Bearer ${capability}`);
@@ -886,19 +920,33 @@ export class PiConversationRuntime {
     });
   }
 
+  async #outgoing(request: Request): Promise<Outgoing> {
+    return this.#options.images ? await this.#options.images.rewriteRequest(request) : { request };
+  }
+
   #access(): StellaGatewayAccess {
     return {
       relayBaseUrl: gatewayRelayBaseUrl(this.#options.gatewayOrigin),
       capability: async () => "stella-routed",
       fetch: async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
-        const built = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-        const request = this.#options.images ? await this.#options.images.rewriteRequest(built) : built;
+        let outgoing: Outgoing | undefined = await this.#outgoing(
+          input instanceof Request ? new Request(input, init) : new Request(String(input), init),
+        );
+        input = outgoing.request.url;
+        init = undefined;
         const { rootSession } = await this.open();
         if (!route?.sessionId || route.sessionId === rootSession) {
-          const turn = await this.#turn(request.signal);
-          return await turn.fetch(withBearer(request, turn.capability));
+          const turn = await this.#turn(outgoing.request.signal);
+          return await turn.fetch(withBearer(outgoing.request, turn.capability));
         }
-        return await this.#agentFetch(await this.#agentRun(route.sessionId, request.signal), request);
+        const run = await this.#agentRun(route.sessionId, outgoing.request.signal);
+        const { upload, answered } = uploading(outgoing, route.onRequestSent);
+        outgoing = undefined;
+        try {
+          return await this.#agentFetch(run, upload);
+        } finally {
+          answered();
+        }
       },
     };
   }
