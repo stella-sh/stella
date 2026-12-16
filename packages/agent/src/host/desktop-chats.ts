@@ -44,7 +44,7 @@ import { agentInputAction, agentInputSender, isAutomaticInputId, isOwnWakeId, ty
 import { deviceEngineSignIns, deviceModelRefusal, type ExecutionContextSnapshot, type ExecutionDestination } from "@stella/contracts/execution-context";
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
-import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { reactionEntryData, splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { answerEngineOf } from "@stella/contracts/telemetry/answer-engine";
 import {
   isPiAgentText,
@@ -3256,6 +3256,26 @@ export function desktopChats(options: DesktopChatsOptions) {
   // agent-report:…, schedule:…, journal:…) all carry a scheme.
   const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
 
+  const earlierReply = async (chat: Chat, requestId: string, input: EntryId, answer: EntryId) => {
+    let cursor: Cursor | undefined;
+    do {
+      const page = await chat.root.entries({ minEntryId: input, maxEntryId: answer }, 32, cursor, context);
+      for (const entry of page.items as unknown as PiEntry[]) {
+        if (entry.id === answer) continue;
+        if (reactionEntryData(entry)?.clientMsgId === requestId) return { status: "answered" } as const;
+        const said = entry.model?.[0];
+        if (entry.kind !== "pi.assistant" || said?.role !== "assistant" || said.stella?.hidden) continue;
+        if (said.stopReason !== "toolUse" && said.stopReason !== "stop") continue;
+        if (said.voiceSession || "reminder" in said || "welcome" in said || "viewRestore" in said) continue;
+        if (!splitMessageReplyRefs(said).text) continue;
+        const answeredBy = answerEngineOf(said);
+        return { status: "answered", ...(answeredBy ? { answeredBy } : {}) } as const;
+      }
+      cursor = page.next;
+    } while (cursor !== undefined);
+    return undefined;
+  };
+
   const tellSendResult = async (conversationId: string, chat: Chat, record: SubmissionRecord): Promise<void> => {
     if (record.type !== "input" || !userSend(record.requestId)) return;
     const requestId = record.requestId;
@@ -3265,7 +3285,11 @@ export function desktopChats(options: DesktopChatsOptions) {
       const message = (page.items[0] as unknown as PiEntry | undefined)?.model?.[0];
       if (message?.role !== "assistant") return;
       if (message.stopReason !== "stop" && message.stopReason !== "length") return;
-      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) return tell({ status: "no_reply" });
+      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) {
+        const earlier = await earlierReply(chat, requestId, record.entry, record.answer);
+        if (earlier) return tell(earlier);
+        return tell({ status: "no_reply", reason: message.stella?.hidden || piMessageText(message).trim() ? "hidden" : "empty" });
+      }
       const answeredBy = answerEngineOf(message);
       tell({ status: "answered", ...(answeredBy ? { answeredBy } : {}) });
     } else if (record.status === "unanswered" && !chat.mirror?.handedOn(requestId)) {

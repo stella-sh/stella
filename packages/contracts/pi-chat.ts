@@ -110,7 +110,8 @@ export type PiSubmission = {
 
 export type PiSendResult =
   | { status: "answered"; answeredBy?: AnswerEngine }
-  | { status: "cancelled" | "no_reply" }
+  | { status: "cancelled" }
+  | { status: "no_reply"; reason?: "hidden" | "empty" }
   | { status: "unanswered"; reason: string; detail?: string };
 
 export type PiChatEvent =
