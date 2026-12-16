@@ -553,18 +553,23 @@ export const assistantText = (entry: EntryRecord | undefined): string => {
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 };
 
-type Outgoing = { url: string; method: string; headers: Headers; signal?: AbortSignal | null; body: string };
+/** `body` is the request's JSON in pieces, sent in order: images are filled in without joining a new copy of it. */
+type Outgoing = { url: string; method: string; headers: Headers; signal?: AbortSignal | null; body: string[] };
 
 const UPLOAD_CHARS = 64 * 1024;
 
 /** The text as UTF-8, a piece at a time: encoding it whole would be one more copy of a large request. */
-const utf8 = (text: string): ReadableStream<Uint8Array> => {
+const utf8 = (pieces: string[]): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder();
-  let left = text;
+  let left = "";
   let at = 0;
   return new ReadableStream<Uint8Array>(
     {
       pull(controller) {
+        while (at >= left.length && pieces.length) {
+          left = pieces.shift()!;
+          at = 0;
+        }
         if (at >= left.length) {
           left = "";
           controller.close();
@@ -579,6 +584,7 @@ const utf8 = (text: string): ReadableStream<Uint8Array> => {
       },
       cancel() {
         left = "";
+        pieces.length = 0;
       },
     },
     { highWaterMark: 0 },
@@ -594,7 +600,7 @@ const uploading = (
   { url, body, ...request }: Outgoing,
   onSent: ((bytes?: number) => void) | undefined,
 ): { upload: Request; answered: () => void } => {
-  const bytes = Buffer.byteLength(body);
+  const bytes = body.reduce((sum, piece) => sum + Buffer.byteLength(piece), 0);
   const { readable, writable } = new FixedLengthStream(bytes);
   let waiting = true;
   void utf8(body)
@@ -1013,7 +1019,7 @@ export class PiConversationRuntime {
       method: request?.method ?? init?.method ?? "POST",
       headers,
       signal: request?.signal ?? init?.signal,
-      body: this.#options.images ? await this.#options.images.rewriteBody(text) : text,
+      body: this.#options.images ? await this.#options.images.rewriteBody(text) : [text],
     };
   }
 
@@ -1030,7 +1036,8 @@ export class PiConversationRuntime {
         const { rootSession } = await this.open();
         if (!route?.sessionId || route.sessionId === rootSession) {
           const turn = await this.#turn(signal);
-          const { url, ...request } = outgoing ?? { url: "" };
+          const { url, body, ...request } = outgoing ?? { url: "" };
+          if (body) Object.assign(request, { body: body.join("") });
           return await turn.fetch(withBearer(plain ?? new Request(url, request), turn.capability));
         }
         const run = await this.#agentRun(route.sessionId, signal);
