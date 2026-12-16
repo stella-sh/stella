@@ -81,6 +81,16 @@ jobs:
           set -euo pipefail
           cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/before.json"
 
+      # Since upstream's direct DX12 backend, each crate's built-ins also have an offline DXBC archive.
+      - name: Regenerate the offline DXBC archives
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          if grep -q '"--dxbc"' tools/shader-precompile/src/main.rs 2>/dev/null; then
+            cargo run --manifest-path tools/shader-precompile/Cargo.toml -- --dxbc | tee -a "$RUNNER_TEMP/summary.txt"
+            cargo run --manifest-path tools/shader-precompile/Cargo.toml -- --dxbc --check
+          fi
+
       - name: Capture the HLSL every built-in pipeline compiles
         working-directory: rune
         run: |
