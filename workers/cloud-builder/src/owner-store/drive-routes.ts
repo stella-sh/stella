@@ -75,7 +75,7 @@ const readOnly = new Set([
 ]);
 const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original: () => unknown) => {
   const handoff = ctx.db.memory?.get(HANDOFF);
-  if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(100)]);
+  if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(40)]);
   checkDriveAccess(ctx);
   const route = catalogRoute(ctx.db, ctx.crew?.space);
   if (!route) {
@@ -127,7 +127,19 @@ const erase = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
 
 export const catalogDomain = {
   name: "driveCatalog",
-  migrations: [CATALOG_READER, UPLOAD_DRAIN],
+  migrations: [
+    CATALOG_READER,
+    UPLOAD_DRAIN,
+    {
+      id: "driveCatalog.2-transfer",
+      writerFloor: 8,
+      statements: [
+        "INSERT OR IGNORE INTO catalog_enabled (id) VALUES (1)",
+        `INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)
+          VALUES ('${COPY_JOB}', '${COPY_JOB}', 0, '{}', 0)`,
+      ],
+    },
+  ],
   jobs: {
     [COPY_JOB]: { run: copyDrive, maxAttempts: Infinity },
     [TICK_JOB]: { run: tick, maxAttempts: Infinity },

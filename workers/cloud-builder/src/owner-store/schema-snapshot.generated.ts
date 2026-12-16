@@ -87,6 +87,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["drive.12-linked-files","8b0b0ca071a50bab"],
     ["driveCatalog.1-routes","eb6a4c1fc5f99aa8"],
     ["driveCatalog.1-upload-drain","38919de3f3b6cc31"],
+    ["driveCatalog.2-transfer","0ae9e847d24ea656"],
     ["schedules.1-init","e8165fe83d7f094a"],
     ["schedules.2-kinds","fe04ae5355e4b38d"],
     ["schedules.3-watches","6163587d44256daa"],
@@ -862,6 +863,8 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   ],
   seeds: [
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
+    "INSERT OR IGNORE INTO catalog_enabled (id) VALUES (1)",
+    "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('driveCatalog.copy', 'driveCatalog.copy', 0, '{}', 0)",
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-logs:sweep-orphans', 'agentLogs.sweepOrphanSegments', 0, '{}', 0)",

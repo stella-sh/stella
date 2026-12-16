@@ -38,11 +38,11 @@ export const CATALOG_READER: Migration = {
   ],
 };
 
-export const COPY_ACTIVE = false;
+export const COPY_ACTIVE = true;
 // The same Gate also serves the user's live turns. Bound its synchronous
 // slice even for a full index with a large set of randomly ordered keys.
-const ROWS = 96;
-const PAGE_BYTES = 128 * 1024;
+const ROWS = 32;
+const PAGE_BYTES = 64 * 1024;
 const COPY_RUNNING = "driveCatalog.copyRunning";
 type Copy = { incarnation: string; idx: number; rid: number; ticket: number; verified: number; edits: number };
 const copying = (db: OwnerDb) => db.one<Copy>("SELECT * FROM catalog_copy WHERE id = 1");
@@ -208,7 +208,7 @@ export const copyDrive = (ctx: OwnerContext): void => {
         if (result === "busy") break;
         if (result === "switched") switched = true;
         if (typeof result === "number") rows += result;
-        await scheduler.wait(20);
+        await scheduler.wait(10);
       }
     } catch (error) {
       console.error("drive_catalog_deferred", String(error));
