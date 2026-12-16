@@ -113,6 +113,7 @@ export class ChromiumPage extends EventEmitter {
   private screencastListener: ((frame: ScreencastFrame) => void) | null = null;
   /** The screencast asked for, and whether Chromium took it: a page that hasn't committed its first document yet refuses one ("Not attached to an active page"), so it starts again on the main frame's next commit. */
   private screencast: { params: Record<string, unknown>; running: boolean } | null = null;
+  private deviceScaleFactor = 1;
   private viewport = { width: 1280, height: 720 };
   private appliedUserAgent = "";
   private titlePoll: ReturnType<typeof setInterval> | null = null;
@@ -183,8 +184,21 @@ export class ChromiumPage extends EventEmitter {
     proc.once("exit", this.onProcExit);
   }
 
+  // The emulation scale maps CSS points onto Chrome's 1x host widget. CDP
+  // hit tests use widget coordinates; scroll distances stay in CSS pixels.
+  private widgetInput(method: string, params: Record<string, unknown>) {
+    const k = this.deviceScaleFactor;
+    if (k === 1 || !method.startsWith("Input.")) return params;
+    const point = (p: Record<string, unknown>) => typeof p.x === "number" && typeof p.y === "number"
+      ? { ...p, x: p.x * k, y: p.y * k } : p;
+    if (method === "Input.dispatchTouchEvent" && Array.isArray(params.touchPoints)) {
+      return { ...params, touchPoints: params.touchPoints.map(point) };
+    }
+    return point(params);
+  }
+
   private send<T = any>(method: string, params: Record<string, unknown> = {}) {
-    return this.proc.send<T>(method, params, this.sessionId);
+    return this.proc.send<T>(method, this.widgetInput(method, params), this.sessionId);
   }
 
   private async init(userAgent?: string) {
@@ -194,7 +208,7 @@ export class ChromiumPage extends EventEmitter {
       this.send("Page.enable"),
       this.send("Page.setLifecycleEventsEnabled", { enabled: true }),
       this.send("Inspector.enable").catch(() => {}),
-      this.send("Emulation.setDeviceMetricsOverride", { width: this.viewport.width, height: this.viewport.height, deviceScaleFactor: 1, mobile: false }),
+      this.send("Emulation.setDeviceMetricsOverride", { width: this.viewport.width, height: this.viewport.height, deviceScaleFactor: this.deviceScaleFactor, mobile: false }),
     ];
     if (userAgent) {
       this.appliedUserAgent = userAgent;
@@ -451,12 +465,22 @@ export class ChromiumPage extends EventEmitter {
   }
   focus() { return this.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); }
 
-  async setViewport(width: number, height: number) {
+  setSurfaceScale(scale: number) {
+    return this.setViewport(this.viewport.width, this.viewport.height, scale);
+  }
+
+  async setViewport(width: number, height: number, deviceScaleFactor = this.deviceScaleFactor) {
     width = Math.max(1, Math.round(width));
     height = Math.max(1, Math.round(height));
-    if (width === this.viewport.width && height === this.viewport.height) return;
+    if (width === this.viewport.width && height === this.viewport.height && deviceScaleFactor === this.deviceScaleFactor) return;
+    this.deviceScaleFactor = deviceScaleFactor;
     this.viewport = { width, height };
-    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    // DPR alone selects high-density assets, but the screencast still samples
+    // a CSS-sized widget. Scale the drawing and allocate its physical extent.
+    await Promise.all([
+      this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, scale: deviceScaleFactor, dontSetVisibleSize: true, mobile: false }),
+      this.send("Emulation.setVisibleSize", { width: Math.max(1, Math.round(width * deviceScaleFactor)), height: Math.max(1, Math.round(height * deviceScaleFactor)) }),
+    ]);
   }
 
   get size() { return { ...this.viewport }; }
@@ -467,8 +491,9 @@ export class ChromiumPage extends EventEmitter {
       this.titlePoll = setInterval(() => this.refreshTitle(), TITLE_POLL_MS);
       this.titlePoll.unref();
     }
+    // A cap based on the initial viewport would also downsample later resizes.
     this.screencast = {
-      params: { format: "jpeg", quality: 80, everyNthFrame: 1, maxWidth: maxSize?.width ?? this.viewport.width, maxHeight: maxSize?.height ?? this.viewport.height },
+      params: { format: "jpeg", quality: 90, everyNthFrame: 1, ...(maxSize && { maxWidth: maxSize.width, maxHeight: maxSize.height }) },
       running: false,
     };
     await this.sendScreencast();
@@ -536,7 +561,7 @@ export class ChromiumPage extends EventEmitter {
     return {
       send: (method: string, params?: Record<string, unknown>, child?: string) => {
         if (done) return Promise.reject(new CdpError(method, -32001, "Debugger is not attached"));
-        return this.proc.send(method, params ?? {}, child ?? sessionId);
+        return this.proc.send(method, child ? params ?? {} : this.widgetInput(method, params ?? {}), child ?? sessionId);
       },
       detach: () => {
         void this.proc.send("Target.detachFromTarget", { sessionId }).catch(() => {});

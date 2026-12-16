@@ -1,6 +1,6 @@
 import { blob, freeBlob } from "../bridge";
 import { BrowserWindow, hostWindows, openWindowFrom, type WindowSnapshot } from "../platform/browser-window";
-import { engine } from "../platform/engine";
+import { engine, onEngine } from "../platform/engine";
 import { hostDialogs, type HostDialogRequest } from "../platform/native";
 import { defaultSession, fetchProtocolIn, frameOf } from "../platform/session";
 import { WebContents } from "../platform/web-contents";
@@ -127,6 +127,42 @@ const rendererSession = () => {
   return (windows.find((win) => win.webContents.id === hostWindows.snapshot().find((w) => w.engineId === "main")?.contentsId) ?? windows[0])?.webContents.session;
 };
 
+// A surface's layout and input are in logical points. Only Chromium's backing
+// pixels follow the owning window (not necessarily the primary display).
+function followSurfaceScale(contents: WebContents) {
+  const win = BrowserWindow.fromWebContents(contents);
+  if (!win) return () => {};
+  let revision = 0;
+  let zoom = win.webContents.zoomFactor;
+  let scale = 1;
+  const apply = () => contents.setSurfaceScale(scale * zoom);
+  const refresh = () => {
+    const request = ++revision;
+    void engine()?.window.getBounds(win.engineId).then(({ scaleFactor }) => {
+      if (revision !== request || !(scaleFactor > 0)) return;
+      scale = scaleFactor;
+      apply();
+    }).catch(() => {});
+  };
+  const unsubscribe = hostWindows.subscribe(() => {
+    if (zoom === win.webContents.zoomFactor) return;
+    zoom = win.webContents.zoomFactor;
+    apply();
+  });
+  const offDisplay = onEngine("display", refresh);
+  win.on("move", refresh);
+  win.on("resize", refresh);
+  refresh();
+  return () => {
+    revision++;
+    unsubscribe();
+    offDisplay();
+    win.off("move", refresh);
+    win.off("resize", refresh);
+    contents.setSurfaceScale(1);
+  };
+}
+
 function streamFrames(contentsId: number, listener: (src: string) => void, maxSize?: { width: number; height: number }) {
   const contents = WebContents.fromId(contentsId);
   if (!contents?.isBrowserBacked) return () => {};
@@ -145,6 +181,7 @@ function streamFrames(contentsId: number, listener: (src: string) => void, maxSi
     listener(`blob:${current}`);
     if (previous) freeBlob(previous);
   };
+  const stopScale = followSurfaceScale(contents);
   const stop = contents.streamFrames((frame) => {
     latest = frame.jpeg;
     if (timer) return;
@@ -153,6 +190,7 @@ function streamFrames(contentsId: number, listener: (src: string) => void, maxSi
   return () => {
     stopped = true;
     stop();
+    stopScale();
     if (timer) clearTimeout(timer);
     if (current) freeBlob(current);
   };
