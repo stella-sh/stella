@@ -14,7 +14,8 @@ export const OWNER_FENCE_KEY = "ownerPurgeFence";
 export const OWNER_FENCE_LEASE_TTL_MS = 30 * 60_000;
 /** With this much or less left, asserting a lease extends it. */
 export const OWNER_FENCE_LEASE_RENEW_BEFORE_MS = OWNER_FENCE_LEASE_TTL_MS / 2;
-const OWNER_FENCE_MAX_ACTIVE_LEASES = 512;
+/** Far above one lease per open agent run: a full fence also refuses the owner's own turns. */
+const OWNER_FENCE_MAX_ACTIVE_LEASES = 4096;
 const OWNER_FENCE_RECORD_VERSION = 3;
 
 export type OwnerPurgeMode = "temporary" | "permanent";
