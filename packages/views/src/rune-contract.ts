@@ -31,6 +31,7 @@ const media = { key: "string | number", src: "string" };
 const frame = { ...media, w: "RuneSize", h: "RuneSize", radius: "number", fit: '"contain" | "cover"' };
 const playback = { loop: "boolean", muted: "boolean" };
 const specials: Record<string, Record<string, string>> = {
+  text: { ...RUNE_PROPS, href: "string" },
   image: { ...frame, alt: "string", zoomable: "boolean" },
   video: { ...frame, ...playback, controls: "boolean", autoplay: "boolean" },
   audio: { ...media, ...playback, title: "string" },

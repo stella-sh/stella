@@ -24,6 +24,7 @@ ${props("vector")}
 interface RuneGlass {
 ${props("glass")}
 }
+type RuneTextProps = RuneProps & { href?: string };
 type RuneText = string | number | null | undefined | boolean;
 type RuneChild = RuneText | JSX.Element | readonly RuneChild[];
 type RuneRun = RuneText | { text: string | number; color?: string; bold?: boolean; weight?: RuneProps["weight"]; italic?: boolean; mono?: boolean; size?: number; underline?: boolean; strike?: boolean };
@@ -32,7 +33,7 @@ declare namespace JSX {
   interface IntrinsicElements {
     ${inline ? "" : ["image", "video", "audio"].map(tag => `${tag}: {${props(tag)}};`).join("\n    ")}
     col: RuneBox; row: RuneBox; box: RuneBox; spacer: RuneBox;
-    text: RuneProps & { children?: RuneText | readonly RuneText[] };
+    text: RuneTextProps & { children?: RuneText | readonly RuneText[] };
     rich: RuneProps & { children?: RuneRun | readonly RuneRun[] };
     glass: RuneGlass & { children?: RuneChild }; input: RuneInput; icon: RuneIcon; vector: RuneVector;
   }
@@ -44,7 +45,7 @@ type RuneContainer<Props = RuneProps> = {
 declare function require(name: "@rune/ui"): {
   ${Object.entries(RUNE_CONTROLS).map(([name, signature]) => name + signature + ";").join("\n  ")}
   col: RuneContainer; row: RuneContainer; box: RuneContainer; spacer: RuneContainer; glass: RuneContainer<RuneGlass>;
-  text(content: string | number, props?: RuneProps | null): JSX.Element;
+  text(content: string | number, props?: RuneTextProps | null): JSX.Element;
   rich(items: readonly RuneRun[], props?: RuneProps): JSX.Element;
   input(props: RuneInput): JSX.Element; icon(props: RuneIcon): JSX.Element; vector(props: RuneVector): JSX.Element;
   ${inline ? "" : ["image", "video", "audio"].map(tag => `${tag}(props: JSX.IntrinsicElements["${tag}"]): JSX.Element;`).join("\n  ")}

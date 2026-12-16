@@ -563,7 +563,8 @@ export class ViewSession {
       // The native leaf has no resource loader. Route media to the portable
       // Rune VM: only its trusted renderer can resolve an owned Drive path.
       const media = /(?:__rune_jsx\(\s*["']|\.)(?:image|video|audio)\b/u.test(result.code);
-      const admitted = !media && fits(result.code, 448 * 1024);
+      // Link presses belong to the trusted host, never the native guest.
+      const admitted = !media && !/\bhref\b/u.test(result.code) && fits(result.code, 448 * 1024);
       const rows = admitted ? lowerRuneRows(result.code) : result.code;
       if (storage) {
         this.source = source;

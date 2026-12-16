@@ -381,7 +381,7 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks, mediaOwner } = useContext(RenderCtx);
   const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
   const { variants, color: bodyColor, bodyText } = useContext(TextScale);
   const inRow = useContext(InRow);
@@ -408,7 +408,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
         return <ViewAudio id={id} p={media} />;
       }
       return (
-        <PortableRuneNode node={node} id={id} t={t} bodyText={bodyText} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
+        <PortableRuneNode node={node} id={id} openLink={openLink} driveLinks={driveLinks && (sealed || !!mediaOwner)} t={t} bodyText={bodyText} dispatch={dispatch} still={still} icon={p.runeTag === "icon" ? lucideIcon(p.name) : undefined}>
           <Children nodes={node.c} path={path} />
         </PortableRuneNode>
       );
