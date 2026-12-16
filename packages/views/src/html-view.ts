@@ -340,6 +340,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   function showDriveMedia(el, attr, src) {
     var url = driveUrls[src];
     if (!url || el.getAttribute(attr) !== src) return;
+    if (attr === "poster") el.removeAttribute(attr); // WebKit keeps a failed poster's place until it is taken away
     el.setAttribute(attr, url);
     if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
   }
