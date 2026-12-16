@@ -53,6 +53,30 @@ export const TURN_STATE_ARCHIVE_CONTENT_TYPE =
 export const TURN_STATE_CHUNKED_CONTENT_TYPE =
   "application/vnd.stella.turn-state-chunked-v1" as const;
 
+export const TURN_STATE_ARCHIVE_FORMATS = [
+  TURN_STATE_OBJECT_FORMAT,
+  TURN_STATE_CHUNKED_OBJECT_FORMAT,
+] as const;
+
+export const DEFAULT_TURN_STATE_ARCHIVE_FORMAT: TurnStateObjectFormat =
+  TURN_STATE_OBJECT_FORMAT;
+
+export const isTurnStateArchiveFormat = (
+  value: unknown,
+): value is TurnStateObjectFormat =>
+  typeof value === "string" &&
+  (TURN_STATE_ARCHIVE_FORMATS as readonly string[]).includes(value.trim());
+
+export const resolveTurnStateArchiveFormat = (
+  env?: { TURN_STATE_ARCHIVE_FORMAT?: string } | undefined,
+): TurnStateObjectFormat => {
+  const raw = env?.TURN_STATE_ARCHIVE_FORMAT?.trim();
+  if (raw === TURN_STATE_CHUNKED_OBJECT_FORMAT) {
+    return TURN_STATE_CHUNKED_OBJECT_FORMAT;
+  }
+  return DEFAULT_TURN_STATE_ARCHIVE_FORMAT;
+};
+
 export const turnStateArchiveContentType = (
   format: TurnStateObjectFormat,
 ): string =>
@@ -1886,7 +1910,7 @@ export const uploadTurnStateArchive = async (args: {
   onStep?: (step: string) => void;
 }): Promise<UploadTurnStateArchiveResult> => {
   assertArchiveKey(args.key, args.target.kind);
-  const format = args.format ?? TURN_STATE_CHUNKED_OBJECT_FORMAT;
+  const format = args.format ?? DEFAULT_TURN_STATE_ARCHIVE_FORMAT;
   const step = args.onStep ?? (() => undefined);
   const scratchId = newScratchId();
   const { archivePath, baseIndexPath } = scratchPaths(args.target, scratchId);

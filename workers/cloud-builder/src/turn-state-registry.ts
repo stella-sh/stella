@@ -630,10 +630,11 @@ export const commitTurnStateOperation = async (
       receipt,
       createdAt: operation.createdAt,
     };
-    await tx.put(threadKey, {
+    const updatedThread: ThreadRecord = {
       ...thread,
       candidates: [...thread.candidates, candidate],
-    } satisfies ThreadRecord);
+    };
+    await tx.put(threadKey, updatedThread);
     for (const record of [nativeRecord]) {
       if (!record) continue;
       await tx.put(objectRecordKey(record.key), {
@@ -646,6 +647,27 @@ export const commitTurnStateOperation = async (
       state: "committed",
       receipt,
     } satisfies OperationRecord);
+    if (operation.baseReferencedKeys?.length) {
+      const liveKeys = await collectThreadLiveKeys(
+        tx,
+        updatedThread,
+        operation.ownerHash,
+        operation.identity.ownerGeneration,
+        operation.workspaceHash,
+        operation.threadHash,
+        operation.operationId,
+      );
+      await retireUnreferencedKeys(
+        tx,
+        operation.baseReferencedKeys,
+        liveKeys,
+        operation.ownerHash,
+        operation.identity.ownerGeneration,
+        operation.workspaceHash,
+        operation.threadHash,
+        operation.createdAt,
+      );
+    }
     return {
       candidate,
       ...(workspaceHead ? { workspaceHead } : {}),
@@ -709,12 +731,14 @@ const collectThreadPreparedKeys = async (
   ownerGeneration: string,
   workspaceHash: string,
   threadHash: string,
+  excludeOperationId?: string,
 ): Promise<Set<string>> => {
   const keys = new Set<string>();
   const ops = await listAll<OperationRecord>(tx, "turn-state:v1:operation:");
   for (const op of ops.values()) {
     if (
       op.state !== "prepared" ||
+      op.operationId === excludeOperationId ||
       op.ownerHash !== ownerHash ||
       op.identity.ownerGeneration !== ownerGeneration ||
       op.workspaceHash !== workspaceHash ||
@@ -726,6 +750,70 @@ const collectThreadPreparedKeys = async (
     for (const refKey of op.baseReferencedKeys ?? []) keys.add(refKey);
   }
   return keys;
+};
+
+const collectThreadLiveKeys = async (
+  tx: StrongTurnStateStorage,
+  thread: ThreadRecord | undefined,
+  ownerHash: string,
+  ownerGeneration: string,
+  workspaceHash: string,
+  threadHash: string,
+  excludeOperationId?: string,
+): Promise<Set<string>> => {
+  const liveKeys = await collectThreadPreparedKeys(
+    tx,
+    ownerHash,
+    ownerGeneration,
+    workspaceHash,
+    threadHash,
+    excludeOperationId,
+  );
+  if (thread) {
+    for (const candidate of [
+      ...(thread.committed ? [thread.committed] : []),
+      ...thread.candidates,
+    ]) {
+      for (const key of archiveKeysOf(candidate.native)) liveKeys.add(key);
+    }
+  }
+  return liveKeys;
+};
+
+const retireUnreferencedKeys = async (
+  tx: StrongTurnStateStorage,
+  candidateKeys: readonly string[],
+  liveKeys: ReadonlySet<string>,
+  ownerHash: string,
+  ownerGeneration: string,
+  workspaceHash: string,
+  threadHash: string,
+  now: number,
+): Promise<void> => {
+  const keysByOperation = new Map<string, Set<string>>();
+  for (const objectKey of candidateKeys) {
+    if (liveKeys.has(objectKey)) continue;
+    const record = await tx.get<ObjectRecord>(objectRecordKey(objectKey));
+    if (!record || record.state === "retiring") continue;
+    let bucket = keysByOperation.get(record.operationId);
+    if (!bucket) {
+      bucket = new Set<string>();
+      keysByOperation.set(record.operationId, bucket);
+    }
+    bucket.add(objectKey);
+  }
+  for (const [operationId, objectKeys] of keysByOperation) {
+    await retireOperationObjects(
+      tx,
+      operationId,
+      [...objectKeys].sort(),
+      ownerHash,
+      ownerGeneration,
+      workspaceHash,
+      threadHash,
+      now,
+    );
+  }
 };
 
 const retireThreadCandidates = async (
@@ -1365,6 +1453,30 @@ const retireExpiredTurnState = async (
         );
       } else {
         await tx.delete(operationKey);
+      }
+      if (current.baseReferencedKeys?.length) {
+        const thread = await tx.get<ThreadRecord>(
+          threadRecordKey(current.workspaceHash, current.threadHash),
+        );
+        const liveKeys = await collectThreadLiveKeys(
+          tx,
+          thread,
+          current.ownerHash,
+          current.identity.ownerGeneration,
+          current.workspaceHash,
+          current.threadHash,
+          current.operationId,
+        );
+        await retireUnreferencedKeys(
+          tx,
+          current.baseReferencedKeys,
+          liveKeys,
+          current.ownerHash,
+          current.identity.ownerGeneration,
+          current.workspaceHash,
+          current.threadHash,
+          now,
+        );
       }
     });
   }
