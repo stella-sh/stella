@@ -865,10 +865,9 @@ export const runContainerAgentTurn = async (
     }
     execution.assertActive();
 
-    const resized = attempt.oom
-      ? await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size })
-      : null;
-    if (resized) {
+    while (attempt.oom) {
+      const resized = await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size });
+      if (!resized) break;
       size = resized;
       execution.assertActive();
       sandbox = host.sandbox(sandboxId, size, "world", ownerWorld, idleTimeoutMs, turn.ownerId);

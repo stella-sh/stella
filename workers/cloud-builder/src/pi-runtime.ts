@@ -229,7 +229,13 @@ import { ownerGateStub } from "./rpc-release.js";
 import { BROWSER_BUDGET_MESSAGE } from "./browser-billing.js";
 import { containerBudgetMessage } from "./container-meter.js";
 import { piAgentContainerSizeKeys, raiseAgentContainerSize, unsavedWorkspaceNote } from "./agent-container.js";
-import { initialInstanceSize } from "./instance-size.js";
+import {
+  describeInstanceSize,
+  initialInstanceSize,
+  INSTANCE_TIERS,
+  isOutOfMemoryFailure,
+  sizeAfterOutOfMemory,
+} from "./instance-size.js";
 
 const toolResultErrorFields = (result: { isError?: boolean; details?: unknown }): { isError: boolean; errorClass?: string } => {
   if (result.isError !== true) return { isError: false };
@@ -1628,6 +1634,8 @@ export class PiConversationRuntime {
       void this.#endLease(agentConversationId, { aborted: true }).catch((error: unknown) => this.#options.report(error));
     };
     signal?.addEventListener("abort", stop, { once: true });
+    let toolResult: SerializedAgentToolResult | undefined;
+    let oomCheckNeeded = false;
     try {
       signal?.throwIfAborted();
       held.used = true;
@@ -1680,7 +1688,16 @@ export class PiConversationRuntime {
           totalMs: Math.round(performance.now() - toolT0),
         });
       }
-      return result;
+      toolResult = result;
+      const fromSize = held.lease.record.size;
+      if (fromSize && sizeAfterOutOfMemory(fromSize) !== null) {
+        const text = result.outcome.kind === "error" ? result.outcome.message : result.outcome.text;
+        oomCheckNeeded =
+          fromSize === "compact" ||
+          result.outcome.kind === "error" ||
+          isOutOfMemoryFailure({ message: text }) ||
+          /(?:exit\s*code|exitCode|code)\s*[:=]\s*(?:137|null)\b|\bKilled\b/i.test(text);
+      }
     } catch (error) {
       if (error instanceof Error && error.message === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
         this.#driveMissing.set(agentConversationId, active.turnId);
@@ -1698,6 +1715,54 @@ export class PiConversationRuntime {
         held.drained = undefined;
       }
     }
+    if (oomCheckNeeded && toolResult) {
+      const steppedUp = await this.#stepUpLeaseAfterOom(agentConversationId, active, held, toolResult).catch(
+        (error: unknown) => {
+          this.#options.report(error);
+          return undefined;
+        },
+      );
+      if (steppedUp) return steppedUp;
+    }
+    return toolResult!;
+  }
+
+  async #stepUpLeaseAfterOom(
+    agentConversationId: ConversationId,
+    active: ActiveRun,
+    held: AgentLease,
+    result: SerializedAgentToolResult,
+  ): Promise<SerializedAgentToolResult | undefined> {
+    const fromSize = held.lease.record.size;
+    const fallbackNext = fromSize ? sizeAfterOutOfMemory(fromSize) : null;
+    if (!fromSize || !fallbackNext) return undefined;
+    const text = result.outcome.kind === "error" ? result.outcome.message : result.outcome.text;
+    const pressure = await held.lease.probePressure().catch(() => undefined);
+    const matchedText = isOutOfMemoryFailure({ message: text });
+    const next = pressure?.resizedTo ?? (matchedText ? fallbackNext : undefined);
+    if (!next) return undefined;
+    await raiseAgentContainerSize(this.#options.storage, piAgentContainerSizeKeys(held.threadId), next);
+    held.resized = true;
+    await held.drained?.promise;
+    const current = this.#leases.get(agentConversationId);
+    if (current && (await current.catch(() => undefined)) === held && this.#leases.get(agentConversationId) === current) {
+      this.#leases.delete(agentConversationId);
+      await this.#releaseLease(agentConversationId, held, {}, { renewing: true });
+    }
+    this.#options.log("pi_agent_oom_step_up", {
+      conversationId: active.authority.conversationId,
+      threadId: held.threadId,
+      turnId: active.turnId,
+      from: fromSize,
+      to: next,
+      fromInstanceType: INSTANCE_TIERS[fromSize].instanceType,
+      toInstanceType: INSTANCE_TIERS[next].instanceType,
+      kernelOom: pressure?.resizedTo !== undefined,
+    });
+    const note = `[Workspace: this agent's cloud container (${describeInstanceSize(fromSize)}) hit an out-of-memory limit during this call and has been upgraded to ${describeInstanceSize(next)} with your workspace files preserved. Your next tool call will run on the larger container (in-memory runtime variables were reset); continue from where you left off.]`;
+    return result.outcome.kind === "error"
+      ? { ...result, outcome: { kind: "error", message: `${result.outcome.message}\n\n${note}` } }
+      : { ...result, outcome: { kind: "ok", text: `${result.outcome.text}\n\n${note}` } };
   }
 
   #execution(): StellaExecutionHost {
