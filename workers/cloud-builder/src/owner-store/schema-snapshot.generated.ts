@@ -5,6 +5,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   migrations: [
     ["platform.2-rate-limits","70e9c142f0ce7ae3"],
     ["archive.1-reader","fec7e9bd26bdfaac"],
+    ["archive.3-enable","1d1ec4e36d08fd7d"],
     ["conversations.1-init","2bcae97da0c4b77d"],
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
@@ -862,6 +863,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER event_move_cleanup AFTER DELETE ON agent_turns BEGIN DELETE FROM event_facts WHERE turn_id=OLD.turn_id; END",
   ],
   seeds: [
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES ('archive.copy','archive.copy',0,'null',0)",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
     "INSERT OR IGNORE INTO catalog_enabled (id) VALUES (1)",
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('driveCatalog.copy', 'driveCatalog.copy', 0, '{}', 0)",
