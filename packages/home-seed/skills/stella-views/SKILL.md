@@ -25,6 +25,8 @@ Stella's own Views appear under her reply. A task's View stays out of chat: give
 - **Remove on request:** `view({slug, remove:true})` moves it with its data, saved values and helper to Recently deleted in Files across devices. Only the user can delete it for good. Files it worked with are untouched. Changing `kind` just moves it between lists.
 - **Local only (`STELLA_VIEWS=1`, no tool):** write `~/.stella/outputs/views/<slug>.view.tsx` atomically (write `.tmp`, then `mv`), with optional `<slug>.data.json` beside it. Run `bun "$STELLA_APP_DIR/packages/views/scripts/check.ts" <file>`, fix errors and inspect the returned picture once for new work if Stella is open. Report slug and path. This stays on this computer.
 
+**Drive media:** in saved Rune Views and Apps use `<image>`, `<video>` and `<audio>` with `src="stella://drive/…"` (see [RUNE.md](RUNE.md)); in existing kit TSX use `Image`, `Video`, `Audio` with the same links. Private media stays in the owner's copy.
+
 ## Rune report
 
 One sandboxed TSX file. Start exactly as below; no React, HTML, CSS, imports or external modules. Lead with the answer and draw the comparison. Keep supporting detail a press away. Design for 390 px first, then use `stella.viewport.width` to open up the layout. Use both themes, selectable report text, tabular figures and flat accents. The user's references win.
