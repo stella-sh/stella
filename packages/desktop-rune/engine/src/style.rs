@@ -653,9 +653,6 @@ pub fn a11y(mut e: El, p: &Props) -> El {
     if let Some(r) = p.role.as_deref().and_then(role) {
         e = e.role(r);
     }
-    if let Some(l) = &p.label {
-        e = e.label(l.clone());
-    }
     if let Some(c) = p.checked {
         e = e.checked(c);
     }
@@ -682,6 +679,15 @@ fn role(s: &str) -> Option<&'static str> {
 }
 
 pub fn apply(e: El, p: &Props) -> El {
+    let e = apply_unnamed(e, p);
+    match &p.label {
+        Some(l) => e.label(l.clone()),
+        None => e,
+    }
+}
+
+/// Everything but the name, for a box around the element that carries it.
+pub fn apply_unnamed(e: El, p: &Props) -> El {
     let e = layout(e, p);
     let e = paint(e, p);
     let e = states(e, p);
