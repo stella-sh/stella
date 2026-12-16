@@ -24,7 +24,7 @@ import {
 import { useViewState } from "@/platform/view-state/view-state";
 import { GeneralTab } from "./tabs/GeneralTab";
 import { AI_PLANS, type ScoredSettingsSearchEntry } from "@/global/settings/lib/settings-search-index";
-import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
+import { accountMenu } from "@/shell/account-menu/account-menu-store";
 import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useT } from "@/shared/i18n";
 import {
@@ -113,7 +113,7 @@ export const SettingsScreen = ({
       setSearchQuery("");
       if (result.tab === AI_PLANS) {
         settingsDialog.close();
-        aiPlansDialog.open();
+        accountMenu.open();
         return;
       }
       handleTabClick(result.tab);

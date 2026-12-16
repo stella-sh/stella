@@ -5354,9 +5354,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Plano e uso",
       "theme": "Tema",
-      "phone": "Stella no seu celular"
+      "add": "Adicionar",
+      "devices": "Dispositivos",
+      "upgrade": "Fazer upgrade",
+      "managePlan": "Gerenciar",
+      "back": "Volta {when}",
+      "usedUp": "Esgotado",
+      "left": "{percent} restante",
+      "starterAi": "IA inicial",
+      "planUsage": "Plano e uso"
     },
     "cloudStartup": {
       "title": "A Stella não conseguiu iniciar o chat"

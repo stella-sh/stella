@@ -5422,9 +5422,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Plan i wykorzystanie",
       "theme": "Motyw",
-      "phone": "Stella na twoim telefonie"
+      "add": "Dodaj",
+      "devices": "Urządzenia",
+      "upgrade": "Ulepsz",
+      "managePlan": "Zarządzaj",
+      "back": "Powrót {when}",
+      "usedUp": "Wykorzystane",
+      "left": "Zostało {percent}",
+      "starterAi": "AI na start",
+      "planUsage": "Plan i wykorzystanie"
     },
     "cloudStartup": {
       "title": "Stelli nie udało się uruchomić czatu"

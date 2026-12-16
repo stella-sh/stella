@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnement og forbrug",
       "theme": "Tema",
-      "phone": "Stella på din telefon"
+      "add": "Tilføj",
+      "devices": "Enheder",
+      "upgrade": "Opgrader",
+      "managePlan": "Administrer",
+      "back": "Tilbage {when}",
+      "usedUp": "Opbrugt",
+      "left": "{percent} tilbage",
+      "starterAi": "Start-AI",
+      "planUsage": "Abonnement og forbrug"
     },
     "cloudStartup": {
       "title": "Stella kunne ikke starte chatten"

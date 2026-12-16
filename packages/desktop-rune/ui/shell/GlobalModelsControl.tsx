@@ -28,7 +28,6 @@ import { useMenuTriggerPress } from "../kit/menu-switch";
 import { fontSize, look, useTokens } from "../theme";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { Panel } from "./topbar/chrome";
-import { AiPlansRow } from "@/global/ai-plans/AiPlansRow";
 import { ExecutionTargetFooter } from "./GlobalExecutionTargetControl";
 import { useViewport } from "../kit/viewport";
 import { useChatComputer } from "../global/devices/use-devices";
@@ -314,7 +313,6 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
           <col grow={1} minH={0} minW={0} clip={0}>
             <AgentModelPicker active={open} focusSection={focus} />
           </col>
-          <AiPlansRow onOpen={close} />
           <ExecutionTargetFooter active={open} onClose={close} />
         </col>
       </Panel>

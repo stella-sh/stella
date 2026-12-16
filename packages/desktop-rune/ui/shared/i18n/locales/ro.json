@@ -5376,9 +5376,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Plan și utilizare",
       "theme": "Temă",
-      "phone": "Stella pe telefonul tău"
+      "add": "Adaugă",
+      "devices": "Dispozitive",
+      "upgrade": "Upgrade",
+      "managePlan": "Gestionează",
+      "back": "Revine {when}",
+      "usedUp": "Epuizat",
+      "left": "{percent} rămas",
+      "starterAi": "AI de început",
+      "planUsage": "Plan și utilizare"
     },
     "cloudStartup": {
       "title": "Stella nu a putut porni conversația"

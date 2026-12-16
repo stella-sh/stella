@@ -5284,9 +5284,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "プランと使用量",
       "theme": "テーマ",
-      "phone": "スマホで Stella"
+      "add": "追加",
+      "devices": "デバイス",
+      "upgrade": "アップグレード",
+      "managePlan": "管理",
+      "back": "{when}に再開",
+      "usedUp": "使い切りました",
+      "left": "残り{percent}",
+      "starterAi": "スターター AI",
+      "planUsage": "プランと使用量"
     },
     "cloudStartup": {
       "title": "Stella はチャットを開始できませんでした"

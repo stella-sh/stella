@@ -5422,9 +5422,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Tarif a využití",
       "theme": "Motiv",
-      "phone": "Stella v tvém telefonu"
+      "add": "Přidat",
+      "devices": "Zařízení",
+      "upgrade": "Upgradovat",
+      "managePlan": "Spravovat",
+      "back": "Zpět {when}",
+      "usedUp": "Vyčerpáno",
+      "left": "Zbývá {percent}",
+      "starterAi": "Startovní AI",
+      "planUsage": "Tarif a využití"
     },
     "cloudStartup": {
       "title": "Stelle se nepodařilo spustit chat"

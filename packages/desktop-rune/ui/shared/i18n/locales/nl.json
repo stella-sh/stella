@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnement en gebruik",
       "theme": "Thema",
-      "phone": "Stella op je telefoon"
+      "add": "Toevoegen",
+      "devices": "Apparaten",
+      "upgrade": "Upgraden",
+      "managePlan": "Beheren",
+      "back": "Terug {when}",
+      "usedUp": "Op",
+      "left": "{percent} over",
+      "starterAi": "Starter-AI",
+      "planUsage": "Abonnement en gebruik"
     },
     "cloudStartup": {
       "title": "Stella kon de chat niet starten"

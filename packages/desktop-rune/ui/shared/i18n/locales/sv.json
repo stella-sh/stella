@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnemang och användning",
       "theme": "Tema",
-      "phone": "Stella på din mobil"
+      "add": "Lägg till",
+      "devices": "Enheter",
+      "upgrade": "Uppgradera",
+      "managePlan": "Hantera",
+      "back": "Tillbaka {when}",
+      "usedUp": "Slut",
+      "left": "{percent} kvar",
+      "starterAi": "Start-AI",
+      "planUsage": "Abonnemang och användning"
     },
     "cloudStartup": {
       "title": "Stella kunde inte starta chatten"

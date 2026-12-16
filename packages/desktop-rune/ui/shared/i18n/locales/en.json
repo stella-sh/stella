@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Plan & usage",
       "theme": "Theme",
-      "phone": "Stella on your phone"
+      "add": "Add",
+      "devices": "Devices",
+      "upgrade": "Upgrade",
+      "managePlan": "Manage",
+      "back": "Back {when}",
+      "usedUp": "Used up",
+      "left": "{percent} left",
+      "starterAi": "Starter AI",
+      "planUsage": "Plan & usage"
     },
     "cloudStartup": {
       "title": "Stella couldn't start chat"

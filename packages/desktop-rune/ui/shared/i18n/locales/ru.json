@@ -5422,9 +5422,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Тариф и использование",
       "theme": "Тема",
-      "phone": "Stella на твоём телефоне"
+      "add": "Добавить",
+      "devices": "Устройства",
+      "upgrade": "Улучшить",
+      "managePlan": "Управлять",
+      "back": "Снова {when}",
+      "usedUp": "Исчерпано",
+      "left": "Осталось {percent}",
+      "starterAi": "Стартовый ИИ",
+      "planUsage": "Тариф и использование"
     },
     "cloudStartup": {
       "title": "Stella не смогла запустить чат"

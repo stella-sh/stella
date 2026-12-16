@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Plan ve kullanım",
       "theme": "Tema",
-      "phone": "Telefonunda Stella"
+      "add": "Ekle",
+      "devices": "Cihazlar",
+      "upgrade": "Yükselt",
+      "managePlan": "Yönet",
+      "back": "Dönüş: {when}",
+      "usedUp": "Tükendi",
+      "left": "{percent} kaldı",
+      "starterAi": "Başlangıç yapay zekâsı",
+      "planUsage": "Plan ve kullanım"
     },
     "cloudStartup": {
       "title": "Stella sohbeti başlatamadı"

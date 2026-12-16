@@ -15,7 +15,7 @@ import { showToast, type ToastOptions } from "@/kit";
 import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
 import { modelUnavailableDetailText } from '@/features/chat/turn-notice-text'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
-import { aiPlansDialog } from '@/global/ai-plans/ai-plans-dialog-store'
+import { accountMenu } from '@/shell/account-menu/account-menu-store'
 import { planUsageDialog } from '@/global/billing/plan-usage-dialog-store'
 import {
   detectLlmRouteFailure,
@@ -106,7 +106,7 @@ const signInAction = () => ({
 
 const openAiPlansAction = () => ({
   label: translateNow('chat.providerError.openAiPlans'),
-  onClick: () => aiPlansDialog.open(),
+  onClick: () => accountMenu.open(),
 })
 
 export const isStellaLimitOrAuthReason = (

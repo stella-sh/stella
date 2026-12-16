@@ -5284,9 +5284,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Gói và mức sử dụng",
       "theme": "Chủ đề",
-      "phone": "Stella trên điện thoại của bạn"
+      "add": "Thêm",
+      "devices": "Thiết bị",
+      "upgrade": "Nâng cấp",
+      "managePlan": "Quản lý",
+      "back": "Có lại {when}",
+      "usedUp": "Đã hết",
+      "left": "Còn {percent}",
+      "starterAi": "AI khởi đầu",
+      "planUsage": "Gói và mức sử dụng"
     },
     "cloudStartup": {
       "title": "Stella không thể bắt đầu trò chuyện"

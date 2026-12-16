@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Csomag és használat",
       "theme": "Téma",
-      "phone": "Stella a telefonodon"
+      "add": "Hozzáadás",
+      "devices": "Eszközök",
+      "upgrade": "Csomagváltás",
+      "managePlan": "Kezelés",
+      "back": "Visszatér: {when}",
+      "usedUp": "Elfogyott",
+      "left": "{percent} maradt",
+      "starterAi": "Alap AI",
+      "planUsage": "Csomag és használat"
     },
     "cloudStartup": {
       "title": "A Stella nem tudta elindítani a csevegést"

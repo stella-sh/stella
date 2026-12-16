@@ -5284,9 +5284,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Paket & penggunaan",
       "theme": "Tema",
-      "phone": "Stella di ponselmu"
+      "add": "Tambah",
+      "devices": "Perangkat",
+      "upgrade": "Upgrade",
+      "managePlan": "Kelola",
+      "back": "Kembali {when}",
+      "usedUp": "Habis",
+      "left": "Sisa {percent}",
+      "starterAi": "AI pemula",
+      "planUsage": "Paket & penggunaan"
     },
     "cloudStartup": {
       "title": "Stella tidak dapat memulai chat"

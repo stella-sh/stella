@@ -5514,9 +5514,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "الخطة والاستخدام",
       "theme": "السمة",
-      "phone": "Stella على هاتفك"
+      "add": "إضافة",
+      "devices": "الأجهزة",
+      "upgrade": "ترقية",
+      "managePlan": "إدارة",
+      "back": "يعود {when}",
+      "usedUp": "نفد",
+      "left": "متبقٍ {percent}",
+      "starterAi": "الذكاء الاصطناعي المبدئي",
+      "planUsage": "الخطة والاستخدام"
     },
     "cloudStartup": {
       "title": "تعذّر على Stella بدء المحادثة"

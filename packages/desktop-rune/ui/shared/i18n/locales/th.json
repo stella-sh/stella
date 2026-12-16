@@ -5284,9 +5284,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "แพ็กเกจและการใช้งาน",
       "theme": "ธีม",
-      "phone": "Stella บนมือถือของคุณ"
+      "add": "เพิ่ม",
+      "devices": "อุปกรณ์",
+      "upgrade": "อัปเกรด",
+      "managePlan": "จัดการ",
+      "back": "กลับมา {when}",
+      "usedUp": "ใช้หมดแล้ว",
+      "left": "เหลือ {percent}",
+      "starterAi": "AI เริ่มต้น",
+      "planUsage": "แพ็กเกจและการใช้งาน"
     },
     "cloudStartup": {
       "title": "Stella เริ่มแชทไม่ได้"

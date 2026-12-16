@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "प्लान और उपयोग",
       "theme": "थीम",
-      "phone": "आपके फ़ोन पर Stella"
+      "add": "जोड़ें",
+      "devices": "डिवाइस",
+      "upgrade": "अपग्रेड करें",
+      "managePlan": "मैनेज करें",
+      "back": "वापसी {when}",
+      "usedUp": "ख़त्म",
+      "left": "{percent} बाकी",
+      "starterAi": "Starter AI",
+      "planUsage": "प्लान और उपयोग"
     },
     "cloudStartup": {
       "title": "Stella चैट शुरू नहीं कर सकी"

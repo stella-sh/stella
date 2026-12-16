@@ -3,7 +3,7 @@ import { useDismissLayer } from "../../kit/dismiss-layer";
 import { useEnginePlace } from "./engine-place.styles";
 import type { ReactNode } from "react";
 import type { DeviceEngine } from "@stella/contracts/execution-context";
-import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
+import { accountMenu } from "@/shell/account-menu/account-menu-store";
 import { useT } from "@/shared/i18n";
 import { planSignedInAt, type ModelDestination } from "@/features/execution-placement/use-model-destination";
 
@@ -55,7 +55,7 @@ export function EnginePlace({
         {plan === "antigravity" || (plan === "chatgpt" && !inCloud) || destination.linked ? null : (
           <Button size="sm" onPress={() => {
               dismiss?.();
-              aiPlansDialog.open();
+              accountMenu.open();
             }}>{t(`${K}.signIn`)}</Button>
         )}
       </row>

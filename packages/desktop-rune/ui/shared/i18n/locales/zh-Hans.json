@@ -5284,9 +5284,16 @@
       "searchTitle": "{label}（⌘K）"
     },
     "accountMenu": {
-      "planUsage": "套餐与用量",
       "theme": "主题",
-      "phone": "手机上的 Stella"
+      "add": "添加",
+      "devices": "设备",
+      "upgrade": "升级",
+      "managePlan": "管理",
+      "back": "{when} 恢复",
+      "usedUp": "已用完",
+      "left": "剩余 {percent}",
+      "starterAi": "入门 AI",
+      "planUsage": "套餐与用量"
     },
     "cloudStartup": {
       "title": "Stella 无法开始聊天"

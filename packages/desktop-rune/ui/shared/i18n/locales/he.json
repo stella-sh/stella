@@ -5376,9 +5376,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "תוכנית ושימוש",
       "theme": "ערכת נושא",
-      "phone": "Stella בטלפון שלך"
+      "add": "הוספה",
+      "devices": "מכשירים",
+      "upgrade": "שדרוג",
+      "managePlan": "ניהול",
+      "back": "חוזר {when}",
+      "usedUp": "נוצל",
+      "left": "נותרו {percent}",
+      "starterAi": "בינה מלאכותית למתחילים",
+      "planUsage": "תוכנית ושימוש"
     },
     "cloudStartup": {
       "title": "Stella לא הצליחה להפעיל את הצ׳אט"

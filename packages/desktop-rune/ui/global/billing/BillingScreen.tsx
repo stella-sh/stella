@@ -220,8 +220,8 @@ export function BillingPanel() {
 
   const loaded = status !== undefined;
   useEffect(() => {
-    if (!loaded || !planUsageDialog.consumeFocusPlans()) return;
-    document.getElementById("billing-plans")?.scrollIntoView({ block: "start" });
+    const target = loaded ? planUsageDialog.consumeFocus() : null;
+    if (target) document.getElementById(target)?.scrollIntoView({ block: "start" });
   }, [loaded]);
 
   const run = useCallback(
@@ -609,7 +609,7 @@ function CreditSection({
   };
 
   return (
-    <Section {...s.billingSectionCredit}>
+    <Section id="billing-credit" {...s.billingSectionCredit}>
       <row {...s.billingCreditLayout}>
         <col {...s.billingCreditCopy}>
           <row {...s.billingCreditHead}>

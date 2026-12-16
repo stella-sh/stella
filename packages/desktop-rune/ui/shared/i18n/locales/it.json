@@ -5351,9 +5351,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Piano e utilizzo",
       "theme": "Tema",
-      "phone": "Stella sul tuo telefono"
+      "add": "Aggiungi",
+      "devices": "Dispositivi",
+      "upgrade": "Upgrade",
+      "managePlan": "Gestisci",
+      "back": "Torna {when}",
+      "usedUp": "Esaurito",
+      "left": "{percent} rimanente",
+      "starterAi": "IA di base",
+      "planUsage": "Piano e utilizzo"
     },
     "cloudStartup": {
       "title": "Stella non è riuscita ad avviare la chat"

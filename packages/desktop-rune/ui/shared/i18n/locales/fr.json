@@ -5369,9 +5369,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Forfait et utilisation",
       "theme": "Thème",
-      "phone": "Stella sur ton téléphone"
+      "add": "Ajouter",
+      "devices": "Appareils",
+      "upgrade": "Améliorer",
+      "managePlan": "Gérer",
+      "back": "Retour {when}",
+      "usedUp": "Épuisé",
+      "left": "{percent} restants",
+      "starterAi": "IA Découverte",
+      "planUsage": "Forfait et utilisation"
     },
     "cloudStartup": {
       "title": "Stella n’a pas pu démarrer la conversation"

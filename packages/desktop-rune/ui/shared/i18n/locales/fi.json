@@ -5330,9 +5330,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Tilaus ja käyttö",
       "theme": "Teema",
-      "phone": "Stella puhelimellasi"
+      "add": "Lisää",
+      "devices": "Laitteet",
+      "upgrade": "Päivitä",
+      "managePlan": "Hallinnoi",
+      "back": "Palaa {when}",
+      "usedUp": "Käytetty",
+      "left": "{percent} jäljellä",
+      "starterAi": "Aloitus-AI",
+      "planUsage": "Tilaus ja käyttö"
     },
     "cloudStartup": {
       "title": "Stella ei voinut käynnistää keskustelua"
