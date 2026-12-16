@@ -1,3 +1,4 @@
+import { PI_CHUNKS_DDL } from "./pi-tool-details.js";
 import { DurableObjectSqliteDatabase, type DurableObjectSqliteStorage } from "@earendil-works/chord/sqlite/cloudflare";
 
 // DO SQLite limits the entire row, not just each binding. Pi stores
@@ -10,7 +11,7 @@ const PART_BYTES = 512 * 1024;
 export const PI_CHUNK_PREFIX = '\n{"$stellaPiChunks":"';
 const encoder = new TextEncoder();
 
-type Marker = { $stellaPiChunks: string; bytes: number; parts: number };
+type Marker = { $stellaPiChunks: string; bytes: number; parts: number; hot?: string };
 type Cell = string | number | ArrayBuffer | null;
 
 export function readPiJson(sql: SqlStorage, value: string): string {
@@ -35,9 +36,7 @@ export function readPiJson(sql: SqlStorage, value: string): string {
 // Deletes include revision compaction, history archival and privacy erasure;
 // upserts may also replace a large row with a small one.
 function install(sql: SqlStorage, table: string, column: string) {
-  sql.exec(`CREATE TABLE IF NOT EXISTS stella_pi_chunks (
-    id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part)
-  ) WITHOUT ROWID`);
+  sql.exec(PI_CHUNKS_DDL);
   for (const change of ["DELETE", "UPDATE"] as const) {
     sql.exec(`CREATE TRIGGER IF NOT EXISTS stella_pi_${table}_${change}
       AFTER ${change === "UPDATE" ? `UPDATE OF ${column}` : change} ON ${table}
@@ -47,12 +46,62 @@ function install(sql: SqlStorage, table: string, column: string) {
   }
 }
 
-// Pi's small batches use json_each with a bounded array. Large records always
-// use positional VALUES (statements.insertBound); only transform JSON columns,
-// never an indexed key, a query parameter, or the array of a small batch.
+// Staged details never enter a Pi transaction as a JS payload. At commit,
+// sandwich their raw JSON between the two small portions of the final record.
+// This keeps the original chunk format readable by old readers, while current
+// readers use only `hot`. No reference is resolved from a user-supplied key:
+// it must be pending here, or belong to this same record being rewritten.
+const DETAIL = /"details":(\{"\$stellaPiDetails":"([0-9a-f-]{36})","bytes":(\d+)\})/;
+
+function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): string {
+  const match = DETAIL.exec(value);
+  if (!match || (table !== "entries" && table !== "tasks")) return value;
+  const [, token, source, size] = match;
+  if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stella_pi_pending'").next().value) return value;
+  const pending = sql.exec("SELECT 1 FROM stella_pi_pending WHERE id = ?", source!).next().value;
+  let id = source!;
+  if (!pending) {
+    // Scrub can move the head of a surviving entry. Copy that row's original
+    // payload before the ordinary replacement trigger deletes its old parts.
+    const row = sql.exec<{ record: string }>(`SELECT record FROM ${table} WHERE id = ?`, recordId).next().value;
+    if (!row?.record.startsWith(PI_CHUNK_PREFIX)) return value;
+    const old = JSON.parse(row.record) as Marker;
+    if (old.$stellaPiChunks !== source || !old.hot) return value;
+    id = crypto.randomUUID();
+    sql.exec(`INSERT INTO stella_pi_chunks SELECT ?, part, data FROM stella_pi_chunks
+      WHERE id = ? AND part > 0 AND part < ?`, id, source!, old.parts - 1);
+  }
+  const { n, bytes } = sql.exec<{ n: number; bytes: number }>(
+    "SELECT count(*) AS n, sum(length(data)) AS bytes FROM stella_pi_chunks WHERE id = ?", id,
+  ).one();
+  if (!n || bytes !== Number(size)) throw new Error("Incomplete stored tool details.");
+  const at = match.index + match[0].length - token!.length;
+  const head = value.slice(0, at);
+  const tail = value.slice(at + token!.length);
+  const hot = head + token!.replace(source!, id) + tail;
+  const first = encoder.encode(head);
+  const last = encoder.encode(tail);
+  install(sql, table, "record");
+  sql.exec("INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, 0, ?), (?, ?, ?)",
+    id, first.buffer, id, n + 1, last.buffer);
+  if (pending) sql.exec("DELETE FROM stella_pi_pending WHERE id = ?", id);
+  return "\n" + JSON.stringify({ $stellaPiChunks: id, bytes: bytes + first.length + last.length, parts: n + 2, hot } satisfies Marker);
+}
+
+export function readHotPiJson(sql: SqlStorage, value: string): string {
+  if (!value.startsWith(PI_CHUNK_PREFIX)) return value;
+  return (JSON.parse(value) as Marker).hot ?? readPiJson(sql, value);
+}
+
+export function clearPendingPiDetails(sql: SqlStorage): void {
+  if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stella_pi_pending'").next().value) {
+    sql.exec("DELETE FROM stella_pi_pending");
+  }
+}
+
 function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
-  if (!bindings.some((v) => typeof v === "string" && v.length > INLINE_BYTES / 3)) return;
-  const insert = /^INSERT INTO (conversations|entries|tasks|submissions|documents|document_revisions) \(([^)]+)\) VALUES /i.exec(query);
+  if (!bindings.some((v) => typeof v === "string" && (v.length > INLINE_BYTES / 3 || v.includes("$stellaPiDetails")))) return;
+  const insert = /^INSERT INTO (conversations|entries|tasks|submissions|documents|document_revisions) \(([^)]+)\) (?:VALUES|SELECT) /i.exec(query);
   const scrub = /^UPDATE entries SET head = \?, record = \? WHERE id = \?/i.test(query);
   if (!insert && !scrub) return;
   const table = insert?.[1]?.toLowerCase() ?? "entries";
@@ -60,9 +109,27 @@ function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
   const columns = insert ? insert[2]!.split(",").map((name) => name.trim()) : ["head", "record", "id"];
   const offset = columns.indexOf(column);
   if (offset < 0) return;
+  // Pi packs small records in a bounded json_each parameter. Change only rows
+  // carrying staged details; the cold payload never enters the bound array.
+  if (insert?.[0].endsWith("SELECT ")) {
+    const json = bindings[0];
+    if (typeof json !== "string" || !json.includes("$stellaPiDetails")) return;
+    const rows = JSON.parse(json) as Cell[][];
+    for (const row of rows) row[offset] = attach(sql, table, row[0]!, row[offset] as string);
+    bindings[0] = JSON.stringify(rows);
+    return;
+  }
   for (let i = offset; i < bindings.length; i += columns.length) {
     const value = bindings[i];
-    if (typeof value !== "string" || value.length <= INLINE_BYTES / 3) continue;
+    if (typeof value !== "string") continue;
+    if (value.includes("$stellaPiDetails")) {
+      const marker = attach(sql, table, bindings[scrub ? 2 : i - offset]!, value);
+      if (marker !== value) {
+        bindings[i] = marker;
+        continue;
+      }
+    }
+    if (value.length <= INLINE_BYTES / 3) continue;
     // Bound temporary memory too: do not materialize the whole UTF-8 payload.
     if (value.length <= INLINE_BYTES && encoder.encode(value).byteLength <= INLINE_BYTES) continue;
     install(sql, table, column);
@@ -90,8 +157,12 @@ export function piStorage(storage: DurableObjectStorage): DurableObjectSqliteSto
   let store = stores.get(storage);
   if (!store) {
     const sql = storage.sql;
+    // A fresh DO instance cannot have a live producer from a prior isolate.
+    // Its orphaned uploads never became Pi records; the trigger drops only
+    // uncommitted chunks, not archived or published details.
+    clearPendingPiDetails(sql);
     const expand = (row: Record<string, Cell>) => {
-      if (typeof row.record === "string") row.record = readPiJson(sql, row.record);
+      if (typeof row.record === "string") row.record = readHotPiJson(sql, row.record);
       if (typeof row.content === "string") row.content = readPiJson(sql, row.content);
       return row;
     };

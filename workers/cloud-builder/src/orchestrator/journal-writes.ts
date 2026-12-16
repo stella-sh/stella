@@ -843,13 +843,14 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     this.piRuntime = undefined;
     const runtime = await pi?.catch(() => undefined);
     await runtime?.close().catch(() => undefined);
-    const [{ scrubAgentThreads, reportTurnEntries }, { piDatabase, PI_CHUNK_PREFIX, readPiJson }] = await Promise.all([
+    const [{ scrubAgentThreads, reportTurnEntries }, { clearPendingPiDetails, piDatabase, PI_CHUNK_PREFIX, readHotPiJson }] = await Promise.all([
       import("@stella/agent/storage/agent-thread-scrub"),
       import("../pi-sqlite.js"),
     ]);
+    clearPendingPiDetails(this.ctx.storage.sql);
     const scrub = await scrubAgentThreads(piDatabase(this.ctx.storage), isTarget, {
       prefix: PI_CHUNK_PREFIX,
-      read: (stored) => readPiJson(this.ctx.storage.sql, stored),
+      read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
     });
     const archived = await this.archive.rewritePiEntries((entries) =>
       reportTurnEntries(

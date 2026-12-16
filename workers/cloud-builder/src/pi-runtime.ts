@@ -40,7 +40,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
-import { piStorage } from "./pi-sqlite.js";
+import { projectPiDetails, stagePiDetails } from "./pi-tool-details.js";
+import { piDatabase, piStorage } from "./pi-sqlite.js";
 import { dropPiTableSnapshot, keepPiTableSnapshots, snapshotPiTablesBeforeUpgrade, stepBackPiTables } from "./pi-table-snapshot.js";
 import {
   appendedEntries,
@@ -1579,6 +1580,7 @@ export class PiConversationRuntime {
   #computeHost(): PiComputeHost {
     return {
       images: this.#options.images,
+      storeDetails: (stream) => stagePiDetails(piDatabase(this.#options.storage), stream),
       env: this.#options.env,
       storage: this.#options.storage,
       log: this.#options.log,
@@ -2415,7 +2417,7 @@ export class PiConversationRuntime {
             ...(this.#claudeCode ? [this.#claudeCode.extension(CLAUDE_CODE_SCOPE)] : []),
             this.#agentLog.extension(),
             nextMessageExtension((conversation) => conversation === rootId && this.#options.userWaiting()),
-            ...(this.#options.images ? [conversationImagesExtension(this.#options.images)] : []),
+            ...(this.#options.images ? [conversationImagesExtension(this.#options.images, this.#options.storage)] : []),
           ],
           turnLimits: {
             ...(this.#claudeCode ? { engines: [this.#claudeCode] } : {}),
@@ -3204,15 +3206,16 @@ export class PiConversationRuntime {
   }
 }
 
-const conversationImagesExtension = (images: ConversationImages) =>
+const conversationImagesExtension = (images: ConversationImages, storage: DurableObjectStorage) =>
   defineExtension({
     name: "stella-conversation-images",
     hooks: [
       hook(ToolTask, {
         afterTool: async (_call, result) => {
-          if (!result.output) return undefined;
-          const output = await images.storeContent(result.output);
-          return output === result.output ? undefined : { ...result, output: [...output] };
+          const output = result.output && await images.storeContent(result.output);
+          const details = result.details === undefined ? undefined : await projectPiDetails(piDatabase(storage), result.details);
+          if (output === result.output && details === result.details) return undefined;
+          return { ...result, ...(output ? { output: [...output] } : {}), ...(details !== undefined ? { details } : {}) };
         },
       }),
     ],
