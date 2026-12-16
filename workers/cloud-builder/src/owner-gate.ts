@@ -892,16 +892,18 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async purgeOwnerData(input: {
     mode: OwnerPurgeMode;
-  }): Promise<{ pending: string[] }> {
+  }): Promise<{ pending: string[]; progressed: boolean }> {
     const pending: string[] = [];
+    let progressed = false;
     for (const [domain, purge] of this.backendRegistry().purges) {
       const result = await this.billingWrite((ctx) => purge(ctx, input.mode));
       if (result.pending) pending.push(domain);
+      if (result.pending && result.progressed) progressed = true;
     }
     this.invalidatePresenceCache();
     this.invalidateDispatchDeadlines();
     this.invalidateAlarmAndPendingCaches();
-    return { pending };
+    return { pending, progressed };
   }
 
   private ownerClosed(): boolean {

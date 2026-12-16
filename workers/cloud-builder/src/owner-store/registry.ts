@@ -330,7 +330,10 @@ export type OwnerPurgeMode = "reset" | "delete";
 export type PurgeDef = (
   ctx: OwnerContext,
   mode: OwnerPurgeMode,
-) => { pending: boolean } | Promise<{ pending: boolean }>;
+) => PurgeResult | Promise<PurgeResult>;
+
+/** progressed: this pass got through a bounded slice and the next should follow at once, not after a backoff. */
+export type PurgeResult = { pending: boolean; progressed?: boolean };
 
 export type OwnerDomain = {
   name: string;
