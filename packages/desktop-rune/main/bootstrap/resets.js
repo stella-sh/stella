@@ -10,6 +10,8 @@ export const shutdownBootstrapRuntime = async (context, options = {}) => {
     state.scheduleUpdateUnsubscribe = null;
     state.upkeepChoiceUnsubscribe?.();
     state.upkeepChoiceUnsubscribe = null;
+    state.planReadingsUnsubscribe?.();
+    state.planReadingsUnsubscribe = null;
     if (state.stellaHostRunner) {
         const runner = state.stellaHostRunner;
         if (lifecycle) {

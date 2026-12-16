@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 
 let open = false;
-let focusPlans = false;
+type Focus = "billing-plans" | "billing-credit";
+let focus: Focus | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
@@ -13,12 +14,16 @@ export const planUsageDialog = {
     emit();
   },
   openPlans() {
-    focusPlans = true;
+    focus = "billing-plans";
     this.open();
   },
-  consumeFocusPlans() {
-    const value = focusPlans;
-    focusPlans = false;
+  openCredit() {
+    focus = "billing-credit";
+    this.open();
+  },
+  consumeFocus() {
+    const value = focus;
+    focus = null;
     return value;
   },
   close() {

@@ -1775,10 +1775,10 @@
     "providerError": {
       "chooseModel": "اختيار نموذج",
       "upgrade": "ترقية",
-      "openAiPlans": "فتح خطط الذكاء الاصطناعي",
+      "openAiPlans": "فتح قائمة الحساب",
       "chatGptMissing": {
         "title": "سجّل الدخول إلى ChatGPT على هذا الكمبيوتر",
-        "description": "نموذج ChatGPT الذي اخترته يتطلب تسجيل الدخول إلى ChatGPT هنا. سجّل الدخول من الإعدادات › خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
+        "description": "نموذج ChatGPT الذي اخترته يتطلب تسجيل الدخول إلى ChatGPT هنا. سجّل الدخول من قائمة الحساب، أو اختر نموذجًا آخر."
       },
       "keyNeeded": {
         "title": "مطلوب مفتاح المزوّد",
@@ -1804,7 +1804,7 @@
       },
       "chatGptAuth": {
         "title": "سجّل الدخول إلى ChatGPT مرة أخرى",
-        "description": "أنهى ChatGPT تسجيل الدخول على هذا الكمبيوتر. سجّل الدخول مرة أخرى من خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
+        "description": "أنهى ChatGPT تسجيل الدخول على هذا الكمبيوتر. سجّل الدخول مرة أخرى من قائمة الحساب، أو اختر نموذجًا آخر."
       },
       "chatGptPlanUnavailable": {
         "title": "لا يسمح ChatGPT بتشغيل Stella على هذا الحساب",
@@ -1820,7 +1820,7 @@
       },
       "geminiLogin": {
         "title": "تم تسجيل الخروج من Gemini على هذا الكمبيوتر",
-        "description": "سجّل الدخول باستخدام Google من الإعدادات › خطط الذكاء الاصطناعي، أو اختر نموذجًا آخر."
+        "description": "سجّل الدخول باستخدام Google من قائمة الحساب، أو اختر نموذجًا آخر."
       },
       "providerUsageLimit": {
         "title": "تم بلوغ الحد لدى مزوّد النموذج",
@@ -2632,7 +2632,6 @@
       "handoffFailedBody": "جلسة Stella الحالية لديك ما زالت نشطة. يمكنك محاولة تسجيل الدخول مرة أخرى."
     },
     "integrations": {
-      "connectStellaApp": "اتصل بتطبيق Stella",
       "connectTitle": "اتصال",
       "connected": "متصل",
       "credential": {
@@ -2651,12 +2650,12 @@
       "phoneTitle": "هاتفك",
       "signInHeadline": "سجّل الدخول للبدء",
       "signInSub": "سجّل الدخول إلى حساب Stella لتوصيل {provider}.",
-      "signInToConnect": "سجّل الدخول إلى Stella للاتصال",
       "getApp": {
         "appStoreQrAlt": "امسح لتنزيل Stella من App Store",
         "platformLabel": "اختر منصة الهاتف المحمول",
         "playStoreQrAlt": "امسح لتنزيل Stella من Google Play",
-        "title": "احصل على التطبيق"
+        "title": "احصل على التطبيق",
+        "sameAccount": "استخدم حساب Stella نفسه على هاتفك وعلى هذا الكمبيوتر."
       }
     },
     "legal": {
@@ -3688,9 +3687,7 @@
         "deletionScheduled": "تمت جدولة حذف حسابك. سنرسل إليك بريدًا إلكترونيًا عند الانتهاء.",
         "signInBeforeDelete": "سجّل الدخول قبل حذف حسابك."
       },
-      "signedInToStellaAs": "مسجّل الدخول إلى Stella باسم {email}",
-      "aiManage": "إدارة",
-      "aiSummary": "Claude وChatGPT وGemini"
+      "signedInToStellaAs": "مسجّل الدخول إلى Stella باسم {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "منتقي نموذج المساعد",
@@ -3901,56 +3898,23 @@
     },
     "engineAccounts": {
       "active": "نشط",
-      "addInCloud": "في السحابة",
-      "addOnComputer": "على هذا الكمبيوتر",
       "cardIntro": "استخدم خطة Claude أو ChatGPT أو Gemini التي تدفع لها بالفعل.",
       "chatgptBrowserWaiting": "أكمل تسجيل الدخول إلى ChatGPT في متصفحك.",
-      "chatgptCloudSignedIn": "تم تسجيل دخول سحابتك إلى ChatGPT.",
-      "chatgptComputerSignedIn": "تم تسجيل دخول هذا الكمبيوتر إلى ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "على {place}",
         "automatic": "افتراضي",
-        "automaticToast": "يستخدم كل كمبيوتر الآن تسجيل دخوله الخاص إلى Claude Code.",
         "chosen": "مُختار",
-        "chosenToast": "يُستخدم {email} الآن على جميع أجهزة الكمبيوتر لديك وفي السحابة.",
-        "cliMissing": "Claude Code غير مثبّت",
         "cloud": "السحابة",
-        "notSignedIn": "لم يتم تسجيل الدخول",
         "offline": "غير متصل",
         "otherComputer": "كمبيوتر آخر",
-        "signedInOn": "تم تسجيل دخول {place} إلى Claude.",
-        "signedInOnAs": "تم تسجيل دخول {place} إلى Claude باسم {email}.",
         "thisComputer": "{name} (هذا الكمبيوتر)",
-        "thisComputerUnnamed": "هذا الكمبيوتر",
         "unknown": "لم يُبلغ عن تسجيل دخول إلى Claude Code بعد",
         "ownLogin": "تسجيل الدخول الخاص بكل كمبيوتر",
-        "ownLoginHint": "أي حساب سجّل Claude Code الدخول إليه على كل كمبيوتر",
-        "ownLoginHere": "تسجيل دخول Claude Code على هذا الكمبيوتر",
-        "everywhere": "على كل أجهزة الكمبيوتر لديك وفي السحابة",
         "usedOn": "على {places}",
-        "noteEnded": "{place}: انتهى تسجيل الدخول.",
-        "noteEnding": "{place}: ينتهي تسجيل الدخول في {date}.",
-        "noteMissingChosen": "{place} غير مسجّل الدخول إلى {email}.",
         "noteSignedOut": "{place} غير مسجّل الدخول.",
         "cloudStart": "السحابة",
         "cloudInline": "السحابة",
-        "thisComputerInline": "هذا الكمبيوتر",
-        "rowNotChosen": "يستخدم {email}، وليس {chosen}",
-        "rowEnded": "انتهى تسجيل الدخول",
-        "rowEnding": "ينتهي تسجيل الدخول في {date}",
-        "automaticHint": "يستخدم أي حساب سُجّل الدخول به في Claude Code على كل كمبيوتر",
-        "chooseNote": "يُستخدم الحساب الذي تختاره على جميع أجهزة الكمبيوتر لديك وفي السحابة.",
-        "inUseTitle": "قيد الاستخدام الآن",
-        "missingChosen": "لم يتم تسجيل الدخول باستخدام {email} هنا.",
-        "missingChosenFallback": "لم يتم تسجيل الدخول باستخدام {email} هنا، لذا يُستخدم تسجيل الدخول الخاص بهذا الجهاز.",
-        "ownLoginNote": "تسجيل الدخول الخاص بهذا الكمبيوتر إلى Claude Code: {email}",
-        "reasonCloudLogin": "تسجيل دخول السحابة",
-        "reasonOtherLogin": "أُضيف في Stella",
-        "reasonOwnLogin": "تسجيل الدخول الخاص بهذا الكمبيوتر إلى Claude Code",
-        "reasonSelected": "مُختار في Stella",
-        "noteKeychain": "{place}: لا يزال تسجيل الدخول محفوظًا، لكن سلسلة مفاتيح Mac لا تجده.",
-        "rowKeychain": "غير موجود في سلسلة المفاتيح"
+        "automaticHint": "يستخدم أي حساب سُجّل الدخول به في Claude Code على كل كمبيوتر"
       },
       "claudeLogin": {
         "approve": "وافق في صفحة Anthropic التي فُتحت، وسيكتمل تسجيل الدخول تلقائيًا.",
@@ -3970,59 +3934,36 @@
       "claudeSyncNote": "تتم مزامنة جلسات Claude Code الكاملة، بما فيها مخرجات الأدوات، مع سحابة Stella.",
       "claudeSyncNoteSelfHosted": "تتم مزامنة جلسات Claude Code الكاملة، بما فيها مخرجات الأدوات، مع خادم Stella الخاص بك.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "ثبّت Claude Code على هذا الكمبيوتر لاستخدام Claude هنا.",
       "connecting": "جارٍ الاتصال…",
       "enablePlanUsage": "تفعيل استخدام خطة ChatGPT",
-      "enablePlanUsageCloud": "تفعيل استخدام خطة ChatGPT في السحابة",
       "errorGeneric": "لم ينجح ذلك. حاول مرة أخرى.",
       "finish": "اتصال",
       "moreLabel": "خيارات {name}",
       "openChatgptAgain": "فتح ChatGPT مرة أخرى",
       "pasteHintChatgpt": "انسخ عنوان الصفحة التي يفتحها ChatGPT والصقه هنا.",
       "pastePlaceholderUrl": "الصق العنوان هنا",
-      "placeComputer": "هذا الكمبيوتر",
-      "placeInUse": "{place}: مستخدَم الآن",
-      "placeSignedIn": "{place}: تم تسجيل الدخول",
-      "placeSignedOut": "{place}: لم يتم تسجيل الدخول",
-      "planUsageOffBody": "اختر «تفعيل استخدام خطة ChatGPT» في الحساب، أو نموذجًا آخر.",
+      "planUsageOffBody": "اضغط «تسجيل الدخول» بجانب الحساب في قائمة الحساب، أو اختر نموذجًا آخر.",
       "planUsageOffTitle": "تم تسجيل الدخول، لكن استخدام خطة ChatGPT غير مفعّل",
       "remove": "إزالة",
       "removed": "تمت الإزالة.",
-      "revokeTitleCloud": "تم تسجيل الخروج من ChatGPT في السحابة",
-      "revokeTitleComputer": "تم تسجيل الخروج على هذا الكمبيوتر",
-      "revokeUnconfirmed": "لم يؤكد ChatGPT تسجيل الخروج. يمكنك فصل Stella من إعدادات ChatGPT.",
       "signIn": "تسجيل الدخول",
       "signInAgain": "تسجيل الدخول مرة أخرى",
-      "signInCloud": "تسجيل الدخول في السحابة",
       "signInComputer": "تسجيل الدخول على هذا الكمبيوتر",
       "signOut": "تسجيل الخروج",
       "signOutCloud": "تسجيل الخروج من السحابة",
       "signOutComputer": "تسجيل الخروج على هذا الكمبيوتر",
       "signedOut": "تم تسجيل الخروج.",
       "signedOutLogin": "تسجيل دخول Claude Code منتهٍ",
-      "statusPlanUsageOff": "استخدام خطة ChatGPT غير مفعّل",
-      "statusReauth": "سجّل الدخول مرة أخرى لمواصلة استخدامه",
-      "statusReauthCloud": "سجّل الدخول مرة أخرى لاستخدامه في السحابة",
-      "statusReauthComputer": "سجّل الدخول مرة أخرى لاستخدامه على هذا الكمبيوتر",
-      "useAccount": "استخدام هذا الحساب",
       "inUse": "قيد الاستخدام",
       "use": "استخدام",
       "notConnected": "غير متصل",
       "manageUsage": "إدارة الاستخدام",
-      "detailsLabel": "كل الحسابات وأجهزة الكمبيوتر",
-      "detailsLabelChatgpt": "كل الحسابات",
       "accountsLabel": "الحسابات",
-      "computersLabel": "أجهزة الكمبيوتر",
       "addAccount": "إضافة حساب",
-      "whereBoth": "على هذا الكمبيوتر وفي السحابة",
       "whereComputer": "على هذا الكمبيوتر فقط",
       "whereCloud": "في السحابة فقط",
-      "whereNone": "لم يتم تسجيل الدخول",
-      "stellaModels": "نماذج Stella",
-      "stellaModelsHint": "جزء من خطة Stella الخاصة بك",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "تسجيل الدخول باستخدام Google",
-      "antigravitySignedIn": "سجّل هذا الكمبيوتر الدخول إلى Gemini.",
       "antigravityHint": "يستخدم خطة Google الخاصة بك",
       "antigravityOpened": "فُتحت صفحة تسجيل الدخول من Google في متصفحك. سجّل الدخول هناك، ثم الصق الرمز الذي يظهر لك.",
       "antigravityCode": "الصق الرمز الذي تعرضه Google",
@@ -4043,7 +3984,7 @@
       "continueWithChatgpt": "المتابعة باستخدام ChatGPT",
       "planWelcomeTitle": "أنت تستخدم خطة ChatGPT الخاصة بك",
       "planWelcomeBody": "تُحتسب طلبات ChatGPT في Stella من خطة ChatGPT الخاصة بك. راجع الاستخدام وحدّد حد Stella في إعدادات ChatGPT.",
-      "openAiPlans": "فتح خطط الذكاء الاصطناعي"
+      "openAiPlans": "فتح قائمة الحساب"
     },
     "engineModels": {
       "ariaLabel": "نماذج {engine}",
@@ -4081,15 +4022,11 @@
       },
       "offline": "غير متصل",
       "online": "متصل",
-      "state": {
-        "asking": "في انتظار الرد هناك",
-        "declined": "تم الرفض هناك",
-        "enabled": "يقبل العمل",
-        "notEnabled": "غير مفعّل"
-      },
       "thisComputer": "هذا الكمبيوتر",
-      "title": "أجهزة الكمبيوتر لديك",
-      "unnamed": "كمبيوتر"
+      "title": "العمل من أجهزتك الأخرى",
+      "unnamed": "كمبيوتر",
+      "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على أجهزة الكمبيوتر التي تفعّلها.",
+      "asking": "في انتظار الرد هناك"
     },
     "language": {
       "description": "للتطبيق وردود Stella.",
@@ -4325,7 +4262,8 @@
         "permissions": "امنح الوصول إلى إمكانية الوصول وتسجيل الشاشة والميكروفون على macOS.",
         "shortcuts": "غيّر اختصارات الإملاء والصوت.",
         "speaker": "اختر مكبّر الصوت أو السماعات التي يُشغَّل من خلالها صوت Stella.",
-        "wakeWord": "يستمع إلى «Hey Stella» لبدء محادثة صوتية أو إملاء."
+        "wakeWord": "يستمع إلى «Hey Stella» لبدء محادثة صوتية أو إملاء.",
+        "connectors": "اسمح لـ Stella باستخدام Gmail وGoogle Calendar وGoogle Docs وGoogle Drive."
       },
       "noResultsBody": "جرّب كلمة أقصر أو مختلفة.",
       "noResultsTitle": "لا توجد إعدادات تطابق «{query}»",
@@ -4525,10 +4463,6 @@
       "title": "إرسال أعداد استخدام مجهولة الهوية",
       "description": "تحصي عمليات التثبيت والاستخدام اليومي ونوع الذكاء الاصطناعي الذي يجيبك. لا تشمل رسائلك أو ملفاتك أبدًا.",
       "error": "تعذّر تغيير هذا الإعداد. حاول مرة أخرى."
-    },
-    "thisComputerWork": {
-      "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على هذا الكمبيوتر.",
-      "title": "العمل من أجهزتك الأخرى"
     },
     "approvalRules": {
       "title": "مسموح دون سؤال",
@@ -4845,33 +4779,26 @@
       "failedTitle": "تعذّر التقاط ذلك"
     },
     "connectors": {
-      "desktopRequired": "الموصلات متاحة في تطبيق Stella لسطح المكتب.",
       "empty": "لا توجد موصلات متاحة بعد.",
       "loading": "جارٍ تحميل الموصلات…",
       "noMatches": "لا توجد موصلات مطابقة لهذا البحث.",
       "searchLabel": "البحث في الموصلات",
-      "searchPlaceholder": "بحث",
       "title": "الموصلات",
-      "noMatchesTitle": "لا توجد نتائج",
-      "noMatchesBody": "جرّب اسمًا مختلفًا.",
       "addAccount": "إضافة حساب آخر",
       "setPrimary": "تعيين كأساسي",
       "primary": "أساسي",
       "removeAccountBody": "سيتوقف Stella عن استخدام هذا الحساب مع {connector}.",
       "removeAccountTitle": "إزالة {account}؟",
       "removeAccount": "إزالة",
-      "on": "مفعّل",
-      "off": "متوقف",
-      "categoryTools": {
-        "zero": "{category} · {count} أداة",
-        "one": "{category} · أداة واحدة",
-        "two": "{category} · أداتان",
-        "few": "{category} · {count} أدوات",
-        "many": "{category} · {count} أداة",
-        "other": "{category} · {count} أداة"
-      },
       "accountsLabel": "حسابات {connector}",
-      "genericError": "حدث خطأ ما."
+      "genericError": "حدث خطأ ما.",
+      "reconnect": "إعادة الربط",
+      "about": {
+        "gmail": "البحث في البريد وتصنيفه وكتابة المسودات وإرسال الرسائل.",
+        "googlecalendar": "عرض الأحداث وتعديلها والعثور على الأوقات المتاحة.",
+        "googledocs": "قراءة المستندات وكتابتها والتعليق عليها.",
+        "googledrive": "العثور على الملفات وتنزيلها وتنظيمها."
+      }
     },
     "display": {
       "agentThread": {
@@ -5522,8 +5449,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "الخطة والاستخدام",
       "theme": "السمة",
+      "add": "إضافة",
+      "devices": "الأجهزة",
+      "upgrade": "ترقية",
+      "managePlan": "إدارة",
+      "back": "يعود {when}",
+      "usedUp": "نفد",
+      "left": "متبقٍ {percent}",
+      "starterAi": "الذكاء الاصطناعي المبدئي",
+      "planUsage": "الخطة والاستخدام",
       "phone": "Stella على هاتفك"
     },
     "cloudStartup": {
@@ -5547,21 +5482,16 @@
         "offline": "غير متصل",
         "updating": "جارٍ التحديث",
         "reconnecting": "جارٍ إعادة الاتصال",
-        "notEnabled": "غير مفعّل",
         "asking": "في انتظار الموافقة",
-        "declined": "مرفوض",
         "notReady": "غير جاهز"
       },
-      "title": "مكان عمل Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "تعذّر على Stella الانتقال",
       "cloud": "السحابة",
-      "cloudSignIn": "السحابة، تسجيل الدخول",
       "computer": "كمبيوتر",
       "automatic": "تلقائي",
       "thisComputer": "هذا الكمبيوتر",
       "deviceWithNote": "{name}، {note}",
-      "enableComputer": "تفعيل كمبيوتر…"
+      "turnOn": "تشغيل"
     },
     "stellaMenu": {
       "showPet": "إظهار الرفيق",
@@ -5649,6 +5579,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "تعمل Stella على",
+      "withPlan": "مع اشتراك",
+      "phone": "الهاتف",
+      "addPhone": "إضافة هاتفك",
+      "addAnotherPhone": "إضافة هاتف آخر"
     }
   },
   "sidebar": {

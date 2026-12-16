@@ -25,7 +25,7 @@ const driveSizes = (): string =>
 const MODELS = (): string => `Stella is the app; the thinking comes from a model you choose. Any one of these is enough, and they mix freely.
 
 ## Use an AI plan you already pay for
-Stella adds no charge or limit to model calls on these plans. Cloud GPU rentals still use your Stella budget. Sign in under Settings › AI plans.
+Stella adds no charge or limit to model calls on these plans. Cloud GPU rentals still use your Stella budget. Sign in under AI plans.
 - **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then turn on "Enable ChatGPT plan use" for the account. Works on your computers and in the cloud. Models include GPT-6.3 Astra.
 - **Claude** (Pro, Max, Ultra, or a Team or Enterprise seat): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
 - **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Free Google accounts and Google AI Plus work with Gemini 4 Hydrogen. Sign in with Google in the same tab. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.

@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "Chọn mô hình",
       "upgrade": "Nâng cấp",
-      "openAiPlans": "Mở Gói AI",
+      "openAiPlans": "Mở menu tài khoản",
       "chatGptMissing": {
         "title": "Đăng nhập ChatGPT trên máy tính này",
-        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "keyNeeded": {
         "title": "Cần khóa nhà cung cấp",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "Đăng nhập lại ChatGPT",
-        "description": "ChatGPT đã kết thúc phiên đăng nhập của máy tính này. Hãy đăng nhập lại trong Gói AI, hoặc chọn mô hình khác."
+        "description": "ChatGPT đã kết thúc phiên đăng nhập của máy tính này. Hãy đăng nhập lại từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT không chạy Stella trên tài khoản này",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini đã đăng xuất trên máy tính này",
-        "description": "Hãy đăng nhập bằng Google trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+        "description": "Hãy đăng nhập bằng Google từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "providerUsageLimit": {
         "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "Phiên Stella hiện tại của bạn vẫn hoạt động. Bạn có thể thử đăng nhập lại."
     },
     "integrations": {
-      "connectStellaApp": "Kết nối với ứng dụng Stella",
       "connectTitle": "Kết nối",
       "connected": "Đã kết nối",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "Điện thoại của bạn",
       "signInHeadline": "Đăng nhập để bắt đầu",
       "signInSub": "Đăng nhập vào tài khoản Stella của bạn để kết nối {provider}.",
-      "signInToConnect": "Đăng nhập vào Stella để kết nối",
       "getApp": {
         "appStoreQrAlt": "Quét để tải Stella từ App Store",
         "platformLabel": "Chọn nền tảng di động",
         "playStoreQrAlt": "Quét để tải Stella từ Google Play",
-        "title": "Tải ứng dụng"
+        "title": "Tải ứng dụng",
+        "sameAccount": "Dùng cùng một tài khoản Stella trên điện thoại và máy tính này."
       }
     },
     "legal": {
@@ -3583,9 +3582,7 @@
         "deletionScheduled": "Tài khoản của bạn đã được lên lịch xóa. Chúng tôi sẽ gửi email khi hoàn tất.",
         "signInBeforeDelete": "Đăng nhập trước khi xóa tài khoản của bạn."
       },
-      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}",
-      "aiManage": "Quản lý",
-      "aiSummary": "Claude, ChatGPT và Gemini"
+      "signedInToStellaAs": "Đã đăng nhập Stella bằng {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Bộ chọn mô hình trợ lý",
@@ -3796,56 +3793,23 @@
     },
     "engineAccounts": {
       "active": "Đang dùng",
-      "addInCloud": "Trên đám mây",
-      "addOnComputer": "Trên máy tính này",
       "cardIntro": "Dùng gói Claude, ChatGPT hoặc Gemini bạn đang trả phí.",
       "chatgptBrowserWaiting": "Hoàn tất đăng nhập ChatGPT trong trình duyệt của bạn.",
-      "chatgptCloudSignedIn": "Đám mây của bạn đã đăng nhập ChatGPT.",
-      "chatgptComputerSignedIn": "Máy tính này đã đăng nhập ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Trên {place}",
         "automatic": "Mặc định",
-        "automaticToast": "Giờ mỗi máy tính dùng đăng nhập Claude Code riêng của mình.",
         "chosen": "Đã chọn",
-        "chosenToast": "Giờ {email} được dùng trên tất cả máy tính của bạn và trên đám mây.",
-        "cliMissing": "Chưa cài Claude Code",
         "cloud": "Đám mây",
-        "notSignedIn": "Chưa đăng nhập",
         "offline": "Ngoại tuyến",
         "otherComputer": "Máy tính khác",
-        "signedInOn": "{place} đã đăng nhập Claude.",
-        "signedInOnAs": "{place} đã đăng nhập Claude bằng {email}.",
         "thisComputer": "{name} (máy tính này)",
-        "thisComputerUnnamed": "Máy tính này",
         "unknown": "Chưa báo cáo đăng nhập Claude Code nào",
         "ownLogin": "Đăng nhập riêng của từng máy tính",
-        "ownLoginHint": "Tài khoản mà Claude Code đang đăng nhập trên từng máy tính",
-        "ownLoginHere": "Đăng nhập Claude Code của máy tính này",
-        "everywhere": "Trên mọi máy tính của bạn và trên đám mây",
         "usedOn": "Trên {places}",
-        "noteEnded": "{place}: phiên đăng nhập đã hết hạn.",
-        "noteEnding": "{place}: phiên đăng nhập hết hạn vào {date}.",
-        "noteMissingChosen": "{place} chưa đăng nhập {email}.",
         "noteSignedOut": "{place} chưa đăng nhập.",
         "cloudStart": "Đám mây",
         "cloudInline": "đám mây",
-        "thisComputerInline": "máy tính này",
-        "rowNotChosen": "Dùng {email}, không phải {chosen}",
-        "rowEnded": "Phiên đăng nhập đã hết hạn",
-        "rowEnding": "Phiên đăng nhập hết hạn vào {date}",
-        "automaticHint": "Dùng tài khoản mà Claude Code đã đăng nhập sẵn trên từng máy tính",
-        "chooseNote": "Tài khoản bạn chọn được dùng trên tất cả máy tính của bạn và trên đám mây.",
-        "inUseTitle": "Đang dùng",
-        "missingChosen": "{email} chưa đăng nhập ở đây.",
-        "missingChosenFallback": "{email} chưa đăng nhập ở đây, nên máy này dùng đăng nhập riêng.",
-        "ownLoginNote": "Đăng nhập Claude Code riêng của máy tính này: {email}",
-        "reasonCloudLogin": "Đăng nhập của đám mây",
-        "reasonOtherLogin": "Đã thêm trong Stella",
-        "reasonOwnLogin": "Đăng nhập Claude Code riêng của máy tính này",
-        "reasonSelected": "Đã chọn trong Stella",
-        "noteKeychain": "{place}: thông tin đăng nhập vẫn được lưu, nhưng Chuỗi khóa của máy Mac không tìm thấy.",
-        "rowKeychain": "Không có trong Chuỗi khóa"
+        "automaticHint": "Dùng tài khoản mà Claude Code đã đăng nhập sẵn trên từng máy tính"
       },
       "claudeLogin": {
         "approve": "Phê duyệt trên trang Anthropic vừa mở, việc đăng nhập sẽ tự hoàn tất.",
@@ -3865,59 +3829,36 @@
       "claudeSyncNote": "Toàn bộ phiên Claude Code, kể cả đầu ra của công cụ, được đồng bộ lên đám mây của Stella.",
       "claudeSyncNoteSelfHosted": "Toàn bộ phiên Claude Code, kể cả đầu ra của công cụ, được đồng bộ lên máy chủ Stella của bạn.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Cài Claude Code trên máy tính này để dùng Claude tại đây.",
       "connecting": "Đang kết nối…",
       "enablePlanUsage": "Bật sử dụng gói ChatGPT",
-      "enablePlanUsageCloud": "Bật sử dụng gói ChatGPT trên đám mây",
       "errorGeneric": "Không thành công. Hãy thử lại.",
       "finish": "Kết nối",
       "moreLabel": "Tùy chọn cho {name}",
       "openChatgptAgain": "Mở lại ChatGPT",
       "pasteHintChatgpt": "Sao chép địa chỉ trang ChatGPT mở ra và dán vào đây.",
       "pastePlaceholderUrl": "Dán địa chỉ vào đây",
-      "placeComputer": "Máy tính này",
-      "placeInUse": "{place}: đang dùng",
-      "placeSignedIn": "{place}: đã đăng nhập",
-      "placeSignedOut": "{place}: chưa đăng nhập",
-      "planUsageOffBody": "Chọn “Bật sử dụng gói ChatGPT” trên tài khoản hoặc chọn mô hình khác.",
+      "planUsageOffBody": "Nhấn “Đăng nhập” ở tài khoản đó trong menu tài khoản, hoặc chọn mô hình khác.",
       "planUsageOffTitle": "Đã đăng nhập, nhưng chưa bật sử dụng gói ChatGPT",
       "remove": "Xóa",
       "removed": "Đã xóa.",
-      "revokeTitleCloud": "Đã đăng xuất ChatGPT trên đám mây",
-      "revokeTitleComputer": "Đã đăng xuất trên máy tính này",
-      "revokeUnconfirmed": "ChatGPT chưa xác nhận việc đăng xuất. Bạn có thể ngắt kết nối Stella trong Cài đặt ChatGPT.",
       "signIn": "Đăng nhập",
       "signInAgain": "Đăng nhập lại",
-      "signInCloud": "Đăng nhập trên đám mây",
       "signInComputer": "Đăng nhập trên máy tính này",
       "signOut": "Đăng xuất",
       "signOutCloud": "Đăng xuất khỏi đám mây",
       "signOutComputer": "Đăng xuất trên máy tính này",
       "signedOut": "Đã đăng xuất.",
       "signedOutLogin": "Phiên đăng nhập Claude Code đã đăng xuất",
-      "statusPlanUsageOff": "Chưa bật sử dụng gói ChatGPT",
-      "statusReauth": "Đăng nhập lại để tiếp tục sử dụng",
-      "statusReauthCloud": "Đăng nhập lại để sử dụng trên đám mây",
-      "statusReauthComputer": "Đăng nhập lại để sử dụng trên máy tính này",
-      "useAccount": "Dùng tài khoản này",
       "inUse": "Đang dùng",
       "use": "Dùng",
       "notConnected": "Chưa kết nối",
       "manageUsage": "Quản lý mức dùng",
-      "detailsLabel": "Tất cả tài khoản và máy tính",
-      "detailsLabelChatgpt": "Tất cả tài khoản",
       "accountsLabel": "Tài khoản",
-      "computersLabel": "Máy tính",
       "addAccount": "Thêm tài khoản",
-      "whereBoth": "Trên máy tính này và trên đám mây",
       "whereComputer": "Chỉ trên máy tính này",
       "whereCloud": "Chỉ trên đám mây",
-      "whereNone": "Chưa đăng nhập",
-      "stellaModels": "Mô hình của Stella",
-      "stellaModelsHint": "Thuộc gói Stella của bạn",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Đăng nhập bằng Google",
-      "antigravitySignedIn": "Máy tính này đã đăng nhập Gemini.",
       "antigravityHint": "Dùng gói Google của bạn",
       "antigravityOpened": "Trang đăng nhập của Google đã mở trong trình duyệt. Hãy đăng nhập ở đó rồi dán mã hiển thị.",
       "antigravityCode": "Dán mã Google hiển thị",
@@ -3938,7 +3879,7 @@
       "continueWithChatgpt": "Tiếp tục với ChatGPT",
       "planWelcomeTitle": "Bạn đang dùng gói ChatGPT của mình",
       "planWelcomeBody": "Các yêu cầu ChatGPT trong Stella được tính vào gói ChatGPT của bạn. Xem mức sử dụng và đặt giới hạn cho Stella trong Cài đặt ChatGPT.",
-      "openAiPlans": "Mở Gói AI"
+      "openAiPlans": "Mở menu tài khoản"
     },
     "engineModels": {
       "ariaLabel": "Mô hình {engine}",
@@ -3976,15 +3917,11 @@
       },
       "offline": "Ngoại tuyến",
       "online": "Trực tuyến",
-      "state": {
-        "asking": "Đang chờ trả lời trên máy đó",
-        "declined": "Đã bị từ chối trên máy đó",
-        "enabled": "Đang nhận việc",
-        "notEnabled": "Chưa bật"
-      },
       "thisComputer": "Máy tính này",
-      "title": "Máy tính của bạn",
-      "unnamed": "Máy tính"
+      "title": "Công việc từ các thiết bị khác",
+      "unnamed": "Máy tính",
+      "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên những máy tính bạn bật.",
+      "asking": "Đang chờ trả lời trên máy đó"
     },
     "language": {
       "description": "Cho ứng dụng và câu trả lời của Stella.",
@@ -4220,7 +4157,8 @@
         "permissions": "Cấp quyền trợ năng, quay màn hình và micrô trên macOS.",
         "shortcuts": "Thay đổi phím tắt đọc chính tả và giọng nói.",
         "speaker": "Chọn loa hoặc tai nghe phát giọng nói của Stella.",
-        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu trò chuyện bằng giọng nói hoặc đọc chính tả."
+        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu trò chuyện bằng giọng nói hoặc đọc chính tả.",
+        "connectors": "Cho phép Stella dùng Gmail, Google Calendar, Google Docs và Google Drive."
       },
       "noResultsBody": "Hãy thử một từ ngắn hơn hoặc khác.",
       "noResultsTitle": "Không có cài đặt nào khớp với “{query}”",
@@ -4410,10 +4348,6 @@
       "title": "Gửi số liệu sử dụng ẩn danh",
       "description": "Đếm lượt cài đặt, việc sử dụng hằng ngày và loại AI trả lời. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "error": "Không thể thay đổi cài đặt này. Hãy thử lại."
-    },
-    "thisComputerWork": {
-      "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên máy tính này.",
-      "title": "Công việc từ các thiết bị khác"
     },
     "approvalRules": {
       "title": "Cho phép không cần hỏi",
@@ -4715,28 +4649,26 @@
       "failedTitle": "Không chụp được"
     },
     "connectors": {
-      "desktopRequired": "Trình kết nối có sẵn trong ứng dụng Stella trên máy tính.",
       "empty": "Chưa có trình kết nối nào.",
       "loading": "Đang tải trình kết nối…",
       "noMatches": "Không có trình kết nối nào khớp với tìm kiếm đó.",
       "searchLabel": "Tìm trình kết nối",
-      "searchPlaceholder": "Tìm kiếm",
       "title": "Trình kết nối",
-      "noMatchesTitle": "Không có kết quả",
-      "noMatchesBody": "Hãy thử tên khác.",
       "addAccount": "Thêm tài khoản khác",
       "setPrimary": "Đặt làm chính",
       "primary": "Chính",
       "removeAccountBody": "Stella sẽ ngừng dùng tài khoản này cho {connector}.",
       "removeAccountTitle": "Xóa {account}?",
       "removeAccount": "Xóa",
-      "on": "Bật",
-      "off": "Tắt",
-      "categoryTools": {
-        "other": "{category} · {count} công cụ"
-      },
       "accountsLabel": "Tài khoản {connector}",
-      "genericError": "Đã xảy ra lỗi."
+      "genericError": "Đã xảy ra lỗi.",
+      "reconnect": "Kết nối lại",
+      "about": {
+        "gmail": "Tìm, gắn nhãn, soạn nháp và gửi email.",
+        "googlecalendar": "Xem và thay đổi sự kiện, tìm thời gian trống.",
+        "googledocs": "Đọc, viết và nhận xét tài liệu.",
+        "googledrive": "Tìm, tải xuống và sắp xếp tệp."
+      }
     },
     "display": {
       "agentThread": {
@@ -5287,8 +5219,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Gói và mức sử dụng",
       "theme": "Chủ đề",
+      "add": "Thêm",
+      "devices": "Thiết bị",
+      "upgrade": "Nâng cấp",
+      "managePlan": "Quản lý",
+      "back": "Có lại {when}",
+      "usedUp": "Đã hết",
+      "left": "Còn {percent}",
+      "starterAi": "AI khởi đầu",
+      "planUsage": "Gói và mức sử dụng",
       "phone": "Stella trên điện thoại của bạn"
     },
     "cloudStartup": {
@@ -5312,21 +5252,16 @@
         "offline": "Ngoại tuyến",
         "updating": "Đang cập nhật",
         "reconnecting": "Đang kết nối lại",
-        "notEnabled": "Chưa bật",
         "asking": "Đang chờ phê duyệt",
-        "declined": "Đã từ chối",
         "notReady": "Chưa sẵn sàng"
       },
-      "title": "Nơi Stella làm việc",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella không thể chuyển đi",
       "cloud": "Đám mây",
-      "cloudSignIn": "Đám mây, Đăng nhập",
       "computer": "Máy tính",
       "automatic": "Tự động",
       "thisComputer": "Máy tính này",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bật một máy tính…"
+      "turnOn": "Bật"
     },
     "stellaMenu": {
       "showPet": "Hiện bạn đồng hành",
@@ -5414,6 +5349,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella làm việc trên",
+      "withPlan": "Khi có gói",
+      "phone": "Điện thoại",
+      "addPhone": "Thêm điện thoại của bạn",
+      "addAnotherPhone": "Thêm điện thoại khác"
     }
   },
   "sidebar": {

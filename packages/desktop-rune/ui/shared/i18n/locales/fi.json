@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Valitse malli",
       "upgrade": "Päivitä tilaus",
-      "openAiPlans": "Avaa AI-tilaukset",
+      "openAiPlans": "Avaa tilivalikko",
       "chatGptMissing": {
         "title": "Kirjaudu ChatGPT:hen tällä tietokoneella",
-        "description": "Valitsemasi ChatGPT-malli edellyttää, että olet kirjautunut ChatGPT:hen täällä. Kirjaudu sisään kohdassa Asetukset › AI-tilaukset tai valitse toinen malli."
+        "description": "Valitsemasi ChatGPT-malli edellyttää, että olet kirjautunut ChatGPT:hen täällä. Kirjaudu sisään tilivalikosta tai valitse toinen malli."
       },
       "keyNeeded": {
         "title": "Palveluntarjoajan avain tarvitaan",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Kirjaudu ChatGPT:hen uudelleen",
-        "description": "ChatGPT päätti tämän tietokoneen kirjautumisen. Kirjaudu uudelleen kohdassa AI-tilaukset tai valitse toinen malli."
+        "description": "ChatGPT päätti tämän tietokoneen kirjautumisen. Kirjaudu uudelleen tilivalikosta tai valitse toinen malli."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT ei salli Stellan käyttöä tällä tilillä",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini on kirjattu ulos tällä tietokoneella",
-        "description": "Kirjaudu Googlella kohdassa Asetukset › AI-tilaukset tai valitse toinen malli."
+        "description": "Kirjaudu Googlella tilivalikosta tai valitse toinen malli."
       },
       "providerUsageLimit": {
         "title": "Mallin palveluntarjoajan raja on saavutettu",
@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Nykyinen Stella-istuntosi on yhä voimassa. Voit yrittää kirjautua uudelleen."
     },
     "integrations": {
-      "connectStellaApp": "Yhdistä Stella-sovellukseen",
       "connectTitle": "Yhdistä",
       "connected": "Yhdistetty",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Puhelimesi",
       "signInHeadline": "Kirjaudu sisään aloittaaksesi",
       "signInSub": "Kirjaudu Stella-tiliisi yhdistääksesi: {provider}.",
-      "signInToConnect": "Kirjaudu Stellaan yhdistääksesi",
       "getApp": {
         "appStoreQrAlt": "Skannaa ladataksesi Stellan App Storesta",
         "platformLabel": "Valitse mobiilialusta",
         "playStoreQrAlt": "Skannaa ladataksesi Stellan Google Playsta",
-        "title": "Hanki sovellus"
+        "title": "Hanki sovellus",
+        "sameAccount": "Käytä samaa Stella-tiliä puhelimessasi ja tällä tietokoneella."
       }
     },
     "legal": {
@@ -3604,9 +3603,7 @@
         "deletionScheduled": "Tilisi on ajoitettu poistettavaksi. Lähetämme sähköpostia, kun se on valmis.",
         "signInBeforeDelete": "Kirjaudu sisään ennen tilisi poistamista."
       },
-      "signedInToStellaAs": "Kirjautunut Stellaan tilillä {email}",
-      "aiManage": "Hallitse",
-      "aiSummary": "Claude, ChatGPT ja Gemini"
+      "signedInToStellaAs": "Kirjautunut Stellaan tilillä {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Avustajan mallivalitsin",
@@ -3817,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Aktiivinen",
-      "addInCloud": "Pilvessä",
-      "addOnComputer": "Tällä tietokoneella",
       "cardIntro": "Käytä Claude-, ChatGPT- tai Gemini-tilausta, josta jo maksat.",
       "chatgptBrowserWaiting": "Viimeistele kirjautuminen ChatGPT:hen selaimessasi.",
-      "chatgptCloudSignedIn": "Pilvesi on kirjautunut ChatGPT:hen.",
-      "chatgptComputerSignedIn": "Tämä tietokone on kirjautunut ChatGPT:hen.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Kohteessa {place}",
         "automatic": "Oletus",
-        "automaticToast": "Jokainen tietokone käyttää nyt omaa Claude Code -kirjautumistaan.",
         "chosen": "Valittu",
-        "chosenToast": "Tiliä {email} käytetään nyt kaikilla tietokoneillasi ja pilvessä.",
-        "cliMissing": "Claude Codea ei ole asennettu",
         "cloud": "Pilvi",
-        "notSignedIn": "Ei kirjautunut",
         "offline": "Offline-tilassa",
         "otherComputer": "Toinen tietokone",
-        "signedInOn": "{place} on kirjautunut Claudeen.",
-        "signedInOnAs": "{place} on kirjautunut Claudeen tilillä {email}.",
         "thisComputer": "{name} (tämä tietokone)",
-        "thisComputerUnnamed": "Tämä tietokone",
         "unknown": "Ei ole vielä ilmoittanut Claude Code -kirjautumista",
         "ownLogin": "Kunkin tietokoneen oma kirjautuminen",
-        "ownLoginHint": "Tili, jolla Claude Code on kirjautunut kullakin tietokoneella",
-        "ownLoginHere": "Tämän tietokoneen Claude Code -kirjautuminen",
-        "everywhere": "Kaikilla tietokoneillasi ja pilvessä",
         "usedOn": "Käytössä: {places}",
-        "noteEnded": "{place}: kirjautuminen päättyi.",
-        "noteEnding": "{place}: kirjautuminen päättyy {date}.",
-        "noteMissingChosen": "{place} ei ole kirjautunut tilille {email}.",
         "noteSignedOut": "{place} ei ole kirjautunut.",
         "cloudStart": "Pilvi",
         "cloudInline": "pilvi",
-        "thisComputerInline": "tämä tietokone",
-        "rowNotChosen": "Käyttää tiliä {email}, ei {chosen}",
-        "rowEnded": "Kirjautuminen päättyi",
-        "rowEnding": "Kirjautuminen päättyy {date}",
-        "automaticHint": "Käyttää tiliä, jolla Claude Code on jo kirjautunut kullakin tietokoneella",
-        "chooseNote": "Valitsemaasi tiliä käytetään kaikilla tietokoneillasi ja pilvessä.",
-        "inUseTitle": "Käytössä nyt",
-        "missingChosen": "{email} ei ole kirjautunut täällä.",
-        "missingChosenFallback": "{email} ei ole kirjautunut täällä, joten käytetään omaa kirjautumista.",
-        "ownLoginNote": "Tämän tietokoneen oma Claude Code -kirjautuminen: {email}",
-        "reasonCloudLogin": "Pilven kirjautuminen",
-        "reasonOtherLogin": "Lisätty Stellassa",
-        "reasonOwnLogin": "Tämän tietokoneen oma Claude Code -kirjautuminen",
-        "reasonSelected": "Valittu Stellassa",
-        "noteKeychain": "{place}: kirjautuminen on yhä tallessa, mutta Macin Avainnippu ei löydä sitä.",
-        "rowKeychain": "Ei löydy Avainnipusta"
+        "automaticHint": "Käyttää tiliä, jolla Claude Code on jo kirjautunut kullakin tietokoneella"
       },
       "claudeLogin": {
         "approve": "Hyväksy avautuneella Anthropicin sivulla, niin kirjautuminen valmistuu itsestään.",
@@ -3886,59 +3850,36 @@
       "claudeSyncNote": "Kokonaiset Claude Code -istunnot työkalujen tulosteineen synkronoidaan Stellan pilveen.",
       "claudeSyncNoteSelfHosted": "Kokonaiset Claude Code -istunnot työkalujen tulosteineen synkronoidaan omalle Stella-palvelimellesi.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Asenna Claude Code tälle tietokoneelle käyttääksesi Claudea täällä.",
       "connecting": "Yhdistetään…",
       "enablePlanUsage": "Ota ChatGPT-tilauksen käyttö käyttöön",
-      "enablePlanUsageCloud": "Ota ChatGPT-tilauksen käyttö käyttöön pilvessä",
       "errorGeneric": "Se ei onnistunut. Yritä uudelleen.",
       "finish": "Yhdistä",
       "moreLabel": "Tilin {name} valinnat",
       "openChatgptAgain": "Avaa ChatGPT uudelleen",
       "pasteHintChatgpt": "Kopioi ChatGPT:n avaaman sivun osoite ja liitä se tähän.",
       "pastePlaceholderUrl": "Liitä osoite tähän",
-      "placeComputer": "Tämä tietokone",
-      "placeInUse": "{place}: käytössä",
-      "placeSignedIn": "{place}: kirjautunut",
-      "placeSignedOut": "{place}: ei kirjautunut",
-      "planUsageOffBody": "Valitse tililtä ”Ota ChatGPT-tilauksen käyttö käyttöön” tai valitse toinen malli.",
+      "planUsageOffBody": "Paina tilivalikossa tilin kohdalla ”Kirjaudu sisään” tai valitse toinen malli.",
       "planUsageOffTitle": "Kirjautunut, mutta ChatGPT-tilauksen käyttöä ei ole otettu käyttöön",
       "remove": "Poista",
       "removed": "Poistettu.",
-      "revokeTitleCloud": "Kirjauduttu ulos ChatGPT:stä pilvessä",
-      "revokeTitleComputer": "Kirjauduttu ulos tällä tietokoneella",
-      "revokeUnconfirmed": "ChatGPT ei vahvistanut uloskirjautumista. Voit katkaista Stellan yhteyden ChatGPT:n asetuksissa.",
       "signIn": "Kirjaudu",
       "signInAgain": "Kirjaudu uudelleen",
-      "signInCloud": "Kirjaudu pilvessä",
       "signInComputer": "Kirjaudu tällä tietokoneella",
       "signOut": "Kirjaudu ulos",
       "signOutCloud": "Kirjaudu ulos pilvestä",
       "signOutComputer": "Kirjaudu ulos tällä tietokoneella",
       "signedOut": "Kirjauduttu ulos.",
       "signedOutLogin": "Uloskirjautunut Claude Code -kirjautuminen",
-      "statusPlanUsageOff": "ChatGPT-tilauksen käyttöä ei ole otettu käyttöön",
-      "statusReauth": "Kirjaudu uudelleen, jotta voit jatkaa käyttöä",
-      "statusReauthCloud": "Kirjaudu uudelleen käyttääksesi sitä pilvessä",
-      "statusReauthComputer": "Kirjaudu uudelleen käyttääksesi sitä tällä tietokoneella",
-      "useAccount": "Käytä tätä tiliä",
       "inUse": "Käytössä",
       "use": "Käytä",
       "notConnected": "Ei yhdistetty",
       "manageUsage": "Hallitse käyttöä",
-      "detailsLabel": "Kaikki tilit ja tietokoneet",
-      "detailsLabelChatgpt": "Kaikki tilit",
       "accountsLabel": "Tilit",
-      "computersLabel": "Tietokoneet",
       "addAccount": "Lisää tili",
-      "whereBoth": "Tällä tietokoneella ja pilvessä",
       "whereComputer": "Vain tällä tietokoneella",
       "whereCloud": "Vain pilvessä",
-      "whereNone": "Ei kirjautunut",
-      "stellaModels": "Stellan mallit",
-      "stellaModelsHint": "Osa Stella-tilaustasi",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Kirjaudu Googlella",
-      "antigravitySignedIn": "Tämä tietokone on kirjautunut Geminiin.",
       "antigravityHint": "Käyttää Google-tilaustasi",
       "antigravityOpened": "Googlen kirjautumissivu avautui selaimeesi. Kirjaudu siellä sisään ja liitä sitten sen näyttämä koodi.",
       "antigravityCode": "Liitä Googlen näyttämä koodi",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Jatka ChatGPT:llä",
       "planWelcomeTitle": "Käytät ChatGPT-tilaustasi",
       "planWelcomeBody": "Stellassa tehdyt ChatGPT-pyynnöt kuluttavat ChatGPT-tilaustasi. Tarkista käyttö ja aseta Stellan raja ChatGPT:n asetuksissa.",
-      "openAiPlans": "Avaa AI-tilaukset"
+      "openAiPlans": "Avaa tilivalikko"
     },
     "engineModels": {
       "ariaLabel": "Mallit: {engine}",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Ei verkossa",
       "online": "Verkossa",
-      "state": {
-        "asking": "Odottaa vastausta siellä",
-        "declined": "Hylätty siellä",
-        "enabled": "Ottaa töitä vastaan",
-        "notEnabled": "Ei käytössä"
-      },
       "thisComputer": "Tämä tietokone",
-      "title": "Tietokoneesi",
-      "unnamed": "Tietokone"
+      "title": "Työt muilta laitteiltasi",
+      "unnamed": "Tietokone",
+      "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tietokoneilla, jotka otat käyttöön.",
+      "asking": "Odottaa vastausta siellä"
     },
     "language": {
       "description": "Sovellukselle ja Stellan vastauksille.",
@@ -4241,7 +4178,8 @@
         "permissions": "Myönnä macOS:ssä käyttöoikeudet saavutettavuuteen, näytön tallennukseen ja mikrofoniin.",
         "shortcuts": "Muuta sanelun ja puheen pikanäppäimiä.",
         "speaker": "Valitse kaiutin tai kuulokkeet, joiden kautta Stellan ääni toistetaan.",
-        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun tai sanelun."
+        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun tai sanelun.",
+        "connectors": "Anna Stellan käyttää Gmailia, Google Calendaria, Google Docsia ja Google Drivea."
       },
       "noResultsBody": "Kokeile lyhyempää tai toista sanaa.",
       "noResultsTitle": "Mikään asetus ei vastaa hakua ”{query}”",
@@ -4433,10 +4371,6 @@
       "title": "Lähetä anonyymejä käyttömääriä",
       "description": "Laskee asennukset, päivittäisen käytön ja sen, millainen tekoäly vastaa. Ei koskaan viestejäsi tai tiedostojasi.",
       "error": "Asetusta ei voitu muuttaa. Yritä uudelleen."
-    },
-    "thisComputerWork": {
-      "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tällä tietokoneella.",
-      "title": "Työt muilta laitteiltasi"
     },
     "approvalRules": {
       "title": "Sallittu kysymättä",
@@ -4741,29 +4675,26 @@
       "failedTitle": "Kuvakaappaus ei onnistunut"
     },
     "connectors": {
-      "desktopRequired": "Liitännät ovat käytettävissä Stellan työpöytäsovelluksessa.",
       "empty": "Liitäntöjä ei ole vielä saatavilla.",
       "loading": "Ladataan liitäntöjä…",
       "noMatches": "Haku ei vastaa yhtään liitäntää.",
       "searchLabel": "Hae liitäntöjä",
-      "searchPlaceholder": "Hae",
       "title": "Liitännät",
-      "noMatchesTitle": "Ei osumia",
-      "noMatchesBody": "Kokeile toista nimeä.",
       "addAccount": "Lisää toinen tili",
       "setPrimary": "Aseta ensisijaiseksi",
       "primary": "Ensisijainen",
       "removeAccountBody": "Stella lopettaa tämän tilin käytön palvelussa {connector}.",
       "removeAccountTitle": "Poistetaanko {account}?",
       "removeAccount": "Poista",
-      "on": "Päällä",
-      "off": "Pois",
-      "categoryTools": {
-        "one": "{category} · {count} työkalu",
-        "other": "{category} · {count} työkalua"
-      },
       "accountsLabel": "{connector}-tilit",
-      "genericError": "Jokin meni pieleen."
+      "genericError": "Jokin meni pieleen.",
+      "reconnect": "Yhdistä uudelleen",
+      "about": {
+        "gmail": "Hae, merkitse, luonnostele ja lähetä sähköpostia.",
+        "googlecalendar": "Katso ja muuta tapahtumia ja etsi vapaita aikoja.",
+        "googledocs": "Lue, kirjoita ja kommentoi asiakirjoja.",
+        "googledrive": "Etsi, lataa ja järjestä tiedostoja."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5265,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Tilaus ja käyttö",
       "theme": "Teema",
+      "add": "Lisää",
+      "devices": "Laitteet",
+      "upgrade": "Päivitä",
+      "managePlan": "Hallinnoi",
+      "back": "Palaa {when}",
+      "usedUp": "Käytetty",
+      "left": "{percent} jäljellä",
+      "starterAi": "Aloitus-AI",
+      "planUsage": "Tilaus ja käyttö",
       "phone": "Stella puhelimellasi"
     },
     "cloudStartup": {
@@ -5359,21 +5298,16 @@
         "offline": "Ei verkossa",
         "updating": "Päivitetään",
         "reconnecting": "Yhdistetään uudelleen",
-        "notEnabled": "Ei käytössä",
         "asking": "Odottaa hyväksyntää",
-        "declined": "Hylätty",
         "notReady": "Ei valmis"
       },
-      "title": "Missä Stella työskentelee",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella ei voinut siirtyä",
       "cloud": "Pilvi",
-      "cloudSignIn": "Pilvi, Kirjaudu sisään",
       "computer": "Tietokone",
       "automatic": "Automaattinen",
       "thisComputer": "Tämä tietokone",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ota tietokone käyttöön…"
+      "turnOn": "Ota käyttöön"
     },
     "stellaMenu": {
       "showPet": "Näytä kumppani",
@@ -5461,6 +5395,13 @@
     },
     "keys": {
       "shift": "Vaihto"
+    },
+    "devicesPage": {
+      "worksOn": "Stella työskentelee täällä",
+      "withPlan": "Tilauksella",
+      "phone": "Puhelin",
+      "addPhone": "Lisää puhelimesi",
+      "addAnotherPhone": "Lisää toinen puhelin"
     }
   },
   "sidebar": {

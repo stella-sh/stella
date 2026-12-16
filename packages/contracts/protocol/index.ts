@@ -163,6 +163,7 @@ export const NOTIFICATION_NAMES = {
   MODEL_CATALOG_UPDATED: "modelCatalog.updated",
   ONE_SHOT_DELTA: "oneShot.delta",
   UPKEEP_CHOICE_CHANGED: "upkeep.choiceChanged",
+  PLAN_READINGS_CHANGED: "planReadings.changed",
 } as const;
 
 /** The values of Node's `process.platform`, spelled out so browser builds need no Node types. */

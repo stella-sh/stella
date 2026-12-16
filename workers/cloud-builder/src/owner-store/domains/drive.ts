@@ -1652,8 +1652,7 @@ const prepareUpload = async (
     if (parts[0] === EVIDENCE_THUMBNAIL_DRIVE_ROOT) parts.shift();
     if (parts.length === 4 && (parts[0] === HIDDEN_DEVICE_FILES_DRIVE_FOLDER || parts[0] === DEVICE_FILES_DRIVE_FOLDER) &&
         /^[a-f0-9]{12}$/.test(parts[2]!)) {
-      if (!args.automaticLinkedFile) throw new RpcError("FORBIDDEN", "Only explicitly linked files can be copied automatically.");
-      if (!(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
+      if (args.automaticLinkedFile && !(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
     }
   }
   enforceOwnerRateLimit(

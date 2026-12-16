@@ -1,43 +1,23 @@
-import { Fragment, useRef, useState } from "react";
-import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { useT } from "@/shared/i18n";
 import { preloadAuthDialog, preloadBillingScreen } from "@/shell/topbar/nav-surface-preloads";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
 import { useNickname } from "@/global/auth/hooks/use-nickname";
-import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
-import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
-import { Button, DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
-import { useTokens } from "../../theme";
-import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
+import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
+import { Button, Icons } from "../../kit";
+import { useMenuTriggerPress } from "../../kit/menu-switch";
 import { useViewport } from "../../kit/viewport";
+import { radius, useTokens } from "../../theme";
+import { AccountMenu } from "../account-menu/AccountMenu";
+import { accountMenu, useAccountMenu } from "../account-menu/account-menu-store";
 
-export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: number; right?: number; left?: number; size?: number; ring: string }) {
-  const t = useTokens();
-  return <box absolute={left === undefined ? { top, right } : { top, left }} w={size} h={size} radius={size / 2} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
-}
+const TRIGGER = "shell-settings-menu-trigger";
 
-export function SettingsMenuItems({ destinations, withPlan }: { destinations: SettingsDestination[]; withPlan: boolean }) {
+function HintDot({ ring }: { ring: string }) {
   const t = useTokens();
-  const tr = useT();
-  return (
-    <>
-      {destinations.map(({ id, label, icon, onSelect, hint }, index) => (
-        <Fragment key={id}>
-          <MenuItem id={`settings-menu-${id}`} icon={icon} onSelect={onSelect} trailing={hint ? <HintDot ring={t.c.overlayTop} /> : undefined}>
-            {label}
-          </MenuItem>
-          {index === 0 && withPlan ? (
-            <MenuItem id="settings-menu-plan" icon={Icons.stella.CreditCard} onSelect={() => planUsageDialog.open()}>
-              {tr("shell.accountMenu.planUsage")}
-            </MenuItem>
-          ) : null}
-        </Fragment>
-      ))}
-    </>
-  );
+  return <box absolute={{ top: 5, left: 22 }} w={6} h={6} radius={radius.full} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
 }
 
 export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
@@ -49,9 +29,9 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   const { nickname } = useNickname();
   const sessionPaused = useAuthBootstrapState().status === "reauth_required";
   const selfHosted = useSelfHostedServer();
-  const [open, setOpen] = useState(false);
-  const pendingSignOutRef = useRef(false);
-  const { destinations, connectHint, applyPendingPopover, popovers } = useSettingsMenu("shell-topbar-account");
+  const connectHint = usePostOnboardingHint("connect");
+  const { open } = useAccountMenu();
+  useMenuTriggerPress(hasConnectedAccount ? TRIGGER : undefined, accountMenu.open);
   const user = { email: accountUser?.email ?? sessionUser?.email ?? undefined, name: accountUser?.name ?? sessionUser?.name ?? undefined };
 
   if (!hasConnectedAccount && sessionIsLoading) return null;
@@ -82,63 +62,29 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   const pausedLabel = sessionPaused ? t("global.sessionPaused.accountLabel") : null;
   const nameTitle = displayLabel === accountName ? accountName : `${displayLabel} · ${accountName}`;
 
-  const onOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (next) return;
-    queueMicrotask(() => {
-      if (applyPendingPopover()) return;
-      if (!pendingSignOutRef.current) return;
-      pendingSignOutRef.current = false;
-      openSignOutDialog();
-    });
-  };
-
   return (
     <row id="shell-topbar-account" h="full" align="center" gap={8} shrink minW={0} maxW={maxW} noWindowDrag>
-      <DropdownMenu
-        id="shell-settings-menu"
-        open={open}
-        onOpenChange={onOpenChange}
-        side="bottom"
-        align="end"
-        sideOffset={8}
-        minW={212}
-        returnFocus={false}
-        trigger={(trigger) => (
-          <box shrink minW={0}>
-            <Button
-              id={trigger.id}
-              slot="topbar.button"
-              about={{ id: trigger.id }}
-              variant="ghost"
-              icon={Icons.stella.Settings}
-              label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
-              title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
-              maxW={maxW}
-              expanded={open}
-              selected={open}
-              noWindowDrag
-              onPress={trigger.toggle}
-              onHover={(inside) => inside && preloadBillingScreen()}
-            >
-              {pausedLabel ? `${displayLabel} · ${pausedLabel}` : displayLabel}
-            </Button>
-            {connectHint.active ? <HintDot top={5} left={22} ring={tk.c.background} /> : null}
-          </box>
-        )}
-      >
-        <SettingsMenuItems destinations={destinations} withPlan={!selfHosted} />
-        <MenuSeparator />
-        {sessionPaused ? (
-          <MenuItem id="settings-menu-sign-in" icon={Icons.nav.CustomLogIn} onSelect={() => openSignInDialogFrom("top_bar")}>
-            {t("common.signIn")}
-          </MenuItem>
-        ) : null}
-        <MenuItem id="settings-menu-sign-out" icon={Icons.stella.LogOut} destructive onSelect={() => void (pendingSignOutRef.current = true)}>
-          {t("common.signOut")}
-        </MenuItem>
-      </DropdownMenu>
-      {popovers}
+      <box shrink minW={0}>
+        <Button
+          id={TRIGGER}
+          slot="topbar.button"
+          about={{ id: TRIGGER }}
+          variant="ghost"
+          icon={Icons.stella.Settings}
+          label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
+          title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
+          maxW={maxW}
+          expanded={open}
+          selected={open}
+          noWindowDrag
+          onPress={accountMenu.toggle}
+          onHover={(inside) => inside && !selfHosted && preloadBillingScreen()}
+        >
+          {pausedLabel ? `${displayLabel} · ${pausedLabel}` : displayLabel}
+        </Button>
+        {connectHint.active ? <HintDot ring={tk.c.background} /> : null}
+      </box>
+      <AccountMenu anchor={TRIGGER} />
     </row>
   );
 };

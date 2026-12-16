@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Voiko Stella käyttää Gemini-tilaustani?",
-          "a": "Voi. Kirjaudu Googlella kohdassa Asetukset, Tekoälytilaukset, niin Gemini toimii tietokoneella, jolla kirjauduit. Vaiheet löytyvät sivulta [Käytä Gemini-tilaustasi tietokoneellasi](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Voi. Kirjaudu Googlella kohdassa Tekoälytilaukset, niin Gemini toimii tietokoneella, jolla kirjauduit. Vaiheet löytyvät sivulta [Käytä Gemini-tilaustasi tietokoneellasi](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Voiko Stella toimia Google-tilini kanssa?",
