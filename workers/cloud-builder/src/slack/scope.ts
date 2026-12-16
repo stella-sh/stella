@@ -17,6 +17,9 @@ export const crewScopeForInstall = (install: { teamId: string; homeFolder: strin
   home: install.homeFolder,
 });
 
+export const unplacedTeam = async (conversationId: string): Promise<string> =>
+  `unplaced-${(await sha256Hex(conversationId)).slice(0, 32)}`;
+
 export const crewPlaceForConversation = async (
   env: { DB?: D1Database },
   conversationId: string,
@@ -33,7 +36,7 @@ export const crewPlaceForConversation = async (
         .first<{ team_id: string; home_folder: string | null }>()
     : null;
   if (!row?.home_folder) {
-    const unplaced = `unplaced-${(await sha256Hex(conversationId)).slice(0, 32)}`;
+    const unplaced = await unplacedTeam(conversationId);
     return { teamId: unplaced, crew: { space: crewSpaceForTeam(unplaced), home: "Slack/unplaced" } };
   }
   const place: CrewPlace = {
