@@ -1516,11 +1516,57 @@ export class WorldSqlStore implements WorldToolFileApi {
     this.sql.exec("INSERT OR IGNORE INTO world_meta(key,value) VALUES (?,?)", "rewrite:" + key, key);
   }
 
+  /** A damaged neighbor cannot go into a verified pack, but it must not
+   * retain erased data either. Copy only the surviving physical ranges at
+   * their original offsets, verify that exact redaction and keep it in
+   * quarantine. This never labels a damaged member as verified. */
+  private async redactDamagedPack(old: string, rows: BlobRow[]): Promise<void> {
+    const object = await this.bucket.get(old);
+    if (!object) {
+      // No bytes left to erase. The missing survivors remain quarantined.
+      this.sql.exec("DELETE FROM world_meta WHERE key=?", "rewrite:" + old);
+      return;
+    }
+    if (object.size > PACK_BYTES) throw new Error("Oversized damaged world pack.");
+    const raw = new Uint8Array(await object.arrayBuffer());
+    if (raw.length !== object.size) throw new Error("Incomplete damaged world pack read.");
+    const kept = new Uint8Array(raw.length);
+    for (const row of rows) {
+      if (row.pack_offset === null) throw new Error("Invalid world pack locator.");
+      if (row.pack_offset < raw.length) kept.set(raw.subarray(row.pack_offset, row.pack_offset + row.size), row.pack_offset);
+    }
+    const key = `${this.scopedR2Prefix()}packs/1/${crypto.randomUUID()}`;
+    const sha256 = sha256BytesHexSync(kept);
+    this.objects.begin(key);
+    try {
+      const stored = await this.bucket.put(key, kept, { sha256 });
+      const check = stored && await this.bucket.get(key);
+      if (!check || check.size !== kept.length || sha256BytesHexSync(new Uint8Array(await check.arrayBuffer())) !== sha256) {
+        throw new Error("World pack redaction failed verification.");
+      }
+      this.atomic(() => {
+        const current = this.sql.exec<{ live_count: number }>("SELECT live_count FROM world_packs WHERE key=?", old).toArray()[0];
+        if (current?.live_count !== rows.length) return;
+        for (const { sha256: hash, pack_offset } of rows) {
+          const moved = this.sql.exec("UPDATE world_blobs SET r2_key=? WHERE sha256=? AND r2_key=? AND pack_offset=?", key, hash, old, pack_offset);
+          if (moved.rowsWritten !== 1) throw new Error("World pack changed during redaction.");
+          this.sql.exec("UPDATE world_meta SET value=? WHERE key=?", key, "bad_blob:" + hash);
+        }
+        this.sql.exec("UPDATE world_packs SET key=? WHERE key=?", key, old);
+        this.sql.exec("UPDATE world_meta SET key=? WHERE key=?", "bad_pack:" + key, "bad_pack:" + old);
+        this.sql.exec("DELETE FROM world_meta WHERE key=?", "rewrite:" + old);
+        this.objects.published(key);
+        this.objects.retire(old);
+      });
+    } finally {
+      this.objects.abandon(key);
+    }
+  }
+
   private forcedPack() {
     return this.sql.exec<{ key: string; members: string }>(
       `SELECT p.key,p.members FROM world_meta m JOIN world_packs p ON p.key=m.value
-       WHERE m.key > 'rewrite:' AND m.key < 'rewrite;'
-       AND NOT EXISTS (SELECT 1 FROM world_meta WHERE key='bad_pack:'||p.key) LIMIT 1`,
+       WHERE m.key > 'rewrite:' AND m.key < 'rewrite;' LIMIT 1`,
     ).toArray()[0];
   }
 
@@ -1563,6 +1609,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     const forced = this.forcedPack();
     if (forced) {
       candidates = [...this.blobRows(JSON.parse(forced.members) as string[]).values()].filter((row) => row.r2_key === forced.key);
+      if (this.sql.exec("SELECT 1 FROM world_meta WHERE key=?", "bad_pack:" + forced.key).toArray().length) {
+        return this.redactDamagedPack(forced.key, candidates);
+      }
     } else if (this.stagePending() && (!this.preferLegacy ||
         (cursor === "done" && !this.sparsePack() && this.smallPacks().length < 8))) {
       this.preferLegacy = true;
