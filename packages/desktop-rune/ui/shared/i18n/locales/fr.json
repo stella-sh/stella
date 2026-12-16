@@ -5493,10 +5493,6 @@
     },
     "keys": {
       "shift": "Maj"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Impossible d’encoder l’image",
-      "loadFailed": "Impossible de charger l’image à copier"
     }
   },
   "sidebar": {

@@ -5547,10 +5547,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Obrázek se nepodařilo zakódovat",
-      "loadFailed": "Obrázek se nepodařilo načíst ke zkopírování"
     }
   },
   "sidebar": {

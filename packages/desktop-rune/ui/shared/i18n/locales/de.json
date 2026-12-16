@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Umschalt"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Bild konnte nicht kodiert werden",
-      "loadFailed": "Bild konnte nicht zum Kopieren geladen werden"
     }
   },
   "sidebar": {

@@ -5500,10 +5500,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Imaginea nu a putut fi codificată",
-      "loadFailed": "Imaginea nu a putut fi încărcată pentru copiere"
     }
   },
   "sidebar": {

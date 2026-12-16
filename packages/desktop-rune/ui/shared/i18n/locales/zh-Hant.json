@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "無法編碼圖片",
-      "loadFailed": "無法載入要複製的圖片"
     }
   },
   "sidebar": {

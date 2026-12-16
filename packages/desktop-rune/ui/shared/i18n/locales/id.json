@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Tidak dapat mengenkode gambar",
-      "loadFailed": "Tidak dapat memuat gambar untuk disalin"
     }
   },
   "sidebar": {

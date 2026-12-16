@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Không thể mã hóa hình ảnh",
-      "loadFailed": "Không thể tải hình ảnh để sao chép"
     }
   },
   "sidebar": {

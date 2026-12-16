@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "이미지를 인코딩할 수 없습니다",
-      "loadFailed": "복사할 이미지를 불러올 수 없습니다"
     }
   },
   "sidebar": {

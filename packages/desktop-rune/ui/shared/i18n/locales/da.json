@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Kunne ikke kode billedet",
-      "loadFailed": "Kunne ikke indlæse billedet til kopiering"
     }
   },
   "sidebar": {

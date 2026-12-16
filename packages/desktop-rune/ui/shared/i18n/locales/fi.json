@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Vaihto"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Kuvaa ei voitu koodata",
-      "loadFailed": "Kuvaa ei voitu ladata kopiointia varten"
     }
   },
   "sidebar": {

@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Kon afbeelding niet coderen",
-      "loadFailed": "Kon afbeelding niet laden om te kopiëren"
     }
   },
   "sidebar": {

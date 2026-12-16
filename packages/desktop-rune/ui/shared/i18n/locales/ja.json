@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "画像をエンコードできませんでした",
-      "loadFailed": "コピーする画像を読み込めませんでした"
     }
   },
   "sidebar": {

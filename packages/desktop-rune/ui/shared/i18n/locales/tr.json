@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Görsel kodlanamadı",
-      "loadFailed": "Kopyalanacak görsel yüklenemedi"
     }
   },
   "sidebar": {

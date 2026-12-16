@@ -5,11 +5,11 @@ import { browserBridgeStatus } from "./events.js";
 import { t } from "../services/i18n-service.js";
 /** @typedef {import("@stella/contracts/desktop/desktop-types").FileResult} FileResult */
 /** @typedef {import("@stella/contracts/desktop/desktop-types").OkErrorResult} OkErrorResult */
-const writeImageToClipboard = (image) => clipboard.write([
-    new ClipboardItem({
-        "image/png": new Blob([image.toPNG()], { type: "image/png" }),
-    }),
-]);
+const writeImageToClipboard = async (image) => {
+    const png = image.toPNG();
+    if (!png.length) throw new Error(t("desktop.files.couldNotReadImage"));
+    await clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+};
 export const createBrowserApi = (options) => {
     return {
         media: {
@@ -30,15 +30,11 @@ export const createBrowserApi = (options) => {
                     return { ok: false, error: error.message };
                 }
             },
-            /** @type {(pngBase64: string) => OkErrorResult | Promise<OkErrorResult>} */
-            copyImage: async (pngBase64) => {
-                const payload = { pngBase64 };
+            // Any picture format the app shows: it goes on the clipboard as PNG.
+            /** @type {(imageBase64: string) => OkErrorResult | Promise<OkErrorResult>} */
+            copyImage: async (imageBase64) => {
                 try {
-                    const image = nativeImage.createFromBuffer(Buffer.from(payload.pngBase64, "base64"));
-                    if (image.isEmpty()) {
-                        return { ok: false, error: t("desktop.files.couldNotReadImage") };
-                    }
-                    await writeImageToClipboard(image);
+                    await writeImageToClipboard(nativeImage.createFromBuffer(Buffer.from(imageBase64, "base64")));
                     return { ok: true };
                 }
                 catch (error) {

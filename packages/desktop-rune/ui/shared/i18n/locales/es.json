@@ -5477,10 +5477,6 @@
     },
     "keys": {
       "shift": "Mayús"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "No se pudo codificar la imagen",
-      "loadFailed": "No se pudo cargar la imagen para copiarla"
     }
   },
   "sidebar": {

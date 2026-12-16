@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "เข้ารหัสรูปภาพไม่สำเร็จ",
-      "loadFailed": "โหลดรูปภาพเพื่อคัดลอกไม่สำเร็จ"
     }
   },
   "sidebar": {

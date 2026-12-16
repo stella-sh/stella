@@ -5547,10 +5547,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Nie udało się zakodować obrazu",
-      "loadFailed": "Nie udało się wczytać obrazu do skopiowania"
     }
   },
   "sidebar": {

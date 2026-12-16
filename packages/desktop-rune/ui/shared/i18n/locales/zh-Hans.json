@@ -5406,10 +5406,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "无法编码图片",
-      "loadFailed": "无法加载要复制的图片"
     }
   },
   "sidebar": {

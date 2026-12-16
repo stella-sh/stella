@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Det gick inte att koda bilden",
-      "loadFailed": "Det gick inte att läsa in bilden för kopiering"
     }
   },
   "sidebar": {

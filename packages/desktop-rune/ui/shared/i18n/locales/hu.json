@@ -5453,10 +5453,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "Nem sikerült kódolni a képet",
-      "loadFailed": "Nem sikerült betölteni a képet a másoláshoz"
     }
   },
   "sidebar": {

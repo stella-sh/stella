@@ -5641,10 +5641,6 @@
     },
     "keys": {
       "shift": "Shift"
-    },
-    "mediaClipboard": {
-      "encodeFailed": "تعذّر ترميز الصورة",
-      "loadFailed": "تعذّر تحميل الصورة لنسخها"
     }
   },
   "sidebar": {
