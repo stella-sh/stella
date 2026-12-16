@@ -10,6 +10,8 @@ type Known = {
 };
 
 const KNOWN: readonly Known[] = [
+  { english: /^Couldn't reach (?:the relay|Stella's pairing service)\./, key: "devices.errors.connection" },
+  { english: /^Stella's pairing service (?:refused the code|is busy)/, key: "devices.errors.connection" },
   { english: "That isn't a Stella pairing code.", key: "devices.errors.notACode" },
   { english: "That pairing code is incomplete. Copy it again.", key: "devices.errors.codeIncomplete" },
   { english: "That pairing code is damaged. Copy it again.", key: "devices.errors.codeDamaged" },

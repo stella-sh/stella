@@ -6503,6 +6503,7 @@
       "memoryEmpty": "Non c’è ancora niente di salvato."
     },
     "errors": {
+      "connection": "Controlla la connessione e riprova.",
       "notACode": "Questo non è un codice di abbinamento di Stella.",
       "codeIncomplete": "Il codice di abbinamento è incompleto. Copialo di nuovo.",
       "codeDamaged": "Il codice di abbinamento è danneggiato. Copialo di nuovo.",

@@ -6506,6 +6506,7 @@
       "memoryEmpty": "Aún no hay nada guardado."
     },
     "errors": {
+      "connection": "Comprueba tu conexión e inténtalo de nuevo.",
       "notACode": "Eso no es un código de vinculación de Stella.",
       "codeIncomplete": "Ese código de vinculación está incompleto. Vuelve a copiarlo.",
       "codeDamaged": "Ese código de vinculación está dañado. Vuelve a copiarlo.",

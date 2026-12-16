@@ -6444,6 +6444,7 @@
       "memoryEmpty": "Még nincs semmi mentve."
     },
     "errors": {
+      "connection": "Ellenőrizd a kapcsolatot, és próbáld újra.",
       "notACode": "Ez nem Stella-párosítási kód.",
       "codeIncomplete": "A párosítási kód hiányos. Másold ki újra.",
       "codeDamaged": "A párosítási kód sérült. Másold ki újra.",

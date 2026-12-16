@@ -6444,6 +6444,7 @@
       "memoryEmpty": "Ingenting er lagret ennå."
     },
     "errors": {
+      "connection": "Sjekk tilkoblingen og prøv igjen.",
       "notACode": "Det er ikke en paringskode for Stella.",
       "codeIncomplete": "Paringskoden er ufullstendig. Kopier den på nytt.",
       "codeDamaged": "Paringskoden er skadet. Kopier den på nytt.",

@@ -6506,6 +6506,7 @@
       "memoryEmpty": "Nada salvo ainda."
     },
     "errors": {
+      "connection": "Verifique sua conexão e tente novamente.",
       "notACode": "Isso não é um código de pareamento do Stella.",
       "codeIncomplete": "Esse código de pareamento está incompleto. Copie-o novamente.",
       "codeDamaged": "Esse código de pareamento está danificado. Copie-o novamente.",

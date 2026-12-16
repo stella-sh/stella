@@ -6444,6 +6444,7 @@
       "memoryEmpty": "Noch nichts gespeichert."
     },
     "errors": {
+      "connection": "Prüfe deine Verbindung und versuche es erneut.",
       "notACode": "Das ist kein Stella-Kopplungscode.",
       "codeIncomplete": "Dieser Kopplungscode ist unvollständig. Kopiere ihn noch einmal.",
       "codeDamaged": "Dieser Kopplungscode ist beschädigt. Kopiere ihn noch einmal.",
