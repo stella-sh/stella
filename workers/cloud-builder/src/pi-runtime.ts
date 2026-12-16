@@ -1,4 +1,6 @@
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
+import { cloudPiModels } from "./pi-models.js";
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { defaultAgentExecution } from "./cloud-spawn-model.js";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
@@ -675,7 +677,6 @@ export type JournalRecordLike = {
   card?: unknown;
 };
 
-const PREWARM_SANDBOX_TOOLS = new Set(["spawn_agent", "code"]);
 const PREWARM_SANDBOX_TTL_MS = 15_000;
 
 export class PiConversationRuntime {
@@ -1240,12 +1241,12 @@ export class PiConversationRuntime {
       beginAgentRun: async (run, context) => {
         const authority = await this.#runAuthority(run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
-        const admission = await this.#gate(authority).admit({
+        const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
           turnId,
           conversationId: authority.conversationId,
           expectedGeneration: authority.ownerGeneration,
-        });
+        }));
         if (!admission.ok) throw new Error(admission.message);
         const { harness, root } = await this.open();
         const guard = await this.#options.agentGuard?.(authority, turnId).catch(async (error: unknown) => {
@@ -1854,37 +1855,6 @@ export class PiConversationRuntime {
     return entry.promise;
   }
 
-  #modelsWithSpeculativePrewarm() {
-    const self = this;
-    return new Proxy(this.#models, {
-      get(target, key, receiver) {
-        if (key === "streamSimple") {
-          return (...args: Parameters<typeof target.streamSimple>) => {
-            const inner = target.streamSimple(...args);
-            const origIter = inner[Symbol.asyncIterator].bind(inner);
-            (inner as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* () {
-              for await (const event of { [Symbol.asyncIterator]: origIter }) {
-                if (event.type === "toolcall_start") {
-                  const partial = (event as { partial?: { content?: Array<{ type?: string; name?: string }> }; contentIndex?: number });
-                  const block = partial.partial?.content?.[partial.contentIndex ?? -1];
-                  const toolName = block?.type === "toolCall" ? block.name : undefined;
-                  if (toolName && PREWARM_SANDBOX_TOOLS.has(toolName)) {
-                    const authority = self.#binding?.authority ?? self.#state?.authority;
-                    if (authority) self.#prewarmSandbox(authority);
-                  }
-                }
-                yield event;
-              }
-            };
-            return inner;
-          };
-        }
-        const value = Reflect.get(target, key, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  }
-
   async #lease(agentConversationId: ConversationId, active: ActiveRun, context: Context): Promise<AgentLease> {
     if (this.#driveMissing.get(agentConversationId) === active.turnId) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
     const current = this.#leases.get(agentConversationId);
@@ -2420,8 +2390,11 @@ export class PiConversationRuntime {
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          models: this.#modelsWithSpeculativePrewarm(),
           settings: cloudHarnessSettings(this.#options.log),
+          models: cloudPiModels(this.#models, () => {
+            const authority = this.#binding?.authority ?? this.#state?.authority;
+            if (authority) this.#prewarmSandbox(authority);
+          }),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           sources: this.#sources(),

@@ -1,3 +1,4 @@
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { builderServiceSecret } from "./secret-rotation.js";
 import { CODE_WAKE_PATH, type AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
 import { issueCodeWakeCapability } from "./code-wake-capability.js";
@@ -478,12 +479,9 @@ export const openPiComputeLease = async (
       if (!container.spare) host.afterContainerSlotAcquired?.(owner, threadId);
     }
     const slotMs = Math.round(performance.now() - slotStarted);
-    sandbox = sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId });
-    if (isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)) {
-      const egress = await egressForConversation(host.env as Cloudflare.Env, owner.conversationId);
-      const { restarted } = await sandbox.setEgress(egress);
-      if (restarted) host.log("slack_container_restarted_for_network", { threadId, network: egress?.internet ? "full" : "restricted" });
-    }
+    const egress = isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)
+      ? await egressForConversation(host.env as Cloudflare.Env, owner.conversationId)
+      : undefined;
     const options = {
       id: target.sessionId,
       cwd: "/opt/stella",
@@ -491,7 +489,15 @@ export const openPiComputeLease = async (
       env: executorSessionEnvironment(),
     };
     const openSessionStarted = performance.now();
-    const session: ExecutionSession = await openAgentSession(sandbox, options);
+    const session: ExecutionSession = await retryAfterDeploy(async () => {
+      context.assertActive();
+      sandbox = sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId });
+      if (egress !== undefined) {
+        const { restarted } = await sandbox.setEgress(egress);
+        if (restarted) host.log("slack_container_restarted_for_network", { threadId, network: egress?.internet ? "full" : "restricted" });
+      }
+      return await openAgentSession(sandbox, options);
+    });
     const openSessionMs = Math.round(performance.now() - openSessionStarted);
     context.assertActive();
     await requireDriveView(host, session, { owner, threadId, turnId, sandboxId: target.sandboxId });

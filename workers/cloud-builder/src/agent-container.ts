@@ -1,3 +1,4 @@
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { attachedToolPathsForDirectory } from "@stella/executor-cloud/attached-tool-protocol";
 import {
@@ -86,7 +87,9 @@ export const acquireAgentContainerSlot = async (
   sandboxId: string,
   holder?: string,
 ): Promise<{ running: number }> => {
-  const slot = await ownerGateStub(env.OWNER_GATES, ownerId).acquireAgentContainer({ sandboxId, ...(holder ? { holder } : {}) });
+  const slot = await retryAfterDeploy(() =>
+    ownerGateStub(env.OWNER_GATES, ownerId).acquireAgentContainer({ sandboxId, ...(holder ? { holder } : {}) }),
+  );
   if (!slot.ok) throw new AgentContainerRefusedError();
   return { running: slot.running };
 };

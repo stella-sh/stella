@@ -1,3 +1,4 @@
+import { retryAfterDeploy } from "../agent-failure-diagnostic.js";
 import { doneResultJson, finishedAgainResultJson } from "@stella/contracts/agent-messaging";
 import { Effect } from "effect";
 import { releasingStub } from "../rpc-release.js";
@@ -225,7 +226,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     expected: LocalOwnerModelGrantExpectation,
   ) {
     const freezeEpoch = this.localOwnerModelGrants.freezeEpoch(expected);
-    const issued = await this.ownerGate(expected.ownerId).acquireModelGrant({
+    const issued = await retryAfterDeploy(() => this.ownerGate(expected.ownerId).acquireModelGrant({
       ownerId: expected.ownerId,
       ownerGeneration: expected.ownerGeneration,
       conversationId: expected.conversationId,
@@ -234,7 +235,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       leaseId: expected.leaseId,
       fenceGeneration: expected.fenceGeneration,
       policy: expected.memoryPolicy,
-    });
+    }));
     const grant = this.localOwnerModelGrants.validAfter(
       issued,
       expected,
@@ -257,9 +258,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     const leaseId = fenced.ownerPurgeLeaseId;
     try {
       if (!leaseId) throw new OwnerPurgeFenceError();
-      const { memory } = await this.ownerGate(authority.ownerId).homeContext(
-        authority.ownerGeneration,
-        fenceGeneration,
+      const { memory } = await retryAfterDeploy(() =>
+        this.ownerGate(authority.ownerId).homeContext(authority.ownerGeneration, fenceGeneration),
       );
       const expected: LocalOwnerModelGrantExpectation = {
         ownerId: authority.ownerId,
