@@ -29,6 +29,7 @@ import {
   pastedTextsContextText,
   quotedTextContextText,
   toPastedTextDescriptor,
+  LONG_TYPED_TEXT_PROMPT,
 } from "@stella/contracts/pasted-text";
 import {
   TURN_CONTEXT_TEXT_MAX_CHARS,
@@ -164,7 +165,7 @@ export const cloudSendFromSendArgs = (
 ): { prompt: string; context?: CloudTurnContext } => {
   const typed = args.text.trim();
   const typedTooLong = typed.length > TURN_PROMPT_MAX_CHARS;
-  const text = typedTooLong ? "" : typed;
+  const text = typedTooLong ? LONG_TYPED_TEXT_PROMPT : typed;
   const pasted = [
     ...(args.chatContext?.pastedTexts ?? [])
       .map(normalizePastedText)

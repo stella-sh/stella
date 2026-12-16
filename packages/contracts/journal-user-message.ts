@@ -1,7 +1,7 @@
 import { readViewAction, type ViewAction } from "./backend/views.js";
 import { ATTACHED_FILES_ONLY_PROMPT, splitAttachmentPreamble } from "./chat-attachments.js";
 import { messageText } from "./conversation-protocol.js";
-import { PASTED_TEXT_ONLY_PROMPT, QUOTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
+import { LONG_TYPED_TEXT_PROMPT, PASTED_TEXT_ONLY_PROMPT, QUOTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
 
 export type JournalPastedText = { lines: number; chars: number; text?: string };
 
@@ -138,7 +138,7 @@ export const journalUserMessage = (
     prompt.text.trim() === ATTACHED_FILES_ONLY_PROMPT;
   const text =
     displayText ??
-    ((prompt.text === PASTED_TEXT_ONLY_PROMPT && displayContext?.pastedTexts?.length) ||
+    (((prompt.text === PASTED_TEXT_ONLY_PROMPT || prompt.text === LONG_TYPED_TEXT_PROMPT) && displayContext?.pastedTexts?.length) ||
     (prompt.text === QUOTED_TEXT_ONLY_PROMPT && displayContext?.quotedText) ||
     attachmentsOnly
       ? ""

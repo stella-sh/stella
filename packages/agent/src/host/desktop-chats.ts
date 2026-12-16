@@ -201,6 +201,7 @@ import { endTaskProcesses } from "@stella/runtime/kernel/shared/task-processes";
 
 const HISTORY_PAGE = 200;
 const NOT_TAKEN_ELSEWHERE = "not_taken";
+const RELAY_FAILED_TEXT = "Stella runs on another computer right now, and this message couldn't reach her there.";
 const CLIENT_PAGE_BYTES = 2 * 1024 * 1024;
 const VOICE_HISTORY_ENTRIES = 200;
 const LINKED_FILE_ENTRIES = 500;
@@ -2598,6 +2599,10 @@ export function desktopChats(options: DesktopChatsOptions) {
               onSafeguard: (event) => noteSafeguard(conversationId, { harness, root }, [event]),
               onSafeguardCard: (card, record) => applySafeguardCard(conversationId, { harness, root }, card, record),
               ...(brain ? { readBrain: () => brain.read() } : {}),
+              onRelayFailed: (requestId, message) => {
+                if (!userSend(requestId)) return;
+                options.emit({ conversationId, events: [{ type: "send_failed", requestId, message }] });
+              },
               resumed,
               context,
             })
@@ -3314,6 +3319,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (await chatGone(conversationId)) return { status: "gone" };
     const chat = await open(conversationId);
     const settled = await caughtUp(chat);
+    const relay = chat.mirror?.relayState(requestId);
+    if (relay === "failed") return { status: "unplaced", message: RELAY_FAILED_TEXT };
+    if (relay === "relaying") return { status: "pending" };
     if (await transcriptHasPrompt(chat, requestId)) return { status: "journaled" };
     const record = await submissionOf(chat, requestId);
     if (record?.type !== "input") return { status: "unknown", settled };
@@ -4569,6 +4577,8 @@ export function desktopChats(options: DesktopChatsOptions) {
         case "journaled": {
           const chat = await open(request.conversationId);
           const settled = await caughtUp(chat);
+          const relay = chat.mirror?.relayState(request.requestId);
+          if (relay !== undefined) return { journaled: false, settled: relay === "failed" };
           const journaled = await transcriptHasPrompt(chat, request.requestId);
           return { journaled, settled: journaled || settled };
         }

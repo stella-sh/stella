@@ -12,6 +12,28 @@ const markOf = (entry: QueuedSend) => ({
     : {}),
 });
 
+// A send that fell back to a local turn has a recorded row, which hides the outbox's copy: mark that row instead.
+export const withFailedSends = (
+  messages: MessageRecord[],
+  sends: readonly QueuedSend[],
+  conversationId: string | null,
+): MessageRecord[] => {
+  const failed = new Map<string, string>();
+  for (const entry of sends) {
+    if (entry.conversationId !== conversationId || !entry.failed) continue;
+    for (const id of desktopSendOutbox.idsOf(entry.requestId)) failed.set(id, entry.failed);
+  }
+  if (failed.size === 0) return messages;
+  let changed = false;
+  const marked = messages.map((message) => {
+    const reason = message.type === "user_message" && message.payload?.sendFailed === undefined ? failed.get(message._id) : undefined;
+    if (reason === undefined) return message;
+    changed = true;
+    return { ...message, payload: { ...message.payload, sendFailed: reason } };
+  });
+  return changed ? marked : messages;
+};
+
 export function useDesktopSendOutbox(args: {
   conversationId: string | null;
   enabled: boolean;
