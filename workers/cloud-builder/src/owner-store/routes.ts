@@ -59,10 +59,13 @@ export const appendClaudeSessionChunk = async (
     }
   }
   if (!response.ok) return response;
-  const plan = response.value as { upload?: string; prefix?: string | null };
+  const plan = response.value as { upload?: string; prefix?: string | null; ticket?: string; putBy?: number };
   if (plan.upload) {
+    if (plan.putBy && Date.now() >= plan.putBy) {
+      return { ok: false, error: { code: "UNAVAILABLE", message: "Session storage moved. Retry the upload.", retryable: true } };
+    }
     await env.CONVERSATION_ARCHIVE!.put(plan.upload, body);
-    response = await commit({ ...staged, objectKey: plan.upload, planned: plan.prefix });
+    response = await commit({ ...staged, objectKey: plan.upload, planned: plan.prefix, ...(plan.ticket ? {ticket:plan.ticket} : {}) });
     if (!response.ok) {
       // A v2 upload uses a unique random name, never a previous replay's key.
       if (plan.prefix && response.error.message === "Session storage moved. Retry the upload.") {

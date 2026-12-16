@@ -7,15 +7,7 @@ import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
-import {
-  HISTORY_READER,
-  COPY_JOB,
-  abortCopy,
-  copying,
-  handoffKey,
-  inflightKey,
-  reclaimHistoryPage,
-} from "./history-copy.js";
+import { HISTORY_READER, COPY_JOB, abortCopy, copying, handoffKey, inflightKey, reclaimHistoryPage } from "./history-copy.js";
 import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from "./history-format.js";
 import { enforceOwnerRateLimit } from "./rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
@@ -163,6 +155,52 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   return value;
 };
 
+// PUT happens on the request Worker, between two metadata-only calls. Keep
+// the outstanding upload fenced even if the gate hibernates between them.
+// A lost Worker cannot hold up erasure permanently: it may start PUT for
+// only the first minute; the much longer drain lease also covers a slow PUT.
+const STAGED_UPLOADS = {
+  id: "history.1-upload-drain",
+  statements: [
+    "CREATE TABLE history_uploads(ticket TEXT PRIMARY KEY,thread_id TEXT NOT NULL,conversation_id TEXT NOT NULL,expires INTEGER NOT NULL)",
+    "CREATE INDEX history_uploads_thread ON history_uploads(thread_id)",
+    "CREATE INDEX history_uploads_expire ON history_uploads(expires)",
+  ],
+};
+const pruneUploads = (db: OwnerDb) => db.run("DELETE FROM history_uploads WHERE expires<?", Date.now());
+const routedCommit = async (ctx: OwnerContext, raw: unknown, invoke: (args: unknown) => unknown) => {
+  const { ticket, ...args } = (raw ?? {}) as Record<string, unknown>;
+  const { db } = ctx;
+  if (typeof ticket === "string") {
+    const pending = db.one<{ thread_id: string; expires: number }>(
+      "SELECT thread_id,expires FROM history_uploads WHERE ticket=?",
+      ticket,
+    );
+    if (!pending || pending.thread_id !== args.threadId || pending.expires < Date.now())
+      throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+    try {
+      if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", pending.thread_id))
+        throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+      return await invoke(args);
+    } finally {
+      db.run("DELETE FROM history_uploads WHERE ticket=?", ticket);
+    }
+  }
+  const result = (await invoke(args)) as { upload?: string };
+  if (!result.upload || args.prepare !== true || typeof args.threadId !== "string") return result;
+  if (!readOwnerState(db).writable || db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", args.threadId))
+    throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+  pruneUploads(db);
+  const token = crypto.randomUUID();
+  db.run(
+    "INSERT INTO history_uploads VALUES (?,?,?,?)",
+    token,
+    args.threadId,
+    typeof args.conversationId === "string" ? args.conversationId : "",
+    Date.now() + 10 * 60_000,
+  );
+  return { ...result, ticket: token, putBy: Date.now() + 60_000 };
+};
 const routed = (name: string) => name.startsWith("agentLogs.") || name.startsWith("claudeSessions.");
 export const routeHistory = (registry: OwnerRegistry): void => {
   for (const [name, def] of registry.calls) {
@@ -174,7 +212,11 @@ export const routeHistory = (registry: OwnerRegistry): void => {
     });
   }
   for (const [name, def] of registry.internal) {
-    if (routed(name)) registry.internal.set(name, (ctx, args) => dispatch(ctx, name, args, () => def(ctx, args)));
+    if (routed(name))
+      registry.internal.set(name, (ctx, raw) => {
+        const invoke = (args: unknown) => dispatch(ctx, name, args, () => def(ctx, args));
+        return name === "claudeSessions.commitStaged" ? routedCommit(ctx, raw, invoke) : invoke(raw);
+      });
   }
 };
 
@@ -209,7 +251,9 @@ export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversa
     `SELECT thread_id FROM history_routes WHERE conversation_id = ?
      UNION SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?
      UNION SELECT thread_id FROM claude_sessions WHERE conversation_id = ?
+     UNION SELECT thread_id FROM history_uploads WHERE conversation_id = ?
      UNION SELECT thread_id FROM agent_threads WHERE conversation_id = ?`,
+    conversationId,
     conversationId,
     conversationId,
     conversationId,
@@ -234,13 +278,18 @@ const erasePage = async (ctx: OwnerContext, prefix: string) => {
 };
 
 const retireBatch = async (ctx: OwnerContext) => {
+  pruneUploads(ctx.db);
   const rows = ctx.db.all<{ incarnation: string; thread_id: string; legacy: number }>(
     "SELECT * FROM history_deletions LIMIT 8",
   );
   await Promise.all(
     rows.map(async ({ incarnation, thread_id: threadId, legacy }) => {
       // The older path can stage an upload before its final SQLite transaction.
-      if (ctx.db.memory?.get(inflightKey(threadId))) return;
+      if (
+        ctx.db.memory?.get(inflightKey(threadId)) ||
+        ctx.db.one("SELECT 1 FROM history_uploads WHERE thread_id=?", threadId)
+      )
+        return;
       if (!incarnation.startsWith("legacy:")) {
         await releasingStub(ctx.env.THREAD_HISTORIES.getByName(incarnation)).retire();
         if (!(await erasePage(ctx, await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation })))) return;
@@ -267,7 +316,7 @@ const retireBatch = async (ctx: OwnerContext) => {
 const eraseAccountPage = async (ctx: OwnerContext): Promise<boolean> => {
   enqueuePurge(ctx);
   if (await retireBatch(ctx)) return true;
-  if (ctx.db.one("SELECT 1 FROM history_routes LIMIT 1")) return true;
+  if (ctx.db.one("SELECT 1 FROM history_routes LIMIT 1") || ctx.db.one("SELECT 1 FROM history_uploads LIMIT 1")) return true;
   for (const table of [...historyTables, "agent_log_holders"] as const) {
     reclaimHistoryPage(ctx, table);
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
@@ -310,12 +359,14 @@ const retireJob = (ctx: OwnerContext) => {
 };
 export const historyDomain = {
   name: "history",
-  migrations: [HISTORY_READER],
+  migrations: [HISTORY_READER, STAGED_UPLOADS],
   jobs: {
     // Reader-only rollback: keep the interrupted cursor, but transfer no more
     // pages until a writer is restored. Never discard the durable wakeup.
     [COPY_JOB]: {
-      run: (ctx) => { ctx.jobs.schedule(COPY_JOB, ctx.now + 60_000, {}, { id: COPY_JOB }); },
+      run: (ctx) => {
+        ctx.jobs.schedule(COPY_JOB, ctx.now + 60_000, {}, { id: COPY_JOB });
+      },
       maxAttempts: Infinity,
     },
     [DELETE_JOB]: {
@@ -326,7 +377,7 @@ export const historyDomain = {
   purge: async (ctx) => {
     ctx.jobs.cancel(COPY_JOB);
     stopLegacyLogArchive(ctx);
-    if (ctx.db.memory?.has("history.retiring")) return { pending: true };
+    if (ctx.db.memory?.has("history.retiring") || ctx.db.memory?.has("owner.archiveWorking")) return { pending: true };
     return await drain(ctx, true);
   },
 } satisfies OwnerDomain;
