@@ -1,3 +1,4 @@
+import { retryAfterDeploy } from "../agent-failure-diagnostic.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   parseClaudeUsageLimitCard,
@@ -369,7 +370,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     ownerId: string,
     body: OwnerFenceRegisterRequest,
   ): Promise<{ generation: string } | null> {
-    const result = await this.ownerFence(ownerId).register(body);
+    const result = await retryAfterDeploy(() => this.ownerFence(ownerId).register(body));
     return result.ok ? { generation: result.generation } : null;
   }
 
@@ -525,7 +526,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     input: OwnerGateAdmitInput,
   ): Promise<OwnerGateAdmission> {
     try {
-      return await this.ownerGate(ownerId).admit(input);
+      return await retryAfterDeploy(async () => await this.ownerGate(ownerId).admit(input));
     } catch (error) {
       log("error", "owner_gate_admit_failed", {
         turnId: input.turnId,

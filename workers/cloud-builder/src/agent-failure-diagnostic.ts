@@ -24,10 +24,24 @@ export type AgentFailureDiagnosticCode =
 // The platform resets a Durable Object that overruns its CPU or memory budget, restarts it
 // for a deploy, or loses its connection; every call in flight then fails with one of these.
 const DURABLE_OBJECT_RESET =
-  /durable object (?:exceeded its (?:cpu time|memory) limit|reset because its code was updated|is overloaded)|network connection lost|internal error in durable object storage|durable object storage operation exceeded timeout/iu;
+  /durable object (?:exceeded its (?:cpu time|memory) limit|is overloaded)|network connection lost|internal error in durable object storage|durable object storage operation exceeded timeout/iu;
+
+const DEPLOY_RESET = /(?:sandbox|owner)'s code was superseded by a deploy|durable object reset because its code was updated/iu;
 
 export const isDurableObjectResetFailure = (detail: string): boolean =>
-  DURABLE_OBJECT_RESET.test(detail);
+  DURABLE_OBJECT_RESET.test(detail) || DEPLOY_RESET.test(detail) || /worker exceeded (?:its )?memory limit/iu.test(detail);
+
+// A reset can reject in-flight calls after they committed. Only use for reads or
+// operations deduplicated by a stable identity, and obtain a fresh stub each time.
+export const retryAfterDeploy = async <T>(operation: () => Promise<T>): Promise<T> => {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!DEPLOY_RESET.test(error instanceof Error ? error.message : String(error))) throw error;
+    await scheduler.wait(1_000);
+    return await operation();
+  }
+};
 
 export const classifyAgentFailureDiagnostic = (
   detail: string,

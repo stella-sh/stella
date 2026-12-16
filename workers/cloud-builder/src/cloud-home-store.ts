@@ -1,3 +1,4 @@
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { BUILTIN_SKILL_SLUGS, builtinSkillFile, builtinSkills } from "./builtin-skills.js";
 import type { BackendError, RpcResponse } from "@stella/contracts/backend/protocol";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
@@ -37,8 +38,10 @@ export type HomeControl = (
 
 export const gateHomeControl =
   (gates: Cloudflare.Env["OWNER_GATES"], ownerId: string): HomeControl =>
-  async (op, body) =>
-    await ownerGateStub(gates, ownerId).homeControl({ op, body });
+  async (op, body) => {
+    const send = () => ownerGateStub(gates, ownerId).homeControl({ op, body });
+    return op === "skills.catalog" || op === "memory.context" ? await retryAfterDeploy(send) : await send();
+  };
 
 export type CloudHomeEndpoint = {
   control: HomeControl;
