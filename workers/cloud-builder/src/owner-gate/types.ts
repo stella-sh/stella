@@ -26,6 +26,7 @@ export type OwnerGateEnv = Pick<
   Partial<
     Pick<
       Cloudflare.Env,
+      | "DRIVE"
       | "AGENT_HOME"
       | "AGENT_SPARES"
       | "Sandbox"
