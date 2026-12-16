@@ -9,12 +9,18 @@ readers first for a format the previous version cannot read.
 1. Deploy only the reader (the parent of the writer). Let all previous workers
    and live objects drain. This installs nullable `pack_offset` and empty tables,
    can serve and erase archived versions and ranges, and still writes the legacy
-   file layout. The executor batch client is optional: old clients are supported.
+   file layout. **Roll out the batched-download executor image and drain older
+   sandboxes before enabling the writer.** Old readers are byte-compatible but
+   issue one R2 GET per small file. In a real sandbox a 520-file pull went from
+   9.2 s in SQLite to 42 s in packs on the old client, versus 0.8 s on either
+   layout on the batched client. The new client can run against an older server:
+   it falls back when the response lacks the batch header.
 2. Record the reader as the oldest permitted rollback target. Then and only then
    deploy the writer. No feature flag or write-format negotiation. Never roll
    cloud-builder back below the reader once the writer has run, including on
    self-hosts. A rollback can read mixed worlds and scrub history; it clears the
    file backfill cursor so re-upgrade also checks files made during the rollback.
+   Keep the batched client installed on rollback: existing packs stay packed.
 
 A pack is a private immutable concatenation. Keys are scoped to the owning
 world. Every new key is durably journaled before PUT. The transaction publishing
