@@ -59,12 +59,7 @@ export const shell = {
   /** Windows' own "Open with" chooser for a file. */
   async chooseAppFor(target: string): Promise<string | null> {
     if (externalOpensLogged()) { console.error(`[shell] chooseAppFor (logged): ${target}`); return null; }
-    return await new Promise((resolve) => {
-      // The path is the rest of the command line, spaces and all: quotes would be part of its name.
-      const child = spawn("rundll32.exe", [`shell32.dll,OpenAs_RunDLL ${target}`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true });
-      child.on("error", (error) => resolve(error.message));
-      child.on("spawn", () => { child.unref(); resolve(null); });
-    });
+    return await viaEngine<string | null>("shell.chooseAppFor", (e) => e.shell?.chooseAppFor(target), () => "Couldn't reach the window to open the file.");
   },
   showItemInFolder(target: string) {
     if (externalOpensLogged()) { console.error(`[shell] showItemInFolder (logged): ${target}`); return; }

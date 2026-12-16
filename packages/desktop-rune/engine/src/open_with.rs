@@ -19,6 +19,29 @@ pub fn apps_for(path: String, done: impl FnOnce(Result<Value, String>) + Send + 
     }
 }
 
+/// Opens `paths` in the app `apps_for` listed as `program` (`shell.openPathsWith` on Windows). The shell's own handler
+/// starts it: a packaged app (Notepad, Paint, Photos) lists a program under WindowsApps that no one may start by its path.
+#[cfg(windows)]
+pub fn open_with(program: String, paths: Vec<String>, done: impl FnOnce(Result<Value, String>) + Send + 'static) {
+    let spawned = std::thread::Builder::new().name("stella-open-with".into()).spawn(move || {
+        done(imp::open_with(&program, &paths).map(|()| Value::Null));
+    });
+    if let Err(e) = spawned {
+        eprintln!("stella-engine: open-with: {e}");
+    }
+}
+
+/// Windows' own "Open with" window for a file (`shell.chooseAppFor`); answers when it closes, a dismissal included.
+#[cfg(windows)]
+pub fn choose(path: String, done: impl FnOnce(Result<Value, String>) + Send + 'static) {
+    let spawned = std::thread::Builder::new().name("stella-open-with".into()).spawn(move || {
+        done(imp::choose(&path).map(|()| Value::Null));
+    });
+    if let Err(e) = spawned {
+        eprintln!("stella-engine: open-with: {e}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use objc2::msg_send;
@@ -67,9 +90,13 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
-    use windows::Win32::UI::Shell::{ASSOC_FILTER_RECOMMENDED, SHAssocEnumHandlers};
-    use windows::core::{HSTRING, PWSTR};
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx, IDataObject};
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    use windows::Win32::UI::Shell::{
+        ASSOC_FILTER_RECOMMENDED, BHID_DataObject, IShellItem, OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHAssocEnumHandlers,
+        SHCreateItemFromParsingName, SHOpenWithDialog,
+    };
+    use windows::core::{HRESULT, HSTRING, PCWSTR, PWSTR};
 
     use super::App;
 
@@ -85,6 +112,61 @@ mod imp {
             }
             apps
         }
+    }
+
+    pub fn open_with(program: &str, paths: &[String]) -> Result<(), String> {
+        // SAFETY: COM on this thread, balanced; every handler and item goes before it does.
+        unsafe {
+            let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let opened = paths.iter().try_for_each(|path| open_one(program, path));
+            if init.is_ok() {
+                CoUninitialize();
+            }
+            opened
+        }
+    }
+
+    pub fn choose(path: &str) -> Result<(), String> {
+        let path = HSTRING::from(path);
+        let info = OPENASINFO { pcszFile: PCWSTR(path.as_ptr()), pcszClass: PCWSTR::null(), oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC };
+        // SAFETY: COM on this thread, balanced; `path` outlives the call that reads it.
+        let chosen = unsafe {
+            let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let chosen = SHOpenWithDialog(None, &info);
+            if init.is_ok() {
+                CoUninitialize();
+            }
+            chosen
+        };
+        match chosen {
+            Err(e) if e.code() != HRESULT::from_win32(ERROR_CANCELLED.0) => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    /// The handler `handlers` listed for this program, asked to open one file.
+    unsafe fn open_one(program: &str, path: &str) -> Result<(), String> {
+        let Some(ext) = std::path::Path::new(path).extension() else { return Err(format!("{path} has no extension")) };
+        let ext = HSTRING::from(format!(".{}", ext.to_string_lossy()));
+        // SAFETY: called with COM up; each string the shell hands out is freed by `text`.
+        unsafe {
+            let all = SHAssocEnumHandlers(&ext, ASSOC_FILTER_RECOMMENDED).map_err(|e| e.to_string())?;
+            loop {
+                let mut next = [None];
+                let mut got = 0;
+                if all.Next(&mut next, Some(&mut got)).is_err() || got == 0 {
+                    break;
+                }
+                let Some(handler) = next[0].take() else { break };
+                if !handler.GetName().ok().and_then(|s| text(s)).is_some_and(|name| name.eq_ignore_ascii_case(program)) {
+                    continue;
+                }
+                let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None::<&IBindCtx>).map_err(|e| e.to_string())?;
+                let data: IDataObject = item.BindToHandler(None::<&IBindCtx>, &BHID_DataObject).map_err(|e| e.to_string())?;
+                return handler.Invoke(&data).map_err(|e| e.to_string());
+            }
+        }
+        Err(format!("{program} no longer opens {ext}"))
     }
 
     unsafe fn handlers(ext: &HSTRING) -> Vec<App> {

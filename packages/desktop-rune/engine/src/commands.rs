@@ -736,10 +736,24 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             "shell.openPath" => tx.open_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
             "shell.openPathsWith" => {
                 let paths = v.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+                // Windows: the shell's handler for the app starts it (packaged apps can't be started by path) and its
+                // answer reaches the caller, instead of a queued spawn whose failure only reaches the log.
+                #[cfg(windows)]
+                {
+                    let paths = paths.map(str::to_owned).collect();
+                    crate::open_with::open_with(s(&v, "application").to_owned(), paths, move |opened| crate::engine::reply_any_thread(rid, opened));
+                    return Err(String::from("\u{0}pending"));
+                }
+                #[cfg(not(windows))]
                 tx.open_paths_with(s(&v, "application"), paths).map_err(|e| format!("{e:?}"))?
             }
             "shell.appsFor" => {
                 crate::open_with::apps_for(s(&v, "path").to_owned(), move |apps| crate::engine::reply_any_thread(rid, apps));
+                return Err(String::from("\u{0}pending"));
+            }
+            #[cfg(windows)]
+            "shell.chooseAppFor" => {
+                crate::open_with::choose(s(&v, "path").to_owned(), move |chosen| crate::engine::reply_any_thread(rid, chosen));
                 return Err(String::from("\u{0}pending"));
             }
             "shell.showItemInFolder" => tx.reveal_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
