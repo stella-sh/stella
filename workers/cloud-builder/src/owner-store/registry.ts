@@ -265,6 +265,7 @@ export type OwnerContext = {
   driveEpoch?: string;
   /** Per-call facts supplied by OwnerGate, never cached on a Drive catalog. */
   drive?: {
+    linkedFileCopiesAllowed?: boolean;
     plan: { plan: import("@stella/contracts/billing-plans").BillingPlan; unlimited: boolean };
     devices: Map<string, string | null>;
     endShares(targets: readonly { path: string; folder: boolean }[]): void;

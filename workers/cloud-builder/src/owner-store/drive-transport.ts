@@ -26,7 +26,7 @@ export const checkDriveAccess = (ctx: OwnerViewContext): void => {
 
 export const callCatalog = async (
   ctx: OwnerViewContext, route: CatalogRoute, name: string, args: unknown,
-  facts: Pick<CatalogRequest, "plan" | "devices" | "crew" | "driveEpoch"> = {},
+  facts: Pick<CatalogRequest, "plan" | "devices" | "crew" | "driveEpoch" | "linkedFileCopiesAllowed"> = {},
 ): Promise<CatalogResult> => {
   checkDriveAccess(ctx);
   const ms = /^(?:drive\.(?:list|changes|files|versions|trash|usage)|catalog\.(?:files|link))$/.test(name) ? 10_000 : 90_000;
