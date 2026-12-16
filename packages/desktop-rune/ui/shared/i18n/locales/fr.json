@@ -1723,10 +1723,10 @@
     "providerError": {
       "chooseModel": "Choisir un modèle",
       "upgrade": "Passer à un forfait supérieur",
-      "openAiPlans": "Ouvrir Forfaits IA",
+      "openAiPlans": "Ouvrir le menu du compte",
       "chatGptMissing": {
         "title": "Connectez-vous à ChatGPT sur cet ordinateur",
-        "description": "Le modèle ChatGPT sélectionné nécessite une connexion à ChatGPT sur cet ordinateur. Connectez-vous dans Forfaits IA, ou choisissez un autre modèle."
+        "description": "Le modèle ChatGPT sélectionné nécessite une connexion à ChatGPT sur cet ordinateur. Connectez-vous depuis le menu du compte, ou choisissez un autre modèle."
       },
       "keyNeeded": {
         "title": "Clé du fournisseur requise",
@@ -1752,7 +1752,7 @@
       },
       "chatGptAuth": {
         "title": "Reconnectez-vous à ChatGPT",
-        "description": "ChatGPT a mis fin à la connexion de cet ordinateur. Reconnectez-vous dans Forfaits IA, ou choisissez un autre modèle."
+        "description": "ChatGPT a mis fin à la connexion de cet ordinateur. Reconnectez-vous depuis le menu du compte, ou choisissez un autre modèle."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT ne permet pas d’utiliser Stella avec ce compte",
@@ -1768,7 +1768,7 @@
       },
       "geminiLogin": {
         "title": "Gemini est déconnecté sur cet ordinateur",
-        "description": "Connectez-vous avec Google dans Forfaits IA, ou choisissez un autre modèle."
+        "description": "Connectez-vous avec Google depuis le menu du compte, ou choisissez un autre modèle."
       },
       "providerUsageLimit": {
         "title": "La limite de votre fournisseur de modèle est atteinte",
@@ -3872,7 +3872,7 @@
       "openChatgptAgain": "Rouvrir ChatGPT",
       "pasteHintChatgpt": "Copiez l'adresse de la page ouverte par ChatGPT et collez-la ici.",
       "pastePlaceholderUrl": "Collez l'adresse ici",
-      "planUsageOffBody": "Choisissez « Activer l'utilisation du forfait ChatGPT » sur le compte, ou un autre modèle.",
+      "planUsageOffBody": "Cliquez sur « Se connecter » à côté du compte dans le menu du compte, ou choisissez un autre modèle.",
       "planUsageOffTitle": "Connecté, mais l'utilisation du forfait ChatGPT n'est pas activée",
       "remove": "Supprimer",
       "removed": "Supprimé.",
@@ -3914,7 +3914,7 @@
       "continueWithChatgpt": "Continuer avec ChatGPT",
       "planWelcomeTitle": "Vous utilisez votre forfait ChatGPT",
       "planWelcomeBody": "Les requêtes ChatGPT dans Stella sont décomptées de votre forfait ChatGPT. Consultez votre utilisation et définissez la limite de Stella dans les réglages de ChatGPT.",
-      "openAiPlans": "Ouvrir les forfaits IA"
+      "openAiPlans": "Ouvrir le menu du compte"
     },
     "engineModels": {
       "ariaLabel": "Modèles {engine}",

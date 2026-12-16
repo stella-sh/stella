@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "モデルを選択",
       "upgrade": "アップグレード",
-      "openAiPlans": "AI プランを開く",
+      "openAiPlans": "アカウントメニューを開く",
       "chatGptMissing": {
         "title": "このコンピュータで ChatGPT にサインインしてください",
-        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。「AI プラン」でサインインするか、別のモデルを選んでください。"
+        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。アカウントメニューからサインインするか、別のモデルを選んでください。"
       },
       "keyNeeded": {
         "title": "プロバイダのキーが必要です",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT にもう一度サインインしてください",
-        "description": "ChatGPT がこのコンピュータのサインインを終了しました。「AI プラン」でもう一度サインインするか、別のモデルを選んでください。"
+        "description": "ChatGPT がこのコンピュータのサインインを終了しました。アカウントメニューからもう一度サインインするか、別のモデルを選んでください。"
       },
       "chatGptPlanUnavailable": {
         "title": "このアカウントでは ChatGPT で Stella を利用できません",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "このコンピュータでは Gemini からサインアウトしています",
-        "description": "「AI プラン」で Google でサインインするか、別のモデルを選んでください。"
+        "description": "アカウントメニューから Google でサインインするか、別のモデルを選んでください。"
       },
       "providerUsageLimit": {
         "title": "モデルプロバイダの上限に達しました",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "ChatGPT をもう一度開く",
       "pasteHintChatgpt": "ChatGPT が開いたページのアドレスをコピーして、ここに貼り付けてください。",
       "pastePlaceholderUrl": "ここにアドレスを貼り付け",
-      "planUsageOffBody": "アカウントで「ChatGPT のプランの使用を有効にする」を選ぶか、別のモデルを選んでください。",
+      "planUsageOffBody": "アカウントメニューで該当するアカウントの「サインイン」を押すか、別のモデルを選んでください。",
       "planUsageOffTitle": "サインイン済みですが、ChatGPT プランの使用が有効になっていません",
       "remove": "削除",
       "removed": "削除しました。",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "ChatGPT で続ける",
       "planWelcomeTitle": "ChatGPT プランを使用中です",
       "planWelcomeBody": "Stella での ChatGPT へのリクエストは、ChatGPT プランの利用枠から消費されます。使用量の確認と Stella の上限の設定は、ChatGPT の設定で行えます。",
-      "openAiPlans": "AI プランを開く"
+      "openAiPlans": "アカウントメニューを開く"
     },
     "engineModels": {
       "ariaLabel": "{engine} のモデル",

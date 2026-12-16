@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Model kiezen",
       "upgrade": "Upgraden",
-      "openAiPlans": "AI-abonnementen openen",
+      "openAiPlans": "Accountmenu openen",
       "chatGptMissing": {
         "title": "Log op deze computer in bij ChatGPT",
-        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via AI-abonnementen of kies een ander model."
+        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via het accountmenu of kies een ander model."
       },
       "keyNeeded": {
         "title": "Providersleutel nodig",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Log opnieuw in bij ChatGPT",
-        "description": "ChatGPT heeft de inlog van deze computer beëindigd. Log opnieuw in via AI-abonnementen of kies een ander model."
+        "description": "ChatGPT heeft de inlog van deze computer beëindigd. Log opnieuw in via het accountmenu of kies een ander model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT laat Stella niet toe op dit account",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini is uitgelogd op deze computer",
-        "description": "Log in met Google via AI-abonnementen of kies een ander model."
+        "description": "Log in met Google via het accountmenu of kies een ander model."
       },
       "providerUsageLimit": {
         "title": "De limiet van je modelprovider is bereikt",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "ChatGPT opnieuw openen",
       "pasteHintChatgpt": "Kopieer het adres van de pagina die ChatGPT opent en plak het hier.",
       "pastePlaceholderUrl": "Plak het adres hier",
-      "planUsageOffBody": "Kies ‘Gebruik van ChatGPT-abonnement inschakelen’ bij het account, of kies een ander model.",
+      "planUsageOffBody": "Klik op ‘Inloggen’ bij het account in het accountmenu, of kies een ander model.",
       "planUsageOffTitle": "Ingelogd, maar gebruik van het ChatGPT-abonnement staat niet aan",
       "remove": "Verwijderen",
       "removed": "Verwijderd.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Doorgaan met ChatGPT",
       "planWelcomeTitle": "Je gebruikt je ChatGPT-abonnement",
       "planWelcomeBody": "ChatGPT-verzoeken in Stella tellen mee voor je ChatGPT-abonnement. Bekijk je gebruik en stel de limiet voor Stella in bij de ChatGPT-instellingen.",
-      "openAiPlans": "AI-abonnementen openen"
+      "openAiPlans": "Accountmenu openen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modellen",

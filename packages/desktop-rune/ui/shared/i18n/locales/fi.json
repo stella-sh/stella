@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Valitse malli",
       "upgrade": "Päivitä tilaus",
-      "openAiPlans": "Avaa AI-tilaukset",
+      "openAiPlans": "Avaa tilivalikko",
       "chatGptMissing": {
         "title": "Kirjaudu ChatGPT:hen tällä tietokoneella",
-        "description": "Valitsemasi ChatGPT-malli edellyttää, että olet kirjautunut ChatGPT:hen täällä. Kirjaudu sisään kohdassa AI-tilaukset tai valitse toinen malli."
+        "description": "Valitsemasi ChatGPT-malli edellyttää, että olet kirjautunut ChatGPT:hen täällä. Kirjaudu sisään tilivalikosta tai valitse toinen malli."
       },
       "keyNeeded": {
         "title": "Palveluntarjoajan avain tarvitaan",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Kirjaudu ChatGPT:hen uudelleen",
-        "description": "ChatGPT päätti tämän tietokoneen kirjautumisen. Kirjaudu uudelleen kohdassa AI-tilaukset tai valitse toinen malli."
+        "description": "ChatGPT päätti tämän tietokoneen kirjautumisen. Kirjaudu uudelleen tilivalikosta tai valitse toinen malli."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT ei salli Stellan käyttöä tällä tilillä",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini on kirjattu ulos tällä tietokoneella",
-        "description": "Kirjaudu Googlella kohdassa AI-tilaukset tai valitse toinen malli."
+        "description": "Kirjaudu Googlella tilivalikosta tai valitse toinen malli."
       },
       "providerUsageLimit": {
         "title": "Mallin palveluntarjoajan raja on saavutettu",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "Avaa ChatGPT uudelleen",
       "pasteHintChatgpt": "Kopioi ChatGPT:n avaaman sivun osoite ja liitä se tähän.",
       "pastePlaceholderUrl": "Liitä osoite tähän",
-      "planUsageOffBody": "Valitse tililtä ”Ota ChatGPT-tilauksen käyttö käyttöön” tai valitse toinen malli.",
+      "planUsageOffBody": "Paina tilivalikossa tilin kohdalla ”Kirjaudu sisään” tai valitse toinen malli.",
       "planUsageOffTitle": "Kirjautunut, mutta ChatGPT-tilauksen käyttöä ei ole otettu käyttöön",
       "remove": "Poista",
       "removed": "Poistettu.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Jatka ChatGPT:llä",
       "planWelcomeTitle": "Käytät ChatGPT-tilaustasi",
       "planWelcomeBody": "Stellassa tehdyt ChatGPT-pyynnöt kuluttavat ChatGPT-tilaustasi. Tarkista käyttö ja aseta Stellan raja ChatGPT:n asetuksissa.",
-      "openAiPlans": "Avaa AI-tilaukset"
+      "openAiPlans": "Avaa tilivalikko"
     },
     "engineModels": {
       "ariaLabel": "Mallit: {engine}",

@@ -1745,10 +1745,10 @@
     "providerError": {
       "chooseModel": "Wybierz model",
       "upgrade": "Ulepsz plan",
-      "openAiPlans": "Otwórz Plany AI",
+      "openAiPlans": "Otwórz menu konta",
       "chatGptMissing": {
         "title": "Zaloguj się do ChatGPT na tym komputerze",
-        "description": "Wybrany model ChatGPT wymaga zalogowania do ChatGPT na tym komputerze. Zaloguj się w sekcji Plany AI lub wybierz inny model."
+        "description": "Wybrany model ChatGPT wymaga zalogowania do ChatGPT na tym komputerze. Zaloguj się z menu konta lub wybierz inny model."
       },
       "keyNeeded": {
         "title": "Potrzebny klucz dostawcy",
@@ -1774,7 +1774,7 @@
       },
       "chatGptAuth": {
         "title": "Zaloguj się ponownie do ChatGPT",
-        "description": "ChatGPT zakończył logowanie tego komputera. Zaloguj się ponownie w sekcji Plany AI lub wybierz inny model."
+        "description": "ChatGPT zakończył logowanie tego komputera. Zaloguj się ponownie z menu konta lub wybierz inny model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT nie pozwala używać Stelli na tym koncie",
@@ -1790,7 +1790,7 @@
       },
       "geminiLogin": {
         "title": "Gemini jest wylogowany na tym komputerze",
-        "description": "Zaloguj się przez Google w sekcji Plany AI lub wybierz inny model."
+        "description": "Zaloguj się przez Google z menu konta lub wybierz inny model."
       },
       "providerUsageLimit": {
         "title": "Osiągnięto limit dostawcy modelu",
@@ -3900,7 +3900,7 @@
       "openChatgptAgain": "Otwórz ChatGPT ponownie",
       "pasteHintChatgpt": "Skopiuj adres strony otwartej przez ChatGPT i wklej go tutaj.",
       "pastePlaceholderUrl": "Wklej tutaj adres",
-      "planUsageOffBody": "Wybierz na koncie „Włącz korzystanie z planu ChatGPT” albo inny model.",
+      "planUsageOffBody": "W menu konta kliknij „Zaloguj się” przy tym koncie albo wybierz inny model.",
       "planUsageOffTitle": "Zalogowano, ale korzystanie z planu ChatGPT nie jest włączone",
       "remove": "Usuń",
       "removed": "Usunięto.",
@@ -3942,7 +3942,7 @@
       "continueWithChatgpt": "Kontynuuj z ChatGPT",
       "planWelcomeTitle": "Korzystasz ze swojego planu ChatGPT",
       "planWelcomeBody": "Żądania do ChatGPT w Stelli są wliczane do Twojego planu ChatGPT. Sprawdź użycie i ustaw limit dla Stelli w ustawieniach ChatGPT.",
-      "openAiPlans": "Otwórz Plany AI"
+      "openAiPlans": "Otwórz menu konta"
     },
     "engineModels": {
       "ariaLabel": "Modele {engine}",

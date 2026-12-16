@@ -1721,10 +1721,10 @@
     "providerError": {
       "chooseModel": "Elegir modelo",
       "upgrade": "Mejorar plan",
-      "openAiPlans": "Abrir Planes de IA",
+      "openAiPlans": "Abrir el menú de la cuenta",
       "chatGptMissing": {
         "title": "Inicia sesión en ChatGPT en este ordenador",
-        "description": "El modelo de ChatGPT que has seleccionado necesita que inicies sesión en ChatGPT aquí. Inicia sesión en Planes de IA o elige otro modelo."
+        "description": "El modelo de ChatGPT que has seleccionado necesita que inicies sesión en ChatGPT aquí. Inicia sesión desde el menú de la cuenta o elige otro modelo."
       },
       "keyNeeded": {
         "title": "Se necesita la clave del proveedor",
@@ -1750,7 +1750,7 @@
       },
       "chatGptAuth": {
         "title": "Vuelve a iniciar sesión en ChatGPT",
-        "description": "ChatGPT cerró la sesión de este ordenador. Vuelve a iniciar sesión en Planes de IA o elige otro modelo."
+        "description": "ChatGPT cerró la sesión de este ordenador. Vuelve a iniciar sesión desde el menú de la cuenta o elige otro modelo."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT no permite usar Stella con esta cuenta",
@@ -1766,7 +1766,7 @@
       },
       "geminiLogin": {
         "title": "La sesión de Gemini está cerrada en este ordenador",
-        "description": "Inicia sesión con Google en Planes de IA o elige otro modelo."
+        "description": "Inicia sesión con Google desde el menú de la cuenta o elige otro modelo."
       },
       "providerUsageLimit": {
         "title": "Se alcanzó el límite de tu proveedor de modelos",
@@ -3868,7 +3868,7 @@
       "openChatgptAgain": "Abrir ChatGPT de nuevo",
       "pasteHintChatgpt": "Copia la dirección de la página que abre ChatGPT y pégala aquí.",
       "pastePlaceholderUrl": "Pega la dirección aquí",
-      "planUsageOffBody": "Elige «Activar el uso del plan de ChatGPT» en la cuenta o usa otro modelo.",
+      "planUsageOffBody": "Pulsa «Iniciar sesión» junto a la cuenta en el menú de la cuenta o elige otro modelo.",
       "planUsageOffTitle": "Sesión iniciada, pero el uso del plan de ChatGPT no está activado",
       "remove": "Eliminar",
       "removed": "Eliminada.",
@@ -3910,7 +3910,7 @@
       "continueWithChatgpt": "Continuar con ChatGPT",
       "planWelcomeTitle": "Estás usando tu plan de ChatGPT",
       "planWelcomeBody": "Las solicitudes a ChatGPT en Stella cuentan para tu plan de ChatGPT. Revisa el uso y define el límite de Stella en los Ajustes de ChatGPT.",
-      "openAiPlans": "Abrir Planes de IA"
+      "openAiPlans": "Abrir el menú de la cuenta"
     },
     "engineModels": {
       "ariaLabel": "Modelos de {engine}",

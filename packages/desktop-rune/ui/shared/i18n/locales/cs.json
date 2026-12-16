@@ -1745,10 +1745,10 @@
     "providerError": {
       "chooseModel": "Vybrat model",
       "upgrade": "Upgradovat",
-      "openAiPlans": "Otevřít Tarify AI",
+      "openAiPlans": "Otevřít nabídku účtu",
       "chatGptMissing": {
         "title": "Přihlaste se k ChatGPT na tomto počítači",
-        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se v části Tarify AI, nebo vyberte jiný model."
+        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se z nabídky účtu, nebo vyberte jiný model."
       },
       "keyNeeded": {
         "title": "Je potřeba klíč poskytovatele",
@@ -1774,7 +1774,7 @@
       },
       "chatGptAuth": {
         "title": "Přihlaste se k ChatGPT znovu",
-        "description": "ChatGPT ukončil přihlášení tohoto počítače. Přihlaste se znovu v části Tarify AI, nebo vyberte jiný model."
+        "description": "ChatGPT ukončil přihlášení tohoto počítače. Přihlaste se znovu z nabídky účtu, nebo vyberte jiný model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT u tohoto účtu používání ve Stelle neumožňuje",
@@ -1790,7 +1790,7 @@
       },
       "geminiLogin": {
         "title": "Gemini je na tomto počítači odhlášen",
-        "description": "Přihlaste se přes Google v části Tarify AI, nebo vyberte jiný model."
+        "description": "Přihlaste se přes Google z nabídky účtu, nebo vyberte jiný model."
       },
       "providerUsageLimit": {
         "title": "Byl dosažen limit poskytovatele modelu",
@@ -3900,7 +3900,7 @@
       "openChatgptAgain": "Znovu otevřít ChatGPT",
       "pasteHintChatgpt": "Zkopírujte adresu stránky, kterou ChatGPT otevře, a vložte ji sem.",
       "pastePlaceholderUrl": "Sem vložte adresu",
-      "planUsageOffBody": "U účtu zvolte „Povolit používání tarifu ChatGPT“, nebo vyberte jiný model.",
+      "planUsageOffBody": "V nabídce účtu klikněte u daného účtu na „Přihlásit se“, nebo vyberte jiný model.",
       "planUsageOffTitle": "Přihlášeno, ale používání tarifu ChatGPT není povolené",
       "remove": "Odebrat",
       "removed": "Odebráno.",
@@ -3942,7 +3942,7 @@
       "continueWithChatgpt": "Pokračovat s ChatGPT",
       "planWelcomeTitle": "Používáte svůj tarif ChatGPT",
       "planWelcomeBody": "Požadavky na ChatGPT ve Stelle se započítávají do vašeho tarifu ChatGPT. Využití zkontrolujete a limit pro Stellu nastavíte v nastavení ChatGPT.",
-      "openAiPlans": "Otevřít Tarify AI"
+      "openAiPlans": "Otevřít nabídku účtu"
     },
     "engineModels": {
       "ariaLabel": "Modely {engine}",

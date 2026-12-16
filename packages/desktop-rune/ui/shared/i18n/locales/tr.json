@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Model seç",
       "upgrade": "Yükselt",
-      "openAiPlans": "Yapay zekâ planlarını aç",
+      "openAiPlans": "Hesap menüsünü aç",
       "chatGptMissing": {
         "title": "Bu bilgisayarda ChatGPT oturumu aç",
-        "description": "Seçtiğin ChatGPT modeli için burada ChatGPT oturumunun açık olması gerekiyor. Yapay zekâ planları bölümünden oturum aç veya başka bir model seç."
+        "description": "Seçtiğin ChatGPT modeli için burada ChatGPT oturumunun açık olması gerekiyor. Hesap menüsünden oturum aç veya başka bir model seç."
       },
       "keyNeeded": {
         "title": "Sağlayıcı anahtarı gerekli",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT'de yeniden oturum aç",
-        "description": "ChatGPT bu bilgisayardaki oturumu sonlandırdı. Yapay zekâ planları bölümünden yeniden oturum aç veya başka bir model seç."
+        "description": "ChatGPT bu bilgisayardaki oturumu sonlandırdı. Hesap menüsünden yeniden oturum aç veya başka bir model seç."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT bu hesapta Stella'yı çalıştırmıyor",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Bu bilgisayarda Gemini oturumu kapalı",
-        "description": "Yapay zekâ planları bölümünden Google ile oturum aç veya başka bir model seç."
+        "description": "Hesap menüsünden Google ile oturum aç veya başka bir model seç."
       },
       "providerUsageLimit": {
         "title": "Model sağlayıcının sınırına ulaşıldı",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "ChatGPT'yi yeniden aç",
       "pasteHintChatgpt": "ChatGPT'nin açtığı sayfanın adresini kopyalayıp buraya yapıştır.",
       "pastePlaceholderUrl": "Adresi buraya yapıştır",
-      "planUsageOffBody": "Hesapta “ChatGPT planı kullanımını etkinleştir” seçeneğini ya da başka bir model seç.",
+      "planUsageOffBody": "Hesap menüsünde ilgili hesabın yanındaki “Giriş yap” düğmesine bas veya başka bir model seç.",
       "planUsageOffTitle": "Oturum açık, ancak ChatGPT planı kullanımı etkin değil",
       "remove": "Kaldır",
       "removed": "Kaldırıldı.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "ChatGPT ile devam et",
       "planWelcomeTitle": "ChatGPT planınızı kullanıyorsunuz",
       "planWelcomeBody": "Stella'daki ChatGPT istekleri ChatGPT planınızdan düşer. Kullanımı ChatGPT Ayarları'ndan inceleyin ve Stella'nın limitini oradan belirleyin.",
-      "openAiPlans": "Yapay zekâ planlarını aç"
+      "openAiPlans": "Hesap menüsünü aç"
     },
     "engineModels": {
       "ariaLabel": "{engine} modelleri",

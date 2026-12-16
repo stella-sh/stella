@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "Chọn mô hình",
       "upgrade": "Nâng cấp",
-      "openAiPlans": "Mở Gói AI",
+      "openAiPlans": "Mở menu tài khoản",
       "chatGptMissing": {
         "title": "Đăng nhập ChatGPT trên máy tính này",
-        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập trong Gói AI, hoặc chọn mô hình khác."
+        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "keyNeeded": {
         "title": "Cần khóa nhà cung cấp",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "Đăng nhập lại ChatGPT",
-        "description": "ChatGPT đã kết thúc phiên đăng nhập của máy tính này. Hãy đăng nhập lại trong Gói AI, hoặc chọn mô hình khác."
+        "description": "ChatGPT đã kết thúc phiên đăng nhập của máy tính này. Hãy đăng nhập lại từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT không chạy Stella trên tài khoản này",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini đã đăng xuất trên máy tính này",
-        "description": "Hãy đăng nhập bằng Google trong Gói AI, hoặc chọn mô hình khác."
+        "description": "Hãy đăng nhập bằng Google từ menu tài khoản, hoặc chọn mô hình khác."
       },
       "providerUsageLimit": {
         "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "Mở lại ChatGPT",
       "pasteHintChatgpt": "Sao chép địa chỉ trang ChatGPT mở ra và dán vào đây.",
       "pastePlaceholderUrl": "Dán địa chỉ vào đây",
-      "planUsageOffBody": "Chọn “Bật sử dụng gói ChatGPT” trên tài khoản hoặc chọn mô hình khác.",
+      "planUsageOffBody": "Nhấn “Đăng nhập” ở tài khoản đó trong menu tài khoản, hoặc chọn mô hình khác.",
       "planUsageOffTitle": "Đã đăng nhập, nhưng chưa bật sử dụng gói ChatGPT",
       "remove": "Xóa",
       "removed": "Đã xóa.",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "Tiếp tục với ChatGPT",
       "planWelcomeTitle": "Bạn đang dùng gói ChatGPT của mình",
       "planWelcomeBody": "Các yêu cầu ChatGPT trong Stella được tính vào gói ChatGPT của bạn. Xem mức sử dụng và đặt giới hạn cho Stella trong Cài đặt ChatGPT.",
-      "openAiPlans": "Mở Gói AI"
+      "openAiPlans": "Mở menu tài khoản"
     },
     "engineModels": {
       "ariaLabel": "Mô hình {engine}",

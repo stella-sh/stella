@@ -1721,10 +1721,10 @@
     "providerError": {
       "chooseModel": "Escolher modelo",
       "upgrade": "Mudar plano",
-      "openAiPlans": "Abrir Planos de IA",
+      "openAiPlans": "Abrir menu da conta",
       "chatGptMissing": {
         "title": "Entre no ChatGPT neste computador",
-        "description": "O modelo do ChatGPT selecionado precisa que você entre no ChatGPT aqui. Faça login em Planos de IA ou escolha outro modelo."
+        "description": "O modelo do ChatGPT selecionado precisa que você entre no ChatGPT aqui. Faça login pelo menu da conta ou escolha outro modelo."
       },
       "keyNeeded": {
         "title": "Chave do provedor necessária",
@@ -1750,7 +1750,7 @@
       },
       "chatGptAuth": {
         "title": "Entre no ChatGPT novamente",
-        "description": "O ChatGPT encerrou o login deste computador. Entre novamente em Planos de IA ou escolha outro modelo."
+        "description": "O ChatGPT encerrou o login deste computador. Entre novamente pelo menu da conta ou escolha outro modelo."
       },
       "chatGptPlanUnavailable": {
         "title": "O ChatGPT não permite usar a Stella com esta conta",
@@ -1766,7 +1766,7 @@
       },
       "geminiLogin": {
         "title": "O Gemini está desconectado neste computador",
-        "description": "Entre com o Google em Planos de IA ou escolha outro modelo."
+        "description": "Entre com o Google pelo menu da conta ou escolha outro modelo."
       },
       "providerUsageLimit": {
         "title": "O limite do seu provedor de modelos foi atingido",
@@ -3868,7 +3868,7 @@
       "openChatgptAgain": "Abrir o ChatGPT novamente",
       "pasteHintChatgpt": "Copie o endereço da página que o ChatGPT abrir e cole aqui.",
       "pastePlaceholderUrl": "Cole o endereço aqui",
-      "planUsageOffBody": "Escolha “Ativar uso do plano do ChatGPT” na conta ou outro modelo.",
+      "planUsageOffBody": "Clique em “Entrar” ao lado da conta no menu da conta ou escolha outro modelo.",
       "planUsageOffTitle": "Conectado, mas o uso do plano do ChatGPT não está ativado",
       "remove": "Remover",
       "removed": "Removida.",
@@ -3910,7 +3910,7 @@
       "continueWithChatgpt": "Continuar com o ChatGPT",
       "planWelcomeTitle": "Você está usando seu plano do ChatGPT",
       "planWelcomeBody": "As solicitações ao ChatGPT na Stella contam no seu plano do ChatGPT. Confira o uso e defina o limite da Stella nas Configurações do ChatGPT.",
-      "openAiPlans": "Abrir Planos de IA"
+      "openAiPlans": "Abrir menu da conta"
     },
     "engineModels": {
       "ariaLabel": "Modelos da {engine}",

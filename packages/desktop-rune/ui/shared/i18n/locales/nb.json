@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Velg modell",
       "upgrade": "Oppgrader",
-      "openAiPlans": "Åpne AI-abonnementer",
+      "openAiPlans": "Åpne kontomenyen",
       "chatGptMissing": {
         "title": "Logg inn på ChatGPT på denne datamaskinen",
-        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn under AI-abonnementer, eller velg en annen modell."
+        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn fra kontomenyen, eller velg en annen modell."
       },
       "keyNeeded": {
         "title": "Leverandørnøkkel kreves",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Logg inn på ChatGPT igjen",
-        "description": "ChatGPT har avsluttet innloggingen på denne datamaskinen. Logg inn igjen under AI-abonnementer, eller velg en annen modell."
+        "description": "ChatGPT har avsluttet innloggingen på denne datamaskinen. Logg inn igjen fra kontomenyen, eller velg en annen modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT vil ikke kjøre Stella på denne kontoen",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini er logget ut på denne datamaskinen",
-        "description": "Logg inn med Google under AI-abonnementer, eller velg en annen modell."
+        "description": "Logg inn med Google fra kontomenyen, eller velg en annen modell."
       },
       "providerUsageLimit": {
         "title": "Grensen hos modelleverandøren din er nådd",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "Åpne ChatGPT igjen",
       "pasteHintChatgpt": "Kopier adressen til siden ChatGPT åpner, og lim den inn her.",
       "pastePlaceholderUrl": "Lim inn adressen her",
-      "planUsageOffBody": "Velg «Slå på bruk av ChatGPT-abonnement» på kontoen, eller velg en annen modell.",
+      "planUsageOffBody": "Trykk på «Logg inn» ved kontoen i kontomenyen, eller velg en annen modell.",
       "planUsageOffTitle": "Pålogget, men bruk av ChatGPT-abonnementet er ikke slått på",
       "remove": "Fjern",
       "removed": "Fjernet.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Fortsett med ChatGPT",
       "planWelcomeTitle": "Du bruker ChatGPT-abonnementet ditt",
       "planWelcomeBody": "ChatGPT-forespørsler i Stella teller mot ChatGPT-abonnementet ditt. Se bruken og angi Stellas grense i innstillingene i ChatGPT.",
-      "openAiPlans": "Åpne AI-abonnementer"
+      "openAiPlans": "Åpne kontomenyen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",

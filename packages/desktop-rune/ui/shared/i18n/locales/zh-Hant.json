@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "選擇模型",
       "upgrade": "升級方案",
-      "openAiPlans": "開啟 AI 方案",
+      "openAiPlans": "開啟帳戶選單",
       "chatGptMissing": {
         "title": "在這台電腦上登入 ChatGPT",
-        "description": "你選擇的 ChatGPT 模型需要在這台電腦上登入 ChatGPT。請在「AI 方案」中登入，或選擇其他模型。"
+        "description": "你選擇的 ChatGPT 模型需要在這台電腦上登入 ChatGPT。請在帳戶選單中登入，或選擇其他模型。"
       },
       "keyNeeded": {
         "title": "需要供應商金鑰",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "重新登入 ChatGPT",
-        "description": "ChatGPT 已結束這台電腦的登入狀態。請在「AI 方案」中重新登入，或選擇其他模型。"
+        "description": "ChatGPT 已結束這台電腦的登入狀態。請在帳戶選單中重新登入，或選擇其他模型。"
       },
       "chatGptPlanUnavailable": {
         "title": "此帳號的 ChatGPT 無法用於 Stella",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "這台電腦上的 Gemini 已登出",
-        "description": "請在「AI 方案」中使用 Google 登入，或選擇其他模型。"
+        "description": "請在帳戶選單中使用 Google 登入，或選擇其他模型。"
       },
       "providerUsageLimit": {
         "title": "已達到模型供應商的限制",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "再次開啟 ChatGPT",
       "pasteHintChatgpt": "複製 ChatGPT 開啟的頁面網址並貼到這裡。",
       "pastePlaceholderUrl": "在此貼上網址",
-      "planUsageOffBody": "請在帳號上選擇「啟用 ChatGPT 方案使用」，或選擇其他模型。",
+      "planUsageOffBody": "請在帳戶選單中點選該帳戶的「登入」，或選擇其他模型。",
       "planUsageOffTitle": "已登入，但未啟用 ChatGPT 方案使用",
       "remove": "移除",
       "removed": "已移除。",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "使用 ChatGPT 繼續",
       "planWelcomeTitle": "你正在使用 ChatGPT 方案",
       "planWelcomeBody": "Stella 中的 ChatGPT 請求會計入你的 ChatGPT 方案。請在 ChatGPT 設定中查看用量並設定 Stella 的上限。",
-      "openAiPlans": "開啟 AI 訂閱"
+      "openAiPlans": "開啟帳戶選單"
     },
     "engineModels": {
       "ariaLabel": "{engine} 模型",

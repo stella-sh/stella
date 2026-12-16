@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "मॉडल चुनें",
       "upgrade": "अपग्रेड करें",
-      "openAiPlans": "AI प्लान खोलें",
+      "openAiPlans": "खाता मेनू खोलें",
       "chatGptMissing": {
         "title": "इस कंप्यूटर पर ChatGPT में साइन इन करें",
-        "description": "आपके चुने हुए ChatGPT मॉडल के लिए यहाँ ChatGPT में साइन इन होना ज़रूरी है। AI प्लान में साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+        "description": "आपके चुने हुए ChatGPT मॉडल के लिए यहाँ ChatGPT में साइन इन होना ज़रूरी है। खाता मेनू से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
       },
       "keyNeeded": {
         "title": "प्रदाता की कुंजी चाहिए",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT में फिर से साइन इन करें",
-        "description": "ChatGPT ने इस कंप्यूटर का साइन-इन समाप्त कर दिया। AI प्लान में फिर से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+        "description": "ChatGPT ने इस कंप्यूटर का साइन-इन समाप्त कर दिया। खाता मेनू से फिर से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT इस खाते पर Stella नहीं चलाएगा",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "इस कंप्यूटर पर Gemini साइन आउट है",
-        "description": "AI प्लान में Google से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+        "description": "खाता मेनू में Google से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
       },
       "providerUsageLimit": {
         "title": "आपके मॉडल प्रदाता की सीमा पूरी हो गई",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "ChatGPT फिर से खोलें",
       "pasteHintChatgpt": "ChatGPT जो पेज खोलता है उसका पता कॉपी करके यहाँ पेस्ट करें।",
       "pastePlaceholderUrl": "पता यहां पेस्ट करें",
-      "planUsageOffBody": "खाते पर “ChatGPT प्लान का उपयोग चालू करें” चुनें, या कोई दूसरा मॉडल चुनें।",
+      "planUsageOffBody": "खाता मेनू में उस खाते पर “साइन इन” दबाएँ, या कोई दूसरा मॉडल चुनें।",
       "planUsageOffTitle": "साइन इन है, लेकिन ChatGPT प्लान का उपयोग चालू नहीं है",
       "remove": "हटाएं",
       "removed": "हटा दिया गया।",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "ChatGPT के साथ जारी रखें",
       "planWelcomeTitle": "आप अपना ChatGPT प्लान इस्तेमाल कर रहे हैं",
       "planWelcomeBody": "Stella में ChatGPT अनुरोध आपके ChatGPT प्लान में गिने जाते हैं। ChatGPT सेटिंग्स में उपयोग देखें और Stella की सीमा सेट करें।",
-      "openAiPlans": "AI प्लान खोलें"
+      "openAiPlans": "खाता मेनू खोलें"
     },
     "engineModels": {
       "ariaLabel": "{engine} मॉडल",

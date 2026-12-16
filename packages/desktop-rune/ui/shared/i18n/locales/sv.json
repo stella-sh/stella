@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Välj modell",
       "upgrade": "Uppgradera",
-      "openAiPlans": "Öppna AI-abonnemang",
+      "openAiPlans": "Öppna kontomenyn",
       "chatGptMissing": {
         "title": "Logga in på ChatGPT på den här datorn",
-        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in under AI-abonnemang eller välj en annan modell."
+        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in från kontomenyn eller välj en annan modell."
       },
       "keyNeeded": {
         "title": "Leverantörsnyckel krävs",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Logga in på ChatGPT igen",
-        "description": "ChatGPT har avslutat inloggningen på den här datorn. Logga in igen under AI-abonnemang eller välj en annan modell."
+        "description": "ChatGPT har avslutat inloggningen på den här datorn. Logga in igen från kontomenyn eller välj en annan modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT kör inte Stella på det här kontot",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini är utloggat på den här datorn",
-        "description": "Logga in med Google under AI-abonnemang eller välj en annan modell."
+        "description": "Logga in med Google från kontomenyn eller välj en annan modell."
       },
       "providerUsageLimit": {
         "title": "Din modelleverantörs gräns har nåtts",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "Öppna ChatGPT igen",
       "pasteHintChatgpt": "Kopiera adressen till sidan som ChatGPT öppnar och klistra in den här.",
       "pastePlaceholderUrl": "Klistra in adressen här",
-      "planUsageOffBody": "Välj ”Aktivera användning av ChatGPT-abonnemang” på kontot, eller välj en annan modell.",
+      "planUsageOffBody": "Tryck på ”Logga in” vid kontot i kontomenyn, eller välj en annan modell.",
       "planUsageOffTitle": "Inloggad, men användning av ChatGPT-abonnemanget är inte aktiverad",
       "remove": "Ta bort",
       "removed": "Borttaget.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Fortsätt med ChatGPT",
       "planWelcomeTitle": "Du använder ditt ChatGPT-abonnemang",
       "planWelcomeBody": "ChatGPT-förfrågningar i Stella räknas mot ditt ChatGPT-abonnemang. Granska användningen och ange Stellas gräns i inställningarna i ChatGPT.",
-      "openAiPlans": "Öppna AI-abonnemang"
+      "openAiPlans": "Öppna kontomenyn"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",

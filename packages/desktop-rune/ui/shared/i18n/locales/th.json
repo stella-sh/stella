@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "เลือกโมเดล",
       "upgrade": "อัปเกรด",
-      "openAiPlans": "เปิดแพ็กเกจ AI",
+      "openAiPlans": "เปิดเมนูบัญชี",
       "chatGptMissing": {
         "title": "ลงชื่อเข้าใช้ ChatGPT บนคอมพิวเตอร์เครื่องนี้",
-        "description": "โมเดล ChatGPT ที่คุณเลือกต้องลงชื่อเข้าใช้ ChatGPT บนเครื่องนี้ก่อน ลงชื่อเข้าใช้ได้ที่แพ็กเกจ AI หรือเลือกโมเดลอื่น"
+        "description": "โมเดล ChatGPT ที่คุณเลือกต้องลงชื่อเข้าใช้ ChatGPT บนเครื่องนี้ก่อน ลงชื่อเข้าใช้ได้ที่เมนูบัญชี หรือเลือกโมเดลอื่น"
       },
       "keyNeeded": {
         "title": "ต้องใช้คีย์ของผู้ให้บริการ",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "ลงชื่อเข้าใช้ ChatGPT อีกครั้ง",
-        "description": "ChatGPT ยุติการลงชื่อเข้าใช้ของคอมพิวเตอร์เครื่องนี้แล้ว ลงชื่อเข้าใช้อีกครั้งในแพ็กเกจ AI หรือเลือกโมเดลอื่น"
+        "description": "ChatGPT ยุติการลงชื่อเข้าใช้ของคอมพิวเตอร์เครื่องนี้แล้ว ลงชื่อเข้าใช้อีกครั้งในเมนูบัญชี หรือเลือกโมเดลอื่น"
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT ไม่ให้ใช้ Stella ด้วยบัญชีนี้",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini ออกจากระบบอยู่บนคอมพิวเตอร์เครื่องนี้",
-        "description": "ลงชื่อเข้าใช้ด้วย Google ที่แพ็กเกจ AI หรือเลือกโมเดลอื่น"
+        "description": "ลงชื่อเข้าใช้ด้วย Google ที่เมนูบัญชี หรือเลือกโมเดลอื่น"
       },
       "providerUsageLimit": {
         "title": "ถึงขีดจำกัดของผู้ให้บริการโมเดลแล้ว",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "เปิด ChatGPT อีกครั้ง",
       "pasteHintChatgpt": "คัดลอกที่อยู่ของหน้าที่ ChatGPT เปิด แล้ววางที่นี่",
       "pastePlaceholderUrl": "วางที่อยู่ที่นี่",
-      "planUsageOffBody": "เลือก “เปิดใช้แพ็กเกจ ChatGPT” ที่บัญชี หรือเลือกโมเดลอื่น",
+      "planUsageOffBody": "กด “เข้าสู่ระบบ” ที่บัญชีนั้นในเมนูบัญชี หรือเลือกโมเดลอื่น",
       "planUsageOffTitle": "ลงชื่อเข้าใช้แล้ว แต่ยังไม่ได้เปิดใช้แพ็กเกจ ChatGPT",
       "remove": "ลบ",
       "removed": "ลบแล้ว",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "ดำเนินการต่อด้วย ChatGPT",
       "planWelcomeTitle": "คุณกำลังใช้แพ็กเกจ ChatGPT ของคุณ",
       "planWelcomeBody": "คำขอ ChatGPT ใน Stella จะนับรวมในโควตาแพ็กเกจ ChatGPT ของคุณ ตรวจสอบการใช้งานและกำหนดขีดจำกัดของ Stella ได้ในการตั้งค่า ChatGPT",
-      "openAiPlans": "เปิดแพ็กเกจ AI"
+      "openAiPlans": "เปิดเมนูบัญชี"
     },
     "engineModels": {
       "ariaLabel": "โมเดล {engine}",

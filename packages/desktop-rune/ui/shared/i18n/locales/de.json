@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Modell auswählen",
       "upgrade": "Upgrade",
-      "openAiPlans": "KI-Abos öffnen",
+      "openAiPlans": "Kontomenü öffnen",
       "chatGptMissing": {
         "title": "Melde dich auf diesem Computer bei ChatGPT an",
-        "description": "Für dein ausgewähltes ChatGPT-Modell musst du hier bei ChatGPT angemeldet sein. Melde dich unter KI-Abos an oder wähle ein anderes Modell."
+        "description": "Für dein ausgewähltes ChatGPT-Modell musst du hier bei ChatGPT angemeldet sein. Melde dich über das Kontomenü an oder wähle ein anderes Modell."
       },
       "keyNeeded": {
         "title": "Anbieterschlüssel erforderlich",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Melde dich erneut bei ChatGPT an",
-        "description": "ChatGPT hat die Anmeldung dieses Computers beendet. Melde dich unter KI-Abos erneut an oder wähle ein anderes Modell."
+        "description": "ChatGPT hat die Anmeldung dieses Computers beendet. Melde dich über das Kontomenü erneut an oder wähle ein anderes Modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT lässt Stella mit diesem Konto nicht zu",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini ist auf diesem Computer abgemeldet",
-        "description": "Melde dich unter KI-Abos mit Google an oder wähle ein anderes Modell."
+        "description": "Melde dich über das Kontomenü mit Google an oder wähle ein anderes Modell."
       },
       "providerUsageLimit": {
         "title": "Das Limit deines Modellanbieters ist erreicht",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "ChatGPT erneut öffnen",
       "pasteHintChatgpt": "Kopiere die Adresse der Seite, die ChatGPT öffnet, und füge sie hier ein.",
       "pastePlaceholderUrl": "Adresse hier einfügen",
-      "planUsageOffBody": "Wähle beim Konto „Nutzung des ChatGPT-Abos aktivieren“ oder ein anderes Modell.",
+      "planUsageOffBody": "Klicke im Kontomenü beim jeweiligen Konto auf „Anmelden“ oder wähle ein anderes Modell.",
       "planUsageOffTitle": "Angemeldet, aber die Nutzung des ChatGPT-Abos ist nicht aktiviert",
       "remove": "Entfernen",
       "removed": "Entfernt.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Mit ChatGPT fortfahren",
       "planWelcomeTitle": "Du nutzt dein ChatGPT-Abo",
       "planWelcomeBody": "ChatGPT-Anfragen in Stella werden auf dein ChatGPT-Abo angerechnet. Prüfe die Nutzung und lege Stellas Limit in den ChatGPT-Einstellungen fest.",
-      "openAiPlans": "KI-Abos öffnen"
+      "openAiPlans": "Kontomenü öffnen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-Modelle",

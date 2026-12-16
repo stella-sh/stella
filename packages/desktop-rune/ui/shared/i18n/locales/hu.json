@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Modell választása",
       "upgrade": "Csomag váltása",
-      "openAiPlans": "AI-csomagok megnyitása",
+      "openAiPlans": "Fiókmenü megnyitása",
       "chatGptMissing": {
         "title": "Jelentkezz be a ChatGPT-be ezen a számítógépen",
-        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be az AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be a fiókmenüből, vagy válassz másik modellt."
       },
       "keyNeeded": {
         "title": "Szolgáltatói kulcs szükséges",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Jelentkezz be újra a ChatGPT-be",
-        "description": "A ChatGPT megszüntette ennek a számítógépnek a bejelentkezését. Jelentkezz be újra az AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "A ChatGPT megszüntette ennek a számítógépnek a bejelentkezését. Jelentkezz be újra a fiókmenüből, vagy válassz másik modellt."
       },
       "chatGptPlanUnavailable": {
         "title": "A ChatGPT ezzel a fiókkal nem futtatja a Stellát",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "A Gemini ki van jelentkezve ezen a számítógépen",
-        "description": "Jelentkezz be Google-lel az AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "Jelentkezz be Google-lel a fiókmenüből, vagy válassz másik modellt."
       },
       "providerUsageLimit": {
         "title": "Elérted a modellszolgáltatód korlátját",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "ChatGPT megnyitása újra",
       "pasteHintChatgpt": "Másold ki a ChatGPT által megnyitott oldal címét, és illeszd be ide.",
       "pastePlaceholderUrl": "Illeszd be ide a címet",
-      "planUsageOffBody": "Válaszd a fióknál a „ChatGPT-előfizetés használatának engedélyezése” lehetőséget, vagy másik modellt.",
+      "planUsageOffBody": "Kattints a fiókmenüben a fiók melletti „Bejelentkezés” gombra, vagy válassz másik modellt.",
       "planUsageOffTitle": "Bejelentkezve, de a ChatGPT-csomag használata nincs engedélyezve",
       "remove": "Eltávolítás",
       "removed": "Eltávolítva.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Folytatás ChatGPT-vel",
       "planWelcomeTitle": "A ChatGPT-előfizetésedet használod",
       "planWelcomeBody": "A Stellában küldött ChatGPT-kérések a ChatGPT-előfizetésed keretét terhelik. A használatot a ChatGPT Beállításaiban tekintheted át, és ott állíthatod be a Stella korlátját is.",
-      "openAiPlans": "AI-csomagok megnyitása"
+      "openAiPlans": "Fiókmenü megnyitása"
     },
     "engineModels": {
       "ariaLabel": "{engine} modellek",

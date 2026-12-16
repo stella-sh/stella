@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "모델 선택",
       "upgrade": "업그레이드",
-      "openAiPlans": "AI 요금제 열기",
+      "openAiPlans": "계정 메뉴 열기",
       "chatGptMissing": {
         "title": "이 컴퓨터에서 ChatGPT에 로그인하세요",
-        "description": "선택한 ChatGPT 모델을 사용하려면 이 컴퓨터에서 ChatGPT에 로그인해야 합니다. AI 요금제에서 로그인하거나 다른 모델을 선택하세요."
+        "description": "선택한 ChatGPT 모델을 사용하려면 이 컴퓨터에서 ChatGPT에 로그인해야 합니다. 계정 메뉴에서 로그인하거나 다른 모델을 선택하세요."
       },
       "keyNeeded": {
         "title": "제공업체 키 필요",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT에 다시 로그인하세요",
-        "description": "ChatGPT가 이 컴퓨터의 로그인을 종료했습니다. AI 요금제에서 다시 로그인하거나 다른 모델을 선택하세요."
+        "description": "ChatGPT가 이 컴퓨터의 로그인을 종료했습니다. 계정 메뉴에서 다시 로그인하거나 다른 모델을 선택하세요."
       },
       "chatGptPlanUnavailable": {
         "title": "이 계정에서는 ChatGPT로 Stella를 실행할 수 없습니다",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "이 컴퓨터에서 Gemini가 로그아웃되어 있습니다",
-        "description": "AI 요금제에서 Google로 로그인하거나 다른 모델을 선택하세요."
+        "description": "계정 메뉴에서 Google로 로그인하거나 다른 모델을 선택하세요."
       },
       "providerUsageLimit": {
         "title": "모델 제공업체의 한도에 도달했습니다",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "ChatGPT 다시 열기",
       "pasteHintChatgpt": "ChatGPT가 연 페이지의 주소를 복사해 여기에 붙여넣으세요.",
       "pastePlaceholderUrl": "여기에 주소 붙여넣기",
-      "planUsageOffBody": "계정에서 ‘ChatGPT 요금제 사용 활성화’을 선택하거나 다른 모델을 고르세요.",
+      "planUsageOffBody": "계정 메뉴에서 해당 계정의 ‘로그인’을 누르거나 다른 모델을 선택하세요.",
       "planUsageOffTitle": "로그인했지만 ChatGPT 요금제 사용이 켜져 있지 않습니다",
       "remove": "삭제",
       "removed": "삭제했습니다.",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "ChatGPT로 계속하기",
       "planWelcomeTitle": "ChatGPT 요금제를 사용 중입니다",
       "planWelcomeBody": "Stella에서 보내는 ChatGPT 요청은 ChatGPT 요금제 사용량에서 차감됩니다. ChatGPT 설정에서 사용량을 확인하고 Stella의 한도를 설정하세요.",
-      "openAiPlans": "AI 요금제 열기"
+      "openAiPlans": "계정 메뉴 열기"
     },
     "engineModels": {
       "ariaLabel": "{engine} 모델",

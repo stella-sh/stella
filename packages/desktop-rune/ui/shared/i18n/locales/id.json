@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "Pilih model",
       "upgrade": "Tingkatkan",
-      "openAiPlans": "Buka Paket AI",
+      "openAiPlans": "Buka menu akun",
       "chatGptMissing": {
         "title": "Masuk ke ChatGPT di komputer ini",
-        "description": "Model ChatGPT yang kamu pilih memerlukan ChatGPT yang sudah masuk di sini. Masuk di Paket AI, atau pilih model lain."
+        "description": "Model ChatGPT yang kamu pilih memerlukan ChatGPT yang sudah masuk di sini. Masuk dari menu akun, atau pilih model lain."
       },
       "keyNeeded": {
         "title": "Kunci penyedia diperlukan",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "Masuk lagi ke ChatGPT",
-        "description": "ChatGPT mengakhiri sesi masuk di komputer ini. Masuk lagi di Paket AI, atau pilih model lain."
+        "description": "ChatGPT mengakhiri sesi masuk di komputer ini. Masuk lagi dari menu akun, atau pilih model lain."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT tidak mau menjalankan Stella di akun ini",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "Gemini sudah keluar di komputer ini",
-        "description": "Masuk dengan Google di Paket AI, atau pilih model lain."
+        "description": "Masuk dengan Google dari menu akun, atau pilih model lain."
       },
       "providerUsageLimit": {
         "title": "Batas penyedia modelmu tercapai",
@@ -3837,7 +3837,7 @@
       "openChatgptAgain": "Buka ChatGPT lagi",
       "pasteHintChatgpt": "Salin alamat halaman yang dibuka ChatGPT dan tempel di sini.",
       "pastePlaceholderUrl": "Tempel alamat di sini",
-      "planUsageOffBody": "Pilih “Aktifkan penggunaan paket ChatGPT” pada akun, atau pilih model lain.",
+      "planUsageOffBody": "Tekan “Masuk” pada akun tersebut di menu akun, atau pilih model lain.",
       "planUsageOffTitle": "Sudah masuk, tetapi penggunaan paket ChatGPT belum diaktifkan",
       "remove": "Hapus",
       "removed": "Dihapus.",
@@ -3879,7 +3879,7 @@
       "continueWithChatgpt": "Lanjutkan dengan ChatGPT",
       "planWelcomeTitle": "Anda menggunakan paket ChatGPT Anda",
       "planWelcomeBody": "Permintaan ChatGPT di Stella dihitung dari paket ChatGPT Anda. Tinjau penggunaan dan atur batas Stella di Pengaturan ChatGPT.",
-      "openAiPlans": "Buka Paket AI"
+      "openAiPlans": "Buka menu akun"
     },
     "engineModels": {
       "ariaLabel": "Model {engine}",

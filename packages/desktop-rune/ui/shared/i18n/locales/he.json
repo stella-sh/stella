@@ -1730,10 +1730,10 @@
     "providerError": {
       "chooseModel": "בחירת מודל",
       "upgrade": "שדרוג",
-      "openAiPlans": "פתיחת מינויי AI",
+      "openAiPlans": "פתיחת תפריט החשבון",
       "chatGptMissing": {
         "title": "התחברו ל-ChatGPT במחשב הזה",
-        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו במינויי AI, או בחרו מודל אחר."
+        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו מתפריט החשבון, או בחרו מודל אחר."
       },
       "keyNeeded": {
         "title": "נדרש מפתח ספק",
@@ -1759,7 +1759,7 @@
       },
       "chatGptAuth": {
         "title": "התחברו שוב ל-ChatGPT",
-        "description": "ChatGPT סיים את ההתחברות במחשב הזה. התחברו שוב במינויי AI, או בחרו מודל אחר."
+        "description": "ChatGPT סיים את ההתחברות במחשב הזה. התחברו שוב מתפריט החשבון, או בחרו מודל אחר."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT לא מאפשר להריץ את Stella בחשבון הזה",
@@ -1775,7 +1775,7 @@
       },
       "geminiLogin": {
         "title": "Gemini מנותק במחשב הזה",
-        "description": "התחברו עם Google במינויי AI, או בחרו מודל אחר."
+        "description": "התחברו עם Google מתפריט החשבון, או בחרו מודל אחר."
       },
       "providerUsageLimit": {
         "title": "הגעתם למגבלה של ספק המודל",
@@ -3879,7 +3879,7 @@
       "openChatgptAgain": "פתיחת ChatGPT שוב",
       "pasteHintChatgpt": "העתיקו את כתובת הדף ש-ChatGPT פותח והדביקו אותה כאן.",
       "pastePlaceholderUrl": "הדביקו את הכתובת כאן",
-      "planUsageOffBody": "בחרו ב“הפעלת השימוש במינוי ChatGPT” בחשבון, או במודל אחר.",
+      "planUsageOffBody": "לחצו על “התחברות” ליד החשבון בתפריט החשבון, או בחרו מודל אחר.",
       "planUsageOffTitle": "מחובר, אבל השימוש במינוי ChatGPT לא מופעל",
       "remove": "הסרה",
       "removed": "הוסר.",
@@ -3921,7 +3921,7 @@
       "continueWithChatgpt": "המשך עם ChatGPT",
       "planWelcomeTitle": "אתם משתמשים במינוי ה-ChatGPT שלכם",
       "planWelcomeBody": "בקשות ChatGPT ב-Stella נספרות במינוי ה-ChatGPT שלכם. אפשר לבדוק את השימוש ולהגדיר את המגבלה של Stella בהגדרות של ChatGPT.",
-      "openAiPlans": "פתיחת מינויי AI"
+      "openAiPlans": "פתיחת תפריט החשבון"
     },
     "engineModels": {
       "ariaLabel": "מודלים של {engine}",

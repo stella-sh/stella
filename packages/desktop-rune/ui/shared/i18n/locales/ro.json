@@ -1730,10 +1730,10 @@
     "providerError": {
       "chooseModel": "Alege modelul",
       "upgrade": "Upgrade",
-      "openAiPlans": "Deschide Abonamente AI",
+      "openAiPlans": "Deschide meniul contului",
       "chatGptMissing": {
         "title": "Conectează-te la ChatGPT pe acest computer",
-        "description": "Modelul ChatGPT selectat are nevoie ca ChatGPT să fie conectat aici. Conectează-te din Abonamente AI sau alege alt model."
+        "description": "Modelul ChatGPT selectat are nevoie ca ChatGPT să fie conectat aici. Conectează-te din meniul contului sau alege alt model."
       },
       "keyNeeded": {
         "title": "Este necesară cheia furnizorului",
@@ -1759,7 +1759,7 @@
       },
       "chatGptAuth": {
         "title": "Conectează-te din nou la ChatGPT",
-        "description": "ChatGPT a încheiat autentificarea acestui computer. Conectează-te din nou din Abonamente AI sau alege alt model."
+        "description": "ChatGPT a încheiat autentificarea acestui computer. Conectează-te din nou din meniul contului sau alege alt model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT nu permite folosirea Stella cu acest cont",
@@ -1775,7 +1775,7 @@
       },
       "geminiLogin": {
         "title": "Gemini este deconectat pe acest computer",
-        "description": "Conectează-te cu Google din Abonamente AI sau alege alt model."
+        "description": "Conectează-te cu Google din meniul contului sau alege alt model."
       },
       "providerUsageLimit": {
         "title": "Limita furnizorului tău de modele a fost atinsă",
@@ -3879,7 +3879,7 @@
       "openChatgptAgain": "Deschide din nou ChatGPT",
       "pasteHintChatgpt": "Copiază adresa paginii deschise de ChatGPT și lipește-o aici.",
       "pastePlaceholderUrl": "Lipește adresa aici",
-      "planUsageOffBody": "Alege „Activează utilizarea abonamentului ChatGPT” la cont sau alt model.",
+      "planUsageOffBody": "Apasă pe „Conectează-te” lângă cont în meniul contului sau alege alt model.",
       "planUsageOffTitle": "Conectat, dar utilizarea abonamentului ChatGPT nu este activată",
       "remove": "Elimină",
       "removed": "Eliminat.",
@@ -3921,7 +3921,7 @@
       "continueWithChatgpt": "Continuă cu ChatGPT",
       "planWelcomeTitle": "Folosești abonamentul tău ChatGPT",
       "planWelcomeBody": "Solicitările ChatGPT din Stella se scad din abonamentul tău ChatGPT. Verifică utilizarea și stabilește limita pentru Stella în setările ChatGPT.",
-      "openAiPlans": "Deschide abonamentele AI"
+      "openAiPlans": "Deschide meniul contului"
     },
     "engineModels": {
       "ariaLabel": "Modele {engine}",

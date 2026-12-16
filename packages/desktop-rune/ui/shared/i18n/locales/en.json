@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Choose model",
       "upgrade": "Upgrade",
-      "openAiPlans": "Open AI plans",
+      "openAiPlans": "Open account menu",
       "chatGptMissing": {
         "title": "Sign in to ChatGPT on this computer",
-        "description": "Your selected ChatGPT model needs ChatGPT signed in here. Sign in under AI plans, or pick another model."
+        "description": "Your selected ChatGPT model needs ChatGPT signed in here. Sign in from the Account menu, or pick another model."
       },
       "keyNeeded": {
         "title": "Provider key needed",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Sign in to ChatGPT again",
-        "description": "ChatGPT ended this computer's sign-in. Sign in again in AI plans, or choose another model."
+        "description": "ChatGPT ended this computer's sign-in. Sign in again from the Account menu, or choose another model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT won't run Stella on this account",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini is signed out on this computer",
-        "description": "Sign in with Google under AI plans, or choose another model."
+        "description": "Sign in with Google from the Account menu, or choose another model."
       },
       "providerUsageLimit": {
         "title": "Your model provider's limit was reached",
@@ -3858,7 +3858,7 @@
       "openChatgptAgain": "Open ChatGPT again",
       "pasteHintChatgpt": "Copy the address of the page ChatGPT opens and paste it here.",
       "pastePlaceholderUrl": "Paste the address here",
-      "planUsageOffBody": "Choose “Enable ChatGPT plan use” on the account, or pick another model.",
+      "planUsageOffBody": "Press Sign in on the account in the Account menu, or pick another model.",
       "planUsageOffTitle": "Signed in, but ChatGPT plan use isn't enabled",
       "remove": "Remove",
       "removed": "Removed.",
@@ -3900,7 +3900,7 @@
       "continueWithChatgpt": "Continue with ChatGPT",
       "planWelcomeTitle": "You're using your ChatGPT plan",
       "planWelcomeBody": "ChatGPT requests in Stella count against your ChatGPT plan. Review usage and set Stella's limit in ChatGPT Settings.",
-      "openAiPlans": "Open AI plans"
+      "openAiPlans": "Open account menu"
     },
     "engineModels": {
       "ariaLabel": "{engine} models",
