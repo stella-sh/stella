@@ -1,4 +1,5 @@
 import { readBoundedResponseBytes } from "./bounded-body.js";
+import { withInfrastructureDeadline } from "./build-session/shared/keys.js";
 import { BACKGROUND_HOLD_MAX_MS } from "./code-wake-capability.js";
 import { MOUNT_SAVES_SCRIPT, SANDBOX_SAVES_HOST } from "./sandbox-saves.js";
 import { MOUNT_DRIVE_VIEW_SCRIPT } from "./sandbox-drive-view.js";
@@ -327,7 +328,7 @@ const DRIVE_VIEW_PENDING = "/workspace/.stella-drive/files";
 // patterns keep this script's own command line from matching. Prints drive-pending when Drive changes wait unsaved.
 const STOP_AGENT_SCRIPT = `alive() {
   for pid in $( { pgrep -u 42424; pgrep -f -- '--agent-tur[n]'; pgrep -f 'code-keepe[r][.]ts'; } 2>/dev/null | sort -u); do
-    [ "$pid" = "$" ] && continue
+    [ "$pid" = "$$" ] && continue
     st=$(ps -o stat= -p "$pid" 2>/dev/null) || continue
     case "$st" in Z*) continue ;; esac
     echo "$pid"
@@ -346,6 +347,7 @@ done
 pids=$(alive)
 if [ -n "$pids" ]; then echo "still running: $(echo $pids | cut -c1-200)"; exit 1; fi
 exit 0`;
+type AgentStopSave = { stopped: boolean; superseded?: true; detail?: string; worldError?: string; driveError?: string };
 const CODE_KEEPER_CONTROL = "/opt/stella/bin/stella-executor";
 const DEFAULT_CWD = "/workspace";
 const EGRESS_KEY = "egress";
@@ -634,6 +636,8 @@ export class Sandbox extends DurableObject<Env> {
   #bootPhase = "idle";
   readonly #spareBoots = new WeakSet<Promise<void>>();
   readonly #stopping = new WorkSlot();
+  // Killing what is left of an agent whose turn ended without saving; a new session waits for it (putSession).
+  readonly #agentStop = new WorkSlot();
   #files?: Files;
   #dependencies?: { world: string; backups: DirectoryBackup };
   #inflight = 0;
@@ -1873,7 +1877,7 @@ export class Sandbox extends DurableObject<Env> {
       generation = kv.get<SandboxSessionConfig>(key)?.generation ?? 0;
       kv.delete(key);
     }
-    await this.#noteUnsavedRelease(options, generation);
+    const stopNow = await this.#noteUnsavedRelease(options, generation);
     if (options.sessionId !== undefined && this.#newerSession(generation)) return;
     const meter = kv.get<ContainerMeter>(METER_KEY);
     if (meter?.saveUntil !== undefined && options.saved && !options.unsaved) {
@@ -1881,7 +1885,8 @@ export class Sandbox extends DurableObject<Env> {
       kv.put(METER_KEY, checkpointed);
     }
     const work = options.background;
-    if (work && (options.warm === false || !this.ctx.container?.running)) {
+    const warm = stopNow ? false : options.warm;
+    if (work && (warm === false || !this.ctx.container?.running)) {
       await this.#tellBackgroundStopped(work, "restart").catch(() => false);
       await this.#gate(work.ownerId)
         .releaseAgentContainer({ sandboxId: work.sandboxId, holder: work.holder })
@@ -1891,14 +1896,14 @@ export class Sandbox extends DurableObject<Env> {
     const now = Date.now();
     const previous = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
     if (previous) await this.#endBackgroundHold(previous);
-    const held = work && options.warm !== false ? this.#registerBackgroundHold(work, now) : false;
-    if (work && options.warm !== false && !held) {
+    const held = work && warm !== false ? this.#registerBackgroundHold(work, now) : false;
+    if (work && warm !== false && !held) {
       await this.#gate(work.ownerId)
         .releaseAgentContainer({ sandboxId: work.sandboxId, holder: work.holder })
         .catch(() => undefined);
     }
     const releasedWarmMs =
-      options.warm === false
+      warm === false
         ? 0
         : held
           ? BACKGROUND_HOLD_MAX_MS
@@ -1954,25 +1959,57 @@ export class Sandbox extends DurableObject<Env> {
     );
   }
 
-  /** Stops what is left of an agent whose turn ended without its own save, then saves its workspace once. */
+  /**
+   * Stops what is left of an agent whose turn ended without its own save, then saves its workspace once. The check for
+   * a newer session and the stop are one step a new session waits for (putSession), so a turn that starts here at that
+   * moment is never killed; the save itself runs outside it. When the stop cannot be confirmed (stopUnconfirmed), the
+   * container is saved once and stopped before any new session can start in it, because the old agent may still act.
+   */
   async #saveAfterAgentStop(
     hold: SandboxUnsavedHold,
-  ): Promise<{ stopped: boolean; detail?: string; worldError?: string; driveError?: string }> {
-    const stop = await this.#run([...timeoutArgv(20_000), "bash", "-c", STOP_AGENT_SCRIPT, "stop-agent", DRIVE_VIEW_PENDING]).catch(
-      (error: unknown): SandboxExecResult => ({ success: false, exitCode: -1, stdout: "", stderr: errorText(error) }),
+    fence: { generation?: number; stopUnconfirmed?: boolean } = {},
+  ): Promise<AgentStopSave> {
+    const newer = () => fence.generation !== undefined && this.#newerSession(fence.generation);
+    if (newer()) return { stopped: false, superseded: true };
+    let result: AgentStopSave = { stopped: false };
+    await this.#agentStop.hold(
+      (async () => {
+        const stop = await withInfrastructureDeadline(
+          this.#run([...timeoutArgv(20_000), "bash", "-c", STOP_AGENT_SCRIPT, "stop-agent", DRIVE_VIEW_PENDING]),
+          30_000,
+          "The agent stop did not finish.",
+        ).catch((error: unknown): SandboxExecResult => ({ success: false, exitCode: -1, stdout: "", stderr: errorText(error) }));
+        const detail = (stop.success ? "" : stop.stdout.trim() || stop.stderr.trim() || `exit ${stop.exitCode}`).slice(0, 300);
+        result = {
+          stopped: stop.success,
+          ...(detail ? { detail } : {}),
+          ...(stop.stdout.includes("drive-pending")
+            ? { driveError: "The agent stopped before its Drive changes were written back." }
+            : {}),
+        };
+        if (stop.success || !fence.stopUnconfirmed) return;
+        const worldError = await this.#retryUnsavedWorld(hold, AGENT_STOP_SAVE_TIMEOUT_MS).catch((error: unknown) => errorText(error));
+        if (worldError) result.worldError = worldError;
+        await this.#stopAfterUnconfirmedAgentStop();
+      })(),
     );
+    if (!result.stopped && fence.stopUnconfirmed) return result;
+    if (newer()) return { ...result, superseded: true };
     const worldError = await this.#retryUnsavedWorld(hold, AGENT_STOP_SAVE_TIMEOUT_MS).catch((error: unknown) => errorText(error));
-    const drivePending = stop.stdout.includes("drive-pending");
-    const detail = (stop.success ? "" : stop.stdout.trim() || stop.stderr.trim() || `exit ${stop.exitCode}`).slice(0, 300);
-    return {
-      stopped: stop.success,
-      ...(detail ? { detail } : {}),
-      ...(worldError ? { worldError } : {}),
-      ...(drivePending ? { driveError: "The agent stopped before its Drive changes were written back." } : {}),
-    };
+    return worldError ? { ...result, worldError } : result;
   }
 
-  async #noteUnsavedRelease(options: SandboxReleaseOptions, generation: number): Promise<void> {
+  /** A stopped agent's processes may still run: stop the container now, keeping any earlier unsaved hold in a disk copy. */
+  async #stopAfterUnconfirmedAgentStop(): Promise<void> {
+    const previous = this.ctx.storage.kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
+    if (previous) await this.#preserveUnsaved(previous, true).catch(() => undefined);
+    this.#clearPendingRelease();
+    const inFlight = this.#stopping.current;
+    if (inFlight) await inFlight.catch(() => undefined);
+    else if (this.ctx.container?.running) await this.#stopping.hold(this.#stopContainer("released")).catch(() => undefined);
+  }
+  /** Returns true when the container must stop now instead of staying warm (an agent stop that was not confirmed). */
+  async #noteUnsavedRelease(options: SandboxReleaseOptions, generation: number): Promise<boolean> {
     const kv = this.ctx.storage.kv;
     const now = Date.now();
     const previous = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
@@ -1980,12 +2017,18 @@ export class Sandbox extends DurableObject<Env> {
     if (unsaved && options.stopAgent && this.ctx.container?.running) {
       const releaseSlot = (hold: SandboxUnsavedHold) =>
         this.#gate(hold.ownerId).releaseAgentContainer({ sandboxId: hold.sandboxId, holder: hold.holder }).catch(() => undefined);
-      if (this.#newerSession(generation)) {
+      const saved = await this.#saveAfterAgentStop(unsaved, { generation, stopUnconfirmed: true });
+      if (saved.superseded && saved.stopped) {
+        // A newer turn started here after the stop; it saves this workspace itself, and its own ending is covered.
+        this.#logUnsaved("info", "agent_stopped_save_superseded", unsaved, { stopped: true });
+        await releaseSlot(unsaved);
+        return false;
+      }
+      if (saved.superseded) {
         // A newer turn already runs here and saves this workspace itself; never stop its processes.
         await releaseSlot(unsaved);
-        return;
+        return false;
       }
-      const saved = await this.#saveAfterAgentStop(unsaved);
       this.#logUnsaved(saved.worldError || saved.driveError ? "error" : "info", "agent_stopped_save", unsaved, {
         stopped: saved.stopped,
         ...(saved.detail ? { detail: saved.detail } : {}),
@@ -1994,7 +2037,7 @@ export class Sandbox extends DurableObject<Env> {
       });
       if (!saved.worldError && !saved.driveError) {
         await releaseSlot(unsaved);
-        return;
+        return !saved.stopped;
       }
       const { worldError: _asked, driveError: _askedDrive, ...base } = unsaved;
       const failed: SandboxUnsavedHold = {
@@ -2003,11 +2046,17 @@ export class Sandbox extends DurableObject<Env> {
         ...(saved.driveError ? { driveError: saved.driveError } : {}),
       };
       if (!saved.stopped) {
-        // Never keep a container where a stopped agent might still act: say what was lost and let it stop.
+        // Never keep a container where a stopped agent might still act: it was stopped already; say what was lost.
         const lost: StoredUnsavedHold = { ...failed, since: previous?.since ?? now, until: now, checkAt: now, attempts: 0, generation };
         await this.#tellUnsaved(lost, "lost").catch(() => false);
         await releaseSlot(unsaved);
-        return;
+        return true;
+      }
+      if (this.#newerSession(generation)) {
+        // A newer turn started during the save; it saves this workspace itself, so no hold is kept for this one.
+        this.#logUnsaved("info", "agent_stopped_save_superseded", failed, { stopped: true });
+        await releaseSlot(unsaved);
+        return false;
       }
       unsaved = failed;
     }
@@ -2027,7 +2076,7 @@ export class Sandbox extends DurableObject<Env> {
         await this.#gate(unsaved.ownerId)
           .releaseAgentContainer({ sandboxId: unsaved.sandboxId, holder: unsaved.holder })
           .catch(() => undefined);
-        return;
+        return false;
       }
       const newer = !previous || generation >= previous.generation;
       const hold: StoredUnsavedHold = {
@@ -2048,13 +2097,14 @@ export class Sandbox extends DurableObject<Env> {
       this.#logUnsaved("error", "unsaved_hold_registered", hold, { until: hold.until });
       await this.#armAlarm();
       if (options.stopAgent && newer) await this.#tellUnsaved(hold, "held").catch(() => false);
-      return;
+      return false;
     }
     if (previous && options.saved && generation > previous.generation) {
       await this.#endUnsavedHold(previous);
       this.#logUnsaved("info", "unsaved_hold_saved_by_turn", previous);
       await this.#tellUnsaved(previous, "saved").catch(() => false);
     }
+    return false;
   }
 
   async #endUnsavedHold(hold: StoredUnsavedHold): Promise<void> {
@@ -3503,7 +3553,10 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async putSession(config: SandboxSessionConfig): Promise<void> {
-    await this.#stopping.drained();
+    do {
+      await this.#stopping.drained();
+      await this.#agentStop.drained();
+    } while (this.#stopping.current || this.#agentStop.current);
     const kv = this.ctx.storage.kv;
     if (this.ctx.container?.running) this.#throwIfBudgetStopped();
     const generation = (kv.get<number>(SESSION_GENERATION_KEY) ?? 0) + 1;
