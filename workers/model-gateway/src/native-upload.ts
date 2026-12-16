@@ -82,12 +82,11 @@ async function* base64Chunks(body: ReadableStream<Uint8Array>) {
 // The gateway has a single 128 MiB isolate for many simultaneous uploads. Serialize the
 // compact request once with unguessable image slots, then fill them under fetch backpressure.
 // The parsed request is private to the native lane and no longer used after validation.
-// With `resendable` the returned function may be called again (the request moved to another account), so inline
-// images stay in memory until the request is settled; otherwise each is released once it is on the wire.
-export const nativeUpload = (
-  request: NativeRelayRequest,
-  options: Options & { resendable?: boolean },
-): (() => string | ReadableStream<Uint8Array>) => {
+// `open` can be called again to resend the request while `complete` is true: inline images are released once they
+// are on the wire, never kept for a resend.
+export type NativeUpload = { open(): string | ReadableStream<Uint8Array>; complete(): boolean };
+
+export const nativeUpload = (request: NativeRelayRequest, options: Options): NativeUpload => {
   const nonce = crypto.randomUUID();
   const sources: Source[] = [];
   const slot = (source: Source) => `${nonce}:${sources.push(source) - 1}`;
@@ -117,14 +116,16 @@ export const nativeUpload = (
     return value;
   };
   replace(request.requestJson, "");
-  return () => {
+  const inline = sources.flatMap((source, index) => ("inline" in source ? [index] : []));
+  const open = () => {
     const text = nativeCredentialBody(request);
     if (!sources.length) return text;
     return streamUpload(text, new RegExp(`"${nonce}:(\\d+)"`, "gu"), sources, options);
   };
+  return { open, complete: () => inline.every((index) => sources[index] !== undefined) };
 };
 
-const streamUpload = (text: string, pattern: RegExp, sources: Source[], options: Options & { resendable?: boolean }) => {
+const streamUpload = (text: string, pattern: RegExp, sources: Source[], options: Options) => {
   async function* pieces() {
     let offset = 0;
     let failed = 0;
@@ -134,7 +135,7 @@ const streamUpload = (text: string, pattern: RegExp, sources: Source[], options:
       offset = match.index! + match[0].length;
       const index = Number(match[1]);
       const source = sources[index]!;
-      if (!options.resendable) delete sources[index]; // Do not pin already-uploaded inline screenshots.
+      if ("inline" in source) delete sources[index]; // Do not pin already-uploaded inline screenshots.
       if ("inline" in source) {
         yield '"';
         for (let i = 0; i < source.inline.length; i += 32768) yield source.inline.slice(i, i + 32768);

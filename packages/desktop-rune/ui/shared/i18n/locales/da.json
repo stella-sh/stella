@@ -3926,6 +3926,7 @@
       "manageUsage": "Administrer forbrug",
       "detailsLabel": "Alle konti og computere",
       "detailsLabelChatgpt": "Alle konti",
+      "cloudSwitchAtLimit": "Skift konto i skyen, når en forbrugsgrænse er nået",
       "accountsLabel": "Konti",
       "computersLabel": "Computere",
       "addAccount": "Tilføj konto",

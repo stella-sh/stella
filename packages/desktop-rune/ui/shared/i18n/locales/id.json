@@ -3905,6 +3905,7 @@
       "manageUsage": "Kelola penggunaan",
       "detailsLabel": "Semua akun dan komputer",
       "detailsLabelChatgpt": "Semua akun",
+      "cloudSwitchAtLimit": "Di cloud, ganti akun saat batas penggunaan tercapai",
       "accountsLabel": "Akun",
       "computersLabel": "Komputer",
       "addAccount": "Tambah akun",

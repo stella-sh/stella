@@ -3905,6 +3905,7 @@
       "manageUsage": "จัดการการใช้งาน",
       "detailsLabel": "บัญชีและคอมพิวเตอร์ทั้งหมด",
       "detailsLabelChatgpt": "บัญชีทั้งหมด",
+      "cloudSwitchAtLimit": "ในคลาวด์ ให้สลับบัญชีเมื่อถึงขีดจำกัดการใช้งาน",
       "accountsLabel": "บัญชี",
       "computersLabel": "คอมพิวเตอร์",
       "addAccount": "เพิ่มบัญชี",

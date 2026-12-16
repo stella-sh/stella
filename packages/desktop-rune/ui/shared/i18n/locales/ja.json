@@ -3905,6 +3905,7 @@
       "manageUsage": "使用量を管理",
       "detailsLabel": "すべてのアカウントとコンピュータ",
       "detailsLabelChatgpt": "すべてのアカウント",
+      "cloudSwitchAtLimit": "クラウドで使用量の上限に達したらアカウントを切り替える",
       "accountsLabel": "アカウント",
       "computersLabel": "コンピュータ",
       "addAccount": "アカウントを追加",

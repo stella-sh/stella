@@ -536,6 +536,7 @@ type AccountRow = {
 type ProviderSettingsRow = {
   provider: string;
   active_account_id: string | null;
+  switch_at_limit: number;
 };
 type ConnectRow = {
   provider: string;
@@ -591,13 +592,13 @@ const accountsOf = (db: OwnerDbReader, provider: EngineProvider): AccountRow[] =
 
 const providerSettings = (db: OwnerDbReader, provider: EngineProvider): ProviderSettingsRow | null =>
   db.one<ProviderSettingsRow>(
-    "SELECT provider, active_account_id FROM engine_provider_settings WHERE provider = ?",
+    "SELECT provider, active_account_id, switch_at_limit FROM engine_provider_settings WHERE provider = ?",
     provider,
   );
 
 const isServable = (row: AccountRow): boolean => row.status === null && row.plan_usage !== 0;
 
-/** The chosen account, or while its plan is at its usage limit, another connected one with room. */
+/** The chosen account. With `switch_at_limit` on, another connected one with room while the chosen one's plan is out. */
 const activeAccountOf = (
   accounts: readonly AccountRow[],
   settings: ProviderSettingsRow | null,
@@ -606,7 +607,7 @@ const activeAccountOf = (
   const servable = accounts.filter(isServable);
   const chosen = servable.find((row) => row.account_id === settings?.active_account_id) ?? servable[0];
   const hasRoom = (row: AccountRow) => (row.limited_until ?? 0) <= now;
-  return !chosen || hasRoom(chosen) ? chosen : (servable.find(hasRoom) ?? chosen);
+  return !chosen || !settings?.switch_at_limit || hasRoom(chosen) ? chosen : (servable.find(hasRoom) ?? chosen);
 };
 
 const ACCOUNT_META_COLUMNS =
@@ -667,6 +668,7 @@ const readSettings = (db: OwnerDbReader): EngineSettings => {
     ...readSelection(db),
     connections: readConnections(db),
     chatGptRegistrations: readRegistrations(db),
+    chatGptSwitchAtLimit: Boolean(providerSettings(db, "chatgpt")?.switch_at_limit),
     ...(claude ? { claude } : {}),
   };
 };
@@ -1865,6 +1867,20 @@ const setActiveAccount = (
   return null;
 };
 
+const setChatGptSwitchAtLimit = (
+  ctx: OwnerContext,
+  { on }: EngineCalls["engines.setChatGptSwitchAtLimit"]["args"],
+): null => {
+  ctx.db.run(
+    `INSERT INTO engine_provider_settings (provider, active_account_id, updated_at, switch_at_limit)
+     VALUES ('chatgpt', NULL, ?, ?)
+     ON CONFLICT (provider) DO UPDATE SET switch_at_limit = excluded.switch_at_limit, updated_at = excluded.updated_at`,
+    ctx.now,
+    on ? 1 : 0,
+  );
+  return null;
+};
+
 const writeClaudeChoice = (ctx: OwnerContext, accountId: string | null): void => {
   if (!accountId) {
     ctx.db.run("DELETE FROM engine_claude_choices WHERE place = ?", EVERY_PLACE);
@@ -2056,8 +2072,9 @@ const noteChatGptLimit = (ctx: OwnerContext, limited: { engineAccountId: string;
 const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
   const provider = "chatgpt" as const;
   const accounts = accountsOf(ctx.db, provider);
-  const alternate = accounts.filter(isServable).length > 1;
-  let row = activeAccountOf(accounts, providerSettings(ctx.db, provider));
+  const settings = providerSettings(ctx.db, provider);
+  const alternate = Boolean(settings?.switch_at_limit) && accounts.filter(isServable).length > 1;
+  let row = activeAccountOf(accounts, settings);
   if (!row) {
     const stale = accounts.find((account) => account.status === "reauth_required");
     return stale ? { needsSignIn: true, engineAccountId: stale.account_id } : null;
@@ -2211,6 +2228,10 @@ export const enginesDomain = {
       id: "engines.17-chatgpt-cloud-limit",
       statements: ["ALTER TABLE engine_accounts ADD COLUMN limited_until INTEGER"],
     },
+    {
+      id: "engines.18-chatgpt-switch-at-limit",
+      statements: ["ALTER TABLE engine_provider_settings ADD COLUMN switch_at_limit INTEGER NOT NULL DEFAULT 0"],
+    },
   ],
   views: {
     "engines.get": {
@@ -2353,6 +2374,11 @@ export const enginesDomain = {
         deviceId: optional(string({ min: 1, max: 128 })),
       }),
       handler: setActiveAccount,
+    },
+    "engines.setChatGptSwitchAtLimit": {
+      scope: "owner",
+      parse: object({ on: boolean() }),
+      handler: setChatGptSwitchAtLimit,
     },
     "engines.setExecution": {
       scope: "owner",

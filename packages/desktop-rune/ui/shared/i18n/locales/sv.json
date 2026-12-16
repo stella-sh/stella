@@ -3926,6 +3926,7 @@
       "manageUsage": "Hantera användning",
       "detailsLabel": "Alla konton och datorer",
       "detailsLabelChatgpt": "Alla konton",
+      "cloudSwitchAtLimit": "Byt konto i molnet när en användningsgräns nås",
       "accountsLabel": "Konton",
       "computersLabel": "Datorer",
       "addAccount": "Lägg till konto",

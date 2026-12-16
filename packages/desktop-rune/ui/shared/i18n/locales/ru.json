@@ -3968,6 +3968,7 @@
       "manageUsage": "Управление использованием",
       "detailsLabel": "Все аккаунты и компьютеры",
       "detailsLabelChatgpt": "Все аккаунты",
+      "cloudSwitchAtLimit": "В облаке переключать аккаунт при достижении лимита использования",
       "accountsLabel": "Аккаунты",
       "computersLabel": "Компьютеры",
       "addAccount": "Добавить аккаунт",

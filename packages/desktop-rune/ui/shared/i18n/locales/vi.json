@@ -3905,6 +3905,7 @@
       "manageUsage": "Quản lý mức dùng",
       "detailsLabel": "Tất cả tài khoản và máy tính",
       "detailsLabelChatgpt": "Tất cả tài khoản",
+      "cloudSwitchAtLimit": "Trên đám mây, chuyển tài khoản khi đạt giới hạn sử dụng",
       "accountsLabel": "Tài khoản",
       "computersLabel": "Máy tính",
       "addAccount": "Thêm tài khoản",

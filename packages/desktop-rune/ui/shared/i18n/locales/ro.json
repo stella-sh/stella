@@ -3947,6 +3947,7 @@
       "manageUsage": "Gestionează utilizarea",
       "detailsLabel": "Toate conturile și computerele",
       "detailsLabelChatgpt": "Toate conturile",
+      "cloudSwitchAtLimit": "În cloud, schimbă contul la atingerea limitei de utilizare",
       "accountsLabel": "Conturi",
       "computersLabel": "Computere",
       "addAccount": "Adaugă cont",

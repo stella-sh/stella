@@ -3968,6 +3968,7 @@
       "manageUsage": "Spravovat využití",
       "detailsLabel": "Všechny účty a počítače",
       "detailsLabelChatgpt": "Všechny účty",
+      "cloudSwitchAtLimit": "V cloudu přepnout účet při dosažení limitu využití",
       "accountsLabel": "Účty",
       "computersLabel": "Počítače",
       "addAccount": "Přidat účet",

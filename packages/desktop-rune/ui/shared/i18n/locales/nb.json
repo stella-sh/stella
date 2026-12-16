@@ -3926,6 +3926,7 @@
       "manageUsage": "Administrer bruk",
       "detailsLabel": "Alle kontoer og datamaskiner",
       "detailsLabelChatgpt": "Alle kontoer",
+      "cloudSwitchAtLimit": "Bytt konto i skyen når en bruksgrense er nådd",
       "accountsLabel": "Kontoer",
       "computersLabel": "Datamaskiner",
       "addAccount": "Legg til konto",

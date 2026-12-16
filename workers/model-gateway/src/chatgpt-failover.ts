@@ -1,12 +1,5 @@
-import { CHATGPT_USAGE_LIMIT_CODE } from "@stella/contracts/chatgpt-siwc";
-
-/**
- * Moving a ChatGPT request to the owner's other account: reading a refusal before any output has gone back, and
- * forgetting the reasoning the other account can't read.
- */
-
-const LIMIT_TEXT = new RegExp(`${CHATGPT_USAGE_LIMIT_CODE}|usage_limit_reached`, "iu");
-const UNREADABLE_REASONING = /invalid_encrypted_content|encrypted content .{0,200}could not be (?:verified|decrypted)/iu;
+/** `subscription_sharing_usage_limit_exceeded`, and the Business-plan one a workspace admin sets. */
+const LIMIT_TEXT = /subscription_sharing_\w*usage_limit_exceeded|usage_limit_reached/iu;
 
 /**
  * Events that carry output or end the reply. Anything else (`response.created`, `response.metadata`, whatever ChatGPT
@@ -17,7 +10,8 @@ const OUTPUT_EVENT = /\.delta$|^response\.(?:output_item|content_part|completed|
 const MAX_PREAMBLE_BYTES = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES = 64 * 1024;
 
-export type ChatGptRefusal = { kind: "limit"; until?: number } | { kind: "reasoning" };
+/** The account's plan is at its usage limit, until `until` when ChatGPT says. */
+export type ChatGptLimit = { until?: number };
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -29,35 +23,35 @@ const resetOf = (error: Record<string, unknown>, retryAfter: string | null, now:
   return Number.isFinite(after) && after > 0 ? Math.round(now + after * 1000) : undefined;
 };
 
-const refusalOf = (
+const limitOf = (
   error: Record<string, unknown> | undefined,
   retryAfter: string | null,
   now: number,
-): ChatGptRefusal | undefined => {
+): ChatGptLimit | undefined => {
   if (!error) return undefined;
   // Only the error's own words: a failed response also echoes the whole request.
   const text = [error.code, error.type, error.message].filter((part) => typeof part === "string").join(" ");
   if (LIMIT_TEXT.test(text)) {
     const until = resetOf(error, retryAfter, now);
-    return { kind: "limit", ...(until !== undefined ? { until } : {}) };
+    return until !== undefined ? { until } : {};
   }
-  return UNREADABLE_REASONING.test(text) ? { kind: "reasoning" } : undefined;
+  return undefined;
 };
 
-const refusalOfBody = (text: string, retryAfter: string | null, now: number): ChatGptRefusal | undefined => {
+const limitOfBody = (text: string, retryAfter: string | null, now: number): ChatGptLimit | undefined => {
   try {
     const body = asRecord(JSON.parse(text));
-    return refusalOf(asRecord(body?.error) ?? asRecord(body?.detail), retryAfter, now);
+    return limitOf(asRecord(body?.error) ?? asRecord(body?.detail), retryAfter, now);
   } catch {
     return undefined;
   }
 };
 
-const refusalOfEvent = (event: Record<string, unknown>, now: number): ChatGptRefusal | undefined =>
+const limitOfEvent = (event: Record<string, unknown>, now: number): ChatGptLimit | undefined =>
   event.type === "response.failed"
-    ? refusalOf(asRecord(asRecord(event.response)?.error), null, now)
+    ? limitOf(asRecord(asRecord(event.response)?.error), null, now)
     : event.type === "error"
-      ? refusalOf(asRecord(event.error) ?? event, null, now)
+      ? limitOf(asRecord(event.error) ?? event, null, now)
       : undefined;
 
 const replay = (
@@ -88,12 +82,12 @@ const replay = (
 
 /**
  * ChatGPT refuses a spent plan either as a 4xx or inside an HTTP 200 event stream, after its opening events. This
- * reads up to the first output and hands back the same reply, with the refusal when there was one.
+ * reads up to the first output and hands back the same reply, with the limit when that is what it was.
  */
-export const readChatGptRefusal = async (
+export const readChatGptLimit = async (
   response: Response,
   now: number,
-): Promise<{ response: Response; refusal?: ChatGptRefusal }> => {
+): Promise<{ response: Response; limit?: ChatGptLimit }> => {
   // ChatGPT's refusal stream comes without a content type.
   const streamed = response.ok && !/application\/json/iu.test(response.headers.get("content-type") ?? "");
   const refused = response.status === 400 || response.status === 403 || response.status === 429;
@@ -103,14 +97,14 @@ export const readChatGptRefusal = async (
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   let text = "";
-  let refusal: ChatGptRefusal | undefined;
+  let limit: ChatGptLimit | undefined;
   let ended = false;
   let decided = false;
   while (!decided) {
     const { done, value } = await reader.read();
     if (done) {
       ended = true;
-      if (refused) refusal = refusalOfBody(text, response.headers.get("retry-after"), now);
+      if (refused) limit = limitOfBody(text, response.headers.get("retry-after"), now);
       break;
     }
     chunks.push(value);
@@ -133,48 +127,9 @@ export const readChatGptRefusal = async (
       } catch {
         event = undefined;
       }
-      refusal = event ? refusalOfEvent(event, now) : undefined;
-      decided = !event || refusal !== undefined || OUTPUT_EVENT.test(String(event.type));
+      limit = event ? limitOfEvent(event, now) : undefined;
+      decided = !event || limit !== undefined || OUTPUT_EVENT.test(String(event.type));
     }
   }
-  return { response: replay(response, chunks, reader, ended), ...(refusal ? { refusal } : {}) };
-};
-
-/**
- * Reasoning is encrypted to the account that produced it, and a conversation that moved accounts keeps sending the
- * old account's. This isolate remembers what an account refused, so only the first request after a move is refused.
- */
-const MAX_REMEMBERED_ACCOUNTS = 200;
-const MAX_REMEMBERED_ITEMS = 4000;
-const unreadable = new Map<string, Set<string>>();
-
-const reasoningKey = (item: unknown): string | undefined => {
-  const record = asRecord(item);
-  const encrypted = record?.type === "reasoning" ? record.encrypted_content : undefined;
-  return typeof encrypted === "string" ? `${encrypted.length}:${encrypted.slice(-48)}` : undefined;
-};
-
-/** Drops the request's reasoning this account is known to refuse, or with `all`, every encrypted item. */
-export const dropUnreadableReasoning = (
-  requestJson: Record<string, unknown>,
-  account: string,
-  all = false,
-): boolean => {
-  if (!Array.isArray(requestJson.input)) return false;
-  const known = unreadable.get(account);
-  if (!all && !known) return false;
-  const dropped: string[] = [];
-  const input = requestJson.input.filter((item) => {
-    const key = reasoningKey(item);
-    if (key === undefined || (!all && !known!.has(key))) return true;
-    dropped.push(key);
-    return false;
-  });
-  if (!dropped.length) return false;
-  requestJson.input = input;
-  const remembered = new Set([...(known ?? []), ...dropped].slice(-MAX_REMEMBERED_ITEMS));
-  unreadable.delete(account);
-  unreadable.set(account, remembered);
-  if (unreadable.size > MAX_REMEMBERED_ACCOUNTS) unreadable.delete(unreadable.keys().next().value!);
-  return true;
+  return { response: replay(response, chunks, reader, ended), ...(limit ? { limit } : {}) };
 };

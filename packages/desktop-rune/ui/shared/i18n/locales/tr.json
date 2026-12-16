@@ -3926,6 +3926,7 @@
       "manageUsage": "Kullanımı yönet",
       "detailsLabel": "Tüm hesaplar ve bilgisayarlar",
       "detailsLabelChatgpt": "Tüm hesaplar",
+      "cloudSwitchAtLimit": "Bulutta, kullanım sınırına ulaşılınca hesap değiştir",
       "accountsLabel": "Hesaplar",
       "computersLabel": "Bilgisayarlar",
       "addAccount": "Hesap ekle",

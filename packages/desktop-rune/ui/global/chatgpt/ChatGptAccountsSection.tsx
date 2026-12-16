@@ -1,10 +1,11 @@
-import { Button, showToast, DropdownMenu, MenuItem } from "../../kit";
+import { Button, showToast, DropdownMenu, MenuItem, Switch } from "../../kit";
 import { useCallback, useState } from "react";
 import type {
   ChatGptSharedRegistration,
   EngineConnection,
   EngineSettings,
 } from "@stella/contracts/backend/engines";
+import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
 import type { ChatGptProfileSummary } from "@stella/contracts/chatgpt-siwc-types";
 import { useT } from "@/shared/i18n";
 import { cloudEnginesApi } from "@/features/cloud/cloud-engines-api";
@@ -385,6 +386,10 @@ export function ChatGptAccountsSection({
   const primary = views.find((view) => view.active) ?? views.find((view) => view.pick) ?? views[0];
   const connected = Boolean(primary && (primary.account.local || primary.account.cloud));
 
+  // Only a choice once the cloud has a second account to move to.
+  const switchAtLimit =
+    cloudConnections.filter(isEngineConnectionUsable).length > 1 ? settings?.chatGptSwitchAtLimit : undefined;
+
   const elsewhere = computers.filter((computer) => computer.signedIn.includes("chatgpt"));
   const otherComputers = elsewhere.map((computer) => (
     <AiRow key={computer.deviceId} name={t(`${K}.placeSignedIn`, { place: computer.label })} meta={t("settings.modelPlace.usedThere")} />
@@ -397,6 +402,11 @@ export function ChatGptAccountsSection({
         {views.map((view) => (
           <AiRow key={view.account.key} name={view.account.title} meta={[formatPlan(view.account.plan), view.where, view.status].filter(Boolean).join(" · ")} {...(view.active ? { inUseLabel: t(`${K}.inUse`) } : {})} {...(view.pick ? { onUse: view.pick, useLabel: t(`${K}.use`) } : {})} menuLabel={t(`${K}.moreLabel`, { name: view.account.title })} menu={view.menu} busy={disabled} />
         ))}
+        {switchAtLimit !== undefined ? (
+          <AiRow name={t(`${K}.cloudSwitchAtLimit`)}>
+            <Switch id="chatgpt-cloud-switch-at-limit" label={t(`${K}.cloudSwitchAtLimit`)} hideLabel checked={switchAtLimit} disabled={disabled} onCheckedChange={(next) => void run(() => cloudEnginesApi.setChatGptSwitchAtLimit(Boolean(next)))} />
+          </AiRow>
+        ) : null}
       </AiDetailsGroup>
       {otherComputers.length > 0 ? (
         <AiDetailsGroup label={t(`${K}.computersLabel`)}>{otherComputers}</AiDetailsGroup>

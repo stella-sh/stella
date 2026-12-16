@@ -3926,6 +3926,7 @@
       "manageUsage": "Διαχείριση χρήσης",
       "detailsLabel": "Όλοι οι λογαριασμοί και υπολογιστές",
       "detailsLabelChatgpt": "Όλοι οι λογαριασμοί",
+      "cloudSwitchAtLimit": "Στο cloud, εναλλαγή λογαριασμού όταν εξαντλείται το όριο χρήσης",
       "accountsLabel": "Λογαριασμοί",
       "computersLabel": "Υπολογιστές",
       "addAccount": "Προσθήκη λογαριασμού",

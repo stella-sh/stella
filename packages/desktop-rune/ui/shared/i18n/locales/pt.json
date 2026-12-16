@@ -3936,6 +3936,7 @@
       "manageUsage": "Gerenciar uso",
       "detailsLabel": "Todas as contas e computadores",
       "detailsLabelChatgpt": "Todas as contas",
+      "cloudSwitchAtLimit": "Na nuvem, trocar de conta ao atingir um limite de uso",
       "accountsLabel": "Contas",
       "computersLabel": "Computadores",
       "addAccount": "Adicionar conta",

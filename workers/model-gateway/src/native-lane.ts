@@ -29,7 +29,7 @@ import {
   type AuthenticatedCapability,
 } from "./capability.js";
 import { billingControl } from "./billing-control.js";
-import { dropUnreadableReasoning, readChatGptRefusal } from "./chatgpt-failover.js";
+import { readChatGptLimit } from "./chatgpt-failover.js";
 import { GatewayError } from "./errors.js";
 import { nativeUpload } from "./native-upload.js";
 import {
@@ -326,63 +326,49 @@ export const handleNativeRelay = async (args: {
   let upstream: Response;
   let subscriptionLimitReached = false;
   try {
-    const resendable = access.alternate === true && access.engineAccountId !== undefined && !probe;
-    const reasoningOf = (from: EngineAccessResponse) => `${claims.sub}|${from.engineAccountId}`;
-    if (resendable) dropUnreadableReasoning(requestJson, reasoningOf(access));
-    const body = nativeUpload({ requestJson, upstreamModel: binding.nativeModel, userCredential }, {
+    const upload = nativeUpload({ requestJson, upstreamModel: binding.nativeModel, userCredential }, {
       fetch: deps.fetch,
       backendOrigin: env.STELLA_BACKEND_URL,
       bucket: env.CONVERSATION_IMAGES,
       ownerId: claims.sub,
       signal: controller.signal,
       traceId,
-      resendable,
     });
     const send = async () =>
       await deps.fetch(target, {
         method: "POST",
         headers: connectedCredentialForwardHeaders(request, credentialOf(access)),
-        body: body(),
+        body: upload.open(),
         signal: controller.signal,
       });
     upstream = await send();
     const limitedAccounts = new Set<string>();
-    let reasoningDropped = false;
-    // A spent plan moves the same request to the owner's other account. Nothing has gone back yet, so the turn carries on.
-    while (resendable) {
-      const read = await readChatGptRefusal(upstream, deps.now());
+    // The owner lets a spent plan's work move to their other account. Nothing has gone back yet, so the turn carries on.
+    while (access.alternate && access.engineAccountId && !probe) {
+      const read = await readChatGptLimit(upstream, deps.now());
       upstream = read.response;
-      if (read.refusal?.kind === "limit") {
-        const spent = access.engineAccountId!;
-        limitedAccounts.add(spent);
-        const next = await engineAccessFor(env, claims, credential, deps.now(), {
-          engineAccountId: spent,
-          ...(read.refusal.until !== undefined ? { until: read.refusal.until } : {}),
-        }).catch(() => null);
-        if (!next?.engineAccountId || limitedAccounts.has(next.engineAccountId)) {
-          if (next) {
-            await upstream.body?.cancel().catch(() => undefined);
-            upstream = Response.json(
-              { error: { message: ALL_CHATGPT_ACCOUNTS_LIMITED, type: "usage_limit", code: CHATGPT_USAGE_LIMIT_CODE } },
-              { status: 429 },
-            );
-          }
-          break;
-        }
-        console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
-        access = next;
-        dropUnreadableReasoning(requestJson, reasoningOf(access));
-      } else if (
-        read.refusal?.kind === "reasoning" &&
-        !reasoningDropped &&
-        dropUnreadableReasoning(requestJson, reasoningOf(access), true)
-      ) {
-        reasoningDropped = true;
-        console.log(`[model-gateway] trace=${traceId} native=${credential} dropped another account's reasoning`);
-      } else {
+      if (!read.limit) break;
+      const spent = access.engineAccountId;
+      limitedAccounts.add(spent);
+      const next = await engineAccessFor(env, claims, credential, deps.now(), {
+        engineAccountId: spent,
+        ...read.limit,
+      }).catch(() => null);
+      if (!next?.engineAccountId) break;
+      await upstream.body?.cancel().catch(() => undefined);
+      if (limitedAccounts.has(next.engineAccountId)) {
+        upstream = Response.json(
+          { error: { message: ALL_CHATGPT_ACCOUNTS_LIMITED, type: "usage_limit", code: CHATGPT_USAGE_LIMIT_CODE } },
+          { status: 429 },
+        );
         break;
       }
-      await upstream.body?.cancel().catch(() => undefined);
+      console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
+      if (!upload.complete()) {
+        // Its images have left memory. The spent account is noted, so the agent's own retry goes to the other one.
+        throw new GatewayError(503, "internal", "ChatGPT work is moving to another account.", { retryable: true });
+      }
+      access = next;
       upstream = await send();
     }
     if (upstream.status === 429 && !probe) {
@@ -408,6 +394,7 @@ export const handleNativeRelay = async (args: {
         "The caller canceled the request.",
       );
     }
+    if (error instanceof GatewayError) throw error;
     console.warn(
       `[model-gateway] trace=${traceId} native=${credential} upstream fetch failed: ${error instanceof Error ? error.message : "unknown"}`,
     );

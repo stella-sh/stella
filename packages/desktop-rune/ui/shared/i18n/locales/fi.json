@@ -3926,6 +3926,7 @@
       "manageUsage": "Hallitse käyttöä",
       "detailsLabel": "Kaikki tilit ja tietokoneet",
       "detailsLabelChatgpt": "Kaikki tilit",
+      "cloudSwitchAtLimit": "Vaihda pilvessä tiliä, kun käyttöraja tulee täyteen",
       "accountsLabel": "Tilit",
       "computersLabel": "Tietokoneet",
       "addAccount": "Lisää tili",

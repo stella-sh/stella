@@ -3940,6 +3940,7 @@
       "manageUsage": "Gérer l’utilisation",
       "detailsLabel": "Tous les comptes et ordinateurs",
       "detailsLabelChatgpt": "Tous les comptes",
+      "cloudSwitchAtLimit": "Dans le cloud, changer de compte quand une limite d’utilisation est atteinte",
       "accountsLabel": "Comptes",
       "computersLabel": "Ordinateurs",
       "addAccount": "Ajouter un compte",
