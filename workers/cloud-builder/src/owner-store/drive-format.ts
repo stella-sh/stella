@@ -20,6 +20,7 @@ export type CatalogRequest = CatalogId & {
   ticket: number;
   ack: number;
   crew?: OwnerCrewScope;
+  driveEpoch?: string;
   plan?: { plan: BillingPlan; unlimited: boolean };
   devices?: { device_id: string; name: string | null; online: boolean }[];
   deadline: number;

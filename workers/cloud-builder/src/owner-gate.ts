@@ -675,7 +675,17 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async driveObjectReport(page: DriveObjectPage) {
     if (!this.env.DRIVE) throw new Error("Drive storage unavailable");
-    return await driveObjects(this.ctx.storage.sql, this.env.DRIVE, page);
+    const { sql } = this.ctx.storage;
+    const route = () => sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_routes'").toArray().length
+      ? sql.exec<{ incarnation: string; ticket: number }>("SELECT incarnation, ticket FROM catalog_routes WHERE scope = '*'").toArray()[0]
+      : undefined;
+    const active = route();
+    if (active && !this.env.DRIVE_CATALOGS) throw new Error("Drive catalog unavailable");
+    const result = active
+      ? await releasingStub(this.env.DRIVE_CATALOGS!.getByName(active.incarnation)).driveObjectReport(active.incarnation, active.ticket, page)
+      : await driveObjects(sql, this.env.DRIVE, page);
+    if (route()?.incarnation !== active?.incarnation) throw new Error("Drive moved during report; retry this page.");
+    return result;
   }
 
   historyStorageReport(page: HistoryPage) {

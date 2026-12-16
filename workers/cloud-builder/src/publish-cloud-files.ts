@@ -4,6 +4,7 @@ import { attachmentContentType } from "@stella/contracts/attachment-content-type
 import { DEVICE_FILE_COPY_LIMITS, deviceFileLinkedPath, deviceFileCopyDigestInput, deviceFileCopyDigestFolder, HIDDEN_DEVICE_FILES_DRIVE_FOLDER } from "@stella/contracts/device-files";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import type { DeviceFileRecordInput } from "@stella/contracts/backend/drive";
+import { directUploadBody } from "./drive-direct-stream.js";
 import { cloudFilePath } from "./linked-cloud-file.js";
 import { unwrapRpc } from "./owner-store/errors.js";
 import { ownerGateStub, releasingStub } from "./rpc-release.js";
@@ -35,7 +36,7 @@ async function copyFile(
 ): Promise<string | undefined> {
   const { sizeBytes, contentType } = file;
   const target = await call("drive.prepareDirectPut", { path, sizeBytes }) as {
-    path: string; r2Key: string; uploadId: string; debtId: string;
+    path: string; r2Key: string; uploadId: string; debtId: string; writeUntil?: number;
   };
   let offset = 0;
   const source = new ReadableStream<Uint8Array>({
@@ -48,7 +49,7 @@ async function copyFile(
       offset += length;
     },
   });
-  await bucket.put(target.r2Key, sizeBytes ? source.pipeThrough(new FixedLengthStream(sizeBytes)) : new Uint8Array(0), {
+  await bucket.put(target.r2Key, directUploadBody(source, sizeBytes, target.writeUntil), {
     httpMetadata: { contentType },
   });
   const saved = await call("drive.commitDirectPut", { ...target, sizeBytes, contentType, source: "agent" }) as { path: string; keptExisting?: boolean };

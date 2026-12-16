@@ -62,6 +62,7 @@ import {
   NOT_HIDDEN_DRIVE_PATH_SQL,
 } from "@stella/contracts/drive-hidden-paths";
 import { copyR2Object, presignR2Url, R2CopyPreconditionError, r2Signer, type R2Signer } from "../../r2-presign.js";
+import { DIRECT_STREAM_MS } from "../../drive-direct-stream.js";
 import { R2_PROXY_MAX_PUT_BYTES } from "../../r2-proxy.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
 import { prepareAttachmentImage } from "../../attachment-images.js";
@@ -604,6 +605,12 @@ const signerOf = (ctx: Pick<OwnerContext, "env">): R2Signer => {
   return signer;
 };
 
+// A reset can later reconcile a retired generation without touching the new one.
+const epochPrefix = async (ctx: OwnerContext) => {
+  if (!ctx.driveEpoch) throw unavailable();
+  return `${await driveOwnerPrefix(ctx.ownerId)}epochs/${ctx.driveEpoch}/`;
+};
+
 const MAX_OWNER_PREFIX_CACHE = 256;
 const driveOwnerPrefixCache = new Map<string, Promise<string>>();
 
@@ -676,7 +683,10 @@ const mapWithConcurrency = async <T, R>(
       results[index] = await fn(items[index]!, index);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  // Keep the writer fence until *all* already-started R2 writes have settled.
+  const settled = await Promise.allSettled(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  const failed = settled.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
   return results;
 };
 
@@ -1680,7 +1690,7 @@ const prepareUpload = async (
   }
   const signer = signerOf(ctx);
   const uploadId = crypto.randomUUID();
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}uploads/${uploadId}/${path}`;
+  const r2Key = `${await epochPrefix(ctx)}uploads/${uploadId}/${path}`;
   const uploadUrl = await presignR2Url(signer, {
     method: "PUT",
     key: r2Key,
@@ -1717,7 +1727,7 @@ const prepareUnsavedUpload = async (
   }
   const uploadId = crypto.randomUUID();
   const path = normalizeDrivePath(unsavedAttachmentPath(uploadId, input.name));
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}unsaved/${uploadId}`;
+  const r2Key = `${await epochPrefix(ctx)}unsaved/${uploadId}`;
   const uploadUrl = await presignR2Url(signerOf(ctx), {
     method: "PUT",
     key: r2Key,
@@ -1791,7 +1801,7 @@ const finalizeUnsavedUpload = async (
   }
   // Seal validated bytes under a server-only unique key (never handed out as a presigned PUT URL)
   // with canonical R2 content-type metadata, pinned to the staged ETag so a racing PUT cannot swap bytes.
-  const sealedKey = `${await driveOwnerPrefix(ctx.ownerId)}unsaved/${row.upload_id}/${crypto.randomUUID()}`;
+  const sealedKey = `${await epochPrefix(ctx)}unsaved/${row.upload_id}/${crypto.randomUUID()}`;
   admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path: row.path, r2Key: sealedKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const releaseSealed = (at: number) => {
@@ -2026,7 +2036,7 @@ const finalizeUpload = async (
     refuse(quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded."));
   }
 
-  const finalKey = `${await driveOwnerPrefix(ctx.ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  const finalKey = `${await epochPrefix(ctx)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
   admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key: finalKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const sourceEtag = staged.httpEtag;
@@ -2148,16 +2158,16 @@ const fileVersion = (r2Key: string): string =>
 const prepareDirectPut = async (
   ctx: OwnerContext,
   args: { path: string; sizeBytes: number },
-): Promise<{ path: string; uploadId: string; r2Key: string; debtId: string }> => {
+): Promise<{ path: string; uploadId: string; r2Key: string; debtId: string; writeUntil: number }> => {
   const path = normalizeDrivePath(args.path);
   const sizeBytes = Math.max(0, Math.floor(args.sizeBytes));
   const preflight = partitionWrite(ctx, [{ path, sizeBytes }]);
   if (preflight.accepted.length === 0) throw quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded.");
   const uploadId = `direct-${crypto.randomUUID()}`;
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  const r2Key = `${await epochPrefix(ctx)}direct/${uploadId}/${path}`;
   admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
-  return { path, uploadId, r2Key, debtId };
+  return { path, uploadId, r2Key, debtId, writeUntil: ctx.now + DIRECT_STREAM_MS };
 };
 const commitDirectPut = (
   ctx: OwnerContext,
@@ -3240,7 +3250,7 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const acceptedSize = new Map(preflight.accepted.map((file) => [file.path, file.sizeBytes]));
   const files = planned.filter((file) => acceptedSize.get(file.path) === file.sizeBytes);
 
-  const prefix = await driveOwnerPrefix(ctx.ownerId);
+  const prefix = await epochPrefix(ctx);
   admitNewKeys(ctx, files.length);
   const entries: StoredEntry[] = [];
   for (const file of files) {
@@ -3322,7 +3332,7 @@ const turnStage = async (
   });
   const verdict = partitionWrite(ctx, claims);
   const signer = verdict.accepted.length > 0 ? signerOf(ctx) : null;
-  const prefix = await driveOwnerPrefix(ctx.ownerId);
+  const prefix = await epochPrefix(ctx);
   const now = Date.now();
   const prepared = await Promise.all(
     verdict.accepted.map(async (claim) => {

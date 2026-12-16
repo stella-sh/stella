@@ -117,6 +117,7 @@ import {
   verifySocketTicket,
 } from "../socket-ticket.js";
 import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
+import { directUploadBody } from "../drive-direct-stream.js";
 import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { readSessionObject, verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
@@ -1509,16 +1510,11 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       headers: { "cache-control": "no-store" },
     });
   }
-  const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string };
+  const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string; writeUntil?: number };
   const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
   try {
-    const body = c.req.raw.body;
-    if (declaredLen === 0 || !body) {
-      if (declaredLen !== 0) throw new Error("The upload has no body.");
-      await bucket.put(target.r2Key, new Uint8Array(0), { httpMetadata: { contentType } });
-    } else {
-      await bucket.put(target.r2Key, body.pipeThrough(new FixedLengthStream(declaredLen)), { httpMetadata: { contentType } });
-    }
+    const bytes = directUploadBody(c.req.raw.body, declaredLen, target.writeUntil);
+    await bucket.put(target.r2Key, bytes, { httpMetadata: { contentType } });
   } catch (error) {
     log("info", "drive_direct_put_body_failed", {
       ownerId: verified.caller.ownerId,

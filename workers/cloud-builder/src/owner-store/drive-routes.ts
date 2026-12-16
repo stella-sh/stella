@@ -1,12 +1,16 @@
-import { readOwnerState } from "./domains/account.js";
+import { releasingStub } from "../rpc-release.js";
+import { ACCOUNT_PURGE_JOB, ACCOUNT_PURGE_JOB_ID, readOwnerState } from "./domains/account.js";
 import { billingPlan } from "./domains/billing.js";
-import { driveDomain, purgeDriveBytes } from "./domains/drive.js";
+import { driveDomain, driveOwnerPrefix, purgeDriveBytes } from "./domains/drive.js";
 import { endDriveFileShares, removeEndedShareCopies } from "./domains/shares.js";
 import { CATALOG_READER, COPY_ACTIVE, copyDrive, drainSourcePage, eraseRetired, retireCatalog } from "./drive-copy.js";
 import {
   COPY_JOB, ERASE_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, type CatalogResult, type CatalogRoute,
 } from "./drive-format.js";
-import { abortDriveUploads, finalSweepAt, recordDriveGrant, UPLOAD_DRAIN } from "./drive-grants.js";
+import {
+  abortDriveUploads, finalSweepAt, finishReset, grantsUpload, recordDriveGrant,
+  RESET_SWEEP, resweepReset, UPLOAD_DRAIN, UPLOAD_EPOCHS,
+} from "./drive-grants.js";
 import { callCatalog, checkDriveAccess, readCatalog } from "./drive-transport.js";
 import { unwrapRpc } from "./errors.js";
 import type { OwnerContext, OwnerDomain, OwnerRegistry } from "./registry.js";
@@ -75,8 +79,11 @@ const readOnly = new Set([
 ]);
 const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original: () => unknown) => {
   const handoff = ctx.db.memory?.get(HANDOFF);
-  if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(100)]);
+  if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(40)]);
   checkDriveAccess(ctx);
+  if (grantsUpload(name) || name === "drive.finalizeUpload" || name === "drive.turnFiles") {
+    ctx.driveEpoch = readOwnerState(ctx.db).generation;
+  }
   const route = catalogRoute(ctx.db, ctx.crew?.space);
   if (!route) {
     // After a reset, the first call re-arms activation for the new incarnation.
@@ -94,32 +101,41 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
   // upload id / receipt key and must see a retryable transport failure.
   if (!readOnly.has(name)) ctx.jobs.schedule(TICK_JOB, Math.min(Date.now() + 10_000,
     ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", TICK_JOB)?.run_at ?? Infinity), null, { id: TICK_JOB });
-  const result = await callCatalog(ctx, route, name, args, { plan: billingPlan(ctx), devices, crew: ctx.crew });
+  const result = await callCatalog(ctx, route, name, args, { plan: billingPlan(ctx), devices, crew: ctx.crew, driveEpoch: ctx.driveEpoch });
   if (result.next !== null) schedule(ctx, TICK_JOB, result.next);
   await observe(ctx, route, result);
   return recordDriveGrant(ctx, name, unwrapRpc(result.response));
 };
 
-const erase = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
+const erase = async (ctx: OwnerContext): Promise<{ pending: boolean; progressed?: boolean }> => {
   ctx.jobs.cancel(COPY_JOB);
   ctx.jobs.cancel(TICK_JOB);
   for (const kind of Object.keys(driveDomain.jobs)) ctx.jobs.cancel(kind);
   ctx.storage.transactionSync(() => retireCatalog(ctx.db));
-  const pending = (at = Date.now() + 100) => {
+  const pending = (progressed: boolean, at = Date.now() + 100) => {
     ctx.jobs.schedule(ERASE_JOB, at, null, { id: ERASE_JOB });
-    return { pending: true };
+    return { pending: true, progressed };
   };
-  if (ctx.db.memory?.get(LEGACY_WRITERS)) return pending();
+  if (ctx.db.memory?.get(LEGACY_WRITERS)) return pending(false);
   const deleting = readOwnerState(ctx.db).purge?.mode === "delete";
-  const after = deleting ? finalSweepAt(ctx) : 0;
-  if (await eraseRetired(ctx)) return pending();
-  if (drainSourcePage(ctx)) return pending();
-  if (after > Date.now() && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return pending(after);
-  if (deleting && await abortDriveUploads(ctx)) return pending();
-  if ((await purgeDriveBytes(ctx)).pending) return pending();
-  if (after > Date.now()) {
-    ctx.db.run("UPDATE catalog_grants SET swept = 1 WHERE id = 1");
-    return pending(after);
+  const after = finalSweepAt(ctx);
+  if (await eraseRetired(ctx)) return pending(true);
+  // Closure/reset has already fenced interactive requests. Avoid stretching
+  // a large deletion over hours with the deliberately tiny live cleanup slice.
+  if (drainSourcePage(ctx, 256)) return pending(true);
+  const started = Date.now();
+  if (deleting && after > started && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return pending(false, after);
+  const root = await driveOwnerPrefix(ctx.ownerId);
+  if (await abortDriveUploads(ctx, root) || (await purgeDriveBytes(ctx)).pending) return pending(true);
+  if (deleting) {
+    // A listing started just before the deadline is not the final listing.
+    if (after > started) {
+      ctx.db.run("UPDATE catalog_grants SET swept = 1 WHERE id = 1");
+      return pending(false, after);
+    }
+    await releasingStub(ctx.env.DRIVE_CATALOGS.getByName(`deleted:${root}`)).watchDeleted(root);
+  } else {
+    ctx.storage.transactionSync(() => finishReset(ctx, after));
   }
   ctx.jobs.cancel(ERASE_JOB);
   return { pending: false };
@@ -127,12 +143,21 @@ const erase = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
 
 export const catalogDomain = {
   name: "driveCatalog",
-  migrations: [CATALOG_READER, UPLOAD_DRAIN],
+  migrations: [
+    CATALOG_READER,
+    UPLOAD_DRAIN,
+    UPLOAD_EPOCHS,
+  ],
   jobs: {
     [COPY_JOB]: { run: copyDrive, maxAttempts: Infinity },
     [TICK_JOB]: { run: tick, maxAttempts: Infinity },
+    [RESET_SWEEP]: { run: resweepReset, maxAttempts: Infinity },
     [ERASE_JOB]: {
-      run: async (ctx) => { if (readOwnerState(ctx.db).purge) await erase(ctx); },
+      // Never start a second broad prefix sweep alongside the account job:
+      // it could resume after reset and erase files from the new generation.
+      run: async (ctx) => {
+        if (readOwnerState(ctx.db).purge) ctx.jobs.schedule(ACCOUNT_PURGE_JOB, Date.now(), {}, { id: ACCOUNT_PURGE_JOB_ID });
+      },
       maxAttempts: Infinity,
     },
   },

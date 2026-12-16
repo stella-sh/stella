@@ -262,6 +262,7 @@ export type OwnerContext = {
   storage: DurableObjectStorage;
   /** Only set on the history object, never on the owner's gate. */
   historyPrefix?: string;
+  driveEpoch?: string;
   /** Per-call facts supplied by OwnerGate, never cached on a Drive catalog. */
   drive?: {
     plan: { plan: import("@stella/contracts/billing-plans").BillingPlan; unlimited: boolean };
