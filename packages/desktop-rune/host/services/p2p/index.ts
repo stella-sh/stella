@@ -11,10 +11,8 @@ import { connectedRunner } from "../stella-runner";
 import type { DesktopApi } from "../desktop-api";
 import { serveDevices } from "./computer";
 import { addLocalOwnerRoute, localDriveFile, localOwnerApi, localOwnerBaseUrl } from "../local-owner";
-import { bulkCarried, bulkLinkReason, bulkMissed, bulkStream, bulkToFile, isBulkMiss, openBulk, type BulkTicket } from "./bulk";
 import { linkDrive } from "./link-drive";
-import { activateFastLink, computerName, disposeFastLink, engineTransport, hasPairedPeers, linkStarted, localNetworkSetting, p2pDataDir, saveLocalNetworkSetting, startLink } from "./link";
-import { createConfirmStore, createNearbyStore } from "./nearby";
+import { activateFastLink, computerName, disposeFastLink, engineTransport, hasPairedPeers, p2pDataDir, startLink } from "./link";
 
 const services = () => mainContext()?.services ?? {};
 
@@ -30,17 +28,12 @@ const runHere = async (request: PiChatRequest | PiJournalRequest) => {
 
 let store: PeerStore | null = null;
 let chats: ComputerLink | null = null;
-let nearby: ReturnType<typeof createNearbyStore> | null = null;
-let confirms: ReturnType<typeof createConfirmStore> | null = null;
 let stopServeDevices: (() => void) | null = null;
 let stopTransportEvents: (() => void) | null = null;
 const pairedListeners = new Set<(device: P2pDevice) => void>();
 const acceptedListeners = new Set<(device: P2pDevice) => void>();
 let lastPairingOwner = 0;
 const shortEndedListeners = new Set<(reason: string) => void>();
-const nearbyEndedListeners = new Set<(id: string, reason: string) => void>();
-const localListeners = new Set<() => void>();
-let localNetwork = false;
 
 const readJson = (path: string): Record<string, string> => {
   try {
@@ -129,9 +122,6 @@ const readLocalChunk = async (path: string, offset: number, length: number) => {
   }
 };
 
-const driveTickets = new Map<string, { ticket: BulkTicket; at: number }>();
-const DRIVE_TICKET_REUSE_MS = 60_000;
-
 const copies = new Map<string, Promise<string | null>>();
 const lastCopies = new Map<string, Promise<string | null>>();
 
@@ -175,24 +165,6 @@ const localCopy = async (link: ComputerLink, conversationId: string, path: strin
     };
     if (await stat(copy).then((s) => s.isFile(), () => false)) return copy;
     const partial = `${copy}.${process.pid}.${randomUUID()}.part`;
-    const linkReason = bulkLinkReason(store?.get().computers.find((c) => c.id === computerId));
-    if (linkReason) bulkMissed(computerId, "copy", linkReason);
-    else {
-      const ticket = await openBulk(computerId, { path });
-      if (isBulkMiss(ticket)) bulkMissed(computerId, "copy", ticket);
-      else {
-        const bulkPartial = `${partial}.bulk`;
-        try {
-          await bulkToFile(computerId, ticket, bulkPartial);
-          await rename(bulkPartial, copy);
-          bulkCarried(computerId, "copy");
-          return await finished();
-        } catch (error) {
-          bulkMissed(computerId, "copy", { code: "fetch-failed", detail: `bulk.fetch failed (${error instanceof Error ? error.message : String(error)}); copying in chunks from the start` });
-          await rm(bulkPartial, { force: true }).catch(() => undefined);
-        }
-      }
-    }
     const file = await open(partial, "w", 0o600);
     const readChunk = (offset: number, length = P2P_FILE_CHUNK) =>
       engineTransport.command<P2pFileChunk>("request", {
@@ -280,47 +252,8 @@ export function startP2p(api: DesktopApi): void {
   const drives = linkDrive(
     localOwnerBaseUrl,
     (computerId, path, offset, length, preview, version) => chats!.readDrive(computerId, path, offset, length, preview, version),
-    async (computerId, path, version, size, start, end, warmOnly) => {
-      try {
-        const linkReason = bulkLinkReason(store?.get().computers.find((c) => c.id === computerId));
-        if (linkReason) {
-          bulkMissed(computerId, "Drive read", linkReason);
-          return null;
-        }
-        const key = `${computerId}\0${path}\0${version}`;
-        const known = driveTickets.get(key);
-        if (known && Date.now() - known.at < DRIVE_TICKET_REUSE_MS) {
-          const stream = await bulkStream(computerId, known.ticket, start, end);
-          if (!isBulkMiss(stream)) return stream;
-          if (stream.code !== "refused" && stream.code !== "size") {
-            bulkMissed(computerId, "Drive read", stream);
-            return null;
-          }
-          driveTickets.delete(key);
-        }
-        if (warmOnly) return null;
-        const ticket = await openBulk(computerId, { drive: path, version });
-        if (isBulkMiss(ticket)) {
-          bulkMissed(computerId, "Drive read", ticket);
-          return null;
-        }
-        if (ticket.size !== size) {
-          bulkMissed(computerId, "Drive read", { code: "size", detail: `the computer's file is ${ticket.size} bytes, not the ${size} its URL named` });
-          return null;
-        }
-        driveTickets.delete(key);
-        driveTickets.set(key, { ticket, at: Date.now() });
-        while (driveTickets.size > 32) driveTickets.delete(driveTickets.keys().next().value!);
-        const stream = await bulkStream(computerId, ticket, start, end);
-        if (!isBulkMiss(stream)) return stream;
-        bulkMissed(computerId, "Drive read", stream);
-        return null;
-      } catch (error) {
-        bulkMissed(computerId, "Drive read", { code: "error", detail: `bulk failed unexpectedly (${error instanceof Error ? error.message : String(error)})` });
-        return null;
-      }
-    },
-  );  addLocalOwnerRoute(drives.handle);
+  );
+  addLocalOwnerRoute(drives.handle);
   chats = createComputerLink(transport, store, {
     remembered: {
       load: () => readJson(chatsFile),
@@ -335,8 +268,6 @@ export function startP2p(api: DesktopApi): void {
     driveUrl: drives.url,
     drivePreviewUrl: drives.previewUrl,
   });
-  nearby = createNearbyStore(transport);
-  confirms = createConfirmStore(transport);
 
   stopServeDevices = serveDevices(transport, {
     name: computerName,
@@ -381,13 +312,10 @@ export function startP2p(api: DesktopApi): void {
       for (const listener of acceptedListeners) listener(device);
     } else if (event.kind === "pairing" && event.state === "short_ended") {
       for (const listener of shortEndedListeners) listener(event.reason);
-    } else if (event.kind === "nearby" && event.state === "ended" && event.reason !== "paired") {
-      for (const listener of nearbyEndedListeners) listener(event.id, event.reason);
     }
   });
 
-  localNetwork = localNetworkSetting();
-  if (localNetwork || hasPairedPeers()) {
+  if (hasPairedPeers()) {
     void startLink()
       .then(() => store!.refresh())
       .then(() => {
@@ -406,8 +334,6 @@ export function hasActiveWireSends(): boolean {
 export function stopP2p(): void {
   try { chats?.dispose({ reason: "swap" }); } catch {}
   try { store?.dispose(); } catch {}
-  try { nearby?.dispose(); } catch {}
-  try { confirms?.dispose(); } catch {}
   try { stopServeDevices?.(); } catch {}
   stopServeDevices = null;
   try { stopTransportEvents?.(); } catch {}
@@ -417,15 +343,10 @@ export function stopP2p(): void {
   pairedListeners.clear();
   acceptedListeners.clear();
   shortEndedListeners.clear();
-  nearbyEndedListeners.clear();
-  localListeners.clear();
   copies.clear();
   lastCopies.clear();
-  driveTickets.clear();
   store = null;
   chats = null;
-  nearby = null;
-  confirms = null;
 }
 
 const waitFor = <T>(promise: Promise<T>, ms: number) =>
@@ -479,36 +400,6 @@ export function p2pApi(): P2pApi {
       const short = isShortCode(code);
       const paired = await engineTransport.command<{ id: string }>(short ? "pair.short" : "pair", { code: code.trim() });
       return await finishPairing(paired.id);
-    },
-    localNetwork: () => localNetwork,
-    subscribeLocalNetwork: (listener) => listen(localListeners, listener),
-    async setLocalNetwork(on) {
-      if (on === localNetwork) return;
-      saveLocalNetworkSetting(on);
-      localNetwork = on;
-      for (const listener of localListeners) listener();
-      if (on || linkStarted()) await engineTransport.command("local.set", { on }).catch((error: unknown) => console.error("[p2p] local network:", error));
-    },
-    nearby: () => nearby?.get() ?? [],
-    watchNearby: (listener) => nearby?.watch(listener) ?? (() => {}),
-    askNearby: async (id) => {
-      await engineTransport.command("pair.nearby", { id });
-    },
-    async confirmNearby(id, digits) {
-      const paired = await engineTransport.command<{ id: string }>("pair.nearby.confirm", { id, code: digits });
-      return await finishPairing(paired.id);
-    },
-    cancelNearby(id) {
-      void engineTransport.command("pair.nearby.cancel", { id }).catch(() => undefined);
-    },
-    onNearbyEnded: (listener) => listen(nearbyEndedListeners, listener),
-    confirming: () => confirms?.get() ?? null,
-    subscribeConfirming: (listener) => confirms?.subscribe(listener) ?? (() => {}),
-    allowNearby: async (request) => {
-      await engineTransport.command("pairing.allow", { request });
-    },
-    denyNearby: async (request) => {
-      await engineTransport.command("pairing.deny", { request });
     },
     async forgetComputer(id) {
       const { store, chats } = live();

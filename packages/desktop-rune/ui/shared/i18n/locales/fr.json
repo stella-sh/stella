@@ -6486,17 +6486,14 @@
     "forgetBody": "Cet appareil ne s’y connectera plus. Ses conversations restent sur cet ordinateur.",
     "computerChat": "Stella sur {name}",
     "pair": {
-      "intro": "Scannez ceci avec Stella sur votre téléphone. Sur un autre ordinateur, saisissez le code ci-dessous dans Stella, sous « Utiliser la Stella d’un autre ordinateur ».",
-      "copy": "Copier le code",
+      "intro": "Scannez avec Stella sur votre téléphone ou saisissez le code ci-dessous sur un autre ordinateur.",
+      "scan": "Scannez ceci avec Stella sur votre téléphone.",
       "shortLabel": "Code d’association court",
-      "useOffline": "Utiliser le code hors ligne",
-      "noShort": "Les codes courts nécessitent Internet. Collez plutôt ce code sur l’autre ordinateur.",
       "finishing": "En attente que {name} termine la connexion…"
     },
     "enter": {
       "title": "Utiliser la Stella d’un autre ordinateur",
       "intro": "Saisissez le code dans Paramètres › Compte › Connecter un appareil sur cet ordinateur.",
-      "introAfterNearby": "Ou saisissez le code dans Paramètres › Compte › Connecter un appareil sur cet ordinateur.",
       "label": "Code",
       "connect": "Connecter",
       "connecting": "Connexion…"
@@ -6506,7 +6503,6 @@
       "lastSeen": "Vu {time}",
       "notYet": "Pas encore connecté",
       "online": "En ligne",
-      "onlineRelay": "En ligne via un relais",
       "offline": "En veille ou hors ligne",
       "updateComputer": "Stella doit être mise à jour",
       "updateDevice": "Mettez Stella à jour ici pour vous connecter",
@@ -6526,26 +6522,6 @@
       "appsTitle": "Apps de {name}",
       "memoryEmpty": "Rien d’enregistré pour l’instant."
     },
-    "local": {
-      "label": "Trouver des appareils sur ce réseau",
-      "description": "Les téléphones et ordinateurs du même réseau peuvent s’associer sans code. Votre ordinateur peut demander l’autorisation d’accéder au réseau local."
-    },
-    "nearby": {
-      "title": "Ordinateurs à proximité",
-      "looking": "Recherche d’ordinateurs sur ce réseau…",
-      "waiting": "Autorisez-le sur {name} pour continuer.",
-      "connectTo": "Se connecter à {name}",
-      "digitsTitle": "Se connecter à {name}",
-      "digitsIntro": "Saisissez les six chiffres que {name} affiche maintenant.",
-      "digitsLabel": "Code à six chiffres",
-      "denied": "{name} n’a pas autorisé la connexion.",
-      "ended": "{name} a mis fin à la demande. Réessayez.",
-      "requestTitle": "{name} veut utiliser la Stella de cet ordinateur",
-      "requestIntro": "Saisissez ce code sur {name} pour autoriser l’accès. Si vous n’avez rien demandé, ne l’autorisez pas.",
-      "deny": "Ne pas autoriser",
-      "allow": "Autoriser",
-      "allowIntro": "N'autorisez que si vous connectez {name} en ce moment."
-    },
     "errors": {
       "notACode": "Ce n’est pas un code d’association Stella.",
       "codeIncomplete": "Ce code d’association est incomplet. Copiez-le à nouveau.",
@@ -6559,33 +6535,7 @@
       "closed": "L’ordinateur a fermé la connexion.",
       "codeUsed": "Ce code d’association a expiré ou a déjà été utilisé. Affichez-en un nouveau sur l’ordinateur.",
       "notPaired": "Cet appareil n’est pas associé à cet ordinateur.",
-      "nearbyUnavailable": "La recherche d’ordinateurs sur ce réseau n’est pas disponible ici.",
-      "nearbyOff": "La recherche d’ordinateurs sur ce réseau est désactivée. Activez-la dans Paramètres.",
-      "nearbyBusy": "Cet ordinateur répond à un autre appareil. Réessayez dans un instant.",
-      "nearbyRefused": "Cet ordinateur n’accepte pas les appareils à proximité.",
-      "nearbyNotLocal": "Cet ordinateur n’associe les appareils à proximité que sur son propre réseau. Utilisez plutôt son code QR ou son code court.",
-      "nearbyPaused": {
-        "many": "Cet ordinateur a suspendu l’association à proximité après trop de tentatives. Réessayez dans {count} minutes ou utilisez son code QR.",
-        "one": "Cet ordinateur a suspendu l’association à proximité après trop de tentatives. Réessayez dans {count} minute ou utilisez son code QR.",
-        "other": "Cet ordinateur a suspendu l’association à proximité après trop de tentatives. Réessayez dans {count} minutes ou utilisez son code QR."
-      },
-      "nearbyDeclined": "Cet ordinateur n’a pas accepté la demande.",
-      "nearbyDenied": "Cet ordinateur ne l’a pas autorisé.",
-      "digitsNeeded": "Saisissez les six chiffres affichés sur l’ordinateur.",
-      "requestEnded": "Cette demande a pris fin. Refaites-la auprès de l’ordinateur.",
-      "digitsWrong": {
-        "many": "Ces chiffres ne correspondent pas. Il reste {count} tentatives.",
-        "one": "Ces chiffres ne correspondent pas. Il reste {count} tentative.",
-        "other": "Ces chiffres ne correspondent pas. Il reste {count} tentatives."
-      },
-      "digitsUsedUp": "Ces chiffres ne correspondaient pas. Refaites la demande auprès de l’ordinateur.",
-      "requestEndedByComputer": "L’ordinateur a mis fin à la demande. Refaites-la.",
-      "serviceUnreachable": "Impossible de joindre le service d’association de Stella. Vérifiez la connexion Internet ou utilisez le code hors ligne.",
-      "shortOff": "Les codes courts sont désactivés sur cet appareil. Utilisez le code hors ligne.",
       "shortUsedUp": "Les tentatives erronées ont épuisé les codes courts de cette association. Utilisez le code QR ou recommencez l’association.",
-      "tooManyCodes": "Trop de codes depuis ce réseau à l’instant. Patientez une minute ou utilisez le code hors ligne.",
-      "serviceRefused": "Le service d’association de Stella a refusé le code ({status}). Utilisez le code hors ligne.",
-      "serviceBusy": "Le service d’association de Stella est occupé. Réessayez ou utilisez le code hors ligne.",
       "shortFormat": "Ce code doit comporter 9 lettres et chiffres, par exemple K7M-Q2X-49P.",
       "shortGone": "Ce code a expiré ou n’existe pas. Vérifiez-le ou affichez-en un nouveau sur l’ordinateur.",
       "tooManyTries": "Trop de tentatives depuis ce réseau à l’instant. Patientez une minute, puis réessayez.",

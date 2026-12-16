@@ -6407,17 +6407,14 @@
     "forgetBody": "Dieses Gerät verbindet sich nicht mehr damit. Die Chats bleiben auf diesem Computer.",
     "computerChat": "Stella auf {name}",
     "pair": {
-      "intro": "Scanne dies mit Stella auf deinem Handy. Gib auf einem anderen Computer den Code unten in Stella unter „Stella eines anderen Computers nutzen“ ein.",
-      "copy": "Code kopieren",
+      "intro": "Scanne den QR-Code mit Stella auf deinem Handy oder gib den Code unten auf einem anderen Computer ein.",
+      "scan": "Scanne dies mit Stella auf deinem Handy.",
       "shortLabel": "Kurzer Kopplungscode",
-      "useOffline": "Offline-Code verwenden",
-      "noShort": "Kurze Codes brauchen Internet. Füge stattdessen diesen Code auf dem anderen Computer ein.",
       "finishing": "Warten, bis {name} die Verbindung abschließt…"
     },
     "enter": {
       "title": "Stella eines anderen Computers nutzen",
       "intro": "Gib den Code aus Einstellungen › Konto › Gerät verbinden auf dem anderen Computer ein.",
-      "introAfterNearby": "Oder gib den Code aus Einstellungen › Konto › Gerät verbinden auf dem anderen Computer ein.",
       "label": "Code",
       "connect": "Verbinden",
       "connecting": "Wird verbunden…"
@@ -6427,7 +6424,6 @@
       "lastSeen": "Zuletzt gesehen {time}",
       "notYet": "Noch nicht verbunden",
       "online": "Online",
-      "onlineRelay": "Online über ein Relay",
       "offline": "Im Ruhezustand oder offline",
       "updateComputer": "Stella muss aktualisiert werden",
       "updateDevice": "Aktualisiere Stella hier, um dich zu verbinden",
@@ -6447,26 +6443,6 @@
       "appsTitle": "Apps auf {name}",
       "memoryEmpty": "Noch nichts gespeichert."
     },
-    "local": {
-      "label": "Geräte in diesem Netzwerk finden",
-      "description": "Telefone und Computer im selben Netzwerk können ohne Code gekoppelt werden. Dein Computer fragt eventuell nach Zugriff auf das lokale Netzwerk."
-    },
-    "nearby": {
-      "title": "Computer in der Nähe",
-      "looking": "Suche nach Computern in diesem Netzwerk…",
-      "waiting": "Lass es auf {name} zu, um fortzufahren.",
-      "connectTo": "Mit {name} verbinden",
-      "digitsTitle": "Mit {name} verbinden",
-      "digitsIntro": "Gib die sechs Ziffern ein, die {name} gerade anzeigt.",
-      "digitsLabel": "Sechsstelliger Code",
-      "denied": "{name} hat es nicht erlaubt.",
-      "ended": "{name} hat die Anfrage beendet. Versuch es erneut.",
-      "requestTitle": "{name} möchte Stella auf diesem Computer nutzen",
-      "requestIntro": "Gib diesen Code auf {name} ein, um den Zugriff zu erlauben. Wenn du das nicht angefordert hast, erlaube es nicht.",
-      "deny": "Nicht erlauben",
-      "allow": "Zulassen",
-      "allowIntro": "Lass es nur zu, wenn du {name} gerade verbindest."
-    },
     "errors": {
       "notACode": "Das ist kein Stella-Kopplungscode.",
       "codeIncomplete": "Dieser Kopplungscode ist unvollständig. Kopiere ihn noch einmal.",
@@ -6480,31 +6456,7 @@
       "closed": "Der Computer hat die Verbindung geschlossen.",
       "codeUsed": "Dieser Kopplungscode ist abgelaufen oder wurde schon verwendet. Lass auf dem Computer einen neuen anzeigen.",
       "notPaired": "Dieses Gerät ist nicht mit diesem Computer gekoppelt.",
-      "nearbyUnavailable": "Die Suche nach Computern in diesem Netzwerk ist hier nicht verfügbar.",
-      "nearbyOff": "Die Suche nach Computern in diesem Netzwerk ist ausgeschaltet. Schalte sie in den Einstellungen ein.",
-      "nearbyBusy": "Dieser Computer antwortet gerade einem anderen Gerät. Versuch es gleich noch einmal.",
-      "nearbyRefused": "Dieser Computer nimmt keine Geräte in der Nähe an.",
-      "nearbyNotLocal": "Dieser Computer koppelt Geräte in der Nähe nur im eigenen Netzwerk. Verwende stattdessen seinen QR-Code oder kurzen Code.",
-      "nearbyPaused": {
-        "one": "Dieser Computer hat das Koppeln in der Nähe nach zu vielen Versuchen pausiert. Versuch es in {count} Minute erneut oder verwende seinen QR-Code.",
-        "other": "Dieser Computer hat das Koppeln in der Nähe nach zu vielen Versuchen pausiert. Versuch es in {count} Minuten erneut oder verwende seinen QR-Code."
-      },
-      "nearbyDeclined": "Dieser Computer hat die Anfrage nicht angenommen.",
-      "nearbyDenied": "Dieser Computer hat es nicht erlaubt.",
-      "digitsNeeded": "Gib die sechs Ziffern ein, die der Computer anzeigt.",
-      "requestEnded": "Die Anfrage ist beendet. Frag den Computer noch einmal.",
-      "digitsWrong": {
-        "one": "Die Ziffern stimmen nicht. Noch {count} Versuch.",
-        "other": "Die Ziffern stimmen nicht. Noch {count} Versuche."
-      },
-      "digitsUsedUp": "Die Ziffern stimmten nicht. Frag den Computer noch einmal.",
-      "requestEndedByComputer": "Der Computer hat die Anfrage beendet. Frag ihn noch einmal.",
-      "serviceUnreachable": "Der Kopplungsdienst von Stella ist nicht erreichbar. Prüfe die Internetverbindung oder verwende den Offline-Code.",
-      "shortOff": "Kurze Codes sind auf diesem Gerät ausgeschaltet. Verwende den Offline-Code.",
       "shortUsedUp": "Falsche Versuche haben die kurzen Codes für diese Kopplung aufgebraucht. Verwende den QR-Code oder starte die Kopplung neu.",
-      "tooManyCodes": "Gerade kamen zu viele Codes aus diesem Netzwerk. Warte eine Minute oder verwende den Offline-Code.",
-      "serviceRefused": "Der Kopplungsdienst von Stella hat den Code abgelehnt ({status}). Verwende den Offline-Code.",
-      "serviceBusy": "Der Kopplungsdienst von Stella ist ausgelastet. Versuch es erneut oder verwende den Offline-Code.",
       "shortFormat": "Der Code sollte aus 9 Buchstaben und Ziffern bestehen, etwa K7M-Q2X-49P.",
       "shortGone": "Dieser Code ist abgelaufen oder existiert nicht. Prüfe ihn oder lass auf dem Computer einen neuen anzeigen.",
       "tooManyTries": "Gerade kamen zu viele Versuche aus diesem Netzwerk. Warte eine Minute und versuch es erneut.",

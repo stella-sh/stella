@@ -1,5 +1,5 @@
-import { SettingsCard, SettingsCardHeader, SettingsRow } from "../../settings/parts";
-import { Button, DropdownMenu, IconButton, Icons, MenuItem, Dialog, DialogDescription, DialogHeader, DialogTitle, Icon, Switch } from "../../kit";
+import { SettingsCard, SettingsCardHeader } from "../../settings/parts";
+import { Button, DropdownMenu, IconButton, Icons, MenuItem, Dialog, DialogDescription, DialogHeader, DialogTitle, Icon } from "../../kit";
 import { useSelfHost } from "../self-host/self-host.styles";
 import { useSettings } from "../../settings/settings.styles";
 import { SettingsCardTitle } from "../../settings/settings-card-targets";
@@ -13,7 +13,7 @@ import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 import { EnterCodeDialog } from "./EnterCodeDialog";
 import { PairDeviceDialog } from "./PairDeviceDialog";
-import { isPhone, p2p, useDevices, useLocalNetwork } from "./use-devices";
+import { isPhone, p2p, useDevices } from "./use-devices";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", 86_400_000],
@@ -41,7 +41,6 @@ export function DevicesCard() {
   const navigate = useNavigate();
   const storage = useChatStorageMode();
   const { devices, computers } = useDevices();
-  const localNetwork = useLocalNetwork();
   const [dialog, setDialog] = useState<"pair" | "enter" | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -71,7 +70,7 @@ export function DevicesCard() {
     }
     switch (computer.link.state) {
       case "online":
-        return computer.link.path?.kind === "relay" ? t("devices.status.onlineRelay") : t("devices.status.online");
+        return t("devices.status.online");
       case "offline":
         return t("devices.status.offline");
       case "revoked":
@@ -161,19 +160,6 @@ export function DevicesCard() {
           </Button>
         </row>
       </col>
-      <SettingsRow>
-        <col {...sSettings.settingsRowInfo}>
-          <text w="full" {...sSettings.settingsRowLabel}>
-            {t("devices.local.label")}
-          </text>
-          <text w="full" {...sSettings.settingsRowSublabel}>
-            {t("devices.local.description")}
-          </text>
-        </col>
-        <row {...sSettings.settingsRowControl}>
-          <Switch id="devices-local-network" checked={localNetwork} onCheckedChange={(on: boolean) => void p2p()!.setLocalNetwork(on)} label={t("devices.local.label")} hideLabel />
-        </row>
-      </SettingsRow>
 
       {dialog === "pair" ? <PairDeviceDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "enter" ? (

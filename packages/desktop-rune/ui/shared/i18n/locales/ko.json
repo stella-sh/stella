@@ -6321,17 +6321,14 @@
     "forgetBody": "이 기기는 더 이상 그 컴퓨터에 연결하지 않습니다. 채팅은 그 컴퓨터에 남아 있습니다.",
     "computerChat": "{name}의 Stella",
     "pair": {
-      "intro": "휴대폰의 Stella로 스캔하세요. 다른 컴퓨터에서는 Stella의 ‘다른 컴퓨터의 Stella 사용’에서 아래 코드를 입력하세요.",
-      "copy": "코드 복사",
+      "intro": "휴대폰의 Stella로 스캔하거나 다른 컴퓨터에서 아래 코드를 입력하세요.",
+      "scan": "휴대폰의 Stella로 스캔하세요.",
       "shortLabel": "짧은 페어링 코드",
-      "useOffline": "오프라인 코드 사용",
-      "noShort": "짧은 코드는 인터넷 연결이 필요합니다. 대신 이 코드를 다른 컴퓨터에 붙여넣으세요.",
       "finishing": "{name}의 연결이 완료되기를 기다리는 중…"
     },
     "enter": {
       "title": "다른 컴퓨터의 Stella 사용",
       "intro": "해당 컴퓨터의 설정 › 계정 › 기기 연결에 있는 코드를 입력하세요.",
-      "introAfterNearby": "또는 해당 컴퓨터의 설정 › 계정 › 기기 연결에 있는 코드를 입력하세요.",
       "label": "코드",
       "connect": "연결",
       "connecting": "연결 중…"
@@ -6341,7 +6338,6 @@
       "lastSeen": "마지막 접속 {time}",
       "notYet": "아직 연결되지 않음",
       "online": "온라인",
-      "onlineRelay": "릴레이를 통해 온라인",
       "offline": "절전 중이거나 오프라인",
       "updateComputer": "Stella 업데이트 필요",
       "updateDevice": "연결하려면 여기서 Stella를 업데이트하세요",
@@ -6361,26 +6357,6 @@
       "appsTitle": "{name}의 앱",
       "memoryEmpty": "아직 저장된 내용이 없습니다."
     },
-    "local": {
-      "label": "이 네트워크에서 기기 찾기",
-      "description": "같은 네트워크의 휴대폰과 컴퓨터를 코드 없이 연결할 수 있습니다. 컴퓨터에서 로컬 네트워크 접근 허용을 요청할 수 있습니다."
-    },
-    "nearby": {
-      "title": "주변 컴퓨터",
-      "looking": "이 네트워크에서 컴퓨터를 찾는 중…",
-      "waiting": "계속하려면 {name}에서 허용하세요.",
-      "connectTo": "{name}에 연결",
-      "digitsTitle": "{name}에 연결",
-      "digitsIntro": "{name}에 지금 표시된 숫자 여섯 자리를 입력하세요.",
-      "digitsLabel": "6자리 코드",
-      "denied": "{name}에서 허용하지 않았습니다.",
-      "ended": "{name}에서 요청을 종료했습니다. 다시 시도하세요.",
-      "requestTitle": "{name}에서 이 컴퓨터의 Stella를 사용하려고 합니다",
-      "requestIntro": "접근을 허용하려면 {name}에 이 코드를 입력하세요. 직접 요청하지 않았다면 허용하지 마세요.",
-      "deny": "허용 안 함",
-      "allow": "허용",
-      "allowIntro": "지금 {name}을(를) 연결하는 경우에만 허용하세요."
-    },
     "errors": {
       "notACode": "Stella 페어링 코드가 아닙니다.",
       "codeIncomplete": "페어링 코드가 불완전합니다. 다시 복사하세요.",
@@ -6394,29 +6370,7 @@
       "closed": "컴퓨터가 연결을 닫았습니다.",
       "codeUsed": "페어링 코드가 만료되었거나 이미 사용되었습니다. 컴퓨터에서 새 코드를 표시하세요.",
       "notPaired": "이 기기는 해당 컴퓨터와 페어링되어 있지 않습니다.",
-      "nearbyUnavailable": "여기서는 이 네트워크의 컴퓨터 찾기를 사용할 수 없습니다.",
-      "nearbyOff": "이 네트워크의 컴퓨터 찾기가 꺼져 있습니다. 설정에서 켜세요.",
-      "nearbyBusy": "해당 컴퓨터가 다른 기기에 응답하는 중입니다. 잠시 후 다시 시도하세요.",
-      "nearbyRefused": "해당 컴퓨터는 주변 기기를 받지 않습니다.",
-      "nearbyNotLocal": "해당 컴퓨터는 자체 네트워크에 있는 주변 기기와만 페어링합니다. 대신 QR 코드나 짧은 코드를 사용하세요.",
-      "nearbyPaused": {
-        "other": "시도가 너무 많아 해당 컴퓨터가 주변 기기 페어링을 일시 중지했습니다. {count}분 후 다시 시도하거나 QR 코드를 사용하세요."
-      },
-      "nearbyDeclined": "해당 컴퓨터가 요청을 수락하지 않았습니다.",
-      "nearbyDenied": "해당 컴퓨터가 허용하지 않았습니다.",
-      "digitsNeeded": "컴퓨터에 표시된 여섯 자리 숫자를 입력하세요.",
-      "requestEnded": "요청이 종료되었습니다. 컴퓨터에 다시 요청하세요.",
-      "digitsWrong": {
-        "other": "숫자가 일치하지 않습니다. {count}번 남았습니다."
-      },
-      "digitsUsedUp": "숫자가 일치하지 않았습니다. 컴퓨터에 다시 요청하세요.",
-      "requestEndedByComputer": "컴퓨터가 요청을 종료했습니다. 다시 요청하세요.",
-      "serviceUnreachable": "Stella 페어링 서비스에 연결할 수 없습니다. 인터넷 연결을 확인하거나 오프라인 코드를 사용하세요.",
-      "shortOff": "이 기기에서 짧은 코드가 꺼져 있습니다. 오프라인 코드를 사용하세요.",
       "shortUsedUp": "잘못된 시도로 이 페어링의 짧은 코드를 모두 사용했습니다. QR 코드를 사용하거나 페어링을 다시 시작하세요.",
-      "tooManyCodes": "방금 이 네트워크에서 코드가 너무 많이 요청되었습니다. 1분 기다리거나 오프라인 코드를 사용하세요.",
-      "serviceRefused": "Stella 페어링 서비스가 코드를 거부했습니다({status}). 오프라인 코드를 사용하세요.",
-      "serviceBusy": "Stella 페어링 서비스가 혼잡합니다. 다시 시도하거나 오프라인 코드를 사용하세요.",
       "shortFormat": "코드는 K7M-Q2X-49P처럼 문자와 숫자 9자여야 합니다.",
       "shortGone": "코드가 만료되었거나 존재하지 않습니다. 확인하거나 컴퓨터에서 새 코드를 표시하세요.",
       "tooManyTries": "방금 이 네트워크에서 시도가 너무 많았습니다. 1분 기다린 후 다시 시도하세요.",

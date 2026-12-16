@@ -6407,17 +6407,14 @@
     "forgetBody": "Bu cihaz artık ona bağlanmaz. Sohbetler o bilgisayarda kalır.",
     "computerChat": "{name} üzerindeki Stella",
     "pair": {
-      "intro": "Bunu telefonunuzdaki Stella ile tarayın. Başka bir bilgisayarda, Stella'da “Başka bir bilgisayarın Stella'sını kullan” altında aşağıdaki kodu girin.",
-      "copy": "Kodu kopyala",
+      "intro": "Telefonunuzda Stella ile tarayın veya aşağıdaki kodu başka bir bilgisayarda girin.",
+      "scan": "Bunu telefonunuzdaki Stella ile tarayın.",
       "shortLabel": "Kısa eşleştirme kodu",
-      "useOffline": "Çevrimdışı kod kullan",
-      "noShort": "Kısa kodlar internet gerektirir. Bunun yerine bu kodu diğer bilgisayara yapıştırın.",
       "finishing": "{name} bağlantıyı tamamlaması bekleniyor…"
     },
     "enter": {
       "title": "Başka bir bilgisayarın Stella'sını kullan",
       "intro": "O bilgisayardaki Ayarlar › Hesap › Cihaz bağla bölümünden kodu girin.",
-      "introAfterNearby": "Ya da o bilgisayardaki Ayarlar › Hesap › Cihaz bağla bölümünden kodu girin.",
       "label": "Kod",
       "connect": "Bağlan",
       "connecting": "Bağlanıyor…"
@@ -6427,7 +6424,6 @@
       "lastSeen": "Son görülme {time}",
       "notYet": "Henüz bağlanmadı",
       "online": "Çevrimiçi",
-      "onlineRelay": "Bir aktarıcı üzerinden çevrimiçi",
       "offline": "Uykuda veya çevrimdışı",
       "updateComputer": "Stella'nın güncellenmesi gerekiyor",
       "updateDevice": "Bağlanmak için Stella'yı burada güncelleyin",
@@ -6447,26 +6443,6 @@
       "appsTitle": "{name} uygulamaları",
       "memoryEmpty": "Henüz kaydedilmiş bir şey yok."
     },
-    "local": {
-      "label": "Bu ağdaki cihazları bul",
-      "description": "Aynı ağdaki telefonlar ve bilgisayarlar kod olmadan eşleşebilir. Bilgisayarınız yerel ağ erişimi için izin isteyebilir."
-    },
-    "nearby": {
-      "title": "Yakındaki bilgisayarlar",
-      "looking": "Bu ağdaki bilgisayarlar aranıyor…",
-      "waiting": "Devam etmek için {name} üzerinde izin ver.",
-      "connectTo": "{name} ile bağlan",
-      "digitsTitle": "{name} ile bağlan",
-      "digitsIntro": "{name} tarafından şu anda gösterilen altı rakamı girin.",
-      "digitsLabel": "Altı haneli kod",
-      "denied": "{name} izin vermedi.",
-      "ended": "{name} isteği sonlandırdı. Tekrar deneyin.",
-      "requestTitle": "{name} bu bilgisayarın Stella'sını kullanmak istiyor",
-      "requestIntro": "Erişime izin vermek için bu kodu {name} üzerinde girin. Bunu siz istemediyseniz izin vermeyin.",
-      "deny": "İzin verme",
-      "allow": "İzin ver",
-      "allowIntro": "Yalnızca şu anda {name} cihazını bağlıyorsan izin ver."
-    },
     "errors": {
       "notACode": "Bu bir Stella eşleştirme kodu değil.",
       "codeIncomplete": "Bu eşleştirme kodu eksik. Yeniden kopyalayın.",
@@ -6480,31 +6456,7 @@
       "closed": "Bilgisayar bağlantıyı kapattı.",
       "codeUsed": "Bu eşleştirme kodunun süresi doldu veya kod zaten kullanıldı. Bilgisayarda yeni bir kod gösterin.",
       "notPaired": "Bu cihaz o bilgisayarla eşleştirilmemiş.",
-      "nearbyUnavailable": "Bu ağdaki bilgisayarları bulma burada kullanılamıyor.",
-      "nearbyOff": "Bu ağdaki bilgisayarları bulma kapalı. Ayarlar'dan açın.",
-      "nearbyBusy": "O bilgisayar şu anda başka bir cihaza yanıt veriyor. Biraz sonra yeniden deneyin.",
-      "nearbyRefused": "O bilgisayar yakındaki cihazları kabul etmiyor.",
-      "nearbyNotLocal": "O bilgisayar yakındaki cihazları yalnızca kendi ağında eşleştiriyor. Bunun yerine QR kodunu veya kısa kodunu kullanın.",
-      "nearbyPaused": {
-        "one": "O bilgisayar çok fazla denemeden sonra yakındaki cihaz eşleştirmesini duraklattı. {count} dakika sonra yeniden deneyin veya QR kodunu kullanın.",
-        "other": "O bilgisayar çok fazla denemeden sonra yakındaki cihaz eşleştirmesini duraklattı. {count} dakika sonra yeniden deneyin veya QR kodunu kullanın."
-      },
-      "nearbyDeclined": "O bilgisayar isteği kabul etmedi.",
-      "nearbyDenied": "O bilgisayar buna izin vermedi.",
-      "digitsNeeded": "Bilgisayarda gösterilen altı rakamı girin.",
-      "requestEnded": "Bu istek sona erdi. Bilgisayardan yeniden isteyin.",
-      "digitsWrong": {
-        "one": "Rakamlar eşleşmiyor. {count} deneme hakkı kaldı.",
-        "other": "Rakamlar eşleşmiyor. {count} deneme hakkı kaldı."
-      },
-      "digitsUsedUp": "Rakamlar eşleşmedi. Bilgisayardan yeniden isteyin.",
-      "requestEndedByComputer": "Bilgisayar isteği sonlandırdı. Yeniden isteyin.",
-      "serviceUnreachable": "Stella'nın eşleştirme hizmetine ulaşılamadı. İnternet bağlantınızı kontrol edin veya çevrimdışı kodu kullanın.",
-      "shortOff": "Kısa kodlar bu cihazda kapalı. Çevrimdışı kodu kullanın.",
       "shortUsedUp": "Hatalı denemeler bu eşleştirmenin kısa kodlarını tüketti. QR kodunu kullanın veya eşleştirmeyi yeniden başlatın.",
-      "tooManyCodes": "Az önce bu ağdan çok fazla kod geldi. Bir dakika bekleyin veya çevrimdışı kodu kullanın.",
-      "serviceRefused": "Stella'nın eşleştirme hizmeti kodu reddetti ({status}). Çevrimdışı kodu kullanın.",
-      "serviceBusy": "Stella'nın eşleştirme hizmeti meşgul. Yeniden deneyin veya çevrimdışı kodu kullanın.",
       "shortFormat": "Kod, K7M-Q2X-49P gibi 9 harf ve rakamdan oluşmalı.",
       "shortGone": "Bu kodun süresi doldu veya kod yok. Kodu kontrol edin ya da bilgisayarda yeni bir kod gösterin.",
       "tooManyTries": "Az önce bu ağdan çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",

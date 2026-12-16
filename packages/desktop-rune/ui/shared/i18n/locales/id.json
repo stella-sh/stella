@@ -6321,17 +6321,14 @@
     "forgetBody": "Perangkat ini berhenti terhubung ke sana. Chat tetap ada di komputer itu.",
     "computerChat": "Stella di {name}",
     "pair": {
-      "intro": "Pindai ini dengan Stella di ponselmu. Di komputer lain, masukkan kode di bawah ini di Stella pada Gunakan Stella di komputer lain.",
-      "copy": "Salin kode",
+      "intro": "Pindai dengan Stella di ponselmu atau masukkan kode di bawah ini di komputer lain.",
+      "scan": "Pindai ini dengan Stella di ponselmu.",
       "shortLabel": "Kode penyandingan singkat",
-      "useOffline": "Gunakan kode offline",
-      "noShort": "Kode singkat memerlukan internet. Tempel kode ini di komputer lain sebagai gantinya.",
       "finishing": "Menunggu {name} selesai tersambung…"
     },
     "enter": {
       "title": "Gunakan Stella di komputer lain",
       "intro": "Masukkan kode dari Pengaturan › Akun › Hubungkan perangkat di komputer tersebut.",
-      "introAfterNearby": "Atau masukkan kode dari Pengaturan › Akun › Hubungkan perangkat di komputer tersebut.",
       "label": "Kode",
       "connect": "Hubungkan",
       "connecting": "Menghubungkan…"
@@ -6341,7 +6338,6 @@
       "lastSeen": "Terakhir terlihat {time}",
       "notYet": "Belum terhubung",
       "online": "Online",
-      "onlineRelay": "Online lewat relay",
       "offline": "Tidur atau offline",
       "updateComputer": "Perlu pembaruan Stella",
       "updateDevice": "Perbarui Stella di sini untuk terhubung",
@@ -6361,26 +6357,6 @@
       "appsTitle": "Aplikasi {name}",
       "memoryEmpty": "Belum ada yang disimpan."
     },
-    "local": {
-      "label": "Cari perangkat di jaringan ini",
-      "description": "Ponsel dan komputer di jaringan yang sama bisa dipasangkan tanpa kode. Komputer Anda mungkin meminta izin akses jaringan lokal."
-    },
-    "nearby": {
-      "title": "Komputer di sekitar",
-      "looking": "Mencari komputer di jaringan ini…",
-      "waiting": "Izinkan di {name} untuk melanjutkan.",
-      "connectTo": "Hubungkan ke {name}",
-      "digitsTitle": "Hubungkan ke {name}",
-      "digitsIntro": "Masukkan enam digit yang sedang ditampilkan {name}.",
-      "digitsLabel": "Kode enam digit",
-      "denied": "{name} tidak mengizinkannya.",
-      "ended": "{name} mengakhiri permintaan. Coba lagi.",
-      "requestTitle": "{name} ingin menggunakan Stella di komputer ini",
-      "requestIntro": "Masukkan kode ini di {name} untuk mengizinkan akses. Jika kamu tidak memintanya, jangan izinkan.",
-      "deny": "Jangan izinkan",
-      "allow": "Izinkan",
-      "allowIntro": "Izinkan hanya jika kamu sedang menghubungkan {name} sekarang."
-    },
     "errors": {
       "notACode": "Itu bukan kode penyandingan Stella.",
       "codeIncomplete": "Kode penyandingan itu tidak lengkap. Salin lagi.",
@@ -6394,29 +6370,7 @@
       "closed": "Komputer menutup koneksi.",
       "codeUsed": "Kode penyandingan itu sudah kedaluwarsa atau sudah dipakai. Tampilkan kode baru di komputer.",
       "notPaired": "Perangkat ini tidak disandingkan dengan komputer itu.",
-      "nearbyUnavailable": "Pencarian komputer di jaringan ini tidak tersedia di sini.",
-      "nearbyOff": "Pencarian komputer di jaringan ini nonaktif. Aktifkan di Pengaturan.",
-      "nearbyBusy": "Komputer itu sedang menjawab perangkat lain. Coba lagi sebentar lagi.",
-      "nearbyRefused": "Komputer itu tidak menerima perangkat di sekitar.",
-      "nearbyNotLocal": "Komputer itu hanya menyandingkan perangkat di sekitar di jaringannya sendiri. Gunakan kode QR atau kode singkatnya sebagai gantinya.",
-      "nearbyPaused": {
-        "other": "Komputer itu menjeda penyandingan di sekitar setelah terlalu banyak percobaan. Coba lagi dalam {count} menit, atau gunakan kode QR-nya."
-      },
-      "nearbyDeclined": "Komputer itu tidak menerima permintaan.",
-      "nearbyDenied": "Komputer itu tidak mengizinkannya.",
-      "digitsNeeded": "Masukkan enam digit yang ditampilkan di komputer.",
-      "requestEnded": "Permintaan itu sudah berakhir. Minta lagi ke komputer.",
-      "digitsWrong": {
-        "other": "Digit tidak cocok. Sisa {count} percobaan."
-      },
-      "digitsUsedUp": "Digit tidak cocok. Minta lagi ke komputer.",
-      "requestEndedByComputer": "Komputer mengakhiri permintaan. Minta lagi.",
-      "serviceUnreachable": "Tidak dapat menjangkau layanan penyandingan Stella. Periksa koneksi internet, atau gunakan kode offline.",
-      "shortOff": "Kode singkat nonaktif di perangkat ini. Gunakan kode offline.",
       "shortUsedUp": "Percobaan yang salah telah menghabiskan kode singkat untuk penyandingan ini. Gunakan kode QR, atau mulai penyandingan lagi.",
-      "tooManyCodes": "Terlalu banyak kode dari jaringan ini barusan. Tunggu satu menit, atau gunakan kode offline.",
-      "serviceRefused": "Layanan penyandingan Stella menolak kode ({status}). Gunakan kode offline.",
-      "serviceBusy": "Layanan penyandingan Stella sedang sibuk. Coba lagi, atau gunakan kode offline.",
       "shortFormat": "Kode harus terdiri dari 9 huruf dan angka, seperti K7M-Q2X-49P.",
       "shortGone": "Kode itu sudah kedaluwarsa atau tidak ada. Periksa lagi, atau tampilkan kode baru di komputer.",
       "tooManyTries": "Terlalu banyak percobaan dari jaringan ini barusan. Tunggu satu menit, lalu coba lagi.",
