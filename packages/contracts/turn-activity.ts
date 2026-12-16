@@ -30,7 +30,10 @@ export const turnActivity = ({
     : elsewhere
       ? { kind: "running_elsewhere" as const, ...elsewhere }
       : null;
-  if (run) return admitting ? { ...run, answerLanded: false } : run;
+  if (run) {
+    if (handingOff) return { ...run, answerLanded: false, afterReply: true };
+    return admitting ? { ...run, answerLanded: false } : run;
+  }
   if (admitting) return { kind: "admitting" };
   if (handingOff) return { kind: "handing_off" };
   return { kind: "idle" };
