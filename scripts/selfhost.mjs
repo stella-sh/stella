@@ -548,8 +548,10 @@ const buildConfigs = (state, { bindBuilder }) => {
   cb.vars = vars;
   delete cb.send_email;
   cb.artifacts = [{ binding: "ARTIFACTS", namespace: N.artifacts }];
+  // Cloud GPUs rent from Stella's own provider account; without its keys and expiry service they stay off here.
+  delete cb.secrets_store_secrets;
   cb.services = (cb.services ?? [])
-    .filter((service) => service.binding !== "TELEMETRY")
+    .filter((service) => service.binding !== "TELEMETRY" && service.binding !== "GPU_EXPIRY")
     .map((service) => {
       if (service.binding === "BROWSER_GATEWAY") return { ...service, service: N.workers.browserGateway };
       if (service.binding.startsWith("MODEL_GATEWAY")) return { ...service, service: N.workers.modelGateway };
