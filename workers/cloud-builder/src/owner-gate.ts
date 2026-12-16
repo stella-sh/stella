@@ -1,6 +1,7 @@
 import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
+import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
@@ -641,6 +642,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   historyStorageReport(page: HistoryPage) {
     return historyStorage(this.ctx.storage.sql, page);
+  }
+
+  async repairDeletedContent(): Promise<{ queued: boolean }> {
+    const ctx = this.ownerStore().context(null);
+    const state = readOwnerState(ctx.db);
+    if (state.purge || state.closed) return { queued: false };
+    ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { approvedGeneration: state.generation }, { id: REPAIR_DELETED });
+    await this.scheduleAlarm(ctx.now);
+    return { queued: true };
   }
 
   contentStorageReport(page: ContentPage) {
