@@ -16,6 +16,7 @@ import { useViewport } from "../../../desktop-rune/ui/kit/viewport";
 import { Panel } from "../../../desktop-rune/ui/shell/topbar/chrome";
 import { GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { CHAT_ACTIVITY_SHIMMER_GROUP, TextShimmer } from "../../../desktop-rune/ui/chat/TextShimmer";
+import { useStatusMotion } from "../../../desktop-rune/ui/chat/use-status-motion";
 import { phoneGlass, rt } from "./kit";
 
 // packages/mobile's StellaStatusHeader: Stella's mark in a round glass pill in the middle of the
@@ -110,8 +111,9 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
   const offline = !useOnline();
   const showLabel = !offline && busy && label !== null && maxWidth > HEIGHT * 2;
   const showOffline = offline && maxWidth > HEIGHT * 2;
-  // The mark and label animate whenever tasks are in progress; the open list covers them, and a backgrounded app rests them.
-  const moving = !(paused || open || closing);
+  // The mark and label animate for as long as tasks are in progress; with none, the idle mark rests after one flourish.
+  // The open list covers them, and a backgrounded app rests them.
+  const moving = useStatusMotion(count > 0 ? null : 0, paused || open || closing);
   const ariaLabel = busy && label ? t("app.chat.activityPill.openActivity", { label }) : t("app.chat.activityPill.openActivity", { label: pausedCount > 0 ? `${pausedCount} paused` : "Progress" });
 
   return (
