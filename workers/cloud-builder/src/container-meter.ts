@@ -37,6 +37,8 @@ export type ContainerMeter = {
   /** Fixed deadline for the executor to flush its files after a refused renewal. */
   saveUntil?: number;
   needsCheckpoint?: true;
+  saveAttempts?: number;
+  saveTarget?: { turnId: string; attemptGeneration: number; view: string };
   phase?: "requesting" | "reserved";
   pending?: MeterCharge;
 };
@@ -80,7 +82,9 @@ const meterInterval = (
   const receiptId = `${meterReservationId(meter)}:${meter.seq}`;
   return {
     receiptId,
-    chargeMicroCents: meter.absorbed ? 0 : microCents,
+    // The previous interval was settled before renewal failed. Keep reporting
+    // the cost of the final flush, but never debit an unreserved retry.
+    chargeMicroCents: meter.absorbed || meter.saveUntil !== undefined ? 0 : microCents,
     cost: {
       id: receiptId,
       category: meter.absorbed ? "container_spare" : "container",
