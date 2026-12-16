@@ -163,6 +163,7 @@ export const createHostRunnerHandlers = (context, options) => ({
         await options.clearSupersededDeviceId();
     },
     signDeviceInput: async (input, signOptions) => await signDeviceInputWith(await options.loadDeviceSigner(), input, signOptions),
+    requestLinkedFileCopyPermission: () => context.services.authService.canCopyLinkedFiles(),
     requestRuntimeAuthRefresh: async () => await context.services.authService.refreshRuntimeAuth(),
     getChallengeToken: async () => await context.services.authService.getChallengeToken(),
     getScheduleScriptAuth: async () => await context.services.authService.getScheduleScriptAuth(),

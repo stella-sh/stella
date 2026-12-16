@@ -3387,6 +3387,10 @@ export class StellaRuntimeHost {
       },
     );
     peer.registerRequestHandler(
+      METHOD_NAMES.HOST_LINKED_FILE_COPY_PERMISSION,
+      async () => (await this.options.hostHandlers.requestLinkedFileCopyPermission?.()) === true,
+    );
+    peer.registerRequestHandler(
       METHOD_NAMES.HOST_RUNTIME_AUTH_REFRESH,
       async (params) => {
         return (

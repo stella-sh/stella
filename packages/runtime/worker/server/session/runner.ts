@@ -139,6 +139,15 @@ export const make = (args: {
         payload as Record<string, unknown>,
         signal,
       ),
+    requestLinkedFileCopyPermission: async () => {
+      try {
+        return (await hostBus.request(METHOD_NAMES.HOST_LINKED_FILE_COPY_PERMISSION, undefined, {
+          timeoutMs: REQUEST_BUDGET_MS.call,
+        })) === true;
+      } catch {
+        return false;
+      }
+    },
     requestRuntimeAuthRefresh: async (payload) =>
       await hostBus.request(METHOD_NAMES.HOST_RUNTIME_AUTH_REFRESH, payload, {
         retryOnDisconnect: true,
