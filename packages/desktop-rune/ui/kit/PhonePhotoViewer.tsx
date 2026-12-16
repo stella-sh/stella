@@ -5,7 +5,7 @@ import { holdPhoneLightboxCovers, usePhoneSafeTop } from "../shell/phone";
 import { layer, look } from "../theme";
 import { useT } from "../i18n";
 import { Icon, Icons } from "./icons";
-import { PICTURE_MOTION, useImageZoom, ZOOM_MAX } from "./image-zoom";
+import { PICTURE_MOTION, useImageZoom } from "./image-zoom";
 
 export type PhonePhoto = { src: string; alt?: string; referrer?: "none" };
 
@@ -229,9 +229,8 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
                 x={i * page}
                 inert
               >
-                <box ref={current ? zoom.wrap : undefined} scale={current ? 1 / ZOOM_MAX : 1} w="full" h="full" center>
+                <box ref={current ? zoom.wrap : undefined} scale={1} w="full" h="full" center>
                   <image
-                    scale={current ? ZOOM_MAX : 1}
                     src={p.src}
                     {...(p.referrer ? { referrer: p.referrer } : {})}
                     fit="contain"
