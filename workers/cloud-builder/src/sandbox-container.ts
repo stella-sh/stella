@@ -3254,7 +3254,10 @@ export class Sandbox extends DurableObject<Env> {
       return {
         ok: response.ok,
         status: response.status,
-        text: new TextDecoder().decode(await readBoundedResponseBytes(response, 64 * 1024)),
+        // During rolling deploys older callers still receive the entire tool result as text.
+        text: request.stream
+          ? new TextDecoder().decode(await readBoundedResponseBytes(response, 64 * 1024))
+          : await response.text(),
       };
     });
   }
