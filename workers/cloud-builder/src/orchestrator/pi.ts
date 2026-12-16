@@ -1042,34 +1042,39 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     if (owner && owner !== input.ownerId) {
       throw new Error("This conversation belongs to another account.");
     }
-    let record =
-      (await this.ctx.storage.get<PiThreadRecord>(
-        piThreadKey(attempt.threadId),
-      )) ??
-      ({
-        ownerId: input.ownerId,
-        ownerGeneration: input.ownerGeneration,
-        threadId: attempt.threadId,
-        description: attempt.description,
-        execution: input.execution,
-        ...(attempt.originDeviceId
-          ? { originDeviceId: attempt.originDeviceId }
-          : {}),
-        attempts: [],
-        settledThrough: 0,
-      } satisfies PiThreadRecord);
-    if (attempt.attemptGeneration <= record.settledThrough) return;
-    let open = record.attempts.find(
-      (entry) => entry.attemptGeneration === attempt.attemptGeneration,
-    );
-    if (!open) {
-      open = {
-        turnId: attempt.turnId,
-        attemptGeneration: attempt.attemptGeneration,
-      };
-      record = { ...record, attempts: [...record.attempts, open] };
-      await this.ctx.storage.put(piThreadKey(attempt.threadId), record);
-    }
+    const registered = await this.ctx.blockConcurrencyWhile(async () => {
+      let record =
+        (await this.ctx.storage.get<PiThreadRecord>(
+          piThreadKey(attempt.threadId),
+        )) ??
+        ({
+          ownerId: input.ownerId,
+          ownerGeneration: input.ownerGeneration,
+          threadId: attempt.threadId,
+          description: attempt.description,
+          execution: input.execution,
+          ...(attempt.originDeviceId
+            ? { originDeviceId: attempt.originDeviceId }
+            : {}),
+          attempts: [],
+          settledThrough: 0,
+        } satisfies PiThreadRecord);
+      if (attempt.attemptGeneration <= record.settledThrough) return;
+      let open = record.attempts.find(
+        (entry) => entry.attemptGeneration === attempt.attemptGeneration,
+      );
+      if (!open) {
+        open = {
+          turnId: attempt.turnId,
+          attemptGeneration: attempt.attemptGeneration,
+        };
+        record = { ...record, attempts: [...record.attempts, open] };
+        await this.ctx.storage.put(piThreadKey(attempt.threadId), record);
+      }
+      return { record, open };
+    });
+    if (!registered) return;
+    const { record, open } = registered;
     if (open.pausing) {
       await this.settlePiThreadAttempts(record, attempt.attemptGeneration, {
         status: "canceled",
@@ -1230,44 +1235,41 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     attemptGeneration: number,
     outcome: PiThreadOutcome,
   ): Promise<void> {
+    // Several steers can observe the same terminal generation. Never resurrect
+    // an attempt from the caller's snapshot, and never release the gate between
+    // checking it, recording the watermark and enqueuing its terminal events.
     const decided = await this.ctx.blockConcurrencyWhile(async () => {
-      const current =
-        (await this.ctx.storage.get<PiThreadRecord>(
-          piThreadKey(record.threadId),
-        )) ?? record;
-      const merged = current.attempts.some(
-        (entry) => entry.attemptGeneration === attemptGeneration,
-      )
-        ? current
-        : {
-            ...current,
-            attempts: [
-              ...current.attempts,
-              ...record.attempts.filter(
-                (entry) => entry.attemptGeneration === attemptGeneration,
-              ),
-            ],
-          };
-      const settling = merged.attempts.filter(
-        (entry) => entry.attemptGeneration <= attemptGeneration,
-      );
-      if (settling.length === 0) return undefined;
-      const terminal = settling.find(
-        (entry) => entry.attemptGeneration === attemptGeneration,
-      )?.terminal ?? { ...outcome, completedAt: Date.now() };
+      const key = piThreadKey(record.threadId);
+      const current = await this.ctx.storage.get<PiThreadRecord>(key);
+      if (!current || current.settledThrough >= attemptGeneration) return;
+      const latest = current.attempts.find((entry) => entry.attemptGeneration === attemptGeneration);
+      if (!latest) return;
+      // Honor a verdict durably recorded by a pre-upgrade instance.
+      const terminal = latest.terminal ?? { ...outcome, completedAt: Date.now() };
+      const events = this.piTerminalEvents(current, attemptGeneration, terminal);
       const next: PiThreadRecord = {
-        ...merged,
-        attempts: merged.attempts.map((entry) =>
-          entry.attemptGeneration <= attemptGeneration
-            ? { ...entry, terminal: entry.terminal ?? terminal }
-            : entry,
-        ),
+        ...current,
+        attempts: current.attempts.filter((entry) => entry.attemptGeneration > attemptGeneration),
+        settledThrough: attemptGeneration,
       };
-      await this.ctx.storage.put(piThreadKey(record.threadId), next);
-      return { next, terminal };
+      const batch = await this.queueOwnerEvents(events, { [key]: next });
+      return { batch, events, terminal };
     });
     if (!decided) return;
-    const { next, terminal } = decided;
+    this.sendQueuedOwnerEvents(decided.batch, decided.events);
+    log("info", "pi_thread_attempt_settled", {
+      threadId: record.threadId,
+      attemptGeneration,
+      status: decided.terminal.status,
+      woke: !record.originDeviceId,
+    });
+  }
+
+  private piTerminalEvents(
+    next: PiThreadRecord,
+    attemptGeneration: number,
+    terminal: PiThreadOutcome & { completedAt: number },
+  ): OwnerEvent[] {
     const settling = next.attempts.filter(
       (entry) => entry.attemptGeneration <= attemptGeneration,
     );
@@ -1328,20 +1330,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ...(terminal.errorMessage ? { errorMessage: terminal.errorMessage } : {}),
       completedAt: terminal.completedAt,
     });
-    await this.deferOwnerEvents(events);
-    await this.updatePiThreadRecord(next.threadId, (current) => ({
-      ...current,
-      attempts: current.attempts.filter(
-        (entry) => entry.attemptGeneration > attemptGeneration,
-      ),
-      settledThrough: Math.max(current.settledThrough, attemptGeneration),
-    }));
-    log("info", "pi_thread_attempt_settled", {
-      threadId: next.threadId,
-      attemptGeneration,
-      status: terminal.status,
-      woke: !next.originDeviceId,
-    });
+    return events;
   }
 
   async steerPiThread(input: PiThreadSteer): Promise<PiThreadSteerResult> {

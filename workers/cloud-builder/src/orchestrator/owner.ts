@@ -555,14 +555,22 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     }
   }
 
+  // Called under blockConcurrencyWhile. Persist any state transition and its
+  // delivery debt together: after a restart either both exist or neither does.
+  protected async queueOwnerEvents(events: OwnerEvent[], writes: Record<string, unknown> = {}): Promise<string> {
+    const key = `${OWNER_EVENT_BATCH_PREFIX}${crypto.randomUUID()}`;
+    await this.armAlarmNoLaterThan(Date.now() + OWNER_EVENT_DEBT_RETRY_MS);
+    await this.putTurnState({ ...writes, [key]: events });
+    return key;
+  }
+
   protected async deferOwnerEvents(events: OwnerEvent[]): Promise<void> {
     if (events.length === 0) return;
-    const key = `${OWNER_EVENT_BATCH_PREFIX}${crypto.randomUUID()}`;
-    await this.ctx.blockConcurrencyWhile(async () => {
-      const retryAt = Date.now() + OWNER_EVENT_DEBT_RETRY_MS;
-      await this.armAlarmNoLaterThan(retryAt);
-      await this.putTurnState({ [key]: events });
-    });
+    const key = await this.ctx.blockConcurrencyWhile(() => this.queueOwnerEvents(events));
+    this.sendQueuedOwnerEvents(key, events);
+  }
+
+  protected sendQueuedOwnerEvents(key: string, events: OwnerEvent[]): void {
     void this.deliverDeferredOwnerEvents(key, events).catch(
       (error: unknown) => {
         log("error", "owner_events_delivery_failed", {

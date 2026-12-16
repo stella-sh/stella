@@ -6293,6 +6293,9 @@ export const applyAgentThreadEvent = (
       return;
     }
     case "thread.completed": {
+      // Outbox delivery is at least once. A waiting thread is still eligible for
+      // completion, so fence the replay before account rotation or hold backoff.
+      if (db.one("SELECT 1 FROM agent_events WHERE event_key = ?", ownerEventKey(event))) return;
       const thread = readThread(db, event.threadId);
       if (!thread) return;
       const refused =
