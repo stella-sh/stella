@@ -295,7 +295,7 @@ const cancelStage = (ctx: OwnerContext) => {
     ctx.db.run("DELETE FROM dormant_stage");
   }
 };
-export const sleepThread = async (ctx: OwnerContext, id: string) => {
+export const sleepThread = async (ctx: OwnerContext, id: string, batch?: { bytes: number }) => {
   const { db } = ctx,
     s = state(db);
   if (
@@ -324,7 +324,9 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
     body = JSON.stringify(pack),
     slot = eventSlot(tkey(id)),
     slots = JSON.stringify([...grouped.keys()]);
-  if (new TextEncoder().encode(body).length > MAX_BODY) return false;
+  const bytes = new TextEncoder().encode(body).length;
+  if (batch) batch.bytes += bytes;
+  if (bytes > MAX_BODY) return false;
   const inc = pack.rows.history_routes?.[0]?.incarnation;
   ctx.storage.transactionSync(() => {
     db.run("UPDATE dormant_state SET ticket=? WHERE id=1", pack.ref.seq);
@@ -366,6 +368,20 @@ const live = (db: OwnerDbReader, ref: DormantRef) =>
     ref.thread,
     ref.conversation,
   );
+// A page-size limit alone is not a request limit: the first visible alias
+// may follow many pages of tombstones. Keep room for ordinary 200-id and
+// 500-card requests. Never translate exhausted budgets into false absence.
+const readBudget = () => {
+  let calls = 768, references = 16_384, restoreBytes = 8 * 1024 * 1024;
+  return {
+    call: () => { if (--calls < 0) throw retry(); },
+    page: (n: number) => { if ((references -= n) < 0) throw retry(); },
+    body: () => { if (restoreBytes < MAX_BODY) throw retry(); },
+    restored: (body: string) => { restoreBytes -= new TextEncoder().encode(body).byteLength; },
+  };
+};
+type ReadBudget = ReturnType<typeof readBudget>;
+
 // Read-only directory access. The owner fence and publication cursor are
 // checked again before releasing the page; no per-thread state stays here.
 export const dormantDirectory = (ctx: OwnerViewContext) => {
@@ -373,6 +389,7 @@ export const dormantDirectory = (ctx: OwnerViewContext) => {
     s = state(db);
   if (!s?.through || !writable(db)) return;
   return {
+    budget: readBudget(),
     id: identity(s),
     through: s.through,
     maxRank: s.max_rank,
@@ -399,7 +416,7 @@ const remember = (ctx: OwnerContext, id: string) => {
       now + 2 * 3600000,
     );
 };
-const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
+const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef, budget: ReadBudget) => {
   const { db } = ctx;
   if (!live(db, ref) || warm(db, ref.thread)) return;
   const pending = `dormant.restore:${ref.seq}`;
@@ -408,7 +425,10 @@ const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
   const restoreOnce = async () => {
     const name = slotName(db, eventSlot(tkey(ref.thread)));
     if (!name) throw retry();
+    budget.body();
+    budget.call();
     const text = await stub(ctx, name).readDormant(identity(s), ref);
+    budget.restored(text);
     const pack = JSON.parse(text) as Pack;
     if (
       pack.ref.seq !== ref.seq ||
@@ -445,12 +465,13 @@ const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
 export const wakeHistorySource = async (ctx: OwnerContext, id: string): Promise<boolean> => {
   const { db } = ctx, s = state(db);
   if (!s || !s.through) return false;
-  const refs = await resolveAlias(ctx, s, tkey(id), 2, true);
+  const budget = readBudget();
+  const refs = await resolveAlias(ctx, s, tkey(id), 2, budget, true);
   if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
   for (const ref of refs) {
     if (ref.thread !== id) continue;
     if (!live(db, ref)) return true;
-    await hydrate(ctx, s, ref);
+    await hydrate(ctx, s, ref, budget);
     if (!same(db, s) || !writable(db) || !warm(db, id)) throw retry();
     return true;
   }
@@ -458,7 +479,7 @@ export const wakeHistorySource = async (ctx: OwnerContext, id: string): Promise<
 };
 // Never use the number of pending drains as an overfetch estimate. One
 // conversation tombstone alone can hide arbitrarily many consecutive rows.
-const resolveAlias = async (ctx: OwnerContext, s: State, key: string, limit: number, protectPrimary = false) => {
+const resolveAlias = async (ctx: OwnerContext, s: State, key: string, limit: number, budget: ReadBudget, protectPrimary = false) => {
   const { db } = ctx;
   const index = slotName(db, eventSlot(key));
   if (!index) return [];
@@ -466,7 +487,9 @@ const resolveAlias = async (ctx: OwnerContext, s: State, key: string, limit: num
   const visible: DormantRef[] = [];
   let before: DormantRef | undefined;
   for (;;) {
+    budget.call();
     const page: DormantRef[] = await shelf.findDormant(identity(s), key, s.through, 64, before);
+    budget.page(page.length);
     for (const ref of page) {
       if (live(db, ref)) {
         visible.push(ref);
@@ -594,6 +617,7 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
   const work = async () => {
     try {
       if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
+      const budget = readBudget();
       const all = new Map<number, DormantRef>();
       await parallel([...queries], async ([key, limit]) => {
         const protect =
@@ -603,13 +627,13 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
             name.startsWith("claudeSessions.") ||
             name.startsWith("agentLogs.") ||
             name === "agentEvents.append");
-        for (const ref of await resolveAlias(ctx, s, key, limit, protect)) all.set(ref.seq, ref);
+        for (const ref of await resolveAlias(ctx, s, key, limit, budget, protect)) all.set(ref.seq, ref);
       });
       // A newer publication can have moved a just-resolved alias. Retry
       // before acting rather than letting an old snapshot report absence.
       if (!same(db, s) || state(db)?.through !== s.through) throw retry();
       const refs = [...all.values()];
-      for (const ref of refs) await hydrate(ctx, s, ref);
+      for (const ref of refs) await hydrate(ctx, s, ref, budget);
       // A reply can walk up to its original starter after either endpoint was
       // asleep. Restore ancestors before executing the caller's operation.
       let frontier = refs.map((ref) => ref.thread);
@@ -629,7 +653,7 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
         frontier = [...parents];
         for (const parent of frontier) {
           if (warm(db, parent)) continue;
-          for (const ref of await resolveAlias(ctx, s, tkey(parent), 1)) await hydrate(ctx, s, ref);
+          for (const ref of await resolveAlias(ctx, s, tkey(parent), 1, budget)) await hydrate(ctx, s, ref, budget);
         }
       }
       if (!same(db, s) || !writable(db)) throw retry();
@@ -717,6 +741,10 @@ const scan = async (ctx: OwnerContext) => {
     s.cursor,
   );
   const start = Date.now();
+  // Count bytes too: a dozen large snapshots can leave compression and
+  // readback buffers alive together until the next collection. Allow one
+  // oversized (up to MAX_BODY) helper to make progress in its own slice.
+  const batch = { bytes: 0 };
   let cursor = s.cursor,
     attempts = 0;
   for (const { n, thread_id: id } of candidates) {
@@ -728,12 +756,12 @@ const scan = async (ctx: OwnerContext) => {
       (!db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", id) &&
         (s.phase === 1 || !db.one("SELECT 1 FROM history_routes WHERE thread_id=?", id)))
     ) {
-      if (await sleepThread(ctx, id)) {
+      if (await sleepThread(ctx, id, batch)) {
         attempts++;
         await scheduler.wait(10);
       }
     }
-    if (db.memory?.has("owner.archiveReadTail") || attempts >= 12 || Date.now() - start > 1800) break;
+    if (db.memory?.has("owner.archiveReadTail") || batch.bytes >= 384 * 1024 || attempts >= 12 || Date.now() - start > 1800) break;
   }
   if (!same(db, s)) return;
   const done = candidates.length < 64 && cursor === (candidates.at(-1)?.n ?? s.cursor);

@@ -53,7 +53,9 @@ import {
   DISPATCH_STOP_HOLD_MS,
   DISPATCH_RENEW_WRITE_BELOW_MS,
   ALARM_BACKOFF_KEY,
+  ALARM_BACKOFF_BY_SOURCE_KEY,
   ALARM_HOT_STREAK_KEY,
+  ALARM_HOT_STREAK_BY_SOURCE_KEY,
   ALARM_RECENT_FIRES_KEY,
   type AlarmBackoffBySource,
   type AlarmHotStreakBySource,
@@ -1529,7 +1531,13 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
 
   private async loadAlarmBackoff(now: number): Promise<AlarmBackoffBySource> {
     if (this.alarmBackoffCache === undefined) {
-      const stored = await this.kvGet<unknown>(ALARM_BACKOFF_KEY);
+      const [stored, legacy] = await Promise.all([
+        this.kvGet<unknown>(ALARM_BACKOFF_BY_SOURCE_KEY),
+        this.kvGet<unknown>(ALARM_BACKOFF_KEY),
+      ]);
+      if (legacy !== undefined) {
+        await this.kvDelete([ALARM_BACKOFF_KEY]);
+      }
       const parsed: AlarmBackoffBySource = {};
       if (
         stored &&
@@ -1559,7 +1567,13 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     hadStoredValue: boolean;
   }> {
     if (this.alarmHotStreakCache === undefined) {
-      const stored = await this.kvGet<unknown>(ALARM_HOT_STREAK_KEY);
+      const [stored, legacy] = await Promise.all([
+        this.kvGet<unknown>(ALARM_HOT_STREAK_BY_SOURCE_KEY),
+        this.kvGet<unknown>(ALARM_HOT_STREAK_KEY),
+      ]);
+      if (legacy !== undefined) {
+        await this.kvDelete([ALARM_HOT_STREAK_KEY]);
+      }
       const parsed: AlarmHotStreakBySource = {};
       if (stored && typeof stored === "object" && !Array.isArray(stored)) {
         for (const [source, count] of Object.entries(stored)) {
@@ -1792,15 +1806,15 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         }
       }
       if (Object.keys(nextStreaks).length > 0) {
-        await this.kvPut(ALARM_HOT_STREAK_KEY, nextStreaks);
+        await this.kvPut(ALARM_HOT_STREAK_BY_SOURCE_KEY, nextStreaks);
       } else if (hadStoredStreaks) {
-        await this.kvDelete([ALARM_HOT_STREAK_KEY]);
+        await this.kvDelete([ALARM_HOT_STREAK_BY_SOURCE_KEY]);
       }
       this.alarmHotStreakCache = nextStreaks;
       if (Object.keys(nextBackoff).length > 0) {
-        await this.kvPut(ALARM_BACKOFF_KEY, nextBackoff);
+        await this.kvPut(ALARM_BACKOFF_BY_SOURCE_KEY, nextBackoff);
       } else {
-        await this.kvDelete([ALARM_BACKOFF_KEY]);
+        await this.kvDelete([ALARM_BACKOFF_BY_SOURCE_KEY]);
       }
       this.alarmBackoffCache = nextBackoff;
       if (shouldLogHotLoop && loggedSources.length > 0) {

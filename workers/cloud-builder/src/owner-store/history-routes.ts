@@ -6,7 +6,7 @@ import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite, ownsHistory } from "./history-owner.js";
 import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
-import { ownerPrefix } from "./domains/claude-sessions.js";
+import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import {
   HISTORY_READER,
@@ -37,14 +37,15 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   const db = ctx.db;
   const logs = name === "agentLogs.append" || name === "agentLogs.cloudAppend";
   const chunks = name === "claudeSessions.append" || name === "claudeSessions.commitStaged";
-  const write = logs || chunks || name === "claudeSessions.tag" || name === "claudeSessions.supersede";
+  const syncing = chunks || name === "claudeSessions.tag";
+  const write = logs || syncing || name === "claudeSessions.supersede";
   if (write) {
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
     if (!readOwnerState(db).writable) throw accountResettingError();
     if (typeof conversationId === "string") {
       const device = (args as { deviceId?: unknown }).deviceId;
-      assertHistoryWrite(db, threadId, conversationId, typeof device === "string" ? device : undefined);
+      assertHistoryWrite(ctx, threadId, conversationId, typeof device === "string" ? device : undefined);
     }
   }
   if (name === "agentLogs.append" && (typeof holder !== "string" || !holder.startsWith("device:"))) {
@@ -54,8 +55,10 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     write &&
     typeof conversationId === "string" &&
     db.one("SELECT 1 FROM conversations WHERE conversation_id = ? AND deleted_at IS NOT NULL", conversationId)
-  )
+  ) {
+    if (syncing) throw sessionErased();
     throw new RpcError("NOT_FOUND", "This conversation was deleted.");
+  }
   let route = routeFor(db, threadId);
   const retiring = !route && db.one("SELECT 1 FROM history_deletions WHERE legacy = 1 AND thread_id = ?", threadId);
   if (retiring && !write) throw new RpcError("NOT_FOUND", "This history was erased.");
@@ -101,6 +104,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
       return routeFor(db, threadId) ? dispatch(ctx, name, args, local) : answer;
     }
     if (retiring) {
+      if (syncing) throw sessionErased();
       throw new RpcError("UNAVAILABLE", "Previous history is still being removed. Please retry.");
     }
     const key = inflightKey(threadId);
@@ -142,9 +146,12 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   };
   const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).operate(id, name, args);
-  const value = unwrapRpc(response);
   const current = routeFor(db, threadId);
-  if (!current || current.incarnation !== route.incarnation) throw new RpcError("NOT_FOUND", "This history was erased.");
+  if (!current || current.incarnation !== route.incarnation) {
+    if (syncing) throw sessionErased();
+    throw new RpcError("NOT_FOUND", "This history was erased.");
+  }
+  const value = unwrapRpc(response);
   if (summary && revision !== undefined) {
     db.run(
       `UPDATE history_routes SET entries = ?, synced_at = ?, tool = ?, since = ?, revision = ?
@@ -193,8 +200,14 @@ const routedCommit = async (ctx: OwnerContext, raw: unknown, invoke: (args: unkn
     if (!pending || pending.thread_id !== args.threadId || pending.conversation_id !== args.conversationId || pending.expires < Date.now())
       throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
     try {
-      if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", pending.thread_id))
+      if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", pending.thread_id)) {
+        // A ticket for a retired incarnation is terminal. A different, live
+        // incarnation can retry after the old prefix has drained.
+        const current = routeFor(db, pending.thread_id);
+        if (!current || typeof args.planned !== "string" || !args.planned.endsWith(`/${current.incarnation}/`))
+          throw sessionErased();
         throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+      }
       return await invoke(args);
     } finally {
       db.run("DELETE FROM history_uploads WHERE ticket=?", ticket);
@@ -202,7 +215,9 @@ const routedCommit = async (ctx: OwnerContext, raw: unknown, invoke: (args: unkn
   }
   const result = (await invoke(args)) as { upload?: string };
   if (!result.upload || args.prepare !== true || typeof args.threadId !== "string") return result;
-  if (!readOwnerState(db).writable || db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", args.threadId))
+  const retiring = db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", args.threadId);
+  if (retiring && !routeFor(db, args.threadId)) throw sessionErased();
+  if (!readOwnerState(db).writable || retiring)
     throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
   pruneUploads(db);
   const token = crypto.randomUUID();

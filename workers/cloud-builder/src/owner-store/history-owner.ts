@@ -1,6 +1,6 @@
 import { agentLogDeviceHolder } from "@stella/contracts/backend/agent-logs";
 import { RpcError } from "./errors.js";
-import type { OwnerDb, OwnerDbReader } from "./registry.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader } from "./registry.js";
 
 type Home = { conversation_id: string };
 
@@ -16,19 +16,28 @@ export const historyHome = (db: OwnerDbReader, thread: string) => {
   return { conversation, holder: holder?.holder, disputed };
 };
 
+// Pre-activation clients still deliver through the original hot tables. The
+// deployed sandbox drops a repeatedly refused mirror, and desktops can park
+// session uploads. Audit mismatches without changing delivery on that path.
+// Once activated, even the rollback reader must honor the stricter contract.
+export const historyDisagreement = (ctx: OwnerContext, message: string): void => {
+  if (ctx.historyPrefix || ctx.db.one("SELECT 1 FROM history_enabled")) throw new RpcError("CONFLICT", message);
+  console.warn("history_owner_disagreement");
+};
+
 export const assertHistoryWrite = (
-  db: OwnerDbReader,
+  ctx: OwnerContext,
   thread: string,
   conversation: string,
   device?: string,
 ): void => {
-  const home = historyHome(db, thread);
+  const home = historyHome(ctx.db, thread);
   if (home.disputed || (home.conversation && home.conversation !== conversation) ||
-      (!home.conversation && db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation))) {
-    throw new RpcError("CONFLICT", "This history belongs to another conversation.");
+      (!home.conversation && ctx.db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation))) {
+    return historyDisagreement(ctx, "This history belongs to another conversation.");
   }
   if (device && home.holder && home.holder !== agentLogDeviceHolder(device)) {
-    throw new RpcError("CONFLICT", "Another host owns this session.");
+    historyDisagreement(ctx, "Another host owns this session.");
   }
 };
 
