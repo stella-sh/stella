@@ -67,21 +67,20 @@ export const Panel = memo(
   },
 );
 
-/** How long a panel's opening morph runs before its content switches from its cached raster to live drawing. */
-const PANEL_MORPH_CACHE_MS = 420;
+/** When to resume the animation inside a newly opened panel. */
+const PANEL_OPENING_MS = 420;
 
 function PanelGlass({ id, anchor, onClose, side = "bottom", align = "end", gap = 8, w, h, maxH, label, onHover, modal = true, focusSelf = false, replace = false, radius: r = POPOVER_GLASS_RADIUS, behind, children }: PanelProps) {
   const g = menuGlass(useTokens());
-  const fx = replace ? g.morphReplace : g.morph;
   const phone = onPhone();
-  // On the phone, while the glass morphs open, rasterizing the panel's contents once into a node
-  // cache turns 400–700 moving glyph instances into 1 quad, keeping Rune's partial-damage &
-  // held-glass fast path active across the whole bloom. Once settled, live drawing resumes and the
-  // raster frees. Its content clips square (no rounded offscreen clip) for the same reason.
+  const fx = replace ? (phone && g.morphReplace ? g.pillMorph : g.morphReplace) : g.morph;
+  // Keep row animation at rest during the morph. One direct child lets the
+  // compositor combine clipping and fading; phone pills have no sibling
+  // switch targets, so don't mount an extra measuring layer for them.
   const [opening, setOpening] = useState(Boolean(fx) && phone);
   useEffect(() => {
     if (!fx || !phone) return;
-    const timer = window.setTimeout(() => setOpening(false), PANEL_MORPH_CACHE_MS);
+    const timer = window.setTimeout(() => setOpening(false), PANEL_OPENING_MS);
     return () => window.clearTimeout(timer);
   }, [fx, phone]);
   // Mounted while open: its opening and its closing are sheet moments on the phone's lag recorder.
@@ -118,7 +117,7 @@ function PanelGlass({ id, anchor, onClose, side = "bottom", align = "end", gap =
         pad={1}
       >
         {behind}
-        {modal ? <MenuSwitchTargets self={anchor} close={onClose} /> : null}
+        {modal && !(phone && replace) ? <MenuSwitchTargets self={anchor} close={onClose} /> : null}
         <col w="full" grow={1} minH={0} shrink clip={phone ? 0 : r - 1}>
           <PanelOpeningContext.Provider value={opening}>
             <DismissLayer.Provider value={onClose}>{children}</DismissLayer.Provider>
