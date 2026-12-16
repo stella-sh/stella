@@ -1,5 +1,5 @@
 import { sha256BytesHexSync } from "./sha256.js";
-import { type BlobRow, type ObjectJournal, PACK_BYTES, readPacked } from "./packs.js";
+import { type BlobRow, type ObjectJournal, PACK_BYTES, quarantine, readPacked } from "./packs.js";
 import { WORLD_R2_THRESHOLD_BYTES } from "./types.js";
 
 /** Persistent copy-on-write sorted leaves. The SQL root contains only the
@@ -81,11 +81,16 @@ export class WorldArchive {
   }
 
   async get<K extends Kind>(kind: K, key: string): Promise<Tables[K] | undefined> {
+    // Path filters alone do not protect a caller who already has a SHA.
+    // Do not expose cold locators until every pending scrub has proved its
+    // surviving references. Internal maintenance uses Edit, never this API.
+    if (kind === "b" && this.scrubRow()) return undefined;
     const root = this.directory(kind, key);
     if (!root) return undefined;
     const leaf = child(await this.load(root), key);
     if (!leaf) return undefined;
-    return (await this.load(leaf)).get(key) as Tables[K] | undefined;
+    const row = (await this.load(leaf)).get(key) as Tables[K] | undefined;
+    return kind === "b" && this.scrubRow() ? undefined : row;
   }
 
   async locators(hashes: string[]): Promise<Map<string, Locator>> {
@@ -93,6 +98,7 @@ export class WorldArchive {
     const roots: Groups = new Map();
     const leaves: Groups = new Map();
     const records = new Map<string, Locator>();
+    if (this.scrubRow()) return records;
     const add = (groups: Groups, leaf: Leaf | undefined, key: string) => {
       if (!leaf) return;
       const group = groups.get(leaf.object) ?? { leaf, keys: [] };
@@ -115,6 +121,7 @@ export class WorldArchive {
         }));
       }
     }
+    if (this.scrubRow()) records.clear();
     return records;
   }
   private async *history(start: string, end: string | null, gen?: number) {
@@ -204,7 +211,9 @@ export class WorldArchive {
         `SELECT h.*, n.kind,n.mode,n.mtime,n.size,n.blob_sha256,n.target,b.sha256,b.storage,b.r2_key,b.pack_offset
          FROM world_history h JOIN world_nodes n ON n.node_id=h.node_id
          LEFT JOIN world_blobs b ON b.sha256=n.blob_sha256
-         WHERE (h.path,h.to_gen)>(?,?) AND h.to_gen<=? ORDER BY h.path,h.to_gen LIMIT ?`, path, to, floor, MAX_EDITS,
+         WHERE (h.path,h.to_gen)>(?,?) AND h.to_gen<=?
+           AND NOT EXISTS (SELECT 1 FROM world_meta WHERE key='bad_blob:'||n.blob_sha256)
+         ORDER BY h.path,h.to_gen LIMIT ?`, path, to, floor, MAX_EDITS,
       ).toArray();
       if (versions.length) {
         await edit.prefetch("b", versions.flatMap((row) => row.sha256 ? [row.sha256] : []));
@@ -237,7 +246,7 @@ export class WorldArchive {
         // Small files are repacked once into independent cold packs, in path
         // order. Live compaction can then move its ranges without touching a
         // snapshot. Repeated versions of a SHA share one cold copy.
-        if (files.size) await this.repack(edit, files);
+        if (files.size && !await this.repack(edit, files, true)) return;
         await edit.commit(() => !this.scrubRow(), () => {
           const last = moved.at(-1)!;
           this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES ('archive_cursor',?)", JSON.stringify([last.path, last.to_gen]));
@@ -270,9 +279,9 @@ export class WorldArchive {
     }
   }
 
-  private async repack(edit: Edit, files: Map<string, Locator>): Promise<void> {
+  private async repack(edit: Edit, files: Map<string, Locator>, moving = false): Promise<boolean> {
     const data = new Map<string, Uint8Array>();
-    await readPacked(this.bucket, files.values(), data, 6);
+    await readPacked(this.bucket, files.values(), data, 6, moving);
     const payload = new Uint8Array([...files.values()].reduce((sum, row) => sum + row.size, 0));
     let offset = 0;
     for (const row of files.values()) {
@@ -283,7 +292,11 @@ export class WorldArchive {
         if (obj) bytes = new Uint8Array(await obj.arrayBuffer());
       }
       if (!bytes || bytes.length !== row.size || sha256BytesHexSync(bytes) !== row.sha256) {
-        throw new Error("Invalid archived file source.");
+        if (!moving) throw new Error("Invalid archived file source.");
+        // The next archive page skips only this SHA. Its version stays in
+        // world_history and is still served by the ordinary snapshot join.
+        quarantine(this.sql, row);
+        return false;
       }
       payload.set(bytes, offset);
       offset += row.size;
@@ -295,6 +308,7 @@ export class WorldArchive {
       offset += row.size;
     }
     await edit.set("p", key, [...files.keys()]);
+    return true;
   }
 
   /** A scrub is visible immediately through the SQL fence. Work one version

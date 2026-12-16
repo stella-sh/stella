@@ -499,16 +499,17 @@ export class WorldStore extends DurableObject<Env> {
       this.ctx.storage.kv.put(SAVES_SWEEP_KEY, now);
       await this.#sweepSaves(now);
     }
-    try {
-      await this.world.collectGarbage(256);
-      await this.world.maintainPacks();
-      await this.world.maintainHistory();
-    } catch (error) {
-      // Retain durable work past the platform's limited alarm retry budget.
-      log("error", "world_storage_retry", { reason: String(error).slice(0, 200) });
-      await this.scheduleGcAlarm(Date.now() + 30_000);
-      return;
+    let retry = false;
+    for (const run of [() => this.world.collectGarbage(256), () => this.world.maintainPacks(), () => this.world.maintainHistory()]) {
+      try {
+        await run();
+      } catch (error) {
+        // A bad object in one lane must not stop the other two from running.
+        log("error", "world_storage_retry", { reason: String(error).slice(0, 200) });
+        retry = true;
+      }
     }
+    if (retry) return await this.scheduleGcAlarm(Date.now() + 30_000);
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     if (this.world.hasSaves() || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
       await this.scheduleGcAlarm(now + SAVES_SWEEP_EVERY_MS);

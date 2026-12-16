@@ -25,6 +25,16 @@ export type BlobRow = {
   pack_offset: number | null;
 };
 
+// Keep a poisoned source and its hot index. Neither a failed hash nor a
+// matching length is permission to delete the only available bytes.
+export const quarantine = (sql: SqlStorage, row: BlobRow): void => {
+  const added = sql.exec("INSERT OR IGNORE INTO world_meta(key,value) VALUES (?,?)", "bad_blob:" + row.sha256, row.r2_key ?? "sqlite");
+  if (row.pack_offset !== null && row.r2_key) {
+    sql.exec("INSERT OR IGNORE INTO world_meta(key,value) VALUES (?, '1')", "bad_pack:" + row.r2_key);
+  }
+  if (added.rowsWritten) console.error(JSON.stringify({ event: "world_blob_quarantined", sha256: row.sha256 }));
+};
+
 type Range = { sha256: string; offset: number; size: number };
 
 /** A restore reads a group of nearby file ranges with one GET per pack, not
@@ -34,6 +44,7 @@ export const readPacked = async (
   blobs: Iterable<BlobRow>,
   into: Map<string, Uint8Array>,
   concurrency: 4 | 6 = 4,
+  isolateMissing = false,
 ): Promise<void> => {
   const groups = new Map<string, Range[]>();
   for (const row of blobs) {
@@ -60,8 +71,10 @@ export const readPacked = async (
   for (let i = 0; i < requests.length; i += concurrency) {
     await Promise.all(requests.slice(i, i + concurrency).map(async ({ key, items, offset, length }) => {
       const object = await bucket.get(key, { range: { offset, length } });
+      if (!object && isolateMissing) return;
       if (!object) throw new Error("Missing world pack.");
       const data = new Uint8Array(await object.arrayBuffer());
+      if (data.length !== length && isolateMissing) return;
       if (data.length !== length) throw new Error("Truncated world pack.");
       for (const item of items) {
         const start = item.offset - offset;
@@ -80,6 +93,7 @@ export const releaseMember = (sql: SqlStorage, key: string, size: number): void 
   ).one();
   if (row.live_count === 0) {
     sql.exec("DELETE FROM world_packs WHERE key=?", key);
+    sql.exec("DELETE FROM world_meta WHERE key IN (?,?)", "rewrite:" + key, "bad_pack:" + key);
     sql.exec("INSERT OR IGNORE INTO world_pending_objects(key, created_at) VALUES (?, 0)", key);
   }
 };
