@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext } from "react";
 import { useT } from "@/shared/i18n";
-import { useStatusMotion } from "../../chat/use-status-motion";
+import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { ActivityRowMotion } from "../workspace/activity-rows";
 import { EmptyState } from "../../kit";
 import { WorkspaceSections } from "../workspace/WorkspaceSections";
@@ -12,7 +12,8 @@ function EmptyActivityOverview({ progress }: { progress: boolean }) {
 }
 
 export const ActivityOverview = memo(function ActivityOverview({ onNavigate, focus }: { onNavigate?: () => void; focus?: "progress" } = {}) {
-  const moving = useStatusMotion("panel", false);
+  // Rows spin and shimmer for as long as the panel is open in a shown window; a hidden window rests them.
+  const moving = useDocumentVisible();
   const renderEmpty = useCallback(() => <EmptyActivityOverview progress={focus === "progress"} />, [focus]);
   return (
     <ActivityRowMotion.Provider value={moving}>
