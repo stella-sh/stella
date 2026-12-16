@@ -447,7 +447,9 @@ function inCheckout(sha, action) {
 }
 
 function pin({ rev, pending }) {
-  const stale = pending.filter((p) => !p.ready);
+  // An --adapt for a branch remakes its pin, even one already at this rev.
+  const adapted = (p) => args.some((a, i) => args[i - 1] === "--adapt" && a.startsWith(`${p.branch}=`));
+  const stale = pending.filter((p) => !p.ready || adapted(p));
   if (!stale.length) return say(`no pins to prepare for ${rev.slice(0, 9)}`);
   const psRev = forkPsRev(rev);
   if (psRev) psClone();
