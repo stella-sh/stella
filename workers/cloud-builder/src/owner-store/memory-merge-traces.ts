@@ -1,6 +1,7 @@
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import { eraseEvents } from './event-archive.js';
 import { deleteThreadHistory } from "./history-routes.js";
+import { eraseAgentThreadSessions, freshThreadSessionErase, type ThreadSessionEraseProgress } from "./purge.js";
 import type { OwnerContext } from "./registry.js";
 
 /** The agent threads under `threadPrefix` that left anything with this owner. */
@@ -30,7 +31,9 @@ const ERASE_REQUESTS_PER_RUN = 12;
  * Removes every trace of the agent threads `threadIds` (all under `threadPrefix`) from this owner: first the records
  * they left in each conversation's history (`/erase-agent-threads` on the conversation, which also clears its cloud pi
  * store and has every client load the conversation again), then their own rows: thread, turns, commands, reports,
- * events, logs (with their archived segments) and synced Claude Code sessions (with their chunks). A conversation's
+ * events, logs (with their archived segments) and synced Claude Code sessions (with their chunks). Each thread's
+ * agent session (transcript, final texts, outboxes) is erased before its row goes, through the same bounded erase a
+ * deleted conversation uses; its progress comes back as `sessionErase` for the next run. A conversation's
  * history is cleaned a few segments per request and keeps its progress, so a run that stops after
  * `ERASE_REQUESTS_PER_RUN` requests answers `done: false` and the next run goes on from there. Each step can run
  * again; a conversation that can't be cleaned yet (a turn is running there) throws, and the caller retries later.
@@ -40,11 +43,21 @@ export const purgeAgentThreadTraces = async (
   threadPrefix: string,
   threadIds: readonly string[],
   cleanedConversations: readonly string[] = [],
-): Promise<{ done: boolean; cleanedConversations: string[]; threads: number; conversations: number }> => {
+  sessionErase: ThreadSessionEraseProgress = freshThreadSessionErase(),
+): Promise<{
+  done: boolean;
+  progressed: boolean;
+  cleanedConversations: string[];
+  sessionErase: ThreadSessionEraseProgress;
+  threads: number;
+  conversations: number;
+}> => {
   const threads = [...new Set(threadIds)].filter(
     (id) => id.startsWith(threadPrefix) && id.length > threadPrefix.length,
   );
-  if (threads.length === 0) return { done: true, cleanedConversations: [], threads: 0, conversations: 0 };
+  if (threads.length === 0) {
+    return { done: true, progressed: false, cleanedConversations: [], sessionErase, threads: 0, conversations: 0 };
+  }
   const conversationIds = new Set<string>();
   const named = "thread_id IN (SELECT value FROM json_each(?))";
   const list = JSON.stringify(threads);
@@ -71,7 +84,14 @@ export const purgeAgentThreadTraces = async (
     if (cleaned.has(conversationId)) continue;
     for (;;) {
       if (requests >= ERASE_REQUESTS_PER_RUN) {
-        return { done: false, cleanedConversations: [...cleaned], threads: threads.length, conversations: conversations.length };
+        return {
+          done: false,
+          progressed: true,
+          cleanedConversations: [...cleaned],
+          sessionErase,
+          threads: threads.length,
+          conversations: conversations.length,
+        };
       }
       requests += 1;
       const response = await ctx.env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
@@ -90,6 +110,19 @@ export const purgeAgentThreadTraces = async (
     }
     cleaned.add(conversationId);
   }
+  // The threads' own sessions go before their rows: once a row is gone nothing names the session any more.
+  const sessions = await eraseAgentThreadSessions(ctx, threads, sessionErase);
+  if (!sessions.done) {
+    return {
+      done: false,
+      progressed: sessions.progressed || requests > 0,
+      cleanedConversations: [...cleaned],
+      sessionErase,
+      threads: threads.length,
+      conversations: conversations.length,
+    };
+  }
+  const bucket = ctx.env.CONVERSATION_ARCHIVE;
   for (const threadId of threads) {
     for (const { turn_id } of ctx.db.all<{ turn_id: string }>("SELECT turn_id FROM agent_turns WHERE thread_id = ?", threadId)) {
       ctx.jobs.cancel(`dispatch:${turn_id}`);
@@ -126,7 +159,6 @@ export const purgeAgentThreadTraces = async (
     ctx.db.run("DELETE FROM agent_events WHERE thread_id = ?", threadId);
     if (ctx.db.one("SELECT 1 FROM history_enabled")) deleteThreadHistory(ctx.db, ctx.jobs, threadId);
     else {
-      const bucket = ctx.env.CONVERSATION_ARCHIVE;
       const segments = ctx.db
         .all<{ segment: string }>(
           "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
@@ -150,5 +182,12 @@ export const purgeAgentThreadTraces = async (
     }
     ctx.db.run("DELETE FROM agent_threads WHERE thread_id = ?", threadId);
   }
-  return { done: true, cleanedConversations: [...cleaned], threads: threads.length, conversations: conversations.length };
+  return {
+    done: true,
+    progressed: true,
+    cleanedConversations: [...cleaned],
+    sessionErase,
+    threads: threads.length,
+    conversations: conversations.length,
+  };
 };

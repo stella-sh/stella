@@ -132,11 +132,80 @@ const eraseSessions = async (
 };
 
 /**
+ * Where a bounded session erase takes its sessions from: fixed names asked first, then thread sessions in id order
+ * after a cursor. requireRecordedOwner says whether a session must itself name this account as its owner.
+ */
+type SessionSource = {
+  fixed: readonly string[];
+  page: (cursor: string | null, limit: number) => ReadonlyArray<{ name: string; requireRecordedOwner: boolean }>;
+  requireRecordedOwner: (name: string) => boolean;
+};
+
+/**
+ * Erases a source's sessions within the shared budget, remembering progress in `progress` (the caller stores it;
+ * `save` runs after every batch so an interrupted pass resumes there). A session that answered is not asked again;
+ * a refusing one (live turn, pending sandbox work) is retried at most every SESSION_ERASE_RETRY_MS without
+ * re-asking the rest. Done once every session answered erased or turned out to belong to another account.
+ */
+const eraseSessionSource = async (
+  ctx: OwnerContext,
+  source: SessionSource,
+  progress: SessionEraseProgress,
+  budget: SessionEraseBudget,
+  save: () => void,
+): Promise<{ done: boolean; progressed: boolean }> => {
+  if (!ctx.env.BUILD_SESSIONS) return { done: true, progressed: false };
+  let progressed = false;
+  if (!progress.fixedDone && source.fixed.length === 0) progress.fixedDone = true;
+  if (!progress.fixedDone && budget.calls >= source.fixed.length) {
+    budget.calls -= source.fixed.length;
+    const verdicts = await eraseSessions(
+      ctx,
+      source.fixed.map((name) => ({ name, requireRecordedOwner: source.requireRecordedOwner(name) })),
+    );
+    if (source.fixed.every((name) => verdicts.get(name) !== "pending")) {
+      progress.fixedDone = true;
+      progressed = true;
+      save();
+    }
+  }
+  while (budget.calls > 0) {
+    const retry = (progress.retryAt ?? 0) <= ctx.now ? progress.retry.slice(0, budget.calls) : [];
+    const room = budget.calls - retry.length;
+    const page = room > 0 ? source.page(progress.cursor, room) : [];
+    if (retry.length === 0 && page.length === 0) break;
+    budget.calls -= retry.length + page.length;
+    const verdicts = await eraseSessions(ctx, [
+      ...retry.map((name) => ({ name, requireRecordedOwner: source.requireRecordedOwner(name) })),
+      ...page,
+    ]);
+    const stillRefusing = retry.filter((name) => verdicts.get(name) === "pending");
+    if (retry.length > 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
+    progress.retry = [...stillRefusing, ...progress.retry.slice(retry.length)];
+    for (const target of page) {
+      if (verdicts.get(target.name) === "pending") {
+        if (progress.retry.length >= SESSION_ERASE_RETRY_MAX) break;
+        if (progress.retry.length === 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
+        progress.retry.push(target.name);
+      }
+      progress.cursor = target.name;
+    }
+    progressed ||= stillRefusing.length < retry.length || page.length > 0;
+    save();
+    // Let the account's other requests in between batches.
+    await scheduler.wait(0);
+    if (page.length === 0) break;
+  }
+  const more = progress.retry.length > 0 || !progress.fixedDone || source.page(progress.cursor, 1).length > 0;
+  return { done: !more, progressed };
+};
+
+/**
  * The conversation's agent and build sessions (one per agent thread, plus the cloud orchestrator's and its
  * compaction's), each erased whole: transcripts, the orchestrator's final texts, log and owner-event outboxes.
- * Bounded per pass by the shared budget and remembered between passes: a thread that answered is not asked again,
- * and a refusing one (live turn, pending sandbox work) is retried without re-asking the rest. Done once every
- * session answered erased or turned out to belong to another account.
+ * Progress lives in KV per conversation. A computer-run thread's id was chosen by a device, so its session (if any)
+ * is erased only when the session itself records this account as its owner; in a contested conversation (another
+ * account holds it now) every session must.
  */
 const eraseThreadSessions = async (
   ctx: OwnerContext,
@@ -146,75 +215,68 @@ const eraseThreadSessions = async (
 ): Promise<{ done: boolean; progressed: boolean }> => {
   if (!ctx.env.BUILD_SESSIONS) return { done: true, progressed: false };
   const progress = readEraseProgress(ctx, conversationId);
-  let progressed = false;
-  const save = (): void => {
-    ctx.storage.kv.put(SESSION_ERASE_PREFIX + conversationId, progress);
-  };
-  if (!progress.fixedDone && budget.calls >= 2) {
-    budget.calls -= 2;
-    const fixed = [orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)];
-    const verdicts = await eraseSessions(ctx, fixed.map((name) => ({ name, requireRecordedOwner: contested })));
-    if (fixed.every((name) => verdicts.get(name) !== "pending")) {
-      progress.fixedDone = true;
-      progressed = true;
-      save();
-    }
-  }
-  // Earlier refusals first, then threads past the cursor. A computer-run thread's id was chosen by a device, so its
-  // session (if any) is erased only when the session itself records this account as its owner.
   const placementOf = (threadId: string): string =>
     ctx.db.one<{ placement: string }>("SELECT placement FROM agent_threads WHERE thread_id = ?", threadId)?.placement ??
     "cloud";
-  while (budget.calls > 0) {
-    // Refusing sessions (a live turn) are asked again at most every SESSION_ERASE_RETRY_MS, not on every pass.
-    const retry = (progress.retryAt ?? 0) <= ctx.now ? progress.retry.slice(0, budget.calls) : [];
-    const room = budget.calls - retry.length;
-    const page =
-      room > 0
-        ? ctx.db.all<{ thread_id: string; placement: string }>(
+  const fixed = [orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)];
+  return await eraseSessionSource(
+    ctx,
+    {
+      fixed,
+      page: (cursor, limit) =>
+        ctx.db
+          .all<{ thread_id: string; placement: string }>(
             `SELECT thread_id, placement FROM agent_threads
               WHERE conversation_id = ? AND (? IS NULL OR thread_id > ?) ORDER BY thread_id LIMIT ?`,
             conversationId,
-            progress.cursor,
-            progress.cursor,
-            room,
+            cursor,
+            cursor,
+            limit,
           )
-        : [];
-    if (retry.length === 0 && page.length === 0) break;
-    budget.calls -= retry.length + page.length;
-    const verdicts = await eraseSessions(ctx, [
-      ...retry.map((name) => ({ name, requireRecordedOwner: contested || placementOf(name) === "computer" })),
-      ...page.map((row) => ({ name: row.thread_id, requireRecordedOwner: contested || row.placement === "computer" })),
-    ]);
-    const stillRefusing = retry.filter((threadId) => verdicts.get(threadId) === "pending");
-    if (retry.length > 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
-    progress.retry = [...stillRefusing, ...progress.retry.slice(retry.length)];
-    for (const row of page) {
-      if (verdicts.get(row.thread_id) === "pending") {
-        if (progress.retry.length >= SESSION_ERASE_RETRY_MAX) break;
-        if (progress.retry.length === 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
-        progress.retry.push(row.thread_id);
-      }
-      progress.cursor = row.thread_id;
-    }
-    progressed ||= stillRefusing.length < retry.length || page.length > 0;
-    save();
-    // Let the account's other requests in between batches.
-    await scheduler.wait(0);
-    if (page.length === 0) break;
-  }
-  const more =
-    progress.retry.length > 0 ||
-    !progress.fixedDone ||
-    ctx.db.one(
-      "SELECT 1 AS found FROM agent_threads WHERE conversation_id = ? AND (? IS NULL OR thread_id > ?) LIMIT 1",
-      conversationId,
-      progress.cursor,
-      progress.cursor,
-    ) !== null;
-  return { done: !more, progressed };
+          .map((row) => ({ name: row.thread_id, requireRecordedOwner: contested || row.placement === "computer" })),
+      requireRecordedOwner: (name) => contested || (!fixed.includes(name) && placementOf(name) === "computer"),
+    },
+    progress,
+    budget,
+    () => ctx.storage.kv.put(SESSION_ERASE_PREFIX + conversationId, progress),
+  );
 };
-/** A cloud chat's model handoff outcome per dispatch (the picked model, or a note naming it and why it failed). */
+
+/** Progress of erasing a fixed list of agent threads' sessions, kept by the caller (a job payload). */
+export type ThreadSessionEraseProgress = SessionEraseProgress;
+export const freshThreadSessionErase = (): ThreadSessionEraseProgress => ({ cursor: null, retry: [], fixedDone: true });
+
+/**
+ * Erases the sessions of these agent threads (any conversation), bounded like a conversation's: SESSION_ERASE_CALLS_PER_PASS
+ * requests per call, refusals retried later. A thread whose row is gone or that ran on a computer is erased only when
+ * its session records this account as its owner.
+ */
+export const eraseAgentThreadSessions = async (
+  ctx: OwnerContext,
+  threadIds: readonly string[],
+  progress: ThreadSessionEraseProgress,
+): Promise<{ done: boolean; progressed: boolean }> => {
+  const sorted = [...new Set(threadIds)].sort();
+  const placementOf = (threadId: string): string | null =>
+    ctx.db.one<{ placement: string }>("SELECT placement FROM agent_threads WHERE thread_id = ?", threadId)?.placement ??
+    null;
+  const strict = (threadId: string): boolean => (placementOf(threadId) ?? "computer") === "computer";
+  return await eraseSessionSource(
+    ctx,
+    {
+      fixed: [],
+      page: (cursor, limit) =>
+        sorted
+          .filter((id) => cursor === null || id > cursor)
+          .slice(0, limit)
+          .map((name) => ({ name, requireRecordedOwner: strict(name) })),
+      requireRecordedOwner: strict,
+    },
+    progress,
+    { calls: SESSION_ERASE_CALLS_PER_PASS },
+    () => {},
+  );
+};/** A cloud chat's model handoff outcome per dispatch (the picked model, or a note naming it and why it failed). */
 export const CLOUD_CHAT_HANDOFF_MODEL_PREFIX = "cloudChatHandoffModel:";
 
 /** Drops the model handoff records of the conversation's ended dispatches, which go with their content. */

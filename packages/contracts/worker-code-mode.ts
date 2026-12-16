@@ -96,7 +96,7 @@ export const registerCodeAgentToolBridge = (key: CodeAgentToolBridgeKey, bridge:
 export const codeAgentToolBridge = (key: Partial<CodeAgentToolBridgeKey>): CodeAgentToolBridge | undefined =>
   key.threadId && key.callId ? bridgeRegistry().get(bridgeKey({ threadId: key.threadId, callId: key.callId })) : undefined;
 
-const CODE_ENV_KEYS = /^(HOME|USER|LOGNAME|PATH|SHELL|LANG|LANGUAGE|TERM|TMPDIR|TZ|PWD|EDITOR|DISPLAY|WAYLAND_DISPLAY|LC_[A-Z]+|XDG_[A-Z_]+)$/;
+const CODE_ENV_KEYS = /^(HOME|USER|LOGNAME|PATH|SHELL|LANG|LANGUAGE|TERM|TMPDIR|TZ|PWD|EDITOR|DISPLAY|WAYLAND_DISPLAY|LC_[A-Z]+|XDG_[A-Z_]+|STELLA_DRIVE)$/;
 
 export const codeModeEnv = (): Record<string, string> =>
   Object.fromEntries(

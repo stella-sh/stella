@@ -19,6 +19,9 @@ import {
   isAnonymousCountsInstallId,
   isInstallSourcePlan,
   isMessageOutcome,
+  isMessageDiagnostic,
+  isAgyVersion,
+  type MessageDiagnostic,
   type MessageOutcome,
   isSetupStep,
   isTurnErrorCause,
@@ -114,7 +117,7 @@ type IntentRule =
     }
   | { kind: "new-install-once"; event: AnonymousCountEvent }
   | { kind: "message"; key: string; alias?: string; engine: AnonymousCountEngine }
-  | { kind: "result"; key: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine }
+  | { kind: "result"; key: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine; diagnostic?: MessageDiagnostic; agyVersion?: string }
   | { kind: "day1"; engine: AnonymousCountEngine }
   | { kind: "first-day-once"; event: AnonymousCountEvent }
   | { kind: "next-step"; action: NextStepAction }
@@ -200,6 +203,11 @@ const withOlderValues = (batch: AnonymousCountsBatch): AnonymousCountsBatch | nu
     const event = item.event;
     const engine = "engine" in event ? ANONYMOUS_COUNT_LATER_ENGINES[event.engine] : undefined;
     const kind = "kind" in event ? ANONYMOUS_COUNT_LATER_TURN_ERROR_KINDS[event.kind] : undefined;
+    if (event.type === "message_outcome" && (event.diagnostic || event.agyVersion)) {
+      changed = true;
+      const { diagnostic: _diagnostic, agyVersion: _version, ...plain } = event;
+      return { ...item, event: plain };
+    }
     if (event.type === "update_outcome" && event.outcome === "failed" && event.start) {
       changed = true;
       const { start: _start, ...plain } = event;
@@ -374,7 +382,11 @@ const applyIntent = (state: CountsState, intent: Intent): boolean => {
       state.queue.push({
         eventId: send.id,
         occurredAtMs: send.atMs,
-        event: { type: "message_outcome", outcome: rule.outcome, engine: send.engine === "none" ? "stella" : send.engine },
+        event: {
+          type: "message_outcome", outcome: rule.outcome, engine: send.engine === "none" ? "stella" : send.engine,
+          ...(rule.diagnostic ? { diagnostic: rule.diagnostic } : {}),
+          ...(send.engine === "gemini" && rule.agyVersion ? { agyVersion: rule.agyVersion } : {}),
+        },
       });
       if (rule.outcome === "answered" && !state.recorded.first_reply) {
         state.recorded.first_reply = true;
@@ -978,10 +990,21 @@ export class AnonymousCounts {
       }
       case "message_result": {
         if (!validSendId(request.sendId) || !terminalOutcome(request.outcome)) return [];
+        const diagnostic = isMessageDiagnostic(request.diagnostic) ? request.diagnostic : undefined;
+        const key = sendKey(request.sendId);
+        const send = this.state?.sends?.find(item => item.key === key || item.alias === key);
+        let agyVersion: string | undefined;
+        if (send?.engine === "gemini") {
+          const home = process.env.STELLA_ANTIGRAVITY_CLI_HOME?.trim() || path.join(this.options.stellaDataDirPath, "antigravity-cli", "default");
+          try {
+            const version: unknown = JSON.parse(await readFile(path.join(home, "stella-cli-version.json"), "utf8"));
+            if (isAgyVersion(version)) agyVersion = version;
+          } catch { /* No local CLI has reported its version yet. */ }
+        }
         const answeredBy = isAnswerEngine(request.answeredBy) ? request.answeredBy : undefined;
         return [
           this.intent(
-            { kind: "result", key: sendKey(request.sendId), outcome: request.outcome, ...(answeredBy ? { answeredBy } : {}) },
+            { kind: "result", key, diagnostic, agyVersion, outcome: request.outcome, ...(answeredBy ? { answeredBy } : {}) },
             true,
           ),
         ];
@@ -1253,8 +1276,8 @@ export class AnonymousCounts {
       const refused = batch.events.filter(
         (item) =>
           first.rejected.has(item.eventId) &&
-          item.event.type === "update_outcome" &&
-          ("start" in item.event || "prepare" in item.event),
+          ((item.event.type === "update_outcome" && ("start" in item.event || "prepare" in item.event)) ||
+            (item.event.type === "message_outcome" && Boolean(item.event.diagnostic || item.event.agyVersion))),
       );
       const plain = refused.length > 0 ? withOlderValues({ ...batch, events: refused }) : null;
       if (plain) {

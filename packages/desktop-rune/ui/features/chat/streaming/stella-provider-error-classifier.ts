@@ -442,6 +442,7 @@ export const classifyStellaProviderError = (
   const mark = engineFailureMarkOf(normalized)
   if (mark?.engine === 'antigravity') {
     const detail = withoutEngineMark(message)
+    if (mark.reason === 'warning' && normalized.includes("gemini couldn't reach google's servers")) return { kind: 'network', message, detail }
     if (mark.reason === 'warning' || mark.reason === 'refusal') return { kind: 'provider-access', message, detail }
     if (mark.reason === 'model-restriction') return { kind: 'model-restriction', message, detail }
     if (mark.reason === 'idle-timeout') return { kind: 'timeout', message, detail }
