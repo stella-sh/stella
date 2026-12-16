@@ -355,17 +355,17 @@ export class ConversationImages {
    * A model request's JSON with its image references filled in. The text is searched, not parsed: nearly every agent's
    * transcript has references, and parsing and writing a megabyte again costs several times its size in memory at once.
    */
-  async rewriteBody(text: string): Promise<string> {
-    if (!text.includes(IMAGE_REF_PREFIX)) return text;
+  async rewriteBody(text: string): Promise<string[]> {
+    if (!text.includes(IMAGE_REF_PREFIX)) return [text];
     // Anthropic's form changes the object around the reference, not only the string.
-    if (text.includes('"type":"base64"')) return await this.#rewriteParsedBody(text);
+    if (text.includes('"type":"base64"')) return [await this.#rewriteParsedBody(text)];
     const found: Array<{ start: number; end: number; value: string }> = [];
     const bareRefs = new Set<string>();
     const urlRefs = new Set<string>();
     for (let at = text.indexOf(IMAGE_REF_PREFIX); at >= 0; ) {
       const start = quoteBefore(text, at);
       const end = quoteAfter(text, at);
-      if (start < 0 || end < 0) return text;
+      if (start < 0 || end < 0) return [text];
       const whole = text.startsWith(IMAGE_REF_PREFIX, start + 1) || text.startsWith("data:", start + 1);
       if (whole && text[end + 1] !== ":") {
         const value = JSON.parse(text.slice(start, end + 1)) as string;
@@ -376,7 +376,7 @@ export class ConversationImages {
       }
       at = text.indexOf(IMAGE_REF_PREFIX, end + 1);
     }
-    if (found.length === 0) return text;
+    if (found.length === 0) return [text];
     const images = await this.#resolveRefs(bareRefs, urlRefs);
     const parts: string[] = [];
     let done = 0;
@@ -386,7 +386,8 @@ export class ConversationImages {
     }
     parts.push(text.slice(done));
     images.report();
-    return parts.join("");
+    // In pieces: the upload sends them in order, so the filled-in request is never one more whole copy.
+    return parts;
   }
 
   async #rewriteParsedBody(text: string): Promise<string> {
