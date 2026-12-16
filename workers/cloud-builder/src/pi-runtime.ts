@@ -400,6 +400,7 @@ export type PiRuntimeEnv = Pick<
       | "CAPABILITY_SIGNING_KEY"
       | "CAPABILITY_SIGNING_KID"
       | "SANDBOX_IDLE_TIMEOUT_MS"
+      | "SANDBOX_STANDARD_TIER"
       | "CLOUD_BUILDER_PUBLIC_URL"
       | "BROWSER_GATEWAY"
     >
@@ -1899,7 +1900,7 @@ export class PiConversationRuntime {
         await raiseAgentContainerSize(
           this.#options.storage,
           piAgentContainerSizeKeys(threadId),
-          initialInstanceSize({ workspace: role.workspace }),
+          initialInstanceSize({ workspace: role.workspace, env: this.#options.env }),
         );
       }
       const lease = await openPiComputeLease(this.#computeHost(), {
@@ -2588,7 +2589,7 @@ export class PiConversationRuntime {
       await raiseAgentContainerSize(
         this.#options.storage,
         piAgentContainerSizeKeys(attempt.threadId),
-        initialInstanceSize({ workspace: attempt.workspace }),
+        initialInstanceSize({ workspace: attempt.workspace, env: this.#options.env }),
       );
     }
     if (!this.#threadAgents.has(attempt.threadId)) {

@@ -8,6 +8,7 @@ import {
   listSandboxDestroyDebts,
   persistSandboxDestroyDebt,
   readSandboxDestroyDebt,
+  resolveSandboxIdleTimeoutMs,
   sandboxDestroyDebtKey,
   SandboxLifecycleDeferredError,
   sandboxLifecycleFailureFields,
@@ -43,7 +44,7 @@ import { buildCloudGeneralAgentSystemPrompt } from "./container-turn.js";
 import { builderServiceSecret } from "../secret-rotation.js";
 import { snapshotAllowsCloudSandbox } from "../owner-gate.js";
 import { agentSandboxId, agentTurnSessionId, WORLD_ROOT, worldName } from "../workspace.js";
-import { initialInstanceSize, isInstanceSize } from "../instance-size.js";
+import { defaultStandardInstanceSize, initialInstanceSize, isInstanceSize } from "../instance-size.js";
 import type { InstanceSize } from "../instance-size.js";
 import type {
   SandboxDestroyDebt,
@@ -84,10 +85,7 @@ export type SessionSandboxHost = Pick<
 
 const sandboxSleepAfterMs = (
   env: Pick<Env, "SANDBOX_IDLE_TIMEOUT_MS">,
-): number | undefined => {
-  const value = Number(env.SANDBOX_IDLE_TIMEOUT_MS);
-  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
-};
+): number => resolveSandboxIdleTimeoutMs(env);
 
 const DEFAULT_ORCHESTRATOR_IDLE_TIMEOUT_MS = 2 * 60_000;
 
@@ -131,14 +129,16 @@ export const sandboxHandle = (
   idleTimeoutMs: number | undefined = sandboxSleepAfterMs(env),
   world?: string,
   owner?: string,
-) =>
-  sandboxClient(env.Sandbox, target.sandboxId, {
-    size: target.size,
+) => {
+  const size = target.size === "small" ? defaultStandardInstanceSize(env) : target.size;
+  return sandboxClient(env.Sandbox, target.sandboxId, {
+    size,
     workload: target.workload,
     ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
     ...(world ? { world } : {}),
     ...(owner ? { owner } : {}),
   });
+};
 
 const RETIRE_SANDBOX_ID =
   /^(?:(?:agent|world|app)-[0-9a-f]{40}|echo-[0-9a-f-]{36})$/u;
@@ -221,7 +221,7 @@ const bootAgentSpare = async (env: Env, boot: AgentSpareBoot): Promise<void> => 
   const source = { purpose: boot.purpose, trigger: boot.trigger };
   const ownerWorld = await worldName(ownerId);
   const spare = sandboxClient(env.Sandbox, sandboxId, {
-    size: initialInstanceSize({}),
+    size: initialInstanceSize({ env }),
     workload: "world",
     idleTimeoutMs: agentSpareSleepAfterMs(env),
     world: ownerWorld,
@@ -458,7 +458,7 @@ const claimOrchestratorSpare = async (
   const size = await agentContainerSize(
     host.ctx.storage,
     BUILD_SESSION_CONTAINER_SIZE_KEYS,
-    initialInstanceSize({}),
+    initialInstanceSize({ env: host.env }),
   );
   const sessionKey = host.ctx.id.toString();
   const cachedRunning = orchestratorConfirmedRunning.get(sessionKey);
@@ -647,7 +647,7 @@ export const prewarmOrchestratorContainer = async (
     const size = await agentContainerSize(
       host.ctx.storage,
       BUILD_SESSION_CONTAINER_SIZE_KEYS,
-      initialInstanceSize({}),
+      initialInstanceSize({ env: host.env }),
     );
     const handle = sandboxHandle(
       host.env,

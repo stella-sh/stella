@@ -1,5 +1,27 @@
 import { isInstanceSize, type InstanceSize } from "./instance-size.js";
 
+export const DEFAULT_SANDBOX_IDLE_TIMEOUT_MS = 10 * 60_000;
+export const MIN_SANDBOX_IDLE_TIMEOUT_MS = 30_000;
+export const MAX_SANDBOX_IDLE_TIMEOUT_MS = 6 * 60 * 60_000;
+
+export const isValidSandboxIdleTimeoutMs = (value: unknown): boolean => {
+  if (typeof value !== "string" || !/^[1-9][0-9]*$/u.test(value)) return false;
+  const parsed = Number(value);
+  return (
+    Number.isSafeInteger(parsed) &&
+    parsed >= MIN_SANDBOX_IDLE_TIMEOUT_MS &&
+    parsed <= MAX_SANDBOX_IDLE_TIMEOUT_MS
+  );
+};
+
+export const resolveSandboxIdleTimeoutMs = (
+  env?: { SANDBOX_IDLE_TIMEOUT_MS?: string } | undefined,
+): number => {
+  const parsed = Number(env?.SANDBOX_IDLE_TIMEOUT_MS);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return DEFAULT_SANDBOX_IDLE_TIMEOUT_MS;
+  return Math.min(MAX_SANDBOX_IDLE_TIMEOUT_MS, Math.max(MIN_SANDBOX_IDLE_TIMEOUT_MS, parsed));
+};
+
 export const SANDBOX_WORKLOADS = ["app-build", "world"] as const;
 
 export type SandboxWorkload = (typeof SANDBOX_WORKLOADS)[number];

@@ -1777,7 +1777,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return (
       this.env.AGENT_SPARES === "1" &&
       input.attempt === 1 &&
-      input.size === initialInstanceSize({}) &&
+      input.size === initialInstanceSize({ env: this.env }) &&
       !(input.conversationId && isSlackConversationId(input.conversationId))
     );
   }
@@ -2035,7 +2035,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   private async stopDisplacedSpare(sandboxId: string): Promise<void> {
     if (!this.env.Sandbox) return;
-    await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({}), workload: "world" })
+    await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({ env: this.env }), workload: "world" })
       .destroy({ keepSnapshot: true })
       .catch((error: unknown) => {
         log("error", "agent_spare_stop_failed", {
@@ -2169,7 +2169,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
             {
               purpose: "task",
               conversationId: input.originConversationId ?? input.conversationId,
-              size: initialInstanceSize({ workspace: input.workspace }),
+              size: initialInstanceSize({ workspace: input.workspace, env: this.env }),
               attempt: attemptGeneration,
             },
             now,

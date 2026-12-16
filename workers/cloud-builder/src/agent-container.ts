@@ -227,7 +227,7 @@ export const raiseAgentContainerSize = async (
 ): Promise<void> => {
   const stored = await storage.get<InstanceSize>(keys.size);
   const next = isInstanceSize(stored) ? largerSize(stored, size) : size;
-  if (next !== stored && next !== "small") await storage.put(keys.size, next);
+  if (next !== stored && next !== "compact" && next !== "small") await storage.put(keys.size, next);
 };
 
 const DISK_EXHAUSTED_BYTES = 1_500 * 1000 ** 2;
