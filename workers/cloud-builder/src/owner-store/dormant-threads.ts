@@ -1,3 +1,6 @@
+import { dormantCard } from "./thread-card.js";
+import type { ThreadRow } from "./domains/agent-threads.js";
+import { archiveRead } from "./archive-read.js";
 import { canArchiveSession, eraseSession } from "./session-purge.js";
 import { placementRemoteThreadAgentId } from "@stella/contracts/placement-thread-id";
 import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
@@ -8,7 +11,15 @@ import { releasingStub } from "../rpc-release.js";
 import { historyTables } from './history-format.js';
 import { eventSlot, eraseEvents, eventCutoff } from "./event-archive.js";
 import { RpcError } from "./errors.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs, SqlValue } from "./registry.js";
+import type {
+  OwnerContext,
+  OwnerDb,
+  OwnerDbReader,
+  OwnerDomain,
+  OwnerJobs,
+  OwnerViewContext,
+  SqlValue,
+} from "./registry.js";
 import { owesStarter } from "./domains/starter-debt.js";
 
 const DAY = 86_400_000,
@@ -26,14 +37,39 @@ const READER = {
     "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1,event_root TEXT,event_through INTEGER)",
     "CREATE TABLE dormant_recent(thread TEXT PRIMARY KEY,until INTEGER NOT NULL) WITHOUT ROWID",
     "CREATE INDEX dormant_age ON dormant_recent(until)",
-    "CREATE INDEX dormant_cancels ON agent_cancel_receipts(thread_id)",
-    "CREATE INDEX dormant_messages ON agent_device_messages(thread_id)",
-    "CREATE INDEX dormant_watches ON schedules(target_thread_id) WHERE target_thread_id IS NOT NULL",
-    "CREATE INDEX dormant_owners ON schedules(created_by_thread_id) WHERE created_by_thread_id IS NOT NULL",
-    "CREATE INDEX dormant_route ON history_routes(incarnation)",
   ],
 };
 
+// CREATE INDEX cannot yield. Only build one index per alarm, and only when
+// the entire input fits one small step. These are accelerators, never required
+// for correctness. Revisit skipped tables after the next sweep has shrunk them.
+const OPTIONAL_INDEXES = [
+  ["dormant_cancels", "agent_cancel_receipts", "thread_id"],
+  ["dormant_messages", "agent_device_messages", "thread_id"],
+  ["dormant_watches", "schedules", "target_thread_id"],
+  ["dormant_owners", "schedules", "created_by_thread_id"],
+  ["dormant_route", "history_routes", "incarnation"],
+] as const;
+const hasSpace = (ctx: OwnerContext) => ctx.storage.sql.databaseSize < 10_000_000_000 - 256 * 1024 * 1024;
+const prepareIndex = (ctx: OwnerContext) => {
+  const { db } = ctx;
+  const key = "dormant.indexCursor";
+  const cursor = Number(db.memory?.get(key) ?? 0);
+  if (cursor >= OPTIONAL_INDEXES.length) return;
+  db.memory?.set(key, cursor + 1);
+  const [name, table, column] = OPTIONAL_INDEXES[cursor]!;
+  if (db.one("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", name)) return;
+  const small =
+    hasSpace(ctx) &&
+    !db.one(`SELECT 1 FROM ${table} LIMIT 1 OFFSET 1024`) &&
+    !db.one(`SELECT 1 FROM ${table} WHERE length(CAST(${column} AS BLOB))>1024 LIMIT 1`);
+  if (!small) {
+    console.warn("dormant_index_deferred", name, ctx.storage.sql.databaseSize);
+    return;
+  }
+  const where = table === "schedules" ? ` WHERE ${column} IS NOT NULL` : "";
+  ctx.storage.sql.exec(`CREATE INDEX ${name} ON ${table}(${column})${where}`);
+};
 type State = {
   root: string;
   fence: number;
@@ -46,7 +82,8 @@ type State = {
 };
 type Row = Record<string, SqlValue>;
 const state = (db: OwnerDbReader) => db.one<State>("SELECT * FROM dormant_state WHERE id=1");
-const writable = (db: OwnerDbReader) => !db.one("SELECT 1 FROM owner_state WHERE closed=1 OR writable=0 OR deletion_hold=1");
+const writable = (db: OwnerDbReader) =>
+  !db.one("SELECT 1 FROM owner_state WHERE closed=1 OR writable=0 OR deletion_hold=1");
 const identity = (s: State): ShelfId => ({ prefix: `thread-pages/v1/${s.root}/`, fence: s.fence });
 const same = (db: OwnerDbReader, s: State) => {
   const now = state(db);
@@ -61,7 +98,7 @@ const register = (db: OwnerDb, slot: number) => {
   db.run("INSERT INTO dormant_slots VALUES(?,?)", slot, id);
   return id;
 };
-const stub = (ctx: OwnerContext, name: string) => releasingStub(ctx.env.EVENT_SHELVES.getByName(name));
+const stub = (ctx: Pick<OwnerContext, "env">, name: string) => releasingStub(ctx.env.EVENT_SHELVES.getByName(name));
 const retry = () => new RpcError("UNAVAILABLE", "This agent’s history is unavailable. Retry in a moment.");
 const parallel = async <T>(items: T[], fn: (item: T) => Promise<void>) => {
   for (let i = 0; i < items.length; i += 4) {
@@ -121,8 +158,8 @@ const aliases = ({ ref, rows }: Pack) => {
   return grouped;
 };
 const waiting = (row: Row) =>
-  agentStanding(recordedAgentFacts({ status: String(row.status), resultJson: row.result_json as string | null })).state ===
-  "waiting";
+  agentStanding(recordedAgentFacts({ status: String(row.status), resultJson: row.result_json as string | null }))
+    .state === "waiting";
 const blocked = (db: OwnerDbReader, id: string, now: number) => {
   if (db.one("SELECT 1 FROM dormant_recent WHERE thread=? AND until>?", id, now)) return true;
   for (const sql of [
@@ -196,7 +233,7 @@ const capture = (ctx: OwnerContext, id: string, seq: number): Pack | undefined =
             thread.parent_thread_id !== id))
       )
         return;
-      bytes += JSON.stringify(row).length;
+      bytes += new TextEncoder().encode(JSON.stringify(row)).length;
       if (bytes > MAX_BODY) return;
       (rows[table] ??= []).push(row);
     }
@@ -281,10 +318,13 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
       return false;
     }
   }
+  const card = thread ? dormantCard(thread as ThreadRow) : undefined;
+  if (card && new TextEncoder().encode(card.text).length > 16 * 1024) return false;
   const grouped = aliases(pack),
     body = JSON.stringify(pack),
     slot = eventSlot(tkey(id)),
     slots = JSON.stringify([...grouped.keys()]);
+  if (new TextEncoder().encode(body).length > MAX_BODY) return false;
   const inc = pack.rows.history_routes?.[0]?.incarnation;
   ctx.storage.transactionSync(() => {
     db.run("UPDATE dormant_state SET ticket=? WHERE id=1", pack.ref.seq);
@@ -297,8 +337,11 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
       if (!same(db, s) || !writable(db)) throw retry();
       const result = await stub(ctx, slotName(db, index)!).stageDormant(identity(s), {
         ref: pack.ref,
+        ...(card && keys.some((k) => /^[cot]:/.test(k)) ? { card } : {}),
         keys,
-        ...(index === slot ? { body, session: !!pack.rows.agent_threads, ...(inc ? { incarnation: String(inc) } : {}) } : {}),
+        ...(index === slot
+          ? { body, session: !!pack.rows.agent_threads, ...(inc ? { incarnation: String(inc) } : {}) }
+          : {}),
       });
       if (result.count !== keys.length || (index === slot && result.digest !== digest))
         throw Error("Dormant verification mismatch");
@@ -323,6 +366,26 @@ const live = (db: OwnerDbReader, ref: DormantRef) =>
     ref.thread,
     ref.conversation,
   );
+// Read-only directory access. The owner fence and publication cursor are
+// checked again before releasing the page; no per-thread state stays here.
+export const dormantDirectory = (ctx: OwnerViewContext) => {
+  const { db } = ctx,
+    s = state(db);
+  if (!s?.through || !writable(db)) return;
+  return {
+    id: identity(s),
+    through: s.through,
+    maxRank: s.max_rank,
+    visible: (ref: DormantRef) => live(db, ref),
+    shelf: (key: string) => {
+      const name = slotName(db, eventSlot(key));
+      return name ? stub(ctx, name) : undefined;
+    },
+    check: () => {
+      if (!same(db, s) || state(db)?.through !== s.through || !writable(db)) throw retry();
+    },
+  };
+};
 const warm = (db: OwnerDbReader, id: string) =>
   !!db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", id) ||
   !!db.one("SELECT 1 FROM history_routes WHERE thread_id=?", id) ||
@@ -357,6 +420,7 @@ const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
       throw retry();
     if (!live(db, ref) || warm(db, ref.thread)) return;
     ctx.storage.transactionSync(() => {
+      if (!hasSpace(ctx)) throw retry();
       restore(db, pack);
       remember(ctx, ref.thread);
       queue(
@@ -381,9 +445,7 @@ const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
 export const wakeHistorySource = async (ctx: OwnerContext, id: string): Promise<boolean> => {
   const { db } = ctx, s = state(db);
   if (!s || !s.through) return false;
-  const key = tkey(id), index = slotName(db, eventSlot(key));
-  if (!index) return false;
-  const refs = await stub(ctx, index).findDormant(identity(s), key, s.through, 2);
+  const refs = await resolveAlias(ctx, s, tkey(id), 2, true);
   if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
   for (const ref of refs) {
     if (ref.thread !== id) continue;
@@ -393,6 +455,32 @@ export const wakeHistorySource = async (ctx: OwnerContext, id: string): Promise<
     return true;
   }
   return false;
+};
+// Never use the number of pending drains as an overfetch estimate. One
+// conversation tombstone alone can hide arbitrarily many consecutive rows.
+const resolveAlias = async (ctx: OwnerContext, s: State, key: string, limit: number, protectPrimary = false) => {
+  const { db } = ctx;
+  const index = slotName(db, eventSlot(key));
+  if (!index) return [];
+  const shelf = stub(ctx, index);
+  const visible: DormantRef[] = [];
+  let before: DormantRef | undefined;
+  for (;;) {
+    const page: DormantRef[] = await shelf.findDormant(identity(s), key, s.through, 64, before);
+    for (const ref of page) {
+      if (live(db, ref)) {
+        visible.push(ref);
+        if (visible.length === limit) return visible;
+      } else if (
+        protectPrimary &&
+        key === tkey(ref.thread) &&
+        !db.one("SELECT 1 FROM dormant_drain WHERE kind='discard' AND through=?", ref.seq)
+      )
+        throw retry();
+    }
+    if (page.length < 64) return visible;
+    before = page.at(-1);
+  }
 };
 const idsIn = (value: unknown) => {
   const ids = new Set<string>();
@@ -422,9 +510,12 @@ const scans = new Set([
   "agentThreads.recent",
   "agentThreads.links",
   "agentThreads.directory",
+  "agentThreads.get",
 ]);
 export const mayHaveDormant = (name: string) =>
-  /^(?:agent(?:Threads|Reports|Logs|Events)|computerThreads|claudeSessions|schedules|schedule|ownerEvents)\./.test(name);
+  /^(?:agent(?:Threads|Reports|Logs|Events)|computerThreads|claudeSessions|schedules|schedule|ownerEvents)\./.test(
+    name,
+  );
 const HOT: Record<string, string> = {
   u: "SELECT thread_id FROM agent_turns WHERE turn_id=?",
   m: "SELECT thread_id FROM agent_turns WHERE client_msg_id=?",
@@ -436,7 +527,7 @@ const HOT: Record<string, string> = {
  * attempted, including internal routes, alarm payloads and the Live path.
  * Live and recently active rows need no shelf access. */
 export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): Promise<void> | undefined => {
-  if (!mayHaveDormant(name)) return;
+  if (!mayHaveDormant(name) || scans.has(name)) return;
   const { db } = ctx,
     s = state(db);
   if (!s || !writable(db)) return;
@@ -497,49 +588,28 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
   }
   for (const key of ids) request(key);
   for (const parent of needParent) if (!warm(db, parent)) add(tkey(parent));
-  const input = (args ?? {}) as { threadId?: string; conversationId?: string; limit?: number };
+  const input = (args ?? {}) as { threadId?: string };
   if (name === "agentThreads.taskWakers" && input.threadId) add("p:" + input.threadId, 32);
-  if (scans.has(name) && input.conversationId) {
-    const limit =
-      name === "agentThreads.directory" ? 50 : Math.min(501, (input.limit ?? (name === "agentThreads.links" ? 500 : 30)) + 1);
-    for (const [pref, col] of [
-      ["c", "conversation_id"],
-      ["o", "origin_conversation_id"],
-    ] as const) {
-      const last = db.one<{ updated_at: number }>(
-        `SELECT updated_at FROM agent_threads WHERE ${col}=? ORDER BY updated_at DESC LIMIT 1 OFFSET ?`,
-        input.conversationId,
-        limit - 1,
-      );
-      if (!last || last.updated_at <= s.max_rank) add(`${pref}:${input.conversationId}`, limit);
-    }
-  }
   if (!queries.size) return;
   const work = async () => {
     try {
+      if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
       const all = new Map<number, DormantRef>();
       await parallel([...queries], async ([key, limit]) => {
-        const index = slotName(db, eventSlot(key));
-        if (!index) throw retry();
-        const refs = await stub(ctx, index).findDormant(
-          identity(s),
-          key,
-          s.through,
-          limit + Math.min(512, db.one<{ n: number }>("SELECT count(*) n FROM (SELECT 1 FROM dormant_drain LIMIT 512)")!.n),
-        );
-        for (const ref of refs) {
-          if (live(db, ref)) all.set(ref.seq, ref);
-          else if (key === tkey(ref.thread) && ids.has(key) &&
-            (name === "computerThreads.start" || name === "ownerEvents.apply" ||
-             name.startsWith("claudeSessions.") || name.startsWith("agentLogs.") || name === "agentEvents.append") &&
-            !db.one("SELECT 1 FROM dormant_drain WHERE kind='discard' AND through=?", ref.seq)) throw retry();
-        }
+        const protect =
+          ids.has(key) &&
+          (name === "computerThreads.start" ||
+            name === "ownerEvents.apply" ||
+            name.startsWith("claudeSessions.") ||
+            name.startsWith("agentLogs.") ||
+            name === "agentEvents.append");
+        for (const ref of await resolveAlias(ctx, s, key, limit, protect)) all.set(ref.seq, ref);
       });
       // A newer publication can have moved a just-resolved alias. Retry
       // before acting rather than letting an old snapshot report absence.
       if (!same(db, s) || state(db)?.through !== s.through) throw retry();
       const refs = [...all.values()];
-      await parallel(refs, (ref) => hydrate(ctx, s, ref));
+      for (const ref of refs) await hydrate(ctx, s, ref);
       // A reply can walk up to its original starter after either endpoint was
       // asleep. Restore ancestors before executing the caller's operation.
       let frontier = refs.map((ref) => ref.thread);
@@ -557,21 +627,17 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
           }
         }
         frontier = [...parents];
-        await parallel(frontier, async (parent) => {
-          if (warm(db, parent)) return;
-          const key = tkey(parent),
-            slot = slotName(db, eventSlot(key));
-          if (!slot) return;
-          const refs = await stub(ctx, slot).findDormant(identity(s), key, s.through, 2);
-          for (const ref of refs) if (live(db, ref)) await hydrate(ctx, s, ref);
-        });
+        for (const parent of frontier) {
+          if (warm(db, parent)) continue;
+          for (const ref of await resolveAlias(ctx, s, tkey(parent), 1)) await hydrate(ctx, s, ref);
+        }
       }
       if (!same(db, s) || !writable(db)) throw retry();
     } catch {
       throw retry();
     }
   };
-  return work();
+  return archiveRead(db, work);
 };
 // Directory work has no short-lived RPC state. An incomplete stage is below
 // publication and discarded on restart. A wake transfers the route back to
@@ -639,8 +705,12 @@ const scan = async (ctx: OwnerContext) => {
   const { db } = ctx,
     s = state(db);
   if (!s || !writable(db)) return;
+  prepareIndex(ctx);
   cancelStage(ctx);
-  db.run("DELETE FROM dormant_recent WHERE thread IN (SELECT thread FROM dormant_recent WHERE until<? LIMIT 512)", ctx.now);
+  db.run(
+    "DELETE FROM dormant_recent WHERE thread IN (SELECT thread FROM dormant_recent WHERE until<? LIMIT 512)",
+    ctx.now,
+  );
   const source = ["agent_threads", "history_routes", "agent_log_holders"][s.phase]!;
   const candidates = db.all<{ n: number; thread_id: string }>(
     `SELECT rowid n,thread_id FROM ${source} WHERE rowid>? ORDER BY rowid LIMIT 64`,
@@ -663,12 +733,16 @@ const scan = async (ctx: OwnerContext) => {
         await scheduler.wait(10);
       }
     }
-    if (attempts >= 12 || Date.now() - start > 1800) break;
+    if (db.memory?.has("owner.archiveReadTail") || attempts >= 12 || Date.now() - start > 1800) break;
   }
   if (!same(db, s)) return;
   const done = candidates.length < 64 && cursor === (candidates.at(-1)?.n ?? s.cursor);
   db.run("UPDATE dormant_state SET cursor=?,phase=? WHERE id=1", done ? 0 : cursor, done ? (s.phase + 1) % 3 : s.phase);
-  if (done && s.phase === 2) ctx.jobs.schedule(SEAL, Date.now() + 3600000, {}, { id: SEAL });
+  if (done && s.phase === 2) {
+    if (Number(db.memory?.get("dormant.indexCursor")) >= OPTIONAL_INDEXES.length)
+      db.memory?.delete("dormant.indexCursor");
+    ctx.jobs.schedule(SEAL, Date.now() + 3600000, {}, { id: SEAL });
+  }
 };
 const work = (ctx: OwnerContext, kind: string) => {
   const { db } = ctx;

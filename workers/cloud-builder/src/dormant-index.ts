@@ -4,7 +4,17 @@ import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 
 export type DormantRef = { seq: number; thread: string; conversation: string; rank: number };
 export type DormantScope = { kind: "discard" | "thread" | "conversation" | "owner"; target: string; through: number };
-export type DirectoryBatch = { ref: DormantRef; keys: string[]; body?: string; incarnation?: string; session?: boolean };
+export type DormantCard = { text: string; bytes: number; parent: string | null };
+export type DormantRank = DormantRef & { parent: string | null; bytes: number };
+export type DormantPosition = Pick<DormantRef, "rank" | "thread" | "seq">;
+export type DirectoryBatch = {
+  ref: DormantRef;
+  card?: DormantCard;
+  keys: string[];
+  body?: string;
+  incarnation?: string;
+  session?: boolean;
+};
 const RETIRE_PAGE = 16;
 export type RetiringDoc = { seq: number; thread: string; incarnation: string | null; session: number };
 
@@ -19,7 +29,12 @@ export class DormantIndex {
   private open(id: ShelfId) {
     const { sql, kv } = this.storage;
     const root = kv.get<string>("dormant");
-    if (kv.get("retired") || kv.get("prefix") || (root && root !== id.prefix) || id.fence < (kv.get<number>("fence") ?? 0))
+    if (
+      kv.get("retired") ||
+      kv.get("prefix") ||
+      (root && root !== id.prefix) ||
+      id.fence < (kv.get<number>("fence") ?? 0)
+    )
       throw Error("Retired terminal index");
     if (!root)
       this.storage.transactionSync(() => {
@@ -29,9 +44,9 @@ export class DormantIndex {
         sql.exec("CREATE INDEX docs_thread ON docs(thread,seq)");
         sql.exec("CREATE INDEX docs_conversation ON docs(conversation,seq)");
         sql.exec(
-          "CREATE TABLE refs(alias TEXT NOT NULL,seq INTEGER NOT NULL,thread TEXT NOT NULL,conversation TEXT NOT NULL,rank INTEGER NOT NULL,PRIMARY KEY(alias,seq)) WITHOUT ROWID",
+          "CREATE TABLE refs(alias TEXT NOT NULL,seq INTEGER NOT NULL,thread TEXT NOT NULL,conversation TEXT NOT NULL,rank INTEGER NOT NULL,parent TEXT,bytes INTEGER,card TEXT,PRIMARY KEY(alias,seq)) WITHOUT ROWID",
         );
-        sql.exec("CREATE INDEX refs_recent ON refs(alias,rank DESC,thread DESC)");
+        sql.exec("CREATE INDEX refs_recent ON refs(alias,rank DESC,thread DESC,seq DESC)");
         sql.exec("CREATE INDEX refs_thread ON refs(thread,seq)");
         sql.exec("CREATE INDEX refs_conversation ON refs(conversation,seq)");
         sql.exec("CREATE INDEX refs_seq ON refs(seq)");
@@ -39,7 +54,7 @@ export class DormantIndex {
       });
     return sql;
   }
-  async stage(id: ShelfId, { ref, keys, body, incarnation, session }: DirectoryBatch) {
+  async stage(id: ShelfId, { ref, keys, body, incarnation, session, card }: DirectoryBatch) {
     const sql = this.open(id);
     let digest: string | undefined;
     if (body !== undefined) {
@@ -64,16 +79,30 @@ export class DormantIndex {
     }
     this.storage.transactionSync(() => {
       for (const key of keys) {
-        sql.exec("INSERT OR IGNORE INTO refs VALUES(?,?,?,?,?)", key, ref.seq, ref.thread, ref.conversation, ref.rank);
+        const copy = /^[cot]:/.test(key) ? card : undefined;
+        sql.exec(
+          "INSERT OR IGNORE INTO refs VALUES(?,?,?,?,?,?,?,?)",
+          key,
+          ref.seq,
+          ref.thread,
+          ref.conversation,
+          ref.rank,
+          copy?.parent ?? null,
+          copy?.bytes ?? null,
+          copy?.text ?? null,
+        );
         if (
           !sql
             .exec(
-              "SELECT 1 FROM refs WHERE alias=? AND seq=? AND thread=? AND conversation=? AND rank=?",
+              "SELECT 1 FROM refs WHERE alias=? AND seq=? AND thread=? AND conversation=? AND rank=? AND parent IS ? AND bytes IS ? AND card IS ?",
               key,
               ref.seq,
               ref.thread,
               ref.conversation,
               ref.rank,
+              copy?.parent ?? null,
+              copy?.bytes ?? null,
+              copy?.text ?? null,
             )
             .toArray().length
         )
@@ -82,22 +111,65 @@ export class DormantIndex {
     });
     return { digest, count: keys.length };
   }
-  lookup(id: ShelfId, key: string, through: number, limit: number) {
+  lookup(id: ShelfId, key: string, through: number, limit: number, before?: DormantPosition) {
     return this.open(id)
       .exec<DormantRef>(
-        "SELECT seq,thread,conversation,rank FROM refs WHERE alias=? AND seq<=? ORDER BY rank DESC,thread DESC LIMIT ?",
+        `SELECT seq,thread,conversation,rank FROM refs WHERE alias=? AND seq<=?
+       ${before ? "AND (rank,thread,seq)<(?,?,?)" : ""}
+       ORDER BY rank DESC,thread DESC,seq DESC LIMIT ?`,
         key,
         through,
-        limit,
+        ...(before ? [before.rank, before.thread, before.seq] : []),
+        Math.min(limit, 64),
       )
       .toArray();
+  }
+  // A page is rank keys only. A discarded generation consumes no visible
+  // position; seq breaks ties while walking arbitrarily long discard runs.
+  ranks(id: ShelfId, key: string, through: number, before: DormantPosition | null) {
+    return this.open(id)
+      .exec<DormantRank>(
+        `SELECT seq,thread,conversation,rank,parent,bytes FROM refs
+         WHERE alias=? AND seq<=? AND card IS NOT NULL
+         ${before ? "AND (rank,thread,seq)<(?,?,?)" : ""}
+         ORDER BY rank DESC,thread DESC,seq DESC LIMIT 64`,
+        key,
+        through,
+        ...(before ? [before.rank, before.thread, before.seq] : []),
+      )
+      .toArray();
+  }
+  cards(id: ShelfId, key: string, sequences: number[]) {
+    if (sequences.length > 16) throw Error("Oversized dormant directory page");
+    return this.open(id)
+      .exec<{
+        seq: number;
+        card: string;
+      }>("SELECT seq,card FROM refs WHERE alias=? AND seq IN (SELECT value FROM json_each(?)) AND card IS NOT NULL", key, JSON.stringify(sequences))
+      .toArray();
+  }
+  // Only an exact, selected report which did not fit the inline card.
+  // Neither the other tables nor the full pack cross the RPC boundary.
+  async outcome(id: ShelfId, ref: DormantRef) {
+    const pack = JSON.parse(await this.load(id, ref)) as {
+      ref: DormantRef;
+      rows: { agent_threads?: { thread_id: string; result_json: string | null; error_message: string | null }[] };
+    };
+    const row = pack.rows.agent_threads?.[0];
+    if (pack.ref.seq !== ref.seq || row?.thread_id !== ref.thread) throw Error("Invalid dormant report");
+    return { result_json: row.result_json, error_message: row.error_message };
   }
   async load(id: ShelfId, ref: DormantRef) {
     const item = this.open(id)
       .exec<{
         key: string;
         digest: string;
-      }>("SELECT key,digest FROM docs WHERE seq=? AND thread=? AND conversation=?", ref.seq, ref.thread, ref.conversation)
+      }>(
+        "SELECT key,digest FROM docs WHERE seq=? AND thread=? AND conversation=?",
+        ref.seq,
+        ref.thread,
+        ref.conversation,
+      )
       .one();
     const blob = await this.bucket?.get(item.key);
     if (!blob) throw Error("Dormant body unavailable");

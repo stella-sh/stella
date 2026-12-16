@@ -157,12 +157,30 @@ export const coldThrough = (db: OwnerDbReader, threadId: string) =>
 const pageUnavailable = () => new RpcError("UNAVAILABLE", "Archived events are temporarily unavailable. Retry from the same cursor.", {
   retryable: true,
 });
+// Read keys and sizes first, never materialize all 201 event patches to
+// decide how many fit. A single large event must still advance the cursor.
+export const hotEventPage = (db: OwnerDbReader, thread: string, after: number, limit: number) => {
+  const sizes = db.all<{bytes: number}>(
+    `SELECT ${cost("agent_events")} bytes FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?`,
+    thread, after, limit,
+  );
+  let take = 0, used = 0;
+  for (const row of sizes) {
+    if (take && used + row.bytes > 512 * 1024) break;
+    used += row.bytes;
+    take++;
+  }
+  const rows = db.all<EventRow>(
+    "SELECT * FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?", thread, after, take,
+  );
+  return { rows, more: take < sizes.length };
+};
 export const readEventPage = async (
   ctx: Read,
   args: { threadId: string; after?: number },
   through: number,
   limit: number,
-): Promise<{ rows: EventRow[]; truncated: boolean }> => {
+): Promise<{ rows: EventRow[]; more: boolean }> => {
   const { threadId } = args,
     after = args.after ?? 0,
     db = ctx.db;
@@ -171,20 +189,22 @@ export const readEventPage = async (
   if (!st || !name) throw pageUnavailable();
   // Snapshot the hot suffix before yielding. Seal can now run in either order,
   // but a single read can neither skip nor double-observe a boundary record.
-  const hot = db.all<EventRow>(
-    "SELECT * FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?",
-    threadId,
-    after,
-    limit,
-  );
+  const {rows: hot, more: hotMore} = hotEventPage(db, threadId, after, limit);
   let cold: EventRow[] = [];
+  let coldMore = false;
   try {
-    if (after < through) cold = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
+    if (after < through) {
+      const page = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
+      cold = page.rows;
+      coldMore = page.more;
+    }
   } catch {
     throw pageUnavailable();
   }
-  let suffix = hot;
-  if (cold.length < limit && hot.length) {
+  // A partial archived prefix must never be followed by newer hot rows:
+  // resuming after those would permanently skip the intervening events.
+  let suffix = coldMore ? [] : hot;
+  if (!coldMore && cold.length < limit && hot.length) {
     try {
       const known = await lookup(
         ctx,
@@ -208,9 +228,11 @@ export const readEventPage = async (
     cold = cold.filter(visible);
     suffix = suffix.filter(visible);
   }
+  const more = hotMore || coldMore || (suffix.length < hot.length && hot.length === limit);
+  if (more && !cold.length && !suffix.length) throw pageUnavailable();
   return {
     rows: [...cold, ...suffix].slice(0, limit),
-    truncated: suffix.length < hot.length && hot.length === limit,
+    more,
   };
 };
 
@@ -506,6 +528,7 @@ export const sealJob = (ctx: OwnerContext) => {
           break;
         }
         moved += count;
+        if (db.memory?.has("owner.archiveReadTail")) break;
         await scheduler.wait(20);
       }
     } catch (err) {
