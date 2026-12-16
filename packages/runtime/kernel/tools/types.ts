@@ -4,6 +4,7 @@ import type {
   NativeApiHttpResult,
   XApiOperation,
 } from "@stella/contracts/native-api-tools";
+import type { GpuRequest } from "@stella/contracts/backend/gpu";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import type {
   AgentModelConfigSnapshot,
@@ -193,6 +194,7 @@ export type ToolHostOptions = {
   }>;
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  requestGpu?: (operation: GpuRequest, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestMedia?: (operation: MediaOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestXApi?: (operation: XApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   mediaOutputDir?: string;

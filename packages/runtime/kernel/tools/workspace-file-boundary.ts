@@ -19,6 +19,7 @@ import {
   mkdir,
   open,
   realpath,
+  rename,
   type FileHandle,
 } from "node:fs/promises";
 import path from "node:path";
@@ -444,6 +445,74 @@ export const statWorkspaceFileNoFollow = async (
     const metadata = await opened.handle.stat();
     await assertEntryStillOpenedFile(opened);
     return metadata;
+  } finally {
+    await closeAll([...opened.parentHandles, opened.handle]);
+  }
+};
+
+export type WorkspaceFileChunk = { offset: number; expected?: WorkspaceFileIdentity };
+
+export const readWorkspaceChunkNoFollow = async (
+  filePath: string,
+  workspaceRoot: string,
+  range: WorkspaceFileChunk,
+  limit: number,
+  options: { owner?: WorkspaceFileOwner } = {},
+) => withWorkspaceFileNoFollow(filePath, workspaceRoot, async (handle, stat) => {
+  if (range.offset > stat.size || (range.expected && !sameAuthorizedIdentity(stat, range.expected))) {
+    throw new Error("The source file changed during transfer.");
+  }
+  const bytes = Buffer.alloc(Math.min(Number(stat.size) - range.offset, limit));
+  let read = 0;
+  while (read < bytes.length) {
+    const { bytesRead } = await handle.read(bytes, read, bytes.length - read, range.offset + read);
+    if (!bytesRead) throw new Error("The source file ended early.");
+    read += bytesRead;
+  }
+  if (!sameAuthorizedIdentity(await handle.stat(), stat)) throw new Error("The source file changed during transfer.");
+  return { bytes, stat };
+}, options);
+
+export const stageWorkspaceChunkNoFollow = async (
+  filePath: string,
+  workspaceRoot: string,
+  range: WorkspaceFileChunk,
+  bytes: Uint8Array,
+  commitAs: string | undefined,
+  options: { owner?: WorkspaceFileOwner } = {},
+): Promise<WorkspaceFileIdentity> => {
+  const opened = await openWorkspaceFile({
+    filePath,
+    workspaceRoot,
+    flags: fsConstants.O_WRONLY | fsConstants.O_APPEND | (range.expected ? 0 : fsConstants.O_CREAT | fsConstants.O_EXCL),
+    createParents: !range.expected,
+    mode: 0o600,
+    ...(options.owner ? { owner: options.owner, expectedFileOwner: options.owner } : {}),
+  });
+  try {
+    const initial = await opened.handle.stat();
+    if (initial.size !== range.offset || (range.expected && !sameAuthorizedIdentity(initial, range.expected))) {
+      throw new Error("The partial file changed during transfer.");
+    }
+    await opened.handle.writeFile(bytes);
+    const stat = await opened.handle.stat();
+    if (stat.size !== range.offset + bytes.length) throw new Error("Incomplete file transfer.");
+    await assertEntryStillOpenedFile(opened);
+    if (commitAs !== undefined) {
+      if (!commitAs || path.basename(commitAs) !== commitAs || commitAs === "." || commitAs === "..") {
+        throw new Error("Invalid destination name.");
+      }
+      const destination = path.join(path.dirname(opened.entryPath), commitAs);
+      const existing = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      });
+      if (existing && (!existing.isFile() || !ownedBy(existing, options.owner))) {
+        throw new Error("Can't replace a link, directory or foreign-owned file.");
+      }
+      await rename(opened.entryPath, destination);
+    }
+    return stat;
   } finally {
     await closeAll([...opened.parentHandles, opened.handle]);
   }
