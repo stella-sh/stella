@@ -6107,6 +6107,9 @@
     "copyImage": "Kopiuj obraz",
     "copyImageAddress": "Kopiuj adres obrazu",
     "openWithDefaultApp": "Otwórz w domyślnej aplikacji",
+    "openWith": "Otwórz za pomocą",
+    "openWithOther": "Inne…",
+    "rename": "Zmień nazwę",
     "showInFinder": "Pokaż w Finderze",
     "showInExplorer": "Pokaż w Eksploratorze plików",
     "showInFolder": "Otwórz folder nadrzędny",
@@ -6871,6 +6874,12 @@
     "needsDesktop": "Logowanie do ChatGPT na tym komputerze wymaga aplikacji desktopowej Stelli."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Nie udało się przenieść „{name}”",
+      "renameFailed": "Nie udało się zmienić nazwy „{name}”",
+      "taken": "Jest tam już coś o nazwie „{name}”.",
+      "movedTo": "Przeniesiono do {folder}"
+    },
     "keep": {
       "downloading": "Pobieranie do przechowywania na tym komputerze",
       "kept": "Przechowywane na tym komputerze",

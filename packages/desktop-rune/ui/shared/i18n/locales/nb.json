@@ -5981,6 +5981,9 @@
     "copyImage": "Kopier bilde",
     "copyImageAddress": "Kopier bildeadresse",
     "openWithDefaultApp": "Åpne med standardappen",
+    "openWith": "Åpne med",
+    "openWithOther": "Annet…",
+    "rename": "Gi nytt navn",
     "showInFinder": "Vis i Finder",
     "showInExplorer": "Vis i Filutforsker",
     "showInFolder": "Åpne mappen den ligger i",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "ChatGPT-innlogging på denne datamaskinen krever Stella-skrivebordsappen."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Kunne ikke flytte «{name}»",
+      "renameFailed": "Kunne ikke gi nytt navn til «{name}»",
+      "taken": "Det finnes allerede noe som heter «{name}» der.",
+      "movedTo": "Flyttet til {folder}"
+    },
     "keep": {
       "downloading": "Laster ned for å beholde på denne datamaskinen",
       "kept": "Beholdes på denne datamaskinen",

@@ -45,6 +45,7 @@ mod media;
 mod metrics;
 mod mic;
 mod motion;
+mod open_with;
 mod props;
 mod protocol;
 mod pump;

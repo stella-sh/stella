@@ -6044,6 +6044,9 @@
     "copyImage": "העתק תמונה",
     "copyImageAddress": "העתק כתובת תמונה",
     "openWithDefaultApp": "פתח באפליקציית ברירת המחדל",
+    "openWith": "פתיחה באמצעות",
+    "openWithOther": "אחר…",
+    "rename": "שינוי שם",
     "showInFinder": "הצג ב-Finder",
     "showInExplorer": "הצג בסייר הקבצים",
     "showInFolder": "פתח את התיקייה המכילה",
@@ -6782,6 +6785,12 @@
     "needsDesktop": "התחברות ל-ChatGPT במחשב הזה דורשת את אפליקציית שולחן העבודה של Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "לא ניתן היה להעביר את “{name}”",
+      "renameFailed": "לא ניתן היה לשנות את השם של “{name}”",
+      "taken": "כבר קיים שם פריט בשם “{name}”.",
+      "movedTo": "הועבר אל {folder}"
+    },
     "keep": {
       "downloading": "מוריד כדי לשמור במחשב הזה",
       "kept": "נשמר במחשב הזה",

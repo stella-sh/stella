@@ -20,6 +20,8 @@ import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
 import { bucketByRecency } from "@/shared/lib/recency-buckets";
 import { fileMenu } from "@/platform/context-menu";
+import { openWithMenuItem } from "@/shared/lib/open-with";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
 import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
@@ -27,7 +29,7 @@ import { KeptMark } from "@/features/cloud/DriveKeepMark";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
 import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
-import { contextMenu } from "../../chat/context-menu";
+import { contextMenu, type MenuItem } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { fileFromPath } from "../../chat/attach-paths";
 import { EmptyState, Icon, Icons, showToast } from "../../kit";
@@ -230,7 +232,9 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   const onContextMenu = useMemo(
     () =>
       contextMenu(async () => {
-        const opening = [{ label: translateNow("contextMenu.open"), run: open }];
+        const opening: MenuItem[] = [{ label: translateNow("contextMenu.open"), run: open }];
+        const openWith = drive && entry.filePath ? await openWithMenuItem(driveLinkTarget(entry.filePath)) : null;
+        if (openWith) opening.push(openWith);
         if (drive && entry.filePath) opening.push(driveSaveMenuItem(entry.filePath));
         if (drive && folder) opening.push({ label: translateNow("shell.files.showInFolder"), run: () => void openConversationFile(cloudDriveEntry({ path: folder, name: folder.split("/").pop() ?? folder, sizeBytes: 0, contentType: "", kind: "folder" }, Date.now())) });
         const own = drive || !entry.filePath ? [opening] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();

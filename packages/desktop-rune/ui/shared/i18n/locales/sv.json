@@ -5981,6 +5981,9 @@
     "copyImage": "Kopiera bild",
     "copyImageAddress": "Kopiera bildadress",
     "openWithDefaultApp": "Öppna med standardappen",
+    "openWith": "Öppna med",
+    "openWithOther": "Annat…",
+    "rename": "Byt namn",
     "showInFinder": "Visa i Finder",
     "showInExplorer": "Visa i Utforskaren",
     "showInFolder": "Öppna mappen den ligger i",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "ChatGPT-inloggning på den här datorn kräver Stellas skrivbordsapp."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Det gick inte att flytta ”{name}”",
+      "renameFailed": "Det gick inte att byta namn på ”{name}”",
+      "taken": "Det finns redan något som heter ”{name}” där.",
+      "movedTo": "Flyttad till {folder}"
+    },
     "keep": {
       "downloading": "Laddar ned för att behålla på den här datorn",
       "kept": "Behålls på den här datorn",

@@ -47,6 +47,25 @@ export const shell = {
     if (externalOpensLogged()) { console.error(`[shell] openPath (logged, not opened): ${target}`); return ""; }
     return await viaEngine("shell.openPath", (e) => e.shell?.openPath(target), () => openWithSystem(target));
   },
+  /** The apps the system lists for a file (macOS and Windows; Linux reads its desktop entries, `linux-open-with.ts`). */
+  async appsFor(target: string): Promise<Array<{ name: string; path: string; default?: boolean }>> {
+    return await viaEngine("shell.appsFor", (e) => e.shell?.appsFor(target), () => []);
+  },
+  /** Opens files in an app by its path (a macOS bundle, a Windows program); null, or what went wrong. */
+  async openPathsWith(application: string, targets: string[]): Promise<string | null> {
+    if (externalOpensLogged()) { console.error(`[shell] openPathsWith (logged, not opened): ${application} ${targets.join(" ")}`); return null; }
+    return await viaEngine<string | null>("shell.openPathsWith", (e) => e.shell?.openPathsWith(application, targets), () => "Couldn't reach the window to open the file.");
+  },
+  /** Windows' own "Open with" chooser for a file. */
+  async chooseAppFor(target: string): Promise<string | null> {
+    if (externalOpensLogged()) { console.error(`[shell] chooseAppFor (logged): ${target}`); return null; }
+    return await new Promise((resolve) => {
+      // The path is the rest of the command line, spaces and all: quotes would be part of its name.
+      const child = spawn("rundll32.exe", [`shell32.dll,OpenAs_RunDLL ${target}`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true });
+      child.on("error", (error) => resolve(error.message));
+      child.on("spawn", () => { child.unref(); resolve(null); });
+    });
+  },
   showItemInFolder(target: string) {
     if (externalOpensLogged()) { console.error(`[shell] showItemInFolder (logged): ${target}`); return; }
     void viaEngine("shell.showItemInFolder", (e) => e.shell?.showItemInFolder(target), () => openWithSystem(path.dirname(target)).then(() => {}));

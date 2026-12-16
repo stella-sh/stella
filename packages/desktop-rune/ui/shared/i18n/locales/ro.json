@@ -6044,6 +6044,9 @@
     "copyImage": "Copiază imaginea",
     "copyImageAddress": "Copiază adresa imaginii",
     "openWithDefaultApp": "Deschide cu aplicația implicită",
+    "openWith": "Deschide cu",
+    "openWithOther": "Alta…",
+    "rename": "Redenumește",
     "showInFinder": "Afișează în Finder",
     "showInExplorer": "Afișează în Explorer",
     "showInFolder": "Deschide folderul care îl conține",
@@ -6782,6 +6785,12 @@
     "needsDesktop": "Conectarea la ChatGPT pe acest computer necesită aplicația desktop Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "„{name}” nu a putut fi mutat",
+      "renameFailed": "„{name}” nu a putut fi redenumit",
+      "taken": "Există deja ceva numit „{name}” acolo.",
+      "movedTo": "Mutat în {folder}"
+    },
     "keep": {
       "downloading": "Se descarcă pentru a fi păstrat pe acest computer",
       "kept": "Păstrat pe acest computer",

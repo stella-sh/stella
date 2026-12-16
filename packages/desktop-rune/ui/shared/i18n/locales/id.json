@@ -5918,6 +5918,9 @@
     "copyImage": "Salin gambar",
     "copyImageAddress": "Salin alamat gambar",
     "openWithDefaultApp": "Buka dengan aplikasi default",
+    "openWith": "Buka dengan",
+    "openWithOther": "Lainnya…",
+    "rename": "Ganti nama",
     "showInFinder": "Tampilkan di Finder",
     "showInExplorer": "Tampilkan di File Explorer",
     "showInFolder": "Buka folder tempatnya",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "Masuk ke ChatGPT di komputer ini memerlukan aplikasi desktop Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Tidak dapat memindahkan “{name}”",
+      "renameFailed": "Tidak dapat mengganti nama “{name}”",
+      "taken": "Sudah ada yang bernama “{name}” di sana.",
+      "movedTo": "Dipindahkan ke {folder}"
+    },
     "keep": {
       "downloading": "Mengunduh untuk disimpan di komputer ini",
       "kept": "Disimpan di komputer ini",

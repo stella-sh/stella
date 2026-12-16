@@ -6019,6 +6019,9 @@
     "copyImage": "Copiar imagem",
     "copyImageAddress": "Copiar endereço da imagem",
     "openWithDefaultApp": "Abrir com o app padrão",
+    "openWith": "Abrir com",
+    "openWithOther": "Outro…",
+    "rename": "Renomear",
     "showInFinder": "Mostrar no Finder",
     "showInExplorer": "Mostrar no Explorador de Arquivos",
     "showInFolder": "Abrir pasta que o contém",
@@ -6757,6 +6760,12 @@
     "needsDesktop": "O login do ChatGPT neste computador exige o app da Stella para computador."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Não foi possível mover “{name}”",
+      "renameFailed": "Não foi possível renomear “{name}”",
+      "taken": "Já existe algo chamado “{name}” ali.",
+      "movedTo": "Movido para {folder}"
+    },
     "keep": {
       "downloading": "Baixando para manter neste computador",
       "kept": "Mantido neste computador",

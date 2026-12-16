@@ -5981,6 +5981,9 @@
     "copyImage": "Kép másolása",
     "copyImageAddress": "Kép címének másolása",
     "openWithDefaultApp": "Megnyitás az alapértelmezett alkalmazással",
+    "openWith": "Társítás",
+    "openWithOther": "Egyéb…",
+    "rename": "Átnevezés",
     "showInFinder": "Megjelenítés a Finderben",
     "showInExplorer": "Megjelenítés a Fájlkezelőben",
     "showInFolder": "Tartalmazó mappa megnyitása",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "A ChatGPT-bejelentkezéshez ezen a számítógépen a Stella asztali alkalmazás szükséges."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Nem sikerült áthelyezni: „{name}”",
+      "renameFailed": "Nem sikerült átnevezni: „{name}”",
+      "taken": "Már van ott „{name}” nevű elem.",
+      "movedTo": "Áthelyezve ide: {folder}"
+    },
     "keep": {
       "downloading": "Letöltés, hogy ezen a számítógépen maradjon",
       "kept": "Ezen a számítógépen tárolva",

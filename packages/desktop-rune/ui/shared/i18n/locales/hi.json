@@ -5981,6 +5981,9 @@
     "copyImage": "छवि कॉपी करें",
     "copyImageAddress": "छवि का पता कॉपी करें",
     "openWithDefaultApp": "डिफ़ॉल्ट ऐप से खोलें",
+    "openWith": "इससे खोलें",
+    "openWithOther": "अन्य…",
+    "rename": "नाम बदलें",
     "showInFinder": "Finder में दिखाएँ",
     "showInExplorer": "फ़ाइल एक्सप्लोरर में दिखाएँ",
     "showInFolder": "इसका फ़ोल्डर खोलें",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "इस कंप्यूटर पर ChatGPT साइन-इन के लिए Stella डेस्कटॉप ऐप आवश्यक है।"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "“{name}” को ले जाया नहीं जा सका",
+      "renameFailed": "“{name}” का नाम नहीं बदला जा सका",
+      "taken": "“{name}” नाम का कुछ वहाँ पहले से है।",
+      "movedTo": "{folder} में ले जाया गया"
+    },
     "keep": {
       "downloading": "इस कंप्यूटर पर रखने के लिए डाउनलोड हो रहा है",
       "kept": "इस कंप्यूटर पर रखा गया",

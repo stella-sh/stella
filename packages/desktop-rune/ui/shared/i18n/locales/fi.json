@@ -5981,6 +5981,9 @@
     "copyImage": "Kopioi kuva",
     "copyImageAddress": "Kopioi kuvan osoite",
     "openWithDefaultApp": "Avaa oletussovelluksella",
+    "openWith": "Avaa ohjelmalla",
+    "openWithOther": "Muu…",
+    "rename": "Nimeä uudelleen",
     "showInFinder": "Näytä Finderissa",
     "showInExplorer": "Näytä Resurssienhallinnassa",
     "showInFolder": "Avaa sisältävä kansio",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "ChatGPT-kirjautuminen tällä tietokoneella vaatii Stellan työpöytäsovelluksen."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Kohdetta ”{name}” ei voitu siirtää",
+      "renameFailed": "Kohdetta ”{name}” ei voitu nimetä uudelleen",
+      "taken": "Siellä on jo ”{name}”.",
+      "movedTo": "Siirretty kansioon {folder}"
+    },
     "keep": {
       "downloading": "Ladataan säilytettäväksi tällä tietokoneella",
       "kept": "Säilytetään tällä tietokoneella",

@@ -6107,6 +6107,9 @@
     "copyImage": "Kopírovat obrázek",
     "copyImageAddress": "Kopírovat adresu obrázku",
     "openWithDefaultApp": "Otevřít ve výchozí aplikaci",
+    "openWith": "Otevřít v aplikaci",
+    "openWithOther": "Jiná…",
+    "rename": "Přejmenovat",
     "showInFinder": "Zobrazit ve Finderu",
     "showInExplorer": "Zobrazit v Průzkumníku souborů",
     "showInFolder": "Otevřít nadřazenou složku",
@@ -6871,6 +6874,12 @@
     "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Přesun „{name}“ se nezdařil",
+      "renameFailed": "„{name}“ se nepodařilo přejmenovat",
+      "taken": "Něco s názvem „{name}“ už tam je.",
+      "movedTo": "Přesunuto do {folder}"
+    },
     "keep": {
       "downloading": "Stahuje se k uchování v tomto počítači",
       "kept": "Uchováno v tomto počítači",

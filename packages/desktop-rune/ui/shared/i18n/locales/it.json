@@ -6016,6 +6016,9 @@
     "copyImage": "Copia immagine",
     "copyImageAddress": "Copia indirizzo immagine",
     "openWithDefaultApp": "Apri con l’app predefinita",
+    "openWith": "Apri con",
+    "openWithOther": "Altro…",
+    "rename": "Rinomina",
     "showInFinder": "Mostra nel Finder",
     "showInExplorer": "Mostra in Esplora file",
     "showInFolder": "Apri cartella che lo contiene",
@@ -6754,6 +6757,12 @@
     "needsDesktop": "L'accesso a ChatGPT su questo computer richiede l'app Stella per computer."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Impossibile spostare “{name}”",
+      "renameFailed": "Impossibile rinominare “{name}”",
+      "taken": "Lì c’è già un elemento chiamato “{name}”.",
+      "movedTo": "Spostato in {folder}"
+    },
     "keep": {
       "downloading": "Download in corso per conservarlo su questo computer",
       "kept": "Conservato su questo computer",

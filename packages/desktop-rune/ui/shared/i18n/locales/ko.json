@@ -5918,6 +5918,9 @@
     "copyImage": "이미지 복사",
     "copyImageAddress": "이미지 주소 복사",
     "openWithDefaultApp": "기본 앱으로 열기",
+    "openWith": "다음으로 열기",
+    "openWithOther": "기타…",
+    "rename": "이름 변경",
     "showInFinder": "Finder에서 보기",
     "showInExplorer": "파일 탐색기에서 보기",
     "showInFolder": "포함 폴더 열기",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "이 컴퓨터에서 ChatGPT에 로그인하려면 Stella 데스크톱 앱이 필요합니다."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "“{name}”을(를) 이동할 수 없습니다",
+      "renameFailed": "“{name}”의 이름을 변경할 수 없습니다",
+      "taken": "“{name}”이라는 항목이 이미 있습니다.",
+      "movedTo": "{folder}(으)로 이동함"
+    },
     "keep": {
       "downloading": "이 컴퓨터에 보관하기 위해 다운로드 중",
       "kept": "이 컴퓨터에 보관됨",

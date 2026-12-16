@@ -5918,6 +5918,9 @@
     "copyImage": "画像をコピー",
     "copyImageAddress": "画像アドレスをコピー",
     "openWithDefaultApp": "デフォルトのアプリで開く",
+    "openWith": "このアプリケーションで開く",
+    "openWithOther": "その他…",
+    "rename": "名前を変更",
     "showInFinder": "Finder で表示",
     "showInExplorer": "エクスプローラーで表示",
     "showInFolder": "含まれているフォルダを開く",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "このコンピュータで ChatGPT にサインインするには、Stella デスクトップアプリが必要です。"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "“{name}”を移動できませんでした",
+      "renameFailed": "“{name}”の名前を変更できませんでした",
+      "taken": "“{name}”という名前の項目がすでにあります。",
+      "movedTo": "{folder}に移動しました"
+    },
     "keep": {
       "downloading": "このコンピュータに保持するためダウンロード中",
       "kept": "このコンピュータに保持中",

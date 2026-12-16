@@ -6233,6 +6233,9 @@
     "copyImage": "نسخ الصورة",
     "copyImageAddress": "نسخ عنوان الصورة",
     "openWithDefaultApp": "فتح بالتطبيق الافتراضي",
+    "openWith": "فتح باستخدام",
+    "openWithOther": "أخرى…",
+    "rename": "إعادة التسمية",
     "showInFinder": "إظهار في Finder",
     "showInExplorer": "إظهار في مستكشف الملفات",
     "showInFolder": "فتح المجلد الحاوي",
@@ -7049,6 +7052,12 @@
     "needsDesktop": "تسجيل الدخول إلى ChatGPT على هذا الكمبيوتر يتطلب تطبيق Stella لسطح المكتب."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "تعذّر نقل “{name}”",
+      "renameFailed": "تعذّرت إعادة تسمية “{name}”",
+      "taken": "يوجد عنصر باسم “{name}” هناك بالفعل.",
+      "movedTo": "تم النقل إلى {folder}"
+    },
     "keep": {
       "downloading": "جارٍ التنزيل للاحتفاظ به على هذا الكمبيوتر",
       "kept": "محفوظ على هذا الكمبيوتر",

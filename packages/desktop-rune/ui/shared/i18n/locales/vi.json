@@ -5918,6 +5918,9 @@
     "copyImage": "Sao chép hình ảnh",
     "copyImageAddress": "Sao chép địa chỉ hình ảnh",
     "openWithDefaultApp": "Mở bằng ứng dụng mặc định",
+    "openWith": "Mở bằng",
+    "openWithOther": "Khác…",
+    "rename": "Đổi tên",
     "showInFinder": "Hiển thị trong Finder",
     "showInExplorer": "Hiển thị trong File Explorer",
     "showInFolder": "Mở thư mục chứa",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "Đăng nhập ChatGPT trên máy tính này cần ứng dụng Stella trên máy tính."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Không thể di chuyển “{name}”",
+      "renameFailed": "Không thể đổi tên “{name}”",
+      "taken": "Ở đó đã có mục tên “{name}”.",
+      "movedTo": "Đã chuyển vào {folder}"
+    },
     "keep": {
       "downloading": "Đang tải xuống để giữ trên máy tính này",
       "kept": "Đã giữ trên máy tính này",

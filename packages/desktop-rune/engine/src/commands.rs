@@ -734,6 +734,14 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             }
             "shell.openExternal" => tx.open_url(s(&v, "url")).map_err(|e| format!("{e:?}"))?,
             "shell.openPath" => tx.open_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
+            "shell.openPathsWith" => {
+                let paths = v.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+                tx.open_paths_with(s(&v, "application"), paths).map_err(|e| format!("{e:?}"))?
+            }
+            "shell.appsFor" => {
+                crate::open_with::apps_for(s(&v, "path").to_owned(), move |apps| crate::engine::reply_any_thread(rid, apps));
+                return Err(String::from("\u{0}pending"));
+            }
             "shell.showItemInFolder" => tx.reveal_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
             "media.play" | "media.pause" | "media.seek" | "media.state" => {
                 let n = target(&v).ok_or("no target")?;

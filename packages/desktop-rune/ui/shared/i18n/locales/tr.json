@@ -5981,6 +5981,9 @@
     "copyImage": "Görseli kopyala",
     "copyImageAddress": "Görsel adresini kopyala",
     "openWithDefaultApp": "Varsayılan uygulamayla aç",
+    "openWith": "Birlikte aç",
+    "openWithOther": "Diğer…",
+    "rename": "Yeniden adlandır",
     "showInFinder": "Finder'da göster",
     "showInExplorer": "Dosya Gezgini'nde göster",
     "showInFolder": "Bulunduğu klasörü aç",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "Bu bilgisayarda ChatGPT oturumu açmak için Stella masaüstü uygulaması gerekir."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "“{name}” taşınamadı",
+      "renameFailed": "“{name}” yeniden adlandırılamadı",
+      "taken": "Orada zaten “{name}” adlı bir öğe var.",
+      "movedTo": "{folder} klasörüne taşındı"
+    },
     "keep": {
       "downloading": "Bu bilgisayarda tutmak için indiriliyor",
       "kept": "Bu bilgisayarda tutuluyor",

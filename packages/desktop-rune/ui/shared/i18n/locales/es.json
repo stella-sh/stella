@@ -6019,6 +6019,9 @@
     "copyImage": "Copiar imagen",
     "copyImageAddress": "Copiar dirección de la imagen",
     "openWithDefaultApp": "Abrir con la app predeterminada",
+    "openWith": "Abrir con",
+    "openWithOther": "Otra…",
+    "rename": "Cambiar nombre",
     "showInFinder": "Mostrar en el Finder",
     "showInExplorer": "Mostrar en el Explorador de archivos",
     "showInFolder": "Abrir carpeta contenedora",
@@ -6757,6 +6760,12 @@
     "needsDesktop": "Para iniciar sesión en ChatGPT en este ordenador se necesita la app de escritorio de Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "No se pudo mover «{name}»",
+      "renameFailed": "No se pudo cambiar el nombre de «{name}»",
+      "taken": "Ya hay algo llamado «{name}» ahí.",
+      "movedTo": "Movido a {folder}"
+    },
     "keep": {
       "downloading": "Descargando para conservarlo en este ordenador",
       "kept": "Conservado en este ordenador",

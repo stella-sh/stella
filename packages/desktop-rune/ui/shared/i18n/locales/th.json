@@ -5918,6 +5918,9 @@
     "copyImage": "คัดลอกรูปภาพ",
     "copyImageAddress": "คัดลอกที่อยู่รูปภาพ",
     "openWithDefaultApp": "เปิดด้วยแอปเริ่มต้น",
+    "openWith": "เปิดด้วย",
+    "openWithOther": "อื่นๆ…",
+    "rename": "เปลี่ยนชื่อ",
     "showInFinder": "แสดงใน Finder",
     "showInExplorer": "แสดงใน File Explorer",
     "showInFolder": "เปิดโฟลเดอร์ที่เก็บไฟล์",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "การลงชื่อเข้าใช้ ChatGPT บนคอมพิวเตอร์เครื่องนี้ต้องใช้แอป Stella บนเดสก์ท็อป"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "ย้าย “{name}” ไม่ได้",
+      "renameFailed": "เปลี่ยนชื่อ “{name}” ไม่ได้",
+      "taken": "มีรายการชื่อ “{name}” อยู่ที่นั่นแล้ว",
+      "movedTo": "ย้ายไปที่ {folder} แล้ว"
+    },
     "keep": {
       "downloading": "กำลังดาวน์โหลดเพื่อเก็บไว้บนคอมพิวเตอร์เครื่องนี้",
       "kept": "เก็บไว้บนคอมพิวเตอร์เครื่องนี้แล้ว",

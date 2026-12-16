@@ -5918,6 +5918,9 @@
     "copyImage": "复制图片",
     "copyImageAddress": "复制图片地址",
     "openWithDefaultApp": "用默认应用打开",
+    "openWith": "打开方式",
+    "openWithOther": "其他…",
+    "rename": "重命名",
     "showInFinder": "在访达中显示",
     "showInExplorer": "在文件资源管理器中显示",
     "showInFolder": "打开所在文件夹",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "在这台电脑上登录 ChatGPT 需要 Stella 桌面应用。"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "无法移动“{name}”",
+      "renameFailed": "无法重命名“{name}”",
+      "taken": "那里已经有名为“{name}”的项目。",
+      "movedTo": "已移到 {folder}"
+    },
     "keep": {
       "downloading": "正在下载以保留在这台电脑上",
       "kept": "已保留在这台电脑上",

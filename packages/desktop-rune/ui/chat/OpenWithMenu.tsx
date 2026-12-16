@@ -1,44 +1,15 @@
 import { memo, useEffect, useId, useState } from "react";
+import type { ExternalOpeners } from "@stella/contracts/desktop/external-openers";
 import { useT } from "@/shared/i18n";
 import { showOpenPathError } from "@/features/chat/lib/open-local-path";
+import { openersFor, openWith } from "@/shared/lib/open-with";
+import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { DropdownMenu, Icon, Icons, MenuItem, MenuSeparator, withStroke } from "../kit";
 import { fontSize, useTokens, radius } from "../theme";
 
-type Opener = { id: string; label: string; kind: "app" | "default" | "reveal" };
-
-const OPENER_CACHE_TTL_MS = 60_000;
-const OPENER_CACHE_MAX = 128;
-const openerCache = new Map<string, { at: number; openers: Opener[] }>();
-
-const openerCacheKey = (filePath: string): string => {
-  const base = filePath.split(/[\\/]/).pop() ?? filePath;
-  const dot = base.lastIndexOf(".");
-  if (dot > 0 && dot < base.length - 1) return `ext:${base.slice(dot + 1).toLowerCase()}`;
-  return `path:${filePath}`;
-};
-
-const readCachedOpeners = (filePath: string): Opener[] | null => {
-  const key = openerCacheKey(filePath);
-  const hit = openerCache.get(key);
-  if (!hit) return null;
-  if (Date.now() - hit.at > OPENER_CACHE_TTL_MS) {
-    openerCache.delete(key);
-    return null;
-  }
-  openerCache.delete(key);
-  openerCache.set(key, hit);
-  return hit.openers;
-};
-
-const writeCachedOpeners = (filePath: string, openers: Opener[]) => {
-  const key = openerCacheKey(filePath);
-  openerCache.delete(key);
-  openerCache.set(key, { at: Date.now(), openers });
-  while (openerCache.size > OPENER_CACHE_MAX) {
-    const oldest = openerCache.keys().next().value;
-    if (oldest === undefined) break;
-    openerCache.delete(oldest);
-  }
+const openWithDefault = async (filePath: string) => {
+  const result = await window.desktop?.system?.openPath?.(filePath).catch(() => null);
+  if (result && !result.ok && result.error) showOpenPathError(result.error);
 };
 
 export const OpenWithMenu = memo(function OpenWithMenu({ filePath }: { filePath: string }) {
@@ -46,50 +17,20 @@ export const OpenWithMenu = memo(function OpenWithMenu({ filePath }: { filePath:
   const tokens = useTokens();
   const id = `open-with:${useId()}`;
   const [open, setOpen] = useState(false);
-  const [openerResult, setOpenerResult] = useState<{ filePath: string; openers: Opener[] } | null>(null);
-  const openers = openerResult?.filePath === filePath ? openerResult.openers : null;
+  const [listed, setListed] = useState<{ filePath: string; openers: ExternalOpeners } | null>(null);
+  const openers = listed?.filePath === filePath ? listed.openers : null;
 
   useEffect(() => {
-    if (!open || openers) return;
-    const cached = readCachedOpeners(filePath);
-    if (cached) {
-      setOpenerResult({ filePath, openers: cached });
-      return;
-    }
+    if (!open) return;
     let cancelled = false;
-    const api = window.desktop?.system;
-    if (!api?.listExternalOpeners) {
-      setOpenerResult({ filePath, openers: [] });
-      return;
-    }
-    void api
-      .listExternalOpeners(filePath)
-      .then((result) => {
-        const next = result?.openers ?? [];
-        writeCachedOpeners(filePath, next);
-        if (!cancelled) setOpenerResult({ filePath, openers: next });
-      })
-      .catch(() => {
-        if (!cancelled) setOpenerResult({ filePath, openers: [] });
-      });
+    void openersFor(filePath).then((next) => {
+      if (!cancelled) setListed({ filePath, openers: next });
+    });
     return () => {
       cancelled = true;
     };
-  }, [open, openers, filePath]);
+  }, [open, filePath]);
 
-  const select = (openerId: string) => {
-    const api = window.desktop?.system;
-    if (!api?.openWithExternal) return;
-    void api
-      .openWithExternal(filePath, openerId)
-      .then((result) => {
-        if (!result?.ok && result?.error) showOpenPathError(result.error);
-      })
-      .catch(() => undefined);
-  };
-
-  const appOpeners = openers?.filter((entry) => entry.kind === "app") ?? [];
-  const builtins = openers?.filter((entry) => entry.kind !== "app") ?? [];
   return (
     <DropdownMenu
       id={id}
@@ -124,17 +65,15 @@ export const OpenWithMenu = memo(function OpenWithMenu({ filePath }: { filePath:
         </text>
       ) : (
         <>
-          {appOpeners.map((opener) => (
-            <MenuItem key={opener.id} onSelect={() => select(opener.id)}>
-              {opener.label}
+          {openers.apps.map((app) => (
+            <MenuItem key={app.id} onSelect={() => void openWith(filePath, app.id)}>
+              {app.label}
             </MenuItem>
           ))}
-          {appOpeners.length > 0 && builtins.length > 0 ? <MenuSeparator /> : null}
-          {builtins.map((opener) => (
-            <MenuItem key={opener.id} onSelect={() => select(opener.id)}>
-              {opener.label}
-            </MenuItem>
-          ))}
+          {openers.choose ? <MenuItem onSelect={() => void openWith(filePath, null)}>{t("contextMenu.openWithOther")}</MenuItem> : null}
+          {openers.apps.length > 0 || openers.choose ? <MenuSeparator /> : null}
+          <MenuItem onSelect={() => void openWithDefault(filePath)}>{t("contextMenu.openWithDefaultApp")}</MenuItem>
+          <MenuItem onSelect={() => revealInFolder(filePath)}>{revealLabel()}</MenuItem>
         </>
       )}
     </DropdownMenu>

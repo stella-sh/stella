@@ -5918,6 +5918,9 @@
     "copyImage": "複製圖片",
     "copyImageAddress": "複製圖片網址",
     "openWithDefaultApp": "以預設 App 開啟",
+    "openWith": "打開方式",
+    "openWithOther": "其他…",
+    "rename": "重新命名",
     "showInFinder": "在 Finder 中顯示",
     "showInExplorer": "在檔案總管中顯示",
     "showInFolder": "開啟所在資料夾",
@@ -6604,6 +6607,12 @@
     "needsDesktop": "在這台電腦上登入 ChatGPT 需要 Stella 桌面 App。"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "無法移動「{name}」",
+      "renameFailed": "無法重新命名「{name}」",
+      "taken": "那裡已經有名為「{name}」的項目。",
+      "movedTo": "已移至 {folder}"
+    },
     "keep": {
       "downloading": "正在下載以保留在這台電腦上",
       "kept": "已保留在這台電腦上",

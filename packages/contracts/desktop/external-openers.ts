@@ -1,12 +1,7 @@
-export type ExternalOpenerKind =
-  | "app"
-  | "default"
-  | "reveal";
-
-export type ExternalOpener = {
-  id: string;
-  label: string;
-  kind: ExternalOpenerKind;
+/** The apps on a computer that open a file, its default app first; `choose`: the system can also ask which one. */
+export type ExternalOpeners = {
+  apps: Array<{ id: string; label: string }>;
+  choose: boolean;
 };
 
 export const DEVELOPER_EXTS = [
@@ -99,59 +94,3 @@ export const DEVELOPER_EXTS = [
   "hcl",
   "sol",
 ];
-
-export const CODE_EXTS = DEVELOPER_EXTS;
-
-export const SLIDE_EXTS = ["key", "pptx", "ppt"];
-export const DOC_EXTS = ["pages", "docx", "doc", "rtf", "odt"];
-export const SHEET_EXTS = ["numbers", "xlsx", "xls", "ods"];
-export const PDF_EXTS = ["pdf"];
-export const IMAGE_EXTS = [
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "bmp",
-  "tiff",
-  "tif",
-  "heic",
-  "svg",
-  "ico",
-];
-export const VIDEO_EXTS = [
-  "mp4",
-  "mov",
-  "m4v",
-  "avi",
-  "mkv",
-  "webm",
-  "wmv",
-  "flv",
-  "mpg",
-  "mpeg",
-];
-export const AUDIO_EXTS = [
-  "mp3",
-  "wav",
-  "aac",
-  "flac",
-  "ogg",
-  "oga",
-  "m4a",
-  "aiff",
-  "aif",
-  "opus",
-  "wma",
-];
-export const HTML_EXTS = ["html", "htm", "xhtml"];
-export const BROWSER_EXTS = [...IMAGE_EXTS, ...PDF_EXTS, ...HTML_EXTS];
-
-export const extOf = (filePath: string): string => {
-  const base = filePath.split(/[\\/]/).pop() ?? filePath;
-  const dot = base.lastIndexOf(".");
-  if (dot <= 0 || dot === base.length - 1) {
-    return base.toLowerCase();
-  }
-  return base.slice(dot + 1).toLowerCase();
-};

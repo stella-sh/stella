@@ -5981,6 +5981,9 @@
     "copyImage": "Afbeelding kopiëren",
     "copyImageAddress": "Afbeeldingsadres kopiëren",
     "openWithDefaultApp": "Openen met standaardapp",
+    "openWith": "Open met",
+    "openWithOther": "Andere…",
+    "rename": "Naam wijzigen",
     "showInFinder": "Toon in Finder",
     "showInExplorer": "Weergeven in Verkenner",
     "showInFolder": "Bevattende map openen",
@@ -6693,6 +6696,12 @@
     "needsDesktop": "Voor inloggen bij ChatGPT op deze computer is de Stella-desktopapp nodig."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Kan “{name}” niet verplaatsen",
+      "renameFailed": "Kan de naam van “{name}” niet wijzigen",
+      "taken": "Er staat daar al iets met de naam “{name}”.",
+      "movedTo": "Verplaatst naar {folder}"
+    },
     "keep": {
       "downloading": "Downloaden om op deze computer te bewaren",
       "kept": "Bewaard op deze computer",
