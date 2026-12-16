@@ -100,8 +100,14 @@ export const AGENT_LOGS_HOLDER_ARCHIVE_MIGRATION = {
   ],
 };
 const AGENT_LOG_INLINE_MS = 3 * 24 * 60 * 60_000;
+/** The owner's database is capped at 10 GB and every write fails past it, so above this size logs leave it sooner. */
+const OWNER_DATABASE_PRESSED_BYTES = 6 * 1024 * 1024 * 1024;
+const AGENT_LOG_PRESSED_INLINE_MS = 6 * 60 * 60_000;
 const AGENT_LOG_ARCHIVE_EVERY_MS = 6 * 60 * 60_000;
 const AGENT_LOG_ARCHIVE_CONTINUE_MS = 30_000;
+const AGENT_LOG_RECLAIM_KEY = "agentLogs.reclaim";
+const AGENT_LOG_RECLAIM_ROWS = 2_000;
+const AGENT_LOG_RECLAIM_CONTINUE_MS = 5_000;
 const SEGMENT_MAX_RECORDS = 200;
 const SEGMENT_MAX_BYTES = 2 * 1024 * 1024;
 const SEGMENTS_PER_PASS = 10;
@@ -123,16 +129,25 @@ const gunzip = async (body: ReadableStream): Promise<string> =>
 const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
   `${prefix}${await sha256Hex(threadId)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
 
+const databasePressed = (ctx: OwnerContext): boolean =>
+  ctx.storage.sql.databaseSize > OWNER_DATABASE_PRESSED_BYTES;
+
 const inlineMs = (ctx: OwnerContext): number => {
   const override = Number((ctx.env as { AGENT_LOG_INLINE_MS?: string }).AGENT_LOG_INLINE_MS);
-  return Number.isFinite(override) && override > 0 ? override : AGENT_LOG_INLINE_MS;
+  if (Number.isFinite(override) && override > 0) return override;
+  return databasePressed(ctx) ? AGENT_LOG_PRESSED_INLINE_MS : AGENT_LOG_INLINE_MS;
 };
 
 const ARCHIVE_SCHEDULED_CACHE_KEY = "agentLogs.archiveScheduled";
 
 const scheduleArchive = (ctx: OwnerContext, at: number): void => {
   if (ctx.db.memory?.get(ARCHIVE_SCHEDULED_CACHE_KEY) === true) return;
-  if (ctx.db.one("SELECT 1 AS queued FROM owner_jobs WHERE id = ?", AGENT_LOG_ARCHIVE_JOB_ID)) {
+  const queued = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", AGENT_LOG_ARCHIVE_JOB_ID);
+  if (queued) {
+    const soon = ctx.now + AGENT_LOG_ARCHIVE_CONTINUE_MS;
+    if (queued.run_at > soon && databasePressed(ctx)) {
+      ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, soon, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
+    }
     ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, true);
     return;
   }
@@ -147,12 +162,51 @@ const nextInlineCreatedAt = (db: OwnerDbReader, threadId: string): number | null
     threadId,
   )?.next_at ?? null;
 
+/**
+ * Emptying a row in place leaves its page allocated and nothing fills the gap, so a moved record is written again as a
+ * new short row: its old page becomes free, and later writes use it.
+ */
+const rewriteWithoutPayload = (segment: string, where: string): string =>
+  `INSERT OR REPLACE INTO agent_log_records
+     (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment, revision)
+   SELECT thread_id, seq, record_key, conversation_id, role, '', holder, created_at, ${segment}, revision
+     FROM agent_log_records WHERE ${where}`;
+
+/** Frees the pages of records emptied in place before rewriting began, once per owner. Returns whether more remain. */
+const reclaimEmptiedRecords = (ctx: OwnerContext): boolean => {
+  const kv = ctx.storage.kv;
+  let state = kv.get<{ after: number; until: number }>(AGENT_LOG_RECLAIM_KEY);
+  if (!state) {
+    if (!databasePressed(ctx)) return false;
+    state = { after: 0, until: ctx.db.one<{ last: number | null }>("SELECT MAX(rowid) AS last FROM agent_log_records")?.last ?? 0 };
+  }
+  if (state.after >= state.until) return false;
+  const through =
+    ctx.db.one<{ last: number | null }>(
+      `SELECT MAX(rowid) AS last FROM (
+         SELECT rowid FROM agent_log_records WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?
+       )`,
+      state.after,
+      state.until,
+      AGENT_LOG_RECLAIM_ROWS,
+    )?.last ?? state.until;
+  ctx.db.run(
+    rewriteWithoutPayload("segment", "rowid > ? AND rowid <= ? AND segment IS NOT NULL AND payload_json = ''"),
+    state.after,
+    through,
+  );
+  kv.put(AGENT_LOG_RECLAIM_KEY, { after: through, until: state.until });
+  return through < state.until;
+};
+
 const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) return;
-  const cutoff = ctx.now - inlineMs(ctx);
   const prefix = await agentLogsPrefix(ctx.ownerId);
+  const reclaiming = reclaimEmptiedRecords(ctx);
+  let moved = 0;
   for (let pass = 0; pass < SEGMENTS_PER_PASS; pass += 1) {
+    const cutoff = ctx.now - inlineMs(ctx);
     const oldest = ctx.db.one<{ thread_id: string }>(
       `SELECT thread_id FROM agent_log_holders
         WHERE archive_after IS NOT NULL AND archive_after < ?
@@ -160,6 +214,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
       cutoff,
     );
     if (!oldest) {
+      if (reclaiming) break;
       ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
       return;
     }
@@ -210,39 +265,57 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
         await bucket.delete(key);
         continue;
       }
-      ctx.db.run(
-        `UPDATE agent_log_records SET payload_json = '', segment = ?
-          WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
-            AND seq >= ? AND seq <= ?`,
-        key,
-        oldest.thread_id,
-        cutoff,
-        first,
-        last,
-      );
-      archived =
-        ctx.db.one<{ count: number }>(
-          `SELECT COUNT(*) AS count FROM agent_log_records
-            WHERE thread_id = ? AND seq >= ? AND seq <= ? AND segment = ?`,
+      const move = (): number => {
+        ctx.db.run(
+          rewriteWithoutPayload(
+            "?",
+            `thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
+              AND seq >= ? AND seq <= ?`,
+          ),
+          key,
           oldest.thread_id,
+          cutoff,
           first,
           last,
-          key,
-        )?.count ?? 0;
-      ctx.db.run(
-        "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ?",
-        nextInlineCreatedAt(ctx.db, oldest.thread_id),
-        oldest.thread_id,
-      );
+        );
+        const count =
+          ctx.db.one<{ count: number }>(
+            `SELECT COUNT(*) AS count FROM agent_log_records
+              WHERE thread_id = ? AND seq >= ? AND seq <= ? AND segment = ?`,
+            oldest.thread_id,
+            first,
+            last,
+            key,
+          )?.count ?? 0;
+        ctx.db.run(
+          "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ?",
+          nextInlineCreatedAt(ctx.db, oldest.thread_id),
+          oldest.thread_id,
+        );
+        return count;
+      };
+      // All or nothing: a failure here deletes the segment, so no row may point at it.
+      archived = ctx.db.transaction ? ctx.db.transaction(move) : move();
     } catch (error) {
       await bucket.delete(key).catch(() => undefined);
       throw error;
     }
+    moved += archived;
     if (archived === 0) await bucket.delete(key);
   }
-  ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, ctx.now + AGENT_LOG_ARCHIVE_CONTINUE_MS, {}, {
-    id: AGENT_LOG_ARCHIVE_JOB_ID,
-  });
+  if (databasePressed(ctx)) {
+    log("info", "agent_logs_pressed_archive", {
+      moved,
+      databaseBytes: ctx.storage.sql.databaseSize,
+      reclaim: ctx.storage.kv.get(AGENT_LOG_RECLAIM_KEY) ?? null,
+    });
+  }
+  ctx.jobs.schedule(
+    AGENT_LOG_ARCHIVE_JOB,
+    ctx.now + (reclaiming ? AGENT_LOG_RECLAIM_CONTINUE_MS : AGENT_LOG_ARCHIVE_CONTINUE_MS),
+    {},
+    { id: AGENT_LOG_ARCHIVE_JOB_ID },
+  );
 };
 
 const ORPHAN_SWEEP_PAGE = 1_000;
@@ -905,6 +978,7 @@ export const agentLogsDomain = {
     ctx.db.run("DELETE FROM agent_log_records");
     ctx.db.run("DELETE FROM agent_log_holders");
     ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
+    ctx.storage.kv.delete(AGENT_LOG_RECLAIM_KEY);
     const bucket = ctx.env.CONVERSATION_ARCHIVE;
     if (!bucket) return { pending: false };
     const listed = await bucket.list({ prefix: await agentLogsPrefix(ctx.ownerId), limit: 1_000 });
