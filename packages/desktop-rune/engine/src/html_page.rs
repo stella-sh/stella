@@ -230,6 +230,15 @@ pub fn poll(window: u32, tx: &mut Tx) {
             if !slot.shows() || !slot.want.load(Ordering::Acquire) {
                 continue;
             }
+            // A canvas animation can replace a whole screen of tiles on every frame. Leave its
+            // frame request pending while the iOS keyboard moves; the display link polls us as
+            // it lands. Keep a wake for interrupted moves. First paint and scrolling stay live.
+            #[cfg(target_os = "ios")]
+            if slot.fed_at.is_some() && crate::windows::keyboard_moving() {
+                let retry = Duration::from_millis(50);
+                wake = Some(wake.map_or(retry, |w| w.min(retry)));
+                continue;
+            }
             let wait = slot.fed_at.map_or(Duration::ZERO, |t| (t + MIN_FRAME_GAP).saturating_duration_since(now));
             if seq > slot.fed && wait.is_zero() {
                 if slot.want.swap(false, Ordering::AcqRel)

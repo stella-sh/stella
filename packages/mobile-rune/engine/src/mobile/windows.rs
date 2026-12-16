@@ -148,6 +148,8 @@ thread_local! {
     static KEYBOARD: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     /// Where the keyboard is on the frame being built (KEYBOARD is where it is headed, for TS).
     static KEYBOARD_LIVE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    #[cfg(target_os = "ios")]
+    static KEYBOARD_STARTED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     /// Elements with a `keyboard` prop, rebuilt whenever the live keyboard moves.
     static RIDERS: std::cell::RefCell<std::collections::HashSet<u32>> = std::cell::RefCell::new(std::collections::HashSet::new());
     static A11Y: std::cell::Cell<[bool; 4]> = const { std::cell::Cell::new([false; 4]) };
@@ -195,10 +197,20 @@ fn note_state(_node: u32, dark: bool, safe: [f32; 4], a11y: [bool; 4]) {
 /// from the app's keyboard notifications. TS hears it once per move, as it starts.
 pub fn set_keyboard(h: f32) {
     if KEYBOARD.with(|k| k.replace(h)) != h {
+        #[cfg(target_os = "ios")]
+        KEYBOARD_STARTED.with(|t| t.set(Some(std::time::Instant::now())));
         let mut ev = appearance();
         ev["t"] = json!("appearance");
         engine::send(ev);
     }
+}
+
+/// From the will-change notification until the live, device-pixel-rounded height lands.
+/// Bound the wait in case the move is interrupted without a matching final height.
+#[cfg(target_os = "ios")]
+pub fn keyboard_moving() -> bool {
+    (KEYBOARD.with(|k| k.get()) - keyboard_live()).abs() > 0.5
+        && KEYBOARD_STARTED.with(|t| t.get().is_some_and(|start| start.elapsed().as_millis() < 500))
 }
 
 /// Where the keyboard is on the frame about to be drawn, set by the app's display link just
