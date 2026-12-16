@@ -1053,7 +1053,7 @@ export class OwnerStore {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, expectedGeneration);
+      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
       const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1090,7 +1090,7 @@ export class OwnerStore {
       };
     }
     try {
-      const ctx = fenceSavedWrite(this.context(null), name);
+      const ctx = fenceSavedWrite(this.context(null), name, args);
       const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
