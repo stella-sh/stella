@@ -30,6 +30,7 @@ export function useOpeningHistory(
   state: ConversationState,
   loadOlder: (() => boolean) | null,
   messages: MessageRecord[],
+  sentHere: boolean,
 ) {
   const prior = useRef<{
     loader: typeof loadOlder;
@@ -63,6 +64,8 @@ export function useOpeningHistory(
       : null;
   }, [first, last, loadOlder, messages, previous, sparse, state.epoch]);
   if (sparse && previous) return previous.messages;
+  // The first window comes in pieces, oldest first. Shown early, it opens on an old message and then jumps.
+  if (loadOlder && state.catchingUp && (state.openingToSeq ?? null) !== null && !sentHere) return EMPTY;
   // No prior screen: keep the opening loader rather than presenting a lone
   // notice as the entire conversation. Offline or failed reads still show it.
   return seeking ? EMPTY : messages;

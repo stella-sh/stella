@@ -56,6 +56,8 @@ type ChatTimelineProps = {
   hasOlderEvents?: boolean;
   isLoadingOlder?: boolean;
   isLoadingHistory?: boolean;
+  /** The chat's first window is still arriving: rows that join below are history, not replies to read. */
+  isOpeningHistory?: boolean;
   /** Asks for the page before the oldest record held. */
   onLoadOlder?: () => boolean | void | Promise<boolean>;
   emptyState?: ReactNode;
@@ -166,7 +168,7 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
 type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
 type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
-type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string> };
+type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
 
 const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[], following: boolean, replacing: boolean): string | null => {
   const ids = new Set(messages.map((item) => item.id));
@@ -415,6 +417,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   hasOlderEvents,
   isLoadingOlder,
   isLoadingHistory,
+  isOpeningHistory = false,
   onLoadOlder,
   emptyState,
   extraTail,
@@ -541,7 +544,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     const messages = listItems.filter((item): item is TimelineMessageItem => item.type === "message");
     const state = unseenRef.current;
     if (!state || state.conversationId !== conversationId || state.known.length === 0) {
-      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set() };
+      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set(), opening: isOpeningHistory };
       return null;
     }
     // A page that replaces the window with no jump (the app came back after its journal window
@@ -551,9 +554,12 @@ export const ChatTimeline = memo(function ChatTimeline({
       const known = new Set(state.known);
       if (!messages.some((item) => known.has(item.id))) replacedRef.current = true;
     }
-    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, newerRevealing || (jumpingToLatest?.current ?? false));
-    // `seenAt` is read through `unseenRef`: the list read to its end marks everything seen.
-  }, [conversationId, jumpingToLatest, listItems, newerRevealing, phone, scrollFlags, seenAt]);
+    // The last piece of the window lands as `isOpeningHistory` turns off, so it counts until rows have joined.
+    const opening = state.opening || isOpeningHistory;
+    const joined = messages.length > 0 && messages.at(-1)!.id !== state.known.at(-1);
+    state.opening = isOpeningHistory || (opening && !joined);
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || newerRevealing || (jumpingToLatest?.current ?? false));
+  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, newerRevealing, phone, scrollFlags, seenAt]);
   // A window replaced under a phone's list that kept its place has nothing left to keep it at.
   const letGoOfPlace = list?.letGoOfPlace;
   useLayoutEffect(() => {
@@ -573,6 +579,19 @@ export const ChatTimeline = memo(function ChatTimeline({
     if (showsIndicatorRoom !== had) indicatorRoom?.(showsIndicatorRoom);
   }, [indicatorRoom, showsIndicatorRoom]);
   const listRef = list?.ref;
+  // A loading viewport can lay out at offset zero before its first page
+  // arrives. Stick-to-bottom preserves a pin, but cannot create a lost one.
+  // Establish it for the opening, and again when its window is whole, never for prepends or later replies.
+  useLayoutEffect(() => {
+    if (!hasRows || !listRef || !scrollFlags) return;
+    const frame = requestAnimationFrame(() => {
+      const flags = scrollFlags.get();
+      if (flags.isFollowingLatest && !flags.isUserScrolling) {
+        void listRef.current?.scrollToEnd({ animated: false });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [conversationId, hasRows, isOpeningHistory, listRef, scrollFlags]);
   const followEnd = list?.followEnd;
   const engineAtBottom = list?.atBottom;
   useEffect(() => {
