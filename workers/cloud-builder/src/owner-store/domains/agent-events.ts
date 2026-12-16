@@ -8,6 +8,7 @@ import {
   type AgentEventKind,
   type AgentEventRecord,
 } from "@stella/contracts/backend/agent-events";
+import { coldThrough, readEventPage, expectEventSeal, coldReceipts, eraseEvents } from "../event-archive.js";
 import { json, number, object, optional, string } from "../args.js";
 import type {
   OwnerDb,
@@ -19,7 +20,7 @@ import { addWriteScope, registerIncrementalView, withWriteScope, type FlushDelta
 
 type Row = Record<string, SqlValue>;
 
-type EventRow = {
+export type EventRow = {
   seq: number;
   event_key: string;
   kind: string;
@@ -189,6 +190,7 @@ export const appendAgentEvent = (
       input.createdAt,
     );
   });
+  expectEventSeal(db);
   return true;
 };
 
@@ -403,10 +405,28 @@ export const threadEvents = (
   };
 };
 
+const coldEvents = (
+  ctx: Pick<import('../registry.js').OwnerViewContext, 'db' | 'ownerId' | 'env'>,
+  args: { threadId: string; after?: number; limit?: number },
+) => {
+  const through = coldThrough(ctx.db, args.threadId);
+  if (!through) return undefined;
+  const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
+  return readEventPage(ctx, args, through, limit + 1).then(({rows, unavailable}) => ({
+    events: rows.slice(0, limit).map(record),
+    hasMore: !!unavailable || rows.length > limit,
+    ...(unavailable ? { unavailable: 'An archived event page is unavailable. Retry from the original cursor.' } : {}),
+  }));
+};
 export const deleteConversationAgentEvents = (
   db: OwnerDb,
   conversationId: string,
+  jobs: import('../registry.js').OwnerJobs,
 ): void => {
+  eraseEvents(db, jobs, 'conversation', conversationId);
+  for (const row of db.all<{thread_id: string}>('SELECT thread_id FROM agent_threads WHERE conversation_id = ?', conversationId)) {
+    eraseEvents(db, jobs, 'thread', row.thread_id);
+  }
   db.run(
     `DELETE FROM agent_events WHERE conversation_id = ?
         OR thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)`,
@@ -444,13 +464,17 @@ export const agentEventsDomain = {
       tables: ["agent_events"],
       scopes: (args) => [{ table: "agent_events", key: `thread:${args.threadId}` }],
       read: (ctx, args) => threadEvents(ctx.db, args),
+      readAsync: coldEvents,
     },
   },
   internal: {
-    "agentEvents.forThread": (ctx, raw) =>
-      threadEvents(ctx.db, forThreadParser(raw)),
-    "agentEvents.append": (ctx, raw) => {
+    "agentEvents.forThread": (ctx, raw) => {
+      const args = forThreadParser(raw);
+      return coldEvents(ctx, args) ?? threadEvents(ctx.db, args);
+    },
+    "agentEvents.append": async (ctx, raw) => {
       const args = appendParser(raw);
+      if ((await coldReceipts(ctx, [args.key])).has(args.key)) return { appended: false };
       const detail = args.detail;
       return {
         appended: appendAgentEvent(ctx.db, {

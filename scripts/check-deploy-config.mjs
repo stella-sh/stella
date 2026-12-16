@@ -141,6 +141,7 @@ const check = (worker, env) => {
     const exports = fs.readFileSync(path.join(root, "workers/cloud-builder/src/index.ts"), "utf8");
     for (const [tag, klass, binding] of [
       ["v15", "ThreadHistory", "THREAD_HISTORIES"],
+      ["v16", "EventShelf", "EVENT_SHELVES"],
     ]) {
       if (!migrations.some(m => m.tag === tag && m.new_sqlite_classes?.includes(klass)) ||
           migrations.some(m => m.deleted_classes?.includes(klass)) ||
