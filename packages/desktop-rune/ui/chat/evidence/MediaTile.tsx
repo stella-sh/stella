@@ -2,12 +2,11 @@ import { memo } from "react";
 import { useT } from "@/shared/i18n";
 import { EVIDENCE_TILE_WIDTH, type EvidenceCard } from "@stella/contracts/chat-evidence";
 import { evidenceSourceKind, humanTitleText } from "@stella/contracts/chat-evidence-naming";
+import { isLinkedFilePath } from "@stella/contracts/device-files";
 import { cloudWorldDriveName, driveLinkPath } from "@stella/contracts/cloud-world-paths";
-import { isHtmlPagePath } from "@stella/contracts/page-preview";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { buildPayloadFromBarePath } from "@/features/chat/lib/derive-turn-resource";
-import { displayPayloadForStellaFile } from "@/features/chat/lib/stella-file-links";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { fileMenu } from "@/platform/context-menu";
 import { contextMenu } from "../context-menu";
 import { derive, fontSize, mixOklch, radius, useTokens, fixed } from "../../theme";
@@ -22,13 +21,13 @@ const VISUAL_KINDS: ReadonlySet<EvidenceCard["kind"]> = new Set(["image", "stack
 
 export const openEvidenceSource = (filePath: string, driveOwner?: string | null) => {
   const drivePath = driveLinkPath(filePath);
+  if (drivePath && !driveOwner && isLinkedFilePath(drivePath)) return void openReplyFile(drivePath);
   if (drivePath) {
     const entry = cloudDriveEntry({ path: drivePath, name: cloudWorldDriveName(drivePath), sizeBytes: 0, contentType: "application/octet-stream" }, Date.now(), driveOwner);
     openDisplayPayloadTab({ ...entry.payload, cloudDrivePath: drivePath });
     return;
   }
-  const payload = isHtmlPagePath(filePath) ? displayPayloadForStellaFile(filePath, Date.now()) : buildPayloadFromBarePath(filePath, Date.now());
-  if (payload) openDisplayPayloadTab(payload);
+  void openReplyFile(filePath, driveOwner);
 };
 
 const openCardSource = (card: EvidenceCard, driveOwner?: string | null) => {

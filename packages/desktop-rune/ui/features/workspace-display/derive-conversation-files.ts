@@ -142,7 +142,7 @@ export const confirmedDriveEntry = (
 
 export const withDriveOwner = (entries: readonly ConversationFileEntry[], owner: string | null | undefined): readonly ConversationFileEntry[] =>
   owner
-    ? entries.map((entry) => (entry.cloudDriveFile ? { ...entry, payload: { ...entry.payload, cloudDriveOwner: owner } } : entry))
+    ? entries.map((entry) => ({ ...entry, payload: { ...entry.payload, cloudDriveOwner: owner } }))
     : entries;
 
 type ParsedLinkItem =

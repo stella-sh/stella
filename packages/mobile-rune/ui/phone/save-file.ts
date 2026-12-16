@@ -1,5 +1,6 @@
 import { backendClient } from "@/platform/backend/backend-client";
-import { deviceFileElsewhereMessage, pickDeviceFileLocation } from "@stella/contracts/device-files";
+import { deviceFileElsewhereMessage } from "@stella/contracts/device-files";
+import { locateReplyFile } from "@/features/cloud/device-file-copy";
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import { setPhoneFileSaver, type PhoneSaveResult, type PhoneSaveTarget } from "../../../desktop-rune/ui/shell/phone";
 import { fileTypeOf } from "@stella/views/picked-files";
@@ -76,11 +77,10 @@ const readPeerDriveTo = async (owner: string, drivePath: string, to: string): Pr
 
 /** Where a path the viewer shows is in this account's Drive, when it is a device file's copy there. */
 const deviceFileDriveCopy = async (path: string): Promise<string | null> => {
-  const { files } = await backendClient.call("drive.locateDeviceFiles", { paths: [path] });
-  const location = pickDeviceFileLocation(files, path);
+  const location = await locateReplyFile(path);
   if (!location) return null;
-  if (!location.drivePath) throw new Error(deviceFileElsewhereMessage(location.deviceName));
-  return location.drivePath;
+  if (!location.path) throw new Error(deviceFileElsewhereMessage(location.deviceName));
+  return location.path;
 };
 
 /** A Drive file (this account's, or `owner`'s chat's computer's) downloaded into a fresh folder of its own. */

@@ -92,6 +92,8 @@ export type DeviceFileLocation = {
   deviceId: string;
   deviceName: string;
   drivePath: string | null;
+  /** Virtual owner-only path for opening the copy or, when absent, the linked original. */
+  linkedPath?: string;
   name: string;
   sizeBytes: number;
   contentType: string;
