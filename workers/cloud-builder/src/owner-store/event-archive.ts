@@ -437,7 +437,7 @@ const purgePage = async (ctx: OwnerContext) => {
   if (!bucket) throw Error("Event storage unavailable for purge");
   const page = await bucket.list({ prefix: identity(st).prefix, limit: 1000 });
   if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
-  if (page.truncated) return { pending: true, progressed: true };
+  if (page.truncated) return { pending: true, progressed: sectors.length > 0 || page.objects.length > 0 };
   for (const table of ["agent_events", "event_facts", "event_health", "event_erases", "event_seal"]) {
     db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} LIMIT 2000)`);
     if (db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };

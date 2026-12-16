@@ -87,8 +87,6 @@ export const ownerDomains: OwnerDomain[] = [
   agentReportsDomain,
   emailDomain,
   agentLogsDomain,
-  historyDomain,
-  eventArchiveDomain,
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,
@@ -103,6 +101,8 @@ export const ownerDomains: OwnerDomain[] = [
   answerDaysDomain,
   gpuDomain,
   gpuReminderDomain,
+  historyDomain,
+  eventArchiveDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
