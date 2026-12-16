@@ -49,6 +49,9 @@ import {
 } from "./repos.js";
 import type { SlackPerson, SlackRepoContext, SlackWorkspaceContext } from "./workspace.js";
 
+/** Ids a Slack thread tries past deleted conversations before giving up on a message. */
+const SLACK_DELETED_ATTEMPTS = 16;
+
 type SlackFile = {
   id: string;
   name?: string;
@@ -411,9 +414,13 @@ const handleMessage = async (
 
   const gate = ownerGateStub(env.OWNER_GATES, ownerId);
   const { ownerGeneration } = await gate.snapshot();
-  const conversationId =
-    binding?.conversationId ??
-    `slack-${await sha256Short(`${install.teamId}:${channelId}:${threadKey}:${ownerId}`)}`;
+  // A new binding's id is derived, so two first messages at once agree on it. The owner generation (rotated by a cloud
+  // reset) and an attempt number keep it off a purged conversation: a purged id stays deleted for every account.
+  const slackConversationId = async (attempt: number): Promise<string> =>
+    `slack-${await sha256Short(
+      `${install.teamId}:${channelId}:${threadKey}:${ownerId}:${ownerGeneration}${attempt > 0 ? `:${attempt}` : ""}`,
+    )}`;
+  let conversationId = binding?.conversationId ?? (await slackConversationId(0));
 
   const requester = await slackUser(env, install, userId);
   const names = async (id: string): Promise<string> =>
@@ -489,12 +496,11 @@ const handleMessage = async (
     }
   }
   const environments = slackEnvironmentsEnabled(env);
-  const [settings, environment, repos, connections, current] = await Promise.all([
+  const [settings, environment, repos, connections] = await Promise.all([
     loadWorkspaceSettings(env, install.teamId),
     environments ? loadEnvironment(env, install.teamId, "") : null,
     listRepos(env, install.teamId),
     listGithubConnections(env, install.teamId),
-    resolveConversationRepo(env, conversationId, { teamId: install.teamId, channelId }),
   ]);
   const channelDefault = (await listChannelDefaults(env, install.teamId)).find(
     (entry) => entry.channelId === channelId,
@@ -514,7 +520,9 @@ const handleMessage = async (
     }),
   );
   const channelRepo = repos.find((repo) => repo.id === channelDefault?.repoId)?.fullName;
-  const workspace: SlackWorkspaceContext = {
+  const workspaceFor = async (id: string): Promise<SlackWorkspaceContext> => {
+    const current = await resolveConversationRepo(env, id, { teamId: install.teamId, channelId });
+    return {
     teamId: install.teamId,
     teamName: install.teamName,
     homeFolder: install.homeFolder,
@@ -526,30 +534,42 @@ const handleMessage = async (
     ...(current?.repo && current.source !== "none"
       ? { currentRepo: current.repo.fullName, currentRepoSource: current.source }
       : {}),
-    ...(current && !current.repo && current.source === "none" && (await conversationChoseNone(env, conversationId))
+    ...(current && !current.repo && current.source === "none" && (await conversationChoseNone(env, id))
       ? { noRepo: true }
       : {}),
     ...(channelRepo ? { channelRepo } : {}),
     ...(environment ? { environment: environmentSummary(environment) } : {}),
+    };
   };
 
   const clientMsgId = `slack:${channelId}:${ts}`.slice(0, 64);
+  const bindSlack = async (id: string): Promise<Response> =>
+    await env.ORCHESTRATOR_SESSIONS.getByName(id).fetch(`${ORCHESTRATOR_INTERNAL_ORIGIN}/slack/bind`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        teamId: install.teamId,
+        channelId,
+        threadTs: isDm ? null : threadKey,
+        ownerId,
+        requesterUserId: userId,
+        shared: !isDm,
+        clientMsgId,
+        triggerTs: ts,
+        workspace: await workspaceFor(id),
+      }),
+    });
+  let bound = await bindSlack(conversationId);
+  // The thread's conversation was deleted in Stella (or by a reset): carry on in the next id of the thread's sequence.
+  for (let attempt = 0; bound.status === 410 && attempt < SLACK_DELETED_ATTEMPTS; attempt += 1) {
+    const next = await slackConversationId(attempt);
+    if (next === conversationId) continue;
+    log("slack_conversation_moved", { from: conversationId, to: next, attempt });
+    await bound.body?.cancel().catch(() => undefined);
+    conversationId = next;
+    bound = await bindSlack(conversationId);
+  }
   const stub = env.ORCHESTRATOR_SESSIONS.getByName(conversationId);
-  const bound = await stub.fetch(`${ORCHESTRATOR_INTERNAL_ORIGIN}/slack/bind`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      teamId: install.teamId,
-      channelId,
-      threadTs: isDm ? null : threadKey,
-      ownerId,
-      requesterUserId: userId,
-      shared: !isDm,
-      clientMsgId,
-      triggerTs: ts,
-      workspace,
-    }),
-  });
   if (!bound.ok) {
     log("slack_bind_refused", { status: bound.status, conversationId });
     await slackTry(install.botToken, "reactions.remove", {
