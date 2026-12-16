@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "이 파일이 있는 컴퓨터가 지금 연결되어 있지 않습니다.",
+      "copyLoadFailed": "Drive에 있는 이 파일의 사본을 불러오지 못했습니다."
+    }
+  },
   "app": {
     "apps": {
       "loading": "앱 불러오는 중…",

@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Den computer, som denne fil ligger på, er ikke forbundet lige nu.",
+      "copyLoadFailed": "Kunne ikke indlæse kopien af denne fil på dit Drive."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Indlæser apps…",

@@ -147,3 +147,12 @@ export const deviceFileUnavailableMessage = (
       return `Couldn't open ${fileNameOf(filePath)}.`;
   }
 };
+
+/** Owner-store lookup key, not a file or a grant. Only the exact source registered
+ * by a publisher can satisfy one; a View never needs the local directory name. */
+export const deviceFileLinkedPath = (digest: string, sourcePath: string): string =>
+  `.linked/${digest}/${sourcePath.slice(Math.max(sourcePath.lastIndexOf("/"), sourcePath.lastIndexOf("\\")) + 1)}`;
+
+/** Decoded Drive paths only. No other private namespace is a View media source. */
+export const isLinkedFilePath = (path: string): boolean =>
+  /^\.linked\/[a-f0-9]{64}\/[^.\/\\\u0000-\u001f\u007f][^\/\\\u0000-\u001f\u007f]*$/u.test(path);

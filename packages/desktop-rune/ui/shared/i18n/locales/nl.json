@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "De computer waarop dit bestand staat, is nu niet verbonden.",
+      "copyLoadFailed": "Kon de kopie van dit bestand in je Drive niet laden."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Apps laden…",

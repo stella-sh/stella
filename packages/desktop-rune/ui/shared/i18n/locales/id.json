@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Komputer tempat file ini berada sedang tidak terhubung.",
+      "copyLoadFailed": "Tidak dapat memuat salinan file ini di Drive Anda."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Memuat aplikasi…",

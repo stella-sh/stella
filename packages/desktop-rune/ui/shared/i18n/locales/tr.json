@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Bu dosyanın bulunduğu bilgisayar şu anda bağlı değil.",
+      "copyLoadFailed": "Bu dosyanın Drive'ınızdaki kopyası yüklenemedi."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Uygulamalar yükleniyor…",

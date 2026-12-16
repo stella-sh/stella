@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Máy tính chứa tệp này hiện chưa kết nối.",
+      "copyLoadFailed": "Không tải được bản sao của tệp này trong Drive của bạn."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Đang tải ứng dụng…",

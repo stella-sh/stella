@@ -1,4 +1,10 @@
 {
+  "cloudDrive": {
+    "file": {
+      "peerOffline": "Datorn som den här filen finns på är inte ansluten just nu.",
+      "copyLoadFailed": "Det gick inte att läsa in kopian av den här filen i din Drive."
+    }
+  },
   "app": {
     "apps": {
       "loading": "Läser in appar…",
