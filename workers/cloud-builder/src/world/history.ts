@@ -1,5 +1,6 @@
 import { sha256BytesHexSync } from "./sha256.js";
-import { type BlobRow, type ObjectJournal, readPacked } from "./packs.js";
+import { type BlobRow, type ObjectJournal, PACK_BYTES, readPacked } from "./packs.js";
+import { WORLD_R2_THRESHOLD_BYTES } from "./types.js";
 
 /** Persistent copy-on-write sorted leaves. The SQL root contains only the
  * first key of each leaf and its immutable object name. Four independent
@@ -171,17 +172,94 @@ export class WorldArchive {
     return this.sql.exec<{ path: string; cutoff: number }>("SELECT path, cutoff FROM world_archive_scrub LIMIT 1").toArray()[0];
   }
 
-  pending(_gen: number): boolean { return !!this.scrubRow(); }
+  private moving(): boolean {
+    return this.sql.exec("SELECT 1 FROM world_meta WHERE key='archive_moving'").toArray().length > 0;
+  }
 
-  /** This release can serve and scrub cold versions left by a newer writer,
-   * but never initiates a move. Safe rollback floor for archive format 1. */
-  async step(gen: number, _release: (node: number) => void): Promise<void> {
+  pending(gen: number): boolean {
+    return gen >= this.floor() + 512 || this.moving() || !!this.scrubRow();
+  }
+
+  /** Keep between 256 and 511 recent checkpoints in the hot index. Intervals
+   * spanning the boundary still participate in the ordinary COW snapshot join.
+   * All archived generations stay addressable, including their original IDs. */
+  async step(gen: number, release: (node: number) => void): Promise<void> {
     if (this.draining || this.reading() || !this.pending(gen)) return;
     this.draining = true;
     const edit = new Edit(this);
     try {
       const scrub = this.scrubRow();
-      if (scrub) await this.clean(edit, scrub);
+      if (scrub) return await this.clean(edit, scrub);
+      if (!this.moving()) {
+        this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES ('archive_floor',?),('archive_moving','1')", String(gen - 256));
+      }
+      const floor = this.floor();
+      const cursor = this.sql.exec<{ value: string }>(
+        "SELECT value FROM world_meta WHERE key='archive_cursor'",
+      ).toArray()[0];
+      const [path, to] = (cursor ? JSON.parse(cursor.value) : ["", 0]) as [string, number];
+      const versions = this.sql.exec<Version & BlobRow>(
+        `SELECT h.*, n.kind,n.mode,n.mtime,n.size,n.blob_sha256,n.target,b.sha256,b.storage,b.r2_key,b.pack_offset
+         FROM world_history h JOIN world_nodes n ON n.node_id=h.node_id
+         LEFT JOIN world_blobs b ON b.sha256=n.blob_sha256
+         WHERE (h.path,h.to_gen)>(?,?) AND h.to_gen<=? ORDER BY h.path,h.to_gen LIMIT ?`, path, to, floor, MAX_EDITS,
+      ).toArray();
+      if (versions.length) {
+        const files = new Map<string, Locator>();
+        let bytes = 0;
+        const transferred: string[] = [];
+        const moved: Version[] = [];
+        for (const { sha256, storage, r2_key, pack_offset, ...row } of versions) {
+          if (row.blob_sha256) {
+            const held = files.get(sha256) ?? await edit.get("b", sha256);
+            if (held) {
+              held.refs++;
+              if (!files.has(sha256)) await edit.set("b", sha256, held);
+            } else {
+              if (!sha256 || storage !== "r2") return; // wait for the verified migration
+              const record: Locator = { sha256, storage, r2_key, pack_offset, size: row.size, refs: 1 };
+              if (row.size > WORLD_R2_THRESHOLD_BYTES) {
+                if (r2_key) transferred.push(r2_key);
+                await edit.set("b", sha256, record);
+              } else {
+                if (bytes + row.size > PACK_BYTES) break;
+                bytes += row.size;
+                files.set(sha256, record);
+              }
+            }
+          }
+          await edit.set("h", historyKey(row), row);
+          moved.push(row);
+        }
+        // Small files are repacked once into independent cold packs, in path
+        // order. Live compaction can then move its ranges without touching a
+        // snapshot. Repeated versions of a SHA share one cold copy.
+        if (files.size) await this.repack(edit, files);
+        await edit.commit(() => !this.scrubRow(), () => {
+          const last = moved.at(-1)!;
+          this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES ('archive_cursor',?)", JSON.stringify([last.path, last.to_gen]));
+          for (const key of transferred) this.sql.exec("INSERT INTO world_archive_shared(key) VALUES (?)", key);
+          for (const row of moved) {
+            this.sql.exec("DELETE FROM world_history WHERE path=? AND to_gen=?", row.path, row.to_gen);
+            release(row.node_id);
+          }
+        });
+        return;
+      }
+      const manifests = this.sql.exec<Snapshot>(
+        `SELECT * FROM world_manifests WHERE snap_gen>0 AND snap_gen<? AND sealed=1
+         AND NOT EXISTS (SELECT 1 FROM world_forks WHERE base_manifest_id=world_manifests.manifest_id
+                         OR head_manifest_id=world_manifests.manifest_id)
+         ORDER BY snap_gen LIMIT ?`, floor, MAX_EDITS,
+      ).toArray();
+      if (!manifests.length) {
+        this.sql.exec("DELETE FROM world_meta WHERE key IN ('archive_moving','archive_cursor')");
+        return;
+      }
+      for (const row of manifests) await edit.set("m", row.manifest_id, row);
+      await edit.commit(() => !this.scrubRow(), () => {
+        for (const row of manifests) this.sql.exec("DELETE FROM world_manifests WHERE manifest_id=?", row.manifest_id);
+      });
     } finally {
       edit.end();
       this.draining = false;

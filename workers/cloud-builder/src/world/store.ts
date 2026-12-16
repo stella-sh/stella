@@ -32,7 +32,7 @@ import {
   type WorldToolCall,
   type WorldToolResult,
 } from "./types.js";
-import { ObjectJournal, PACK_BYTES, PACK_SCHEMA, readPacked, releaseMember, type BlobRow } from "./packs.js";
+import { ObjectJournal, PACK_BYTES, PACK_FILES, PACK_SCHEMA, readPacked, releaseMember, type BlobRow } from "./packs.js";
 import { ARCHIVE_SCHEMA, WorldArchive } from "./history.js";
 import { WORLD_ROOT } from "../workspace.js";
 import { WORLD_CORE_DIRS, WORLD_SAVES_DIR, isWorldCorePath } from "@stella/contracts/cloud-tool-home";
@@ -454,8 +454,7 @@ const paxPayload = (entry: WorldEntry): Uint8Array | null => {
   return payload;
 };
 
-/** Small files written to R2 side by side when the database is full. Each holds its bytes, at most 4 MB. */
-const WORLD_R2_WRITES_AT_ONCE = 8;
+type SmallFile = { sha256: string; data: Uint8Array; source?: BlobRow };
 
 export class WorldSqlStore implements WorldToolFileApi {
   private readonly objects: ObjectJournal;
@@ -501,7 +500,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   private indexRoom(incoming = 0): void {
     const size = this.sql.databaseSize;
     if (size < 6 * 1024 ** 3 && incoming < 1024 ** 3) return;
-    const migrating = true;
+    const migrating = this.packCursor() !== "done";
     if (this.now() - this.lastIndexAlert >= 3_600_000) {
       this.lastIndexAlert = this.now();
       console.warn(JSON.stringify({ event: "world_index_pressure", world: this.worldScope, bytes: size, migrating }));
@@ -560,7 +559,18 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   nextGcAlarmAt(): number | null {
-    if (this.isGcDirty() || this.objects.pending() || this.archive.pending(this.snapGen())) {
+    if (!this.exportsStreaming() && (this.packsPending() || this.archive.pending(this.snapGen()))) {
+      // Give small unrelated saves a short chance to share a pack. Under load,
+      // drain promptly; the hard admission bound doesn't depend on this timer.
+      if (this.stagePending() && this.packCursor() === "done" && !this.archive.pending(this.snapGen())) {
+        const { bytes, files } = this.sql.exec<{ bytes: number; files: number }>(
+          "SELECT SUM(size) AS bytes, COUNT(*) AS files FROM world_stage",
+        ).one();
+        if (bytes < PACK_BYTES / 2 && files < PACK_FILES) return this.now() + 5_000;
+      }
+      return this.now() + 150;
+    }
+    if (this.isGcDirty() || this.objects.pending() || this.packsPending() || this.archive.pending(this.snapGen())) {
       return this.now() + GC_ALARM_DELAY_MS;
     }
     const earliestPin = this.earliestPinExpiry();
@@ -635,12 +645,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     } catch {
       previousVersion = undefined;
     }
-    // A later writer can be rolled back to this reader. A subsequent re-upgrade
-    // must then revisit any old-format files written during the rollback.
-    if (previousVersion === WORLD_SCHEMA_VERSION) {
-      this.sql.exec("DELETE FROM world_meta WHERE key = 'packs_swept'");
-      return;
-    }
+    if (previousVersion === WORLD_SCHEMA_VERSION) return;
     // Tables first: an older world gets its new columns before any index names them.
     for (const statement of WORLD_SCHEMA) {
       if (statement.startsWith("CREATE TABLE")) this.sql.exec(statement);
@@ -1264,91 +1269,260 @@ export class WorldSqlStore implements WorldToolFileApi {
     return result;
   }
 
-  private databaseFull(incoming: number): boolean {
-    return incoming > 0 && this.sql.databaseSize + incoming > WORLD_DATABASE_BUDGET_BYTES;
-  }
-
-  private async storeBlobInR2(sha256: string, bytes: Uint8Array): Promise<void> {
-    const r2Key = this.newScopedR2Key(sha256);
-    try {
-      await this.bucket.put(r2Key, bytes);
-      const inserted = this.sql.exec(
-        "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
-        sha256,
-        bytes.byteLength,
-        r2Key,
-      );
-      if (inserted.rowsWritten === 0) {
-        await this.bucket.delete(r2Key).catch(() => undefined);
+  /** Old chunk tables double as a durable write-behind buffer. Only rows in
+   * world_stage count towards the buffer. Never infer occupancy from the SQLite
+   * file's high-water mark, nor admit a partial batch across an await. */
+  private stageSmall(files: SmallFile[], bytes: number): boolean {
+    if (bytes > PACK_BYTES || this.sql.databaseSize + bytes >= WORLD_DATABASE_BUDGET_BYTES) return false;
+    const stage = this.sql.exec<{ files: number; bytes: number }>(
+      "SELECT COUNT(*) AS files, COALESCE(SUM(size), 0) AS bytes FROM world_stage",
+    ).one();
+    if (stage.files + files.length > PACK_FILES * 2 || stage.bytes + bytes > PACK_BYTES) return false;
+    for (const { sha256, data } of files) {
+      this.sql.exec("INSERT INTO world_stage(sha256, size) VALUES (?, ?)", sha256, data.length);
+      for (let ordinal = 0, offset = 0; ordinal === 0 || offset < data.length; ordinal++, offset += WORLD_CHUNK_BYTES) {
+        const part = data.subarray(offset, offset + WORLD_CHUNK_BYTES);
+        const hash = part.length === data.length ? sha256 : sha256BytesHexSync(part);
+        this.sql.exec("INSERT OR IGNORE INTO world_chunks(sha256, size, bytes) VALUES (?, ?, ?)", hash, part.length, part);
+        this.sql.exec("INSERT INTO world_blob_chunks(blob_sha256, ordinal, chunk_sha256) VALUES (?, ?, ?)", sha256, ordinal, hash);
       }
-    } catch (error) {
-      await this.bucket.delete(r2Key).catch(() => undefined);
-      throw error;
+      this.sql.exec("INSERT INTO world_blobs(sha256, size, storage) VALUES (?, ?, 'sqlite')", sha256, data.length);
     }
+    return true;
   }
 
-  private async storeBlob(
-    bytes: Uint8Array,
-    expectedSha?: string,
-  ): Promise<string> {
-    if (bytes.byteLength > WORLD_STAGED_FILE_LIMIT_BYTES)
-      throw new Error("File exceeds the 256 MiB limit for files written through the world.");
+  private async saveSmall(batch: SmallFile[], pin: boolean): Promise<void> {
+    if (!batch.length) return;
+    this.indexRoom(batch.length * 2048);
+    const unique = new Map(batch.map((file) => [file.sha256, file]));
+    const stored = this.blobRows([...unique.keys()]);
+    const files: SmallFile[] = [];
+    let bytes = 0;
+    for (const file of unique.values()) {
+      const row = stored.get(file.sha256);
+      if (row) {
+        if (row.size !== file.data.length) throw new Error("Stored world blob size mismatch.");
+        if (pin) this.pinBlob(row.sha256);
+      } else {
+        files.push(file);
+        bytes += file.data.length;
+      }
+    }
+    if (!files.length) return;
+    // A batch already big enough to make a useful pack should skip the journal
+    // of individual chunks. Singles and small saves need not wait for R2.
+    if ((files.length === 1 || bytes <= 1024 * 1024) && this.stageSmall(files, bytes)) {
+      if (pin) for (const file of files) this.pinBlob(file.sha256);
+      return;
+    }
+    await this.publishPack(files, pin);
+  }
+
+  private async storeBlob(bytes: Uint8Array): Promise<string> {
     const sha256 = sha256BytesHexSync(bytes);
-    if (expectedSha && expectedSha !== sha256)
-      throw new Error(
-        `Blob sha256 mismatch: expected ${expectedSha}, received ${sha256}.`,
-      );
     if (this.blobRow(sha256)) return sha256;
-    if (bytes.byteLength > WORLD_R2_THRESHOLD_BYTES || this.databaseFull(bytes.byteLength)) {
-      await this.storeBlobInR2(sha256, bytes);
-      return sha256;
-    }
-    if (bytes.byteLength <= WORLD_CHUNK_BYTES) {
-      this.sql.exec(
-        "INSERT OR IGNORE INTO world_chunks(sha256, size, bytes) VALUES (?, ?, ?)",
-        sha256,
-        bytes.byteLength,
-        bytes,
-      );
-      this.sql.exec(
-        "INSERT INTO world_blob_chunks(blob_sha256, ordinal, chunk_sha256) VALUES (?, 0, ?)",
-        sha256,
-        sha256,
-      );
+    this.indexRoom();
+    if (bytes.length <= WORLD_R2_THRESHOLD_BYTES) {
+      await this.saveSmall([{ sha256, data: bytes }], false);
     } else {
-      for (
-        let offset = 0, ordinal = 0;
-        offset < bytes.byteLength;
-        offset += WORLD_CHUNK_BYTES, ordinal += 1
-      ) {
-        const chunk = bytes.subarray(
-          offset,
-          Math.min(bytes.byteLength, offset + WORLD_CHUNK_BYTES),
+      const key = this.newScopedR2Key(sha256);
+      this.objects.begin(key);
+      try {
+        await this.bucket.put(key, bytes, { sha256 });
+        const inserted = this.sql.exec(
+          "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
+          sha256, bytes.length, key,
         );
-        const chunkSha = sha256BytesHexSync(chunk);
-        this.sql.exec(
-          "INSERT OR IGNORE INTO world_chunks(sha256, size, bytes) VALUES (?, ?, ?)",
-          chunkSha,
-          chunk.byteLength,
-          chunk,
-        );
-        this.sql.exec(
-          "INSERT INTO world_blob_chunks(blob_sha256, ordinal, chunk_sha256) VALUES (?, ?, ?)",
-          sha256,
-          ordinal,
-          chunkSha,
-        );
+        if (inserted.rowsWritten) this.objects.published(key);
+      } finally {
+        this.objects.abandon(key);
       }
     }
-    this.sql.exec(
-      "INSERT INTO world_blobs(sha256, size, storage) VALUES (?, ?, 'sqlite')",
-      sha256,
-      bytes.byteLength,
-    );
     return sha256;
   }
 
+  /** A PUT is durable only once R2 accepts its SHA-256. For a move, additionally
+   * compare a GET of the entire replacement with the exact source bytes before
+   * we unlink anything. The post-I/O SQL section is one synchronous transaction. */
+  private async publishPack(files: SmallFile[], pin: boolean): Promise<boolean> {
+    const moving = !!files[0]?.source;
+    const key = `${this.scopedR2Prefix()}packs/1/${crypto.randomUUID()}`;
+    const bytes = new Uint8Array(files.reduce((sum, file) => sum + file.data.length, 0));
+    let at = 0;
+    for (const file of files) {
+      if (moving && (file.data.length !== file.source!.size || sha256BytesHexSync(file.data) !== file.sha256)) {
+        throw new Error("World pack source failed verification.");
+      }
+      bytes.set(file.data, at);
+      at += file.data.length;
+    }
+    const sha256 = sha256BytesHexSync(bytes);
+    this.objects.begin(key);
+    try {
+      const sent = await this.bucket.put(key, bytes, { sha256 });
+      if (!sent || sent.size !== bytes.length) throw new Error("World pack upload incomplete.");
+      if (moving) {
+        const check = await this.bucket.get(key);
+        if (!check || sha256BytesHexSync(new Uint8Array(await check.arrayBuffer())) !== sha256) {
+          throw new Error("World pack failed read-back verification.");
+        }
+        if (this.exportsStreaming()) return false;
+      }
+      this.atomic(() => {
+        const published: string[] = [];
+        let offset = 0;
+        let live = 0;
+        for (const { sha256: hash, data, source } of files) {
+          if (source) {
+            const moved = this.sql.exec(
+              `UPDATE world_blobs SET storage='r2', r2_key=?, pack_offset=?
+               WHERE sha256=? AND storage=? AND r2_key IS ? AND pack_offset IS ?`,
+              key, offset, hash, source.storage, source.r2_key, source.pack_offset,
+            );
+            if (moved.rowsWritten) {
+              this.unlinkStorage(source);
+              published.push(hash);
+              live += data.length;
+            }
+          } else {
+            const added = this.sql.exec(
+              "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key, pack_offset) VALUES (?, ?, 'r2', ?, ?)",
+              hash, data.length, key, offset,
+            );
+            if (added.rowsWritten) {
+              published.push(hash);
+              live += data.length;
+            }
+            if (pin) this.pinBlob(hash);
+          }
+          offset += data.length;
+        }
+        if (published.length) {
+          this.sql.exec(
+            "INSERT INTO world_packs(key, bytes, members, live_bytes, live_count, count) VALUES (?, ?, ?, ?, ?, ?)",
+            key, bytes.length, JSON.stringify(published), live, published.length, published.length,
+          );
+          this.objects.published(key);
+        }
+      });
+      return true;
+    } finally {
+      this.objects.abandon(key);
+    }
+  }
+  private packCursor(): string {
+    return this.sql.exec<MetaRow>("SELECT value FROM world_meta WHERE key='packs_swept'").toArray()[0]?.value ?? "";
+  }
+
+  private setPackCursor(value: string): void {
+    this.sql.exec(
+      "INSERT INTO world_meta(key, value) VALUES ('packs_swept', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      value,
+    );
+  }
+
+  private sparsePack(): { key: string; members: string } | undefined {
+    return this.sql.exec<{ key: string; members: string }>(
+      "SELECT key, members FROM world_packs WHERE 2 * live_bytes < bytes OR 2 * live_count < count LIMIT 1",
+    ).toArray()[0];
+  }
+
+  // Consolidate small, widely spaced saves too. A quiet workspace can have at
+  // most seven underfilled packs, even if every write arrived on its own.
+  private smallPacks(): { key: string; members: string }[] {
+    return this.sql.exec<{ key: string; members: string }>(
+      "SELECT key,members FROM world_packs WHERE bytes<1048576 AND count<64 LIMIT 8",
+    ).toArray();
+  }
+
+  private stagePending(): boolean {
+    return !!this.sql.exec("SELECT 1 FROM world_stage LIMIT 1").toArray().length;
+  }
+
+  private packsPending(): boolean {
+    return this.stagePending() || this.packCursor() !== "done" || !!this.sparsePack() || this.smallPacks().length === 8;
+  }
+
+  private preferLegacy = false;
+
+  /** At most one pack per alarm. Path order preserves locality on the hot live
+   * tree. Finish by rowid for history, pins and paths moved during that pass.
+   * The cursor advances only after a verified commit, so a reset can repeat a
+   * page but never skip an old location. Both walks are indexed, even at 9 GiB. */
+  async maintainPacks(): Promise<void> {
+    if (this.exportsStreaming()) return;
+    const cursor = this.packCursor();
+    let candidates: (BlobRow & { position?: string | number })[];
+    let progress: ((position: string | number | undefined) => string) | undefined;
+    if (this.stagePending() && (cursor === "done" || !this.preferLegacy)) {
+      this.preferLegacy = true;
+      candidates = this.sql.exec<BlobRow>(
+        `SELECT b.* FROM world_stage s JOIN world_blobs b ON b.sha256=s.sha256 ORDER BY s.rowid LIMIT ?`,
+        PACK_FILES,
+      ).toArray();
+    } else if (cursor !== "done") {
+      this.preferLegacy = false;
+      if (cursor.startsWith("id:")) {
+        candidates = this.sql.exec<BlobRow & { position: number }>(
+          "SELECT rowid AS position, * FROM world_blobs WHERE rowid > ? ORDER BY rowid LIMIT ?",
+          Number(cursor.slice(3)), PACK_FILES,
+        ).toArray();
+        progress = (id) => id === undefined ? "done" : `id:${id}`;
+      } else {
+        candidates = this.sql.exec<BlobRow & { position: string }>(
+          `SELECT ${DIRENT_PATH_EXPR} AS position, b.*
+             FROM world_dirents d JOIN world_nodes n ON n.node_id=d.node_id
+             LEFT JOIN world_blobs b ON b.sha256=n.blob_sha256
+            WHERE d.manifest_id=? AND (${DIRENT_PATH_EXPR}) > ? ORDER BY ${DIRENT_PATH_EXPR} LIMIT ?`,
+          this.liveManifest(), cursor.slice(5), PACK_FILES,
+        ).toArray();
+        progress = (path) => path === undefined ? "id:0" : `path:${path}`;
+      }
+    } else {
+      const sparse = this.sparsePack();
+      const group = sparse ? [sparse] : this.smallPacks();
+      if (!sparse && group.length !== 8) return;
+      candidates = group.flatMap(({ key, members }) =>
+        [...this.blobRows(JSON.parse(members) as string[]).values()].filter((row) => row.r2_key === key),
+      );
+    }
+    const chosen = new Map<string, BlobRow>();
+    let bytes = 0;
+    let oldObjects = 0;
+    let position: string | number | undefined;
+    for (const row of candidates) {
+      if (row.sha256 && row.size <= WORLD_R2_THRESHOLD_BYTES &&
+          (!progress || row.pack_offset === null) && !chosen.has(row.sha256)) {
+        if (bytes + row.size > PACK_BYTES) break;
+        if (row.storage === "r2" && row.pack_offset === null && ++oldObjects > 32) break;
+        chosen.set(row.sha256, row);
+        bytes += row.size;
+      }
+      position = row.position;
+    }
+    if (chosen.size) {
+      const data = new Map<string, Uint8Array>();
+      const singles = [...chosen.values()].filter((row) => row.storage === "sqlite" && row.size <= WORLD_CHUNK_BYTES);
+      for (let start = 0; start < singles.length; start += TAR_BLOB_PREFETCH_MAX_COUNT) {
+        const hashes = singles.slice(start, start + TAR_BLOB_PREFETCH_MAX_COUNT).map((row) => row.sha256);
+        for (const [sha, bytes] of this.fetchSingleChunkBlobsByShas(hashes)) data.set(sha, bytes);
+        if (start) await scheduler.wait(0);
+      }
+      await readPacked(this.bucket, chosen.values(), data);
+      const rows = [...chosen.values()];
+      const files: SmallFile[] = [];
+      for (let i = 0; i < rows.length; i += 4) {
+        files.push(...await Promise.all(rows.slice(i, i + 4).map(async (source) => ({
+          source, sha256: source.sha256,
+          data: data.get(source.sha256) ?? await this.blobBytes(source.sha256, 0, source.size),
+        }))));
+      }
+      if (!(await this.publishPack(files, false))) return;
+    }
+    if (progress && cursor === this.packCursor()) this.setPackCursor(progress(position));
+  }
   async maintainHistory(): Promise<void> {
+    if (this.sql.exec("SELECT 1 FROM world_meta WHERE key=?", GC_FULL_META).toArray().length) return;
     await this.archive.step(this.snapGen(), (node) => this.dropNodeIfUnused(node));
   }
 
@@ -1765,7 +1939,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     reader: WorldBlobStreamReader,
     expectedSha256: string,
     size: number,
-    r2Writes?: Promise<void>[],
+    batch?: SmallFile[],
   ): Promise<WorldBlobPutOutcome> {
     if (
       !Number.isSafeInteger(size) ||
@@ -1786,74 +1960,9 @@ export class WorldSqlStore implements WorldToolFileApi {
           error: `sha256 mismatch: received ${receivedSha256}`,
         };
       }
-      const stored = this.blobRow(expectedSha256);
-      if (!stored && this.databaseFull(size)) {
-        const written = this.storeBlobInR2(expectedSha256, bytes).then(() => this.pinBlob(expectedSha256));
-        if (!r2Writes) {
-          await written;
-        } else {
-          written.catch(() => undefined);
-          r2Writes.push(written);
-          if (r2Writes.length >= WORLD_R2_WRITES_AT_ONCE) await Promise.all(r2Writes.splice(0));
-        }
-        return { sha256: expectedSha256, accepted: true };
-      }
-      if (stored) {
-        if (stored.size !== size) {
-          return {
-            sha256: expectedSha256,
-            accepted: false,
-            error: "stored blob size does not match the frame",
-          };
-        }
-      } else if (size <= WORLD_CHUNK_BYTES) {
-        this.sql.exec(
-          "INSERT OR IGNORE INTO world_chunks(sha256, size, bytes) VALUES (?, ?, ?)",
-          expectedSha256,
-          size,
-          bytes,
-        );
-        this.sql.exec(
-          "INSERT INTO world_blob_chunks(blob_sha256, ordinal, chunk_sha256) VALUES (?, 0, ?)",
-          expectedSha256,
-          expectedSha256,
-        );
-        this.sql.exec(
-          "INSERT INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'sqlite', NULL)",
-          expectedSha256,
-          size,
-        );
-      } else {
-        for (
-          let offset = 0, part = 0;
-          offset < size;
-          offset += WORLD_CHUNK_BYTES, part += 1
-        ) {
-          const chunk = bytes.subarray(
-            offset,
-            Math.min(size, offset + WORLD_CHUNK_BYTES),
-          );
-          const chunkSha256 = sha256BytesHexSync(chunk);
-          this.sql.exec(
-            "INSERT OR IGNORE INTO world_chunks(sha256, size, bytes) VALUES (?, ?, ?)",
-            chunkSha256,
-            chunk.byteLength,
-            chunk,
-          );
-          this.sql.exec(
-            "INSERT INTO world_blob_chunks(blob_sha256, ordinal, chunk_sha256) VALUES (?, ?, ?)",
-            expectedSha256,
-            part,
-            chunkSha256,
-          );
-        }
-        this.sql.exec(
-          "INSERT INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'sqlite', NULL)",
-          expectedSha256,
-          size,
-        );
-      }
-      this.pinBlob(expectedSha256);
+      const file = { sha256: expectedSha256, data: bytes };
+      if (batch) batch.push(file);
+      else await this.saveSmall([file], true);
       return { sha256: expectedSha256, accepted: true };
     }
     this.indexRoom();
@@ -2143,6 +2252,12 @@ export class WorldSqlStore implements WorldToolFileApi {
       row.r2_key,
     );
     if (inserted.rowsWritten === 0) this.objects.retire(row.r2_key);
+    // Some images upload exactly 4 MiB through multipart. Queue those files as
+    // well, rather than stranding them as standalone objects after migration.
+    if (inserted.rowsWritten && row.size <= WORLD_R2_THRESHOLD_BYTES && this.packCursor() === "done") {
+      const id = this.sql.exec<{ rowid: number }>("SELECT rowid FROM world_blobs WHERE sha256=?", sha256).one().rowid;
+      this.setPackCursor(`id:${id - 1}`);
+    }
     this.pinBlob(sha256);
     return true;
   }
@@ -2257,14 +2372,15 @@ export class WorldSqlStore implements WorldToolFileApi {
       WORLD_BLOB_BATCH_MAX_WIRE_BYTES,
     );
     const outcomes: WorldBlobPutOutcome[] = [];
-    const r2Writes: Promise<void>[] = [];
+    let batch: SmallFile[] = [];
+    let packBytes = 0;
     let declaredBytes = 0;
     for (;;) {
       const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
         allowEnd: true,
       });
       if (!header) {
-        await Promise.all(r2Writes);
+        await this.saveSmall(batch, true);
         return outcomes;
       }
       if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
@@ -2276,7 +2392,13 @@ export class WorldSqlStore implements WorldToolFileApi {
       if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
         throw new Error("World blob batch exceeds the 32 MiB request limit.");
       }
-      outcomes.push(await this.storeIncomingBlob(reader, sha256, size, r2Writes));
+      if (packBytes + size > PACK_BYTES) {
+        await this.saveSmall(batch, true);
+        batch = [];
+        packBytes = 0;
+      }
+      outcomes.push(await this.storeIncomingBlob(reader, sha256, size, batch));
+      if (size <= WORLD_R2_THRESHOLD_BYTES) packBytes += size;
     }
   }
 

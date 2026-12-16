@@ -472,6 +472,7 @@ export class WorldStore extends DurableObject<Env> {
     }
     try {
       await this.world.collectGarbage(256);
+      await this.world.maintainPacks();
       await this.world.maintainHistory();
     } catch (error) {
       // Retain durable work past the platform's limited alarm retry budget.
