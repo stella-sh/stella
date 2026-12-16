@@ -580,9 +580,11 @@ const buildConfigs = (state, { bindBuilder }) => {
   };
   if (cb.secrets?.required) {
     cb.secrets.required = [
-      ...cb.secrets.required.filter(
-        (name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CAPABILITY_SIGNING_KEY"].includes(name),
-      ),
+      // Stella's own production has rotated BUILDER_SERVICE_SECRET to _V2. An install keeps the one it was set up with:
+      // the backend accepts only its current key, so adding _V2 on an update would void what the old one signed.
+      ...cb.secrets.required
+        .filter((name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CAPABILITY_SIGNING_KEY"].includes(name))
+        .map((name) => (name === "BUILDER_SERVICE_SECRET_V2" ? "BUILDER_SERVICE_SECRET" : name)),
       "CAPABILITY_HYBRID_SIGNING_KEY",
       "SESSION_JWT_HYBRID_KEY",
     ];
@@ -603,6 +605,10 @@ const buildConfigs = (state, { bindBuilder }) => {
   mg.kv_namespaces = (mg.kv_namespaces ?? []).map((kv) => {
     if (!r.kv[kv.binding]) throw new Fatal(`model-gateway has a KV binding this script doesn't know: ${kv.binding}.`);
     return { binding: kv.binding, id: r.kv[kv.binding] };
+  });
+  mg.r2_buckets = (mg.r2_buckets ?? []).map((bucket) => {
+    if (bucket.binding !== "CONVERSATION_IMAGES") throw new Fatal(`model-gateway has an R2 binding this script doesn't know: ${bucket.binding}.`);
+    return { binding: bucket.binding, bucket_name: N.r2.drive };
   });
   mg.queues = {
     producers: (mg.queues?.producers ?? []).map((producer) => ({ ...producer, queue: N.queues.usage })),
@@ -1748,7 +1754,44 @@ const destroy = async () => {
   emit(step, "ready", `Everything named ${PREFIX}-* is gone from ${account.name}.`);
 };
 
-const COMMANDS = { setup, update, pair, recover, status, destroy };
+/** Every secret planSecrets puts on a worker. */
+const MADE_SECRETS = {
+  "cloud-builder": [
+    "BUILDER_SERVICE_SECRET",
+    "BETTER_AUTH_SECRET",
+    "MEDIA_SIGNING_SECRET",
+    "OWNER_SECRETS_KEK",
+    "OAUTH_STATE_SECRET",
+    "STELLA_ADMIN_API_SECRET",
+    "CAPABILITY_HYBRID_SIGNING_KEY",
+    "SESSION_JWT_HYBRID_KEY",
+    "CANVAS_SHARE_VIEW_SECRET",
+  ],
+  "browser-gateway": ["BROWSER_PROFILE_KEK_V1"],
+  "canvas-share": ["CANVAS_SHARE_VIEW_SECRET"],
+};
+
+/** Offline, for scripts/invariants: this checkout's worker configs still turn into a deployable install. */
+const check = async () => {
+  const configs = buildConfigs(
+    {
+      accountId: "0".repeat(32),
+      urls: urlsFor("check"),
+      resources: { d1: { id: "check" }, kv: Object.fromEntries(Object.keys(N.kv).map((binding) => [binding, "check"])) },
+      capabilityHybridJwk: { kty: "AKP" },
+      pq: { phase: "enforce" },
+    },
+    { bindBuilder: true },
+  );
+  for (const [worker, cfg] of Object.entries(configs)) {
+    const unknown = (cfg.secrets?.required ?? []).filter((name) => !MADE_SECRETS[worker]?.includes(name));
+    if (unknown.length) throw new Fatal(`${worker} requires secrets this script doesn't make: ${unknown.join(", ")}. Update scripts/selfhost.mjs.`);
+  }
+  if (existsSync(path.join(ROOT, "packages", "contracts", "node_modules"))) await generateHybridTokenKey();
+  emit("check", "ok", "The worker configs match this script");
+};
+
+const COMMANDS = { setup, update, pair, recover, status, destroy, check };
 
 const main = async () => {
   if (command === "help" || options.help || !COMMANDS[command]) {
@@ -1757,7 +1800,7 @@ const main = async () => {
   }
   validatePrefix(PREFIX);
   log(`selfhost ${command} ${argv.filter((arg) => !arg.includes("key")).join(" ")}`);
-  await ensureDeps(command);
+  if (command !== "check") await ensureDeps(command);
   await COMMANDS[command]();
 };
 

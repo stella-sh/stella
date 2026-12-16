@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 export const CAPABILITY_ISSUER = "stella-cloud-builder";
 
-const NOBLE = new URL("../../packages/contracts/node_modules/@noble/", import.meta.url);
+const CONTRACTS = new URL("../../packages/contracts/", import.meta.url);
 
 const base64Url = (bytes) => Buffer.from(bytes).toString("base64url");
 
@@ -12,8 +12,8 @@ const base64Url = (bytes) => Buffer.from(bytes).toString("base64url");
  * pub = base64url(uncompressed P-256 point || ML-DSA-44 public key).
  */
 export const generateHybridTokenKey = async () => {
-  const { p256 } = await import(new URL("curves/nist.js", NOBLE).href);
-  const { ml_dsa44 } = await import(new URL("post-quantum/ml-dsa.js", NOBLE).href);
+  const { p256 } = await import(new URL("node_modules/@noble/curves/nist.js", CONTRACTS).href);
+  const { ml_dsa44 } = await import(new URL("vendor/noble-post-quantum/ml-dsa.js", CONTRACTS).href);
   for (;;) {
     const secret = randomBytes(64);
     let classical;
