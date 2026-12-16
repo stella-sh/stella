@@ -8,6 +8,7 @@ import type { WorldListingEntry, WorldToolCall } from "./world/types.js";
 import { saveExpiryMs, type WorldView } from "./world/view.js";
 
 const WORLD_CLOSED = "workspaceClosed";
+const WORLD_FINAL_SWEEP = "workspaceFinalSweep";
 const SAVES_SWEEP_KEY = "savesSweptAt";
 const SAVES_SWEEP_EVERY_MS = 6 * 3_600_000;
 
@@ -85,21 +86,39 @@ export class WorldStore extends DurableObject<Env> {
     // Delete by prefix, not by reference, to include interrupted uploads, obsolete
     // generations and garbage. Global legacy blobs/<sha> are not owner-exclusive.
     const prefix = this.store.scopedR2Prefix();
+    if (!await this.sweepWorkspaceFiles(prefix)) return false;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const erased = storage.deleteAll();
+      // An R2 PUT already sent before a DO crash may outlive its writer
+      // count. Persist only the opaque prefix alongside the tombstone until
+      // a second sweep, including for worlds with a legacy random scope.
+      storage.kv.put(WORLD_CLOSED, "done");
+      storage.kv.put(WORLD_FINAL_SWEEP, prefix);
+      await Promise.all([erased, storage.setAlarm(Date.now() + 15 * 60_000)]);
+    });
+    return true;
+  }
+
+  private async sweepWorkspaceFiles(prefix: string): Promise<boolean> {
+    const bucket = this.env.WORLDS_BUCKET;
     for (let page = 0; page < 16; page++) {
       const listing = await bucket.list({ prefix, limit: 1000 });
       if (listing.objects.length) await bucket.delete(listing.objects.map(({ key }) => key));
-      if (listing.truncated) continue;
-      await this.ctx.blockConcurrencyWhile(async () => {
-        await storage.deleteAlarm();
-        const erased = storage.deleteAll();
-        // SQLite-backed DO writes before the next await are atomic. A stale sandbox
-        // capability must not recreate the workspace, even after a cold start.
-        storage.kv.put(WORLD_CLOSED, "done");
-        await erased;
-      });
-      return true;
+      if (!listing.truncated) return true;
     }
     return false;
+  }
+
+  private async finishWorkspaceDeletion(): Promise<void> {
+    const storage = this.ctx.storage;
+    const prefix = storage.kv.get<string>(WORLD_FINAL_SWEEP);
+    if (!prefix) return;
+    // Re-arm before I/O: failures must survive even the last platform retry.
+    await storage.setAlarm(Date.now() + 60_000);
+    if (await this.sweepWorkspaceFiles(prefix)) {
+      storage.kv.delete(WORLD_FINAL_SWEEP);
+      await storage.deleteAlarm();
+    }
   }
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -468,7 +487,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    if (this.closing) return;
+    if (this.closing) return this.finishWorkspaceDeletion();
     await this.writing(() => this.maintain());
   }
 
