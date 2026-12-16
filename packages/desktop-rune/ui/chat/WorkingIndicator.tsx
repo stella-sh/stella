@@ -1,5 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { StellaCharacter } from "@/ui/stella-character/StellaCharacter";
@@ -18,7 +18,8 @@ import {
   type WorkingIndicatorCharacterState,
 } from "@/features/chat/working-indicator-state";
 import { radius, useTokens } from "../theme";
-import { onPhone } from "../shell/phone";
+import { isChatCovered, onPhone, subscribeChatCovered, usePhoneViewerCovers } from "../shell/phone";
+import { useChatRowVisible } from "./row-visibility";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
@@ -46,7 +47,7 @@ interface WorkingIndicatorProps {
 
 const STRETCH_MARKS_MS = [WORKING_INDICATOR_THINKING_LABEL_MS, WORKING_INDICATOR_LONG_THINKING_MS, WORKING_INDICATOR_LONG_TOOL_MS];
 
-function useStretchElapsedMs(stretch: string | null): number {
+function useStretchElapsedMs(stretch: string | null, hidden: boolean): number {
   const [started, setStarted] = useState<{ stretch: string; at: number } | null>(null);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -55,9 +56,17 @@ function useStretchElapsedMs(stretch: string | null): number {
       return;
     }
     setStarted({ stretch, at: steadyNow() });
-    const timers = STRETCH_MARKS_MS.map((ms) => setTimeout(() => setTick((tick) => tick + 1), ms));
-    return () => timers.forEach((timer) => clearTimeout(timer));
   }, [stretch]);
+  // A hidden label change wakes the whole retained chat. Keep its original clock,
+  // but only request updates for thresholds still ahead when the row comes back.
+  useEffect(() => {
+    if (hidden || !started) return;
+    const elapsed = steadyNow() - started.at;
+    const timers = STRETCH_MARKS_MS.filter((ms) => ms > elapsed).map((ms) =>
+      setTimeout(() => setTick((tick) => tick + 1), ms - elapsed),
+    );
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, [started, hidden]);
   if (stretch === null || started?.stretch !== stretch) return 0;
   return steadyNow() - started.at;
 }
@@ -77,7 +86,12 @@ export function WorkingIndicator({
   const t = useTokens();
   // Not focus: a window left beside the one in use still shows Stella working, as its shimmer does.
   const windowVisible = useDocumentVisible();
-  const animationPaused = !animationActive || !windowVisible;
+  // A phone tab can hide the retained chat without hiding the app. Stop rotating poses too.
+  const covered = useSyncExternalStore(subscribeChatCovered, isChatCovered, isChatCovered);
+  const rowVisible = useChatRowVisible();
+  const viewerCovers = usePhoneViewerCovers();
+  const hidden = covered || (onPhone() && (viewerCovers || !rowVisible || !windowVisible));
+  const animationPaused = !animationActive || !windowVisible || hidden;
   const [poseEpoch, setPoseEpoch] = useState(0);
   useEffect(() => {
     if (animationPaused) return;
@@ -88,7 +102,7 @@ export function WorkingIndicator({
 
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
-  const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
+  const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null, hidden);
   const thinkingText = thinking ? getWorkingIndicatorThinkingText(stretchMs) : "";
   const longTool = Boolean(toolName) && stretchMs >= WORKING_INDICATOR_LONG_TOOL_MS;
 
@@ -132,7 +146,7 @@ export function WorkingIndicator({
         <SwapText
           text={compacting ? WORKING_INDICATOR_COMPACTING_TEXT : held.status}
           look={pill ? pill.text : { ...surface.text, weight: 500 }}
-          active={animationActive}
+          active={!animationPaused}
           animateInitial={false}
           shimmerGroup={CHAT_ACTIVITY_SHIMMER_GROUP}
           shimmerPriority={100}
