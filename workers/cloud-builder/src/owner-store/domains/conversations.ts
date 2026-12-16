@@ -41,7 +41,7 @@ import {
   scheduleConversationPurge,
 } from "../purge.js";
 import type { JobDef, OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
-import { registerIncrementalView, withWriteScope, type FlushDelta } from "../store.js";
+import { withWriteScope } from "../store.js";
 import {
   isSlackConversationId,
   NOT_SLACK_CONVERSATION_SQL,
@@ -654,105 +654,3 @@ export const conversationsDomain = {
   },
   },
 } satisfies OwnerDomain;
-
-type IncrementalConversationEntry = {
-  conversationId: string;
-  updatedAt: number;
-  summary: ConversationSummary;
-};
-
-type IncrementalRecentConversationsState = {
-  byId: Map<string, IncrementalConversationEntry>;
-  floor: { updatedAt: number; conversationId: string } | null;
-  capped: boolean;
-};
-
-const compareConversationOrder = (
-  a: { updatedAt: number; conversationId: string },
-  b: { updatedAt: number; conversationId: string },
-): number =>
-  b.updatedAt - a.updatedAt || (a.conversationId < b.conversationId ? 1 : a.conversationId > b.conversationId ? -1 : 0);
-
-registerIncrementalView<Record<string, never>, ConversationSummary[], IncrementalRecentConversationsState>(
-  "conversations.recent",
-  {
-    init(ctx) {
-      const rows = ctx.db.all<ConversationRow>(
-        `SELECT * FROM conversations WHERE deleted_at IS NULL AND ${NOT_SLACK_CONVERSATION_SQL}
-          ORDER BY updated_at DESC, conversation_id DESC LIMIT ?`,
-        RECENT_CONVERSATIONS_LIMIT,
-      );
-      const sorted: IncrementalConversationEntry[] = rows.map((row) => ({
-        conversationId: row.conversation_id,
-        updatedAt: row.updated_at,
-        summary: summary(row, ctx.ownerId),
-      }));
-      const byId = new Map(sorted.map((e) => [e.conversationId, e]));
-      const floor = sorted.length > 0
-        ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, conversationId: sorted[sorted.length - 1]!.conversationId }
-        : null;
-      return {
-        value: sorted.map((e) => e.summary),
-        state: { byId, floor, capped: sorted.length >= RECENT_CONVERSATIONS_LIMIT },
-      };
-    },
-    apply(ctx, _args, prev, delta: FlushDelta) {
-      if (delta.written === null) return null;
-      if (!delta.written.has("conversations")) {
-        const sorted = [...prev.byId.values()].sort(compareConversationOrder);
-        return { value: sorted.map((e) => e.summary), state: prev };
-      }
-      const scopes = delta.scopes.get("conversations");
-      if (!scopes) return null;
-      const dirtyIds: string[] = [];
-      for (const k of scopes) {
-        if (k.startsWith("conv:")) {
-          dirtyIds.push(k.slice(5));
-          if (dirtyIds.length > 50) return null;
-        }
-      }
-      if (dirtyIds.length === 0) return null;
-      const placeholders = dirtyIds.map(() => "?").join(", "); // sql-binds: dirtyIds bounded to <= 50 above
-      const fetched = new Map<string, ConversationRow>();
-      for (const row of ctx.db.all<ConversationRow>(
-        `SELECT * FROM conversations WHERE conversation_id IN (${placeholders})`,
-        ...dirtyIds,
-      )) {
-        fetched.set(row.conversation_id, row);
-      }
-      const nextMap = new Map(prev.byId);
-      for (const cid of dirtyIds) {
-        const row = fetched.get(cid) ?? null;
-        const wasIn = nextMap.has(cid);
-        const matches = row !== null && row.deleted_at === null && !isSlackConversationId(row.conversation_id);
-        if (wasIn && !matches) {
-          if (prev.capped) return null;
-          nextMap.delete(cid);
-        } else if (matches) {
-          if (
-            wasIn &&
-            prev.capped &&
-            prev.floor &&
-            compareConversationOrder({ updatedAt: row.updated_at, conversationId: row.conversation_id }, prev.floor) > 0
-          ) {
-            return null;
-          }
-          nextMap.set(cid, {
-            conversationId: row.conversation_id,
-            updatedAt: row.updated_at,
-            summary: summary(row, ctx.ownerId),
-          });
-        }
-      }
-      const sorted = [...nextMap.values()].sort(compareConversationOrder).slice(0, RECENT_CONVERSATIONS_LIMIT);
-      const byId = new Map(sorted.map((e) => [e.conversationId, e]));
-      const floor = sorted.length > 0
-        ? { updatedAt: sorted[sorted.length - 1]!.updatedAt, conversationId: sorted[sorted.length - 1]!.conversationId }
-        : null;
-      return {
-        value: sorted.map((e) => e.summary),
-        state: { byId, floor, capped: prev.capped || sorted.length >= RECENT_CONVERSATIONS_LIMIT },
-      };
-    },
-  },
-);
