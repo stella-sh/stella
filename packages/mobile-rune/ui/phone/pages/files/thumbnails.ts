@@ -6,6 +6,7 @@ import { phoneRequest } from "../../../native/app";
 import { diagnosticsOwner } from "../../../../js/diagnostics";
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import { deviceFilesCurrent, deviceFilesGeneration, deviceFilesToken } from "@/features/workspace-display/device-files-generation";
+import { oversizePicture, smallPictureCopy } from "../../../../js/oversize-picture";
 
 // packages/mobile's file-thumbnails in Rune: a Drive file's picture, a video's poster frame, a
 // recording's waveform, a document's first page (Quick Look's, as RN renders PDFs and Office
@@ -131,8 +132,16 @@ const restored = (thumbnail: Stored): Thumbnail => (thumbnail.kind === "image" ?
 export const keptDrivePicture = (drivePath: string): string | null => {
   const owner = thumbnailOwner();
   if (!owner) return null;
-  const known = keptEntries().get(thumbnailId(owner, "image", drivePath))?.thumbnail;
+  const known = keptEntry(thumbnailId(owner, "image", drivePath))?.thumbnail;
   return known?.kind === "image" ? `${folder()}/${known.file}` : null;
+};
+
+/** A kept thumbnail, but not a picture too long for the engine to draw (kept before tiles drew small copies): that one is made again. */
+const keptEntry = (id: string): Kept | undefined => {
+  const known = keptEntries().get(id);
+  if (known?.thumbnail.kind !== "image") return known;
+  const path = `${folder()}/${known.thumbnail.file}`;
+  return __native.fileSize(path) > 0 && !oversizePicture(path) ? known : undefined;
 };
 
 const keep = (id: string, version: number, thumbnail: Thumbnail) => {
@@ -180,7 +189,16 @@ const fetchTo = async (work: Work, url: string, path: string, max: number): Prom
 
 const download = async (work: Work, url: string, id: string, version: number, extension: string): Promise<Thumbnail | null> => {
   const path = await fetchTo(work, url, pathFor(work, id, version, extension), MAX_IMAGE_BYTES);
-  return path ? { kind: "image", path } : null;
+  if (!path) return null;
+  // Too long for the engine to draw (a full-page screenshot): a copy small enough, made by the phone.
+  const over = oversizePicture(path);
+  if (!over) return { kind: "image", path };
+  try {
+    const small = await smallPictureCopy(path, over, writing(work, pathFor(work, id, version, "small.jpg")), TILE.width, deviceFilesToken(work.started));
+    return small ? { kind: "image", path: small } : null;
+  } finally {
+    __native.removeFile(path);
+  }
 };
 
 /** Pictures the engine can't decode itself (HEIC, AVIF), drawn by Quick Look as for documents. */
@@ -284,7 +302,7 @@ const pump = () => {
 
 const request = (id: string, kind: ThumbnailKind, drivePath: string, version: number, extension: string) => {
   if (running.has(id) || queue.some((job) => job.id === id)) return;
-  const known = keptEntries().get(id);
+  const known = keptEntry(id);
   if (known && known.version === version) {
     if (states.get(id)?.status !== "ready") publish(id, { status: "ready", thumbnail: restored(known.thumbnail) });
     return;
@@ -319,7 +337,7 @@ const subscriberFor = (id: string) => {
 const stateOf = (id: string, version: number): ThumbnailState => {
   const state = states.get(id);
   if (state) return state;
-  const known = keptEntries().get(id);
+  const known = keptEntry(id);
   if (known && known.version === version) {
     const ready: ThumbnailState = { status: "ready", thumbnail: restored(known.thumbnail) };
     states.set(id, ready);
@@ -409,7 +427,7 @@ const stripThumbnail = async (stripKind: "image" | "video" | "pdf", drivePath: s
   if (!owner) return null;
   if (peer && !peer.version) return null;
   const id = peer ? peerThumbnailId(owner, peer.owner, kind, `${drivePath}|${peer.version}`) : thumbnailId(owner, kind, drivePath);
-  const known = keptEntries().get(id)?.thumbnail;
+  const known = keptEntry(id)?.thumbnail;
   if (known?.kind === "image") return `${folder()}/${known.file}`;
   const work = startWork();
   let thumbnail: Thumbnail | null;
@@ -423,7 +441,7 @@ const stripThumbnail = async (stripKind: "image" | "video" | "pdf", drivePath: s
   }
   if (!finishWork(work)) return null;
   if (thumbnail?.kind !== "image") return null;
-  if (!keptEntries().has(id)) keep(id, STRIP_VERSION, thumbnail);
+  if (!keptEntry(id)) keep(id, STRIP_VERSION, thumbnail);
   return thumbnail.path;
 };
 

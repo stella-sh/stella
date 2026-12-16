@@ -26,6 +26,7 @@ import { backendClient } from "@/platform/backend/backend-client";
 import { phoneRequest } from "../ui/native/app";
 import { EVIDENCE_PEAK_COUNT, EVIDENCE_TILE_HEIGHT, EVIDENCE_TILE_WIDTH } from "@stella/contracts/chat-evidence";
 import { deviceFilesCurrent, deviceFilesGeneration, deviceFilesToken } from "@/features/workspace-display/device-files-generation";
+import { oversizePicture, smallPictureCopy } from "./oversize-picture";
 
 const IMAGE_MAX_BYTES = 16 * 1024 * 1024;
 /** packages/mobile's chat-evidence-previews: a recording up to this size gets its waveform. */
@@ -39,8 +40,14 @@ const INDEX_VERSION = 2;
 const folder = () => `${__native.env.caches}/chat-evidence`;
 const indexPath = () => `${folder()}/index.json`;
 
-/** `file`: the card's picture in the cache folder (an audio card keeps its waveform in the index, with none). */
-type Kept = Omit<EvidenceCard, "thumbnail"> & { file?: string };
+/**
+ * `file`: the card's picture in the cache folder (an audio card keeps its waveform in the index, with none).
+ * `full`: the picture itself, when it is too long for the engine to draw and the card draws a small copy of it (`file`).
+ */
+type Kept = Omit<EvidenceCard, "thumbnail"> & { file?: string; full?: string };
+/** A card as made: `picture` is the file itself when the card draws a small copy of it. */
+type Made = EvidenceCard & { picture?: string };
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 let kept: Map<string, Kept> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,16 +78,17 @@ const save = () => {
   __native.writeFile(indexPath(), JSON.stringify({ version: INDEX_VERSION, entries: [...keptCards()] }));
 };
 
-const keep = (key: string, card: EvidenceCard) => {
+const keep = (key: string, card: Made) => {
   const cards = keptCards();
-  const { thumbnail, ...rest } = card;
+  const { thumbnail, picture, ...rest } = card;
   if (!thumbnail && !card.peaks) return;
   cards.delete(key);
-  cards.set(key, thumbnail ? { ...rest, file: thumbnail.slice(thumbnail.lastIndexOf("/") + 1) } : rest);
+  cards.set(key, thumbnail ? { ...rest, file: nameOf(thumbnail), ...(picture ? { full: nameOf(picture) } : {}) } : rest);
   while (cards.size > MAX_KEPT) {
     const [oldest, card] = cards.entries().next().value as [string, Kept];
     cards.delete(oldest);
     if (card.file) __native.removeFile(`${folder()}/${card.file}`);
+    if (card.full) __native.removeFile(`${folder()}/${card.full}`);
   }
   saveTimer ??= setTimeout(save, SAVE_AFTER_MS);
 };
@@ -88,8 +96,11 @@ const keep = (key: string, card: EvidenceCard) => {
 const restored = (card: Kept): EvidenceCard | null => {
   if (!card.file) return card.peaks ? card : null;
   const path = `${folder()}/${card.file}`;
-  const { file: _file, ...rest } = card;
-  return __native.fileSize(path) > 0 ? { ...rest, thumbnail: path } : null;
+  const { file: _file, full: _full, ...rest } = card;
+  if (__native.fileSize(path) <= 0) return null;
+  // Kept before cards drew a small copy of a picture too long for the engine to draw: made again.
+  if (card.kind === "image" && !card.full && oversizePicture(path)) return null;
+  return { ...rest, thumbnail: path };
 };
 
 const digestOf = (key: string) => {
@@ -146,7 +157,7 @@ const extensionOf = (path: string) => {
   return dot > path.lastIndexOf("/") ? path.slice(dot + 1).toLowerCase() : "img";
 };
 
-const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal, started: number, outs: Set<string>): Promise<EvidenceCard | null> => {
+const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal, started: number, outs: Set<string>): Promise<Made | null> => {
   // Named by the account generation too, so a stale card's clean-up never removes a newer card's picture.
   const fileName = (cardKey: string, extension: string) => {
     const out = namedFile(`${cardKey}\u0000${started}`, extension);
@@ -168,7 +179,12 @@ const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal
     if (file.sizeBytes > IMAGE_MAX_BYTES) return null;
     const out = fileName(key, extensionOf(file.drivePath));
     if (!(await fetchFile(out, IMAGE_MAX_BYTES))) return null;
-    return { ...base, kind: "image", thumbnail: out, subtitle: formatByteSize(file.sizeBytes) };
+    // Too long for the engine to draw (a full-page screenshot): the card draws a copy small enough, the viewer the file.
+    const over = oversizePicture(out);
+    const small = over ? await smallPictureCopy(out, over, fileName(key, "card.jpg"), EVIDENCE_TILE_WIDTH.image, deviceFilesToken(started)) : null;
+    // One the phone can't make smaller either has no card (it would be black): it stays a link in the bubble.
+    if (over && !small) return null;
+    return { ...base, kind: "image", thumbnail: small ?? out, ...(small ? { picture: out } : {}), subtitle: formatByteSize(file.sizeBytes) };
   }
   if (kind === "page" && isHtmlPagePath(file.drivePath)) {
     // The preview comes from the same Drive as the file, of the same version, or there is no card.
@@ -254,8 +270,10 @@ const cardFor = (file: DriveEvidenceSource, started: number): Promise<EvidenceCa
         for (const out of outs) __native.removeFile(out);
         return null;
       }
-      if (made) keep(key, made);
-      return made;
+      if (!made) return null;
+      keep(key, made);
+      const { picture: _picture, ...card } = made;
+      return card;
     })
     .finally(() => {
       downloads.delete(controller);
@@ -285,7 +303,10 @@ export const forgetChatEvidence = (): void => {
  */
 export const sweepChatEvidence = (): void => {
   const keep = new Set<string>(["index.json"]);
-  for (const card of keptCards().values()) if (card.file) keep.add(card.file);
+  for (const card of keptCards().values()) {
+    if (card.file) keep.add(card.file);
+    if (card.full) keep.add(card.full);
+  }
   for (const outs of downloads.values()) for (const out of outs) keep.add(out.slice(out.lastIndexOf("/") + 1));
   for (const name of __native.listFiles?.(folder()) ?? []) if (!keep.has(name) && !name.startsWith(".")) __native.removeFile(`${folder()}/${name}`);
 };
@@ -293,16 +314,17 @@ export const sweepChatEvidence = (): void => {
 /**
  * The picture a chat card keeps for a Drive picture (the file itself): of `version`, or with none
  * the newest kept, from the account's Drive or (`owner`) that paired computer's. The phone viewer
- * draws it while (or instead of) fetching the file again (ui/phone/viewer-pictures.ts).
+ * draws it while (or instead of) fetching the file again (ui/phone/viewer-pictures.ts). `drawn`: the
+ * picture the card drew instead (a small copy of one too long for the engine to draw).
  */
-export const keptChatPicture = (drivePath: string, version: string | null, owner: string | null): string | null => {
+export const keptChatPicture = (drivePath: string, version: string | null, owner: string | null, drawn = false): string | null => {
   let found: string | null = null;
   for (const [key, card] of keptCards()) {
     if (card.kind !== "image" || !card.file) continue;
     const [scope, path, kept] = key.split("\u0000");
     if (path !== drivePath || (version !== null && kept !== version)) continue;
     if (owner ? scope !== `computer:${owner}` : scope?.startsWith("computer:")) continue;
-    const file = `${folder()}/${card.file}`;
+    const file = `${folder()}/${(drawn ? null : card.full) ?? card.file}`;
     if (__native.fileSize(file) > 0) found = file;
     if (version !== null && found) return found;
   }
