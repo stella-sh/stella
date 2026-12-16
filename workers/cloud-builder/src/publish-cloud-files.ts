@@ -70,7 +70,9 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
   const world = releasingStub(env.WORLDS.getByName(await worldName(task.ownerId)));
   const gate = ownerGateStub(env.OWNER_GATES, task.ownerId);
   const call = async (name: string, args: unknown) => unwrapRpc(await gate.ownerInternal({ name, args, ownerGeneration: task.ownerGeneration }));
-  const canCopy = env.DRIVE && await call("drive.allowLinkedFileCopies", {}).catch(() => false) === true;
+  // #113 cannot open live-only .linked files. Once 95% of 7-day active desktops
+  // run #114+, revert this transition first, then a8ffa16141 (prepareUpload).
+  const canCopy = env.DRIVE;
   // Flush each page before copying more bytes. Retry a changed file or a
   // removed copy, but do not rewrite the same upload on a View/reply replay.
   for (let start = 0; start < entries.length; start += batchSize) {
