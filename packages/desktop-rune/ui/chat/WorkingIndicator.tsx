@@ -22,7 +22,6 @@ import { useTokens } from "../theme";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
-import { useStatusMotion } from "./use-status-motion";
 
 const INDICATOR_MARK_SIZE_PX = 24;
 
@@ -82,7 +81,8 @@ export function WorkingIndicator({
   const t = useTokens();
   const tr = useT();
   const windowVisible = useDocumentVisible();
-  const animationPaused = !animationActive || !windowVisible;
+  // Moves the whole time it is up: a mark that stops while the turn runs reads as a hang. Only leaving and a hidden window rest it.
+  const moving = animationActive && windowVisible;
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
   const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
@@ -152,7 +152,6 @@ export function WorkingIndicator({
   );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
   const label = compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status;
-  const moving = useStatusMotion(`${held.characterState}:${label}`, animationPaused);
   const surface = useChatSurfaceLook();
 
   return (
