@@ -373,8 +373,10 @@ export const resolveStellaProviderErrorToast = (
       }
     case 'provider-access':
       return {
-        title: translateNow('chat.providerError.providerAccess.title'),
-        description: translateNow('chat.providerError.providerAccess.description'),
+        title: classification.detail
+          ? translateNow('chat.providerError.couldntAnswer.title')
+          : translateNow('chat.providerError.providerAccess.title'),
+        description: classification.detail ?? translateNow('chat.providerError.providerAccess.description'),
         variant: 'error',
         duration: 9000,
         action: chooseModelAction(),
@@ -392,7 +394,7 @@ export const resolveStellaProviderErrorToast = (
       }
       return {
         title: translateNow('chat.providerError.modelUnavailable.title'),
-        description: translateNow('chat.providerError.modelUnavailable.description'),
+        description: classification.detail ?? translateNow('chat.providerError.modelUnavailable.description'),
         variant: 'error',
         duration: 8000,
         action: chooseModelAction(),
