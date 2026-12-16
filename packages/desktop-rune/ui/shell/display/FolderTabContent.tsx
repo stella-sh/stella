@@ -1,7 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-types";
 import { translateNow, useT } from "@/shared/i18n";
-import { contextMenu } from "../../chat/context-menu";
+import { contextMenu, type MenuItem } from "../../chat/context-menu";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
+import { fileMenu } from "@/platform/context-menu";
+import { openWithMenuItem } from "@/shared/lib/open-with";
+import { moveInDrive, renameInDrive } from "@/features/cloud/drive-move";
+import { RenameField } from "@/features/cloud/RenameField";
 import { deleteFromDrive, onDriveTrashChange } from "@/features/cloud/drive-trash";
 import { extensionOf, kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
@@ -40,8 +45,11 @@ const TILE_SIZE_LOOK = look(fontSize.xs, 400, { lh: 1.3 });
 /** Pictures the engine draws straight from a local file and Drive's thumbnailer makes stills of. */
 const PICTURE_EXTS: ReadonlySet<string> = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
 
+const RENAME_KEYS = ["F2"];
+
 const folderLook = (t: Tokens) =>
   derive(t, "folder-tab", (k) => ({
+    dropFill: mixOklch(k.c.interactive, 14, "transparent"),
     rowHover: mixOklch(k.c.foreground, 5, "transparent"),
     backHover: mixOklch(k.c.foreground, 6, "transparent"),
     tileHover: mixOklch(k.c.foreground, 6, "transparent"),
@@ -130,7 +138,22 @@ function PlayBadge({ size }: { size: number }) {
 /** The path "Keep on this computer" uses for an entry (a folder's ends in "/"). */
 const keepPathOf = (entry: FolderEntry): string => (entry.kind === "directory" ? folderKeepPath(entry.path) : entry.path);
 
-const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void, keepOn = false) => {
+type Drag = { phase: "start" | "move" | "end"; x: number; y: number };
+
+/** Renaming and moving a folder's entries: the account's own Drive only. */
+type EntryEdits = {
+  renaming: string | null;
+  dragging: string | null;
+  dropOn: string | null;
+  onRename: (entry: FolderEntry) => void;
+  onRenamed: (entry: FolderEntry, name: string | null) => void;
+  onDrag: (entry: FolderEntry, drag: Drag) => void;
+  place: (path: string, rect: Rect | null) => void;
+};
+type Rect = { x: number; y: number; w: number; h: number };
+
+const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void, keepOn = false, edits?: EntryEdits) => {
+  const onRename = edits?.onRename;
   const onPress = useCallback(() => onOpen(entry), [entry, onOpen]);
   const remove = useCallback(() => onDelete?.(entry), [entry, onDelete]);
   const keep = useDriveKeepView();
@@ -138,31 +161,50 @@ const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: F
   keepRef.current = keep;
   const onContextMenu = useMemo(() => {
     const saving = source.drive && entry.kind !== "directory";
+    if (!source.drive && entry.kind !== "directory") return contextMenu(fileMenu(entry.path, { open: onPress, image: kindForPath(entry.path) === "image" }));
     if (!onDelete && !keepOn && !saving) return undefined;
-    return contextMenu(() => {
+    return contextMenu(async () => {
       const keeping = keepOn ? keepMenuItem(keepRef.current, keepPathOf(entry)) : null;
+      const openWith = saving && source.owner === null ? await openWithMenuItem(driveLinkTarget(entry.path)) : null;
+      const opening: MenuItem[] = [{ label: translateNow("contextMenu.open"), run: onPress }];
+      if (openWith) opening.push(openWith);
+      if (saving) opening.push(driveSaveMenuItem(entry.path, source.owner));
       return [
-        [{ label: translateNow("contextMenu.open"), run: onPress }, ...(saving ? [driveSaveMenuItem(entry.path, source.owner)] : [])],
+        opening,
+        ...(onRename ? [[{ label: translateNow("contextMenu.rename"), run: () => onRename(entry) }]] : []),
         ...(keeping ? [[keeping]] : []),
         ...(onDelete ? [[{ label: translateNow("shell.display.folder.delete"), run: remove }]] : []),
       ];
     });
-  }, [entry, keepOn, onDelete, onPress, remove, source.drive, source.owner]);
+  }, [entry, keepOn, onDelete, onPress, onRename, remove, source.drive, source.owner]);
   return { onPress, remove, onContextMenu, keepState: keepOn ? keep.get(keepPathOf(entry)) : undefined };
 };
 
-const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete, edits }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void; edits?: EntryEdits }) {
   const t = useTokens();
   const tr = useT();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn, edits);
+  const renaming = edits?.renaming === entry.path;
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const pictured = kind !== null && !(thumb.done && !thumb.url);
   const icon = entry.kind === "directory" ? <Icon icon={Icons.stella.Folder} size={18} color={t.c.textMuted} /> : <DisplayTabIcon kind={fileIcon(entry)} size={18} color={t.c.textMuted} />;
   return (
-    <row align="center" w="full" h={FOLDER_ROW_H} shrink={false} radius={radius.md} hover={l.rowHover} hoverGroup onContextMenu={onContextMenu}>
-      <row role="button" label={entry.name} title={entry.path} focusable align="center" gap={10} grow={1} minW={0} h="full" px={slot ? 4 : 8} radius={radius.md} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }} onPress={onPress}>
+    <row
+      align="center"
+      w="full"
+      h={FOLDER_ROW_H}
+      shrink={false}
+      radius={radius.md}
+      fill={edits?.dropOn === entry.path ? l.dropFill : undefined}
+      opacity={edits?.dragging === entry.path ? 0.5 : undefined}
+      hover={l.rowHover}
+      hoverGroup
+      onContextMenu={onContextMenu}
+      onLayout={edits ? (rect) => edits.place(entry.path, rect) : undefined}
+    >
+      <row role="button" label={entry.name} title={entry.path} focusable align="center" gap={10} grow={1} minW={0} h="full" px={slot ? 4 : 8} radius={radius.md} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }} onPress={renaming ? undefined : onPress} onDrag={edits && !renaming ? (drag) => edits.onDrag(entry, drag) : undefined} keys={edits ? RENAME_KEYS : undefined} onKey={edits ? () => edits.onRename(entry) : undefined}>
         {slot ? (
           <box w={ROW_THUMB} h={ROW_THUMB} shrink={false} center radius={radius.sm} clip={radius.sm} fill={pictured ? t.c.surfaceInset : undefined}>
             {!pictured ? icon : kind && thumb.url ? <EntryThumb kind={kind} url={thumb.url} w={ROW_THUMB} h={ROW_THUMB} /> : null}
@@ -171,9 +213,13 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
         ) : (
           <row shrink={false}>{icon}</row>
         )}
-        <text {...FOLDER_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate>
-          {entry.name}
-        </text>
+        {renaming ? (
+          <RenameField name={entry.name} folder={entry.kind === "directory"} text={FOLDER_NAME_LOOK} onDone={(name) => edits?.onRenamed(entry, name)} />
+        ) : (
+          <text {...FOLDER_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate>
+            {entry.name}
+          </text>
+        )}
         <KeepStateMark state={keepState} folder={entry.kind === "directory"} />
         <text {...FOLDER_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
           {entry.kind === "directory" ? "" : formatSize(entry.sizeBytes)}
@@ -189,17 +235,18 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
 });
 
 /** One file as a tile: its still (or its icon and extension) over its name and size, as the chat's media tiles. */
-const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpen, onDelete, edits }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void; edits?: EntryEdits }) {
   const t = useTokens();
   const tr = useT();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn, edits);
+  const renaming = edits?.renaming === entry.path;
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const ext = (extensionOf(entry.path) ?? "").toUpperCase();
   return (
-    <col w={w} shrink={false} hoverGroup onContextMenu={onContextMenu}>
-      <col role="button" label={entry.name} title={entry.path} focusable w={w} gap={TILE_CAPTION_GAP} cursor="pointer" radius={radius.lg} focusRing={{ width: 2, offset: 2, color: t.c.ring, radius: radius.lg }} onPress={onPress}>
+    <col w={w} shrink={false} hoverGroup opacity={edits?.dragging === entry.path ? 0.5 : undefined} onContextMenu={onContextMenu} onLayout={edits ? (rect) => edits.place(entry.path, rect) : undefined}>
+      <col role="button" label={entry.name} title={entry.path} focusable w={w} gap={TILE_CAPTION_GAP} cursor="pointer" radius={radius.lg} focusRing={{ width: 2, offset: 2, color: t.c.ring, radius: radius.lg }} onPress={renaming ? undefined : onPress} onDrag={edits && !renaming ? (drag) => edits.onDrag(entry, drag) : undefined} keys={edits ? RENAME_KEYS : undefined} onKey={edits ? () => edits.onRename(entry) : undefined}>
         <box w={w} h={h} radius={radius.lg} clip={radius.lg} fill={t.c.surfaceInset}>
           {kind && thumb.url ? (
             <EntryThumb kind={kind} url={thumb.url} w={w} h={h} />
@@ -218,9 +265,13 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpe
           <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={t.c.panelSurfaceBorder} inert />
         </box>
         <row w={w} h={TILE_CAPTION_H} gap={8} align="center" minW={0}>
-          <text {...TILE_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate="middle">
-            {entry.name}
-          </text>
+          {renaming ? (
+            <RenameField name={entry.name} folder={false} text={TILE_NAME_LOOK} onDone={(name) => edits?.onRenamed(entry, name)} />
+          ) : (
+            <text {...TILE_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate="middle">
+              {entry.name}
+            </text>
+          )}
           <KeepStateMark state={keepState} size={12} />
           <text {...TILE_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
             {formatSize(entry.sizeBytes)}
@@ -241,7 +292,7 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpe
  * only rows near the viewport hold real tiles, so a thumbnail is asked for once its row comes
  * near, and every row keeps its final height from the start (nothing moves as stills arrive).
  */
-function FolderGrid({ entries, width, source, keepOn, onOpen, onDelete }: { entries: readonly FolderEntry[]; width: number; source: ThumbSource; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+function FolderGrid({ entries, width, source, keepOn, onOpen, onDelete, edits }: { entries: readonly FolderEntry[]; width: number; source: ThumbSource; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void; edits?: EntryEdits }) {
   const t = useTokens();
   const columns = Math.max(2, Math.min(GRID_MAX_COLUMNS, Math.floor((width + GRID_GAP) / (TILE_MIN_W + GRID_GAP))));
   const tileW = Math.max(1, Math.floor((width - GRID_GAP * (columns - 1)) / columns));
@@ -268,7 +319,7 @@ function FolderGrid({ entries, width, source, keepOn, onOpen, onDelete }: { entr
       rows.push(
         <row key={index} w="full" gap={GRID_GAP} pb={pb} align="start">
           {slice.map((entry) => (
-            <FolderTile key={entry.path} entry={entry} source={source} w={tileW} h={tileH} keepOn={keepOn} onOpen={onOpen} onDelete={onDelete} />
+            <FolderTile key={entry.path} entry={entry} source={source} w={tileW} h={tileH} keepOn={keepOn} onOpen={onOpen} onDelete={onDelete} edits={edits} />
           ))}
         </row>,
       );
@@ -333,6 +384,8 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const [trail, setTrail] = useState<string[]>([folderPath]);
   const current = trail[trail.length - 1] ?? folderPath;
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  /** The folder `state` lists: reading it again keeps its rows and scroll place meanwhile. */
+  const listed = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [range, setRange] = useState(() => ({ start: 0, end: 64 }));
   const [width, setWidth] = useState(0);
@@ -353,10 +406,61 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   }, []);
   const onDelete = canDelete ? deleteEntry : undefined;
 
+  const parent = trail.length > 1 ? trail[trail.length - 2]! : null;
+  const places = useRef(new Map<string, Rect>());
+  const frame = useRef<Rect | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ entry: FolderEntry; x: number; y: number; over: string | null } | null>(null);
+  useEffect(() => {
+    places.current.clear();
+    setRenaming(null);
+    setDrag(null);
+  }, [current]);
+  const targets = useMemo(
+    () => new Set([...(parent !== null ? [parent] : []), ...(state.status === "ready" ? state.listing.entries.filter((e) => e.kind === "directory").map((e) => e.path) : [])]),
+    [parent, state],
+  );
+  const targetsRef = useRef(targets);
+  targetsRef.current = targets;
+  const onDrag = useCallback((entry: FolderEntry, at: Drag) => {
+    const from = places.current.get(entry.path);
+    // A drag's point is in the dragged element's own box.
+    const x = at.x + (from?.x ?? 0);
+    const y = at.y + (from?.y ?? 0);
+    let over: string | null = null;
+    for (const [path, r] of places.current) {
+      if (path !== entry.path && targetsRef.current.has(path) && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) over = path;
+    }
+    if (at.phase !== "end") {
+      setDrag({ entry, x, y, over });
+      return;
+    }
+    setDrag(null);
+    if (over !== null) void moveInDrive(entry, over);
+  }, []);
+  const onRenamed = useCallback((entry: FolderEntry, name: string | null) => {
+    setRenaming(null);
+    if (name !== null) void renameInDrive(entry, name);
+  }, []);
+  const place = useCallback((path: string, rect: Rect | null) => {
+    if (rect) places.current.set(path, rect);
+    else places.current.delete(path);
+  }, []);
+  const onRename = useCallback((entry: FolderEntry) => setRenaming(entry.path), []);
+  const dragging = drag?.entry.path ?? null;
+  const dropOn = drag?.over ?? null;
+  const edits = useMemo<EntryEdits | undefined>(
+    () => (canDelete ? { renaming, dragging, dropOn, onRename, onRenamed, onDrag, place } : undefined),
+    [canDelete, dragging, dropOn, onDrag, onRename, onRenamed, place, renaming],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
-    setRange({ start: 0, end: 64 });
+    const place = `${inDrive}:${owner}:${current}`;
+    if (listed.current !== place) {
+      setState({ status: "loading" });
+      setRange({ start: 0, end: 64 });
+    }
     const list = inDrive ? (path: string) => listDriveFolder(path, owner) : window.desktop?.display?.listFolder;
     if (!list) {
       setState({ status: "failed", error: t("shell.display.folder.failedBody") });
@@ -364,10 +468,13 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
     }
     list(current)
       .then((listing) => {
-        if (!cancelled) setState({ status: "ready", listing });
+        if (cancelled) return;
+        listed.current = place;
+        setState({ status: "ready", listing });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        listed.current = null;
         const message = error instanceof Error ? error.message : String(error);
         setState({ status: "failed", error: message.replace(/^Error invoking remote method '[^']+': (Error: )?/u, "") });
       });
@@ -439,7 +546,7 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const header = (
     <row id="folder-tab-header" shrink={false} align="center" gap={10} minW={0}>
       {trail.length > 1 ? (
-        <box id="folder-tab-back" role="button" label={t("shell.display.folder.back")} title={t("shell.display.folder.back")} focusable w={28} h={28} shrink={false} radius={radius.md} align="center" justify="center" hover={l.backHover} hoverColor={tk.c.textStrong} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} onPress={goUp}>
+        <box id="folder-tab-back" role="button" label={t("shell.display.folder.back")} title={t("shell.display.folder.back")} focusable w={28} h={28} shrink={false} radius={radius.md} align="center" justify="center" hover={l.backHover} hoverColor={tk.c.textStrong} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} fill={parent !== null && dropOn === parent ? l.dropFill : undefined} onLayout={edits && parent !== null ? (rect) => place(parent, rect) : undefined} onPress={goUp}>
           <Icon icon={Icons.stella.ChevronLeft} size={16} color={tk.c.textMuted} />
         </box>
       ) : (
@@ -459,14 +566,14 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
 
   const renderRows = (entries: readonly FolderEntry[]) => {
     if (!virtualized) {
-      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />);
+      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} edits={edits} />);
     }
     const start = Math.min(range.start, entries.length);
     const end = Math.min(Math.max(range.end, Math.min(entries.length, 64)), entries.length);
     const visible = [];
     for (let i = start; i < end; i += 1) {
       const entry = entries[i]!;
-      visible.push(<FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />);
+      visible.push(<FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} edits={edits} />);
     }
     return (
       <>
@@ -491,11 +598,11 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
             {layout.directories.length > 0 ? (
               <col role="list" shrink={false}>
                 {layout.directories.map((entry) => (
-                  <FolderRow key={entry.path} entry={entry} source={source} slot={false} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} />
+                  <FolderRow key={entry.path} entry={entry} source={source} slot={false} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} edits={edits} />
                 ))}
               </col>
             ) : null}
-            {width > 0 ? <FolderGrid entries={layout.files} width={width} source={source} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} /> : null}
+            {width > 0 ? <FolderGrid entries={layout.files} width={width} source={source} keepOn={keepOn} onOpen={openEntry} onDelete={onDelete} edits={edits} /> : null}
           </col>
         ) : (
           <col role="list" shrink={false}>
@@ -507,9 +614,19 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
     );
 
   return (
-    <col id="folder-tab" h="full" gap={14} pt={22} px={FOLDER_PAD_X} pb={28} scrollY onSize={onSize} onScroll={virtualized ? onScroll : undefined}>
-      {header}
-      {body}
+    <col h="full" minH={0} onLayout={edits ? (rect) => void (frame.current = rect) : undefined}>
+      <col id="folder-tab" h="full" gap={14} pt={22} px={FOLDER_PAD_X} pb={28} scrollY onSize={onSize} onScroll={virtualized ? onScroll : undefined}>
+        {header}
+        {body}
+      </col>
+      {drag && frame.current ? (
+        <row absolute={{ left: drag.x - frame.current.x + 12, top: drag.y - frame.current.y + 8 }} raise={50} inert align="center" gap={8} h={30} maxW={260} px={10} radius={radius.md} fill={tk.c.background} border={tk.c.border} shadows={tk.shadow.md}>
+          {drag.entry.kind === "directory" ? <Icon icon={Icons.stella.Folder} size={16} color={tk.c.textMuted} /> : <DisplayTabIcon kind={fileIcon(drag.entry)} size={16} color={tk.c.textMuted} />}
+          <text {...FOLDER_NAME_LOOK} minW={0} color={tk.c.textStrong} nowrap truncate>
+            {drag.entry.name}
+          </text>
+        </row>
+      ) : null}
     </col>
   );
 };

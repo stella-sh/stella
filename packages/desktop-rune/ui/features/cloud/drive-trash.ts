@@ -19,7 +19,8 @@ export const onDriveTrashChange = (listener: () => void): (() => void) => {
   };
 };
 
-const changed = (): void => {
+/** Files moved, went to Recently deleted or came back: open folders read again. */
+export const driveChanged = (): void => {
   forgetDrivePathKinds();
   for (const listener of listeners) listener();
 };
@@ -44,7 +45,7 @@ const closeTabsOf = (entries: readonly DriveTrashEntry[]): void => {
 export const deleteFromDrive = async (paths: readonly string[]): Promise<boolean> => {
   try {
     const { entries } = await backendClient.call("drive.moveToTrash", { paths: paths.map(drivePathOf), exact: true });
-    changed();
+    driveChanged();
     if (entries.length === 0) {
       showToast({ title: translateNow("cloudDrive.trash.alreadyDeleted") });
       return false;
@@ -68,7 +69,7 @@ export const deleteFromDrive = async (paths: readonly string[]): Promise<boolean
 export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> => {
   try {
     const { restored, failed } = await backendClient.call("drive.restore", { ids: [...ids] });
-    changed();
+    driveChanged();
     if (restored.length > 0) {
       const renamed = restored.reduce((sum, item) => sum + item.renamed, 0);
       showToast({
@@ -90,7 +91,7 @@ export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> =
 export const deleteFromDriveForever = async (which: readonly string[] | "all"): Promise<boolean> => {
   try {
     await backendClient.call("drive.deleteForever", which === "all" ? { all: true } : { ids: [...which] });
-    changed();
+    driveChanged();
     return true;
   } catch (error) {
     showToast({ title: translateNow("cloudDrive.trash.deleteFailed"), description: errorText(error, translateNow("cloudDrive.tryAgainSoon")), variant: "error" });
