@@ -532,6 +532,7 @@ const buildConfigs = (state, { bindBuilder }) => {
     CLOUD_BUILDER_PUBLIC_URL: urls.backend,
     R2_S3_ENDPOINT: `https://${state.accountId}.r2.cloudflarestorage.com`,
     R2_DRIVE_BUCKET: N.r2.drive,
+    R2_WORLDS_BUCKET: N.r2.worlds,
     R2_MEDIA_BUCKET: N.r2.media,
     R2_BACKUP_BUCKET: N.r2.appBuilds,
     CANVAS_SHARE_BASE_URL: urls.canvasShare,
