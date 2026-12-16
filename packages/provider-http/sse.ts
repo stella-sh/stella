@@ -1,18 +1,22 @@
-export type ServerSentEvent = { event: string | null; data: string; raw: string[] };
+export type ServerSentEvent = { event: string | null; data: string };
 
 const LF = 0x0a;
 const CR = 0x0d;
 const utf8 = new TextDecoder("utf-8");
+const EMPTY = new Uint8Array(0);
 
 /**
  * Splits a byte stream into lines on `\n`, `\r` or `\r\n` (an `\r` at the end of one
  * chunk and `\n` at the start of the next count once). Lines are decoded only once
  * complete, so a multi-byte character split across chunks decodes intact.
+ *
+ * Between chunks it keeps only the unfinished line, copied out of its chunk, and joins
+ * a line that spans many chunks once, when it ends: a stream with long events never
+ * leaves a buffer the size of its largest event behind for the rest of the reply.
  */
 export class LineDecoder {
-  private buffer = new Uint8Array(256);
-  private start = 0;
-  private end = 0;
+  private tail: Uint8Array[] = [];
+  private tailBytes = 0;
   private skipLeadingLF = false;
 
   decode(chunk: Uint8Array): string[] {
@@ -23,51 +27,49 @@ export class LineDecoder {
       if (bytes[0] === LF) bytes = bytes.subarray(1);
       if (bytes.length === 0) return [];
     }
-    this.append(bytes);
     const lines: string[] = [];
-    let index = this.start;
-    while (index < this.end) {
-      const byte = this.buffer[index];
-      if (byte !== LF && byte !== CR) {
-        index += 1;
-        continue;
-      }
-      lines.push(utf8.decode(this.buffer.subarray(this.start, index)));
-      this.start = index + 1;
+    let start = 0;
+    for (let index = 0; index < bytes.length; index += 1) {
+      const byte = bytes[index];
+      if (byte !== LF && byte !== CR) continue;
+      lines.push(this.line(bytes.subarray(start, index)));
+      start = index + 1;
       if (byte === CR) {
-        if (this.start < this.end && this.buffer[this.start] === LF) this.start += 1;
-        else if (this.start === this.end) this.skipLeadingLF = true;
+        if (start < bytes.length && bytes[start] === LF) {
+          start += 1;
+          index += 1;
+        } else if (start === bytes.length) this.skipLeadingLF = true;
       }
-      index = this.start;
     }
-    if (this.start === this.end) {
-      this.start = 0;
-      this.end = 0;
+    if (start < bytes.length) {
+      this.tail.push(bytes.slice(start));
+      this.tailBytes += bytes.length - start;
     }
     return lines;
   }
 
   flush(): string[] {
     this.skipLeadingLF = false;
-    if (this.start === this.end) return [];
-    return this.decode(new Uint8Array([LF]));
+    if (this.tailBytes === 0) return [];
+    return [this.line(EMPTY)];
   }
 
-  private append(bytes: Uint8Array): void {
-    if (this.end + bytes.length > this.buffer.length) {
-      const live = this.end - this.start;
-      if (this.start >= this.buffer.length / 2 && live + bytes.length <= this.buffer.length) {
-        this.buffer.copyWithin(0, this.start, this.end);
-      } else {
-        const grown = new Uint8Array(Math.max(this.buffer.length * 2, live + bytes.length, 256));
-        grown.set(this.buffer.subarray(this.start, this.end));
-        this.buffer = grown;
+  private line(end: Uint8Array): string {
+    if (this.tailBytes === 0) return utf8.decode(end);
+    let whole: Uint8Array;
+    if (this.tail.length === 1 && end.length === 0) whole = this.tail[0];
+    else {
+      whole = new Uint8Array(this.tailBytes + end.length);
+      let at = 0;
+      for (const piece of this.tail) {
+        whole.set(piece, at);
+        at += piece.length;
       }
-      this.start = 0;
-      this.end = live;
+      whole.set(end, at);
     }
-    this.buffer.set(bytes, this.end);
-    this.end += bytes.length;
+    this.tail = [];
+    this.tailBytes = 0;
+    return utf8.decode(whole);
   }
 }
 
@@ -75,19 +77,16 @@ export class LineDecoder {
 export class SSEDecoder {
   private event: string | null = null;
   private data: string[] = [];
-  private chunks: string[] = [];
 
   decode(input: string): ServerSentEvent | null {
     const line = input.endsWith("\r") ? input.slice(0, -1) : input;
     if (!line) {
       if (!this.event && this.data.length === 0) return null;
-      const sse = { event: this.event, data: this.data.join("\n"), raw: this.chunks };
+      const sse = { event: this.event, data: this.data.length === 1 ? this.data[0] : this.data.join("\n") };
       this.event = null;
       this.data = [];
-      this.chunks = [];
       return sse;
     }
-    this.chunks.push(line);
     if (line.startsWith(":")) return null;
     const colon = line.indexOf(":");
     const field = colon === -1 ? line : line.slice(0, colon);
@@ -102,7 +101,6 @@ export class SSEDecoder {
     return this.decode("");
   }
 }
-
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
@@ -125,30 +123,39 @@ export async function* iterSSEMessages(
   signal.addEventListener("abort", cancel, { once: true });
   const lines = new LineDecoder();
   const sse = new SSEDecoder();
+  // The events of the chunk just read, oldest first. While the next read waits, nothing
+  // else of a past chunk stays reachable: a paused reply holds only its unfinished line.
+  const ready: ServerSentEvent[] = [];
+  const take = (decoded: string[]) => {
+    for (let index = 0; index < decoded.length; index += 1) {
+      const event = sse.decode(decoded[index]);
+      if (event) ready.push(event);
+    }
+  };
   let finished = false;
   try {
     if (signal.aborted) return;
+    let read: Awaited<ReturnType<typeof reader.read>> | undefined;
     for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
+      read = await reader.read();
+      if (read.done) break;
       if (signal.aborted) return;
-      for (const line of lines.decode(value)) {
+      take(lines.decode(read.value));
+      read = undefined;
+      while (ready.length > 0) {
         if (signal.aborted) return;
-        const event = sse.decode(line);
-        if (event) yield event;
+        yield ready.shift()!;
       }
     }
     finished = true;
     if (signal.aborted) return;
-    for (const line of lines.flush()) {
-      if (signal.aborted) return;
-      const event = sse.decode(line);
-      if (event) yield event;
-    }
-    if (signal.aborted) return;
+    take(lines.flush());
     const pending = sse.flush();
-    if (pending) yield pending;
-  } catch (error) {
+    if (pending) ready.push(pending);
+    while (ready.length > 0) {
+      if (signal.aborted) return;
+      yield ready.shift()!;
+    }  } catch (error) {
     if (!signal.aborted || (!isAbortError(error) && error !== signal.reason)) throw error;
   } finally {
     signal.removeEventListener("abort", cancel);
