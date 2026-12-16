@@ -15,34 +15,72 @@ pub fn is_url(s: &str) -> bool {
 }
 
 /// curl, present on every Linux desktop, macOS and Windows 10+.
-pub fn fetch_to(url: &str, dest: &Path) -> Result<(), String> {
+fn fetch_to(url: &str, dest: &Path, verified: bool) -> Result<(), String> {
     if let Some(local) = url.strip_prefix("file://") {
         return fs::copy(local, dest).map(|_| ()).map_err(|e| format!("{local}: {e}"));
     }
     if !is_url(url) {
         return fs::copy(url, dest).map(|_| ()).map_err(|e| format!("{url}: {e}"));
     }
+    // curl --retry doesn't cover a short response, a reset or a failed DNS lookup. Drive the
+    // retry budget here so an interrupted archive can continue instead of discarding its bytes.
+    // Only resume data written in this call, and only for files checked against a pinned hash.
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let mut cmd = Command::new(curl);
-    cmd.args(["-fsSL", "--retry", "3", "--retry-delay", "2", "--connect-timeout", "30", "-o"]).arg(dest).arg(url);
-    crate::platform::hide_window(&mut cmd);
-    let o = cmd.output().map_err(|e| format!("curl could not run: {e}"))?;
-    if !o.status.success() {
-        return Err(format!("download of {url} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+    let mut resume = false;
+    let mut retries = 0;
+    loop {
+        let mut cmd = Command::new(curl);
+        cmd.args(["-q", "-fsSL", "--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "60", "-w", "%{http_code}"]);
+        if resume {
+            cmd.args(["-C", "-"]);
+        }
+        cmd.arg("-o").arg(dest).arg(url);
+        crate::platform::hide_window(&mut cmd);
+        let o = cmd.output().map_err(|e| format!("curl could not run: {e}"))?;
+        if o.status.success() {
+            return Ok(());
+        }
+        let code = o.status.code().unwrap_or(-1);
+        let http = String::from_utf8_lossy(&o.stdout);
+        // A mirror/proxy may ignore Range or reject the offset. Give it one plain GET
+        // even if the failed resume was our last attempt.
+        if resume && (code == 33 || http == "416") {
+            resume = false;
+            continue;
+        }
+        let transient = match code {
+            5 | 6 | 7 | 16 | 18 | 28 | 35 | 52 | 55 | 56 | 92 => true,
+            22 => matches!(http.as_ref(), "408" | "429" | "500" | "502" | "503" | "504" | "520" | "521" | "522" | "523" | "524"),
+            _ => false,
+        };
+        if !transient || retries >= 3 {
+            return Err(format!("download of {url} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+        }
+        resume = verified && (resume || http == "200") && fs::metadata(dest).is_ok_and(|m| m.len() > 0);
+        log!("install: curl {code}, HTTP {http}; retrying download (resume={resume})");
+        std::thread::sleep(std::time::Duration::from_secs(1 << retries));
+        retries += 1;
     }
-    Ok(())
 }
 
 pub fn fetch_text(url: &str) -> Result<String, String> {
     let tmp = std::env::temp_dir().join(format!("stella-fetch-{}-{}", std::process::id(), util::wall_ms()));
-    let r = fetch_to(url, &tmp).and_then(|_| fs::read_to_string(&tmp).map_err(|e| e.to_string()));
+    let r = fetch_to(url, &tmp, false).and_then(|_| fs::read_to_string(&tmp).map_err(|e| e.to_string()));
     let _ = fs::remove_file(&tmp);
     r
 }
 
 pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), String> {
     let partial = PathBuf::from(format!("{}.download", dest.display()));
-    fetch_to(url, &partial)?;
+    // A previous process may have been interrupted before opening/truncating the output.
+    match fs::remove_file(&partial) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+        _ => {}
+    }
+    if let Err(e) = fetch_to(url, &partial, true) {
+        let _ = fs::remove_file(&partial);
+        return Err(e);
+    }
     let actual = util::sha256_file(&partial).unwrap_or_default();
     if !actual.eq_ignore_ascii_case(sha256) {
         let _ = fs::remove_file(&partial);
