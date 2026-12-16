@@ -16,7 +16,10 @@ export const ENGINE_FAILURE_MARKS = {
     "unreachable",
     "failed",
   ],
-  antigravity: ["login-required", "usage-limit", "safeguard-block", "failed"],
+  antigravity: [
+    "login-required", "usage-limit", "safeguard-block", "failed", "empty-result", "idle-timeout", "result-error",
+    "spawn-failed", "process-ended", "warning", "refusal", "model-restriction",
+  ],
   "local-model": ["unreachable", "missing"],
   stella: ["free-allowance", "plan-limit"],
 } as const satisfies Record<string, readonly string[]>;

@@ -220,6 +220,13 @@ const writeJson = (file: string, value: unknown): void => {
   }
 };
 
+// Only a public CLI release number, never a build string, path, plan or account identifier.
+export const noteAntigravityVersion = (home: string, result: unknown): void => {
+  const version = (result as { agentInfo?: { version?: unknown } } | undefined)?.agentInfo?.version;
+  const release = typeof version === "string" ? /^v?(\d{1,2}\.\d{1,3}\.\d{1,4})(?:[-+].*)?$/u.exec(version)?.[1] : undefined;
+  writeJson(path.join(home, "stella-cli-version.json"), release ?? null);
+};
+
 const writeRecord = (home: string, record: SignInRecord): void => writeJson(antigravitySignInRecordFile(home), record);
 
 type ModelsRecord = {

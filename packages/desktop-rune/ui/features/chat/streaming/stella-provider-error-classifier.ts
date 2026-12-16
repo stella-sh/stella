@@ -439,6 +439,13 @@ export const classifyStellaProviderError = (
   if (normalized.includes(antigravityUsageLimitMatcher)) {
     return { kind: 'gemini-usage-limit', message }
   }
+  const mark = engineFailureMarkOf(normalized)
+  if (mark?.engine === 'antigravity') {
+    const detail = withoutEngineMark(message)
+    if (mark.reason === 'warning' || mark.reason === 'refusal') return { kind: 'provider-access', message, detail }
+    if (mark.reason === 'model-restriction') return { kind: 'model-restriction', message, detail }
+    if (mark.reason === 'idle-timeout') return { kind: 'timeout', message, detail }
+  }
   if (normalized.includes(LOCAL_MODEL_UNREACHABLE_MARK)) {
     return { kind: 'local-model-unreachable', message }
   }
