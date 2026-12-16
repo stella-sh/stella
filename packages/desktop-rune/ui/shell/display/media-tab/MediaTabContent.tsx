@@ -356,6 +356,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
           // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
           key={picture ? path : url}
           scale={ZOOM_MAX}
+          warmImage
           src={shown.url}
           fit="contain"
           w="full"
@@ -608,7 +609,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
           picture.src ? (
             <>
               {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
-              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+              <image warmImage src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
             </>
           ) : picture.state === "arriving" ? (
             <ImageArriving />
@@ -626,7 +627,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
             }}
           />
         ) : null}
-        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
+        {url && here ? <image warmImage src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
       </box>
     </col>
   );
@@ -640,7 +641,7 @@ export function VideoPoster({ filePath }: { filePath: string }) {
   // A paired computer's video: its poster only from that computer, never the account's file at that path.
   const drive = useDriveStripThumbnail("video", drivePath ?? "", Boolean(drivePath), source?.driveOwner ?? null);
   const poster = drivePath ? drive : local;
-  return poster ? <image src={poster} fit="contain" w="full" h="full" /> : null;
+  return poster ? <image warmImage src={poster} fit="contain" w="full" h="full" /> : null;
 }
 
 /** A video paging in: its poster where `VideoView` puts the picture, under the play button it shows when stopped. */

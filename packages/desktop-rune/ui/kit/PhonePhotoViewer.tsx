@@ -232,6 +232,7 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
                 <box ref={current ? zoom.wrap : undefined} scale={current ? 1 / ZOOM_MAX : 1} w="full" h="full" center>
                   <image
                     scale={current ? ZOOM_MAX : 1}
+                    warmImage
                     src={p.src}
                     {...(p.referrer ? { referrer: p.referrer } : {})}
                     fit="contain"

@@ -570,6 +570,12 @@ pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
             None => return el(),
         },
     };
+    // A clipped neighbour can be laid out long before its first visible frame. Start
+    // its upload here instead of waiting for the finger to expose the leading edge.
+    #[cfg(target_os = "ios")]
+    if p.warm_image == Some(true) && let Some(image) = &img {
+        image.warm();
+    }
     let shown = match svg.then(|| drawn_svg(eng, n, src)).flatten() {
         Some(sized) if sized.is_ready() => Some(sized),
         Some(sized) => {
