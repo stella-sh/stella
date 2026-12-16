@@ -29,7 +29,7 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import { armArchive } from "../archive-routes.js";
 import { mediaArchiveReader, mediaInFlight as inFlight, readMedia, removeMedia, serialMedia, through, type MediaRecord } from "../media-archive.js";
-import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "../registry.js";
+import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext, PurgeResult } from "../registry.js";
 import { billingAccess, reserveSpend, settleSpend } from "./billing.js";
 import { costEnding, type CostEnding } from "../../billing/cost-ending.js";
 
@@ -1234,7 +1234,7 @@ const deleteJob = async (
   return { deleted: true, kind: "media_job", id: jobId };
 });
 
-const purgeMedia = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
+const purgeMedia = async (ctx: OwnerContext): Promise<PurgeResult> => {
   const rows = ctx.db.all<Pick<JobRow, "job_id" | "model" | "provider_request_id" | "status">>(
     "SELECT job_id, model, provider_request_id, status FROM media_jobs LIMIT 256",
   );
@@ -1245,11 +1245,11 @@ const purgeMedia = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
     if (!TERMINAL.has(row.status)) await cancelOnProvider(ctx, row);
   }
   ctx.db.run("DELETE FROM media_jobs WHERE job_id IN (SELECT value FROM json_each(?))", JSON.stringify(rows.map((r) => r.job_id)));
-  if (rows.length === 256) return { pending: true };
+  if (rows.length === 256) return { pending: true, progressed: true };
   const bucket = bucketOf(ctx);
   const listed = await bucket.list({ prefix: await mediaOwnerPrefix(ctx.ownerId), limit: 1_000 });
   if (listed.objects.length > 0) await bucket.delete(listed.objects.map((object) => object.key));
-  return { pending: listed.truncated };
+  return { pending: listed.truncated, progressed: listed.truncated && (rows.length > 0 || listed.objects.length > 0) };
 };
 
 const statusArg = literal("queued", "running", "succeeded", "failed", "canceled");
