@@ -14,7 +14,9 @@ import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
 import { WITHDRAWN_KEY_FINGERPRINT } from "../owner-gate/schema.js";
+import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
 import { purgeDispatchArchive } from "./archive-routes.js";
+import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
 
 const PURGE_BATCH = 25;
 const PURGE_JOB_MAX_ATTEMPTS = Number.POSITIVE_INFINITY;
@@ -50,6 +52,55 @@ const purgeOrchestrator = async (
     return verdict?.purged === true;
   } catch {
     return false;
+  }
+};
+
+/**
+ * The conversation's agent and build sessions (one per agent thread, plus the cloud orchestrator's and its
+ * compaction's), each erased
+ * whole: transcripts, the orchestrator's final texts, log and owner-event outboxes. True once every one answers
+ * that it is empty; a session with a live turn or pending sandbox work refuses and is asked again on a later pass.
+ */
+const eraseThreadSessions = async (ctx: OwnerContext, conversationId: string): Promise<boolean> => {
+  const sessions = ctx.env.BUILD_SESSIONS;
+  if (!sessions) return true;
+  const threads = new Set<string>([orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)]);
+  for (const { thread_id } of ctx.db.all<{ thread_id: string }>(
+    `SELECT thread_id FROM agent_threads WHERE conversation_id = ?
+     UNION SELECT thread_id FROM agent_turns WHERE conversation_id = ? AND thread_id IS NOT NULL`,
+    conversationId,
+    conversationId,
+  )) {
+    threads.add(thread_id);
+  }
+  const erased = await Promise.all(
+    [...threads].map(async (threadId) => {
+      try {
+        const response = await sessions.getByName(threadId).fetch("https://build-session/erase-for-deletion", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ownerId: ctx.ownerId }),
+        });
+        const verdict = (await response.json().catch(() => null)) as { erased?: unknown } | null;
+        return response.ok && verdict?.erased === true;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return erased.every(Boolean);
+};
+
+/** Drops the model handoff records of the conversation's ended dispatches, which go with their content. */
+const dropConversationHandoffModels = (ctx: OwnerContext, conversationId: string): void => {
+  if (!gateTables(ctx.db)) return;
+  for (const [key] of ctx.storage.kv.list({ prefix: CLOUD_CHAT_HANDOFF_MODEL_PREFIX })) {
+    const ended = ctx.db.one(
+      `SELECT 1 AS found FROM dispatches WHERE dispatch_id = ? AND conversation_id = ? AND state IN (${TERMINAL_STATES})`,
+      key.slice(CLOUD_CHAT_HANDOFF_MODEL_PREFIX.length),
+      conversationId,
+    );
+    if (ended) ctx.storage.kv.delete(key);
   }
 };
 
@@ -161,6 +212,10 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   if (!(await purgeOrchestrator(ctx.env, conversationId))) {
     throw new Error("The conversation's storage is not purged yet.");
   }
+  if (!(await eraseThreadSessions(ctx, conversationId))) {
+    throw new Error("The conversation's agent sessions are not erased yet.");
+  }
+  dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
   const pending = await purgeDispatchArchive(ctx, conversationId);
   deleteConversationViewStorage(ctx.db, conversationId);
@@ -191,12 +246,14 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
   const purged = await Promise.all(
     conversations.map(async ({ conversation_id }) => ({
       conversationId: conversation_id,
-      purged: await purgeOrchestrator(ctx.env, conversation_id),
+      purged:
+        (await purgeOrchestrator(ctx.env, conversation_id)) && (await eraseThreadSessions(ctx, conversation_id)),
     })),
   );
   for (const { conversationId, purged: done } of purged) {
     if (!done) continue;
     ctx.jobs.cancel(`purge:${conversationId}`);
+    dropConversationHandoffModels(ctx, conversationId);
     deleteThreadRows(ctx.db, ctx.jobs, conversationId);
     ctx.db.run("DELETE FROM conversations WHERE conversation_id = ?", conversationId);
   }
