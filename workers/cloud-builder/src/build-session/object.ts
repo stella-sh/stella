@@ -56,6 +56,7 @@ import {
   handleOrchestratorTurnStatus,
 } from "./terminal-delivery.js";
 import { handleTurnBroker } from "./turn-broker.js";
+import { eraseThreadSessionForDeletion } from "./erase-session.js";
 
 export class BuildSessionObject extends DurableObject<Env> {
   private readonly host: BuildSessionInternals;
@@ -107,6 +108,9 @@ export class BuildSessionObject extends DurableObject<Env> {
     }
     if (url.pathname === "/owner-purge-cancel") {
       return cancelForOwnerPurge(this.host, request);
+    }
+    if (url.pathname === "/erase-for-deletion") {
+      return await eraseThreadSessionForDeletion(this.host, request);
     }
     if (url.pathname === "/expire-agent-turn") {
       return await expireCurrentAgentTurn(this.host, request);
