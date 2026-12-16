@@ -25,7 +25,8 @@ import {
 import { array, json, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
+import { assertHistoryWrite, ownsHistory } from "../history-owner.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
 import { sha256Hex } from "../../hash.js";
 import { log } from "../../build-session/shared/keys.js";
 
@@ -124,6 +125,13 @@ export const gzip = async (text: string): Promise<ArrayBuffer> =>
 
 export const gunzip = async (body: ReadableStream): Promise<string> =>
   await new Response(body.pipeThrough(new DecompressionStream("gzip"))).text();
+
+const verifiedSegment = async (bucket: R2Bucket, key: string, body: SegmentBody): Promise<void> => {
+  const text = JSON.stringify(body);
+  await bucket.put(key, await gzip(text));
+  const saved = await bucket.get(key);
+  if (!saved || (await gunzip(saved.body)) !== text) throw new Error("Log segment readback failed; original retained");
+};
 
 const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
   `${prefix}${await sha256Hex(threadId)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
@@ -259,10 +267,7 @@ const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
     const first = records[0]![0];
     const last = records[records.length - 1]![0];
     const key = await segmentKey(prefix, oldest.thread_id, first, last);
-    await bucket.put(
-      key,
-      await gzip(JSON.stringify({ threadId: oldest.thread_id, records } satisfies SegmentBody)),
-    );
+    await verifiedSegment(bucket, key, { threadId: oldest.thread_id, records });
     // Durable Object SQLite caps bound parameters at 100.
     let archived: number;
     try {
@@ -562,6 +567,7 @@ const commitAppend = (
     if (!ctx.historyPrefix && ctx.db.one("SELECT 1 FROM history_deletions WHERE thread_id = ?", args.threadId)) {
       throw new RpcError("CONFLICT", "This history was erased.");
     }
+    if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId);
     const held = readHolder(ctx.db, args.threadId);
     if (held && held.holder !== args.holder) refuseMoved();
     if (staged) {
@@ -673,10 +679,7 @@ const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendR
         if (seq === undefined || !isLarge(record)) continue;
         const key = await segmentKey(prefix, args.threadId, seq, seq);
         keys.set(index, key);
-        await bucket.put(
-          key,
-          await gzip(JSON.stringify({ threadId: args.threadId, records: [[seq, record.payloadJson]] } satisfies SegmentBody)),
-        );
+        await verifiedSegment(bucket, key, { threadId: args.threadId, records: [[seq, record.payloadJson]] });
       }
       result = commitAppend(ctx, args, { plan, keys });
     } catch (error) {
@@ -864,6 +867,30 @@ const threadHistory = async (
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };
+};
+
+const SEGMENT_DELETE_BATCH = 500;
+export const deleteConversationAgentLogs = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
+  const threads = db
+    .all<{ thread_id: string }>("SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?", conversationId)
+    .map((row) => row.thread_id)
+    .filter((thread) => ownsHistory(db, thread, conversationId));
+  const segments: string[] = [];
+  for (const threadId of threads) {
+    for (const row of db.all<{ segment: string }>(
+      "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
+      threadId,
+    )) {
+      segments.push(row.segment);
+    }
+  }
+  for (let index = 0; index < segments.length; index += SEGMENT_DELETE_BATCH) {
+    jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments.slice(index, index + SEGMENT_DELETE_BATCH) });
+  }
+  for (const threadId of threads) {
+    db.run("DELETE FROM agent_log_records WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
+    db.run("DELETE FROM agent_log_holders WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
+  }
 };
 
 const threadIdArg = string({ min: 1, max: 256 });

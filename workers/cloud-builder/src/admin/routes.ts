@@ -1,3 +1,4 @@
+import { historyPage } from "./history-storage.js";
 import { isBillingPlan, type BillingPlan } from "@stella/contracts/billing-plans";
 import { OWNER_ENFORCEMENT_STATUSES, type OwnerEnforcementStatus } from "@stella/contracts/gateway/usage";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
@@ -101,6 +102,11 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
 const storage = async (url: URL, env: AdminEnv): Promise<Response> => {
   const ownerId = ownerIdOf(url.searchParams.get("ownerId"));
   if (!ownerId) return fail(400, "Missing ownerId.");
+  if (url.searchParams.has("history")) {
+    const page = historyPage(url.searchParams);
+    if (!page) return fail(400, "Invalid history table or row range.");
+    return json(await ownerGateStub(env.OWNER_GATES, ownerId).historyStorageReport(page));
+  }
   if (url.searchParams.has("content")) {
     const page = contentPage(url.searchParams);
     if (!page) return fail(400, "Invalid content table or row range.");

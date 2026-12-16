@@ -1,4 +1,5 @@
 import { releasingStub } from "../rpc-release.js";
+import { historyHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
 import {
   fingerprint,
@@ -175,16 +176,17 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
   const { db } = ctx;
   const id = copy.thread_id;
   const summary = threadSummary(db, id);
-  const conversation =
-    db.one<{ conversation_id: string }>("SELECT conversation_id FROM agent_log_holders WHERE thread_id = ?", id) ??
-    db.one<{ conversation_id: string }>("SELECT conversation_id FROM claude_sessions WHERE thread_id = ? LIMIT 1", id) ??
-    db.one<{ conversation_id: string }>("SELECT conversation_id FROM agent_threads WHERE thread_id = ?", id);
+  const home = historyHome(db, id);
+  const conversation = home.conversation || db.one<{ conversation_id: string }>(
+    "SELECT conversation_id FROM claude_sessions WHERE thread_id = ? LIMIT 1", id,
+  )?.conversation_id;
+  if (home.disputed) quarantineHistory(db, id);
   ctx.storage.transactionSync(() => {
     db.run(
       `INSERT INTO history_routes (thread_id, conversation_id, incarnation, entries, synced_at, tool, since, legacy)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
       id,
-      conversation?.conversation_id ?? "",
+      conversation ?? "",
       copy.incarnation,
       summary.entries,
       summary.syncedAt,
@@ -212,6 +214,15 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
     if (ctx.db.memory?.get(inflightKey(threadId))) return "busy";
     cutover(ctx, copy);
     return "switched";
+  }
+  // Record legacy disagreements while the row still exists. Copying is safe;
+  // no later conversation purge may take the chosen route as proof of title.
+  const home = historyHome(ctx.db, threadId);
+  const assigned = home.conversation ?? ctx.db.one<{ conversation_id: string }>(
+    "SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1", threadId,
+  )?.conversation_id;
+  if (home.disputed || page.some(({ row }) => row?.conversation_id && row.conversation_id !== assigned)) {
+    quarantineHistory(ctx.db, threadId);
   }
   // A busy thread may never go silent between an R2 round trip and the
   // next alarm page. Give its *last* delta one short handoff window. Only

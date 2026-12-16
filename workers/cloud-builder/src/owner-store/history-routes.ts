@@ -4,7 +4,8 @@ import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contract
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
-import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
+import { assertHistoryWrite, ownsHistory } from "./history-owner.js";
+import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import { HISTORY_READER, COPY_JOB, abortCopy, copying, handoffKey, inflightKey, reclaimHistoryPage } from "./history-copy.js";
@@ -32,6 +33,10 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
     if (!readOwnerState(db).writable) throw accountResettingError();
+    if (typeof conversationId === "string") {
+      const device = (args as { deviceId?: unknown }).deviceId;
+      assertHistoryWrite(db, threadId, conversationId, typeof device === "string" ? device : undefined);
+    }
   }
   if (name === "agentLogs.append" && (typeof holder !== "string" || !holder.startsWith("device:"))) {
     throw new RpcError("BAD_REQUEST", "Only a computer writes an agent’s log here.");
@@ -172,11 +177,11 @@ const routedCommit = async (ctx: OwnerContext, raw: unknown, invoke: (args: unkn
   const { ticket, ...args } = (raw ?? {}) as Record<string, unknown>;
   const { db } = ctx;
   if (typeof ticket === "string") {
-    const pending = db.one<{ thread_id: string; expires: number }>(
-      "SELECT thread_id,expires FROM history_uploads WHERE ticket=?",
+    const pending = db.one<{ thread_id: string; conversation_id: string; expires: number }>(
+      "SELECT thread_id,conversation_id,expires FROM history_uploads WHERE ticket=?",
       ticket,
     );
-    if (!pending || pending.thread_id !== args.threadId || pending.expires < Date.now())
+    if (!pending || pending.thread_id !== args.threadId || pending.conversation_id !== args.conversationId || pending.expires < Date.now())
       throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
     try {
       if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", pending.thread_id))
@@ -246,20 +251,22 @@ export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: stri
 };
 
 export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  // Includes sessions belonging to the conversation itself, not just helpers.
+  // Before activation, keep the deployed conversation deletion semantics.
+  // Uploads and tags alone do not authorize deleting an entire thread.
+  if (!db.one("SELECT 1 FROM history_enabled")) return deleteConversationAgentLogs(db, jobs, conversationId);
   const rows = db.all<{ thread_id: string }>(
     `SELECT thread_id FROM history_routes WHERE conversation_id = ?
      UNION SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?
      UNION SELECT thread_id FROM claude_sessions WHERE conversation_id = ?
-     UNION SELECT thread_id FROM history_uploads WHERE conversation_id = ?
      UNION SELECT thread_id FROM agent_threads WHERE conversation_id = ?`,
     conversationId,
     conversationId,
     conversationId,
     conversationId,
-    conversationId,
   );
-  for (const row of rows) deleteThreadHistory(db, jobs, row.thread_id);
+  for (const { thread_id } of rows) {
+    if (ownsHistory(db, thread_id, conversationId)) deleteThreadHistory(db, jobs, thread_id);
+  }
 };
 
 const enqueuePurge = (ctx: OwnerContext): void => {
@@ -321,6 +328,7 @@ const eraseAccountPage = async (ctx: OwnerContext): Promise<boolean> => {
     reclaimHistoryPage(ctx, table);
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
+  ctx.db.run("DELETE FROM history_conflicts");
   if (ctx.db.memory && [...ctx.db.memory.keys()].some((key) => key.startsWith("history.writers:"))) return true;
   if (ctx.env.CONVERSATION_ARCHIVE) {
     for (const prefix of [historyRoot, agentLogsPrefix, ownerPrefix]) {
@@ -359,7 +367,10 @@ const retireJob = (ctx: OwnerContext) => {
 };
 export const historyDomain = {
   name: "history",
-  migrations: [HISTORY_READER, STAGED_UPLOADS],
+  migrations: [HISTORY_READER, STAGED_UPLOADS, {
+    id: "history.1-ownership",
+    statements: ["CREATE TABLE history_conflicts(thread_id TEXT PRIMARY KEY)"],
+  }],
   jobs: {
     // Reader-only rollback: keep the interrupted cursor, but transfer no more
     // pages until a writer is restored. Never discard the durable wakeup.

@@ -1,3 +1,4 @@
+import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
@@ -628,6 +629,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   noteConversationSocket(conversationId: string): SessionRevocations {
     noteConversationSocket(this.ownerStore().context(null).db, conversationId, Date.now());
     return this.sessionRevocations();
+  }
+
+  historyStorageReport(page: HistoryPage) {
+    return historyStorage(this.ctx.storage.sql, page);
   }
 
   contentStorageReport(page: ContentPage) {
