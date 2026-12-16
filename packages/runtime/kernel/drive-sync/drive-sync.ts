@@ -119,7 +119,6 @@ const WINDOWS = process.platform === "win32";
 const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
-const LIST_RETRY_MAX_MS = 5 * 60_000;
 // A transfer that failed is retried on its backoff; while it has failed at most this many times in a row, a worker that
 // goes to sleep is woken for the retry (later ones wait for the next wake).
 const RETRY_WAKE_MAX_FAILURES = 5;
@@ -313,25 +312,7 @@ export const startDriveSync = (deps: {
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
-  let listFailures = 0;
-  let listRetryAt = 0;
-  let listRetryTimer: (() => void) | null = null;
-  let lastAuthKey: string | null = null;
-  let authPausedKey: string | null = null;
   let localTimer: (() => void) | null = null;
-
-  const isAuthError = (error: unknown): boolean =>
-    error instanceof BackendRequestError && error.code === "UNAUTHENTICATED";
-
-  const authKeyOf = (auth: DriveSyncAuth): string =>
-    `${auth.baseUrl}\0${auth.owner}\0${auth.authToken}`;
-
-  const clearListRetry = () => {
-    listFailures = 0;
-    listRetryAt = 0;
-    listRetryTimer?.();
-    listRetryTimer = null;
-  };
   let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
   // Paths a download on demand, a placeholder or giving space back is working on outside a pass's own jobs. A pass
   // neither plans for nor deletes them meanwhile: such a file is briefly not at its name while it is swapped.
@@ -847,7 +828,6 @@ export const startDriveSync = (deps: {
     try {
       return (await client.call("drive.changes", { sinceUpdatedAt: 0, limit: 1 })).cursor;
     } catch (error) {
-      if (isAuthError(error)) throw error;
       if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
         changesSupported = false;
       }
@@ -915,7 +895,6 @@ export const startDriveSync = (deps: {
       remoteCursor = cursor;
       return remote;
     } catch (error) {
-      if (isAuthError(error)) throw error;
       if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
         changesSupported = false;
       }
@@ -2130,18 +2109,6 @@ export const startDriveSync = (deps: {
   const failed = (rels: string | string[], error: unknown) => {
     const group = typeof rels === "string" ? [rels] : rels;
     if (group.length === 0) return;
-    if (isAuthError(error)) {
-      const currentAuth = deps.getAuth();
-      if (currentAuth) {
-        const key = authKeyOf(currentAuth);
-        if (authPausedKey !== key) {
-          authPausedKey = key;
-          clearListRetry();
-          log("sync-auth-paused", { path: group[0], error: describe(error) });
-        }
-      }
-      return;
-    }
     const failures = Math.max(...group.map((rel) => retryAt.get(rel)?.failures ?? 0)) + 1;
     const retryAfter = error instanceof BackendRequestError && error.retryAfterMs ? error.retryAfterMs : 0;
     const wait = Math.max(retryAfter, Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1)));
@@ -2325,21 +2292,6 @@ export const startDriveSync = (deps: {
       later(LOCK_RETRY_MS, schedule);
       return;
     }
-    const auth = deps.getAuth();
-    if (!auth) {
-      lastAuthKey = null;
-      authPausedKey = null;
-      clearListRetry();
-      return;
-    }
-    const currentAuthKey = authKeyOf(auth);
-    if (currentAuthKey !== lastAuthKey) {
-      if (authPausedKey !== null) remoteDirty = true;
-      lastAuthKey = currentAuthKey;
-      authPausedKey = null;
-      clearListRetry();
-    }
-    if (authPausedKey === currentAuthKey) return;
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
@@ -2348,35 +2300,13 @@ export const startDriveSync = (deps: {
     await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
-      if (listRetryAt > Date.now()) return;
       remoteDirty = false;
       try {
         remote = await refreshRemote(client);
-        clearListRetry();
-        authPausedKey = null;
       } catch (error) {
         remoteDirty = true;
-        if (isAuthError(error)) {
-          const latestAuth = deps.getAuth();
-          if (latestAuth && authKeyOf(latestAuth) === currentAuthKey) {
-            authPausedKey = currentAuthKey;
-            clearListRetry();
-            log("list-auth-paused", { error: describe(error) });
-          } else {
-            again = true;
-          }
-          return;
-        }
-        listFailures += 1;
-        const retryAfter = error instanceof BackendRequestError && error.retryAfterMs ? error.retryAfterMs : 0;
-        const wait = Math.max(retryAfter, Math.min(LIST_RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (listFailures - 1)));
-        listRetryAt = Date.now() + wait;
-        listRetryTimer?.();
-        listRetryTimer = later(wait, () => {
-          listRetryTimer = null;
-          schedule();
-        });
-        log("list-failed", { error: describe(error), retryInMs: wait, failures: listFailures });
+        log("list-failed", { error: describe(error) });
+        later(RETRY_BASE_MS, schedule);
         return;
       }
     }
