@@ -1,3 +1,4 @@
+import { retireStorage } from "../content-retirement.js";
 import {
   viewIndexId,
   type RemovedViewResult,
@@ -131,11 +132,28 @@ export const viewIndexDomain = {
     },
     "viewIndex.deleteForever": {
       ...baseDeleteForever,
-      handler: (ctx: OwnerContext, args: { ids?: string[]; all?: true }) => {
-        const ids = args.all
-          ? ctx.db.all<{ id: string }>("SELECT id FROM view_index WHERE removed_at IS NOT NULL").map((row) => row.id)
-          : (args.ids ?? []);
-        return withWriteScope(ctx.db, trashScopes(ids), () => baseDeleteForever.handler(ctx, args));
+      handler: async (ctx: OwnerContext, args: { ids?: string[]; all?: true }) => {
+        if (!args.all && !args.ids?.length) return baseDeleteForever.handler(ctx, args);
+        const deleted: string[] = [];
+        const requested = [...new Set(args.ids)];
+        const batch = 16;
+        for (;;) {
+          const ids = args.all
+            ? ctx.db.all<{ id: string }>(
+                "SELECT id FROM view_index WHERE removed_at<=? ORDER BY removed_at DESC LIMIT ?", ctx.now, batch,
+              ).map(({ id }) => id)
+            : requested.splice(0, batch);
+          if (!ids.length) break;
+          const result = ctx.storage.transactionSync(() => {
+            const selected = withWriteScope(ctx.db, trashScopes(ids), () => baseDeleteForever.handler(ctx, { ids }));
+            retireStorage(ctx, selected.deleted);
+            return selected;
+          });
+          deleted.push(...result.deleted);
+          if (args.all ? ids.length < batch : !requested.length) break;
+          await scheduler.wait(0);
+        }
+        return { deleted };
       },
     },
     "viewIndex.setKind": {

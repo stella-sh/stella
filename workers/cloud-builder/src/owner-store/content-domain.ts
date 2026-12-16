@@ -41,7 +41,7 @@ const run = (ctx: OwnerContext) => {
 
 const scoped = [
   ["view_storage", "view_id"], ["view_storage_views", "view_id"], ["content_storage", "view_id"],
-  ["view_helpers", "id"], ["view_purged", "id"], ["view_index", "id"],
+  ["content_retired", "view_id"], ["view_helpers", "id"], ["view_purged", "id"], ["view_index", "id"],
 ] as const;
 
 // IDs are conversation/slug with ASCII components. The next byte after '/'

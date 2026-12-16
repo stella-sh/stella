@@ -1,3 +1,4 @@
+import { retirementDomain } from "./content-retirement.js";
 import { contentDomain } from "./content-domain.js";
 import { dormantDomain } from './dormant-threads.js';
 import { eventArchiveDomain } from "./event-archive.js";
@@ -112,6 +113,7 @@ export const ownerDomains: OwnerDomain[] = [
   archiveDomain,
   dormantDomain,
   contentDomain,
+  retirementDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

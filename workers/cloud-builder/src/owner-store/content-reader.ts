@@ -1,3 +1,4 @@
+import { useStorage } from "./content-retirement.js";
 import { createHash } from "node:crypto";
 import { RpcError } from "./errors.js";
 import type { OwnerContext, OwnerDbReader } from "./registry.js";
@@ -125,11 +126,13 @@ export const prepareContent = (ctx: OwnerContext, name: string, raw: unknown): P
   } else if (name === "viewIndex.record" || name === "viewIndex.setData") {
     if (typeof args.conversationId === "string" && typeof args.slug === "string") {
       if (purging(ctx, args.conversationId)) throw unavailable();
+      if (name === "viewIndex.record") useStorage(ctx, `${args.conversationId}/${args.slug}`);
       return warmContent(ctx, "view", `${args.conversationId}/${args.slug}`);
     }
   } else if (name === "viewStorage.get" || name === "viewStorage.write") {
     if (typeof args.viewId === "string") {
       if (name === "viewStorage.write" && purging(ctx, args.viewId.split("/")[0])) throw unavailable();
+      useStorage(ctx, args.viewId);
       return warmContent(ctx, "storage", args.viewId);
     }
   } else if (typeof args.scheduleId === "string" && ["schedules.get", "schedules.tool", "schedules.update", "schedules.remove", "schedules.runNow"].includes(name)) {
