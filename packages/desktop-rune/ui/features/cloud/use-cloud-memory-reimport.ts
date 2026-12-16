@@ -285,7 +285,7 @@ export function useCloudMemoryReimport(): CloudMemoryReimportView {
       status: statusRef.current,
       issueCode: null,
     });
-    backendClient.reconnect();
+    backendClient.retryFailed();
     return false;
   }, [publishOrdinaryStatus]);
 

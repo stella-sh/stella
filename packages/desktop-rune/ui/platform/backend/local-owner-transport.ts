@@ -54,6 +54,9 @@ export const routeLiveTransport = (
         if (open.delete(entry)) entry.stop();
       };
     },
+    retryFailed() {
+      if (!local()) cloud.retryFailed?.();
+    },
     reconnect() {
       const now = local() && owner() !== null;
       for (const entry of open) {
@@ -72,6 +75,7 @@ export const routeLiveTransport = (
 export const socketLiveTransport = (client: BackendClient, getSubject: () => string | null): BackendLiveTransport => ({
   watch: (view, args, handlers) =>
     client.watch(view as never, args as never, handlers.onValue, handlers.onError),
+  retryFailed: () => client.retryFailed(),
   reconnect: () => client.noteSubject(getSubject()),
   nudge: () => client.nudge(),
 });

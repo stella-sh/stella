@@ -119,6 +119,7 @@ export type BackendLiveTransport = {
       onUnavailable: () => void;
     },
   ): () => void;
+  retryFailed?(): void;
   reconnect(): void;
   nudge(): void;
 };
@@ -133,6 +134,7 @@ export type BackendClientOptions = {
 };
 
 type Listener = {
+  lastFinal?: BackendRequestError;
   onValue: (value: unknown) => void;
   onError?: (error: BackendRequestError) => void;
 };
@@ -322,9 +324,10 @@ export class BackendClient {
     };
     subscription.listeners.add(listener);
     if (subscription.hasValue) onValue(subscription.value as ViewResult<K>);
-    else if (subscription.failure) onError?.(subscription.failure);
+    else if (subscription.failure) this.notifyError(listener, subscription.failure);
     this.cancelIdleClose();
-    this.ensureSocket();
+    if (this.reconnectTimer && this.reconnectWaitsForToken && !subscription.failure) this.nudge();
+    else this.ensureSocket();
     const owned = subscription;
     return () => {
       if (!owned.listeners.delete(listener)) return;
@@ -465,7 +468,25 @@ export class BackendClient {
 
   reconnect(): void {
     this.forceTokenOnConnect = true;
-    this.restart();
+    this.resetWatches();
+  }
+
+  /** A user retry isn't an account change: leave healthy watches (and their snapshots) alone. */
+  retryFailed(): void {
+    if (this.liveTransport?.retryFailed) {
+      this.liveTransport.retryFailed();
+      return;
+    }
+    for (const sub of this.subscriptions.values()) {
+      if (!sub.failure) continue;
+      for (const listener of sub.listeners) delete listener.lastFinal;
+      this.cancelRetry(sub);
+      delete sub.failure;
+      if (this.subscriptionsById.delete(sub.id)) this.sendFrame({ t: "unsub", id: sub.id });
+      sub.stopTransport?.();
+      this.subscribeAgain(sub);
+    }
+    if (!this.liveTransport && !this.socket && !this.connecting) this.restart();
   }
 
   private restart(): void {
@@ -514,24 +535,26 @@ export class BackendClient {
     const changed = !!this.liveTransport || subject !== (this.expectedSubject ?? this.socketSubject);
     this.expectedSubject = subject;
     if (!changed && subject !== null && this.servesSubject(subject)) return;
-    if (changed || subject === null) {
-      this.clearCachedValues();
-      this.subscriptionsById.clear();
-      for (const sub of this.subscriptions.values()) {
-        this.cancelRetry(sub);
-        delete sub.failure;
-        sub.stopTransport?.();
-        delete sub.stopTransport;
-        sub.id = String(this.nextSubscriptionId++);
-        this.subscriptionsById.set(sub.id, sub);
-      }
+    if (changed || subject === null) this.resetWatches();
+    else this.restart();
+  }
+
+  // Also used by website reconnect(), which can signal a change of account without a subject.
+  private resetWatches(): void {
+    this.clearCachedValues();
+    this.subscriptionsById.clear();
+    for (const sub of this.subscriptions.values()) {
+      this.cancelRetry(sub);
+      delete sub.failure;
+      sub.stopTransport?.();
+      delete sub.stopTransport;
+      sub.id = String(this.nextSubscriptionId++);
+      this.subscriptionsById.set(sub.id, sub);
     }
     this.restart();
-    if (this.liveTransport) {
-      for (const sub of this.subscriptions.values()) {
-        if (!this.liveTransport) break;
-        this.openOnTransport(sub, this.liveTransport);
-      }
+    for (const sub of this.subscriptions.values()) {
+      if (!this.liveTransport) break;
+      this.openOnTransport(sub, this.liveTransport);
     }
   }
 
@@ -574,7 +597,6 @@ export class BackendClient {
     if (
       this.disposed ||
       this.liveTransport ||
-      this.expectedSubject === null ||
       this.socket ||
       this.connecting ||
       this.reconnectTimer ||
@@ -616,12 +638,8 @@ export class BackendClient {
         this.connecting = false;
         if (this.disposed || this.subscriptions.size === 0) return;
         if (!token) {
-          for (const sub of this.subscriptionsById.values()) {
-            if (sub.failure?.code !== "UNAUTHENTICATED") {
-              this.deliverError(sub, { code: "UNAUTHENTICATED", message: "Sign in to load this.", retryable: false });
-            }
-          }
-          this.scheduleReconnect({ waitsForToken: true });
+          this.failAll({ code: "UNAUTHENTICATED", message: "Sign in to load this.", retryable: false });
+          if (this.subscriptions.size > 0) this.scheduleReconnect({ waitsForToken: true });
           return;
         }
         if (credential) this.openSocket(token, credential);
@@ -767,13 +785,14 @@ export class BackendClient {
   // Only the socket owner retries. Desktop/phone bridges forward its notifications.
   // Retire the wire id during backoff so neither a late frame nor onopen can race the timer.
   private subscriptionError(sub: Subscription, error: BackendError): void {
-    this.subscriptionsById.delete(sub.id);
-    this.sendFrame({ t: "unsub", id: sub.id });
+    // A final error ends polling, not the server's watch. A later write can still produce a value.
     if (!error.retryable || ["NOT_FOUND", "FORBIDDEN", "UNAUTHENTICATED"].includes(error.code)) {
       this.cancelRetry(sub);
       this.deliverError(sub, { ...error, retryable: false });
       return;
     }
+    this.subscriptionsById.delete(sub.id);
+    this.sendFrame({ t: "unsub", id: sub.id });
     if (!sub.retry) {
       sub.retry = { attempt: 0, dueAt: 0 };
       // Cold loads use the normal lookup budget. Never replace a good snapshot with an outage.
@@ -787,10 +806,15 @@ export class BackendClient {
     retry.dueAt = Date.now() + delay;
     retry.timer = setTimeout(() => {
       delete retry.timer;
-      sub.id = String(this.nextSubscriptionId++);
-      this.subscriptionsById.set(sub.id, sub);
-      this.sendFrame({ t: "sub", id: sub.id, view: sub.view, args: sub.args, patch: 1 });
+      this.subscribeAgain(sub);
     }, delay);
+  }
+
+  private subscribeAgain(sub: Subscription): void {
+    sub.id = String(this.nextSubscriptionId++);
+    this.subscriptionsById.set(sub.id, sub);
+    if (this.liveTransport) this.openOnTransport(sub, this.liveTransport);
+    else this.sendFrame({ t: "sub", id: sub.id, view: sub.view, args: sub.args, patch: 1 });
   }
 
   private deliverValue(subscription: Subscription, value: unknown): void {
@@ -798,7 +822,10 @@ export class BackendClient {
     delete subscription.failure;
     subscription.hasValue = true;
     subscription.value = value;
-    this.eachListener(subscription, (listener) => listener.onValue(value));
+    this.eachListener(subscription, (listener) => {
+      delete listener.lastFinal;
+      listener.onValue(value);
+    });
   }
 
   private deliverError(subscription: Subscription, error: BackendError): void {
@@ -808,7 +835,17 @@ export class BackendClient {
     }
     const failure = new BackendRequestError(error);
     subscription.failure = failure;
-    this.eachListener(subscription, (listener) => listener.onError?.(failure));
+    this.eachListener(subscription, (listener) => this.notifyError(listener, failure));
+  }
+
+  private notifyError(listener: Listener, failure: BackendRequestError): void {
+    // Deduplicate per listener, not per watch: a new read still needs its own rejection.
+    const last = listener.lastFinal;
+    if (!this.liveTransport && !failure.retryable) {
+      if (last?.code === failure.code && last.reason === failure.reason && last.message === failure.message) return;
+      listener.lastFinal = failure;
+    } else delete listener.lastFinal;
+    listener.onError?.(failure);
   }
 
   private eachListener(
@@ -837,10 +874,12 @@ export class BackendClient {
   }
 
   private failAll(error: BackendError): void {
+    const epoch = this.connectEpoch;
     for (const subscription of [...this.subscriptions.values()]) {
-      if (subscription.failure && !subscription.failure.retryable) continue;
+      if (this.disposed || epoch !== this.connectEpoch) return;
+      if (!subscription.listeners.size) continue;
       this.cancelRetry(subscription);
-      this.subscriptionsById.delete(subscription.id);
+      this.subscriptionsById.set(subscription.id, subscription);
       this.deliverError(subscription, error);
     }
   }

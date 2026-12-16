@@ -209,6 +209,7 @@ export const createBackendLiveApi = (options: BackendLiveApiOptions) => {
         watch: fromWindow(watch),
         unwatch: notifyFromWindow(onUnwatch),
         setAccount: notify(onAccount),
+        retryFailed: notify(() => held?.lease.client.retryFailed()),
         nudge: notify(onNudge),
         onEvent: subscribe(backendLiveEvent),
       },

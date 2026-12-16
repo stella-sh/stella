@@ -336,7 +336,7 @@ export function useCloudMemoryPreference(): CloudMemoryPreferenceView {
           issue: null,
           issueCode: null,
         }));
-        backendClient.reconnect();
+        backendClient.retryFailed();
         return false;
       }
       retryPlanRef.current = null;
