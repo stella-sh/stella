@@ -17,7 +17,7 @@
  * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
-import { viewDriveHrefPath, viewDrivePicturePath, viewHrefProblem } from "./links";
+import { viewDriveHrefPath, viewDriveMediaPath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -102,14 +102,14 @@ export function htmlViewProblems(source: string): string[] {
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b/iu.test(source)) problems.push("WebSocket doesn't work in a view; use stella.fetch.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
-  // link must name a Drive file, a picture a Drive image.
+  // link must name a Drive file, a source a Drive image, video or audio file.
   const stellaLinks = new Set<string>();
   for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
     const value = match[3]!;
     if (value.includes("{")) continue;
     const problem = match[1]!.toLowerCase() === "href"
       ? viewHrefProblem(value)
-      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+      : viewDriveMediaPath(value) ? null : `src "${value.slice(0, 80)}" needs stella://drive/<path> of a visible image, video or audio file.`;
     if (problem) stellaLinks.add(problem);
   }
   problems.push(...[...stellaLinks].slice(0, 5));
