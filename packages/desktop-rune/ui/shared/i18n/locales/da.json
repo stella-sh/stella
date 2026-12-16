@@ -5308,6 +5308,15 @@
       "emptyTitle": "Ingen filer endnu",
       "emptyBody": "Filer fra Stella dukker op her.",
       "recentlyDeleted": "Nyligt slettet",
+      "copies": {
+        "title": "Automatiske kopier",
+        "about": "Stella gemmer kopier af filer, der linkes til i svar og visninger, så du kan åbne dem på andre enheder.",
+        "empty": "Ingen automatiske kopier i Drive.",
+        "remove": "Fjern kopi",
+        "removeAll": "Fjern alle kopier",
+        "impact": "De originale filer bliver, hvor de er. Den oprindelige enhed skal muligvis være online, for at du kan åbne linkene igen.",
+        "loadFailed": "Kunne ikke indlæse automatiske kopier."
+      },
       "otherFiles": "Andre filer",
       "otherFilesLabel": "Andre filer, {count}",
       "otherFilesTitle": "Kode, logge, arkiver og resten",

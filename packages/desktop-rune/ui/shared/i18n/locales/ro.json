@@ -5352,6 +5352,15 @@
       "emptyTitle": "Niciun fișier încă",
       "emptyBody": "Fișierele de la Stella apar aici.",
       "recentlyDeleted": "Șterse recent",
+      "copies": {
+        "title": "Copii automate",
+        "about": "Stella salvează copii ale fișierelor către care trimit linkurile din răspunsuri și vizualizări, ca să le poți deschide pe alte dispozitive.",
+        "empty": "Nu există copii automate în Drive.",
+        "remove": "Elimină copia",
+        "removeAll": "Elimină toate copiile",
+        "impact": "Fișierele originale rămân la locul lor. Pentru a redeschide linkurile, este posibil ca dispozitivul sursă să trebuiască să fie online.",
+        "loadFailed": "Nu s-au putut încărca copiile automate."
+      },
       "otherFiles": "Alte fișiere",
       "otherFilesLabel": "Alte fișiere, {count}",
       "otherFilesTitle": "Cod, jurnale, arhive și restul",

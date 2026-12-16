@@ -1,3 +1,5 @@
+import { isLinkedFilePath } from "@stella/contracts/device-files";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { useCallback } from "react";
 import { confirmedDriveEntry, type ConversationFileEntry } from "@/features/workspace-display/derive-conversation-files";
 import { resolveDrivePathKind } from "./drive-folder";
@@ -43,6 +45,11 @@ export const openConversationFile = async (
   const generation = deviceFilesGeneration();
   try {
     const file = entry.cloudDriveFile!;
+    if (!entry.payload.cloudDriveOwner && isLinkedFilePath(file.path)) {
+      await openReplyFile(file.path);
+      onOpened?.();
+      return true;
+    }
     const opened = file.kind === "link"
       ? confirmedDriveEntry(entry, await resolveDrivePathKind(file.path, entry.payload.cloudDriveOwner).catch(() => "missing" as const))
       : entry;

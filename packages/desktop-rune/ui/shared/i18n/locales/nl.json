@@ -5308,6 +5308,15 @@
       "emptyTitle": "Nog geen bestanden",
       "emptyBody": "Bestanden van Stella verschijnen hier.",
       "recentlyDeleted": "Onlangs verwijderd",
+      "copies": {
+        "title": "Automatische kopieën",
+        "about": "Stella bewaart kopieën van bestanden waarnaar in antwoorden en weergaven wordt gelinkt, zodat je ze op andere apparaten kunt openen.",
+        "empty": "Geen automatische kopieën in Drive.",
+        "remove": "Kopie verwijderen",
+        "removeAll": "Alle kopieën verwijderen",
+        "impact": "De oorspronkelijke bestanden blijven staan. Mogelijk moet het bronapparaat online zijn om de links opnieuw te openen.",
+        "loadFailed": "Kan automatische kopieën niet laden."
+      },
       "otherFiles": "Andere bestanden",
       "otherFilesLabel": "Andere bestanden, {count}",
       "otherFilesTitle": "Code, logs, archieven en de rest",

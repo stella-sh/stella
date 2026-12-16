@@ -5264,6 +5264,15 @@
       "emptyTitle": "아직 파일이 없습니다",
       "emptyBody": "Stella가 보낸 파일이 여기에 표시됩니다.",
       "recentlyDeleted": "최근 삭제된 항목",
+      "copies": {
+        "title": "자동 복사본",
+        "about": "다른 기기에서도 열 수 있도록 Stella가 답변과 뷰에 링크된 파일의 복사본을 저장합니다.",
+        "empty": "드라이브에 자동 복사본이 없습니다.",
+        "remove": "복사본 삭제",
+        "removeAll": "모든 복사본 삭제",
+        "impact": "원본 파일은 그대로 유지됩니다. 링크를 다시 열려면 원본 기기가 온라인 상태여야 할 수 있습니다.",
+        "loadFailed": "자동 복사본을 불러오지 못했습니다."
+      },
       "otherFiles": "기타 파일",
       "otherFilesLabel": "기타 파일, {count}개",
       "otherFilesTitle": "코드, 로그, 압축 파일 등",
