@@ -96,9 +96,12 @@ jobs:
         run: |
           set -euo pipefail
           RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light --example shader_first_use
-          ls "$RUNNER_TEMP/hlsl" | grep -c '\.hlsl$'
+          # None when the offline archives cover every built-in: then there is no wgpu pack to rebuild.
+          mkdir -p "$RUNNER_TEMP/hlsl"
+          echo "CAPTURED=$(find "$RUNNER_TEMP/hlsl" -name '*.hlsl' | wc -l | tr -d ' ')" | tee -a "$GITHUB_ENV" "$RUNNER_TEMP/summary.txt"
 
       - name: Regenerate the uber/pass bytecode and the wgpu pack
+        if: env.CAPTURED != '0'
         working-directory: rune
         run: |
           set -euo pipefail
