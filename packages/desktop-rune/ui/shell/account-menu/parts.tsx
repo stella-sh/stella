@@ -37,7 +37,7 @@ export function SelectedDot({ on }: { on: boolean }) {
   const t = useTokens();
   return (
     <box w={8} h={8} center shrink={false}>
-      {on ? <box w={7} h={7} radius={4} fill={t.c.primary} /> : null}
+      {on ? <box w={7} h={7} radius={radius.full} fill={t.c.primary} /> : null}
     </box>
   );
 }
@@ -71,7 +71,7 @@ export function MenuPageHeader({ title, onBack }: { title: string; onBack: () =>
   const t = useT();
   return (
     <row w="full" h={30} px={4} gap={4} align="center" shrink={false}>
-      <IconButton id="account-menu-back" icon={Icons.stella.ChevronLeft} label={t("common.back")} size="sm" onPress={onBack} autoFocus />
+      <IconButton id="account-menu-back" icon={Icons.stella.ChevronLeft} label={t("common.back")} size="sm" onPress={onBack} />
       <MenuText size="md" w={650} tone="strong" grow>{title}</MenuText>
     </row>
   );
