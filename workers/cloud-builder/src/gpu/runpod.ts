@@ -2,15 +2,7 @@ import { Buffer } from "node:buffer";
 import { isIP } from "node:net";
 import { gzipSync } from "node:zlib";
 import { isPublicAddress } from "@stella/views/network";
-import {
-  GpuNotSubmitted,
-  providerToken,
-  type GpuCredential,
-  type GpuInstance,
-  type GpuNeeds,
-  type GpuOffer,
-  type GpuProvider,
-} from "./provider.js";
+import { GpuNotSubmitted, type GpuInstance, type GpuNeeds, type GpuOffer, type GpuProvider } from "./provider.js";
 
 export const POD_PREFIX = "stella-gpu-proto-";
 const POD_NAME = new RegExp(`^${POD_PREFIX}[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$`);
@@ -132,10 +124,11 @@ function matches(pod: Pod, offer: GpuOffer, dataCenterIds?: string[]) {
 }
 
 export class RunPodProvider implements GpuProvider {
-  readonly #apiKey: GpuCredential;
+  readonly #apiKey: string;
 
-  constructor(apiKey: GpuCredential) {
-    this.#apiKey = apiKey;
+  constructor(apiKey: string) {
+    if (!apiKey.trim()) throw new Error("GPU provider not configured");
+    this.#apiKey = apiKey.trim();
   }
 
   async #request(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: string) {
@@ -143,7 +136,7 @@ export class RunPodProvider implements GpuProvider {
     // a pod's command can contain a job-scoped bootstrap capability.
     const response = await fetch(`https://api.runpod.io/v2${path}`, {
       method,
-      headers: { authorization: `Bearer ${await providerToken(this.#apiKey)}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${this.#apiKey}`, "content-type": "application/json" },
       redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(method === "POST" ? 30_000 : 10_000),

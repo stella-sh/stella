@@ -1,15 +1,7 @@
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
 import { isPublicAddress } from "@stella/views/network";
-import {
-  GpuNotSubmitted,
-  providerToken,
-  type GpuCredential,
-  type GpuInstance,
-  type GpuNeeds,
-  type GpuOffer,
-  type GpuProvider,
-} from "./provider.js";
+import { GpuNotSubmitted, type GpuInstance, type GpuNeeds, type GpuOffer, type GpuProvider } from "./provider.js";
 
 const IMAGE = "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime";
 const PREFIX = "stella-gpu-proto-";
@@ -105,10 +97,11 @@ function directInstance(row: Contract): GpuInstance {
 class VastNotFound extends Error {}
 
 export class VastProvider implements GpuProvider {
-  readonly #apiKey: GpuCredential;
+  readonly #apiKey: string;
 
-  constructor(apiKey: GpuCredential) {
-    this.#apiKey = apiKey;
+  constructor(apiKey: string) {
+    if (!apiKey.trim()) throw new Error("GPU provider not configured");
+    this.#apiKey = apiKey.trim();
   }
 
   async #request<T>(path: string, method: "GET" | "PUT" | "DELETE" = "GET", body?: string): Promise<T> {
@@ -116,7 +109,7 @@ export class VastProvider implements GpuProvider {
     // instance's arguments may include the single-lease SSH host identity.
     const response = await fetch(`https://console.vast.ai/api/${path}`, {
       method,
-      headers: { authorization: `Bearer ${await providerToken(this.#apiKey)}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${this.#apiKey}`, "content-type": "application/json" },
       redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(method === "PUT" ? 30_000 : 10_000),

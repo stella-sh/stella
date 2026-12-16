@@ -29,12 +29,3 @@ export interface GpuProvider {
   get(jobId: string, id: string): Promise<GpuInstance | null>;
   destroy(jobId: string, id: string): Promise<void>;
 }
-
-// Store bindings are attached only on the approved release line. The direct
-// Worker secret form remains usable for self-hosts. Never cache across requests.
-export type GpuCredential = string | SecretsStoreSecret;
-export const providerToken = async (credential: GpuCredential) => {
-  const value = typeof credential === "string" ? credential : await credential.get();
-  if (!value?.trim()) throw new Error("GPU provider not configured");
-  return value.trim();
-};

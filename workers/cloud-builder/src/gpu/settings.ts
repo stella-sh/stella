@@ -1,24 +1,14 @@
-import type { GpuCredential } from "./provider.js";
 import { releasingStub } from "../rpc-release.js";
 
-// Drain only new allocations. The provider keys must remain available to
-// meter, recover, stop and verify existing rentals (including lost replies).
-export const draining = (env: Cloudflare.Env, provider: "runpod" | "vast") => {
-  const drain = (env as Cloudflare.Env & { GPU_DRAIN?: string }).GPU_DRAIN?.trim().toLowerCase();
-  if (!drain || drain === "off") return false;
-  if (drain === "runpod" || drain === "vast") return drain === provider;
-  return true; // all, or an unrecognised value: fail closed for new rentals.
-};
-
-// Use dedicated provider keys per environment. Leave unset until launch.
+// Use dedicated provider accounts per environment. Leave unset until launch.
 export const settings = (env: Cloudflare.Env) => {
   const {
     GPU_RUNPOD_KEY: runpod,
     GPU_VAST_KEY: vast,
     GPU_REMINDER_SECONDS,
   } = env as Cloudflare.Env & {
-    GPU_RUNPOD_KEY?: GpuCredential;
-    GPU_VAST_KEY?: GpuCredential;
+    GPU_RUNPOD_KEY?: string;
+    GPU_VAST_KEY?: string;
     GPU_REMINDER_SECONDS?: string;
   };
   if (!runpod && !vast) return null;
