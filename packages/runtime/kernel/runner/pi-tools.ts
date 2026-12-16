@@ -12,7 +12,6 @@ import {
   executeModelToolCall,
 } from "../agent-runtime/tool-adapters.js";
 import type { AgentToolResult } from "../agent-core/types.js";
-import { runStep } from "../shared/step-gate.js";
 import { buildDemotedCodeSuffix } from "../tools/code-catalog.js";
 import { CODE_TOOL_NAME, toolRequiresExplicitApproval } from "../tools/code-tool.js";
 import { CODE_TOOL_ORCHESTRATOR_DESCRIPTION } from "../tools/defs/code-def.js";
@@ -251,9 +250,7 @@ export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => {
           stellaDataDir: context.stellaDataDir,
           store: context.runtimeStore,
           toolExecutor: async (toolName, toolArgs, toolContext, signal, onUpdate, onHeld) =>
-            await runStep({ owner: call.agentId ?? call.conversationId, task: call.agentType !== "orchestrator" }, signal, () =>
-              context.toolHost.executeTool(toolName, toolArgs, toolContext, signal, onUpdate, onHeld),
-            ),
+            await context.toolHost.executeTool(toolName, toolArgs, toolContext, signal, onUpdate, onHeld),
           hookEmitter: context.hookEmitter,
           allowedToolNames,
           ...(call.agentTools && call.name === CODE_TOOL_NAME ? { codeAgentTools: call.agentTools } : {}),

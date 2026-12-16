@@ -144,8 +144,8 @@ export class RuntimeHostAdapter {
     activeRuntimeDir() {
         return this.host.activeRuntimeDir();
     }
-    canActivateRuntime(patient) {
-        return this.host.canActivateRuntime(patient);
+    canActivateRuntime() {
+        return this.host.canActivateRuntime();
     }
     activateRuntime(targetDir, rollback, commit, sourceDir) {
         return this.host.activateRuntime(targetDir, rollback, commit, sourceDir);
@@ -185,6 +185,13 @@ export class RuntimeHostAdapter {
         }
         const health = await this.host.health().catch(() => null);
         return health?.answering === true;
+    }
+    async working() {
+        if (!this.started) {
+            return false;
+        }
+        const health = await this.host.health().catch(() => null);
+        return health?.busy === true;
     }
     queueRuntimeConfigPatch(patch) {
         this.pendingConfig = {

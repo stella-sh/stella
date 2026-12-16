@@ -87,8 +87,7 @@ import {
   type ReleaseRefusal,
   type ReleaseVerdict,
 } from "./release-signature.js";
-import type { UpdatePatience } from "@stella/contracts/protocol/runtime-client";
-import { ADMISSION_TRIES, AutoTaker, type AutoCandidate } from "./auto-taker.js";
+import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
@@ -119,7 +118,9 @@ import {
   interfaceOnly,
   LOCALE_CATALOG_PREFIX,
   LAUNCHER_MANIFEST,
+  disturbs,
   restartsRuntime,
+  type Disturbs,
   type UpdatePlan,
 } from "./update-plan.js";
 import {
@@ -206,6 +207,8 @@ type AppSourceServiceOptions = {
   replying?: () => Promise<boolean>;
   /** A model answer is being generated now; an in-place interface swap waits only for this, not for a whole turn. */
   answering?: () => Promise<boolean>;
+  /** Anything running in the runtime: Stella's turn or a task. */
+  working?: () => Promise<boolean>;
   relaunch: (options?: { keepRuntime?: boolean; retained?: boolean }) => void;
   hasConnectedAccount: () => boolean;
   getBackendUrl: () => string | null;
@@ -762,7 +765,7 @@ export class AppSourceService {
   private autoUpdateTurningOff = 0;
   private readonly toldTasks = new Set<string>();
   private autoVersion: string | null = null;
-  private readonly disruptions = new Map<string, boolean>();
+  private readonly disruptions = new Map<string, Disturbs>();
   private announceTimer: NodeJS.Timeout | null = null;
   private announcing = false;
   private announceFailures = 0;
@@ -2494,15 +2497,15 @@ export class AppSourceService {
   }
 
   private async checkHandoff(automatic: boolean) {
-    const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
+    const why = automatic ? await this.momentPassed("moment", "tasks") : await this.activeHostActivityReason();
     if (why) throw new ActivationFailed("busy", why);
     if (await this.replyArriving(false)) throw new ActivationFailed("busy", "Stella is still answering.");
-    await requireIdleRuntime(this.options.live, automatic ? "take" : undefined);
+    await requireIdleRuntime(this.options.live);
   }
 
-  private async requireIdleWorker(patient?: UpdatePatience) {
+  private async requireIdleWorker() {
     try {
-      await requireIdleRuntime(this.options.live, patient);
+      await requireIdleRuntime(this.options.live);
     } catch (error) {
       throw new PlainFailure("in-progress", errorMessage(error));
     }
@@ -2549,9 +2552,7 @@ export class AppSourceService {
     const liveWorker = cls.mode === "runtime";
     const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
-    // A restart that replaces the worker cuts the same steps short, so going in by itself it looks for the same gap.
-    const replacesWorker = liveWorker || retain || (restart && restartsRuntime(paths));
-    if (liveWorker || retain || (recheck && replacesWorker)) await this.requireIdleWorker(recheck ? "look" : undefined);
+    if (liveWorker || retain) await this.requireIdleWorker();
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
     // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
@@ -2652,7 +2653,7 @@ export class AppSourceService {
     // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
     if (restart && !retain && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
-      const passed = recheck ? await this.momentPassed(recheck, restart && !retain) : null;
+      const passed = recheck ? await this.momentPassed(recheck, disturbs(cls.mode, Boolean(retain))) : null;
       if (passed) {
         this.options.log("app-source.moment-passed", { to: to.slice(0, 12), recheck, why: passed });
         throw new PlainFailure("in-progress", "Stella came back into use before this could go in. It goes in at the next quiet moment.");
@@ -2669,7 +2670,7 @@ export class AppSourceService {
         throw new AutomaticOff();
       }
       if (retain) await this.checkHandoff(Boolean(recheck));
-      if (liveWorker || (recheck && !retain && replacesWorker)) await this.requireIdleWorker(recheck ? "take" : undefined);
+      if (liveWorker) await this.requireIdleWorker();
       if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
       hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
@@ -2796,8 +2797,6 @@ export class AppSourceService {
           this.options.log("app-source.hold-commit-failed", { message: errorMessage(error) }),
         );
         this.mark("hold");
-        // Installing may have outlasted the gap. The version is in place, so this only waits for another one.
-        if (recheck && replacesWorker) await this.options.live.canActivateRuntime("take").catch(() => false);
         phase = "relaunching";
         this.logTimeline("relaunch");
         this.holdStateForRelaunch();
@@ -3232,10 +3231,6 @@ export class AppSourceService {
     this.options.log("app-source.rejection-sent", { draft: name, told: told === true });
   }
 
-  onRunEnded() {
-    this.auto.workEnded();
-  }
-
   private autoCandidates(): AutoCandidate[] {
     const state = this.state;
     if (state.busy || state.merging) return [];
@@ -3244,14 +3239,14 @@ export class AppSourceService {
     );
   }
 
-  private async autoMoment(key: string, restart: boolean | null, what: string): Promise<Moment | null> {
-    if (restart === null) {
+  private async autoMoment(key: string, impact: Disturbs | null, what: string): Promise<Moment | null> {
+    if (impact === null) {
       const quiet = this.busy ? 0 : ((await this.options.userQuietFor?.()) ?? Infinity);
       if (quiet >= AUTO_APPLY_QUIET_MS) return "quiet";
       this.auto.wait(key, AUTO_APPLY_RETRY_MS);
       return null;
     }
-    return this.quietMoment(key, restart, what);
+    return this.quietMoment(key, impact, what);
   }
 
   private draftCandidates(state: AppSourceState): AutoCandidate[] {
@@ -3282,12 +3277,13 @@ export class AppSourceService {
           this.auto.wait(key, AUTO_UPDATE_POLL_MS);
           return;
         }
-        const restart = await this.draftDisrupts(offer.sha).catch(() => null);
-        if (restart === null) {
+        const impact = await this.draftDisrupts(offer.sha).catch(() => null);
+        if (impact === null) {
           this.auto.wait(key, AUTO_UPDATE_POLL_MS);
           return;
         }
-        const moment = await this.autoMoment(key, restart, key);
+        const restart = impact === "restart";
+        const moment = await this.autoMoment(key, impact, key);
         if (!moment || !this.autoUpdateOn()) return;
         this.options.log("app-source.auto-update", { what: key.slice(0, 18), draft: offer.name, restart, moment });
         const name = offer.name;
@@ -3715,12 +3711,12 @@ export class AppSourceService {
     return (await this.activeHostActivityReason()) !== null;
   }
 
-  private async momentPassed(recheck: Recheck, disruptive: boolean): Promise<string | null> {
+  private async momentPassed(recheck: Recheck, what: Disturbs): Promise<string | null> {
     const activity = await this.activeHostActivityReason();
     if (activity) return activity;
-    if (await this.replyArriving(disruptive)) return "A reply is arriving.";
+    if (await this.replyArriving(what === "restart")) return "A reply is arriving.";
     if (!this.stellaInFront()) return null;
-    if (disruptive) {
+    if (await this.waitsForIdle(what)) {
       const alone = await this.leftAlone();
       return alone.alone ? null : alone.detail;
     }
@@ -5104,8 +5100,9 @@ export class AppSourceService {
       if (lands) {
         const to = await lands().catch(() => null);
         approved = to;
-        const restart = to ? await this.disrupts(to).catch(() => true) : true;
-        const moment = await this.autoMoment(key, restart, label);
+        const impact = to ? await this.disrupts(to).catch(() => "restart" as const) : "restart";
+        const restart = impact === "restart";
+        const moment = await this.autoMoment(key, impact, label);
         if (auto && !this.automaticAllowed(tried)) return;
         if (!moment) return;
         this.options.log("app-source.auto-update", { what: label, restart, moment });
@@ -5219,7 +5216,7 @@ export class AppSourceService {
   private retryUpdate(key: string, result: AppSourceActionResult) {
     if (!result.ok && result.reason === "in-progress") {
       const { refusals, inMs } = this.auto.defer(key);
-      if (refusals === 1 || refusals === ADMISSION_TRIES) {
+      if (refusals === 1) {
         this.options.log("app-source.update-deferred", { key, refusals, inMs, reason: result.error.slice(0, 200) });
       }
       return { failures: 0, inMs };
@@ -5238,8 +5235,8 @@ export class AppSourceService {
       run: async () => {
         // A release that swaps into the window waits like any interface change; one that restarts waits for a moment
         // a restart can take (never one that would move the window or interrupt a call).
-        const restart = (await plain.restartsFor().catch(() => true)) ?? true;
-        if (!(await this.autoMoment(key, restart, "plain update"))) return;
+        const impact = (await plain.disturbs().catch(() => null)) ?? "restart";
+        if (!(await this.autoMoment(key, impact, "plain update"))) return;
         const result = await this.applyPlain(true);
         // Taken, or one only the person may take (a version the supervisor went back from): not tried again by itself.
         if (result.ok || /went back from this version/.test(result.error ?? "")) {
@@ -5312,10 +5309,11 @@ export class AppSourceService {
     const entry: Wanted = { kind: "version", version, from: null, at: Date.now(), auto: true };
     if (installsItself(record)) {
       const key = `version:${version}`;
-      const restart = await this.disrupts(record.to).catch(() => null);
+      const impact = await this.disrupts(record.to).catch(() => null);
+      const restart = impact === "restart";
       let moment: Moment | null = null;
-      if (restart === null) this.auto.wait(key, AUTO_UPDATE_POLL_MS);
-      else moment = await this.autoMoment(key, restart, `version:${version.slice(0, 12)}`);
+      if (impact === null) this.auto.wait(key, AUTO_UPDATE_POLL_MS);
+      else moment = await this.autoMoment(key, impact, `version:${version.slice(0, 12)}`);
       if (!this.autoUpdateOn() || !moment) return;
       this.options.log("app-source.auto-update", { version: version.slice(0, 12), restart, moment });
       this.publish({
@@ -5551,8 +5549,9 @@ export class AppSourceService {
     let restart: boolean | null = null;
     let moment: Moment | null = null;
     if (installs) {
-      restart = await this.disrupts(record.to).catch(() => true);
-      moment = await this.autoMoment(key, restart, `account:${change.tip.slice(0, 12)}`);
+      const impact = await this.disrupts(record.to).catch(() => "restart" as const);
+      restart = impact === "restart";
+      moment = await this.autoMoment(key, impact, `account:${change.tip.slice(0, 12)}`);
       if (!moment) return;
     }
     this.options.log("app-source.account-change", {
@@ -5666,7 +5665,7 @@ export class AppSourceService {
     return (await this.preparer.peek(head, target.tip))?.to ?? null;
   }
 
-  private async disrupts(to: string) {
+  private async disrupts(to: string): Promise<Disturbs> {
     const cwd = this.options.stellaAppDir;
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const key = `${head}:${to}`;
@@ -5676,15 +5675,15 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, to, paths, undefined, { canonical: true });
-    if (this.options.handoff?.allows(to, cls)) return false;
-    const restart = cls.mode === "restart";
+    if (this.options.handoff?.allows(to, cls)) return "tasks";
+    const what = disturbs(cls.mode, false);
     if (!(cls.mode === "restart" && cls.transient)) {
-      this.disruptions.set(key, restart);
+      this.disruptions.set(key, what);
     }
-    return restart;
+    return what;
   }
 
-  private async draftDisrupts(sha: string) {
+  private async draftDisrupts(sha: string): Promise<Disturbs> {
     const cwd = this.options.stellaAppDir;
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const key = `draft:${head}:${sha}`;
@@ -5694,10 +5693,10 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
-    if (this.options.handoff?.allows(sha, cls)) return false;
-    const restart = cls.mode === "restart";
-    if (!(cls.mode === "restart" && cls.transient)) this.disruptions.set(key, restart);
-    return restart;
+    if (this.options.handoff?.allows(sha, cls)) return "tasks";
+    const what = disturbs(cls.mode, false);
+    if (!(cls.mode === "restart" && cls.transient)) this.disruptions.set(key, what);
+    return what;
   }
 
   /**
@@ -5764,7 +5763,12 @@ export class AppSourceService {
     return system !== null && system.ms >= AWAY_IDLE_MS;
   }
 
-  private async judgeMoment(restart: boolean): Promise<MomentJudgement> {
+  private async waitsForIdle(what: Disturbs): Promise<boolean> {
+    return what === "restart" || (what === "tasks" && (await this.options.working?.().catch(() => true)) === true);
+  }
+
+  private async judgeMoment(what: Disturbs): Promise<MomentJudgement> {
+    const restart = what === "restart";
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
     if (await this.replyArriving(restart)) {
@@ -5774,10 +5778,10 @@ export class AppSourceService {
       const held = restart ? await this.restartHeld() : null;
       return held ?? { moment: this.options.isUserAway?.() ? "away" : "unfocused" };
     }
-    if (restart) {
+    if (await this.waitsForIdle(what)) {
       const alone = await this.leftAlone();
       if (!alone.alone) return { moment: null, waitingOn: "in-use", detail: alone.detail };
-      return (await this.restartHeld()) ?? { moment: "idle", detail: alone.detail };
+      return (restart ? await this.restartHeld() : null) ?? { moment: "idle", detail: alone.detail };
     }
     if (this.busy) return { moment: null, waitingOn: "busy", detail: "Another update action is running." };
     const quiet = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;
@@ -5786,8 +5790,8 @@ export class AppSourceService {
       : { moment: null, waitingOn: "typing", detail: `Input to Stella ${Math.round(quiet)} ms ago.` };
   }
 
-  private async quietMoment(key: string, restart: boolean, what: string): Promise<Moment | null> {
-    const judged = await this.judgeMoment(restart);
+  private async quietMoment(key: string, impact: Disturbs, what: string): Promise<Moment | null> {
+    const judged = await this.judgeMoment(impact);
     const now = Date.now();
     const was = this.waits.get(what);
     if (judged.moment !== null) {
@@ -5810,7 +5814,7 @@ export class AppSourceService {
     this.waits.set(what, { on: judged.waitingOn, since: was?.since ?? now, loggedAt: now });
     this.options.log("app-source.update-waiting", {
       what,
-      restart,
+      restart: impact === "restart",
       waitingOn: judged.waitingOn,
       detail: judged.detail,
       ...(was ? { waitingMs: now - was.since } : {}),

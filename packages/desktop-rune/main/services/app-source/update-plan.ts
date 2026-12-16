@@ -91,6 +91,16 @@ export type ChangeSetClassification =
       retainable?: boolean;
     };
 
+/**
+ * What an update going in now would disturb. `tasks`: the window stays, but running tasks redo the step they are on. So
+ * while any runs it waits for the user to leave Stella alone, as a restart does; tasks never hold it back beyond that.
+ */
+export type Disturbs = "nothing" | "tasks" | "restart";
+
+/** `retained`: the host is replaced under a window that stays. */
+export const disturbs = (mode: ChangeSetClassification["mode"], retained: boolean): Disturbs =>
+  mode === "ui-swap" ? "nothing" : mode === "runtime" || retained ? "tasks" : "restart";
+
 const FULL_SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const CHANGE_SET_CACHE_LIMIT = 64;
 const changeSetCache = new Map<string, ChangeSetClassification>();

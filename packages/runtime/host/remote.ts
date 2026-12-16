@@ -1,7 +1,7 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import path from "node:path";
 import { isPrebuiltReleaseDir, resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
-import { UPDATE_GAP_WAIT_MS, UPDATE_SETTLE_MS, UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
+import { UPDATE_SETTLE_MS, UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -62,7 +62,6 @@ import type {
   RuntimeSleepRequest,
   RuntimeSleepResume,
   RuntimeSleepTicket,
-  UpdatePatience,
 } from "@stella/contracts/protocol/runtime-client";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord, type RuntimeTarget } from "./presence-keeper.js";
@@ -509,21 +508,21 @@ export class RemoteRuntimeHost {
     return this.heldForUpdate() === null;
   }
 
-  private update(connection: Connection, action: RuntimeUpdateRequest["action"], patient?: UpdatePatience) {
+  private update(connection: Connection, action: RuntimeUpdateRequest["action"]) {
     return connection.peer.request<RuntimeUpdateResult>(
       RUNTIME_UPDATE,
-      { action, attachmentId: connection.attachmentId, ...(patient ? { patient } : {}) } satisfies RuntimeUpdateRequest,
-      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_SETTLE_MS + (patient ? UPDATE_GAP_WAIT_MS : UPDATE_STEP_GRACE_MS)) },
+      { action, attachmentId: connection.attachmentId } satisfies RuntimeUpdateRequest,
+      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_SETTLE_MS + UPDATE_STEP_GRACE_MS) },
     );
   }
 
-  async canActivateRuntime(patient?: UpdatePatience): Promise<boolean> {
+  async canActivateRuntime(): Promise<boolean> {
     if (!(await this.settledForUpdate())) return false;
     const live = this.connection;
     if (!live) return true;
-    const result = await this.update(live, "check", patient).catch(() => null);
+    const result = await this.update(live, "check").catch(() => null);
     if (result?.ok !== true) {
-      getFileLogger()?.process("host.runtime-update-busy", { blockers: result?.blockers ?? ["no-answer"], patient: patient ?? null });
+      getFileLogger()?.process("host.runtime-update-busy", { blockers: result?.blockers ?? ["no-answer"] });
       return false;
     }
     return live === this.connection && (await this.settledForUpdate()) && live === this.connection;
