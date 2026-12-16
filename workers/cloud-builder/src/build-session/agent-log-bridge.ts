@@ -3,6 +3,7 @@ import {
   AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_HISTORY_MISSING_REASON,
   AGENT_LOG_MOVED_REASON,
+  AGENT_LOG_OWNERSHIP_CONFLICT_REASON,
   agentLogPayloadWithin,
   agentLogWireBytes,
   type AgentLogCalls,
@@ -560,6 +561,18 @@ const drainOnce = async (bridge: Bridge): Promise<number> => {
       log("info", "agent_log_appended", { threadId: head.thread_id, records: drafts.length, bytes, mirror: true });
     } catch (error) {
       if (settled) throw error;
+      // A disputed conversation may need reconciliation. Keep the durable
+      // mirror until that happens, or until a real handoff/reset fences it.
+      // It isn't a bad record and must not consume the failed-delivery budget.
+      if ((error as { reason?: unknown }).reason === AGENT_LOG_OWNERSHIP_CONFLICT_REASON) {
+        sql.exec(
+          "UPDATE agent_log_mirror SET due_at=? WHERE record_key IN (SELECT value FROM json_each(?))",
+          Date.now() + MIRROR_RETRY_MAX_MS,
+          JSON.stringify(keys),
+        );
+        log("error", "agent_log_mirror_disputed", { records: keys.length });
+        return agentLogMirrorPending(sql).count;
+      }
       if (attempts >= MIRROR_MAX_ATTEMPTS) {
         settleMirrorRows(sql, keys);
         log("error", "agent_log_mirror_dropped", { threadId: head.thread_id, records: keys.length, attempts, message: failureText(error) });

@@ -1,4 +1,4 @@
-import { agentLogDeviceHolder } from "@stella/contracts/backend/agent-logs";
+import { AGENT_LOG_OWNERSHIP_CONFLICT_REASON, agentLogDeviceHolder } from "@stella/contracts/backend/agent-logs";
 import { RpcError } from "./errors.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader } from "./registry.js";
 
@@ -21,7 +21,9 @@ export const historyHome = (db: OwnerDbReader, thread: string) => {
 // session uploads. Audit mismatches without changing delivery on that path.
 // Once activated, even the rollback reader must honor the stricter contract.
 export const historyDisagreement = (ctx: OwnerContext, message: string): void => {
-  if (ctx.historyPrefix || ctx.db.one("SELECT 1 FROM history_enabled")) throw new RpcError("CONFLICT", message);
+  if (ctx.historyPrefix || ctx.db.one("SELECT 1 FROM history_enabled")) {
+    throw new RpcError("CONFLICT", message, { reason: AGENT_LOG_OWNERSHIP_CONFLICT_REASON });
+  }
   console.warn("history_owner_disagreement");
 };
 
