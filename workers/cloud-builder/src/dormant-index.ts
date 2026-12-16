@@ -5,6 +5,7 @@ import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 export type DormantRef = { seq: number; thread: string; conversation: string; rank: number };
 export type DormantScope = { kind: "discard" | "thread" | "conversation" | "owner"; target: string; through: number };
 export type DirectoryBatch = { ref: DormantRef; keys: string[]; body?: string; incarnation?: string; session?: boolean };
+const RETIRE_PAGE = 16;
 export type RetiringDoc = { seq: number; thread: string; incarnation: string | null; session: number };
 
 // A namespace partition serves either event receipts or sleeper metadata,
@@ -121,7 +122,7 @@ export class DormantIndex {
     this.storage.kv.put("fence", id.fence);
     const [where, ...args] = this.selector(scope);
     return sql
-      .exec<RetiringDoc>(`SELECT seq,thread,incarnation,session FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
+      .exec<RetiringDoc>(`SELECT seq,thread,incarnation,session FROM docs WHERE ${where} ORDER BY seq LIMIT ${RETIRE_PAGE}`, ...args)
       .toArray();
   }
   async erase(id: ShelfId, scope: DormantScope, ack: number[]) {
@@ -129,7 +130,7 @@ export class DormantIndex {
       [where, ...args] = this.selector(scope);
     this.storage.kv.put("fence", id.fence);
     const docs = sql
-      .exec<{ seq: number; key: string }>(`SELECT seq,key FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
+      .exec<{ seq: number; key: string }>(`SELECT seq,key FROM docs WHERE ${where} ORDER BY seq LIMIT ${RETIRE_PAGE}`, ...args)
       .toArray();
     if (docs.some((doc) => !ack.includes(doc.seq))) return false;
     if (docs.length) {
@@ -138,6 +139,6 @@ export class DormantIndex {
       sql.exec("DELETE FROM docs WHERE seq IN (SELECT value FROM json_each(?))", JSON.stringify(ack));
     }
     sql.exec(`DELETE FROM refs WHERE (alias,seq) IN (SELECT alias,seq FROM refs WHERE ${where} LIMIT 512)`, ...args);
-    return docs.length < 32 && !sql.exec(`SELECT 1 FROM refs WHERE ${where} LIMIT 1`, ...args).toArray().length;
+    return docs.length < RETIRE_PAGE && !sql.exec(`SELECT 1 FROM refs WHERE ${where} LIMIT 1`, ...args).toArray().length;
   }
 }

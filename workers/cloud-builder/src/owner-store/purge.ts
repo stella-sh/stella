@@ -1,3 +1,4 @@
+import { eraseSession, type SessionEraseVerdict } from "./session-purge.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
 import { deleteConversationHistory } from "./history-routes.js";
@@ -79,7 +80,6 @@ const SESSION_ERASE_RETRY_MS = 30_000;
 
 type SessionEraseProgress = { cursor: string | null; retry: string[]; retryAt?: number; fixedDone: boolean };
 type SessionEraseBudget = { calls: number };
-type SessionEraseVerdict = "erased" | "not_ours" | "pending";
 
 const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEraseProgress =>
   ctx.storage.kv.get<SessionEraseProgress>(SESSION_ERASE_PREFIX + conversationId) ?? {
@@ -90,31 +90,6 @@ const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEr
 
 const forgetSessionEraseProgress = (ctx: OwnerContext, conversationId: string): void => {
   ctx.storage.kv.delete(SESSION_ERASE_PREFIX + conversationId);
-};
-
-const eraseSession = async (
-  ctx: OwnerContext,
-  sessionName: string,
-  requireRecordedOwner: boolean,
-): Promise<SessionEraseVerdict> => {
-  const sessions = ctx.env.BUILD_SESSIONS;
-  if (!sessions) return "erased";
-  try {
-    const response = await sessions.getByName(sessionName).fetch("https://build-session/erase-for-deletion", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ownerId: ctx.ownerId, requireRecordedOwner }),
-    });
-    const verdict = (await response.json().catch(() => null)) as { erased?: unknown; reason?: unknown } | null;
-    if (response.ok && verdict?.erased === true) return "erased";
-    if (response.status === 403) {
-      log("error", "thread_session_not_ours", { reason: String(verdict?.reason ?? "") });
-      return "not_ours";
-    }
-    return "pending";
-  } catch {
-    return "pending";
-  }
 };
 
 /** Asks these sessions to erase, at most SESSION_ERASE_CONCURRENCY at a time. */

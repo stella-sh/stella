@@ -1,4 +1,4 @@
-import { eraseBuildSession } from "./session-purge.js";
+import { canArchiveSession, eraseSession } from "./session-purge.js";
 import { placementRemoteThreadAgentId } from "@stella/contracts/placement-thread-id";
 import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
 import type { DormantRef, DormantScope } from "../dormant-index.js";
@@ -261,6 +261,17 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
     return false;
   const pack = capture(ctx, id, s.ticket + 1);
   if (!pack) return false;
+  // Keep the original row for legacy sessions which cannot confirm their
+  // owner independently. Computer sessions always require recorded ownership.
+  const thread = pack.rows.agent_threads?.[0];
+  if (thread && thread.placement !== "computer") {
+    const safe = await canArchiveSession(ctx, id);
+    if (!same(db, s) || !writable(db) || state(db)?.ticket !== s.ticket) return false;
+    if (!safe) {
+      db.run("INSERT OR REPLACE INTO dormant_recent(thread,until) VALUES(?,?)", id, ctx.now + DAY);
+      return false;
+    }
+  }
   const grouped = aliases(pack),
     body = JSON.stringify(pack),
     slot = eventSlot(tkey(id)),
@@ -553,7 +564,7 @@ export const sweepDormant = async (ctx: OwnerContext) => {
     }
     if (q.kind !== "discard") {
       for (const doc of docs) {
-        if (doc.session && !(await eraseBuildSession(ctx, doc.thread))) {
+        if (doc.session && (await eraseSession(ctx, doc.thread, true)) === "pending") {
           complete = false;
           return;
         }
@@ -635,7 +646,8 @@ const work = (ctx: OwnerContext, kind: string) => {
       try {
         if (kind === SEAL) await scan(ctx);
         else {
-          for (let count = 0; count < 8; count++) if (!(await sweepDormant(ctx))) break;
+          // At most 8 partitions × 16 sessions, with four concurrent calls.
+          await sweepDormant(ctx);
           if (db.one("SELECT 1 FROM dormant_drain LIMIT 1")) next(100);
           else ctx.jobs.cancel(kind);
         }
