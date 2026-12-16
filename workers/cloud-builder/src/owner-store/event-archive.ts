@@ -1,3 +1,4 @@
+import { RpcError } from "./errors.js";
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
@@ -152,18 +153,21 @@ export const coldReceipts = async (ctx: Read, keys: string[]): Promise<ReadonlyM
 
 export const coldThrough = (db: OwnerDbReader, threadId: string) =>
   db.one<{ through: number }>("SELECT through FROM event_cold WHERE thread_id=?", threadId)?.through ?? 0;
+const pageUnavailable = () => new RpcError("UNAVAILABLE", "Archived events are temporarily unavailable. Retry from the same cursor.", {
+  retryable: true,
+});
 export const readEventPage = async (
   ctx: Read,
   args: { threadId: string; after?: number },
   through: number,
   limit: number,
-): Promise<{ rows: EventRow[]; unavailable?: true }> => {
+): Promise<{ rows: EventRow[]; truncated: boolean }> => {
   const { threadId } = args,
     after = args.after ?? 0,
     db = ctx.db;
   const st = state(db),
     name = sector(db, eventSlot(threadId));
-  if (!st || !name) throw Error("Event shelf directory is missing");
+  if (!st || !name) throw pageUnavailable();
   // Snapshot the hot suffix before yielding. Seal can now run in either order,
   // but a single read can neither skip nor double-observe a boundary record.
   const hot = db.all<EventRow>(
@@ -173,11 +177,10 @@ export const readEventPage = async (
     limit,
   );
   let cold: EventRow[] = [];
-  let unavailable = false;
   try {
     if (after < through) cold = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
   } catch {
-    unavailable = true;
+    throw pageUnavailable();
   }
   let suffix = hot;
   if (cold.length < limit && hot.length) {
@@ -189,10 +192,10 @@ export const readEventPage = async (
       );
       suffix = hot.filter((row) => (known.get(row.event_key) ?? row.seq) === row.seq);
     } catch {
-      unavailable = true;
+      throw pageUnavailable();
     }
   }
-  if (!same(db, st)) throw Error("Event history was erased during read");
+  if (!same(db, st)) throw pageUnavailable();
   if (db.one("SELECT 1 FROM event_erases LIMIT 1")) {
     const visible = (row: EventRow) =>
       !db.one(
@@ -206,7 +209,7 @@ export const readEventPage = async (
   }
   return {
     rows: [...cold, ...suffix].slice(0, limit),
-    ...(unavailable || (suffix.length < hot.length && hot.length === limit) ? { unavailable: true as const } : {}),
+    truncated: suffix.length < hot.length && hot.length === limit,
   };
 };
 
@@ -420,7 +423,7 @@ const purgePage = async (ctx: OwnerContext) => {
   const st = state(db);
   if (!st) {
     db.run("DELETE FROM agent_events WHERE seq IN (SELECT seq FROM agent_events LIMIT 512)");
-    return { pending: !!db.one("SELECT 1 FROM agent_events LIMIT 1") };
+    return { pending: !!db.one("SELECT 1 FROM agent_events LIMIT 1"), progressed: true };
   }
   db.run("UPDATE event_archive SET fence=fence+1 WHERE id=1");
   if (db.memory?.has(WORKING)) return { pending: true };
@@ -429,18 +432,18 @@ const purgePage = async (ctx: OwnerContext) => {
     await stub(ctx, name).retire();
     db.run("DELETE FROM event_sectors WHERE slot=? AND name=?", slot, name);
   });
-  if (db.one("SELECT 1 FROM event_sectors LIMIT 1")) return { pending: true };
+  if (db.one("SELECT 1 FROM event_sectors LIMIT 1")) return { pending: true, progressed: true };
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw Error("Event storage unavailable for purge");
   const page = await bucket.list({ prefix: identity(st).prefix, limit: 1000 });
   if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
-  if (page.truncated) return { pending: true };
+  if (page.truncated) return { pending: true, progressed: true };
   for (const table of ["agent_events", "event_facts", "event_health", "event_erases", "event_seal"]) {
     db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} LIMIT 2000)`);
-    if (db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true };
+    if (db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };
   }
   db.run("DELETE FROM event_cold WHERE thread_id IN (SELECT thread_id FROM event_cold LIMIT 2000)");
-  if (db.one("SELECT 1 FROM event_cold LIMIT 1")) return { pending: true };
+  if (db.one("SELECT 1 FROM event_cold LIMIT 1")) return { pending: true, progressed: true };
   db.run("UPDATE event_archive SET root=?,hot=0,bytes=0,highest=0 WHERE id=1", crypto.randomUUID());
   return { pending: false };
 };
