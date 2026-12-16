@@ -61,6 +61,10 @@ export function hostedMedia(frame: HTMLIFrameElement, host: NonNullable<WebviewP
         layer.append(player);
       }
       const { style } = slots.get(id)!.player;
+      // A sibling layer cannot paint behind text inside an opaque iframe. Keep
+      // captions readable and backgrounds below the other hosted media.
+      style.zIndex = item.background === true ? "-1" : "auto";
+      style.opacity = item.background === true && item.behindText === true ? "0.3" : "1";
       style.left = `${item.x}px`;
       style.top = `${item.y}px`;
       style.width = `${Math.max(0, item.w)}px`;

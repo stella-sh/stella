@@ -345,26 +345,52 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   // The web sandbox has an opaque origin. Only the trusted parent loads the file,
   // painting it over a transparent layout placeholder. No URL or pixels cross back.
   var slots = new Map(), slotIds = new WeakMap(), lastLayout = "", layoutFrame = 0;
+  // The browser chooses picture/srcset candidates (including sizes, density,
+  // media and type). Even a blocked custom-scheme request sets currentSrc.
+  var hasBackgrounds = false, scanFrame = 0;
+  function scanBackgrounds() {
+    scanFrame = 0;
+    var nodes = document.querySelectorAll("body,body *");
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!slotIds.has(node) && !/^(img|video|audio|picture|source)$/.test(node.localName) && background(node)) hostMedia(node, true);
+    }
+    relayout();
+  }
+  function background(el) {
+    var value = getComputedStyle(el).backgroundImage;
+    CSS_URL.lastIndex = 0;
+    var match = CSS_URL.exec(value);
+    return match && (match[1] || match[2] || match[3]);
+  }
+  function scanSoon() {
+    if (hasBackgrounds && !scanFrame) scanFrame = requestAnimationFrame(scanBackgrounds);
+  }
   function layout() {
     layoutFrame = 0;
     var items = [];
     slots.forEach(function (el, id) {
-      if (!el.isConnected) { observer.unobserve(el); slots.delete(id); return; }
+      if (!el.isConnected) { observer.unobserve(el); slots.delete(id); slotIds.delete(el); return; }
       var tag = el.localName, source = el.getAttribute("src"), poster = el.getAttribute("poster");
-      if (!source && tag !== "img") {
+      var bg = !/^(img|video|audio)$/.test(tag);
+      if (bg) { tag = "img"; source = background(el); poster = null; }
+      else if (tag === "img" && el.currentSrc && (el.srcset || el.parentNode.localName === "picture")) source = el.currentSrc;
+      else if (!source && tag !== "img") {
         var child = el.querySelector("source[src]");
         if (child) source = child.getAttribute("src");
       }
       if (!DRIVE.test(source) && !DRIVE.test(poster)) {
         observer.unobserve(el);
         slots.delete(id);
-        el.style.opacity = "";
+        slotIds.delete(el);
+        if (!bg) el.style.opacity = "";
         return;
       }
       var r = el.getBoundingClientRect(), style = getComputedStyle(el);
       items.push({ id: id, tag: tag, src: source, poster: poster, muted: el.muted,
         x: r.x, y: r.y, w: r.width, h: style.visibility === "hidden" ? 0 : r.height,
-        fit: style.objectFit, radius: parseFloat(style.borderRadius) || 0 });
+        background: bg, behindText: bg && !!el.textContent.trim(),
+        fit: bg ? (style.backgroundSize === "contain" ? "contain" : "cover") : style.objectFit, radius: parseFloat(style.borderRadius) || 0 });
     });
     var data = JSON.stringify(items);
     if (data !== lastLayout) {
@@ -379,25 +405,36 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     observer.observe(document.documentElement);
     window.addEventListener("scroll", relayout, true);
     window.addEventListener("resize", relayout);
+    window.addEventListener("resize", scanSoon);
+    document.addEventListener("error", function (event) {
+      var el = event.target;
+      if (el.localName === "img" && DRIVE.test(el.currentSrc)) hostMedia(el);
+    }, true);
     window.addEventListener("load", relayout, true);
   }
-  function hostMedia(el) {
+  function hostMedia(el, bg) {
     if (el.localName === "source") el = el.parentNode;
-    if (!el || !/^(img|video|audio)$/.test(el.localName)) return;
+    if (el && el.localName === "picture") el = el.querySelector("img");
+    if (!el || (!bg && !/^(img|video|audio)$/.test(el.localName))) return;
     var id = slotIds.get(el);
     if (!id) { id = driveNext++; slotIds.set(el, id); }
     slots.set(id, el);
-    el.style.opacity = "0";
+    if (!bg) el.style.opacity = "0";
     observer.observe(el);
     relayout();
   }
   function showDriveMedia(el, attr, src) {
+    if (attr === "sheet" || attr === "style" || attr === "srcset") {
+      if (driveUrls[src]) driveList(el, attr, true);
+      return;
+    }
     var url = driveUrls[src];
     if (el.getAttribute(attr) !== src) return;
     if (!url) { if (attr === "src") unavailable(el, src); return; }
     if (attr === "src") el.addEventListener("error", function () {
       if (el.getAttribute(attr) === url && (el.error || el.complete && !el.naturalWidth || el.localName === "source")) unavailable(el, src);
     });
+    if (attr === "poster") el.removeAttribute(attr); // WebKit retains a failed poster until removed
     el.setAttribute(attr, url);
     if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
   }
@@ -406,6 +443,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     if (!src || !DRIVE.test(src)) { if (init.hostMedia && slots.size) relayout(); return; }
     if (init.hostMedia) return hostMedia(el);
     if (driveUrls[src]) return showDriveMedia(el, attr, src);
+    askDrive(el, attr, src);
+  }
+  function askDrive(el, attr, src) {
     var id = drivePending[src];
     if (!id) {
       id = driveNext++;
@@ -415,9 +455,35 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     }
     driveAsked[id].targets.push({ el: el, attr: attr });
   }
+  // Only substitute inside actual media sinks. Never rewrite a script, the data it
+  // reads or a link. Re-read on reply: a script may already have changed the list.
+  var CSS_URL = /url\(\s*(?:"(stella:\/\/drive\/[^"]+)"|'(stella:\/\/drive\/[^']+)'|(stella:\/\/drive\/[^\s)]+))\s*\)/gi;
+  var CANDIDATE = /(?:^|,)\s*(stella:\/\/drive\/[^\s,]+)/gi;
+  function driveList(el, attr, apply) {
+    var text = attr === "sheet" ? el.textContent : el.getAttribute(attr);
+    if (!text || !/stella:\/\/drive\//i.test(text)) return;
+    var images = attr === "srcset";
+    if (init.hostMedia) {
+      if (images) hostMedia(el);
+      else { hasBackgrounds = true; scanSoon(); }
+      return;
+    }
+    var next = text.replace(images ? CANDIDATE : CSS_URL, function (match, a, b, c) {
+      var src = images ? a : a || b || c;
+      if (driveUrls[src]) return match.replace(src, driveUrls[src]);
+      if (!apply) askDrive(el, attr, src);
+      return match;
+    });
+    if (next === text) return;
+    if (attr === "sheet") el.textContent = next;
+    else el.setAttribute(attr, next);
+  }
   function driveMedia(el) {
     if (!el || !el.getAttribute) return;
     var tag = String(el.tagName).toLowerCase();
+    if (tag === "style") driveList(el, "sheet");
+    driveList(el, "style");
+    if (tag === "img" || tag === "source") driveList(el, "srcset");
     if (tag === "video") driveSource(el, "poster");
     if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
   }
@@ -425,7 +491,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     if (!node || node.nodeType !== 1) return;
     driveMedia(node);
     if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img[src],video,audio[src],source[src]");
+      var found = node.querySelectorAll("img,video,audio,source,style,[style]");
       for (var i = 0; i < found.length; i++) driveMedia(found[i]);
     }
   }
@@ -436,6 +502,14 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
         if (init.hostMedia && slots.size) relayout();
+        if (hasBackgrounds && (r.type === "childList" || r.attributeName === "class")) scanSoon();
+        if (r.attributeName === "class") continue;
+        if (r.type === "characterData") {
+          if (r.target.parentNode && r.target.parentNode.localName === "style") driveList(r.target.parentNode, "sheet");
+          continue;
+        }
+        if (r.target.localName === "style") { driveList(r.target, "sheet"); continue; }
+        if (r.type === "attributes" && r.attributeName === "style") { driveList(r.target, "style"); continue; }
         if (r.type === "attributes") {
           var elem = r.target.localName === "source" ? r.target.parentNode : r.target;
           clearNotice(elem);
@@ -444,7 +518,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "poster"] });
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: init.hostMedia ? ["src", "poster", "style", "srcset", "class"] : ["src", "poster", "style", "srcset"] });
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
@@ -496,7 +570,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         return true;
       case "stella:view-media-size": {
         var el = slots.get(m.id);
-        if (!el) return true;
+        if (!el || !/^(img|video|audio)$/.test(el.localName)) return true;
         if (m.error) unavailable(el, m.src);
         else if (m.width > 0 && m.height > 0) {
           el.style.aspectRatio = m.width + " / " + m.height;
@@ -924,7 +998,11 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
     record: record,
     transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
-    openDrive: function (path) { return call("drive.open", [String(path === undefined || path === null ? "" : path)]).then(function () {}); },
+    openDrive: function (path) {
+      path = String(path == null ? "" : path);
+      for (var src in driveUrls) if (driveUrls[src] === path) { path = src.trim(); break; }
+      return call("drive.open", [path]).then(function () {});
+    },
   };
   document.addEventListener("click", function (event) {
     if (event.defaultPrevented) return;
