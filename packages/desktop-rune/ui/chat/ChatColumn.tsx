@@ -442,6 +442,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                       hasNewerMessages={conversation.history.hasNewerMessages}
                       isLoadingOlder={conversation.history.isLoadingOlder}
                       isLoadingHistory={conversation.history.isInitialLoading}
+                      isOpeningHistory={conversation.history.isOpening}
                       onLoadOlder={conversation.history.loadOlder}
                       historyNotice={conversation.history.notice}
                       list={list}

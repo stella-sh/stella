@@ -54,6 +54,8 @@ type ChatTimelineProps = {
   hasOlderEvents?: boolean;
   isLoadingOlder?: boolean;
   isLoadingHistory?: boolean;
+  /** The chat's first window is still arriving: rows that join below are history, not replies to read. */
+  isOpeningHistory?: boolean;
   /** Asks for the page before the oldest record held. */
   onLoadOlder?: () => boolean | void | Promise<boolean>;
   emptyState?: ReactNode;
@@ -135,7 +137,7 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
 type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
 type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
-type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string> };
+type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
 
 const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[], following: boolean, replacing: boolean): string | null => {
   const ids = new Set(messages.map((item) => item.id));
@@ -331,6 +333,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   hasOlderEvents,
   isLoadingOlder,
   isLoadingHistory,
+  isOpeningHistory = false,
   onLoadOlder,
   emptyState,
   extraTail,
@@ -451,15 +454,19 @@ export const ChatTimeline = memo(function ChatTimeline({
     const messages = listItems.filter((item): item is TimelineMessageItem => item.type === "message");
     const state = unseenRef.current;
     if (!state || state.conversationId !== conversationId || state.known.length === 0) {
-      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set() };
+      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set(), opening: isOpeningHistory };
       return null;
     }
-    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, newerRevealing || (jumpingToLatest?.current ?? false));
-  }, [conversationId, jumpingToLatest, listItems, newerRevealing, scrollFlags, seenAt]);
+    // The last piece of the window lands as `isOpeningHistory` turns off, so it counts until rows have joined.
+    const opening = state.opening || isOpeningHistory;
+    const joined = messages.length > 0 && messages.at(-1)!.id !== state.known.at(-1);
+    state.opening = isOpeningHistory || (opening && !joined);
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || newerRevealing || (jumpingToLatest?.current ?? false));
+  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, newerRevealing, scrollFlags, seenAt]);
   const listRef = list?.ref;
   // A loading viewport can lay out at offset zero before its first page
   // arrives. Stick-to-bottom preserves a pin, but cannot create a lost one.
-  // Establish it once for the opening, never for prepends or later replies.
+  // Establish it for the opening, and again when its window is whole, never for prepends or later replies.
   useLayoutEffect(() => {
     if (!hasRows || !listRef || !scrollFlags) return;
     const frame = requestAnimationFrame(() => {
@@ -469,7 +476,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [conversationId, hasRows, listRef, scrollFlags]);
+  }, [conversationId, hasRows, isOpeningHistory, listRef, scrollFlags]);
   const followEnd = list?.followEnd;
   const engineAtBottom = list?.atBottom;
   useEffect(() => {

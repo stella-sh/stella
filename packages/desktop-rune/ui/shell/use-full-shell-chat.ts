@@ -785,7 +785,9 @@ export function useFullShellChat({
     journalState,
     cloudChatShown && !isPrivateChat ? cloudChat.conversation.loadOlder : null,
     projectedMessages,
+    shownOptimisticEvents.length > 0,
   );
+  const isOpeningHistory = cloudChatShown && !isPrivateChat && (journalState.openingToSeq ?? null) !== null;
   const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
   useEffect(() => {
     if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
@@ -1096,6 +1098,7 @@ export function useFullShellChat({
         isLoadingOlder: isLoadingOlderMessages,
         isLoadingNewer: isLoadingNewerMessages,
         isInitialLoading: isInitialLoadingMessages,
+        isOpening: isOpeningHistory,
         loadOlder: loadOlderMessages,
         notice: historyNotice,
         releaseOlder: releaseOlderMessages,
@@ -1115,6 +1118,7 @@ export function useFullShellChat({
       hasOlderMessages,
       hasNewerMessages,
       isInitialLoadingMessages,
+      isOpeningHistory,
       isLoadingOlderActivity,
       isLoadingOlderFiles,
       isLoadingOlderMessages,

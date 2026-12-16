@@ -55,6 +55,8 @@ import { translateNow } from "@/shared/i18n";
 export type ConversationState = ConversationViewState & {
   recordsSource?: "none" | "cached-stale" | "canonical";
   catchingUp?: boolean;
+  /** Opened with nothing held: the head its first window runs to, until every record up to it is here. */
+  openingToSeq?: number | null;
 };
 
 const initialState = (conversationId: string): ConversationState => ({
@@ -64,6 +66,8 @@ const initialState = (conversationId: string): ConversationState => ({
 
 const OLDER_CONTINUE_RETRY_MS = 3_500;
 const CATCH_UP_HOLD_MS = 1_500;
+/** A first window that keeps coming in pieces stays behind the loader this long at most. */
+const OPENING_HOLD_MAX_MS = 5_000;
 const OLDER_CONTINUE_RETRIES = 20;
 
 class ConversationStore {
@@ -85,6 +89,7 @@ class ConversationStore {
   private olderRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private teardownTimer: ReturnType<typeof setTimeout> | null = null;
   private catchUpSeq: number | null = null;
+  private openingHoldUntil = 0;
   private liveAsOfSeq = -1;
   private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
   private authorityRetired = false;
@@ -570,6 +575,16 @@ class ConversationStore {
     this.emit();
   }
 
+  private holdCatchUp(ms: number): void {
+    if (this.catchUpTimer) clearTimeout(this.catchUpTimer);
+    this.catchUpTimer = setTimeout(() => {
+      this.catchUpTimer = null;
+      if (this.catchUpSeq === null) return;
+      this.catchUpSeq = null;
+      this.patch({ catchingUp: false });
+    }, ms);
+  }
+
   private endCatchUp(): void {
     this.catchUpSeq = null;
     if (this.catchUpTimer) clearTimeout(this.catchUpTimer);
@@ -599,6 +614,7 @@ class ConversationStore {
             ? {
                 records: EMPTY_RECORDS,
                 catchingUp: false,
+                openingToSeq: null,
                 recordsSource: "none" as const,
                 epoch: null,
                 headSeq: -1,
@@ -630,15 +646,14 @@ class ConversationStore {
         const catchingUp = (records.at(-1)?.seq ?? -1) < event.ready.headSeq;
         if (catchingUp) {
           this.catchUpSeq = event.ready.headSeq;
-          this.catchUpTimer = setTimeout(() => {
-            this.catchUpTimer = null;
-            if (this.catchUpSeq === null) return;
-            this.catchUpSeq = null;
-            this.patch({ catchingUp: false });
-          }, CATCH_UP_HOLD_MS);
+          this.openingHoldUntil = performance.now() + OPENING_HOLD_MAX_MS;
+          this.holdCatchUp(CATCH_UP_HOLD_MS);
         }
         this.patch({
           catchingUp,
+          openingToSeq: catchingUp && (records.length === 0 || (!dropCached && (this.state.openingToSeq ?? null) !== null))
+            ? event.ready.headSeq
+            : null,
           title: event.ready.title,
           epoch: event.ready.epoch,
           headSeq: event.ready.headSeq,
@@ -697,6 +712,7 @@ class ConversationStore {
         this.purgeCache();
         this.patch({
           catchingUp: false,
+          openingToSeq: null,
           records: EMPTY_RECORDS,
           recordsSource: "none",
           live: null,
@@ -752,8 +768,12 @@ class ConversationStore {
       live: liveTurnAfterRecords(this.state.live, appended.fresh, this.liveAsOfSeq),
       headSeq: appended.headSeq,
     };
+    const openingToSeq = this.state.openingToSeq ?? null;
+    if (openingToSeq !== null && (appended.records.at(-1)?.seq ?? -1) >= openingToSeq) next.openingToSeq = null;
     if (this.catchUpSeq !== null && (appended.records.at(-1)?.seq ?? -1) < this.catchUpSeq) {
       this.state = { ...this.state, ...next };
+      const left = this.openingHoldUntil - performance.now();
+      if (openingToSeq !== null && left > 0) this.holdCatchUp(Math.min(CATCH_UP_HOLD_MS, left));
     } else {
       if (this.catchUpSeq !== null) this.endCatchUp();
       this.patch({ ...next, catchingUp: false });
