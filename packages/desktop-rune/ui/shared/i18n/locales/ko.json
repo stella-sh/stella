@@ -6231,6 +6231,7 @@
       "memoryEmpty": "아직 저장된 내용이 없습니다."
     },
     "errors": {
+      "connection": "연결을 확인하고 다시 시도하세요.",
       "notACode": "Stella 페어링 코드가 아닙니다.",
       "codeIncomplete": "페어링 코드가 불완전합니다. 다시 복사하세요.",
       "codeDamaged": "페어링 코드가 손상되었습니다. 다시 복사하세요.",

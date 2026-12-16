@@ -6315,6 +6315,7 @@
       "memoryEmpty": "Henüz kaydedilmiş bir şey yok."
     },
     "errors": {
+      "connection": "Bağlantınızı kontrol edip tekrar deneyin.",
       "notACode": "Bu bir Stella eşleştirme kodu değil.",
       "codeIncomplete": "Bu eşleştirme kodu eksik. Yeniden kopyalayın.",
       "codeDamaged": "Bu eşleştirme kodu bozuk. Yeniden kopyalayın.",

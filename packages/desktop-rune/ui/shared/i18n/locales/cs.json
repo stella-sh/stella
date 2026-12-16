@@ -6483,6 +6483,7 @@
       "memoryEmpty": "Zatím nic uloženo."
     },
     "errors": {
+      "connection": "Zkontrolujte připojení a zkuste to znovu.",
       "notACode": "Toto není párovací kód Stelly.",
       "codeIncomplete": "Párovací kód je neúplný. Zkopírujte ho znovu.",
       "codeDamaged": "Párovací kód je poškozený. Zkopírujte ho znovu.",

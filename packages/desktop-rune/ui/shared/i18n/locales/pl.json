@@ -6483,6 +6483,7 @@
       "memoryEmpty": "Nic jeszcze nie zapisano."
     },
     "errors": {
+      "connection": "Sprawdź połączenie i spróbuj ponownie.",
       "notACode": "To nie jest kod parowania Stelli.",
       "codeIncomplete": "Ten kod parowania jest niepełny. Skopiuj go ponownie.",
       "codeDamaged": "Ten kod parowania jest uszkodzony. Skopiuj go ponownie.",

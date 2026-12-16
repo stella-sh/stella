@@ -6394,6 +6394,7 @@
       "memoryEmpty": "Rien d’enregistré pour l’instant."
     },
     "errors": {
+      "connection": "Vérifiez votre connexion et réessayez.",
       "notACode": "Ce n’est pas un code d’association Stella.",
       "codeIncomplete": "Ce code d’association est incomplet. Copiez-le à nouveau.",
       "codeDamaged": "Ce code d’association est endommagé. Copiez-le à nouveau.",

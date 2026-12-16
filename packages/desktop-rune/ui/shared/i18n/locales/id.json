@@ -6231,6 +6231,7 @@
       "memoryEmpty": "Belum ada yang disimpan."
     },
     "errors": {
+      "connection": "Periksa koneksi Anda dan coba lagi.",
       "notACode": "Itu bukan kode penyandingan Stella.",
       "codeIncomplete": "Kode penyandingan itu tidak lengkap. Salin lagi.",
       "codeDamaged": "Kode penyandingan itu rusak. Salin lagi.",
