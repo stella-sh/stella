@@ -1,3 +1,4 @@
+import { beginEdit } from "./owner-store/content-edit.js";
 import { multipleSignedInClients } from "./owner-store/domains/linked-file-copies.js";
 import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
@@ -579,7 +580,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const { db } = store.context(input.caller);
     const state = savesContent(input.name) ? readOwnerState(db) : undefined;
-    await this.ensureTestClaude();
+    const edit = beginEdit(db, input.name, input.args);
+    try {
+      await this.ensureTestClaude();
+      edit?.check();
+    } catch (error) {
+      return { ok: false, error: toBackendError(error) };
+    } finally {
+      edit?.release();
+    }
     if (callerSessionRevoked(db, input.caller)) {
       return {
         ok: false,

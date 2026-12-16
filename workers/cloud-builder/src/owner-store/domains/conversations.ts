@@ -1,3 +1,5 @@
+import { endScope } from "../content-edit.js";
+import { prepareContent } from "../content-reader.js";
 import { Effect } from "effect";
 import { releasingStub } from "../../rpc-release.js";
 import type {
@@ -478,6 +480,7 @@ export const applyConversationEvent = (
       return;
     }
     case "conversation.deleted": {
+      endScope(ctx.db, event.conversationId);
       if (!row) {
         db.run(
           `INSERT INTO conversations (conversation_id, created_at, updated_at, deleted_at)
@@ -550,6 +553,9 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
   if (!card) throw new RpcError("BAD_REQUEST", "That isn't a view.");
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable || !isLiveConversation(ctx.db, args.conversationId)) return { posted: false };
+  const content = prepareContent(ctx, "viewIndex.record", args);
+  if (content) await content;
+  ctx.checkEdit?.();
   try {
     await recordViewVersion(ctx, {
       conversationId: args.conversationId,
@@ -562,6 +568,7 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
       ...(kind !== undefined ? { kind } : {}),
     });
   } catch (error) {
+    if (error instanceof RpcError) throw error;
     console.error(JSON.stringify({
       event: "view_index_record_failed",
       message: error instanceof Error ? error.message : String(error),

@@ -14,6 +14,7 @@ const baseGet = baseViewStorageDomain.views["viewStorage.get"];
 
 export const viewStorageDomain = {
   ...baseViewStorageDomain,
+  purge: undefined,
   calls: {
     ...baseViewStorageDomain.calls,
     "viewStorage.write": {
@@ -40,7 +41,7 @@ export const viewStorageDomain = {
         }
         return baseGet.read(ctx, args);
       },
-      tables: ["view_storage", "view_storage_views", "conversations"],
+      tables: ["view_storage", "view_storage_views", "content_storage", "conversations"],
       scopes: (args) => [
         { table: "view_storage", key: `view:${args.viewId}` },
         { table: "view_storage_views", key: `view:${args.viewId}` },

@@ -251,6 +251,9 @@ export class DispatchError extends Error {
 export type OwnerCrewScope = { space: string; home: string };
 
 export type OwnerContext = {
+  checkEdit?: () => void;
+  releaseEdit?: () => void;
+  openStorage?: (id: string) => boolean;
   ownerId: string;
   host: OwnerHost;
   caller: OwnerCaller | null;

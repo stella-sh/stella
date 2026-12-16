@@ -205,7 +205,8 @@ serving **100% of this environment**. Set `STELLA_DEPLOYED_BUILDER_SHA` for
 this invocation to that full 40-hex Git commit (not the next build's SHA).
 If traffic is split or provenance is unknown, stop. The rollout guard checks
 its activated schema, not just the advertised writer generation. See
-[owner storage](workers/cloud-builder/src/owner-store/HISTORY.md) for the
+[owner storage](workers/cloud-builder/src/owner-store/HISTORY.md) and
+[owner content](workers/cloud-builder/src/owner-store/CONTENT.md) for the
 required floor, reader-first sequence, drain and rollback boundary. This is
 a source compatibility gate, not live attestation. Before any manual fallback
 or non-strict deploy run `node scripts/check-owner-rollout.mjs` from the root

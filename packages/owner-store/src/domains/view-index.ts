@@ -167,7 +167,7 @@ export const boundedViewTime = (createdAt: number, now: number): number => Math.
 
 const FLAT_VIEW_RE = /(?:^|[\\/])outputs[\\/]views[\\/]([\w.-]{1,128})\.view\.(?:tsx|ts|jsx|js)$/iu;
 
-export const assertOwnViewPath = (db: OwnerDbReader, conversationId: string, slug: string, filePath: string): void => {
+export const assertOwnViewPath = (db: OwnerDbReader, conversationId: string, slug: string, filePath: string, indexed = false): void => {
   const refuse = () => {
     throw new RpcError("FORBIDDEN", "That path belongs to another view.");
   };
@@ -178,7 +178,11 @@ export const assertOwnViewPath = (db: OwnerDbReader, conversationId: string, slu
   } else if (FLAT_VIEW_RE.exec(filePath)?.[1] !== slug) {
     refuse();
   }
-  const other = db.one<{ conversation_id: string }>("SELECT conversation_id FROM view_index WHERE file_path = ? AND conversation_id != ? LIMIT 1", filePath, conversationId);
+  const other = indexed
+    ? db.one<{ conversation_id: string }>(
+        `SELECT conversation_id FROM view_index WHERE file_path=? AND conversation_id<>?
+           AND id IN (SELECT conversation_id || '/' || slug FROM view_names WHERE slug=?) LIMIT 1`, filePath, conversationId, slug)
+    : db.one<{ conversation_id: string }>("SELECT conversation_id FROM view_index WHERE file_path = ? AND conversation_id != ? LIMIT 1", filePath, conversationId);
   if (other) refuse();
 };
 
@@ -190,7 +194,7 @@ const recordVersion = async <C extends OwnerCoreContext>(ctx: C, args: ViewIndex
   }
   const title = args.title.trim().slice(0, VIEW_INDEX_LIMITS.maxTitleChars) || args.slug;
   const dataJson = args.data !== undefined ? indexableData(args.data) : null;
-  assertOwnViewPath(ctx.db, args.conversationId, args.slug, args.filePath);
+  assertOwnViewPath(ctx.db, args.conversationId, args.slug, args.filePath, hooks.namesReady?.(ctx.db));
   const createdAt = boundedViewTime(args.createdAt, ctx.now);
   const existing = ctx.db.one<{ version: number; updated_at: number; source: string; data_json: string | null; data_at: number | null; title: string; removed_at: number | null; agent_kind: string | null }>(
     "SELECT version, updated_at, source, data_json, data_at, title, removed_at, agent_kind FROM view_index WHERE id = ?",
@@ -305,6 +309,30 @@ const readViewData = (db: OwnerDbReader, id: string): ViewLiveData | null => {
   }
 };
 
+// Cold Live opens only. indexableData writes canonical JSON. Read a single
+// preframed string, without materializing the data graph, a second full string
+// for hashing, or an escaped JS copy of source. Historical malformed data or
+// unusually large escaped source use the ordinary serializer instead.
+export const indexedViewFrame = (db: OwnerDbReader, id: string, dataOnly: boolean, prefix: string): string | undefined => {
+  if (dataOnly) {
+    const row = db.one<{ frame: string | null }>(
+      `SELECT CASE WHEN json_valid(v.data_json) THEN ? || '{"data":' || v.data_json || ',"dataAt":' || coalesce(v.data_at,0) || '}}' END AS frame
+       FROM view_index v LEFT JOIN conversations c ON c.conversation_id=v.conversation_id
+       WHERE v.id=? AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`, prefix, id,
+    );
+    return row?.frame ?? undefined;
+  }
+  const row = db.one<ListRow>(`SELECT ${META} ${VISIBLE} AND v.id=?`, id);
+  if (!row) return;
+  const head = prefix + JSON.stringify(toView(row)).slice(0, -1) + ',"source":';
+  return db.one<{ frame: string | null }>(
+    `SELECT CASE WHEN (data_json IS NULL OR json_valid(data_json))
+       AND length(CAST(json_quote(source) AS BLOB)) + coalesce(length(CAST(data_json AS BLOB)),0) < 1800000
+       THEN ? || json_quote(source) || coalesce(',"data":' || data_json,'') || '}}' END AS frame
+     FROM view_index WHERE id=?`, head, id,
+  )?.frame ?? undefined;
+};
+
 const setDataArgs = object({
   conversationId: string({ min: 1, max: 160, pattern: CONVERSATION_PATTERN }),
   slug: string({ min: 1, max: 128, pattern: SLUG_PATTERN }),
@@ -332,12 +360,13 @@ export const deleteConversationViewIndex = (db: OwnerDb, conversationId: string)
  * by that slug across the account (more than one is refused, naming them). Out of Apps and Views on every device, kept
  * (source, data, saved values, helper) until the user restores it or deletes it for good.
  */
-export const removeViewBySlug = (db: OwnerDb, now: number, args: ViewIndexRemoveViewArgs): RemovedViewResult => {
+export const removeViewBySlug = (db: OwnerDb, now: number, args: ViewIndexRemoveViewArgs, indexed = false): RemovedViewResult => {
   const own = db.one<TrashRow>(`SELECT ${META}, v.removed_at FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
      WHERE v.id = ? AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`, viewIndexId(args.conversationId, args.slug));
   let row: (ListRow & { removed_at: number | null }) | null = own && own.removed_at === null ? own : null;
   if (!row) {
-    const matches = db.all<ListRow>(`SELECT ${META} ${VISIBLE} AND v.slug = ? ORDER BY v.updated_at DESC LIMIT 6`, args.slug);
+    const bySlug = indexed ? "v.id IN (SELECT conversation_id || '/' || slug FROM view_names WHERE slug=?)" : "v.slug = ?";
+    const matches = db.all<ListRow>(`SELECT ${META} ${VISIBLE} AND ${bySlug} ORDER BY v.updated_at DESC LIMIT 6`, args.slug);
     if (matches.length > 1) {
       const named = matches.map((m) => `"${m.title}" (${indexedViewKind(m) === "app" ? "App" : "View"}${m.conversation_title?.trim() ? `, chat "${m.conversation_title.trim()}"` : ""})`);
       throw new RpcError("CONFLICT", `More than one view has the slug "${args.slug}": ${named.join(", ")}. Remove it from the chat it was made in.`);
@@ -417,6 +446,7 @@ const claimHelpersArgs = object({
 });
 
 export type ViewIndexHooks<C extends OwnerCoreContext> = {
+  namesReady?: (db: OwnerDbReader) => boolean;
   changed?: (ctx: C, view: IndexedViewSource) => Promise<void>;
 };
 
@@ -448,7 +478,7 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
   };
   const removeView = (ctx: C, args: ViewIndexRemoveViewArgs): RemovedViewResult => {
     enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.removeView", REMOVE_RATE, "Too many views removed at once. Please wait a moment.");
-    return removeViewBySlug(ctx.db, ctx.now, args);
+    return removeViewBySlug(ctx.db, ctx.now, args, hooks.namesReady?.(ctx.db));
   };
   const remove = (ctx: C, args: { id: string }): { removed: true } => {
     ctx.db.run("UPDATE view_index SET removed_at = ? WHERE id = ? AND removed_at IS NULL", ctx.now, args.id);

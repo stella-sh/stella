@@ -1,3 +1,6 @@
+import { indexedViewFrame } from "@stella/owner-store/domains/view-index";
+import { archiveRead } from "./archive-read.js";
+import { contentRead, pendingContent, prepareContent } from "./content-reader.js";
 import { fenceSavedWrite } from "./saved-write.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
@@ -711,6 +714,7 @@ export class OwnerStore {
     }
     if (
       targets.includes("owner_jobs") ||
+      targets.includes("view_index") || targets.includes("view_storage_views") || targets.includes("schedules") ||
       targets.includes("dispatches") ||
       targets.includes("device_presence")
     ) {
@@ -1040,6 +1044,7 @@ export class OwnerStore {
       jobs: this.jobs(),
       env: this.env,
       storage: this.ctx.storage,
+      openStorage: (id) => this.watching("viewStorage.get", id),
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       now,
     };
@@ -1059,14 +1064,18 @@ export class OwnerStore {
         error: toBackendError(new RpcError("NOT_FOUND", `Unknown function ${name}.`)),
       };
     }
+    let ctx: OwnerContext | undefined;
     try {
       if (caller && caller.ownerId !== this.ownerIdOf()) {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const content = prepareContent(ctx, name, parsed);
+      if (content) await content;
       const wake = prepareDormant(ctx, name, parsed);
       if (wake) await wake;
+      ctx.checkEdit?.();
       const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1078,6 +1087,7 @@ export class OwnerStore {
       }
       return { ok: false, error: toBackendError(error) };
     } finally {
+      ctx?.releaseEdit?.();
       this.flush();
     }
   }
@@ -1102,10 +1112,24 @@ export class OwnerStore {
         error: toBackendError(unknownOperation(name)),
       };
     }
+    let ctx: OwnerContext | undefined;
     try {
-      const ctx = fenceSavedWrite(this.context(null), name, args);
+      ctx = fenceSavedWrite(this.context(null), name, args);
+      // The internal View RPC also materializes a potentially large result.
+      if (contentRead(name)) {
+        const restore = pendingContent(ctx, name, args);
+        const owner = ctx;
+        if (restore) return await archiveRead(ctx.db, async () => {
+          await restore();
+          const value = await def({ ...owner, ...(crew ? { crew } : {}) }, args ?? {});
+          return { ok: true as const, value: value ?? null };
+        });
+      }
+      const content = contentRead(name) ? undefined : prepareContent(ctx, name, args);
+      if (content) await content;
       const wake = prepareDormant(ctx, name, args);
       if (wake) await wake;
+      ctx.checkEdit?.();
       const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1117,6 +1141,7 @@ export class OwnerStore {
       }
       return { ok: false, error: toBackendError(error) };
     } finally {
+      ctx?.releaseEdit?.();
       this.flush();
     }
   }
@@ -1171,18 +1196,22 @@ export class OwnerStore {
     return byConn;
   }
 
-  watching(view: string): boolean {
+  watching(view: string, storageId?: string): boolean {
     const sockets = this.liveSockets();
     if (sockets.length === 0) return false;
     this.ensureSchema();
     const byConn = this.loadLiveSubs();
     for (const socket of sockets) {
       const attachment = this.liveAttachment(socket);
-      if (!attachment) continue;
+      if (!attachment || attachment.caller.expiresAtMs <= Date.now()) continue;
       const subs = byConn.get(attachment.connId);
       if (!subs) continue;
       for (const row of subs.values()) {
-        if (row.view === view) return true;
+        if (row.view !== view) continue;
+        if (storageId === undefined) return true;
+        try {
+          if ((JSON.parse(row.args) as { viewId?: unknown })?.viewId === storageId) return true;
+        } catch { /* a malformed subscription cannot keep an alias open */ }
       }
     }
     return false;
@@ -2030,22 +2059,38 @@ export class OwnerStore {
 
   private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
     const def = this.registry.views.get(row.view);
-    if (!def || (!def.readAsync && !mayHaveDormant(row.view))) return false;
+    if (!def || (!def.readAsync && !mayHaveDormant(row.view) && !contentRead(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
     const running = this.pendingReads.get(key);
     if (running) {
       running.again = true;
       return true;
     }
-    const read = (at: number): Promise<unknown> | undefined => {
+    const content = contentRead(row.view);
+    const prefix = content ? `{"t":"value","id":${JSON.stringify(row.sub_id)},"value":` : "";
+    const read = (at: number): (() => Promise<unknown>) | undefined => {
       try {
         const args = def.parse(JSON.parse(row.args));
         const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        const wake = prepareDormant(this.context(caller,at),row.view,args);
-        if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
-        return def.readAsync?.(ctx, args as never);
+        const owner = this.context(caller, at);
+        if (content) {
+          const restore = pendingContent(owner, row.view, args);
+          if (!restore) return;
+          return async () => {
+            await restore();
+            if (row.view === "viewIndex.get" || row.view === "viewIndex.data") {
+              const frame = indexedViewFrame(ctx.db, (args as { id: string }).id, row.view === "viewIndex.data", prefix);
+              if (frame) return frame;
+            }
+            return prefix + encodeJson(def.read(ctx, args as never)) + "}";
+          };
+        }
+        const wake = prepareDormant(owner, row.view, args);
+        if (wake) return () => wake.then(() => def.readAsync?.(ctx, args as never) ?? def.read(ctx, args as never));
+        const pending = def.readAsync?.(ctx, args as never);
+        return pending && (() => pending);
       } catch (error) {
-        return Promise.reject(error);
+        return () => Promise.reject(error);
       }
     };
     const first = read(now);
@@ -2055,11 +2100,15 @@ export class OwnerStore {
     const state = { again: false };
     this.pendingReads.set(key, state);
     const work = async () => {
-      let result: Promise<unknown> | undefined = first;
+      let result: ReturnType<typeof read> = first;
       try {
         for (;;) {
-          const value = result ? await result.then(
-            (data) => ({ ok: true as const, jsonText: encodeJson(data) }),
+          let outgoing: string | undefined;
+          const value = result ? await result().then(
+            (data) => {
+              if (content && typeof data === "string") outgoing = data;
+              return { ok: true as const, jsonText: outgoing ? outgoing.slice(prefix.length, -1) : encodeJson(data) };
+            },
             (error) => ({ ok: false as const, error: toBackendError(error) }),
           ) : this.evaluateView(row.view, row.args, caller, Date.now());
           if (this.pendingReads.get(key) !== state) return;
@@ -2093,7 +2142,11 @@ export class OwnerStore {
             }
           }
           if (value.ok) {
-            if (previous !== hash && previous !== plain) this.sendValueFrame(socket, row.sub_id, value.jsonText);
+            if (previous !== hash && previous !== plain) {
+              if (outgoing) {
+                try { socket.send(outgoing); } catch { /* already closed */ }
+              } else this.sendValueFrame(socket, row.sub_id, value.jsonText);
+            }
           } else this.send(socket, { t: "error", id: row.sub_id, error: value.error });
           return;
         }
@@ -2101,7 +2154,9 @@ export class OwnerStore {
         if (this.pendingReads.get(key) === state) this.pendingReads.delete(key);
       }
     };
-    this.ctx.waitUntil(work());
+    // A queued subscription holds only its arguments. Keep the shared
+    // reservation through encoding and the actual WebSocket send.
+    this.ctx.waitUntil(content ? archiveRead(this.reader(), work) : work());
     return true;
   }
   private evaluateView(

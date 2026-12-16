@@ -1,3 +1,4 @@
+import { endItem } from "../content-edit.js";
 import { PLAN_CATALOG, planLabel } from "@stella/contracts/billing-plans";
 import { Cron } from "croner";
 import type { LocalCronSchedule } from "@stella/contracts/scheduling";
@@ -1869,6 +1870,7 @@ const removeSchedule = (ctx: OwnerContext, input: { requestId: string; scheduleI
       cancelJobIfPresent(ctx, scheduleJobId(input.scheduleId));
       if (!row) return { removed: false };
       ctx.db.run("DELETE FROM schedules WHERE schedule_id = ?", input.scheduleId);
+      endItem(ctx.db, "schedule", input.scheduleId);
       if (isEventRow(row)) {
         invalidateMailWatches(ctx.db);
         ctx.db.run("DELETE FROM schedule_events WHERE schedule_id = ?", input.scheduleId);
@@ -2026,6 +2028,7 @@ const hookEvent = async (ctx: OwnerContext, raw: unknown): Promise<HookOutcome> 
   const args = hookArgs(raw);
   const row = readWakeRow(ctx.db, args.scheduleId);
   const trigger = row ? triggerOf(row) : null;
+  if (!row && ctx.db.one("SELECT 1 FROM content_schedules WHERE schedule_id=?", args.scheduleId)) return { outcome: "gone", revoke: false };
   if (!row || trigger?.source !== "webhook" || trigger.tokenHash !== args.tokenHash) return { outcome: "gone", revoke: true };
   if (row.status === "done") return { outcome: "gone", revoke: false };
   const headers = stringMap(args.headers);

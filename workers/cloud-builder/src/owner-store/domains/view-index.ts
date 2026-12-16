@@ -1,3 +1,5 @@
+import { endItem } from "../content-edit.js";
+import { retireStorage } from "../content-retirement.js";
 import {
   viewIndexId,
   type RemovedViewResult,
@@ -7,14 +9,13 @@ import {
   type ViewIndexSetDataArgs,
   type ViewKind,
 } from "@stella/contracts/backend/view-index";
-import { createViewIndex } from "@stella/owner-store/domains/view-index";
-import type { OwnerContext, OwnerDomain } from "../registry.js";
+import { assertOwnViewPath as assertPath, createViewIndex } from "@stella/owner-store/domains/view-index";
+import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { withScopedDb, withWriteScope } from "../store.js";
 import { noteAppLeft, noteAppMade } from "./always-on.js";
 import { refreshViewShare } from "./shares.js";
 
 export {
-  assertOwnViewPath,
   boundedViewTime,
   deleteConversationViewIndex,
   readIndexedView,
@@ -27,7 +28,14 @@ export {
   type RecordedVersion,
 } from "@stella/owner-store/domains/view-index";
 
-const viewIndex = createViewIndex<OwnerContext>({ changed: refreshViewShare });
+const namesReady = (db: OwnerDbReader) =>
+  !!db.one("SELECT 1 FROM sqlite_master WHERE name='view_names'") &&
+  !db.one("SELECT 1 FROM content_scan WHERE kind='view'");
+
+export const assertOwnViewPath = (db: OwnerDbReader, conversationId: string, slug: string, filePath: string) =>
+  assertPath(db, conversationId, slug, filePath, namesReady(db));
+
+const viewIndex = createViewIndex<OwnerContext>({ changed: refreshViewShare, namesReady });
 
 const scopedContext = (ctx: OwnerContext, keys: readonly string[]): OwnerContext => ({
   ...ctx,
@@ -68,7 +76,8 @@ const trashScopes = (ids: readonly string[]) => [
 /** The view a removal by slug will take (this chat's, else the account's only one by that slug), for its write scope. */
 const removalTarget = (ctx: OwnerContext, args: ViewIndexRemoveViewArgs): string[] => {
   const own = viewIndexId(args.conversationId, args.slug);
-  const others = ctx.db.all<{ id: string }>("SELECT id FROM view_index WHERE slug = ? AND removed_at IS NULL LIMIT 6", args.slug).map((row) => row.id);
+  const bySlug = namesReady(ctx.db) ? "id IN (SELECT conversation_id || '/' || slug FROM view_names WHERE slug=?)" : "slug=?";
+  const others = ctx.db.all<{ id: string }>(`SELECT id FROM view_index WHERE ${bySlug} AND removed_at IS NULL LIMIT 6`, args.slug).map((row) => row.id);
   return [...new Set([own, ...others])];
 };
 
@@ -93,6 +102,7 @@ const idFromRecordArgs = (args: unknown): string | null => {
 
 export const viewIndexDomain = {
   ...baseDomain,
+  purge: undefined,
   calls: {
     ...baseDomain.calls,
     "viewIndex.record": {
@@ -123,11 +133,29 @@ export const viewIndexDomain = {
     },
     "viewIndex.deleteForever": {
       ...baseDeleteForever,
-      handler: (ctx: OwnerContext, args: { ids?: string[]; all?: true }) => {
-        const ids = args.all
-          ? ctx.db.all<{ id: string }>("SELECT id FROM view_index WHERE removed_at IS NOT NULL").map((row) => row.id)
-          : (args.ids ?? []);
-        return withWriteScope(ctx.db, trashScopes(ids), () => baseDeleteForever.handler(ctx, args));
+      handler: async (ctx: OwnerContext, args: { ids?: string[]; all?: true }) => {
+        if (!args.all && !args.ids?.length) return baseDeleteForever.handler(ctx, args);
+        const deleted: string[] = [];
+        const requested = [...new Set(args.ids)];
+        const batch = 16;
+        for (;;) {
+          const ids = args.all
+            ? ctx.db.all<{ id: string }>(
+                "SELECT id FROM view_index WHERE removed_at<=? ORDER BY removed_at DESC LIMIT ?", ctx.now, batch,
+              ).map(({ id }) => id)
+            : requested.splice(0, batch);
+          if (!ids.length) break;
+          const result = ctx.storage.transactionSync(() => {
+            const selected = withWriteScope(ctx.db, trashScopes(ids), () => baseDeleteForever.handler(ctx, { ids }));
+            retireStorage(ctx, selected.deleted);
+            for (const id of selected.deleted) endItem(ctx.db, "view", id);
+            return selected;
+          });
+          deleted.push(...result.deleted);
+          if (args.all ? ids.length < batch : !requested.length) break;
+          await scheduler.wait(0);
+        }
+        return { deleted };
       },
     },
     "viewIndex.setKind": {
