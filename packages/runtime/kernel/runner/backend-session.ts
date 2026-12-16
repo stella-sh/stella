@@ -11,6 +11,7 @@ import type { OwnerIdentity } from "@stella/contracts/backend/conversations";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 
 const OWNER_IDENTITY_TIMEOUT_MS = 15_000;
+const OWNER_IDENTITY_AUTH_COOLDOWN_MS = 5 * 60_000;
 
 export const ACCOUNT_FENCE_REASON = "account_changed";
 
@@ -53,9 +54,29 @@ export const createBackendSession = (
   let clientUrl: string | null = null;
   let subject: string | null = null;
   let identity: { subject: string | null; value: Promise<OwnerIdentity> } | null = null;
+  let identityAuthFailure: {
+    token: string | null;
+    url: string | null;
+    epoch: number;
+    error: BackendRequestError;
+    until: number;
+  } | null = null;
+  let lastToken: string | null = null;
+  let authEpoch = 0;
   let forcing: Promise<string> | null = null;
 
   const cachedToken = (): string | null => getState().authToken?.trim() || null;
+
+  const syncTokenState = (): { token: string | null; url: string | null; epoch: number } => {
+    const token = cachedToken();
+    const url = getState().backendUrl;
+    if (token !== lastToken) {
+      lastToken = token;
+      authEpoch += 1;
+      identityAuthFailure = null;
+    }
+    return { token, url, epoch: authEpoch };
+  };
 
   const mintNewerToken = async (): Promise<string> => {
     const previous = cachedToken();
@@ -140,8 +161,10 @@ export const createBackendSession = (
     setBackendUrl(value: string | null): void {
       getState().backendUrl =
         sanitizeBackendUrl(value) ?? sanitizeBackendUrl(process.env.STELLA_BACKEND_URL);
+      identityAuthFailure = null;
     },
     noteAuthToken(): void {
+      syncTokenState();
       const next = tokenSubject(getState().authToken);
       if (next === subject) return;
       subject = next;
@@ -149,7 +172,18 @@ export const createBackendSession = (
       lease?.noteAuthToken(getState().authToken);
     },
     async ownerIdentity(): Promise<OwnerIdentity> {
+      const state = syncTokenState();
       if (identity && identity.subject === subject) return await identity.value;
+      if (
+        identityAuthFailure &&
+        identityAuthFailure.token === state.token &&
+        identityAuthFailure.url === state.url &&
+        identityAuthFailure.epoch === state.epoch &&
+        Date.now() < identityAuthFailure.until
+      ) {
+        throw identityAuthFailure.error;
+      }
+      identityAuthFailure = null;
       const value = raceWithTimeoutError(
         this.require().call("owner.identity", {}),
         OWNER_IDENTITY_TIMEOUT_MS,
@@ -160,13 +194,28 @@ export const createBackendSession = (
         return await value;
       } catch (error) {
         if (identity?.value === value) identity = null;
+        if (error instanceof BackendRequestError && error.code === "UNAUTHENTICATED") {
+          const after = syncTokenState();
+          if (after.token === state.token && after.url === state.url && after.epoch === state.epoch) {
+            identityAuthFailure = {
+              token: after.token,
+              url: after.url,
+              epoch: after.epoch,
+              error,
+              until: Date.now() + OWNER_IDENTITY_AUTH_COOLDOWN_MS,
+            };
+          }
+        }
         throw error;
       }
     },
     forgetOwnerIdentity(): void {
       identity = null;
+      identityAuthFailure = null;
     },
     dispose(): void {
+      identity = null;
+      identityAuthFailure = null;
       fenced?.client.dispose();
       fenced = null;
       lease?.release();
