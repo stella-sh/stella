@@ -96,7 +96,7 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
 // The View is posted before the save is flushed. Give it the stable address
 // immediately and remember only the original literal paths until that flush.
 export async function cloudViewLinks(
-  task: Pick<Task, "conversationId" | "threadId">, source: string, data: unknown, priorSource?: string,
+  task: Pick<Task, "conversationId" | "threadId">, source: string, data: unknown, authored?: (start: number, end: number) => boolean,
 ) {
   const paths = new Set<string>();
   const prefix = `${WORLD_ROOT}/`;
@@ -119,7 +119,7 @@ export async function cloudViewLinks(
     Object.fromEntries(found.map((value) => {
       const path = value.startsWith(drivePrefix) ? value.slice(drivePrefix.length) : deviceFileLinkedPath(digestOf(deviceId, value), value);
       return [value, `stella://drive/${path.split("/").map(encodeURIComponent).join("/")}`];
-    })), priorSource ? (start, end) => !priorSource.includes(source.slice(start, end)) : undefined,
+    })), authored,
   );
   return { ...rewritten, paths };
 }
