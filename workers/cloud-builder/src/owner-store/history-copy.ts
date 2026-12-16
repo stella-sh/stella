@@ -1,4 +1,5 @@
 import { releasingStub } from "../rpc-release.js";
+import { wakeHistorySource } from './dormant-threads.js';
 import { historyHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
 import {
@@ -106,7 +107,7 @@ export const abortCopy = (db: OwnerDb, threadId: string): string | undefined => 
 
 // A live route with remaining rows is the durable cleanup cursor. Never
 // reclaim an old page before *all* pages and intervening edits were verified.
-const nextSource = (ctx: OwnerContext): Copy | "cleanup" | null => {
+const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" | null> => {
   const db = ctx.db;
   for (const table of historyTables) {
     const row = db.one<{ thread_id: string }>(`SELECT thread_id FROM ${table} ORDER BY thread_id LIMIT 1`);
@@ -118,6 +119,13 @@ const nextSource = (ctx: OwnerContext): Copy | "cleanup" | null => {
     ) {
       reclaimHistoryPage(ctx, table, threadId);
       return "cleanup";
+    }
+    if (!db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", threadId)) {
+      const woke = await wakeHistorySource(ctx, threadId);
+      if (woke || !readOwnerState(db).writable || copying(db) ||
+          db.one("SELECT 1 FROM history_routes WHERE thread_id=?", threadId) ||
+          db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", threadId) ||
+          !db.one(`SELECT 1 FROM ${table} WHERE thread_id=? LIMIT 1`, threadId)) return "busy";
     }
     db.run(
       "INSERT INTO history_copy(id, thread_id, incarnation, position) VALUES (1, ?, ?, ?)",
@@ -207,9 +215,10 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
  * the source authoritative and the old cursor in place. */
 export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy" | "cleanup" | "switched" | number> => {
   if (!readOwnerState(ctx.db).writable) return "busy";
-  const copy = copying(ctx.db) ?? nextSource(ctx);
+  const copy = copying(ctx.db) ?? await nextSource(ctx);
   if (!copy) return "done";
-  if (copy === "cleanup") return "cleanup";
+  if (typeof copy === "string") return copy;
+  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable) return "busy";
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();

@@ -5,6 +5,7 @@ import type { DormantRef, DormantScope } from "../dormant-index.js";
 import type { ShelfId } from "../event-shelf.js";
 import { sha256Hex } from "../hash.js";
 import { releasingStub } from "../rpc-release.js";
+import { historyTables } from './history-format.js';
 import { eventSlot, eraseEvents } from "./event-archive.js";
 import { RpcError } from "./errors.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs, SqlValue } from "./registry.js";
@@ -139,8 +140,8 @@ const blocked = (db: OwnerDbReader, id: string, now: number) => {
     "SELECT 1 FROM history_copy WHERE thread_id=?",
     "SELECT 1 FROM history_uploads WHERE thread_id=?",
     "SELECT 1 FROM history_deletions WHERE thread_id=?",
-    "SELECT 1 FROM agent_log_records WHERE thread_id=?",
-    "SELECT 1 FROM claude_sessions WHERE thread_id=?",
+    "SELECT 1 FROM history_conflicts WHERE thread_id=?",
+    ...historyTables.map((table) => `SELECT 1 FROM ${table} WHERE thread_id=?`),
   ])
     if (db.one(sql + " LIMIT 1", id)) return true;
   return owesStarter(db, id);
@@ -365,6 +366,25 @@ const hydrate = async (ctx: OwnerContext, s: State, ref: DormantRef) => {
   } finally {
     db.memory?.delete(pending);
   }
+};
+// A source row can only be a leftover if the published helper is asleep.
+// Reattach its original route before resuming reclamation. An index failure
+// is not evidence of absence; do not create a competing authority.
+export const wakeHistorySource = async (ctx: OwnerContext, id: string): Promise<boolean> => {
+  const { db } = ctx, s = state(db);
+  if (!s || !s.through) return false;
+  const key = tkey(id), index = slotName(db, eventSlot(key));
+  if (!index) return false;
+  const refs = await stub(ctx, index).findDormant(identity(s), key, s.through, 2);
+  if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
+  for (const ref of refs) {
+    if (ref.thread !== id) continue;
+    if (!live(db, ref)) return true;
+    await hydrate(ctx, s, ref);
+    if (!same(db, s) || !writable(db) || !warm(db, id)) throw retry();
+    return true;
+  }
+  return false;
 };
 const idsIn = (value: unknown) => {
   const ids = new Set<string>();
