@@ -93,7 +93,7 @@ export const runOwnerPurge = async (input: {
   mode: OwnerPurgeMode;
   requestId: string;
   slackConversations: () => string[];
-  purgeOwnerData: () => Promise<{ pending: string[] }>;
+  purgeOwnerData: () => Promise<{ pending: string[]; progressed: boolean }>;
   /** Account deletion's last step: erases every table and key of the owner's object not kept on purpose. */
   /** waiting: an outside step (closing the Stripe customer) failed and nothing was erased; retried on the next pass. */
   eraseOwnerDatabase: () => Promise<{ done: boolean; waiting?: "stripe" }>;
@@ -108,6 +108,7 @@ export const runOwnerPurge = async (input: {
     input.requestId,
   );
   const pending: string[] = [];
+  let ownerDataProgressed = false;
   if (mode === "delete") {
     try {
       if (!(await deleteOwnerWorlds(env, ownerId, input.slackConversations()))) return { pending: ["worlds"] };
@@ -127,6 +128,8 @@ export const runOwnerPurge = async (input: {
   try {
     const ownerData = await input.purgeOwnerData();
     pending.push(...ownerData.pending.map((domain) => `owner-data:${domain}`));
+    // A domain that got through a bounded slice (agent sessions of a large conversation) carries on at once.
+    if (ownerData.progressed) ownerDataProgressed = true;
   } catch (error) {
     pending.push("owner-data");
     log("error", "owner_storage_purge_step_failed", { store: "owner-data", message: errorMessage(error) });
@@ -154,5 +157,5 @@ export const runOwnerPurge = async (input: {
     }
   }
   log("info", "owner_purge_pass", { mode, deleted: storage.deleted, pending });
-  return { pending, ...(progressed ? { progressed } : {}) };
+  return { pending, ...(progressed || ownerDataProgressed ? { progressed: true } : {}) };
 };

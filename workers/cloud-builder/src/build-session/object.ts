@@ -76,7 +76,19 @@ export class BuildSessionObject extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(() => this.adoption);
   }
 
+  /** Alarms still running; the deletion erase waits for them so nothing writes after it. */
+  private alarmsRunning = 0;
+
   async alarm(): Promise<void> {
+    this.alarmsRunning += 1;
+    try {
+      await this.runAlarm();
+    } finally {
+      this.alarmsRunning -= 1;
+    }
+  }
+
+  private async runAlarm(): Promise<void> {
     await this.adoption;
     await retryDueSandboxDestroyDebts(this.host);
     await retryOwnerFenceLeaseRetirements(this.host);
@@ -110,7 +122,7 @@ export class BuildSessionObject extends DurableObject<Env> {
       return cancelForOwnerPurge(this.host, request);
     }
     if (url.pathname === "/erase-for-deletion") {
-      return await eraseThreadSessionForDeletion(this.host, request);
+      return await eraseThreadSessionForDeletion(this.host, request, () => this.alarmsRunning > 0);
     }
     if (url.pathname === "/expire-agent-turn") {
       return await expireCurrentAgentTurn(this.host, request);

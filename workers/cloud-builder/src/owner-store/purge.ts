@@ -1,8 +1,9 @@
-import { eraseBuildSession } from "./session-purge.js";
-import { eraseDormant } from './dormant-threads.js';
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
 import { deleteConversationHistory } from "./history-routes.js";
+import { eraseDormant } from "./dormant-threads.js";
+import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
+import { purgeDispatchArchive } from "./archive-routes.js";
 import {
   AGENT_REPORT_JOB,
   deleteConversationAgentReports,
@@ -15,8 +16,7 @@ import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
 import { WITHDRAWN_KEY_FINGERPRINT } from "../owner-gate/schema.js";
-import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
-import { purgeDispatchArchive } from "./archive-routes.js";
+import { log } from "../owner-gate/support.js";
 import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
 
 const PURGE_BATCH = 25;
@@ -39,45 +39,184 @@ export const scheduleConversationPurge = (
   );
 };
 
+/** purged: erased (or already empty). not_ours: another account owns that conversation now. pending: ask again. */
+type OrchestratorPurge = "purged" | "not_ours" | "pending";
+
 const purgeOrchestrator = async (
   env: Cloudflare.Env,
+  ownerId: string,
   conversationId: string,
-): Promise<boolean> => {
+): Promise<OrchestratorPurge> => {
   try {
     const response = await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
       "https://orchestrator-session/purge",
-      { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ownerId }) },
     );
-    if (!response.ok) return false;
-    const verdict = (await response.json().catch(() => null)) as { purged?: unknown } | null;
-    return verdict?.purged === true;
+    const verdict = (await response.json().catch(() => null)) as { purged?: unknown; error?: unknown } | null;
+    if (response.status === 403 && verdict?.error === "owner_mismatch") {
+      // The id was purged before and another account has since started a conversation under it. Nothing there is
+      // this account's any more; only sessions recording this account as their owner are erased.
+      log("error", "conversation_purge_not_ours", { conversationId });
+      return "not_ours";
+    }
+    return response.ok && verdict?.purged === true ? "purged" : "pending";
   } catch {
-    return false;
+    return "pending";
   }
+};
+
+/** Per conversation: how far its session erase got, so a later pass only asks what is left. */
+const SESSION_ERASE_PREFIX = "conversationSessionErase:";
+/** Sessions asked at once. Measured with 8,000 local sessions: 4 at a time and 128 per pass kept the account's
+ * other requests under 160 ms; 8 and 256 let them reach 900 ms. */
+const SESSION_ERASE_CONCURRENCY = 4;
+/** Session erase requests one purge pass makes in total, across conversations; the pass then reports progress. */
+export const SESSION_ERASE_CALLS_PER_PASS = 128;
+/** Refusing sessions remembered for a retry; past this the cursor stops so the list stays bounded. */
+const SESSION_ERASE_RETRY_MAX = 256;
+/** When only refusing sessions (a live turn, pending sandbox work) are left, how soon to ask them again. */
+const SESSION_ERASE_RETRY_MS = 30_000;
+
+type SessionEraseProgress = { cursor: string | null; retry: string[]; retryAt?: number; fixedDone: boolean };
+type SessionEraseBudget = { calls: number };
+type SessionEraseVerdict = "erased" | "not_ours" | "pending";
+
+const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEraseProgress =>
+  ctx.storage.kv.get<SessionEraseProgress>(SESSION_ERASE_PREFIX + conversationId) ?? {
+    cursor: null,
+    retry: [],
+    fixedDone: false,
+  };
+
+const forgetSessionEraseProgress = (ctx: OwnerContext, conversationId: string): void => {
+  ctx.storage.kv.delete(SESSION_ERASE_PREFIX + conversationId);
+};
+
+const eraseSession = async (
+  ctx: OwnerContext,
+  sessionName: string,
+  requireRecordedOwner: boolean,
+): Promise<SessionEraseVerdict> => {
+  const sessions = ctx.env.BUILD_SESSIONS;
+  if (!sessions) return "erased";
+  try {
+    const response = await sessions.getByName(sessionName).fetch("https://build-session/erase-for-deletion", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ownerId: ctx.ownerId, requireRecordedOwner }),
+    });
+    const verdict = (await response.json().catch(() => null)) as { erased?: unknown; reason?: unknown } | null;
+    if (response.ok && verdict?.erased === true) return "erased";
+    if (response.status === 403) {
+      log("error", "thread_session_not_ours", { reason: String(verdict?.reason ?? "") });
+      return "not_ours";
+    }
+    return "pending";
+  } catch {
+    return "pending";
+  }
+};
+
+/** Asks these sessions to erase, at most SESSION_ERASE_CONCURRENCY at a time. */
+const eraseSessions = async (
+  ctx: OwnerContext,
+  targets: ReadonlyArray<{ name: string; requireRecordedOwner: boolean }>,
+): Promise<Map<string, SessionEraseVerdict>> => {
+  const verdicts = new Map<string, SessionEraseVerdict>();
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < targets.length) {
+      const target = targets[next++]!;
+      verdicts.set(target.name, await eraseSession(ctx, target.name, target.requireRecordedOwner));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SESSION_ERASE_CONCURRENCY, targets.length) }, worker));
+  return verdicts;
 };
 
 /**
  * The conversation's agent and build sessions (one per agent thread, plus the cloud orchestrator's and its
- * compaction's), each erased
- * whole: transcripts, the orchestrator's final texts, log and owner-event outboxes. True once every one answers
- * that it is empty; a session with a live turn or pending sandbox work refuses and is asked again on a later pass.
+ * compaction's), each erased whole: transcripts, the orchestrator's final texts, log and owner-event outboxes.
+ * Bounded per pass by the shared budget and remembered between passes: a thread that answered is not asked again,
+ * and a refusing one (live turn, pending sandbox work) is retried without re-asking the rest. Done once every
+ * session answered erased or turned out to belong to another account.
  */
-const eraseThreadSessions = async (ctx: OwnerContext, conversationId: string): Promise<boolean> => {
-  const sessions = ctx.env.BUILD_SESSIONS;
-  if (!sessions) return true;
-  const threads = new Set<string>([orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)]);
-  for (const { thread_id } of ctx.db.all<{ thread_id: string }>(
-    `SELECT thread_id FROM agent_threads WHERE conversation_id = ?
-     UNION SELECT thread_id FROM agent_turns WHERE conversation_id = ? AND thread_id IS NOT NULL`,
-    conversationId,
-    conversationId,
-  )) {
-    threads.add(thread_id);
+const eraseThreadSessions = async (
+  ctx: OwnerContext,
+  conversationId: string,
+  budget: SessionEraseBudget,
+  contested = false,
+): Promise<{ done: boolean; progressed: boolean }> => {
+  if (!ctx.env.BUILD_SESSIONS) return { done: true, progressed: false };
+  const progress = readEraseProgress(ctx, conversationId);
+  let progressed = false;
+  const save = (): void => {
+    ctx.storage.kv.put(SESSION_ERASE_PREFIX + conversationId, progress);
+  };
+  if (!progress.fixedDone && budget.calls >= 2) {
+    budget.calls -= 2;
+    const fixed = [orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)];
+    const verdicts = await eraseSessions(ctx, fixed.map((name) => ({ name, requireRecordedOwner: contested })));
+    if (fixed.every((name) => verdicts.get(name) !== "pending")) {
+      progress.fixedDone = true;
+      progressed = true;
+      save();
+    }
   }
-  const erased = await Promise.all([...threads].map((id) => eraseBuildSession(ctx, id)));
-  return erased.every(Boolean);
+  // Earlier refusals first, then threads past the cursor. A computer-run thread's id was chosen by a device, so its
+  // session (if any) is erased only when the session itself records this account as its owner.
+  const placementOf = (threadId: string): string =>
+    ctx.db.one<{ placement: string }>("SELECT placement FROM agent_threads WHERE thread_id = ?", threadId)?.placement ??
+    "cloud";
+  while (budget.calls > 0) {
+    // Refusing sessions (a live turn) are asked again at most every SESSION_ERASE_RETRY_MS, not on every pass.
+    const retry = (progress.retryAt ?? 0) <= ctx.now ? progress.retry.slice(0, budget.calls) : [];
+    const room = budget.calls - retry.length;
+    const page =
+      room > 0
+        ? ctx.db.all<{ thread_id: string; placement: string }>(
+            `SELECT thread_id, placement FROM agent_threads
+              WHERE conversation_id = ? AND (? IS NULL OR thread_id > ?) ORDER BY thread_id LIMIT ?`,
+            conversationId,
+            progress.cursor,
+            progress.cursor,
+            room,
+          )
+        : [];
+    if (retry.length === 0 && page.length === 0) break;
+    budget.calls -= retry.length + page.length;
+    const verdicts = await eraseSessions(ctx, [
+      ...retry.map((name) => ({ name, requireRecordedOwner: contested || placementOf(name) === "computer" })),
+      ...page.map((row) => ({ name: row.thread_id, requireRecordedOwner: contested || row.placement === "computer" })),
+    ]);
+    const stillRefusing = retry.filter((threadId) => verdicts.get(threadId) === "pending");
+    if (retry.length > 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
+    progress.retry = [...stillRefusing, ...progress.retry.slice(retry.length)];
+    for (const row of page) {
+      if (verdicts.get(row.thread_id) === "pending") {
+        if (progress.retry.length >= SESSION_ERASE_RETRY_MAX) break;
+        if (progress.retry.length === 0) progress.retryAt = ctx.now + SESSION_ERASE_RETRY_MS;
+        progress.retry.push(row.thread_id);
+      }
+      progress.cursor = row.thread_id;
+    }
+    progressed ||= stillRefusing.length < retry.length || page.length > 0;
+    save();
+    // Let the account's other requests in between batches.
+    await scheduler.wait(0);
+    if (page.length === 0) break;
+  }
+  const more =
+    progress.retry.length > 0 ||
+    !progress.fixedDone ||
+    ctx.db.one(
+      "SELECT 1 AS found FROM agent_threads WHERE conversation_id = ? AND (? IS NULL OR thread_id > ?) LIMIT 1",
+      conversationId,
+      progress.cursor,
+      progress.cursor,
+    ) !== null;
+  return { done: !more, progressed };
 };
-
 /** Drops the model handoff records of the conversation's ended dispatches, which go with their content. */
 const dropConversationHandoffModels = (ctx: OwnerContext, conversationId: string): void => {
   if (!gateTables(ctx.db)) return;
@@ -186,7 +325,7 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
   }
   deleteConversationAgentReports(db, jobs, conversationId);
   deleteConversationAgentEvents(db, conversationId, jobs);
-  eraseDormant(db,jobs,'conversation',conversationId);
+  eraseDormant(db, jobs, "conversation", conversationId);
   deleteConversationHistory(db, jobs, conversationId);
   const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
@@ -196,12 +335,23 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
 const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { conversationId } = payload as ConversationPurgeJob;
   if (typeof conversationId !== "string" || !conversationId) return;
-  if (!(await purgeOrchestrator(ctx.env, conversationId))) {
-    throw new Error("The conversation's storage is not purged yet.");
+  const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
+  if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
+  {
+    // A conversation another account now holds: only sessions that record this account as their owner are erased.
+    const sessions = await eraseThreadSessions(
+      ctx,
+      conversationId,
+      { calls: SESSION_ERASE_CALLS_PER_PASS },
+      orchestrator === "not_ours",
+    );
+    if (!sessions.done) {
+      // A bounded slice is done: carry on at once. Only refusals left: ask them again a little later.
+      scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + (sessions.progressed ? 0 : SESSION_ERASE_RETRY_MS));
+      return;
+    }
   }
-  if (!(await eraseThreadSessions(ctx, conversationId))) {
-    throw new Error("The conversation's agent sessions are not erased yet.");
-  }
+  forgetSessionEraseProgress(ctx, conversationId);
   dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
   const pending = await purgeDispatchArchive(ctx, conversationId);
@@ -230,22 +380,37 @@ export const purgeConversationData: PurgeDef = async (ctx, mode) => {
      ORDER BY conversation_id LIMIT ?`,
     PURGE_BATCH,
   );
-  const purged = await Promise.all(
-    conversations.map(async ({ conversation_id }) => ({
-      conversationId: conversation_id,
-      purged:
-        (await purgeOrchestrator(ctx.env, conversation_id)) && (await eraseThreadSessions(ctx, conversation_id)),
-    })),
-  );
-  for (const { conversationId, purged: done } of purged) {
-    if (!done) continue;
+  // One conversation at a time under one shared request budget, so a pass stays bounded however many agents the
+  // account ran; a conversation not finished this pass carries on from where it stopped.
+  const budget: SessionEraseBudget = { calls: SESSION_ERASE_CALLS_PER_PASS };
+  let progressed = false;
+  let unfinished = false;
+  for (const { conversation_id: conversationId } of conversations) {
+    if (budget.calls <= 0) {
+      unfinished = true;
+      break;
+    }
+    budget.calls -= 1;
+    const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
+    if (orchestrator === "pending") {
+      unfinished = true;
+      continue;
+    }
+    const sessions = await eraseThreadSessions(ctx, conversationId, budget, orchestrator === "not_ours");
+    progressed ||= sessions.progressed;
+    if (!sessions.done) {
+      unfinished = true;
+      continue;
+    }
     ctx.jobs.cancel(`purge:${conversationId}`);
+    forgetSessionEraseProgress(ctx, conversationId);
     dropConversationHandoffModels(ctx, conversationId);
     deleteThreadRows(ctx.db, ctx.jobs, conversationId);
     ctx.db.run("DELETE FROM conversations WHERE conversation_id = ?", conversationId);
+    progressed = true;
   }
-  if (conversations.length === PURGE_BATCH || purged.some((entry) => !entry.purged)) {
-    return { pending: true };
+  if (conversations.length === PURGE_BATCH || unfinished) {
+    return { pending: true, progressed };
   }
   // A send may have ended before its conversation was ever materialized.
   // Reset has no final wipe of all tables; scrub these orphans too. Keep
