@@ -5,6 +5,7 @@ import { agentAttemptOutcomeOf } from "@stella/contracts/agent-status";
 import { Effect } from "effect";
 import type { ThreadCompletedEvent } from "@stella/contracts/turn-plane/owner-events";
 import { runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import type { AgentSessionEnding } from "./session-sandbox.js";
 import {
   CLOUD_CLI_TURN_DO_PATHS,
   type CloudCliTurnTerminal,
@@ -496,6 +497,7 @@ export const deliverExecutorLossTerminal = async (
   host: TerminalDeliveryHost,
   turn: TurnRequest,
   text: { message: string; threadError: string },
+  ending: AgentSessionEnding = {},
 ): Promise<void> => {
   const recoveredPending: PendingTerminal = {
     turnId: turn.turnId,
@@ -516,7 +518,7 @@ export const deliverExecutorLossTerminal = async (
     return;
   }
   try {
-    await host.terminateCurrentAgentSession(turn);
+    await host.terminateCurrentAgentSession(turn, ending);
   } catch (error) {
     if (!(error instanceof SandboxLifecycleDeferredError)) {
       log("error", "recovered_agent_sandbox_termination_deferred", {
