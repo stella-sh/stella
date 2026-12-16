@@ -415,6 +415,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       messageLocalAgent: (input) => this.messageLocalAgent(input),
       stopLocalAgent: (input) => this.stopLocalAgent(input),
       askDeviceConsent: (input) => this.askDeviceConsent(input.deviceId, input.requestedAt),
+      isDeviceOnline: (deviceId) => this.liveSocket(deviceId) !== null,
       relayDeviceRequest: (input) => this.relayCloudDeviceRequest(input),
       devices: () => this.devices(),
       waitForDeviceSettle: (deviceId, maxWaitMs) =>
@@ -2423,6 +2424,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       const response = store.acceptLive(caller);
       await this.scheduleAlarm(now);
       return response;
+    }
+    if (url.pathname === "/linked-file" && (request.method === "GET" || request.method === "HEAD")) {
+      const { serveLiveFile } = await import("./linked-file.js");
+      return serveLiveFile(this.ownerStore().context(null), this.deviceRequestRelay(), request);
     }
     if (url.pathname === "/device-request") {
       return await this.handleDeviceRequest(request);

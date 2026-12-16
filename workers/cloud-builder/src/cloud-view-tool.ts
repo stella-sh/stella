@@ -1,3 +1,4 @@
+import { cloudViewLinks } from "./publish-cloud-files.js";
 import type { TSchema } from "@sinclair/typebox";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
@@ -34,6 +35,7 @@ export type CloudViewToolContext = Readonly<{
   reviews: ViewReviews;
   conversationId: string;
   ownerInternal: OwnerInternalCall;
+  publishLinks?: (paths: Set<string>) => Promise<void>;
   shoot?: (view: { title: string; source: string; data?: unknown }) => Promise<CloudViewShotOutcome>;
   task?: { agentId?: string; agentTitle?: () => Promise<string | undefined> };
 }>;
@@ -153,6 +155,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       return { content: [{ type: "text" as const, text }], details: { slug: wanted, read: true } };
     }
     const editsArg = args.edits ?? args.patch;
+    let authored: ((start: number, end: number) => boolean) | undefined;
     let edited: { counts: number[]; snippets: string[] } | null = null;
     let savedData: { data?: unknown } | undefined;
     if (editsArg !== undefined) {
@@ -167,7 +170,8 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       }
       if (!current) return failure(`This chat has no view with slug "${wanted}" to edit. Write it with title and source first.`);
       try {
-        const patched = applyViewEdits(current.source, viewEditsOf(editsArg));
+        const patched = applyViewEdits(current.source, viewEditsOf(editsArg), true);
+        authored = patched.authored;
         source = patched.source;
         edited = { counts: patched.counts, snippets: patched.snippets };
       } catch (error) {
@@ -179,7 +183,17 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       const { edits: _edits, patch: _patch, ...rest } = args;
       args = { ...rest, slug: wanted, title, source };
     }
-    if (!source.trim() && slugArg && args.data !== undefined) return await updateCloudViewData(context, toolCallId, slugArg, args.data, signal);
+    const original = args;
+    const links = await cloudViewLinks({ conversationId: context.conversationId, threadId: context.task?.agentId }, source, args.data, authored);
+    const rewritten = links.changed;
+    if (rewritten) {
+      source = links.source;
+      args = { ...args, source, ...(args.data !== undefined ? { data: links.data } : {}) };
+    }
+    if (!source.trim() && slugArg && args.data !== undefined) {
+      if (links.paths.size) await context.publishLinks?.(links.paths);
+      return await updateCloudViewData(context, toolCallId, slugArg, args.data, signal);
+    }
     if (context.task && !source.trim()) return failure("source is required.");
     let shown: IndexedViewSource | null = null;
     if (!source.trim() && slugArg) {
@@ -263,7 +277,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
     const picture = shot ? [{ type: "image" as const, data: shot.image, mimeType: shot.mimeType }] : [];
     let warning = "";
     if (rune && isNew) {
-      const checked = context.reviews.check(scope, slug, args, review.id, pictured);
+      const checked = context.reviews.check(scope, slug, original, review.id, pictured);
       if (checked.error) return { ...failure(checked.error), details: { viewReview: true } };
       if (checked.note) return { content: [{ type: "text", text: checked.note + notice }, ...picture], details: { viewReview: true } };
       warning = checked.warning ?? "";
@@ -285,6 +299,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
     }
 
     if (review.id && !context.reviews.finish(review.id)) return failure(reviewConflict);
+    if (links.paths.size) await context.publishLinks?.(links.paths);
     const files = [
       {
         path: filePath,
@@ -361,7 +376,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         bytes: sourceBytes.byteLength,
         ...(saved ? { drivePath: filePath } : {}),
         ...(warning ? { viewWarning: warning } : {}),
-        ...(shown || edited || reviewed ? { [SHOWN_ARGS_KEY]: args } : {}),
+        ...(shown || edited || reviewed || rewritten ? { [SHOWN_ARGS_KEY]: args } : {}),
       },
     };
   },

@@ -1,4 +1,4 @@
-export const RUNE_TAGS = ["col", "row", "box", "spacer", "text", "rich", "icon", "input", "glass", "vector"];
+export const RUNE_TAGS = ["col", "row", "box", "spacer", "text", "rich", "icon", "input", "glass", "vector", "image", "video", "audio"];
 
 // The portable contract. Used by the TSX checker, save-time lint and the VM's
 // dynamic props check. This is author feedback, not a host security boundary.
@@ -27,14 +27,21 @@ export const RUNE_PROPS = {
 };
 
 const sizes = { w: "RuneSize", h: "RuneSize", grow: "number", fill: "string", radius: "number", pad: "number" };
+const media = { key: "string | number", src: "string" };
+const frame = { ...media, w: "RuneSize", h: "RuneSize", radius: "number", fit: '"contain" | "cover"' };
+const playback = { loop: "boolean", muted: "boolean" };
 const specials: Record<string, Record<string, string>> = {
+  text: { ...RUNE_PROPS, href: "string" },
+  image: { ...frame, alt: "string", zoomable: "boolean" },
+  video: { ...frame, ...playback, controls: "boolean", autoplay: "boolean" },
+  audio: { ...media, ...playback, title: "string" },
   input: { ...sizes, key: "string | number", value: "string", placeholder: "string", size: "number", color: "string",
     onInput: '(event: {kind: "input"; value: string}) => void', onSubmit: '(event: {kind: "submit"; value: string}) => void' },
   icon: { name: "string", size: "number", color: "string" },
   glass: { ...sizes, blur: "number", gap: "number" },
   vector: { w: "number", h: "number", viewBox: "readonly [0, 0, number, number]", paths: "readonly RunePath[]" },
 };
-export const RUNE_REQUIRED_PROPS: Record<string, string[]> = { input: ["key"], icon: ["name"], vector: ["w", "h", "paths"] };
+export const RUNE_REQUIRED_PROPS: Record<string, string[]> = { image: ["src"], video: ["src"], audio: ["src"], input: ["key"], icon: ["name"], vector: ["w", "h", "paths"] };
 export const RUNE_ALLOWED_PROPS: Record<string, string[]> = { base: Object.keys(RUNE_PROPS) };
 export const runePropTypes = (tag: string): Record<string, string> => specials[tag] ?? RUNE_PROPS;
 for (const key of Object.keys(specials)) RUNE_ALLOWED_PROPS[key] = Object.keys(specials[key]!);

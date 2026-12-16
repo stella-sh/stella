@@ -35,8 +35,12 @@ import {
   DEVICE_FILES_DRIVE_FOLDER,
   deviceFileCopyDigestFolder,
   deviceFileCopyDigestInput,
+  deviceFileLinkedPath,
+  isLinkedFilePath,
   isPersonFacingFile,
 } from "@stella/contracts/device-files";
+import { linkedFile, liveFileUrl } from "../../linked-file.js";
+import { cloudFilePath } from "../../linked-cloud-file.js";
 import { driveListRange, driveListRangeSql } from "@stella/contracts/drive-list-range";
 import {
   chatAttachmentDisplayName,
@@ -450,7 +454,17 @@ const MAX_DEVICE_FILES_PER_RECORD = 50;
 const MAX_DEVICE_FILE_ROWS = 20_000;
 const MAX_DEVICES_PER_SOURCE_PATH = 8;
 
+const DRIVE_LINKED_FILES_MIGRATION = {
+  id: "drive.12-linked-files",
+  statements: [
+    "ALTER TABLE drive_device_files ADD COLUMN linked_path TEXT",
+    "ALTER TABLE drive_device_files ADD COLUMN cloud_sha256 TEXT",
+    "CREATE UNIQUE INDEX drive_linked_file ON drive_device_files (linked_path) WHERE linked_path IS NOT NULL",
+  ],
+};
+
 type DeviceFileRow = {
+  linked_path: string | null;
   device_id: string;
   source_path: string;
   device_name: string;
@@ -1554,6 +1568,10 @@ const partitionWrite = (
   const skipped: WriteVerdict["skipped"] = [];
   const space = spaceOf(ctx);
   for (const file of files) {
+    if (file.path === ".linked" || file.path.startsWith(".linked/")) {
+      skipped.push({ path: file.path, reason: ".linked is reserved for links to files on your devices." });
+      continue;
+    }
     if (isUnsavedAttachmentPath(file.path)) {
       skipped.push({
         path: file.path,
@@ -2308,7 +2326,16 @@ const fileVersions = (
   for (const requested of paths) {
     versions[requested] = null;
     try {
-      lookup.set(requested, normalizeDrivePath(requested));
+      const path = normalizeDrivePath(requested);
+      if (isLinkedFilePath(path)) {
+        const link = space === PERSONAL_DRIVE_SPACE && linkedFile(db, path);
+        if (link) {
+          const copy = link.drive_path && getFile(db, space, link.drive_path);
+          versions[requested] = copy ? fileVersion(copy.r2_key) : `live:${link.cloud_sha256 ?? link.updated_at}`;
+        }
+      } else {
+        lookup.set(requested, path);
+      }
     } catch {
       continue;
     }
@@ -2332,19 +2359,24 @@ const fileVersions = (
 
 const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<DriveFileUrl> => {
   const path = normalizeDrivePath(args.path);
-  if (isDriveTransferPath(path)) {
-    const row = getFile(ctx.db, spaceOf(ctx), path);
+  const link = !ctx.crew && linkedFile(ctx.db, path);
+  if (path.startsWith(".linked/") && !link) throw new RpcError("NOT_FOUND", "This file link is not available.");
+  if (link && !link.drive_path) return liveFileUrl(ctx, link);
+  const resolved = (link && link.drive_path) || path;
+  if (isDriveTransferPath(resolved)) {
+    const row = getFile(ctx.db, spaceOf(ctx), resolved);
     if (row && isExpiredTransfer(row, Date.now())) throw new RpcError("NOT_FOUND", "That transfer expired and was deleted.");
   }
-  const file = await readableFile(ctx, path);
+  const file = await readableFile(ctx, resolved);
+  if (link && !file) return liveFileUrl(ctx, link);
   if (!file) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
   const signedAt = Math.floor(Date.now() / URL_SIGN_WINDOW_MS) * URL_SIGN_WINDOW_MS;
   return {
     path,
-    name: file.name,
+    name: link ? link.name : file.name,
     sizeBytes: file.sizeBytes,
     contentType: file.contentType,
-    url: await signGet(signerOf(ctx), file.r2Key, DOWNLOAD_URL_EXPIRES_SECONDS, file.name, signedAt),
+    url: await signGet(signerOf(ctx), file.r2Key, DOWNLOAD_URL_EXPIRES_SECONDS, link ? link.name : file.name, signedAt),
     expiresAt: signedAt + DOWNLOAD_URL_EXPIRES_SECONDS * 1_000,
     version: fileVersion(file.r2Key),
     ...(file.updatedAt !== undefined ? { updatedAt: file.updatedAt } : {}),
@@ -2500,8 +2532,9 @@ const recordDeviceFiles = (
   args: {
     deviceId: string;
     deviceName?: string;
-    files: Array<{ sourcePath: string; drivePath?: string; sizeBytes: number; contentType?: string }>;
+    files: Array<{ sourcePath: string; drivePath?: string; sizeBytes: number; contentType?: string; sha256?: string }>;
   },
+  cloud = false,
 ): { recorded: number } => {
   enforceOwnerRateLimit(
     ctx.db,
@@ -2511,7 +2544,9 @@ const recordDeviceFiles = (
     "Too many device file records. Wait a moment and try again.",
   );
   const deviceId = args.deviceId.trim();
-  if (!deviceId) throw invalid("A device id is required.");
+  if (!deviceId || deviceId.startsWith("cloud:") !== cloud || /[\u0000-\u001f\u007f]/.test(deviceId)) {
+    throw invalid("A valid device id is required.");
+  }
   const deviceName =
     args.deviceName?.trim().slice(0, 200) ||
     ctx.db.one<{ name: string | null }>("SELECT name FROM devices WHERE device_id = ?", deviceId)?.name ||
@@ -2519,6 +2554,9 @@ const recordDeviceFiles = (
   let recorded = 0;
   for (const file of args.files) {
     const sourcePath = sourcePathOf(file.sourcePath);
+    if (cloud && (!file.sha256 || !cloudFilePath(deviceId, sourcePath))) throw invalid("Invalid Cloud link.");
+    const digest = createHash("sha256").update(deviceFileCopyDigestInput(deviceId, sourcePath)).digest("hex");
+    const linkedPath = deviceFileLinkedPath(digest, sourcePath);
     const drivePath = file.drivePath ? normalizeDrivePath(file.drivePath) : null;
     if (drivePath && !getFile(ctx.db, PERSONAL_DRIVE_SPACE, drivePath)) {
       throw invalid("A device file's drive copy must already be in the drive.");
@@ -2533,9 +2571,11 @@ const recordDeviceFiles = (
     unlistDeviceCopy(ctx, drivePath, deviceId, sourcePath);
     ctx.db.run(
       `INSERT INTO drive_device_files
-         (device_id, source_path, device_name, drive_path, name, size_bytes, content_type, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         (device_id, source_path, device_name, drive_path, name, size_bytes, content_type, updated_at, linked_path, cloud_sha256)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (device_id, source_path) DO UPDATE SET
+         linked_path = excluded.linked_path,
+         cloud_sha256 = excluded.cloud_sha256,
          device_name = excluded.device_name,
          drive_path = excluded.drive_path,
          name = excluded.name,
@@ -2550,6 +2590,8 @@ const recordDeviceFiles = (
       normalizeSize(file.sizeBytes),
       normalizeContentType(file.contentType),
       ctx.now,
+      isLinkedFilePath(linkedPath) ? linkedPath : null,
+      cloud ? file.sha256! : null,
     );
     recorded += 1;
   }
@@ -2600,6 +2642,7 @@ const locateDeviceFiles = (
         deviceId: row.device_id,
         deviceName: row.current_name?.trim() || row.device_name || "another computer",
         drivePath: hasCopy ? row.df_path : null,
+        ...(row.linked_path ? { linkedPath: row.linked_path } : {}),
         name: row.name,
         sizeBytes: hasCopy && row.df_size_bytes !== null ? row.df_size_bytes : row.size_bytes,
         contentType: hasCopy && row.df_content_type !== null ? row.df_content_type : row.content_type,
@@ -3897,6 +3940,7 @@ export const driveDomain = {
     DRIVE_UPLOAD_ID_MIGRATION,
     DRIVE_TRASH_MIGRATION,
     DRIVE_UNLISTED_COPIES_MIGRATION,
+    DRIVE_LINKED_FILES_MIGRATION,
   ],
   calls: {
     "drive.prepareUpload": {
@@ -4020,7 +4064,7 @@ export const driveDomain = {
           object({
             sourcePath: string({ min: 1, max: MAX_DEVICE_FILE_SOURCE_CHARS }),
             drivePath: optional(pathArg),
-            sizeBytes: number({ min: 0 }),
+            sizeBytes: number({ min: 0, int: true }),
             contentType: optional(string({ max: 1_000 })),
           }),
           { max: MAX_DEVICE_FILES_PER_RECORD },
@@ -4058,6 +4102,19 @@ export const driveDomain = {
     },
   },
   internal: {
+    "drive.recordCloudFiles": (ctx: OwnerContext, raw: unknown) => {
+      const input = object({
+        deviceId: string({ min: 7, max: 256 }),
+        files: array(object({
+          sourcePath: string({ min: 1, max: MAX_DEVICE_FILE_SOURCE_CHARS }),
+          drivePath: optional(pathArg),
+          sizeBytes: number({ min: 0, int: true }),
+          contentType: optional(string({ max: 1_000 })),
+          sha256: string({ pattern: /^[a-f0-9]{64}$/ }),
+        }), { max: MAX_DEVICE_FILES_PER_RECORD }),
+      })(raw);
+      return recordDeviceFiles(ctx, { ...input, deviceName: "Cloud" }, true);
+    },
     "drive.usage": (ctx: OwnerContext) => {
       const { plan, unlimited } = billingPlan(ctx);
       return { ...usage(ctx.db), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };

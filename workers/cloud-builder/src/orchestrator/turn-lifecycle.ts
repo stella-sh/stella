@@ -1,3 +1,4 @@
+import { publishCloudFiles } from "../publish-cloud-files.js";
 import type { StellaUsageLimitReason } from "@stella/contracts/stella-usage-limit";
 import type { SafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import type { ImageContent } from "@earendil-works/pi-ai";
@@ -217,6 +218,9 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
     started: number,
   ): Promise<Response> {
     const wallClockMs = Math.round(performance.now() - started);
+    await publishCloudFiles(this.env, turn, finalText).catch(() =>
+      log("error", "chat_linked_files_failed", { turnId: turn.turnId }),
+    );
     const completedOwed: OwedTerminal = {
       kind: "completed",
       message: "",

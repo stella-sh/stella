@@ -1,3 +1,4 @@
+import { cloudViewLinks } from "../publish-cloud-files.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewRemoveResponse, CloudViewResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
 import { viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
@@ -11,6 +12,7 @@ export const serveAgentViewRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string },
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "conversationId" | "originConversationId" | "threadId" | "description" | "agentRole">,
   body: Record<string, unknown>,
+  remember: (paths: Set<string>) => Promise<void>,
 ): Promise<Response> => {
   if (turn.agentRole === "orchestrator" || !turn.threadId) return reply({ ok: false, error: "Only a task posts views this way." });
   const conversationId = turn.conversationId ?? turn.originConversationId;
@@ -47,6 +49,25 @@ export const serveAgentViewRequest = async (
     if (!removed.ok) return reply({ ok: false, error: removed.error.message });
     return reply({ ok: true, removed: removed.value });
   }
+  const source = typeof body.source === "string" ? body.source : "";
+  // A task sends the result of an edit, not an edit list. Do not register
+  // references that were merely inherited from a previous or imported View.
+  let prior: IndexedViewSource | null = null;
+  const dataJson = body.dataOnly === true ? undefined : JSON.stringify(body.data);
+  if ((source.includes("/workspace/world/") || dataJson?.includes("/workspace/world/")) && typeof body.slug === "string") {
+    const found = await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "viewIndex.get", args: { id: viewIndexId(conversationId, body.slug) }, ownerGeneration: turn.ownerGeneration,
+    }) as RpcResponse<IndexedViewSource | null>;
+    if (!found.ok) return reply({ ok: false, error: found.error.message });
+    prior = found.value;
+  }
+  const inherited = prior && dataJson && dataJson === JSON.stringify(prior.data);
+  const links = await cloudViewLinks(
+    { conversationId, threadId: turn.threadId }, source, inherited ? undefined : body.data,
+    prior ? (start, end) => !prior.source.includes(source.slice(start, end)) : undefined,
+  );
+  if (links.paths.size) await remember(links.paths);
+  body = { ...body, source: links.source, data: inherited ? body.data : links.data };
   if (body.dataOnly === true) {
     const updated = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
       name: "viewIndex.setData",

@@ -4,6 +4,7 @@ import {
   DEVICE_REQUEST_IDLE_TIMEOUT_MS,
   DEVICE_REQUEST_LIMITS,
   HELPER_FETCH_LIMITS,
+  LINKED_FILE_CHUNK_BYTES,
   deviceRequestStartTimeoutMs,
   type DeviceRequestDeviceFrame,
   type DeviceRequestErrorCode,
@@ -65,6 +66,7 @@ const OFFLINE_MESSAGE =
 
 export class DeviceRequestRelay {
   private readonly pending = new Map<string, Pending>();
+  private readonly linkedWaiters = new Map<string, Set<() => void>>();
 
   constructor(private readonly host: DeviceRequestRelayHost) {}
 
@@ -90,6 +92,12 @@ export class DeviceRequestRelay {
       if (entry.deviceId === input.deviceId && (entry.method === "helper.fetch") === helperCall) inFlight += 1;
     }
     if (inFlight >= (helperCall ? HELPER_FETCH_LIMITS.concurrentPerDevice : DEVICE_REQUEST_LIMITS.concurrentPerDevice)) {
+      // A gallery can open the whole batch at once. Keep the existing cap on
+      // in-flight bytes, but let one batch wait for slots instead of blanking it.
+      if (input.method === "linkedFile.read" && (this.linkedWaiters.get(input.deviceId)?.size ?? 0) < 64) {
+        const ready = await this.waitForSlot(input.deviceId, input.signal);
+        if (ready) return this.open(input);
+      }
       return notSentResponse(
         "device_busy",
         "Your computer is busy with other requests. Try again in a moment.",
@@ -130,11 +138,12 @@ export class DeviceRequestRelay {
     const requestId = typeof frame.requestId === "string" ? frame.requestId : "";
     const entry = this.pending.get(requestId);
     if (!entry || entry.deviceId !== deviceId || entry.socket !== socket) return;
+    const limit = entry.method === "linkedFile.read" ? LINKED_FILE_CHUNK_BYTES : DEVICE_REQUEST_LIMITS.responseBytes;
     switch (frame.type) {
       case "response.start": {
         if (!entry.resolveStart) return;
         const declared = typeof frame.sizeBytes === "number" ? frame.sizeBytes : 0;
-        if (declared > DEVICE_REQUEST_LIMITS.responseBytes) {
+        if (declared > limit) {
           this.fail(entry, "too_large", "That file is too large to open on your phone.");
           return;
         }
@@ -174,7 +183,7 @@ export class DeviceRequestRelay {
           return;
         }
         entry.bytes += bytes.byteLength;
-        if (entry.bytes > DEVICE_REQUEST_LIMITS.responseBytes) {
+        if (entry.bytes > limit) {
           this.fail(entry, "too_large", "That file is too large to open on your phone.");
           return;
         }
@@ -226,12 +235,33 @@ export class DeviceRequestRelay {
     });
   }
 
+  private waitForSlot(deviceId: string, signal?: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      const queue = this.linkedWaiters.get(deviceId) ?? new Set<() => void>();
+      this.linkedWaiters.set(deviceId, queue);
+      const finish = (ready: boolean) => {
+        cancelTimer();
+        signal?.removeEventListener("abort", cancel);
+        queue.delete(wake);
+        if (!queue.size) this.linkedWaiters.delete(deviceId);
+        resolve(ready);
+      };
+      const wake = () => finish(true);
+      const cancel = () => finish(false);
+      const cancelTimer = forkAbortTimer(DEVICE_REQUEST_IDLE_TIMEOUT_MS, cancel);
+      signal?.addEventListener("abort", cancel, { once: true });
+      queue.add(wake);
+    });
+  }
+
   private finish(entry: Pending): void {
     entry.cancelTimer?.();
     entry.cancelTimer = null;
     entry.cleanupAbort?.();
     entry.cleanupAbort = null;
-    this.pending.delete(entry.requestId);
+    if (this.pending.delete(entry.requestId) && entry.method !== "helper.fetch") {
+      this.linkedWaiters.get(entry.deviceId)?.values().next().value?.();
+    }
   }
 
   private fail(

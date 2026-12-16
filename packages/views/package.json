@@ -15,6 +15,7 @@
     "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",
     "./types/view.d.ts": "./types/view.d.ts",
+    "./file-references": "./src/file-references.ts",
     "./files": "./src/files.ts",
     "./paths": "./src/paths.ts",
     "./helper-trust": "./src/helper-trust.ts",

@@ -17,7 +17,7 @@
  * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
-import { viewDriveHrefPath, viewDrivePicturePath, viewHrefProblem } from "./links";
+import { viewDriveHrefPath, viewDriveMediaPath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -38,6 +38,8 @@ export type HtmlViewInit = {
   live?: boolean;
   /** The sandboxed Rune game player reports a startup error instead of leaving a blank canvas. */
   game?: boolean;
+  mediaDocument?: string;
+  hostMedia?: boolean;
 };
 
 /** What the page sends. */
@@ -45,7 +47,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string; next: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
-  | { type: "stella:view-drive-src"; id: number; src: string }
+  | { type: "stella:view-drive-src"; id: number; src: string; document?: string }
   | { type: "stella:game-error"; message: string }
   | { type: "stella:view-ready"; height?: number };
 
@@ -102,14 +104,14 @@ export function htmlViewProblems(source: string): string[] {
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b/iu.test(source)) problems.push("WebSocket doesn't work in a view; use stella.fetch.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
-  // link must name a Drive file, a picture a Drive image.
+  // link must name a Drive file, a source a Drive image, video or audio file.
   const stellaLinks = new Set<string>();
   for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
     const value = match[3]!;
     if (value.includes("{")) continue;
     const problem = match[1]!.toLowerCase() === "href"
       ? viewHrefProblem(value)
-      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+      : viewDriveMediaPath(value) ? null : `src "${value.slice(0, 80)}" needs stella://drive/<path> of a visible image, video or audio file.`;
     if (problem) stellaLinks.add(problem);
   }
   problems.push(...[...stellaLinks].slice(0, 5));
@@ -298,35 +300,108 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
-  // Drive files (stella://drive/<path>): pictures get a link the host gives (only on the owner's own
-  // surfaces; elsewhere they stay unloaded), and pressed links open in Stella's file preview.
+  // Resolve media added in markup or by a script. Signed links never enter this document.
   var DRIVE = /^\s*stella:\/\/drive\//i;
-  var driveUrls = {};
-  var driveAsked = {};
-  var drivePending = {};
+  var driveUrls = Object.create(null);
+  var driveAsked = Object.create(null);
+  var drivePending = Object.create(null);
   var driveNext = 1;
-  function showDriveImage(img, src) {
-    var url = driveUrls[src];
-    if (!url || img.getAttribute("src") !== src) return;
-    img.setAttribute("src", url);
+  function unavailable(el) {
+    if (String(el.tagName).toLowerCase() === "source") el = el.parentNode;
+    if (!el || !el.parentNode || el.__driveNote) return;
+    var note = document.createElement("span");
+    note.textContent = "File offline or unavailable";
+    note.style.cssText = "display:inline-block;padding:8px;font:14px system-ui;color:inherit";
+    el.parentNode.insertBefore(note, el);
+    el.__driveDisplay = el.style.display;
+    el.style.display = "none";
+    el.__driveNote = note;
   }
-  function driveImage(img) {
-    var src = img && img.getAttribute ? img.getAttribute("src") : null;
-    if (!src || !DRIVE.test(src)) return;
-    if (Object.prototype.hasOwnProperty.call(driveUrls, src)) return showDriveImage(img, src);
+  // The web sandbox has an opaque origin. Only the trusted parent loads the file,
+  // painting it over a transparent layout placeholder. No URL or pixels cross back.
+  var slots = new Map(), slotIds = new WeakMap(), lastLayout = "", layoutFrame = 0;
+  function layout() {
+    layoutFrame = 0;
+    var items = [];
+    slots.forEach(function (el, id) {
+      if (!el.isConnected) { observer.unobserve(el); slots.delete(id); return; }
+      var tag = el.localName, source = el.getAttribute("src"), poster = el.getAttribute("poster");
+      if (!source && tag !== "img") {
+        var child = el.querySelector("source[src]");
+        if (child) source = child.getAttribute("src");
+      }
+      if (!DRIVE.test(source) && !DRIVE.test(poster)) {
+        observer.unobserve(el);
+        slots.delete(id);
+        el.style.opacity = "";
+        return;
+      }
+      var r = el.getBoundingClientRect(), style = getComputedStyle(el);
+      items.push({ id: id, tag: tag, src: source, poster: poster, muted: el.muted,
+        x: r.x, y: r.y, w: r.width, h: style.visibility === "hidden" ? 0 : r.height,
+        fit: style.objectFit, radius: parseFloat(style.borderRadius) || 0 });
+    });
+    var data = JSON.stringify(items);
+    if (data !== lastLayout) {
+      lastLayout = data;
+      toHost({ type: "stella:view-media-layout", document: init.mediaDocument, items: items });
+    }
+  }
+  function relayout() { if (!layoutFrame) layoutFrame = requestAnimationFrame(layout); }
+  var observer;
+  if (init.hostMedia) {
+    observer = new ResizeObserver(relayout);
+    observer.observe(document.documentElement);
+    window.addEventListener("scroll", relayout, true);
+    window.addEventListener("resize", relayout);
+    window.addEventListener("load", relayout, true);
+  }
+  function hostMedia(el) {
+    if (el.localName === "source") el = el.parentNode;
+    if (!el || !/^(img|video|audio)$/.test(el.localName)) return;
+    var id = slotIds.get(el);
+    if (!id) { id = driveNext++; slotIds.set(el, id); }
+    slots.set(id, el);
+    el.style.opacity = "0";
+    observer.observe(el);
+    relayout();
+  }
+  function showDriveMedia(el, attr, src) {
+    var url = driveUrls[src];
+    if (el.getAttribute(attr) !== src) return;
+    if (!url) { if (attr === "src") unavailable(el); return; }
+    if (attr === "src") el.addEventListener("error", function () {
+      if (el.getAttribute(attr) === url && (el.error || el.complete && !el.naturalWidth || el.localName === "source")) unavailable(el);
+    });
+    el.setAttribute(attr, url);
+    if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
+  }
+  function driveSource(el, attr) {
+    var src = el.getAttribute(attr);
+    if (!src || !DRIVE.test(src)) { if (init.hostMedia && slots.size) relayout(); return; }
+    if (init.hostMedia) return hostMedia(el);
+    if (driveUrls[src]) return showDriveMedia(el, attr, src);
     var id = drivePending[src];
-    if (id) { driveAsked[id].imgs.push(img); return; }
-    id = driveNext++;
-    drivePending[src] = id;
-    driveAsked[id] = { src: src, imgs: [img] };
-    try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+    if (!id) {
+      id = driveNext++;
+      drivePending[src] = id;
+      driveAsked[id] = { src: src, targets: [] };
+      try { toHost({ type: "stella:view-drive-src", id: id, src: src, document: init.mediaDocument }); } catch (e) {}
+    }
+    driveAsked[id].targets.push({ el: el, attr: attr });
+  }
+  function driveMedia(el) {
+    if (!el || !el.getAttribute) return;
+    var tag = String(el.tagName).toLowerCase();
+    if (tag === "video") driveSource(el, "poster");
+    if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
   }
   function driveImagesIn(node) {
     if (!node || node.nodeType !== 1) return;
-    if (node.tagName && String(node.tagName).toLowerCase() === "img") driveImage(node);
+    driveMedia(node);
     if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img[src]");
-      for (var i = 0; i < found.length; i++) driveImage(found[i]);
+      var found = node.querySelectorAll("img[src],video,audio[src],source[src]");
+      for (var i = 0; i < found.length; i++) driveMedia(found[i]);
     }
   }
   function watchDriveImages() {
@@ -335,11 +410,20 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
-        if (r.type === "attributes") driveImage(r.target);
+        if (init.hostMedia && slots.size) relayout();
+        if (r.type === "attributes") {
+          var elem = r.target.localName === "source" ? r.target.parentNode : r.target;
+          if (elem && elem.__driveNote) {
+            elem.__driveNote.remove();
+            elem.__driveNote = null;
+            elem.style.display = elem.__driveDisplay;
+          }
+          driveMedia(r.target);
+        }
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "poster"] });
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
@@ -389,14 +473,24 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
           applyInsets();
         }
         return true;
+      case "stella:view-media-size": {
+        var el = slots.get(m.id);
+        if (!el) return true;
+        if (m.error) unavailable(el);
+        else if (m.width > 0 && m.height > 0) {
+          el.style.aspectRatio = m.width + " / " + m.height;
+          if (el.localName === "img" && !el.hasAttribute("width") && !el.hasAttribute("height")) el.setAttribute("width", m.width);
+        }
+        relayout();
+        return true;
+      }
       case "stella:view-drive-src": {
         var asked = driveAsked[m.id];
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
-        if (typeof m.url !== "string" || !/^(?:stella-view-picture:\/\/localhost\/|https:\/\/stella-view-picture\.localhost\/)[0-9a-f]+$/i.test(m.url)) return true;
-        driveUrls[asked.src] = m.url;
-        for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
+        if (typeof m.url === "string" && /^(?:http:\/\/127\.0\.0\.1:\d+\/|stella-view-(?:picture|media):\/\/localhost\/|https:\/\/stella-view-(?:picture\.localhost|media\.invalid)\/)[0-9a-f]{48}$/i.test(m.url)) driveUrls[asked.src] = m.url;
+        for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
         return true;
       }
     }

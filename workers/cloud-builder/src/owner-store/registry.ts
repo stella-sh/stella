@@ -48,6 +48,7 @@ export type OwnerHost = {
     outcome: import("@stella/contracts/turn-plane/placement").AgentMessageDeviceOutcome | "unreachable" | "timeout";
   }>;
   askDeviceConsent(input: { deviceId: string; requestedAt: number }): void;
+  isDeviceOnline(deviceId: string): boolean;
   relayDeviceRequest(input: {
     deviceId: string;
     method: import("@stella/contracts/turn-plane/device-requests").DeviceRequestMethod;
