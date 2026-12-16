@@ -5,6 +5,8 @@
 //! it references (the linker exports those for interposition) and crash in the web host.
 //! Windows: the engine must carry its own C runtime (`.cargo/config.toml`); a clean Windows has no
 //! Visual C++ redistributable, and a missing import stops the app in the loader.
+//! Windows also gives the main thread 1 MiB of stack unless the exe asks for more (macOS and Linux: 8 MiB).
+//! Rune's window, layout and commit run on it, so the engine reserves the same 8 MiB; pages are committed as used.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let target_feature = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
@@ -13,6 +15,9 @@ fn main() {
             "stella-engine for Windows must link the C runtime statically (-C target-feature=+crt-static, set in \
              engine/.cargo/config.toml). A RUSTFLAGS environment variable replaces that setting: add the flag to it."
         );
+    }
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") && std::env::var_os("CARGO_FEATURE_WEBVIEW").is_some() {
         println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic-symbol=gtk_clipboard_request_targets");
