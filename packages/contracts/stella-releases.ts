@@ -216,8 +216,9 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
-    date: "2026-12-17",
+    date: "2026-12-16",
     release: 114,
+    at: "2026-12-16T23:37:50.000Z",
     title: "Your files on every computer",
     summary: "Open a file Stella links to on another computer, play videos right in a View, and let Stella update while tasks are running.",
     tags: ["New", "Improvements", "Fixes"],
