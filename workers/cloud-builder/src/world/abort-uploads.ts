@@ -33,7 +33,8 @@ export const sweepOpenUploads = async (
     if (failedAt === undefined) storage.kv.put(FAILURE_AT, now);
     else if (now - failedAt >= RETRY_MS) {
       warn("retry_deadline");
-      storage.kv.delete(FAILURE_AT);
+      // A large workspace can take many passes. Keep the original deadline
+      // until a good listing or deleteAll, not a fresh day per 16k objects.
       return true;
     }
     console.warn(JSON.stringify({ event: "world_multipart_listing_retry" }));
