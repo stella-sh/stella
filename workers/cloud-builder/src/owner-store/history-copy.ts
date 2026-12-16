@@ -6,6 +6,7 @@ import {
   fingerprint,
   historyKeys,
   historyTables,
+  historyPrefix,
   matchKey,
   threadSummary,
   type HistoryEntry,
@@ -223,7 +224,17 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
-    if (copying(ctx.db)?.incarnation === copy.incarnation) ctx.storage.transactionSync(() => clear(ctx.db));
+    // A partially imported child already has verified packs. Its address
+    // is also our durable collection cursor. Do not lose it on restart or
+    // sweep the authoritative legacy prefixes while retiring this copy.
+    const bucket = ctx.env.CONVERSATION_ARCHIVE;
+    if (!bucket) throw new Error("History archive unavailable during copy restart");
+    const prefix = await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation });
+    const page = await bucket.list({ prefix, limit: 512 });
+    if (page.objects.length) await bucket.delete(page.objects.map(({ key }) => key));
+    if (!page.truncated && copying(ctx.db)?.incarnation === copy.incarnation) {
+      ctx.storage.transactionSync(() => clear(ctx.db));
+    }
     return "cleanup";
   }
   const cursor = JSON.parse(copy.position) as Cursor;
