@@ -118,14 +118,15 @@ export class WorldStore extends DurableObject<Env> {
       env.WORLDS_BUCKET,
       Date.now,
       ctx.id.toString(),
+      (run) => ctx.storage.transactionSync(run),
     );
-    void ctx.blockConcurrencyWhile(() => {
+    void ctx.blockConcurrencyWhile(async () => {
       const closed = ctx.storage.kv.get<string>(WORLD_CLOSED);
       this.closing = !!closed;
       if (closed === "done") return Promise.resolve();
       this.store.initialize();
       dropRetiredAppReleases(ctx.storage);
-      return Promise.resolve();
+      await this.scheduleGcAlarm(this.store.nextGcAlarmAt());
     });
   }
 
@@ -133,7 +134,11 @@ export class WorldStore extends DurableObject<Env> {
   // object, so a sandbox retrying saves could repeatedly interrupt the deletion.
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
     if (this.closing) throw new Error("Workspace deleted.");
-    return this.ctx.blockConcurrencyWhile(operation);
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const result = await operation();
+      await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+      return result;
+    });
   }
 
   #legacyMoved = false;
@@ -183,11 +188,11 @@ export class WorldStore extends DurableObject<Env> {
     path: string,
     options: { offset?: number; length?: number; sha256?: string } = {},
   ) {
-    return this.world.readFile(path, options);
+    return this.world.reading(() => this.world.readFile(path, options));
   }
 
   async readFiles(paths: string[]): Promise<Array<Uint8Array | null>> {
-    return await Promise.all(paths.map((path) => this.world.readFile(path)));
+    return await this.world.reading(() => Promise.all(paths.map((path) => this.world.readFile(path))));
   }
 
   writeFile(
@@ -201,6 +206,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async putBlobs(stream: ReadableStream<Uint8Array>) {
+    await this.scheduleGcAlarm(Date.now() + 60_000);
     const outcomes = await this.writing((world) => world.putBlobs(stream));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcomes;
@@ -210,6 +216,7 @@ export class WorldStore extends DurableObject<Env> {
     stream: ReadableStream<Uint8Array>,
     input: { sha256: string; size: number },
   ) {
+    await this.scheduleGcAlarm(Date.now() + 60_000);
     const outcome = await this.writing((world) => world.putBlob(stream, input));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcome;
@@ -260,7 +267,7 @@ export class WorldStore extends DurableObject<Env> {
   async finishR2Upload(input: { sha256: string; uploadId: string; verifiedSha256: string }) {
     // Refuse a completion from a pre-verification Worker still draining.
     if (input.verifiedSha256 !== input.sha256) return false;
-    const stored = await this.world.finishR2Upload(input.sha256, input.uploadId);
+    const stored = await this.writing((world) => world.finishR2Upload(input.sha256, input.uploadId));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return stored;
   }
@@ -293,7 +300,7 @@ export class WorldStore extends DurableObject<Env> {
 
   tool(call: WorldToolCall) {
     return call.name === "Read" || call.name === "Grep" || call.name === "glob"
-      ? this.world.tool(call)
+      ? this.world.reading(() => this.world.tool(call))
       : this.exclusive(() => this.world.tool(call));
   }
 
@@ -325,7 +332,7 @@ export class WorldStore extends DurableObject<Env> {
     manifestId: string,
     options: { cursor?: string; limit?: number } = {},
   ) {
-    return this.world.manifest(manifestId, options);
+    return this.world.reading(() => this.world.manifest(manifestId, options));
   }
 
   head() {
@@ -463,17 +470,21 @@ export class WorldStore extends DurableObject<Env> {
     return await this.world.changesSince(revision, view);
   }
 
-  exportBlob(sha256: string) {
-    return this.world.exportBlob(sha256);
+  download(sha256s: string[]) {
+    return this.world.reading(() => this.world.download(sha256s));
+  }
+
+  exportBlob(sha256: string, range?: { offset: number; length: number }) {
+    return this.world.reading(() => this.world.exportBlob(sha256, range));
   }
 
   blobLocation(sha256: string) {
-    return this.world.blobLocation(sha256);
+    return this.world.reading(() => this.world.blobLocation(sha256));
   }
 
   async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}) {
     await this.#viewReady(view);
-    return this.world.exportTar(manifestId, view, options);
+    return this.world.reading(() => this.world.exportTar(manifestId, view, options));
   }
 
   async alarm(): Promise<void> {
@@ -488,7 +499,15 @@ export class WorldStore extends DurableObject<Env> {
       this.ctx.storage.kv.put(SAVES_SWEEP_KEY, now);
       await this.#sweepSaves(now);
     }
-    await this.world.collectGarbage(100);
+    try {
+      await this.world.collectGarbage(256);
+      await this.world.maintainHistory();
+    } catch (error) {
+      // Retain durable work past the platform's limited alarm retry budget.
+      log("error", "world_storage_retry", { reason: String(error).slice(0, 200) });
+      await this.scheduleGcAlarm(Date.now() + 30_000);
+      return;
+    }
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     if (this.world.hasSaves() || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
       await this.scheduleGcAlarm(now + SAVES_SWEEP_EVERY_MS);
