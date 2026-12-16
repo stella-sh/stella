@@ -126,6 +126,8 @@ const failed = (error?: string): Outcome => {
   if (code === "budget_exhausted" || /spending budget is exhausted/i.test(error ?? "")) return "usage:billing";
   if (code && NETWORK_CAUSES.has(code)) return "technical:network";
   const { kind } = classifyStellaProviderError(error);
+  // A CLI warning can be a Google-side execution problem too. Do not infer an account wall from its shape.
+  if (kind === "provider-access" && errorDiagnostic(error) === "agy-warning" && !error?.includes("Google refused this Gemini request")) return "no_reply";
   // Unlike an unmarked error, these identify a confirmed engine failure, not a possibly deliberate quiet turn.
   if (kind === "unknown" && !["agy-empty-result", "agy-spawn-failed", "agy-process-ended", "agy-result-error"].includes(errorDiagnostic(error))) return "no_reply";
   return messageErrorOutcome(kind);
