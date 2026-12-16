@@ -6,6 +6,8 @@ name: Rune shader packs (Windows DXBC)
 # first launch). This runs the regen on a hosted Windows runner for any stella-sh/rune commit and uploads
 # the changed files as a patch, with `runtime_compiles` from shader_first_use before and after.
 # Apply: `git apply --binary rune-dxbc.patch` in a stella-sh/rune checkout of that commit, commit, push.
+# Stella's own shaders (packages/desktop-rune/engine/src/dxbc) need the same when the keys change: pass
+# stella_hlsl_ref, and the artifact also holds stella/wgpu_dxbc.bin and stella/wgpu_dxbc_table.rs to copy there.
 # Start it: `gh workflow run rune-shader-packs.yml -f rune_ref=<sha|branch>`, or push any commit to a branch
 # named `rune-shader-packs/<rune sha or branch>` (the branch's own tree is not used).
 
@@ -15,6 +17,9 @@ on:
       rune_ref:
         description: "stella-sh/rune commit or branch"
         required: true
+      stella_hlsl_ref:
+        description: "Optional: a branch of this repo with Stella's own captured HLSL in desktop-hlsl/ (<key>.hlsl + .args); also builds the desktop engine's src/dxbc pack"
+        required: false
   push:
     branches: ["rune-shader-packs/**"]
 
@@ -108,6 +113,24 @@ jobs:
           cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/after.json"
           echo "before: $(cat "$RUNNER_TEMP/before.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
           echo "after: $(cat "$RUNNER_TEMP/after.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
+
+      - name: Check out Stella's captured HLSL
+        if: inputs.stella_hlsl_ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.stella_hlsl_ref }}
+          path: stella-hlsl
+          persist-credentials: false
+
+      - name: Build the desktop engine's pack
+        if: inputs.stella_hlsl_ref
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          out="$(cygpath -m "$RUNNER_TEMP")/out/stella"
+          mkdir -p "$out"
+          cargo run --release -p rune --example regen_wgpu_dxbc -- --out "$out/wgpu_dxbc.bin" "$out/wgpu_dxbc_table.rs" "$(cygpath -m "$GITHUB_WORKSPACE")/stella-hlsl/desktop-hlsl"
+          echo "Stella pack keys: $(grep -c '("[0-9a-f]\{32\}"' "$out/wgpu_dxbc_table.rs")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
 
       - name: Patch
         working-directory: rune
