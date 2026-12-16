@@ -567,7 +567,7 @@ const commitAppend = (
     if (!ctx.historyPrefix && ctx.db.one("SELECT 1 FROM history_deletions WHERE thread_id = ?", args.threadId)) {
       throw new RpcError("CONFLICT", "This history was erased.");
     }
-    if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId);
+    if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId);
     const held = readHolder(ctx.db, args.threadId);
     if (held && held.holder !== args.holder) refuseMoved();
     if (staged) {
