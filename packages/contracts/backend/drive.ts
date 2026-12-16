@@ -1,3 +1,11 @@
+/** Most files one folder compare-and-trash (drive.moveToTrash expectedFiles) may name. */
+export const DRIVE_FOLDER_TRASH_MAX_FILES = 1_000;
+/** Most JSON bytes of expectedFiles a caller puts in one call, under the smallest store's request cap (256 KiB local). */
+export const DRIVE_FOLDER_TRASH_MAX_BYTES = 192 * 1024;
+
+/** One file a folder compare-and-trash expects, at the revision the caller last saw. */
+export type DriveExpectedFile = { path: string; updatedAt: number };
+
 import type { PagePreviewShape } from "../page-preview.js";
 
 export type DriveFile = {
@@ -100,6 +108,8 @@ export type DeviceFileLocation = {
   deviceId: string;
   deviceName: string;
   drivePath: string | null;
+  /** Virtual owner-only path for opening the copy or, when absent, the linked original. */
+  linkedPath?: string;
   name: string;
   sizeBytes: number;
   contentType: string;
@@ -166,7 +176,7 @@ export type DriveCalls = {
      * mismatch with `CONFLICT` (`drive_version_mismatch`). Older servers without this field reject
      * it with `BAD_REQUEST` and delete nothing (fail-closed).
      */
-    args: { paths: string[]; exact?: boolean; expectedUpdatedAt?: number };
+    args: { paths: string[]; exact?: boolean; expectedUpdatedAt?: number; expectedFiles?: DriveExpectedFile[] };
     result: { entries: DriveTrashEntry[]; missing: string[] };
   };
   /** Puts Recently deleted entries back where they were. */

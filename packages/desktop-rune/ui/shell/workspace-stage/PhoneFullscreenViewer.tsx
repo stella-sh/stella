@@ -505,7 +505,7 @@ function FloatingThumbBar({
   const { actions } = useViewerItem(item.id);
   const drivePath = item.payload?.cloudDrivePath ?? null;
   const driveOwner = item.payload?.cloudDriveOwner ?? null;
-  const path = drivePath ?? payloadPath(item.payload);
+  const path = item.payload?.replySourcePath ?? drivePath ?? payloadPath(item.payload);
   const filePath = drivePath ? null : localFilePath(item.payload);
   const attachment = useViewerChatAttachment(item);
   const [sharing, setSharing] = useState(false);
@@ -527,14 +527,14 @@ function FloatingThumbBar({
   const viewFile = item.payload?.kind === "canvas-html" && !item.payload.driveBacked && isViewFile(item.payload.filePath) ? item.payload.filePath : null;
   // Every file saves the same way, wherever it lives: the phone hands it to the system's save or share screen.
   const canSave = Boolean(phoneFileSaver()) && !viewFile && Boolean(drivePath || filePath);
-  const canShare = !viewFile && Boolean(drivePath || filePath);
+  const canShare = !item.payload?.replySourcePath && !viewFile && Boolean(drivePath || filePath);
   // Share and Shared links live here, in the pill's menu, rather than floating over the page.
   const viewShare = Boolean(shareService && viewFile);
   const sharedLinks = Boolean(shareService && item.kind === "canvas");
   // Only a web page opens in the browser: a Drive file would need a public link, and making one (or
   // refreshing an old one with this version) is what Share link does, never Open.
   const canOpenBrowser = item.payload?.kind === "url";
-  const remove = actions?.remove;
+  const remove = item.payload?.replySourcePath ? undefined : actions?.remove;
 
   const closeMenu = useCallback(() => onSetMenuOpen(false), [onSetMenuOpen]);
 

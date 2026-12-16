@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Tietokone, jolla tämä tiedosto on, ei ole juuri nyt yhteydessä.",
       "copyLoadFailed": "Tämän tiedoston Drivessasi olevaa kopiota ei voitu ladata."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Poisto epäonnistui"
+    },
+    "tryAgainSoon": "Yritä hetken päästä uudelleen."
   },
   "app": {
     "apps": {
@@ -3220,6 +3224,12 @@
         "makeYourOwnAsk": "Tee minulle oma kopio: ”{title}” {url}",
         "live": "Näkymä on julkaistu",
         "publicLink": "Näkymän julkinen linkki"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} tiedosto",
+          "other": "{count} tiedostoa"
+        }
       }
     },
     "models": {
@@ -3327,6 +3337,17 @@
         "mobile": "Puhelin",
         "launcher": "Asennusohjelma",
         "backend": "Pilvi"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automaattiset kopiot",
+        "about": "Stella tallentaa kopiot vastauksissa ja näkymissä linkitetyistä tiedostoista, jotta voit avata ne muilla laitteilla.",
+        "empty": "Drivessa ei ole automaattisia kopioita.",
+        "remove": "Poista kopio",
+        "removeAll": "Poista kaikki kopiot",
+        "impact": "Alkuperäiset tiedostot säilyvät paikoillaan. Linkkien avaaminen uudelleen saattaa edellyttää, että lähdelaite on verkossa.",
+        "loadFailed": "Automaattisia kopioita ei voitu ladata."
       }
     }
   },
@@ -4335,5 +4356,8 @@
       "needsPermission": "Stella tarvitsee luvan käyttää mikrofonia.",
       "failed": "Tallennus ei käynnistynyt. Yritä uudelleen."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Tiedostoa {name} ei voitu avata."
   }
 }

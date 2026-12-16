@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "存放此文件的电脑目前未连接。",
       "copyLoadFailed": "无法加载此文件在你 Drive 中的副本。"
-    }
+    },
+    "trash": {
+      "deleteFailed": "无法删除"
+    },
+    "tryAgainSoon": "请稍后重试。"
   },
   "app": {
     "apps": {
@@ -3202,6 +3206,11 @@
         "makeYourOwnAsk": "帮我做一份“{title}”的副本：{url}",
         "live": "视图已上线",
         "publicLink": "视图公开链接"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "other": "{count} 个文件"
+        }
       }
     },
     "models": {
@@ -3307,6 +3316,17 @@
         "mobile": "手机",
         "launcher": "安装程序",
         "backend": "云端"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "自动副本",
+        "about": "Stella 会为回复和视图中链接的文件保存副本，方便你在其他设备上打开。",
+        "empty": "云盘中没有自动副本。",
+        "remove": "移除副本",
+        "removeAll": "移除所有副本",
+        "impact": "原始文件会保留在原处。再次打开链接时，来源设备可能需要在线。",
+        "loadFailed": "无法加载自动副本。"
       }
     }
   },
@@ -4274,5 +4294,8 @@
       "needsPermission": "Stella 需要使用麦克风的权限。",
       "failed": "无法开始录音。请重试。"
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "无法打开 {name}。"
   }
 }

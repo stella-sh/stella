@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "The computer this file is on isn’t connected right now.",
       "copyLoadFailed": "Couldn't load the copy of this file in your Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Couldn't delete"
+    },
+    "tryAgainSoon": "Try again in a moment."
   },
   "app": {
     "apps": {
@@ -3308,6 +3312,12 @@
         "makeYourOwnAsk": "Make me my own copy of “{title}”: {url}",
         "live": "View is live",
         "publicLink": "Public view link"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} file",
+          "other": "{count} files"
+        }
       }
     },
     "models": {
@@ -3415,6 +3425,17 @@
         "mobile": "Phone",
         "launcher": "Installer",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatic copies",
+        "about": "Stella saves copies of files linked in replies and Views so you can open them on other devices.",
+        "empty": "No automatic copies in Drive.",
+        "remove": "Remove copy",
+        "removeAll": "Remove all copies",
+        "impact": "Original files stay where they are. You may need the source device online to open the links again.",
+        "loadFailed": "Couldn’t load automatic copies."
       }
     }
   },
@@ -4424,5 +4445,8 @@
       "needsPermission": "Stella needs permission to use the microphone.",
       "failed": "Recording couldn't start. Try again."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Couldn't open {name}."
   }
 }

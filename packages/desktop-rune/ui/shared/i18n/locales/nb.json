@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Datamaskinen denne filen ligger på, er ikke tilkoblet akkurat nå.",
       "copyLoadFailed": "Kunne ikke laste inn kopien av denne filen i Drive-en din."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Kunne ikke slette"
+    },
+    "tryAgainSoon": "Prøv igjen om et øyeblikk."
   },
   "app": {
     "apps": {
@@ -3220,6 +3224,12 @@
         "makeYourOwnAsk": "Lag min egen kopi av «{title}»: {url}",
         "live": "Visningen er publisert",
         "publicLink": "Offentlig lenke til visningen"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        }
       }
     },
     "models": {
@@ -3327,6 +3337,17 @@
         "mobile": "Telefon",
         "launcher": "Installasjonsprogram",
         "backend": "Sky"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatiske kopier",
+        "about": "Stella lagrer kopier av filer som det lenkes til i svar og visninger, slik at du kan åpne dem på andre enheter.",
+        "empty": "Ingen automatiske kopier i Drive.",
+        "remove": "Fjern kopi",
+        "removeAll": "Fjern alle kopier",
+        "impact": "Originalfilene blir der de er. Det kan hende at enheten de ligger på, må være på nett for å åpne lenkene igjen.",
+        "loadFailed": "Kunne ikke laste inn automatiske kopier."
       }
     }
   },
@@ -4335,5 +4356,8 @@
       "needsPermission": "Stella trenger tillatelse til å bruke mikrofonen.",
       "failed": "Opptaket kunne ikke starte. Prøv igjen."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Kunne ikke åpne {name}."
   }
 }

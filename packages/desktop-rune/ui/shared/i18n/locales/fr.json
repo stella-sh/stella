@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "L’ordinateur où se trouve ce fichier n’est pas connecté pour le moment.",
       "copyLoadFailed": "Impossible de charger la copie de ce fichier dans votre Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Impossible de supprimer"
+    },
+    "tryAgainSoon": "Réessayez dans un instant."
   },
   "app": {
     "apps": {
@@ -3236,6 +3240,13 @@
         "makeYourOwnAsk": "Fais-moi ma propre copie de « {title} » : {url}",
         "live": "La vue est en ligne",
         "publicLink": "Lien public de la vue"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} fichier",
+          "many": "{count} fichiers",
+          "other": "{count} fichiers"
+        }
       }
     },
     "models": {
@@ -3345,6 +3356,17 @@
         "mobile": "Téléphone",
         "launcher": "Programme d’installation",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Copies automatiques",
+        "about": "Stella conserve une copie des fichiers liés dans les réponses et les vues pour que vous puissiez les ouvrir sur d’autres appareils.",
+        "empty": "Aucune copie automatique dans Drive.",
+        "remove": "Supprimer la copie",
+        "removeAll": "Supprimer toutes les copies",
+        "impact": "Les fichiers d’origine restent en place. Pour rouvrir les liens, il faudra peut-être que l’appareil d’origine soit en ligne.",
+        "loadFailed": "Impossible de charger les copies automatiques."
       }
     }
   },
@@ -4394,5 +4416,8 @@
       "needsPermission": "Stella a besoin de l’autorisation d’utiliser le micro.",
       "failed": "L’enregistrement n’a pas pu démarrer. Réessaie."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Impossible d’ouvrir {name}."
   }
 }

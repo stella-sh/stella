@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Il computer su cui si trova questo file non è connesso in questo momento.",
       "copyLoadFailed": "Impossibile caricare la copia di questo file nel tuo Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Impossibile eliminare"
+    },
+    "tryAgainSoon": "Riprova tra un momento."
   },
   "app": {
     "apps": {
@@ -3236,6 +3240,12 @@
         "makeYourOwnAsk": "Fammi una copia tutta mia di “{title}”: {url}",
         "live": "La vista è online",
         "publicLink": "Link pubblico della vista"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} file",
+          "other": "{count} file"
+        }
       }
     },
     "models": {
@@ -3345,6 +3355,17 @@
         "mobile": "Telefono",
         "launcher": "Programma di installazione",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Copie automatiche",
+        "about": "Stella salva una copia dei file collegati nelle risposte e nelle viste per permetterti di aprirli su altri dispositivi.",
+        "empty": "Nessuna copia automatica in Drive.",
+        "remove": "Rimuovi copia",
+        "removeAll": "Rimuovi tutte le copie",
+        "impact": "I file originali restano dove sono. Per riaprire i link, il dispositivo di origine potrebbe dover essere online.",
+        "loadFailed": "Impossibile caricare le copie automatiche."
       }
     }
   },
@@ -4394,5 +4415,8 @@
       "needsPermission": "Stella ha bisogno del permesso per usare il microfono.",
       "failed": "Impossibile avviare la registrazione. Riprova."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Impossibile aprire {name}."
   }
 }

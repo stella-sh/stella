@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "このファイルがあるコンピュータは現在接続されていません。",
       "copyLoadFailed": "Drive にあるこのファイルのコピーを読み込めませんでした。"
-    }
+    },
+    "trash": {
+      "deleteFailed": "削除できませんでした"
+    },
+    "tryAgainSoon": "しばらくしてからもう一度お試しください。"
   },
   "app": {
     "apps": {
@@ -3202,6 +3206,11 @@
         "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}",
         "live": "ビューを公開中",
         "publicLink": "ビューの公開リンク"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "other": "{count} 個のファイル"
+        }
       }
     },
     "models": {
@@ -3307,6 +3316,17 @@
         "mobile": "スマートフォン",
         "launcher": "インストーラ",
         "backend": "クラウド"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "自動コピー",
+        "about": "返信やビューからリンクされたファイルをほかの端末でも開けるように、Stella がコピーを保存します。",
+        "empty": "ドライブに自動コピーはありません。",
+        "remove": "コピーを削除",
+        "removeAll": "すべてのコピーを削除",
+        "impact": "元のファイルはそのまま残ります。リンクを再び開くには、元の端末をオンラインにする必要がある場合があります。",
+        "loadFailed": "自動コピーを読み込めませんでした。"
       }
     }
   },
@@ -4274,5 +4294,8 @@
       "needsPermission": "Stella にはマイクを使用する権限が必要です。",
       "failed": "録音を開始できませんでした。もう一度お試しください。"
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "{name} を開けませんでした。"
   }
 }

@@ -5,6 +5,7 @@ export const DEVICE_FILE_COPY_LIMITS = {
 } as const;
 
 export const DEVICE_FILES_DRIVE_FOLDER = "Devices";
+export const HIDDEN_DEVICE_FILES_DRIVE_FOLDER = ".devices";
 
 const MAX_SEGMENT_CHARS = 120;
 

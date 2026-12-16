@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "O computador onde este arquivo está não está conectado no momento.",
       "copyLoadFailed": "Não foi possível carregar a cópia deste arquivo no seu Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Não foi possível apagar"
+    },
+    "tryAgainSoon": "Tente novamente em instantes."
   },
   "app": {
     "apps": {
@@ -3236,6 +3240,12 @@
         "makeYourOwnAsk": "Faça minha própria cópia de “{title}”: {url}",
         "live": "A visualização está no ar",
         "publicLink": "Link público da visualização"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} arquivo",
+          "other": "{count} arquivos"
+        }
       }
     },
     "models": {
@@ -3345,6 +3355,17 @@
         "mobile": "Telemóvel",
         "launcher": "Instalador",
         "backend": "Nuvem"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Cópias automáticas",
+        "about": "A Stella salva cópias dos arquivos vinculados em respostas e visualizações para que você possa abri-los em outros dispositivos.",
+        "empty": "Nenhuma cópia automática no Drive.",
+        "remove": "Remover cópia",
+        "removeAll": "Remover todas as cópias",
+        "impact": "Os arquivos originais permanecem onde estão. Talvez o dispositivo de origem precise estar online para abrir os links de novo.",
+        "loadFailed": "Não foi possível carregar as cópias automáticas."
       }
     }
   },
@@ -4394,5 +4415,8 @@
       "needsPermission": "A Stella precisa de permissão para usar o microfone.",
       "failed": "Não foi possível começar a gravação. Tente novamente."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Não foi possível abrir {name}."
   }
 }

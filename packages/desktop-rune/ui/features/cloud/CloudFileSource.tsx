@@ -1,3 +1,5 @@
+import { translateNow } from "@/shared/i18n";
+import { isLinkedFilePath } from "@stella/contracts/device-files";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { isDocumentFolderAsset } from "@stella/contracts/html-relative-assets";
@@ -80,7 +82,7 @@ const linkKey = (path: string, owner: DriveOwner) => (owner ? `peer\0${owner}\0$
 const isLinkFresh = (path: string, entry: CachedLink, link: DriveFileUrl, owner?: DriveOwner): boolean => {
   // Another computer's Drive versions aren't watched here: its links hold until they expire.
   if (owner) return link.expiresAt - LINK_MARGIN_MS > serverNow();
-  const known = driveFileVersions.version(path);
+  const known = isLinkedFilePath(path) ? undefined : driveFileVersions.version(path);
   return (
     link.expiresAt - LINK_MARGIN_MS > serverNow() &&
     (known === link.version ||
@@ -94,9 +96,9 @@ export const peekDriveFileLink = (path: string, owner?: DriveOwner): DriveFileUr
   return isLinkFresh(path, entry, entry.resolved, owner) ? entry.resolved : null;
 };
 
-export const driveFileLink = async (path: string, owner?: DriveOwner): Promise<DriveFileUrl> => {
+export const driveFileLink = async (path: string, owner?: DriveOwner, options?: { fresh?: boolean }): Promise<DriveFileUrl> => {
   const key = linkKey(path, owner);
-  const pending = links.get(key);
+  const pending = options?.fresh ? null : links.get(key);
   if (pending) {
     const link = await pending.value.catch(() => null);
     if (link && isLinkFresh(path, pending, link, owner)) {
@@ -129,14 +131,14 @@ export const driveMediaUrl = async (path: string, owner?: DriveOwner): Promise<s
   return owner && copy ? await copy(owner, link) : link.url;
 };
 
-const download = async (url: string, maxBytes: number): Promise<DriveRead> => {
+const download = async (url: string, maxBytes: number, linked: boolean): Promise<DriveRead> => {
   const response = await fetchWithInactivity(
     fetch,
     url,
     { headers: { Range: `bytes=0-${maxBytes}` } },
     { label: "Drive file", idleMs: REQUEST_BUDGET_MS.transferIdle },
   );
-  if (!response.ok) throw new Error("Couldn’t load this Drive file.");
+  if (!response.ok) throw new Error(linked && response.status === 503 ? translateNow("cloudDrive.file.peerOffline") : "Couldn’t load this Drive file.");
   const reader = response.body?.getReader();
   if (!reader) throw new Error("This Drive file has no readable content.");
   const chunks: Uint8Array[] = [];
@@ -188,7 +190,7 @@ export const readDriveFile = async (path: string, maxBytes: number, owner?: Driv
     reads.set(key, kept);
     return await kept.value;
   }
-  const value = download(link.url, maxBytes);
+  const value = download(link.url, maxBytes, isLinkedFilePath(path));
   keepRead(key, value);
   return await value;
 };
@@ -198,7 +200,7 @@ export const prefetchDriveFile = (
   options?: { readMaxBytes?: number; owner?: DriveOwner },
 ): void => {
   const owner = options?.owner;
-  if (!owner) driveFileVersions.track(path);
+  if (!owner && !isLinkedFilePath(path)) driveFileVersions.track(path);
   if (options?.readMaxBytes) {
     void readDriveFile(path, options.readMaxBytes, owner).catch(() => undefined);
   } else {
@@ -207,7 +209,7 @@ export const prefetchDriveFile = (
 };
 
 const initialDriveTag = (path: string, owner: DriveOwner): string | null =>
-  (owner ? undefined : driveFileVersions.version(path)) ?? peekDriveFileLink(path, owner)?.version ?? null;
+  (owner || isLinkedFilePath(path) ? undefined : driveFileVersions.version(path)) ?? peekDriveFileLink(path, owner)?.version ?? null;
 
 /** Counts paired computers coming and going, so a paired computer's file is asked for again once it's back. */
 const usePeerDriveGeneration = (owner: DriveOwner): number => {
@@ -233,7 +235,7 @@ const usePeerDriveGeneration = (owner: DriveOwner): number => {
 export function CloudFileSource({ path, owner, children, fallback }: { path: string; owner?: DriveOwner; children: ReactNode; fallback?: ReactNode }) {
   const id = useId();
   const peerGeneration = usePeerDriveGeneration(owner);
-  const revision = useDriveFileRevision(owner ? null : path);
+  const revision = useDriveFileRevision(owner || isLinkedFilePath(path) ? null : path);
   const [base, setBase] = useState<{ path: string; tag: string | null }>(() => ({
     path,
     tag: initialDriveTag(path, owner),
@@ -260,7 +262,7 @@ export function CloudFileSource({ path, owner, children, fallback }: { path: str
     if (owner && peerGeneration > 0) setBase((value) => (value.tag?.startsWith("mount:") ? { path: value.path, tag: null } : value));
   }, [owner, peerGeneration]);
   useEffect(() => {
-    if (!owner) driveFileVersions.track(path);
+    if (!owner && !isLinkedFilePath(path)) driveFileVersions.track(path);
   }, [owner, path]);
   const tag = revision || current.tag;
   const source = useMemo(() => tag === null ? null : ({

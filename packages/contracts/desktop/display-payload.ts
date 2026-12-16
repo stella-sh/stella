@@ -20,6 +20,8 @@ export type DisplayPayload = {
   cloudDrivePath?: string;
   /** A file in a paired computer's own Drive: that computer's chat it came from (as this device names it). */
   cloudDriveOwner?: string;
+  /** A reply's original link. Its owner-only copy is a source, not another item in Files. */
+  replySourcePath?: string;
 } & (
   | {
       kind: "canvas-html";

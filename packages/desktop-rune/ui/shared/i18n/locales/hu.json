@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "A számítógép, amelyen ez a fájl van, most nincs csatlakoztatva.",
       "copyLoadFailed": "Nem sikerült betölteni ennek a fájlnak a Drive-odban lévő másolatát."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Nem sikerült törölni"
+    },
+    "tryAgainSoon": "Próbáld újra egy pillanat múlva."
   },
   "app": {
     "apps": {
@@ -3220,6 +3224,12 @@
         "makeYourOwnAsk": "Készíts nekem saját másolatot erről: „{title}” {url}",
         "live": "A nézet elérhető",
         "publicLink": "Nézet nyilvános linkje"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} fájl",
+          "other": "{count} fájl"
+        }
       }
     },
     "models": {
@@ -3327,6 +3337,17 @@
         "mobile": "Telefon",
         "launcher": "Telepítő",
         "backend": "Felhő"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatikus másolatok",
+        "about": "A Stella másolatot ment a válaszokban és nézetekben hivatkozott fájlokról, így más eszközökön is megnyithatod őket.",
+        "empty": "Nincsenek automatikus másolatok a Drive-on.",
+        "remove": "Másolat eltávolítása",
+        "removeAll": "Összes másolat eltávolítása",
+        "impact": "Az eredeti fájlok a helyükön maradnak. A hivatkozások újbóli megnyitásához lehet, hogy a forráseszköznek online kell lennie.",
+        "loadFailed": "Nem sikerült betölteni az automatikus másolatokat."
       }
     }
   },
@@ -4335,5 +4356,8 @@
       "needsPermission": "Stellának engedély kell a mikrofon használatához.",
       "failed": "A felvétel nem indult el. Próbáld újra."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Nem sikerült megnyitni: {name}."
   }
 }

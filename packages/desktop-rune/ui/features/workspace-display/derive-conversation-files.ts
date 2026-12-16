@@ -153,7 +153,7 @@ export const confirmedDriveEntry = (
 /** A paired computer's chat (`owner`) links to that computer's own Drive: its Drive files open from there. */
 export const withDriveOwner = (entries: readonly ConversationFileEntry[], owner: string | null | undefined): readonly ConversationFileEntry[] =>
   owner
-    ? entries.map((entry) => (entry.cloudDriveFile ? { ...entry, payload: { ...entry.payload, cloudDriveOwner: owner } } : entry))
+    ? entries.map((entry) => ({ ...entry, payload: { ...entry.payload, cloudDriveOwner: owner } }))
     : entries;
 
 type ParsedLinkItem =

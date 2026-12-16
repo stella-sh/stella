@@ -1,6 +1,8 @@
-import { backendClient } from "@/platform/backend/backend-client";
+import { translateNow } from "@/shared/i18n";
+import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import {
   deviceFileElsewhereMessage,
+  isLinkedFilePath,
   pickDeviceFileLocation,
 } from "@stella/contracts/device-files";
 import {
@@ -17,15 +19,27 @@ export type DeviceFileCopyRead = {
   missing: false;
 };
 
+/** Use only the path the owner's directory returned for this exact source. A virtual path is
+ * never constructed from user text, nor passed on to public sharing or peer reads. */
+export const locateReplyFile = async (filePath: string) => {
+  const epoch = readBackendAccountEpoch();
+  const { files } = await backendClient.call("drive.locateDeviceFiles", { paths: [filePath] });
+  if (epoch !== readBackendAccountEpoch()) throw new Error(translateNow("cloudDrive.file.copyLoadFailed"));
+  const location = pickDeviceFileLocation(files, filePath);
+  if (!location) return null;
+  const linked = location.linkedPath;
+  const path = location.drivePath || (linked && isLinkedFilePath(linked) ? linked : null);
+  return { ...location, path };
+};
+
 export const readDeviceFileCopy = async (
   filePath: string,
   maxBytes: number = DEFAULT_MAX_BYTES,
 ): Promise<DeviceFileCopyRead | null> => {
-  const { files } = await backendClient.call("drive.locateDeviceFiles", {
-    paths: [filePath],
-  });
-  const location = pickDeviceFileLocation(files, filePath);
+  const location = await locateReplyFile(filePath);
   if (!location) return null;
+  // Ambient reads (including relative document assets) must stay copy-only. Only a
+  // reply opened by its owner should ask for the live source.
   if (!location.drivePath) {
     throw new Error(deviceFileElsewhereMessage(location.deviceName));
   }
@@ -48,7 +62,7 @@ export const readDeviceFileCopy = async (
     },
   );
   if (!response.ok || !response.body) {
-    throw new Error("Couldn't load the copy of this file in your Drive.");
+    throw new Error(translateNow("cloudDrive.file.copyLoadFailed"));
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

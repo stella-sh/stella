@@ -5,6 +5,7 @@ import { ChatRuntimeContext } from "@/context/chat-runtime-context";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 import type { EventRecord } from "@/features/chat/lib/event-transforms";
 import { deriveConversationFiles } from "@/features/workspace-display/derive-conversation-files";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { minimizedTray } from "@/shell/dock/minimized-tray-store";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import { canvasDisplayTabId } from "@/shell/display/canvas-tab/canvas-items";
@@ -150,7 +151,7 @@ const useConversationStripEntries = (): StripEntry[] => {
       if (drive?.stored === false) continue;
       const payload: DisplayTabPayload = drive
         ? { ...file.payload, cloudDrivePath: drive.path, ...(driveOwner ? { cloudDriveOwner: driveOwner } : {}) }
-        : file.payload;
+        : driveOwner ? { ...file.payload, cloudDriveOwner: driveOwner } : file.payload;
       const localId = stripIdFor(payload);
       if (!localId) continue;
       const id = drive ? (driveOwner ? `drive:${driveOwner}:${localId}` : `drive:${localId}`) : localId;
@@ -240,6 +241,10 @@ export const useViewerSiblings = (
 };
 
 export const showSibling = (fromId: string, entry: FileEntry): void => {
+  if ((entry as Partial<StripEntry>).from === "stella" && entry.filePath && !entry.payload.cloudDrivePath && fileViewer.surfaceOf(fromId) === DOCKED) {
+    void openReplyFile(entry.filePath, entry.payload.cloudDriveOwner);
+    return;
+  }
   prefetchDisplayPayload(entry.payload);
   openDisplayPayloadTab(entry.payload, { activate: false });
   const surface = fileViewer.surfaceOf(fromId);

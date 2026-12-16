@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Datorn som den här filen finns på är inte ansluten just nu.",
       "copyLoadFailed": "Det gick inte att läsa in kopian av den här filen i din Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Det gick inte att radera"
+    },
+    "tryAgainSoon": "Försök igen om en stund."
   },
   "app": {
     "apps": {
@@ -3220,6 +3224,12 @@
         "makeYourOwnAsk": "Gör en egen kopia av ”{title}” åt mig: {url}",
         "live": "Vyn är publicerad",
         "publicLink": "Offentlig länk till vyn"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        }
       }
     },
     "models": {
@@ -3327,6 +3337,17 @@
         "mobile": "Telefon",
         "launcher": "Installationsprogram",
         "backend": "Moln"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatiska kopior",
+        "about": "Stella sparar kopior av filer som länkas i svar och vyer så att du kan öppna dem på andra enheter.",
+        "empty": "Inga automatiska kopior i Drive.",
+        "remove": "Ta bort kopia",
+        "removeAll": "Ta bort alla kopior",
+        "impact": "Originalfilerna ligger kvar. Enheten där de finns kan behöva vara online för att länkarna ska gå att öppna igen.",
+        "loadFailed": "Det gick inte att läsa in automatiska kopior."
       }
     }
   },
@@ -4335,5 +4356,8 @@
       "needsPermission": "Stella behöver behörighet att använda mikrofonen.",
       "failed": "Inspelningen kunde inte starta. Försök igen."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Det gick inte att öppna {name}."
   }
 }
