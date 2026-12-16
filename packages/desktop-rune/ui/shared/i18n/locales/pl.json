@@ -4281,7 +4281,8 @@
         "permissions": "Przyznaj dostęp do dostępności, przechwytywania ekranu i mikrofonu w macOS.",
         "shortcuts": "Zmień skróty dyktowania i głosu.",
         "speaker": "Wybierz głośnik lub słuchawki, przez które odtwarzany jest głos Stelli.",
-        "wakeWord": "Nasłuchuje „Hey Stella” i rozpoczyna rozmowę głosową lub dyktowanie."
+        "wakeWord": "Nasłuchuje „Hey Stella” i rozpoczyna rozmowę głosową lub dyktowanie.",
+        "connectors": "Pozwól Stelli korzystać z Gmaila, Google Calendar, Google Docs i Google Drive."
       },
       "noResultsBody": "Spróbuj krótszego lub innego słowa.",
       "noResultsTitle": "Żadne ustawienie nie pasuje do „{query}”",
@@ -4791,31 +4792,26 @@
       "failedTitle": "Nie udało się zrobić zrzutu"
     },
     "connectors": {
-      "desktopRequired": "Łączniki są dostępne w aplikacji Stella na komputer.",
       "empty": "Brak dostępnych łączników.",
       "loading": "Ładowanie łączników…",
       "noMatches": "Żaden łącznik nie pasuje do wyszukiwania.",
       "searchLabel": "Szukaj łączników",
-      "searchPlaceholder": "Szukaj",
       "title": "Łączniki",
-      "noMatchesTitle": "Brak wyników",
-      "noMatchesBody": "Spróbuj innej nazwy.",
       "addAccount": "Dodaj kolejne konto",
       "setPrimary": "Ustaw jako główne",
       "primary": "Główne",
       "removeAccountBody": "Stella przestanie używać tego konta w {connector}.",
       "removeAccountTitle": "Usunąć {account}?",
       "removeAccount": "Usuń",
-      "on": "Wł.",
-      "off": "Wył.",
-      "categoryTools": {
-        "one": "{category} · {count} narzędzie",
-        "few": "{category} · {count} narzędzia",
-        "many": "{category} · {count} narzędzi",
-        "other": "{category} · {count} narzędzia"
-      },
       "accountsLabel": "Konta {connector}",
-      "genericError": "Coś poszło nie tak."
+      "genericError": "Coś poszło nie tak.",
+      "reconnect": "Połącz ponownie",
+      "about": {
+        "gmail": "Wyszukiwanie, etykietowanie, pisanie i wysyłanie e-maili.",
+        "googlecalendar": "Przeglądanie i zmienianie wydarzeń oraz szukanie wolnych terminów.",
+        "googledocs": "Czytanie, pisanie i komentowanie dokumentów.",
+        "googledrive": "Wyszukiwanie, pobieranie i porządkowanie plików."
+      }
     },
     "display": {
       "agentThread": {

@@ -4218,7 +4218,8 @@
         "permissions": "在 macOS 上授予輔助使用、螢幕錄製和麥克風存取權。",
         "shortcuts": "變更聽寫與語音快速鍵。",
         "speaker": "選擇播放 Stella 語音的喇叭或耳機。",
-        "wakeWord": "監聽「Hey Stella」並開始語音對話或口述。"
+        "wakeWord": "監聽「Hey Stella」並開始語音對話或口述。",
+        "connectors": "允許 Stella 使用 Gmail、Google Calendar、Google Docs 和 Google Drive。"
       },
       "noResultsBody": "請嘗試更短或不同的字詞。",
       "noResultsTitle": "沒有與「{query}」相符的設定",
@@ -4713,28 +4714,26 @@
       "failedTitle": "無法擷取"
     },
     "connectors": {
-      "desktopRequired": "連接器可在 Stella 桌面應用程式中使用。",
       "empty": "尚無可用的連接器。",
       "loading": "正在載入連接器…",
       "noMatches": "沒有符合該搜尋的連接器。",
       "searchLabel": "搜尋連接器",
-      "searchPlaceholder": "搜尋",
       "title": "連接器",
-      "noMatchesTitle": "沒有相符項目",
-      "noMatchesBody": "換個名稱試試。",
       "addAccount": "新增其他帳號",
       "setPrimary": "設為主要帳號",
       "primary": "主要帳號",
       "removeAccountBody": "Stella 將不再為 {connector} 使用此帳號。",
       "removeAccountTitle": "移除 {account}？",
       "removeAccount": "移除",
-      "on": "開啟",
-      "off": "關閉",
-      "categoryTools": {
-        "other": "{category} · {count} 個工具"
-      },
       "accountsLabel": "{connector} 帳號",
-      "genericError": "發生了問題。"
+      "genericError": "發生了問題。",
+      "reconnect": "重新連結",
+      "about": {
+        "gmail": "搜尋郵件、加上標籤、撰寫草稿和傳送郵件。",
+        "googlecalendar": "查看和更改活動，並尋找空閒時間。",
+        "googledocs": "閱讀、撰寫和評論文件。",
+        "googledrive": "尋找、下載和整理檔案。"
+      }
     },
     "display": {
       "agentThread": {

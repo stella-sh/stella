@@ -4218,7 +4218,8 @@
         "permissions": "Berikan akses ke aksesibilitas, rekam layar, dan mikrofon di macOS.",
         "shortcuts": "Ubah pintasan dikte dan suara.",
         "speaker": "Pilih speaker atau headphone tempat suara Stella diputar.",
-        "wakeWord": "Mendengarkan “Hey Stella” dan memulai percakapan suara atau dikte."
+        "wakeWord": "Mendengarkan “Hey Stella” dan memulai percakapan suara atau dikte.",
+        "connectors": "Izinkan Stella memakai Gmail, Google Calendar, Google Docs, dan Google Drive."
       },
       "noResultsBody": "Coba kata yang lebih pendek atau berbeda.",
       "noResultsTitle": "Tidak ada pengaturan yang cocok dengan “{query}”",
@@ -4713,28 +4714,26 @@
       "failedTitle": "Tidak dapat menangkap itu"
     },
     "connectors": {
-      "desktopRequired": "Konektor tersedia di aplikasi desktop Stella.",
       "empty": "Belum ada konektor yang tersedia.",
       "loading": "Memuat konektor…",
       "noMatches": "Tidak ada konektor yang cocok dengan pencarian itu.",
       "searchLabel": "Cari konektor",
-      "searchPlaceholder": "Cari",
       "title": "Konektor",
-      "noMatchesTitle": "Tidak ada yang cocok",
-      "noMatchesBody": "Coba nama lain.",
       "addAccount": "Tambahkan akun lain",
       "setPrimary": "Jadikan utama",
       "primary": "Utama",
       "removeAccountBody": "Stella berhenti memakai akun ini untuk {connector}.",
       "removeAccountTitle": "Hapus {account}?",
       "removeAccount": "Hapus",
-      "on": "Aktif",
-      "off": "Nonaktif",
-      "categoryTools": {
-        "other": "{category} · {count} alat"
-      },
       "accountsLabel": "Akun {connector}",
-      "genericError": "Terjadi kesalahan."
+      "genericError": "Terjadi kesalahan.",
+      "reconnect": "Hubungkan ulang",
+      "about": {
+        "gmail": "Cari, beri label, buat draf, dan kirim email.",
+        "googlecalendar": "Lihat dan ubah acara, serta cari waktu luang.",
+        "googledocs": "Baca, tulis, dan komentari dokumen.",
+        "googledrive": "Cari, unduh, dan atur file."
+      }
     },
     "display": {
       "agentThread": {

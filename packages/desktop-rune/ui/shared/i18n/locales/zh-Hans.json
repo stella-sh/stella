@@ -4218,7 +4218,8 @@
         "permissions": "在 macOS 上授予辅助功能、屏幕录制和麦克风访问权限。",
         "shortcuts": "更改听写和语音快捷键。",
         "speaker": "选择播放 Stella 语音的扬声器或耳机。",
-        "wakeWord": "监听「Hey Stella」并开始语音对话或口述。"
+        "wakeWord": "监听「Hey Stella」并开始语音对话或口述。",
+        "connectors": "允许 Stella 使用 Gmail、Google Calendar、Google Docs 和 Google Drive。"
       },
       "noResultsBody": "请尝试更短或不同的词。",
       "noResultsTitle": "没有与「{query}」匹配的设置",
@@ -4713,28 +4714,26 @@
       "failedTitle": "无法截取"
     },
     "connectors": {
-      "desktopRequired": "连接器可在 Stella 桌面应用中使用。",
       "empty": "暂无可用的连接器。",
       "loading": "正在加载连接器…",
       "noMatches": "没有符合该搜索的连接器。",
       "searchLabel": "搜索连接器",
-      "searchPlaceholder": "搜索",
       "title": "连接器",
-      "noMatchesTitle": "没有匹配项",
-      "noMatchesBody": "换个名称试试。",
       "addAccount": "添加其他账号",
       "setPrimary": "设为主账号",
       "primary": "主账号",
       "removeAccountBody": "Stella 将不再为 {connector} 使用此账号。",
       "removeAccountTitle": "移除 {account}？",
       "removeAccount": "移除",
-      "on": "开启",
-      "off": "关闭",
-      "categoryTools": {
-        "other": "{category} · {count} 个工具"
-      },
       "accountsLabel": "{connector} 账户",
-      "genericError": "出了点问题。"
+      "genericError": "出了点问题。",
+      "reconnect": "重新连接",
+      "about": {
+        "gmail": "搜索邮件、添加标签、撰写草稿和发送邮件。",
+        "googlecalendar": "查看和更改日程，并查找空闲时间。",
+        "googledocs": "阅读、撰写和评论文档。",
+        "googledrive": "查找、下载和整理文件。"
+      }
     },
     "display": {
       "agentThread": {

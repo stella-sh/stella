@@ -4239,7 +4239,8 @@
         "permissions": "Myönnä macOS:ssä käyttöoikeudet saavutettavuuteen, näytön tallennukseen ja mikrofoniin.",
         "shortcuts": "Muuta sanelun ja puheen pikanäppäimiä.",
         "speaker": "Valitse kaiutin tai kuulokkeet, joiden kautta Stellan ääni toistetaan.",
-        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun tai sanelun."
+        "wakeWord": "Kuuntelee ”Hey Stella” -sanaa ja aloittaa puhekeskustelun tai sanelun.",
+        "connectors": "Anna Stellan käyttää Gmailia, Google Calendaria, Google Docsia ja Google Drivea."
       },
       "noResultsBody": "Kokeile lyhyempää tai toista sanaa.",
       "noResultsTitle": "Mikään asetus ei vastaa hakua ”{query}”",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Kuvakaappaus ei onnistunut"
     },
     "connectors": {
-      "desktopRequired": "Liitännät ovat käytettävissä Stellan työpöytäsovelluksessa.",
       "empty": "Liitäntöjä ei ole vielä saatavilla.",
       "loading": "Ladataan liitäntöjä…",
       "noMatches": "Haku ei vastaa yhtään liitäntää.",
       "searchLabel": "Hae liitäntöjä",
-      "searchPlaceholder": "Hae",
       "title": "Liitännät",
-      "noMatchesTitle": "Ei osumia",
-      "noMatchesBody": "Kokeile toista nimeä.",
       "addAccount": "Lisää toinen tili",
       "setPrimary": "Aseta ensisijaiseksi",
       "primary": "Ensisijainen",
       "removeAccountBody": "Stella lopettaa tämän tilin käytön palvelussa {connector}.",
       "removeAccountTitle": "Poistetaanko {account}?",
       "removeAccount": "Poista",
-      "on": "Päällä",
-      "off": "Pois",
-      "categoryTools": {
-        "one": "{category} · {count} työkalu",
-        "other": "{category} · {count} työkalua"
-      },
       "accountsLabel": "{connector}-tilit",
-      "genericError": "Jokin meni pieleen."
+      "genericError": "Jokin meni pieleen.",
+      "reconnect": "Yhdistä uudelleen",
+      "about": {
+        "gmail": "Hae, merkitse, luonnostele ja lähetä sähköpostia.",
+        "googlecalendar": "Katso ja muuta tapahtumia ja etsi vapaita aikoja.",
+        "googledocs": "Lue, kirjoita ja kommentoi asiakirjoja.",
+        "googledrive": "Etsi, lataa ja järjestä tiedostoja."
+      }
     },
     "display": {
       "agentThread": {

@@ -4218,7 +4218,8 @@
         "permissions": "macOS でアクセシビリティ・画面収録・マイクへのアクセスを許可します。",
         "shortcuts": "音声入力と音声のショートカットを変更します。",
         "speaker": "Stella の声を再生するスピーカーまたはヘッドフォンを選びます。",
-        "wakeWord": "「Hey Stella」を待ち受けて音声会話または音声入力を開始します。"
+        "wakeWord": "「Hey Stella」を待ち受けて音声会話または音声入力を開始します。",
+        "connectors": "Stella が Gmail、Google Calendar、Google Docs、Google Drive を使えるようにします。"
       },
       "noResultsBody": "より短い、または別の言葉でお試しください。",
       "noResultsTitle": "「{query}」に一致する設定はありません",
@@ -4713,28 +4714,26 @@
       "failedTitle": "キャプチャできませんでした"
     },
     "connectors": {
-      "desktopRequired": "コネクタは Stella デスクトップアプリで利用できます。",
       "empty": "利用できるコネクタはまだありません。",
       "loading": "コネクタを読み込み中…",
       "noMatches": "その検索に一致するコネクタはありません。",
       "searchLabel": "コネクタを検索",
-      "searchPlaceholder": "検索",
       "title": "コネクタ",
-      "noMatchesTitle": "一致なし",
-      "noMatchesBody": "別の名前で試してください。",
       "addAccount": "別のアカウントを追加",
       "setPrimary": "メインに設定",
       "primary": "メイン",
       "removeAccountBody": "Stella は {connector} でこのアカウントを使わなくなります。",
       "removeAccountTitle": "{account} を削除しますか？",
       "removeAccount": "削除",
-      "on": "オン",
-      "off": "オフ",
-      "categoryTools": {
-        "other": "{category} · {count} 個のツール"
-      },
       "accountsLabel": "{connector} のアカウント",
-      "genericError": "問題が発生しました。"
+      "genericError": "問題が発生しました。",
+      "reconnect": "再接続",
+      "about": {
+        "gmail": "メールの検索、ラベル付け、下書き、送信。",
+        "googlecalendar": "予定の確認と変更、空き時間の検索。",
+        "googledocs": "ドキュメントの閲覧、作成、コメント。",
+        "googledrive": "ファイルの検索、ダウンロード、整理。"
+      }
     },
     "display": {
       "agentThread": {

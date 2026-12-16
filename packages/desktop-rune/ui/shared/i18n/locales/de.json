@@ -4239,7 +4239,8 @@
         "permissions": "Erteile unter macOS Zugriff auf Bedienungshilfen, Bildschirmaufnahme und Mikrofon.",
         "shortcuts": "Ändere die Tastenkürzel für Diktat und Sprache.",
         "speaker": "Wähle den Lautsprecher oder Kopfhörer, über den Stellas Stimme wiedergegeben wird.",
-        "wakeWord": "Hört auf „Hey Stella“ und startet ein Sprachgespräch oder ein Diktat."
+        "wakeWord": "Hört auf „Hey Stella“ und startet ein Sprachgespräch oder ein Diktat.",
+        "connectors": "Erlaube Stella, Gmail, Google Calendar, Google Docs und Google Drive zu nutzen."
       },
       "noResultsBody": "Versuche ein kürzeres oder anderes Wort.",
       "noResultsTitle": "Keine Einstellung passt zu „{query}“",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Aufnahme nicht möglich"
     },
     "connectors": {
-      "desktopRequired": "Connectors sind in der Stella-Desktop-App verfügbar.",
       "empty": "Noch keine Connectors verfügbar.",
       "loading": "Connectors werden geladen …",
       "noMatches": "Keine Connectors passen zu dieser Suche.",
       "searchLabel": "Connectors durchsuchen",
-      "searchPlaceholder": "Suchen",
       "title": "Connectors",
-      "noMatchesTitle": "Keine Treffer",
-      "noMatchesBody": "Versuche einen anderen Namen.",
       "addAccount": "Weiteres Konto hinzufügen",
       "setPrimary": "Als primär festlegen",
       "primary": "Primär",
       "removeAccountBody": "Stella nutzt dieses Konto dann nicht mehr für {connector}.",
       "removeAccountTitle": "{account} entfernen?",
       "removeAccount": "Entfernen",
-      "on": "Ein",
-      "off": "Aus",
-      "categoryTools": {
-        "one": "{category} · {count} Tool",
-        "other": "{category} · {count} Tools"
-      },
       "accountsLabel": "{connector}-Konten",
-      "genericError": "Etwas ist schiefgelaufen."
+      "genericError": "Etwas ist schiefgelaufen.",
+      "reconnect": "Neu verbinden",
+      "about": {
+        "gmail": "E-Mails suchen, mit Labels versehen, entwerfen und senden.",
+        "googlecalendar": "Termine ansehen und ändern und freie Zeiten finden.",
+        "googledocs": "Dokumente lesen, schreiben und kommentieren.",
+        "googledrive": "Dateien finden, herunterladen und ordnen."
+      }
     },
     "display": {
       "agentThread": {

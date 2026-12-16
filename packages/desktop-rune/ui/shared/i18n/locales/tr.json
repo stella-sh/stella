@@ -4239,7 +4239,8 @@
         "permissions": "macOS'te erişilebilirlik, ekran kaydı ve mikrofon erişimi verin.",
         "shortcuts": "Dikte ve ses kısayollarını değiştirin.",
         "speaker": "Stella'nın sesinin çalındığı hoparlörü veya kulaklığı seçin.",
-        "wakeWord": "“Hey Stella” ifadesini dinler ve sesli bir konuşma ya da dikte başlatır."
+        "wakeWord": "“Hey Stella” ifadesini dinler ve sesli bir konuşma ya da dikte başlatır.",
+        "connectors": "Stella'nın Gmail, Google Calendar, Google Docs ve Google Drive'ı kullanmasına izin ver."
       },
       "noResultsBody": "Daha kısa veya farklı bir sözcük deneyin.",
       "noResultsTitle": "“{query}” ile eşleşen ayar yok",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Bu yakalanamadı"
     },
     "connectors": {
-      "desktopRequired": "Bağlayıcılar Stella masaüstü uygulamasında kullanılabilir.",
       "empty": "Henüz kullanılabilir bağlayıcı yok.",
       "loading": "Bağlayıcılar yükleniyor…",
       "noMatches": "Bu aramayla eşleşen bağlayıcı yok.",
       "searchLabel": "Bağlayıcılarda ara",
-      "searchPlaceholder": "Ara",
       "title": "Bağlayıcılar",
-      "noMatchesTitle": "Eşleşme yok",
-      "noMatchesBody": "Başka bir ad deneyin.",
       "addAccount": "Başka bir hesap ekle",
       "setPrimary": "Birincil yap",
       "primary": "Birincil",
       "removeAccountBody": "Stella bu hesabı {connector} için artık kullanmaz.",
       "removeAccountTitle": "{account} kaldırılsın mı?",
       "removeAccount": "Kaldır",
-      "on": "Açık",
-      "off": "Kapalı",
-      "categoryTools": {
-        "one": "{category} · {count} araç",
-        "other": "{category} · {count} araç"
-      },
       "accountsLabel": "{connector} hesapları",
-      "genericError": "Bir şeyler ters gitti."
+      "genericError": "Bir şeyler ters gitti.",
+      "reconnect": "Yeniden bağla",
+      "about": {
+        "gmail": "E-posta ara, etiketle, taslak hazırla ve gönder.",
+        "googlecalendar": "Etkinlikleri gör ve değiştir, boş zaman bul.",
+        "googledocs": "Belgeleri oku, yaz ve yorumla.",
+        "googledrive": "Dosyaları bul, indir ve düzenle."
+      }
     },
     "display": {
       "agentThread": {

@@ -4281,7 +4281,8 @@
         "permissions": "Udělte v systému macOS přístup ke zpřístupnění, záznamu obrazovky a mikrofonu.",
         "shortcuts": "Změňte klávesové zkratky pro diktování a hlas.",
         "speaker": "Vyberte reproduktor nebo sluchátka, kterými se přehrává hlas Stelly.",
-        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci nebo diktování."
+        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci nebo diktování.",
+        "connectors": "Povolte Stelle používat Gmail, Google Calendar, Google Docs a Google Drive."
       },
       "noResultsBody": "Zkuste kratší nebo jiné slovo.",
       "noResultsTitle": "Žádné nastavení neodpovídá „{query}“",
@@ -4791,31 +4792,26 @@
       "failedTitle": "Snímek se nepodařilo pořídit"
     },
     "connectors": {
-      "desktopRequired": "Konektory jsou dostupné v desktopové aplikaci Stella.",
       "empty": "Zatím nejsou k dispozici žádné konektory.",
       "loading": "Načítání konektorů…",
       "noMatches": "Hledání neodpovídá žádnému konektoru.",
       "searchLabel": "Hledat konektory",
-      "searchPlaceholder": "Hledat",
       "title": "Konektory",
-      "noMatchesTitle": "Žádné shody",
-      "noMatchesBody": "Zkuste jiný název.",
       "addAccount": "Přidat další účet",
       "setPrimary": "Nastavit jako hlavní",
       "primary": "Hlavní",
       "removeAccountBody": "Stella přestane tento účet používat pro {connector}.",
       "removeAccountTitle": "Odebrat {account}?",
       "removeAccount": "Odebrat",
-      "on": "Zapnuto",
-      "off": "Vypnuto",
-      "categoryTools": {
-        "one": "{category} · {count} nástroj",
-        "few": "{category} · {count} nástroje",
-        "many": "{category} · {count} nástroje",
-        "other": "{category} · {count} nástrojů"
-      },
       "accountsLabel": "Účty {connector}",
-      "genericError": "Něco se pokazilo."
+      "genericError": "Něco se pokazilo.",
+      "reconnect": "Znovu připojit",
+      "about": {
+        "gmail": "Hledání, štítkování, psaní konceptů a odesílání e-mailů.",
+        "googlecalendar": "Zobrazení a úpravy událostí a hledání volného času.",
+        "googledocs": "Čtení, psaní a komentování dokumentů.",
+        "googledrive": "Hledání, stahování a uspořádání souborů."
+      }
     },
     "display": {
       "agentThread": {

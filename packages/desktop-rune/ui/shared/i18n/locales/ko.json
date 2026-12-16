@@ -4218,7 +4218,8 @@
         "permissions": "macOS에서 손쉬운 사용, 화면 기록, 마이크 접근을 허용합니다.",
         "shortcuts": "받아쓰기 및 음성 단축키를 변경합니다.",
         "speaker": "Stella의 음성이 재생되는 스피커 또는 헤드폰을 선택합니다.",
-        "wakeWord": "“Hey Stella”를 듣고 음성 대화나 받아쓰기를 시작합니다."
+        "wakeWord": "“Hey Stella”를 듣고 음성 대화나 받아쓰기를 시작합니다.",
+        "connectors": "Stella가 Gmail, Google Calendar, Google Docs, Google Drive를 사용하도록 허용해요."
       },
       "noResultsBody": "더 짧거나 다른 단어로 시도해 보세요.",
       "noResultsTitle": "“{query}”와(과) 일치하는 설정이 없습니다",
@@ -4713,28 +4714,26 @@
       "failedTitle": "캡처하지 못했습니다"
     },
     "connectors": {
-      "desktopRequired": "커넥터는 Stella 데스크톱 앱에서 사용할 수 있습니다.",
       "empty": "아직 사용할 수 있는 커넥터가 없습니다.",
       "loading": "커넥터 불러오는 중…",
       "noMatches": "검색과 일치하는 커넥터가 없습니다.",
       "searchLabel": "커넥터 검색",
-      "searchPlaceholder": "검색",
       "title": "커넥터",
-      "noMatchesTitle": "일치하는 항목 없음",
-      "noMatchesBody": "다른 이름으로 시도해 보세요.",
       "addAccount": "다른 계정 추가",
       "setPrimary": "기본으로 설정",
       "primary": "기본",
       "removeAccountBody": "Stella가 {connector}에서 이 계정을 더 이상 사용하지 않아요.",
       "removeAccountTitle": "{account}을(를) 삭제할까요?",
       "removeAccount": "제거",
-      "on": "켬",
-      "off": "끔",
-      "categoryTools": {
-        "other": "{category} · 도구 {count}개"
-      },
       "accountsLabel": "{connector} 계정",
-      "genericError": "문제가 발생했습니다."
+      "genericError": "문제가 발생했습니다.",
+      "reconnect": "다시 연결",
+      "about": {
+        "gmail": "이메일을 검색하고, 라벨을 붙이고, 초안을 쓰고, 보내요.",
+        "googlecalendar": "일정을 확인하고 변경하고, 빈 시간을 찾아요.",
+        "googledocs": "문서를 읽고, 쓰고, 댓글을 달아요.",
+        "googledrive": "파일을 찾고, 다운로드하고, 정리해요."
+      }
     },
     "display": {
       "agentThread": {

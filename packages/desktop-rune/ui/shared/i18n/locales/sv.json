@@ -4239,7 +4239,8 @@
         "permissions": "Bevilja åtkomst till hjälpmedel, skärminspelning och mikrofon på macOS.",
         "shortcuts": "Ändra kortkommandon för diktering och röst.",
         "speaker": "Välj högtalaren eller hörlurarna som Stellas röst spelas upp genom.",
-        "wakeWord": "Lyssnar efter ”Hey Stella” och startar ett röstsamtal eller en diktering."
+        "wakeWord": "Lyssnar efter ”Hey Stella” och startar ett röstsamtal eller en diktering.",
+        "connectors": "Låt Stella använda Gmail, Google Calendar, Google Docs och Google Drive."
       },
       "noResultsBody": "Prova ett kortare eller annat ord.",
       "noResultsTitle": "Ingen inställning matchar ”{query}”",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Det gick inte att fånga det"
     },
     "connectors": {
-      "desktopRequired": "Anslutningar finns i Stellas skrivbordsapp.",
       "empty": "Inga anslutningar tillgängliga än.",
       "loading": "Laddar anslutningar …",
       "noMatches": "Inga anslutningar matchar sökningen.",
       "searchLabel": "Sök anslutningar",
-      "searchPlaceholder": "Sök",
       "title": "Anslutningar",
-      "noMatchesTitle": "Inga träffar",
-      "noMatchesBody": "Prova ett annat namn.",
       "addAccount": "Lägg till ett konto till",
       "setPrimary": "Ange som primärt",
       "primary": "Primärt",
       "removeAccountBody": "Stella slutar använda det här kontot för {connector}.",
       "removeAccountTitle": "Ta bort {account}?",
       "removeAccount": "Ta bort",
-      "on": "På",
-      "off": "Av",
-      "categoryTools": {
-        "one": "{category} · {count} verktyg",
-        "other": "{category} · {count} verktyg"
-      },
       "accountsLabel": "{connector}-konton",
-      "genericError": "Något gick fel."
+      "genericError": "Något gick fel.",
+      "reconnect": "Anslut igen",
+      "about": {
+        "gmail": "Sök, märk, skriv utkast till och skicka e-post.",
+        "googlecalendar": "Se och ändra händelser och hitta lediga tider.",
+        "googledocs": "Läs, skriv och kommentera dokument.",
+        "googledrive": "Hitta, ladda ner och ordna filer."
+      }
     },
     "display": {
       "agentThread": {

@@ -4249,7 +4249,8 @@
         "permissions": "Concedi l'accesso ad accessibilità, cattura schermo e microfono su macOS.",
         "shortcuts": "Modifica le scorciatoie per dettatura e voce.",
         "speaker": "Scegli l'altoparlante o le cuffie attraverso cui viene riprodotta la voce di Stella.",
-        "wakeWord": "Ascolta «Hey Stella» e avvia una conversazione vocale o una dettatura."
+        "wakeWord": "Ascolta «Hey Stella» e avvia una conversazione vocale o una dettatura.",
+        "connectors": "Consenti a Stella di usare Gmail, Google Calendar, Google Docs e Google Drive."
       },
       "noResultsBody": "Prova una parola più breve o diversa.",
       "noResultsTitle": "Nessuna impostazione corrisponde a «{query}»",
@@ -4754,29 +4755,26 @@
       "failedTitle": "Impossibile catturare"
     },
     "connectors": {
-      "desktopRequired": "I connettori sono disponibili nell'app desktop di Stella.",
       "empty": "Nessun connettore disponibile per ora.",
       "loading": "Caricamento dei connettori…",
       "noMatches": "Nessun connettore corrisponde a questa ricerca.",
       "searchLabel": "Cerca connettori",
-      "searchPlaceholder": "Cerca",
       "title": "Connettori",
-      "noMatchesTitle": "Nessun risultato",
-      "noMatchesBody": "Prova un altro nome.",
       "addAccount": "Aggiungi un altro account",
       "setPrimary": "Imposta come principale",
       "primary": "Principale",
       "removeAccountBody": "Stella smetterà di usare questo account per {connector}.",
       "removeAccountTitle": "Rimuovere {account}?",
       "removeAccount": "Rimuovi",
-      "on": "Attivo",
-      "off": "Disattivato",
-      "categoryTools": {
-        "one": "{category} · {count} strumento",
-        "other": "{category} · {count} strumenti"
-      },
       "accountsLabel": "Account di {connector}",
-      "genericError": "Qualcosa è andato storto."
+      "genericError": "Qualcosa è andato storto.",
+      "reconnect": "Ricollega",
+      "about": {
+        "gmail": "Cerca, etichetta, scrivi e invia email.",
+        "googlecalendar": "Vedi e modifica eventi e trova momenti liberi.",
+        "googledocs": "Leggi, scrivi e commenta documenti.",
+        "googledrive": "Trova, scarica e organizza file."
+      }
     },
     "display": {
       "agentThread": {

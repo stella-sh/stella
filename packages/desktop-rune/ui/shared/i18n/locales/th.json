@@ -4218,7 +4218,8 @@
         "permissions": "ให้สิทธิ์การช่วยการเข้าถึง การบันทึกหน้าจอ และไมโครโฟนบน macOS",
         "shortcuts": "เปลี่ยนแป้นพิมพ์ลัดสำหรับการบอกตามคำบอกและเสียง",
         "speaker": "เลือกลำโพงหรือหูฟังที่เสียงของ Stella เล่นผ่าน",
-        "wakeWord": "ฟัง “Hey Stella” และเริ่มการสนทนาด้วยเสียงหรือการบอกให้พิมพ์"
+        "wakeWord": "ฟัง “Hey Stella” และเริ่มการสนทนาด้วยเสียงหรือการบอกให้พิมพ์",
+        "connectors": "ให้ Stella ใช้ Gmail, Google Calendar, Google Docs และ Google Drive"
       },
       "noResultsBody": "ลองใช้คำที่สั้นกว่าหรือคำอื่น",
       "noResultsTitle": "ไม่มีการตั้งค่าที่ตรงกับ “{query}”",
@@ -4713,28 +4714,26 @@
       "failedTitle": "จับภาพไม่สำเร็จ"
     },
     "connectors": {
-      "desktopRequired": "ตัวเชื่อมต่อใช้ได้ในแอป Stella บนเดสก์ท็อป",
       "empty": "ยังไม่มีตัวเชื่อมต่อที่ใช้ได้",
       "loading": "กำลังโหลดตัวเชื่อมต่อ…",
       "noMatches": "ไม่มีตัวเชื่อมต่อที่ตรงกับการค้นหานั้น",
       "searchLabel": "ค้นหาตัวเชื่อมต่อ",
-      "searchPlaceholder": "ค้นหา",
       "title": "ตัวเชื่อมต่อ",
-      "noMatchesTitle": "ไม่พบรายการที่ตรงกัน",
-      "noMatchesBody": "ลองใช้ชื่ออื่น",
       "addAccount": "เพิ่มบัญชีอื่น",
       "setPrimary": "ตั้งเป็นบัญชีหลัก",
       "primary": "บัญชีหลัก",
       "removeAccountBody": "Stella จะหยุดใช้บัญชีนี้กับ {connector}",
       "removeAccountTitle": "นำ {account} ออกไหม",
       "removeAccount": "ลบ",
-      "on": "เปิด",
-      "off": "ปิด",
-      "categoryTools": {
-        "other": "{category} · {count} เครื่องมือ"
-      },
       "accountsLabel": "บัญชี {connector}",
-      "genericError": "เกิดบางอย่างผิดพลาด"
+      "genericError": "เกิดบางอย่างผิดพลาด",
+      "reconnect": "เชื่อมต่อใหม่",
+      "about": {
+        "gmail": "ค้นหา ติดป้ายกำกับ ร่าง และส่งอีเมล",
+        "googlecalendar": "ดูและแก้ไขกิจกรรม และหาเวลาว่าง",
+        "googledocs": "อ่าน เขียน และแสดงความคิดเห็นในเอกสาร",
+        "googledrive": "ค้นหา ดาวน์โหลด และจัดระเบียบไฟล์"
+      }
     },
     "display": {
       "agentThread": {

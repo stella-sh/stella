@@ -4239,7 +4239,8 @@
         "permissions": "Παραχωρήστε πρόσβαση σε προσβασιμότητα, καταγραφή οθόνης και μικρόφωνο σε macOS.",
         "shortcuts": "Αλλάξτε τις συντομεύσεις υπαγόρευσης και φωνής.",
         "speaker": "Επιλέξτε το ηχείο ή τα ακουστικά από τα οποία αναπαράγεται η φωνή της Stella.",
-        "wakeWord": "Ακούει για «Hey Stella» και ξεκινά φωνητική συνομιλία ή υπαγόρευση."
+        "wakeWord": "Ακούει για «Hey Stella» και ξεκινά φωνητική συνομιλία ή υπαγόρευση.",
+        "connectors": "Επιτρέψτε στο Stella να χρησιμοποιεί τα Gmail, Google Calendar, Google Docs και Google Drive."
       },
       "noResultsBody": "Δοκιμάστε μια συντομότερη ή διαφορετική λέξη.",
       "noResultsTitle": "Καμία ρύθμιση δεν ταιριάζει με «{query}»",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Δεν ήταν δυνατή η λήψη"
     },
     "connectors": {
-      "desktopRequired": "Οι συνδέσεις είναι διαθέσιμες στην εφαρμογή Stella για υπολογιστή.",
       "empty": "Δεν υπάρχουν ακόμη διαθέσιμες συνδέσεις.",
       "loading": "Φόρτωση συνδέσεων…",
       "noMatches": "Καμία σύνδεση δεν ταιριάζει με την αναζήτηση.",
       "searchLabel": "Αναζήτηση συνδέσεων",
-      "searchPlaceholder": "Αναζήτηση",
       "title": "Συνδέσεις",
-      "noMatchesTitle": "Κανένα αποτέλεσμα",
-      "noMatchesBody": "Δοκιμάστε άλλο όνομα.",
       "addAccount": "Προσθήκη άλλου λογαριασμού",
       "setPrimary": "Ορισμός ως κύριου",
       "primary": "Κύριος",
       "removeAccountBody": "Το Stella θα σταματήσει να χρησιμοποιεί αυτόν τον λογαριασμό για {connector}.",
       "removeAccountTitle": "Αφαίρεση {account};",
       "removeAccount": "Κατάργηση",
-      "on": "Ενεργό",
-      "off": "Ανενεργό",
-      "categoryTools": {
-        "one": "{category} · {count} εργαλείο",
-        "other": "{category} · {count} εργαλεία"
-      },
       "accountsLabel": "Λογαριασμοί {connector}",
-      "genericError": "Κάτι πήγε στραβά."
+      "genericError": "Κάτι πήγε στραβά.",
+      "reconnect": "Επανασύνδεση",
+      "about": {
+        "gmail": "Αναζήτηση, ετικέτες, πρόχειρα και αποστολή email.",
+        "googlecalendar": "Προβολή και αλλαγή συμβάντων και εύρεση ελεύθερου χρόνου.",
+        "googledocs": "Ανάγνωση, σύνταξη και σχολιασμός εγγράφων.",
+        "googledrive": "Εύρεση, λήψη και οργάνωση αρχείων."
+      }
     },
     "display": {
       "agentThread": {

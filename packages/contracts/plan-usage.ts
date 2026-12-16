@@ -14,3 +14,6 @@ export type PlanUsage = {
   before?: PlanWindow;
   after?: PlanWindow;
 };
+
+/** The newest allowance reading of one login. `account` is the same hash a receipt carries. */
+export type PlanReading = PlanWindow & { provider: PlanUsage["provider"]; account: string };

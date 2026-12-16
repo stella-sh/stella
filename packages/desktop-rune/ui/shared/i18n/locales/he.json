@@ -4260,7 +4260,8 @@
         "permissions": "הענק גישה לנגישות, צילום מסך ומיקרופון ב-macOS.",
         "shortcuts": "שנה את קיצורי הדרך להכתבה ולקול.",
         "speaker": "בחר את הרמקול או האוזניות שדרכם מושמע קולה של Stella.",
-        "wakeWord": "מאזין ל-“Hey Stella” ומתחיל שיחה קולית או הכתבה."
+        "wakeWord": "מאזין ל-“Hey Stella” ומתחיל שיחה קולית או הכתבה.",
+        "connectors": "אפשרו ל-Stella להשתמש ב-Gmail, ב-Google Calendar, ב-Google Docs וב-Google Drive."
       },
       "noResultsBody": "נסה מילה קצרה יותר או שונה.",
       "noResultsTitle": "אין הגדרות שתואמות ל-“{query}”",
@@ -4765,30 +4766,26 @@
       "failedTitle": "לא ניתן היה לצלם את זה"
     },
     "connectors": {
-      "desktopRequired": "המחברים זמינים באפליקציית Stella למחשב.",
       "empty": "אין עדיין מחברים זמינים.",
       "loading": "טוען מחברים…",
       "noMatches": "אין מחברים שתואמים לחיפוש הזה.",
       "searchLabel": "חיפוש מחברים",
-      "searchPlaceholder": "חיפוש",
       "title": "מחברים",
-      "noMatchesTitle": "אין התאמות",
-      "noMatchesBody": "נסו שם אחר.",
       "addAccount": "הוספת חשבון נוסף",
       "setPrimary": "הגדרה כראשי",
       "primary": "ראשי",
       "removeAccountBody": "Stella תפסיק להשתמש בחשבון הזה עבור {connector}.",
       "removeAccountTitle": "להסיר את {account}?",
       "removeAccount": "הסרה",
-      "on": "פעיל",
-      "off": "כבוי",
-      "categoryTools": {
-        "one": "{category} · כלי אחד",
-        "two": "{category} · שני כלים",
-        "other": "{category} · {count} כלים"
-      },
       "accountsLabel": "חשבונות {connector}",
-      "genericError": "משהו השתבש."
+      "genericError": "משהו השתבש.",
+      "reconnect": "חיבור מחדש",
+      "about": {
+        "gmail": "חיפוש, תיוג, ניסוח ושליחה של אימיילים.",
+        "googlecalendar": "צפייה באירועים ושינוי שלהם, ומציאת זמן פנוי.",
+        "googledocs": "קריאה, כתיבה והוספת הערות במסמכים.",
+        "googledrive": "חיפוש, הורדה וארגון של קבצים."
+      }
     },
     "display": {
       "agentThread": {

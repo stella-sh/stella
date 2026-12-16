@@ -4239,7 +4239,8 @@
         "permissions": "Verleen toegang tot toegankelijkheid, schermopname en microfoon op macOS.",
         "shortcuts": "Wijzig de sneltoetsen voor dicteren en spraak.",
         "speaker": "Kies de luidspreker of koptelefoon waardoor Stella's stem klinkt.",
-        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek of dicteren."
+        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek of dicteren.",
+        "connectors": "Laat Stella Gmail, Google Calendar, Google Docs en Google Drive gebruiken."
       },
       "noResultsBody": "Probeer een korter of ander woord.",
       "noResultsTitle": "Geen instelling komt overeen met “{query}”",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Kon dat niet vastleggen"
     },
     "connectors": {
-      "desktopRequired": "Connectors zijn beschikbaar in de Stella-desktopapp.",
       "empty": "Nog geen connectors beschikbaar.",
       "loading": "Connectors laden…",
       "noMatches": "Geen connectors komen overeen met die zoekopdracht.",
       "searchLabel": "Connectors zoeken",
-      "searchPlaceholder": "Zoeken",
       "title": "Connectors",
-      "noMatchesTitle": "Geen resultaten",
-      "noMatchesBody": "Probeer een andere naam.",
       "addAccount": "Nog een account toevoegen",
       "setPrimary": "Als primair instellen",
       "primary": "Primair",
       "removeAccountBody": "Stella gebruikt dit account dan niet meer voor {connector}.",
       "removeAccountTitle": "{account} verwijderen?",
       "removeAccount": "Verwijderen",
-      "on": "Aan",
-      "off": "Uit",
-      "categoryTools": {
-        "one": "{category} · {count} tool",
-        "other": "{category} · {count} tools"
-      },
       "accountsLabel": "{connector}-accounts",
-      "genericError": "Er ging iets mis."
+      "genericError": "Er ging iets mis.",
+      "reconnect": "Opnieuw koppelen",
+      "about": {
+        "gmail": "E-mail zoeken, labelen, opstellen en versturen.",
+        "googlecalendar": "Afspraken bekijken en wijzigen, en vrije tijd vinden.",
+        "googledocs": "Documenten lezen, schrijven en van opmerkingen voorzien.",
+        "googledrive": "Bestanden vinden, downloaden en ordenen."
+      }
     },
     "display": {
       "agentThread": {

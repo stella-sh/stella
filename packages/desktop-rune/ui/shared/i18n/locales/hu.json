@@ -4239,7 +4239,8 @@
         "permissions": "Adj hozzáférést a kisegítő lehetőségekhez, a képernyőrögzítéshez és a mikrofonhoz macOS-en.",
         "shortcuts": "Módosítsd a diktálás és a hang gyorsbillentyűit.",
         "speaker": "Válaszd ki azt a hangszórót vagy fejhallgatót, amelyen a Stella hangja megszólal.",
-        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést vagy diktálást indít."
+        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést vagy diktálást indít.",
+        "connectors": "Engedd, hogy a Stella használja a Gmailt, a Google Calendart, a Google Docsot és a Google Drive-ot."
       },
       "noResultsBody": "Próbálj rövidebb vagy más szót.",
       "noResultsTitle": "Nincs „{query}” kifejezésre illő beállítás",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Nem sikerült rögzíteni"
     },
     "connectors": {
-      "desktopRequired": "Az összekötők a Stella asztali alkalmazásában érhetők el.",
       "empty": "Még nincs elérhető összekötő.",
       "loading": "Összekötők betöltése…",
       "noMatches": "Egy összekötő sem felel meg a keresésnek.",
       "searchLabel": "Összekötők keresése",
-      "searchPlaceholder": "Keresés",
       "title": "Összekötők",
-      "noMatchesTitle": "Nincs találat",
-      "noMatchesBody": "Próbálj másik nevet.",
       "addAccount": "Másik fiók hozzáadása",
       "setPrimary": "Beállítás elsődlegesként",
       "primary": "Elsődleges",
       "removeAccountBody": "A Stella többé nem használja ezt a fiókot ehhez: {connector}.",
       "removeAccountTitle": "Eltávolítod: {account}?",
       "removeAccount": "Eltávolítás",
-      "on": "Be",
-      "off": "Ki",
-      "categoryTools": {
-        "one": "{category} · {count} eszköz",
-        "other": "{category} · {count} eszköz"
-      },
       "accountsLabel": "{connector} fiókok",
-      "genericError": "Valami hiba történt."
+      "genericError": "Valami hiba történt.",
+      "reconnect": "Újrakapcsolás",
+      "about": {
+        "gmail": "E-mailek keresése, címkézése, megírása és küldése.",
+        "googlecalendar": "Események megtekintése és módosítása, szabad időpontok keresése.",
+        "googledocs": "Dokumentumok olvasása, írása és megjegyzések hozzáfűzése.",
+        "googledrive": "Fájlok keresése, letöltése és rendezése."
+      }
     },
     "display": {
       "agentThread": {

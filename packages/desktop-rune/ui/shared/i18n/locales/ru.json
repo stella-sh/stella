@@ -4281,7 +4281,8 @@
         "permissions": "Предоставьте доступ к универсальному доступу, записи экрана и микрофону в macOS.",
         "shortcuts": "Измените сочетания клавиш для диктовки и голоса.",
         "speaker": "Выберите динамик или наушники, через которые звучит голос Stella.",
-        "wakeWord": "Слушает «Hey Stella» и начинает голосовой разговор или диктовку."
+        "wakeWord": "Слушает «Hey Stella» и начинает голосовой разговор или диктовку.",
+        "connectors": "Разрешите Stella использовать Gmail, Google Calendar, Google Docs и Google Drive."
       },
       "noResultsBody": "Попробуйте более короткое или другое слово.",
       "noResultsTitle": "Нет настроек по запросу «{query}»",
@@ -4791,31 +4792,26 @@
       "failedTitle": "Не удалось сделать снимок"
     },
     "connectors": {
-      "desktopRequired": "Коннекторы доступны в приложении Stella для компьютера.",
       "empty": "Коннекторов пока нет.",
       "loading": "Загрузка коннекторов…",
       "noMatches": "Ни один коннектор не соответствует запросу.",
       "searchLabel": "Поиск коннекторов",
-      "searchPlaceholder": "Поиск",
       "title": "Коннекторы",
-      "noMatchesTitle": "Ничего не найдено",
-      "noMatchesBody": "Попробуйте другое название.",
       "addAccount": "Добавить ещё аккаунт",
       "setPrimary": "Сделать основным",
       "primary": "Основной",
       "removeAccountBody": "Stella перестанет использовать этот аккаунт для {connector}.",
       "removeAccountTitle": "Удалить {account}?",
       "removeAccount": "Удалить",
-      "on": "Вкл.",
-      "off": "Выкл.",
-      "categoryTools": {
-        "one": "{category} · {count} инструмент",
-        "few": "{category} · {count} инструмента",
-        "many": "{category} · {count} инструментов",
-        "other": "{category} · {count} инструмента"
-      },
       "accountsLabel": "Аккаунты {connector}",
-      "genericError": "Что-то пошло не так."
+      "genericError": "Что-то пошло не так.",
+      "reconnect": "Переподключить",
+      "about": {
+        "gmail": "Поиск, ярлыки, черновики и отправка писем.",
+        "googlecalendar": "Просмотр и изменение событий, поиск свободного времени.",
+        "googledocs": "Чтение, создание и комментирование документов.",
+        "googledrive": "Поиск, скачивание и упорядочивание файлов."
+      }
     },
     "display": {
       "agentThread": {

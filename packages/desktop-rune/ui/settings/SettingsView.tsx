@@ -40,6 +40,9 @@ const AccountTab = lazy(() =>
 const AudioTab = lazy(() =>
   import("./AudioTab").then((module) => ({ default: module.AudioTab })),
 );
+const ConnectorsTab = lazy(() =>
+  import("./tabs/ConnectorsTab").then((module) => ({ default: module.ConnectorsTab })),
+);
 const PrivacyTab = lazy(() =>
   import("./tabs/PrivacyTab").then((module) => ({ default: module.PrivacyTab })),
 );
@@ -207,6 +210,8 @@ function SettingsTabContent({
         <Suspense fallback={null}>
           {activeTab === "shortcuts" && platformCapabilities.shortcuts ? (
             <ShortcutsTab />
+          ) : activeTab === "connectors" && platformCapabilities.nativeSettings ? (
+            <ConnectorsTab />
           ) : activeTab === "account" ? (
             <AccountTab onSignOut={onSignOut} onOpenLegal={onOpenLegal} />
           ) : activeTab === "audio" ? (

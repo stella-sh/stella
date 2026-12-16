@@ -4260,7 +4260,8 @@
         "permissions": "Acordă acces la accesibilitate, captură de ecran și microfon pe macOS.",
         "shortcuts": "Modifică scurtăturile pentru dictare și voce.",
         "speaker": "Alege difuzorul sau căștile prin care se redă vocea Stellei.",
-        "wakeWord": "Ascultă „Hey Stella” și pornește o conversație vocală sau o dictare."
+        "wakeWord": "Ascultă „Hey Stella” și pornește o conversație vocală sau o dictare.",
+        "connectors": "Permite-i Stellei să folosească Gmail, Google Calendar, Google Docs și Google Drive."
       },
       "noResultsBody": "Încearcă un cuvânt mai scurt sau diferit.",
       "noResultsTitle": "Nicio setare nu se potrivește cu „{query}”",
@@ -4765,30 +4766,26 @@
       "failedTitle": "Nu s-a putut face captura"
     },
     "connectors": {
-      "desktopRequired": "Conectorii sunt disponibili în aplicația Stella pentru desktop.",
       "empty": "Încă nu există conectori disponibili.",
       "loading": "Se încarcă conectorii…",
       "noMatches": "Niciun conector nu corespunde căutării.",
       "searchLabel": "Caută conectori",
-      "searchPlaceholder": "Caută",
       "title": "Conectori",
-      "noMatchesTitle": "Niciun rezultat",
-      "noMatchesBody": "Încearcă alt nume.",
       "addAccount": "Adaugă alt cont",
       "setPrimary": "Setează ca principal",
       "primary": "Principal",
       "removeAccountBody": "Stella nu va mai folosi acest cont pentru {connector}.",
       "removeAccountTitle": "Elimini {account}?",
       "removeAccount": "Elimină",
-      "on": "Activat",
-      "off": "Dezactivat",
-      "categoryTools": {
-        "one": "{category} · {count} instrument",
-        "few": "{category} · {count} instrumente",
-        "other": "{category} · {count} de instrumente"
-      },
       "accountsLabel": "Conturi {connector}",
-      "genericError": "Ceva nu a mers bine."
+      "genericError": "Ceva nu a mers bine.",
+      "reconnect": "Reconectează",
+      "about": {
+        "gmail": "Caută, etichetează, redactează și trimite e-mailuri.",
+        "googlecalendar": "Vezi și modifică evenimente și găsește timp liber.",
+        "googledocs": "Citește, scrie și comentează documente.",
+        "googledrive": "Găsește, descarcă și organizează fișiere."
+      }
     },
     "display": {
       "agentThread": {

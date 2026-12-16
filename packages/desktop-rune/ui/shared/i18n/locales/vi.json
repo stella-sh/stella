@@ -4218,7 +4218,8 @@
         "permissions": "Cấp quyền trợ năng, quay màn hình và micrô trên macOS.",
         "shortcuts": "Thay đổi phím tắt đọc chính tả và giọng nói.",
         "speaker": "Chọn loa hoặc tai nghe phát giọng nói của Stella.",
-        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu trò chuyện bằng giọng nói hoặc đọc chính tả."
+        "wakeWord": "Lắng nghe “Hey Stella” và bắt đầu trò chuyện bằng giọng nói hoặc đọc chính tả.",
+        "connectors": "Cho phép Stella dùng Gmail, Google Calendar, Google Docs và Google Drive."
       },
       "noResultsBody": "Hãy thử một từ ngắn hơn hoặc khác.",
       "noResultsTitle": "Không có cài đặt nào khớp với “{query}”",
@@ -4713,28 +4714,26 @@
       "failedTitle": "Không chụp được"
     },
     "connectors": {
-      "desktopRequired": "Trình kết nối có sẵn trong ứng dụng Stella trên máy tính.",
       "empty": "Chưa có trình kết nối nào.",
       "loading": "Đang tải trình kết nối…",
       "noMatches": "Không có trình kết nối nào khớp với tìm kiếm đó.",
       "searchLabel": "Tìm trình kết nối",
-      "searchPlaceholder": "Tìm kiếm",
       "title": "Trình kết nối",
-      "noMatchesTitle": "Không có kết quả",
-      "noMatchesBody": "Hãy thử tên khác.",
       "addAccount": "Thêm tài khoản khác",
       "setPrimary": "Đặt làm chính",
       "primary": "Chính",
       "removeAccountBody": "Stella sẽ ngừng dùng tài khoản này cho {connector}.",
       "removeAccountTitle": "Xóa {account}?",
       "removeAccount": "Xóa",
-      "on": "Bật",
-      "off": "Tắt",
-      "categoryTools": {
-        "other": "{category} · {count} công cụ"
-      },
       "accountsLabel": "Tài khoản {connector}",
-      "genericError": "Đã xảy ra lỗi."
+      "genericError": "Đã xảy ra lỗi.",
+      "reconnect": "Kết nối lại",
+      "about": {
+        "gmail": "Tìm, gắn nhãn, soạn nháp và gửi email.",
+        "googlecalendar": "Xem và thay đổi sự kiện, tìm thời gian trống.",
+        "googledocs": "Đọc, viết và nhận xét tài liệu.",
+        "googledrive": "Tìm, tải xuống và sắp xếp tệp."
+      }
     },
     "display": {
       "agentThread": {

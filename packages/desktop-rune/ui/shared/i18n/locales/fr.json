@@ -4253,7 +4253,8 @@
         "permissions": "Accordez l'accès à l'accessibilité, à la capture d'écran et au microphone sur macOS.",
         "shortcuts": "Modifiez les raccourcis de dictée et de voix.",
         "speaker": "Choisissez le haut-parleur ou le casque par lequel la voix de Stella est diffusée.",
-        "wakeWord": "Écoute « Hey Stella » et démarre une conversation vocale ou une dictée."
+        "wakeWord": "Écoute « Hey Stella » et démarre une conversation vocale ou une dictée.",
+        "connectors": "Autorisez Stella à utiliser Gmail, Google Calendar, Google Docs et Google Drive."
       },
       "noResultsBody": "Essayez un mot plus court ou différent.",
       "noResultsTitle": "Aucun réglage ne correspond à « {query} »",
@@ -4758,30 +4759,26 @@
       "failedTitle": "Impossible de capturer cela"
     },
     "connectors": {
-      "desktopRequired": "Les connecteurs sont disponibles dans l'app Stella pour ordinateur.",
       "empty": "Aucun connecteur disponible pour l'instant.",
       "loading": "Chargement des connecteurs…",
       "noMatches": "Aucun connecteur ne correspond à cette recherche.",
       "searchLabel": "Rechercher des connecteurs",
-      "searchPlaceholder": "Rechercher",
       "title": "Connecteurs",
-      "noMatchesTitle": "Aucun résultat",
-      "noMatchesBody": "Essayez un autre nom.",
       "addAccount": "Ajouter un autre compte",
       "setPrimary": "Définir comme principal",
       "primary": "Principal",
       "removeAccountBody": "Stella n'utilisera plus ce compte pour {connector}.",
       "removeAccountTitle": "Retirer {account} ?",
       "removeAccount": "Retirer",
-      "on": "Activé",
-      "off": "Désactivé",
-      "categoryTools": {
-        "one": "{category} · {count} outil",
-        "many": "{category} · {count} outils",
-        "other": "{category} · {count} outils"
-      },
       "accountsLabel": "Comptes {connector}",
-      "genericError": "Une erreur est survenue."
+      "genericError": "Une erreur est survenue.",
+      "reconnect": "Reconnecter",
+      "about": {
+        "gmail": "Rechercher, classer, rédiger et envoyer des e-mails.",
+        "googlecalendar": "Voir et modifier des événements, et trouver des créneaux libres.",
+        "googledocs": "Lire, rédiger et commenter des documents.",
+        "googledrive": "Trouver, télécharger et organiser des fichiers."
+      }
     },
     "display": {
       "agentThread": {

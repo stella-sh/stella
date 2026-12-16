@@ -4249,7 +4249,8 @@
         "permissions": "Conceda acesso a acessibilidade, captura de tela e microfone no macOS.",
         "shortcuts": "Altere os atalhos de ditado e voz.",
         "speaker": "Escolha o alto-falante ou os fones pelos quais a voz da Stella é reproduzida.",
-        "wakeWord": "Ouve “Hey Stella” e inicia uma conversa por voz ou um ditado."
+        "wakeWord": "Ouve “Hey Stella” e inicia uma conversa por voz ou um ditado.",
+        "connectors": "Permita que a Stella use o Gmail, o Google Calendar, o Google Docs e o Google Drive."
       },
       "noResultsBody": "Tente uma palavra mais curta ou diferente.",
       "noResultsTitle": "Nenhuma configuração corresponde a “{query}”",
@@ -4754,29 +4755,26 @@
       "failedTitle": "Não foi possível capturar"
     },
     "connectors": {
-      "desktopRequired": "Os conectores estão disponíveis no app da Stella para computador.",
       "empty": "Nenhum conector disponível ainda.",
       "loading": "Carregando conectores…",
       "noMatches": "Nenhum conector corresponde a essa pesquisa.",
       "searchLabel": "Pesquisar conectores",
-      "searchPlaceholder": "Pesquisar",
       "title": "Conectores",
-      "noMatchesTitle": "Nenhum resultado",
-      "noMatchesBody": "Tente outro nome.",
       "addAccount": "Adicionar outra conta",
       "setPrimary": "Definir como principal",
       "primary": "Principal",
       "removeAccountBody": "A Stella deixa de usar esta conta no {connector}.",
       "removeAccountTitle": "Remover {account}?",
       "removeAccount": "Remover",
-      "on": "Ativado",
-      "off": "Desativado",
-      "categoryTools": {
-        "one": "{category} · {count} ferramenta",
-        "other": "{category} · {count} ferramentas"
-      },
       "accountsLabel": "Contas de {connector}",
-      "genericError": "Algo deu errado."
+      "genericError": "Algo deu errado.",
+      "reconnect": "Reconectar",
+      "about": {
+        "gmail": "Pesquisar, etiquetar, redigir e enviar e-mails.",
+        "googlecalendar": "Ver e alterar eventos e encontrar horários livres.",
+        "googledocs": "Ler, escrever e comentar documentos.",
+        "googledrive": "Encontrar, baixar e organizar arquivos."
+      }
     },
     "display": {
       "agentThread": {

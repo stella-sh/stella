@@ -4239,7 +4239,8 @@
         "permissions": "macOS पर एक्सेसिबिलिटी, स्क्रीन कैप्चर और माइक्रोफ़ोन एक्सेस दें।",
         "shortcuts": "डिक्टेशन और वॉइस शॉर्टकट बदलें।",
         "speaker": "वह स्पीकर या हेडफ़ोन चुनें जिससे Stella की आवाज़ बजती है।",
-        "wakeWord": "“Hey Stella” सुनता है और वॉइस बातचीत या डिक्टेशन शुरू करता है।"
+        "wakeWord": "“Hey Stella” सुनता है और वॉइस बातचीत या डिक्टेशन शुरू करता है।",
+        "connectors": "Stella को Gmail, Google Calendar, Google Docs और Google Drive इस्तेमाल करने दें।"
       },
       "noResultsBody": "कोई छोटा या अलग शब्द आज़माएँ।",
       "noResultsTitle": "“{query}” से मेल खाती कोई सेटिंग नहीं",
@@ -4739,29 +4740,26 @@
       "failedTitle": "वह कैप्चर नहीं हो सका"
     },
     "connectors": {
-      "desktopRequired": "कनेक्टर Stella डेस्कटॉप ऐप में उपलब्ध हैं।",
       "empty": "अभी कोई कनेक्टर उपलब्ध नहीं है।",
       "loading": "कनेक्टर लोड हो रहे हैं…",
       "noMatches": "उस खोज से कोई कनेक्टर मेल नहीं खाता।",
       "searchLabel": "कनेक्टर खोजें",
-      "searchPlaceholder": "खोजें",
       "title": "कनेक्टर",
-      "noMatchesTitle": "कोई मिलान नहीं",
-      "noMatchesBody": "कोई दूसरा नाम आज़माएँ।",
       "addAccount": "एक और खाता जोड़ें",
       "setPrimary": "प्राथमिक बनाएं",
       "primary": "प्राथमिक",
       "removeAccountBody": "Stella {connector} के लिए इस खाते का उपयोग बंद कर देगी।",
       "removeAccountTitle": "{account} हटाएं?",
       "removeAccount": "हटाएं",
-      "on": "चालू",
-      "off": "बंद",
-      "categoryTools": {
-        "one": "{category} · {count} टूल",
-        "other": "{category} · {count} टूल"
-      },
       "accountsLabel": "{connector} खाते",
-      "genericError": "कुछ गलत हो गया।"
+      "genericError": "कुछ गलत हो गया।",
+      "reconnect": "फिर से जोड़ें",
+      "about": {
+        "gmail": "ईमेल खोजें, लेबल करें, ड्राफ़्ट बनाएं और भेजें।",
+        "googlecalendar": "इवेंट देखें और बदलें, और खाली समय ढूंढें।",
+        "googledocs": "दस्तावेज़ पढ़ें, लिखें और उन पर टिप्पणी करें।",
+        "googledrive": "फ़ाइलें ढूंढें, डाउनलोड करें और व्यवस्थित करें।"
+      }
     },
     "display": {
       "agentThread": {

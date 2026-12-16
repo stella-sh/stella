@@ -4249,7 +4249,8 @@
         "permissions": "Concede acceso a accesibilidad, captura de pantalla y micrófono en macOS.",
         "shortcuts": "Cambia los atajos de dictado y voz.",
         "speaker": "Elige el altavoz o los auriculares por los que suena la voz de Stella.",
-        "wakeWord": "Escucha «Hey Stella» e inicia una conversación de voz o un dictado."
+        "wakeWord": "Escucha «Hey Stella» e inicia una conversación de voz o un dictado.",
+        "connectors": "Permite que Stella use Gmail, Google Calendar, Google Docs y Google Drive."
       },
       "noResultsBody": "Prueba con una palabra más corta o diferente.",
       "noResultsTitle": "Ningún ajuste coincide con «{query}»",
@@ -4754,29 +4755,26 @@
       "failedTitle": "No se pudo capturar"
     },
     "connectors": {
-      "desktopRequired": "Los conectores están disponibles en la app de escritorio de Stella.",
       "empty": "Aún no hay conectores disponibles.",
       "loading": "Cargando conectores…",
       "noMatches": "Ningún conector coincide con esa búsqueda.",
       "searchLabel": "Buscar conectores",
-      "searchPlaceholder": "Buscar",
       "title": "Conectores",
-      "noMatchesTitle": "Sin coincidencias",
-      "noMatchesBody": "Prueba con otro nombre.",
       "addAccount": "Añadir otra cuenta",
       "setPrimary": "Establecer como principal",
       "primary": "Principal",
       "removeAccountBody": "Stella dejará de usar esta cuenta para {connector}.",
       "removeAccountTitle": "¿Quitar {account}?",
       "removeAccount": "Quitar",
-      "on": "Activado",
-      "off": "Desactivado",
-      "categoryTools": {
-        "one": "{category} · {count} herramienta",
-        "other": "{category} · {count} herramientas"
-      },
       "accountsLabel": "Cuentas de {connector}",
-      "genericError": "Algo salió mal."
+      "genericError": "Algo salió mal.",
+      "reconnect": "Volver a conectar",
+      "about": {
+        "gmail": "Busca, etiqueta, redacta y envía correos.",
+        "googlecalendar": "Consulta y cambia eventos, y encuentra huecos libres.",
+        "googledocs": "Lee, escribe y comenta documentos.",
+        "googledrive": "Encuentra, descarga y organiza archivos."
+      }
     },
     "display": {
       "agentThread": {

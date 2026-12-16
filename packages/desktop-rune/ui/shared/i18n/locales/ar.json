@@ -4323,7 +4323,8 @@
         "permissions": "امنح الوصول إلى إمكانية الوصول وتسجيل الشاشة والميكروفون على macOS.",
         "shortcuts": "غيّر اختصارات الإملاء والصوت.",
         "speaker": "اختر مكبّر الصوت أو السماعات التي يُشغَّل من خلالها صوت Stella.",
-        "wakeWord": "يستمع إلى «Hey Stella» لبدء محادثة صوتية أو إملاء."
+        "wakeWord": "يستمع إلى «Hey Stella» لبدء محادثة صوتية أو إملاء.",
+        "connectors": "اسمح لـ Stella باستخدام Gmail وGoogle Calendar وGoogle Docs وGoogle Drive."
       },
       "noResultsBody": "جرّب كلمة أقصر أو مختلفة.",
       "noResultsTitle": "لا توجد إعدادات تطابق «{query}»",
@@ -4843,33 +4844,26 @@
       "failedTitle": "تعذّر التقاط ذلك"
     },
     "connectors": {
-      "desktopRequired": "الموصلات متاحة في تطبيق Stella لسطح المكتب.",
       "empty": "لا توجد موصلات متاحة بعد.",
       "loading": "جارٍ تحميل الموصلات…",
       "noMatches": "لا توجد موصلات مطابقة لهذا البحث.",
       "searchLabel": "البحث في الموصلات",
-      "searchPlaceholder": "بحث",
       "title": "الموصلات",
-      "noMatchesTitle": "لا توجد نتائج",
-      "noMatchesBody": "جرّب اسمًا مختلفًا.",
       "addAccount": "إضافة حساب آخر",
       "setPrimary": "تعيين كأساسي",
       "primary": "أساسي",
       "removeAccountBody": "سيتوقف Stella عن استخدام هذا الحساب مع {connector}.",
       "removeAccountTitle": "إزالة {account}؟",
       "removeAccount": "إزالة",
-      "on": "مفعّل",
-      "off": "متوقف",
-      "categoryTools": {
-        "zero": "{category} · {count} أداة",
-        "one": "{category} · أداة واحدة",
-        "two": "{category} · أداتان",
-        "few": "{category} · {count} أدوات",
-        "many": "{category} · {count} أداة",
-        "other": "{category} · {count} أداة"
-      },
       "accountsLabel": "حسابات {connector}",
-      "genericError": "حدث خطأ ما."
+      "genericError": "حدث خطأ ما.",
+      "reconnect": "إعادة الربط",
+      "about": {
+        "gmail": "البحث في البريد وتصنيفه وكتابة المسودات وإرسال الرسائل.",
+        "googlecalendar": "عرض الأحداث وتعديلها والعثور على الأوقات المتاحة.",
+        "googledocs": "قراءة المستندات وكتابتها والتعليق عليها.",
+        "googledrive": "العثور على الملفات وتنزيلها وتنظيمها."
+      }
     },
     "display": {
       "agentThread": {

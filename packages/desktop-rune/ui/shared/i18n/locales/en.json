@@ -4239,7 +4239,8 @@
         "permissions": "Grant accessibility, screen capture, and microphone access on macOS.",
         "shortcuts": "Change dictation and voice shortcuts.",
         "speaker": "Pick the speaker or headphones Stella's voice plays through.",
-        "wakeWord": "Listen for “Hey Stella” to start a voice conversation or a dictation."
+        "wakeWord": "Listen for “Hey Stella” to start a voice conversation or a dictation.",
+        "connectors": "Let Stella use Gmail, Google Calendar, Google Docs and Google Drive."
       },
       "noResultsBody": "Try a shorter or different word.",
       "noResultsTitle": "No settings match “{query}”",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Couldn’t capture that"
     },
     "connectors": {
-      "desktopRequired": "Connectors are available in the Stella desktop app.",
       "empty": "No connectors available yet.",
       "loading": "Loading connectors…",
       "noMatches": "No connectors match that search.",
       "searchLabel": "Search connectors",
-      "searchPlaceholder": "Search",
       "title": "Connectors",
-      "noMatchesTitle": "No matches",
-      "noMatchesBody": "Try a different name.",
       "addAccount": "Add another account",
       "setPrimary": "Set as primary",
       "primary": "Primary",
       "removeAccountBody": "Stella stops using this account for {connector}.",
       "removeAccountTitle": "Remove {account}?",
       "removeAccount": "Remove",
-      "on": "On",
-      "off": "Off",
-      "categoryTools": {
-        "one": "{category} · {count} tool",
-        "other": "{category} · {count} tools"
-      },
       "accountsLabel": "{connector} accounts",
-      "genericError": "Something went wrong."
+      "genericError": "Something went wrong.",
+      "reconnect": "Reconnect",
+      "about": {
+        "gmail": "Search, label, draft and send email.",
+        "googlecalendar": "See and change events, and find free time.",
+        "googledocs": "Read, write and comment on documents.",
+        "googledrive": "Find, download and organize files."
+      }
     },
     "display": {
       "agentThread": {

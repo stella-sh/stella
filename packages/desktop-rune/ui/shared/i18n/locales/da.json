@@ -4239,7 +4239,8 @@
         "permissions": "Giv adgang til tilgængelighed, skærmoptagelse og mikrofon på macOS.",
         "shortcuts": "Skift genveje til diktering og stemme.",
         "speaker": "Vælg den højttaler eller de hovedtelefoner, Stellas stemme afspilles gennem.",
-        "wakeWord": "Lytter efter “Hey Stella” og starter en stemmesamtale eller en diktering."
+        "wakeWord": "Lytter efter “Hey Stella” og starter en stemmesamtale eller en diktering.",
+        "connectors": "Lad Stella bruge Gmail, Google Calendar, Google Docs og Google Drive."
       },
       "noResultsBody": "Prøv et kortere eller andet ord.",
       "noResultsTitle": "Ingen indstilling matcher “{query}”",
@@ -4739,29 +4740,26 @@
       "failedTitle": "Kunne ikke optage det"
     },
     "connectors": {
-      "desktopRequired": "Forbindelser er tilgængelige i Stella-skrivebordsappen.",
       "empty": "Ingen forbindelser tilgængelige endnu.",
       "loading": "Indlæser forbindelser …",
       "noMatches": "Ingen forbindelser matcher den søgning.",
       "searchLabel": "Søg i forbindelser",
-      "searchPlaceholder": "Søg",
       "title": "Forbindelser",
-      "noMatchesTitle": "Ingen resultater",
-      "noMatchesBody": "Prøv et andet navn.",
       "addAccount": "Tilføj en anden konto",
       "setPrimary": "Gør til primær",
       "primary": "Primær",
       "removeAccountBody": "Stella stopper med at bruge denne konto til {connector}.",
       "removeAccountTitle": "Fjern {account}?",
       "removeAccount": "Fjern",
-      "on": "Til",
-      "off": "Fra",
-      "categoryTools": {
-        "one": "{category} · {count} værktøj",
-        "other": "{category} · {count} værktøjer"
-      },
       "accountsLabel": "{connector}-konti",
-      "genericError": "Noget gik galt."
+      "genericError": "Noget gik galt.",
+      "reconnect": "Forbind igen",
+      "about": {
+        "gmail": "Søg i, mærk, skriv og send e-mails.",
+        "googlecalendar": "Se og ret begivenheder, og find ledig tid.",
+        "googledocs": "Læs, skriv og kommentér dokumenter.",
+        "googledrive": "Find, hent og organiser filer."
+      }
     },
     "display": {
       "agentThread": {
