@@ -9,10 +9,11 @@ import { stellaHarnessSettings } from "@stella/agent/harness";
 // The user's own turn never waits for an agent; sandbox calls, reports, waits
 // and steering do not take a place. None of the queue is durable work itself.
 
-// A request's text is in memory several times over while it is built (transcript,
-// body, its JSON, the upload), so this is a fraction of the isolate's 128 MB.
-const REQUEST_BYTES = 8 * 1024 * 1024;
-const AGENT_CONTEXTS = 16;
+// Building a request allocates many times its size for a moment (the stored
+// rows, the transcript, the body, its JSON, the upload), and garbage counts
+// against the isolate's 128 MB until it is collected.
+const REQUEST_BYTES = 3 * 1024 * 1024;
+const AGENT_CONTEXTS = 12;
 const FIRST_REQUEST_BYTES = 1024 * 1024;
 const LEAST_REQUEST_BYTES = 256 * 1024;
 
