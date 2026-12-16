@@ -351,15 +351,18 @@ export class ConversationImages {
     );
   }
 
-  async rewriteRequest(request: Request): Promise<Request> {
-    if (request.method !== "POST" || !request.body) return request;
+  async rewriteRequest(request: Request): Promise<{ request: Request; bytes?: number }> {
+    if (request.method !== "POST" || !request.body) return { request };
     const type = request.headers.get("content-type") ?? "";
-    if (type && !type.includes("json")) return request;
+    if (type && !type.includes("json")) return { request };
     const text = await request.text();
     const rebuilt = (body: string) => {
       const headers = new Headers(request.headers);
       headers.delete("content-length");
-      return new Request(request.url, { method: request.method, headers, body, signal: request.signal });
+      return {
+        request: new Request(request.url, { method: request.method, headers, body, signal: request.signal }),
+        bytes: Buffer.byteLength(body),
+      };
     };
     if (!text.includes(IMAGE_REF_PREFIX)) return rebuilt(text);
     let json: unknown;

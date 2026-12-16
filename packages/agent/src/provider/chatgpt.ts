@@ -1,3 +1,4 @@
+import { requestRoute, type StellaRequestRoute } from "./request-route.ts";
 import { splitFastMode } from "@stella/contracts/agent-engine";
 import { raceAbort } from "./credential-abort.ts";
 import {
@@ -225,24 +226,26 @@ export function chatGptProvider(options: {
     return out;
   };
   const asOpenAI = <M extends Model<Api>>(model: M): M => ({ ...model, id: splitFastMode(model.id).reference, provider: "openai", baseUrl: OPENAI_BASE_URL });
-  const routed = (sessionId: string | undefined): typeof fetch | undefined =>
+  const routed = (route: StellaRequestRoute): typeof fetch | undefined =>
     transport
       ? (((input: string | URL | Request, init?: RequestInit) => {
           const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
           const url = transport.baseUrl.replace(/\/+$/, "") + request.url.slice(OPENAI_BASE_URL.length);
-          return transport.fetch(new Request(url, request), sessionId ? { sessionId } : {});
+          return transport.fetch(new Request(url, request), route);
         }) as typeof fetch)
       : undefined;
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
     options: O | undefined,
     key: string,
   ): O => {
-    const fetch = routed(options?.sessionId);
+    let sentBody: unknown;
+    const fetch = routed(requestRoute(options, () => sentBody));
     const given = options?.onPayload;
     const onPayload: PayloadHook = async (payload, model) => {
       const next = given ? ((await given(payload, model)) ?? payload) : payload;
       const body = withPlanWebSearch(next);
-      return splitFastMode(key).fastMode && body && typeof body === "object" ? { ...body, service_tier: "priority" } : body;
+      sentBody = splitFastMode(key).fastMode && body && typeof body === "object" ? { ...body, service_tier: "priority" } : body;
+      return sentBody;
     };
     return { ...options, ...(fetch ? { fetch } : {}), onPayload } as O;
   };

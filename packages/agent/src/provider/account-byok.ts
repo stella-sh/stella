@@ -1,3 +1,4 @@
+import { requestRoute, type StellaRequestRoute } from "./request-route.ts";
 import { steadyNow } from "@stella/contracts/server-clock";
 import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
@@ -122,7 +123,7 @@ export const accountProviderBaseUrls = (providerId: string): string[] => [
 
 export type AccountByokTransport = {
   gatewayOrigin: string;
-  fetch(request: Request, route: { sessionId?: string }): Promise<Response>;
+  fetch(request: Request, route: StellaRequestRoute): Promise<Response>;
 };
 
 export const toByokRelayRequest = async (
@@ -161,19 +162,18 @@ export function accountByokProvider(options: {
   const registryId = options.registryId ?? providerId;
   const asProvider = <M extends Model<Api>>(model: M): M =>
     model.provider === providerId ? model : { ...model, provider: providerId };
-  const routed = (sessionId: string | undefined): typeof fetch =>
-    (async (input: string | URL | Request, init?: RequestInit) => {
-      const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-      return await transport.fetch(
-        await toByokRelayRequest(providerId, transport.gatewayOrigin, request),
-        sessionId ? { sessionId } : {},
-      );
-    }) as typeof fetch;
+  const routed = (options: { sessionId?: string } | undefined): typeof fetch =>
+    ((input: string | URL | Request, init?: RequestInit) =>
+      toByokRelayRequest(
+        providerId,
+        transport.gatewayOrigin,
+        input instanceof Request ? new Request(input, init) : new Request(String(input), init),
+      ).then((request) => transport.fetch(request, requestRoute(options)))) as typeof fetch;
   const withFetch = (streams: ProviderStreams): ProviderStreams => ({
     stream: (model, context, streamOptions) =>
-      streams.stream(asProvider(model), context, { ...streamOptions, fetch: routed(streamOptions?.sessionId) }),
+      streams.stream(asProvider(model), context, { ...streamOptions, fetch: routed(streamOptions) }),
     streamSimple: (model, context, streamOptions) =>
-      streams.streamSimple(asProvider(model), context, { ...streamOptions, fetch: routed(streamOptions?.sessionId) }),
+      streams.streamSimple(asProvider(model), context, { ...streamOptions, fetch: routed(streamOptions) }),
   });
   return createProvider({
     id: registryId,
