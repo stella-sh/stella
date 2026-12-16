@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Buffer } from "node:buffer";
+import { PI_CHUNK_PREFIX, readPiJson } from "./pi-sqlite.js";
 import type { ConversationLogger } from "./conversation-types.js";
 
 const KEEP_BELOW_HEAD = 64;
@@ -125,7 +126,7 @@ export class PiEntryArchive {
     const forked = new Set<number>();
     for (const row of conversations) {
       try {
-        const parent = (JSON.parse(row.record) as { parent?: { conversationId?: unknown } }).parent;
+        const parent = (JSON.parse(readPiJson(this.sql, row.record)) as { parent?: { conversationId?: unknown } }).parent;
         if (typeof parent?.conversationId === "number") forked.add(parent.conversationId);
       } catch {
         forked.add(row.id);
@@ -172,8 +173,11 @@ export class PiEntryArchive {
   ): ArchiveRow | null {
     const sizes = this.sql
       .exec<{ id: number; bytes: number }>(
-        `SELECT id, length(record) AS bytes FROM entries
+        `SELECT id, CASE WHEN substr(record, 1, ?) = ? THEN json_extract(record, '$.bytes')
+                         ELSE length(CAST(record AS BLOB)) END AS bytes FROM entries
           WHERE conversation_id = ? AND id < ? ORDER BY id LIMIT ?`,
+        PI_CHUNK_PREFIX.length,
+        PI_CHUNK_PREFIX,
         conversationId,
         below,
         OBJECT_MAX_ROWS,
@@ -235,7 +239,9 @@ export class PiEntryArchive {
       return 0;
     }
     let text = "";
-    for (const row of rows) text += `${JSON.stringify(row)}\n`;
+    for (const row of rows) {
+      text += `${JSON.stringify({ ...row, record: readPiJson(this.sql, row.record) })}\n`;
+    }
     const packed = await streamThrough(new TextEncoder().encode(text), new CompressionStream("gzip"));
     const sealer = this.sealer();
     const body = sealer ? sealer.sealBytes(packed) : packed;
