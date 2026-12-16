@@ -3203,6 +3203,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   async usage(): Promise<{
+    databaseBytes: number;
     revision: number;
     files: number;
     storedBytes: number;
@@ -3241,6 +3242,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     this.storedBytesCache.set("world", worldBytes);
     return {
       revision: fork.revision,
+      databaseBytes: this.sql.databaseSize,
       files: row.files ?? 0,
       storedBytes: stored,
       quotaBytes: WORLD_QUOTA_BYTES,
