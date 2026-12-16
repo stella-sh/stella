@@ -6521,7 +6521,7 @@ const conversationThreadRows = (
   for (const column of ["conversation_id", "origin_conversation_id"] as const) {
     for (const row of db.all<ThreadRow>(
       `SELECT * FROM agent_threads WHERE ${column} = ?${filter}
-        ORDER BY updated_at DESC LIMIT ?`,
+        ORDER BY updated_at DESC, thread_id DESC LIMIT ?`,
       conversationId,
       limit,
     )) {
@@ -6541,7 +6541,7 @@ const conversationThreadLinks = (db: OwnerDbReader, conversationId: string, limi
   for (const column of ["conversation_id", "origin_conversation_id"] as const) {
     for (const row of db.all<{ thread_id: string; parent_thread_id: string | null; updated_at: number }>(
       `SELECT thread_id, parent_thread_id, updated_at FROM agent_threads WHERE ${column} = ?
-        ORDER BY updated_at DESC LIMIT ?`,
+        ORDER BY updated_at DESC, thread_id DESC LIMIT ?`,
       conversationId,
       limit,
     )) {
@@ -7132,7 +7132,12 @@ export const agentThreadsDomain = {
     "agentThreads.get": {
       parse: object({ conversationId: id(), threadId: id() }),
       tables: ["agent_threads", "device_successors"],
-      scopes: (args) => [{ table: "agent_threads", key: `thread:${args.threadId}` }],
+      scopes: (args) => [
+        {
+          table: "agent_threads",
+          key: isPlacementThreadId(args.threadId) ? `conv:${args.conversationId}` : `thread:${args.threadId}`,
+        },
+      ],
       read: (ctx, args) => {
         const row = readConversationThread(ctx.db, args.conversationId, args.threadId);
         return row &&
@@ -7406,7 +7411,7 @@ registerIncrementalView<{ conversationId: string; limit?: number }, AgentThreadL
       for (const column of ["conversation_id", "origin_conversation_id"] as const) {
         for (const row of ctx.db.all<{ thread_id: string; parent_thread_id: string | null; updated_at: number }>(
           `SELECT thread_id, parent_thread_id, updated_at FROM agent_threads WHERE ${column} = ?
-            ORDER BY updated_at DESC LIMIT ?`,
+            ORDER BY updated_at DESC, thread_id DESC LIMIT ?`,
           args.conversationId,
           limit,
         )) {
@@ -7619,6 +7624,26 @@ registerIncrementalView<
   apply(ctx, args, prev, delta) {
     const dirtyIds = dirtyThreadIdsFromDelta(delta);
     if (dirtyIds === null) return null;
+    if (isPlacementThreadId(args.threadId)) {
+      const matching = dirtyIds.filter(
+        (tid) => tid === prev?.threadId || placementRemoteThreadAgentId(tid) === args.threadId,
+      );
+      if (matching.length === 0) return { value: prev, state: prev };
+      if (matching.length > 1) return null;
+      const targetId = matching[0]!;
+      const fetched = fetchChangedThreads(ctx.db, delta, [targetId]);
+      const row = fetched.get(targetId) ?? null;
+      if (
+        row &&
+        row.executor_device_id !== null &&
+        placementRemoteThreadAgentId(row.thread_id) === args.threadId &&
+        (row.conversation_id === args.conversationId || row.origin_conversation_id === args.conversationId)
+      ) {
+        const value = presentedSummary(ctx.db, row, ctx.ownerId, sharedResolvedDevices(delta));
+        return { value, state: value };
+      }
+      return null;
+    }
     if (!dirtyIds.includes(args.threadId)) return { value: prev, state: prev };
     const fetched = fetchChangedThreads(ctx.db, delta, [args.threadId]);
     const row = fetched.get(args.threadId) ?? null;
