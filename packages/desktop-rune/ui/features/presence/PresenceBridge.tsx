@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import { PRESENCE_ACTIVE_EVERY_MS, PRESENCE_LABEL_MAX, type PresenceSurface } from "@stella/contracts/backend/presence";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
-import { backendClient } from "@/platform/backend/backend-client";
+import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { isMobileRuneHost, stellaHostKind } from "@/platform/capabilities";
 import { getDeviceIdOrNull } from "@/platform/desktop/device";
@@ -13,8 +14,22 @@ const surface: PresenceSurface = isMobileRuneHost() ? "phone" : stellaHostKind()
 
 let signedIn = false;
 let label: string | null = null;
+let installId: string | undefined;
 let due = false;
 let lastSentAt = 0;
+
+const localInstallId = (): string | undefined => {
+  try {
+    const key = "stella:presence-install-id";
+    const stored = window.localStorage.getItem(key);
+    if (stored && stored.length <= 256) return stored;
+    const id = crypto.randomUUID();
+    window.localStorage.setItem(key, id);
+    return window.localStorage.getItem(key) === id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 
@@ -24,7 +39,14 @@ const send = (now: number) => {
     return;
   }
   lastSentAt = now;
-  void backendClient.call("presence.active", { surface, label }).catch(() => undefined);
+  const epoch = readBackendAccountEpoch();
+  const args = { surface, label };
+  void backendClient.call("presence.active", { ...args, installId }).catch((error) => {
+    if (!signedIn || !installId || epoch !== readBackendAccountEpoch()) return;
+    if (error instanceof BackendRequestError && error.code === "BAD_REQUEST") {
+      void backendClient.call("presence.active", args).catch(() => undefined);
+    }
+  });
 };
 
 const opened = () => {
@@ -64,7 +86,8 @@ const setSignedIn = (next: boolean) => {
   if (next) opened();
 };
 
-const setLabel = (next: string) => {
+const setLabel = (next: string, id: string | undefined) => {
+  installId = id;
   label = next.trim().slice(0, PRESENCE_LABEL_MAX) || surface;
   if (!due) return;
   due = false;
@@ -80,7 +103,7 @@ const phoneLabel = (): string => {
   return "phone";
 };
 
-function useComputerLabel(enabled: boolean): string | null {
+function useComputerLabel(enabled: boolean) {
   const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
   const list = useBackendValue("devices.list", enabled ? {} : "skip");
   useEffect(() => {
@@ -96,10 +119,10 @@ function useComputerLabel(enabled: boolean): string | null {
   }, [enabled]);
   return useMemo(() => {
     if (!enabled || deviceId === undefined) return null;
-    if (deviceId === null) return "computer";
+    if (deviceId === null) return { label: "computer", deviceId: undefined };
     if (!list) return null;
     const name = list.devices.find((device) => device.deviceId === deviceId)?.label?.trim().replace(/\.local$/iu, "");
-    return name || "computer";
+    return { label: name || "computer", deviceId };
   }, [deviceId, enabled, list]);
 }
 
@@ -111,9 +134,9 @@ export function PresenceBridge() {
   }, []);
   useEffect(() => {
     if (surface === "desktop") {
-      if (computerLabel !== null) setLabel(computerLabel);
-    } else setLabel(surface === "phone" ? phoneLabel() : "web");
-  }, [computerLabel]);
+      if (computerLabel !== null) setLabel(computerLabel.label, computerLabel.deviceId);
+    } else if (hasConnectedAccount) setLabel(surface === "phone" ? phoneLabel() : "web", localInstallId());
+  }, [computerLabel, hasConnectedAccount]);
   useEffect(() => {
     setSignedIn(hasConnectedAccount);
   }, [hasConnectedAccount]);
