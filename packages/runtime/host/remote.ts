@@ -1,7 +1,7 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import path from "node:path";
 import { isPrebuiltReleaseDir, resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
-import { UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
+import { UPDATE_GAP_WAIT_MS, UPDATE_SETTLE_MS, UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -62,6 +62,7 @@ import type {
   RuntimeSleepRequest,
   RuntimeSleepResume,
   RuntimeSleepTicket,
+  UpdatePatience,
 } from "@stella/contracts/protocol/runtime-client";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord, type RuntimeTarget } from "./presence-keeper.js";
@@ -109,6 +110,7 @@ const RECONNECT_DELAYS_MS = [100, 250, 500, 1_000, 2_000, 5_000];
 const EXIT_POLL_DELAYS_MS = [5, 10, 20, 50];
 const LATE_SHUTDOWN_RPC_TIMEOUT_MS = 1_000;
 const RESTART_SHUTDOWN_RPC_TIMEOUT_MS = 5_000;
+const UPDATE_SETTLE_STEP_MS = 50;
 const REAP_POLL_MS = 5;
 const SLEEP_COMMIT_TIMEOUT_MS = 15_000;
 const WAKE_SLICE_MS = 60_000;
@@ -494,26 +496,51 @@ export class RemoteRuntimeHost {
     return this.connection?.runtimeDir ?? this.sleepRecord.target?.dir ?? this.launch.dir;
   }
 
-  private availableForUpdate(): boolean {
-    return Boolean(this.started && !this.stopping && !this.stopped && !this.activation && !this.connecting &&
-      !this.pendingSleep && !this.waking && !this.inFlightCalls && !this.lentFront?.busy() &&
-      (this.sleepPhase === "asleep" || (this.connection && !this.connection.peer.isClosed())));
+  private heldForUpdate(): string | null {
+    if (!this.started || this.stopping || this.stopped) return "stopped";
+    if (this.activation) return "activating";
+    if (this.connecting || this.waking || this.pendingSleep) return "connecting";
+    if (this.inFlightCalls) return "calls";
+    if (this.lentFront?.busy()) return "lent-ai";
+    return this.sleepPhase === "asleep" || (this.connection && !this.connection.peer.isClosed()) ? null : "disconnected";
   }
 
-  private update(connection: Connection, action: RuntimeUpdateRequest["action"]) {
+  private availableForUpdate(): boolean {
+    return this.heldForUpdate() === null;
+  }
+
+  private update(connection: Connection, action: RuntimeUpdateRequest["action"], patient?: UpdatePatience) {
     return connection.peer.request<RuntimeUpdateResult>(
       RUNTIME_UPDATE,
-      { action, attachmentId: connection.attachmentId } satisfies RuntimeUpdateRequest,
-      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_STEP_GRACE_MS) },
+      { action, attachmentId: connection.attachmentId, ...(patient ? { patient } : {}) } satisfies RuntimeUpdateRequest,
+      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_SETTLE_MS + (patient ? UPDATE_GAP_WAIT_MS : UPDATE_STEP_GRACE_MS)) },
     );
   }
 
-  async canActivateRuntime(): Promise<boolean> {
-    if (!this.availableForUpdate()) return false;
+  async canActivateRuntime(patient?: UpdatePatience): Promise<boolean> {
+    if (!(await this.settledForUpdate())) return false;
     const live = this.connection;
     if (!live) return true;
-    const result = await this.update(live, "check").catch(() => null);
-    return result?.ok === true && live === this.connection && this.availableForUpdate();
+    const result = await this.update(live, "check", patient).catch(() => null);
+    if (result?.ok !== true) {
+      getFileLogger()?.process("host.runtime-update-busy", { blockers: result?.blockers ?? ["no-answer"], patient: patient ?? null });
+      return false;
+    }
+    return live === this.connection && (await this.settledForUpdate()) && live === this.connection;
+  }
+
+  /** Calls in flight come and go on a busy computer, so a moment between two of them is enough. */
+  private async settledForUpdate(): Promise<boolean> {
+    const until = performance.now() + UPDATE_SETTLE_MS;
+    for (;;) {
+      const held = this.heldForUpdate();
+      if (!held) return true;
+      if (held === "stopped" || held === "activating" || performance.now() >= until) {
+        getFileLogger()?.process("host.runtime-update-busy", { blockers: [held] });
+        return false;
+      }
+      await runHostEffect(Effect.sleep(UPDATE_SETTLE_STEP_MS));
+    }
   }
 
   async activateRuntime(
@@ -522,7 +549,7 @@ export class RemoteRuntimeHost {
     commit?: () => Promise<void>,
     sourceDir = resolveSourceAppDir(dir),
   ): Promise<RuntimeActivation> {
-    if (!this.availableForUpdate()) return { status: "busy" };
+    if (!(await this.settledForUpdate()) || !this.availableForUpdate()) return { status: "busy" };
     const target = { dir, sourceDir };
     const old = this.connection;
     const startedAt = performance.now();

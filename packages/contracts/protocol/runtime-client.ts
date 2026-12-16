@@ -19,6 +19,12 @@ export type RuntimeSleepTicket = {
   resume?: RuntimeSleepResume;
 };
 
+/**
+ * How an update going in by itself asks whether the worker can be replaced. `look`: is there a gap between the tasks'
+ * steps (asked before the update is built)? `take`: hold it, the update goes in now.
+ */
+export type UpdatePatience = "look" | "take";
+
 export type HeldSocketOp =
   | { op: "open"; id: string; url: string; protocols: string[] }
   | { op: "send"; id: string; data: string }

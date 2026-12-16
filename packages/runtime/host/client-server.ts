@@ -11,6 +11,7 @@ import {
   type RuntimeSleepAnswer,
   type RuntimeSleepRequest,
   type RuntimeSleepTicket,
+  type UpdatePatience,
 } from "@stella/contracts/protocol/runtime-client";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { RuntimeServerIdentity } from "../worker/server-identity.js";
@@ -30,7 +31,10 @@ import {
   type RuntimeAttachFence,
   type RuntimeHostHandler,
 } from "./client-protocol.js";
-import { forkDelayed, type WorkerTimerHandle } from "../worker/effect-runtime.js";
+import { forkDelayed, sleepMs, type WorkerTimerHandle } from "../worker/effect-runtime.js";
+import { UPDATE_SETTLE_MS } from "../worker/update-boundary.js";
+
+const UPDATE_SETTLE_STEP_MS = 100;
 
 export type RuntimeClientServerHost = {
   start(): Promise<void>;
@@ -59,7 +63,7 @@ export type RuntimeClientServerOptions = {
   ) => RuntimeClientServerHost | Promise<RuntimeClientServerHost>;
   clientWaitMs?: number;
   update?: {
-    blockers: () => Promise<string[]>;
+    blockers: (patient?: UpdatePatience) => Promise<string[]>;
     retire: () => RuntimeSleepTicket;
     verifyStartup: () => Promise<void>;
   };
@@ -239,11 +243,18 @@ export class RuntimeClientServer {
       return { ok: true };
     }
     if (request.action !== "check" && request.action !== "retire") throw invalidParams("Unknown runtime update request.");
-    const activity = await update.blockers();
-    if (this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
-      throw invalidParams("Update attachment changed while waiting for a step.");
+    // A call, a sync or an offer in flight ends within moments: one sample would refuse a busy computer every time.
+    const settleBy = performance.now() + UPDATE_SETTLE_MS;
+    let blockers: string[];
+    for (;;) {
+      const activity = await update.blockers(request.patient);
+      if (this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
+        throw invalidParams("Update attachment changed while waiting for a step.");
+      }
+      blockers = [...this.sleepBlockers(true), ...activity];
+      if (!blockers.length || activity.length || performance.now() >= settleBy) break;
+      await sleepMs(UPDATE_SETTLE_STEP_MS);
     }
-    const blockers = [...this.sleepBlockers(true), ...activity];
     if (blockers.length) return { ok: false, blockers };
     if (request.action === "check") return { ok: true };
     // No await between the last check and closing admission, including to a second client.

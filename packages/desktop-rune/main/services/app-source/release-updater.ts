@@ -957,7 +957,7 @@ export class ReleaseUpdater {
         });
       };
       if (live && cls.mode !== "restart" && from) {
-        if (cls.hasRuntime) await requireIdleRuntime(live);
+        if (cls.hasRuntime) await requireIdleRuntime(live, options.auto ? "take" : undefined);
         const oldUi = this.uiSlot;
         const prior = await readReleaseSlots(root);
         if (prior.kind !== "ok" || prior.state.active !== from) throw new PlainUpdateRefused("nothing", "The active release changed.");
@@ -1006,6 +1006,7 @@ export class ReleaseUpdater {
         this.options.relaunch({ retained: true, keepRuntime: true });
         return { mode: "retained-host", to, from, files: paths.length };
       }
+      if (options.auto && cls.hasRuntime && this.options.live) await requireIdleRuntime(this.options.live, "take");
       await this.stepDataBackTo(staged.slotDir, to);
       await select();
       await this.restartInto(to, paths.length, startedAt);

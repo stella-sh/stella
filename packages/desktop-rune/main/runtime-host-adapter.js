@@ -144,8 +144,8 @@ export class RuntimeHostAdapter {
     activeRuntimeDir() {
         return this.host.activeRuntimeDir();
     }
-    canActivateRuntime() {
-        return this.host.canActivateRuntime();
+    canActivateRuntime(patient) {
+        return this.host.canActivateRuntime(patient);
     }
     activateRuntime(targetDir, rollback, commit, sourceDir) {
         return this.host.activateRuntime(targetDir, rollback, commit, sourceDir);

@@ -1519,16 +1519,14 @@ export class StellaRuntimeHost {
       return;
     }
     this.syncHostAccountServices();
-    if (this.options.sleepResume) {
-      void this.syncHostExecutionPlacement().catch((error) => {
-        console.warn(
-          "[runtime-host] Execution placement failed to resume after sleep:",
-          error instanceof Error ? error.message : String(error),
-        );
-      });
-    } else {
-      await this.syncHostExecutionPlacement();
-    }
+    // Never awaited: it asks the app about this computer's sign-ins, and the app may need this runtime to answer (which
+    // Claude Code to run). The app is attached only once this returns, so waiting here for it would never end.
+    void this.syncHostExecutionPlacement().catch((error) => {
+      console.warn(
+        "[runtime-host] Execution placement failed to start:",
+        error instanceof Error ? error.message : String(error),
+      );
+    });
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }

@@ -622,7 +622,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             handoff: new HostHandoff(),
             reportLive: reportLauncherLiveUpdate,
             live: {
-                canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
+                canActivateRuntime: async (patient) => (await state.stellaHostRunner?.canActivateRuntime(patient)) === true,
                 activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),
                 activateRuntime: async (targetDir, rollback, commit, sourceDir) => {
                     const runner = state.stellaHostRunner;

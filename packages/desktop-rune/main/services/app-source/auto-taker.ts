@@ -5,9 +5,13 @@ import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js
 export type AutoCandidate = { key: string; run: (signal: AbortSignal) => Promise<void> };
 
 const KEPT_KEYS = 64;
-// A refusal isn't a broken build. After these delays, only a real quiet signal or
-// a new session may try again. Routine state refreshes must not re-arm the timer.
+// A refusal isn't a broken build. After these delays it tries again when work ends, and every few minutes whatever
+// happens: on a computer where work never quite ends, a finished update would otherwise wait for good.
+// Routine state refreshes must not re-arm the timer.
 const ADMISSION_DELAYS = [5_000, 10_000, 20_000, 40_000];
+const ADMISSION_STEADY_MS = 5 * 60_000;
+/** The refusal from which on it only tries at the steady pace. */
+export const ADMISSION_TRIES = ADMISSION_DELAYS.length + 1;
 
 export class AutoTaker {
   private readonly backoff = new Map<string, { failures: number; at: number; refusals?: number }>();
@@ -46,16 +50,16 @@ export class AutoTaker {
     this.settles(key);
     const failures = this.failures(key);
     const refusals = (this.backoff.get(key)?.refusals ?? 0) + 1;
-    const inMs = ADMISSION_DELAYS[refusals - 1] ?? null;
+    const inMs = ADMISSION_DELAYS[refusals - 1] ?? ADMISSION_STEADY_MS;
     if (this.backoff.size > KEPT_KEYS) this.backoff.clear();
-    this.backoff.set(key, { failures, refusals, at: inMs === null ? Infinity : steadyNow() + inMs });
+    this.backoff.set(key, { failures, refusals, at: steadyNow() + inMs });
     return { refusals, inMs };
   }
 
   workEnded() {
     let changed = false;
     for (const entry of this.backoff.values()) {
-      if (entry.at !== Infinity) continue;
+      if ((entry.refusals ?? 0) < ADMISSION_TRIES) continue;
       entry.at = 0;
       changed = true;
     }

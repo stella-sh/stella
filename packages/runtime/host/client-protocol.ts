@@ -141,7 +141,7 @@ export const isRuntimeHostHandler = (
 
 export const RUNTIME_STAGE = "runtime.stage";
 export const RUNTIME_UPDATE = "runtime.update";
-export type RuntimeUpdateRequest = { action: "check" | "retire" | "activate"; attachmentId: string };
+export type RuntimeUpdateRequest = { action: "check" | "retire" | "activate"; attachmentId: string; patient?: import("@stella/contracts/protocol/runtime-client").UpdatePatience };
 export type RuntimeUpdateResult = { ok: false; blockers: string[] } | { ok: true; ticket?: import("@stella/contracts/protocol/runtime-client").RuntimeSleepTicket };
 
 export const RUNTIME_SERVER_MISMATCH = "runtime-server-mismatch";

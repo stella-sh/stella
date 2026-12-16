@@ -87,7 +87,8 @@ import {
   type ReleaseRefusal,
   type ReleaseVerdict,
 } from "./release-signature.js";
-import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
+import type { UpdatePatience } from "@stella/contracts/protocol/runtime-client";
+import { ADMISSION_TRIES, AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
@@ -2496,12 +2497,12 @@ export class AppSourceService {
     const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
     if (why) throw new ActivationFailed("busy", why);
     if (await this.replyArriving(false)) throw new ActivationFailed("busy", "Stella is still answering.");
-    await requireIdleRuntime(this.options.live);
+    await requireIdleRuntime(this.options.live, automatic ? "take" : undefined);
   }
 
-  private async requireIdleWorker() {
+  private async requireIdleWorker(patient?: UpdatePatience) {
     try {
-      await requireIdleRuntime(this.options.live);
+      await requireIdleRuntime(this.options.live, patient);
     } catch (error) {
       throw new PlainFailure("in-progress", errorMessage(error));
     }
@@ -2548,7 +2549,9 @@ export class AppSourceService {
     const liveWorker = cls.mode === "runtime";
     const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
-    if (liveWorker || retain) await this.requireIdleWorker();
+    // A restart that replaces the worker cuts the same steps short, so going in by itself it looks for the same gap.
+    const replacesWorker = liveWorker || retain || (restart && restartsRuntime(paths));
+    if (liveWorker || retain || (recheck && replacesWorker)) await this.requireIdleWorker(recheck ? "look" : undefined);
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
     // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
@@ -2666,7 +2669,7 @@ export class AppSourceService {
         throw new AutomaticOff();
       }
       if (retain) await this.checkHandoff(Boolean(recheck));
-      if (liveWorker) await this.requireIdleWorker();
+      if (liveWorker || (recheck && !retain && replacesWorker)) await this.requireIdleWorker(recheck ? "take" : undefined);
       if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
       hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
@@ -2793,6 +2796,8 @@ export class AppSourceService {
           this.options.log("app-source.hold-commit-failed", { message: errorMessage(error) }),
         );
         this.mark("hold");
+        // Installing may have outlasted the gap. The version is in place, so this only waits for another one.
+        if (recheck && replacesWorker) await this.options.live.canActivateRuntime("take").catch(() => false);
         phase = "relaunching";
         this.logTimeline("relaunch");
         this.holdStateForRelaunch();
@@ -5214,7 +5219,7 @@ export class AppSourceService {
   private retryUpdate(key: string, result: AppSourceActionResult) {
     if (!result.ok && result.reason === "in-progress") {
       const { refusals, inMs } = this.auto.defer(key);
-      if (refusals === 1 || inMs === null) {
+      if (refusals === 1 || refusals === ADMISSION_TRIES) {
         this.options.log("app-source.update-deferred", { key, refusals, inMs, reason: result.error.slice(0, 200) });
       }
       return { failures: 0, inMs };
