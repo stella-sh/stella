@@ -265,7 +265,7 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
   // owner independently. Computer sessions always require recorded ownership.
   const thread = pack.rows.agent_threads?.[0];
   if (thread && thread.placement !== "computer") {
-    const safe = await canArchiveSession(ctx, id);
+    const safe = await canArchiveSession(ctx, id).catch(() => false);
     if (!same(db, s) || !writable(db) || state(db)?.ticket !== s.ticket) return false;
     if (!safe) {
       db.run("INSERT OR REPLACE INTO dormant_recent(thread,until) VALUES(?,?)", id, ctx.now + DAY);
