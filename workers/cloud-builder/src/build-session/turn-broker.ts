@@ -561,17 +561,10 @@ export const executeTurnStateCheckpoint = async (
           kind: "native",
           threadHash: await nativeStateThreadHash(turn),
         },
-        ...(prepared.baseArchive ? { baseArchive: prepared.baseArchive } : {}),
         onStep: (name) => {
           const [label, detail] = name.split(":");
-          if (label === "reusedBytes" || label === "newBytes") {
-            if (detail) stepsMs[label] = Number(detail);
-            return;
-          }
           step(`upload.${label}`);
-          if (label === "archiveBuilt" && detail) {
-            stepsMs.archiveBytes = Number(detail);
-          }
+          if (detail) stepsMs.archiveBytes = Number(detail);
         },
       });
       step("nativeUploaded");
