@@ -1,6 +1,7 @@
 import { blob, freeBlob } from "../bridge";
 import { BrowserWindow, hostWindows, openWindowFrom, type WindowSnapshot } from "../platform/browser-window";
-import { engine, onEngine } from "../platform/engine";
+import { engine } from "../platform/engine";
+import { screen } from "../platform/screen";
 import { hostDialogs, type HostDialogRequest } from "../platform/native";
 import { defaultSession, fetchProtocolIn, frameOf } from "../platform/session";
 import { WebContents } from "../platform/web-contents";
@@ -138,25 +139,29 @@ function followSurfaceScale(contents: WebContents) {
   const apply = () => contents.setSurfaceScale(scale * zoom);
   const refresh = () => {
     const request = ++revision;
-    void engine()?.window.getBounds(win.engineId).then(({ scaleFactor }) => {
-      if (revision !== request || !(scaleFactor > 0)) return;
-      scale = scaleFactor;
+    // Wayland can report output density without exposing a window's global
+    // placement. In that case getBounds rejects even for a visible window.
+    const update = (factor?: number) => {
+      if (revision !== request) return;
+      scale = factor && factor > 0 ? factor : screen.getDisplayMatching(win.getBounds()).scaleFactor;
       apply();
-    }).catch(() => {});
+    };
+    void engine()?.window.getBounds(win.engineId).then(({ scaleFactor }) => update(scaleFactor), () => update());
   };
   const unsubscribe = hostWindows.subscribe(() => {
     if (zoom === win.webContents.zoomFactor) return;
     zoom = win.webContents.zoomFactor;
     apply();
   });
-  const offDisplay = onEngine("display", refresh);
+  const changes = ["display-added", "display-removed", "display-metrics-changed"] as const;
+  for (const event of changes) screen.on(event, refresh);
   win.on("move", refresh);
   win.on("resize", refresh);
   refresh();
   return () => {
     revision++;
     unsubscribe();
-    offDisplay();
+    for (const event of changes) screen.off(event, refresh);
     win.off("move", refresh);
     win.off("resize", refresh);
     contents.setSurfaceScale(1);
