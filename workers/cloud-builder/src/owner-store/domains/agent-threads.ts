@@ -2673,6 +2673,8 @@ const deliverAgentMessage = async (
     from: AgentMessageSender;
     framed?: boolean;
     model?: string;
+    /** The model a computer's own agent switches to as it takes this in. */
+    switchesTo?: string;
     kind: "message" | "resume";
     source: string;
     refuseOffline?: true;
@@ -2741,7 +2743,7 @@ const deliverAgentMessage = async (
       text: framed(fromStarter),
       source: args.source,
       detail: { from: args.from.threadId },
-      next: { clientMsgId: args.commandId, fingerprint: "agent-message" },
+      next: { clientMsgId: args.commandId, fingerprint: "agent-message", ...(args.switchesTo ? { model: args.switchesTo } : {}) },
       ...(args.refuseOffline ? { refuseOffline: true as const } : {}),
     }).catch((error: unknown) => {
       if (args.kind === "message" && fromStarter) forgetStarterInput(ctx.db, args.commandId);
@@ -2756,20 +2758,54 @@ export const scheduleTargetThread = (db: OwnerDbReader, threadId: string): Threa
   return readThread(db, id);
 };
 
+const runsInCloud = (thread: ThreadRow): boolean => {
+  const { kind } = threadExecutor(thread);
+  return kind === "cloud" || kind === "harness";
+};
+
+export const scheduledModelRefusal = (
+  db: OwnerDbReader,
+  args: { threadId: string; model: string; createdBy: string | null },
+): string | null => {
+  const thread = scheduleTargetThread(db, args.threadId);
+  if (!thread || thread.requested_model === args.model) return null;
+  if (args.createdBy && args.createdBy !== thread.thread_id && !sentByStarter(thread, { threadId: args.createdBy })) {
+    return `model switches an agent you started, or your own thread; ${thread.thread_id} keeps its own. Leave model out.`;
+  }
+  return runsInCloud(thread)
+    ? `${thread.thread_id} runs in Stella's cloud, where a task keeps the model it started on. Leave model out, or use deliverTo 'agent' to start a new agent on that model each time.`
+    : null;
+};
+
 export const deliverScheduledMessage = async (
   ctx: OwnerContext,
-  args: { scheduleId: string; name: string; fireId: string; ownerGeneration: string; threadId: string; text: string },
-): Promise<AgentControlResult> =>
-  await deliverAgentMessage(ctx, {
+  args: { scheduleId: string; name: string; fireId: string; ownerGeneration: string; threadId: string; text: string; model?: string },
+): Promise<AgentControlResult> => {
+  const message = {
     ownerGeneration: args.ownerGeneration,
     commandId: `schedule:${args.fireId}`,
-    to: args.threadId,
     text: args.text,
-    framed: true,
     from: { threadId: args.scheduleId, label: `schedule "${args.name}"` },
-    kind: "message",
     source: `schedule:${args.scheduleId}`,
-  });
+  };
+  const send = async (switchesTo?: string) =>
+    await deliverAgentMessage(ctx, { ...message, to: args.threadId, framed: true, kind: "message", ...(switchesTo ? { switchesTo } : {}) });
+  const { model } = args;
+  const thread = scheduleTargetThread(ctx.db, args.threadId);
+  if (!model || !thread || (thread.owner_generation !== null && thread.owner_generation !== args.ownerGeneration)) return await send();
+  const executor = threadExecutor(thread);
+  if (executor.kind !== "local" && thread.requested_model === model) return await send();
+  if (runsInCloud(thread) || ACTIVE_STATUSES.has(thread.status) && executor.kind === "dispatch") {
+    return await switchAgentModel(ctx, { ...message, model, thread });
+  }
+  const deviceId = executorDevice(ctx, executor);
+  const device = (await ctx.host.deviceDestinations()).find((candidate) => candidate.deviceId === deviceId);
+  const unfit = deviceModelRefusal(device, model);
+  if (unfit) throw new RpcError("CONFLICT", unfit, { reason: "model_unavailable" });
+  if (executor.kind === "local") return await send(model);
+  ctx.db.run("UPDATE agent_threads SET requested_model = ? WHERE thread_id = ?", model, thread.thread_id);
+  return await send();
+};
 
 /**
  * A task that finished (sent its done report), failed or was stopped is not reopened by work it left behind: a background
@@ -2863,7 +2899,7 @@ type CommandRow = {
   delivered_at: number | null;
 };
 
-type NextAttempt = { clientMsgId: string; fingerprint: string };
+type NextAttempt = { clientMsgId: string; fingerprint: string; model?: string };
 
 type ControlInput = {
   commandId: string;
@@ -3461,6 +3497,7 @@ const messageOnComputer = async (ctx: OwnerContext, input: ControlInput, deviceI
     messageId: input.commandId,
     text: input.text,
     ...(input.kind === "message" ? { sender: inputSender(input) } : {}),
+    ...(input.next?.model ? { model: input.next.model } : {}),
   });
   switch (sent.outcome) {
     case "steered":

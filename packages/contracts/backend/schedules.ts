@@ -37,6 +37,7 @@ export type ScheduleRow = {
   kind: ScheduleKind;
   route: ScheduleRoute;
   targetThreadId?: string;
+  model?: string;
   once?: boolean;
   lastCheckAt?: number;
   lastFinding?: string;
@@ -90,6 +91,8 @@ export type ScheduleCalls = {
       targetDeviceId?: string;
       route?: ScheduleRoute;
       targetThreadId?: string;
+      /** The model its agent runs on; on update, "" goes back to the configured one. */
+      model?: string;
       script?: string;
       once?: boolean;
       runsOn?: ScheduleRunsOn;
@@ -114,6 +117,8 @@ export type ScheduleCalls = {
       status?: "active" | "paused";
       route?: ScheduleRoute;
       targetThreadId?: string;
+      /** The model its agent runs on; on update, "" goes back to the configured one. */
+      model?: string;
       script?: string;
       once?: boolean;
     };

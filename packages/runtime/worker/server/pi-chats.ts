@@ -1656,9 +1656,9 @@ export const piPlacedChat = async (
 export const piDeliverAgentMessage = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other" },
+  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other"; model?: string },
 ) =>
-  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender);
+  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender, message.model);
 
 export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, stopKey?: string) =>
   await (await piChatsFor(session, hostBus)).stopAgent(threadId, stopKey);

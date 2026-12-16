@@ -1209,7 +1209,7 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; model?: unknown })
             : null;
         if (scheduledAgent) {
           try {
@@ -1221,6 +1221,7 @@ export class StellaRuntimeHost {
               scheduled: true,
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
               ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
+              ...(typeof scheduledAgent.model === "string" && scheduledAgent.model.trim() ? { requestedModel: scheduledAgent.model.trim() } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;
@@ -1320,12 +1321,13 @@ export class StellaRuntimeHost {
         text,
         ownerGeneration,
         sender,
+        model,
       }) => {
         const result = await this.requestWorker<{
           outcome?: AgentMessageDeviceOutcome;
         } | null>(
           METHOD_NAMES.INTERNAL_WORKER_DELIVER_AGENT_MESSAGE,
-          { threadId, text, messageId, ownerGeneration, ...(sender ? { sender } : {}) },
+          { threadId, text, messageId, ownerGeneration, ...(sender ? { sender } : {}), ...(model ? { model } : {}) },
           {
             ensureWorker: true,
             recordActivity: true,
@@ -2645,6 +2647,7 @@ export class StellaRuntimeHost {
     threadId: string;
     messageId: string;
     text: string;
+    model?: string;
   }): Promise<AgentMessageDeviceOutcome> {
     const result = await this.requestWorker<{
       outcome?: AgentMessageDeviceOutcome;
@@ -3106,13 +3109,14 @@ export class StellaRuntimeHost {
                 if (!client) throw new Error("Sign in to Stella to reach it from this computer.");
                 await client.call("schedules.tellStella", { conversationId, noteId, text });
               },
-              startAgent: async ({ conversationId, key, description, prompt }) =>
+              startAgent: async ({ conversationId, key, description, prompt, model }) =>
                 await this.createBackgroundAgent({
                   conversationId,
                   threadId: key,
                   description,
                   prompt,
                   scheduled: true,
+                  ...(model ? { requestedModel: model } : {}),
                 }),
               messageAgent: (message) => this.messageAgent(message),
             }),

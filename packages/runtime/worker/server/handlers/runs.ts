@@ -254,6 +254,7 @@ export const runsHandlers: WorkerRpcHandlers = {
     const outcome = await piDeliverAgentMessage(session, ctx.hostBus, {
       ...message,
       ...(sender ? { sender } : {}),
+      ...(payload.model ? { model: payload.model } : {}),
     });
     if (
       outcome === "not_found" &&
@@ -359,6 +360,7 @@ export const runsHandlers: WorkerRpcHandlers = {
         ...(payload.ownPlan ? { ownPlan: true as const } : {}),
         ...(payload.ownPlan && payload.topTier ? { topTier: true as const } : {}),
         ...(payload.scheduled ? { scheduled: true as const } : {}),
+        ...(payload.requestedModel ? { requestedModel: payload.requestedModel } : {}),
       },
     );
   },

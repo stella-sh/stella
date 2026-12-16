@@ -431,6 +431,7 @@ export type RuntimeLocalAgentMessageRequest = {
   messageId: string;
   ownerGeneration: string;
   sender?: "user" | "starter" | "other";
+  model?: string;
 };
 
 export type RuntimeLocalAgentStopRequest = {

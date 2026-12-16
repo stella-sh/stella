@@ -48,7 +48,7 @@ import { billingAccess, cloudSandboxAccess } from "./billing.js";
 import { livePushTokens, resolveCurrentDeviceId, sendPushMessages, sendPushTickets } from "./devices.js";
 import { queueAgentNote, queueStellaNote, tellWaitingScheduleGone } from "./agent-reports.js";
 import { agentReportReceipt } from "@stella/contracts/backend/agent-reports";
-import { deliverScheduledMessage, scheduleTargetThread } from "./agent-threads.js";
+import { deliverScheduledMessage, scheduledModelRefusal, scheduleTargetThread } from "./agent-threads.js";
 import { agentChangeHooks } from "./agent-events.js";
 import { isMemoryUpkeepJob, memoryUpkeepSettled } from "./memory-upkeep.js";
 import { isRepeatedAsksJob, repeatedAsksSettled } from "./repeated-asks.js";
@@ -60,6 +60,7 @@ import {
   scheduledThreadMessage,
   type ScheduledThreadFire,
 } from "@stella/contracts/schedule-thread";
+import { SCHEDULE_MODEL_MAX_CHARS, scheduleModelArg } from "@stella/contracts/schedule-model";
 import { AGENT_MESSAGE_MAX_CHARS } from "@stella/contracts/agent-directory";
 import { TURN_PROMPT_MAX_CHARS } from "@stella/contracts/turn-plane/turn-start";
 import { runWatchCheck, watchScriptRevision, type WatchBundleSource, type WatchRun } from "../watch-runner.js";
@@ -437,6 +438,11 @@ export const SCHEDULES_RUNS_ON_MIGRATION = {
   statements: [`ALTER TABLE schedules ADD COLUMN runs_on TEXT`],
 };
 
+export const SCHEDULES_MODEL_MIGRATION = {
+  id: "schedules.22-model",
+  statements: [`ALTER TABLE schedules ADD COLUMN model TEXT`],
+};
+
 const MEM_OPEN_RUNS = "schedules.openRuns";
 const MEM_MAIL_WATCHES = "schedules.mailWatches";
 const MEM_OWNER_ZONE = "schedules.ownerZone";
@@ -537,6 +543,7 @@ type Row = {
   claim_due_at: number | null;
   trigger_json: string | null;
   runs_on: string | null;
+  model: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -695,6 +702,7 @@ const toScheduleRow = (row: ListedRow, ownerZone?: string, computerOnly = false,
     kind: toScheduleKind(row.kind),
     route: toRoute(row.route),
     ...(row.target_thread_id ? { targetThreadId: row.target_thread_id } : {}),
+    ...(row.model ? { model: row.model } : {}),
     ...(row.once ? { once: true } : {}),
     ...(row.last_check_at !== null ? { lastCheckAt: row.last_check_at } : {}),
     ...(row.last_finding ? { lastFinding: row.last_finding } : {}),
@@ -743,7 +751,7 @@ const POST_CHECK_COLUMNS = [
   "conversation_id", "target_device_id", "prompt", "schedule_json", "next_run_at", "last_run_at",
   "status", "description", "about", "last_error", "last_error_at", "failure_count", "active_fire_id",
   "run_state", "fire_started_at", "revision", "fire_revision", "claim_fire_id", "claim_due_at",
-  "trigger_json", "runs_on", "created_at", "updated_at",
+  "trigger_json", "runs_on", "model", "created_at", "updated_at",
 ].join(", ");
 
 const readPostCheckRow = (db: OwnerDbReader, scheduleId: string, expectedScript: string): PostCheckRow | null =>
@@ -922,7 +930,7 @@ type ListedRow = Omit<Row, "script" | "state_json" | "pending_finding">;
 const LISTED_COLUMNS = [
   "schedule_id", "kind", "route", "target_thread_id", "once", "last_check_at", "last_finding", "conversation_id",
   "target_device_id", "prompt", "schedule_json", "trigger_json", "next_run_at", "last_run_at", "status", "description",
-  "about", "last_error", "last_error_at", "waiting_since", "runs_on", "created_by_thread_id", "created_at", "updated_at",
+  "about", "last_error", "last_error_at", "waiting_since", "runs_on", "model", "created_by_thread_id", "created_at", "updated_at",
 ].join(", ");
 
 const listRows = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): ScheduleRow[] => {
@@ -1328,6 +1336,7 @@ type CreateInput = {
   targetDeviceId?: string;
   route?: ScheduleRoute;
   targetThreadId?: string;
+  model?: string;
   script?: string;
   once?: boolean;
   runsOn?: ScheduleRunsOn;
@@ -1400,6 +1409,22 @@ const targetThreadOf = (ctx: OwnerContext, kind: ScheduleKind, threadId: string 
   return thread!.thread_id;
 };
 
+const cleanModel = (kind: ScheduleKind, value: string | undefined): string | null => {
+  let model: string | undefined;
+  try {
+    model = scheduleModelArg(value);
+  } catch (error) {
+    return bad(error instanceof Error ? error.message : String(error));
+  }
+  if (!model) return null;
+  return kind === "reminder" ? bad("A reminder is delivered as written with no AI, so it takes no model.") : model;
+};
+
+const assertThreadTakesModel = (db: OwnerDbReader, threadId: string | null, model: string | null, createdBy: string | null): void => {
+  const refusal = threadId && model ? scheduledModelRefusal(db, { threadId, model, createdBy }) : null;
+  if (refusal) bad(refusal);
+};
+
 const createSchedule = async (
   ctx: OwnerContext,
   input: CreateInput,
@@ -1431,6 +1456,8 @@ const createSchedule = async (
   const createdBy = input.createdByThreadId?.trim() ?? "";
   const createdByThreadId =
     kind === "reminder" || !createdBy ? null : (scheduleTargetThread(ctx.db, createdBy)?.thread_id ?? createdBy);
+  const model = cleanModel(kind, input.model);
+  assertThreadTakesModel(ctx.db, targetThreadId, model, createdByThreadId);
   const intent = {
     kind,
     prompt,
@@ -1443,6 +1470,7 @@ const createSchedule = async (
     script,
     once,
     ...(targetThreadId ? { targetThreadId } : {}),
+    ...(model ? { model } : {}),
     ...(on ? { on } : {}),
     ...(runsOn ? { runsOn } : {}),
   };
@@ -1534,6 +1562,7 @@ const createSchedule = async (
         claim_due_at: null,
         trigger_json: trigger ? JSON.stringify(trigger) : null,
         runs_on: runsOn,
+        model,
         created_at: ctx.now,
         updated_at: ctx.now,
       };
@@ -1582,6 +1611,7 @@ type UpdateInput = {
   status?: "active" | "paused";
   route?: ScheduleRoute;
   targetThreadId?: string;
+  model?: string;
   script?: string;
   once?: boolean;
 };
@@ -1658,6 +1688,7 @@ const updateSchedule = async (
       script: dropScript ? "" : (script ?? null),
       once: input.once ?? null,
       ...(targetThreadId ? { targetThreadId } : {}),
+      ...(input.model !== undefined ? { model: input.model.trim() } : {}),
       ...(on ? { on } : {}),
     },
     (): ScheduleRow & { check?: WatchCheckResult; secret?: string } => {
@@ -1699,6 +1730,10 @@ const updateSchedule = async (
       const nextRoute = kind === "reminder" ? row.route : (input.route ?? row.route);
       const nextThread =
         kind === "reminder" ? null : targetThreadId ? targetThreadId : input.route !== undefined ? null : row.target_thread_id;
+      const nextModel = input.model === undefined ? row.model : cleanModel(kind, input.model);
+      if (nextModel !== row.model || nextThread !== row.target_thread_id) {
+        assertThreadTakesModel(ctx.db, nextThread, nextModel, row.created_by_thread_id);
+      }
       const nextTrigger = trigger ?? triggerOf(row);
       if (nextTrigger) assertActsOnVerified(nextTrigger, toRoute(nextRoute), nextThread);
       const next: Row = {
@@ -1713,6 +1748,7 @@ const updateSchedule = async (
         about: input.about === undefined ? row.about : cleanAbout(input.about),
         route: nextRoute,
         target_thread_id: nextThread,
+        model: nextModel,
         once: kind === "watch" && input.once !== undefined ? (input.once ? 1 : 0) : row.once,
         waiting_since: schedule || input.status === "paused" ? null : row.waiting_since,
         ...(first
@@ -1744,7 +1780,7 @@ const updateSchedule = async (
       ctx.db.run(
         `UPDATE schedules SET prompt = ?, schedule_json = ?, trigger_json = ?, next_run_at = ?, status = ?, revision = ?,
                 retry_of = ?, retry_attempt = ?,
-                description = ?, about = ?, route = ?, target_thread_id = ?, once = ?, script = ?, script_rev = ?,
+                description = ?, about = ?, route = ?, target_thread_id = ?, model = ?, once = ?, script = ?, script_rev = ?,
                 state_json = ?, pending_finding = ?,
                 last_check_at = ?, last_finding = ?, failing_since = ?, repair_sent_at = ?, last_error = ?,
                 last_error_at = ?, waiting_since = ?, updated_at = ? WHERE schedule_id = ?`,
@@ -1760,6 +1796,7 @@ const updateSchedule = async (
         next.about,
         next.route,
         next.target_thread_id,
+        next.model,
         next.once,
         next.script,
         next.script_rev ?? null,
@@ -1789,6 +1826,7 @@ const updateSchedule = async (
         next.about !== row.about ||
         next.route !== row.route ||
         next.target_thread_id !== row.target_thread_id ||
+        next.model !== row.model ||
         next.once !== row.once ||
         next.script !== row.script ||
         next.trigger_json !== row.trigger_json;
@@ -2080,6 +2118,7 @@ const toolParser = object({
   kind: optional(literal("reminder", "task", "watch")),
   route: optional(literal("orchestrator", "agent")),
   targetThreadId: optional(string({ max: 128, pattern: ID_PATTERN })),
+  model: optional(string({ max: SCHEDULE_MODEL_MAX_CHARS })),
   script: optional(string({ max: WATCH_SCRIPT_MAX_CHARS + 1_000 })),
   once: optional(boolean()),
   requestId: optional(string({ max: 128 })),
@@ -2125,6 +2164,7 @@ const scheduleTool = async (ctx: OwnerContext, raw: unknown): Promise<ScheduleTo
         ...(args.conversationId !== undefined ? { conversationId: args.conversationId } : {}),
         ...(args.route !== undefined ? { route: args.route } : {}),
         ...(args.targetThreadId !== undefined ? { targetThreadId: args.targetThreadId } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.script !== undefined ? { script: args.script } : {}),
         ...(args.once !== undefined ? { once: args.once } : {}),
         ...(args.runsOn !== undefined ? { runsOn: args.runsOn } : {}),
@@ -2157,6 +2197,7 @@ const scheduleTool = async (ctx: OwnerContext, raw: unknown): Promise<ScheduleTo
         ...(args.status !== undefined ? { status: args.status } : {}),
         ...(args.route !== undefined ? { route: args.route } : {}),
         ...(args.targetThreadId !== undefined ? { targetThreadId: args.targetThreadId } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.script !== undefined ? { script: args.script } : {}),
         ...(args.once !== undefined ? { once: args.once } : {}),
       },
@@ -3395,7 +3436,7 @@ const runFire = async (
     {
       prompt: `${fallback}${row.prompt}${late}${retryNote(row)}`,
       ...(toRoute(row.route) === "agent" && !row.target_thread_id
-        ? { agent: { description: row.description } }
+        ? { agent: scheduledAgentOf(row) }
         : {}),
     },
     placement,
@@ -3406,6 +3447,11 @@ const runFire = async (
   }
   finishFire(ctx, scheduleId, fireId, started.ok ? { tracked: started.tracked } : started.outcome);
 };
+
+const scheduledAgentOf = (row: Row): { description: string; model?: string } => ({
+  description: row.description,
+  ...(row.model ? { model: row.model } : {}),
+});
 
 const retryNote = (row: Row): string =>
   row.retry_of && row.retry_attempt
@@ -3586,7 +3632,7 @@ const startRun = async (
   row: Row,
   fireId: string,
   ownerGeneration: string,
-  run: { prompt: string; agent?: { description: string } },
+  run: { prompt: string; agent?: { description: string; model?: string } },
   placement: Placement,
 ): Promise<StartOutcome> => {
   const scheduleId = row.schedule_id;
@@ -3689,6 +3735,7 @@ const sendToThread = async (
       fireId,
       ownerGeneration,
       threadId,
+      ...(row.model ? { model: row.model } : {}),
       text: scheduledThreadMessage({ scheduleId: row.schedule_id, name: row.description }, fire),
     });
     log("info", "schedule_thread_delivered", {
@@ -4201,7 +4248,7 @@ const fireWatch = async (
       found
         ? {
             prompt: `${fallback}${toAgent ? watchAgentPrompt(row, shown) : watchFoundPrompt(row, shown)}`,
-            ...(toAgent ? { agent: { description: row.description } } : {}),
+            ...(toAgent ? { agent: scheduledAgentOf(row) } : {}),
           }
         : { prompt: `${fallback}${watchFailedPrompt(row, failure)}` },
       placement,
@@ -4274,6 +4321,7 @@ const createArgs = object({
   targetDeviceId: optional(string({ max: 256 })),
   route: optional(literal("orchestrator", "agent")),
   targetThreadId: optional(string({ max: 128, pattern: ID_PATTERN })),
+  model: optional(string({ max: SCHEDULE_MODEL_MAX_CHARS })),
   script: optional(string({ max: WATCH_SCRIPT_MAX_CHARS + 1_000 })),
   once: optional(boolean()),
   runsOn: optional(literal("cloud", "either")),
@@ -4292,6 +4340,7 @@ const updateArgs = object({
   status: optional(literal("active", "paused")),
   route: optional(literal("orchestrator", "agent")),
   targetThreadId: optional(string({ max: 128, pattern: ID_PATTERN })),
+  model: optional(string({ max: SCHEDULE_MODEL_MAX_CHARS })),
   script: optional(string({ max: WATCH_SCRIPT_MAX_CHARS + 1_000 })),
   once: optional(boolean()),
 });
@@ -4325,6 +4374,7 @@ export const schedulesDomain = {
     SCHEDULES_WATCH_WORKERS_MIGRATION,
     SCHEDULES_PERF_INDEXES_MIGRATION,
     SCHEDULES_RUNS_ON_MIGRATION,
+    SCHEDULES_MODEL_MIGRATION,
   ],
   views: {
     "schedules.list": {

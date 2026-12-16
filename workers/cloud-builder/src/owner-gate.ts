@@ -308,6 +308,7 @@ export {
 } from "./owner-gate/constants.js";
 export {
   OwnerGateSnapshotError,
+  cloudAgentModelRefusal,
   cloudTurnRefusal,
   executionUnavailableMessage,
   snapshotAdmissionRefusal,
@@ -3335,6 +3336,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     messageId: string;
     text: string;
     sender?: "user" | "starter" | "other";
+    model?: string;
   }): Promise<{
     outcome: AgentMessageDeviceOutcome | "unreachable" | "timeout";
   }> {
@@ -3361,6 +3363,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       ownerGeneration: input.ownerGeneration,
       text: input.text,
       ...(input.sender ? { sender: input.sender } : {}),
+      ...(input.model ? { model: input.model } : {}),
     });
     return { outcome: await acknowledged };
   }

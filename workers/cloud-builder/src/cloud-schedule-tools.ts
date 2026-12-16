@@ -12,6 +12,8 @@ import {
   resolveScheduleTarget,
   scheduleListArgsOf,
   REMINDER_TO_SELF_NOTE,
+  scheduleModelFor,
+  scheduleModelNote,
   scheduleTargetLabel,
   shownNextRun,
   scheduleActionOf,
@@ -19,6 +21,7 @@ import {
   EITHER_IS_FOR_WATCHES,
   EITHER_NOTE,
 } from "@stella/runtime/kernel/tools/defs/schedule-manage-def.js";
+import { scheduleModelArg } from "@stella/contracts/schedule-model";
 import { WATCH_MIN_INTERVAL_MS } from "@stella/contracts/backend/schedules";
 import { isComputerEventSource, type ScheduleEventSource } from "@stella/contracts/schedule-triggers";
 import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
@@ -41,6 +44,7 @@ type ScheduleRow = {
   kind?: string;
   route?: string;
   targetThreadId?: string;
+  model?: string;
   once?: boolean;
   lastFinding?: string;
   lastCheckAt?: number;
@@ -113,6 +117,7 @@ const listRow = (row: ScheduleRow): ScheduleListRow => {
       : row.kind === "task" || watch
         ? { deliverTo: row.route === "agent" ? "agent" : "orchestrator" }
         : {}),
+    ...(usedModel(row) ? { model: usedModel(row) } : {}),
     ...(watch && row.once ? { once: true as const } : {}),
     ...(watch && row.lastFinding ? { lastFinding: row.lastFinding } : {}),
     ...(row.lastError ? { lastError: row.lastError } : {}),
@@ -125,8 +130,11 @@ const listRow = (row: ScheduleRow): ScheduleListRow => {
   };
 };
 
-const deliverToOf = (row: ScheduleRow): string =>
+const deliverToOf = (row: ScheduleRow): "orchestrator" | "agent" | "thread" =>
   row.targetThreadId ? "thread" : row.route === "agent" ? "agent" : "orchestrator";
+
+const usedModel = (row: ScheduleRow): string | undefined =>
+  row.kind !== "reminder" && deliverToOf(row) !== "orchestrator" && row.model ? row.model : undefined;
 
 const summarizeRow = (row: ScheduleRow): Record<string, unknown> => {
   const message = row.kind === "reminder" ? row.prompt : null;
@@ -137,6 +145,7 @@ const summarizeRow = (row: ScheduleRow): Record<string, unknown> => {
     triggerKind: message !== null ? "reminder" : watch ? "watch" : "task",
     ...(row.kind === "task" ? { deliverTo: deliverToOf(row) } : {}),
     ...(row.targetThreadId ? { threadId: row.targetThreadId } : {}),
+    ...(usedModel(row) ? { model: usedModel(row) } : {}),
     ...(watch
       ? {
           runsOn: row.runsOn === "either" ? "either" : "cloud",
@@ -303,6 +312,7 @@ export const createCloudScheduleTools = (
     let on: ScheduleEventSource | undefined;
     if (kind !== "watch" && args.on !== undefined) throw new Error('Only kind="watch" takes on.');
     if (kind !== "watch" && args.runsOn === "either") throw new Error(EITHER_IS_FOR_WATCHES);
+    const model = scheduleModelFor(kind, args.model);
     const self = context.threadId ? { threadId: context.threadId } : {};
     const target =
       kind === "task" || kind === "watch" ? resolveScheduleTarget(args, self, "add") : undefined;
@@ -367,6 +377,7 @@ export const createCloudScheduleTools = (
         conversationId: context.conversationId,
         ...(schedule ? { schedule } : {}),
         ...watch,
+        ...(model ? { model } : {}),
         ...(storedKind !== "reminder" && context.threadId ? { createdByThreadId: context.threadId } : {}),
       },
       toolCallId,
@@ -381,7 +392,7 @@ export const createCloudScheduleTools = (
         ? (receiptRow as unknown as ScheduleRow)
         : undefined);
     return result(
-      `Added ${storedKind} "${name}" (${jobId}), ${schedule ? describeSchedule(schedule) : record?.on ? eventSourceWhen(record.on) : "on events"}${nextFireNote(record)}.${eventSourceNote(record?.on, typeof payload.secret === "string" ? payload.secret : undefined, on?.source === "webhook" && Boolean(on.verify?.secret))}${scheduleTargetLabel(record?.targetThreadId, context.threadId)}${schedule ? firstCheckNote(payload) : sampleNote(payload, args.testEvent)}${record?.runsOn === "either" ? EITHER_NOTE : ""}${computerOnlyNote(record)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
+      `Added ${storedKind} "${name}" (${jobId}), ${schedule ? describeSchedule(schedule) : record?.on ? eventSourceWhen(record.on) : "on events"}${nextFireNote(record)}.${eventSourceNote(record?.on, typeof payload.secret === "string" ? payload.secret : undefined, on?.source === "webhook" && Boolean(on.verify?.secret))}${scheduleTargetLabel(record?.targetThreadId, context.threadId)}${record ? scheduleModelNote(record.model, deliverToOf(record)) : ""}${schedule ? firstCheckNote(payload) : sampleNote(payload, args.testEvent)}${record?.runsOn === "either" ? EITHER_NOTE : ""}${computerOnlyNote(record)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
       {
         action: "added",
         jobId,
@@ -423,7 +434,9 @@ export const createCloudScheduleTools = (
     const script = typeof args.script === "string" ? args.script.trim() : "";
     const target = resolveScheduleTarget(args, context.threadId ? { threadId: context.threadId } : {}, "update");
     const on = eventSourceFromArgs(args.on);
+    const model = scheduleModelArg(args.model);
     const watch = {
+      ...(model !== undefined ? { model } : {}),
       ...(script || args.script === "" ? { script } : {}),
       ...(on ? { on } : {}),
       ...(args.testEvent !== undefined ? { testEvent: args.testEvent } : {}),
@@ -443,7 +456,7 @@ export const createCloudScheduleTools = (
       args.schedule === undefined ? undefined : scheduleFromArgs(args.schedule, "watch");
     if (!nextPrompt && !description && about === undefined && !status && !schedule && Object.keys(watch).length === 0) {
       throw new Error(
-        "Pass at least one field to change: name, schedule, on, message/prompt, script, deliverTo, threadId, once, description, or enabled.",
+        "Pass at least one field to change: name, schedule, on, message/prompt, script, deliverTo, threadId, model, once, description, or enabled.",
       );
     }
     const payload = await post(
@@ -469,7 +482,7 @@ export const createCloudScheduleTools = (
       return failure(`No schedule entry found with jobId ${jobId}.`);
     }
     return result(
-      `Updated "${record.description || jobId}" (${jobId})${nextFireNote(record)}.${on ? eventSourceNote(record.on, typeof payload.secret === "string" ? payload.secret : undefined) : ""}${target ? scheduleTargetLabel(record.targetThreadId, context.threadId) : ""}${record.on ? sampleNote(payload, args.testEvent) : firstCheckNote(payload)}`,
+      `Updated "${record.description || jobId}" (${jobId})${nextFireNote(record)}.${on ? eventSourceNote(record.on, typeof payload.secret === "string" ? payload.secret : undefined) : ""}${target ? scheduleTargetLabel(record.targetThreadId, context.threadId) : ""}${model !== undefined ? scheduleModelNote(record.model, deliverToOf(record)) || " It runs on the configured model." : ""}${record.on ? sampleNote(payload, args.testEvent) : firstCheckNote(payload)}`,
       { action: "updated", jobId, ...summarizeRow(record) },
     );
   };

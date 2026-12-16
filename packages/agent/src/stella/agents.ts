@@ -4014,6 +4014,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       wake?: true;
       backstop?: true;
       hostedConversationId?: number;
+      model?: string;
     },
     context: Context,
   ): Promise<void> => {
@@ -4028,6 +4029,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           threadId: args.threadId,
           message: args.message,
           ...(args.fromOrchestrator && isFramedAgentMessage(args.message) ? { framed: true } : {}),
+          ...(args.model ? { model: args.model } : {}),
         },
         context,
       );
@@ -4036,6 +4038,14 @@ export function stellaAgents(host: StellaAgentsHost) {
     }
     const home = known ? root.id : (await treeAgent(harness, args.threadId, context))?.parentConversationId;
     if (home === undefined) throw new Error(`No agent ${args.threadId} here.`);
+    if (args.model) {
+      const state = await harness.snapshot(StellaAgentsDoc, home, context);
+      const agent = state?.agents[args.threadId];
+      if (agent && !state?.calls[`user:${args.key}`]) {
+        const own = (args.hostedConversationId ?? agent.conversationId) as ConversationId;
+        await switchModel(harness, own, await switchTarget(args.model, (await harness.snapshot(AgentDoc, own, context)) ?? {}, context), context);
+      }
+    }
     await harness.commit(async (tx) => {
       const state = await tx.doc(StellaAgentsDoc, home);
       const callKey = `user:${args.key}`;

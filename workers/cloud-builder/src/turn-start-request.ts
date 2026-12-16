@@ -29,7 +29,7 @@ import {
   isAgentWorkspaceSize,
 } from "@stella/contracts/turn-plane/turn-start";
 import { AGENT_MESSAGE_FRAMED_MAX_CHARS } from "./agent-messaging.js";
-import { isValidCloudSpawnModel } from "./cloud-spawn-model.js";
+import { SCHEDULE_MODEL_MAX_CHARS } from "@stella/contracts/schedule-model";
 
 export const HEADER_TURN_AUTH_KIND = "x-stella-turn-auth";
 export type TurnAuthKind = "user" | "service";
@@ -242,7 +242,7 @@ export const parseCloudTurnStartRequest = (
       (agent.description !== undefined &&
         (typeof agent.description !== "string" || agent.description.length > 1_000)) ||
       (agent.ownPlan !== undefined && agent.ownPlan !== true) ||
-      (agent.model !== undefined && (typeof agent.model !== "string" || !isValidCloudSpawnModel(agent.model))) ||
+      (agent.model !== undefined && (typeof agent.model !== "string" || !agent.model.trim() || agent.model.length > SCHEDULE_MODEL_MAX_CHARS)) ||
       (agent.reservation !== undefined && !isPiAgentReservation(agent.reservation))
     ) {
       return fail("piAgent is malformed.");

@@ -15,9 +15,6 @@ const parseSpeed = (pick: string) => {
   return { reference: reference.replace(/^(?:chatgpt|codex-cli)(?=[/:]|$)/u, "codex"), fastMode };
 };
 
-export const isValidCloudSpawnModel = (model: string): boolean =>
-  CLOUD_SPAWN_MODEL.test(parseSpeed(model).reference);
-
 export const CLOUD_SPAWN_MODEL_HELP =
   'Cloud spawn model must be "claude[/model]" (or "claude-code[/model]"), "codex[/model]" (or "chatgpt[/model]"), a canonical "stella/..." model, or "<provider>/<model>" for a key saved to the account, optionally followed by :low, :medium, :high, :xhigh, or :max. For Claude or Codex, append :fast last to ask for fast mode.';
 

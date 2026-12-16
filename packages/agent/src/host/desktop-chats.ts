@@ -3967,7 +3967,7 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; requestedModel?: string },
   ): Promise<{ threadId: string }> => {
     const { ownPlan, topTier, ...start } = agent;
     if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");
@@ -4245,6 +4245,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       text: string,
       messageId: string,
       sender?: AgentInputSender,
+      model?: string,
     ): Promise<"steered" | "resumed" | "queued" | "not_found"> {
       const conversationId = await chatOfTask(threadId);
       if (!conversationId || !text.trim()) return "not_found";
@@ -4263,6 +4264,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           fromOrchestrator: true,
           ...(report ? { report: true as const, reportFrom: report.threadId } : {}),
           ...(wake ? { wake: true as const } : automatic ? { note: true as const } : {}),
+          ...(model ? { model } : {}),
         },
         context,
       );
