@@ -1,6 +1,7 @@
 import { sha256Hex } from "./pairing-proof.js";
 
 export const DEVICE_REQUEST_METHODS = [
+  "linkedFile.read",
   "file.read",
   "file.stat",
   "file.list",
@@ -16,6 +17,15 @@ export const DEVICE_REQUEST_METHODS = [
   "schedules.check",
   "helper.fetch",
 ] as const;
+
+/** Cloud relay for one range of a file this computer independently authorized. Never takes a local path. */
+export const LINKED_FILE_CHUNK_BYTES = 2 * 1024 * 1024;
+export type LinkedFileReadParams = {
+  linkedPath: string;
+  sizeBytes: number;
+  offset: number;
+  length: number;
+};
 
 export type DeviceRequestMethod = (typeof DEVICE_REQUEST_METHODS)[number];
 

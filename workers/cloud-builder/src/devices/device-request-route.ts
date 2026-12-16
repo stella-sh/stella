@@ -84,6 +84,9 @@ const routeDeviceRequest = async (
   ) {
     return deviceRequestErrorResponse("bad_request", "Malformed device request.");
   }
+  if (method === "linkedFile.read") {
+    return deviceRequestErrorResponse("forbidden", "Linked files are opened through Drive only.");
+  }
   if (method === "savedValues.release") {
     return deviceRequestErrorResponse(
       "forbidden",
