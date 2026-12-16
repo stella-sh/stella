@@ -203,6 +203,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["agent-logs.6-cwd-holder","e2e3e3b1c19bc208"],
     ["agent-logs.7-provisional-records","7445510e84bedd61"],
     ["history.1-routes","e66cc0df77d2d562"],
+    ["history.2-transfer","867d8d5bb8abd6c5"],
     ["mcpServers.1-init","93bcf1d886fdd30f"],
     ["deviceOffline.1-running-on","50771ce36c80947f"],
     ["saved-values.1-init","c1c11a30e6803f7f"],
@@ -752,5 +753,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-logs:sweep-orphans', 'agentLogs.sweepOrphanSegments', 0, '{}', 0)",
+    "INSERT OR IGNORE INTO history_enabled (id) VALUES (1)",
+    "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('history.copy', 'history.copy', 0, '{}', 0)",
   ],
 };
