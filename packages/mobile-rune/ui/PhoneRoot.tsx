@@ -78,7 +78,7 @@ export function PhoneRoot() {
   const zones = onboarding ? undefined : swipeZones;
   const live = shown !== null;
   const tracks = useMemo(() => pageTracks(travel), [travel]);
-  const card = useMemo(() => pageCardTracks(size.w, t.dark), [size.w, t.dark]);
+  const card = useMemo(() => pageCardTracks(size.w), [size.w]);
   const stageBg = useStageBackground();
   const hostRef = useCallback((el: HostElement | null) => setDrawerHost(el), []);
 
