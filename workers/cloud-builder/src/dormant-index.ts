@@ -4,8 +4,8 @@ import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 
 export type DormantRef = { seq: number; thread: string; conversation: string; rank: number };
 export type DormantScope = { kind: "discard" | "thread" | "conversation" | "owner"; target: string; through: number };
-export type DirectoryBatch = { ref: DormantRef; keys: string[]; body?: string; incarnation?: string };
-export type RetiringDoc = { seq: number; thread: string; incarnation: string | null };
+export type DirectoryBatch = { ref: DormantRef; keys: string[]; body?: string; incarnation?: string; session?: boolean };
+export type RetiringDoc = { seq: number; thread: string; incarnation: string | null; session: number };
 
 // A namespace partition serves either event receipts or sleeper metadata,
 // never both. Lookups compare the entire key. The gate publishes a high-water
@@ -23,7 +23,7 @@ export class DormantIndex {
     if (!root)
       this.storage.transactionSync(() => {
         sql.exec(
-          "CREATE TABLE docs(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,key TEXT NOT NULL,digest TEXT NOT NULL,incarnation TEXT)",
+          "CREATE TABLE docs(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,key TEXT NOT NULL,digest TEXT NOT NULL,incarnation TEXT,session INTEGER NOT NULL)",
         );
         sql.exec("CREATE INDEX docs_thread ON docs(thread,seq)");
         sql.exec("CREATE INDEX docs_conversation ON docs(conversation,seq)");
@@ -38,7 +38,7 @@ export class DormantIndex {
       });
     return sql;
   }
-  async stage(id: ShelfId, { ref, keys, body, incarnation }: DirectoryBatch) {
+  async stage(id: ShelfId, { ref, keys, body, incarnation, session }: DirectoryBatch) {
     const sql = this.open(id);
     let digest: string | undefined;
     if (body !== undefined) {
@@ -46,13 +46,14 @@ export class DormantIndex {
       digest = await sha256Hex(body);
       const key = `${id.prefix}${ref.seq}-${digest}.json.gz`;
       sql.exec(
-        "INSERT OR IGNORE INTO docs VALUES(?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO docs VALUES(?,?,?,?,?,?,?)",
         ref.seq,
         ref.thread,
         ref.conversation,
         key,
         digest,
         incarnation ?? null,
+        session ? 1 : 0,
       );
       if (sql.exec<{ digest: string }>("SELECT digest FROM docs WHERE seq=?", ref.seq).one().digest !== digest)
         throw Error("Dormant generation conflict");
@@ -120,7 +121,7 @@ export class DormantIndex {
     this.storage.kv.put("fence", id.fence);
     const [where, ...args] = this.selector(scope);
     return sql
-      .exec<RetiringDoc>(`SELECT seq,thread,incarnation FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
+      .exec<RetiringDoc>(`SELECT seq,thread,incarnation,session FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
       .toArray();
   }
   async erase(id: ShelfId, scope: DormantScope, ack: number[]) {

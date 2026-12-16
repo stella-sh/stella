@@ -1,3 +1,4 @@
+import { eraseBuildSession } from "./session-purge.js";
 import { placementRemoteThreadAgentId } from "@stella/contracts/placement-thread-id";
 import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
 import type { DormantRef, DormantScope } from "../dormant-index.js";
@@ -277,7 +278,7 @@ export const sleepThread = async (ctx: OwnerContext, id: string) => {
       const result = await stub(ctx, slotName(db, index)!).stageDormant(identity(s), {
         ref: pack.ref,
         keys,
-        ...(index === slot ? { body, ...(inc ? { incarnation: String(inc) } : {}) } : {}),
+        ...(index === slot ? { body, session: !!pack.rows.agent_threads, ...(inc ? { incarnation: String(inc) } : {}) } : {}),
       });
       if (result.count !== keys.length || (index === slot && result.digest !== digest))
         throw Error("Dormant verification mismatch");
@@ -550,8 +551,16 @@ export const sweepDormant = async (ctx: OwnerContext) => {
       complete = false;
       return;
     }
-    if (q.kind !== "discard")
+    if (q.kind !== "discard") {
       for (const doc of docs) {
+        if (doc.session && !(await eraseBuildSession(ctx, doc.thread))) {
+          complete = false;
+          return;
+        }
+        if (!same(db, s)) {
+          complete = false;
+          return;
+        }
         if (doc.incarnation) {
           db.run(
             "INSERT OR IGNORE INTO history_deletions(incarnation,thread_id,legacy) VALUES(?,?,0)",
@@ -562,6 +571,7 @@ export const sweepDormant = async (ctx: OwnerContext) => {
         }
         if (q.kind === "conversation") eraseEvents(db, ctx.jobs, "thread", doc.thread);
       }
+    }
     if (
       !(await stub(ctx, name).eraseDormant(
         identity(s),
@@ -672,6 +682,8 @@ const purge = async (ctx: OwnerContext) => {
     crypto.randomUUID(),
   );
   ctx.jobs.cancel(ERASE);
+  if (db.one("SELECT 1 FROM owner_state WHERE purge_mode='reset' AND closed=0"))
+    ctx.jobs.schedule(SEAL, Date.now() + 60000, {}, { id: SEAL });
   return { pending: false };
 };
 export const dormantDomain = {

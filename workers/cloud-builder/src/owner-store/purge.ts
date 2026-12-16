@@ -1,3 +1,4 @@
+import { eraseBuildSession } from "./session-purge.js";
 import { eraseDormant } from './dormant-threads.js';
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
@@ -73,21 +74,7 @@ const eraseThreadSessions = async (ctx: OwnerContext, conversationId: string): P
   )) {
     threads.add(thread_id);
   }
-  const erased = await Promise.all(
-    [...threads].map(async (threadId) => {
-      try {
-        const response = await sessions.getByName(threadId).fetch("https://build-session/erase-for-deletion", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ownerId: ctx.ownerId }),
-        });
-        const verdict = (await response.json().catch(() => null)) as { erased?: unknown } | null;
-        return response.ok && verdict?.erased === true;
-      } catch {
-        return false;
-      }
-    }),
-  );
+  const erased = await Promise.all([...threads].map((id) => eraseBuildSession(ctx, id)));
   return erased.every(Boolean);
 };
 
@@ -236,7 +223,7 @@ export const conversationPurgeJob: JobDef = {
   run: runConversationPurge,
 };
 
-export const purgeConversationData: PurgeDef = async (ctx) => {
+export const purgeConversationData: PurgeDef = async (ctx, mode) => {
   const conversations = ctx.db.all<{ conversation_id: string }>(
     `SELECT conversation_id FROM conversations
      UNION SELECT conversation_id FROM agent_threads
@@ -259,6 +246,32 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
   }
   if (conversations.length === PURGE_BATCH || purged.some((entry) => !entry.purged)) {
     return { pending: true };
+  }
+  // A send may have ended before its conversation was ever materialized.
+  // Reset has no final wipe of all tables; scrub these orphans too. Keep
+  // content-free withdrawn keys, not a second chance to execute the send.
+  if (mode === "reset" && gateTables(ctx.db)) {
+    const ended = ctx.db.all<{ dispatch_id: string }>(
+      `SELECT dispatch_id FROM dispatches WHERE state IN (${TERMINAL_STATES})
+         AND routing_fingerprint <> ? LIMIT 128`,
+      WITHDRAWN_KEY_FINGERPRINT,
+    );
+    for (const { dispatch_id } of ended) {
+      ctx.storage.kv.delete(CLOUD_CHAT_HANDOFF_MODEL_PREFIX + dispatch_id);
+      ctx.db.run("DELETE FROM dispatch_offers WHERE dispatch_id = ?", dispatch_id);
+      ctx.db.run(
+        "DELETE FROM cloud_dispatch_terminals WHERE turn_id = (SELECT cloud_turn_id FROM dispatches WHERE dispatch_id = ?)",
+        dispatch_id,
+      );
+      ctx.db.run(
+        `UPDATE dispatches SET routing_fingerprint = ?, subject = 'cloud', required_capabilities = '[]', payload_hash = '',
+           payload_json = NULL, payload_expires_at = NULL, result_json = NULL, error_message = NULL, error_code = NULL,
+           cancel_reason = NULL, fallback_reason = NULL WHERE dispatch_id = ?`,
+        WITHDRAWN_KEY_FINGERPRINT,
+        dispatch_id,
+      );
+    }
+    if (ended.length === 128) return { pending: true };
   }
   for (const kind of [
     "agentThreads.dispatch",
