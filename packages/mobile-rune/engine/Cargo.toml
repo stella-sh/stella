@@ -18,7 +18,7 @@ crate-type = ["staticlib", "rlib"]
 # Keep iOS on wgpu Metal for command-buffer joining and GPU time. The defaults of rune,
 # rune-gpu, rune-media and rune-render would enable the direct metal-backend. rune-light's
 # metal-ray-query feature alone does not select a backend.
-rune = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = [
+rune = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", default-features = false, features = [
     "tooling",
     "accessibility",
     "audio-decode",
@@ -53,12 +53,12 @@ rune = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d73
     "windows-media",
     "x11",
 ] }
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false }
-rune-media = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = ["ios-media"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", features = ["markdown", "mermaid"] }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", default-features = false }
+rune-media = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", default-features = false, features = ["ios-media"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", features = ["markdown", "mermaid"] }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -75,7 +75,7 @@ stella-htmlpage = { path = "../../desktop-rune/engine/htmlpage", features = ["js
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # The accessibility tree Rune builds (`src/mobile/a11y.rs`), kept between its updates and read
 # into the list VoiceOver and TalkBack move through.
-rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
+rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -87,7 +87,7 @@ wgpu-hal = { version = "30.0.1", default-features = false, features = ["metal"] 
 # The Android app's JNI bridge (src/android.rs).
 [target.'cfg(target_os = "android")'.dependencies]
 # `stella-wgsl`: Stella's own effect shaders are WGSL text, compiled when first used (`register_wgsl_compiler`).
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = ["stella-wgsl"] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec", default-features = false, features = ["stella-wgsl"] }
 jni = "0.21"
 # The app's JVM and Context for crates that reach Android's Java APIs themselves (Iroh's DNS
 # resolver in stella-p2p reads the system's DNS servers through it); set in `nativeInit`.
@@ -101,10 +101,10 @@ blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
 blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
 anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
 # Share Rune's wgpu and its instrumented Metal HAL with the renderer.
-wgpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
+wgpu = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "a63dd10e70a4044f3547a827b1d95c41f4789bec" }
 
 [profile.release]
 codegen-units = 16
