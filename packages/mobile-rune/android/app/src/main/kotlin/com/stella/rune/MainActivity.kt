@@ -280,7 +280,7 @@ object App : Engine.Callbacks {
 
   /** Messages from the engine for the native side (main thread). */
   fun native(m: JSONObject) {
-    if (BuildConfig.STELLA_DEV && traceNative) AppLog.write("debug", "native ${m.toString().take(300)}")
+    if (BuildConfig.STELLA_DEV && traceNative && m.optString("t") != "webDriveMedia") AppLog.write("debug", "native ${m.toString().take(300)}")
     when (m.optString("t")) {
       "field", "place", "hideField", "fieldGone", "setText", "select", "focusField", "blurField" -> NativeFields.handle(m)
       "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad", "webDriveMedia" -> NativeWebViews.handle(m)
