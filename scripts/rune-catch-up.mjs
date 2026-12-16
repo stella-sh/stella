@@ -304,7 +304,9 @@ function vendorCheck(cwd) {
   const scratch = join(DIR, "vendor-check");
   rmSync(scratch, { recursive: true, force: true });
   mkdirSync(scratch, { recursive: true });
-  for (const name of readdirSync(join(cwd, "vendor"))) {
+  const vendor = join(cwd, "vendor");
+  // Rune dropped its last vendored crate on Dec 16 2026.
+  for (const name of existsSync(vendor) ? readdirSync(vendor) : []) {
     if (!name.endsWith(".patch")) continue;
     const crate = name.slice(0, -6);
     const manifest = join(cwd, "vendor", crate, "Cargo.toml");
