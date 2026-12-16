@@ -7,7 +7,16 @@ import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
-import { HISTORY_READER, COPY_JOB, abortCopy, copying, handoffKey, inflightKey, reclaimHistoryPage } from "./history-copy.js";
+import {
+  HISTORY_READER,
+  COPY_JOB,
+  copyJob,
+  abortCopy,
+  copying,
+  handoffKey,
+  inflightKey,
+  reclaimHistoryPage,
+} from "./history-copy.js";
 import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from "./history-format.js";
 import { enforceOwnerRateLimit } from "./rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
@@ -359,16 +368,21 @@ const retireJob = (ctx: OwnerContext) => {
 };
 export const historyDomain = {
   name: "history",
-  migrations: [HISTORY_READER, STAGED_UPLOADS],
-  jobs: {
-    // Reader-only rollback: keep the interrupted cursor, but transfer no more
-    // pages until a writer is restored. Never discard the durable wakeup.
-    [COPY_JOB]: {
-      run: (ctx) => {
-        ctx.jobs.schedule(COPY_JOB, ctx.now + 60_000, {}, { id: COPY_JOB });
-      },
-      maxAttempts: Infinity,
+  migrations: [
+    HISTORY_READER,
+    STAGED_UPLOADS,
+    {
+      id: "history.2-transfer",
+      writerFloor: 6,
+      statements: [
+        "INSERT OR IGNORE INTO history_enabled (id) VALUES (1)",
+        `INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)
+          VALUES ('${COPY_JOB}', '${COPY_JOB}', 0, '{}', 0)`,
+      ],
     },
+  ],
+  jobs: {
+    [COPY_JOB]: { run: copyJob, maxAttempts: Infinity },
     [DELETE_JOB]: {
       run: retireJob,
       maxAttempts: Infinity,
