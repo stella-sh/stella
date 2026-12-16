@@ -32,6 +32,8 @@ import {
   type WorldToolCall,
   type WorldToolResult,
 } from "./types.js";
+import { ObjectJournal, PACK_BYTES, PACK_SCHEMA, readPacked, releaseMember, type BlobRow } from "./packs.js";
+import { ARCHIVE_SCHEMA, WorldArchive } from "./history.js";
 import { WORLD_ROOT } from "../workspace.js";
 import { WORLD_CORE_DIRS, WORLD_SAVES_DIR, isWorldCorePath } from "@stella/contracts/cloud-tool-home";
 import {
@@ -55,12 +57,6 @@ type NodeRow = {
 };
 
 type EntryRow = NodeRow & { path: string; from_gen?: number };
-type BlobRow = {
-  sha256: string;
-  size: number;
-  storage: "sqlite" | "r2";
-  r2_key: string | null;
-};
 type ChunkRow = { bytes: ArrayBuffer };
 type MetaRow = { value: string };
 type ManifestRow = {
@@ -76,6 +72,7 @@ type ManifestRow = {
 type TarEntryRow = EntryRow & {
   blob_storage: "sqlite" | "r2" | null;
   blob_r2_key: string | null;
+  pack_offset: number | null;
 };
 type ForkRow = {
   fork_id: string;
@@ -157,6 +154,8 @@ const frameLength = (header: Uint8Array): number => {
 };
 
 export const WORLD_SCHEMA = [
+  ...PACK_SCHEMA,
+  ...ARCHIVE_SCHEMA,
   "CREATE TABLE IF NOT EXISTS world_chunks(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, bytes BLOB NOT NULL)",
   "CREATE TABLE IF NOT EXISTS world_blobs(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, storage TEXT NOT NULL CHECK(storage IN ('sqlite','r2')), r2_key TEXT)",
   "CREATE TABLE IF NOT EXISTS world_blob_chunks(blob_sha256 TEXT NOT NULL, ordinal INTEGER NOT NULL, chunk_sha256 TEXT NOT NULL, PRIMARY KEY(blob_sha256, ordinal))",
@@ -277,7 +276,11 @@ const tarString = (value: string, length: number): Uint8Array => {
  * cannot read a schema-6 snapshot (it refuses: such manifests keep revision NULL) and its full-scan GC would drop nodes
  * only history still uses, so cloud-builder never rolls back below it.
  */
-const WORLD_SCHEMA_VERSION = "6";
+// Schema 7 only adds nullable offsets and empty tables. Deploy its readers and
+// collector first; a worker which writes packs must never roll back below 7.
+// Schema 8 also reads immutable archive pages (including past the SQL history
+// boundary); roll back only to its reader once archiving has begun.
+const WORLD_SCHEMA_VERSION = "8";
 const SNAP_GEN_META = "snap_gen";
 const GC_FULL_META = "gc_full";
 const GC_MANIFEST_META = "gc_manifest:";
@@ -455,6 +458,8 @@ const paxPayload = (entry: WorldEntry): Uint8Array | null => {
 const WORLD_R2_WRITES_AT_ONCE = 8;
 
 export class WorldSqlStore implements WorldToolFileApi {
+  private readonly objects: ObjectJournal;
+  private readonly archive: WorldArchive;
   private pendingChanges: PendingChanges | null = null;
   private readonly changeCounts = new Map<string, number>();
   private readonly forkCache = new Map<string, ForkRow>();
@@ -479,10 +484,42 @@ export class WorldSqlStore implements WorldToolFileApi {
   constructor(
     private readonly sql: SqlStorage,
     private readonly bucket: Pick<R2Bucket, "get" | "put" | "delete" | "createMultipartUpload" | "resumeMultipartUpload">,
-    private readonly now: () => number = Date.now,
-    private readonly worldScope?: string,
-  ) {}
+    private readonly now: () => number,
+    private readonly worldScope: string,
+    private readonly atomic: (run: () => void) => void,
+  ) {
+    this.objects = new ObjectJournal(sql, bucket, now);
+    this.archive = new WorldArchive(sql, bucket, this.objects, () => this.scopedR2Prefix(), atomic, () => this.exportsStreaming());
+  }
 
+  private lastIndexAlert = 0;
+
+  /** A last-resort fuse, not the normal retention policy. databaseSize excludes
+   * reusable pages; a near-full pre-upgrade database can immediately reclaim
+   * space. Leave at least 1 GiB for collection, deletion, staging and recovery.
+   * No pressure check on reads, removals, backfill, compaction or cold eviction. */
+  private indexRoom(incoming = 0): void {
+    const size = this.sql.databaseSize;
+    if (size < 6 * 1024 ** 3 && incoming < 1024 ** 3) return;
+    const migrating = true;
+    if (this.now() - this.lastIndexAlert >= 3_600_000) {
+      this.lastIndexAlert = this.now();
+      console.warn(JSON.stringify({ event: "world_index_pressure", world: this.worldScope, bytes: size, migrating }));
+    }
+    const ceiling = migrating ? WORLD_DATABASE_STAGING_LIMIT_BYTES : WORLD_DATABASE_BUDGET_BYTES;
+    if (size + incoming > ceiling) throw new Error("world_index_capacity");
+  }
+  /** Snapshot lookups can now also await R2 pages. Hold the same fence as tar
+   * readers until a complete response is ready, including across cold GC. */
+  async reading<T>(run: () => Promise<T>): Promise<T> {
+    const token = Symbol("read");
+    this.streamingExports.set(token, this.now());
+    try {
+      return await run();
+    } finally {
+      this.streamingExports.delete(token);
+    }
+  }
   private isGcDirty(): boolean {
     if (this.durableGcDirtyCache !== null) return this.durableGcDirtyCache;
     const row = this.sql
@@ -523,7 +560,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   nextGcAlarmAt(): number | null {
-    if (this.isGcDirty()) {
+    if (this.isGcDirty() || this.objects.pending() || this.archive.pending(this.snapGen())) {
       return this.now() + GC_ALARM_DELAY_MS;
     }
     const earliestPin = this.earliestPinExpiry();
@@ -598,7 +635,12 @@ export class WorldSqlStore implements WorldToolFileApi {
     } catch {
       previousVersion = undefined;
     }
-    if (previousVersion === WORLD_SCHEMA_VERSION) return;
+    // A later writer can be rolled back to this reader. A subsequent re-upgrade
+    // must then revisit any old-format files written during the rollback.
+    if (previousVersion === WORLD_SCHEMA_VERSION) {
+      this.sql.exec("DELETE FROM world_meta WHERE key = 'packs_swept'");
+      return;
+    }
     // Tables first: an older world gets its new columns before any index names them.
     for (const statement of WORLD_SCHEMA) {
       if (statement.startsWith("CREATE TABLE")) this.sql.exec(statement);
@@ -630,6 +672,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     const blobColumns = this.sql
       .exec<{ name: string }>("PRAGMA table_info(world_blobs)")
       .toArray();
+    if (!blobColumns.some((column) => column.name === "pack_offset")) {
+      this.sql.exec("ALTER TABLE world_blobs ADD COLUMN pack_offset INTEGER");
+    }
     if (!blobColumns.some((column) => column.name === "r2_key")) {
       this.sql.exec("ALTER TABLE world_blobs ADD COLUMN r2_key TEXT");
     }
@@ -663,7 +708,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       );
     }
     this.r2Scope();
-    if (previousVersion !== undefined) {
+    if (previousVersion !== undefined && Number(previousVersion) < 6) {
       // Tombstones were never read; schema 6 stops keeping them. Garbage the old full-scan collection would have found
       // is swept once, in bounded batches; after that, collection only looks at what a change released.
       this.sql.exec("DELETE FROM world_tombstones");
@@ -959,6 +1004,16 @@ export class WorldSqlStore implements WorldToolFileApi {
         forkRow.head_manifest_id,
       );
       this.clearCleanParent(forkId);
+      // Never keep an oversized single revision just because it is the latest.
+      // Raising the floor forces only readers behind this save to resync.
+      if (changes.size > WORLD_CHANGE_LOG_MAX_ROWS) {
+        this.sql.exec("DELETE FROM world_changes WHERE fork_id=?", forkId);
+        this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES(?,?),(?,'0')",
+          `change_floor:${forkId}`, String(revision), `${CHANGE_COUNT_META}${forkId}`);
+        this.changeFloorCache.set(forkId, revision);
+        this.changeCounts.set(forkId, 0);
+        return { value, revision };
+      }
       const changeList = [...changes];
       for (let i = 0; i < changeList.length; i += CHANGE_INSERT_BATCH_SIZE) {
         const batch = changeList.slice(i, i + CHANGE_INSERT_BATCH_SIZE);
@@ -1184,7 +1239,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     return (
       this.sql
         .exec<BlobRow>(
-          "SELECT sha256, size, storage, r2_key FROM world_blobs WHERE sha256 = ?",
+          "SELECT sha256, size, storage, r2_key, pack_offset FROM world_blobs WHERE sha256 = ?",
           sha256,
         )
         .toArray()[0] ?? null
@@ -1200,7 +1255,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       const placeholders = batch.map(() => "?").join(", ");
       const rows = this.sql
         .exec<BlobRow>(
-          `SELECT sha256, size, storage, r2_key FROM world_blobs WHERE sha256 IN (${placeholders})`,
+          `SELECT sha256, size, storage, r2_key, pack_offset FROM world_blobs WHERE sha256 IN (${placeholders})`,
           ...batch,
         )
         .toArray();
@@ -1293,20 +1348,26 @@ export class WorldSqlStore implements WorldToolFileApi {
     return sha256;
   }
 
+  async maintainHistory(): Promise<void> {
+    await this.archive.step(this.snapGen(), (node) => this.dropNodeIfUnused(node));
+  }
+
   private async blobBytes(
     sha256: string,
     offset: number,
     length: number,
   ): Promise<Uint8Array> {
-    const blob = this.blobRow(sha256);
+    const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
     if (!blob) throw new Error(`Missing world blob ${sha256}.`);
     if (length === 0) return new Uint8Array();
     if (blob.storage === "r2") {
       const object = await this.bucket.get(this.blobR2Key(blob), {
-        range: { offset, length },
+        range: { offset: offset + (blob.pack_offset ?? 0), length },
       });
       if (!object) throw new Error(`Missing world R2 blob ${sha256}.`);
-      return new Uint8Array(await object.arrayBuffer());
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.byteLength !== length) throw new Error("Truncated world blob.");
+      return bytes;
     }
     const first = Math.floor(offset / WORLD_CHUNK_BYTES);
     const last = Math.floor(
@@ -1370,6 +1431,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   private ensureParents(path: string, manifest: string, forkId: string): void {
+    if (!this.pendingChanges?.paths.size) this.indexRoom(2048);
     const segments = path.split("/").slice(0, -1);
     let current = "";
     for (const segment of segments) {
@@ -1626,6 +1688,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         return;
       }
       const entries = this.subtreeRows(from, manifest);
+      this.indexRoom(entries.length * 2048);
       if (entries.length === 0) throw new Error(`Path not found: ${from}`);
       if (this.entryRow(to, manifest))
         throw new Error(`Path already exists: ${to}`);
@@ -1793,82 +1856,40 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.pinBlob(expectedSha256);
       return { sha256: expectedSha256, accepted: true };
     }
-    const existing = this.blobRow(expectedSha256);
-    const uploadId = crypto.randomUUID();
-    const stageInSqlite = !existing;
+    this.indexRoom();
+    // Legacy images can still send 4–256 MiB in a single request. Stream to
+    // the pending key rather than quietly staging a second unbounded SQL queue.
+    const key = this.newScopedR2Key(expectedSha256);
+    this.objects.begin(key);
     const hasher = new IncrementalSha256();
-    let ordinal = 0;
+    let remaining = size;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (!remaining) { controller.close(); return; }
+        const part = await reader.readExact(Math.min(remaining, WORLD_CHUNK_BYTES));
+        if (!part) throw new Error("Truncated world blob frame.");
+        hasher.update(part);
+        remaining -= part.length;
+        controller.enqueue(part);
+      },
+    });
     try {
-      for (let remaining = size; remaining > 0; ordinal += 1) {
-        const length = Math.min(remaining, WORLD_CHUNK_BYTES);
-        const chunk = await reader.readExact(length);
-        if (!chunk) throw new Error("Truncated world blob frame.");
-        hasher.update(chunk);
-        if (stageInSqlite) {
-          this.sql.exec(
-            "INSERT INTO world_upload_parts(upload_id, ordinal, bytes) VALUES (?, ?, ?)",
-            uploadId,
-            ordinal,
-            chunk,
-          );
-        }
-        remaining -= length;
+      await this.bucket.put(key, body.pipeThrough(new FixedLengthStream(size)));
+      const received = hasher.digestHex();
+      if (received !== expectedSha256) {
+        return { sha256: expectedSha256, accepted: false, error: `sha256 mismatch: received ${received}` };
       }
-      const receivedSha256 = hasher.digestHex();
-      if (receivedSha256 !== expectedSha256) {
-        if (stageInSqlite) {
-          this.sql.exec(
-            "DELETE FROM world_upload_parts WHERE upload_id = ?",
-            uploadId,
-          );
-        }
-        return {
-          sha256: expectedSha256,
-          accepted: false,
-          error: `sha256 mismatch: received ${receivedSha256}`,
-        };
-      }
-      const stored = this.blobRow(expectedSha256);
-      if (stored) {
-        if (stored.size !== size) {
-          if (stageInSqlite) {
-            this.sql.exec(
-              "DELETE FROM world_upload_parts WHERE upload_id = ?",
-              uploadId,
-            );
-          }
-          return {
-            sha256: expectedSha256,
-            accepted: false,
-            error: "stored blob size does not match the frame",
-          };
-        }
-      } else {
-        const mismatch = await this.commitStagedBlob(uploadId, expectedSha256, size);
-        if (mismatch !== null) {
-          this.sql.exec("DELETE FROM world_upload_parts WHERE upload_id = ?", uploadId);
-          return { sha256: expectedSha256, accepted: false, error: `sha256 mismatch: received ${mismatch}` };
-        }
-      }
-      if (stageInSqlite) {
-        this.sql.exec(
-          "DELETE FROM world_upload_parts WHERE upload_id = ?",
-          uploadId,
-        );
-      }
+      const inserted = this.sql.exec(
+        "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
+        expectedSha256, size, key,
+      );
+      if (inserted.rowsWritten) this.objects.published(key);
       this.pinBlob(expectedSha256);
       return { sha256: expectedSha256, accepted: true };
-    } catch (error) {
-      if (stageInSqlite) {
-        this.sql.exec(
-          "DELETE FROM world_upload_parts WHERE upload_id = ?",
-          uploadId,
-        );
-      }
-      throw error;
+    } finally {
+      this.objects.abandon(key);
     }
   }
-
   private async commitStagedBlob(uploadId: string, sha256: string, size: number): Promise<string | null> {
     const r2Stream = new FixedLengthStream(size);
     const chunkCount = Math.ceil(size / WORLD_CHUNK_BYTES);
@@ -1894,26 +1915,19 @@ export class WorldSqlStore implements WorldToolFileApi {
       },
     });
     const r2Key = this.newScopedR2Key(sha256);
+    this.objects.begin(r2Key);
     try {
       await Promise.all([staged.pipeTo(r2Stream.writable), this.bucket.put(r2Key, r2Stream.readable)]);
       const received = hasher.digestHex();
-      if (received !== sha256) {
-        await this.bucket.delete(r2Key).catch(() => undefined);
-        return received;
-      }
+      if (received !== sha256) return received;
       const inserted = this.sql.exec(
         "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
-        sha256,
-        size,
-        r2Key,
+        sha256, size, r2Key,
       );
-      if (inserted.rowsWritten === 0) {
-        await this.bucket.delete(r2Key).catch(() => undefined);
-      }
+      if (inserted.rowsWritten) this.objects.published(r2Key);
       return null;
-    } catch (error) {
-      await this.bucket.delete(r2Key).catch(() => undefined);
-      throw error;
+    } finally {
+      this.objects.abandon(r2Key);
     }
   }
 
@@ -1982,6 +1996,9 @@ export class WorldSqlStore implements WorldToolFileApi {
       const chunkLength = Math.min(WORLD_CHUNK_BYTES, length - at);
       const chunk = await reader.readExact(chunkLength);
       if (!chunk) throw new Error("Truncated world blob part.");
+      // Concurrent streamed uploads may have consumed headroom since the
+      // up-front check. Recheck after each await, before allocating the chunk.
+      if (this.sql.databaseSize + chunk.length > WORLD_DATABASE_STAGING_LIMIT_BYTES) throw new Error("world_quota_exceeded");
       this.sql.exec(
         "INSERT OR REPLACE INTO world_upload_parts(upload_id, ordinal, bytes) VALUES (?, ?, ?)",
         uploadId,
@@ -2055,6 +2072,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     ) {
       throw new Error("World blob upload is invalid.");
     }
+    this.indexRoom();
     const existing = this.blobRow(sha256);
     if (existing) {
       if (existing.size !== size) throw new Error("Stored blob size does not match the upload.");
@@ -2124,7 +2142,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       row.size,
       row.r2_key,
     );
-    if (inserted.rowsWritten === 0) await this.bucket.delete(row.r2_key).catch(() => undefined);
+    if (inserted.rowsWritten === 0) this.objects.retire(row.r2_key);
     this.pinBlob(sha256);
     return true;
   }
@@ -2133,7 +2151,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const row = this.r2UploadRow(sha256);
     if (!row || row.upload_id !== uploadId) return;
     this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", sha256, uploadId);
-    await this.bucket.delete(row.r2_key).catch(() => undefined);
+    this.objects.retire(row.r2_key);
     await this.abortR2Upload(row);
   }
 
@@ -2319,19 +2337,19 @@ export class WorldSqlStore implements WorldToolFileApi {
    * One page of a schema-6 snapshot in path order: the live rows written before it merged with the history rows it
    * saw. Each path has at most one version visible to a generation, so the two never repeat a path.
    */
-  private snapshotRows<T extends EntryRow>(
+  private async snapshotRows<T extends EntryRow>(
     snapshot: ManifestRow,
     cursor: string,
     before: string | null,
     limit: number,
     includeCursor: boolean,
     withBlob: boolean,
-  ): T[] {
+  ): Promise<T[]> {
     if (snapshot.snap_gen === null) throw new Error("Manifest is not a generation snapshot.");
     const live = this.forkRow(snapshot.fork_id).head_manifest_id;
     const gen = snapshot.snap_gen;
     const after = includeCursor ? ">=" : ">";
-    const blobColumns = withBlob ? ", b.storage AS blob_storage, b.r2_key AS blob_r2_key" : "";
+    const blobColumns = withBlob ? ", b.storage AS blob_storage, b.r2_key AS blob_r2_key, b.pack_offset" : "";
     const blobJoin = withBlob ? "LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256" : "";
     const liveRows = this.sql
       .exec<T>(
@@ -2360,6 +2378,19 @@ export class WorldSqlStore implements WorldToolFileApi {
         ...(before === null ? [cursor, gen, gen, limit] : [cursor, before, gen, gen, limit]),
       )
       .toArray();
+    const cold = await this.archive.versions(gen, cursor, before, limit, includeCursor);
+    if (cold.length) {
+      const locators = withBlob ? await this.archive.locators(cold.flatMap((r) => r.blob_sha256 ? [r.blob_sha256] : [])) : undefined;
+      for (const row of cold) {
+        if (withBlob && row.blob_sha256) {
+          const blob = locators?.get(row.blob_sha256);
+          if (!blob) throw new Error("Missing workspace snapshot file.");
+          Object.assign(row, { blob_storage: blob.storage, blob_r2_key: blob.r2_key, pack_offset: blob.pack_offset });
+        } else if (withBlob) Object.assign(row, { blob_storage: null, blob_r2_key: null, pack_offset: null });
+        historyRows.push(row as EntryRow as T);
+      }
+      historyRows.sort((a, b) => compareStoredPaths(a.path, b.path));
+    }
     if (historyRows.length === 0) return liveRows;
     const merged: T[] = [];
     let left = 0;
@@ -2398,7 +2429,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         .exec<TarEntryRow>(
           `SELECT ${DIRENT_PATH_EXPR} AS path,
                   n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target,
-                  b.storage AS blob_storage, b.r2_key AS blob_r2_key
+                  b.storage AS blob_storage, b.r2_key AS blob_r2_key, b.pack_offset
              FROM world_dirents d
              JOIN world_nodes n ON n.node_id = d.node_id
              LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
@@ -2418,7 +2449,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       .exec<TarEntryRow>(
         `SELECT ${DIRENT_PATH_EXPR} AS path,
                 n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target,
-                b.storage AS blob_storage, b.r2_key AS blob_r2_key
+                b.storage AS blob_storage, b.r2_key AS blob_r2_key, b.pack_offset
            FROM world_dirents d
            JOIN world_nodes n ON n.node_id = d.node_id
            LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
@@ -2490,6 +2521,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     // A snapshot is a generation, not a copy: it sees the live rows written before it, and every row a later change
     // replaces or deletes moves to world_history (see retireLiveRow). Its revision stays NULL so that world code from
     // before schema 6, which cannot read it, refuses to export it rather than sending an empty tree.
+    this.indexRoom();
     const gen = this.snapGen();
     const currentParentId = this.getLiveParentId(live);
     let manifestId = sha256StringHexSync(JSON.stringify([forkId, "snapshot", live, gen, revision]));
@@ -2537,7 +2569,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const crossing = new Set<string>();
     for (const rawPath of paths) {
       const normalized = normalizeWorldPath(rawPath);
-      if (fenced.some(([prefix]) => pathWithin(normalized, prefix))) {
+      if (fenced.some(([prefix]) => !prefix || pathWithin(normalized, prefix))) {
         crossing.add(normalized);
       }
     }
@@ -2565,6 +2597,12 @@ export class WorldSqlStore implements WorldToolFileApi {
           this.noteChange(forkId, path, "delete");
         }
         fences[path] = revision;
+      }
+      // A single conservative fence replaces old per-path barriers. This never
+      // authorizes a stale write and bounds the size of the JSON metadata row.
+      if (Object.keys(fences).length > 512) {
+        for (const key of Object.keys(fences)) delete fences[key];
+        fences[""] = revision;
       }
       this.sql.exec(
         "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -2603,6 +2641,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       const path = normalizeWorldPath(input);
       const parts = direntParts(path);
       const under = `${path}/`;
+      this.archive.scrub(path, gen);
       // Snapshots sealed before schema 6 hold full copies.
       const affected = this.sql
         .exec<{ manifest_id: string }>(
@@ -2706,7 +2745,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     manifestId: string,
     options: { cursor?: string; limit?: number } = {},
   ): Promise<{ entries: WorldEntry[]; cursor?: string } | null> {
-    const meta = this.manifestRow(manifestId);
+    const meta = this.manifestRow(manifestId) ?? await this.archive.get("m", manifestId);
     if (!meta) return null;
     const limit = Math.max(
       1,
@@ -2714,7 +2753,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     );
     const rows =
       meta.snap_gen !== null
-        ? this.snapshotRows<EntryRow>(meta, options.cursor ?? "", null, limit + 1, false, false)
+        ? await this.snapshotRows<EntryRow>(meta, options.cursor ?? "", null, limit + 1, false, false)
         : this.manifestEntries(manifestId, options.cursor ?? "", limit + 1);
     const entries = rows.slice(0, limit).map(rowEntry);
     const next = rows.length > limit ? entries.at(-1)?.path : undefined;
@@ -2771,6 +2810,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     if (receipt) {
       return { missingBlobs: [], revision: receipt.revision, previousRevision: receipt.previous_revision };
     }
+    if (pushed.entries.length || pushed.pushId) this.indexRoom(512 + pushed.entries.length * 2048);
     const input = view ? this.storedViewChanges(pushed, view) : pushed;
     const forkId = this.forkRow().fork_id;
     const previousRevision = this.revision(forkId);
@@ -2952,6 +2992,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     const now = this.now();
     const seen = this.saveAccessCache.get(key);
     if (seen !== undefined && now - seen < 3_600_000) return;
+    // Refreshing a read lease must never reject an export under pressure.
+    // For a nonexistent view there is no stored save which can expire yet.
+    if (!this.entryRow(savePrefix(key), this.liveManifest())) return;
     this.saveAccessCache.set(key, now);
     this.sql.exec(
       "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -3088,6 +3131,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     deleted: string[];
     baseRevision?: number;
   }): Promise<{ missingBlobs: string[]; revision: number }> {
+    if (input.entries.length) this.indexRoom(input.entries.length * 2048);
     const forkId = this.forkRow().fork_id;
     const manifest = this.liveManifest(forkId);
     if (input.baseRevision !== undefined) {
@@ -3414,64 +3458,61 @@ export class WorldSqlStore implements WorldToolFileApi {
     };
   }
 
-  exportBlob(
-    sha256: string,
-  ): { size: number; body: ReadableStream<Uint8Array> } | null {
-    if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
-    const blob = this.blobRow(sha256);
-    if (!blob) return null;
-    const store = this;
-    if (blob.storage === "r2") {
-      const r2Key = this.blobR2Key(blob);
-      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-      return {
-        size: blob.size,
-        body: new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            if (!reader) {
-              const object = await store.bucket.get(r2Key);
-              if (!object) throw new Error(`Missing world R2 blob ${sha256}.`);
-              reader = (object.body as ReadableStream<Uint8Array>).getReader();
-            }
-            const next = await reader.read();
-            if (next.done) {
-              controller.close();
-              return;
-            }
-            controller.enqueue(next.value);
-          },
-          async cancel() {
-            await reader?.cancel();
-          },
-        }),
-      };
+  /** The incremental client asks for the files in apply order. Resolve the entire
+   * group before sending even the first byte (a missing file means re-list). */
+  async download(sha256s: string[]): Promise<Uint8Array | null> {
+    if (!sha256s.length || sha256s.length > 64 || sha256s.some((sha) => !/^[0-9a-f]{64}$/u.test(sha))) {
+      throw new Error("Invalid world download.");
     }
-    let ordinal = 0;
-    const chunkCount = blob.size === 0 ? 0 : Math.ceil(blob.size / WORLD_CHUNK_BYTES);
-    return {
-      size: blob.size,
-      body: new ReadableStream<Uint8Array>({
-        pull(controller) {
-          if (ordinal >= chunkCount) {
-            controller.close();
-            return;
-          }
-          const row = store.sql
-            .exec<ChunkRow>(
-              `SELECT c.bytes FROM world_blob_chunks bc JOIN world_chunks c ON c.sha256 = bc.chunk_sha256
-                WHERE bc.blob_sha256 = ? AND bc.ordinal = ?`,
-              sha256,
-              ordinal,
-            )
-            .toArray()[0];
-          if (!row) throw new Error(`Missing world blob chunk ${sha256}#${ordinal}.`);
-          ordinal += 1;
-          controller.enqueue(byteView(row.bytes));
-        },
-      }),
-    };
+    const rows = this.blobRows(sha256s);
+    const missing = sha256s.filter((sha) => !rows.has(sha));
+    if (missing.length) for (const [sha, file] of await this.archive.locators(missing)) rows.set(sha, file);
+    let total = 0;
+    for (const sha of sha256s) {
+      const row = rows.get(sha);
+      if (!row) return null;
+      total += row.size;
+      if (total > WORLD_READ_LIMIT_BYTES) throw new Error("World download exceeds 8 MiB.");
+    }
+    const token = Symbol("download");
+    this.streamingExports.set(token, this.now());
+    try {
+      const files = new Map<string, Uint8Array>();
+      await readPacked(this.bucket, rows.values(), files);
+      const result = new Uint8Array(total);
+      let offset = 0;
+      for (const sha of sha256s) {
+        const row = rows.get(sha)!;
+        const bytes = files.get(sha) ?? await this.blobBytes(sha, 0, row.size);
+        if (bytes.byteLength !== row.size) throw new Error("Truncated world download.");
+        result.set(bytes, offset);
+        offset += row.size;
+      }
+      return result;
+    } finally {
+      this.streamingExports.delete(token);
+    }
   }
 
+  async exportBlob(
+    sha256: string,
+    range?: { offset: number; length: number },
+  ): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null> {
+    if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
+    const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
+    if (!blob) return null;
+    const { offset, length } = range ?? { offset: 0, length: blob.size };
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) ||
+        offset < 0 || length < 0 || offset + length > blob.size) throw new Error("Invalid world range.");
+    // Finish reading small files before returning the stream: no stale SQLite
+    // chunk cursor or location can survive migration, repacking, or collection.
+    if (length <= WORLD_READ_LIMIT_BYTES) {
+      const bytes = await this.blobBytes(sha256, offset, length);
+      return { size: length, body: new Response(bytes).body! };
+    }
+    const object = await this.bucket.get(this.blobR2Key(blob), range ? { range } : {});
+    return object ? { size: length, body: object.body } : null;
+  }
   private fetchSingleChunkBlobsByShas(
     shas: readonly string[],
   ): Map<string, Uint8Array> {
@@ -3494,18 +3535,19 @@ export class WorldSqlStore implements WorldToolFileApi {
     return prefetched;
   }
 
-  blobLocation(sha256: string): { size: number; r2Key?: string } | null {
+  async blobLocation(sha256: string): Promise<{ size: number; r2Key?: string } | null> {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
-    const blob = this.blobRow(sha256);
+    const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
     if (!blob) return null;
-    return blob.storage === "r2" ? { size: blob.size, r2Key: this.blobR2Key(blob) } : { size: blob.size };
+    return blob.storage === "r2" && blob.pack_offset === null && blob.size > WORLD_R2_THRESHOLD_BYTES
+      ? { size: blob.size, r2Key: this.blobR2Key(blob) } : { size: blob.size };
   }
 
-  exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}): {
+  async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}): Promise<{
     manifestId: string;
     revision: number;
     body: ReadableStream<Uint8Array>;
-  } {
+  }> {
     if (view?.key) this.touchSave(view.key);
     if (this.pendingChanges) {
       throw new Error("World cannot be exported during a mutation.");
@@ -3513,7 +3555,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const fork = this.forkRow();
     const forkId = fork.fork_id;
     const exportedManifestId = manifestId ?? fork.head_manifest_id;
-    const manifest = this.manifestRow(exportedManifestId);
+    const manifest = this.manifestRow(exportedManifestId) ?? await this.archive.get("m", exportedManifestId);
     if (!manifest) {
       throw new Error(`World manifest not found: ${exportedManifestId}`);
     }
@@ -3581,6 +3623,15 @@ export class WorldSqlStore implements WorldToolFileApi {
         groupShas: readonly string[],
       ): AsyncGenerator<Uint8Array> {
         const prefetched = store.fetchSingleChunkBlobsByShas(groupShas);
+        const packed = new Map<string, BlobRow>();
+        for (const row of groupRows) {
+          if (row.pack_offset === null || !row.blob_sha256) continue;
+          packed.set(row.blob_sha256, {
+            sha256: row.blob_sha256, size: row.size, storage: "r2",
+            r2_key: row.blob_r2_key, pack_offset: row.pack_offset,
+          });
+        }
+        await readPacked(store.bucket, packed.values(), prefetched);
         try {
           for (const row of groupRows) {
             const entry = rowEntry(row);
@@ -3591,7 +3642,7 @@ export class WorldSqlStore implements WorldToolFileApi {
               entry.kind === "file" &&
               entry.sha256 &&
               entry.size > 0 &&
-              row.blob_storage === "r2"
+              row.blob_storage === "r2" && row.pack_offset === null
             ) {
               deferred.push({ path: entry.path, sha256: entry.sha256, size: entry.size, mode: entry.mode, mtime: entry.mtime });
               continue;
@@ -3615,6 +3666,8 @@ export class WorldSqlStore implements WorldToolFileApi {
               const cached = prefetched.get(entry.sha256);
               if (cached) {
                 pushPart(cached.subarray(0, entry.size));
+              } else if (row.pack_offset !== null) {
+                throw new Error("Missing prefetched world range.");
               } else if (row.blob_storage === "r2") {
                 const pre = flushParts();
                 if (pre) {
@@ -3684,7 +3737,15 @@ export class WorldSqlStore implements WorldToolFileApi {
         let groupRows: TarEntryRow[] = [];
         const groupShaSet = new Set<string>();
         let groupBytes = 0;
+        let packBytes = 0;
         for (const row of rows) {
+          if (row.pack_offset !== null && packBytes + row.size > PACK_BYTES) {
+            yield* emitBoundedGroup(groupRows, [...groupShaSet]);
+            groupRows = [];
+            groupShaSet.clear();
+            groupBytes = packBytes = 0;
+          }
+          if (row.pack_offset !== null) packBytes += row.size;
           const prefetchable =
             row.kind === "file" &&
             row.blob_sha256 !== null &&
@@ -3701,7 +3762,7 @@ export class WorldSqlStore implements WorldToolFileApi {
               yield* emitBoundedGroup(groupRows, [...groupShaSet]);
               groupRows = [];
               groupShaSet.clear();
-              groupBytes = 0;
+              groupBytes = packBytes = 0;
             }
             groupShaSet.add(row.blob_sha256!);
             groupBytes += row.size;
@@ -3718,7 +3779,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         let includeCursor = true;
         for (;;) {
           const rows = snapshot
-            ? store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
+            ? await store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
             : store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
@@ -3756,6 +3817,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       body: new ReadableStream<Uint8Array>({
         async pull(controller) {
           try {
+            store.streamingExports.set(exportToken, store.now());
             const next = await iterator.next();
             if (next.done) {
               finishExport();
@@ -3775,7 +3837,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   /**
-   * True while an export started within WORLD_EXPORT_GC_FENCE_MS is still streaming. An export nobody finishes or
+   * While a read is active or an export pulled a chunk within WORLD_EXPORT_GC_FENCE_MS. An export nobody finishes or
    * cancels stops holding collection back after that long.
    */
   exportsStreaming(): boolean {
@@ -3799,8 +3861,8 @@ export class WorldSqlStore implements WorldToolFileApi {
     if (this.earliestPinExpiry() !== null && this.earliestPinExpiry()! <= this.now()) {
       for (const row of this.sql
         .exec<{ sha256: string }>(
-          "DELETE FROM world_blob_pins WHERE expires_at <= ? RETURNING sha256",
-          this.now(),
+          "DELETE FROM world_blob_pins WHERE sha256 IN (SELECT sha256 FROM world_blob_pins WHERE expires_at <= ? LIMIT ?) RETURNING sha256",
+          this.now(), limit,
         )
         .toArray()) {
         this.sql.exec("INSERT OR IGNORE INTO world_gc_blobs(sha256) VALUES (?)", row.sha256);
@@ -3843,12 +3905,14 @@ export class WorldSqlStore implements WorldToolFileApi {
       if (!this.blobReferenced(sha256)) this.dropBlob(sha256);
     }
     if (candidates.length === limit) more = true;
-    await this.deleteR2Garbage(limit);
+    // Clear the dirty bit before yielding: another mutation can set it again.
     if (more) {
       this.markGcDirty();
     } else {
       this.clearGcDirty();
     }
+    await this.deleteR2Garbage(limit);
+    await this.objects.drain(limit);
     return more;
   }
 
@@ -3937,9 +4001,19 @@ export class WorldSqlStore implements WorldToolFileApi {
   private dropBlob(sha256: string): void {
     const blob = this.blobRow(sha256);
     if (!blob) return;
-    if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(this.scopedR2Prefix())) {
-      this.sql.exec("INSERT OR IGNORE INTO world_r2_garbage(r2_key) VALUES (?)", blob.r2_key);
+    this.unlinkStorage(blob);
+    this.sql.exec("DELETE FROM world_blobs WHERE sha256 = ? AND r2_key IS ?", sha256, blob.r2_key);
+  }
+
+  private unlinkStorage(blob: BlobRow): void {
+    const { sha256 } = blob;
+    this.sql.exec("DELETE FROM world_stage WHERE sha256 = ?", sha256);
+    if (blob.pack_offset !== null && blob.r2_key) {
+      releaseMember(this.sql, blob.r2_key, blob.size);
+    } else if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(this.scopedR2Prefix())) {
+      if (!this.archive.shared(blob.r2_key)) this.objects.retire(blob.r2_key);
     }
+    if (blob.storage !== "sqlite") return;
     const chunks = this.sql
       .exec<{ chunk_sha256: string }>(
         "DELETE FROM world_blob_chunks WHERE blob_sha256 = ? RETURNING chunk_sha256",
@@ -3953,7 +4027,6 @@ export class WorldSqlStore implements WorldToolFileApi {
         chunk,
       );
     }
-    this.sql.exec("DELETE FROM world_blobs WHERE sha256 = ? AND r2_key IS ?", sha256, blob.r2_key);
   }
 
   /**
