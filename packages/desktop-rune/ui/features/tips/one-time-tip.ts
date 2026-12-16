@@ -19,6 +19,8 @@ const subscribe = (listener: () => void) => {
 };
 const readClaim = () => claimed;
 
+const TYPING_QUIET_MS = 5000;
+
 export type OneTimeTip = { open: boolean; dismiss: () => void };
 
 /**
@@ -46,13 +48,23 @@ export function useOneTimeTip({ id, seenKey, wanted, settleMs = 1200 }: { id: Ac
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!ready) return;
-    const timer = setTimeout(() => {
+    const show = () => {
       if (claimed !== null && claimed !== id) return;
       claimed = id;
       for (const listener of listeners) listener();
       setOpen(true);
-    }, settleMs);
-    return () => clearTimeout(timer);
+    };
+    let timer = setTimeout(show, settleMs);
+    // The dialog takes the keyboard: opened mid-sentence, it would eat the words and a space would press its button.
+    const stopListening = globalThis.stella?.on?.("ev", (event) => {
+      if (event.e !== "input") return;
+      clearTimeout(timer);
+      timer = setTimeout(show, Math.max(settleMs, TYPING_QUIET_MS));
+    });
+    return () => {
+      clearTimeout(timer);
+      stopListening?.();
+    };
   }, [id, ready, settleMs]);
 
   const dismiss = useCallback(() => {
