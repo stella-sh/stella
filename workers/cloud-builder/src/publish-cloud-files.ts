@@ -24,7 +24,7 @@ type Task = {
 
 const device = (task: Pick<Task, "threadId" | "agentRole">) => `cloud:${turnSaveKey(task)}`;
 const digestOf = (id: string, path: string) => createHash("sha256").update(deviceFileCopyDigestInput(id, path)).digest("hex");
-const limit = DEVICE_FILE_COPY_LIMITS.maxLocatePaths;
+const batchSize = DEVICE_FILE_COPY_LIMITS.maxLocatePaths;
 
 // Drive's direct upload checks quota and records cleanup debt before writing.
 // Pin every chunk to the original hash so workspace changes cannot splice versions.
@@ -65,32 +65,40 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
   const entries = [...paths].flatMap((sourcePath) => {
     const stored = cloudFilePath(deviceId, sourcePath);
     return stored ? [{ sourcePath, stored }] : [];
-  }).slice(0, limit);
+  });
   if (!entries.length) return;
   const world = releasingStub(env.WORLDS.getByName(await worldName(task.ownerId)));
   const gate = ownerGateStub(env.OWNER_GATES, task.ownerId);
   const call = async (name: string, args: unknown) => unwrapRpc(await gate.ownerInternal({ name, args, ownerGeneration: task.ownerGeneration }));
-  const files: (DeviceFileRecordInput & { sha256: string })[] = [];
-  for (const { stored, sourcePath } of entries) {
-    const entry = await world.stat(stored).catch(() => null);
-    if (entry?.kind !== "file" || !entry.sha256) continue;
-    const name = sourcePath.split("/").at(-1)!;
-    const file = { sourcePath, sha256: entry.sha256, sizeBytes: entry.size, contentType: attachmentContentType({ name, declared: contentTypeForName(name) }) };
-    let drivePath: string | undefined;
-    if (env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
-      const folder = deviceFileCopyDigestFolder(digestOf(deviceId, sourcePath));
-      const destination = `${HIDDEN_DEVICE_FILES_DRIVE_FOLDER}/Cloud/${folder}/${name}`;
-      drivePath = await copyFile(call, env.DRIVE, destination, file, (offset, length) =>
-        world.readFile(stored, { offset, length, sha256: file.sha256 }),
-      ).catch((error: unknown) => {
-        const code = (error as { code?: unknown })?.code;
-        console.warn(JSON.stringify({ event: "cloud_link_copy_unavailable", turnId: task.turnId, code: typeof code === "string" ? code : "storage" }));
-        return undefined;
-      });
+  // Flush each page before copying more bytes. Retry a changed file or a
+  // removed copy, but do not rewrite the same upload on a View/reply replay.
+  for (let start = 0; start < entries.length; start += batchSize) {
+    const batch = entries.slice(start, start + batchSize);
+    const versions = await call("drive.cloudFileVersions", {
+      deviceId, paths: batch.map(({ sourcePath }) => sourcePath),
+    }) as Record<string, string>;
+    const files: (DeviceFileRecordInput & { sha256: string })[] = [];
+    for (const { stored, sourcePath } of batch) {
+      const entry = await world.stat(stored).catch(() => null);
+      if (entry?.kind !== "file" || !entry.sha256 || versions[sourcePath] === entry.sha256) continue;
+      const name = sourcePath.split("/").at(-1)!;
+      const file = { sourcePath, sha256: entry.sha256, sizeBytes: entry.size, contentType: attachmentContentType({ name, declared: contentTypeForName(name) }) };
+      let drivePath: string | undefined;
+      if (env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
+        const folder = deviceFileCopyDigestFolder(digestOf(deviceId, sourcePath));
+        const destination = `${HIDDEN_DEVICE_FILES_DRIVE_FOLDER}/Cloud/${folder}/${name}`;
+        drivePath = await copyFile(call, env.DRIVE, destination, file, (offset, length) =>
+          world.readFile(stored, { offset, length, sha256: file.sha256 }),
+        ).catch((error: unknown) => {
+          const code = (error as { code?: unknown })?.code;
+          console.warn(JSON.stringify({ event: "cloud_link_copy_unavailable", turnId: task.turnId, code: typeof code === "string" ? code : "storage" }));
+          return undefined;
+        });
+      }
+      files.push({ ...file, ...(drivePath ? { drivePath } : {}) });
     }
-    files.push({ ...file, ...(drivePath ? { drivePath } : {}) });
+    if (files.length) await call("drive.recordCloudFiles", { deviceId, files });
   }
-  if (files.length) await call("drive.recordCloudFiles", { deviceId, files });
 }
 
 // The View is posted before the save is flushed. Give it the stable address
@@ -111,7 +119,7 @@ export async function cloudViewLinks(
       const parts = value.slice(drivePrefix.length).split("/");
       return parts.every(part => part && !part.startsWith(".")) ? value : null;
     }
-    if (!cloudFilePath(deviceId, value) || (paths.size >= limit && !paths.has(value))) return null;
+    if (!cloudFilePath(deviceId, value)) return null;
     paths.add(value);
     return value;
   };
@@ -124,5 +132,40 @@ export async function cloudViewLinks(
   return { ...rewritten, paths };
 }
 
-export const cloudViewPathsKey = (turn: { turnId: string; attemptGeneration?: number }) =>
+// This transient queue belongs to one container turn and is removed by its
+// normal terminal cleanup. A full page stays below 128 KiB even at the world
+// path byte limit. The unpaged key can exist on an in-flight pre-upgrade turn.
+const viewKey = (turn: { turnId: string; attemptGeneration?: number }) =>
   `linkedViewFiles:${turn.turnId}:${turn.attemptGeneration ?? 0}`;
+
+export async function pendingViewPaths(
+  storage: Pick<DurableObjectStorage, "list" | "get">, turn: Parameters<typeof viewKey>[0],
+) {
+  const key = viewKey(turn);
+  const pages = await storage.list<string[]>({ prefix: `${key}:` });
+  return new Set([...(await storage.get<string[]>(key) ?? []), ...[...pages.values()].flat()]);
+}
+
+export async function rememberViewPaths(
+  storage: DurableObjectStorage, turn: Parameters<typeof viewKey>[0], paths: Set<string>,
+) {
+  await storage.transaction(async (txn) => {
+    const previous = await pendingViewPaths(txn, turn);
+    const added = [...paths].filter(path => !previous.has(path));
+    if (!added.length) return;
+    // Bound turn cleanup keys and memory. Reject before publishing this View;
+    // never silently discard paths from another View or return broken aliases.
+    if (previous.size + added.length > 2048) throw new Error("A cloud task can link up to 2048 workspace files per turn.");
+    const all = [...previous, ...added];
+    const key = viewKey(turn);
+    const pages: Record<string, string[]> = {};
+    // Preserve full pages; migrate the old unpaged key on the first append.
+    const tail = previous.size - previous.size % batchSize;
+    const first = tail && await txn.get(key) ? 0 : tail;
+    for (let start = first; start < all.length; start += batchSize) {
+      pages[`${key}:${String(start).padStart(4, "0")}`] = all.slice(start, start + batchSize);
+    }
+    await txn.put(pages);
+    await txn.delete(key);
+  });
+}

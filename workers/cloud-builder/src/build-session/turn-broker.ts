@@ -1,4 +1,4 @@
-import { cloudViewPathsKey } from "../publish-cloud-files.js";
+import { rememberViewPaths } from "../publish-cloud-files.js";
 import { sha256BytesHex } from "../hash.js";
 import { serveAgentMoveRequest } from "./agent-move.js";
 import { serveAgentMessageRequest } from "./agent-message.js";
@@ -1148,13 +1148,7 @@ const handleBrokerLocalRequest = async (
       return await serveAgentHelpersRequest(host.env, turn, body);
     }
     if (target.kind === "view") {
-      return await serveAgentViewRequest(host.env, turn, body, async (paths) => {
-        const key = cloudViewPathsKey(turn);
-        await host.ctx.storage.transaction(async (txn) => {
-          const previous = await txn.get<string[]>(key) ?? [];
-          await txn.put(key, [...new Set([...previous, ...paths])].slice(-50));
-        });
-      });
+      return await serveAgentViewRequest(host.env, turn, body, (paths) => rememberViewPaths(host.ctx.storage, turn, paths));
     }
     if (target.kind === "activity") {
       return await serveAgentActivityRequest(host.env, turn, body);
