@@ -405,8 +405,21 @@ export function useChatScrollManagement({
   useEffect(() => () => { if (placeTimerRef.current) clearTimeout(placeTimerRef.current); }, []);
 
   const letGoOfPlace = useCallback(() => {
-    if (keepRef.current) setFollow(true);
-  }, [setFollow]);
+    if (!keepRef.current) return;
+    // A replacement has no surviving anchor. Restoring follow alone leaves
+    // the old offset inside the new window when it already fills the screen.
+    placeRef.current = null;
+    // Old and new offsets aren't comparable. Don't count the jump between
+    // them as the reader scrolling up, even when the replacement is shorter.
+    metricsRef.current = null;
+    programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+    programmaticToEndRef.current = false;
+    setFollow(true);
+    requestAnimationFrame(() => {
+      if (!followRef.current || isUserScrollingRef.current) return;
+      void engine().scroll.to(scrollId, "end", { animate: false });
+    });
+  }, [scrollId, setFollow]);
   /**
    * The working indicator's row took room again while the list keeps its place since the app went
    * away: on a phone back from the background mid-reply, the row collapses while the reconnect

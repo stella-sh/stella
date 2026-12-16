@@ -579,30 +579,6 @@ export const ChatTimeline = memo(function ChatTimeline({
   const settling = useSettledLanding(phone ? settledLandingAt : undefined);
   const tokens = useTokens();
   const { rows, pending, olderPending } = useShownRows(incomingRows, conversationId);
-  // Page on projected rows, not raw journal entries or a scroll gesture. A lone
-  // schedule card still needs history. Continue even across entirely silent pages.
-  const seekingVisibleHistory = incomingRows.length < 16 &&
-    Boolean(hasOlderEvents) && Boolean(onLoadOlder) && !historyNotice;
-  const [seekRetry, setSeekRetry] = useState(0);
-  useEffect(() => {
-    if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    let live = true;
-    // Refused for now (the socket's history budget, a cached window not yet confirmed): asked again shortly.
-    const again = () => {
-      if (live) retry = setTimeout(() => setSeekRetry((n) => n + 1), SEEK_HISTORY_RETRY_MS);
-    };
-    void Promise.resolve(onLoadOlder()).then(
-      (started) => {
-        if (started === false) again();
-      },
-      again,
-    );
-    return () => {
-      live = false;
-      if (retry) clearTimeout(retry);
-    };
-  }, [isLoadingOlder, onLoadOlder, seekRetry, seekingVisibleHistory]);
   const [replyHandoffController] = useState(createReplyHandoffController);
   const askRecords = useConversationUserAskRecords(conversationId);
   const [indicatorVacated, setIndicatorVacated] = useState(false);
@@ -736,7 +712,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   }, [conversationId, jumpingToLatest, listItems, phone, scrollFlags, seenAt]);
   // A window replaced under a phone's list that kept its place has nothing left to keep it at.
   const letGoOfPlace = list?.letGoOfPlace;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!replacedRef.current) return;
     replacedRef.current = false;
     letGoOfPlace?.();
@@ -828,6 +804,34 @@ export const ChatTimeline = memo(function ChatTimeline({
   const deferRows = landingId !== null && admitted !== landingId;
   const shownRef = useRef(listItems);
   const shownItems = deferRows ? shownRef.current : listItems;
+  // Page on projected rows, not raw journal entries or a scroll gesture. A lone
+  // schedule card still needs history. Continue even across entirely silent pages.
+  // Row count is only a first estimate. On a tall display, or with compact
+  // rows, the entire list may still fit. That list can't fire a scroll edge.
+  const [visiblePrefix, setVisiblePrefix] = useState(0);
+  const allRowsInView = shownItems.length > 0 && visiblePrefix >= shownItems.length;
+  const seekingVisibleHistory = (incomingRows.length < 16 || allRowsInView) &&
+    Boolean(hasOlderEvents) && Boolean(onLoadOlder) && !historyNotice;
+  const [seekRetry, setSeekRetry] = useState(0);
+  useEffect(() => {
+    if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let live = true;
+    // Refused for now (the socket's history budget, a cached window not yet confirmed): asked again shortly.
+    const again = () => {
+      if (live) retry = setTimeout(() => setSeekRetry((n) => n + 1), SEEK_HISTORY_RETRY_MS);
+    };
+    void Promise.resolve(onLoadOlder()).then(
+      (started) => {
+        if (started === false) again();
+      },
+      again,
+    );
+    return () => {
+      live = false;
+      if (retry) clearTimeout(retry);
+    };
+  }, [isLoadingOlder, onLoadOlder, seekRetry, seekingVisibleHistory]);
   useLayoutEffect(() => {
     shownRef.current = shownItems;
   }, [shownItems]);
@@ -883,6 +887,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const inViewRef = useRef<{ first: number; last: number } | null>(null);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
+      setVisiblePrefix(r.first === 0 && r.end > 0 ? r.last + 1 : 0);
       if (r.end <= r.first) return;
       inViewRef.current = { first: r.first, last: r.last };
       rowVisibility.update(r.first, r.last);
