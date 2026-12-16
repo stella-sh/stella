@@ -359,6 +359,30 @@ export class ConversationImages {
     if (!text.includes(IMAGE_REF_PREFIX)) return [text];
     // Anthropic's form changes the object around the reference, not only the string.
     if (text.includes('"type":"base64"')) return [await this.#rewriteParsedBody(text)];
+    const counts = { urls: 0, inlined: 0, missing: 0 };
+    const parts = await this.#rewriteText(text, counts);
+    this.#report(counts);
+    return parts;
+  }
+
+  /**
+   * The same for a request written a piece at a time, each piece whole JSON values (no string is cut), filled in as
+   * the upload asks for them. Only the OpenAI form comes this way.
+   */
+  async *rewritePieces(pieces: Iterable<string>): AsyncGenerator<string> {
+    const counts = { urls: 0, inlined: 0, missing: 0 };
+    for (const piece of pieces) {
+      if (!piece.includes(IMAGE_REF_PREFIX)) yield piece;
+      else yield* await this.#rewriteText(piece, counts);
+    }
+    this.#report(counts);
+  }
+
+  #report(counts: { urls: number; inlined: number; missing: number }): void {
+    if (counts.inlined > 0 || counts.missing > 0) this.#log("conversation_image_request_fallback", counts);
+  }
+
+  async #rewriteText(text: string, counts: { urls: number; inlined: number; missing: number }): Promise<string[]> {
     const found: Array<{ start: number; end: number; value: string }> = [];
     const bareRefs = new Set<string>();
     const urlRefs = new Set<string>();
@@ -385,7 +409,7 @@ export class ConversationImages {
       done = end + 1;
     }
     parts.push(text.slice(done));
-    images.report();
+    images.add(counts);
     // In pieces: the upload sends them in order, so the filled-in request is never one more whole copy.
     return parts;
   }
@@ -519,6 +543,11 @@ export class ConversationImages {
       },
       report: () => {
         if (inlined > 0 || missing > 0) this.#log("conversation_image_request_fallback", { urls, inlined, missing });
+      },
+      add: (counts: { urls: number; inlined: number; missing: number }) => {
+        counts.urls += urls;
+        counts.inlined += inlined;
+        counts.missing += missing;
       },
     };
   }
