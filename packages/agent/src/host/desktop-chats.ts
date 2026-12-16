@@ -155,6 +155,8 @@ import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts"
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
+import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
+import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
@@ -295,7 +297,7 @@ export const claudeSignInNoteText = (
     `Claude Code on ${where} can't answer since ${new Date(since).toISOString()}: its Claude sign-in${held.email ? ` (${held.email})` : ""} there has ended or was refused, so work there that runs on Claude waits for a sign-in instead of failing. Waiting there:`,
     ...held.tasks.map((task) => `- ${task.description} (thread_id: ${task.threadId})`),
     ...(held.reply ? ["- your own reply in this chat"] : []),
-    `They continue by themselves, with their context, as soon as someone signs in to Claude on ${computer.name} (Settings › AI plans there), or when the login answers again (that computer tries it every few minutes, in case Anthropic refused it by mistake); they give up after 12 hours. Until then history.threads() shows them as waiting for a Claude sign-in, and messages to them wait too.`,
+    `They continue by themselves, with their context, as soon as someone signs in to Claude on ${computer.name} (in the Account menu there), or when the login answers again (that computer tries it every few minutes, in case Anthropic refused it by mistake); they give up after 12 hours. Until then history.threads() shows them as waiting for a Claude sign-in, and messages to them wait too.`,
     "Only the user can sign in, so tell them when they're next around if it matters to them. A task that can't wait can be carried on elsewhere with send_message's destination (the cloud or another computer), or stopped.",
   ].join("\n");
 };
@@ -420,6 +422,7 @@ export type DesktopChatsOptions = {
   simulateSafeguardBlocks?: boolean;
   setStellaModel?(pick: string): void | Promise<void>;
   emit(payload: PiChatEventsPayload): void;
+  planReadingsChanged?(): void;
   report(error: unknown): void;
 };
 
@@ -563,6 +566,11 @@ export function desktopChats(options: DesktopChatsOptions) {
   const placedThreads = new Map<string, string>();
   const directory = path.join(options.dataDir, "agent");
   const historyIndex = historyIndexes(path.join(directory, "history-index"));
+  const readings = planReadings({
+    file: path.join(directory, PLAN_READINGS_FILE),
+    changed: () => options.planReadingsChanged?.(),
+    report: options.report,
+  });
 
   const activeFile = path.join(directory, "active.json");
   let active: Promise<Set<string>> | undefined;
@@ -1591,7 +1599,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     if (await chatGptUnavailable(pick)) {
       throw new Error(
-        `"${reference}" runs on your ChatGPT plan, and this computer isn't signed in to ChatGPT. Sign in with ChatGPT in Settings › AI plans on this computer, or pick another model.`,
+        `"${reference}" runs on your ChatGPT plan, and this computer isn't signed in to ChatGPT. Sign in with ChatGPT in the Account menu on this computer, or pick another model.`,
       );
     }
     if (pick?.kind === "engine" && pick.engine === ANTIGRAVITY_CLI_PROVIDER_ID) {
@@ -1696,7 +1704,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           const name = there?.label?.trim() || deviceId;
           if (there?.online && there.availability && !there.availability.capabilities.includes("claude-code")) {
             throw new Error(
-              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (Settings › AI plans there) and try again, or start the agent in the cloud with destination "cloud".`,
+              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (in the Account menu there) and try again, or start the agent in the cloud with destination "cloud".`,
             );
           }
         }
@@ -1707,7 +1715,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           if (signedIn && !signedIn.includes("chatgpt")) {
             const name = there?.label?.trim() || deviceId;
             throw new Error(
-              `${name} isn't signed in to ChatGPT, so "${model}" can't run there and nothing was started. Pick a model that runs there (see the devices list), or ask the user to sign in with ChatGPT in Settings › AI plans on ${name}.`,
+              `${name} isn't signed in to ChatGPT, so "${model}" can't run there and nothing was started. Pick a model that runs there (see the devices list), or ask the user to sign in with ChatGPT in the Account menu on ${name}.`,
             );
           }
         }
@@ -1717,7 +1725,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           if (signedIn && !signedIn.includes("antigravity")) {
             const name = there?.label?.trim() || deviceId;
             throw new Error(
-              `${name} isn't signed in to Google Antigravity, so "${model}" can't run there and nothing was started. Pick a computer that is (see the devices list), or ask the user to sign in with Google under Settings › AI plans on ${name}.`,
+              `${name} isn't signed in to Google Antigravity, so "${model}" can't run there and nothing was started. Pick a computer that is (see the devices list), or ask the user to sign in with Google in the Account menu on ${name}.`,
             );
           }
         }
@@ -2470,6 +2478,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           context,
         );
         harnessRef = harness;
+        readings.observe(harness);
         const initialPick = parseModelPick(options.stellaModel?.());
         const initialEngine = initialPick?.kind === "engine" ? cliEngineOf(initialPick.engine) : undefined;
         const initialModel = initialEngine ? initialEngine.ensureModel(initialPick!.kind === "engine" ? initialPick!.modelId : "default") : stellaModelRef("orchestrator");

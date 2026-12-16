@@ -1715,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Velg modell",
       "upgrade": "Oppgrader",
-      "openAiPlans": "Åpne AI-abonnementer",
+      "openAiPlans": "Åpne kontomenyen",
       "chatGptMissing": {
         "title": "Logg inn på ChatGPT på denne datamaskinen",
-        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn under Innstillinger › AI-abonnementer, eller velg en annen modell."
+        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn fra kontomenyen, eller velg en annen modell."
       },
       "keyNeeded": {
         "title": "Leverandørnøkkel kreves",
@@ -1744,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Logg inn på ChatGPT igjen",
-        "description": "ChatGPT har avsluttet innloggingen på denne datamaskinen. Logg inn igjen under AI-abonnementer, eller velg en annen modell."
+        "description": "ChatGPT har avsluttet innloggingen på denne datamaskinen. Logg inn igjen fra kontomenyen, eller velg en annen modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT vil ikke kjøre Stella på denne kontoen",
@@ -1760,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini er logget ut på denne datamaskinen",
-        "description": "Logg inn med Google under Innstillinger › AI-abonnementer, eller velg en annen modell."
+        "description": "Logg inn med Google fra kontomenyen, eller velg en annen modell."
       },
       "providerUsageLimit": {
         "title": "Grensen hos modelleverandøren din er nådd",
@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Den eksisterende Stella-økten din er fortsatt aktiv. Du kan prøve å logge inn igjen."
     },
     "integrations": {
-      "connectStellaApp": "Koble til Stella-appen",
       "connectTitle": "Koble til",
       "connected": "Tilkoblet",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Telefonen din",
       "signInHeadline": "Logg på for å komme i gang",
       "signInSub": "Logg på Stella-kontoen din for å koble til {provider}.",
-      "signInToConnect": "Logg på Stella for å koble til",
       "getApp": {
         "appStoreQrAlt": "Skann for å laste ned Stella fra App Store",
         "platformLabel": "Velg en mobilplattform",
         "playStoreQrAlt": "Skann for å laste ned Stella fra Google Play",
-        "title": "Last ned appen"
+        "title": "Last ned appen",
+        "sameAccount": "Bruk den samme Stella-kontoen på telefonen og denne datamaskinen."
       }
     },
     "legal": {
@@ -3604,9 +3603,7 @@
         "deletionScheduled": "Kontoen din er planlagt slettet. Vi sender deg en e-post når det er gjort.",
         "signInBeforeDelete": "Logg på før du sletter kontoen din."
       },
-      "signedInToStellaAs": "Logget på Stella som {email}",
-      "aiManage": "Administrer",
-      "aiSummary": "Claude, ChatGPT og Gemini"
+      "signedInToStellaAs": "Logget på Stella som {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellvelger for assistent",
@@ -3817,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Aktiv",
-      "addInCloud": "I skyen",
-      "addOnComputer": "På denne datamaskinen",
       "cardIntro": "Bruk Claude-, ChatGPT- eller Gemini-abonnementet du allerede betaler for.",
       "chatgptBrowserWaiting": "Fullfør påloggingen til ChatGPT i nettleseren.",
-      "chatgptCloudSignedIn": "Skyen din er pålogget ChatGPT.",
-      "chatgptComputerSignedIn": "Denne datamaskinen er pålogget ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "På {place}",
         "automatic": "Standard",
-        "automaticToast": "Hver datamaskin bruker nå sin egen Claude Code-pålogging.",
         "chosen": "Valgt",
-        "chosenToast": "{email} brukes nå på alle datamaskinene dine og i skyen.",
-        "cliMissing": "Claude Code er ikke installert",
         "cloud": "Sky",
-        "notSignedIn": "Ikke pålogget",
         "offline": "Frakoblet",
         "otherComputer": "En annen datamaskin",
-        "signedInOn": "{place} er pålogget Claude.",
-        "signedInOnAs": "{place} er pålogget Claude som {email}.",
         "thisComputer": "{name} (denne datamaskinen)",
-        "thisComputerUnnamed": "Denne datamaskinen",
         "unknown": "Har ikke rapportert en Claude Code-pålogging ennå",
         "ownLogin": "Hver datamaskins egen pålogging",
-        "ownLoginHint": "Kontoen Claude Code er logget på med på hver datamaskin",
-        "ownLoginHere": "Claude Code-påloggingen på denne datamaskinen",
-        "everywhere": "På alle datamaskinene dine og i skyen",
         "usedOn": "På {places}",
-        "noteEnded": "{place}: påloggingen er utløpt.",
-        "noteEnding": "{place}: påloggingen utløper {date}.",
-        "noteMissingChosen": "{place} er ikke logget på {email}.",
         "noteSignedOut": "{place} er ikke logget på.",
         "cloudStart": "Skyen",
         "cloudInline": "skyen",
-        "thisComputerInline": "denne datamaskinen",
-        "rowNotChosen": "Bruker {email}, ikke {chosen}",
-        "rowEnded": "Påloggingen er utløpt",
-        "rowEnding": "Påloggingen utløper {date}",
-        "automaticHint": "Bruker kontoen Claude Code allerede er pålogget med på hver datamaskin",
-        "chooseNote": "Kontoen du velger, brukes på alle datamaskinene dine og i skyen.",
-        "inUseTitle": "I bruk nå",
-        "missingChosen": "{email} er ikke pålogget her.",
-        "missingChosenFallback": "{email} er ikke pålogget her, så den lokale påloggingen brukes.",
-        "ownLoginNote": "Denne datamaskinens egen Claude Code-pålogging: {email}",
-        "reasonCloudLogin": "Skyens pålogging",
-        "reasonOtherLogin": "Lagt til i Stella",
-        "reasonOwnLogin": "Denne datamaskinens egen Claude Code-pålogging",
-        "reasonSelected": "Valgt i Stella",
-        "noteKeychain": "{place}: påloggingen er fortsatt lagret, men Mac-ens Nøkkelring finner den ikke.",
-        "rowKeychain": "Ikke funnet i Nøkkelring"
+        "automaticHint": "Bruker kontoen Claude Code allerede er pålogget med på hver datamaskin"
       },
       "claudeLogin": {
         "approve": "Godkjenn på Anthropic-siden som ble åpnet, så fullføres det av seg selv.",
@@ -3886,59 +3850,36 @@
       "claudeSyncNote": "Hele Claude Code-økter, inkludert verktøyutdata, synkroniseres til Stellas sky.",
       "claudeSyncNoteSelfHosted": "Hele Claude Code-økter, inkludert verktøyutdata, synkroniseres til Stella-serveren din.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Installer Claude Code på denne datamaskinen for å bruke Claude her.",
       "connecting": "Kobler til…",
       "enablePlanUsage": "Slå på bruk av ChatGPT-abonnement",
-      "enablePlanUsageCloud": "Slå på bruk av ChatGPT-abonnement i skyen",
       "errorGeneric": "Det fungerte ikke. Prøv igjen.",
       "finish": "Koble til",
       "moreLabel": "Alternativer for {name}",
       "openChatgptAgain": "Åpne ChatGPT igjen",
       "pasteHintChatgpt": "Kopier adressen til siden ChatGPT åpner, og lim den inn her.",
       "pastePlaceholderUrl": "Lim inn adressen her",
-      "placeComputer": "Denne datamaskinen",
-      "placeInUse": "{place}: i bruk",
-      "placeSignedIn": "{place}: pålogget",
-      "placeSignedOut": "{place}: ikke pålogget",
-      "planUsageOffBody": "Velg «Slå på bruk av ChatGPT-abonnement» på kontoen, eller velg en annen modell.",
+      "planUsageOffBody": "Trykk på «Logg inn» ved kontoen i kontomenyen, eller velg en annen modell.",
       "planUsageOffTitle": "Pålogget, men bruk av ChatGPT-abonnementet er ikke slått på",
       "remove": "Fjern",
       "removed": "Fjernet.",
-      "revokeTitleCloud": "Logget av ChatGPT i skyen",
-      "revokeTitleComputer": "Logget av på denne datamaskinen",
-      "revokeUnconfirmed": "ChatGPT bekreftet ikke utloggingen. Du kan koble fra Stella i ChatGPT-innstillingene.",
       "signIn": "Logg på",
       "signInAgain": "Logg inn igjen",
-      "signInCloud": "Logg på i skyen",
       "signInComputer": "Logg på denne datamaskinen",
       "signOut": "Logg ut",
       "signOutCloud": "Logg av skyen",
       "signOutComputer": "Logg av denne datamaskinen",
       "signedOut": "Logget av.",
       "signedOutLogin": "Avlogget Claude Code-pålogging",
-      "statusPlanUsageOff": "Bruk av ChatGPT-abonnement er ikke slått på",
-      "statusReauth": "Logg inn igjen for å fortsette å bruke den",
-      "statusReauthCloud": "Logg inn igjen for å bruke den i skyen",
-      "statusReauthComputer": "Logg inn igjen for å bruke den på denne datamaskinen",
-      "useAccount": "Bruk denne kontoen",
       "inUse": "I bruk",
       "use": "Bruk",
       "notConnected": "Ikke tilkoblet",
       "manageUsage": "Administrer bruk",
-      "detailsLabel": "Alle kontoer og datamaskiner",
-      "detailsLabelChatgpt": "Alle kontoer",
       "accountsLabel": "Kontoer",
-      "computersLabel": "Datamaskiner",
       "addAccount": "Legg til konto",
-      "whereBoth": "På denne datamaskinen og i skyen",
       "whereComputer": "Bare på denne datamaskinen",
       "whereCloud": "Bare i skyen",
-      "whereNone": "Ikke logget på",
-      "stellaModels": "Stellas modeller",
-      "stellaModelsHint": "En del av Stella-abonnementet ditt",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Logg på med Google",
-      "antigravitySignedIn": "Denne datamaskinen er logget på Gemini.",
       "antigravityHint": "Bruker Google-abonnementet ditt",
       "antigravityOpened": "Googles påloggingsside er åpnet i nettleseren. Logg inn der, og lim deretter inn koden som vises.",
       "antigravityCode": "Lim inn koden Google viser",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Fortsett med ChatGPT",
       "planWelcomeTitle": "Du bruker ChatGPT-abonnementet ditt",
       "planWelcomeBody": "ChatGPT-forespørsler i Stella teller mot ChatGPT-abonnementet ditt. Se bruken og angi Stellas grense i innstillingene i ChatGPT.",
-      "openAiPlans": "Åpne AI-abonnementer"
+      "openAiPlans": "Åpne kontomenyen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Frakoblet",
       "online": "Tilkoblet",
-      "state": {
-        "asking": "Venter på svar der",
-        "declined": "Avslått der",
-        "enabled": "Tar imot arbeid",
-        "notEnabled": "Ikke aktivert"
-      },
       "thisComputer": "Denne datamaskinen",
-      "title": "Datamaskinene dine",
-      "unnamed": "Datamaskin"
+      "title": "Arbeid fra de andre enhetene dine",
+      "unnamed": "Datamaskin",
+      "description": "La Stella på telefonen eller andre datamaskiner starte oppgaver på datamaskinene du slår på.",
+      "asking": "Venter på svar der"
     },
     "language": {
       "description": "For appen og Stellas svar.",
@@ -4241,7 +4178,8 @@
         "permissions": "Gi tilgang til tilgjengelighet, skjermopptak og mikrofon på macOS.",
         "shortcuts": "Endre hurtigtaster for diktering og stemme.",
         "speaker": "Velg høyttaleren eller hodetelefonene Stellas stemme spilles av gjennom.",
-        "wakeWord": "Lytter etter «Hey Stella» og starter en stemmesamtale eller diktering."
+        "wakeWord": "Lytter etter «Hey Stella» og starter en stemmesamtale eller diktering.",
+        "connectors": "La Stella bruke Gmail, Google Calendar, Google Docs og Google Drive."
       },
       "noResultsBody": "Prøv et kortere eller annet ord.",
       "noResultsTitle": "Ingen innstilling samsvarer med «{query}»",
@@ -4433,10 +4371,6 @@
       "title": "Send anonyme brukstall",
       "description": "Teller installasjoner, daglig bruk og hva slags AI som svarer. Aldri meldingene eller filene dine.",
       "error": "Kunne ikke endre innstillingen. Prøv igjen."
-    },
-    "thisComputerWork": {
-      "description": "La Stella på telefonen eller andre datamaskiner starte oppgaver på denne datamaskinen.",
-      "title": "Arbeid fra de andre enhetene dine"
     },
     "approvalRules": {
       "title": "Tillatt uten å spørre",
@@ -4741,29 +4675,26 @@
       "failedTitle": "Klarte ikke å ta det opp"
     },
     "connectors": {
-      "desktopRequired": "Tilkoblinger er tilgjengelige i Stella-skrivebordsappen.",
       "empty": "Ingen tilkoblinger tilgjengelige ennå.",
       "loading": "Laster inn tilkoblinger …",
       "noMatches": "Ingen tilkoblinger samsvarer med søket.",
       "searchLabel": "Søk i tilkoblinger",
-      "searchPlaceholder": "Søk",
       "title": "Tilkoblinger",
-      "noMatchesTitle": "Ingen treff",
-      "noMatchesBody": "Prøv et annet navn.",
       "addAccount": "Legg til en annen konto",
       "setPrimary": "Angi som primær",
       "primary": "Primær",
       "removeAccountBody": "Stella slutter å bruke denne kontoen til {connector}.",
       "removeAccountTitle": "Fjerne {account}?",
       "removeAccount": "Fjern",
-      "on": "På",
-      "off": "Av",
-      "categoryTools": {
-        "one": "{category} · {count} verktøy",
-        "other": "{category} · {count} verktøy"
-      },
       "accountsLabel": "{connector}-kontoer",
-      "genericError": "Noe gikk galt."
+      "genericError": "Noe gikk galt.",
+      "reconnect": "Koble til på nytt",
+      "about": {
+        "gmail": "Søk i, merk, skriv utkast til og send e-post.",
+        "googlecalendar": "Se og endre hendelser, og finn ledig tid.",
+        "googledocs": "Les, skriv og kommenter dokumenter.",
+        "googledrive": "Finn, last ned og organiser filer."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5265,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnement og bruk",
       "theme": "Tema",
+      "add": "Legg til",
+      "devices": "Enheter",
+      "upgrade": "Oppgrader",
+      "managePlan": "Administrer",
+      "back": "Tilbake {when}",
+      "usedUp": "Brukt opp",
+      "left": "{percent} igjen",
+      "starterAi": "Start-AI",
+      "planUsage": "Abonnement og bruk",
       "phone": "Stella på telefonen din"
     },
     "cloudStartup": {
@@ -5359,21 +5298,16 @@
         "offline": "Frakoblet",
         "updating": "Oppdaterer",
         "reconnecting": "Kobler til igjen",
-        "notEnabled": "Ikke aktivert",
         "asking": "Venter på godkjenning",
-        "declined": "Avslått",
         "notReady": "Ikke klar"
       },
-      "title": "Hvor Stella jobber",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kunne ikke flytte",
       "cloud": "Sky",
-      "cloudSignIn": "Sky, logg inn",
       "computer": "Datamaskin",
       "automatic": "Automatisk",
       "thisComputer": "Denne datamaskinen",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktiver en datamaskin…"
+      "turnOn": "Slå på"
     },
     "stellaMenu": {
       "showPet": "Vis kjæledyr",
@@ -5461,6 +5395,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella jobber på",
+      "withPlan": "Med et abonnement",
+      "phone": "Telefon",
+      "addPhone": "Legg til telefonen din",
+      "addAnotherPhone": "Legg til en telefon til"
     }
   },
   "sidebar": {

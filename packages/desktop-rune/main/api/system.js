@@ -1329,6 +1329,10 @@ export const createSystemApi = (options) => {
                 }),
             ),
             /** @type {(configId: string) => { ok: true } | Promise<{ ok: true }>} */
+            chooseClaudeLocalConfig: async (configId) => {
+                return await claudeAccounts.choose(asTrimmedString(configId));
+            },
+            /** @type {(configId: string) => { ok: true } | Promise<{ ok: true }>} */
             signOutClaudeLocalConfig: async (configId) => {
                 const payload = { configId };
                 return await claudeAccounts.signOut(asTrimmedString(payload?.configId));

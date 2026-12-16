@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "क्या Stella मेरा Gemini प्लान इस्तेमाल कर सकती है?",
-          "a": "हाँ। Settings, AI plans में Google से साइन इन करें, और Gemini उसी कंप्यूटर पर चलता है जिस पर आपने साइन इन किया। स्टेप [अपने कंप्यूटर पर अपना Gemini प्लान इस्तेमाल करें](/ai/use-your-gemini-plan-on-your-computer) में हैं।"
+          "a": "हाँ। AI plans में Google से साइन इन करें, और Gemini उसी कंप्यूटर पर चलता है जिस पर आपने साइन इन किया। स्टेप [अपने कंप्यूटर पर अपना Gemini प्लान इस्तेमाल करें](/ai/use-your-gemini-plan-on-your-computer) में हैं।"
         },
         {
           "q": "क्या Stella मेरे Google अकाउंट के साथ काम कर सकती है?",

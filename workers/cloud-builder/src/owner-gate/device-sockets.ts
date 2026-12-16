@@ -837,7 +837,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         errorCode: SELECTED_DEVICE_NEEDS_CONSENT,
         errorMessage:
           args.remoteExecution === "declined"
-            ? "That computer is set not to accept work from your other devices. Allow it on that computer, in its device list."
+            ? "That computer is set not to accept work from your other devices. Turn it on in the Account menu › Devices, or in Settings › Privacy on that computer."
             : "That computer has not agreed to run work sent from elsewhere yet. It is asking on its own screen.",
       };
     }

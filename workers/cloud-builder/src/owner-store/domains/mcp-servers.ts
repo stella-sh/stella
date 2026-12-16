@@ -281,7 +281,7 @@ const relay = async (
     ctx.host.askDeviceConsent({ deviceId, requestedAt: ctx.now });
     throw new RpcError(
       "FORBIDDEN",
-      `${record.name} runs on ${label}, which isn't accepting work from your other devices. Stella asked there; once it's allowed (Connect, under your computers), try again.`,
+      `${record.name} runs on ${label}, which isn't accepting work from your other devices. Stella asked there; once it's allowed there (or turned on in Settings › Privacy), try again.`,
       { retryable: true, reason: "device_not_enabled" },
     );
   }

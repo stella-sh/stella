@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import type { PlanUsage, PlanWindow } from "@stella/contracts/plan-usage";
+import { planAccountKey, type PlanUsage, type PlanWindow } from "@stella/contracts/plan-usage";
 
 const tiers = new Map([
   ["pro", "Pro"],
@@ -28,8 +27,7 @@ const allowance = (info: Limit | undefined): PlanWindow | undefined => {
 /** Bound to the actual CLI process/login, never the account selected in Settings. No additional requests. */
 export const createClaudePlanMeter = (login: { email?: string; plan?: string }) => {
   const tier = tiers.get(login.plan?.toLowerCase() ?? "");
-  const email = login.email?.trim().toLowerCase();
-  const account = email ? createHash("sha256").update(`claude:${email}`).digest("hex").slice(0, 24) : undefined;
+  const account = planAccountKey("claude", login.email);
   const identity: PlanUsage = { provider: "claude", ...(tier ? { tier } : {}), ...(account ? { account } : {}) };
   let current = identity;
   return {
