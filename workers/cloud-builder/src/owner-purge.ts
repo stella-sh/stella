@@ -95,7 +95,8 @@ export const runOwnerPurge = async (input: {
   slackConversations: () => string[];
   purgeOwnerData: () => Promise<{ pending: string[] }>;
   /** Account deletion's last step: erases every table and key of the owner's object not kept on purpose. */
-  eraseOwnerDatabase: () => Promise<{ done: boolean }>;
+  /** waiting: an outside step (closing the Stripe customer) failed and nothing was erased; retried on the next pass. */
+  eraseOwnerDatabase: () => Promise<{ done: boolean; waiting?: "stripe" }>;
   fence: OwnerPurgeFenceHandle;
 }): Promise<OwnerPurgePass> => {
   const { env, ownerId, mode, fence } = input;
@@ -141,7 +142,9 @@ export const runOwnerPurge = async (input: {
   let progressed = false;
   if (pending.length === 0 && mode === "delete") {
     try {
-      if (!(await input.eraseOwnerDatabase()).done) {
+      const erase = await input.eraseOwnerDatabase();
+      if (erase.waiting) pending.push(`owner-database:${erase.waiting}`);
+      else if (!erase.done) {
         pending.push("owner-database");
         progressed = true;
       }

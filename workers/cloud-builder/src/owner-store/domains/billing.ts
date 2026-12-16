@@ -2385,16 +2385,35 @@ export const stopStripeRenewal = async (ctx: OwnerContext): Promise<void> => {
   updateAccount(ctx.db, { cancel_at_period_end: 1, updated_at: ctx.now });
 };
 
-export const closeStripeCustomer = async (ctx: OwnerContext): Promise<void> => {
-  const row = readAccount(ctx.db, ctx.now);
-  if (!row.stripe_customer_id) return;
-  const { stripeRequest, StripeError } = await loadStripe();
-  try {
-    await stripeRequest(ctx.env, "DELETE", `/customers/${encodeURIComponent(row.stripe_customer_id)}`);
-  } catch (error) {
-    if (!(error instanceof StripeError && error.status === 404)) throw error;
-  }
-};
+/**
+ * Account deletion's billing close. Every open checkout is expired first, so none can be paid once the account is
+ * gone, then the Stripe customer is deleted, which cancels its subscriptions. Both count as done when Stripe no
+ * longer has them. Clears the customer id when done, so a repeat makes no Stripe requests.
+ */
+export const closeStripeAccount = (ctx: OwnerContext): Promise<void> =>
+  inStripeOrder(ctx, async () => {
+    const open = ctx.db.all<{ session_id: string }>("SELECT session_id FROM billing_checkouts WHERE state = 'open'");
+    const customer = readAccount(ctx.db, ctx.now).stripe_customer_id;
+    if (open.length === 0 && !customer) return;
+    const { stripeRequest, StripeError } = await loadStripe();
+    for (const { session_id: sessionId } of open) {
+      try {
+        await stripeRequest(ctx.env, "POST", `/checkout/sessions/${encodeURIComponent(sessionId)}/expire`);
+      } catch (error) {
+        // 404: Stripe no longer has it. 400: it is no longer open (expired, or completed: a payment that landed is
+        // logged by the webhook for the closed account).
+        if (!(error instanceof StripeError && (error.status === 404 || error.status === 400))) throw error;
+      }
+      resolveCheckout(ctx, sessionId, "expired");
+    }
+    if (!customer) return;
+    try {
+      await stripeRequest(ctx.env, "DELETE", `/customers/${encodeURIComponent(customer)}`);
+    } catch (error) {
+      if (!(error instanceof StripeError && error.status === 404)) throw error;
+    }
+    updateAccount(ctx.db, { stripe_customer_id: null, updated_at: ctx.now });
+  });
 
 const withoutRetryAfter = ({ retryAfterMs: _retryAfterMs, ...limit }: StellaUsageLimit): StellaUsageLimit => limit;
 

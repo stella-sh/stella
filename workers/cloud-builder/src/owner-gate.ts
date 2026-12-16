@@ -92,7 +92,7 @@ import {
   type BillingAccess,
   billingPaying,
   billingPlan,
-  closeStripeCustomer,
+  closeStripeAccount,
   stopStripeRenewal,
   cloudSandboxAccess,
   recordBillingIdentity,
@@ -145,6 +145,7 @@ import {
 import { isTestAccountOwner, testClaudeConfigured } from "./test-claude.js";
 import { snapshotTimeZone } from "./owner-store/domains/schedules.js";
 import type { StripeEvent } from "./billing/stripe.js";
+import { stripeMoneyFacts } from "./billing/stripe-money.js";
 import { BillingConfigError } from "./billing/plans.js";
 import { capabilitySigningKey } from "./capability-signer.js";
 import {
@@ -369,57 +370,13 @@ type AgentStartAllocation = {
 
 const CLOSE_CAPABILITY_TIMEOUT_MS = 2_000;
 
+/** When account deletion's Stripe close first failed; erased with everything else once it succeeds. */
+const STRIPE_CLOSE_FAILING_SINCE_KEY = "deletionStripeCloseFailingSince";
+/** How long Stripe may keep failing before the waiting erase logs an error line instead of an info line. */
+const STRIPE_CLOSE_STUCK_MS = 60 * 60 * 1000;
+
 const STORAGE_REPORT_COUNT_CAP = 2_000;
 
-const MONEY_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "past_due"]);
-
-/**
- * What a Stripe event for a deleted account says about money, from the event itself (no Stripe requests, no owner,
- * customer or personal details), or null when it isn't about money: a refund, a dispute, a paid invoice, a completed
- * checkout, or a subscription Stripe still reports as active.
- */
-const stripeMoneyFacts = (event: StripeEvent): Record<string, unknown> | null => {
-  const object = (event.data?.object ?? {}) as Record<string, unknown>;
-  const kind = typeof object.object === "string" ? object.object : "";
-  const money =
-    event.type === "charge.refunded" ||
-    event.type.startsWith("charge.dispute.") ||
-    event.type === "invoice.paid" ||
-    event.type === "invoice.payment_succeeded" ||
-    event.type === "checkout.session.completed" ||
-    event.type === "checkout.session.async_payment_succeeded" ||
-    (kind === "subscription" && MONEY_SUBSCRIPTION_STATUSES.has(String(object.status)));
-  if (!money) return null;
-  const id = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
-  const own = (name: string): string | undefined => (kind === name ? id(object.id) : undefined);
-  const amount = [object.amount, object.amount_total, object.amount_paid].find((value) => typeof value === "number");
-  const evidence = object.evidence_details as { due_by?: unknown } | undefined;
-  const facts: Record<string, unknown> = {
-    id: event.id,
-    type: event.type,
-    charge: own("charge") ?? id(object.charge),
-    paymentIntent: id(object.payment_intent),
-    dispute: own("dispute"),
-    invoice: own("invoice") ?? id(object.invoice),
-    subscription:
-      own("subscription") ??
-      id(object.subscription) ??
-      id((object.parent as { subscription_details?: { subscription?: unknown } } | undefined)?.subscription_details?.subscription),
-    checkoutSession: own("checkout.session"),
-    amount,
-    amountRefunded: typeof object.amount_refunded === "number" ? object.amount_refunded : undefined,
-    currency: id(object.currency),
-    ...(kind === "subscription" ? { subscriptionStatus: id(object.status) } : {}),
-    ...(kind === "dispute"
-      ? {
-          disputeStatus: id(object.status),
-          disputeReason: id(object.reason),
-          evidenceDueBy: typeof evidence?.due_by === "number" ? new Date(evidence.due_by * 1000).toISOString() : undefined,
-        }
-      : {}),
-  };
-  return Object.fromEntries(Object.entries(facts).filter(([, value]) => value !== undefined));
-};
 export class OwnerGate extends OwnerGateCloudDispatch {
   private testClaudeChecked = false;
   private readonly holderTurns = new Map<string, Promise<unknown>>();
@@ -974,8 +931,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return readOwnerState(this.ownerStore().context(null).db).closed;
   }
 
-  async eraseOwnerDatabase(): Promise<{ done: boolean }> {
+  async eraseOwnerDatabase(): Promise<{ done: boolean; waiting?: "stripe" }> {
     const store = this.ownerStore();
+    // The billing tables hold the only record of the Stripe customer, and with it any subscription still charging.
+    // Close it in Stripe before a single row goes; while Stripe fails, the erase waits and deletes nothing.
+    const state = readOwnerState(store.context(null).db);
+    if (!state.closed || state.purge?.mode !== "delete") {
+      throw new Error("Refusing to erase the account database: this account is not being deleted.");
+    }
+    if (!(await this.stripeClosedForErase())) return { done: false, waiting: "stripe" };
     const progress = await eraseClosedOwner(this.ctx.storage);
     invalidateOwnerState(store.context(null).db);
     store.changed();
@@ -991,6 +955,24 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       tables: progress.tables.slice(0, 40),
     });
     return { done: progress.done };
+  }
+
+  private async stripeClosedForErase(): Promise<boolean> {
+    try {
+      await this.closeBilling();
+      this.ctx.storage.kv.delete(STRIPE_CLOSE_FAILING_SINCE_KEY);
+      return true;
+    } catch (error) {
+      const now = Date.now();
+      const since = this.ctx.storage.kv.get<number>(STRIPE_CLOSE_FAILING_SINCE_KEY) ?? now;
+      if (since === now) this.ctx.storage.kv.put(STRIPE_CLOSE_FAILING_SINCE_KEY, now);
+      // Stripe's status and error code only: its message can name the customer.
+      const stripe = error instanceof Error && error.name === "StripeError" ? (error as Error & { status?: number; code?: string }) : null;
+      const fields = { failingForMs: now - since, stripeStatus: stripe?.status, stripeCode: stripe?.code };
+      if (now - since >= STRIPE_CLOSE_STUCK_MS) log("error", "owner_deletion_stripe_close_stuck", fields);
+      else log("info", "owner_deletion_stripe_close_failed", fields);
+      return false;
+    }
   }
 
   async issueSessionCapability(
@@ -1331,8 +1313,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return await this.billingWrite((ctx) => exportCostDaily(ctx));
   }
 
+  /**
+   * Expires every open checkout and deletes the Stripe customer, which cancels its subscriptions. Safe to repeat:
+   * once done it clears the customer id and makes no further Stripe requests.
+   */
   async closeBilling(): Promise<void> {
-    await closeStripeCustomer(this.ownerStore().context(null));
+    await closeStripeAccount(this.ownerStore().context(null));
   }
 
   async mobileRoute(
