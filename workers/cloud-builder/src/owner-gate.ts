@@ -3350,6 +3350,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (dispatch) await this.dispatchStatus(dispatch.dispatch_id);
   }
 
+  async dispatchKnown(idempotencyKey: string): Promise<boolean> {
+    this.ensureSchema();
+    return this.ctx.storage.sql.exec(
+      "SELECT 1 FROM dispatches WHERE idempotency_key = ?", idempotencyKey,
+    ).toArray().length > 0;
+  }
+
   async placementByKey(idempotencyKey: string): Promise<ReturnType<typeof dispatchSummary> | null> {
     this.ensureSchema();
     const row = this.ctx.storage.sql
