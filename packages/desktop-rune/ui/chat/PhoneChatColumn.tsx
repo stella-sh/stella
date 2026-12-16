@@ -551,7 +551,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
-  const scrollButtonHidden = assistantReplyPeek.visible || timelineAway || scroll.isOpeningScroll || Boolean(focus);
+  const scrollButtonHidden = assistantReplyPeek.visible || overViewer || lightboxCovers || scroll.isOpeningScroll || Boolean(focus);
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
     [dismissReplyPeek, jumpToBottom, replyPeekText, replyPeekVisible],
@@ -577,7 +577,9 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
+          {/* Pulling a viewer down reveals the chat before it closes. Let it paint, but keep
+              the timeline out of gesture targeting until dismissal, without blocking the composer. */}
+          <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} inert={overViewer} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
