@@ -2164,10 +2164,15 @@ const commitDirectPut = (
       ctx.db.run("UPDATE drive_uploads SET expires_at = ? WHERE upload_id = ? AND status = 'cleanup'", finishedAt, args.debtId);
       armJob(ctx, DRIVE_CLEANUP_JOB, finishedAt);
     };
+    const existing = getFile(ctx.db, space, path);
+    // A previous call may have installed this exact key and consumed its debt
+    // before the reply was lost. Replay the original result, not a new write.
+    if (existing?.upload_id === args.uploadId && existing.r2_key === args.r2Key) {
+      return { result: fileRecord(existing), installed: false };
+    }
     if (!ownsWriteDebt(ctx.db, args.debtId)) {
       return { refused: new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.") };
     }
-    const existing = getFile(ctx.db, space, path);
     if (args.ifAbsent && existing && existing.upload_id !== args.uploadId) {
       releaseDebt();
       return { result: { ...fileRecord(existing), keptExisting: true }, installed: false };
