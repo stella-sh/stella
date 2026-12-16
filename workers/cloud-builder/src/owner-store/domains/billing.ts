@@ -49,6 +49,14 @@ const isStripeError = (error: unknown): error is Error & { status: number } =>
   error instanceof Error &&
   error.name === "StripeError" &&
   typeof (error as { status?: unknown }).status === "number";
+import {
+  hasLedgerId,
+  ledgerArchiveJobs,
+  LEDGER_ARCHIVE_MIGRATION,
+  pruneExpiredLedger,
+  scheduleLedgerArchive,
+  VOICE_HANGUP_ROWS,
+} from "../ledger-archive.js";
 import { costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
 import { freeAllowanceWithheld, type FreeComputerStanding } from "./free-computer.js";
 import { accountUsageLevel, type AccountStanding } from "@stella/contracts/account-standing";
@@ -71,7 +79,6 @@ const CREDIT_MAX_CENTS = 50_000;
 const CREDIT_TAX_CODE = "txcd_10103000";
 const CREDIT_PRESET_CENTS = [500, 1_000, 2_500, 5_000];
 const STRIPE_RATE_LIMIT = { count: 10, windowMs: 60_000 };
-const COST_LEDGER_RETENTION_MS = 120 * 24 * 60 * 60 * 1000;
 const MIN_MODEL_REQUEST_MICRO_CENTS = 2_000_000;
 
 export const BILLING_MIGRATION = {
@@ -904,7 +911,7 @@ const rollUp = (
 const allocateFixedInfra = (ctx: OwnerContext, currentPlan: string, level: number): void => {
   const day = utcDay(ctx.now);
   const id = `infra:${day}`;
-  if (ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", id)) return;
+  if (hasLedgerId(ctx, id)) return;
   const cost = usdToMicroCents(FIXED_INFRA_TARIFF.usdPerActiveDay);
   ctx.db.run(
     `INSERT INTO billing_cost_ledger
@@ -945,7 +952,7 @@ export const recordCost = (
   const charged = Math.max(0, Math.floor(chargedMicroCents));
   const fromCredit = Math.min(charged, Math.max(0, Math.floor(fromCreditMicroCents)));
   const tariffVersion = entry.tariffVersion ?? TARIFF_VERSION;
-  if (ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", entry.id)) return false;
+  if (hasLedgerId(ctx, entry.id)) return false;
   ctx.db.run(
     `INSERT INTO billing_cost_ledger
        (id, at, category, provider, sku, quantity_json, provider_cost, basis, outcome, ended_by, reason, platform,
@@ -986,9 +993,8 @@ export const recordCost = (
   rollUpOutcome(ctx, entry, charged);
   allocateFixedInfra(ctx, currentPlan, level);
   scheduleCostExport(ctx);
-  if (Math.random() < 0.01) {
-    ctx.db.run("DELETE FROM billing_cost_ledger WHERE at < ?", ctx.now - COST_LEDGER_RETENTION_MS);
-  }
+  scheduleLedgerArchive(ctx);
+  if (Math.random() < 0.01) pruneExpiredLedger(ctx);
   return true;
 };
 
@@ -1189,7 +1195,6 @@ export const grantAdminCredit = (
 export const VOICE_HANGUP_REFUND_JOB = "billing.voiceHangupRefund";
 const VOICE_HANGUP_REFUND_RECEIPT = "refund:voice-hangup-overcharge";
 const VOICE_HANGUP_CREDIT_ID = "admin:voice-hangup-overcharge";
-const VOICE_HANGUP_ROWS = "category = 'voice' AND id LIKE 'voice:%:hangup' AND charged > 0";
 
 export const BILLING_COST_OUTCOME_MIGRATION = {
   id: "billing.10-cost-outcome",
@@ -2474,6 +2479,7 @@ export const billingDomain = {
     BILLING_PAYMENT_ADJUSTMENT_MIGRATION,
     BILLING_VOICE_HANGUP_REFUND_MIGRATION,
     BILLING_COST_OUTCOME_MIGRATION,
+    LEDGER_ARCHIVE_MIGRATION,
   ],
   calls: {
     "billing.checkout": {
@@ -2513,6 +2519,7 @@ export const billingDomain = {
   },
   jobs: {
     ...costExportJobs,
+    ...ledgerArchiveJobs,
     [SUBSCRIPTION_REFRESH_JOB]: { run: (ctx: OwnerContext) => refreshSubscription(ctx), maxAttempts: 8 },
     [CHECKOUT_REPAIR_JOB]: { run: (ctx: OwnerContext) => repairCheckouts(ctx), maxAttempts: 12 },
     [VOICE_HANGUP_REFUND_JOB]: { run: (ctx: OwnerContext) => restoreVoiceHangupOvercharge(ctx), maxAttempts: 5 },
