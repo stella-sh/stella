@@ -5,6 +5,7 @@ import { bearerCredential } from "../../../shared/bearer.js";
 import { fail, json } from "../http/response.js";
 import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { contentPage } from "./content-storage.js";
 import { adminAccessDenied } from "./access.js";
 
 type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS" | "BUILD_SESSIONS">;
@@ -100,6 +101,11 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
 const storage = async (url: URL, env: AdminEnv): Promise<Response> => {
   const ownerId = ownerIdOf(url.searchParams.get("ownerId"));
   if (!ownerId) return fail(400, "Missing ownerId.");
+  if (url.searchParams.has("content")) {
+    const page = contentPage(url.searchParams);
+    if (!page) return fail(400, "Invalid content table or row range.");
+    return json(await ownerGateStub(env.OWNER_GATES, ownerId).contentStorageReport(page));
+  }
   const drive = await ownerInternal(env, ownerId, "drive.usage", {});
   if (drive instanceof Response) return drive;
   if (!drive.ok) return failRpc(drive);
