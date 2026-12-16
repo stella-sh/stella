@@ -4,43 +4,67 @@ import { stellaHarnessSettings } from "@stella/agent/harness";
 // One session serves the entire tree, not one agent. On restart every live agent
 // can ask for its transcript at once. Admit before the SQL read, not at fetch:
 // a queued request must not pin its messages, model payload or image buffers.
+// An agent holds its place only until the model has its request, so the replies
+// themselves, minutes long, stream side by side without a transcript in memory.
 // The user's own turn never waits for an agent; sandbox calls, reports, waits
-// and steering do not take a slot. None of the queue is durable work itself.
-const AGENT_CONTEXTS = 8;
-const noop = () => {};
+// and steering do not take a place. None of the queue is durable work itself.
+
+// A request's text is in memory several times over while it is built (transcript,
+// body, its JSON, the upload), so this is a fraction of the isolate's 128 MB.
+const REQUEST_BYTES = 8 * 1024 * 1024;
+const AGENT_CONTEXTS = 16;
+const FIRST_REQUEST_BYTES = 1024 * 1024;
+const LEAST_REQUEST_BYTES = 256 * 1024;
+
+type Waiting = { id: ConversationId; admit: () => void };
 
 export function cloudHarnessSettings(log: (event: string, fields: Record<string, unknown>) => void) {
   let active = 0;
-  const waiting = new Set<() => void>();
-  const release = () => {
-    const next = waiting.values().next().value;
-    if (next) next();
-    else active--;
+  let bytes = 0;
+  const waiting = new Set<Waiting>();
+  // What each agent's last request came to: its next one is about that size.
+  const sizes = new Map<ConversationId, number>();
+  const costOf = (id: ConversationId) => Math.max(sizes.get(id) ?? FIRST_REQUEST_BYTES, LEAST_REQUEST_BYTES);
+  const fits = (id: ConversationId) =>
+    active === 0 || (active < AGENT_CONTEXTS && bytes + costOf(id) <= REQUEST_BYTES);
+  const take = (id: ConversationId) => {
+    const cost = costOf(id);
+    active++;
+    bytes += cost;
+    return (size?: number) => {
+      active--;
+      bytes -= cost;
+      if (size !== undefined) sizes.set(id, size);
+      // In turn: a large request waits for room instead of being passed over.
+      for (const next of waiting) {
+        if (!fits(next.id)) break;
+        next.admit();
+      }
+    };
   };
   const acquireContext = async (id: ConversationId, signal: AbortSignal) => {
     signal.throwIfAborted();
-    if (id === ROOT_CONVERSATION_ID) return noop;
-    if (active < AGENT_CONTEXTS) {
-      active++;
-      return release;
-    }
-    await new Promise<void>((resolve, reject) => {
+    if (id === ROOT_CONVERSATION_ID) return undefined;
+    if (waiting.size === 0 && fits(id)) return take(id);
+    return await new Promise<(size?: number) => void>((resolve, reject) => {
       const cancel = () => {
-        waiting.delete(admit);
+        waiting.delete(entry);
         reject(signal.reason);
       };
-      const admit = () => {
-        waiting.delete(admit);
-        signal.removeEventListener("abort", cancel);
-        resolve();
+      const entry: Waiting = {
+        id,
+        admit: () => {
+          waiting.delete(entry);
+          signal.removeEventListener("abort", cancel);
+          resolve(take(id));
+        },
       };
-      waiting.add(admit);
+      waiting.add(entry);
       signal.addEventListener("abort", cancel, { once: true });
       if (waiting.size === 1 || waiting.size % 10 === 0) {
-        log("pi_context_backpressure", { active, waiting: waiting.size });
+        log("pi_context_backpressure", { active, waiting: waiting.size, bytes });
       }
     });
-    return release;
   };
   return stellaHarnessSettings({
     acquireContext,
