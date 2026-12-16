@@ -1,6 +1,7 @@
 // The phone's composer, kept whole from rune/mobile-p2p when master's desktop composer was
 // redesigned (D14 keystroke perf, looks, outer glass): the two share their primitives (ComposerPrimitives,
 // ComposerAddMenu, DictationRecordingBar, ComposerLeadRow, ComposerContextRow) and differ in layout.
+import { phoneViewerMaterial } from "../shell/phone-viewer-material";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
@@ -369,8 +370,6 @@ function ComposerImpl({
 }: ComposerProps) {
   const viewer = variant === "viewer";
   const sidebar = variant === "sidebar" || variant === "sidebar-wide";
-  // The phone's chat composer over a file or view (a window layer of its own, ChatColumn): glass
-  // on its own there, as the chat's glass group has nothing under it to read.
   const overViewer = Boolean(useFileViewer().fileId) && variant === "full" && onPhone();
   const loneGlass = viewer || sidebar || overViewer;
   const suggestionsActive = suggestionsRequested && !sidebar && !viewer;
@@ -585,6 +584,7 @@ function ComposerImpl({
   }, []);
 
   const look = composerShellLook(tokens);
+  const shell = overViewer ? phoneViewerMaterial(tokens, "composer") : chromeGlass(tokens).composer;
   const mentionMarks = useMentionMarks(message, tokens);
   const capped = !(viewer || variant === "sidebar" || (variant === "full" && narrow));
   const shellMaxW = capped ? COMPOSER_MAX_W : undefined;
@@ -685,10 +685,10 @@ function ComposerImpl({
         minH={pillH}
         pad={1}
         radius={radius}
-        fx={loneGlass ? chromeGlass(tokens).composer.fx : composerGroupGlass(tokens)}
-        fill={chromeGlass(tokens).composer.fill ?? (viewer || overViewer ? "transparent" : undefined)}
-        border={isDragOver ? look.dragBorder : chromeGlass(tokens).composer.border}
-        shadows={isDragOver ? look.dragRing : undefined}
+        fx={loneGlass ? shell.fx : composerGroupGlass(tokens)}
+        fill={shell.fill ?? (viewer || overViewer ? "transparent" : undefined)}
+        border={isDragOver ? look.dragBorder : shell.border}
+        shadows={isDragOver ? look.dragRing : overViewer ? shell.shadows : undefined}
         // The shell grows and shrinks on the chat's glide (glide.ts), the end-clearance row above
         // it on the same spring, so the messages move with its top edge. On the phone the field
         // is a native text view placed at its drawn box every frame (NativeFields), so it rides

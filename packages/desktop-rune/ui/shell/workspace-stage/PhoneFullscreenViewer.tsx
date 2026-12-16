@@ -23,7 +23,8 @@ import { Icon, Icons, RetainedSurface, withStroke, type IconData } from "../../k
 import { setViewKind, useIndexedView, viewKindOf } from "../../apps/view-kind";
 import { MENU_GLASS_RADIUS, menuGlass } from "../../kit/menu-glass";
 import { alpha, AppModeScope, derive, layer, look, mix, mixOklch, useTokens, type Tokens } from "../../theme";
-import { chromeGlass, COMPOSER_GLASS_ID, GlassSheen } from "../glass";
+import { phoneViewerMaterial } from "../phone-viewer-material";
+import { COMPOSER_GLASS_ID, GlassSheen } from "../glass";
 import { CHAT_GLIDE } from "../../chat/glide";
 import { notePhoneMoment, notePhoneViewerRowTop, PHONE_COMPOSER_ABOVE_ID, phoneBottomBarBase, phoneFileSaver, setPhoneViewerCovers, usePhoneComposerHasAbove, usePhoneComposerReach, usePhoneSafeBottom, usePhoneSafeTop, ViewerInsetsContext } from "../phone";
 import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayContent";
@@ -75,26 +76,6 @@ const ChevronUpIcon: IconData = {
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 14.75 5.5-5.5 5.5 5.5"/></g>`,
 };
-
-/** Liquid Glass material tuned for floating viewer pills over photography, PDFs, HTML and code. */
-function viewerGlass(t: Tokens) {
-  return derive(t, "phone-viewer-glass", (k) => {
-    const m = chromeGlass(k).controls;
-    const glass = m.fx && "glass" in m.fx ? m.fx.glass : undefined;
-    if (!glass) return m;
-    return {
-      ...m,
-      fx: {
-        ...m.fx,
-        glass: {
-          ...glass,
-          rim: k.dark ? 0.52 : 0.88,
-          shadow: k.dark ? 0.2 : 0.075,
-        },
-      },
-    };
-  });
-}
 
 const stripLook = (t: Tokens) =>
   derive(t, "phone-viewer-strip", (k) => ({
@@ -251,7 +232,7 @@ function FilmstripTile({ entry, current, fromId, near, corners, cut }: { entry: 
   );
 }
 
-/** Floating horizontal Liquid Glass filmstrip: 0 px when closed, smoothly revealed above the 3-element row on tap. */
+/** Floating horizontal filmstrip: 0 px when closed, smoothly revealed above the 3-element row on tap. */
 function FloatingFilmstrip({ item, items, index, sets, set, viewportWidth, onLayout }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; viewportWidth: number; onLayout: (r: { y: number }) => void }) {
   const current = items[index] ?? null;
   // Reveal the open item once: when it opens or another takes its place. Keyed by the tile id,
@@ -281,7 +262,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
   const t = useTokens();
   const locale = useLocale();
   const caption = sets.length > 1 && set ? shortWhen(set.at, locale) : null;
-  const material = viewerGlass(t);
+  const material = phoneViewerMaterial(t, "controls");
   return (
     <row
       id="phone-viewer-filmstrip"
@@ -294,7 +275,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
       px={7}
       py={4}
       fx={material.fx}
-      // Transparent fill marks the glass pill as painting over WKWebView so webCuts cuts its rounded shape cleanly.
+      shadows={material.shadows}
       fill={material.fill ?? "transparent"}
       border={material.border}
       enter={{ opacity: 0, y: 12, scale: 0.96, dur: 0.24, bounce: 0.08 }}
@@ -335,7 +316,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
   );
 }
 
-/** Symmetric 44 pt circular Liquid Glass button used on the left (back ‹) and right (filmstrip carousel). */
+/** Symmetric 44 pt circular button used on the left (back ‹) and right (filmstrip carousel). */
 function GlassCircleButton({
   id,
   label,
@@ -380,7 +361,7 @@ function GlassCircleButtonInner({
   onPress: () => void;
 }) {
   const t = useTokens();
-  const m = viewerGlass(t);
+  const m = phoneViewerMaterial(t, "controls");
   const color = active ? t.c.primary : disabled ? alpha(t.c.textStrong, 0.32) : t.c.textStrong;
   const r = BAR_CONTROL_H / 2;
   return (
@@ -397,6 +378,7 @@ function GlassCircleButtonInner({
       center
       shrink={false}
       fx={m.fx}
+      shadows={m.shadows}
       fill={m.fill ?? "transparent"}
       border={m.border}
       pressScale={disabled ? undefined : 0.92}
@@ -469,10 +451,10 @@ function OptionsMenuDivider() {
 }
 
 /**
- * Single 3-element floating Liquid Glass row right above the composer:
- * - Left: circular Liquid Glass back chevron (`‹`)
- * - Center: flexing Liquid Glass filename pill (`[icon] filename [detail] ⌃`) that opens a Liquid Glass options menu upwards
- * - Right: symmetric circular Liquid Glass carousel/filmstrip toggle button (no numeric count)
+ * Single 3-element floating floating row right above the composer:
+ * - Left: circular back chevron (`‹`)
+ * - Center: flexing filename pill (`[icon] filename [detail] ⌃`) that opens a Liquid Glass options menu upwards
+ * - Right: symmetric circular carousel/filmstrip toggle button (no numeric count)
  */
 function FloatingThumbBar({
   item,
@@ -725,7 +707,7 @@ function FilenameMenuTrigger({
   onPull: (d: DragEvent) => void;
 }) {
   const t = useTokens();
-  const m = viewerGlass(t);
+  const m = phoneViewerMaterial(t, "controls");
   const subtitle = status ?? (attached ? "In chat" : meta);
   return (
     <row
@@ -743,6 +725,7 @@ function FilenameMenuTrigger({
       justify="between"
       radius={BAR_CONTROL_H / 2}
       fx={m.fx}
+      shadows={m.shadows}
       fill={m.fill ?? "transparent"}
       border={m.border}
       pressScale={0.97}
@@ -1056,7 +1039,7 @@ const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surfa
  * Full-bleed edge-to-edge Mobile Rune viewer for every file and Stella View (V4 thumb-zone layout),
  * there the frame it is opened and gone the frame it is closed:
  * - Top of viewport is completely empty (zero floating pills over the content; scroll inset clears only the status bar).
- * - Bottom floating Liquid Glass stack:
+ * - Bottom floating stack:
  *   1. On-demand horizontal Liquid Glass filmstrip (0 px by default, revealed cleanly above the thumb row)
  *   2. Single symmetric 3-element row: circular Back chevron (`‹`) · flexing filename pill (its chevron opens the options menu: Attach, Share, Shared links, Undo, History, Download…) · circular filmstrip toggle (dimmed with nothing to page to)
  * - Under that row, the chat's own composer (ChatColumn paints it above the viewer on the phone), so the
@@ -1237,8 +1220,7 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       enter={NO_PRESENCE}
       exit={NO_PRESENCE}
       raise={VIEWER_RAISE}
-      // The pager draws the backdrop while a page is pulled, thinning it toward the chat under it.
-      fill={pulled.uncovered ? "transparent" : t.c.background}
+      // The pager already paints the full backdrop and thins it on a pull.
       radius={corner}
       clip={corner}
       shadows={dragging ? [{ y: -4, blur: 28, color: alpha("#000000", 0.24) }] : undefined}

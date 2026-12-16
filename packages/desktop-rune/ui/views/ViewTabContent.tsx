@@ -190,8 +190,11 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   // On the phone, a previewed version's Back and Restore sit at the bottom, just over the viewer's
   // controls where History was chosen, so the top stays clear like every other screen.
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} edge={phone ? "bottom" : "top"} /> : null;
+  // A native web page must end above the rising composer even when the field is
+  // outside it. On iOS 1.1.9 a covering control hides the entire web view.
+  const htmlPage = phone && snapshot?.html && !snapshot.tree;
   const frame = (body: ReactNode) => (
-    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current ? keyboardPad : undefined}>
+    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current || htmlPage ? keyboardPad : undefined}>
       {phone ? null : (bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null))}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {body}
