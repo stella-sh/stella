@@ -1,7 +1,10 @@
+import { useEffect } from "react";
 import { DictationInk, useDictationInk } from "./DictationInk";
 import { useT } from "@/shared/i18n";
+import { platformCapabilities } from "@/platform/capabilities";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
 import { IconButton, Icons } from "../kit";
+import { rune } from "./engine";
 import { APP_TRACKING, fontSize, useTokens } from "../theme";
 
 type ButtonBase = {
@@ -55,6 +58,8 @@ export type ComposerTextareaProps = {
   /** Its accessible name; its placeholder otherwise. */
   label?: string;
   dictationPartial?: string;
+  /** A dictation is writing into the field: it keeps the end, where the words land, in view until a hand scrolls away. */
+  dictating?: boolean;
   id: string;
   value: string;
   placeholder?: string;
@@ -82,7 +87,12 @@ export type ComposerTextareaProps = {
   onLines?: (e: { lines: number; height: number }) => void;
 };
 
-export function ComposerTextarea({ dictationPartial = "", tone = "default", disabled, color, ...props }: ComposerTextareaProps) {
+// The engine brings a field's caret into view for the person's own edits only, never for a value the host sets, and its
+// multiline viewport can't be told to follow. So the composer scrolls in a box of its own, which can stick to its end.
+// Browser and phone fields are the platform's, which scroll themselves.
+const fieldScrollsItself = platformCapabilities.website;
+
+export function ComposerTextarea({ dictationPartial = "", dictating = false, tone = "default", disabled, color, grow, minH, minLines, maxH, pt, pb, px, py, ...props }: ComposerTextareaProps) {
   const tokens = useTokens();
   const foreground = color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong);
   const style = { size: fontSize.md, lineHeight: fontSize.md * 1.5, tracking: APP_TRACKING };
@@ -90,10 +100,19 @@ export function ComposerTextarea({ dictationPartial = "", tone = "default", disa
   const marks = ink.length
     ? [...(props.marks ?? []), ...ink.map(({ start, end }) => ({ start, end, color: "transparent" }))]
     : props.marks;
-  return (
+  const scrollId = `scroll:${props.id}`;
+  useEffect(() => {
+    if (!dictating || fieldScrollsItself) return;
+    // The engine pins a viewport landing at its end only once `stickBottom` has reached it.
+    const frame = requestAnimationFrame(() => void rune().scroll.to(scrollId, "end"));
+    return () => cancelAnimationFrame(frame);
+  }, [dictating, scrollId]);
+  const box = { grow, minH, maxH, pt, pb, px, py };
+  const field = (
     <>
       <input
         {...props}
+        {...(fieldScrollsItself ? { ...box, minLines } : { minLines: minLines ?? 1 })}
         label={props.label ?? props.placeholder}
         {...style}
         marks={marks}
@@ -107,8 +126,16 @@ export function ComposerTextarea({ dictationPartial = "", tone = "default", disa
         minW={0}
       />
       {ink.length > 0 ? (
-        <DictationInk value={props.value} ink={ink} color={foreground} text={style} pt={props.pt} pb={props.pb} px={props.px} maxH={props.maxH} />
+        <DictationInk value={props.value} ink={ink} color={foreground} text={style} {...(fieldScrollsItself ? { pt, pb, px, maxH } : {})} />
       ) : null}
     </>
+  );
+  if (fieldScrollsItself) return field;
+  return (
+    <col {...box} w="full" minW={0}>
+      <col id={scrollId} w="full" minH={0} shrink scrollY noScrollAnchor stickBottom={dictating}>
+        <col w="full" shrink={false}>{field}</col>
+      </col>
+    </col>
   );
 }
