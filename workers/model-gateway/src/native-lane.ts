@@ -12,6 +12,7 @@ import type {
 } from "@stella/contracts/gateway/capability";
 import {
   GATEWAY_USAGE_EVENT_VERSION,
+  type EngineAccessRequest,
   type EngineAccessResponse,
   type GatewayUsageEvent,
   type GatewayUsageTokens,
@@ -28,6 +29,7 @@ import {
   type AuthenticatedCapability,
 } from "./capability.js";
 import { billingControl } from "./billing-control.js";
+import { dropUnreadableReasoning, readChatGptRefusal } from "./chatgpt-failover.js";
 import { GatewayError } from "./errors.js";
 import { nativeUpload } from "./native-upload.js";
 import {
@@ -57,6 +59,9 @@ const engineAccessKey = (
 
 const MAX_LIMIT_BODY_BYTES = 64 * 1024;
 
+const ALL_CHATGPT_ACCOUNTS_LIMITED =
+  "Every ChatGPT account connected to Stella's cloud has reached its ChatGPT usage limit. Work on ChatGPT continues once one of them resets.";
+
 export const subscriptionLimitOf = (status: number, bodyText: string): boolean => {
   if (status !== 429) return false;
   try {
@@ -85,8 +90,10 @@ const engineAccessFor = async (
   claims: GatewayCapabilityClaims,
   provider: GatewayNativeCredentialProvider,
   now: number,
+  limited?: EngineAccessRequest["limited"],
 ): Promise<EngineAccessResponse> => {
   const key = engineAccessKey(claims, provider);
+  if (limited) engineAccessCache.delete(key);
   const hit = engineAccessCache.get(key);
   if (hit && hit.validUntil > now) return hit.access;
   const result = await billingControl(env)
@@ -94,6 +101,7 @@ const engineAccessFor = async (
       ownerId: claims.sub,
       ownerGeneration: claims.gen,
       provider,
+      ...(limited ? { limited } : {}),
     })
     .catch(() => ({
       ok: false as const,
@@ -238,11 +246,12 @@ export const handleNativeRelay = async (args: {
     );
   }
 
-  const access = await engineAccessFor(env, claims, credential, deps.now());
-  const userCredential: NativeRelayCredential = {
+  let access = await engineAccessFor(env, claims, credential, deps.now());
+  const credentialOf = (from: EngineAccessResponse): NativeRelayCredential => ({
     provider: credential,
-    accessToken: access.accessToken,
-  };
+    accessToken: from.accessToken,
+  });
+  const userCredential = credentialOf(access);
   const target = connectedCredentialUpstreamUrl({ userCredential }, request);
   if (!target) {
     throw new GatewayError(
@@ -251,9 +260,8 @@ export const handleNativeRelay = async (args: {
       "This path is not served on the native lane.",
     );
   }
-  let headers: Headers;
   try {
-    headers = connectedCredentialForwardHeaders(request, userCredential);
+    connectedCredentialForwardHeaders(request, userCredential);
   } catch {
     throw new GatewayError(
       503,
@@ -318,6 +326,9 @@ export const handleNativeRelay = async (args: {
   let upstream: Response;
   let subscriptionLimitReached = false;
   try {
+    const resendable = access.alternate === true && access.engineAccountId !== undefined && !probe;
+    const reasoningOf = (from: EngineAccessResponse) => `${claims.sub}|${from.engineAccountId}`;
+    if (resendable) dropUnreadableReasoning(requestJson, reasoningOf(access));
     const body = nativeUpload({ requestJson, upstreamModel: binding.nativeModel, userCredential }, {
       fetch: deps.fetch,
       backendOrigin: env.STELLA_BACKEND_URL,
@@ -325,13 +336,55 @@ export const handleNativeRelay = async (args: {
       ownerId: claims.sub,
       signal: controller.signal,
       traceId,
+      resendable,
     });
-    upstream = await deps.fetch(target, {
-      method: "POST",
-      headers,
-      body,
-      signal: controller.signal,
-    });
+    const send = async () =>
+      await deps.fetch(target, {
+        method: "POST",
+        headers: connectedCredentialForwardHeaders(request, credentialOf(access)),
+        body: body(),
+        signal: controller.signal,
+      });
+    upstream = await send();
+    const limitedAccounts = new Set<string>();
+    let reasoningDropped = false;
+    // A spent plan moves the same request to the owner's other account. Nothing has gone back yet, so the turn carries on.
+    while (resendable) {
+      const read = await readChatGptRefusal(upstream, deps.now());
+      upstream = read.response;
+      if (read.refusal?.kind === "limit") {
+        const spent = access.engineAccountId!;
+        limitedAccounts.add(spent);
+        const next = await engineAccessFor(env, claims, credential, deps.now(), {
+          engineAccountId: spent,
+          ...(read.refusal.until !== undefined ? { until: read.refusal.until } : {}),
+        }).catch(() => null);
+        if (!next?.engineAccountId || limitedAccounts.has(next.engineAccountId)) {
+          if (next) {
+            await upstream.body?.cancel().catch(() => undefined);
+            upstream = Response.json(
+              { error: { message: ALL_CHATGPT_ACCOUNTS_LIMITED, type: "usage_limit", code: CHATGPT_USAGE_LIMIT_CODE } },
+              { status: 429 },
+            );
+          }
+          break;
+        }
+        console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
+        access = next;
+        dropUnreadableReasoning(requestJson, reasoningOf(access));
+      } else if (
+        read.refusal?.kind === "reasoning" &&
+        !reasoningDropped &&
+        dropUnreadableReasoning(requestJson, reasoningOf(access), true)
+      ) {
+        reasoningDropped = true;
+        console.log(`[model-gateway] trace=${traceId} native=${credential} dropped another account's reasoning`);
+      } else {
+        break;
+      }
+      await upstream.body?.cancel().catch(() => undefined);
+      upstream = await send();
+    }
     if (upstream.status === 429 && !probe) {
       const errorText = await readBoundedText(upstream.clone()).catch(
         () => null,

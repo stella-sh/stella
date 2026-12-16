@@ -115,7 +115,7 @@ export class BillingControl extends WorkerEntrypoint<Env> implements BillingCont
     try {
       const response = (await ownerGateStub(this.env.OWNER_GATES, request.ownerId).ownerCredential({
         kind: "chatgpt",
-        args: { provider: request.provider },
+        args: { provider: request.provider, ...(request.limited ? { limited: request.limited } : {}) },
         ownerGeneration: request.ownerGeneration,
       })) as unknown as RpcResponse;
       if (response.ok) {

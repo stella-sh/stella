@@ -528,6 +528,8 @@ type AccountRow = {
   plan_usage: number | null;
   created_at: number;
   updated_at: number;
+  /** ChatGPT only: requests skip this account until then (`noteChatGptLimit`). Read by the lists, not single rows. */
+  limited_until?: number | null;
   /** Read only by `accountMetasOf`. */
   seat_tier?: string | null;
 };
@@ -583,7 +585,7 @@ const ACCOUNT_COLUMNS =
 
 const accountsOf = (db: OwnerDbReader, provider: EngineProvider): AccountRow[] =>
   db.all<AccountRow>(
-    `SELECT ${ACCOUNT_COLUMNS} FROM engine_accounts WHERE provider = ? ORDER BY created_at, rowid`,
+    `SELECT ${ACCOUNT_COLUMNS}, limited_until FROM engine_accounts WHERE provider = ? ORDER BY created_at, rowid`,
     provider,
   );
 
@@ -595,16 +597,20 @@ const providerSettings = (db: OwnerDbReader, provider: EngineProvider): Provider
 
 const isServable = (row: AccountRow): boolean => row.status === null && row.plan_usage !== 0;
 
+/** The chosen account, or while its plan is at its usage limit, another connected one with room. */
 const activeAccountOf = (
   accounts: readonly AccountRow[],
   settings: ProviderSettingsRow | null,
+  now = Date.now(),
 ): AccountRow | undefined => {
   const servable = accounts.filter(isServable);
-  return servable.find((row) => row.account_id === settings?.active_account_id) ?? servable[0];
+  const chosen = servable.find((row) => row.account_id === settings?.active_account_id) ?? servable[0];
+  const hasRoom = (row: AccountRow) => (row.limited_until ?? 0) <= now;
+  return !chosen || hasRoom(chosen) ? chosen : (servable.find(hasRoom) ?? chosen);
 };
 
 const ACCOUNT_META_COLUMNS =
-  "account_id, provider, '' AS payload, label, identity, email, plan, status, name, plan_usage, created_at, updated_at, seat_tier";
+  "account_id, provider, '' AS payload, label, identity, email, plan, status, name, plan_usage, limited_until, created_at, updated_at, seat_tier";
 
 const accountMetasOf = (db: OwnerDbReader, provider: EngineProvider): AccountRow[] =>
   db.all<AccountRow>(
@@ -1852,6 +1858,7 @@ const setActiveAccount = (
   if (!account) throw new RpcError("NOT_FOUND", "That account isn't connected anymore.");
   if (args.provider === "chatgpt") {
     writeActiveAccount(ctx, args.provider, account.account_id);
+    ctx.db.run("UPDATE engine_accounts SET limited_until = NULL WHERE account_id = ?", account.account_id);
     return null;
   }
   writeClaudeChoice(ctx, account.account_id);
@@ -2013,17 +2020,46 @@ const resolving = new Map<string, Promise<EngineAccessResult>>();
 const ACCESS_MIN_VALIDITY_MS = 10 * 60_000;
 const ACCESS_EXPIRY_MARGIN_MS = 60_000;
 
-const toAccess = (payload: StoredEnginePayload, engineAccountId: string): EngineAccessResponse => ({
+const toAccess = (
+  payload: StoredEnginePayload,
+  engineAccountId: string,
+  alternate: boolean,
+): EngineAccessResponse => ({
   accessToken: payload.access,
   engineAccountId,
   expiresAt: payload.expires,
+  ...(alternate ? { alternate } : {}),
 });
+
+/**
+ * ChatGPT rarely says when a plan's limit lifts, and a limit can be reset early. So an account is skipped for at most
+ * this long; the next request then tries it again and, if it is still limited, moves on as before.
+ */
+const CHATGPT_LIMIT_RECHECK_MS = 60 * 60_000;
+
+const noteChatGptLimit = (ctx: OwnerContext, limited: { engineAccountId: string; until?: number }): void => {
+  const now = Date.now();
+  const recheck = now + CHATGPT_LIMIT_RECHECK_MS;
+  const until = limited.until !== undefined && limited.until > now ? Math.min(limited.until, recheck) : recheck;
+  ctx.db.run(
+    "UPDATE engine_accounts SET limited_until = ? WHERE provider = 'chatgpt' AND account_id = ?",
+    until,
+    limited.engineAccountId,
+  );
+  console.info(JSON.stringify({
+    event: "chatgpt_cloud_limit_noted",
+    engineAccountId: limited.engineAccountId,
+    until: new Date(until).toISOString(),
+  }));
+};
 
 const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
   const provider = "chatgpt" as const;
-  let row = activeAccountOf(accountsOf(ctx.db, provider), providerSettings(ctx.db, provider));
+  const accounts = accountsOf(ctx.db, provider);
+  const alternate = accounts.filter(isServable).length > 1;
+  let row = activeAccountOf(accounts, providerSettings(ctx.db, provider));
   if (!row) {
-    const stale = accountsOf(ctx.db, provider).find((account) => account.status === "reauth_required");
+    const stale = accounts.find((account) => account.status === "reauth_required");
     return stale ? { needsSignIn: true, engineAccountId: stale.account_id } : null;
   }
   let payload: StoredEnginePayload;
@@ -2048,7 +2084,7 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
   const due =
     payload.expires <= now + ACCESS_MIN_VALIDITY_MS &&
     (payload.earliestRefreshAt === undefined || payload.earliestRefreshAt <= now || !usable);
-  if (!due && usable) return toAccess(payload, row.account_id);
+  if (!due && usable) return toAccess(payload, row.account_id, alternate);
   if (!payload.clientId || !payload.refresh || !payload.subject) {
     return { needsSignIn: true, engineAccountId: row.account_id };
   }
@@ -2067,7 +2103,7 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
       (CHATGPT_UNUSABLE_REFRESH_CODES.has(error.code) ||
         error.code === "invalid_client" ||
         error.code === "account_mismatch");
-    if (!unusable) return usable ? toAccess(payload, row.account_id) : null;
+    if (!unusable) return usable ? toAccess(payload, row.account_id, alternate) : null;
     const kept = await encryptPayload(ctx, provider, reauthPayload(payload.clientId, payload.subject));
     ctx.db.run(
       `UPDATE engine_accounts SET payload = ?, status = 'reauth_required', updated_at = ?
@@ -2105,7 +2141,7 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
     row.account_id,
   );
   if (!row.plan) noteChatGptModelsTier(ctx, await listChatGptModels(next.access).catch(() => []));
-  return toAccess(next, row.account_id);
+  return toAccess(next, row.account_id, alternate);
 };
 
 const sharedAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
@@ -2138,7 +2174,15 @@ export const chatGptPlanModels = async (ctx: OwnerContext): Promise<readonly { i
 };
 
 const engineAccess = async (ctx: OwnerContext, raw: unknown): Promise<EngineAccessResult> => {
-  object({ provider: literal("chatgpt") })(raw);
+  const { limited } = object({
+    provider: literal("chatgpt"),
+    limited: optional(object({ engineAccountId: string({ min: 1, max: 64 }), until: optional(number({ int: true })) })),
+  })(raw);
+  if (limited) {
+    noteChatGptLimit(ctx, limited);
+    // A lookup begun before the limit was noted can still answer with the limited account.
+    await resolving.get(ctx.ownerId)?.catch(() => undefined);
+  }
   return await sharedAccess(ctx);
 };
 
@@ -2162,6 +2206,10 @@ export const enginesDomain = {
     {
       id: "engines.16-claude-cloud-limit",
       statements: ["ALTER TABLE engine_claude_places ADD COLUMN limited_until INTEGER"],
+    },
+    {
+      id: "engines.17-chatgpt-cloud-limit",
+      statements: ["ALTER TABLE engine_accounts ADD COLUMN limited_until INTEGER"],
     },
   ],
   views: {

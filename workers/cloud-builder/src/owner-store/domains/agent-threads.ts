@@ -2,6 +2,7 @@ import { isCloudClaudeAccountKey, parseCloudModelSwitch, type CloudModelSwitch }
 import { Effect } from "effect";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+  usageLimitResumePrompt,
   claudeUsageLimitOf,
   claudeModelLimitOffer,
   type ClaudeUsageLimit,
@@ -5604,6 +5605,15 @@ const usageLimitResumeAt = (
   return Math.max(now + minHold, named);
 };
 
+/** The plan a cloud agent's limit belongs to: the one its model runs on. */
+const limitedPlanOf = (thread: Pick<ThreadRow, "execution_json">): "Claude" | "ChatGPT" =>
+  thread.execution_json && parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "chatgpt"
+    ? "ChatGPT"
+    : "Claude";
+
+const CHATGPT_LIMIT_HOLD_MESSAGE =
+  "Waiting for a ChatGPT account with usage left; it continues automatically once there is one.";
+
 const usageLimitHoldMessage = (limit: ClaudeUsageLimit): string =>
   limit.monthly
     ? `${USAGE_LIMIT_HOLD_PREFIX}: Claude's monthly spend limit is reached; it continues when Resume is pressed on the chat's card, within three days.`
@@ -5670,9 +5680,13 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
     kind: "resume",
     thread,
     ownerGeneration: thread.owner_generation,
-    text: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+    text: usageLimitResumePrompt(limitedPlanOf(thread)),
     source: "owner:usage-limit",
-    detail: { reason: rotate ? "claude_account_failover" : "claude_usage_limit_reset" },
+    detail: {
+      reason: rotate
+        ? "claude_account_failover"
+        : limitedPlanOf(thread) === "ChatGPT" ? "chatgpt_usage_limit_recheck" : "claude_usage_limit_reset",
+    },
     next: { clientMsgId: commandId, fingerprint: "usage-limit-resume" },
   });
   if (rotate) return;
@@ -6347,7 +6361,9 @@ export const applyAgentThreadEvent = (
       const heldLimit = rotation && !rotation.retry ? { resetsAt: rotation.until } : limit;
       const status = limit ? "waiting_for_user" : ended;
       const errorMessage = heldLimit
-        ? rotation?.retry ? "Continuing on another Claude account." : usageLimitHoldMessage(heldLimit)
+        ? rotation?.retry
+          ? "Continuing on another Claude account."
+          : limitedPlanOf(thread) === "ChatGPT" ? CHATGPT_LIMIT_HOLD_MESSAGE : usageLimitHoldMessage(heldLimit)
         : status === "canceled"
           ? endedError({ status: event.status, errorMessage: event.errorMessage ?? null })
           : event.errorMessage;
