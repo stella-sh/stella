@@ -97,12 +97,15 @@ export function useAiAccounts() {
       const ownConfig = config && !config.isDefault ? config : undefined;
       const overview = engines?.claude;
       const actions: AccountAction[] = [];
-      if (ownConfig?.loggedIn && cloud) {
-        actions.push(
-          { key: "out-here", label: t(`${K}.signOutComputer`), confirm: confirmSignOut("Computer", name), run: () => claude.signOut(ownConfig.configId) },
-          { key: "out-cloud", label: t(`${K}.signOutCloud`), confirm: confirmSignOut("Cloud", name), run: async () => void (await cloudEnginesApi.signOutClaudeCloud(row.accountId)) },
-        );
-      }
+      const outHere = ownConfig?.loggedIn
+        ? { key: "out-here", label: t(`${K}.signOutComputer`), confirm: confirmSignOut("Computer", name), run: () => claude.signOut(ownConfig.configId) }
+        : undefined;
+      const outCloud = cloud
+        ? { key: "out-cloud", label: t(`${K}.signOutCloud`), confirm: confirmSignOut("Cloud", name), run: async () => void (await cloudEnginesApi.signOutClaudeCloud(row.accountId)) }
+        : undefined;
+      // Claude Code's own login here is reported again as soon as it's forgotten, so removing it would bring it straight back.
+      const staysHere = claude.configs.some((entry) => entry.isDefault && entry.loggedIn && sameEmail(entry.email, row.email));
+      if (staysHere || (outHere && outCloud)) actions.push(...[outHere, outCloud].filter((action) => action !== undefined));
       if (row.accountId === chosenId && overview?.places.some((entry) => entry.ownLogin && entry.ownLogin.accountId !== chosenId)) {
         actions.push({
           key: "own-login",
@@ -111,13 +114,13 @@ export function useAiAccounts() {
           run: async () => void (await cloudEnginesApi.chooseClaudeAccount(null)),
         });
       }
-      actions.push({
+      if (!staysHere) actions.push({
         key: "remove",
         label: t(`${K}.remove`),
-        confirm: confirmRemove(name, t(cloud ? `${K}.confirm.removeClaudeBodyCloud` : `${K}.confirm.removeClaudeBody`)),
+        confirm: confirmRemove(name, t(`${K}.confirm.${ownConfig ? (cloud ? "removeBodyBoth" : "removeBodyComputer") : cloud ? "removeClaudeBodyCloud" : "removeClaudeBody"}`)),
         run: async () => {
-          await cloudEnginesApi.disconnect("anthropic", row.accountId);
           if (ownConfig) await claude.signOut(ownConfig.configId);
+          await cloudEnginesApi.disconnect("anthropic", row.accountId);
         },
       });
       const key = `claude:${row.accountId}`;
