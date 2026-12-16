@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"strings"
 	"sync"
 	"syscall"
@@ -419,14 +420,11 @@ func (r *restorer) discard(file *deferredFile) error {
 	if held.Nlink == 0 {
 		return nil
 	}
-	current, err := root.Lstat(file.Path)
+	parent, err := root.OpenFile(path.Dir(file.Path), unix.O_PATH|unix.O_DIRECTORY, 0)
 	if err != nil {
 		return err
 	}
-	st := current.Sys().(*syscall.Stat_t)
-	if held.Nlink != 1 || st.Ino != held.Ino || st.Dev != held.Dev {
-		return errors.New("deferred placeholder moved")
-	}
+	defer parent.Close()
 	if err := os.MkdirAll(r.skipped, 0o755); err != nil {
 		return err
 	}
@@ -434,10 +432,30 @@ func (r *restorer) discard(file *deferredFile) error {
 		return err
 	}
 	key := sha256.Sum256([]byte(file.Sha256 + file.Path))
-	if err := os.WriteFile(r.skipped+"/"+hex.EncodeToString(key[:]), nil, 0o600); err != nil {
+	receipt := r.skipped + "/" + hex.EncodeToString(key[:])
+	if err := os.WriteFile(receipt, nil, 0o600); err != nil {
 		return err
 	}
-	return root.Remove(file.Path)
+	// Claim the entry before checking its identity. A tool can replace it
+	// between stat and unlink; never unlink that replacement.
+	name, aside := path.Base(file.Path), r.skipped+"-hold-"+hex.EncodeToString(key[:])
+	if err := unix.Renameat2(int(parent.Fd()), name, unix.AT_FDCWD, aside, unix.RENAME_NOREPLACE); err != nil {
+		if errors.Is(err, unix.ENOENT) && unix.Fstat(file.fd, &held) == nil && held.Nlink == 0 {
+			return nil
+		}
+		return err
+	}
+	var st unix.Stat_t
+	if unix.Lstat(aside, &st) == nil && st.Nlink == 1 && st.Ino == held.Ino && st.Dev == held.Dev {
+		return unix.Unlink(aside)
+	}
+	if err := unix.Renameat2(unix.AT_FDCWD, aside, int(parent.Fd()), name, unix.RENAME_NOREPLACE); err != nil {
+		return fmt.Errorf("concurrent edit kept at %s: %w", aside, err)
+	}
+	if unix.Fstat(file.fd, &held) == nil && held.Nlink == 0 {
+		return nil
+	}
+	return errors.New("deferred placeholder moved")
 }
 
 func (r *restorer) landed(file *deferredFile, err error) {
