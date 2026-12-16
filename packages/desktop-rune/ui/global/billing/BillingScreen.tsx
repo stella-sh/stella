@@ -3,7 +3,7 @@ import { Button, Segmented } from "../../kit";
 import { useBillingScreen } from "./BillingScreen.styles";
 import { mixOklch, useTokens, type Style } from "../../theme";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { BillingStatus } from "@stella/contracts/backend/billing";
+import { creditPurchaseInput, type BillingStatus } from "@stella/contracts/backend/billing";
 import {
   PLAN_CATALOG,
   PLAN_ORDER,
@@ -594,23 +594,13 @@ function CreditSection({
   const options = status.creditPurchase;
   const [preset, setPreset] = useState<number | null>(options.presetAmountCents[1] ?? options.presetAmountCents[0] ?? null);
   const [custom, setCustom] = useState("");
-  const [inputError, setInputError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-
-  const amountCents = (() => {
-    if (!custom.trim()) return preset;
-    const parsed = Number(custom.trim().replace(",", "."));
-    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : null;
-  })();
-
+  const { amountCents, error, minAmountCents } = creditPurchaseInput(custom, preset, options);
+  const inputError = error === "min" ? t("billing.v3.credit.min", { amount: f.usd(minAmountCents / 100) })
+    : error === "max" ? t("billing.v3.credit.max", { amount: f.usd(options.maxAmountCents / 100) })
+    : error === "invalid" ? t("billing.v3.credit.invalid") : null;
   const submit = () => {
-    if (amountCents === null) return setInputError(t("billing.v3.credit.invalid"));
-    if (amountCents < options.minAmountCents)
-      return setInputError(t("billing.v3.credit.min", { amount: f.usd(options.minAmountCents / 100) }));
-    if (amountCents > options.maxAmountCents)
-      return setInputError(t("billing.v3.credit.max", { amount: f.usd(options.maxAmountCents / 100) }));
-    setInputError(null);
-    onBuy(amountCents);
+    if (amountCents !== null) onBuy(amountCents);
   };
 
   return (
@@ -633,7 +623,6 @@ function CreditSection({
               onValueChange={(value) => {
                 setPreset(Number(value));
                 setCustom("");
-                setInputError(null);
               }}
             />
             <row {...s.billingInputWrap} {...(focused ? s.billingInputWrapFocused : null)}>
@@ -648,7 +637,6 @@ function CreditSection({
                 onFocus={setFocused}
                 onInput={(next: string) => {
                   setCustom(next);
-                  setInputError(null);
                 }}
                 onSubmit={() => {
                   if (busy === null && amountCents !== null) void submit();
@@ -663,7 +651,7 @@ function CreditSection({
                   : t("billing.v3.credit.add")}
             </Button>
           </row>
-          {inputError ? <text {...s.billingFieldError}>{inputError}</text> : null}
+          {inputError ? <text role="alert" {...s.billingFieldError}>{inputError}</text> : null}
         </col>
       </row>
     </Section>

@@ -1602,9 +1602,9 @@
         "addHint": "Pay once with Stripe. No subscription.",
         "addAmount": "Add {amount}",
         "other": "Other",
-        "invalid": "Enter an amount in dollars.",
-        "min": "The minimum is {amount}.",
-        "max": "The maximum is {amount}."
+        "invalid": "Enter a dollar amount with up to two decimal places.",
+        "min": "The minimum is {amount} before tax.",
+        "max": "The maximum is {amount} before tax."
       },
       "mobile": {
         "usageRow": "This month",

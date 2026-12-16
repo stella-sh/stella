@@ -1,6 +1,6 @@
 "use client";
 
-import type { BillingStatus } from "@stella/contracts/backend/billing";
+import { creditPurchaseInput, type BillingStatus } from "@stella/contracts/backend/billing";
 import { getBackendClient, isBackendConfigured, useBackendValue } from "@/lib/backend";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
@@ -714,20 +714,12 @@ function CreditSection({
   const options = status.creditPurchase;
   const [preset, setPreset] = useState<number | null>(options.presetAmountCents[1] ?? options.presetAmountCents[0] ?? null);
   const [custom, setCustom] = useState("");
-  const [inputError, setInputError] = useState<string | null>(null);
-
-  const amountCents = (() => {
-    if (!custom.trim()) return preset;
-    const parsed = Number(custom.trim());
-    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : null;
-  })();
-
+  const { amountCents, error, minAmountCents } = creditPurchaseInput(custom, preset, options);
+  const inputError = error === "min" ? `The minimum is ${usd.format(minAmountCents / 100)} before tax.`
+    : error === "max" ? `The maximum is ${usd.format(options.maxAmountCents / 100)} before tax.`
+    : error === "invalid" ? "Enter a dollar amount with up to two decimal places." : null;
   const submit = () => {
-    if (amountCents === null) return setInputError("Enter an amount in dollars.");
-    if (amountCents < options.minAmountCents) return setInputError(`The minimum is ${usd.format(options.minAmountCents / 100)}.`);
-    if (amountCents > options.maxAmountCents) return setInputError(`The maximum is ${usd.format(options.maxAmountCents / 100)}.`);
-    setInputError(null);
-    onBuy(amountCents);
+    if (amountCents !== null) onBuy(amountCents);
   };
 
   return (
@@ -749,7 +741,6 @@ function CreditSection({
                 onClick={() => {
                   setPreset(cents);
                   setCustom("");
-                  setInputError(null);
                 }}
               >
                 {formatUsd(cents / 100)}
@@ -767,7 +758,6 @@ function CreditSection({
               aria-invalid={inputError ? true : undefined}
               onChange={(event) => {
                 setCustom(event.target.value);
-                setInputError(null);
               }}
             />
           </label>
@@ -775,7 +765,7 @@ function CreditSection({
             {busy === "credit" ? "Opening…" : amountCents ? `Add ${usd.format(amountCents / 100)}` : "Add credit"}
           </button>
         </div>
-        {inputError ? <p className="billing-field-error">{inputError}</p> : null}
+        {inputError ? <p role="alert" className="billing-field-error">{inputError}</p> : null}
         <p className="billing-centered-hint">Pay once with Stripe. No subscription.</p>
       </div>
     </Section>
