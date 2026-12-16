@@ -133,7 +133,7 @@ export type OwnerHost = {
     execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
   }): Promise<void>;
   startScheduledTurn(input: ScheduledTurnStart): Promise<ScheduledTurnStarted>;
-  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[] }>;
+  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[]; progressed?: boolean }>;
 };
 
 export type LocalAgentMessage = {

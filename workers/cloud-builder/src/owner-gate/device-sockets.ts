@@ -1,4 +1,5 @@
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
+import { readOwnerState } from "../owner-store/domains/account.js";
 import {
   deviceRequestErrorResponse,
   DeviceRequestRelay,
@@ -604,6 +605,8 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     now: number,
     connected: boolean,
   ): void {
+    // A deleted account keeps no computers: a desktop still connected after the purge writes nothing back.
+    if (readOwnerState(this.ownerStore().context(null).db).closed) return;
     const availability = attachment.availability ?? {
       ready: false,
       capabilities: [],

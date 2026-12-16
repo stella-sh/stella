@@ -55,12 +55,15 @@ import {
   callerSessionRevoked,
   conversationsWithSockets,
   forgetConversationSocket,
+  invalidateOwnerState,
   noteCallerIdentity,
   noteConversationSocket,
   readOwnerState,
   readSessionRevocations,
   setDeletionHold,
 } from "./owner-store/domains/account.js";
+import { eraseClosedOwner } from "./owner-gate/erase-owner.js";
+import { WITHDRAWN_KEY_FINGERPRINT } from "./owner-gate/schema.js";
 import {
   sessionRevokedBy,
   type SessionRevocation,
@@ -283,7 +286,6 @@ import {
 } from "./owner-gate/support.js";
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
 
-const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
 
 export type {
   OwnerGateAdmitInput,
@@ -460,6 +462,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async applyOwnerEvents(events: OwnerEvent[]): Promise<void> {
     const ownerId = this.ownerId();
+    if (this.ownerClosed()) {
+      log("error", "owner_events_refused", {
+        events: events.map((event) => `${event.kind}:${event.key}`).slice(0, 20),
+        reason: "owner_closed",
+      });
+      return;
+    }
     let generation: string | null = null;
     try {
       generation = (await this.snapshot()).ownerGeneration;
@@ -523,6 +532,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           ),
         ),
       };
+    }
+    if (readOwnerState(db).closed) {
+      return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
     }
     noteCallerIdentity(db, input.caller);
     const response = await store.call(
@@ -778,6 +790,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         ),
       };
     }
+    const owner = readOwnerState(this.ownerStore().context(null).db);
+    if (owner.closed && owner.purge === null) {
+      return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
+    }
     if (current !== ownerGeneration) {
       return {
         ok: false,
@@ -861,6 +877,29 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return { pending };
   }
 
+  private ownerClosed(): boolean {
+    return readOwnerState(this.ownerStore().context(null).db).closed;
+  }
+
+  async eraseOwnerDatabase(): Promise<{ done: boolean }> {
+    const store = this.ownerStore();
+    const progress = await eraseClosedOwner(this.ctx.storage);
+    invalidateOwnerState(store.context(null).db);
+    store.changed();
+    this.homeContextState = undefined;
+    this.memoryPolicyState = undefined;
+    this.invalidatePresenceCache();
+    this.invalidateDispatchDeadlines();
+    this.invalidateAlarmAndPendingCaches();
+    log("info", "owner_database_erase_pass", {
+      done: progress.done,
+      rows: progress.rows,
+      keys: progress.keys,
+      tables: progress.tables.slice(0, 40),
+    });
+    return { done: progress.done };
+  }
+
   async issueSessionCapability(
     request: SessionCapabilityRequest,
   ): Promise<BillingControlResult<GatewaySessionCapabilityResponse>> {
@@ -891,6 +930,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           : {}),
       })
     ) {
+      return { ok: false, status: 403, code: "sign_in_required", retryable: false };
+    }
+    if (this.ownerClosed()) {
       return { ok: false, status: 403, code: "sign_in_required", retryable: false };
     }
     const paying = billingPaying(this.ownerStore().context(null, now));
@@ -1456,7 +1498,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
       let billing: ReturnType<typeof turnAllowance>;
       try {
-        recordBillingIdentity(ctx, { identityLevel: state.identityLevel });
+        // A deleted account's billing row is gone; reading its snapshot must not create it again.
+        if (!state.closed) recordBillingIdentity(ctx, { identityLevel: state.identityLevel });
         billing = turnAllowance(ctx);
       } catch (error) {
         if (!(error instanceof BillingConfigError)) throw error;
@@ -3213,6 +3256,16 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     errorMessage?: string;
   }): Promise<void> {
     this.ensureSchema();
+    if (this.ownerClosed()) return;
+    // A conversation's deleted dispatches stay only as withdrawn keys: a late completion for one is dropped.
+    const withdrawn = this.ctx.storage.sql
+      .exec(
+        `SELECT 1 AS found FROM dispatches WHERE cloud_turn_id = ? AND routing_fingerprint = ? LIMIT 1`,
+        input.turnId,
+        WITHDRAWN_KEY_FINGERPRINT,
+      )
+      .toArray();
+    if (withdrawn.length > 0) return;
     this.ctx.storage.sql.exec(
       `INSERT OR IGNORE INTO cloud_dispatch_terminals
        (turn_id, owner_generation, outcome, result_json, error_message, created_at)
