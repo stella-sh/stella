@@ -1,6 +1,6 @@
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
-import { deleteConversationAgentLogs } from "./domains/agent-logs.js";
+import { deleteConversationHistory } from "./history-routes.js";
 import {
   AGENT_REPORT_JOB,
   deleteConversationAgentReports,
@@ -146,7 +146,7 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
   }
   deleteConversationAgentReports(db, jobs, conversationId);
   deleteConversationAgentEvents(db, conversationId);
-  deleteConversationAgentLogs(db, jobs, conversationId);
+  deleteConversationHistory(db, jobs, conversationId);
   const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
   return running;
