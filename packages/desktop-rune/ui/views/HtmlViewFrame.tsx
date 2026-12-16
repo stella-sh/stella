@@ -1,8 +1,10 @@
+import { platformCapabilities } from "@/platform/capabilities";
+import { subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
 import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, runeGameScript, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
-import { viewDriveHrefPath } from "@stella/views/links";
+import { viewDriveHrefPath, viewDriveMediaPath, viewDrivePicturePath } from "@stella/views/links";
 import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
@@ -29,6 +31,7 @@ export function isScriptedPage(snapshot: ViewSnapshot | null): snapshot is Scrip
 }
 
 export const nativePageAllowed = (page: ScriptedPage): boolean =>
+  !(page.html && /<(?:video|audio)\b/iu.test(page.html)) &&
   nativeHtmlAllowed(page.game !== undefined ? ["html-page-bridge", "rune-game-v1"] : ["html-page-bridge"]);
 
 /** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
@@ -122,8 +125,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
   onShownRef.current = onShown;
   const driveGrantRef = useRef(driveGrant);
   driveGrantRef.current = driveGrant;
-  const drive = useMemo(() => htmlViewDrive(() => driveGrantRef.current), []);
+  const drive = useMemo(() => htmlViewDrive(() => driveGrantRef.current), [filePath, snapshot.html, snapshot.game, theme.dark, native, still, kind, title]);
 
+  useEffect(() => () => drive.dispose(), [drive]);
   const source = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
@@ -132,6 +136,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
     hellos.current = 0;
     const init: HtmlViewInit = {
       storage,
+      mediaDocument: drive.document,
+      hostMedia: platformCapabilities.webChat,
       data: s.data ?? null,
       theme: th,
       ...(ins ? { insets: ins } : {}),
@@ -142,7 +148,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
     if (snapshot.game !== undefined) return native ? runeGameScript(snapshot.game, init) : runeGameDocument(snapshot.game, init);
     return injectHtmlViewBridge(snapshot.html, init, native ? nativeFontFaces() : "");
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
-  }, [snapshot.html, snapshot.game, theme.dark, native, still, kind, title]);
+  }, [drive]);
 
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
@@ -206,6 +212,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
         return;
       }
       if (m.type === "stella:view-drive-src") {
+        if (platformCapabilities.webChat || m.document !== drive.document) return;
+        if (native && viewDriveMediaPath(m.src) && !viewDrivePicturePath(m.src)) {
+          const reason = "Drive playback requires a media-capable WebView";
+          onPaintedRef.current?.({ native: false, reason });
+          setRefused(reason);
+          return;
+        }
         // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
         const pictureId = m.id;
         if (typeof pictureId !== "number") return;
@@ -345,6 +358,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
       label={title ?? translateNow("shell.display.viewKit.view")}
       transparent
       html={source}
+      {...(platformCapabilities.webChat ? { hostMedia: { document: drive.document, live: !still, resolve: drive.browserSource, permitted: drive.permitted, subscribe: subscribeBackendAccount } } : {})}
       protocols={PICTURE_PROTOCOLS}
       onRequest={(r: WebviewRequest) => servePicture(r.url, r.headers, (res) => stella.engine.webview.respond(r.rid, res))}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}

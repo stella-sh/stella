@@ -487,6 +487,8 @@ export type HtmlPageMessage = { data: unknown };
 export type HtmlPageRequest = { rid: number; url: string; scheme: string };
 
 export type WebviewProps = BoxProps & {
+  /** Web only. The trusted parent displays private media outside the sandbox. */
+  hostMedia?: { document: string; live: boolean; resolve(src: unknown): Promise<string | null>; permitted(): boolean; subscribe(stop: () => void): () => void };
   url?: string; html?: string; transparent?: boolean; devtools?: boolean; userAgent?: string;
   /** JS run before the page's own scripts. */
   preload?: string;
