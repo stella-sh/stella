@@ -828,7 +828,12 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
     record: record,
     transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
-    openDrive: function (path) { return call("drive.open", [String(path === undefined || path === null ? "" : path)]).then(function () {}); },
+    openDrive: function (path) {
+      path = String(path === undefined || path === null ? "" : path);
+      // A page often passes its picture's src, which is by now the address it was given for it.
+      for (var src in driveUrls) if (driveUrls[src] === path) { path = src.trim(); break; }
+      return call("drive.open", [path]).then(function () {});
+    },
   };
   document.addEventListener("click", function (event) {
     if (event.defaultPrevented) return;
