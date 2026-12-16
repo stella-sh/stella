@@ -38,7 +38,7 @@ export const CATALOG_READER: Migration = {
   ],
 };
 
-export const COPY_ACTIVE = false;
+export const COPY_ACTIVE = true;
 // The same Gate also serves the user's live turns. Bound its synchronous
 // slice even for a full index with a large set of randomly ordered keys.
 const ROWS = 16;

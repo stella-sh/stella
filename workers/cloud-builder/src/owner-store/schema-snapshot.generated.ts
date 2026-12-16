@@ -239,8 +239,11 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["driveCatalog.1-routes","eb6a4c1fc5f99aa8"],
     ["driveCatalog.1-upload-drain","38919de3f3b6cc31"],
     ["driveCatalog.1-epochs","080524be7ce3718a"],
+    ["driveCatalog.2-transfer","0ae9e847d24ea656"],
     ["archive.1-reader","fec7e9bd26bdfaac"],
+    ["archive.3-enable","1d1ec4e36d08fd7d"],
     ["dormant.1-read","0c0520ddc53c28b7"],
+    ["dormant.2-enable","fb11078169ea18e1"],
   ],
   tables: [
     "owner_rate_limits",
@@ -874,5 +877,10 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('history.copy', 'history.copy', 0, '{}', 0)",
     "INSERT OR IGNORE INTO event_archive(id,root,fence,hot,bytes,highest)\n        SELECT 1,lower(hex(randomblob(16))),0,n,n*1024,COALESCE((SELECT MAX(seq) FROM agent_events),0)\n        FROM (SELECT COALESCE((SELECT MAX(seq) FROM agent_events)-(SELECT MIN(seq) FROM agent_events)+1,0) n)",
     "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('agentEvents.seal','agentEvents.seal',0,'{}',0)",
+    "INSERT OR IGNORE INTO catalog_enabled (id) VALUES (1)",
+    "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('driveCatalog.copy', 'driveCatalog.copy', 0, '{}', 0)",
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES ('archive.copy','archive.copy',0,'null',0)",
+    "INSERT OR IGNORE INTO dormant_state(id,root) VALUES(1,lower(hex(randomblob(16))))",
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('threads.sleep','threads.sleep',0,'{}',0)",
   ],
 };

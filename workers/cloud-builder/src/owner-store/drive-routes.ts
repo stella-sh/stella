@@ -147,6 +147,15 @@ export const catalogDomain = {
     CATALOG_READER,
     UPLOAD_DRAIN,
     UPLOAD_EPOCHS,
+    {
+      id: "driveCatalog.2-transfer",
+      writerFloor: 8,
+      statements: [
+        "INSERT OR IGNORE INTO catalog_enabled (id) VALUES (1)",
+        `INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)
+          VALUES ('${COPY_JOB}', '${COPY_JOB}', 0, '{}', 0)`,
+      ],
+    },
   ],
   jobs: {
     [COPY_JOB]: { run: copyDrive, maxAttempts: Infinity },
