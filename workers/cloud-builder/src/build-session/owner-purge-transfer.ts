@@ -2,7 +2,6 @@ import { crewWorldName, unplacedTeam } from "../slack/scope.js";
 import { builderServiceSecrets } from "../secret-rotation.js";
 import { CONVERSATION_IMAGES_ROOT } from "../conversation-images.js";
 import type { LegacyDirectoryBackup as DirectoryBackup } from "../sandbox-client.js";
-import { IncrementalSha256 } from "../world/sha256.js";
 import { sha256Hex } from "../hash.js";
 import {
   checkpointBackupName,
@@ -478,20 +477,22 @@ const parseWorldPush = (
   };
 };
 
-// A direct upload may be 20 GiB. Reuse one fixed buffer and let workerd
-// coalesce small R2 chunks natively, rather than queuing JS writes per chunk.
-const hashUploadedObject = async (body: ReadableStream<Uint8Array>, size: number): Promise<string | null> => {
-  const reader = body.getReader({ mode: "byob" });
-  const hash = new IncrementalSha256();
-  let buffer = new Uint8Array(1024 * 1024);
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.readAtLeast(buffer.byteLength, buffer);
-    if (done) return received === size ? hash.digestHex() : null;
-    received += value.byteLength;
-    hash.update(value);
-    buffer = new Uint8Array(value.buffer);
-  }
+// Existing sandboxes retry 503s (including step=start) nine times. At 25 MiB/s
+// each 108 s window covers ~2.6 GiB. Keep ample margin to Bun's 300 s deadline.
+const verifyUpload = async (
+  stub: ReturnType<Env["WORLDS"]["getByName"]>, sha256: string, uploadId: string, atStart = false,
+): Promise<Response> => {
+  const until = Date.now() + 108_000;
+  do {
+    const status = await stub.verifyR2Upload({ sha256, uploadId, until });
+    if (status === "stored") return json(atStart ? { exists: true } : { stored: true });
+    if (status === "gone") return json({ error: "World blob upload is gone." }, 409);
+    if (status === "invalid") return json({ error: "World blob integrity check failed; resend the file." }, 409);
+    if (status === "busy") await scheduler.wait(1_000);
+  } while (Date.now() < until);
+  const response = json({ error: "World blob verification is still in progress." }, 503);
+  response.headers.set("Retry-After", "1");
+  return response;
 };
 
 const handleWorldUpload = async (
@@ -506,7 +507,9 @@ const handleWorldUpload = async (
     if (step === "start" && request.method === "POST") {
       const size = Number(params.get("size"));
       const partBytes = Number(params.get("partBytes"));
-      return json(await stub.beginR2Upload({ sha256, size, partBytes }));
+      const state = await stub.beginR2Upload({ sha256, size, partBytes });
+      if ("checking" in state) return await verifyUpload(stub, sha256, state.checking, true);
+      return json(state);
     }
     if (step === "part" && request.method === "PUT") {
       const target = await stub.r2UploadTarget(sha256);
@@ -529,9 +532,10 @@ const handleWorldUpload = async (
         part = await upload.uploadPart(partNumber, request.body.pipeThrough(new FixedLengthStream(length)));
       } catch (error) {
         if (!isMissingMultipartUpload(error)) throw error;
-        // Also clear an assembled but unpublished object left by a crash.
-        // Discard checks the upload ID and cannot remove a published key.
-        await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
+        // Another completion may be checking the now-assembled object.
+        if (!await env.WORLDS_BUCKET.head(target.r2Key)) {
+          await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
+        }
         return json({ error: "World blob upload is gone." }, 409);
       }
       const recorded = await stub.recordR2Part({
@@ -558,27 +562,16 @@ const handleWorldUpload = async (
       }
       // Completion can succeed even when its reply was lost. Only the bytes of
       // this immutable upload key prove the requested hash, not size or ETags.
-      let completionError: unknown;
       try {
         await env.WORLDS_BUCKET.resumeMultipartUpload(target.r2Key, target.uploadId).complete(parts);
       } catch (error) {
-        completionError = error;
+        if (!await env.WORLDS_BUCKET.head(target.r2Key)) {
+          if (!isMissingMultipartUpload(error)) throw error;
+          await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
+          return json({ error: "World blob upload is gone." }, 409);
+        }
       }
-      const object = await env.WORLDS_BUCKET.get(target.r2Key);
-      if (!object) {
-        if (completionError && !isMissingMultipartUpload(completionError)) throw completionError;
-        await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
-        return json({ error: "World blob upload is gone." }, 409);
-      }
-      const verifiedSha256 = await hashUploadedObject(object.body, target.size);
-      if (object.size !== target.size || verifiedSha256 !== sha256) {
-        await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
-        // Existing sandboxes restart the complete upload on 409.
-        return json({ error: "World blob integrity check failed; resend the file." }, 409);
-      }
-      return (await stub.finishR2Upload({ sha256, uploadId: target.uploadId, verifiedSha256 }))
-        ? json({ stored: true })
-        : json({ error: "World blob upload is gone." }, 409);
+      return await verifyUpload(stub, sha256, target.uploadId);
     }
     return json({ error: "Malformed world blob upload." }, 400);
   } catch (error) {
