@@ -230,7 +230,7 @@ pub fn host_gone() {
     eprintln!("stella-engine: the TS host ended without quitting ({code}); exiting with its status");
     crate::p2p::close();
     let _ = rune::render::shutdown_gpu();
-    std::process::exit(code);
+    crate::leave(code);
 }
 
 /// The in-engine VM host gave up (it kept dying, or its thread ended): exit non-zero like a crashed Bun host, so the
@@ -273,7 +273,7 @@ pub fn quit(code: i32) {
     if crate::js_host::active() {
         crate::end_process(code);
     }
-    std::process::exit(code);
+    crate::leave(code);
 }
 
 pub(crate) fn fonts(v: &Value) -> Result<Value, String> {

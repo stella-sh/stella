@@ -251,6 +251,16 @@ pub fn exit_deadline(after: std::time::Duration, code: i32) {
     }
 }
 
+/// Ends the process of an engine with a Bun host. Not through libc's exit on unix: its handlers tear the graphics
+/// driver down while the threads of painted HTML pages still free their WebGL contexts (NVIDIA on Linux crashed there,
+/// seconds into a quit).
+pub fn leave(code: i32) -> ! {
+    #[cfg(unix)]
+    end_process(code);
+    #[cfg(not(unix))]
+    std::process::exit(code)
+}
+
 /// Ends the process once output is flushed, without libc exit handlers: the VM host's threads (JSC GC and JIT workers, the window thread) are still running while static destructors would tear their state down.
 pub fn end_process(code: i32) -> ! {
     use std::io::Write;
@@ -364,7 +374,7 @@ fn end_host_on_signals() {
             }
             signal_host_group(libc::SIGKILL);
         }
-        std::process::exit(128 + sig);
+        leave(128 + sig);
     });
     if let Err(e) = spawned {
         eprintln!("stella-engine: no quit-signal thread: {e}");
@@ -1070,6 +1080,8 @@ fn main() {
         }
     })
     .run();
+    #[cfg(unix)]
+    leave(0);
 }
 
 fn release_gpu_after() -> Option<std::time::Duration> {
