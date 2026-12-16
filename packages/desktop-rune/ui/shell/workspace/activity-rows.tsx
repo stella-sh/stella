@@ -89,7 +89,7 @@ export const ACTIVITY_SCALE = {
   },
 } as const satisfies Record<string, ActivityScale>;
 
-// Only the task panel supplies a shared motion deadline. Other uses (files, previews, rails) stay live.
+// Only the task panel supplies this (false while the window is hidden). Other uses (files, previews, rails) stay live.
 export const ActivityRowMotion = createContext(true);
 
 const ScaleContext = createContext<ActivityScale>(ACTIVITY_SCALE.compact);
