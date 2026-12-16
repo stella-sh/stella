@@ -353,18 +353,23 @@ const signedInDevices = (env: AuthEnv): BetterAuthPlugin => ({
         const sessions = await ctx.context.internalAdapter.listSessions(session.userId, {
           onlyActiveSessions: true,
         });
+        const active = sessions.filter(row => new Date(row.expiresAt).getTime() > now);
+        const linkedFileCopiesAllowed = active.length > 1 &&
+          !(ctx.context.session.user as { isAnonymous?: boolean }).isAnonymous &&
+          await ownerGateStub(env.OWNER_GATES, session.userId).linkedFileCopiesAllowed(active.map(row => ({
+            id: row.id, createdAt: new Date(row.createdAt).toISOString(), expiresAt: new Date(row.expiresAt).toISOString(),
+          }))).catch(() => false);
         return ctx.json(
-          sessions
-            .filter((row) => new Date(row.expiresAt).getTime() > now)
-            .map((row) => ({
-              id: row.id,
-              createdAt: row.createdAt,
-              updatedAt: row.updatedAt,
-              expiresAt: row.expiresAt,
-              ipAddress: row.ipAddress ?? null,
-              userAgent: row.userAgent ?? null,
-              current: row.id === session.id,
-            })),
+          active.map((row) => ({
+            id: row.id,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            expiresAt: row.expiresAt,
+            ipAddress: row.ipAddress ?? null,
+            userAgent: row.userAgent ?? null,
+            current: row.id === session.id,
+            linkedFileCopiesAllowed,
+          })),
         );
       },
     ),
