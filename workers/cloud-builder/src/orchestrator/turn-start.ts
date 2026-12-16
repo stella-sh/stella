@@ -522,7 +522,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           .placementByKey(piBrainPlacementKey(start.clientMsgId))
           .catch((error: unknown) => {
             log("error", "pi_brain_placement_lookup_failed", { message: errorMessage(error) });
-            return null;
+            throw error;
           });
         if (earlier) {
           await this.ctx.storage.put(piPlacedReceiptKey(start.clientMsgId), {

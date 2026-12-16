@@ -13,6 +13,7 @@ import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
 import { WITHDRAWN_KEY_FINGERPRINT } from "../owner-gate/schema.js";
+import { purgeDispatchArchive } from "./archive-routes.js";
 
 const PURGE_BATCH = 25;
 const PURGE_JOB_MAX_ATTEMPTS = Number.POSITIVE_INFINITY;
@@ -159,6 +160,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     throw new Error("The conversation's storage is not purged yet.");
   }
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
+  const pending = await purgeDispatchArchive(ctx, conversationId);
   deleteConversationViewStorage(ctx.db, conversationId);
   deleteConversationViewIndex(ctx.db, conversationId);
   deleteConversationActivity(ctx.db, conversationId);
@@ -168,7 +170,8 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     conversationId,
   );
   // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
-  if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
+  if (pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
+  else if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 
 export const conversationPurgeJob: JobDef = {

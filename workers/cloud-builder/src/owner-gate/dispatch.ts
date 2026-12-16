@@ -158,13 +158,24 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return { applied: false, row: current };
     }
+    const report = !isTerminalDispatchState(from) && isTerminalDispatchState(to) &&
+      (next.ingress === "schedule" || (next.kind === "agent" && parseDeviceAgentDispatchKey(next.idempotency_key)));
+    // Persist the obligation in the same output gate as the transition, before
+    // the first await. A lost acknowledgement replays only to the idempotent
+    // attempt/fire consumers. Keep the exact previous state for `started`.
+    const receipt = `archive.report:${next.dispatch_id}`;
+    if (report) {
+      this.ownerStore().context(null).jobs.schedule("archive.report", Date.now() + 30_000,
+        { dispatchId: next.dispatch_id, from }, { id: receipt });
+    }
     this.invalidateDispatchDeadlines();
     const executorNotified = options.notifyExecutor !== false;
     if (executorNotified) this.notifyExecutor(next);
     this.notifyRequester(next, executorNotified);
-    if (!isTerminalDispatchState(from) && isTerminalDispatchState(to)) {
-      await this.reportDeviceAgentSettled(next);
-      await this.reportScheduledRunSettled(next, from);
+    if (report) {
+      if (await this.reportDeviceAgentSettled(next) && await this.reportScheduledRunSettled(next, from)) {
+        this.ownerStore().context(null).jobs.cancel(receipt);
+      } else await this.scheduleAlarm(Date.now());
     }
     return { applied: true, row: next };
   }
@@ -179,12 +190,12 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     );
   }
 
-  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<void> {
+  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<boolean> {
     const key =
       row.kind === "agent"
         ? parseDeviceAgentDispatchKey(row.idempotency_key)
         : null;
-    if (!key) return;
+    if (!key) return true;
     const response = await this.ownerStore().internalCall(
       "agentThreads.deviceSettled",
       {
@@ -202,10 +213,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
-  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<void> {
-    if (row.ingress !== "schedule") return;
+  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<boolean> {
+    if (row.ingress !== "schedule") return true;
     const response = await this.ownerStore().internalCall("schedules.runSettled", {
       clientMsgId: row.idempotency_key,
       state: row.state,
@@ -221,6 +233,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
   protected openOffers(dispatchId: string): Array<{
@@ -865,6 +878,17 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return;
     }
     const row = this.dispatchRow(dispatchId);
+    if (!row && (frame.type === "complete" || frame.type === "return")) {
+      const ended = await this.closedDispatch(dispatchId, attachment).catch(() => null);
+      if (!ended) {
+        this.send(socket, { type: "error", code: "unavailable", message: "Try again shortly.", retryable: true });
+        return;
+      }
+      if (ended.ok) {
+        this.send(socket, { type: "dispatch", dispatch: ended.response.dispatch });
+        return;
+      }
+    }
     if (!row) {
       this.send(socket, {
         type: "error",
@@ -2012,6 +2036,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     }
   }
 
+  protected abstract closedDispatch(id: string, executor?: PresenceAttachment): Promise<OwnerGateStatusResult>;
   abstract release(input: { turnId: string }): Promise<void>;
   abstract cancelDispatch(input: OwnerGateCancelInput): Promise<OwnerGateStatusResult>;
   protected abstract claimScheduledStart(row: DispatchRow): string | null;

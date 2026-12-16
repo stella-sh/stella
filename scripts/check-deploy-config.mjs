@@ -143,6 +143,7 @@ const check = (worker, env) => {
       ["v15", "ThreadHistory", "THREAD_HISTORIES"],
       ["v16", "EventShelf", "EVENT_SHELVES"],
       ["v17", "DriveCatalog", "DRIVE_CATALOGS"],
+      ["v18", "ArchiveCatalog", "ARCHIVE_CATALOGS"],
     ]) {
       if (!migrations.some(m => m.tag === tag && m.new_sqlite_classes?.includes(klass)) ||
           migrations.some(m => m.deleted_classes?.includes(klass)) ||
