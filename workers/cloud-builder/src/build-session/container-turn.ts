@@ -156,7 +156,7 @@ import {
 import { Effect } from "effect";
 import { ownerGateStub } from "../rpc-release.js";
 import type { SandboxUnsavedHold } from "../sandbox-container.js";
-import { agentSaveHold } from "./agent-save-hold.js";
+import { agentSaveHold, agentStartedAt } from "./agent-save-hold.js";
 import { importAgentLogIntoThread } from "./agent-log-bridge.js";
 import {
   agentDevicesSection,
@@ -988,9 +988,11 @@ const workspaceSaveRelease = async (
 const agentLostRelease = async (
   host: ContainerTurnHost,
   turn: TurnRequest,
-): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; stopAgent?: true }> => {
+): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; stopAgent?: true; agentStartedAt?: number }> => {
   const unsaved = await agentSaveHold(host, turn, "The agent stopped before it could save its workspace.");
-  return unsaved ? { unsaved, stopAgent: true } : {};
+  if (!unsaved) return {};
+  const startedAt = await agentStartedAt(host.ctx.storage, turn);
+  return { unsaved, stopAgent: true, ...(startedAt ? { agentStartedAt: startedAt } : {}) };
 };
 
 type AgentTurnCompletion = {

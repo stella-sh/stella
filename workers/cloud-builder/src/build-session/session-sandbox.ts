@@ -43,7 +43,7 @@ import { buildCloudGeneralAgentSystemPrompt } from "./container-turn.js";
 import { builderServiceSecret } from "../secret-rotation.js";
 import { snapshotAllowsCloudSandbox } from "../owner-gate.js";
 import { agentSandboxId, agentTurnSessionId, WORLD_ROOT, worldName } from "../workspace.js";
-import { agentSaveHold } from "./agent-save-hold.js";
+import { agentSaveHold, agentStartedAt } from "./agent-save-hold.js";
 import { initialInstanceSize, isInstanceSize } from "../instance-size.js";
 import type { InstanceSize } from "../instance-size.js";
 import type {
@@ -903,7 +903,12 @@ export const terminateCurrentAgentSession = async (
   // Owner purge, account deletion, user Stop and start timeouts pass no ending, so nothing is held for them.
   const unsaved =
     ending.agentLost && target.executorAdmitted ? await agentSaveHold(host, turn, AGENT_LOST_REASON) : undefined;
-  await host.releaseAgentSessionResources({ ...target, warm: false, ...(unsaved ? { unsaved, stopAgent: true } : {}) });
+  const startedAt = unsaved ? await agentStartedAt(host.ctx.storage, turn) : undefined;
+  await host.releaseAgentSessionResources({
+    ...target,
+    warm: false,
+    ...(unsaved ? { unsaved, stopAgent: true, ...(startedAt ? { agentStartedAt: startedAt } : {}) } : {}),
+  });
 };
 
 export const releaseAgentSessionResources = async (
@@ -922,6 +927,8 @@ export const releaseAgentSessionResources = async (
     saved?: boolean;
     /** With unsaved: the agent never saved; stop its leftovers and save before deciding to hold. */
     stopAgent?: boolean;
+    /** With stopAgent: when the turn began, for the note if its container is already gone. */
+    agentStartedAt?: number;
   },
 ): Promise<void> => {
   const turn = await host.ctx.storage.get<TurnRequest>("turn");
@@ -962,6 +969,7 @@ export const releaseAgentSessionResources = async (
               ? {
                   unsaved: { ...target.unsaved, sandboxId: target.sandboxId, holder: target.sessionId },
                   ...(target.stopAgent ? { stopAgent: true } : {}),
+                  ...(target.stopAgent && target.agentStartedAt ? { agentStartedAt: target.agentStartedAt } : {}),
                 }
               : target.saved
                 ? { saved: true }

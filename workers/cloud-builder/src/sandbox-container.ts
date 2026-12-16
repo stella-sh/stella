@@ -63,7 +63,7 @@ import {
   type MeterCharge,
 } from "./container-meter.js";
 import { ownerGateStub } from "./rpc-release.js";
-import { unsavedWorkspaceNote } from "./workspace-save-note.js";
+import { agentGoneBeforeSaveNote, unsavedWorkspaceNote } from "./workspace-save-note.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { stoppedBackgroundWorkText } from "@stella/executor-cloud/code-wake-protocol";
 import { builderServiceSecret } from "./secret-rotation.js";
@@ -141,6 +141,8 @@ export type SandboxReleaseOptions = {
    * save at once, and hold the container (as for unsaved) only if that save fails. Ignored by older sandboxes.
    */
   stopAgent?: boolean;
+  /** With stopAgent: when the turn began, so its changes since then are the ones that may be missing. */
+  agentStartedAt?: number;
 };
 
 export type SandboxUnsavedHold = {
@@ -2070,9 +2072,18 @@ export class Sandbox extends DurableObject<Env> {
           attempts: 0,
           generation,
         };
-        this.#logUnsaved("error", "unsaved_hold_container_gone", lost);
         if (previous) kv.delete(UNSAVED_HOLD_KEY);
-        await this.#tellUnsaved(lost, "lost").catch(() => false);
+        if (options.stopAgent) {
+          // No save was tried: the container was already gone (a deploy, a crash of the host), so whether anything was
+          // left unsaved is unknown. Say that, not that changes are lost.
+          this.#logUnsaved("warn", "agent_gone_before_save", lost, {
+            ...(options.agentStartedAt ? { startedAt: options.agentStartedAt } : {}),
+          });
+          await this.#tellUnsaved(lost, "unsure", options.agentStartedAt).catch(() => false);
+        } else {
+          this.#logUnsaved("error", "unsaved_hold_container_gone", lost);
+          await this.#tellUnsaved(lost, "lost").catch(() => false);
+        }
         await this.#gate(unsaved.ownerId)
           .releaseAgentContainer({ sandboxId: unsaved.sandboxId, holder: unsaved.holder })
           .catch(() => undefined);
@@ -2124,12 +2135,18 @@ export class Sandbox extends DurableObject<Env> {
     kv.put(STOP_DUE_KEY, Date.now() + WARM_WINDOW_MS);
   }
 
-  async #tellUnsaved(hold: StoredUnsavedHold, outcome: "saved" | "kept" | "lost" | "held"): Promise<boolean> {
+  async #tellUnsaved(
+    hold: StoredUnsavedHold,
+    outcome: "saved" | "kept" | "lost" | "held" | "unsure",
+    startedAt?: number,
+  ): Promise<boolean> {
     const when = new Date(hold.since).toISOString().slice(0, 16).replace("T", " ");
     const reason = hold.worldError ?? hold.driveError ?? "";
     const task = `task ${hold.threadId}'s`;
     const text =
-      outcome === "held"
+      outcome === "unsure"
+        ? agentGoneBeforeSaveNote(hold.threadId, startedAt)
+        : outcome === "held"
         ? unsavedWorkspaceNote(hold.threadId, { world: hold.worldError, drive: hold.driveError })
         : outcome === "saved"
         ? `[SAVED: ${task} workspace changes from ${when} UTC, which could not be saved then, are saved now. Tell the user.]`
