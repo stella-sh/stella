@@ -202,6 +202,9 @@ export const copyDrive = (ctx: OwnerContext): void => {
     let switched = false;
     try {
       for (let i = 0; i < 384 && Date.now() - start < 4_000; i++) {
+        // A cold foreground read waiting for the shared scratch slot takes
+        // priority at the next page boundary. The recovery wake is already set.
+        if (ctx.db.memory?.has("owner.archiveReadTail")) break;
         const result = await moveDrivePage(ctx);
         if (result === "done") {
           ctx.jobs.cancel(COPY_JOB);
