@@ -47,10 +47,6 @@ const parse = (text: string): any => {
 
 const placeholders = (values: readonly unknown[]) => values.map(() => "?").join(", ");
 
-const inChunks = async (ids: readonly number[], run: (chunk: number[]) => Promise<void>) => {
-  for (let index = 0; index < ids.length; index += 400) await run(ids.slice(index, index + 400));
-};
-
 const materialize = (revisions: readonly Revision[]): unknown => {
   let start = -1;
   for (let index = revisions.length - 1; index >= 0; index -= 1) {
@@ -125,7 +121,13 @@ export const reportTurnEntries = (
 export async function scrubAgentThreads(
   db: SqliteDatabase,
   isTarget: (threadId: string) => boolean,
+  chunks?: { prefix: string; read(stored: string): string },
 ): Promise<AgentThreadScrub> {
+  // Durable Object SQL allows 100 parameters; the task query binds each ID twice.
+  const batch = chunks ? 50 : 400;
+  const inChunks = async (ids: readonly number[], run: (chunk: number[]) => Promise<void>) => {
+    for (let index = 0; index < ids.length; index += batch) await run(ids.slice(index, index + batch));
+  };
   return await db.transaction(async (tx) => {
     const result: AgentThreadScrub = { threads: [], conversations: 0, entries: 0, tasks: 0, submissions: 0, documents: 0, touched: [] };
     const conversations = await tx.all<ConversationRow>("SELECT id, owner_conversation_id, owner_task_id FROM conversations");
@@ -192,9 +194,10 @@ export async function scrubAgentThreads(
       const latest = revisions[revisions.length - 1]!;
       await tx.run("DELETE FROM document_revisions WHERE document_id = ?", doc.id);
       await tx.run(
-        "INSERT INTO document_revisions (document_id, seq, kind, version, content) VALUES (?, ?, 'base', ?, ?)",
+        "INSERT INTO document_revisions (document_id, seq, kind, version, content) VALUES (?, ?, ?, ?, ?)",
         doc.id,
         latest.seq,
+        "base",
         latest.version,
         JSON.stringify({ ...value, agents, ...(value.calls ? { calls } : {}) }),
       );
@@ -210,13 +213,20 @@ export async function scrubAgentThreads(
       }
     }
 
+    // SQL sees only the chunk marker. Select those candidates as stored text and
+    // inspect one at a time, without expanding all large records in the store.
+    const spilled = "substr(record, 1, ?) = ?";
+    const marker = chunks ? [chunks.prefix.length, chunks.prefix] : [];
     const reportsByConversation = new Map<number, number[]>();
-    for (const entry of await tx.all<EntryRow>(
-      "SELECT id, conversation_id, json_extract(record, '$.kind') AS kind, head, record FROM entries WHERE json_extract(record, '$.kind') = ? AND record LIKE '%[Agent %' ORDER BY id",
+    for (const entry of await tx.all<{ id: number; conversation_id: number; stored: string }>(
+      `SELECT id, conversation_id, record AS stored FROM entries
+       WHERE (json_extract(record, '$.kind') = ? AND record LIKE '%[Agent %') ${chunks ? `OR ${spilled}` : ""} ORDER BY id`,
       USER,
+      ...marker,
     )) {
       if (dropConversations.has(entry.conversation_id)) continue;
-      const threadId = reportThreadOfEntry(entry);
+      const record = parse(chunks ? chunks.read(entry.stored) : entry.stored);
+      const threadId = record?.kind === USER ? reportedThreadOf(record?.model?.[0]) : undefined;
       if (!threadId || !isTarget(threadId)) continue;
       threads.add(threadId);
       reportsByConversation.set(entry.conversation_id, [...(reportsByConversation.get(entry.conversation_id) ?? []), entry.id]);
@@ -224,10 +234,15 @@ export async function scrubAgentThreads(
 
     for (const conversationId of reportsByConversation.keys()) {
       touched.add(conversationId);
-      const entries = await tx.all<EntryRow>(
-        "SELECT id, conversation_id, json_extract(record, '$.kind') AS kind, head, record FROM entries WHERE conversation_id = ? ORDER BY id",
+      const rows = await tx.all<Omit<EntryRow, "record"> & { stored: string }>(
+        "SELECT id, conversation_id, json_extract(record, '$.kind') AS kind, head, record AS stored FROM entries WHERE conversation_id = ? ORDER BY id",
         conversationId,
       );
+      const entries = rows.map(({ stored, ...row }) => ({
+        ...row,
+        kind: row.kind ?? (chunks && parse(chunks.read(stored))?.kind),
+        get record(): string { return chunks ? chunks.read(stored) : stored; },
+      }));
       const index = new Map(entries.map((entry, position) => [entry.id, position]));
       for (const id of reportTurnEntries(entries, isTarget)) dropEntries.add(id);
       for (const entry of entries) {
@@ -242,6 +257,15 @@ export async function scrubAgentThreads(
 
     const dropped = [...dropEntries];
     if (dropped.length > 0) {
+      if (chunks) {
+        for (const row of await tx.all<{ id: number; stored: string }>(`SELECT id, record AS stored FROM tasks WHERE ${spilled}`, ...marker)) {
+          const task = parse(chunks.read(row.stored));
+          if (dropEntries.has(task?.state?.outcome?.result?.entryId) || dropEntries.has(task?.input?.assistant)) dropTasks.add(row.id);
+        }
+        for (const row of await tx.all<{ id: number; stored: string }>(`SELECT id, record AS stored FROM submissions WHERE ${spilled}`, ...marker)) {
+          if (dropEntries.has(parse(chunks.read(row.stored))?.entry)) dropSubmissions.add(row.id);
+        }
+      }
       await inChunks(dropped, async (chunk) => {
         for (const row of await tx.all<Row>(
           `SELECT id FROM tasks WHERE json_extract(record, '$.state.outcome.result.entryId') IN (${placeholders(chunk)})
