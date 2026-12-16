@@ -901,7 +901,9 @@ fn main() {
         e.child = boot.child;
         e.main_waker = boot.waker;
     });
-    let env_size = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    // The harness is not the only caller. Rust accepts "NaN" and "inf" as floats;
+    // ignore unusable overrides before they reach layout or the native window.
+    let env_size = |k: &str| std::env::var(k).ok()?.parse::<f32>().ok().filter(|v| (1.0..=16384.0).contains(v));
     let (env_w, env_h) = (env_size("STELLA_RUNE_W"), env_size("STELLA_RUNE_H"));
     let main_props: props::Props = std::env::var("STELLA_RUNE_WINDOW")
         .ok()
