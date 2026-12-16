@@ -95,6 +95,29 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   get #kv() {
     return this.ctx.storage.kv;
   }
+  // A Worker secret update need not restart a busy Durable Object. Make the
+  // object that admits rentals the authority. Storage's output gate ensures
+  // the pause is durable before the admin response leaves the object.
+  #incarnation = crypto.randomUUID();
+  #paused(provider: GpuOffer["provider"]) {
+    const paused = this.#kv.get<string>("drain") ?? "off";
+    return draining(this.env, provider) || paused === "all" || paused === provider;
+  }
+  async drain(mode?: "off" | "all" | "runpod" | "vast") {
+    if (mode !== undefined) this.#kv.put("drain", mode);
+    const enabled = providers(this.env);
+    return {
+      drain: this.#kv.get<string>("drain") ?? "off",
+      admitting: Object.keys(enabled).filter((p) => !this.#paused(p as GpuOffer["provider"])),
+      active: this.#active().length,
+      incarnation: this.#incarnation,
+    };
+  }
+  async #catalog(needs: GpuOffer["needs"]) {
+    // Recheck after provider I/O too: an admin may have paused during a quote.
+    const { offers, unavailable } = await catalog(this.env, needs, (p) => this.#paused(p));
+    return { offers: offers.filter((o) => !this.#paused(o.provider)), unavailable };
+  }
   #get(id: string) {
     return this.#kv.get<Lease>(`lease:${id}`);
   }
@@ -130,7 +153,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     const quote = this.#quotes.forOwner(owner, args.offerId);
     if (!quote || (args.needs && JSON.stringify(quote.offer.needs) !== JSON.stringify(args.needs)))
       return failure("Please list GPUs again for a fresh quote with those requirements.");
-    if (!providers(this.env)[quote.offer.provider] || draining(this.env, quote.offer.provider))
+    if (!providers(this.env)[quote.offer.provider] || this.#paused(quote.offer.provider))
       return failure("Provider paused. List GPUs again for other offers.");
     if (args.maxCentsPerHour && quote.centsPerHour > args.maxCentsPerHour)
       return failure("The quoted rate exceeds the hourly limit.");
@@ -165,7 +188,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
         .filter((l) => l.owner === owner)
         .map(publicRental);
       if (args.action === "status") return { status: rentals.length ? "available" : "idle", rentals };
-      const { offers, unavailable } = await catalog(this.env, args.needs ?? {});
+      const { offers, unavailable } = await this.#catalog(args.needs ?? {});
       this.#quotes.prune();
       return {
         status: "available",
@@ -241,7 +264,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   async #start(l: Lease) {
     const provider = providers(this.env)[l.offer.provider];
     const config = settings(this.env);
-    if (!provider || !config || draining(this.env, l.offer.provider)) return this.#stop(l, "failed", "The GPU provider is unavailable.");
+    if (!provider || !config || this.#paused(l.offer.provider)) return this.#stop(l, "failed", "The GPU provider is unavailable.");
     this.#update(l.id, { phase: "reserving" });
     const hold = await this.#owner(l).reserveGpu({
       leaseId: l.attempt,
@@ -256,6 +279,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     const keys = await newKeys(this.env, l).catch(() => null);
     if (!keys) return this.#stop(l, "failed", "Secure GPU key storage is unavailable.");
     if (this.#get(l.id)?.phase !== "reserving") return;
+    if (this.#paused(l.offer.provider)) return this.#stop(l, "failed", "Provider paused.");
     if (hold.fundedUntil <= now()) return this.#stop(l, "balance", "Not enough usage left to start the GPU.");
     this.#update(l.id, {
       phase: "creating",
@@ -397,7 +421,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       endpoint: undefined,
     });
     if (l.retry && !l.health && l.previous.length < GPU_GUARDS.maxReplacements) {
-      const { offers } = await catalog(this.env, l.offer.needs);
+      const { offers } = await this.#catalog(l.offer.needs);
       const excluded = [...l.previous, offerKey(l.offer)];
       const candidates = offers.filter(
         (o) =>

@@ -627,6 +627,17 @@ const crewDriveSpaces = async (env: AdminEnv): Promise<Response> => {
 };
 
 const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, url: URL, env: AdminEnv) => Promise<Response> }> = {
+  "/api/admin/gpu/drain": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const mode = (await readBody(request))?.mode;
+      if (mode !== "status" && mode !== "all" && mode !== "vast" && mode !== "runpod" && mode !== "off") {
+        return fail(400, "Expected mode: status, all, vast, runpod or off.");
+      }
+      const { fleet } = await import("../gpu/settings.js");
+      return json(await fleet(env as Cloudflare.Env).drain(mode === "status" ? undefined : mode));
+    },
+  },
   "/api/admin/slack/crew-drive-spaces": { method: "POST", run: (_request, _url, env) => crewDriveSpaces(env) },
   "/api/admin/owners/lookup": { method: "GET", run: (_request, url, env) => lookup(url, env) },
   "/api/admin/owners/top": { method: "GET", run: (_request, url, env) => top(url, env) },
