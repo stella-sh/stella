@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { usdToMicroCents } from "@stella/contracts/billing-tariffs";
 import { gzipSync } from "node:zlib";
 import { isPublicAddress } from "@stella/views/network";
 import {
@@ -238,6 +239,52 @@ export class VastProvider implements GpuProvider {
       });
     }
     return results.sort((a, b) => a.usdPerHour - b.usdPerHour || b.vramGb - a.vramGb);
+  }
+
+  async charges(day: number) {
+    const start = day / 1000;
+    const query = new URLSearchParams({
+      select_filters: JSON.stringify({ day: { gte: start, lte: start + 86_399 } }),
+      limit: "500",
+    });
+    const instances = new Map<string, { attempt?: string; cost: number }>();
+    let total: number | undefined;
+    let count = 0;
+    let cost = 0;
+    for (;;) {
+      const page = await this.#request<{
+        success: boolean;
+        total: number;
+        count: number;
+        results: { start: number; end: number; type: string; source: string; amount: number; metadata?: { label?: string } }[];
+        next_token: string | null;
+      }>(`v0/charges/?${query}`);
+      total ??= page.total;
+      if (
+        !page.success || !Number.isSafeInteger(total) || page.total !== total ||
+        !Array.isArray(page.results) || page.results.length !== page.count
+      ) throw new Error("Invalid Vast charges");
+      // A top-level charge includes its GPU, disk and bandwidth items.
+      for (const row of page.results) {
+        const amount = usdToMicroCents(row.amount);
+        if (
+          row.start !== start || row.end !== start || !Number.isFinite(row.amount) ||
+          !Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(cost + amount)
+        ) throw new Error("Invalid Vast charge");
+        cost += amount;
+        if (row.type !== "instance") continue;
+        const id = /^instance-([1-9]\d*)$/.exec(row.source)?.[1];
+        if (!id || instances.has(id)) throw new Error("Ambiguous Vast instance charge");
+        const name = row.metadata?.label;
+        const attempt = name && LABEL.test(name) ? name.slice(PREFIX.length) : undefined;
+        instances.set(id, { attempt, cost: amount });
+      }
+      count += page.count;
+      if (page.next_token === null && count === total) return { instances, cost };
+      if (!page.next_token || !page.count || count >= total || page.next_token === query.get("after_token"))
+        throw new Error("Incomplete Vast charges");
+      query.set("after_token", page.next_token);
+    }
   }
 
   async list(jobId?: string): Promise<GpuInstance[]> {
