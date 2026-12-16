@@ -1,4 +1,5 @@
 import { StripeError, stripeRequest, verifyStripeWebhook, type StripeEvent } from "./stripe.js";
+import { stripeMoneyFacts } from "./stripe-money.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 const json = (body: unknown, status = 200) =>
@@ -70,7 +71,11 @@ const stripeWebhook = async (request: Request, env: Cloudflare.Env): Promise<Res
   if (!event) return json({ error: "Invalid signature." }, 400);
   const ownerId = await ownerForEvent(env, event);
   if (!ownerId || ownerId.length > OWNER_ID_MAX) {
-    console.log(JSON.stringify({ event: "stripe_webhook_unowned", type: event.type, id: event.id }));
+    // No owner: never linked, or its Stripe customer was deleted with the account. Money still moving (a dispute
+    // with a deadline, a late payment) gets the same loud line as one for a deleted account.
+    const money = stripeMoneyFacts(event);
+    if (money) console.error(JSON.stringify({ event: "stripe_money_event_for_deleted_account", ownerFound: false, ...money }));
+    else console.log(JSON.stringify({ event: "stripe_webhook_unowned", type: event.type, id: event.id }));
     return json({ received: true });
   }
   await ownerGateStub(env.OWNER_GATES, ownerId).applyStripeEvent(event);
