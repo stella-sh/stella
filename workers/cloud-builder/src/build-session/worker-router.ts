@@ -1168,6 +1168,12 @@ app.use(
 );
 app.use(
   mountLazy(
+    (path) => path === "/api/gpu/exchange",
+    async () => (await import("../gpu/exchange.js")).handleGpuExchange,
+  ),
+);
+app.use(
+  mountLazy(
     (path) => path === "/api/user-asks" || path.startsWith("/api/user-asks/"),
     async () => (await import("../user-asks/routes.js")).handleUserAsksRoute,
   ),

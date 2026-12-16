@@ -35,7 +35,14 @@ export async function runScheduled(
     async () => (await import("./billing/provider-usage.js")).recordProviderUsage(cfEnv),
   ];
   if (controller.cron === HOURLY_CRON) {
-    await Promise.all([runSweep(deletions), runSweep(feedback), runSweep(providerUsage)]);
+    const gpuRentals: NamedSweep = [
+      "gpu rentals",
+      async () => {
+        const { settings, fleet } = await import("./gpu/settings.js");
+        if (settings(cfEnv)) await fleet(cfEnv).sweep();
+      },
+    ];
+    await Promise.all([deletions, feedback, providerUsage, gpuRentals].map(runSweep));
     return;
   }
   const authLane: NamedSweep[] = [

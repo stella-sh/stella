@@ -77,6 +77,7 @@ import {
   CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
 } from "@stella/contracts/backend/billing";
 import { PLAN_CATALOG } from "@stella/contracts/billing-plans";
+import { reserveGpu, settleGpu, type GpuReservation, type GpuSettlement } from "./gpu/billing.js";
 import { TARIFF_VERSION, hostingCostMicroCents } from "@stella/contracts/billing-tariffs";
 import {
   applyGatewayUsage,
@@ -1058,6 +1059,14 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return { ok: false, revoked: true };
     }
     return { ok: true, access: billingAccess(ctx) };
+  }
+
+  async reserveGpu(input: GpuReservation): ReturnType<typeof reserveGpu> {
+    return await this.billingWrite((ctx) => reserveGpu(ctx, input));
+  }
+
+  async settleGpu(input: GpuSettlement): Promise<ReturnType<typeof settleGpu>> {
+    return await this.billingWrite((ctx) => settleGpu(ctx, input));
   }
 
   async reserveSpend(

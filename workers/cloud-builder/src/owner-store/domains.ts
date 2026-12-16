@@ -10,6 +10,8 @@ import { homeDomain } from "./domains/home.js";
 import { driveDomain } from "./domains/drive.js";
 import { schedulesDomain } from "./domains/schedules.js";
 import { preferencesDomain } from "./domains/preferences.js";
+import { gpuReminderDomain } from "../gpu/reminder.js";
+import { gpuDomain } from "../gpu/domain.js";
 import { feedbackDomain } from "./domains/feedback.js";
 import { accountDomain } from "./domains/account.js";
 import { sharesDomain } from "./domains/shares.js";
@@ -95,6 +97,8 @@ export const ownerDomains: OwnerDomain[] = [
   alwaysOnDomain,
   repeatedAsksDomain,
   answerDaysDomain,
+  gpuDomain,
+  gpuReminderDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

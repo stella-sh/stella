@@ -7,6 +7,7 @@ import type {
   ToolUpdateCallback,
 } from "../types.js";
 
+import { createGpuTool } from "./gpu.js";
 import { createStepsTool } from "./activity.js";
 import { applyPatchTool } from "./apply-patch.js";
 import { editTool } from "./edit.js";
@@ -104,6 +105,7 @@ export const buildBuiltinTools = (
       native,
     }),
   );
+  tools.push(createGpuTool(options));
   tools.push(...createMediaJobTools(native), ...createXTools(native));
   tools.push(
     createMultiToolUseParallelTool({

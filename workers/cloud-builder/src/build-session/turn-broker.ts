@@ -1067,6 +1067,7 @@ const livenessWrite = (
 };
 
 const nativeApiTurn = (turn: TurnRequest): NativeApiTurn => ({
+  ...(turn.agentRole !== "orchestrator" && !turn.orchestratorCli && turn.threadId ? { threadId: turn.threadId } : {}),
   ownerId: turn.ownerId,
   ownerGeneration: turn.ownerGeneration,
   turnId: turn.turnId,

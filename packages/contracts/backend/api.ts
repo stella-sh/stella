@@ -5,6 +5,7 @@ import type { AppSourceCalls, AppSourceViews } from "./app-source.js";
 import type { BillingCalls, BillingViews } from "./billing.js";
 import type { DeviceCalls, DeviceViews } from "./devices.js";
 import type { ConversationCalls, ConversationViews } from "./conversations.js";
+import type { GpuCalls } from "./gpu.js";
 import type { HomeCalls, HomeViews } from "./home.js";
 import type { DriveCalls, DriveViews } from "./drive.js";
 import type { ScheduleCalls, ScheduleViews } from "./schedules.js";
@@ -44,6 +45,7 @@ export type BackendCalls = SystemCalls &
   DeviceCalls &
   AppSourceCalls &
   HomeCalls &
+  GpuCalls &
   DriveCalls &
   ScheduleCalls &
   PreferenceCalls &

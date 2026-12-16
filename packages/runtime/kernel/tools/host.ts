@@ -228,6 +228,7 @@ export const createToolHost = ({
   shootView,
   viewConversationId,
   activityWriter,
+  requestGpu,
   requestMedia,
   requestXApi,
   mediaOutputDir,
@@ -512,6 +513,7 @@ export const createToolHost = ({
         nativeShellChannels: true,
         toolHoldsCell: (toolName) =>
           toolCatalog.get(toolName)?.awaitsUser === true ||
+          toolName === "gpu" ||
           CHAT_SHOWN_TOOLS.has(toolName),
         searchTools: async (query, context, limit) =>
           searchToolCatalog(
@@ -713,6 +715,7 @@ export const createToolHost = ({
     ...(shootView ? { shootView } : {}),
     ...(viewConversationId ? { viewConversationId } : {}),
     ...(ownerActivity ? { activityWriter: taskActivity } : {}),
+    ...(requestGpu ? { requestGpu } : {}),
     ...(requestMedia ? { requestMedia } : {}),
     ...(requestXApi ? { requestXApi } : {}),
     ...(mediaOutputDir ? { mediaOutputDir } : {}),

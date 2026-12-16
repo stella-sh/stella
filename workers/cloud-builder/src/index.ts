@@ -5,6 +5,7 @@ import { OrchestratorSession } from "./orchestrator-session.js";
 import { OwnerGate } from "./owner-gate.js";
 export { OrchestratorSession };
 export { OwnerGate };
+export { GpuFleet } from "./gpu/fleet.js";
 export { AuthKeys } from "./auth/auth-keys.js";
 export { BillingControl } from "./billing/control.js";
 export { ComputeBilling } from "./billing/compute-billing.js";
