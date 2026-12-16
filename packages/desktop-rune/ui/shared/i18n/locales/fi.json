@@ -6446,6 +6446,7 @@
       "memoryEmpty": "Mitään ei ole vielä tallennettu."
     },
     "errors": {
+      "connection": "Tarkista yhteys ja yritä uudelleen.",
       "notACode": "Tämä ei ole Stellan pariliitoskoodi.",
       "codeIncomplete": "Pariliitoskoodi on puutteellinen. Kopioi se uudelleen.",
       "codeDamaged": "Pariliitoskoodi on vioittunut. Kopioi se uudelleen.",

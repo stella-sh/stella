@@ -6360,6 +6360,7 @@
       "memoryEmpty": "尚未儲存任何內容。"
     },
     "errors": {
+      "connection": "請檢查網路連線後再試一次。",
       "notACode": "這不是 Stella 配對碼。",
       "codeIncomplete": "這個配對碼不完整。請重新複製。",
       "codeDamaged": "這個配對碼已損壞。請重新複製。",

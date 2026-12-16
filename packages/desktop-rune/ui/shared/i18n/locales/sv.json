@@ -6446,6 +6446,7 @@
       "memoryEmpty": "Inget sparat ännu."
     },
     "errors": {
+      "connection": "Kontrollera anslutningen och försök igen.",
       "notACode": "Det är ingen parkopplingskod för Stella.",
       "codeIncomplete": "Parkopplingskoden är ofullständig. Kopiera den igen.",
       "codeDamaged": "Parkopplingskoden är skadad. Kopiera den igen.",

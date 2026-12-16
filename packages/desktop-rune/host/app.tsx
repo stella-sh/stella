@@ -223,7 +223,7 @@ async function bootHost(options: BootOptions): Promise<void> {
   bootMark("ui-loaded");
   const store = createStore(app.initialState?.() ?? {});
   const g = globalThis as any;
-  const READS = ["get", "useStore", "now", "snapshot", "pressedByKeys", "modalOpen", "peers", "computerForConversation", "nearby", "confirming", "presented", "commitGeneration"];
+  const READS = ["get", "useStore", "now", "snapshot", "pressedByKeys", "modalOpen", "peers", "computerForConversation", "presented", "commitGeneration"];
   const uiEngine = bridge.engineApi(bridge.request, bridge.command);
   g.stella = scopeUiFacing({ store, useStore: makeUseStore(store), command, now, engine: uiEngine, on: onEngineEvent, windowPortal, pressedByKeys, modalOpen, setPressOnDown, setElementStyler, commitAsSwap, presented: () => mainWindow?.isVisible() ?? true, commitGeneration: currentGeneration }, READS);
   if (servicesBooted) {
