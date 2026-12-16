@@ -71,13 +71,11 @@ pub extern "C" fn sme_init(events: EventCb, native: EventCb, ctx: *mut c_void) {
         e.main_waker = waker;
     });
     crate::metrics::mark_process_start();
-    // Before any shader is made: Stella's effects are WGSL text, which Rune's own Vulkan backend compiles through this.
-    #[cfg(target_os = "android")]
+    // Before any shader is made: Stella's effects are WGSL text, which Rune's own backends compile through this.
     rune_gpu::register_wgsl_compiler();
-    // A frame is one Metal command buffer instead of one per pass and copy group (27 on a chat
-    // frame). `STELLA_JOIN_CB=0` is the comparison.
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    wgpu_hal::metal::join_command_buffers(std::env::var_os("STELLA_JOIN_CB").is_none_or(|v| v != "0"));
+    // The GPU work and time counters (`sme_gpu_busy_us`, the frame trace) are off until asked for.
+    #[cfg(target_vendor = "apple")]
+    rune_gpu::work::enable();
 }
 
 /// Hands the engine frames from the TS side: one or more `[u32 LE length][ops…]` frames, as
@@ -636,7 +634,7 @@ pub unsafe extern "C" fn sme_last_tick(out: *mut crate::trace::SmeTick) {
 pub extern "C" fn sme_gpu_busy_us() -> u64 {
     #[cfg(target_vendor = "apple")]
     {
-        wgpu_hal::metal::gpu_busy_us()
+        rune_gpu::work::gpu_busy_us()
     }
     #[cfg(not(target_vendor = "apple"))]
     {
@@ -718,7 +716,7 @@ pub(crate) fn account_json(h: *mut Host) -> String {
     }
     #[cfg(target_vendor = "apple")]
     {
-        let textures = wgpu_hal::metal::work::textures();
+        let textures = rune_gpu::work::textures();
         let mut by: std::collections::BTreeMap<String, (u32, u64)> = std::collections::BTreeMap::new();
         for (what, bytes) in &textures {
             let e = by.entry(what.split(|c: char| c.is_ascii_digit()).next().unwrap_or("").trim().to_owned()).or_default();
@@ -740,14 +738,14 @@ pub extern "C" fn sme_pass_log(on: bool, out: EventCb, ctx: *mut c_void) {
     #[cfg(target_vendor = "apple")]
     {
         if on {
-            wgpu_hal::metal::work::log(true);
+            rune_gpu::work::log(true);
         } else {
-            let mut lines = wgpu_hal::metal::work::take_log();
-            let textures = wgpu_hal::metal::work::textures();
+            let mut lines = rune_gpu::work::take_log();
+            let textures = rune_gpu::work::textures();
             lines.push(format!("--- textures: {} holding {:.1} MB", textures.len(), textures.iter().map(|t| t.1).sum::<u64>() as f64 / 1_048_576.0));
             lines.extend(textures.iter().map(|(what, bytes)| format!("{:8.2} MB  {what}", *bytes as f64 / 1_048_576.0)));
             let s = lines.join("\n");
-            wgpu_hal::metal::work::log(false);
+            rune_gpu::work::log(false);
             out(ctx, s.as_ptr(), s.len());
         }
     }
