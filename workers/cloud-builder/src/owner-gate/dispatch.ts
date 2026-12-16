@@ -58,6 +58,7 @@ import {
   type AlarmBackoff,
   ALARM_HOT_REARM_MS,
   ALARM_HOT_STREAK_LIMIT,
+  ALARM_URGENT_HOT_STREAK_LIMIT,
   ALARM_MAX_BACKOFF_MS,
   ALARM_MIN_DELAY_MS,
   ALARM_PUSH_FORWARD_MIN_MS,
@@ -67,6 +68,7 @@ import {
   CLOUD_CANCEL_TIMEOUT_MS,
   PRESENCE_STALE_BUCKET_MS,
   PRESENCE_STALE_WATCH_INTERVAL_MS,
+  URGENT_ALARM_SOURCES,
 } from "./constants.js";
 import { presenceGraceEndsAt, presenceStanding, type PresenceAttachment } from "./presence.js";
 import {
@@ -1517,18 +1519,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
 
   protected async armSoonDrainBackstop(at: number): Promise<void> {
     const now = Date.now();
-    const [backoff, recentFires] = await Promise.all([
-      this.loadAlarmBackoff(),
-      this.loadAlarmRecentFires(now),
-    ]);
-    let guardedAt = Math.max(now + ALARM_MIN_DELAY_MS, at);
-    if (backoff && backoff.until > now) {
-      guardedAt = Math.max(guardedAt, backoff.until);
-    }
-    const windowFloor = this.alarmWindowFloor(now, recentFires);
-    if (windowFloor > guardedAt) {
-      guardedAt = windowFloor;
-    }
+    const guardedAt = Math.max(now + ALARM_MIN_DELAY_MS, at);
     if (this.cachedAlarmAt === undefined) {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
@@ -1627,17 +1618,20 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       backoff && backoff.until > now && backoff.sources.includes(source)
         ? backoff.until
         : Number.NEGATIVE_INFINITY;
-    let next = Number.POSITIVE_INFINITY;
+    let nextUrgent = Number.POSITIVE_INFINITY;
+    let nextNonUrgent = Number.POSITIVE_INFINITY;
     for (const [source, at] of deadlines) {
-      next = Math.min(next, Math.max(at, heldUntil(source)));
+      const effective = Math.max(at, heldUntil(source));
+      if (URGENT_ALARM_SOURCES.has(source)) {
+        nextUrgent = Math.min(nextUrgent, effective);
+      } else {
+        nextNonUrgent = Math.min(nextNonUrgent, effective);
+      }
     }
     if (this.cachedAlarmAt === undefined || options.afterAlarm) {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
     const existingAlarm = this.cachedAlarmAt;
-    if (options.preserveExisting === true && existingAlarm !== null) {
-      next = Math.min(next, existingAlarm);
-    }
     if (options.afterAlarm) {
       recentFires = [...recentFires, now];
       this.alarmRecentFiresCache = recentFires;
@@ -1648,35 +1642,83 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       }
       const stored = this.alarmHotStreakCache;
       let streak = stored;
-      let streakOver = 0;
-      if (Number.isFinite(next) && next - now < ALARM_HOT_REARM_MS) {
+      const hasHotNonUrgent =
+        Number.isFinite(nextNonUrgent) && nextNonUrgent - now < ALARM_HOT_REARM_MS;
+      const hasHotUrgent =
+        Number.isFinite(nextUrgent) && nextUrgent - now < ALARM_HOT_REARM_MS;
+      let nonUrgentStreakOver = 0;
+      let urgentStreakOver = 0;
+      if (hasHotNonUrgent || hasHotUrgent) {
         streak = stored + 1;
         await this.kvPut(ALARM_HOT_STREAK_KEY, streak);
         this.alarmHotStreakCache = streak;
-        streakOver = Math.max(0, streak - ALARM_HOT_STREAK_LIMIT);
+        if (hasHotNonUrgent) {
+          nonUrgentStreakOver = Math.max(0, streak - ALARM_HOT_STREAK_LIMIT);
+        }
+        if (hasHotUrgent) {
+          urgentStreakOver = Math.max(0, streak - ALARM_URGENT_HOT_STREAK_LIMIT);
+        }
       } else if (stored > 0) {
         await this.kvDelete([ALARM_HOT_STREAK_KEY]);
         this.alarmHotStreakCache = 0;
         streak = 0;
       }
-      const streakUntil =
-        streakOver > 0
-          ? now +
-            Math.min(ALARM_MAX_BACKOFF_MS, ALARM_MIN_DELAY_MS * 2 ** streakOver)
-          : Number.NEGATIVE_INFINITY;
       const windowFloor = this.alarmWindowFloor(now, recentFires);
-      const backoffUntil = Math.max(streakUntil, windowFloor);
-      if (Number.isFinite(next) && backoffUntil > now) {
-        next = Math.max(next, backoffUntil);
-        const hot = deadlines
-          .filter(([, at]) => at <= backoffUntil)
-          .map(([source]) => source);
+      const nonUrgentStreakUntil =
+        nonUrgentStreakOver > 0
+          ? now +
+            Math.min(
+              ALARM_MAX_BACKOFF_MS,
+              ALARM_MIN_DELAY_MS * 2 ** nonUrgentStreakOver,
+            )
+          : Number.NEGATIVE_INFINITY;
+      const nonUrgentBackoffUntil = Math.max(nonUrgentStreakUntil, windowFloor);
+      const urgentBackoffUntil =
+        urgentStreakOver > 0
+          ? now +
+            Math.min(
+              ALARM_MAX_BACKOFF_MS,
+              ALARM_MIN_DELAY_MS * 2 ** urgentStreakOver,
+            )
+          : Number.NEGATIVE_INFINITY;
+      const hotNonUrgent =
+        Number.isFinite(nextNonUrgent) && nonUrgentBackoffUntil > now
+          ? deadlines
+              .filter(
+                ([source, at]) =>
+                  !URGENT_ALARM_SOURCES.has(source) && at <= nonUrgentBackoffUntil,
+              )
+              .map(([source]) => source)
+          : [];
+      const hotUrgent =
+        Number.isFinite(nextUrgent) && urgentBackoffUntil > now
+          ? deadlines
+              .filter(
+                ([source, at]) =>
+                  URGENT_ALARM_SOURCES.has(source) && at <= urgentBackoffUntil,
+              )
+              .map(([source]) => source)
+          : [];
+      if (hotNonUrgent.length > 0) {
+        nextNonUrgent = Math.max(nextNonUrgent, nonUrgentBackoffUntil);
+      }
+      if (hotUrgent.length > 0) {
+        nextUrgent = Math.max(nextUrgent, urgentBackoffUntil);
+      }
+      const hot = [...hotNonUrgent, ...hotUrgent];
+      const backoffUntil = Math.max(
+        hotNonUrgent.length > 0 ? nonUrgentBackoffUntil : Number.NEGATIVE_INFINITY,
+        hotUrgent.length > 0 ? urgentBackoffUntil : Number.NEGATIVE_INFINITY,
+      );
+      if (hot.length > 0 && backoffUntil > now) {
+        const priorSources = backoff && backoff.until > now ? backoff.sources : [];
         const nextBackoff: AlarmBackoff = {
           until: backoffUntil,
-          sources: [...new Set([...hot, ...(backoff?.sources ?? [])])],
+          sources: [...new Set([...hot, ...priorSources])],
         };
         await this.kvPut(ALARM_BACKOFF_KEY, nextBackoff);
         this.alarmBackoffCache = nextBackoff;
+        const streakOver = Math.max(nonUrgentStreakOver, urgentStreakOver);
         if (
           (streakOver > 0 && (streakOver & (streakOver - 1)) === 0) ||
           recentFires.length === ALARM_WINDOW_HARD_LIMIT
@@ -1689,15 +1731,22 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
             sources: hot,
           });
         }
-      } else if (backoff && (backoff.until <= now || !Number.isFinite(next))) {
+      } else if (
+        backoff &&
+        (backoff.until <= now || !Number.isFinite(Math.min(nextUrgent, nextNonUrgent)))
+      ) {
         await this.kvDelete([ALARM_BACKOFF_KEY]);
         this.alarmBackoffCache = null;
       }
-    } else if (Number.isFinite(next)) {
+    } else if (Number.isFinite(nextNonUrgent)) {
       const windowFloor = this.alarmWindowFloor(now, recentFires);
-      if (windowFloor > next) {
-        next = windowFloor;
+      if (windowFloor > nextNonUrgent) {
+        nextNonUrgent = windowFloor;
       }
+    }
+    let next = Math.min(nextUrgent, nextNonUrgent);
+    if (options.preserveExisting === true && existingAlarm !== null) {
+      next = Math.min(next, existingAlarm);
     }
     if (!Number.isFinite(next)) {
       if (existingAlarm !== null) {
