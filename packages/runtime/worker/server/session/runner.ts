@@ -71,7 +71,9 @@ export const make = (args: {
   const init = config.get();
   // With no app attached (a quit, or a relaunched app that attaches only once this worker has gone) there is no one to
   // ask, and waiting for one held every quit and runtime restart on the 4 s work-interrupt timeout: the last
-  // fingerprints stand in, and what is told to a task later is redacted again then.
+  // fingerprints stand in, and what is told to a task later is redacted again then. In the worker's own host this
+  // count is that host's link, which stays up through a quit, so the app-facing relay asks only an app attached at
+  // that moment too (ATTACHED_ONLY_HANDLERS in host/client-server.ts).
   setSecureValueFingerprintSource(() =>
     hostBus.attachedClientCount() > 0
       ? hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_FINGERPRINTS, {})
