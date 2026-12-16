@@ -36,6 +36,7 @@ import { WORLD_ROOT } from "../workspace.js";
 import { WORLD_CORE_DIRS, WORLD_SAVES_DIR, isWorldCorePath } from "@stella/contracts/cloud-tool-home";
 import {
   WORLD_DATABASE_BUDGET_BYTES,
+  WORLD_DATABASE_STAGING_LIMIT_BYTES,
   WORLD_SAVE_QUOTA_BYTES,
   localViewPath,
   savePrefix,
@@ -449,6 +450,9 @@ const paxPayload = (entry: WorldEntry): Uint8Array | null => {
   }
   return payload;
 };
+
+/** Small files written to R2 side by side when the database is full. Each holds its bytes, at most 4 MB. */
+const WORLD_R2_WRITES_AT_ONCE = 8;
 
 export class WorldSqlStore implements WorldToolFileApi {
   private pendingChanges: PendingChanges | null = null;
@@ -1205,6 +1209,29 @@ export class WorldSqlStore implements WorldToolFileApi {
     return result;
   }
 
+  private databaseFull(incoming: number): boolean {
+    return incoming > 0 && this.sql.databaseSize + incoming > WORLD_DATABASE_BUDGET_BYTES;
+  }
+
+  private async storeBlobInR2(sha256: string, bytes: Uint8Array): Promise<void> {
+    const r2Key = this.newScopedR2Key(sha256);
+    try {
+      await this.bucket.put(r2Key, bytes);
+      const inserted = this.sql.exec(
+        "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
+        sha256,
+        bytes.byteLength,
+        r2Key,
+      );
+      if (inserted.rowsWritten === 0) {
+        await this.bucket.delete(r2Key).catch(() => undefined);
+      }
+    } catch (error) {
+      await this.bucket.delete(r2Key).catch(() => undefined);
+      throw error;
+    }
+  }
+
   private async storeBlob(
     bytes: Uint8Array,
     expectedSha?: string,
@@ -1217,23 +1244,8 @@ export class WorldSqlStore implements WorldToolFileApi {
         `Blob sha256 mismatch: expected ${expectedSha}, received ${sha256}.`,
       );
     if (this.blobRow(sha256)) return sha256;
-    if (bytes.byteLength > WORLD_R2_THRESHOLD_BYTES) {
-      const r2Key = this.newScopedR2Key(sha256);
-      try {
-        await this.bucket.put(r2Key, bytes);
-        const inserted = this.sql.exec(
-          "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
-          sha256,
-          bytes.byteLength,
-          r2Key,
-        );
-        if (inserted.rowsWritten === 0) {
-          await this.bucket.delete(r2Key).catch(() => undefined);
-        }
-      } catch (error) {
-        await this.bucket.delete(r2Key).catch(() => undefined);
-        throw error;
-      }
+    if (bytes.byteLength > WORLD_R2_THRESHOLD_BYTES || this.databaseFull(bytes.byteLength)) {
+      await this.storeBlobInR2(sha256, bytes);
       return sha256;
     }
     if (bytes.byteLength <= WORLD_CHUNK_BYTES) {
@@ -1690,6 +1702,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     reader: WorldBlobStreamReader,
     expectedSha256: string,
     size: number,
+    r2Writes?: Promise<void>[],
   ): Promise<WorldBlobPutOutcome> {
     if (
       !Number.isSafeInteger(size) ||
@@ -1711,8 +1724,16 @@ export class WorldSqlStore implements WorldToolFileApi {
         };
       }
       const stored = this.blobRow(expectedSha256);
-      if (!stored && this.sql.databaseSize + size > WORLD_DATABASE_BUDGET_BYTES) {
-        throw new Error("world_quota_exceeded");
+      if (!stored && this.databaseFull(size)) {
+        const written = this.storeBlobInR2(expectedSha256, bytes).then(() => this.pinBlob(expectedSha256));
+        if (!r2Writes) {
+          await written;
+        } else {
+          written.catch(() => undefined);
+          r2Writes.push(written);
+          if (r2Writes.length >= WORLD_R2_WRITES_AT_ONCE) await Promise.all(r2Writes.splice(0));
+        }
+        return { sha256: expectedSha256, accepted: true };
       }
       if (stored) {
         if (stored.size !== size) {
@@ -1947,7 +1968,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         last,
       )
       .one().bytes;
-    if (this.sql.databaseSize + length - restaged > WORLD_DATABASE_BUDGET_BYTES) {
+    if (this.sql.databaseSize + length - restaged > WORLD_DATABASE_STAGING_LIMIT_BYTES) {
       await stream.cancel().catch(() => undefined);
       throw new Error("world_quota_exceeded");
     }
@@ -2218,12 +2239,16 @@ export class WorldSqlStore implements WorldToolFileApi {
       WORLD_BLOB_BATCH_MAX_WIRE_BYTES,
     );
     const outcomes: WorldBlobPutOutcome[] = [];
+    const r2Writes: Promise<void>[] = [];
     let declaredBytes = 0;
     for (;;) {
       const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
         allowEnd: true,
       });
-      if (!header) return outcomes;
+      if (!header) {
+        await Promise.all(r2Writes);
+        return outcomes;
+      }
       if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
         throw new Error("World blob batch exceeds the 512 blob limit.");
       }
@@ -2233,7 +2258,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
         throw new Error("World blob batch exceeds the 32 MiB request limit.");
       }
-      outcomes.push(await this.storeIncomingBlob(reader, sha256, size));
+      outcomes.push(await this.storeIncomingBlob(reader, sha256, size, r2Writes));
     }
   }
 
