@@ -220,7 +220,7 @@ fn supports(node: &NodeRef, a: Action) -> bool {
 fn is_text(role: Role) -> bool {
     matches!(
         role,
-        Role::Label | Role::Paragraph | Role::Heading | Role::Caption | Role::Code | Role::Blockquote | Role::Emphasis | Role::Strong | Role::Mark | Role::Time | Role::Abbr | Role::Math | Role::ListMarker | Role::Note | Role::Status | Role::Alert | Role::Log | Role::Marquee | Role::Timer | Role::Definition | Role::Term | Role::Figure | Role::FigureCaption | Role::Legend
+        Role::Label | Role::Paragraph | Role::Heading | Role::Code | Role::Blockquote | Role::ListMarker | Role::Note | Role::Status | Role::Alert | Role::Log | Role::Timer | Role::Definition | Role::Term | Role::Figure
     )
 }
 

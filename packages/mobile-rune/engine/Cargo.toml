@@ -15,9 +15,9 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# Rune's default features without `metal-backend` and `metal-ray-query`: either makes iOS draw with Rune's own Metal
-# backend, and the phone stays on rune-gpu's wgpu one, whose command-buffer joining (`join_command_buffers`) and GPU
-# time (`gpu_busy_us`) it uses. rune-gpu, rune-media and rune-render must stay without their defaults too.
+# Keep iOS on wgpu Metal for command-buffer joining and GPU time. The defaults of rune,
+# rune-gpu, rune-media and rune-render would enable the direct metal-backend. rune-light's
+# metal-ray-query feature alone does not select a backend.
 rune = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043", default-features = false, features = [
     "tooling",
     "accessibility",
@@ -64,7 +64,7 @@ serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Stella Views: view programs run in PsychoScript live runs (the desktop's src/views.rs, included
 # by path). No GPU canvases (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "1c55ee4fa422bbead881ab3fe229b9dfdcef5776", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "ce0c1e64910d086ac6b8e79d6eb982f28f362f73", default-features = false, features = ["locale"] }
 # Direct device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
@@ -100,8 +100,9 @@ parley_engine_013 = { path = "../../desktop-rune/engine/vendor/parley_engine-0.1
 blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
 blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
 anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
+# Share Rune's wgpu and its instrumented Metal HAL with the renderer.
+wgpu = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
-# Rune's wgpu-core (NagaShader::rebuild, which its Vulkan shader modules need to drop their naga IR while idle).
 wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 naga = { git = "https://github.com/stella-sh/rune", rev = "2b9e16384007c751c9d739313dc59058efe21043" }
 
