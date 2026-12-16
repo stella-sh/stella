@@ -64,6 +64,7 @@ export const createBaseBootstrapContext = (config) => {
         localChatUpdateUnsubscribe: null,
         piChatEventsUnsubscribe: null,
         upkeepChoiceUnsubscribe: null,
+        planReadingsUnsubscribe: null,
         overlayController: null,
         companionController: null,
         viewerWindows: null,

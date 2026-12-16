@@ -19,7 +19,7 @@ import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-sh
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
 import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { t } from "../services/i18n-service.js";
-import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, upkeepChoiceChanged } from "../api/events.js";
+import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, planReadingsChanged, upkeepChoiceChanged } from "../api/events.js";
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
     const stellaDataDirPath = state.stellaDataDirPath;
@@ -346,6 +346,9 @@ const connectHostRunner = async (context) => {
     });
     state.upkeepChoiceUnsubscribe = runner.onUpkeepChoiceChanged(() => {
         upkeepChoiceChanged.broadcast(getAllWindows(context));
+    });
+    state.planReadingsUnsubscribe = runner.onPlanReadingsChanged(() => {
+        planReadingsChanged.broadcast(getAllWindows(context));
     });
     const logger = getMainLogger();
     const connectBeganAt = Math.round(process.uptime() * 1000);

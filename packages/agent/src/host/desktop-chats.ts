@@ -155,6 +155,8 @@ import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts"
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
+import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
+import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
@@ -420,6 +422,7 @@ export type DesktopChatsOptions = {
   simulateSafeguardBlocks?: boolean;
   setStellaModel?(pick: string): void | Promise<void>;
   emit(payload: PiChatEventsPayload): void;
+  planReadingsChanged?(): void;
   report(error: unknown): void;
 };
 
@@ -563,6 +566,11 @@ export function desktopChats(options: DesktopChatsOptions) {
   const placedThreads = new Map<string, string>();
   const directory = path.join(options.dataDir, "agent");
   const historyIndex = historyIndexes(path.join(directory, "history-index"));
+  const readings = planReadings({
+    file: path.join(directory, PLAN_READINGS_FILE),
+    changed: () => options.planReadingsChanged?.(),
+    report: options.report,
+  });
 
   const activeFile = path.join(directory, "active.json");
   let active: Promise<Set<string>> | undefined;
@@ -2470,6 +2478,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           context,
         );
         harnessRef = harness;
+        readings.observe(harness);
         const initialPick = parseModelPick(options.stellaModel?.());
         const initialEngine = initialPick?.kind === "engine" ? cliEngineOf(initialPick.engine) : undefined;
         const initialModel = initialEngine ? initialEngine.ensureModel(initialPick!.kind === "engine" ? initialPick!.modelId : "default") : stellaModelRef("orchestrator");
