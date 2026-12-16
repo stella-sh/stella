@@ -5,7 +5,6 @@ import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import { translateNow, useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../kit";
 import { alpha, APP_TRACKING, derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
-import { useStatusMotion } from "../../chat/use-status-motion";
 import { TextShimmer } from "../../chat/TextShimmer";
 import { usePanelOpening } from "../topbar/chrome";
 import { STATUS_GLYPHS } from "./status-glyphs";
@@ -93,12 +92,13 @@ export const ACTIVITY_SCALE = {
 
 const ScaleContext = createContext<ActivityScale>(ACTIVITY_SCALE.compact);
 
-// One deadline for the whole phone panel, not a separate timer for every running task.
+// One motion switch for the whole list, not a separate one for every running task.
 const RowMotion = createContext(true);
 
 export function ActivityScaleScope({ scale, children }: { scale: ActivityScale; children?: ReactNode }) {
   const opening = usePanelOpening();
-  const moving = useStatusMotion(scale === ACTIVITY_SCALE.phone ? "panel" : null, opening);
+  // Rows move for as long as the list is open; they rest only while it slides open.
+  const moving = !opening;
   return <ScaleContext.Provider value={scale}><RowMotion.Provider value={moving}>{children}</RowMotion.Provider></ScaleContext.Provider>;
 }
 
