@@ -324,6 +324,7 @@ export interface BuildSessionInternals {
     unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">;
     saved?: boolean;
     stopAgent?: boolean;
+    agentStartedAt?: number;
   }): Promise<void>;
   ownsExactTurn(turn: TurnRequest): Promise<boolean>;
   mutateExactTurn(
