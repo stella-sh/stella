@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { EvidenceCard } from "@stella/contracts/chat-evidence";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
-import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { fileMenu } from "@/platform/context-menu";
 import { contextMenu } from "../context-menu";
 import { Icon, Icons, type IconData } from "../../kit";
@@ -17,13 +17,13 @@ const glyphFor = (card: EvidenceCard): IconData => {
   return Icons.stella.FileText;
 };
 
-export const AttachmentPill = memo(function AttachmentPill({ card }: { card: EvidenceCard }) {
+export const AttachmentPill = memo(function AttachmentPill({ card, driveOwner }: { card: EvidenceCard; driveOwner?: string | null }) {
   const tokens = useTokens();
   const color = useChatTextColor(tokens.c.textStrong);
   const look = derive(tokens, `attachment-pill:${color}`, () => ({ fill: mix(color, 12, "transparent"), hover: mix(color, 18, "transparent") }));
   const open = () => {
     const target = card.sourcePaths[0];
-    if (target) openLocalPathOrExplain(target);
+    if (target) void openReplyFile(target, driveOwner);
   };
   const source = card.sourcePaths[0];
   return (

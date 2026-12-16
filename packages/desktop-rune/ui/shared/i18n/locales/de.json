@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Der Computer, auf dem diese Datei liegt, ist gerade nicht verbunden.",
       "copyLoadFailed": "Die Kopie dieser Datei in deinem Drive konnte nicht geladen werden."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Konnte nicht gelöscht werden"
+    },
+    "tryAgainSoon": "Versuch es gleich noch einmal."
   },
   "app": {
     "apps": {
@@ -3226,6 +3230,12 @@
         "makeYourOwnAsk": "Mach mir eine eigene Kopie von „{title}“: {url}",
         "live": "Ansicht ist live",
         "publicLink": "Öffentlicher Ansichtslink"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} Datei",
+          "other": "{count} Dateien"
+        }
       }
     },
     "models": {
@@ -3333,6 +3343,17 @@
         "mobile": "Telefon",
         "launcher": "Installationsprogramm",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatische Kopien",
+        "about": "Stella speichert Kopien der in Antworten und Ansichten verlinkten Dateien, damit du sie auf anderen Geräten öffnen kannst.",
+        "empty": "Keine automatischen Kopien in Drive.",
+        "remove": "Kopie entfernen",
+        "removeAll": "Alle Kopien entfernen",
+        "impact": "Die Originaldateien bleiben erhalten. Um die Links erneut zu öffnen, muss das Quellgerät eventuell online sein.",
+        "loadFailed": "Automatische Kopien konnten nicht geladen werden."
       }
     }
   },
@@ -4341,5 +4362,8 @@
       "needsPermission": "Stella braucht die Berechtigung, das Mikrofon zu verwenden.",
       "failed": "Die Aufnahme konnte nicht starten. Versuch es erneut."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "{name} konnte nicht geöffnet werden."
   }
 }

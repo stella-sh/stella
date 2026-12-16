@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Computerul pe care se află acest fișier nu este conectat acum.",
       "copyLoadFailed": "Nu s-a putut încărca copia acestui fișier din Drive-ul tău."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Nu s-a putut șterge"
+    },
+    "tryAgainSoon": "Încearcă din nou peste o clipă."
   },
   "app": {
     "apps": {
@@ -3242,6 +3246,13 @@
         "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}",
         "live": "Vizualizarea este publică",
         "publicLink": "Link public al vizualizării"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} fișier",
+          "few": "{count} fișiere",
+          "other": "{count} de fișiere"
+        }
       }
     },
     "models": {
@@ -3351,6 +3362,17 @@
         "mobile": "Telefon",
         "launcher": "Program de instalare",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Copii automate",
+        "about": "Stella salvează copii ale fișierelor către care trimit linkurile din răspunsuri și vizualizări, ca să le poți deschide pe alte dispozitive.",
+        "empty": "Nu există copii automate în Drive.",
+        "remove": "Elimină copia",
+        "removeAll": "Elimină toate copiile",
+        "impact": "Fișierele originale rămân la locul lor. Pentru a redeschide linkurile, este posibil ca dispozitivul sursă să trebuiască să fie online.",
+        "loadFailed": "Nu s-au putut încărca copiile automate."
       }
     }
   },
@@ -4400,5 +4422,8 @@
       "needsPermission": "Stella are nevoie de permisiunea de a folosi microfonul.",
       "failed": "Înregistrarea nu a putut porni. Încearcă din nou."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Nu s-a putut deschide {name}."
   }
 }

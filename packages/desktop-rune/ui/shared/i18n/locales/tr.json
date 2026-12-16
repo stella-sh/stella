@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Bu dosyanın bulunduğu bilgisayar şu anda bağlı değil.",
       "copyLoadFailed": "Bu dosyanın Drive'ınızdaki kopyası yüklenemedi."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Silinemedi"
+    },
+    "tryAgainSoon": "Birazdan tekrar deneyin."
   },
   "app": {
     "apps": {
@@ -3226,6 +3230,12 @@
         "makeYourOwnAsk": "Bana “{title}” için kendi kopyamı yap: {url}",
         "live": "Görünüm yayında",
         "publicLink": "Görünümün herkese açık bağlantısı"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} dosya",
+          "other": "{count} dosya"
+        }
       }
     },
     "models": {
@@ -3333,6 +3343,17 @@
         "mobile": "Telefon",
         "launcher": "Yükleyici",
         "backend": "Bulut"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Otomatik kopyalar",
+        "about": "Stella, diğer cihazlarda açabilmeniz için yanıtlarda ve görünümlerde bağlantısı verilen dosyaların kopyalarını kaydeder.",
+        "empty": "Drive’da otomatik kopya yok.",
+        "remove": "Kopyayı kaldır",
+        "removeAll": "Tüm kopyaları kaldır",
+        "impact": "Orijinal dosyalar yerinde kalır. Bağlantıları yeniden açmak için kaynak cihazın çevrimiçi olması gerekebilir.",
+        "loadFailed": "Otomatik kopyalar yüklenemedi."
       }
     }
   },
@@ -4341,5 +4362,8 @@
       "needsPermission": "Stella'nın mikrofonu kullanmak için izne ihtiyacı var.",
       "failed": "Kayıt başlatılamadı. Tekrar dene."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "{name} açılamadı."
   }
 }

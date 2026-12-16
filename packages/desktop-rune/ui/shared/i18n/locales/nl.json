@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "De computer waarop dit bestand staat, is nu niet verbonden.",
       "copyLoadFailed": "Kon de kopie van dit bestand in je Drive niet laden."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Kon niet verwijderen"
+    },
+    "tryAgainSoon": "Probeer het zo opnieuw."
   },
   "app": {
     "apps": {
@@ -3226,6 +3230,12 @@
         "makeYourOwnAsk": "Maak mijn eigen kopie van ‘{title}’: {url}",
         "live": "Weergave staat online",
         "publicLink": "Openbare weergavelink"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} bestand",
+          "other": "{count} bestanden"
+        }
       }
     },
     "models": {
@@ -3333,6 +3343,17 @@
         "mobile": "Telefoon",
         "launcher": "Installatieprogramma",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatische kopieën",
+        "about": "Stella bewaart kopieën van bestanden waarnaar in antwoorden en weergaven wordt gelinkt, zodat je ze op andere apparaten kunt openen.",
+        "empty": "Geen automatische kopieën in Drive.",
+        "remove": "Kopie verwijderen",
+        "removeAll": "Alle kopieën verwijderen",
+        "impact": "De oorspronkelijke bestanden blijven staan. Mogelijk moet het bronapparaat online zijn om de links opnieuw te openen.",
+        "loadFailed": "Kan automatische kopieën niet laden."
       }
     }
   },
@@ -4341,5 +4362,8 @@
       "needsPermission": "Stella heeft toestemming nodig om de microfoon te gebruiken.",
       "failed": "De opname kon niet starten. Probeer het opnieuw."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Kan {name} niet openen."
   }
 }

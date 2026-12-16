@@ -1,13 +1,11 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
 import { openCloudAppPanel } from "@/features/cloud/open-cloud-app-panel";
 import { maybeHandleCanvasShareUrl } from "@/features/canvas-share/open-shared-canvas";
 import { normalizedHttpUrl, openUrlInStellaBrowser } from "@/features/chat/lib/stella-web-links";
-import { openLocalPath, showOpenPathError } from "@/features/chat/lib/open-local-path";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { useOpenConversationFile } from "@/features/cloud/use-cloud-drive-open";
 import { driveLinkEntry } from "@/features/workspace-display/derive-conversation-files";
 import { shouldUseBoundedMarkdownPlaintext } from "@/features/chat/streaming/markdown-chunks";
-import { translateNow } from "@/shared/i18n";
 import { derive, mix, useTokens, type Tokens } from "../theme";
 import { markdownStyle, tableWidthStyle, useCodeActions, useTableActions, type ChatText } from "../kit";
 import { phoneTableSource } from "./phone-tables";
@@ -46,16 +44,6 @@ export const openChatWebLink = (url: string) => {
     return;
   }
   void openUrlInStellaBrowser(url, api).catch(() => window.desktop?.system?.openExternal(url));
-};
-
-const openLocal = (filePath: string) => {
-  if (isCloudWorkspacePath(filePath)) {
-    showOpenPathError(translateNow("app.chat.fileLink.cloudWorkspaceOnly"));
-    return;
-  }
-  void openLocalPath(filePath).then((error) => {
-    if (error) showOpenPathError(error);
-  });
 };
 
 /** Phone table cells: a step under the 17 pt reply text, figures at one width. */
@@ -136,7 +124,7 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
           void openFile(driveEntry);
           return;
         }
-        return openLocal(filePath);
+        return void openReplyFile(filePath, driveOwner);
       }
       const url = normalizedHttpUrl(href);
       if (url) return openChatWebLink(url);

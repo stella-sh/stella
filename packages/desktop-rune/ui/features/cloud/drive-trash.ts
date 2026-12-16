@@ -1,3 +1,4 @@
+import { copyDisplayPath } from "./copy-display-path";
 import { DRIVE_TRASH_MAX_ITEMS, type DriveTrashEntry } from "@stella/contracts/backend/drive";
 import {
   createAccountBoundClient,
@@ -254,7 +255,7 @@ export const restoreToDrive = async (ids: readonly string[], target?: DriveTrash
         restored.length === 1
           ? renamed > 0
             ? translateNow("mobile.activityHub.files.restoredRenamed")
-            : translateNow("mobile.activityHub.files.restoredOne", { path: restored[0]!.path })
+            : translateNow("mobile.activityHub.files.restoredOne", { path: copyDisplayPath(restored[0]!.path) })
           : translateNow("mobile.activityHub.files.restoredMany", { count: restored.length });
       showToast({
         key: `drive-trash-restored:${resolved.epoch}:${restored.map((item) => item.id).join(",")}`,

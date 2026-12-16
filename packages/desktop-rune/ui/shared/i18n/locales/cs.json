@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Počítač, ve kterém tento soubor je, teď není připojený.",
       "copyLoadFailed": "Kopii tohoto souboru na vašem Drive se nepodařilo načíst."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Nepodařilo se smazat"
+    },
+    "tryAgainSoon": "Zkuste to za chvíli znovu."
   },
   "app": {
     "apps": {
@@ -3258,6 +3262,14 @@
         "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}",
         "live": "Zobrazení je dostupné",
         "publicLink": "Veřejný odkaz na zobrazení"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} soubor",
+          "few": "{count} soubory",
+          "many": "{count} souboru",
+          "other": "{count} souborů"
+        }
       }
     },
     "models": {
@@ -3369,6 +3381,17 @@
         "mobile": "Telefon",
         "launcher": "Instalátor",
         "backend": "Cloud"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatické kopie",
+        "about": "Stella ukládá kopie souborů odkazovaných v odpovědích a zobrazeních, abyste je mohli otevřít na jiných zařízeních.",
+        "empty": "Na Disku nejsou žádné automatické kopie.",
+        "remove": "Odebrat kopii",
+        "removeAll": "Odebrat všechny kopie",
+        "impact": "Původní soubory zůstanou na svém místě. K opětovnému otevření odkazů může být nutné připojit původní zařízení k internetu.",
+        "loadFailed": "Automatické kopie se nepodařilo načíst."
       }
     }
   },
@@ -4459,5 +4482,8 @@
       "needsPermission": "Stella potřebuje oprávnění k používání mikrofonu.",
       "failed": "Nahrávání se nepodařilo spustit. Zkus to znovu."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Soubor {name} se nepodařilo otevřít."
   }
 }

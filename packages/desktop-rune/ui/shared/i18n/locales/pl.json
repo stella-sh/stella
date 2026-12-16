@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Komputer, na którym znajduje się ten plik, nie jest teraz połączony.",
       "copyLoadFailed": "Nie udało się wczytać kopii tego pliku z Twojego Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Nie udało się usunąć"
+    },
+    "tryAgainSoon": "Spróbuj ponownie za chwilę."
   },
   "app": {
     "apps": {
@@ -3258,6 +3262,14 @@
         "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}",
         "live": "Widok jest dostępny",
         "publicLink": "Publiczny link do widoku"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} plik",
+          "few": "{count} pliki",
+          "many": "{count} plików",
+          "other": "{count} pliku"
+        }
       }
     },
     "models": {
@@ -3369,6 +3381,17 @@
         "mobile": "Telefon",
         "launcher": "Instalator",
         "backend": "Chmura"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Automatyczne kopie",
+        "about": "Stella zapisuje kopie plików, do których prowadzą linki w odpowiedziach i widokach, aby można je było otwierać na innych urządzeniach.",
+        "empty": "Brak automatycznych kopii na Dysku.",
+        "remove": "Usuń kopię",
+        "removeAll": "Usuń wszystkie kopie",
+        "impact": "Oryginalne pliki pozostaną na swoim miejscu. Aby ponownie otworzyć linki, urządzenie źródłowe może wymagać połączenia z internetem.",
+        "loadFailed": "Nie udało się wczytać automatycznych kopii."
       }
     }
   },
@@ -4459,5 +4482,8 @@
       "needsPermission": "Stella potrzebuje uprawnień do korzystania z mikrofonu.",
       "failed": "Nie udało się rozpocząć nagrywania. Spróbuj ponownie."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Nie udało się otworzyć pliku {name}."
   }
 }

@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "Máy tính chứa tệp này hiện chưa kết nối.",
       "copyLoadFailed": "Không tải được bản sao của tệp này trong Drive của bạn."
-    }
+    },
+    "trash": {
+      "deleteFailed": "Không thể xóa"
+    },
+    "tryAgainSoon": "Hãy thử lại sau giây lát."
   },
   "app": {
     "apps": {
@@ -3208,6 +3212,11 @@
         "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}",
         "live": "Chế độ xem đang hoạt động",
         "publicLink": "Liên kết công khai của chế độ xem"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "other": "{count} tệp"
+        }
       }
     },
     "models": {
@@ -3313,6 +3322,17 @@
         "mobile": "Điện thoại",
         "launcher": "Trình cài đặt",
         "backend": "Đám mây"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Bản sao tự động",
+        "about": "Stella lưu bản sao của các tệp được liên kết trong câu trả lời và chế độ xem để bạn có thể mở trên thiết bị khác.",
+        "empty": "Không có bản sao tự động trong Drive.",
+        "remove": "Xóa bản sao",
+        "removeAll": "Xóa tất cả bản sao",
+        "impact": "Tệp gốc vẫn ở nguyên vị trí. Bạn có thể cần kết nối thiết bị nguồn với mạng để mở lại các liên kết.",
+        "loadFailed": "Không thể tải bản sao tự động."
       }
     }
   },
@@ -4280,5 +4300,8 @@
       "needsPermission": "Stella cần quyền sử dụng micrô.",
       "failed": "Không thể bắt đầu ghi. Hãy thử lại."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "Không mở được {name}."
   }
 }

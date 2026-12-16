@@ -4,6 +4,7 @@ import { translateNow, useT, useTPlural } from "@/shared/i18n";
 import { readBackendAccountEpoch, readBackendAccountSubject } from "@/platform/backend/backend-client";
 import type { BackendViewState } from "@/platform/backend/use-backend-view";
 import { useBackendAccountEpoch } from "@/platform/backend/use-backend-view";
+import { copyDisplayName, copyDisplayPath } from "@/features/cloud/copy-display-path";
 import { kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { deleteFromDriveForever, restoreToDrive } from "@/features/cloud/drive-trash";
 import { DisplayTabIcon } from "../../../../../desktop-rune/ui/features/workspace-display/icons";
@@ -71,6 +72,8 @@ const TrashRow = memo(function TrashRow({
   const c = useRn();
   const t = useT();
   const tPlural = useTPlural();
+  const displayPath = copyDisplayPath(entry.path);
+  const displayName = copyDisplayName(entry);
   const [busy, setBusy] = useState(false);
 
   const runRestore = useCallback(() => {
@@ -90,7 +93,7 @@ const TrashRow = memo(function TrashRow({
     const countPart = entry.kind === "folder" ? tPlural("shell.appSource.files", entry.files) : null;
     const message = [countPart, formatTrashSize(entry.sizeBytes), daysLeftLabel(entry.purgeAt - now)].filter(Boolean).join(" · ");
     void phoneSheet({
-      title: entry.name,
+      title: displayName,
       message,
       actions: [
         { id: "restore", label: t("mobile.activityHub.files.restore") },
@@ -102,9 +105,9 @@ const TrashRow = memo(function TrashRow({
       if (picked === "restore") runRestore();
       else if (picked === "delete-forever") runDeleteForever();
     });
-  }, [busy, disabled, entry, now, runDeleteForever, runRestore, t, tPlural]);
+  }, [busy, disabled, displayName, entry, now, runDeleteForever, runRestore, t, tPlural]);
 
-  const folder = folderOf(entry.path);
+  const folder = folderOf(displayPath);
   const meta = [
     folder || null,
     entry.kind === "folder" ? tPlural("shell.appSource.files", entry.files) : null,
@@ -131,7 +134,7 @@ const TrashRow = memo(function TrashRow({
     >
       <row
         role="button"
-        label={`${entry.name}, ${meta}`}
+        label={`${displayName}, ${meta}`}
         focusable={!rowDisabled}
         grow={1}
         minW={0}
@@ -149,7 +152,7 @@ const TrashRow = memo(function TrashRow({
         </box>
         <col grow={1} minW={0} gap={3}>
           <text {...TEXT.listTitle} color={c.text} maxLines={1}>
-            {entry.name}
+            {displayName}
           </text>
           <text {...META_LOOK} color={c.textMuted} maxLines={2}>
             {meta}
@@ -162,14 +165,14 @@ const TrashRow = memo(function TrashRow({
           id={`phone-trash-restore-${entry.id}`}
           size="sm"
           label={t("mobile.activityHub.files.restore")}
-          accessibilityLabel={t("mobile.activityHub.files.restoreItemLabel", { name: entry.name })}
+          accessibilityLabel={t("mobile.activityHub.files.restoreItemLabel", { name: displayName })}
           disabled={rowDisabled}
           onPress={runRestore}
         />
         <box
           id={`phone-trash-forget-${entry.id}`}
           role="button"
-          label={t("mobile.activityHub.files.deleteForeverItemLabel", { name: entry.name })}
+          label={t("mobile.activityHub.files.deleteForeverItemLabel", { name: displayName })}
           focusable={!rowDisabled}
           w={34}
           h={34}
@@ -247,7 +250,7 @@ export function RecentlyDeletedView({
           : t("mobile.activityHub.files.deleteForeverFileConfirm");
       const picked = await phoneSheet({
         alert: true,
-        title: t("mobile.activityHub.files.deleteForeverConfirmTitle", { name: entry.name }),
+        title: t("mobile.activityHub.files.deleteForeverConfirmTitle", { name: copyDisplayName(entry) }),
         message,
         actions: [{ id: "delete-forever", label: t("mobile.activityHub.files.deleteForever") }],
         destructive: "delete-forever",

@@ -3,7 +3,11 @@
     "file": {
       "peerOffline": "El ordenador donde está este archivo no está conectado ahora mismo.",
       "copyLoadFailed": "No se pudo cargar la copia de este archivo que hay en tu Drive."
-    }
+    },
+    "trash": {
+      "deleteFailed": "No se pudo eliminar"
+    },
+    "tryAgainSoon": "Inténtalo de nuevo en un momento."
   },
   "app": {
     "apps": {
@@ -3242,6 +3246,12 @@
         "makeYourOwnAsk": "Hazme mi propia copia de «{title}»: {url}",
         "live": "La vista está publicada",
         "publicLink": "Enlace público de la vista"
+      },
+      "driveTrash": {
+        "folderFiles": {
+          "one": "{count} archivo",
+          "other": "{count} archivos"
+        }
       }
     },
     "models": {
@@ -3351,6 +3361,17 @@
         "mobile": "Teléfono",
         "launcher": "Instalador",
         "backend": "Nube"
+      }
+    },
+    "files": {
+      "copies": {
+        "title": "Copias automáticas",
+        "about": "Stella guarda copias de los archivos enlazados en respuestas y vistas para que puedas abrirlos en otros dispositivos.",
+        "empty": "No hay copias automáticas en Drive.",
+        "remove": "Quitar copia",
+        "removeAll": "Quitar todas las copias",
+        "impact": "Los archivos originales se quedan donde están. Es posible que el dispositivo de origen deba estar en línea para volver a abrir los enlaces.",
+        "loadFailed": "No se pudieron cargar las copias automáticas."
       }
     }
   },
@@ -4400,5 +4421,8 @@
       "needsPermission": "Stella necesita permiso para usar el micrófono.",
       "failed": "No se pudo iniciar la grabación. Inténtalo de nuevo."
     }
+  },
+  "deviceFiles": {
+    "couldntOpen": "No se pudo abrir {name}."
   }
 }
