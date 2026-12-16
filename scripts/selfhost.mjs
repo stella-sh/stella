@@ -228,6 +228,8 @@ const names = (prefix) => ({
     appsHost: `${prefix}-apps-host`,
   },
   container: `${prefix}-cloud-builder-sandbox-do`,
+  /** Registry repository wrangler pushes the sandbox image to: worker, container class, image name. */
+  image: `${prefix}-cloud-builder-sandbox-sandbox`,
   d1: `${prefix}-db`,
   kv: {
     APP_ROUTES: `${prefix}-app-routes`,
@@ -1651,6 +1653,15 @@ const emptyBucket = async (accountId, bucket) => {
   return deleted;
 };
 
+/** Tags of this install's own sandbox image, matched by exact repository; none if another container app runs it too. */
+const sandboxImageTags = async (accountId, otherApps) => {
+  if (otherApps.some((app) => /\/([^/@:]+)[@:][^/]*$/.exec(app.configuration?.image ?? "")?.[1] === N.image)) return [];
+  const result = await wrangler(["containers", "images", "list", "--json"], { accountId, quiet: true });
+  if (result.status !== 0) throw new Fatal(`Couldn't list the sandbox images: ${tail(result.stderr || result.stdout, 6)}`);
+  const repos = JSON.parse(result.stdout.slice(result.stdout.indexOf("[")));
+  return repos.find((repo) => repo.name === N.image)?.tags ?? [];
+};
+
 const destroy = async () => {
   const step = "destroy";
   await ensureLogin();
@@ -1666,6 +1677,8 @@ const destroy = async () => {
     (app) => app.name === N.container || app.name?.startsWith(`${N.workers.cloudBuilder}-`),
   );
   for (const app of containerApps) found.push(`container app ${app.name}`);
+  const imageTags = apps.ok ? await sandboxImageTags(accountId, (apps.json.result ?? []).filter((app) => !containerApps.includes(app))) : [];
+  if (imageTags.length) found.push(`sandbox image ${N.image}`);
   const dbs = await cfList(`/accounts/${accountId}/d1/database?name=${encodeURIComponent(N.d1)}`);
   const db = dbs.find((entry) => entry.name === N.d1);
   if (db) found.push(`D1 ${N.d1}`);
@@ -1707,6 +1720,14 @@ const destroy = async () => {
     const res = await cf("DELETE", `/accounts/${accountId}/containers/applications/${app.id}`);
     if (!res.ok && res.status !== 404) problems.push(`container app ${app.name}: ${cfErrors(res)}`);
     else emit(step, "ok", `Deleted container app ${app.name}`);
+  }
+  // Only once nothing runs it: a worker or container app that couldn't be deleted keeps its image for the next try.
+  if (imageTags.length && problems.length === 0) {
+    for (const tag of imageTags) {
+      const res = await wrangler(["containers", "images", "delete", `${N.image}:${tag}`, "--skip-confirmation"], { accountId, quiet: true });
+      if (res.status !== 0) problems.push(`sandbox image ${N.image}:${tag}: ${tail(res.stderr || res.stdout, 3)}`);
+    }
+    if (problems.length === 0) emit(step, "ok", `Deleted sandbox image ${N.image}`);
   }
   if (db) {
     const res = await cf("DELETE", `/accounts/${accountId}/d1/database/${db.uuid}`);
