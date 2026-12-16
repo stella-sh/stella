@@ -157,6 +157,9 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       ownerId: this.ownerId(),
       mode,
       requestId,
+      slackConversations: () => this.ownerStore().context(null).db
+        .all<{ conversation_id: string }>("SELECT conversation_id FROM conversations WHERE conversation_id LIKE 'slack-%'")
+        .map(({ conversation_id }) => conversation_id),
       purgeOwnerData: () => this.purgeOwnerData({ mode }),
       fence: {
         begin: (input) => this.beginOwnerFence(input),

@@ -6,6 +6,7 @@ import type { DiskClass } from "./instance-size.js";
 import type { WorldListingEntry, WorldToolCall } from "./world/types.js";
 import { saveExpiryMs, type WorldView } from "./world/view.js";
 
+const WORLD_CLOSED = "workspaceClosed";
 const SAVES_SWEEP_KEY = "savesSweptAt";
 const SAVES_SWEEP_EVERY_MS = 6 * 3_600_000;
 
@@ -37,28 +38,99 @@ const dropRetiredAppReleases = (storage: DurableObjectStorage): void => {
 };
 
 export class WorldStore extends DurableObject<Env> {
-  private readonly world: WorldSqlStore;
+  private readonly store: WorldSqlStore;
+  private closing = false;
+  private writers = 0;
+
+  private get world(): WorldSqlStore {
+    if (this.closing) throw new Error("Workspace deleted.");
+    return this.store;
+  }
+
+  // Streaming uploads and the alarm can yield to another RPC. All other file mutations
+  // already run under blockConcurrencyWhile. Never sweep out from under an R2 put.
+  private async writing<T>(run: (store: WorldSqlStore) => Promise<T>): Promise<T> {
+    const store = this.world;
+    this.writers++;
+    try {
+      return await run(store);
+    } finally {
+      this.writers--;
+    }
+  }
+
+  /** Only called after the account is permanently fenced. A returned false keeps the
+   * account purge job pending. Preserve the original (possibly random) scope and the
+   * multipart IDs until after R2 is empty, including across retries or object resets. */
+  async deleteWorkspace(): Promise<boolean> {
+    const storage = this.ctx.storage;
+    if (storage.kv.get(WORLD_CLOSED) === "done") return true;
+    this.closing = true;
+    storage.kv.put(WORLD_CLOSED, "closing");
+    if (this.writers || this.store.exportsStreaming()) return false;
+    const uploads = storage.sql.exec<{ r2_key: string; upload_id: string }>(
+      "SELECT r2_key, upload_id FROM world_r2_uploads LIMIT 32",
+    ).toArray();
+    const bucket = this.env.WORLDS_BUCKET;
+    for (const row of uploads) {
+      try {
+        await bucket.resumeMultipartUpload(row.r2_key, row.upload_id).abort();
+      } catch (error) {
+        if (!/NoSuchUpload|upload does not exist|10024/iu.test(String(error))) throw error;
+      }
+      storage.sql.exec("DELETE FROM world_r2_uploads WHERE upload_id = ?", row.upload_id);
+    }
+    if (uploads.length === 32) return false;
+    // Delete by prefix, not by reference, to include interrupted uploads, obsolete
+    // generations and garbage. Global legacy blobs/<sha> are not owner-exclusive.
+    const prefix = this.store.scopedR2Prefix();
+    for (let page = 0; page < 16; page++) {
+      const listing = await bucket.list({ prefix, limit: 1000 });
+      if (listing.objects.length) await bucket.delete(listing.objects.map(({ key }) => key));
+      if (listing.truncated) continue;
+      await this.ctx.blockConcurrencyWhile(async () => {
+        await storage.deleteAlarm();
+        const erased = storage.deleteAll();
+        // SQLite-backed DO writes before the next await are atomic. A stale sandbox
+        // capability must not recreate the workspace, even after a cold start.
+        storage.kv.put(WORLD_CLOSED, "done");
+        await erased;
+      });
+      return true;
+    }
+    return false;
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.world = new WorldSqlStore(
+    this.store = new WorldSqlStore(
       ctx.storage.sql,
       env.WORLDS_BUCKET,
       Date.now,
       ctx.id.toString(),
     );
     void ctx.blockConcurrencyWhile(() => {
-      this.world.initialize();
+      const closed = ctx.storage.kv.get<string>(WORLD_CLOSED);
+      this.closing = !!closed;
+      if (closed === "done") return Promise.resolve();
+      this.store.initialize();
       dropRetiredAppReleases(ctx.storage);
       return Promise.resolve();
     });
+  }
+
+  // Reject stale callers *outside* the input gate. Throwing inside would reset the
+  // object, so a sandbox retrying saves could repeatedly interrupt the deletion.
+  private exclusive<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.closing) throw new Error("Workspace deleted.");
+    return this.ctx.blockConcurrencyWhile(operation);
   }
 
   #legacyMoved = false;
 
   async #viewReady(view: WorldView | undefined): Promise<void> {
     if (!view || this.#legacyMoved) return;
-    await this.ctx.blockConcurrencyWhile(async () => {
+    await this.exclusive(async () => {
       await this.world.moveLegacyWorkspaceToSave();
     });
     this.#legacyMoved = true;
@@ -79,9 +151,9 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   private async scheduleGcAlarm(at: number | null): Promise<void> {
-    if (at === null) return;
+    if (at === null || this.closing) return;
     const current = await this.ctx.storage.getAlarm();
-    if (current === null || at < current) {
+    if (!this.closing && (current === null || at < current)) {
       await this.ctx.storage.setAlarm(at);
     }
   }
@@ -113,13 +185,13 @@ export class WorldStore extends DurableObject<Env> {
     bytes: Uint8Array,
     options: { mode?: number; mtime?: number; baseRevision?: number } = {},
   ) {
-    return this.ctx.blockConcurrencyWhile(() =>
+    return this.exclusive(() =>
       this.world.writeFile(path, bytes, options),
     );
   }
 
   async putBlobs(stream: ReadableStream<Uint8Array>) {
-    const outcomes = await this.world.putBlobs(stream);
+    const outcomes = await this.writing((world) => world.putBlobs(stream));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcomes;
   }
@@ -128,7 +200,7 @@ export class WorldStore extends DurableObject<Env> {
     stream: ReadableStream<Uint8Array>,
     input: { sha256: string; size: number },
   ) {
-    const outcome = await this.world.putBlob(stream, input);
+    const outcome = await this.writing((world) => world.putBlob(stream, input));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcome;
   }
@@ -138,14 +210,14 @@ export class WorldStore extends DurableObject<Env> {
     input: { sha256: string; size: number; offset: number; length: number },
   ) {
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
-    const outcome = await this.world.putBlobPart(stream, input);
+    const outcome = await this.writing((world) => world.putBlobPart(stream, input));
     if (outcome) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcome;
   }
 
   async beginR2Upload(input: { sha256: string; size: number; partBytes: number }) {
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
-    const state = await this.world.beginR2Upload(input.sha256, input.size, input.partBytes);
+    const state = await this.writing((world) => world.beginR2Upload(input.sha256, input.size, input.partBytes));
     if (state.exists) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return state;
   }
@@ -169,23 +241,23 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   mkdir(path: string, options: { mode?: number } = {}) {
-    return this.ctx.blockConcurrencyWhile(() =>
+    return this.exclusive(() =>
       this.world.mkdir(path, options),
     );
   }
 
   remove(path: string, options: { recursive?: boolean } = {}) {
-    return this.ctx.blockConcurrencyWhile(() =>
+    return this.exclusive(() =>
       this.world.remove(path, options),
     );
   }
 
   rename(from: string, to: string) {
-    return this.ctx.blockConcurrencyWhile(() => this.world.rename(from, to));
+    return this.exclusive(() => this.world.rename(from, to));
   }
 
   symlink(path: string, target: string) {
-    return this.ctx.blockConcurrencyWhile(() =>
+    return this.exclusive(() =>
       this.world.symlink(path, target),
     );
   }
@@ -193,11 +265,11 @@ export class WorldStore extends DurableObject<Env> {
   tool(call: WorldToolCall) {
     return call.name === "Read" || call.name === "Grep" || call.name === "glob"
       ? this.world.tool(call)
-      : this.ctx.blockConcurrencyWhile(() => this.world.tool(call));
+      : this.exclusive(() => this.world.tool(call));
   }
 
   async checkpoint(options: { historyCursor: string }) {
-    const result = await this.ctx.blockConcurrencyWhile(() =>
+    const result = await this.exclusive(() =>
       this.world.checkpoint(options),
     );
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
@@ -205,7 +277,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async erasePaths(paths: readonly string[]) {
-    const removed = await this.ctx.blockConcurrencyWhile(() =>
+    const removed = await this.exclusive(() =>
       this.world.erasePaths(paths),
     );
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt() ?? Date.now() + 1_000);
@@ -213,7 +285,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async purgeHistory(paths: readonly string[]) {
-    const dropped = await this.ctx.blockConcurrencyWhile(() =>
+    const dropped = await this.exclusive(() =>
       Promise.resolve(this.world.purgeHistory(paths)),
     );
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt() ?? Date.now() + 1_000);
@@ -236,6 +308,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   recordContainerSnapshot(snapshot: ContainerSnapshot, slot: DiskClass): void {
+    if (this.closing) return;
     this.ctx.storage.kv.put(sandboxKey(CONTAINER_SNAPSHOT_KEY, slot, snapshot.sandbox), snapshot);
   }
 
@@ -269,6 +342,7 @@ export class WorldStore extends DurableObject<Env> {
     slot: DiskClass,
     sandbox: string,
   ): Promise<StoredDependencyBackup | null> {
+    if (this.closing) throw new Error("Workspace deleted.");
     const key = sandboxKey(DEPENDENCY_BACKUP_KEY, slot, sandbox);
     const previous = this.#dependencyBackupIn(slot, sandbox);
     if (next.bytes <= 0 || next.record.size <= 0) {
@@ -330,7 +404,7 @@ export class WorldStore extends DurableObject<Env> {
     view?: WorldView,
   ) {
     await this.#viewReady(view);
-    return await this.ctx.blockConcurrencyWhile(() =>
+    return await this.exclusive(() =>
       this.world.pushChanges(input, view),
     );
   }
@@ -340,7 +414,7 @@ export class WorldStore extends DurableObject<Env> {
     deleted: string[];
     baseRevision?: number;
   }) {
-    return await this.ctx.blockConcurrencyWhile(() =>
+    return await this.exclusive(() =>
       this.world.pushDiff(input),
     );
   }
@@ -350,7 +424,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async commitShell(input: Parameters<WorldSqlStore["commitShell"]>[0]) {
-    return await this.ctx.blockConcurrencyWhile(() =>
+    return await this.exclusive(() =>
       this.world.commitShell(input),
     );
   }
@@ -374,6 +448,11 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    if (this.closing) return;
+    await this.writing(() => this.maintain());
+  }
+
+  private async maintain(): Promise<void> {
     const now = Date.now();
     const swept = this.ctx.storage.kv.get<number>(SAVES_SWEEP_KEY) ?? 0;
     if (now - swept >= SAVES_SWEEP_EVERY_MS) {
@@ -389,7 +468,7 @@ export class WorldStore extends DurableObject<Env> {
 
   async #sweepSaves(now: number): Promise<void> {
     const maxAgeMs = saveExpiryMs(this.env.WORKSPACE_SAVE_EXPIRY_DAYS);
-    const expired = await this.ctx.blockConcurrencyWhile(() => this.world.expireSaves(maxAgeMs));
+    const expired = await this.exclusive(() => this.world.expireSaves(maxAgeMs));
     this.world.dropStaleBlobParts();
     await this.world.dropStaleR2Uploads();
     this.world.dropOldPushReceipts();

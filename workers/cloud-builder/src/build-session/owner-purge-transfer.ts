@@ -1,3 +1,4 @@
+import { crewWorldName, unplacedTeam } from "../slack/scope.js";
 import { builderServiceSecrets } from "../secret-rotation.js";
 import { CONVERSATION_IMAGES_ROOT } from "../conversation-images.js";
 import type { LegacyDirectoryBackup as DirectoryBackup } from "../sandbox-client.js";
@@ -206,6 +207,42 @@ export const purgeNativeStateForWorkspace = async (
   return { deleted, keys: keys.length };
 };
 
+const destroyOwnerSandboxes = async (env: Env, ownerId: string): Promise<void> => {
+  const agents = await ownerGateStub(env.OWNER_GATES, ownerId).agentContainers();
+  for (const sandboxId of [...agents, await worldSandboxId(ownerId)]) {
+    await releasingStub(env.Sandbox.getByName(sandboxId.toLowerCase())).destroy();
+  }
+};
+
+/** Do this before wiping either Slack's D1 bindings or the owner's conversation list.
+ * Those are our retry journal for crew worlds, including the fallback world assigned
+ * to a Slack conversation whose team binding could not be resolved. Saves and forks
+ * share the same SQLite database and R2 prefix as their containing world. */
+export const deleteOwnerWorlds = async (
+  env: Env,
+  ownerId: string,
+  conversations: string[],
+): Promise<boolean> => {
+  // Stop every backup producer before sweeping, including for worlds other than the primary.
+  await destroyOwnerSandboxes(env, ownerId);
+  const { results } = env.DB ? await env.DB.prepare(
+    `SELECT team_id, conversation_id FROM slack_threads WHERE owner_id = ?
+     UNION SELECT team_id, NULL FROM slack_installations WHERE owner_id = ? OR setup_owner_id = ?
+     UNION SELECT team_id, NULL FROM slack_identities WHERE owner_id = ?`,
+  ).bind(ownerId, ownerId, ownerId, ownerId).all<{ team_id: string; conversation_id: string | null }>() : { results: [] };
+  const teams = new Set(results.map((row) => row.team_id));
+  const threads = new Set(conversations);
+  for (const row of results) if (row.conversation_id) threads.add(row.conversation_id);
+  for (const id of threads) teams.add(await unplacedTeam(id));
+  const worlds = [await worldName(ownerId)];
+  for (const team of teams) worlds.push(await crewWorldName(ownerId, team));
+  for (const world of worlds) {
+    if (!(await releasingStub(env.WORLDS.getByName(world)).deleteWorkspace())) return false;
+    const swept = await sweepR2Prefix(env.BACKUP_BUCKET, dependencyBackupPrefix(world));
+    if (!swept.done) return false;
+  }
+  return true;
+};
 export const purgeOwnerStorage = async (
   env: Env,
   ownerId: string,
@@ -311,10 +348,8 @@ export const purgeOwnerStorage = async (
   await (async (): Promise<void> => {
     const store = "sandbox-dependencies";
     try {
-      const agents = await ownerGateStub(env.OWNER_GATES, ownerId).agentContainers();
-      for (const sandboxId of [...agents, await worldSandboxId(ownerId)]) {
-        await releasingStub(env.Sandbox.getByName(sandboxId.toLowerCase())).destroy();
-      }
+      if (request.mode === "delete") return; // deleteOwnerWorlds already swept every world.
+      await destroyOwnerSandboxes(env, ownerId);
       const world = await worldName(ownerId);
       await releasingStub(env.WORLDS.getByName(world)).forgetContainerState();
       const swept = await sweepR2Prefix(
