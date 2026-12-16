@@ -812,10 +812,11 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
                     response.headers.get(GATEWAY_BYOK_REJECTION_HEADER),
                   )
                 : undefined;
+            const limitedEngine = response.headers.get(GATEWAY_SUBSCRIPTION_LIMIT_HEADER);
+            if (!response.ok || limitedEngine) {
+              subscriptionLimitNotice = nativeSubscriptionLimitNotice(limitedEngine);
+            }
             if (!response.ok) {
-              subscriptionLimitNotice = nativeSubscriptionLimitNotice(
-                response.headers.get(GATEWAY_SUBSCRIPTION_LIMIT_HEADER),
-              );
               if (executionSelection.engine === "stella") {
                 gatewayRefusal =
                   (await gatewayPlanRefusalOf(response)) ?? gatewayRefusal;

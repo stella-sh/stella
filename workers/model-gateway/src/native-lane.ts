@@ -29,7 +29,7 @@ import {
   type AuthenticatedCapability,
 } from "./capability.js";
 import { billingControl } from "./billing-control.js";
-import { readChatGptLimit } from "./chatgpt-failover.js";
+import { chatGptRefusal, readChatGptLimit } from "./chatgpt-failover.js";
 import { GatewayError } from "./errors.js";
 import { nativeUpload } from "./native-upload.js";
 import {
@@ -357,10 +357,8 @@ export const handleNativeRelay = async (args: {
       if (!next?.engineAccountId) break;
       await upstream.body?.cancel().catch(() => undefined);
       if (limitedAccounts.has(next.engineAccountId)) {
-        upstream = Response.json(
-          { error: { message: ALL_CHATGPT_ACCOUNTS_LIMITED, type: "usage_limit", code: CHATGPT_USAGE_LIMIT_CODE } },
-          { status: 429 },
-        );
+        upstream = chatGptRefusal({ message: ALL_CHATGPT_ACCOUNTS_LIMITED, code: CHATGPT_USAGE_LIMIT_CODE });
+        subscriptionLimitReached = true;
         break;
       }
       console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
