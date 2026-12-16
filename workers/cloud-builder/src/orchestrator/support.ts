@@ -36,6 +36,15 @@ export class OwnerPurgeFenceError extends Error {
     this.name = "OwnerPurgeFenceError";
   }
 }
+/** The fence had no room or could not answer: nothing was cleared, and the same request can be sent again. */
+export class OwnerFenceBusyError extends Error {
+  constructor() {
+    super("Too much is running in this account's cloud right now. Try again in a few minutes.");
+    this.name = "OwnerFenceBusyError";
+  }
+}
+export const ownerFenceRefused = (refusal: { status: number; code?: string }): Error =>
+  refusal.status >= 500 || refusal.code === "lease_capacity" ? new OwnerFenceBusyError() : new OwnerPurgeFenceError();
 export class OwnerFenceLeaseConflictError extends Error {}
 export class OwnerFenceRegistrationUncertainError extends Error {}
 
