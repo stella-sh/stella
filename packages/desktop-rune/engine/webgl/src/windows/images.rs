@@ -14,6 +14,7 @@ use windows::Win32::{
     Graphics::{Direct3D11::*, Direct3D12::*, Dxgi::Common::*},
     System::Threading::{CreateEventW, WaitForSingleObject},
 };
+use rune_gpu::win_com::{DxWrapper, d3d12 as rune_d3d12};
 use windows::core::Interface;
 
 const SLOTS: usize = 3;
@@ -80,7 +81,9 @@ impl Image {
         // simultaneous-access textures implicitly promote from COMMON for
         // shader reads, and decay to COMMON at the end of each submission.
         let (texture, handle) = unsafe {
-            let raw = device.raw_d3d12_device();
+            // Rune reaches D3D12 through its own COM tables; the objects are the same.
+            let pointer = DxWrapper::as_raw(device.raw_d3d12_device());
+            let raw = ID3D12Device::from_raw_borrowed(&pointer).ok_or("no D3D12 device")?;
             let mut resource: Option<ID3D12Resource> = None;
             raw.CreateCommittedResource(
                 &D3D12_HEAP_PROPERTIES {
@@ -115,7 +118,8 @@ impl Image {
                 .CreateSharedHandle(&resource, None, GENERIC_ALL.0, None)
                 .map_err(|e| format!("WebGL shared image: {e}"))?;
             let handle = OwnedHandle::from_raw_handle(handle.0);
-            let texture = device.texture_from_d3d12(resource, &desc, D3D12_RESOURCE_STATE_COMMON);
+            let resource = <rune_d3d12::ID3D12Resource as DxWrapper>::from_raw(resource.into_raw());
+            let texture = device.texture_from_d3d12(resource, &desc, rune_d3d12::D3D12_RESOURCE_STATE_COMMON);
             (texture, handle)
         };
         Ok(Self {

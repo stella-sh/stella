@@ -3,7 +3,8 @@
 //! before replying, and we hold the slot until the host copy has completed.
 use super::{NEW, SLOTS, USAGE};
 use crate::{Socket, io_error, mailbox, spawn::Worker};
-use ash::{khr, vk};
+use ash::{khr, vk, vk::Handle};
+use rune_gpu::vulkan::vk_ffi as rune_vk;
 use std::{
     io::Write,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -17,18 +18,40 @@ fn vk_error(err: vk::Result) -> String {
     format!("WebGL Vulkan: {err}")
 }
 
+/// `ash` function tables over Rune's own instance and device, which Rune reaches through its first-party Vulkan
+/// bindings. Both come from the one `libvulkan.so.1` this process has loaded; the handles stay Rune's.
+fn ash_tables(device: &rune_gpu::Device) -> Result<(ash::Instance, ash::Device), String> {
+    static ENTRY: OnceLock<Option<ash::Entry>> = OnceLock::new();
+    // SAFETY: the loader is already initialised (Rune draws with it) and stays loaded in the static.
+    let entry = ENTRY
+        .get_or_init(|| unsafe { ash::Entry::load() }.ok())
+        .as_ref()
+        .ok_or("no Vulkan loader")?;
+    // SAFETY: both handles are live in `device`, and callers keep a clone of it as long as the tables.
+    unsafe {
+        let instance = vk::Instance::from_raw(device.raw_vk_instance().handle().as_raw());
+        let instance = ash::Instance::load(entry.static_fn(), instance);
+        let raw = vk::Device::from_raw(device.raw_vk_device().handle().as_raw());
+        let raw = ash::Device::load(instance.fp_v1_0(), raw);
+        Ok((instance, raw))
+    }
+}
+
+fn physical(device: &rune_gpu::Device) -> vk::PhysicalDevice {
+    vk::PhysicalDevice::from_raw(device.raw_physical_device().as_raw())
+}
+
 pub(crate) fn gpu_id() -> Result<[u8; 32], String> {
     let (device, _) = crate::gpu::device().ok_or("WebGL has no desktop GPU")?;
     if !device.has_external_memory_fd() || !device.has_external_semaphore_fd() {
         return Err("Vulkan external sharing unavailable".into());
     }
+    let (instance, _) = ash_tables(&device)?;
     // SAFETY: all physical-device queries borrow the live Rune device.
     unsafe {
         let mut ids = vk::PhysicalDeviceIDProperties::default();
         let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut ids);
-        device
-            .raw_vk_instance()
-            .get_physical_device_properties2(device.raw_physical_device(), &mut props);
+        instance.get_physical_device_properties2(physical(&device), &mut props);
         if props.properties.device_type == vk::PhysicalDeviceType::CPU {
             return Err("WebGL needs hardware Vulkan".into());
         }
@@ -68,9 +91,8 @@ impl Image {
         // SAFETY: every Vulkan object belongs to this device. Use dedicated
         // allocations, never an exportable slice of the engine's own heap.
         unsafe {
-            let raw = device.raw_vk_device();
-            let instance = device.raw_vk_instance();
-            let physical = device.raw_physical_device();
+            let (instance, raw) = ash_tables(device)?;
+            let physical = physical(device);
             let usage = vk::ImageUsageFlags::from_raw(USAGE);
             let mut external =
                 vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEM);
@@ -144,14 +166,14 @@ impl Image {
             image.memory = raw.allocate_memory(&alloc, None).map_err(vk_error)?;
             raw.bind_image_memory(image.image, image.memory, 0)
                 .map_err(vk_error)?;
-            let mem = khr::external_memory_fd::Device::new(instance, raw);
+            let mem = khr::external_memory_fd::Device::new(&instance, &raw);
             let get = vk::MemoryGetFdInfoKHR::default()
                 .memory(image.memory)
                 .handle_type(MEM);
             let memory = OwnedFd::from_raw_fd(mem.get_memory_fd(&get).map_err(vk_error)?);
             // GL_EXT_semaphore needs a binary semaphore for its explicit queue
             // ownership operations. The worker is its only signaler and waiter.
-            let sem = khr::external_semaphore_fd::Device::new(instance, raw);
+            let sem = khr::external_semaphore_fd::Device::new(&instance, &raw);
             let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(SEM);
             let create = vk::SemaphoreCreateInfo::default().push_next(&mut export);
             let handle = raw.create_semaphore(&create, None).map_err(vk_error)?;
@@ -199,9 +221,9 @@ impl Image {
         // ownership here, leaving the layout tracked by Rune unchanged.
         unsafe {
             encoder
-                .with_raw_vk_cmd(|raw, command| {
-                    raw.cmd_pipeline_barrier(
-                        command,
+                .with_raw_vk_cmd(|_, command| {
+                    self.raw.cmd_pipeline_barrier(
+                        vk::CommandBuffer::from_raw(command.as_raw()),
                         vk::PipelineStageFlags::ALL_COMMANDS,
                         vk::PipelineStageFlags::ALL_COMMANDS,
                         vk::DependencyFlags::empty(),
@@ -236,11 +258,11 @@ impl Image {
         // callback holds image + memory even if the context closes mid-copy.
         let source = unsafe {
             device.texture_from_vk_image_with_components(
-                self.image,
+                rune_vk::Image::from_raw(self.image.as_raw()),
                 &desc,
                 Some(Box::new(move || drop(keep))),
-                vk::ComponentMapping::default(),
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                rune_vk::ComponentMapping::default(),
+                rune_vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
             )
         };
         desc.label = Some("WebGL canvas");
