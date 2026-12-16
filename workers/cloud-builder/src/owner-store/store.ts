@@ -2034,6 +2034,9 @@ export class OwnerStore {
           clock = false;
           next = inc.init(viewContext, args);
         }
+        if (def.tables) {
+          for (const t of this.staticViewTables(view, def.tables)) tables.add(t);
+        }
         value = next.value;
         let scopesMap: Map<string, Set<string>> | null = null;
         if (def.scopes) {
@@ -2060,6 +2063,9 @@ export class OwnerStore {
         });
       } else {
         value = def.read(viewContext, args as never);
+        if (def.tables) {
+          for (const t of this.staticViewTables(view, def.tables)) tables.add(t);
+        }
       }
       const jsonText = encodeJson(value);
       return {
