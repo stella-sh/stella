@@ -521,6 +521,10 @@ curl -s -H "CF-Access-Client-Id: $STELLA_CF_ACCESS_CLIENT_ID" -H "CF-Access-Clie
 
 Call prod admin only through `auth.stella.sh`, never the workers.dev host.
 
+`POST /api/admin/owners/account-failover` with `{ownerId, on, note}` lets one account's cloud Claude agents move to another
+login it has connected when one hits its plan limit. It is off for every account and no user setting shows or changes it.
+Keep it to the owner's own account. `owners/lookup` shows it as `accountFailover`, with the number of cloud Claude logins.
+
 ### Reading costs
 
 Every paid attempt (model call, media job, container time, search, …) writes a

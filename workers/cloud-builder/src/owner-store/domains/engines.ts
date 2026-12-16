@@ -84,6 +84,7 @@ import { array, boolean, empty, literal, number, object, optional, string } from
 import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
+import { accountFailoverGranted } from "./preferences.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { DEFAULT_CLOUD_ANTHROPIC_EXECUTION, DEFAULT_CLOUD_CODEX_EXECUTION } from "../../cloud-spawn-model.js";
 
@@ -1050,12 +1051,14 @@ const heldClaudeLogins = (db: OwnerDbReader): Map<string, HeldLogin[]> => {
 const livePersonalLogin = (row: HeldLogin, now: number) =>
   row.personal === 1 && !row.login_ended && (row.login_ends_at === null || row.login_ends_at > now);
 
+/** Null: the work waits for its own login's reset. Moving to another login needs `accountFailoverGranted`. */
 export const noteCloudClaudeLimit = (
   db: OwnerDb,
   message: string,
   until: number,
   now: number,
 ): { retry: true } | { retry: false; until: number } | null => {
+  if (!accountFailoverGranted(db)) return null;
   // The executor names the login that actually ran. A concurrent turn may already have moved the pool.
   const email = /^Claude usage limit reached for ([^\s]+@[^\s]+)\.(?:\s|$)/u.exec(message)?.[1];
   if (!email) return null;
@@ -1071,7 +1074,7 @@ export const noteCloudClaudeLimit = (
   );
   const rows = heldClaudeLogins(db).get(CLOUD_PLACE) ?? [];
   if (!rows.some((row) => row.account_id === account.account_id && row.personal)) return null;
-  const active = resolveClaudePlace(rows, chosenClaudeAccount(db));
+  const active = resolveClaudePlace(rows, chosenClaudeAccount(db), true);
   const live = rows.filter((row) => livePersonalLogin(row, now));
   if (!live.some((row) => row.account_id === active?.accountId)) return null;
   const earliest = Math.min(...live.map((row) => row.limited_until ?? 0));
@@ -1081,10 +1084,11 @@ export const noteCloudClaudeLimit = (
 const resolveClaudePlace = (
   rows: readonly HeldLogin[],
   chosen: string | null,
+  failover: boolean,
 ): { accountId: string; reason: "selected" | "own_login" | "other_login" } | null => {
   const preferred = rows.find((row) => row.account_id === chosen) ?? rows.find((row) => row.is_default === 1) ?? rows[0];
   const now = Date.now();
-  if (preferred?.place === CLOUD_PLACE && preferred.personal && (preferred.limited_until ?? 0) > now) {
+  if (failover && preferred?.place === CLOUD_PLACE && preferred.personal && (preferred.limited_until ?? 0) > now) {
     const spare = rows.find((row) => livePersonalLogin(row, now) && (row.limited_until ?? 0) <= now);
     if (spare) return { accountId: spare.account_id, reason: "other_login" };
   }
@@ -1118,9 +1122,10 @@ export const cloudChatGptPlanType = (db: OwnerDbReader): string | null =>
 
 const claudeActiveByPlace = (db: OwnerDbReader): Map<string, string> => {
   const chosen = chosenClaudeAccount(db);
+  const failover = accountFailoverGranted(db);
   const active = new Map<string, string>();
   for (const [place, rows] of heldClaudeLogins(db)) {
-    const pick = resolveClaudePlace(rows, chosen);
+    const pick = resolveClaudePlace(rows, chosen, failover);
     if (pick) active.set(place, pick.accountId);
   }
   return active;
@@ -1136,6 +1141,7 @@ type ClaudeDeviceRow = {
 const readClaudeOverview = (db: OwnerDbReader): ClaudeOverview => {
   const chosen = chosenClaudeAccount(db);
   const held = heldClaudeLogins(db);
+  const failover = accountFailoverGranted(db);
   const emails = new Map(
     db
       .all<{ account_id: string; email: string | null }>(
@@ -1169,7 +1175,7 @@ const readClaudeOverview = (db: OwnerDbReader): ClaudeOverview => {
   };
   const statusOf = (place: string): Pick<ClaudePlaceStatus, "inUse" | "missingChosen" | "ownLogin"> => {
     const rows = held.get(place) ?? [];
-    const pick = resolveClaudePlace(rows, chosen);
+    const pick = resolveClaudePlace(rows, chosen, failover);
     const own = rows.find((row) => row.is_default === 1);
     return {
       inUse: pick ? { ...account(pick.accountId), reason: pick.reason } : null,
@@ -2355,6 +2361,10 @@ export const enginesDomain = {
     [CLAUDE_PROFILE_JOB]: { run: (ctx) => readDueClaudeCloudProfiles(ctx), maxAttempts: 1 },
   },
   internal: {
+    "engines.accountFailover": (ctx) => ({
+      on: accountFailoverGranted(ctx.db),
+      cloudClaudeLogins: (heldClaudeLogins(ctx.db).get(CLOUD_PLACE) ?? []).filter((row) => !row.login_ended).length,
+    }),
     "engines.claudeCloudAccount": (ctx, raw) => {
       const model = (raw as { model?: unknown } | undefined)?.model;
       return claudeCloudAccount(ctx, typeof model === "string" ? model : undefined);
