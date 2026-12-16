@@ -222,7 +222,7 @@ export const stellaReleases: readonly StellaRelease[] = [
     summary: "Pages in the Browser panel are sharper, and schedules can use the model you choose.",
     tags: ["New", "Improvements", "Fixes"],
     demos: [
-      { id: "sharp-browser", label: "Sharper Browser" },
+      { id: "sharp-browser", label: "A Lisbon walking guide open in the Browser panel turns from soft to sharp as a line sweeps across the page." },
     ],
     highlights: [
       { title: "Pick a model for a schedule", text: "Scheduled tasks can now run on the model you choose. Just say which one when you set it up." },
