@@ -70,6 +70,6 @@ export const AGENT_EVENTS_PAGE_MAX = 200;
 export type AgentEventViews = {
   "agentEvents.forThread": {
     args: { threadId: string; after?: number; limit?: number };
-    result: { events: AgentEventRecord[]; hasMore: boolean };
+    result: { events: AgentEventRecord[]; hasMore: boolean; unavailable?: string };
   };
 };

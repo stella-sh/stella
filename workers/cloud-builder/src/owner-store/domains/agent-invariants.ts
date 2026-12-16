@@ -42,7 +42,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
     add("report_lost", `dropped ${row.report_id} (${row.thread_id})`);
   }
   for (const row of db.all<{ thread_id: string; attempt_generation: number | null }>(
-    `SELECT thread_id, attempt_generation FROM agent_events
+    `SELECT thread_id, attempt_generation FROM agent_health_events
       WHERE kind = 'report_missing' AND created_at >= ? LIMIT ${SCAN_MAX}`,
     since,
   )) {
@@ -50,7 +50,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
   }
 
   for (const row of db.all<{ thread_id: string; attempt_generation: number | null }>(
-    `SELECT thread_id, attempt_generation FROM agent_events
+    `SELECT thread_id, attempt_generation FROM agent_health_events
       WHERE kind = 'terminal_ignored' AND created_at >= ? AND event_key LIKE 'turn_end_dropped:%' LIMIT ${SCAN_MAX}`,
     since,
   )) {
@@ -58,7 +58,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
   }
 
   for (const row of db.all<{ seq: number; thread_id: string; detail: string | null }>(
-    `SELECT seq, thread_id, detail FROM agent_events
+    `SELECT seq, thread_id, detail FROM agent_health_events
       WHERE kind = 'resumed' AND created_at >= ? AND thread_id IS NOT NULL LIMIT ${SCAN_MAX}`,
     since,
   )) {
@@ -77,7 +77,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
       );
     if (agentInputSender({ id: trigger, byStarter }) !== "other") continue;
     const before = db.one<{ kind: string; thread_patch: string | null; detail: string | null }>(
-      `SELECT kind, thread_patch, detail FROM agent_events
+      `SELECT kind, thread_patch, detail FROM agent_health_events
         WHERE thread_id = ? AND seq < ?
           AND kind IN ('canceled', 'paused', 'completed', 'failed', 'attempt_ended', 'waiting_for_user', 'attempt_started', 'resumed', 'spawned')
         ORDER BY seq DESC LIMIT 1`,
@@ -90,7 +90,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
     add("stopped_task_took_input", `${row.thread_id} resumed by ${trigger || from || "?"}`);
   }
   for (const row of db.all<{ thread_id: string; detail: string | null }>(
-    `SELECT thread_id, detail FROM agent_events
+    `SELECT thread_id, detail FROM agent_health_events
       WHERE kind = 'terminal_ignored' AND created_at >= ? AND event_key LIKE 'hosted_turn_ignored:%' LIMIT ${SCAN_MAX}`,
     since,
   )) {
@@ -98,7 +98,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
   }
 
   for (const row of db.all<{ thread_id: string; attempt_generation: number; sources: string }>(
-    `SELECT thread_id, attempt_generation, group_concat(DISTINCT source) AS sources FROM agent_events
+    `SELECT thread_id, attempt_generation, group_concat(DISTINCT source) AS sources FROM agent_health_events
       WHERE created_at >= ? AND thread_id IS NOT NULL AND attempt_generation IS NOT NULL
         AND source LIKE 'device:%'
         AND kind IN ('spawned', 'attempt_started', 'resumed', 'completed', 'failed', 'attempt_ended', 'waiting_for_user')
@@ -114,7 +114,7 @@ export const agentInvariants = (db: OwnerDbReader, now: number, days: number): A
   const hosted = db.one<{ turns: number; unannounced: number }>(
     `SELECT COUNT(*) AS turns,
             COALESCE(SUM(CASE WHEN json_extract(detail, '$.startMissing') = 1 THEN 1 ELSE 0 END), 0) AS unannounced
-       FROM agent_events
+       FROM agent_health_events
       WHERE created_at >= ? AND kind IN ('attempt_started', 'resumed') AND json_extract(detail, '$.executor') = 'hosted'`,
     since,
   ) ?? { turns: 0, unannounced: 0 };

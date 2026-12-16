@@ -324,7 +324,7 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
     db.run("DELETE FROM agent_commands WHERE command_id = ?", command_id);
   }
   deleteConversationAgentReports(db, jobs, conversationId);
-  deleteConversationAgentEvents(db, conversationId);
+  deleteConversationAgentEvents(db, conversationId, jobs);
   deleteConversationHistory(db, jobs, conversationId);
   const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
@@ -437,7 +437,6 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_starter_inputs",
     "agent_report_outbox",
     "agent_teammate_waits",
-    "agent_events",
     "usage_limit_backoff",
     "usage_limit_pauses",
     "claude_model_switches",

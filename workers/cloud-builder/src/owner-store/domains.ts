@@ -1,3 +1,4 @@
+import { eventArchiveDomain } from "./event-archive.js";
 import { historyDomain, routeHistory } from "./history-routes.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
@@ -87,6 +88,7 @@ export const ownerDomains: OwnerDomain[] = [
   emailDomain,
   agentLogsDomain,
   historyDomain,
+  eventArchiveDomain,
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,

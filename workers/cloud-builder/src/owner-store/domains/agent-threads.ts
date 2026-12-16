@@ -112,6 +112,7 @@ import {
 import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { normalizeDrivePath } from "./drive.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
+import { coldReceipts } from '../event-archive.js';
 import { agentInvariants } from "./agent-invariants.js";
 import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
@@ -1577,7 +1578,7 @@ const settleMove = async (ctx: OwnerContext, args: SettleMoveArgs): Promise<Agen
       throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
     }
     const event = ctx.db.one<{ detail: string | null }>(
-      "SELECT detail FROM agent_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+      "SELECT detail FROM agent_workflow_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
       turn.turn_id,
     );
     const detail = event?.detail ? (JSON.parse(event.detail) as { moved?: { to?: unknown }; outside?: { where?: unknown } }) : undefined;
@@ -1788,7 +1789,7 @@ const moveReplay = (ctx: OwnerContext, args: MoveArgs, request: string): MoveRes
   const turn = ctx.db.one<TurnRow>("SELECT * FROM agent_turns WHERE client_msg_id = ?", args.moveId);
   if (!turn) return null;
   const event = ctx.db.one<{ detail: string | null }>(
-    "SELECT detail FROM agent_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+    "SELECT detail FROM agent_workflow_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
     turn.turn_id,
   );
   const detail = event?.detail ? (JSON.parse(event.detail) as { outside?: MoveReceipt; request?: unknown }) : undefined;
@@ -4867,7 +4868,7 @@ const stopsBelow = (db: OwnerDbReader, commandId: string): Pick<StopResult, "des
   }
   const known = new Set(members.map((member) => member.thread_id));
   const droppedBefore = db.all<{ thread_id: string; detail: string | null }>(
-    "SELECT thread_id, detail FROM agent_events WHERE event_key > ? AND event_key < ? AND kind = 'command_dropped'",
+    "SELECT thread_id, detail FROM agent_workflow_events WHERE event_key > ? AND event_key < ? AND kind = 'command_dropped'",
     `command_dropped:${commandId}>`,
     `command_dropped:${commandId}?`,
   );
@@ -5398,6 +5399,8 @@ const completeComputerThread = async (
   args: AgentThreadCalls["computerThreads.complete"]["args"],
 ): Promise<AgentThreadCalls["computerThreads.complete"]["result"]> => {
   await assertGeneration(ctx, args.ownerGeneration);
+  const guard = `turn_fenced:${args.threadId}:${args.attemptGeneration}:start`;
+  const archived = await coldReceipts(ctx, [guard]);
   const known = readComputerThread(ctx.db, args);
   if (!known) {
     const hosted = hostedThread(ctx.db, args);
@@ -5408,7 +5411,7 @@ const completeComputerThread = async (
   const stop = unheardStop(ctx.db, known.thread_id, args.originDeviceId);
   if (
     (stop && args.attemptGeneration >= known.attempt_generation) ||
-    fencedAttempt(ctx.db, known.thread_id, args.attemptGeneration) ||
+    archived.has(guard) || fencedAttempt(ctx.db, known.thread_id, args.attemptGeneration) ||
     (args.attemptGeneration > known.attempt_generation && stoppedByStop(known))
   ) {
     await fenceTurn(ctx, known, "end", { ...args, text: result ?? args.error }, stop);
