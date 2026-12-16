@@ -283,7 +283,7 @@ object App : Engine.Callbacks {
     if (BuildConfig.STELLA_DEV && traceNative) AppLog.write("debug", "native ${m.toString().take(300)}")
     when (m.optString("t")) {
       "field", "place", "hideField", "fieldGone", "setText", "select", "focusField", "blurField" -> NativeFields.handle(m)
-      "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad" -> NativeWebViews.handle(m)
+      "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad", "webDriveMedia" -> NativeWebViews.handle(m)
       "haptic" -> haptic(m.optString("kind"))
       "a11yDirty" -> rune?.accessibility?.dirty()
       "cmd" -> command(m)

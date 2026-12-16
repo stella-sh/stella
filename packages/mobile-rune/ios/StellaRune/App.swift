@@ -174,7 +174,7 @@ final class App {
     switch m["t"] as? String {
     case "field", "place", "hideField", "fieldGone", "setText", "select", "focusField", "blurField":
       NativeFields.shared.handle(m)
-    case "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad":
+    case "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad", "webDriveMedia":
       NativeWebViews.shared.handle(m)
     case "a11yDirty":
       rune?.accessibility.dirty()
