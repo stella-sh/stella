@@ -1,3 +1,4 @@
+import { gpuRentalsAvailable } from "../../gpu/settings.js";
 import type {
   BillingCalls,
   BillingPlan,
@@ -2411,6 +2412,7 @@ const status = (ctx: {
     identityLevel: identityLevel(row),
     plan: config.enabled ? plan(row) : "max",
     ...(standing ? { standing } : {}),
+    ...(gpuRentalsAvailable(ctx.env) ? { agentGpu: true as const } : {}),
     cloudSandbox: cloudSandboxAccess(ctx),
     // retryAfterMs counts down from now; the live value carries the windows' fixed reset times instead.
     ...(access.usageLimit ? { usageLimit: withoutRetryAfter(access.usageLimit) } : {}),

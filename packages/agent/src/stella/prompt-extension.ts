@@ -174,8 +174,9 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     toolNames: readonly string[],
     historyOn: boolean,
     memoryOn: boolean,
+    agentGpu = false,
   ): string => {
-    const toolsKey = `${historyOn ? 1 : 0}:${memoryOn ? 1 : 0}:${toolNames.join("\0")}`;
+    const toolsKey = `${agentGpu ? 1 : 0}:${historyOn ? 1 : 0}:${memoryOn ? 1 : 0}:${toolNames.join("\0")}`;
     for (let i = preambleCache.length - 1; i >= 0; i -= 1) {
       const entry = preambleCache[i]!;
       if (entry.source === source && entry.env === sources.env && entry.toolsKey === toolsKey) {
@@ -187,7 +188,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       }
     }
     const tools = stellaPromptTools(toolNames, { history: historyOn, memory: memoryOn });
-    const rendered = renderStellaPrompt(promptBody(source), { env: sources.env, tools });
+    const rendered = renderStellaPrompt(promptBody(source), { env: sources.env, tools, agentGpu });
     preambleCache.push({ source, env: sources.env, toolsKey, rendered });
     if (preambleCache.length > PREAMBLE_CACHE_MAX) preambleCache.shift();
     return rendered;
@@ -211,7 +212,9 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
         const toolNames = input.agent.tools.map((tool) => tool.name);
         const hasCode = toolNames.includes("code");
         const historyOn = hasCode && ((await sources.codeHistory?.(agent.agentType, context)) ?? false);
-        return renderPreambleCached(source, toolNames, historyOn, memoryOn && hasCode);
+        const agentGpu = agent.agentType === "orchestrator" && toolNames.includes("spawn_agent") &&
+          (await executionContext(input, context))?.agentGpu === true;
+        return renderPreambleCached(source, toolNames, historyOn, memoryOn && hasCode, agentGpu);
       },
       { tag: false },
     ),

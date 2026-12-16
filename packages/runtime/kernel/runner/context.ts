@@ -483,7 +483,7 @@ export const createRunnerContext = ({
         loadDeviceExecutionContext,
         loadEmailAccess,
         loadEmoteAccess,
-        loadMediaAccess,
+        loadPlanAccess,
       } = await import("./execution-context.js");
       const authToken = context.state.authToken;
       const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
@@ -492,8 +492,8 @@ export const createRunnerContext = ({
         baseUrl,
         authToken,
         client: authToken ? context.backend.client() : null,
-        loadMedia: () =>
-          loadMediaAccess({
+        loadPlan: () =>
+          loadPlanAccess({
             stellaDataDir,
             hasConnectedAccount: context.state.hasConnectedAccount === true,
             client: context.backend.client(),

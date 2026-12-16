@@ -1,3 +1,4 @@
+import { billingMetered } from "../billing/plans.js";
 import type { GpuCredential } from "./provider.js";
 import { releasingStub } from "../rpc-release.js";
 
@@ -25,6 +26,13 @@ export const settings = (env: Cloudflare.Env) => {
   const interval = Number(GPU_REMINDER_SECONDS);
   const reminderMs = Number.isSafeInteger(interval) && interval >= 30 ? interval * 1000 : GPU_GUARDS.reminderMs;
   return { runpod, vast, reminderMs };
+};
+
+export const gpuRentalsAvailable = (env: Cloudflare.Env): boolean => {
+  const config = settings(env);
+  return Boolean(config && billingMetered(env) && (
+    (config.vast && !draining(env, "vast")) || (config.runpod && !draining(env, "runpod"))
+  ));
 };
 
 export const fleet = (env: Cloudflare.Env) => releasingStub(env.GPU_FLEET.getByName("gpu-fleet"));

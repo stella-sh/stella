@@ -1,3 +1,4 @@
+import { gpuRentalsAvailable } from "../gpu/settings.js";
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
 import {
   executionMismatchText,
@@ -1046,6 +1047,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       emotes,
       alwaysOn,
     );
+    if (!slack && gpuRentalsAvailable(this.env as unknown as Cloudflare.Env)) placed.agentGpu = true;
     const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
     const placement =
       brain?.host !== "cloud"

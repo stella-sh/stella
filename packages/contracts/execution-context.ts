@@ -89,6 +89,7 @@ export type ExecutionContextSnapshot = {
   devices: ExecutionContextDevice[];
   destination: ExecutionDestination;
   devicesKnown: boolean;
+  agentGpu?: true;
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
@@ -107,6 +108,7 @@ const labelText = (value: string): string =>
 export const createExecutionContextSnapshot = (args: {
   devices: readonly (DeviceDestination & { signedIn?: DeviceEngine[]; machine?: MachineLoad })[] | null;
   destination: ExecutionDestination;
+  agentGpu?: boolean | undefined;
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
   emotes?: EmoteAccess | undefined;
@@ -143,6 +145,7 @@ export const createExecutionContextSnapshot = (args: {
         return device.online && machine ? { machine } : {};
       })(),
     })),
+  ...(args.agentGpu === true ? { agentGpu: true as const } : {}),
   ...(args.media
     ? {
         media: {
@@ -269,6 +272,7 @@ export const readExecutionContextSnapshot = (
   return createExecutionContextSnapshot({
     devices: snapshot.devicesKnown ? devices : null,
     destination,
+    agentGpu: snapshot.agentGpu === true,
     media: readMediaAccess(snapshot.media),
     email: readEmailAccess(snapshot.email),
     emotes: readEmoteAccess(snapshot.emotes),

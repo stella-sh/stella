@@ -139,7 +139,7 @@ function servedPrompts(stellaHome: string, backendUrl: string | undefined) {
   if (!normalizedUrl) {
     return async (_id: string): Promise<string | undefined> => undefined;
   }
-  const cacheFile = path.join(path.resolve(stellaHome), "cache", "served-prompts.json");
+  const cacheFile = path.join(path.resolve(stellaHome), "cache", "served-prompts-agent-clauses.json");
   const handleKey = `${cacheFile}\0${normalizedUrl}`;
   const existing = servedPromptsHandles.get(handleKey);
   if (existing) return existing;
@@ -149,7 +149,7 @@ function servedPrompts(stellaHome: string, backendUrl: string | undefined) {
   let pending: Promise<void> | undefined;
   const refresh = async () => {
     try {
-      const response = await fetch(`${normalizedUrl}${STELLA_PROMPTS_PATH}`, {
+      const response = await fetch(`${normalizedUrl}${STELLA_PROMPTS_PATH}?agentClauses=1`, {
         headers: current ? { "if-none-match": `"${current.revision}"` } : {},
         signal: AbortSignal.timeout(5_000),
       });
@@ -285,6 +285,7 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
       const { devices = [], devicesKnown = false, destination: _loadedDestination, placement: _placement, ...access }: Partial<ExecutionContextSnapshot> = loaded ?? {};
       return createExecutionContextSnapshot({
         ...access,
+        agentGpu: options.signedIn?.() === true && access.agentGpu === true,
         devices: devicesKnown ? devices : null,
         destination: options.destination,
         media: access.media ?? options.media?.(),
