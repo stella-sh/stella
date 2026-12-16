@@ -60,6 +60,13 @@ export const viewDriveAudioPath = (src: unknown): string | null => {
   return path && !path.split("/").some((part) => part.startsWith(".")) && /\.(?:mp3|m4a|wav|flac|aac|ogg|opus|oga|webm|aiff?)$/iu.test(path) ? path : null;
 };
 
+/** Only visible media files can become page-local Drive sources. */
+export const viewDriveMediaPath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  if (!path || path.split("/").some((part) => part.startsWith("."))) return null;
+  return PICTURE_FILE.test(path) || /\.(?:mp4|m4v|mov|webm|ogv|mp3|m4a|wav|flac|aac|ogg|opus|oga|aiff?)$/iu.test(path) ? path : null;
+};
+
 export type ViewHrefTarget = { kind: "web"; url: URL } | { kind: "drive"; path: string };
 
 /** Where a text `href` or `<Markdown>` link goes: a web page, a Drive file, or nowhere (null). */

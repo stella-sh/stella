@@ -1,5 +1,5 @@
 import { useHtmlViewAudio } from "./html-view-audio";
-import { useOwnAudioGrant } from "./view-audio-grant";
+import { useOwnMediaGrant } from "./view-media-grant";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
@@ -8,7 +8,7 @@ import { viewDriveHrefPath } from "@stella/views/links";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { onPhone } from "../shell/phone";
-import { htmlViewDrive } from "./html-view-drive";
+import { htmlViewDrive, htmlViewMedia } from "./html-view-drive";
 import { ViewFailed } from "./ViewProblemNote";
 import type { OpenViewDrive } from "./ViewRenderer";
 
@@ -144,7 +144,8 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
   const game = snapshot.game;
   const phoneGame = game !== undefined && platform !== null;
   const [failedGame, setFailedGame] = useState<string | null>(null);
-  const native = game === undefined && !refused && nativeHtmlViews();
+  // Drive media needs the page-local scheme handler. A dynamically added source can also request this fallback below.
+  const native = game === undefined && !refused && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\//iu.test(snapshot.html ?? ""));
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const inlineRef = useRef(inline);
@@ -259,8 +260,10 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     if (webH !== null) inlineRef.current?.onFramed();
   }, [webH, inlineH]);
 
-  const grant = useOwnAudioGrant(ownAudio && !still && !inline ? filePath : null);
-  const { audio, player } = useHtmlViewAudio(html, grant, post);
+  const grant = useOwnMediaGrant(ownAudio && !still && !inline ? filePath : null);
+  const { audio, player } = useHtmlViewAudio(html, grant.allowed, post);
+  const media = useMemo(() => htmlViewMedia(id, platform, grant), [id, platform, grant, html]);
+  useEffect(media.follow, [media]);
 
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
@@ -278,10 +281,11 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
         return;
       }
       if (m.type === "stella:view-drive-src") {
-        // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
+        if (!platform || !ownAudio || still || inline || game !== undefined) return;
+        if (!fromWebview) { setRefused("Drive media"); return; }
         const pictureId = m.id;
         if (typeof pictureId !== "number") return;
-        void drive.pictureUrl(m.src).then(
+        void media.resolve(m.src).then(
           (url) => post({ type: "stella:view-drive-src", id: pictureId, url }),
           () => post({ type: "stella:view-drive-src", id: pictureId, url: null }),
         );
@@ -333,7 +337,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, audio, still, drive, game, phoneGame],
+    [views, filePath, post, audio, still, drive, game, phoneGame, platform, ownAudio, inline, media],
   );
 
   if (game !== undefined && failedGame === game) {

@@ -15,7 +15,7 @@
  * both only on the owner's own surfaces; elsewhere links do nothing and pictures stay unloaded.
  */
 
-import { viewDrivePicturePath, viewHrefProblem } from "./links";
+import { viewDriveMediaPath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -83,14 +83,14 @@ export function htmlViewProblems(source: string): string[] {
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
-  // link must name a Drive file, a picture a Drive image.
+  // link must name a Drive file, a source a Drive image, video or audio file.
   const stellaLinks = new Set<string>();
   for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
     const value = match[3]!;
     if (value.includes("{")) continue;
     const problem = match[1]!.toLowerCase() === "href"
       ? viewHrefProblem(value)
-      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+      : viewDriveMediaPath(value) ? null : `src "${value.slice(0, 80)}" needs stella://drive/<path> of a visible image, video or audio file.`;
     if (problem) stellaLinks.add(problem);
   }
   problems.push(...[...stellaLinks].slice(0, 5));
@@ -329,35 +329,43 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
-  // Drive files (stella://drive/<path>): pictures get a link the host gives (only on the owner's own
-  // surfaces; elsewhere they stay unloaded), and pressed links open in Stella's file preview.
+  // Resolve media added in markup or by a script. The returned URL is meaningful only in this WebView.
   var DRIVE = /^\s*stella:\/\/drive\//i;
-  var driveUrls = {};
-  var driveAsked = {};
-  var drivePending = {};
+  var driveUrls = Object.create(null);
+  var driveAsked = Object.create(null);
+  var drivePending = Object.create(null);
   var driveNext = 1;
-  function showDriveImage(img, src) {
+  function showDriveMedia(el, attr, src) {
     var url = driveUrls[src];
-    if (!url || img.getAttribute("src") !== src) return;
-    img.setAttribute("src", url);
+    if (!url || el.getAttribute(attr) !== src) return;
+    el.setAttribute(attr, url);
+    if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
   }
-  function driveImage(img) {
-    var src = img && img.getAttribute ? img.getAttribute("src") : null;
+  function driveSource(el, attr) {
+    var src = el.getAttribute(attr);
     if (!src || !DRIVE.test(src)) return;
-    if (Object.prototype.hasOwnProperty.call(driveUrls, src)) return showDriveImage(img, src);
+    if (driveUrls[src]) return showDriveMedia(el, attr, src);
     var id = drivePending[src];
-    if (id) { driveAsked[id].imgs.push(img); return; }
-    id = driveNext++;
-    drivePending[src] = id;
-    driveAsked[id] = { src: src, imgs: [img] };
-    try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+    if (!id) {
+      id = driveNext++;
+      drivePending[src] = id;
+      driveAsked[id] = { src: src, targets: [] };
+      try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+    }
+    driveAsked[id].targets.push({ el: el, attr: attr });
+  }
+  function driveMedia(el) {
+    if (!el || !el.getAttribute) return;
+    var tag = String(el.tagName).toLowerCase();
+    if (tag === "video") driveSource(el, "poster");
+    if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
   }
   function driveImagesIn(node) {
     if (!node || node.nodeType !== 1) return;
-    if (node.tagName && String(node.tagName).toLowerCase() === "img") driveImage(node);
+    driveMedia(node);
     if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img[src]");
-      for (var i = 0; i < found.length; i++) driveImage(found[i]);
+      var found = node.querySelectorAll("img[src],video,audio[src],source[src]");
+      for (var i = 0; i < found.length; i++) driveMedia(found[i]);
     }
   }
   function watchDriveImages() {
@@ -366,11 +374,11 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
-        if (r.type === "attributes") driveImage(r.target);
+        if (r.type === "attributes") driveMedia(r.target);
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "poster"] });
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
@@ -428,9 +436,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
-        if (typeof m.url !== "string" || !/^(https?|blob|data|file):/i.test(m.url)) return true;
+        if (typeof m.url !== "string" || !/^((stella-view-media:\/\/localhost|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
         driveUrls[asked.src] = m.url;
-        for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
+        for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
         return true;
       }
     }
