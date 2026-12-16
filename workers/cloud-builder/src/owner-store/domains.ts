@@ -64,7 +64,6 @@ const systemDomain: OwnerDomain = {
 
 export const ownerDomains: OwnerDomain[] = [
   systemDomain,
-  archiveDomain,
   conversationsDomain,
   agentThreadsDomain,
   billingDomain,
@@ -72,7 +71,6 @@ export const ownerDomains: OwnerDomain[] = [
   appSourceDomain,
   homeDomain,
   driveDomain,
-  catalogDomain,
   schedulesDomain,
   preferencesDomain,
   feedbackDomain,
@@ -93,9 +91,6 @@ export const ownerDomains: OwnerDomain[] = [
   agentReportsDomain,
   emailDomain,
   agentLogsDomain,
-  historyDomain,
-  eventArchiveDomain,
-  dormantDomain,
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,
@@ -110,6 +105,11 @@ export const ownerDomains: OwnerDomain[] = [
   answerDaysDomain,
   gpuDomain,
   gpuReminderDomain,
+  historyDomain,
+  eventArchiveDomain,
+  catalogDomain,
+  archiveDomain,
+  dormantDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

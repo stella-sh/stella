@@ -212,6 +212,7 @@ const selectBatch = (ctx: OwnerContext, after: Position | null) => {
 const indexRows = (ctx: OwnerContext, rows: LedgerRow[], remove: boolean) => {
   for (let i = 0; i < rows.length; i += INDEX_BATCH) {
     const batch = rows.slice(i, i + INDEX_BATCH);
+    // sql-binds: INDEX_BATCH (32 rows) times two values, at most 64.
     const values = batch.map(() => "(?, ?)").join(",");
     const params = batch.flatMap((row) => [digest(row.id), row.at]);
     ctx.db.run(

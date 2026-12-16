@@ -213,7 +213,8 @@ const restore = (db: OwnerDb, pack: Pack) => {
   for (const table of tables)
     for (const row of pack.rows[table] ?? []) {
       const columns = Object.keys(row);
-      if (!columns.length || columns.some((k) => !/^\w+$/.test(k))) throw Error("Invalid dormant schema");
+      // sql-binds: one validated row per statement, at most 100 columns.
+      if (!columns.length || columns.length > 100 || columns.some((k) => !/^\w+$/.test(k))) throw Error("Invalid dormant schema");
       db.run(
         `INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
         ...Object.values(row),

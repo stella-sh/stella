@@ -145,6 +145,7 @@ const snapshot = (ctx: OwnerContext, threadId: string, cursor: Cursor): HistoryE
     const table = historyTables[cursor.table]!;
     const keys = historyKeys[table];
     const columns = keys.join(",");
+    // sql-binds: at most four historyKeys columns plus thread id and limit.
     const where = cursor.key ? ` AND (${columns}) > (${keys.map(() => "?").join(",")})` : "";
     for (const row of ctx.storage.sql.exec(
       `SELECT * FROM ${table} WHERE thread_id = ?${where} ORDER BY ${columns} LIMIT ?`,
