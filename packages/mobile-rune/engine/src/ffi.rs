@@ -160,6 +160,11 @@ pub struct SmeFrame {
 #[cfg(target_vendor = "apple")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f32, dark: bool, wake: WakeCb, ctx: *mut c_void) -> *mut Host {
+    // A photo and the page sliding in beside it can exceed the mobile upload worker’s
+    // 32 MiB LRU. That cache can evict a texture the same frame needs, so the two
+    // pages keep re-uploading each other. Budget off-screen images instead: Rune
+    // protects visible heads through submission and lets iOS reclaim older textures.
+    rune::ImageCache::set_gpu_budget(Some(rune::GpuBudget { resident: 32 << 20, volatile: 48 << 20 }));
     rune::text::set_fallback_base(Some("Helvetica Neue"));
     let ctx = ctx as usize;
     let waker: Waker = Arc::new(move || wake(ctx as *mut c_void));
