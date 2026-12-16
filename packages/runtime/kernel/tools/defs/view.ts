@@ -255,15 +255,16 @@ async function removeView(remove: ViewRemover | undefined, conversationId: strin
 async function updateViewData(options: ViewToolOptions, slugArg: string, data: unknown, context: ToolContext) {
   const task = context.agentType !== AGENT_IDS.ORCHESTRATOR;
   const slug = htmlCanvasSlug(slugArg, slugArg);
+  let text = JSON.stringify(data, null, 2);
+  if (text === undefined) return { error: "data must be JSON." };
   let rewritten = false;
-  if (options.publishViewFiles) {
+  if (options.publishViewFiles && Buffer.byteLength(text, "utf8") <= MAX_DATA_BYTES) {
     const linked = await linkViewFiles("", data, context, options.publishViewFiles);
     if ("error" in linked) return linked;
     rewritten = linked.changed;
     data = linked.data;
+    if (rewritten) text = JSON.stringify(data, null, 2);
   }
-  const text = JSON.stringify(data, null, 2);
-  if (text === undefined) return { error: "data must be JSON." };
   const bytes = Buffer.byteLength(text, "utf8");
   if (bytes > MAX_DATA_BYTES) return { error: `The data is ${bytes} bytes; keep it under ${MAX_DATA_BYTES}.` };
   const { stellaDataDir } = options;

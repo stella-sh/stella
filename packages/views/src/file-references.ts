@@ -44,6 +44,14 @@ function script(ts: typeof TS, text: string, offset: number, html: boolean, add:
       }).getTypeChecker();
       const decl = checker.getSymbolAtLocation(node)?.valueDeclaration;
       if (decl && (ts.isVariableDeclaration(decl) || ts.isPropertyAssignment(decl))) follow(decl.initializer, md);
+      // A named gallery: pictures.map(picture => <image src={picture}/>).
+      if (decl && ts.isParameter(decl) && decl.parent.parameters[0] === decl &&
+          (ts.isArrowFunction(decl.parent) || ts.isFunctionExpression(decl.parent))) {
+        const call = decl.parent.parent;
+        if (ts.isCallExpression(call) && call.arguments[0] === decl.parent && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === "map") {
+          follow(call.expression.expression, md);
+        }
+      }
       if (!md && ts.isPropertyAccessExpression(node) && /^(?:window\.)?stella\.data$/u.test(node.expression.getText(file))) fields.add(node.name.text);
     } else if (ts.isArrayLiteralExpression(node)) {
       for (const child of node.elements) follow(child, md);
@@ -60,8 +68,15 @@ function script(ts: typeof TS, text: string, offset: number, html: boolean, add:
       follow(node.initializer);
     } else if (html && ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && /^(src|href)$/u.test(node.left.name.text)) {
       follow(node.right);
-    } else if (html && ts.isCallExpression(node) && /^(?:window\.)?stella\.audio$/u.test(node.expression.getText(file))) {
-      follow(node.arguments[0]);
+    } else if (html && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const [first, second] = node.arguments;
+      if (node.expression.name.text === "setAttribute" && first && ts.isStringLiteralLike(first) && /^(src|href)$/iu.test(first.text)) follow(second);
+      if (/^(?:window\.)?stella$/u.test(node.expression.expression.getText(file))) {
+        if (node.expression.name.text === "audio") follow(first);
+        // Plain openDrive paths already name Drive files. Never reinterpret
+        // those as relative to a task directory on this computer.
+        if (node.expression.name.text === "openDrive" && first && ts.isStringLiteralLike(first) && /^(?:file:|~?\/|[a-z]:[\\/])/iu.test(first.text)) follow(first);
+      }
     }
     ts.forEachChild(node, visit);
   }
@@ -111,21 +126,23 @@ export async function rewriteViewFileReferences(
     paths.add(path);
     replacements.set(start, { end, path });
   };
-  if (/src|href|Markdown|\.audio/iu.test(source)) {
+  if (/src|href|Markdown|\.audio|\.openDrive/iu.test(source)) {
     const mod = await import("typescript");
     const ts = (mod as { default?: typeof TS }).default ?? mod;
     if (isHtmlViewSource(source)) documentReferences(ts, source, add, fields);
     else script(ts, source, 0, false, add, fields);
   }
   const urls = new Map<string, string>();
+  const dataPaths = new Map<string, string>();
   function mapData(value: unknown, key = ""): unknown {
     if (Array.isArray(value)) return value.map((item) => mapData(item, key));
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapData(v, k)]));
     if (typeof value === "string" && (fileField.test(key) || fields.has(key))) {
+      if (urls.size) return urls.get(dataPaths.get(value) ?? "") ?? value;
       const path = resolve(value);
       if (path) {
         paths.add(path);
-        return urls.get(path) ?? value;
+        dataPaths.set(value, path);
       }
     }
     return value;
@@ -144,5 +161,5 @@ export async function rewriteViewFileReferences(
     result += source.slice(cursor, start) + urls.get(path);
     cursor = end;
   }
-  return { source: result + source.slice(cursor), data: mapData(data), changed: true };
+  return { source: result + source.slice(cursor), data: dataPaths.size ? mapData(data) : data, changed: true };
 }
