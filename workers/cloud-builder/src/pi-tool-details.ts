@@ -8,10 +8,37 @@ const PART = 256 * 1024;
 const TTL = 60 * 60_000;
 const UTF8 = new TextEncoder();
 
+// The journal, desktop, agent log and archived history consume these fields,
+// not just the text seen by the model. Retain the display projection within
+// the existing 1 MiB journal/log budget, never the arbitrary rest of a reply.
+const DISPLAY_KEYS = new Set(["shownCalls", "maps", "map", "shownArgs", "filePath", "drivePath"]);
+const DISPLAY_BYTES = 1024 * 1024;
+
 // The attached executor serializes arbitrary JSON metadata immediately before its
 // pictures. Check the syntax without JSON.parse on a potentially 48 MiB string.
 // Values come from JSON.stringify, so only finite, short number literals occur.
-function validateDetails() {
+function validateDetails(display: Record<string, JsonValue>) {
+  let field = "";
+  let key = "";
+  let remaining = DISPLAY_BYTES;
+  let start = -1;
+  const capture = (piece: string, done: boolean) => {
+    if (key && DISPLAY_KEYS.has(key)) {
+      if (field.length + piece.length <= remaining) field += piece;
+      else key = "";
+      if (done && key) {
+        const size = UTF8.encode(field).length;
+        if (size <= remaining) {
+          display[key] = JSON.parse(field);
+          remaining -= size;
+        }
+      }
+    }
+    if (done) {
+      key = field = "";
+      start = -1;
+    }
+  };
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const stack: string[] = [];
   let want = "value";
@@ -25,6 +52,13 @@ function validateDetails() {
     const text = decoder.decode(bytes, { stream: !!bytes });
     for (let at = 0; at < text.length; at++) {
       const c = text[at]!;
+      // The wire uses JSON.stringify, so the ASCII display keys appear
+      // verbatim. Only capture top-level properties, even across chunks.
+      if (stack.length === 1 && stack[0] === "}") {
+        if (quoted && want === "key" && (c !== '"' || escaped) && key.length < 32) key += c;
+        if (!quoted && want === "colon" && c === ":") start = at + 1;
+        if (!quoted && start !== -1 && (c === "," || c === "}")) capture(text.slice(start, at), true);
+      }
       if (quoted) {
         if (hex) {
           if (!/[a-fA-F0-9]/.test(c)) invalid();
@@ -74,6 +108,10 @@ function validateDetails() {
       } else if (/[\dntf-]/.test(c)) literal = c;
       else invalid();
     }
+    if (start !== -1) {
+      capture(text.slice(start), false);
+      start = 0;
+    }
     if (!bytes) {
       if (literal) { JSON.parse(literal); endValue(); }
       if (quoted || stack.length || want !== "end") invalid();
@@ -85,7 +123,8 @@ function validateDetails() {
 // parts belong only to this staging row. No transaction spans a network read.
 export async function stagePiDetails(db: SqliteDatabase, source: ReadableStream<Uint8Array>): Promise<JsonValue> {
   const id = crypto.randomUUID();
-  const validate = validateDetails();
+  const display: Record<string, JsonValue> = {};
+  const validate = validateDetails(display);
   const block = new Uint8Array(PART);
   let filled = 0;
   let parts = 0;
@@ -127,7 +166,7 @@ export async function stagePiDetails(db: SqliteDatabase, source: ReadableStream<
     if (!staged) return JSON.parse(new TextDecoder().decode(block.subarray(0, filled))) as JsonValue;
     if (filled) await save();
     console.info(JSON.stringify({ event: "pi_detail_referenced", bytes, parts }));
-    return { $stellaPiDetails: id, bytes };
+    return { $stellaPiDetails: id, bytes, ...display };
   } catch (error) {
     await reader.cancel(error).catch(() => undefined);
     if (staged) await db.run("DELETE FROM stella_pi_pending WHERE id = ?", id);
@@ -172,6 +211,12 @@ function* jsonParts(value: JsonValue): Generator<string> {
 }
 
 export async function projectPiDetails(db: SqliteDatabase, details: JsonValue): Promise<JsonValue> {
+  // The attached response parser may already have projected this result.
+  // Do not let a literal tool output that resembles a reference skip staging.
+  if (details && typeof details === "object" && "$stellaPiDetails" in details &&
+      typeof details.$stellaPiDetails === "string" && details.$stellaPiDetails.length === 36 &&
+      await db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stella_pi_pending'") &&
+      await db.get("SELECT 1 FROM stella_pi_pending WHERE id = ?", details.$stellaPiDetails)) return details;
   let budget = PART / 6;
   const count = (value: JsonValue): void => {
     budget -= typeof value === "string" ? value.length + 3 : 12;

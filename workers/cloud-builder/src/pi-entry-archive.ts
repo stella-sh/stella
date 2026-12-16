@@ -322,14 +322,14 @@ export class PiEntryArchive {
       let record: string | undefined;
       if (row.record.startsWith(PI_CHUNK_PREFIX)) {
         const marker = JSON.parse(row.record);
-        if (typeof marker.hot === "string") {
+        if (marker.hot) {
           const cold = { id: marker.$stellaPiChunks, parts: marker.parts, bytes: marker.bytes };
           this.sql.exec(
             `INSERT INTO pi_archive_details (id, first_id, parts, bytes) VALUES (?, ?, ?, ?)
              ON CONFLICT(first_id, id) DO NOTHING`,
             cold.id, range.first_id, cold.parts, cold.bytes,
           );
-          record = marker.hot;
+          record = typeof marker.hot === "string" ? marker.hot : JSON.stringify(marker.hot);
           row.cold = cold;
           await this.uploadCold(range.r2_key, cold);
           details.records++;

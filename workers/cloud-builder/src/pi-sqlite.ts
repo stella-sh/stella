@@ -11,7 +11,7 @@ const PART_BYTES = 512 * 1024;
 export const PI_CHUNK_PREFIX = '\n{"$stellaPiChunks":"';
 const encoder = new TextEncoder();
 
-type Marker = { $stellaPiChunks: string; bytes: number; parts: number; hot?: string };
+type Marker = { $stellaPiChunks: string; bytes: number; parts: number; hot?: string | object };
 type Cell = string | number | ArrayBuffer | null;
 
 export function readPiJson(sql: SqlStorage, value: string): string {
@@ -51,7 +51,23 @@ function install(sql: SqlStorage, table: string, column: string) {
 // This keeps the original chunk format readable by old readers, while current
 // readers use only `hot`. No reference is resolved from a user-supplied key:
 // it must be pending here, or belong to this same record being rewritten.
-const DETAIL = /"details":(\{"\$stellaPiDetails":"([0-9a-f-]{36})","bytes":(\d+)\})/;
+const DETAIL = /"details":(\{"\$stellaPiDetails":"([0-9a-f-]{36})","bytes":(\d+))(?=[,}])/;
+
+// Display fields can include arbitrary JSON, including nested braces and
+// escaped strings. Replace the complete projection, not just the ref prefix,
+// when joining the canonical entry around the original staged bytes.
+function endOfProjection(record: string, start: number): number {
+  let depth = 1;
+  let quoted = false;
+  for (let i = start; i < record.length; i++) {
+    const c = record[i];
+    if (quoted && c === "\\") i++;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted && c === "{") depth++;
+    else if (!quoted && c === "}" && --depth === 0) return i + 1;
+  }
+  throw new Error("Invalid tool detail projection.");
+}
 
 function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): string {
   const match = DETAIL.exec(value);
@@ -77,8 +93,12 @@ function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): 
   if (!n || bytes !== Number(size)) throw new Error("Incomplete stored tool details.");
   const at = match.index + match[0].length - token!.length;
   const head = value.slice(0, at);
-  const tail = value.slice(at + token!.length);
-  const hot = head + token!.replace(source!, id) + tail;
+  const end = endOfProjection(value, at + token!.length);
+  const tail = value.slice(end);
+  // Embed the hot record directly: quoting large View sources a second time
+  // can otherwise push a legal display record over the DO row limit.
+  const projected = head + token!.replace(source!, id) + value.slice(at + token!.length);
+  const hot = projected.length > INLINE_BYTES / 6 ? JSON.parse(projected) : projected;
   const first = encoder.encode(head);
   const last = encoder.encode(tail);
   install(sql, table, "record");
@@ -90,7 +110,8 @@ function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): 
 
 export function readHotPiJson(sql: SqlStorage, value: string): string {
   if (!value.startsWith(PI_CHUNK_PREFIX)) return value;
-  return (JSON.parse(value) as Marker).hot ?? readPiJson(sql, value);
+  const { hot } = JSON.parse(value) as Marker;
+  return typeof hot === "string" ? hot : hot ? JSON.stringify(hot) : readPiJson(sql, value);
 }
 
 export function clearPendingPiDetails(sql: SqlStorage): void {
