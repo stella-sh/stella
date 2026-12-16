@@ -642,37 +642,51 @@ const serveWorldRoute = async (
   if (action.kind === "blob") {
     if (request.method !== "GET")
       return json({ error: "Method not allowed." }, 405);
-    const location = await stub.blobLocation(action.sha256);
-    if (!location) return json({ error: "World blob was not found." }, 404);
-    if (location.r2Key) {
-      const range = singleByteRange(request.headers.get("range"), location.size);
-      if (range === "unsatisfiable") {
-        return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    const batch = new URL(request.url).searchParams.get("batch");
+    if (batch !== null) {
+      const requested = [action.sha256, ...batch.split(",")];
+      if (requested.length > 64 || requested.some((sha) => !/^[0-9a-f]{64}$/u.test(sha)) || request.headers.has("range")) {
+        return json({ error: "Malformed world blob batch." }, 400);
       }
-      const object = await env.WORLDS_BUCKET.get(location.r2Key, range ? { range } : {});
-      if (!object || !("body" in object)) return json({ error: "World blob was not found." }, 404);
-      return new Response(object.body, {
-        status: range ? 206 : 200,
+      let bytes: Uint8Array | null;
+      try {
+        bytes = await stub.download(requested);
+      } catch (error) {
+        if (errorMessage(error).includes("World download exceeds")) return json({ error: "Batch too large." }, 413);
+        throw error;
+      }
+      if (!bytes) return json({ error: "World blob was not found." }, 404);
+      return new Response(bytes, {
         headers: {
           "content-type": "application/octet-stream",
-          "content-length": String(range ? range.length : location.size),
-          "accept-ranges": "bytes",
-          ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
+          "x-stella-world-batch": "1",
           "cache-control": "private, no-store",
         },
       });
     }
-    const blob = await stub.exportBlob(action.sha256);
-    if (!blob) return json({ error: "World blob was not found." }, 404);
-    return new Response(blob.body, {
+    const location = await stub.blobLocation(action.sha256);
+    if (!location) return json({ error: "World blob was not found." }, 404);
+    const range = singleByteRange(request.headers.get("range"), location.size);
+    if (range === "unsatisfiable") {
+      return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    }
+    // Only standalone large objects can bypass the store. A packed entry must
+    // always be sliced relative to its own start, including a full-file GET.
+    const object = location.r2Key
+      ? await env.WORLDS_BUCKET.get(location.r2Key, range ? { range } : {})
+      : await stub.exportBlob(action.sha256, range ?? undefined);
+    if (!object || !("body" in object)) return json({ error: "World blob was not found." }, 404);
+    return new Response(object.body, {
+      status: range ? 206 : 200,
       headers: {
         "content-type": "application/octet-stream",
-        "content-length": String(blob.size),
+        "content-length": String(range ? range.length : location.size),
+        "accept-ranges": "bytes",
+        ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
         "cache-control": "private, no-store",
       },
     });
-  }
-  if (action.kind === "export") {
+  }  if (action.kind === "export") {
     if (request.method !== "GET")
       return json({ error: "Method not allowed." }, 405);
     const requested = new URL(request.url).searchParams.get("manifest");
