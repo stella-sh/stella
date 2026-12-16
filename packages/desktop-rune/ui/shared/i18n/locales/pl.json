@@ -4475,7 +4475,7 @@
     },
     "anonymousCounts": {
       "title": "Wysyłaj anonimowe statystyki użycia",
-      "description": "Liczy instalacje i codzienne użycie za pomocą losowego ID. Nigdy Twoich wiadomości ani plików.",
+      "description": "Liczy instalacje, codzienne użycie i rodzaj AI, która odpowiada. Nigdy Twoich wiadomości ani plików.",
       "error": "Nie udało się zmienić tego ustawienia. Spróbuj ponownie."
     },
     "thisComputerWork": {

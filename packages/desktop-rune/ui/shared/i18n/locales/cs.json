@@ -4475,7 +4475,7 @@
     },
     "anonymousCounts": {
       "title": "Odesílat anonymní počty používání",
-      "description": "Počítá instalace a denní používání pomocí náhodného ID. Nikdy vaše zprávy ani soubory.",
+      "description": "Počítá instalace, denní používání a druh AI, která odpovídá. Nikdy vaše zprávy ani soubory.",
       "error": "Toto nastavení se nepodařilo změnit. Zkuste to znovu."
     },
     "thisComputerWork": {

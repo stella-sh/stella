@@ -6,6 +6,7 @@ import {
   type Preferences,
   type PreferredBrowser,
   type SupportAccessEntry,
+  type UsageCountsChoice,
 } from "@stella/contracts/backend/preferences";
 import {
   BACKGROUND_UPKEEP_PREFERENCE_KEY,
@@ -21,6 +22,7 @@ import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 const LOCALE_KEY = "locale";
 const PREFERRED_BROWSER_KEY = "preferred_browser";
 const TELEMETRY_ENABLED_KEY = "telemetry_enabled";
+const USAGE_COUNTS_KEY = "usage_counts";
 const EMOTES_ENABLED_KEY = "emotes_enabled";
 const SUPPORT_UNTIL_KEY = "support_access_until";
 const SUPPORT_LOG_KEY = "support_access_log";
@@ -40,6 +42,7 @@ const emotesAvailableFor = (env: Cloudflare.Env, ownerId: string): boolean => {
 export const backgroundUpkeepTurnedOnHooks: ((ctx: OwnerContext) => void)[] = [];
 export const alwaysOnTurnedOnHooks: ((ctx: OwnerContext) => void)[] = [];
 export const alwaysOnTurnedOffHooks: ((ctx: OwnerContext) => void)[] = [];
+export const usageCountsTurnedOffHooks: ((ctx: OwnerContext) => void)[] = [];
 
 export const accountBackgroundUpkeep = (db: OwnerDbReader, stored: string | null | undefined) => {
   const choice = backgroundUpkeepChoiceOf(stored);
@@ -68,6 +71,9 @@ export const PREFERENCES_MIGRATION = {
 
 const isLocale = (value: string | null | undefined): value is PreferenceLocale =>
   typeof value === "string" && (PREFERENCE_LOCALES as readonly string[]).includes(value);
+
+const usageCountsOf = (value: string | null | undefined): UsageCountsChoice | null =>
+  value === "on" || value === "off" ? value : null;
 
 const isBrowser = (value: string | null | undefined): value is PreferredBrowser =>
   typeof value === "string" && (PREFERRED_BROWSERS as readonly string[]).includes(value);
@@ -110,6 +116,7 @@ const readPreferences = (db: OwnerDbReader, emotesAvailable = false): Preference
     supportAccessLog,
     backgroundUpkeep: accountBackgroundUpkeep(db, values.get(BACKGROUND_UPKEEP_PREFERENCE_KEY)),
     alwaysOn: alwaysOnChoice(db),
+    usageCounts: usageCountsOf(values.get(USAGE_COUNTS_KEY)),
   };
 };
 
@@ -186,6 +193,7 @@ const setPreferences = (
   let emotesEnabled = current.emotesEnabled;
   let backgroundUpkeep = current.backgroundUpkeep ?? null;
   let alwaysOn = current.alwaysOn ?? null;
+  let usageCounts = current.usageCounts ?? null;
   if (args.alwaysOn === "on" && current.alwaysOn !== "on" && !alwaysOnStatus(ctx.db, ctx.now).eligible) {
     throw new RpcError("FORBIDDEN", ALWAYS_ON_GATE_TEXT, { reason: "always_on_not_eligible", retryable: false });
   }
@@ -204,6 +212,18 @@ const setPreferences = (
     telemetryEnabled = args.telemetryEnabled;
     telemetrySet = true;
     changed = true;
+  }
+  if (
+    args.usageCounts !== undefined &&
+    args.usageCounts !== usageCounts &&
+    !(args.usageCountsIfUnset === true && usageCounts !== null)
+  ) {
+    write(USAGE_COUNTS_KEY, args.usageCounts);
+    usageCounts = args.usageCounts;
+    changed = true;
+  }
+  if (telemetryEnabled !== current.telemetryEnabled || usageCounts !== current.usageCounts) {
+    if (!telemetryEnabled || usageCounts === "off") for (const hook of usageCountsTurnedOffHooks) hook(ctx);
   }
   if (args.emotesEnabled !== undefined && emotesAvailable && args.emotesEnabled !== current.emotesEnabled) {
     write(EMOTES_ENABLED_KEY, args.emotesEnabled ? "1" : "0");
@@ -237,8 +257,15 @@ const setPreferences = (
     emotesEnabled,
     backgroundUpkeep,
     alwaysOn,
+    usageCounts,
   };
 };
+
+// The counts switch lives on each computer. An account is counted only once an app whose owner allows counting has said
+// "on" here, so one used only on phones or the web, which show no such switch, never is.
+export const mayCountUsage = (db: OwnerDbReader): boolean =>
+  readPreferenceValue(db, TELEMETRY_ENABLED_KEY) !== "0" &&
+  usageCountsOf(readPreferenceValue(db, USAGE_COUNTS_KEY)) === "on";
 
 export const preferencesDomain = {
   name: "preferences",
@@ -265,6 +292,8 @@ export const preferencesDomain = {
         backgroundUpkeep: optional(literal("on", "off")),
         backgroundUpkeepIfUndecided: optional(boolean()),
         alwaysOn: optional(literal("on", "off")),
+        usageCounts: optional(literal("on", "off")),
+        usageCountsIfUnset: optional(boolean()),
       }),
       handler: (ctx: OwnerContext, args: PreferenceCalls["preferences.set"]["args"]) =>
         setPreferences(ctx, args),

@@ -12,6 +12,8 @@ export type DesktopTelemetryState = {
 export type DesktopAnonymousCountsState = {
   available: boolean;
   enabled: boolean;
+  /** Switched off here by choice, not just waiting for the opt-in answer or for telemetry. */
+  turnedOff: boolean;
 };
 
 export type IpcPoint = { x: number; y: number };

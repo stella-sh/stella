@@ -4429,7 +4429,7 @@
     },
     "anonymousCounts": {
       "title": "Skicka anonyma användningssiffror",
-      "description": "Räknar installationer och daglig användning med ett slumpmässigt ID. Aldrig dina meddelanden eller filer.",
+      "description": "Räknar installationer, daglig användning och vilken sorts AI som svarar. Aldrig dina meddelanden eller filer.",
       "error": "Det gick inte att ändra inställningen. Försök igen."
     },
     "thisComputerWork": {

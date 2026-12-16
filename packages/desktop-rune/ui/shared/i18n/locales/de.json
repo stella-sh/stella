@@ -4429,7 +4429,7 @@
     },
     "anonymousCounts": {
       "title": "Anonyme Nutzungszahlen senden",
-      "description": "Zählt Installationen und tägliche Nutzung mit einer zufälligen ID. Niemals deine Nachrichten oder Dateien.",
+      "description": "Zählt Installationen, tägliche Nutzung und welche Art von KI antwortet. Niemals deine Nachrichten oder Dateien.",
       "error": "Diese Einstellung konnte nicht geändert werden. Versuch es noch einmal."
     },
     "thisComputerWork": {

@@ -4429,7 +4429,7 @@
     },
     "anonymousCounts": {
       "title": "Send anonyme brukstall",
-      "description": "Teller installasjoner og daglig bruk med en tilfeldig ID. Aldri meldingene eller filene dine.",
+      "description": "Teller installasjoner, daglig bruk og hva slags AI som svarer. Aldri meldingene eller filene dine.",
       "error": "Kunne ikke endre innstillingen. Prøv igjen."
     },
     "thisComputerWork": {
