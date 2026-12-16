@@ -30,10 +30,8 @@ const clampPan = (v: ZoomView, image: Size | null): ZoomView => {
  * move (the viewer, its strip, its chrome) on a JIT-less phone left the picture a frame or two
  * behind the fingers, and every move also rebuilt the picture's element.
  *
- * Keep the active picture at a single decode scale: swapping its raster after each glide can
- * leave a frame with no pixels. Give the image `scale={ZOOM_MAX}`. The phone engine
- * decodes for the image's own scale (capped at its natural size and 4096 px); the wrapper divides
- * that scale back out. Only the wrapper changes during a zoom, including when it comes to rest.
+ * Keep one fitted raster from preview to live page. Only the wrapper moves, so a zoom
+ * never has to replace the picture on screen, and two sliding pages fit in the GPU cache.
  */
 export function useImageZoom(resetKey: unknown) {
   // Whether the picture is in past its fit: the one thing a render needs (chrome hides, cursors, the pager).
@@ -50,7 +48,7 @@ export function useImageZoom(resetKey: unknown) {
   /** Draws `v` on the wrapper, at once (a finger's move) or gliding there. */
   const draw = useCallback((v: ZoomView, motion: { dur: number; bounce?: number }) => {
     current.current = v;
-    wrapEl.current?.set({ scale: v.scale / ZOOM_MAX, x: v.x, y: v.y, motion });
+    wrapEl.current?.set({ scale: v.scale, x: v.x, y: v.y, motion });
     setZoomed(v.scale > 1);
   }, []);
 
@@ -128,7 +126,7 @@ export function useImageZoom(resetKey: unknown) {
   const wrap = useCallback((el: HostElement | null) => {
     wrapEl.current = el;
     const v = current.current;
-    el?.set({ scale: v.scale / ZOOM_MAX, x: v.x, y: v.y, motion: AT_ONCE });
+    el?.set({ scale: v.scale, x: v.x, y: v.y, motion: AT_ONCE });
   }, []);
   /** How far the current one-finger pan of a zoomed image has gone on past its left or right edge (0 at its fit), for a pager to take over. */
   const overflowX = () => overflow.current;
