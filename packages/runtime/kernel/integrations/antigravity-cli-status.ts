@@ -143,8 +143,8 @@ export const callAntigravityAcp = async (
 };
 
 export const isAntigravityAuthRequired = (error: unknown): boolean => {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-  return Number(code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
+  const { code, acpCode, message } = (error ?? {}) as { code?: unknown; acpCode?: unknown; message?: unknown };
+  return Number(acpCode ?? code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
 };
 
 /**
