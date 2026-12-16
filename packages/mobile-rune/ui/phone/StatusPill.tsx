@@ -105,6 +105,9 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
   const menuMaxH = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.phone, w, h).maxH, open);
   const markState = busy && phase === "working" ? pickWorkingIndicatorToolPose(running[0]?.id ?? "stella") : "idle";
   const m = phoneGlass(tk);
+  // Grouped chrome keeps a live backdrop when the drawer stage moves.
+  const fx = useMemo(() => m.fx && "glass" in m.fx && typeof m.fx.glass === "object"
+    ? { ...m.fx, glass: { ...m.fx.glass, group: "phone-status" } } : m.fx, [m]);
   // No network: the pill says so (what's on screen is the saved history; a message sent now waits
   // and goes out once the phone is back online). It takes the place of the task count meanwhile.
   const offline = !useOnline();
@@ -127,7 +130,7 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
         gap={8}
         align="center"
         radius={HEIGHT / 2}
-        fx={m.fx}
+        fx={fx}
         fill={m.fill}
         border={m.border}
         layout={0.4}
@@ -150,7 +153,7 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
           </box>
         ) : null}
       </row>
-      <Panel id="phone-status-pill-menu" anchor="phone-status-pill" open={open} onClose={() => setOpen(false)} align="center" gap={-HEIGHT} w={menuW} maxH={menuMaxH}>
+      <Panel replace id="phone-status-pill-menu" anchor="phone-status-pill" open={open} onClose={() => setOpen(false)} align="center" gap={-HEIGHT} w={menuW} maxH={menuMaxH}>
         <col w="full" maxH={menuMaxH} shrink minH={0}>
           <TextScope base={APP_TEXT}>
             <ActivityScaleScope scale={ACTIVITY_SCALE.phone}>
