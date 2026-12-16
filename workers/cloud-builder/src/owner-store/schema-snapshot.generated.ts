@@ -8,7 +8,6 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
     ["conversations.4-drop-catch-ups","7e81322ae7c5db15"],
-    ["conversations.5-repair-deleted-content","74f6052a979c9cfc"],
     ["agent-threads.1-init","847eee9fd245d358"],
     ["agent-threads.2-dispatch-prompts","4315be5810aa0468"],
     ["agent-threads.3-drop-workspace-fork","82c36bb810034029"],
@@ -721,7 +720,6 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER google_accounts_grant_on_insert\n       AFTER INSERT ON google_accounts\n       WHEN NEW.grant_id IS NULL\n     BEGIN\n       UPDATE google_accounts SET grant_id = lower(hex(randomblob(16))), grant_writes = grant_writes + 1\n       WHERE email = NEW.email;\n     END",
   ],
   seeds: [
-    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload) VALUES ('conversations.repairDeletedContent','conversations.repairDeletedContent',0,'{}')",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",

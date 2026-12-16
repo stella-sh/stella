@@ -663,6 +663,15 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   "/api/admin/owners/lookup": { method: "GET", run: (_request, url, env) => lookup(url, env) },
   "/api/admin/owners/top": { method: "GET", run: (_request, url, env) => top(url, env) },
   "/api/admin/owners/drive-objects": { method: "GET", run: (_request, url, env) => auditDrive(url, env) },
+  "/api/admin/owners/repair-deleted-content": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const body = await readBody(request);
+      const ownerId = ownerIdOf(body?.ownerId);
+      if (!ownerId || body?.confirm !== "repair-deleted-content") return fail(400, "Owner and confirmation required.");
+      return json(await ownerGateStub(env.OWNER_GATES, ownerId).repairDeletedContent());
+    },
+  },
   "/api/admin/owners/storage": { method: "GET", run: (_request, url, env) => storage(url, env) },
   "/api/admin/owners/agent-invariants": { method: "GET", run: (_request, url, env) => agentInvariantsReport(url, env) },
   "/api/admin/owners/agent-thread": { method: "GET", run: (_request, url, env) => agentThreadEvents(url, env) },
