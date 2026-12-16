@@ -81,6 +81,7 @@ export const usePiChat = (conversationId: string | null) => {
       ? projection.turn.userMessageId : undefined,
     isStreaming: state.running || state.queued.length > 0 || state.remote.length > 0,
     isRunningHere: state.running || state.queued.length > 0,
+    runKey: state.running ? `run:${state.runFirst ?? ""}` : null,
     turnAfterReply,
     remoteTurns: state.remote,
     runtimeStatusText: state.retry
