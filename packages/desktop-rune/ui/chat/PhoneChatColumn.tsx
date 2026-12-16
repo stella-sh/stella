@@ -551,7 +551,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
-  const scrollButtonHidden = assistantReplyPeek.visible || timelineAway || scroll.isOpeningScroll || Boolean(focus);
+  const scrollButtonHidden = assistantReplyPeek.visible || overViewer || lightboxCovers || scroll.isOpeningScroll || Boolean(focus);
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
     [dismissReplyPeek, jumpToBottom, replyPeekText, replyPeekVisible],
