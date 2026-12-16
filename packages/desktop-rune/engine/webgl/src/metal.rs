@@ -108,7 +108,7 @@ impl Frame {
         // frame and device; never retain the cache itself in the GPU owner.
         let mut cached = self.imported.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((owner, texture)) = cached.as_ref()
-            && owner == device
+            && crate::gpu::same_device(owner, device)
         {
             return Ok(texture.clone());
         }

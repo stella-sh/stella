@@ -68,9 +68,8 @@ struct Handles {
     bytes: u64,
 }
 impl Image {
-    fn new(w: u32, h: u32) -> Result<(Self, Handles), String> {
+    fn new(device: &wgpu::Device, w: u32, h: u32) -> Result<(Self, Handles), String> {
         crate::dims(w, h)?;
-        let (device, _) = crate::gpu::device().ok_or("no Rune GPU")?;
         // SAFETY: every Vulkan object belongs to this device. Use dedicated
         // allocations, never an exportable slice of the engine's own heap.
         unsafe {
@@ -305,7 +304,7 @@ impl Frame {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<wgpu::Texture, String> {
-        if device != &self.image.device {
+        if !crate::gpu::same_device(&self.image.device, device) {
             return Err("WebGL GPU changed".into());
         }
         self.result
@@ -347,13 +346,12 @@ impl Worker {
             }
             std::thread::sleep(Duration::from_millis(1));
         };
+        let (device, _) = crate::gpu::device().ok_or("no Rune GPU")?;
         let mut id = index as u8;
-        if !slot
-            .image
-            .as_ref()
-            .is_some_and(|s| s.size.width == w && s.size.height == h)
-        {
-            let (image, handles) = Image::new(w, h)?;
+        if !slot.image.as_ref().is_some_and(|s| {
+            s.size.width == w && s.size.height == h && crate::gpu::same_device(&s.device, &device)
+        }) {
+            let (image, handles) = Image::new(&device, w, h)?;
             self.slots.pending = Some(handles);
             slot.image = Some(Arc::new(image));
             id |= NEW;

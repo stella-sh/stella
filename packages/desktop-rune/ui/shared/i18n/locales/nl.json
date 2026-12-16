@@ -3926,6 +3926,7 @@
       "manageUsage": "Gebruik beheren",
       "detailsLabel": "Alle accounts en computers",
       "detailsLabelChatgpt": "Alle accounts",
+      "cloudSwitchAtLimit": "In de cloud van account wisselen bij een gebruikslimiet",
       "accountsLabel": "Accounts",
       "computersLabel": "Computers",
       "addAccount": "Account toevoegen",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Anonieme gebruikstellingen versturen",
-      "description": "Telt installaties en dagelijks gebruik met een willekeurige ID. Nooit je berichten of bestanden.",
+      "description": "Telt installaties, dagelijks gebruik en het soort AI dat antwoordt. Nooit je berichten of bestanden.",
       "error": "Deze instelling kon niet worden gewijzigd. Probeer het opnieuw."
     },
     "thisComputerWork": {

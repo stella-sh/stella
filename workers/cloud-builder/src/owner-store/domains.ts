@@ -41,6 +41,7 @@ import { socialEmotesDomain } from "./domains/social-emotes.js";
 import { socialCallsDomain } from "./domains/social-calls.js";
 import { messagesStellaDomain } from "./domains/messages-stella.js";
 import { repeatedAsksDomain } from "./domains/repeated-asks.js";
+import { answerDaysDomain } from "./domains/answer-days.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
 import type { ViewName } from "@stella/contracts/backend/api";
 import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
@@ -101,6 +102,7 @@ export const ownerDomains: OwnerDomain[] = [
   socialCallsDomain,
   messagesStellaDomain,
   repeatedAsksDomain,
+  answerDaysDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

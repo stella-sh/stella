@@ -228,6 +228,8 @@ const names = (prefix) => ({
     appsHost: `${prefix}-apps-host`,
   },
   container: `${prefix}-cloud-builder-sandbox-do`,
+  /** Registry repository wrangler pushes the sandbox image to: worker, container class, image name. */
+  image: `${prefix}-cloud-builder-sandbox-sandbox`,
   d1: `${prefix}-db`,
   kv: {
     APP_ROUTES: `${prefix}-app-routes`,
@@ -580,9 +582,11 @@ const buildConfigs = (state, { bindBuilder }) => {
   };
   if (cb.secrets?.required) {
     cb.secrets.required = [
-      ...cb.secrets.required.filter(
-        (name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CAPABILITY_SIGNING_KEY"].includes(name),
-      ),
+      // Stella's own production has rotated BUILDER_SERVICE_SECRET to _V2. An install keeps the one it was set up with:
+      // the backend accepts only its current key, so adding _V2 on an update would void what the old one signed.
+      ...cb.secrets.required
+        .filter((name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CAPABILITY_SIGNING_KEY"].includes(name))
+        .map((name) => (name === "BUILDER_SERVICE_SECRET_V2" ? "BUILDER_SERVICE_SECRET" : name)),
       "CAPABILITY_HYBRID_SIGNING_KEY",
       "SESSION_JWT_HYBRID_KEY",
     ];
@@ -603,6 +607,10 @@ const buildConfigs = (state, { bindBuilder }) => {
   mg.kv_namespaces = (mg.kv_namespaces ?? []).map((kv) => {
     if (!r.kv[kv.binding]) throw new Fatal(`model-gateway has a KV binding this script doesn't know: ${kv.binding}.`);
     return { binding: kv.binding, id: r.kv[kv.binding] };
+  });
+  mg.r2_buckets = (mg.r2_buckets ?? []).map((bucket) => {
+    if (bucket.binding !== "CONVERSATION_IMAGES") throw new Fatal(`model-gateway has an R2 binding this script doesn't know: ${bucket.binding}.`);
+    return { binding: bucket.binding, bucket_name: N.r2.drive };
   });
   mg.queues = {
     producers: (mg.queues?.producers ?? []).map((producer) => ({ ...producer, queue: N.queues.usage })),
@@ -1645,6 +1653,15 @@ const emptyBucket = async (accountId, bucket) => {
   return deleted;
 };
 
+/** Tags of this install's own sandbox image, matched by exact repository; none if another container app runs it too. */
+const sandboxImageTags = async (accountId, otherApps) => {
+  if (otherApps.some((app) => /\/([^/@:]+)[@:][^/]*$/.exec(app.configuration?.image ?? "")?.[1] === N.image)) return [];
+  const result = await wrangler(["containers", "images", "list", "--json"], { accountId, quiet: true });
+  if (result.status !== 0) throw new Fatal(`Couldn't list the sandbox images: ${tail(result.stderr || result.stdout, 6)}`);
+  const repos = JSON.parse(result.stdout.slice(result.stdout.indexOf("[")));
+  return repos.find((repo) => repo.name === N.image)?.tags ?? [];
+};
+
 const destroy = async () => {
   const step = "destroy";
   await ensureLogin();
@@ -1660,6 +1677,8 @@ const destroy = async () => {
     (app) => app.name === N.container || app.name?.startsWith(`${N.workers.cloudBuilder}-`),
   );
   for (const app of containerApps) found.push(`container app ${app.name}`);
+  const imageTags = apps.ok ? await sandboxImageTags(accountId, (apps.json.result ?? []).filter((app) => !containerApps.includes(app))) : [];
+  if (imageTags.length) found.push(`sandbox image ${N.image}`);
   const dbs = await cfList(`/accounts/${accountId}/d1/database?name=${encodeURIComponent(N.d1)}`);
   const db = dbs.find((entry) => entry.name === N.d1);
   if (db) found.push(`D1 ${N.d1}`);
@@ -1701,6 +1720,14 @@ const destroy = async () => {
     const res = await cf("DELETE", `/accounts/${accountId}/containers/applications/${app.id}`);
     if (!res.ok && res.status !== 404) problems.push(`container app ${app.name}: ${cfErrors(res)}`);
     else emit(step, "ok", `Deleted container app ${app.name}`);
+  }
+  // Only once nothing runs it: a worker or container app that couldn't be deleted keeps its image for the next try.
+  if (imageTags.length && problems.length === 0) {
+    for (const tag of imageTags) {
+      const res = await wrangler(["containers", "images", "delete", `${N.image}:${tag}`, "--skip-confirmation"], { accountId, quiet: true });
+      if (res.status !== 0) problems.push(`sandbox image ${N.image}:${tag}: ${tail(res.stderr || res.stdout, 3)}`);
+    }
+    if (problems.length === 0) emit(step, "ok", `Deleted sandbox image ${N.image}`);
   }
   if (db) {
     const res = await cf("DELETE", `/accounts/${accountId}/d1/database/${db.uuid}`);
@@ -1748,7 +1775,44 @@ const destroy = async () => {
   emit(step, "ready", `Everything named ${PREFIX}-* is gone from ${account.name}.`);
 };
 
-const COMMANDS = { setup, update, pair, recover, status, destroy };
+/** Every secret planSecrets puts on a worker. */
+const MADE_SECRETS = {
+  "cloud-builder": [
+    "BUILDER_SERVICE_SECRET",
+    "BETTER_AUTH_SECRET",
+    "MEDIA_SIGNING_SECRET",
+    "OWNER_SECRETS_KEK",
+    "OAUTH_STATE_SECRET",
+    "STELLA_ADMIN_API_SECRET",
+    "CAPABILITY_HYBRID_SIGNING_KEY",
+    "SESSION_JWT_HYBRID_KEY",
+    "CANVAS_SHARE_VIEW_SECRET",
+  ],
+  "browser-gateway": ["BROWSER_PROFILE_KEK_V1"],
+  "canvas-share": ["CANVAS_SHARE_VIEW_SECRET"],
+};
+
+/** Offline, for scripts/invariants: this checkout's worker configs still turn into a deployable install. */
+const check = async () => {
+  const configs = buildConfigs(
+    {
+      accountId: "0".repeat(32),
+      urls: urlsFor("check"),
+      resources: { d1: { id: "check" }, kv: Object.fromEntries(Object.keys(N.kv).map((binding) => [binding, "check"])) },
+      capabilityHybridJwk: { kty: "AKP" },
+      pq: { phase: "enforce" },
+    },
+    { bindBuilder: true },
+  );
+  for (const [worker, cfg] of Object.entries(configs)) {
+    const unknown = (cfg.secrets?.required ?? []).filter((name) => !MADE_SECRETS[worker]?.includes(name));
+    if (unknown.length) throw new Fatal(`${worker} requires secrets this script doesn't make: ${unknown.join(", ")}. Update scripts/selfhost.mjs.`);
+  }
+  if (existsSync(path.join(ROOT, "packages", "contracts", "node_modules"))) await generateHybridTokenKey();
+  emit("check", "ok", "The worker configs match this script");
+};
+
+const COMMANDS = { setup, update, pair, recover, status, destroy, check };
 
 const main = async () => {
   if (command === "help" || options.help || !COMMANDS[command]) {
@@ -1757,7 +1821,7 @@ const main = async () => {
   }
   validatePrefix(PREFIX);
   log(`selfhost ${command} ${argv.filter((arg) => !arg.includes("key")).join(" ")}`);
-  await ensureDeps(command);
+  if (command !== "check") await ensureDeps(command);
   await COMMANDS[command]();
 };
 

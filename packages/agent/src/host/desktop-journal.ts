@@ -198,7 +198,7 @@ const relayedMessage = (clientMsgId: string, message: PiUserMessage): RelayedMes
     )
     .join("\n\n");
   const prompt = text.trim();
-  if (!prompt && images.length === 0 && files.length === 0) return undefined;
+  if (!prompt && !contextText && images.length === 0 && files.length === 0) return undefined;
   return {
     clientMsgId,
     prompt,
@@ -223,6 +223,7 @@ export type JournalMirror = {
   turnOpen(): boolean;
   hasPendingWork(): boolean;
   handedOn(clientMsgId: string): Promise<boolean> | undefined;
+  relayState(clientMsgId: string): "relaying" | "failed" | undefined;
   adoptCheckpoint(): Promise<boolean>;
   delivered(withinMs: number): Promise<boolean>;
   hold(hold: TurnHold | null): void;
@@ -332,6 +333,7 @@ export async function journalMirror(args: {
   onSafeguard?: (event: SafeguardEvent) => Promise<void>;
   onSafeguardCard?: (card: SafeguardCard, record: { seq: number; ownPrompts: EntryId[]; own: boolean }) => Promise<void>;
   readBrain?: () => Promise<PiBrainRecord | null>;
+  onRelayFailed?: (clientMsgId: string, message: string) => void;
   resumed: boolean;
   context: Context;
 }): Promise<JournalMirror> {
@@ -352,6 +354,8 @@ export async function journalMirror(args: {
   let again = false;
   let stopped = false;
   const relayed = new Set<string>();
+  const relaying = new Set<string>();
+  const relayFailed = new Set<string>();
   const handedOn = new Map<string, Promise<boolean>>();
   let activeRelays = 0;
   const unsent = new Map<string, { attempts: number; said: string }>();
@@ -388,19 +392,34 @@ export async function journalMirror(args: {
     if (!relay) return false;
     const clientMsgId = outgoing.clientMsgId;
     let failure: unknown;
-    for (const delay of RELAY_DELAYS_MS) {
-      if (stopped) return false;
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      try {
-        await relay(outgoing);
-        return true;
-      } catch (error) {
-        failure = error;
-        if (isConversationGone(error)) break;
+    relaying.add(clientMsgId);
+    try {
+      for (const delay of RELAY_DELAYS_MS) {
+        if (stopped) return false;
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        try {
+          await relay(outgoing);
+          return true;
+        } catch (error) {
+          failure = error;
+          if (isConversationGone(error) || (error as { retryable?: unknown } | null)?.retryable === false) break;
+        }
       }
+    } finally {
+      relaying.delete(clientMsgId);
     }
     report(failure);
     relayed.delete(clientMsgId);
+    relayFailed.add(clientMsgId);
+    await save((current) => {
+      current.relayed = (current.relayed ?? []).filter((id) => id !== clientMsgId);
+      current.relayFailed = [...(current.relayFailed ?? []).filter((id) => id !== clientMsgId), clientMsgId].slice(-50);
+    }).catch(report);
+    const refused = (failure as { retryable?: unknown } | null)?.retryable === false && failure instanceof Error ? failure.message : "";
+    args.onRelayFailed?.(
+      clientMsgId,
+      refused || "Stella runs on another computer right now, and this message couldn't reach her there.",
+    );
     const { model } = await root.agent(context);
     const notice: AssistantMessage = {
       role: "assistant",
@@ -541,6 +560,7 @@ export async function journalMirror(args: {
     const synced = await doc();
     remember(mirrorTurnsOf(synced));
     for (const id of synced.relayed ?? []) relayed.add(id);
+    for (const id of synced.relayFailed ?? []) relayFailed.add(id);
     const start = await journalImportAfter(synced, journal.start);
     if (start.seed !== undefined) {
       lastCheckpointLookAt = Date.now();
@@ -1242,6 +1262,7 @@ export async function journalMirror(args: {
         checkpointRetry !== undefined ||
         [...known.values()].some((turn) => turn.s === "held" || turn.s === "beginning" || turn.s === "ending")),
     handedOn: (clientMsgId) => handedOn.get(clientMsgId),
+    relayState: (clientMsgId) => (relaying.has(clientMsgId) ? "relaying" : relayFailed.has(clientMsgId) ? "failed" : undefined),
     async delivered(withinMs) {
       const deadline = performance.now() + withinMs;
       for (;;) {

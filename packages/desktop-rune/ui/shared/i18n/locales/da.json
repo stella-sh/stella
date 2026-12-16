@@ -3926,6 +3926,7 @@
       "manageUsage": "Administrer forbrug",
       "detailsLabel": "Alle konti og computere",
       "detailsLabelChatgpt": "Alle konti",
+      "cloudSwitchAtLimit": "Skift konto i skyen, når en forbrugsgrænse er nået",
       "accountsLabel": "Konti",
       "computersLabel": "Computere",
       "addAccount": "Tilføj konto",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Send anonyme brugstal",
-      "description": "Tæller installationer og daglig brug med et tilfældigt ID. Aldrig dine beskeder eller filer.",
+      "description": "Tæller installationer, daglig brug og hvilken slags AI der svarer. Aldrig dine beskeder eller filer.",
       "error": "Indstillingen kunne ikke ændres. Prøv igen."
     },
     "thisComputerWork": {

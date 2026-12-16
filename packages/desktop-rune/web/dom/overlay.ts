@@ -100,7 +100,7 @@ export function trackAnchor(el: HTMLElement, get: () => Anchor): () => void {
   };
 }
 
-type ModalEntry = { el: HTMLElement; get: () => { modal: NonNullable<BoxProps["modal"]>; onDismiss?: () => void }; restore: Element | null };
+type ModalEntry = { el: HTMLElement; get: () => { modal: NonNullable<BoxProps["modal"]>; onDismiss?: BoxProps["onDismiss"] }; restore: Element | null };
 const modals: ModalEntry[] = [];
 
 const topModal = () => modals[modals.length - 1];
@@ -152,7 +152,7 @@ function onPointerDown(e: PointerEvent) {
   const { modal, onDismiss } = top.get();
   if (modal.clickOutside && onDismiss) {
     e.stopPropagation();
-    onDismiss();
+    onDismiss(e);
   }
 }
 

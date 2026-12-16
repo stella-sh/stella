@@ -4,6 +4,7 @@ import {
   isInstallGuideId,
   type InstallSourcePlan,
 } from "../install-source.js";
+import { formatAnswerEngines, isAnswerEngineSet, type AnswerEngine } from "./answer-engine.js";
 
 export const ANONYMOUS_COUNTS_ENABLED: boolean = true;
 
@@ -422,6 +423,7 @@ export type AnonymousCountEvent =
   | { type: "found_via"; answer: FoundViaChoice }
   | { type: "setup_step"; step: SetupStep }
   | { type: "message_outcome"; outcome: MessageOutcome; engine: AnonymousCountEngine }
+  | { type: "answered_by"; engines: AnswerEngine[] }
   | { type: "day1_message"; n: number; engine: AnonymousCountEngine }
   | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine }
   | { type: "turn_error_cause"; kind: TurnErrorKind; cause: string; engine: AnonymousCountEngine }
@@ -450,6 +452,7 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "plan_connected",
   "turn_error_cause",
   "message_outcome",
+  "answered_by",
   "setup_outcome",
   "signed_in",
   "update_outcome",
@@ -477,7 +480,7 @@ export type AnonymousCountRequest =
   | { type: "first_reply" }
   | { type: "setup_step"; step: SetupStep }
   | { type: "message_sent"; sendId: string; alias?: string }
-  | { type: "message_result"; sendId: string; outcome: Exclude<MessageOutcome, "pending"> }
+  | { type: "message_result"; sendId: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine }
   | { type: "turn_error"; kind: TurnErrorKind; cause?: string }
   | { type: "plan_connected"; plan: InstallSourcePlan }
   | { type: "signin_started"; from: SignInFrom }
@@ -644,6 +647,8 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
         isMessageOutcome(value.outcome) &&
         isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES)
       );
+    case "answered_by":
+      return hasOnlyKeys(value, ["type", "engines"]) && isAnswerEngineSet(value.engines);
     case "turn_error":
       return (
         hasOnlyKeys(value, ["type", "kind", "engine"]) &&
@@ -841,6 +846,8 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return event.step;
     case "message_outcome":
       return event.outcome;
+    case "answered_by":
+      return formatAnswerEngines(event.engines);
     case "day1_message":
       return String(event.n);
     case "turn_error":
@@ -875,6 +882,10 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
             : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
   }
 };
+
+/** Counts whose one row is replaced as they go on: a send's outcome, a day's set of AIs. */
+export const anonymousCountIsRevised = (event: AnonymousCountEvent): boolean =>
+  event.type === "message_outcome" || event.type === "answered_by";
 
 export const anonymousCountValue = (event: AnonymousCountEvent): number | null =>
   event.type === "setup_outcome" ? event.seconds : event.type === "update_outcome" ? event.minutes : null;

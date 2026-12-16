@@ -34,6 +34,11 @@ export type ContainerMeter = {
   cpuUsec?: number;
   lastSeenAt: number;
   absorbed?: true;
+  /** Fixed deadline for the executor to flush its files after a refused renewal. */
+  saveUntil?: number;
+  needsCheckpoint?: true;
+  saveAttempts?: number;
+  saveTarget?: { turnId: string; attemptGeneration: number; view: string };
   phase?: "requesting" | "reserved";
   pending?: MeterCharge;
 };
@@ -77,7 +82,9 @@ const meterInterval = (
   const receiptId = `${meterReservationId(meter)}:${meter.seq}`;
   return {
     receiptId,
-    chargeMicroCents: meter.absorbed ? 0 : microCents,
+    // The previous interval was settled before renewal failed. Keep reporting
+    // the cost of the final flush, but never debit an unreserved retry.
+    chargeMicroCents: meter.absorbed || meter.saveUntil !== undefined ? 0 : microCents,
     cost: {
       id: receiptId,
       category: meter.absorbed ? "container_spare" : "container",
@@ -151,9 +158,18 @@ export const containerBudgetMessage = (error: unknown): string | null => {
 };
 
 export const CONTAINER_BUDGET_MESSAGE =
-  "Your Stella budget doesn't have enough left to keep a cloud workspace running. Add credit or upgrade to keep going, or wait until it resets.";
+  "The remaining plan allowance and credit can't cover two minutes of cloud workspace time. Add credit or wait for your usage window to reset, then retry.";
 
 export const refusalMessage = (reservation: {
   message?: string;
   usageLimit?: StellaUsageLimit;
-}): string => reservation.usageLimit?.message || reservation.message || CONTAINER_BUDGET_MESSAGE;
+  cloudSandbox?: boolean;
+  remainingMicroCents?: number | null;
+}, size: InstanceSize): string => {
+  if (reservation.cloudSandbox === false && reservation.message) return reservation.message;
+  if (reservation.usageLimit?.reason === "free_allowance") return reservation.usageLimit.message;
+  if ((reservation.remainingMicroCents ?? 0) >= containerHold(size, 0).minimumMicroCents) {
+    return "Other tasks have reserved the allowance and credit needed for this cloud workspace. Retry when they finish or their reservations expire, or add credit now.";
+  }
+  return CONTAINER_BUDGET_MESSAGE;
+};

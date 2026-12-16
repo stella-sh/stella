@@ -193,6 +193,10 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
+      if (still && snapshot.game && m && typeof m === "object" && "type" in m && m.type === "stella:game-review") {
+        if ("message" in m && typeof m.message === "string") onError?.(m.message.slice(0, 1024));
+        return;
+      }
       if (!isHtmlViewPageMessage(m)) return;
       if (m.type === "stella:game-error") {
         if (snapshot.game === undefined || !fromWebview) return;

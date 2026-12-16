@@ -15,16 +15,16 @@ export const providerFetchesImageUrls = (provider: string): boolean => URL_IMAGE
 export const hostFetchesImageUrls = (host: string): boolean => URL_IMAGE_HOSTS.has(host.toLowerCase());
 
 const STORED_IMAGE_PATH = "/conversation-images/";
-const FETCH_TIMEOUT_MS = 20_000;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+export const FETCH_TIMEOUT_MS = 20_000;
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_INLINE_CONCURRENCY = 6;
 const IMAGE_CACHE_MAX_ENTRIES = 64;
 const IMAGE_CACHE_MAX_BYTES = 16 * 1024 * 1024;
-const BLANK_GIF = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+export const BLANK_GIF = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 export const mayCarryStoredImages = (text: string): boolean => text.includes("conversation-images");
 
-const isStoredImageUrl = (value: string, backendOrigin: string | undefined): boolean => {
+export const isStoredImageUrl = (value: string, backendOrigin: string | undefined): boolean => {
   if (!value.startsWith("https://")) return false;
   let url: URL;
   try {
@@ -47,7 +47,7 @@ const isStoredImageUrl = (value: string, backendOrigin: string | undefined): boo
  * (signature and expiry), so a key without it would hand one account's cached image to anyone naming the same path
  * with a forged or expired signature. A presigned URL past its expiry is never answered from the cache either.
  */
-const imageCacheKey = (rawUrl: string, now: number): string | null => {
+export const imageCacheKey = (rawUrl: string, now: number): string | null => {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -71,7 +71,7 @@ type CachedImage = Inlined & { approxBytes: number };
 const imageCache = new Map<string, CachedImage>();
 let imageCacheBytes = 0;
 
-const getCachedImage = (key: string): Inlined | null => {
+export const getCachedImage = (key: string): Inlined | null => {
   const hit = imageCache.get(key);
   if (!hit) return null;
   // Refresh LRU recency.
@@ -80,7 +80,7 @@ const getCachedImage = (key: string): Inlined | null => {
   return { mimeType: hit.mimeType, data: hit.data };
 };
 
-const putCachedImage = (key: string, image: Inlined): void => {
+export const putCachedImage = (key: string, image: Inlined): void => {
   const approxBytes = image.data.length;
   if (approxBytes > IMAGE_CACHE_MAX_BYTES / 2) return;
   const existing = imageCache.get(key);
@@ -107,7 +107,9 @@ export const clearStoredImageCache = (): void => {
   imageCacheBytes = 0;
 };
 
-const toBase64 = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
+  const native = (bytes as Uint8Array & { toBase64?(): string }).toBase64;
+  if (native) return native.call(bytes);
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
@@ -266,7 +268,7 @@ export const inlineStoredImages = async <T>(
 const conversationImagePrefixes = new Map<string, Promise<string>>();
 const MAX_CONVERSATION_PREFIX_CACHE = 256;
 
-const conversationImagesPrefix = (ownerId: string): Promise<string> => {
+export const conversationImagesPrefix = (ownerId: string): Promise<string> => {
   const hit = conversationImagePrefixes.get(ownerId);
   if (hit) return hit;
   const promise = crypto.subtle

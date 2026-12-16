@@ -3,6 +3,7 @@ import { MESSAGES_AGENT_TYPE } from "@stella/contracts/messages-agent";
 import { Effect } from "effect";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+  usageLimitResumePrompt,
   claudeUsageLimitOf,
   claudeModelLimitOffer,
   type ClaudeUsageLimit,
@@ -80,7 +81,7 @@ import {
 import { completedResultJson, resultReportedDone, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
 import { CONVERSATION_TITLE_MAX } from "@stella/contracts/backend/conversations";
 import { readMainConversationId } from "./conversations.js";
-import { selectCloudModel } from "./engines.js";
+import { noteCloudClaudeLimit, selectCloudModel } from "./engines.js";
 import { SAFEGUARD_CONTINUE_PROMPT } from "@stella/contracts/safeguard-block";
 import {
   AGENT_REPORT_MAX_CHARS,
@@ -290,6 +291,8 @@ const COMMAND_WAIT_MS: Record<AgentControlCommand["kind"], number> = {
 };
 const COMMAND_TTL_MS = 8 * 24 * 60 * 60_000;
 const REPORT_OUTBOX_SOURCE = "owner:report-outbox";
+/** The outcome of a dropped command whose report no longer held. */
+export const SUPERSEDED_REPORT = "superseded";
 const OVERDUE_REPORT_RETRY_MS = 60 * 60_000;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "canceled"]);
 type TerminalStatus = "completed" | "failed" | "canceled";
@@ -2181,6 +2184,60 @@ type MessageDelivery = AgentThreadCalls["agentThreads.message"]["result"];
 /** What the sending attempt had consumed when it sent a message: its turn, and the inputs it had admitted. */
 type SentFrom = { turnId?: string | undefined; consumed?: readonly string[] | undefined };
 
+// Fan-out is cheap per destination, but a feedback loop between two threads
+// must not be able to spend a whole coordinator's allowance on one inbox.
+const MESSAGE_SENDER = { burst: 240, refillMs: 1_000 };
+const MESSAGE_PAIR = { burst: 30, refillMs: 5_000 };
+const MESSAGE_SWEEP_MS = 10 * 60_000;
+
+const limitAgentMessages = (ctx: OwnerContext, from: string, to: string): void => {
+  const { db, now } = ctx;
+  const canonical = (id: string) => isPlacementThreadId(id) ? (placementAliasThreadId(db, id) ?? id) : id;
+  const sender = canonical(from);
+  const sweepKey = "agentThreads.message.nextSweep";
+  if (now >= Number(db.memory?.get(sweepKey) ?? 0)) {
+    // Longer than a full refill of either bucket. Also retire old fixed windows.
+    db.run(
+      "DELETE FROM owner_rate_limits WHERE scope GLOB 'agentThreads.message.*' AND window_start <= ?",
+      now - MESSAGE_SWEEP_MS,
+    );
+    db.memory?.set(sweepKey, now + MESSAGE_SWEEP_MS);
+  }
+  // Store outstanding tokens and the last refill boundary in SQLite. Retain
+  // fractional refill time across sends and owner evictions, not per-thread JS state.
+  const buckets = [
+    { scope: `agentThreads.message.fanout:${sender}`, ...MESSAGE_SENDER },
+    { scope: `agentThreads.message.pair:${JSON.stringify([sender, canonical(to)])}`, ...MESSAGE_PAIR },
+  ].map(({ scope, burst, refillMs }) => {
+    const row = db.one<{ window_start: number; count: number }>(
+      "SELECT window_start, count FROM owner_rate_limits WHERE scope = ?",
+      scope,
+    );
+    const start = row?.window_start ?? now;
+    const refilled = Math.max(0, Math.floor((now - start) / refillMs));
+    const used = Math.max(0, (row?.count ?? 0) - refilled);
+    const boundary = used ? start + refilled * refillMs : now;
+    return { scope, boundary, used, retryMs: used >= burst ? boundary + refillMs - now : 0 };
+  });
+  // Check both before charging either: a blocked pair must not starve other helpers.
+  const retryAfterMs = Math.max(...buckets.map((bucket) => bucket.retryMs));
+  if (retryAfterMs > 0) {
+    const seconds = Math.ceil(retryAfterMs / 1_000);
+    throw new RpcError("RATE_LIMITED", `Too many agent messages. Retry in ${seconds} second${seconds === 1 ? "" : "s"}.`, {
+      retryAfterMs,
+    });
+  }
+  for (const { scope, boundary, used } of buckets) {
+    db.run(
+      `INSERT INTO owner_rate_limits (scope, window_start, count) VALUES (?, ?, ?)
+       ON CONFLICT (scope) DO UPDATE SET window_start = excluded.window_start, count = excluded.count`,
+      scope,
+      boundary,
+      used + 1,
+    );
+  }
+};
+
 const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: SentFrom): Promise<MessageDelivery> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.messageId)) {
     throw new RpcError("BAD_REQUEST", "That message could not be sent. Try again.");
@@ -2221,13 +2278,7 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: Sen
     return JSON.parse(receipt.result_json) as MessageDelivery;
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
+  limitAgentMessages(ctx, args.from.threadId, to);
   const delivery = messageDelivery(
     await deliverAgentMessage(ctx, {
       ownerGeneration: args.ownerGeneration,
@@ -2296,13 +2347,7 @@ const chatMessage = async (ctx: OwnerContext, raw: unknown): Promise<AgentContro
     throw new RpcError("NOT_FOUND", `No agent ${args.threadId} here.`, { reason: "message_target_not_found" });
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
+  limitAgentMessages(ctx, args.conversationId, thread.thread_id);
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId: args.messageId,
@@ -3864,6 +3909,16 @@ const RETRY_REASONS = new Set(["thread_changed", "thread_starting", "thread_busy
 const isScheduledFireCommand = (row: Pick<CommandRow, "kind" | "command_id" | "source">): boolean =>
   row.kind === "message" && (row.source.startsWith("schedule:") || row.command_id.startsWith("schedule:"));
 
+/** A held report that an agent failed no longer holds once that agent has another attempt, or did not end failed after all. */
+const failureOutdated = (db: OwnerDbReader, row: Pick<CommandRow, "command_id" | "source">): boolean =>
+  row.source === REPORT_OUTBOX_SOURCE &&
+  db.one(
+    `SELECT 1 AS found FROM agent_report_outbox o JOIN agent_threads t ON t.thread_id = o.thread_id
+      WHERE o.report_id = ? AND o.kind = 'report' AND o.outcome = 'failed'
+        AND (t.attempt_generation <> o.attempt_generation OR t.status <> 'failed')`,
+    row.command_id,
+  ) !== null;
+
 const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): Promise<void> => {
   if (typeof payload?.messageId !== "string") return;
   const row = ctx.db.one<CommandRow>(
@@ -3871,6 +3926,10 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     payload.messageId,
   );
   if (!row) return;
+  if (failureOutdated(ctx.db, row)) {
+    dropCommand(ctx, row, SUPERSEDED_REPORT);
+    return;
+  }
   const neverExpires = row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
   if (!neverExpires && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
     dropCommand(ctx, row, "expired");
@@ -4010,14 +4069,8 @@ const controlRequest = async (ctx: OwnerContext, args: ControlArgs): Promise<Age
     throw new RpcError("BAD_REQUEST", "That thread_id is the sender's own.");
   }
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.message",
-    { count: 120, windowMs: 10 * 60_000 },
-    "Too many agent messages at once. Wait a moment and try again.",
-  );
   const resolved = readConversationThread(ctx.db, args.conversationId, target)?.thread_id ?? target;
+  limitAgentMessages(ctx, command.from.threadId, resolved);
   return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId,
@@ -5558,6 +5611,15 @@ const usageLimitResumeAt = (
   return Math.max(now + minHold, named);
 };
 
+/** The plan a cloud agent's limit belongs to: the one its model runs on. */
+const limitedPlanOf = (thread: Pick<ThreadRow, "execution_json">): "Claude" | "ChatGPT" =>
+  thread.execution_json && parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "chatgpt"
+    ? "ChatGPT"
+    : "Claude";
+
+const CHATGPT_LIMIT_HOLD_MESSAGE =
+  "Waiting for a ChatGPT account with usage left; it continues automatically once there is one.";
+
 const usageLimitHoldMessage = (limit: ClaudeUsageLimit): string =>
   limit.monthly
     ? `${USAGE_LIMIT_HOLD_PREFIX}: Claude's monthly spend limit is reached; it continues when Resume is pressed on the chat's card, within three days.`
@@ -5572,16 +5634,18 @@ const holdAgentForUsageLimit = (
   thread: ThreadRow,
   limit: ClaudeUsageLimit,
   now: number,
+  rotate: boolean,
 ): { reason: HoldReason; until: number } => {
   const hold = limit.monthly
     ? { reason: "usage_limit_monthly" as const, until: now + USAGE_LIMIT_MONTHLY_HOLD_MS }
-    : { reason: "usage_limit" as const, until: usageLimitResumeAt(db, `agent:${thread.thread_id}`, limit, now) };
+    : { reason: "usage_limit" as const, until: rotate ? now : usageLimitResumeAt(db, `agent:${thread.thread_id}`, limit, now) };
   jobs.schedule(
     USAGE_LIMIT_AGENT_JOB,
     hold.until,
-    { threadId: thread.thread_id, attemptGeneration: thread.attempt_generation },
+    { threadId: thread.thread_id, attemptGeneration: thread.attempt_generation, ...(rotate ? { rotate } : {}) },
     { id: `usage-limit:agent:${thread.thread_id}` },
   );
+  if (rotate) return hold;
   const conversationId = thread.parent_thread_id === null ? journalConversationOf(db, thread) : null;
   if (!conversationId || !thread.owner_generation) return hold;
   effects.cards.push({
@@ -5615,18 +5679,23 @@ const postUsageLimitResumed = async (
   });
 };
 
-const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_generation: string }): Promise<void> => {
+const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_generation: string }, rotate = false): Promise<void> => {
   const commandId = `ulr-${(await sha256Hex(`${thread.thread_id}:${thread.attempt_generation}`)).slice(0, 40)}`;
   await controlAgent(ctx, {
     commandId,
     kind: "resume",
     thread,
     ownerGeneration: thread.owner_generation,
-    text: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+    text: usageLimitResumePrompt(limitedPlanOf(thread)),
     source: "owner:usage-limit",
-    detail: { reason: "claude_usage_limit_reset" },
+    detail: {
+      reason: rotate
+        ? "claude_account_failover"
+        : limitedPlanOf(thread) === "ChatGPT" ? "chatgpt_usage_limit_recheck" : "claude_usage_limit_reset",
+    },
     next: { clientMsgId: commandId, fingerprint: "usage-limit-resume" },
   });
+  if (rotate) return;
   const conversationId = thread.parent_thread_id === null ? journalConversationOf(ctx.db, thread) : null;
   if (conversationId) {
     await postUsageLimitResumed(ctx, {
@@ -5639,7 +5708,7 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
 };
 
 const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
-  const payload = raw as { threadId?: unknown; attemptGeneration?: unknown } | null;
+  const payload = raw as { threadId?: unknown; attemptGeneration?: unknown; rotate?: boolean } | null;
   if (typeof payload?.threadId !== "string" || typeof payload.attemptGeneration !== "number") return;
   const thread = readThread(ctx.db, payload.threadId);
   if (
@@ -5667,7 +5736,7 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
     return;
   }
   try {
-    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation });
+    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation }, payload.rotate === true);
   } catch (error) {
     if (ctx.now < (thread.hold_until ?? ctx.now) + USAGE_LIMIT_RESUME_GIVE_UP_MS) {
       ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, ctx.now + USAGE_LIMIT_RESUME_RETRY_MS, payload, {
@@ -6244,6 +6313,9 @@ export const applyAgentThreadEvent = (
       return;
     }
     case "thread.completed": {
+      // Outbox delivery is at least once. A waiting thread is still eligible for
+      // completion, so fence the replay before account rotation or hold backoff.
+      if (db.one("SELECT 1 FROM agent_events WHERE event_key = ?", ownerEventKey(event))) return;
       const thread = readThread(db, event.threadId);
       if (!thread) return;
       const refused =
@@ -6286,16 +6358,31 @@ export const applyAgentThreadEvent = (
         ended === "failed" && jobs && threadExecutor(thread).kind === "cloud"
           ? claudeUsageLimitOf(event.errorMessage ?? "")
           : null;
+      const rotation = limit && !limit.monthly && thread.execution_json &&
+        parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "anthropic"
+        ? noteCloudClaudeLimit(
+            db,
+            event.errorMessage ?? "",
+            limit.resetsAt ?? event.completedAt + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS,
+            event.completedAt,
+          )
+        : null;
+      const heldLimit = rotation && !rotation.retry ? { resetsAt: rotation.until } : limit;
       const status = limit ? "waiting_for_user" : ended;
-      const errorMessage = limit
-        ? usageLimitHoldMessage(limit)
+      const errorMessage = heldLimit
+        ? rotation?.retry
+          ? "Continuing on another Claude account."
+          : limitedPlanOf(thread) === "ChatGPT" ? CHATGPT_LIMIT_HOLD_MESSAGE : usageLimitHoldMessage(heldLimit)
         : status === "canceled"
           ? endedError({ status: event.status, errorMessage: event.errorMessage ?? null })
           : event.errorMessage;
-      const hold =
-        limit && jobs
-          ? holdAgentForUsageLimit(db, jobs, effects, { ...thread, attempt_generation: event.attemptGeneration }, limit, event.completedAt)
-          : null;
+      const hold = heldLimit && jobs
+        ? holdAgentForUsageLimit(
+            db, jobs, effects, { ...thread, attempt_generation: event.attemptGeneration },
+            heldLimit, event.completedAt, rotation?.retry === true,
+          )
+        : null;
+      if (rotation?.retry) console.info(JSON.stringify({ event: "claude_cloud_limit_failover", turnId: event.turnId }));
       recordAgentChange(
         db,
         {

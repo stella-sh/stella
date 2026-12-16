@@ -1,21 +1,21 @@
+import { readAttachedResult, type AttachedResultStore } from "./attached-result.js";
+import { readBoundedStreamBytes } from "./bounded-body.js";
 import type { ExecutionSession, Process } from "./sandbox-client.js";
 import { Effect } from "effect";
 import { runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import {
   ATTACHED_TOOL_PROTOCOL_VERSION,
-  ATTACHED_TOOL_RESPONSE_MAX_BYTES,
   attachedToolExchangePaths,
   attachedToolPathsForDirectory,
   attachedToolResponseMatches,
-  decodeAttachedToolFrame,
   encodeAttachedToolFrame,
   parseAttachedToolControlResponse,
-  parseAttachedToolResponse,
   type AttachedToolControlRequest,
   type AttachedToolControlResponse,
   type AttachedToolRequest,
   type AttachedToolResponse,
 } from "@stella/executor-cloud/attached-tool-protocol";
+import { containerBudgetMessage } from "./container-meter.js";
 import { SANDBOX_EXECUTOR } from "./sandbox-code.js";
 import { BridgeLaneRefusedError, createBridgeLane } from "./bridge-lane.js";
 import type { TurnExecutionContext } from "./turn-cancellation.js";
@@ -33,7 +33,11 @@ export type AttachBoot = Readonly<{
   httpBridge?: boolean;
 }>;
 
+class BridgeNotDispatched extends Error {}
+
 export type SandboxAttachment = Readonly<{
+  readonly stale: boolean;
+  readonly lost: boolean;
   boot(args: {
     sandboxId: string;
     instanceSize: InstanceSize;
@@ -43,7 +47,7 @@ export type SandboxAttachment = Readonly<{
   callTool(args: {
     sandboxId: string;
     request: AttachedToolRequest;
-  }): Promise<AttachedToolResponse>;
+  }): Promise<AttachedToolResponse | "not_dispatched">;
   control(args: {
     sandboxId: string;
     control: "boot_report" | "quiesce" | "code_status";
@@ -85,6 +89,7 @@ const BRIDGE_SETTLE_WAIT_MS = 10_000;
 const EXCHANGE_RECOVERY_WAITS_MS = [250, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const;
 
 const EXCHANGE_PROBE_TIMEOUT_MS = 15_000;
+const EXCHANGE_TIMEOUT_MS = 16 * 60_000; // One command timeout plus bridge overhead.
 
 const OUTCOME_UNKNOWN =
   "The workspace did not return a verified result for that call, so whether it ran is unknown. It was not run again; check its effects before repeating it.";
@@ -167,7 +172,7 @@ export type PreparedBrokerHandoff =
       credentialsFile: Readonly<{ path: string; content: string }>;
     }>;
 
-export type AgentSandboxAttachmentDeps = Readonly<{
+export type AgentSandboxAttachmentDeps = AttachedResultStore & Readonly<{
   context: TurnExecutionContext;
   attachWorld(args: {
     sandboxId: string;
@@ -210,38 +215,6 @@ const quoted = (argv: readonly string[]): string =>
     })
     .join(" ");
 
-const readBoundedFrame = async (
-  session: ExecutionSession,
-  path: string,
-): Promise<unknown> => {
-  const size = await session.exec(`wc -c < ${quoted([path])}`);
-  if (!size.success) {
-    throw new AttachedToolHostUnavailableError(
-      "The workspace did not return a result for that call.",
-    );
-  }
-  const bytes = Number.parseInt(size.stdout.trim(), 10);
-  if (!Number.isSafeInteger(bytes) || bytes < 0) {
-    throw new AttachedToolHostUnavailableError(
-      "The workspace returned an unreadable result for that call.",
-    );
-  }
-  if (bytes > ATTACHED_TOOL_RESPONSE_MAX_BYTES) {
-    throw new AttachedToolHostUnavailableError(
-      "That call produced more output than the workspace bridge can carry.",
-    );
-  }
-  const read = await session.readFile(path, { encoding: "base64" });
-  return decodeAttachedToolFrame(
-    new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
-      Uint8Array.from(atob(read.content), (character) =>
-        character.charCodeAt(0),
-      ),
-    ),
-    ATTACHED_TOOL_RESPONSE_MAX_BYTES,
-  );
-};
-
 const DAEMON_UNREACHABLE =
   /ECONNREFUSED|ENOENT|EPIPE|ECONNRESET|unreachable|socket closed/iu;
 
@@ -254,6 +227,7 @@ export const createAgentSandboxAttachment = (
   let httpBridge: Readonly<{ port: number; token: string }> | undefined;
   let daemonLossReported = false;
   let daemonLost = false;
+  let unverified = false;
 
   const requireSession = (): ExecutionSession => {
     if (!attached) {
@@ -270,10 +244,18 @@ export const createAgentSandboxAttachment = (
     waitMs: BRIDGE_QUEUE_WAIT_MS,
   });
 
-  const roundTrip = async (
+  async function roundTrip(frame: AttachedToolRequest, options?: { timeoutMs?: number }): Promise<AttachedToolResponse>;
+  async function roundTrip(frame: AttachedToolControlRequest, options?: { timeoutMs?: number }): Promise<unknown>;
+  async function roundTrip(
     frame: AttachedToolRequest | AttachedToolControlRequest,
     options: { timeoutMs?: number } = {},
-  ): Promise<unknown> => {
+  ): Promise<unknown> {
+    const decode = async (body: ReadableStream<Uint8Array>) => {
+      if (!("control" in frame)) return await readAttachedResult(body, deps);
+      // Up to 512 delivered paths of 4096 escaped code units plus notices.
+      const bytes = await readBoundedStreamBytes(body, 13 * 1024 * 1024);
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+    };
     const session = requireSession();
     if (!daemonDirectory) {
       throw new AttachedToolHostUnavailableError(
@@ -285,23 +267,27 @@ export const createAgentSandboxAttachment = (
       const response = await session.fetchPort({
         port: httpBridge.port,
         path: "/rpc",
+        stream: true,
+        processId: daemon?.id,
         method: "POST",
         headers: {
           "content-type": "application/json",
           "x-stella-attached-token": httpBridge.token,
         },
         body: encodeAttachedToolFrame(frame),
-        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+        ...("control" in frame && frame.control === "quiesce" ? { saving: true } : {}),
+        timeoutMs: options.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
       });
+      if (response.notDispatched) {
+        daemonLost = true;
+        throw new BridgeNotDispatched("The workspace daemon is gone.");
+      }
       if (!response.ok) {
         throw new AttachedToolHostUnavailableError(
           `The workspace HTTP bridge returned ${response.status}.`,
         );
       }
-      return decodeAttachedToolFrame(
-        response.text.trim(),
-        ATTACHED_TOOL_RESPONSE_MAX_BYTES,
-      );
+      return await decode(response.body ?? new Response(response.text).body!);
     }
     const paths = attachedToolPathsForDirectory(daemonDirectory);
     const exchange = attachedToolExchangePaths(paths, crypto.randomUUID());
@@ -332,6 +318,7 @@ export const createAgentSandboxAttachment = (
         ]),
         {
           cwd: EXECUTOR_ROOT,
+          ...("control" in frame && frame.control === "quiesce" ? { saving: true } : {}),
         },
       );
       if (!call.success) {
@@ -344,12 +331,10 @@ export const createAgentSandboxAttachment = (
         .find((line) => line.startsWith(INLINE_RESULT_PREFIX));
       if (inlineLine !== undefined) {
         needsCleanup = false;
-        return decodeAttachedToolFrame(
-          inlineLine.slice(INLINE_RESULT_PREFIX.length),
-          ATTACHED_TOOL_RESPONSE_MAX_BYTES,
-        );
+        return await decode(new Response(inlineLine.slice(INLINE_RESULT_PREFIX.length)).body!);
       }
-      return await readBoundedFrame(session, exchange.result);
+      const file = await session.readFile(exchange.result, { encoding: "none" });
+      return await decode(file.content);
     } finally {
       if (needsCleanup) {
         await session
@@ -357,7 +342,7 @@ export const createAgentSandboxAttachment = (
           .catch(() => undefined);
       }
     }
-  };
+  }
 
   const reportDaemonLoss = async (
     response: AttachedToolResponse | AttachedToolControlResponse,
@@ -538,7 +523,7 @@ export const createAgentSandboxAttachment = (
           attemptGeneration: args.attemptGeneration,
           control: "quiesce",
           linkedPaths: args.linkedPaths ?? [],
-        }),
+        }, unverified ? { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS } : {}),
       );
     } catch (error) {
       if (fenced === "drained") throw error;
@@ -576,6 +561,8 @@ export const createAgentSandboxAttachment = (
   };
 
   return {
+    get stale() { return daemonLost || unverified; },
+    get lost() { return daemonLost; },
     boot: async (args): Promise<AttachBoot> => {
       deps.context.assertActive();
       const paths = attachedToolPathsForDirectory(args.daemonDirectory);
@@ -692,19 +679,42 @@ export const createAgentSandboxAttachment = (
       };
     },
 
-    callTool: async (args): Promise<AttachedToolResponse> => {
+    callTool: async (args) => {
       const recoverExchange = async (
         request: AttachedToolRequest,
       ): Promise<AttachedToolResponse | null> => {
         const resumed: AttachedToolRequest = { ...request, resume: true };
+        let missedHealthChecks = 0;
         for (const wait of EXCHANGE_RECOVERY_WAITS_MS) {
+          if (daemonLost) return null;
+          const status = await bounded(daemon?.getStatus(), "unknown");
+          if (DAEMON_TERMINAL_STATUSES.has(status)) {
+            daemonLost = true;
+            return null;
+          }
+          // A live process can still have a wedged event loop. Probe the
+          // authenticated listener before waiting on another long resume RPC.
+          if (httpBridge && attached?.fetchPort) {
+            const health = await attached.fetchPort({
+              port: httpBridge.port,
+              processId: daemon?.id,
+              path: "/healthz",
+              headers: { "x-stella-attached-token": httpBridge.token },
+              timeoutMs: 2_000,
+            }).catch(() => undefined);
+            if (health?.notDispatched) daemonLost = true;
+            missedHealthChecks = health?.ok ? 0 : missedHealthChecks + 1;
+            if (daemonLost || missedHealthChecks >= 2) return null;
+            if (!health?.ok) {
+              await deps.context.cancellation.sleep(wait);
+              continue;
+            }
+          }
           await deps.context.cancellation.sleep(wait);
           deps.context.assertActive();
           if (daemonLost) return null;
           try {
-            const response = parseAttachedToolResponse(
-              await roundTrip(resumed, { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS }),
-            );
+            const response = await roundTrip(resumed, { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS });
             return attachedToolResponseMatches(request, response) ? response : null;
           } catch {
             // Still unreachable; wait longer and ask again.
@@ -720,11 +730,7 @@ export const createAgentSandboxAttachment = (
         fingerprint: request.fingerprint,
         error,
       });
-      if (daemonLost) {
-        throw new AttachedToolHostUnavailableError(
-          "The workspace bridge stopped answering, so that call did not run.",
-        );
-      }
+      if (daemonLost || unverified) return "not_dispatched";
       let leave: () => void;
       try {
         leave = await lane.enter();
@@ -733,12 +739,18 @@ export const createAgentSandboxAttachment = (
         throw error;
       }
       try {
+        if (daemonLost || unverified) return "not_dispatched";
         let response: AttachedToolResponse;
         try {
-          response = parseAttachedToolResponse(await roundTrip(request));
+          const terminating = request.toolName === "code" && request.params.terminate === true;
+          response = await roundTrip(request, terminating ? { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS } : {});
         } catch (error) {
           deps.context.assertActive();
-          if (daemonLost) throw error;
+          if (error instanceof BridgeNotDispatched) {
+            deps.emitEvent?.("attached_daemon_replaced", { toolCallId: request.toolCallId });
+            return "not_dispatched";
+          }
+          if (containerBudgetMessage(error)) throw error;
           const recovered = await recoverExchange(request);
           if (recovered) {
             deps.emitEvent?.("attached_exchange_recovered", {
@@ -748,6 +760,7 @@ export const createAgentSandboxAttachment = (
             });
             response = recovered;
           } else {
+            unverified = true;
             deps.emitEvent?.("attached_exchange_unverified", {
               toolCallId: request.toolCallId,
               error: error instanceof Error ? error.message : String(error),
@@ -756,6 +769,7 @@ export const createAgentSandboxAttachment = (
           }
         }
         if (!attachedToolResponseMatches(request, response)) {
+          unverified = true;
           deps.emitEvent?.("attached_exchange_mismatch", {
             toolCallId: request.toolCallId,
             answeredFor: response.toolCallId,

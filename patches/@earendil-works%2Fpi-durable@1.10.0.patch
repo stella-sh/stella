@@ -77,6 +77,19 @@ index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b89
  }
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
+diff --git a/dist/harness/agent.js b/dist/harness/agent.js
+index a7c25dbcd85a20e9323eb3054c38b43b373756ba..200e28bdc342ff9b1f10eb18a0ab28b0c5cbeb04 100644
+--- a/dist/harness/agent.js
++++ b/dist/harness/agent.js
+@@ -56,6 +56,8 @@ export function resolveSettings(settings) {
+         toolExecution: settings?.toolExecution ?? "parallel",
+         steeringMode: settings?.steeringMode ?? "one-at-a-time",
+         followUpMode: settings?.followUpMode ?? "one-at-a-time",
++        ...(settings?.acquireContext ? { acquireContext: settings.acquireContext } : {}),
++        ...(settings?.contextCacheLimit !== undefined ? { contextCacheLimit: settings.contextCacheLimit } : {}),
+         contextRetentionMs: settings?.contextRetentionMs ?? DEFAULT_CONTEXT_RETENTION_MS,
+         documentRetentionMs: documentRetention(settings?.documentRetentionMs),
+         afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
 index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080f66638f5 100644
 --- a/dist/harness/compaction.js
@@ -520,8 +533,43 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d
          this.#taskGraph = new TaskGraphView(this, {
              blocked: (record) => this.#tasks.blockedReason(record),
              subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
+diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
+index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57eab69b0d 100644
+--- a/dist/harness/inbox.js
++++ b/dist/harness/inbox.js
+@@ -39,7 +39,16 @@ export async function applyBoundary(tx, boundary, at, now) {
+     const final = at === "final" || reset;
+     const pick = (mode, queueMode) => {
+         const indexes = items.flatMap((item, index) => (item.mode === mode ? [index] : []));
+-        return queueMode === "all" ? indexes : indexes.slice(0, 1);
++        if (queueMode === "all")
++            return indexes;
++        if (queueMode === "one-at-a-time")
++            return indexes.slice(0, 1);
++        let characters = 0;
++        const end = indexes.findIndex((index, count) => {
++            characters += inputCharacters(items[index].content);
++            return count > 0 && (count >= queueMode.messages || characters > queueMode.characters);
++        });
++        return end < 0 ? indexes : indexes.slice(0, end);
+     };
+     const writes = items.flatMap((item, index) => (item.mode === "write" ? [index] : []));
+     const users = [...pick("steer", boundary.steeringMode), ...(final ? pick("followUp", boundary.followUpMode) : [])];
+@@ -72,6 +81,12 @@ export async function applyBoundary(tx, boundary, at, now) {
+         items.splice(index, 1);
+     return { users: placed, first, reset };
+ }
++/** The text an input adds, for a queue mode with a limit; an image counts as 4,000 characters. */
++function inputCharacters(content) {
++    if (typeof content === "string")
++        return content.length;
++    return content.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 4_000), 0);
++}
+ /** Append the entry an input is placed as: `entry`'s kind and data, or `pi.user`, with the user message of `content`. */
+ export function appendInput(tx, conversationId, content, entry, now) {
+     const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b4eaff7b4 100644
+index 64e6e6e8761cab44477f2477028851b64a03c475..14301872d43c4fe1fd3370eabfa3acd6acf6676b 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -1845,13 +1845,22 @@ export class TaskScheduler {
@@ -548,7 +596,26 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b
                      reservations.push({ invocation, task: resolution.task, snapshot, publication });
                  }
              }, this.#context);
-@@ -2315,7 +2324,9 @@ export class TaskScheduler {
+@@ -2154,7 +2163,17 @@ export class TaskScheduler {
+                 phase.agent = undefined;
+                 let previous;
+                 try {
+-                    await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
++                    const heavy = (task.kind === "pi.generation" && (checkpoint.phase === "prepare" || checkpoint.phase === "request")) ||
++                        (task.kind === "pi.compaction" && (checkpoint.phase === "select" || checkpoint.phase === "summarize"));
++                    const acquire = heavy ? this.#settings().acquireContext : undefined;
++                    const release = acquire && await acquire(task.conversationId, invocation.controller.signal);
++                    try {
++                        if (release) invocation.controller.signal.throwIfAborted();
++                        await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
++                    }
++                    finally {
++                        release?.();
++                    }
+                     previous = { checkpoint };
+                 }
+                 catch (error) {
+@@ -2315,7 +2334,9 @@ export class TaskScheduler {
              const continued = await this.#session.commitInternal(async (tx) => {
                  const decided = await this.#region(() => {
                      const found = this.#liveRecord(invocation.taskId);
@@ -559,7 +626,22 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2834,7 +2845,9 @@ export class TaskScheduler {
+@@ -2751,6 +2772,14 @@ export class TaskScheduler {
+                     !this.#closing &&
+                     !invocation.ended &&
+                     (kept === undefined || kept.range.bounds.tail <= range.bounds.tail)) {
++                    const limit = this.#settings().contextCacheLimit;
++                    if (limit !== undefined) {
++                        if (limit <= 0) return view;
++                        // Refresh insertion order on a hit. Evict even live ranges: a long-running tool can
++                        // otherwise pin the full transcript of every agent for the tool's entire lifetime.
++                        this.#contexts.delete(conversationId);
++                        while (this.#contexts.size >= limit) this.#dropContext(this.#contexts.keys().next().value);
++                    }
+                     // A read of another, idle conversation starts or continues its retention period.
+                     if (!this.#inactive(conversationId)) {
+                         this.#contexts.set(conversationId, { range, idleSince: undefined });
+@@ -2834,7 +2863,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -810,6 +892,47 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
  function invalid(message) {
      return harnessError("invalid_arguments", message);
  }
+diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
+index 3f8cb4c526574682416f8b6593a5836deb78d374..da240bdcd62367fe6f2101a358e3f65c5f8a4c1e 100644
+--- a/dist/harness/types.d.ts
++++ b/dist/harness/types.d.ts
+@@ -219,8 +219,14 @@ type NoResultFields = {
+ };
+ /** Whether the tools of one round run at once or one after another in call order. */
+ export type ToolExecutionMode = "parallel" | "sequential";
+-/** How many queued items of one mode a boundary places: the first, or all of them. */
+-export type QueueMode = "all" | "one-at-a-time";
++/**
++ * How many queued items of one mode a boundary places: the first, all of them, or the oldest up to a limit (always at
++ * least one). The rest stay queued for the next boundary.
++ */
++export type QueueMode = "all" | "one-at-a-time" | {
++    readonly messages: number;
++    readonly characters: number;
++};
+ /**
+  * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
+  * the invocation ends.
+@@ -692,6 +698,10 @@ export type HarnessSettings = {
+      * always keep it; `0` drops it once the conversation is inactive.
+      */
+     readonly contextRetentionMs?: number;
++    /** Hard limit including active ranges. Eviction never changes the durable transcript. */
++    readonly contextCacheLimit?: number;
++    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
++    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<() => void>;
+     /**
+      * How long a loaded document that no watch observes stays in memory after its last read or write;
+      * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
+@@ -733,6 +743,8 @@ export type Settings = {
+     readonly steeringMode: QueueMode;
+     readonly followUpMode: QueueMode;
+     readonly contextRetentionMs: number;
++    readonly contextCacheLimit?: number;
++    readonly acquireContext?: HarnessSettings["acquireContext"];
+     readonly documentRetentionMs: number;
+     readonly afterFailedRun: AfterFailedRun;
+     readonly restartLimit: number;
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
 index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
 --- a/dist/session/cached-storage.js
@@ -839,10 +962,36 @@ index 9e13d1e98f33502c6694821177978df58dd49400..a8c0db37e37e56e23d193f14d210e0ce
          return this.#after(conversationKey(id), () => this.#storage.conversation(id, context));
      }
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 9167948312733935634f5fa1a34c6e74b778103e..3bc0c06dfecfdd4c8eb946e7b57b646a41c845a6 100644
+index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350fa37867f 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
-@@ -1281,6 +1281,7 @@ export class SessionImpl {
+@@ -164,7 +164,7 @@ export class SessionImpl {
+         this.#readOnly = readOnly;
+         // A read-only Session shows a Storage another process writes, so nothing it reads stays current.
+         this.#cached = readOnly ? undefined : new CachedStorage(storage);
+-        this.#storage = new GuardedStorage(this.#cached ?? storage, this);
++        this.#storage = new GuardedStorage(this.#cached ?? storage, this, storage.preflight);
+         this.#gated = new GatedStorage(this.#storage, (key) => this.touch(key));
+         this.#writer = new Writer({
+             commit: (batches, receive, context) => this.#storage.commit(batches, receive, context),
+@@ -822,6 +822,16 @@ export class SessionImpl {
+             this.#sweepDocuments();
+             throw new ReadOnlySession("a commit with writes");
+         }
++        // Refuse bad input while this transaction can still be discarded on its own. After
++        // admission a rejection can mean an ambiguous commit and must fail the entire Session.
++        try {
++            this.#storage.preflight?.writes(writes);
++        }
++        catch (error) {
++            tx.discard();
++            this.#sweepDocuments();
++            throw error;
++        }
+         const discard = () => tx.discard();
+         if (withinMs !== undefined) {
+             const held = tx.holdable();
+@@ -1281,6 +1291,7 @@ export class SessionImpl {
              storedVersion: stored.version,
              valueVersion: definition.version,
              deltasSinceBase: stored.deltasSinceBase,
@@ -850,7 +999,18 @@ index 9167948312733935634f5fa1a34c6e74b778103e..3bc0c06dfecfdd4c8eb946e7b57b646a
              tracker: track(value),
          };
          this.#documents.set(addressId, loaded);
-@@ -1611,6 +1612,21 @@ class GuardedStorage {
+@@ -1583,7 +1594,9 @@ class GuardedStorage {
+     /** Backend calls underway, also those off the Session line, which close waits for before it closes the backend. */
+     #underway = new Set();
+     #closing = false;
+-    constructor(storage, latch) {
++    preflight;
++    constructor(storage, latch, preflight) {
++        this.preflight = preflight;
+         this.#storage = storage;
+         this.#latch = latch;
+     }
+@@ -1611,6 +1624,21 @@ class GuardedStorage {
      mintId() {
          return this.#call(undefined, () => this.#storage.mintId());
      }
@@ -872,6 +1032,58 @@ index 9167948312733935634f5fa1a34c6e74b778103e..3bc0c06dfecfdd4c8eb946e7b57b646a
      conversation(id, context) {
          return this.#call(context, () => this.#storage.conversation(id, context));
      }
+@@ -1635,7 +1663,7 @@ class GuardedStorage {
+     }
+     scanTasks(query, limit, cursor, context) {
+         return this.#call(context, () => {
+-            checkReadIdentity("Task kind", query.kind);
++            checkReadIdentity(this.preflight, "Task kind", query.kind);
+             return this.#storage.scanTasks(query, limit, cursor, context);
+         });
+     }
+@@ -1647,18 +1675,18 @@ class GuardedStorage {
+     }
+     submissionByRequest(conversationId, requestId, context) {
+         return this.#call(context, () => {
+-            checkReadIdentity("Request ID", requestId);
++            checkReadIdentity(this.preflight, "Request ID", requestId);
+             return this.#storage.submissionByRequest(conversationId, requestId, context);
+         });
+     }
+     findDocument(address, at, context) {
+         return this.#call(context, () => {
+-            checkReadIdentity("Document kind", address.kind);
++            checkReadIdentity(this.preflight, "Document kind", address.kind);
+             if (address.key === undefined)
+                 return this.#storage.findDocument(address, at, context);
+             // The key as `resolveAddress` stores it.
+             const key = address.key.toWellFormed();
+-            checkReadIdentity("Document key", key);
++            checkReadIdentity(this.preflight, "Document key", key);
+             return this.#storage.findDocument(key === address.key ? address : { ...address, key }, at, context);
+         });
+     }
+@@ -1667,7 +1695,7 @@ class GuardedStorage {
+     }
+     scanDocuments(query, limit, cursor, context) {
+         return this.#call(context, () => {
+-            checkReadIdentity("Document kind", query.kind);
++            checkReadIdentity(this.preflight, "Document kind", query.kind);
+             return this.#storage.scanDocuments(query, limit, cursor, context);
+         });
+     }
+@@ -1717,9 +1745,10 @@ class GuardedStorage {
+     }
+ }
+ /** Refuses a read of an identity no backend can keep (`identityProblem`): an invalid request, failing that read only. */
+-function checkReadIdentity(what, value) {
++function checkReadIdentity(preflight, what, value) {
+     if (value === undefined)
+         return;
++    preflight?.identity(what, value);
+     const problem = identityProblem(what, value);
+     if (problem !== undefined)
+         throw new StorageRequestError(problem);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
 index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..09656534e7788b8b57c6aeb6f8be5cbc15d4b3b8 100644
 --- a/dist/session/transaction.d.ts
@@ -1075,11 +1287,86 @@ index f61674d87369d2c3b138a5c4c5d0e1c8bb72742f..e42d635f95ecc067d9be7e43e9e6c443
      }
      /**
       * Send and publish `parts`, then what was admitted meanwhile. Never rejects: a throw the writer did not expect fails
+diff --git a/dist/storage/sqlite/cloudflare.js b/dist/storage/sqlite/cloudflare.js
+index 5079cd6b69d651301c424143ef09776b9c8e69d7..32683576ea8f19c84298694a36494217a65a403b 100644
+--- a/dist/storage/sqlite/cloudflare.js
++++ b/dist/storage/sqlite/cloudflare.js
+@@ -1,11 +1,51 @@
+ import { DurableObjectSqliteDatabase } from "@earendil-works/chord/sqlite/cloudflare";
++import { StorageRequestError } from "../../errors.js";
++import { prepareRecord } from "./commit.js";
+ import { SqliteStorage } from "./storage.js";
+ export { DurableObjectSqliteDatabase } from "@earendil-works/chord/sqlite/cloudflare";
+ /**
+  * Open durable storage on a SQLite-backed Durable Object, optionally under a table prefix. Calls given the same
+  * storage object share an operation queue.
+  */
+-export function openDurableObjectSqliteStorage(storage, options = {}) {
+-    return SqliteStorage.open(new DurableObjectSqliteDatabase(storage), options);
++export async function openDurableObjectSqliteStorage(storage, options = {}) {
++    const backend = await SqliteStorage.open(new DurableObjectSqliteDatabase(storage), options);
++    backend.preflight = { identity, writes };
++    return backend;
++}
++// Only plain-text index columns are bounded, never the JSON record or document content.
++// Check lookups too: e.g. submission deduplication reads the request ID before staging a write.
++function identity(what, value) {
++    if (typeof value !== "string" || value.length > 64 * 1024)
++        throw new StorageRequestError(`${what} must be a string of at most 65536 UTF-16 code units`);
++}
++function writes(batch) {
++    for (const write of batch) {
++        switch (write.type) {
++            case "task":
++                identity("Task kind", write.value.kind);
++                identity("Task status", write.value.state.status);
++                break;
++            case "submission":
++                if (write.value.requestId !== undefined)
++                    identity("Request ID", write.value.requestId);
++                identity("Submission status", write.value.status);
++                break;
++            case "document.create":
++            case "document.copy":
++                identity("Document kind", write.record.kind);
++                if (write.record.key !== undefined)
++                    identity("Document key", write.record.key);
++                continue;
++            case "entry":
++                if (write.value.head !== undefined && !Number.isSafeInteger(write.value.head))
++                    throw new StorageRequestError("Entry head must be an integer ID");
++                break;
++            case "conversation":
++                break;
++            default:
++                continue;
++        }
++        prepareRecord(write);
++    }
+ }
+ //# sourceMappingURL=cloudflare.js.map
+\ No newline at end of file
 diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
-index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..316064e7d469a2ca5a1407d67ea56da0361fed1e 100644
+index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..137d269d179ba2199555ce629b786a3b2f134eae 100644
 --- a/dist/storage/sqlite/commit.js
 +++ b/dist/storage/sqlite/commit.js
-@@ -86,7 +86,7 @@ export class CommitState {
+@@ -4,6 +4,15 @@
+ // is a round trip while the write lock is held; a group of commits must not cost one round trip per write.
+ import { addressColumnsKey, addressKey, addressParts, documentRow, encodeJson, isCurrentOnly, parseJson, } from "./rows.js";
+ import { insertRows, readRows, runForEach } from "./statements.js";
++// Encode a table record once, before admission when requested by the backend. Key by the
++// transient write, not its value: published records may stay in a Session cache indefinitely.
++const preparedRecords = new WeakMap();
++export function prepareRecord(write) {
++    const encoded = encodeJson(write.value);
++    if (encoded === undefined)
++        throw new TypeError("Record cannot be encoded as JSON");
++    preparedRecords.set(write, encoded);
++}
+ /** The record ID a write claims and its table, if it claims one. */
+ export const claimOf = (write) => {
+     switch (write.type) {
+@@ -86,7 +95,7 @@ export class CommitState {
          this.#current = current;
      }
      /** Reads the stored state the checks of `batches` need: one statement per kind of state (split only by size). */
@@ -1088,7 +1375,7 @@ index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..316064e7d469a2ca5a1407d67ea56da0
          const ids = new Set();
          const documentIds = new Set();
          const deltaIds = new Set();
-@@ -94,7 +94,7 @@ export class CommitState {
+@@ -94,7 +103,7 @@ export class CommitState {
          for (const writes of batches) {
              for (const write of writes) {
                  const claim = claimOf(write);
@@ -1097,6 +1384,42 @@ index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..316064e7d469a2ca5a1407d67ea56da0
                      ids.add(claim.id);
                  switch (write.type) {
                      case "document.create":
+@@ -285,7 +294,7 @@ export class PendingWrites {
+                     write.value.id,
+                     write.value.owner?.conversationId ?? null,
+                     write.value.owner?.taskId ?? null,
+-                    encodeJson(write.value),
++                    preparedRecords.get(write) ?? encodeJson(write.value),
+                 ]);
+                 break;
+             case "entry":
+@@ -294,7 +303,7 @@ export class PendingWrites {
+                     write.value.conversationId,
+                     write.value.head ?? null,
+                     seq,
+-                    encodeJson(write.value),
++                    preparedRecords.get(write) ?? encodeJson(write.value),
+                 ]);
+                 break;
+             case "task":
+@@ -305,7 +314,7 @@ export class PendingWrites {
+                     write.value.state.status,
+                     write.value.abortRequested ? 1 : 0,
+                     write.value.background ? 1 : 0,
+-                    encodeJson(write.value),
++                    preparedRecords.get(write) ?? encodeJson(write.value),
+                 ]);
+                 break;
+             case "submission":
+@@ -314,7 +323,7 @@ export class PendingWrites {
+                     write.value.conversationId,
+                     write.value.requestId ?? null,
+                     write.value.status,
+-                    encodeJson(write.value),
++                    preparedRecords.get(write) ?? encodeJson(write.value),
+                 ]);
+                 break;
+             default:
 diff --git a/dist/storage/sqlite/statements.js b/dist/storage/sqlite/statements.js
 index e4c23f336722239dc321f0698b942da43dc895fc..990242dcd97e02bfd4537ba83316fbc31b694799 100644
 --- a/dist/storage/sqlite/statements.js

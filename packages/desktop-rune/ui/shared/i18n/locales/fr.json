@@ -3940,6 +3940,7 @@
       "manageUsage": "Gérer l’utilisation",
       "detailsLabel": "Tous les comptes et ordinateurs",
       "detailsLabelChatgpt": "Tous les comptes",
+      "cloudSwitchAtLimit": "Dans le cloud, changer de compte quand une limite d’utilisation est atteinte",
       "accountsLabel": "Comptes",
       "computersLabel": "Ordinateurs",
       "addAccount": "Ajouter un compte",
@@ -4446,7 +4447,7 @@
     },
     "anonymousCounts": {
       "title": "Envoyer des comptages d’utilisation anonymes",
-      "description": "Compte les installations et l’utilisation quotidienne avec un identifiant aléatoire. Jamais vos messages ni vos fichiers.",
+      "description": "Compte les installations, l’utilisation quotidienne et le type d’IA qui répond. Jamais vos messages ni vos fichiers.",
       "error": "Impossible de modifier ce réglage. Réessayez."
     },
     "thisComputerWork": {

@@ -270,6 +270,11 @@ export class WebContents extends EventEmitter {
     });
   }
 
+  setSurfaceScale(scale: number) {
+    if (!this.page || this.destroyed) return;
+    void this.page.then((page) => page.setSurfaceScale(scale)).catch(() => {});
+  }
+
   setPageSize(width: number, height: number) {
     if (width < 1 || height < 1) return;
     this.viewport = { width: Math.round(width), height: Math.round(height) };

@@ -1602,9 +1602,9 @@
         "addHint": "Pay once with Stripe. No subscription.",
         "addAmount": "Add {amount}",
         "other": "Other",
-        "invalid": "Enter an amount in dollars.",
-        "min": "The minimum is {amount}.",
-        "max": "The maximum is {amount}."
+        "invalid": "Enter a dollar amount with up to two decimal places.",
+        "min": "The minimum is {amount} before tax.",
+        "max": "The maximum is {amount} before tax."
       },
       "mobile": {
         "usageRow": "This month",
@@ -3926,6 +3926,7 @@
       "manageUsage": "Manage usage",
       "detailsLabel": "All accounts and computers",
       "detailsLabelChatgpt": "All accounts",
+      "cloudSwitchAtLimit": "In the cloud, switch accounts at a usage limit",
       "accountsLabel": "Accounts",
       "computersLabel": "Computers",
       "addAccount": "Add account",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Send anonymous usage counts",
-      "description": "Counts installs and daily use with a random ID. Never your messages or files.",
+      "description": "Counts installs, daily use and the kind of AI that answers. Never your messages or files.",
       "error": "Couldn’t change this setting. Try again."
     },
     "thisComputerWork": {

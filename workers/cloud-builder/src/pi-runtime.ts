@@ -1,3 +1,6 @@
+import { cloudHarnessSettings } from "./cloud-harness-settings.js";
+import { cloudPiModels } from "./pi-models.js";
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { defaultAgentExecution } from "./cloud-spawn-model.js";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
@@ -7,7 +10,7 @@ import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-hom
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
-import type { Api, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import { parseReminderCard, reminderAssistantMessage } from "@stella/contracts/reminders";
@@ -38,6 +41,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
+import { projectPiDetails, stagePiDetails } from "./pi-tool-details.js";
+import { piDatabase, piStorage } from "./pi-sqlite.js";
 import { dropPiTableSnapshot, keepPiTableSnapshots, snapshotPiTablesBeforeUpgrade, stepBackPiTables } from "./pi-table-snapshot.js";
 import {
   appendedEntries,
@@ -566,6 +571,7 @@ type AgentLease = {
   lease: PiComputeLease;
   threadId: string;
   inFlight: number;
+  drained?: { promise: Promise<void>; resolve(): void };
   used: boolean;
   linked: Set<string>;
   resized?: boolean;
@@ -680,7 +686,6 @@ export type JournalRecordLike = {
   card?: unknown;
 };
 
-const PREWARM_SANDBOX_TOOLS = new Set(["spawn_agent", "code"]);
 const PREWARM_SANDBOX_TTL_MS = 15_000;
 
 export class PiConversationRuntime {
@@ -717,7 +722,8 @@ export class PiConversationRuntime {
     transport: () => this.#agentLogTransport(),
     report: (error) => this.#options.report(error),
     onAppend: (stat) => this.#options.log("pi_agent_log_append", stat),
-    prepare: async (message) => await this.#inlineMessage(message),
+    // Keep stored image references. A computer moving the task resolves them on import
+    // (withImageBytes); expanding every log entry here duplicates the entire image batch.
     context: BACKGROUND_CONTEXT,
   });
 
@@ -873,14 +879,6 @@ export class PiConversationRuntime {
       waitUntil: (work) => this.#options.waitUntil(work),
       fetch: send,
     });
-  }
-
-  async #inlineMessage(message: Message): Promise<Message> {
-    const images = this.#options.images;
-    if (!images || typeof message.content === "string") return message;
-    const parts = message.content as ReadonlyArray<{ type: string }>;
-    const content = await images.inlineContent(parts);
-    return content === parts ? message : ({ ...message, content: [...content] } as Message);
   }
 
   #access(): StellaGatewayAccess {
@@ -1257,15 +1255,20 @@ export class PiConversationRuntime {
         },
       },
       beginAgentRun: async (run, context) => {
-        const authority = await this.#runAuthority(run, context);
+        const inherited = await this.#runAuthority(run, context);
+        const authority = { ...inherited };
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
-        const admission = await this.#gate(authority).admit({
+        const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
+          managedAgentRun: authority.execution.engine === "stella",
           turnId,
           conversationId: authority.conversationId,
           expectedGeneration: authority.ownerGeneration,
-        });
+        }));
         if (!admission.ok) throw new Error(admission.message);
+        // Bind the signed capability to this run's actual hold, never a parent
+        // or dispatch allowance shared by several parallel agents.
+        authority.budgetMicroCents = admission.snapshot.allowance.budgetMicroCents;
         const { harness, root } = await this.open();
         const guard = await this.#options.agentGuard?.(authority, turnId).catch(async (error: unknown) => {
           await this.#gate(authority).release({ turnId }).catch(() => undefined);
@@ -1598,6 +1601,8 @@ export class PiConversationRuntime {
 
   #computeHost(): PiComputeHost {
     return {
+      images: this.#options.images,
+      storeDetails: (stream) => stagePiDetails(piDatabase(this.#options.storage), stream),
       env: this.#options.env,
       storage: this.#options.storage,
       log: this.#options.log,
@@ -1608,7 +1613,11 @@ export class PiConversationRuntime {
     };
   }
 
-  async #attachedTool(call: PiAttachedToolCall, context: Context): Promise<SerializedAgentToolResult> {
+  async #attachedTool(
+    call: PiAttachedToolCall,
+    context: Context,
+    retry?: { resume: boolean },
+  ): Promise<SerializedAgentToolResult> {
     const toolRequestedAt = Date.now();
     const toolT0 = performance.now();
     const { harness } = await this.open();
@@ -1622,6 +1631,11 @@ export class PiConversationRuntime {
     });
     const isFirstTool = !held.used;
     held.inFlight += 1;
+    if (!held.drained) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => (resolve = done));
+      held.drained = { promise, resolve };
+    }
     const signal = context.abortSignal;
     const stop = () => {
       void this.#endLease(agentConversationId, { aborted: true }).catch((error: unknown) => this.#options.report(error));
@@ -1636,7 +1650,7 @@ export class PiConversationRuntime {
       const callStart = performance.now();
       const { record } = held.lease;
       const sentKey = `${attachedCallSentPrefix(agentConversationId)}${record.turnId}:${call.callId}`;
-      const resume = (await this.#options.storage.get<AttachedCallSent>(sentKey)) !== undefined;
+      const resume = retry?.resume ?? ((await this.#options.storage.get<AttachedCallSent>(sentKey)) !== undefined);
       const sent: AttachedCallSent = {
         at: Date.now(),
         turnId: record.turnId,
@@ -1644,7 +1658,7 @@ export class PiConversationRuntime {
         settled: false,
       };
       await this.#options.storage.put(sentKey, sent);
-      let result: SerializedAgentToolResult;
+      let result: SerializedAgentToolResult | "not_dispatched";
       try {
         result = await held.lease.call({
           toolCallId: call.callId,
@@ -1657,6 +1671,13 @@ export class PiConversationRuntime {
         if (resume) {
           void this.#releaseParked(agentConversationId, false).catch((error: unknown) => this.#options.report(error));
         }
+      }
+      // Only a pre-dispatch refusal can be retried. Preserve resume-only delivery
+      // across generations, even if the previous daemon never saw this request.
+      if (result === "not_dispatched") {
+        if (retry) throw new Error("The replacement workspace was lost before the call could be sent.");
+        signal?.throwIfAborted();
+        return this.#attachedTool(call, context, { resume });
       }
       if (isFirstTool) {
         this.#options.log("pi_agent_first_tool_timing", {
@@ -1677,12 +1698,18 @@ export class PiConversationRuntime {
       if (error instanceof Error && error.message === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
         this.#driveMissing.set(agentConversationId, active.turnId);
       }
-      void this.#dropLease(agentConversationId, held).catch((dropError: unknown) => this.#options.report(dropError));
       const budget = containerBudgetMessage(error);
+      // Keep the bridge alive for quiesce when the next tool was denied.
+      const drop = this.#dropLease(agentConversationId, held, Boolean(budget)).catch((dropError: unknown) => this.#options.report(dropError));
+      if (budget) await drop;
       throw budget ? new Error(budget) : error;
     } finally {
       signal?.removeEventListener("abort", stop);
       held.inFlight -= 1;
+      if (!held.inFlight) {
+        held.drained?.resolve();
+        held.drained = undefined;
+      }
     }
   }
 
@@ -1861,50 +1888,20 @@ export class PiConversationRuntime {
     return entry.promise;
   }
 
-  #modelsWithSpeculativePrewarm() {
-    const self = this;
-    return new Proxy(this.#models, {
-      get(target, key, receiver) {
-        if (key === "streamSimple") {
-          return (...args: Parameters<typeof target.streamSimple>) => {
-            const inner = target.streamSimple(...args);
-            const origIter = inner[Symbol.asyncIterator].bind(inner);
-            (inner as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* () {
-              for await (const event of { [Symbol.asyncIterator]: origIter }) {
-                if (event.type === "toolcall_start") {
-                  const partial = (event as { partial?: { content?: Array<{ type?: string; name?: string }> }; contentIndex?: number });
-                  const block = partial.partial?.content?.[partial.contentIndex ?? -1];
-                  const toolName = block?.type === "toolCall" ? block.name : undefined;
-                  if (toolName && PREWARM_SANDBOX_TOOLS.has(toolName)) {
-                    const authority = self.#binding?.authority ?? self.#state?.authority;
-                    if (authority) self.#prewarmSandbox(authority);
-                  }
-                }
-                yield event;
-              }
-            };
-            return inner;
-          };
-        }
-        const value = Reflect.get(target, key, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  }
-
   async #lease(agentConversationId: ConversationId, active: ActiveRun, context: Context): Promise<AgentLease> {
     if (this.#driveMissing.get(agentConversationId) === active.turnId) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
     const current = this.#leases.get(agentConversationId);
-    if (current) {
-      const held = await current;
-      if (held.inFlight > 0 || held.lease.expiresAt - Date.now() > LEASE_RENEW_MS) return held;
-      if (this.#leases.get(agentConversationId) === current) {
-        this.#leases.delete(agentConversationId);
-        await this.#releaseLease(agentConversationId, held, {}, { renewing: true });
+    const held = current && (await current);
+    if (this.#leases.get(agentConversationId) !== current) return this.#lease(agentConversationId, active, context);
+    if (held && !held.lease.stale && (held.inFlight > 0 || held.lease.expiresAt - Date.now() > LEASE_RENEW_MS)) return held;
+    // Publish one replacement promise before yielding. Concurrent callers must
+    // neither race teardown nor release the new holder's slot or broker.
+    const opening = (async (previous?: AgentLease): Promise<AgentLease> => {
+      if (previous) {
+        await previous.drained?.promise;
+        await this.#releaseLease(agentConversationId, previous, {}, { renewing: true });
+        context.abortSignal?.throwIfAborted();
       }
-      return await this.#lease(agentConversationId, active, context);
-    }
-    const opening = (async (): Promise<AgentLease> => {
       const { authority } = active;
       const { harness } = await this.open();
       const role = await harness.snapshot(StellaAgentDoc, agentConversationId, context);
@@ -1928,7 +1925,7 @@ export class PiConversationRuntime {
       const held: AgentLease = { lease, threadId, inFlight: 0, used: false, linked: new Set() };
       this.#live.set(`${lease.record.turnId}:${lease.record.attemptGeneration}`, held);
       return held;
-    })();
+    })(held);
     this.#leases.set(agentConversationId, opening);
     opening.catch(() => {
       if (this.#leases.get(agentConversationId) === opening) this.#leases.delete(agentConversationId);
@@ -1976,12 +1973,12 @@ export class PiConversationRuntime {
     if (held) await this.#releaseLease(agentConversationId, held, end);
   }
 
-  async #dropLease(agentConversationId: number, held: AgentLease): Promise<void> {
+  async #dropLease(agentConversationId: number, held: AgentLease, save = false): Promise<void> {
     const current = this.#leases.get(agentConversationId);
     if (!current || (await current.catch(() => undefined)) !== held) return;
     if (this.#leases.get(agentConversationId) !== current) return;
     this.#leases.delete(agentConversationId);
-    await this.#releaseLease(agentConversationId, held, { aborted: true });
+    await this.#releaseLease(agentConversationId, held, save ? {} : { aborted: true });
   }
 
   async #releaseLease(
@@ -1993,7 +1990,7 @@ export class PiConversationRuntime {
     const { lease } = held;
     const { record } = lease;
     if (end.aborted) lease.abort();
-    const up = !end.aborted && held.used && (await lease.ready.then(() => true, () => false));
+    const up = !end.aborted && !lease.lost && held.used && (await lease.ready.then(() => true, () => false));
     let background: AgentBackgroundWork | undefined;
     if (up) {
       try {
@@ -2052,6 +2049,7 @@ export class PiConversationRuntime {
       this.#options.report(error),
     );
     await this.#releaseParked(agentConversationId, true).catch((error: unknown) => this.#options.report(error));
+    if (options.renewing) return; // Redelivery within the turn must still be resume-only.
     const sent = await this.#options.storage.list<AttachedCallSent>({ prefix: attachedCallSentPrefix(agentConversationId) });
     const done = [...sent].filter(([, marker]) => marker.settled).map(([key]) => key);
     if (done.length > 0) await this.#options.storage.delete(done);
@@ -2406,7 +2404,8 @@ export class PiConversationRuntime {
   }
 
   open(): Promise<Opened> {
-    this.#opening ??= (async () => {
+    if (this.#opening) return this.#opening;
+    const opening: Promise<Opened> = (async () => {
       const kept = await this.#options.storage.get<PiAgentState>(PI_AGENT_STATE_KEY);
       for (const [key, agent] of await this.#options.storage.list<ThreadAgent>({ prefix: THREAD_AGENT_PREFIX })) {
         this.#threadAgents.set(key.slice(THREAD_AGENT_PREFIX.length), agent);
@@ -2419,13 +2418,17 @@ export class PiConversationRuntime {
         this.#options.log("pi_tables_kept_before_upgrade", {});
       }
       if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version, ToolTask.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
-      const storage = await openDurableObjectSqliteStorage(this.#options.storage);
+      const storage = await openDurableObjectSqliteStorage(piStorage(this.#options.storage));
       const handoffAt = parseHandoffTokens(this.#options.env.STELLA_HANDOFF_AT_TOKENS);
       let rootId: ConversationId | undefined;
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          models: this.#modelsWithSpeculativePrewarm(),
+          settings: cloudHarnessSettings(this.#options.log),
+          models: cloudPiModels(this.#models, () => {
+            const authority = this.#binding?.authority ?? this.#state?.authority;
+            if (authority) this.#prewarmSandbox(authority);
+          }),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           sources: this.#sources(),
@@ -2436,7 +2439,7 @@ export class PiConversationRuntime {
             ...(this.#claudeCode ? [this.#claudeCode.extension(CLAUDE_CODE_SCOPE)] : []),
             this.#agentLog.extension(),
             nextMessageExtension((conversation) => conversation === rootId && this.#options.userWaiting()),
-            ...(this.#options.images ? [conversationImagesExtension(this.#options.images)] : []),
+            ...(this.#options.images ? [conversationImagesExtension(this.#options.images, this.#options.storage)] : []),
           ],
           turnLimits: {
             ...(this.#claudeCode ? { engines: [this.#claudeCode] } : {}),
@@ -2449,7 +2452,6 @@ export class PiConversationRuntime {
       this.#harnessRef = harness;
       // A storage error fails the pi session for good (pi-durable 1.2): the next use opens it again from storage,
       // and clients attach to the new one.
-      const opening = this.#opening;
       void harness.closed.then((end) => {
         if (end.kind !== "failed" || this.#opening !== opening) return;
         this.#opening = undefined;
@@ -2474,10 +2476,11 @@ export class PiConversationRuntime {
         agents: { startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory },
       };
     })().catch((error: unknown) => {
-      this.#opening = undefined;
+      if (this.#opening === opening) this.#opening = undefined;
       throw error;
     });
-    return this.#opening;
+    this.#opening = opening;
+    return opening;
   }
 
   async bind(binding: PiTurnBinding): Promise<() => void> {
@@ -3227,15 +3230,16 @@ export class PiConversationRuntime {
   }
 }
 
-const conversationImagesExtension = (images: ConversationImages) =>
+const conversationImagesExtension = (images: ConversationImages, storage: DurableObjectStorage) =>
   defineExtension({
     name: "stella-conversation-images",
     hooks: [
       hook(ToolTask, {
         afterTool: async (_call, result) => {
-          if (!result.output) return undefined;
-          const output = await images.storeContent(result.output);
-          return output === result.output ? undefined : { ...result, output: [...output] };
+          const output = result.output && await images.storeContent(result.output);
+          const details = result.details === undefined ? undefined : await projectPiDetails(piDatabase(storage), result.details);
+          if (output === result.output && details === result.details) return undefined;
+          return { ...result, ...(output ? { output: [...output] } : {}), ...(details !== undefined ? { details } : {}) };
         },
       }),
     ],

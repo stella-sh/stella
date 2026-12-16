@@ -108,3 +108,19 @@ export type BillingCalls = {
 export type BillingViews = {
   "billing.status": { args: Record<string, never>; result: BillingStatus };
 };
+
+/** A custom purchase is an exact dollar amount. Never round a smaller entry up to the minimum. */
+export function creditPurchaseInput(custom: string, preset: number | null, options: BillingStatus["creditPurchase"]) {
+  const text = custom.trim().replace(",", ".");
+  const amountCents = !text
+    ? preset
+    : /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)
+      ? Math.round(Number(text) * 100)
+      : null;
+  if (amountCents === null) return { error: "invalid", amountCents: null } as const;
+  // A client may still have a cached status from before the $5 floor.
+  const minAmountCents = Math.max(500, options.minAmountCents);
+  if (amountCents < minAmountCents) return { error: "min", amountCents: null, minAmountCents } as const;
+  if (amountCents > options.maxAmountCents) return { error: "max", amountCents: null } as const;
+  return { error: null, amountCents } as const;
+}

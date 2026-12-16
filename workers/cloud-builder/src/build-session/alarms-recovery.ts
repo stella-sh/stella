@@ -684,6 +684,7 @@ export const reconcileAgentCheckpointAfterQuiescence = async (
           requestFingerprint: current.requestFingerprint,
           createdAt: current.createdAt,
           operationId: current.operationId,
+          manifestId: current.manifestId,
           payload: current.payload,
         };
         await transaction.put(operationKey, resumed);

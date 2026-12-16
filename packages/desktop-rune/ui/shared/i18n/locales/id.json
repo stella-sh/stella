@@ -3905,6 +3905,7 @@
       "manageUsage": "Kelola penggunaan",
       "detailsLabel": "Semua akun dan komputer",
       "detailsLabelChatgpt": "Semua akun",
+      "cloudSwitchAtLimit": "Di cloud, ganti akun saat batas penggunaan tercapai",
       "accountsLabel": "Akun",
       "computersLabel": "Komputer",
       "addAccount": "Tambah akun",
@@ -4407,7 +4408,7 @@
     },
     "anonymousCounts": {
       "title": "Kirim hitungan penggunaan anonim",
-      "description": "Menghitung instalasi dan penggunaan harian dengan ID acak. Tidak pernah pesan atau file Anda.",
+      "description": "Menghitung instalasi, penggunaan harian, dan jenis AI yang menjawab. Tidak pernah pesan atau file Anda.",
       "error": "Pengaturan ini tidak dapat diubah. Coba lagi."
     },
     "thisComputerWork": {

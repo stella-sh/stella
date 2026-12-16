@@ -3926,6 +3926,7 @@
       "manageUsage": "Kullanımı yönet",
       "detailsLabel": "Tüm hesaplar ve bilgisayarlar",
       "detailsLabelChatgpt": "Tüm hesaplar",
+      "cloudSwitchAtLimit": "Bulutta, kullanım sınırına ulaşılınca hesap değiştir",
       "accountsLabel": "Hesaplar",
       "computersLabel": "Bilgisayarlar",
       "addAccount": "Hesap ekle",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Anonim kullanım sayıları gönder",
-      "description": "Kurulumları ve günlük kullanımı rastgele bir kimlikle sayar. Mesajlarınız veya dosyalarınız asla dahil değildir.",
+      "description": "Kurulumları, günlük kullanımı ve yanıt veren yapay zekâ türünü sayar. Mesajlarınız veya dosyalarınız asla dahil değildir.",
       "error": "Bu ayar değiştirilemedi. Tekrar dene."
     },
     "thisComputerWork": {

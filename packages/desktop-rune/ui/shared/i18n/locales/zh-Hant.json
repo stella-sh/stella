@@ -3905,6 +3905,7 @@
       "manageUsage": "管理用量",
       "detailsLabel": "所有帳戶和電腦",
       "detailsLabelChatgpt": "所有帳戶",
+      "cloudSwitchAtLimit": "在雲端達到用量上限時切換帳號",
       "accountsLabel": "帳戶",
       "computersLabel": "電腦",
       "addAccount": "新增帳戶",
@@ -4407,7 +4408,7 @@
     },
     "anonymousCounts": {
       "title": "傳送匿名使用計數",
-      "description": "以隨機 ID 統計安裝次數與每日使用情況。絕不包含你的訊息或檔案。",
+      "description": "統計安裝次數、每日使用情況與回答的 AI 類型。絕不包含你的訊息或檔案。",
       "error": "無法變更此設定。請再試一次。"
     },
     "thisComputerWork": {

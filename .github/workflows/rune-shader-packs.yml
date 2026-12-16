@@ -6,6 +6,8 @@ name: Rune shader packs (Windows DXBC)
 # first launch). This runs the regen on a hosted Windows runner for any stella-sh/rune commit and uploads
 # the changed files as a patch, with `runtime_compiles` from shader_first_use before and after.
 # Apply: `git apply --binary rune-dxbc.patch` in a stella-sh/rune checkout of that commit, commit, push.
+# Stella's own shaders (packages/desktop-rune/engine/src/dxbc) need the same when the keys change: pass
+# stella_hlsl_ref, and the artifact also holds stella/wgpu_dxbc.bin and stella/wgpu_dxbc_table.rs to copy there.
 # Start it: `gh workflow run rune-shader-packs.yml -f rune_ref=<sha|branch>`, or push any commit to a branch
 # named `rune-shader-packs/<rune sha or branch>` (the branch's own tree is not used).
 
@@ -15,6 +17,9 @@ on:
       rune_ref:
         description: "stella-sh/rune commit or branch"
         required: true
+      stella_hlsl_ref:
+        description: "Optional: a branch of this repo with Stella's own captured HLSL in desktop-hlsl/ (<key>.hlsl + .args); also builds the desktop engine's src/dxbc pack"
+        required: false
   push:
     branches: ["rune-shader-packs/**"]
 
@@ -64,6 +69,8 @@ jobs:
           git checkout --detach "$RUNE_REF" 2>/dev/null || git checkout --detach "origin/$RUNE_REF"
           echo "RUNE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           git log -1 --format='%H %s'
+          # Compiles (and counts) what the direct DX12 backend's archives lack, as Stella's engine does.
+          if grep -q '^stella-wgsl' crates/rune-gpu/Cargo.toml; then echo "WGSL_FEATURES=--features rune-gpu/stella-wgsl" >> "$GITHUB_ENV"; fi
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -74,16 +81,29 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/before.json"
+          cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use | tee "$RUNNER_TEMP/before.json"
+
+      # Since upstream's direct DX12 backend, each crate's built-ins also have an offline DXBC archive.
+      - name: Regenerate the offline DXBC archives
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          if grep -q '"--dxbc"' tools/shader-precompile/src/main.rs 2>/dev/null; then
+            cargo run --manifest-path tools/shader-precompile/Cargo.toml -- --dxbc | tee -a "$RUNNER_TEMP/summary.txt"
+            cargo run --manifest-path tools/shader-precompile/Cargo.toml -- --dxbc --check
+          fi
 
       - name: Capture the HLSL every built-in pipeline compiles
         working-directory: rune
         run: |
           set -euo pipefail
-          RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light --example shader_first_use
-          ls "$RUNNER_TEMP/hlsl" | grep -c '\.hlsl$'
+          RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use
+          # None when the offline archives cover every built-in: then there is no wgpu pack to rebuild.
+          mkdir -p "$RUNNER_TEMP/hlsl"
+          echo "CAPTURED=$(find "$RUNNER_TEMP/hlsl" -name '*.hlsl' | wc -l | tr -d ' ')" | tee -a "$GITHUB_ENV" "$RUNNER_TEMP/summary.txt"
 
       - name: Regenerate the uber/pass bytecode and the wgpu pack
+        if: env.CAPTURED != '0'
         working-directory: rune
         run: |
           set -euo pipefail
@@ -91,7 +111,8 @@ jobs:
           table=crates/rune-render/src/uber/wgpu_dxbc_table.rs
           [ -f "$table" ] || table=crates/rune/src/render/uber/wgpu_dxbc_table.rs
           old_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
-          cargo run --release -p rune --example regen_dxbc
+          # It reads the HLSL wgpu-hal logs, which the direct backend doesn't go through.
+          grep -q '"--dxbc"' tools/shader-precompile/src/main.rs 2>/dev/null || cargo run --release -p rune --example regen_dxbc
           cargo run --release -p rune --example regen_wgpu_dxbc -- "$RUNNER_TEMP/hlsl"
           new_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
           {
@@ -105,9 +126,27 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/after.json"
+          cargo run --release -p rune-light $WGSL_FEATURES --example shader_first_use | tee "$RUNNER_TEMP/after.json"
           echo "before: $(cat "$RUNNER_TEMP/before.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
           echo "after: $(cat "$RUNNER_TEMP/after.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
+
+      - name: Check out Stella's captured HLSL
+        if: inputs.stella_hlsl_ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.stella_hlsl_ref }}
+          path: stella-hlsl
+          persist-credentials: false
+
+      - name: Build the desktop engine's pack
+        if: inputs.stella_hlsl_ref
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          out="$(cygpath -m "$RUNNER_TEMP")/out/stella"
+          mkdir -p "$out"
+          cargo run --release -p rune --example regen_wgpu_dxbc -- --out "$out/wgpu_dxbc.bin" "$out/wgpu_dxbc_table.rs" "$(cygpath -m "$GITHUB_WORKSPACE")/stella-hlsl/desktop-hlsl"
+          echo "Stella pack keys: $(grep -c '("[0-9a-f]\{32\}"' "$out/wgpu_dxbc_table.rs")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
 
       - name: Patch
         working-directory: rune

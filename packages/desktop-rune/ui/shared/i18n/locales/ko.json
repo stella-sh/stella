@@ -3905,6 +3905,7 @@
       "manageUsage": "사용량 관리",
       "detailsLabel": "모든 계정과 컴퓨터",
       "detailsLabelChatgpt": "모든 계정",
+      "cloudSwitchAtLimit": "클라우드에서 사용 한도에 도달하면 계정 전환",
       "accountsLabel": "계정",
       "computersLabel": "컴퓨터",
       "addAccount": "계정 추가",
@@ -4407,7 +4408,7 @@
     },
     "anonymousCounts": {
       "title": "익명 사용 집계 보내기",
-      "description": "무작위 ID로 설치와 일일 사용을 집계합니다. 메시지나 파일은 절대 포함되지 않습니다.",
+      "description": "설치, 일일 사용, 답변한 AI의 종류를 집계합니다. 메시지나 파일은 절대 포함되지 않습니다.",
       "error": "이 설정을 변경하지 못했습니다. 다시 시도하세요."
     },
     "thisComputerWork": {

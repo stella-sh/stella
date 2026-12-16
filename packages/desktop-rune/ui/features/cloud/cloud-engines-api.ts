@@ -28,6 +28,7 @@ export const cloudEnginesApi = {
       accountId,
       ...(deviceId ? { deviceId } : {}),
     }),
+  setChatGptSwitchAtLimit: (on: boolean) => backendClient.call("engines.setChatGptSwitchAtLimit", { on }),
   startClaudeCloudLogin: (email?: string) =>
     backendClient.call("engines.startClaudeCloudLogin", email ? { email } : {}),
   finishClaudeCloudLogin: (loginId: string, code: string) =>

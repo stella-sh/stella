@@ -3926,6 +3926,7 @@
       "manageUsage": "Hallitse käyttöä",
       "detailsLabel": "Kaikki tilit ja tietokoneet",
       "detailsLabelChatgpt": "Kaikki tilit",
+      "cloudSwitchAtLimit": "Vaihda pilvessä tiliä, kun käyttöraja tulee täyteen",
       "accountsLabel": "Tilit",
       "computersLabel": "Tietokoneet",
       "addAccount": "Lisää tili",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Lähetä anonyymejä käyttömääriä",
-      "description": "Laskee asennukset ja päivittäisen käytön satunnaisella tunnisteella. Ei koskaan viestejäsi tai tiedostojasi.",
+      "description": "Laskee asennukset, päivittäisen käytön ja sen, millainen tekoäly vastaa. Ei koskaan viestejäsi tai tiedostojasi.",
       "error": "Asetusta ei voitu muuttaa. Yritä uudelleen."
     },
     "thisComputerWork": {

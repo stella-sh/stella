@@ -4,9 +4,12 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { assistantMessageHasUsableOutput } from "@stella/runtime/kernel/agent-runtime/run-shared.js";
 import type { TurnEventEvent } from "@stella/contracts/turn-plane/owner-events";
+import type { RpcResponse } from "@stella/contracts/backend/protocol";
+import type { AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import { attachmentImageKey, prepareAttachmentImage } from "../attachment-images.js";
 import { sha256Hex } from "../hash.js";
 import { deliverOwnerEvents } from "../owner-events.js";
+import { ownerGateStub } from "../rpc-release.js";
 import { crewScopeForConversation } from "../slack/scope.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import {
@@ -35,6 +38,7 @@ import {
   json,
   errorMessage,
   log,
+  sharesUserChat,
   truncateMessage,
 } from "./support.js";
 import { OrchestratorOwner } from "./owner.js";
@@ -465,6 +469,7 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
       this.journal.setTurnSpan(turn.turnId, row.seq);
       this.journal.setTurnTerminal(turn.turnId, phase, now);
       this.publish(row.record);
+      if (phase === "completed" && sharesUserChat(turn)) this.noteAnsweredBy(turn);
     } catch (error) {
       log("error", "conversation_terminal_record_failed", {
         turnId: turn.turnId,
@@ -480,6 +485,30 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
         turnId: turn.turnId,
         message: errorMessage(error),
       }),
+    );
+  }
+
+  private answeredToday = { day: "", engines: new Set<AnswerEngine>() };
+
+  protected noteAnsweredBy(turn: Pick<ChatTurnRequest, "ownerId" | "ownerGeneration" | "turnId">): void {
+    const engine = this.journal.answerEngineOfTurn(turn.turnId);
+    if (!engine) return;
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.answeredToday.day !== day) this.answeredToday = { day, engines: new Set() };
+    const { engines } = this.answeredToday;
+    if (engines.has(engine)) return;
+    this.ctx.waitUntil(
+      (async () => {
+        const response = (await ownerGateStub(this.env.OWNER_GATES, turn.ownerId).ownerInternal({
+          name: "answerDays.note",
+          args: { engine },
+          ownerGeneration: turn.ownerGeneration,
+        })) as RpcResponse;
+        if (!response.ok) throw new Error(response.error.message);
+        if ((response.value as { counted?: boolean }).counted) engines.add(engine);
+      })().catch((error: unknown) =>
+        log("error", "answer_day_note_failed", { turnId: turn.turnId, message: errorMessage(error) }),
+      ),
     );
   }
 

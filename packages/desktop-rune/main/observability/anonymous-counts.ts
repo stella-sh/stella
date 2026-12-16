@@ -30,6 +30,8 @@ import {
   isStarterTap,
   isNextStepAction,
   NEXT_STEP_CAP,
+  anonymousCountDetail,
+  anonymousCountIsRevised,
   anonymousCountOnceKey,
   isAnonymousCountsAck,
   type AnonymousCountEngine,
@@ -49,9 +51,12 @@ import {
   type LinuxSessionType,
   type HardwareEvent,
 } from "@stella/contracts/telemetry/anonymous-counts";
+import type { DesktopAnonymousCountsState } from "@stella/contracts/desktop/desktop-types";
 import { isInstallGuideId, type InstallSourcePlan } from "@stella/contracts/install-source";
+import { answerEngineSet, isAnswerEngine, isAnswerEngineSet, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import {
   getAnonymousCountsEnabled,
+  getAnonymousCountsTurnedOff,
   getOnboardingCompleted,
   loadLocalPreferences,
   setAnonymousCountsEnabled,
@@ -75,8 +80,11 @@ const sendKey = (id: string): string => createHash("sha256").update(id).digest("
 
 type CountedSend = { key: string; alias?: string; id: string; atMs: number; engine: AnonymousCountEngine; done?: true };
 
+type AnsweredDay = { day: string; id: string; atMs: number; engines: AnswerEngine[] };
+
 type CountsState = {
   sends?: CountedSend[];
+  answered?: AnsweredDay;
   installId: string;
   recorded: Record<string, true>;
   lastActiveDay: string | null;
@@ -106,7 +114,7 @@ type IntentRule =
     }
   | { kind: "new-install-once"; event: AnonymousCountEvent }
   | { kind: "message"; key: string; alias?: string; engine: AnonymousCountEngine }
-  | { kind: "result"; key: string; outcome: Exclude<MessageOutcome, "pending"> }
+  | { kind: "result"; key: string; outcome: Exclude<MessageOutcome, "pending">; answeredBy?: AnswerEngine }
   | { kind: "day1"; engine: AnonymousCountEngine }
   | { kind: "first-day-once"; event: AnonymousCountEvent }
   | { kind: "next-step"; action: NextStepAction }
@@ -225,7 +233,7 @@ const onceKey = anonymousCountOnceKey;
  */
 class CountsUnavailable extends Error {}
 
-export type AnonymousCountsStatus = { available: boolean; enabled: boolean };
+export type AnonymousCountsStatus = DesktopAnonymousCountsState;
 
 type AnonymousCountsOptions = {
   stellaDataDirPath: string;
@@ -294,7 +302,32 @@ export const readAnonymousCountsConsent = (stellaDataDir: string): "on" | "off" 
   return prefs.telemetryEnabled === false ? "off" : "on";
 };
 
+const isAnsweredDay = (value: unknown): value is AnsweredDay => {
+  const item = value as Partial<AnsweredDay> | null | undefined;
+  return (
+    typeof item?.day === "string" &&
+    isAnonymousCountsInstallId(item.id) &&
+    Number.isSafeInteger(item.atMs) &&
+    isAnswerEngineSet(item.engines)
+  );
+};
+
 const cloneState = (state: CountsState): CountsState => structuredClone(state);
+
+// One row a day: the set grows under the id its first answer took.
+const noteAnsweredBy = (state: CountsState, engine: AnswerEngine, atMs: number, id: string): void => {
+  const day = localDay(new Date(atMs));
+  const held = state.answered?.day === day ? state.answered : { day, id, atMs, engines: [] };
+  if (held.engines.includes(engine)) return;
+  const answered = { ...held, engines: answerEngineSet([...held.engines, engine]) };
+  state.answered = answered;
+  state.queue = state.queue.filter((item) => item.eventId !== answered.id);
+  state.queue.push({
+    eventId: answered.id,
+    occurredAtMs: answered.atMs,
+    event: { type: "answered_by", engines: answered.engines },
+  });
+};
 
 const applyIntent = (state: CountsState, intent: Intent): boolean => {
   const push = (eventId: string, event: AnonymousCountEvent) => {
@@ -345,7 +378,10 @@ const applyIntent = (state: CountsState, intent: Intent): boolean => {
       });
       if (rule.outcome === "answered" && !state.recorded.first_reply) {
         state.recorded.first_reply = true;
-        push(intent.id, { type: "first_reply", engine: send.engine });
+        push(intent.id, { type: "first_reply", engine: rule.answeredBy ?? send.engine });
+      }
+      if (rule.outcome === "answered" && rule.answeredBy && intent.causeId) {
+        noteAnsweredBy(state, rule.answeredBy, intent.atMs, intent.causeId);
       }
       return true;
     }
@@ -676,6 +712,7 @@ export class AnonymousCounts {
     return {
       available: this.available(),
       enabled: getAnonymousCountsEnabled(this.options.stellaDataDirPath),
+      turnedOff: getAnonymousCountsTurnedOff(this.options.stellaDataDirPath),
     };
   }
 
@@ -941,7 +978,13 @@ export class AnonymousCounts {
       }
       case "message_result": {
         if (!validSendId(request.sendId) || !terminalOutcome(request.outcome)) return [];
-        return [this.intent({ kind: "result", key: sendKey(request.sendId), outcome: request.outcome })];
+        const answeredBy = isAnswerEngine(request.answeredBy) ? request.answeredBy : undefined;
+        return [
+          this.intent(
+            { kind: "result", key: sendKey(request.sendId), outcome: request.outcome, ...(answeredBy ? { answeredBy } : {}) },
+            true,
+          ),
+        ];
       }
       case "turn_error": {
         if (!isTurnErrorKind(request.kind)) return [];
@@ -1040,8 +1083,8 @@ export class AnonymousCounts {
         await Promise.all(names.map((name) => unlink(path.join(this.spoolDir, name)).catch(() => undefined)));
         if (!this.state && !(await stat(this.statePath).catch(() => null))) return false;
         const held = await this.load().catch(() => null);
-        if (held && (held.queue.length > 0 || held.sends?.length || (gen !== null && (held.gen ?? "") !== gen))) {
-          await this.save({ ...cloneState(held), queue: [], sends: [], ...(gen !== null ? { gen } : {}) }).catch(() => undefined);
+        if (held && (held.queue.length > 0 || held.sends?.length || held.answered || (gen !== null && (held.gen ?? "") !== gen))) {
+          await this.save({ ...cloneState(held), queue: [], sends: [], answered: undefined, ...(gen !== null ? { gen } : {}) }).catch(() => undefined);
         }
         return false;
       }
@@ -1080,6 +1123,7 @@ export class AnonymousCounts {
       if (stale) {
         next.queue = [];
         delete next.sends;
+        delete next.answered;
         next.gen = gen;
       }
       const applied = new Set(next.applied ?? []);
@@ -1157,9 +1201,9 @@ export class AnonymousCounts {
             const latest = await this.load();
             const queue = latest.queue.filter((item) => {
               if (!done.has(item.eventId)) return true;
-              // The result may have replaced a pending row while its POST was in flight.
+              // A later value may have replaced the row while its POST was in flight.
               const sent = events.find((candidate) => candidate.eventId === item.eventId)?.event;
-              return item.event.type === "message_outcome" && sent?.type === "message_outcome" && item.event.outcome !== sent.outcome;
+              return sent !== undefined && anonymousCountIsRevised(item.event) && anonymousCountDetail(item.event) !== anonymousCountDetail(sent);
             });
             await this.save({ ...cloneState(latest), queue });
           });
@@ -1340,6 +1384,7 @@ export class AnonymousCounts {
       ...(Array.isArray(parsed?.sends)
         ? { sends: parsed.sends.filter((send) => isAnonymousCountsInstallId(send?.id) && send.atMs >= Date.now() - MAX_EVENT_AGE_MS).slice(-MAX_APPLIED) }
         : {}),
+      ...(isAnsweredDay(parsed?.answered) ? { answered: parsed.answered } : {}),
       ...(Array.isArray(parsed?.applied)
         ? { applied: parsed.applied.filter((id): id is string => typeof id === "string").slice(-MAX_APPLIED) }
         : {}),

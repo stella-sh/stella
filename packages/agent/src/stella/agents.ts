@@ -411,6 +411,53 @@ const noteReportInput = async (
   }
 };
 
+/** The task a report says failed, in the cloud's wording or this computer's own (failedReport). */
+const failedReportFrom = (message: string): string | undefined => {
+  const heading = REPORT_HEADING.exec(message);
+  if (heading) return heading[1] === "failed" ? heading[2] : undefined;
+  return /^\[Task failed\]\ndescription: [^\n]*\nthread_id: (\S+)\n/u.exec(message)?.[1];
+};
+
+/** How a queued message settles when it was dropped unread because it no longer held. */
+const OUTDATED_INPUT = "outdated";
+
+/**
+ * Finds the reports that `threadId` failed which still wait unread for the agents of `home`, and returns what drops
+ * them: it has been given work again, or has reported since. A busy agent would otherwise read them as news and give up
+ * on a task that is running. A commit reads before it writes, so find first and drop after the commit's other reads.
+ */
+const outdatedFailures = async (tx: Tx, home: ConversationId, threadId: string): Promise<() => void> => {
+  const { agents } = await tx.doc(StellaAgentsDoc, home);
+  const waiting: Array<{ conversationId: number; requestId: string; message: string; agent?: AgentRecord }> = [];
+  for (const agent of Object.values(agents)) {
+    for (const { key, message } of agent.steers ?? []) {
+      if (failedReportFrom(message) === threadId) waiting.push({ conversationId: agent.conversationId, requestId: `steer:${key}`, message, agent });
+    }
+  }
+  for (const { id, input } of await liveReporters(tx, home)) {
+    if (!input.report || failedReportFrom(input.message) !== threadId) continue;
+    waiting.push({ conversationId: input.conversationId, requestId: `agent-msg:${id}`, message: input.message });
+  }
+  const drops: Array<() => void> = [];
+  for (const { conversationId, requestId, message, agent } of waiting) {
+    const submission = await tx.submissionByRequest(conversationId as ConversationId, requestId);
+    if (submission?.status !== "queued") continue;
+    const { items } = await tx.doc(InboxDoc, conversationId as ConversationId);
+    const at = () => items.findIndex((item) => item.id === submission.id);
+    const item = items[at()];
+    // Other messages can travel in the same input; those are still to be read.
+    if (!item || item.mode === "write" || item.content !== message) continue;
+    drops.push(() => {
+      items.splice(at(), 1);
+      tx.settleSubmission(submission.id, { status: "unanswered", reason: OUTDATED_INPUT });
+      const left = agent?.steers?.filter((steer) => `steer:${steer.key}` !== requestId);
+      if (agent && left?.length) agent.steers = left;
+      else if (agent) delete agent.steers;
+    });
+  }
+  return () => drops.forEach((drop) => drop());
+};
+
 export const remoteAgentHome = async (
   reader: Pick<ToolExecutionApi, "snapshot">,
   root: ConversationId,
@@ -1302,6 +1349,11 @@ export function stellaAgents(host: StellaAgentsHost) {
                 }
                 return { status: "running", checkpoint: { phase: "report", status: "canceled", stopped: true } };
               }
+              const dropOutdated = await outdatedFailures(
+                tx,
+                (self.parentConversationId as ConversationId | undefined) ?? runtime.conversationId,
+                threadId,
+              );
               admitted = await agent.admit(tx, {
                 type: "input",
                 content: [...(moveFailed ? [moveFailed] : []), ...carried, message].join("\n\n"),
@@ -1309,6 +1361,7 @@ export function stellaAgents(host: StellaAgentsHost) {
                 requestId: `agent-msg:${reporter.id}`,
               });
               await answerQueued(tx, agent, agentConversationId);
+              dropOutdated();
               return undefined;
             }, context);
             if (placementChanged) return;
@@ -1322,6 +1375,11 @@ export function stellaAgents(host: StellaAgentsHost) {
             ownSubmission = submission.id;
             const own = await submission.wait(context);
             settled = own;
+            if (own.status === "unanswered" && own.reason === OUTDATED_INPUT) {
+              end = { switched: true };
+              await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+              return;
+            }
             if (own.status === "unanswered" && own.reason !== "aborted") {
               await runtime
                 .commit(async (tx) => {
@@ -4041,6 +4099,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           text: args.message,
         });
       }
+      const dropOutdated = reported ? await outdatedFailures(tx, home, reported) : undefined;
       const reporter = await tx.createTask(
         Reporter,
         {
@@ -4057,6 +4116,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         { ownership: { kind: "conversation" }, background: true, conversationId: home },
       );
       state.calls[callKey] = { threadId: args.threadId, reporter };
+      dropOutdated?.();
       return undefined;
     }, context);
   };
@@ -4134,6 +4194,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
       if (!current) return [];
       await noteReportInput(tx, current.conversationId as ConversationId, args.inputId, args.prompt);
+      (await outdatedFailures(tx, root.id, threadId))();
       if (args.scheduled) current.scheduled = true;
       if (args.owesStarter && !owesStarterOf(current)) {
         // Fold in the answers it had already sent here, so the debt it carries in is cleared only by a newer one.
@@ -4237,6 +4298,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           args.signal?.addEventListener("abort", onLateAbort, { once: true });
           try {
             const end = await late.wait(context);
+            if (end.status === "unanswered" && end.reason === OUTDATED_INPUT) continue;
             if (end.status !== "done" || (end.type === "input" && end.answer > settled.answer)) settled = end;
           } finally {
             args.signal?.removeEventListener("abort", onLateAbort);
@@ -4456,6 +4518,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (!current || current.steers?.some((steer) => steer.key === args.key)) return false;
       await noteReportInput(tx, record!.conversationId as ConversationId, args.key, args.message);
       if (await takeStellaReply(tx, record!.conversationId as ConversationId, args.message)) return true;
+      const about = parseAgentReportId(args.key)?.threadId;
+      if (about) (await outdatedFailures(tx, root.id, about))();
       current.steers = [...(current.steers ?? []), { key: args.key, message: args.message }];
       return false;
     }, context);

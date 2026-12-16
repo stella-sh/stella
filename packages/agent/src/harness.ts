@@ -51,6 +51,9 @@ export const stellaHarnessSettings = (overrides: Partial<HarnessSettings> = {}):
   stream: { timeoutMs: MODEL_REQUEST_TIMEOUT_MS, maxRetries: 0 },
   retry: { enabled: true, maxRetries: 3, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 },
   compaction: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000, backgroundTokens: 24_576 },
+  // A busy agent takes in everything waiting for it at its next step, up to this much; the rest follows a step later.
+  // One message per step left a task with many helpers reading messages over an hour old.
+  steeringMode: { messages: 20, characters: 48_000 },
   ...overrides,
 });
 

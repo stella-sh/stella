@@ -28,6 +28,7 @@ export type {
 export type ExecResult = SandboxExecResult;
 
 export type ExecOptions = {
+  saving?: boolean;
   timeout?: number;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -92,6 +93,7 @@ export interface SandboxHandle extends Omit<ExecutionSession, "id"> {
     cwd?: string;
     env?: Record<string, string | undefined>;
     commandTimeoutMs?: number;
+    saveTarget?: SandboxSessionConfig["saveTarget"];
     normalize?: SandboxNormalizeWorkspace;
   }): Promise<ExecutionSession>;
   getSession(id: string): Promise<ExecutionSession>;
@@ -145,6 +147,7 @@ const scoped = (
         cwd: options.cwd ?? session?.cwd,
         env: env(options.env),
         timeoutMs: options.timeout ?? session?.commandTimeoutMs,
+        ...(options.saving ? { saving: true } : {}),
       }),
     readFile: (async (
       path: string,
@@ -250,6 +253,7 @@ export const sandboxClient = (
     createSession: async (options) => {
       const config: SandboxSessionConfig = {
         id: options.id,
+        ...(options.saveTarget ? { saveTarget: options.saveTarget } : {}),
         ...(options.cwd ? { cwd: options.cwd } : {}),
         ...(options.env ? { env: options.env } : {}),
         ...(options.commandTimeoutMs

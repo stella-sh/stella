@@ -234,27 +234,40 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
 
     const rune = isRuneViewSource(source);
     let isNew = !shown && !edited;
-    if (isNew && (rune || review.id || (!hasData && context.shoot))) {
+    if (isNew && !review.id && (rune || (!hasData && context.shoot))) {
       try {
         const existing = (await context.ownerInternal("viewIndex.get", { id: viewIndexId(context.conversationId, slug) })) as IndexedViewSource | null;
         isNew = !existing;
         savedData = existing?.data !== undefined ? { data: existing.data } : {};
-      } catch (error) {
-        if (review.id) return failure(`Couldn't check for a newer version. Retry with the same review id: ${error instanceof Error ? error.message : String(error)}`);
+      } catch {
         savedData = {};
       }
     }
     if (review.id && !isNew) return failure(reviewConflict);
     const drawnData = hasData ? { data: args.data } : (savedData ?? {});
     const pictured: CloudViewShotOutcome | null =
-      shown || review.id || (rune && !isNew) || !context.shoot
+      shown || (review.id && !review.recheck) || (rune && !isNew) || !context.shoot
         ? null
         : await context
             .shoot({ title, source, ...drawnData })
             .catch((error: unknown) => ({ missing: `the cloud couldn't draw it (${error instanceof Error ? error.message : String(error)})` }));
     signal?.throwIfAborted();
-    const shot = pictured && "shot" in pictured ? pictured.shot : null;
+    if (review.id) {
+      try {
+        if (await context.ownerInternal("viewIndex.get", { id: viewIndexId(context.conversationId, slug) })) return failure(reviewConflict);
+      } catch (error) {
+        return failure(`Couldn't check for a newer version. Retry with the same review id: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const shot = !review.id && pictured && "shot" in pictured ? pictured.shot : null;
     const picture = shot ? [{ type: "image" as const, data: shot.image, mimeType: shot.mimeType }] : [];
+    let warning = "";
+    if (rune && isNew) {
+      const checked = context.reviews.check(scope, slug, args, review.id, pictured);
+      if (checked.error) return { ...failure(checked.error), details: { viewReview: true } };
+      if (checked.note) return { content: [{ type: "text", text: checked.note + notice }, ...picture], details: { viewReview: true } };
+      warning = checked.warning ?? "";
+    }
     if (shot?.problem) {
       const line = shot.problem.line ? source.split("\n")[shot.problem.line - 1]?.trim() : "";
       const where = line ? `\n    ${shot.problem.line} | ${line.length > 160 ? `${line.slice(0, 160)}…` : line}` : "";
@@ -271,10 +284,6 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       };
     }
 
-    if (shot && rune && isNew) {
-      const note = context.reviews.start(scope, slug, args, shot);
-      return { content: [{ type: "text", text: note + notice }, ...picture], details: { viewReview: true } };
-    }
     if (review.id && !context.reviews.finish(review.id)) return failure(reviewConflict);
     const files = [
       {
@@ -324,7 +333,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       ...(kind ? { kind } : {}),
     };
     const reviewed = Boolean(review.id);
-    if (context.task) return await publishTaskView(context, version, { saved, reviewed, shot, pictured, misused, notice, edited, picture, bytes: sourceBytes.byteLength, args });
+    if (context.task) return await publishTaskView(context, version, { saved, reviewed, shot, pictured, misused, notice, warning, edited, picture, bytes: sourceBytes.byteLength, args });
     if (!shown) {
       try {
         await context.ownerInternal("viewIndex.record", version);
@@ -342,7 +351,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
           : " Nothing draws it in the cloud here, so there is no on-screen check; a runtime error shows on the card.";
     const text = `View "${title}" compiled${misused.length ? "" : " cleanly"} and is sent to the user's devices: it runs live on their phone, in the web chat and in Stella's desktop app, as a card in this reply that opens full size.${where}${drawn} To change it, call view again with slug "${slug}" and edits, or the whole new file: open copies swap to it and keep their state.${moved}${edited ? viewEditsSummary(edited) : ""}${notice}${shot ? `\n${viewShotNote(shot).trim()}` : ""}`;
     return {
-      content: [{ type: "text", text }, ...picture],
+      content: [{ type: "text", text: warning ? `${text}\n${warning}` : text }, ...picture],
       details: {
         filePath,
         slug,
@@ -351,6 +360,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         ...(kind ? { kind } : {}),
         bytes: sourceBytes.byteLength,
         ...(saved ? { drivePath: filePath } : {}),
+        ...(warning ? { viewWarning: warning } : {}),
         ...(shown || edited || reviewed ? { [SHOWN_ARGS_KEY]: args } : {}),
       },
     };
@@ -376,6 +386,7 @@ async function publishTaskView(
   outcome: {
     saved: boolean;
     reviewed: boolean;
+    warning: string;
     shot: CloudViewShot | null;
     pictured: CloudViewShotOutcome | null;
     misused: string[];
@@ -418,7 +429,7 @@ async function publishTaskView(
         : " Nothing draws it in the cloud here, so a runtime error shows only on the user's devices.";
   const text = `View "${title}" compiled${outcome.misused.length ? "" : " cleanly"}.${reached}${kept ? ` Name it in your report by its slug "${slug}"; Stella shows it in the chat when it helps.` : ""}${where}${drawn} To change it, call view again with slug "${slug}" and edits, or the whole new file: open copies swap to it and keep their state.${outcome.edited ? viewEditsSummary(outcome.edited) : ""}${outcome.notice}${outcome.shot ? `\n${viewShotNote(outcome.shot).trim()}` : ""}`;
   return {
-    content: [{ type: "text" as const, text }, ...outcome.picture],
+    content: [{ type: "text" as const, text: outcome.warning ? `${text}\n${outcome.warning}` : text }, ...outcome.picture],
     details: {
       filePath,
       slug,
@@ -426,6 +437,7 @@ async function publishTaskView(
       createdAt: version.createdAt,
       bytes: outcome.bytes,
       ...(outcome.saved ? { drivePath: filePath } : {}),
+      ...(outcome.warning ? { viewWarning: outcome.warning } : {}),
       ...(outcome.edited || outcome.reviewed ? { [SHOWN_ARGS_KEY]: outcome.args } : {}),
     },
   };

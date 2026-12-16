@@ -349,7 +349,7 @@ const stripHtml = (html: string): string =>
 
 const MAX_BODY_CHARS = 20_000;
 
-const messageBody = (payload: unknown): { text: string; attachments: JsonObject[] } => {
+const messageBody = (payload: unknown) => {
   const plain: string[] = [];
   const html: string[] = [];
   const attachments: JsonObject[] = [];
@@ -367,8 +367,9 @@ const messageBody = (payload: unknown): { text: string; attachments: JsonObject[
     if (Array.isArray(part.parts)) part.parts.forEach(walk);
   };
   walk(payload);
-  const text = plain.length > 0 ? plain.join("\n") : stripHtml(html.join("\n"));
-  return { text: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}…` : text, attachments };
+  const markup = html.join("\n");
+  const text = plain.join("\n").trim() || stripHtml(markup);
+  return { text: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}…` : text, attachments, html: markup };
 };
 
 const summarizeMessage = (message: JsonObject): JsonObject => {
@@ -1436,7 +1437,7 @@ export const reconcileGoogleAction = async (
 export const gmailFetcher = (accessToken: string): Fetcher => fetcherFor(accessToken);
 export const GMAIL_API = GMAIL;
 export const gmailHeader = headerOf;
-export const gmailMessageText = (payload: unknown): { text: string; attachments: JsonObject[] } => messageBody(payload);
+export const gmailMessageText = messageBody;
 
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);

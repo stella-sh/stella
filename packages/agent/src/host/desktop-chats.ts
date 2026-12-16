@@ -45,6 +45,7 @@ import { deviceEngineSignIns, deviceModelRefusal, type ExecutionContextSnapshot,
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { answerEngineOf } from "@stella/contracts/telemetry/answer-engine";
 import {
   isPiAgentText,
   mergePiEntries,
@@ -201,6 +202,7 @@ import { endTaskProcesses } from "@stella/runtime/kernel/shared/task-processes";
 
 const HISTORY_PAGE = 200;
 const NOT_TAKEN_ELSEWHERE = "not_taken";
+const RELAY_FAILED_TEXT = "Stella runs on another computer right now, and this message couldn't reach her there.";
 const CLIENT_PAGE_BYTES = 2 * 1024 * 1024;
 const VOICE_HISTORY_ENTRIES = 200;
 const LINKED_FILE_ENTRIES = 500;
@@ -2602,6 +2604,10 @@ export function desktopChats(options: DesktopChatsOptions) {
               onSafeguard: (event) => noteSafeguard(conversationId, { harness, root }, [event]),
               onSafeguardCard: (card, record) => applySafeguardCard(conversationId, { harness, root }, card, record),
               ...(brain ? { readBrain: () => brain.read() } : {}),
+              onRelayFailed: (requestId, message) => {
+                if (!userSend(requestId)) return;
+                options.emit({ conversationId, events: [{ type: "send_failed", requestId, message }] });
+              },
               resumed,
               context,
             })
@@ -3263,7 +3269,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       const message = (page.items[0] as unknown as PiEntry | undefined)?.model?.[0];
       if (message?.role !== "assistant") return;
       if (message.stopReason !== "stop" && message.stopReason !== "length") return;
-      tell({ status: !message.stella?.hidden && splitMessageReplyRefs(message).text ? "answered" : "no_reply" });
+      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) return tell({ status: "no_reply" });
+      const answeredBy = answerEngineOf(message);
+      tell({ status: "answered", ...(answeredBy ? { answeredBy } : {}) });
     } else if (record.status === "unanswered" && !chat.mirror?.handedOn(requestId)) {
       if (record.reason === "aborted" || record.reason === "withdrawn") tell({ status: "cancelled" });
       else if (record.entry !== undefined) {
@@ -3318,6 +3326,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (await chatGone(conversationId)) return { status: "gone" };
     const chat = await open(conversationId);
     const settled = await caughtUp(chat);
+    const relay = chat.mirror?.relayState(requestId);
+    if (relay === "failed") return { status: "unplaced", message: RELAY_FAILED_TEXT };
+    if (relay === "relaying") return { status: "pending" };
     if (await transcriptHasPrompt(chat, requestId)) return { status: "journaled" };
     const record = await submissionOf(chat, requestId);
     if (record?.type !== "input") return { status: "unknown", settled };
@@ -4575,6 +4586,8 @@ export function desktopChats(options: DesktopChatsOptions) {
         case "journaled": {
           const chat = await open(request.conversationId);
           const settled = await caughtUp(chat);
+          const relay = chat.mirror?.relayState(request.requestId);
+          if (relay !== undefined) return { journaled: false, settled: relay === "failed" };
           const journaled = await transcriptHasPrompt(chat, request.requestId);
           return { journaled, settled: journaled || settled };
         }

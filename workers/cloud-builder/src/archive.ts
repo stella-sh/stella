@@ -99,6 +99,18 @@ export class ConversationArchive {
   }
 
   private readonly piEntries: PiEntryArchive | null;
+  private piWrites = Promise.resolve();
+
+  // Erasure must not retire an R2 key while a prior PUT is still in flight.
+  private writePi<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.piWrites.then(work);
+    this.piWrites = next.then(() => undefined, () => undefined);
+    return this.track(next);
+  }
+
+  async *readColdPiEntry(id: string): AsyncGenerator<Uint8Array> {
+    if (this.piEntries) yield* this.piEntries.readColdEntry(id);
+  }
 
   get available(): boolean {
     return this.bucket !== undefined;
@@ -196,11 +208,10 @@ export class ConversationArchive {
     try {
       const prefix = await this.prefix();
       if (!prefix) return;
-      await this.piEntries.prune(
-        prefix,
-        () => this.sealed || this.journal.isDeleted(),
-        now,
-      );
+      await this.writePi(async () => {
+        await this.piEntries?.prune(prefix, () => this.sealed || this.journal.isDeleted(), now);
+        if (this.journal.purgePending()) await this.drainPurge();
+      });
     } catch (error) {
       this.log("error", "pi_entries_archive_failed", {
         message: error instanceof Error ? error.message : String(error),
@@ -483,7 +494,12 @@ export class ConversationArchive {
 
   /** Each archived pi entry object, rewritten without the entries `drop` names (given that object's entries in order). */
   async rewritePiEntries(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
-    return (await this.piEntries?.rewrite(drop)) ?? 0;
+    return this.writePi(async () => {
+      if (this.sealed || this.journal.isDeleted() || !this.piEntries) return 0;
+      const count = await this.piEntries.rewrite(drop);
+      if (this.journal.purgePending()) await this.drainPurge();
+      return count;
+    });
   }
   async readRange(
     fromSeq: number,

@@ -409,23 +409,26 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       // Review only a genuinely new Rune file. Never publish the first pass to
       // disk, Drive, history, an open tab or chat. Edits and HTML keep their paths.
       const rune = isRuneViewSource(source);
+      let warning = "";
       let unavailable: ViewShotOutcome | null = null;
       if ((rune || review.id) && !shown && !edited) {
-        const existing = await findView(filePath, context.conversationId ?? "", slug, options.lookup);
-        if (review.id && existing) return { error: reviewConflict };
-        if (!review.id && !existing) {
+        const existing = !review.id && await findView(filePath, context.conversationId ?? "", slug, options.lookup);
+        if (!existing) {
           const draft = { title, ...(args.data !== undefined ? { data: args.data } : {}) };
-          const picture = options.rendersHere && (await liveViewHost(stellaDataDir))
-            ? await shootViewHere(stellaDataDir, filePath, source, kind, draft)
-            : await options.shoot?.({ slug, source, ...draft }).catch(() => null);
-          if (picture && "shot" in picture) {
-            const { shot } = picture;
-            const image = viewShotImage(shot, picture.path ?? (await keepViewShot(stellaDataDir, filePath, shot)));
-            if (shot.problem) return withViewShot({ error: brokenView(title, [withLine(`${shot.problem.phase}: ${shot.problem.message}`, shot.problem.line, source), ...misused], "the preview failed") }, image);
-            const note = reviews.start(scope, slug, args, shot);
-            return withViewShot({ result: note + viewPropsNotice(misused), details: { viewReview: true } }, image);
+          const picture = review.id && !review.recheck ? null
+            : options.rendersHere && (await liveViewHost(stellaDataDir))
+              ? await shootViewHere(stellaDataDir, filePath, source, kind, draft)
+              : await options.shoot?.({ slug, source, ...draft }).catch(() => null) ?? { missing: "no renderer is connected" };
+          if (review.id && await findView(filePath, context.conversationId ?? "", slug, options.lookup)) return { error: reviewConflict };
+          const checked = reviews.check(scope, slug, args, review.id, picture);
+          if (checked.error) return { error: checked.error, details: { viewReview: true } };
+          if (checked.note) {
+            const image = picture && "shot" in picture
+              ? viewShotImage(picture.shot, picture.path ?? (await keepViewShot(stellaDataDir, filePath, picture.shot))) : null;
+            return withViewShot({ result: checked.note + viewPropsNotice(misused), details: { viewReview: true } }, image);
           }
-          unavailable = picture ?? { missing: "no renderer is connected" };
+          if (picture && "missing" in picture) unavailable = picture;
+          warning = checked.warning ?? "";
         }
       }
       let helper: ViewHelperArgs | null = null;
@@ -467,7 +470,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
 
       const host = options.rendersHere && (await liveViewHost(stellaDataDir));
       const run = options.rendersHere ? await awaitViewStatus(filePath, source, host ? FIRST_RENDER_WAIT_MS : (options.statusWaitMs ?? 1500), { appear: host }) : null;
-      if (run?.problem) {
+      if (run?.problem && !warning) {
         const kept = await rollBack();
         return { error: brokenView(title, [withLine(`${run.problem.phase}: ${run.problem.message}`, run.problem.line, source), ...misused], edited ? "with these edits it failed when it ran" : "it failed when it ran", edited !== null) + kept };
       }
@@ -539,7 +542,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           : "") +
         (edited ? viewEditsSummary(edited) : "") +
         viewPropsNotice(misused) +
-        viewShotText(pictured);
+        viewShotText(pictured) + (warning ? `\n${warning}` : "");
       return withViewShot({
         result,
         details: {
@@ -551,6 +554,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           bytes: Buffer.byteLength(source, "utf8"),
           ...(run?.renderMs != null ? { renderMs: run.renderMs } : {}),
           ...(run ? { rendered: true } : {}),
+          ...(warning ? { viewWarning: warning } : {}),
           ...(shown || edited || review.id ? { [SHOWN_ARGS_KEY]: args } : {}),
           ...(shot ? { shot: { width: shot.pixelWidth, height: shot.pixelHeight, contentHeight: shot.contentHeight } } : {}),
         },

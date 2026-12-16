@@ -400,7 +400,10 @@ export const USAGE_LIMIT_PAUSED_STATUS = "paused: usage limit";
 export const USAGE_LIMIT_BACKGROUND_NOTE =
   "Background shell commands you had started were stopped while the work was paused; check what they were doing and rerun any you still need.";
 
-export const CLAUDE_USAGE_LIMIT_RESUME_PROMPT = `A Claude usage limit paused this work, and it is continuing now. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
+export const usageLimitResumePrompt = (plan: "Claude" | "ChatGPT"): string =>
+  `A ${plan} usage limit paused this work, and it is continuing now. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
+
+export const CLAUDE_USAGE_LIMIT_RESUME_PROMPT = usageLimitResumePrompt("Claude");
 
 export type ClaudeModelFamily = "fable" | "opus" | "sonnet" | "haiku";
 

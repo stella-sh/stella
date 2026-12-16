@@ -19,6 +19,10 @@ export const errorFields = (error: unknown, depth = 0): Record<string, unknown> 
     return { message: String(error) };
   }
   const record = error as Record<string, unknown>;
+  // pi-durable reports {kind, error}; JSON.stringify would discard the Error's non-enumerable fields.
+  if (record.kind === "storage_failed" && "error" in record && depth < 2) {
+    return { kind: record.kind, ...(record.error instanceof Error ? { name: record.error.name } : {}), ...errorFields(record.error, depth + 1) };
+  }
   const fields: Record<string, unknown> = {};
   const text = (value: unknown): string | undefined =>
     typeof value === "string" && value ? value : undefined;

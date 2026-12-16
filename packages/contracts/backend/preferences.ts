@@ -60,7 +60,11 @@ export type Preferences = {
   supportAccessLog: SupportAccessEntry[];
   backgroundUpkeep?: BackgroundUpkeepChoice | null;
   alwaysOn?: AlwaysOnChoice | null;
+  /** Whether this account's days may be counted: "on" once a computer that allows counts said so, "off" wins. */
+  usageCounts?: UsageCountsChoice | null;
 };
+
+export type UsageCountsChoice = "on" | "off";
 
 export type SupportAccessEntry = {
   at: number;
@@ -78,6 +82,8 @@ export type PreferenceCalls = {
       backgroundUpkeep?: BackgroundUpkeepAnswer;
       backgroundUpkeepIfUndecided?: boolean;
       alwaysOn?: AlwaysOnChoice;
+      usageCounts?: UsageCountsChoice;
+      usageCountsIfUnset?: boolean;
     };
     result: Preferences;
   };

@@ -1,3 +1,6 @@
+import { isRuneGameSource, isRuneViewSource } from "@stella/views/rune-source";
+import { GAME_REVIEW } from "@stella/views/game-review";
+import { VIEW_CARD_MAX_SOURCE_BYTES } from "@stella/contracts/view-card";
 import {
   sharedViewPayloadScript,
   VIEW_SHARE_PAGE_PATH,
@@ -34,6 +37,39 @@ const pageTemplate = async (origin: string): Promise<string | null> => {
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/gu, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
+// The gateway reads role=alert at capture. Keep diagnostics off the picture
+// and out of the saved source. A game runs inside the usual opaque player.
+const reviewScript = `<script>
+(() => {
+  function fault(message) {
+    if (!document.body || document.querySelector('[role=alert]')) return;
+    const alert = document.createElement('div');
+    alert.setAttribute('role', 'alert');
+    alert.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    alert.textContent = String(message).slice(0, 1024);
+    document.body.appendChild(alert);
+  }
+  window.addEventListener('message', ({data}) => {
+    if (data?.type === 'stella:game-review' || data?.type === 'stella:game-error') fault(data.message);
+  });
+  const ready = new MutationObserver(() => {
+    if (document.documentElement.dataset.viewReady !== 'true') return;
+    ready.disconnect();
+    requestAnimationFrame(() => {
+      for (const el of document.querySelectorAll('[data-window] *')) {
+        if (el.childElementCount || !el.textContent?.trim() || el.closest('[role=contentinfo]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.bottom <= 0 || r.top >= innerHeight || (r.left >= -4 && r.right <= innerWidth + 4)) continue;
+        let parent = el.parentElement;
+        while (parent && !['auto','scroll'].includes(getComputedStyle(parent).overflowX)) parent = parent.parentElement;
+        if (!parent) return fault('“' + el.textContent.slice(0,64) + '” at x=' + Math.round(r.left) + '–' + Math.round(r.right) + ' falls outside the ' + innerWidth + ' pt view. <box> lays out a row; use <col> to stack.');
+      }
+    });
+  });
+  ready.observe(document.documentElement, {attributes:true, attributeFilter:['data-view-ready']});
+})();
+</script>`;
+
 const problemOf = (message: string | null): CloudViewShot["problem"] => {
   if (!message) return null;
   const line = /\bline (\d+)/u.exec(message)?.[1];
@@ -61,10 +97,16 @@ export const renderCloudViewShot = async (
   } else {
     const page = await pageTemplate(origin);
     if (!page) return { missing: "the cloud couldn't load the page that draws views" };
-    const payload: SharedViewPayload = { v: 1, title: view.title, source: view.source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
+    let source = view.source;
+    // Never break a packed or near-limit bundle to instrument it.
+    if (isRuneGameSource(source) && !source.startsWith("// @rune/game gzip", source.indexOf("\n") + 1) &&
+        new TextEncoder().encode(source + GAME_REVIEW).length <= VIEW_CARD_MAX_SOURCE_BYTES) {
+      source += GAME_REVIEW;
+    }
+    const payload: SharedViewPayload = { v: 1, title: view.title, source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
     html = page
       .replaceAll(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(view.title || "Stella View"))
-      .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+      .replace(VIEW_SHARE_PAYLOAD_MARKER, () => (isRuneViewSource(source) ? reviewScript : "") + sharedViewPayloadScript(JSON.stringify(payload)));
   }
   if (html.length > MAX_PAGE_BYTES) return { missing: "the view and its data are too big to draw in the cloud" };
   let metered: Awaited<ReturnType<typeof meteredCapture>>;

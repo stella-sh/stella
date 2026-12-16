@@ -16,6 +16,7 @@ import {
   toDisplayAttachments,
 } from "../streaming/message-context";
 import { prepareSentContext, sentMessageContent } from "../lib/sent-message-content";
+import { typedTextAsPasted } from "@stella/contracts/pasted-text";
 import { rememberSentAttachmentPreviews } from "@/features/cloud/drive-attachment-previews";
 import { useLocalAgentStream } from "../streaming/use-local-agent-stream";
 import { acceptedUserMessageIds } from "../lib/accepted-user-message-ids";
@@ -207,9 +208,13 @@ export function useStreamingChatCore({
 
   const sendMessage = useCallback(
     async (sent: SendMessageArgs) => {
+      const asPasted = typedTextAsPasted(sent.text, sent.chatContext?.pastedTexts);
       const options: SendMessageArgs = {
         ...sent,
-        chatContext: prepareSentContext(sent.chatContext),
+        ...(asPasted ? { text: asPasted.text } : {}),
+        chatContext: prepareSentContext(
+          asPasted ? { ...(sent.chatContext ?? { window: null }), pastedTexts: asPasted.pastedTexts } : sent.chatContext,
+        ),
       };
       const resolvedConversationId = activeConversationId;
       const cleanedText = options.text.trim();
@@ -243,7 +248,7 @@ export function useStreamingChatCore({
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const requestLocale = locale;
       const optimisticUserMessageId = options.clientMessageId ?? createLocalMessageId();
-      const optimisticText = visibleUserMessageText(cleanedText);
+      const optimisticText = asPasted ? "" : visibleUserMessageText(cleanedText);
 
       const messageTimestamp = options.sentAt ?? serverNow();
       const sentAfterSequence = chatHead(resolvedConversationId);

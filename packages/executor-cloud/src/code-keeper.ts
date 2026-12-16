@@ -357,6 +357,7 @@ const remainingAfter = (told: readonly string[]): number => outstanding().filter
 
 // The full output of background work too long for its wake, in the spool (CODE_KEEPER_EXIT_LOGS). Root writes only into
 // a directory it verified it owns, under a parent it verified too, creates each file exclusively and never follows a link.
+const EXIT_LOG_BYTES = 8 * 1024 * 1024; // /run is a small tmpfs shared with control sockets
 const EXIT_LOG_TTL_MS = 24 * 60 * 60_000;
 const SESSION_FILE = /^[A-Za-z0-9._-]{1,128}$/u;
 const trustedDirectory = (directory: string): boolean => {
@@ -390,12 +391,26 @@ const writeExitLog = (sessionId: string, contents: string): string | null => {
     return null;
   }
   const cutoff = Date.now() - EXIT_LOG_TTL_MS;
+  let bytes = Buffer.byteLength(contents);
+  if (bytes > EXIT_LOG_BYTES) return null;
+  const files = [];
   for (const name of readdirSync(CODE_KEEPER_EXIT_LOGS)) {
     const stale = path.join(CODE_KEEPER_EXIT_LOGS, name);
     try {
-      if (ownFile(stale) && lstatSync(stale).mtimeMs < cutoff) unlinkSync(stale);
+      if (!ownFile(stale)) continue;
+      const { size, mtimeMs } = lstatSync(stale);
+      bytes += size;
+      files.push({ stale, size, mtimeMs });
     } catch {}
   }
+  for (const old of files.sort((a, b) => a.mtimeMs - b.mtimeMs)) {
+    if (old.mtimeMs >= cutoff && bytes <= EXIT_LOG_BYTES) break;
+    try {
+      unlinkSync(old.stale);
+      bytes -= old.size;
+    } catch {}
+  }
+  if (bytes > EXIT_LOG_BYTES) return null;
   const file = path.join(CODE_KEEPER_EXIT_LOGS, `${sessionId}.log`);
   const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW;
   let fd: number | undefined;

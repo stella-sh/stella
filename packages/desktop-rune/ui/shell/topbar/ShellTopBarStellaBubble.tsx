@@ -4,13 +4,12 @@ import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { useT, useTPlural } from "@/shared/i18n";
-import { useStatusMotion } from "../../chat/use-status-motion";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { useViewport } from "../../kit/viewport";
 import { useMenuTriggerPress } from "../../kit/menu-switch";
 import { look, useTokens, fontSize } from "../../theme";
 import { chromeGlass, GlassSheen } from "../glass";
-import { ActivityOverview } from "../sidebar-sections/HomeSection";
+import { ActivityOverview, useActivityDismiss } from "../sidebar-sections/HomeSection";
 import { ActivityPreview } from "./ActivityPreview";
 import { useActivityDiscovery } from "./use-activity-discovery";
 import { useActivity, type ActivityModel } from "../workspace/ActivityParts";
@@ -38,7 +37,6 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
   const toggle = useCallback(() => stellaBubbleMenu.set((v) => !v), []);
 
   const markState = voiceActive ? "speaking" : runningCount > 0 ? "working" : "idle";
-  const moving = useStatusMotion(markState === "working" ? runningCount : null, !windowVisible);
   const running = runningCount > 0;
   const countLabel = running ? tPlural("app.chat.activityPill.tasksInProgress", runningCount) : undefined;
   const compact = useViewport((w) => w <= COMPACT_MAX_W);
@@ -71,7 +69,7 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
     >
       <GlassSheen radius={radius} />
       <box w={MARK_SIZE} h={MARK_SIZE} center shrink={false}>
-        <StellaCharacter size={MARK_SIZE} state={markState} eyeColor={tk.c.surfaceBase} paused={!moving} />
+        <StellaCharacter size={MARK_SIZE} state={markState} eyeColor={tk.c.surfaceBase} paused={!windowVisible} />
       </box>
       {running ? (
         <text {...COUNT_TEXT} color={tk.c.textStrong} nowrap enter="none" exit="none">
@@ -92,6 +90,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
   const setOpen = stellaBubbleMenu.set;
   const openMenu = useCallback(() => setOpen(true), [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const dismiss = useActivityDismiss(close);
   useMenuTriggerPress("shell-topbar-stella-bubble", openMenu);
   const menuW = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.desktop, w, h).w, open);
   const menuMaxH = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.desktop, w, h).maxH, open);
@@ -102,6 +101,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
       anchor="shell-topbar-stella-bubble"
       open={open}
       onClose={manual ? close : preview.dismiss}
+      onDismiss={manual ? dismiss : undefined}
       side="bottom"
       align="center"
       gap={-BUBBLE_SIZE}

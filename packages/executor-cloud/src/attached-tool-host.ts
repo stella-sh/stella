@@ -1,7 +1,7 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import * as Deferred from "effect/Deferred";
@@ -45,6 +45,7 @@ import {
   type SerializedAuthorizedImage,
 } from "./attached-tool-protocol.js";
 import type { AttachedToolUnsaved } from "./attached-tool-protocol.js";
+import { claimLedger, pruneClaims, readLedger, writeLedger, type CallLedgerEntry } from "./attached-call-ledger.js";
 import { attachCodeKeeper, type CodeKeeperClient } from "./code-keeper-client.js";
 import {
   backgroundWakers,
@@ -278,14 +279,6 @@ const appendSyncNotices = (
   };
 };
 
-const CALL_LEDGER_DIR = "/run/stella-attached-calls";
-const CALL_LEDGER_KEEP_MS = 6 * 60 * 60 * 1000;
-
-type CallLedgerEntry =
-  | { state: "running"; pid: number }
-  | { state: "done"; result: SerializedAgentToolResult }
-  | { state: "lost"; error: string };
-
 const processAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -408,48 +401,7 @@ export const createAttachedToolDispatcher = (args: {
     return admitted.size;
   };
 
-  const ledgerPath = (key: string): string =>
-    path.join(CALL_LEDGER_DIR, `${createHash("sha256").update(key).digest("hex")}.json`);
-  const writeLedger = async (key: string, entry: CallLedgerEntry): Promise<void> => {
-    const target = ledgerPath(key);
-    const temporary = `${target}.${process.pid}.tmp`;
-    await mkdir(CALL_LEDGER_DIR, { recursive: true, mode: 0o700 });
-    await writeFile(temporary, JSON.stringify(entry), { mode: 0o600 });
-    await rename(temporary, target);
-  };
-  void (async () => {
-    const cutoff = Date.now() - CALL_LEDGER_KEEP_MS;
-    for (const name of await readdir(CALL_LEDGER_DIR).catch(() => [] as string[])) {
-      const file = path.join(CALL_LEDGER_DIR, name);
-      const info = await lstat(file).catch(() => null);
-      if (info && info.mtimeMs < cutoff) await rm(file, { force: true }).catch(() => undefined);
-    }
-  })();
-  const readLedger = async (key: string): Promise<CallLedgerEntry | null> => {
-    let text: string;
-    try {
-      text = await readFile(ledgerPath(key), "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-    return JSON.parse(text) as CallLedgerEntry;
-  };
-  const claimLedger = async (key: string): Promise<boolean> => {
-    await mkdir(CALL_LEDGER_DIR, { recursive: true, mode: 0o700 });
-    try {
-      const file = await open(ledgerPath(key), "wx", 0o600);
-      try {
-        await file.writeFile(JSON.stringify({ state: "running", pid: process.pid } satisfies CallLedgerEntry));
-      } finally {
-        await file.close();
-      }
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-      throw error;
-    }
-  };
+  void pruneClaims();
   const answerLedgered = (
     ledgered: CallLedgerEntry,
     toolName: string,
@@ -527,14 +479,14 @@ export const createAttachedToolDispatcher = (args: {
     void tracked.then(() => admitted.delete(tracked));
     try {
       const result = await run;
-      await recorded.catch(() => undefined);
+      await recorded.then(() => args.calls.delete(key), () => undefined);
       return {
         ...envelope,
         status: "completed",
         result,
       };
     } catch (error) {
-      await recorded.catch(() => undefined);
+      await recorded.then(() => args.calls.delete(key), () => undefined);
       return {
         ...envelope,
         status: "failed",

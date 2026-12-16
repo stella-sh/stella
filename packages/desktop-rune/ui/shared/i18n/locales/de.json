@@ -3926,6 +3926,7 @@
       "manageUsage": "Nutzung verwalten",
       "detailsLabel": "Alle Konten und Computer",
       "detailsLabelChatgpt": "Alle Konten",
+      "cloudSwitchAtLimit": "In der Cloud bei einem Nutzungslimit das Konto wechseln",
       "accountsLabel": "Konten",
       "computersLabel": "Computer",
       "addAccount": "Konto hinzufügen",
@@ -4430,7 +4431,7 @@
     },
     "anonymousCounts": {
       "title": "Anonyme Nutzungszahlen senden",
-      "description": "Zählt Installationen und tägliche Nutzung mit einer zufälligen ID. Niemals deine Nachrichten oder Dateien.",
+      "description": "Zählt Installationen, tägliche Nutzung und welche Art von KI antwortet. Niemals deine Nachrichten oder Dateien.",
       "error": "Diese Einstellung konnte nicht geändert werden. Versuch es noch einmal."
     },
     "thisComputerWork": {

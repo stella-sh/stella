@@ -154,8 +154,11 @@ const relayContext = (context: RelayedMessage["context"]): CloudTurnContext | un
   if (!context) return undefined;
   const text = context.text?.trim() ? context.text : undefined;
   if (text && text.length > TURN_CONTEXT_TEXT_MAX_CHARS) {
-    throw new Error(
-      `The pasted text is too long to send on to where Stella runs (${text.length} characters; the limit is ${TURN_CONTEXT_TEXT_MAX_CHARS}).`,
+    throw Object.assign(
+      new Error(
+        `The pasted text is too long to send on to where Stella runs (${text.length} characters; the limit is ${TURN_CONTEXT_TEXT_MAX_CHARS}).`,
+      ),
+      { status: 413, retryable: false },
     );
   }
   const display =
@@ -379,7 +382,18 @@ export const cloudJournalFor = (
       if (!response.ok) {
         throwIfGone(response, "Where Stella runs did not take this message");
         const detail = await response.text().catch(() => "");
-        throw new Error(`Where Stella runs did not take this message (${response.status}): ${detail.slice(0, 300)}`);
+        let said: { message?: unknown; retryable?: unknown } | undefined;
+        try {
+          said = (JSON.parse(detail) as { error?: { message?: unknown; retryable?: unknown } }).error;
+        } catch {}
+        const reason = typeof said?.message === "string" && said.message ? said.message : detail.slice(0, 300);
+        throw Object.assign(new Error(`Where Stella runs did not take this message (${response.status}): ${reason}`), {
+          status: response.status,
+          retryable:
+            typeof said?.retryable === "boolean"
+              ? said.retryable
+              : response.status >= 500 || response.status === 408 || response.status === 429,
+        });
       }
       relayUploads.delete(clientMsgId);
       await response.body?.cancel().catch(() => undefined);

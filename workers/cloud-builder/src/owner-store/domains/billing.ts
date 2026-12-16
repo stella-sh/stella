@@ -55,6 +55,7 @@ import { log } from "../../build-session/shared/keys.js";
 import { empty, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
+import { containerHold } from "../../container-meter.js";
 import { SELFHOST_OWNER_EMAIL_DOMAIN } from "../../selfhost/owner-mode.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 
@@ -63,7 +64,7 @@ const LIFETIME_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 const GRANT_SETTLEMENT_GRACE_MS = 10 * 60 * 1000;
 const RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const CREDIT_CURRENCY = "usd";
-const CREDIT_MIN_CENTS = 100;
+const CREDIT_MIN_CENTS = 500;
 const CREDIT_MAX_CENTS = 50_000;
 // Managed Payments refuses products without a tax code: software as a service, personal use.
 const CREDIT_TAX_CODE = "txcd_10103000";
@@ -594,7 +595,11 @@ const capabilityBudget = (access: BillingAccess, reserved: number, minimum = 0):
   const floor = Math.round(PLAN_CATALOG[plan].limits.modelHoldFloorUsd * MICRO_CENTS_PER_USD);
   const available = Math.max(0, Math.floor(access.remainingMicroCents - reserved));
   const share = Math.max(Math.floor(available / 4), Math.min(available, floor), Math.max(0, Math.ceil(minimum)));
-  return Math.min(available, share, chunk);
+  // A speculative model grant must not take the last workspace startup
+  // hold. Respect a real request's minimum; this is not a separate wallet.
+  const workspace = PLAN_CATALOG[plan].cloudContainers ? containerHold("large", 0).minimumMicroCents : 0;
+  const modelRoom = Math.max(minimum, MIN_MODEL_REQUEST_MICRO_CENTS, available - workspace);
+  return Math.min(available, share, chunk, modelRoom);
 };
 
 export const recordBillingIdentity = (
@@ -1833,7 +1838,7 @@ const creditCheckout = async (
   if (amountCents < CREDIT_MIN_CENTS || amountCents > CREDIT_MAX_CENTS) {
     throw new RpcError(
       "BAD_REQUEST",
-      `Credit amount must be between $${CREDIT_MIN_CENTS / 100} and $${CREDIT_MAX_CENTS / 100}.`,
+      `Enter $${CREDIT_MIN_CENTS / 100} to $${CREDIT_MAX_CENTS / 100} in credit before tax.`,
     );
   }
   enforceOwnerRateLimit(
@@ -2505,7 +2510,8 @@ export const billingDomain = {
     "billing.creditCheckout": {
       scope: "owner",
       parse: object({
-        amountCents: number({ int: true, min: CREDIT_MIN_CENTS, max: CREDIT_MAX_CENTS }),
+        // Let creditCheckout report the permitted range in dollars, not cents.
+        amountCents: number({ int: true }),
         returnUrl: returnUrlArg,
       }),
       handler: (ctx: OwnerContext, args: BillingCalls["billing.creditCheckout"]["args"]) =>

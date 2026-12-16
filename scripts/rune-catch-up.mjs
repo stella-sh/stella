@@ -17,6 +17,8 @@
 //                                                       commit, then run `merge --resume`)
 //   node scripts/rune-catch-up.mjs pin [--rev SHA]      pin the candidate on rune/catch-up-auto (from master) and
 //                                                       rune/mobile-p2p-catch-up-auto (from rune/mobile-p2p), pushed
+//       [--adapt <pin branch>=<commit>]                 commits with a Rune-Pin-Adaptation trailer (source Stella must
+//                                                       change for the new Rune) go under the pin and stay on re-pins
 //   node scripts/rune-catch-up.mjs gate                 engine-pin-gate.mjs (with --dispatch) on the still-needed pins
 //   node scripts/rune-catch-up.mjs land [--no-phone]    gate green on both: fast-forward fork `stella`, land the pins
 //   node scripts/rune-catch-up.mjs tick [--no-merge]    one step: advance a waiting candidate (pin, gate, land when
@@ -68,6 +70,7 @@ const PINS = [
 ];
 // Upstream paths whose change makes the precompiled Metal libraries / MSL packs and the Windows DXBC packs stale.
 const SHADER_SOURCES = /(\.wgsl$|^vendor\/naga\/|^vendor\/wgpu-hal\/|^vendor\/wgpu-core\/|\/render\/variant\.rs$|\/render\/uber_wgsl\.rs$|\/render\/first_use\.rs$|^crates\/rune-render\/src\/(variant|uber_wgsl|first_use)\.rs$)/;
+const ADAPTATION = /^Rune-Pin-Adaptation:/m;
 const GIT_PLAIN = ["-c", "core.attributesFile=/dev/null", "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=zdiff3", "-c", "merge.default=text"];
 
 const args = process.argv.slice(2);
@@ -193,6 +196,10 @@ function forkPsRev(rev) {
   return git(CLONE, "show", `${rev}:Cargo.toml`).match(/^psychoscript\s*=\s*\{[^\n]*github\.com\/1missthesun\/psychoscript[^\n]*\brev\s*=\s*"([0-9a-f]{40})"/m)?.[1] ?? null;
 }
 
+// PsychoScript merges before Rune does, so after a conflict there on a plain `merge` the Rune merge hasn't started yet:
+// `--resume` would skip it.
+const mergeAgain = () => (flag("--resume") ? "merge --resume" : "merge (not --resume: upstream Rune isn't merged yet)");
+
 // Merges `from` into a local candidate of `line` (or reuses one that has it). Idempotent, so `merge --resume`
 // calls it again after an agent resolved and committed a conflict there.
 function psMergeInto(line, from, what) {
@@ -205,7 +212,7 @@ function psMergeInto(line, from, what) {
   const m = gitOk(PS_CLONE, "merge", "--no-ff", "-m", message, from);
   if (m.code !== 0) {
     const files = gitOk(PS_CLONE, "diff", "--name-only", "--diff-filter=U").out;
-    finish(3, `PsychoScript: ${message}: conflicts in ${files.split("\n").length} files (resolve in ${PS_CLONE} keeping Stella's VM changes (program bytes, prelude, GC) and upstream's, git add, git commit, then merge --resume):\n  ${files.split("\n").join("\n  ")}`);
+    finish(3, `PsychoScript: ${message}: conflicts in ${files.split("\n").length} files (resolve in ${PS_CLONE} keeping Stella's VM changes (program bytes, prelude, GC) and upstream's, git add, git commit, then ${mergeAgain()}):\n  ${files.split("\n").join("\n  ")}`);
   }
   return git(PS_CLONE, "rev-parse", "HEAD");
 }
@@ -214,7 +221,7 @@ function psMergeInto(line, from, what) {
 function psPrepare() {
   psClone();
   const operation = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"].find((marker) => existsSync(join(PS_CLONE, ".git", marker)));
-  if (operation || git(PS_CLONE, "status", "--porcelain")) finish(3, `unfinished work in ${PS_CLONE} (${operation || "dirty tree"}): finish it (commit a resolved merge), then merge --resume`);
+  if (operation || git(PS_CLONE, "status", "--porcelain")) finish(3, `unfinished work in ${PS_CLONE} (${operation || "dirty tree"}): finish it (commit a resolved merge), then ${mergeAgain()}`);
   const line = git(PS_CLONE, "rev-parse", `origin/${PS_LINE}`);
   const target = psMergeInto(PS_LINE, git(PS_CLONE, "rev-parse", "upstream/dev"), "upstream dev");
   const web = psMergeInto(PS_WEB, target, PS_LINE);
@@ -232,7 +239,7 @@ function psBump(ps) {
   if (!cur || cur === ps.target) return false;
   if (!psAncestor(cur, ps.target)) finish(3, `the fork pins PsychoScript ${cur.slice(0, 9)}, which ${PS_LINE} ${ps.target.slice(0, 9)} doesn't contain: merge it into ${PS_LINE} first`);
   for (const file of ["Cargo.toml", "Cargo.lock"]) writeFileSync(join(CLONE, file), readFileSync(join(CLONE, file), "utf8").replaceAll(cur, ps.target));
-  run("cargo", ["metadata", "--format-version", "1", "--manifest-path", join(CLONE, "Cargo.toml")], { cwd: CLONE, quiet: true });
+  resolveLock(join(CLONE, "Cargo.toml"), CLONE);
   git(CLONE, "add", "Cargo.toml", "Cargo.lock");
   git(CLONE, "commit", "--quiet", "-m", `Stella PsychoScript ${ps.target.slice(0, 9)} for rune-psychoscript (one PsychoScript with Stella's Views; was ${cur.slice(0, 9)})`);
   say(`fork PsychoScript pin ${cur.slice(0, 9)} -> ${ps.target.slice(0, 9)}`);
@@ -404,7 +411,8 @@ function resolveLock(toml, cwd) {
   for (let i = 0; i < 6; i++) {
     const r = run("cargo", ["metadata", "--format-version", "1", "--manifest-path", toml], { cwd, ok: true, quiet: true });
     if (r.code === 0) return;
-    const crate = r.err.match(/failed to select a version for `([^`]+)`/)?.[1];
+    // The second form: a git crate whose new rev carries another version than the lock names (PsychoScript 0.9 -> 0.10).
+    const crate = r.err.match(/failed to select a version for `([^`]+)`/)?.[1] ?? r.err.match(/failed to select a version for the requirement `([^\s`]+)/)?.[1];
     if (!crate || i === 5) finish(1, `cargo metadata failed for ${toml}:\n${r.err.split("\n").slice(-25).join("\n")}`);
     say(`${toml}: cargo update -p ${crate} (the new Rune needs a newer ${crate})`);
     run("cargo", ["update", "--manifest-path", toml, "-p", crate], { cwd, quiet: true });
@@ -448,16 +456,34 @@ function pin({ rev, pending }) {
     // The auto branch is replaceable only when it is just our generated pin. Don't
     // discard an agent's subsequent build fixes when refreshing a stale branch.
     const files = p.engines.flatMap((e) => [`${e}/Cargo.toml`, `${e}/Cargo.lock`]);
+    const crates = new Set(); // the engines' own path crates that pin Rune too (engine/webgl)
+    // Source changes the new Rune needs in Stella (a renamed API, a dropped dependency) ride in front of the pin as
+    // commits with an "Rune-Pin-Adaptation:" trailer: named with --adapt <pin branch>=<commit>, and kept on every re-pin.
+    const adaptations = [];
     if (p.sha && p.sha !== p.fork) {
-      const commits = git(REPO, "log", "--format=%s", `${p.fork}..${p.sha}`).split("\n");
-      const changed = git(REPO, "diff", "--name-only", p.fork, p.sha).split("\n");
-      if (commits.length !== 1 || !/^Rune: pin [a-f0-9]+ \(daily upstream catch-up,/.test(commits[0]) || changed.some((f) => !files.includes(f) && !wasmFiles.includes(f))) {
-        finish(3, `${p.branch} contains manual changes: rebase it on ${p.base} and pin ${rev.slice(0, 9)} without dropping those changes`);
+      const commits = git(REPO, "rev-list", "--reverse", `${p.fork}..${p.sha}`).split("\n");
+      const manual = commits.filter((c) => {
+        const body = git(REPO, "log", "-1", "--format=%B", c);
+        if (ADAPTATION.test(body)) return !adaptations.push(c);
+        const changed = git(REPO, "diff", "--name-only", `${c}^`, c).split("\n");
+        return !/^Rune: pin [a-f0-9]+ \(daily upstream catch-up,/.test(body) || changed.some((f) => !files.includes(f) && !wasmFiles.includes(f) && !p.engines.some((e) => f.startsWith(`${e}/`) && f.endsWith("/Cargo.toml")));
+      });
+      if (manual.length) {
+        finish(3, `${p.branch} contains manual changes (${manual.map((c) => c.slice(0, 9)).join(", ")}): rebase it on ${p.base} and pin ${rev.slice(0, 9)} without dropping those changes`);
       }
     }
+    const given = args.flatMap((a, i) => (args[i - 1] === "--adapt" && a.startsWith(`${p.branch}=`) ? [a.slice(p.branch.length + 1)] : []));
+    if (given.length) adaptations.splice(0, adaptations.length, ...given.map((c) => git(REPO, "rev-parse", "--verify", `${c}^{commit}`)));
+    for (const c of adaptations) if (!ADAPTATION.test(git(REPO, "log", "-1", "--format=%B", c))) finish(3, `${c.slice(0, 9)} has no Rune-Pin-Adaptation trailer`);
     // Views' WebAssembly build of the same PsychoScript (CI builds it when rust/ changed; may exit 2 while it runs).
     const wasm = psRev && gitOk(REPO, "cat-file", "-e", `${p.baseSha}:${PS_WASM_DIR}/psychoscript_web_bg.wasm`).code === 0 ? psWasm(psRev, p.baseSha) : null;
     const sha = inCheckout(p.baseSha, (wt) => {
+      for (const c of adaptations) {
+        if (gitOk(wt, "cherry-pick", "--allow-empty", c).code !== 0) {
+          finish(3, `${p.branch}: adaptation ${c.slice(0, 9)} no longer applies on ${p.base} ${p.baseSha.slice(0, 9)}: rebase it and pass --adapt ${p.branch}=<commit>`);
+        }
+        say(`${p.branch}: carries ${git(REPO, "log", "-1", "--format=%h %s", c)}`);
+      }
       for (const engine of p.engines) {
         const old = pinnedRev(p.baseSha, engine);
         const toml = join(wt, engine, "Cargo.toml");
@@ -470,6 +496,11 @@ function pin({ rev, pending }) {
         if (movePs && !psAncestor(psOld, psRev)) finish(3, `${p.base} ${engine} pins PsychoScript ${psOld.slice(0, 9)}, which ${PS_LINE} ${psRev.slice(0, 9)} doesn't contain: merge it into ${PS_LINE} first`);
         const swap = (text) => (movePs ? text.replaceAll(old, rev).replaceAll(psOld, psRev) : text.replaceAll(old, rev));
         writeFileSync(toml, swap(tomlText));
+        for (const f of gitOk(wt, "grep", "-l", "-e", old, ...(movePs ? ["-e", psOld] : []), "--", `${engine}/**/Cargo.toml`).out.split("\n").filter(Boolean)) {
+          if (f === `${engine}/Cargo.toml`) continue;
+          writeFileSync(join(wt, f), swap(readFileSync(join(wt, f), "utf8")));
+          crates.add(f);
+        }
         writeFileSync(lock, swap(before));
         resolveLock(toml, join(wt, engine));
         const a = lockPackages(before), b = lockPackages(readFileSync(lock, "utf8"));
@@ -479,7 +510,7 @@ function pin({ rev, pending }) {
         if (movePs) say(`${p.branch} ${engine}: PsychoScript ${psOld.slice(0, 9)} -> ${psRev.slice(0, 9)}`);
       }
       if (wasm) psWasmInto(wt, wasm);
-      git(wt, "add", "--", ...files, ...(wasm ? wasmFiles : []));
+      git(wt, "add", "--", ...files, ...crates, ...(wasm ? wasmFiles : []));
       git(wt, "commit", "--quiet", "-m", `Rune: pin ${rev.slice(0, 9)} (daily upstream catch-up, fork ${CANDIDATE})${psRev ? `, PsychoScript ${psRev.slice(0, 9)}` : ""}`);
       return git(wt, "rev-parse", "HEAD");
     });

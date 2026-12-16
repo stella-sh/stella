@@ -1,3 +1,5 @@
+import type { AttachedResultStore } from "./attached-result.js";
+import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { builderServiceSecret } from "./secret-rotation.js";
 import { CODE_WAKE_PATH, type AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
 import { issueCodeWakeCapability } from "./code-wake-capability.js";
@@ -64,7 +66,7 @@ export type PiComputeEnv = Pick<
 
 export type PiComputeOwner = { ownerId: string; ownerGeneration: string; conversationId: string };
 
-export type PiComputeHost = {
+export type PiComputeHost = AttachedResultStore & {
   env: PiComputeEnv;
   storage: DurableObjectStorage;
   log(event: string, fields: Record<string, unknown>): void;
@@ -98,7 +100,9 @@ export type PiWorkspaceCall = {
 export type PiComputeLease = {
   readonly record: PiComputeRecord;
   readonly ready: Promise<void>;
-  call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult>;
+  readonly stale: boolean;
+  readonly lost: boolean;
+  call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult | "not_dispatched">;
   quiesce(linkedPaths: readonly string[]): Promise<{
     deliveredFiles: readonly string[];
     settled: boolean;
@@ -476,20 +480,26 @@ export const openPiComputeLease = async (
       if (!container.spare) host.afterContainerSlotAcquired?.(owner, threadId);
     }
     const slotMs = Math.round(performance.now() - slotStarted);
-    sandbox = sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId });
-    if (isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)) {
-      const egress = await egressForConversation(host.env as Cloudflare.Env, owner.conversationId);
-      const { restarted } = await sandbox.setEgress(egress);
-      if (restarted) host.log("slack_container_restarted_for_network", { threadId, network: egress?.internet ? "full" : "restricted" });
-    }
+    const egress = isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)
+      ? await egressForConversation(host.env as Cloudflare.Env, owner.conversationId)
+      : undefined;
     const options = {
       id: target.sessionId,
+      saveTarget: { turnId, attemptGeneration, view: turnSaveKey({ threadId }) },
       cwd: "/opt/stella",
       commandTimeoutMs: COMMAND_TIMEOUT_MS,
       env: executorSessionEnvironment(),
     };
     const openSessionStarted = performance.now();
-    const session: ExecutionSession = await openAgentSession(sandbox, options);
+    const session: ExecutionSession = await retryAfterDeploy(async () => {
+      context.assertActive();
+      sandbox = sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId });
+      if (egress !== undefined) {
+        const { restarted } = await sandbox.setEgress(egress);
+        if (restarted) host.log("slack_container_restarted_for_network", { threadId, network: egress?.internet ? "full" : "restricted" });
+      }
+      return await openAgentSession(sandbox, options);
+    });
     const openSessionMs = Math.round(performance.now() - openSessionStarted);
     context.assertActive();
     await requireDriveView(host, session, { owner, threadId, turnId, sandboxId: target.sandboxId });
@@ -633,6 +643,8 @@ export const openPiComputeLease = async (
   const { createAgentSandboxAttachment } = await import("./agent-sandbox-attachment.js");
   const attachment = createAgentSandboxAttachment({
     context,
+    images: host.images,
+    storeDetails: host.storeDetails,
     attachWorld,
     prepareBrokerHandoff,
     startDaemon: async (command, options) => {
@@ -719,6 +731,8 @@ export const openPiComputeLease = async (
     record,
     ready,
     expiresAt,
+    get stale() { return attachment.stale; },
+    get lost() { return attachment.lost; },
     async call({ toolCallId, toolName, params, resume }) {
       if (!isAttachedToolName(toolName)) return failure(`${toolName} is not a tool the workspace can run.`);
       await ready;
@@ -733,6 +747,7 @@ export const openPiComputeLease = async (
         ...(resume ? { resume: true as const } : {}),
       } as const;
       let response = await attachment.callTool({ sandboxId: record.sandboxId, request });
+      if (response === "not_dispatched") return response;
       const joinUntil = Date.now() + PENDING_JOIN_MS;
       const join = { ...request, resume: true as const };
       let joined = false;
@@ -746,6 +761,9 @@ export const openPiComputeLease = async (
         await context.cancellation.sleep(PENDING_POLL_MS);
         context.assertActive();
         response = await attachment.callTool({ sandboxId: record.sandboxId, request: join });
+        if (response === "not_dispatched") {
+          return failure("The workspace stopped answering after accepting that call. It was not run again; check its effects before repeating it.");
+        }
       }
       if (response.status !== "completed") {
         return failure(
@@ -772,7 +790,7 @@ export const openPiComputeLease = async (
             })
             .catch((error: unknown) => ({
               version: ATTACHED_TOOL_PROTOCOL_VERSION,
-              status: "failed" as const,
+              ...(attachment.stale ? { status: "unsettled" as const, running: 1 } : { status: "failed" as const }),
               error: error instanceof Error ? error.message : String(error),
             }));
         let response = await ask();

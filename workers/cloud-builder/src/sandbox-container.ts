@@ -1,3 +1,4 @@
+import { readBoundedResponseBytes } from "./bounded-body.js";
 import { BACKGROUND_HOLD_MAX_MS } from "./code-wake-capability.js";
 import { MOUNT_SAVES_SCRIPT, SANDBOX_SAVES_HOST } from "./sandbox-saves.js";
 import { MOUNT_DRIVE_VIEW_SCRIPT } from "./sandbox-drive-view.js";
@@ -88,6 +89,7 @@ export type SandboxBoot = {
 };
 
 export type SandboxExecRequest = {
+  saving?: boolean;
   command: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -116,6 +118,7 @@ export type SandboxProcessInfo = {
 };
 
 export type SandboxSessionConfig = {
+  saveTarget?: ContainerMeter["saveTarget"];
   id: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -194,6 +197,9 @@ export type SandboxSessionHints = {
 };
 
 export type SandboxPortFetchRequest = {
+  stream?: boolean;
+  processId?: string;
+  saving?: boolean;
   port: number;
   path: string;
   method?: string;
@@ -203,6 +209,8 @@ export type SandboxPortFetchRequest = {
 };
 
 export type SandboxPortFetchResponse = {
+  body?: ReadableStream<Uint8Array>;
+  notDispatched?: true;
   ok: boolean;
   status: number;
   text: string;
@@ -276,6 +284,8 @@ const CAP_LEASE_KEY = "capLease";
 const SLOW_BOOT_LOG_MS = 30_000;
 const CAP_DUE_KEY = "capDueAt";
 const BUDGET_STOP_KEY = "budgetStop";
+const BUDGET_SNAPSHOT_KEY = "budgetSnapshot";
+const BUDGET_SAVE_MS = 120_000;
 const LAST_ACTIVE_WRITE_EVERY_MS = 15_000;
 const RELEASE_DUE_KEY = "releaseDueAt";
 const STOP_PENDING_KEY = "stopPending";
@@ -828,8 +838,9 @@ export class Sandbox extends DurableObject<Env> {
     const sizeClass = diskClass(boot.size);
     const snapshotLookupStartedAt = Date.now();
     const unsavedSnapshot = this.ctx.storage.kv.get<StoredUnsavedSnapshot>(UNSAVED_SNAPSHOT_KEY);
+    const budgetSnapshot = this.ctx.storage.kv.get<ContainerSnapshot>(BUDGET_SNAPSHOT_KEY);
     const stored: ContainerSnapshot | null =
-      unsavedSnapshot ??
+      unsavedSnapshot ?? budgetSnapshot ??
       (this.#snapshotsEnabled && world
         ? await (prefetched?.snapshot ?? world.containerSnapshot(sizeClass, this.ctx.id.toString()).catch(() => null))
         : null);
@@ -839,7 +850,9 @@ export class Sandbox extends DurableObject<Env> {
       (boot.workload === "world" && world
         ? world.dependencyBackup(sizeClass, this.ctx.id.toString()).catch(() => null)
         : Promise.resolve(null));
-    const snapshot = stored?.image === image ? stored : undefined;
+    // A recovery snapshot boots by ID with its own base image. Only ordinary
+    // warm starts must match today's image; install today's code after restore.
+    const snapshot = unsavedSnapshot ?? budgetSnapshot ?? (stored?.image === image ? stored : undefined);
     const startedAt = Date.now();
     let bootMs = 0;
     let bootDetail = { configureMs: 0, readyProbeMs: 0, readyAttempts: 0 };
@@ -850,10 +863,17 @@ export class Sandbox extends DurableObject<Env> {
         bootDetail = await this.#boot(
           boot,
           { containerSnapshot: { id: snapshot.id } },
-          unsavedSnapshot ? UNSAVED_RESTORE_DEADLINE_MS : undefined,
+          unsavedSnapshot || budgetSnapshot ? UNSAVED_RESTORE_DEADLINE_MS : undefined,
         );
         restored = true;
       } catch (error) {
+        if (budgetSnapshot || unsavedSnapshot) {
+          // Keep the recovery copy across transient restore errors. Expired
+          // snapshots must not lock a task out of its independently saved World.
+          if (!/expired|not found|does not exist|\b404\b/iu.test(errorText(error))) throw error;
+          this.#meterLog("container_recovery_snapshot_expired", { snapshotId: snapshot.id });
+          if (budgetSnapshot) this.ctx.storage.kv.delete(BUDGET_SNAPSHOT_KEY);
+        }
         if (error instanceof SnapshotRestoreTimeoutError) {
           console.log(
             JSON.stringify({
@@ -1022,9 +1042,11 @@ export class Sandbox extends DurableObject<Env> {
       }
     }
     this.#startedProcesses = new Set();
+    if (restored && (budgetSnapshot || unsavedSnapshot) && boot.world) this.#materializedWorld = boot.world;
     this.#codeBundle = code?.sha256 ?? null;
     this.#saveRuntimeHints();
     this.ctx.storage.kv.delete(BOOT_INCOMPLETE_KEY);
+    if (budgetSnapshot && restored) this.ctx.storage.kv.delete(BUDGET_SNAPSHOT_KEY);
     if (unsavedSnapshot) await this.#afterUnsavedRestore(unsavedSnapshot, restored && snapshot !== undefined);
     else await this.#unsavedLostToFreshStart();
     console.log(
@@ -1548,7 +1570,7 @@ export class Sandbox extends DurableObject<Env> {
           const hold = reserveResult.value;
           if (!hold.reserved) {
             this.#cancelStaleAdoptingHold();
-            const message = refusalMessage(hold);
+            const message = refusalMessage(hold, owned.size);
             this.#meterLog("container_start_refused", {
               instanceSize: owned.size,
               plan: hold.plan,
@@ -1752,6 +1774,7 @@ export class Sandbox extends DurableObject<Env> {
       this.#clearPendingStop();
       this.ctx.storage.kv.delete(UNSAVED_HOLD_KEY);
       this.ctx.storage.kv.delete(UNSAVED_SNAPSHOT_KEY);
+      this.ctx.storage.kv.delete(BUDGET_SNAPSHOT_KEY);
       await this.#world(this.ctx.storage.kv.get<SandboxBoot>("boot"))
         ?.forgetContainerSnapshot({ sandbox: this.ctx.id.toString() })
         .catch(() => undefined);
@@ -1779,6 +1802,11 @@ export class Sandbox extends DurableObject<Env> {
     }
     await this.#noteUnsavedRelease(options, generation);
     if (options.sessionId !== undefined && this.#newerSession(generation)) return;
+    const meter = kv.get<ContainerMeter>(METER_KEY);
+    if (meter?.saveUntil !== undefined && options.saved && !options.unsaved) {
+      const { needsCheckpoint: _saved, ...checkpointed } = meter;
+      kv.put(METER_KEY, checkpointed);
+    }
     const work = options.background;
     if (work && (options.warm === false || !this.ctx.container?.running)) {
       await this.#tellBackgroundStopped(work, "restart").catch(() => false);
@@ -1944,7 +1972,10 @@ export class Sandbox extends DurableObject<Env> {
     return response.ok || response.error.code === "NOT_FOUND";
   }
 
-  async #retryUnsavedWorld(hold: StoredUnsavedHold): Promise<string | undefined> {
+  async #retryUnsavedWorld(
+    hold: Pick<StoredUnsavedHold, "worldName" | "turnId" | "attemptGeneration" | "view">,
+    timeoutMs = UNSAVED_SAVE_TIMEOUT_MS,
+  ): Promise<string | undefined> {
     const origin = (this.env.CLOUD_BUILDER_PUBLIC_URL as string | undefined)?.replace(/\/+$/u, "");
     if (!origin) return "Cloud containers are not configured.";
     const capability = await issueWorldCapability({
@@ -1956,7 +1987,7 @@ export class Sandbox extends DurableObject<Env> {
       ttlMs: WORLD_CAPABILITY_TTL_MS,
       view: hold.view,
     });
-    const result = await this.#run([...timeoutArgv(UNSAVED_SAVE_TIMEOUT_MS), CODE_KEEPER_CONTROL, "--world-save"], {
+    const result = await this.#run([...timeoutArgv(timeoutMs), CODE_KEEPER_CONTROL, "--world-save"], {
       cwd: "/",
       env: { STELLA_WORLD_ORIGIN: origin, STELLA_WORLD_NAME: hold.worldName, STELLA_WORLD_CAPABILITY: capability },
     });
@@ -2033,6 +2064,19 @@ export class Sandbox extends DurableObject<Env> {
     later(worldError ? { worldError } : { worldError: undefined });
   }
 
+  async #recoverySnapshot(name: string): Promise<ContainerSnapshot> {
+    const container = this.#container;
+    const snapshot = await raceWithDeadline(
+      () => container.snapshotContainer({ name }),
+      60_000,
+      () => { throw new Error("Saving the workspace disk timed out."); },
+    );
+    return {
+      id: snapshot.id, size: snapshot.size, image: container.images.sandbox!,
+      takenAt: Date.now(), sandbox: this.ctx.id.toString(),
+    };
+  }
+
   async #preserveUnsaved(hold: StoredUnsavedHold, budget = false): Promise<void> {
     const kv = this.ctx.storage.kv;
     const container = this.ctx.container;
@@ -2040,22 +2084,20 @@ export class Sandbox extends DurableObject<Env> {
     let failure = "";
     if (container?.running) {
       try {
-        const info = await container.inspect();
-        const snapshot = await container.snapshotContainer({ name: "stella-unsaved" });
-        kv.put(UNSAVED_SNAPSHOT_KEY, {
-          id: snapshot.id,
-          size: snapshot.size,
-          image: info?.image ?? container.images.sandbox!,
-          takenAt: Date.now(),
-          sandbox: this.ctx.id.toString(),
-          hold,
-        } satisfies StoredUnsavedSnapshot);
+        const snapshot = await this.#recoverySnapshot("stella-unsaved");
+        kv.put(UNSAVED_SNAPSHOT_KEY, { ...snapshot, hold } satisfies StoredUnsavedSnapshot);
+        await this.ctx.storage.sync();
         kept = true;
       } catch (error) {
         failure = errorText(error);
       }
     }
     const tried = (hold.snapshotAttempts ?? 0) + 1;
+    const draining = kv.get<ContainerMeter>(METER_KEY);
+    if (!kept && budget && container?.running && draining?.saveUntil !== undefined &&
+        (draining.saveAttempts ?? 0) < UNSAVED_SNAPSHOT_ATTEMPTS) {
+      throw new Error(`The cloud workspace could not be preserved: ${failure}`);
+    }
     if (!kept && !budget && container?.running && tried < UNSAVED_SNAPSHOT_ATTEMPTS) {
       this.#logUnsaved("warn", "unsaved_hold_snapshot_failed", hold, { message: failure.slice(0, 500), tried });
       const latest = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
@@ -2605,7 +2647,7 @@ export class Sandbox extends DurableObject<Env> {
       });
     if (!hold.reserved) {
       await this.#closeMeter(now, undefined, "aborted");
-      const message = refusalMessage(hold);
+      const message = refusalMessage(hold, boot.size);
       this.#meterLog("container_start_refused", { instanceSize: boot.size, plan: hold.plan, message });
       throw containerBudgetError(message);
     }
@@ -2765,6 +2807,15 @@ export class Sandbox extends DurableObject<Env> {
       await this.#closeMeter(this.#lostStopTime(meter), undefined, "succeeded");
       return;
     }
+    if (meter.saveUntil !== undefined) {
+      if (now < meter.saveUntil) {
+        kv.put(METER_DUE_KEY, meter.saveUntil);
+        return;
+      }
+      await this.#stopReleased("budget");
+      if (this.#meterLive(meter)) kv.put(METER_DUE_KEY, Date.now() + METER_TICK_MS);
+      return;
+    }
     const boot = kv.get<SandboxBoot>("boot");
     const idleMs = boot ? resolvedIdleTimeoutMs(boot) : DEFAULT_IDLE_TIMEOUT_MS;
     const lastActive = this.#lastActiveAt;
@@ -2797,16 +2848,21 @@ export class Sandbox extends DurableObject<Env> {
         });
         if (!this.#meterLive(current)) return;
         if (!hold.reserved) {
-          if (kv.get(METER_DUE_KEY) !== undefined) kv.delete(METER_DUE_KEY);
-          kv.put(BUDGET_STOP_KEY, refusalMessage(hold));
-          this.#meterLog("container_budget_stop", { run: meter.run, plan: hold.plan, message: refusalMessage(hold) });
-          const owed = kv.get<number>(RELEASE_DUE_KEY);
-          const saved = await this.#snapshotReleased().then(
-            () => true,
-            () => false,
-          );
-          if (saved && owed !== undefined && kv.get<number>(RELEASE_DUE_KEY) === owed) this.#clearPendingRelease();
-          await this.#stopReleased("budget");
+          // Refuse new tools immediately, but leave the bridge and disk alive for
+          // quiesce (world + Drive). A dead executor cannot extend the deadline.
+          const message = refusalMessage(hold, meter.size);
+          const saveUntil = Date.now() + BUDGET_SAVE_MS;
+          kv.put(BUDGET_STOP_KEY, message);
+          const generation = kv.get<number>(SESSION_GENERATION_KEY);
+          const session = [...kv.list<SandboxSessionConfig>({ prefix: SESSION_PREFIX })]
+            .find(([, config]) => config.generation === generation)?.[1];
+          kv.put(METER_KEY, {
+            ...current, saveUntil,
+            ...(session?.saveTarget ? { saveTarget: session.saveTarget } : {}),
+            ...(this.#sessionLive() || this.#inflight ? { needsCheckpoint: true } : {}),
+          } satisfies ContainerMeter);
+          kv.put(METER_DUE_KEY, saveUntil);
+          this.#meterLog("container_budget_stop", { run: meter.run, plan: hold.plan, message, saveUntil });
           return;
         }
       }
@@ -2871,7 +2927,43 @@ export class Sandbox extends DurableObject<Env> {
       await this.#armAlarm();
       return;
     }
-    if (unsaved) await this.#preserveUnsaved(unsaved, true);
+    const kv = this.ctx.storage.kv;
+    const draining = kv.get<ContainerMeter>(METER_KEY);
+    if (draining?.saveUntil !== undefined && (draining.needsCheckpoint || unsaved)) {
+      const attempts = (draining.saveAttempts ?? 0) + 1;
+      kv.put(METER_KEY, { ...draining, saveAttempts: attempts } satisfies ContainerMeter);
+      const target = unsaved ?? draining.saveTarget;
+      const worldName = kv.get<SandboxBoot>("boot")?.world;
+      // No responsive daemon is needed for this last-chance push. A fresh
+      // capability is scoped to the task view recorded by the trusted host.
+      const worldError = target && worldName && this.#materializedWorld === worldName
+        ? await this.#retryUnsavedWorld({ ...target, worldName }, 30_000).catch(errorText)
+        : "No materialized workspace to publish";
+      if (!worldError) this.#meterLog("container_budget_world_saved", { run: draining.run });
+      if (unsaved) {
+        if (!worldError && !unsaved.driveError) {
+          await this.#tellUnsaved(unsaved, "saved").catch(() => false);
+          await this.#endUnsavedHold(unsaved);
+        } else {
+          await this.#preserveUnsaved(unsaved, true);
+        }
+      } else if (worldError && !kv.get(UNSAVED_SNAPSHOT_KEY) && !kv.get(BUDGET_SNAPSHOT_KEY)) {
+        // Ordinary release snapshots are optional (off in production). Use
+        // the disk copy only if publishing the files independently failed.
+        try {
+          const snapshot = await this.#recoverySnapshot("stella-budget");
+          kv.put(BUDGET_SNAPSHOT_KEY, snapshot);
+          await this.ctx.storage.sync();
+        } catch (error) {
+          this.#meterLog("container_budget_checkpoint_failed", {
+            run: draining.run, attempts, worldError: worldError.slice(0, 300), message: errorText(error),
+          });
+          if (attempts < UNSAVED_SNAPSHOT_ATTEMPTS) throw error;
+        }
+      }
+    } else if (unsaved) {
+      await this.#preserveUnsaved(unsaved, true);
+    }
     if (this.ctx.storage.kv.get<number>(RELEASE_DUE_KEY) !== undefined) {
       console.log(
         JSON.stringify({
@@ -3131,7 +3223,19 @@ export class Sandbox extends DurableObject<Env> {
     request: SandboxPortFetchRequest,
   ): Promise<SandboxPortFetchResponse> {
     return await this.#active(async () => {
+      // A daemon port belongs to one process, not to the reusable sandbox name.
+      // Only this pre-fetch fence can certify that no bytes were dispatched.
+      const missing = () => request.processId !== undefined && (
+        !this.#container.running || this.#startedProcesses?.has(request.processId) === false
+      );
+      const stale = { ok: false, status: 410, text: "", notDispatched: true } as const;
+      if (missing()) {
+        this.#throwIfBudgetStopped();
+        return stale;
+      }
       await this.#ensure(boot);
+      if (missing()) return stale;
+      if (!request.saving && request.path === "/rpc") this.#throwIfBudgetStopped();
       const path = request.path.startsWith("/") ? request.path : `/${request.path}`;
       const response = await this.#container.getTcpPort(request.port).fetch(
         `http://127.0.0.1:${request.port}${path}`,
@@ -3144,10 +3248,13 @@ export class Sandbox extends DurableObject<Env> {
             : {}),
         },
       );
+      if (request.stream && response.ok && response.body) {
+        return { ok: true, status: response.status, text: "", body: response.body };
+      }
       return {
         ok: response.ok,
         status: response.status,
-        text: await response.text(),
+        text: new TextDecoder().decode(await readBoundedResponseBytes(response, 64 * 1024)),
       };
     });
   }
@@ -3267,6 +3374,7 @@ export class Sandbox extends DurableObject<Env> {
   async putSession(config: SandboxSessionConfig): Promise<void> {
     await this.#stopping.drained();
     const kv = this.ctx.storage.kv;
+    if (this.ctx.container?.running) this.#throwIfBudgetStopped();
     const generation = (kv.get<number>(SESSION_GENERATION_KEY) ?? 0) + 1;
     kv.put(SESSION_GENERATION_KEY, generation);
     kv.put(`${SESSION_PREFIX}${config.id}`, { ...config, generation });
@@ -3308,6 +3416,7 @@ export class Sandbox extends DurableObject<Env> {
   ): Promise<SandboxExecResult> {
     return await this.#active(async () => {
       await this.#ensure(boot);
+      if (!request.saving) this.#throwIfBudgetStopped();
       return await this.#run(
         [...timeoutArgv(request.timeoutMs), "bash", "-c", request.command],
         { cwd: request.cwd ?? DEFAULT_CWD, env: cleanEnv(request.env) },
@@ -3458,6 +3567,7 @@ export class Sandbox extends DurableObject<Env> {
   ): Promise<SandboxProcessInfo> {
     return await this.#active(async () => {
       await this.#ensure(boot);
+      this.#throwIfBudgetStopped();
       const dir = processDirectory(request.processId);
       if (this.#startingProcesses.has(request.processId)) {
         throw new Error(`Sandbox process ${request.processId} is already running.`);
