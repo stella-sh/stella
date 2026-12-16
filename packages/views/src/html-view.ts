@@ -62,7 +62,7 @@ export type HtmlViewHostMessage =
   | { type: "stella:view-data"; data: unknown }
   | { type: "stella:view-theme"; theme: HtmlViewInit["theme"] }
   | { type: "stella:view-insets"; insets: HtmlViewInsets }
-  | { type: "stella:view-drive-src"; id: number; url: string | null };
+  | { type: "stella:view-drive-src"; id: number; url: string | null; problem?: string; retry?: string };
 
 /** The page's call that opens a Drive file in Stella's file preview; the frame answers it, never the session. */
 export const HTML_VIEW_DRIVE_OPEN = "drive.open";
@@ -344,6 +344,35 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     el.setAttribute(attr, url);
     if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
   }
+  // Never leave an empty frame when the source computer is asleep. Keep the original
+  // node and event listeners intact so a retry or a later source change can recover it.
+  var driveNotices = new WeakMap();
+  function clearDriveNotice(el) {
+    var notice = driveNotices.get(el);
+    if (!notice) return;
+    notice.button.remove();
+    notice.node.style.display = notice.display;
+    driveNotices.delete(el);
+  }
+  function driveFailure(target, src, message, retry) {
+    var el = target.el;
+    if (target.attr !== "src" || el.getAttribute("src") !== src || driveNotices.has(el)) return;
+    var node = String(el.tagName).toLowerCase() === "source" ? el.parentNode : el;
+    if (!node || !node.parentNode || !node.style) return;
+    var button = document.createElement("button");
+    button.type = "button";
+    button.style.cssText = "display:block;width:100%;min-height:64px;padding:12px;border:0;border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:inherit;font-size:14px;line-height:1.45;white-space:normal;cursor:pointer";
+    button.textContent = message + " " + retry;
+    driveNotices.set(el, { button: button, node: node, display: node.style.display });
+    node.parentNode.insertBefore(button, node);
+    node.style.display = "none";
+    button.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      clearDriveNotice(el);
+      driveSource(el, "src");
+    });
+  }
   function driveSource(el, attr) {
     var src = el.getAttribute(attr);
     if (!src || !DRIVE.test(src)) return;
@@ -377,7 +406,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
-        if (r.type === "attributes") driveMedia(r.target);
+        if (r.type === "attributes") { if (r.attributeName === "src") clearDriveNotice(r.target); driveMedia(r.target); }
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
@@ -439,6 +468,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
+        if (!m.url && m.problem && m.retry) {
+          for (var f = 0; f < asked.targets.length; f++) driveFailure(asked.targets[f], asked.src, m.problem, m.retry);
+          return true;
+        }
         if (typeof m.url !== "string" || !/^((http:\/\/127\.0\.0\.1:\d{1,5}|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
         driveUrls[asked.src] = m.url;
         for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
 import { HTML_VIEW_DRIVE_OPEN, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { isLinkedFilePath } from "@stella/contracts/device-files";
 import { viewDriveHrefPath } from "@stella/views/links";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -289,10 +290,11 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
         if (!fromWebview) { setRefused("Drive media"); return; }
         const pictureId = m.id;
         if (typeof pictureId !== "number") return;
-        void media.resolve(m.src).then(
-          (url) => post({ type: "stella:view-drive-src", id: pictureId, url }),
-          () => post({ type: "stella:view-drive-src", id: pictureId, url: null }),
-        );
+        void media.resolve(m.src).catch(() => null).then((url) => {
+          const problem = !url && grant.allowed() ? (isLinkedFilePath(viewDriveHrefPath(m.src) ?? "")
+            ? translateNow("cloudDrive.file.peerOffline") : translateNow("cloudDrive.file.copyLoadFailed")) : undefined;
+          post({ type: "stella:view-drive-src", id: pictureId, url, ...(problem ? { problem, retry: translateNow("common.tryAgain") } : {}) });
+        });
         return;
       }
       if (still || !views) return;
@@ -341,7 +343,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, audio, still, drive, game, phoneGame, mediaDocument, media],
+    [views, filePath, post, audio, still, drive, game, phoneGame, mediaDocument, media, grant],
   );
 
   if (game !== undefined && failedGame === game) {
