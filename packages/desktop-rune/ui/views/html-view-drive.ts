@@ -40,6 +40,10 @@ const mediaTypes: Record<string, string> = {
  * key valid only in this WebView, never the source bytes or a reusable Drive URL. */
 export function htmlViewMedia(id: string, platform: "ios" | "android" | null, grant: ReturnType<typeof useOwnMediaGrant>) {
   type Entry = { key: string; mime: string; expires: number; pending?: Promise<string | null> };
+  // The iPhone app serves them itself (ViewMedia.swift), so WebKit keeps the page from reading them back.
+  const origin = platform === "ios"
+    ? (globalThis as { __native?: { viewMediaOrigin?(): string | null } }).__native?.viewMediaOrigin?.() ?? null
+    : "https://stella-view-media.invalid";
   const files = new Map<string, Entry>();
   const queued = new Map<string, (url: string | null) => void>();
   const register = (key: string, url: string, mime: string) => stella.engine.webview.driveMedia(id, key, url, mime);
@@ -82,7 +86,7 @@ export function htmlViewMedia(id: string, platform: "ios" | "android" | null, gr
       if (!url || files.get(path) !== entry || !grant.allowed()) return null;
       await register(entry.key, url, entry.mime);
       if (files.get(path) !== entry || !grant.allowed()) return null;
-      return platform === "ios" ? `stella-view-media://localhost/${entry.key}` : `https://stella-view-media.invalid/${entry.key}`;
+      return `${origin}/${entry.key}`;
     }).finally(() => { entry.pending = undefined; schedule(); });
     return entry.pending;
   }
@@ -115,7 +119,7 @@ export function htmlViewMedia(id: string, platform: "ios" | "android" | null, gr
     async resolve(src: unknown) {
       const current = generation;
       const path = viewDriveMediaPath(src);
-      if (!platform || !path || !(await grant.wait()) || current !== generation) return null;
+      if (!platform || !origin || !path || !(await grant.wait()) || current !== generation) return null;
       const mime = mediaTypes[path.slice(path.lastIndexOf(".") + 1).toLowerCase()];
       if (!mime) return null;
       let entry = files.get(path);

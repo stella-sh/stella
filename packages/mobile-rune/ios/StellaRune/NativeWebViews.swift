@@ -103,9 +103,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 
   private final class Page {
-    let view: WKWebView
-    /// The Drive files it may show (ViewMedia.swift).
-    let media: ViewMedia
+    let view: PageView
     var url: String?
     var html: String?
     var preload: String?
@@ -118,10 +116,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     /// Rects Rune paints over the page, in the view's points, with their corner radii
     /// (top-left, top-right, bottom-right, bottom-left).
     var cuts: [(CGRect, [CGFloat])] = []
-    init(view: WKWebView, media: ViewMedia) {
-      self.view = view
-      self.media = media
-    }
+    init(view: PageView) { self.view = view }
   }
 
   private var pages: [UInt32: Page] = [:]
@@ -168,12 +163,13 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
       page.url = nil
       load(page, m)
     case "webDriveMedia":
-      pages[n]?.media.grant(token: m["token"] as? String ?? "", url: m["url"] as? String ?? "", mime: m["mime"] as? String ?? "")
+      guard pages[n] != nil else { return }
+      ViewMedia.shared.grant(page: n, token: m["token"] as? String ?? "", url: m["url"] as? String ?? "", mime: m["mime"] as? String ?? "")
     case "webHide":
       pages[n]?.view.isHidden = true
     case "webGone":
       guard let page = pages.removeValue(forKey: n) else { return }
-      page.media.close()
+      ViewMedia.shared.gone(page: n)
       page.view.stopLoading()
       page.view.navigationDelegate = nil
       page.view.uiDelegate = nil
@@ -229,7 +225,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
   }
 
   private func configure(_ n: UInt32, _ m: [String: Any]) {
-    let page = pages[n] ?? make(n)
+    let page = pages[n] ?? make(n, document: m["html"] is String)
     let view = page.view
     let transparent = m["transparent"] as? Bool ?? false
     // Before its first paint (and past its edges) a page shows these, never WebKit's white: clear
@@ -263,13 +259,13 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
       if html != page.html {
         page.html = html
         page.url = nil
-        page.media.reset()
+        ViewMedia.shared.reset(page: view.n)
         view.loadHTMLString(html, baseURL: nil)
       }
     } else if let s = m["url"] as? String, s != page.url, let url = URL(string: s) {
       page.url = s
       page.html = nil
-      page.media.reset()
+      ViewMedia.shared.reset(page: view.n)
       if url.isFileURL {
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
       } else {
@@ -278,13 +274,17 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     }
   }
 
-  private func make(_ n: UInt32) -> Page {
+  /// `document`: the page is given as HTML, not a site whose sign-in should last. It has a data
+  /// store of its own, which holds its key to its Drive media (ViewMedia.swift).
+  private func make(_ n: UInt32, document: Bool) -> Page {
     let config = WKWebViewConfiguration()
+    if document {
+      config.websiteDataStore = .nonPersistent()
+      ViewMedia.shared.admit(page: n, config.websiteDataStore)
+    }
     config.userContentController.add(self, name: "stella")
     config.userContentController.addUserScript(Self.bridge)
     config.allowsInlineMediaPlayback = true
-    let media = ViewMedia()
-    config.setURLSchemeHandler(media, forURLScheme: ViewMedia.scheme)
     config.dataDetectorTypes = [.link, .phoneNumber]
     let view = PageView(frame: .zero, configuration: config)
     view.n = n
@@ -295,7 +295,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     view.scrollView.showsVerticalScrollIndicator = false
     view.scrollView.showsHorizontalScrollIndicator = false
     view.scrollView.contentInsetAdjustmentBehavior = .never
-    let page = Page(view: view, media: media)
+    let page = Page(view: view)
     pages[n] = page
     // Place web views behind native text fields so a floating composer over the page keeps its
     // caret, text and touches on top.
@@ -379,12 +379,12 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
   /// granted isn't the new one's. It asks again.
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     guard let view = webView as? PageView else { return }
-    pages[view.n]?.media.reset()
+    ViewMedia.shared.reset(page: view.n)
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     guard let view = webView as? PageView else { return }
-    pages[view.n]?.media.reset()
+    ViewMedia.shared.reset(page: view.n)
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -405,7 +405,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
     // Media is shown, never opened: as a document, in any frame, an SVG could run its scripts.
-    if ViewMedia.isMedia(action.request.url) {
+    if ViewMedia.shared.serves(action.request.url) {
       decisionHandler(.cancel)
       return
     }
@@ -419,7 +419,7 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
   /// `target="_blank"` links and `window.open`.
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-    if let url = action.request.url, !ViewMedia.isMedia(url) { open(url) }
+    if let url = action.request.url, !ViewMedia.shared.serves(url) { open(url) }
     return nil
   }
 

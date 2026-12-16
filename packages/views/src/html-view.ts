@@ -438,7 +438,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
-        if (typeof m.url !== "string" || !/^((stella-view-media:\/\/localhost|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
+        if (typeof m.url !== "string" || !/^((http:\/\/127\.0\.0\.1:\d{1,5}|https:\/\/stella-view-media\.invalid)\/[a-f0-9]{48})$/.test(m.url)) return true;
         driveUrls[asked.src] = m.url;
         for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
         return true;

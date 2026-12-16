@@ -472,6 +472,7 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       guard (try? h.seek(toOffset: UInt64(max(0, offset)))) != nil, let d = try? h.read(upToCount: Int(max(0, length))) else { return NSNull() }
       return self!.u8(d ?? Data())
     } as @convention(block) (String, Double, Double) -> Any)
+    set("viewMediaOrigin", { () -> Any in ViewMedia.shared.origin() ?? NSNull() } as @convention(block) () -> Any)
     set("listFiles", { (path: String) -> [String] in
       ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).sorted()
     } as @convention(block) (String) -> [String])

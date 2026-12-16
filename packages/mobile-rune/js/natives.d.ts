@@ -80,6 +80,8 @@ declare const __native: {
   removeFile(path: string): boolean;
   /** The names in a folder, sorted. */
   listFiles?(path: string): string[];
+  /** iPhone: where a page loads its granted Drive media from (ios/StellaRune/ViewMedia.swift). */
+  viewMediaOrigin?(): string | null;
   /** A file's size in bytes, -1 when it isn't there. */
   fileSize(path: string): number;
   /**
