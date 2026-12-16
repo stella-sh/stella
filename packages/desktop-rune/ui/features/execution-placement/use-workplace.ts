@@ -105,7 +105,9 @@ export function useWorkplace() {
   const others: OtherWorkplace[] = (connected ? (listed ?? []) : []).map((device) => {
     const blocker = executionDeviceBlocker(device);
     const name = cleanName(device.label) ?? t("shell.executionTarget.computer");
-    if (blocker === "notEnabled" || blocker === "declined") return { id: device.deviceId, name, note: t("shell.executionTarget.turnOn"), action: "turn-on" };
+    if (blocker === "notEnabled" || blocker === "declined" || blocker === "asking") {
+      return { id: device.deviceId, name, note: t(blocker === "asking" ? BLOCKER_KEYS.asking : "shell.executionTarget.turnOn"), action: "turn-on" };
+    }
     const away = device.deviceId === chosenId && awayNote !== undefined;
     return { id: device.deviceId, name, note: blocker && !away ? t(BLOCKER_KEYS[blocker]) : undefined, action: blocker ? undefined : "move" };
   });
@@ -128,8 +130,7 @@ export function useWorkplace() {
   const turnOn = async ({ id, name }: OtherWorkplace): Promise<void> => {
     setBusy(id);
     try {
-      const { remoteExecution } = await backendClient.call("devices.setRemoteExecution", { deviceId: id, enabled: true });
-      if (remoteExecution === "asking") showToast({ description: t("devices.nearby.waiting", { name }) });
+      await backendClient.call("devices.setRemoteExecution", { deviceId: id, enabled: true });
       moveWhenAllowed(id, {
         onAllowed: () => void choose({ mode: "device", deviceId: id }),
         onDeclined: () => showToast({ title: t("shell.executionTarget.moveFailed"), description: t("devices.nearby.denied", { name }), variant: "error" }),

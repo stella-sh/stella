@@ -27,6 +27,7 @@ import { BrandIcon, PopoverHeader, Button, IconButton, Switch, type IconData } f
 import { useMenuTriggerPress } from "../kit/menu-switch";
 import { fontSize, look, useTokens } from "../theme";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
+import { CLOUD_ICON } from "./cloud-icon";
 import { Panel } from "./topbar/chrome";
 import { useViewport } from "../kit/viewport";
 import { useChatComputer } from "../global/devices/use-devices";
@@ -91,11 +92,6 @@ const DEVICE_ICON: IconData = {
   name: "topbar/ai-device-monitor",
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>`,
-};
-const CLOUD_ICON: IconData = {
-  name: "topbar/ai-device-cloud",
-  view: 24,
-  body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
 };
 const BADGE_SIZE = 9;
 

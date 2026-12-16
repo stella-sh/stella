@@ -1,5 +1,5 @@
 import { isPaidBillingPlan, normalizeBillingPlan } from "@stella/contracts/billing-plans";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useUiState } from "@/context/ui-state";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 import { useWorkplace } from "@/features/execution-placement/use-workplace";
@@ -16,6 +16,7 @@ import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useNavigate } from "../../app/route-store";
 import { ButtonSpinner, Icon, Icons, type IconData } from "../../kit";
 import { radius, useTokens } from "../../theme";
+import { CLOUD_ICON } from "../cloud-icon";
 import { MENU_ROW_H, MenuHeading, MenuLine, MenuPageHeader, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
 
 const MAX_ROWS = 8;
@@ -59,7 +60,7 @@ function LoadingRow() {
 function PlaceList({ rows, children }: { rows: number; children: ReactNode }) {
   const t = useT();
   return (
-    <col id="devices-places" role="radiogroup" label={t("shell.devicesPage.worksOn")} w="full" shrink={false} maxH={rows > MAX_ROWS ? MENU_ROW_H * (MAX_ROWS + 0.5) : undefined} scrollY={rows > MAX_ROWS || undefined}>
+    <col id="devices-places" role="group" label={t("shell.devicesPage.worksOn")} w="full" shrink={false} maxH={rows > MAX_ROWS ? MENU_ROW_H * (MAX_ROWS + 0.5) : undefined} scrollY={rows > MAX_ROWS || undefined}>
       {children}
     </col>
   );
@@ -70,7 +71,7 @@ function SignInCloudRow({ onClose }: { onClose: () => void }) {
   return (
     <PlaceRow
       id="devices-cloud"
-      icon={Icons.stella.CloudIcon}
+      icon={CLOUD_ICON}
       name={t("shell.executionTarget.cloud")}
       note={t("common.signIn")}
       selected={false}
@@ -122,7 +123,7 @@ function AccountPlaces({ onClose }: { onClose: () => void }) {
         })}
         {Array.from({ length: loadingRows }, (_, index) => <LoadingRow key={index} />)}
         {hasConnectedAccount ? (
-          <PlaceRow id="devices-cloud" icon={Icons.stella.CloudIcon} name={t("shell.executionTarget.cloud")} note={needsPlan ? t("shell.devicesPage.withPlan") : undefined} selected={target.mode === "cloud"} busy={busy === "cloud"} onPress={pressCloud} />
+          <PlaceRow id="devices-cloud" icon={CLOUD_ICON} name={t("shell.executionTarget.cloud")} note={needsPlan ? t("shell.devicesPage.withPlan") : undefined} selected={target.mode === "cloud"} busy={busy === "cloud"} onPress={pressCloud} />
         ) : (
           <SignInCloudRow onClose={onClose} />
         )}
@@ -163,10 +164,6 @@ export function DevicesPage({ onBack, onClose }: { onBack: () => void; onClose: 
   const t = useT();
   const isPrivate = useChatStorageMode() === "local";
   const phones = useDevices().devices.filter((device) => isPhone(device.platform));
-
-  useEffect(() => {
-    void stella.engine.focus("account-menu-back").catch(() => undefined);
-  }, []);
 
   return (
     <col id="devices-page" w="full" shrink={false}>
