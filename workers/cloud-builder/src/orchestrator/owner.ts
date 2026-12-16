@@ -38,7 +38,9 @@ import {
   orchestratorFenceLeaseReceiptKey,
 } from "./constants.js";
 import {
+  OwnerFenceBusyError,
   OwnerPurgeFenceError,
+  ownerFenceRefused,
   OwnerFenceLeaseConflictError,
   OwnerFenceRegistrationUncertainError,
   measureInto,
@@ -322,7 +324,8 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           ? { generation: receipt.registrationGeneration }
           : {}),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof OwnerFenceBusyError) throw error;
       throw new OwnerFenceRegistrationUncertainError();
     }
     if (!body) throw new OwnerPurgeFenceError();
@@ -371,7 +374,10 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     body: OwnerFenceRegisterRequest,
   ): Promise<{ generation: string } | null> {
     const result = await retryAfterDeploy(() => this.ownerFence(ownerId).register(body));
-    return result.ok ? { generation: result.generation } : null;
+    if (result.ok) return { generation: result.generation };
+    const refused = ownerFenceRefused(result);
+    if (refused instanceof OwnerFenceBusyError) throw refused;
+    return null;
   }
 
   protected async registerOwnerTurnWithSnapshot(
@@ -414,6 +420,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           }
           if (outcome.lease.status === "skipped") {
             observed.skipped = outcome.lease.reason;
+          } else {
+            const refused = ownerFenceRefused({ status: outcome.lease.httpStatus, code: outcome.lease.code });
+            if (refused instanceof OwnerFenceBusyError) throw refused;
           }
           return null;
         },

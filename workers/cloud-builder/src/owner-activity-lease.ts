@@ -1,4 +1,4 @@
-import { OwnerPurgeFenceError } from "./build-session/shared/errors.js";
+import { ownerFenceRefusalError } from "./build-session/shared/errors.js";
 import { OWNER_FENCE_DEFAULT_MAX_LEASE_MS } from "./owner-fence-store.js";
 import type { OwnerFenceClient } from "./owner-fence-client.js";
 
@@ -21,7 +21,7 @@ export const withOwnerActivityLease = async <T>(
     role: "activity",
     expiresAt,
   });
-  if (!registered.ok) throw new OwnerPurgeFenceError();
+  if (!registered.ok) throw ownerFenceRefusalError(registered);
   try {
     return await operation(registered.generation, leaseId);
   } finally {

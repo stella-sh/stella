@@ -518,6 +518,8 @@ export type PiAgentGuard = {
   memoryEnabled?: boolean;
   fetch(request: Request): Promise<Response>;
   release(): Promise<void>;
+  /** Releases once the requests it carries are answered. */
+  retire(): Promise<void>;
 };
 
 export const contextFor = (signal?: AbortSignal): Context =>
@@ -602,9 +604,19 @@ type ActiveRun = {
   turnId: string;
   sessionId: string;
   capability: { token: string; expiresAt: number };
-  guard?: PiAgentGuard;
   browser?: CloudBrowserClient;
   startedAt: number;
+};
+
+/**
+ * An agent's runs share one owner fence lease: every message to a busy agent is another run, and the fence holds only
+ * so many. The newest run opens it afresh, so it carries the memory choice of that moment.
+ */
+type AgentGuard = {
+  /** From before a run opens it until the run has ended. */
+  runs: Set<string>;
+  guard?: PiAgentGuard;
+  opening?: { ownerGeneration: string; guard: Promise<PiAgentGuard> };
 };
 
 type AgentLease = {
@@ -746,6 +758,7 @@ export class PiConversationRuntime {
   readonly #agentModels = new Map<string, StellaModelSpec>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
+  readonly #guards = new Map<AgentRun["agentConversationId"], AgentGuard>();
   readonly #traceAuthority = new Map<string, PiAuthority>();
   readonly #leases = new Map<number, Promise<AgentLease>>();
   readonly #driveMissing = new Map<number, string>();
@@ -877,6 +890,42 @@ export class PiConversationRuntime {
     );
   }
 
+  async #openGuard(run: AgentRun, authority: PiAuthority, turnId: string): Promise<PiAgentGuard | undefined> {
+    const { agentGuard } = this.#options;
+    if (!agentGuard) return undefined;
+    const held: AgentGuard = this.#guards.get(run.agentConversationId) ?? { runs: new Set() };
+    this.#guards.set(run.agentConversationId, held);
+    held.runs.add(run.runId);
+    // Every unfinished run resumes at once after a restart: they open one lease together.
+    while (held.opening && held.opening.ownerGeneration !== authority.ownerGeneration) {
+      await held.opening.guard.catch(() => undefined);
+    }
+    held.opening ??= {
+      ownerGeneration: authority.ownerGeneration,
+      guard: agentGuard(authority, turnId)
+        .then((guard) => {
+          void held.guard?.retire().catch((error: unknown) => this.#options.report(error));
+          held.guard = guard;
+          return guard;
+        })
+        .finally(() => {
+          held.opening = undefined;
+        }),
+    };
+    return await held.opening.guard;
+  }
+
+  /** Called for every run that tried to begin, also one that failed to. */
+  async #endGuard(run: AgentRun): Promise<void> {
+    const held = this.#guards.get(run.agentConversationId);
+    if (!held) return;
+    held.runs.delete(run.runId);
+    if (held.runs.size > 0) return;
+    this.#guards.delete(run.agentConversationId);
+    await held.opening?.guard.catch(() => undefined);
+    await held.guard?.release();
+  }
+
   async #runCapability(active: ActiveRun): Promise<string> {
     if (active.capability.expiresAt - Date.now() > CAPABILITY_RENEW_MS) return active.capability.token;
     active.capability = await this.#mint(active.authority, active.turnId);
@@ -909,7 +958,9 @@ export class PiConversationRuntime {
       throw new Error("A Claude Code agent sends no model request through the gateway.");
     }
     const capability = await this.#runCapability(active);
-    const send = (value: Request) => (active.guard ? active.guard.fetch(value) : gateway.fetch(value));
+    const guard = this.#guards.get(active.run.agentConversationId)?.guard;
+    if (this.#options.agentGuard && !guard) throw new Error("This agent has no owner lease to carry its model request.");
+    const send = (value: Request) => (guard ? guard.fetch(value) : gateway.fetch(value));
     if (active.authority.execution.engine !== "stella") return await send(withBearer(request, capability));
     return await fetchWithManagedCancellation({
       request: withBearer(request, capability),
@@ -1322,7 +1373,7 @@ export class PiConversationRuntime {
         // or dispatch allowance shared by several parallel agents.
         authority.budgetMicroCents = admission.snapshot.allowance.budgetMicroCents;
         const { harness, root } = await this.open();
-        const guard = await this.#options.agentGuard?.(authority, turnId).catch(async (error: unknown) => {
+        const guard = await this.#openGuard(run, authority, turnId).catch(async (error: unknown) => {
           await this.#gate(authority).release({ turnId }).catch(() => undefined);
           throw error;
         });
@@ -1333,7 +1384,6 @@ export class PiConversationRuntime {
           turnId,
           sessionId: await this.#providerSession(harness, run.agentConversationId, context),
           capability: await this.#mint(authority, turnId),
-          ...(guard ? { guard } : {}),
           startedAt: Date.now(),
         };
         const runs = this.#runs.get(active.sessionId) ?? [];
@@ -1398,7 +1448,7 @@ export class PiConversationRuntime {
         } finally {
           if (ended) this.#runEnded(ended.run.threadId);
         }
-        await ended?.guard?.release().catch((error: unknown) => this.#options.report(error));
+        await this.#endGuard(run).catch((error: unknown) => this.#options.report(error));
         const authority = ended?.authority ?? this.#state?.authority;
         if (!authority) return;
         const outcome = agentRunOutcome(end);
@@ -3328,6 +3378,8 @@ export class PiConversationRuntime {
     for (const ending of this.#ending.values()) ending.resolve();
     this.#ending.clear();
     const leases = [...this.#leases.keys()];
+    const guards = [...this.#guards.values()];
+    this.#guards.clear();
     await this.close();
     const authority = this.#state?.authority;
     await Promise.all(
@@ -3336,8 +3388,15 @@ export class PiConversationRuntime {
       ),
     );
     await Promise.all(
+      guards.map(async (held) => {
+        const opened = await held.opening?.guard.catch(() => undefined);
+        for (const guard of new Set([held.guard, opened])) {
+          await guard?.release().catch((error: unknown) => this.#options.report(error));
+        }
+      }),
+    );
+    await Promise.all(
       runs.map(async (active) => {
-        await active.guard?.release().catch((error: unknown) => this.#options.report(error));
         if (authority) {
           await this.#gate(authority)
             .release({ turnId: active.turnId })
