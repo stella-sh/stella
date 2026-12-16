@@ -75,8 +75,6 @@ export type EngineSettings = {
   selectionUnreadable?: true;
   connections: EngineConnection[];
   chatGptRegistrations: ChatGptSharedRegistration[];
-  /** The cloud may move ChatGPT work to another connected account at a usage limit. Off unless the user turns it on. */
-  chatGptSwitchAtLimit?: boolean;
   claude?: ClaudeOverview;
 };
 
@@ -182,10 +180,6 @@ export type EngineCalls = {
   };
   "engines.setActiveAccount": {
     args: { provider: EngineProvider; accountId: string; deviceId?: string };
-    result: null;
-  };
-  "engines.setChatGptSwitchAtLimit": {
-    args: { on: boolean };
     result: null;
   };
   "engines.setExecution": {

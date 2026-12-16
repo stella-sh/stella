@@ -3926,7 +3926,6 @@
       "manageUsage": "Manage usage",
       "detailsLabel": "All accounts and computers",
       "detailsLabelChatgpt": "All accounts",
-      "cloudSwitchAtLimit": "In the cloud, switch accounts at a usage limit",
       "accountsLabel": "Accounts",
       "computersLabel": "Computers",
       "addAccount": "Add account",

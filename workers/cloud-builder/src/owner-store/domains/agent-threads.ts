@@ -5612,7 +5612,7 @@ const limitedPlanOf = (thread: Pick<ThreadRow, "execution_json">): "Claude" | "C
     : "Claude";
 
 const CHATGPT_LIMIT_HOLD_MESSAGE =
-  "Waiting for a ChatGPT account with usage left; it continues automatically once there is one.";
+  "Waiting for the ChatGPT usage limit to reset; it continues automatically once it does.";
 
 const usageLimitHoldMessage = (limit: ClaudeUsageLimit): string =>
   limit.monthly
@@ -5685,7 +5685,7 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
     detail: {
       reason: rotate
         ? "claude_account_failover"
-        : limitedPlanOf(thread) === "ChatGPT" ? "chatgpt_usage_limit_recheck" : "claude_usage_limit_reset",
+        : limitedPlanOf(thread) === "ChatGPT" ? "chatgpt_usage_limit_reset" : "claude_usage_limit_reset",
     },
     next: { clientMsgId: commandId, fingerprint: "usage-limit-resume" },
   });

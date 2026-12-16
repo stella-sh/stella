@@ -3936,7 +3936,6 @@
       "manageUsage": "Gestisci utilizzo",
       "detailsLabel": "Tutti gli account e i computer",
       "detailsLabelChatgpt": "Tutti gli account",
-      "cloudSwitchAtLimit": "Nel cloud, cambia account quando si raggiunge un limite di utilizzo",
       "accountsLabel": "Account",
       "computersLabel": "Computer",
       "addAccount": "Aggiungi account",

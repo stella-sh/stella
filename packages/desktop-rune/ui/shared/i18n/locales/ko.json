@@ -3905,7 +3905,6 @@
       "manageUsage": "사용량 관리",
       "detailsLabel": "모든 계정과 컴퓨터",
       "detailsLabelChatgpt": "모든 계정",
-      "cloudSwitchAtLimit": "클라우드에서 사용 한도에 도달하면 계정 전환",
       "accountsLabel": "계정",
       "computersLabel": "컴퓨터",
       "addAccount": "계정 추가",

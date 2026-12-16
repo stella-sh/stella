@@ -166,16 +166,12 @@ export type EngineAccessRequest = {
   ownerId: string;
   ownerGeneration: string;
   provider: "chatgpt";
-  /** The account that just refused a request at its plan's usage limit; the answer is the next one to use. */
-  limited?: { engineAccountId: string; until?: number };
 };
 
 export type EngineAccessResponse = {
   accessToken: string;
   engineAccountId?: string;
   expiresAt: number;
-  /** The owner has another usable account, so a usage limit on this one can move the request there. */
-  alternate?: true;
 };
 
 export type EngineAccessResult =

@@ -3926,7 +3926,6 @@
       "manageUsage": "Használat kezelése",
       "detailsLabel": "Összes fiók és számítógép",
       "detailsLabelChatgpt": "Összes fiók",
-      "cloudSwitchAtLimit": "A felhőben váltson fiókot a használati korlát elérésekor",
       "accountsLabel": "Fiókok",
       "computersLabel": "Számítógépek",
       "addAccount": "Fiók hozzáadása",

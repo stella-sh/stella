@@ -3905,7 +3905,6 @@
       "manageUsage": "管理用量",
       "detailsLabel": "所有账户和电脑",
       "detailsLabelChatgpt": "所有账户",
-      "cloudSwitchAtLimit": "在云端达到用量上限时切换账户",
       "accountsLabel": "账户",
       "computersLabel": "电脑",
       "addAccount": "添加账户",
