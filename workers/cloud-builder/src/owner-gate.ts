@@ -503,7 +503,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const effects = applyOwnerEventsToStore(store.context(null), current);
     store.flush();
-    await this.flushScheduledJobs("owner_events", Date.now());
+    await this.flushScheduledJobs("owner_events", Date.now(), { fromObject: true });
     for (const event of current) {
       if (event.kind !== "turn.event" || !event.terminal) continue;
       const outcome = event.terminalStatus;
@@ -852,7 +852,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const response = await run();
     if (!response.ok && isUnknownOperation(response.error)) await this.#restartOnNewerCode(name);
-    await this.flushScheduledJobs(name, Date.now());
+    await this.flushScheduledJobs(name, Date.now(), { fromObject: true });
     return response;
   }
 
@@ -3719,7 +3719,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }
       await this.expirePresence(now);
       await this.expireDispatches(now);
-      await this.drainDueJobsSerialized(() => this.ownerStore().onAlarm(now));
+      await this.drainDueJobsFromAlarm(now);
       const pendingPolicy = await this.memoryPolicy().pending();
       this.pendingMemoryPolicyCache = pendingPolicy;
       if (pendingPolicy) {
