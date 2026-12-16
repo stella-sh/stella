@@ -1,6 +1,7 @@
 import { releasingStub } from "../rpc-release.js";
 import { ACCOUNT_PURGE_JOB, ACCOUNT_PURGE_JOB_ID, readOwnerState } from "./domains/account.js";
 import { billingPlan } from "./domains/billing.js";
+import { allowLinkedFileCopies } from "./domains/linked-file-copies.js";
 import { driveDomain, driveOwnerPrefix, purgeDriveBytes } from "./domains/drive.js";
 import { endDriveFileShares, removeEndedShareCopies } from "./domains/shares.js";
 import { CATALOG_READER, COPY_ACTIVE, copyDrive, drainSourcePage, eraseRetired, retireCatalog } from "./drive-copy.js";
@@ -92,6 +93,11 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
     }
     return legacy(ctx, async () => recordDriveGrant(ctx, name, await original()));
   }
+  // Participation and revocations live only on the Gate. Forward the decision
+  // for this request, never a participant list or a client-provided grant.
+  const linkedFileCopiesAllowed = name === "drive.prepareUpload" &&
+    (args as { automaticLinkedFile?: boolean }).automaticLinkedFile === true &&
+    await allowLinkedFileCopies(ctx);
   const devices = needsDevices.has(name)
     ? ctx.db.all<{ device_id: string; name: string | null }>("SELECT device_id, name FROM devices")
       .map((device) => ({ ...device, online: ctx.host.isDeviceOnline(device.device_id) }))
@@ -101,7 +107,9 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
   // upload id / receipt key and must see a retryable transport failure.
   if (!readOnly.has(name)) ctx.jobs.schedule(TICK_JOB, Math.min(Date.now() + 10_000,
     ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", TICK_JOB)?.run_at ?? Infinity), null, { id: TICK_JOB });
-  const result = await callCatalog(ctx, route, name, args, { plan: billingPlan(ctx), devices, crew: ctx.crew, driveEpoch: ctx.driveEpoch });
+  const result = await callCatalog(ctx, route, name, args, {
+    plan: billingPlan(ctx), devices, crew: ctx.crew, driveEpoch: ctx.driveEpoch, linkedFileCopiesAllowed,
+  });
   if (result.next !== null) schedule(ctx, TICK_JOB, result.next);
   await observe(ctx, route, result);
   return recordDriveGrant(ctx, name, unwrapRpc(result.response));
@@ -181,7 +189,7 @@ export const routeDrive = (registry: OwnerRegistry): void => {
     });
   }
   for (const [name, def] of registry.internal) {
-    if (!name.startsWith("drive.")) continue;
+    if (!name.startsWith("drive.") || name === "drive.allowLinkedFileCopies") continue;
     registry.internal.set(name, (ctx, args) => dispatch(ctx, name, args, () => def(ctx, args)));
   }
   for (const [name, def] of registry.views) {

@@ -145,6 +145,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     return {
       ownerId: req.ownerId, caller: null, crew: req.crew, driveEpoch: req.driveEpoch, env: this.env, db, jobs, storage, host, now: Date.now(),
       drive: {
+        linkedFileCopiesAllowed: req.linkedFileCopiesAllowed,
         get plan() {
           if (!req.plan) throw unavailable();
           return req.plan;
