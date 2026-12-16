@@ -2,7 +2,7 @@ import type { Migration } from "./registry.js";
 
 export const CONTENT_JOB = "content.seal";
 export const CONTENT_IDLE = 6 * 3_600_000;
-export const CONTENT_ACTIVE = false;
+export const CONTENT_ACTIVE = true;
 export const PACK_WAIT = 6 * 3_600_000;
 
 const queue = `INSERT INTO owner_jobs(id,kind,run_at,payload)
