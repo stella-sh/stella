@@ -38,7 +38,7 @@ const mediaTypes: Record<string, string> = {
 
 /** The native WebView alone receives the signed URL. Its document gets a random
  * key valid only in this WebView, never the source bytes or a reusable Drive URL. */
-export function htmlViewMedia(id: string, platform: "ios" | "android" | null, grant: ReturnType<typeof useOwnMediaGrant>) {
+export function htmlViewMedia(id: string, platform: "ios" | "android" | null, grant: Pick<ReturnType<typeof useOwnMediaGrant>, "allowed" | "wait" | "onRevoke">) {
   type Entry = { key: string; mime: string; expires: number; pending?: Promise<string | null> };
   // The iPhone app serves them itself (ViewMedia.swift), so WebKit keeps the page from reading them back.
   const origin = platform === "ios"
