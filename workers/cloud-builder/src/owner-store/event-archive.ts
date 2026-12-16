@@ -544,21 +544,14 @@ export const sealJob = (ctx: OwnerContext) => {
 
 export const eventArchiveDomain = {
   name: "event-shelf",
-  migrations: [
-    EVENT_READER,
-    {
-      id: "event-shelf.2-enable",
-      writerFloor: 7,
-      statements: [
-        `INSERT OR IGNORE INTO event_archive(id,root,fence,hot,bytes,highest)
-        SELECT 1,lower(hex(randomblob(16))),0,n,n*1024,COALESCE((SELECT MAX(seq) FROM agent_events),0)
-        FROM (SELECT COALESCE((SELECT MAX(seq) FROM agent_events)-(SELECT MIN(seq) FROM agent_events)+1,0) n)`,
-        `INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('${EVENT_COPY}','${EVENT_COPY}',0,'{}',0)`,
-      ],
-    },
-  ],
+  migrations: [EVENT_READER],
   jobs: {
-    [EVENT_COPY]: { run: sealJob, maxAttempts: Infinity },
+    [EVENT_COPY]: {
+      run: (ctx) => {
+        ctx.jobs.schedule(EVENT_COPY, ctx.now + 60000, {}, { id: EVENT_COPY });
+      },
+      maxAttempts: Infinity,
+    },
     [EVENT_ERASE]: {
       run: (ctx) => {
         ctx.jobs.schedule(EVENT_ERASE, Date.now() + 5000, {}, { id: EVENT_ERASE });
