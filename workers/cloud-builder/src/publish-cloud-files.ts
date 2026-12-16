@@ -11,7 +11,7 @@ import { isSlackConversationId } from "./slack/conversation-id.js";
 import { contentTypeForName } from "./world-drive-files.js";
 import { turnSaveKey, worldName, WORLD_ROOT } from "./workspace.js";
 
-type Environment = Pick<Cloudflare.Env, "OWNER_GATES" | "WORLDS">;
+type Environment = Pick<Cloudflare.Env, "OWNER_GATES" | "WORLDS" | "DRIVE">;
 type Task = {
   ownerId: string;
   ownerGeneration: string;
@@ -26,18 +26,17 @@ const device = (task: Pick<Task, "threadId" | "agentRole">) => `cloud:${turnSave
 const digestOf = (id: string, path: string) => createHash("sha256").update(deviceFileCopyDigestInput(id, path)).digest("hex");
 const limit = DEVICE_FILE_COPY_LIMITS.maxLocatePaths;
 
-// Stage in bounded chunks. The source sha is checked on every read, so a
-// workspace change cannot splice two versions into the same Drive object.
+// Drive's direct upload checks quota and records cleanup debt before writing.
+// Pin every chunk to the original hash so workspace changes cannot splice versions.
 async function copyFile(
   call: (name: string, args: unknown) => Promise<unknown>,
-  turnId: string, path: string, file: { sizeBytes: number; contentType: string; sha256: string },
+  bucket: R2Bucket, path: string, file: { sizeBytes: number; contentType: string },
   read: (offset: number, length: number) => Promise<Uint8Array | null>,
 ): Promise<string | undefined> {
-  const { sizeBytes, contentType, sha256 } = file;
-  const staged = await call("drive.turnStage", { turnId, files: [{ path, sizeBytes }] }) as { uploads: { url: string; uploadId: string }[] };
-  const ticket = staged.uploads[0];
-  if (!ticket) return;
-  const stream = new FixedLengthStream(sizeBytes);
+  const { sizeBytes, contentType } = file;
+  const target = await call("drive.prepareDirectPut", { path, sizeBytes }) as {
+    path: string; r2Key: string; uploadId: string; debtId: string;
+  };
   let offset = 0;
   const source = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -49,17 +48,11 @@ async function copyFile(
       offset += length;
     },
   });
-  const [uploaded] = await Promise.all([
-    fetch(ticket.url, { method: "PUT", body: stream.readable, headers: { "Content-Type": contentType }, signal: AbortSignal.timeout(30_000) }),
-    source.pipeTo(stream.writable),
-  ]);
-  await uploaded.body?.cancel();
-  if (!uploaded.ok) return;
-  const saved = await call("drive.turnFiles", {
-    turnId, hydratesDrive: false, source: "device-copy",
-    files: [{ path, name: path.split("/").at(-1), sizeBytes, contentType, sha256, uploadId: ticket.uploadId }],
-  }) as { files: { path: string; stored: boolean }[] };
-  return saved.files.find((f) => f.stored && f.path === path)?.path;
+  await bucket.put(target.r2Key, sizeBytes ? source.pipeThrough(new FixedLengthStream(sizeBytes)) : new Uint8Array(0), {
+    httpMetadata: { contentType },
+  });
+  const saved = await call("drive.commitDirectPut", { ...target, sizeBytes, contentType, source: "agent" }) as { path: string; keptExisting?: boolean };
+  return saved.keptExisting ? undefined : saved.path;
 }
 
 // Run only after the executor has flushed the task's save. Only the server's
@@ -84,12 +77,16 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
     const name = sourcePath.split("/").at(-1)!;
     const file = { sourcePath, sha256: entry.sha256, sizeBytes: entry.size, contentType: attachmentContentType({ name, declared: contentTypeForName(name) }) };
     let drivePath: string | undefined;
-    if (entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
+    if (env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
       const folder = deviceFileCopyDigestFolder(digestOf(deviceId, sourcePath));
       const destination = `${HIDDEN_DEVICE_FILES_DRIVE_FOLDER}/Cloud/${folder}/${name}`;
-      drivePath = await copyFile(call, task.turnId, destination, file, (offset, length) =>
+      drivePath = await copyFile(call, env.DRIVE, destination, file, (offset, length) =>
         world.readFile(stored, { offset, length, sha256: file.sha256 }),
-      ).catch(() => undefined);
+      ).catch((error: unknown) => {
+        const code = (error as { code?: unknown })?.code;
+        console.warn(JSON.stringify({ event: "cloud_link_copy_unavailable", turnId: task.turnId, code: typeof code === "string" ? code : "storage" }));
+        return undefined;
+      });
     }
     files.push({ ...file, ...(drivePath ? { drivePath } : {}) });
   }

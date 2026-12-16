@@ -390,7 +390,7 @@ export type PiTurnBinding = {
 
 export type PiRuntimeEnv = Pick<
   Cloudflare.Env,
-  "OWNER_GATES" | "WORLDS" | "BUILDER_SERVICE_SECRET"
+  "OWNER_GATES" | "WORLDS" | "DRIVE" | "BUILDER_SERVICE_SECRET"
 > &
   Partial<
     Pick<
