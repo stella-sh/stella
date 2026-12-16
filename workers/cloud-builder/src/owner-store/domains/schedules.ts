@@ -1479,6 +1479,14 @@ const createSchedule = async (
     "SELECT request_id FROM schedule_receipts WHERE request_id = ?",
     requestId,
   );
+  // Backpressure only at admission, before a hook is minted or the first
+  // watch script runs. Do not reject a replay, cancel, reply or live turn.
+  if (!replay && ctx.db.one(
+    "SELECT 1 FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT 1 OFFSET 16383",
+    ctx.now - 6 * 60 * 60_000,
+  )) {
+    throw new RpcError("RATE_LIMITED", "Scheduled work is backed up. Retry creating this schedule after the queue drains.");
+  }
   if (kind !== "reminder" && !targetDeviceId && !replay && computerOnly(ctx)) {
     const computers = await ctx.host.deviceDestinations();
     if (computers.length === 0) {
