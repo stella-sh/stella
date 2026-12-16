@@ -60,6 +60,7 @@ import { SettingsDialogHost } from "@/settings/SettingsDialogHost";
 import { WhatsNewDialogHost } from "../../features/whats-new/WhatsNewDialog";
 import { FeedbackDialogHost } from "../../shell/FeedbackDialogHost";
 import { PlanUsageDialogHost } from "../../shell/PlanUsageDialogHost";
+import { AiPlansDialogHost } from "../../global/ai-plans/AiPlansDialogHost";
 import { ContextMenuHost } from "../../platform/context-menu/ContextMenuHost";
 import { ProviderConnectedDialog } from "@/settings/ProviderConnectedDialog";
 import { DictationKeyDialog } from "@/chat/DictationKeyDialog";
@@ -623,6 +624,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
       <FeedbackDialogHost />
       <ContextMenuHost />
       <PlanUsageDialogHost />
+      <AiPlansDialogHost />
       <ProviderConnectedDialog />
       <DictationKeyDialog />
       <SubscriptionUpgradeDialog />

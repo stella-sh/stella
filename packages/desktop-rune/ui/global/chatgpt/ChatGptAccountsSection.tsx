@@ -406,7 +406,7 @@ export function ChatGptAccountsSection({
 
   return (
     <>
-      <AiProviderSection id="chatgpt" titleKey={`${K}.chatgptTitle`} {...(connected ? { action: addChatGpt(t(`${K}.addAccount`)) } : {})} details={connected ? details : undefined} detailsLabel={t(`${K}.detailsLabelChatgpt`)} notes={
+      <AiProviderSection id="chatgpt" brand="openai" titleKey={`${K}.chatgptTitle`} {...(connected ? { action: addChatGpt(t(`${K}.addAccount`)) } : {})} details={connected ? details : undefined} detailsLabel={t(`${K}.detailsLabelChatgpt`)} notes={
           <>
             {primary?.status ? <AiNote>{primary.status}</AiNote> : null}
             {chatgpt.signingIn ? (
@@ -422,7 +422,7 @@ export function ChatGptAccountsSection({
           </>
         }>
         {connected && primary ? (
-          <AiPrimaryAccount name={primary.account.title} meta={[formatPlan(primary.account.plan), primary.where].filter(Boolean).join(" · ")} menuLabel={t(`${K}.moreLabel`, { name: primary.account.title })} menu={[{ key: "usage", label: t(`${K}.manageUsage`), onSelect: openChatGptUsage, external: true }]} {...(engineInUse && primary.active
+          <AiPrimaryAccount name={primary.account.title} meta={[formatPlan(primary.account.plan), primary.where].filter(Boolean).join(" · ")} link={{ label: t(`${K}.manageUsage`), onPress: openChatGptUsage }} {...(engineInUse && primary.active
               ? { status: <AiInUse label={t(`${K}.inUse`)} /> }
               : useEngineButton
                 ? { status: useEngineButton }

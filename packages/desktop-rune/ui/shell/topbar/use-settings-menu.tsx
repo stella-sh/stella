@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
 import { platformCapabilities } from "@/platform/capabilities";
 import { feedbackDialog } from "@/shell/sidebar-sections/feedback-dialog-store";
-import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
 import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useT } from "@/shared/i18n";
 import { startTryOn } from "../../looks/store";
@@ -10,7 +9,6 @@ import { Icons, type IconData } from "../../kit";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 import { router } from "../../app/route-store";
 
-const ConnectorsPopover = lazyScreen(() => import("../sidebar-sections/ConnectorsPopover"), (module) => module.ConnectorsPopover);
 const ThemePicker = lazyScreen(() => import("@/settings/ThemePicker"), (module) => module.ThemePicker);
 
 const openPhoneDialog = () => {
@@ -24,23 +22,19 @@ export function useSettingsMenu(anchor: string) {
   const connectHint = usePostOnboardingHint("connect");
   const [themeOpen, setThemeOpen] = useState(false);
   const themeReady = useLazyReady(themeOpen, ThemePicker);
-  const [connectorsOpen, setConnectorsOpen] = useState(false);
-  const connectorsReady = useLazyReady(connectorsOpen, ConnectorsPopover);
-  const pendingPopoverRef = useRef<"theme" | "connectors" | null>(null);
+  const pendingThemeRef = useRef(false);
 
   const applyPendingPopover = () => {
-    const pendingPopover = pendingPopoverRef.current;
-    if (!pendingPopover) return false;
-    pendingPopoverRef.current = null;
-    if (pendingPopover === "theme") setThemeOpen(true);
-    else setConnectorsOpen(true);
+    if (!pendingThemeRef.current) return false;
+    pendingThemeRef.current = false;
+    setThemeOpen(true);
     return true;
   };
 
   const destinations: SettingsDestination[] = [
     { id: "settings", label: t("settings.title"), icon: Icons.stella.Settings, onSelect: () => settingsDialog.open() },
     { id: "theme", label: t("shell.accountMenu.theme"), icon: Icons.stella.Palette, onSelect: () => {
-        pendingPopoverRef.current = "theme";
+        pendingThemeRef.current = true;
         void ThemePicker.preload();
       } },
     ...(platformCapabilities.localFiles ? [{ id: "looks", label: t("app.looks.title"), icon: Icons.stella.Wand2, onSelect: () => void startTryOn() }] : []),
@@ -58,18 +52,12 @@ export function useSettingsMenu(anchor: string) {
           },
         ]
       : []),
-    { id: "connectors", label: t("shell.connectors.title"), icon: Icons.stella.Plug, onSelect: () => {
-        pendingPopoverRef.current = "connectors";
-        void ConnectorsPopover.preload();
-      } },
-    { id: "whats-new", label: t("shell.whatsNew.title"), icon: Icons.stella.Sparkles, onSelect: () => whatsNewDialog.open() },
     { id: "feedback", label: t("sidebar.feedback"), icon: Icons.stella.CircleQuestionMark, onSelect: () => feedbackDialog.open() },
   ];
 
   const popovers = (
     <>
       {themeOpen && themeReady ? <ThemePicker hideTrigger open={themeOpen} onOpenChange={setThemeOpen} side="bottom" align="end" anchor={anchor} /> : null}
-      {connectorsReady ? <ConnectorsPopover open={connectorsOpen} onOpenChange={setConnectorsOpen} side="bottom" align="end" anchor={anchor} /> : null}
     </>
   );
 

@@ -133,8 +133,7 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
 
   return (
     <col id="execution-target-section" w="full" shrink={false} label={triggerLabel}>
-      <box w="full" h={1} fill={mix(palette.c.foreground, 8, "transparent")} />
-      <row w="full" pt={8} pl={4} gap={8} align="center">
+      <row w="full" pl={4} gap={8} align="center">
         <text {...FOOTER_LABEL} color={palette.c.textWeak} grow={1} shrink minW={0} truncate>
           {triggerLabel}
         </text>

@@ -40,7 +40,7 @@ export function AntigravityAccountSection({ engineInUse = false }: { engineInUse
   const elsewhere = computers.filter((computer) => computer.signedIn.includes("antigravity"));
 
   return (
-    <AiProviderSection id="antigravity" titleKey={`${K}.antigravityTitle`} notes={
+    <AiProviderSection id="antigravity" brand="gemini" titleKey={`${K}.antigravityTitle`} notes={
         <AntigravitySignInPrompt antigravity={antigravity} onStart={onStart} />
       }>
       {status.signedIn ? (

@@ -1,5 +1,5 @@
 import { SettingsCard } from "../../settings/parts";
-import { Button, ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuItem, focusRingFor } from "../../kit";
+import { BrandIcon, Button, ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuItem, focusRingFor } from "../../kit";
 import { useTokens, type Style } from "../../theme";
 import { useAiAccounts } from "./ai-accounts.styles";
 import { Children, Fragment, isValidElement, useId, useState, type ReactNode } from "react";
@@ -30,6 +30,7 @@ import { useViewState } from "@/platform/view-state/view-state";
 
 export function AiProviderSection({
   id,
+  brand,
   titleKey,
   action,
   children,
@@ -38,6 +39,7 @@ export function AiProviderSection({
   detailsLabel,
 }: {
   id: string;
+  brand: string;
   titleKey: string;
   action?: ReactNode;
   children: ReactNode;
@@ -55,7 +57,10 @@ export function AiProviderSection({
   return (
     <SettingsCard>
       <row {...s.aiProviderHead}>
-        <SettingsCardTitle titleKey={titleKey} variant="provider" flush />
+        <row gap={10} align="center" grow={1} shrink minW={0}>
+          <BrandIcon brand={brand} size={18} />
+          <SettingsCardTitle titleKey={titleKey} variant="provider" flush />
+        </row>
         {action ? <row shrink={false} minH={24} align="center">{action}</row> : null}
       </row>
       {children}
@@ -80,15 +85,13 @@ export function AiPrimaryAccount({
   meta,
   status,
   trailing,
-  menu = [],
-  menuLabel,
+  link,
 }: {
   name: ReactNode;
   meta?: ReactNode;
   status?: ReactNode;
   trailing?: ReactNode;
-  menu?: AiMenuItem[];
-  menuLabel?: string;
+  link?: { label: string; onPress: () => void };
 }) {
   const s = useAiAccounts();
   return (
@@ -97,9 +100,9 @@ export function AiPrimaryAccount({
         {typeof name === "string" || typeof name === "number" ? <text w="full" {...s.aiPrimaryName}>{String(name)}</text> : name}
         {meta ? <row w="full" {...s.aiPrimaryMeta}>{textRuns(meta, s.aiPrimaryMetaText)}</row> : null}
       </col>
+      {link ? <Button size="sm" variant="ghost" iconRight={Icons.stella.ExternalLink} onPress={link.onPress}>{link.label}</Button> : null}
       {status ? <row shrink={false} {...s.aiPrimaryStatus}>{textRuns(status, s.aiPrimaryMetaText)}</row> : null}
       {trailing}
-      {menu.length > 0 ? <AiMoreMenu label={menuLabel ?? ""} items={menu} /> : null}
     </row>
   );
 }

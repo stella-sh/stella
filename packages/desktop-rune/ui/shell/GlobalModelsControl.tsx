@@ -28,6 +28,7 @@ import { useMenuTriggerPress } from "../kit/menu-switch";
 import { fontSize, look, useTokens } from "../theme";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { Panel } from "./topbar/chrome";
+import { AiPlansRow } from "@/global/ai-plans/AiPlansRow";
 import { ExecutionTargetFooter } from "./GlobalExecutionTargetControl";
 import { useViewport } from "../kit/viewport";
 import { useChatComputer } from "../global/devices/use-devices";
@@ -110,7 +111,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   const ready = useLazyReady(open && visible, AgentModelPicker);
   const narrow = useViewport((w) => w <= 760);
   const panelW = useViewport((w) => Math.min(380, w * 0.92), open);
-  const panelH = useViewport((_, h) => Math.min(475, h * 0.8), open);
+  const panelH = useViewport((_, h) => Math.min(520, h * 0.8), open);
   const conversationId = useUiState().state.conversationId;
   const computer = useChatComputer(conversationId);
   const computerId = computer?.id ?? null;
@@ -313,6 +314,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
           <col grow={1} minH={0} minW={0} clip={0}>
             <AgentModelPicker active={open} focusSection={focus} />
           </col>
+          <AiPlansRow onOpen={close} />
           <ExecutionTargetFooter active={open} onClose={close} />
         </col>
       </Panel>

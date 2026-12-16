@@ -625,7 +625,7 @@ export function ClaudeAccountsSection({
 
   return (
     <>
-      <AiProviderSection id="claude" titleKey={`${K}.claudeTitle`} {...(connected ? { action: addControl(t(`${K}.addAccount`)) } : {})} details={connected || accountCount > 0 ? details : undefined} detailsLabel={t(`${K}.detailsLabel`)} notes={
+      <AiProviderSection id="claude" brand="anthropic" titleKey={`${K}.claudeTitle`} {...(connected ? { action: addControl(t(`${K}.addAccount`)) } : {})} details={connected || accountCount > 0 ? details : undefined} detailsLabel={t(`${K}.detailsLabel`)} notes={
           <>
             {installNote ? (
               <AiNote action={installButton}>{t(`${K}.cliMissing`)}</AiNote>
@@ -648,7 +648,7 @@ export function ClaudeAccountsSection({
           </>
         }>
         {connected ? (
-          <AiPrimaryAccount name={primaryEmail} meta={[primaryPlan, where].filter(Boolean).join(" · ") || null} menuLabel={t(`${K}.moreLabel`, { name: primaryEmail ?? "" })} menu={[{ key: "usage", label: t(`${K}.manageUsage`), onSelect: openClaudeUsage, external: true }]} {...(engineInUse
+          <AiPrimaryAccount name={primaryEmail} meta={[primaryPlan, where].filter(Boolean).join(" · ") || null} link={{ label: t(`${K}.manageUsage`), onPress: openClaudeUsage }} {...(engineInUse
               ? { status: <AiInUse label={t(`${K}.inUse`)} /> }
               : useEngineButton
                 ? { status: useEngineButton }

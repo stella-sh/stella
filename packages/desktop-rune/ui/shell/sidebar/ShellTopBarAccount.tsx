@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { useT } from "@/shared/i18n";
@@ -11,6 +11,8 @@ import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { Button, DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
 import { useTokens } from "../../theme";
+import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
+import { ConnectedPlanMarks, useConnectedPlans } from "@/global/ai-plans/connected-plans";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
 
@@ -22,19 +24,22 @@ export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: 
 export function SettingsMenuItems({ destinations, withPlan }: { destinations: SettingsDestination[]; withPlan: boolean }) {
   const t = useTokens();
   const tr = useT();
+  const plans = useConnectedPlans();
   return (
     <>
-      {destinations.map(({ id, label, icon, onSelect, hint }, index) => (
-        <Fragment key={id}>
-          <MenuItem id={`settings-menu-${id}`} icon={icon} onSelect={onSelect} trailing={hint ? <HintDot ring={t.c.overlayTop} /> : undefined}>
-            {label}
-          </MenuItem>
-          {index === 0 && withPlan ? (
-            <MenuItem id="settings-menu-plan" icon={Icons.stella.CreditCard} onSelect={() => planUsageDialog.open()}>
-              {tr("shell.accountMenu.planUsage")}
-            </MenuItem>
-          ) : null}
-        </Fragment>
+      <MenuItem id="settings-menu-ai-plans" icon={Icons.stella.Sparkles} onSelect={() => aiPlansDialog.open()} trailing={<ConnectedPlanMarks plans={plans} />}>
+        {tr("settings.tabs.ai")}
+      </MenuItem>
+      {withPlan ? (
+        <MenuItem id="settings-menu-plan" icon={Icons.stella.CreditCard} onSelect={() => planUsageDialog.open()}>
+          {tr("shell.accountMenu.planUsage")}
+        </MenuItem>
+      ) : null}
+      <MenuSeparator />
+      {destinations.map(({ id, label, icon, onSelect, hint }) => (
+        <MenuItem key={id} id={`settings-menu-${id}`} icon={icon} onSelect={onSelect} trailing={hint ? <HintDot ring={t.c.overlayTop} /> : undefined}>
+          {label}
+        </MenuItem>
       ))}
     </>
   );
