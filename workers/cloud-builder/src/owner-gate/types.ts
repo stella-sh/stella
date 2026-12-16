@@ -48,6 +48,8 @@ export type OwnerGateAdmitInput = {
   conversationId: string;
   expectedGeneration?: string;
   deferCloudSandboxCheck?: boolean;
+  /** Only the Pi run mints a managed model capability, not its dispatch or thread. */
+  managedAgentRun?: boolean;
   now?: number;
 };
 
