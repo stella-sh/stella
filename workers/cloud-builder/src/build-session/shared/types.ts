@@ -144,6 +144,8 @@ export type BuilderFallbackInput = {
   nativeCheckpoint?: TurnBrokerTurnStateCheckpointRequest["nativeCheckpoint"];
 };
 
+export type AgentWorkspaceSave = { world?: string; drive?: string };
+
 export type AgentExecutorResult = {
   outcome?: "completed";
   ok: boolean;
@@ -154,6 +156,8 @@ export type AgentExecutorResult = {
   finished?: true;
   admitted?: string[];
   backgroundWork?: AgentBackgroundWork;
+  /** What the turn's last end-of-turn saves could not save; {} = all saved. Absent from executors that predate it. */
+  workspaceSave?: AgentWorkspaceSave;
   usage?: Record<string, unknown>;
   checkpointPolicy?: "preserve_prior" | "builder_fallback";
   checkpointMs?: number;

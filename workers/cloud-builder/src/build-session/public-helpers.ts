@@ -94,6 +94,7 @@ export const parseAgentExecutorResult = (
     "finished",
     "admitted",
     "backgroundWork",
+    "workspaceSave",
     "waitingReply",
     "usage",
     "checkpointPolicy",
@@ -140,6 +141,20 @@ export const parseAgentExecutorResult = (
     delete result.admitted;
   }
   if (result.backgroundWork !== undefined && !validBackgroundWork(result.backgroundWork)) delete result.backgroundWork;
+  if (result.workspaceSave !== undefined) {
+    const save = result.workspaceSave as Record<string, unknown> | null;
+    const reason = (value: unknown) => value === undefined || (typeof value === "string" && value.length > 0);
+    if (!save || typeof save !== "object" || Array.isArray(save) ||
+        !Object.keys(save).every((key) => key === "world" || key === "drive") || !reason(save.world) || !reason(save.drive)) {
+      // Unreadable: treat as a failed save so the workspace is held rather than dropped.
+      result.workspaceSave = { world: "The workspace save could not be confirmed." };
+    } else {
+      result.workspaceSave = {
+        ...(typeof save.world === "string" ? { world: save.world.slice(0, 2_000) } : {}),
+        ...(typeof save.drive === "string" ? { drive: save.drive.slice(0, 2_000) } : {}),
+      };
+    }
+  }
   if (result.wakers !== undefined && !validWakers(result.wakers)) delete result.wakers;
   if (result.timings !== undefined) {
     const timings = result.timings;

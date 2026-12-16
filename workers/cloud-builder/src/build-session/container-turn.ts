@@ -7,6 +7,7 @@ import {
   materializeAgentWorld,
   openAgentSession,
   probeAgentContainerPressure,
+  unsavedWorkspaceNote,
 } from "../agent-container.js";
 import { containerBudgetMessage } from "../container-meter.js";
 import { builderServiceSecret } from "../secret-rotation.js";
@@ -154,6 +155,7 @@ import {
 } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { Effect } from "effect";
 import { ownerGateStub } from "../rpc-release.js";
+import type { SandboxUnsavedHold } from "../sandbox-container.js";
 import { importAgentLogIntoThread } from "./agent-log-bridge.js";
 import {
   agentDevicesSection,
@@ -915,6 +917,62 @@ export const runContainerAgentTurn = async (
   }
 };
 
+/**
+ * How the container is released after a turn's end-of-turn saves: a failed save holds it and retries (the same
+ * hold pi agents get, with the same note to Stella), a successful one ends an earlier turn's hold. Executors that
+ * predate workspaceSave report nothing, and are released as before.
+ */
+const workspaceSaveRelease = async (
+  host: ContainerTurnHost,
+  turn: TurnRequest,
+  result: AgentExecutorResult,
+): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; saved?: true }> => {
+  const save = result.workspaceSave;
+  if (!save || turn.agentRole === "orchestrator") return {};
+  if (!save.world && !save.drive) return { saved: true };
+  if (!turn.threadId || !Number.isSafeInteger(turn.attemptGeneration)) return {};
+  const conversationId = turn.originConversationId ?? turn.conversationId;
+  const worldName = await turnWorldName(host.env, turn).catch((error: unknown) => {
+    log("error", "agent_turn_save_hold_failed", { turnId: turn.turnId, message: errorMessage(error) });
+    return undefined;
+  });
+  if (!worldName) return {};
+  const unsaved = {
+    ownerId: turn.ownerId,
+    ownerGeneration: turn.ownerGeneration,
+    threadId: turn.threadId,
+    worldName,
+    view: turnSaveKey(turn),
+    turnId: turn.turnId,
+    attemptGeneration: turn.attemptGeneration!,
+    ...(conversationId ? { conversationId } : {}),
+    ...(save.world ? { worldError: save.world } : {}),
+    ...(save.drive ? { driveError: save.drive } : {}),
+  };
+  log("error", "agent_turn_save_failed", {
+    turnId: turn.turnId,
+    threadId: turn.threadId,
+    ...(save.world ? { worldError: save.world.slice(0, 500) } : {}),
+    ...(save.drive ? { driveError: save.drive.slice(0, 500) } : {}),
+  });
+  await ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+    .ownerInternal({
+      name: "agentThreads.workspaceSave",
+      args: {
+        ownerGeneration: turn.ownerGeneration,
+        threadId: turn.threadId,
+        ...(conversationId ? { conversationId } : {}),
+        eventId: `workspace-save:unsaved:${turn.turnId}:${turn.attemptGeneration}`.slice(0, 256),
+        text: unsavedWorkspaceNote(turn.threadId, save),
+      },
+      ownerGeneration: turn.ownerGeneration,
+    })
+    .catch((error: unknown) =>
+      log("error", "agent_turn_save_note_failed", { turnId: turn.turnId, message: errorMessage(error) }),
+    );
+  return { unsaved };
+};
+
 type AgentTurnCompletion = {
   turn: TurnRequest;
   execution: TurnExecutionContext;
@@ -967,6 +1025,7 @@ const completeAgentTurn = async (
         workload: "world",
         sessionId,
         daemonDirectory,
+        ...(await workspaceSaveRelease(host, turn, attempt.result)),
       })
       .catch(() => undefined);
     log("info", "agent_turn_superseded", {
@@ -1126,6 +1185,7 @@ const completeAgentTurn = async (
         workload: "world",
         sessionId,
         daemonDirectory,
+        ...(await workspaceSaveRelease(host, turn, attempt.result)),
       })
       .catch(() => undefined);
     return;
@@ -1240,6 +1300,7 @@ const completeAgentTurn = async (
       daemonDirectory,
       ...(pressure?.resizedTo ? { warm: false } : {}),
       ...(background ? { background } : {}),
+      ...(await workspaceSaveRelease(host, turn, attempt.result)),
     })
     .catch(() => undefined);
   if (delivered && (await host.ownsExactTurn(turn))) {
@@ -2331,7 +2392,7 @@ export const runAgentAttempt = async (
       ...(claudeAccount ? { claudeAccount } : {}),
       ...(handoffAtTokens !== undefined ? { handoffAtTokens } : {}),
       ...(codeWake ? { codeWake } : {}),
-      resultFields: ["finished", "wakers", "admitted", ...(codeWake ? ["backgroundWork"] : [])],
+      resultFields: ["finished", "wakers", "admitted", "workspaceSave", ...(codeWake ? ["backgroundWork"] : [])],
       ...(turn.scheduled ? { scheduled: true as const } : {}),
       history: args.history,
       ...(cloudSkills ? { skills: cloudSkills } : {}),
