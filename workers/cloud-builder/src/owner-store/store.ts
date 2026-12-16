@@ -1,3 +1,4 @@
+import { finishOpen, trackOpen } from "./content-live.js";
 import { indexedViewFrame } from "@stella/owner-store/domains/view-index";
 import { archiveRead } from "./archive-read.js";
 import { contentRead, pendingContent, prepareContent } from "./content-reader.js";
@@ -1045,6 +1046,7 @@ export class OwnerStore {
       env: this.env,
       storage: this.ctx.storage,
       openStorage: (id) => this.watching("viewStorage.get", id),
+      resumeOpen: (conn, sub, failures) => this.resumeOpen(conn, sub, failures),
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       now,
     };
@@ -1361,6 +1363,7 @@ export class OwnerStore {
             : null;
         const sk = subKey(attachment.connId, frame.id);
         this.pendingReads.delete(sk);
+        if (existing && contentRead(existing.view)) finishOpen(this.sql, attachment.connId, frame.id);
         const deferred = this.deferredView(socket, {
           conn_id: attachment.connId, sub_id: frame.id, view: frame.view, args: argsJson, hash: null,
         }, attachment.caller, now);
@@ -2057,7 +2060,22 @@ export class OwnerStore {
   // its normal durable (view, args, deps) subscription still drives refresh.
   private readonly pendingReads = new Map<string, { again: boolean }>();
 
-  private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
+  private resumeOpen(conn: string, sub: string, failures: number): boolean {
+    const row = this.loadLiveSubs().get(conn)?.get(sub);
+    if (!row || !contentRead(row.view)) return false;
+    for (const socket of this.liveSockets()) {
+      const attachment = this.liveAttachment(socket);
+      if (!attachment || attachment.connId !== conn || attachment.caller.expiresAtMs <= Date.now()) continue;
+      if (this.pendingReads.has(subKey(conn, sub))) {
+        trackOpen(this.context(attachment.caller), conn, sub, failures);
+        return true;
+      }
+      return this.deferredView(socket, row, attachment.caller, Date.now(), failures);
+    }
+    return false;
+  }
+
+  private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number, retry?: number): boolean {
     const def = this.registry.views.get(row.view);
     if (!def || (!def.readAsync && !mayHaveDormant(row.view) && !contentRead(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
@@ -2075,9 +2093,11 @@ export class OwnerStore {
         const owner = this.context(caller, at);
         if (content) {
           const restore = pendingContent(owner, row.view, args);
-          if (!restore) return;
+          // The previous attempt may have restored SQL just before the
+          // isolate stopped. The pending subscription still needs its frame.
+          if (!restore && retry === undefined) return;
           return async () => {
-            await restore();
+            if (restore) await restore();
             if (row.view === "viewIndex.get" || row.view === "viewIndex.data") {
               const frame = indexedViewFrame(ctx.db, (args as { id: string }).id, row.view === "viewIndex.data", prefix);
               if (frame) return frame;
@@ -2099,6 +2119,7 @@ export class OwnerStore {
     this.viewDeps.set(key, { tables, clock: !!def.clock, at: now });
     const state = { again: false };
     this.pendingReads.set(key, state);
+    if (content) trackOpen(this.context(caller), row.conn_id, row.sub_id, retry ?? 0);
     const work = async () => {
       let result: ReturnType<typeof read> = first;
       try {
@@ -2125,6 +2146,13 @@ export class OwnerStore {
           // return to hot cannot patch against an obsolete row cache.
           const current = this.loadLiveSubs().get(row.conn_id)?.get(row.sub_id);
           if (!current) return;
+          if (content) {
+            if (!value.ok && value.error.reason === "content_unavailable") {
+              trackOpen(this.context(caller), row.conn_id, row.sub_id, (retry ?? 0) + 1, true);
+              return;
+            }
+            finishOpen(this.sql, row.conn_id, row.sub_id);
+          }
           const hashes = parseAttachmentHashes(attachment.hashes);
           const previous = current.hash ?? hashes[row.sub_id];
           const plain = value.ok ? valueHash(value.jsonText) : null;

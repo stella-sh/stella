@@ -1,3 +1,4 @@
+import { REOPEN, recovery, reopen } from "./content-live.js";
 import { readOwnerState } from "./owner-state.js";
 import { moveContent } from "./content-move.js";
 import { CONTENT_ACTIVE, CONTENT_JOB, PACK_WAIT, contentMigrations } from "./content-format.js";
@@ -74,10 +75,12 @@ export const eraseConversationContent = async (ctx: OwnerContext, id: string, cu
 
 export const contentDomain = {
   name: "content",
-  migrations: contentMigrations,
-  jobs: { [CONTENT_JOB]: { run, maxAttempts: Infinity } },
+  migrations: [...contentMigrations, recovery],
+  jobs: { [CONTENT_JOB]: { run, maxAttempts: Infinity }, [REOPEN]: reopen },
   purge: async (ctx, mode) => {
     ctx.jobs.cancel(CONTENT_JOB);
+    ctx.jobs.cancel(REOPEN);
+    ctx.storage.sql.exec("DELETE FROM content_live_wait");
     const request = readOwnerState(ctx.db).purge?.requestId;
     const current = () => request === readOwnerState(ctx.db).purge?.requestId;
     if (mode === "reset" && await drain(ctx, current)) return { pending: true, progressed: true };

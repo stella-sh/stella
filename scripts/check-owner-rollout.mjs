@@ -44,6 +44,7 @@ const requireBase = () => {
   for (const migration of floors) {
     if (!has(base, migration)) throw new Error(`Owner content requires floor 10 first; deployed base lacks ${migration}.`);
   }
+  if (has(candidate, "content.2-enable")) requireReader("content.5-live-recovery");
   if (has(candidate, "content.2-enable") && !has(base, "content.4-fenced-reader")) {
     throw new Error("Deploy the complete generation-11 reader first; the base cannot safely read activated content.");
   }

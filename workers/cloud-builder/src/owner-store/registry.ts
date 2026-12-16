@@ -254,6 +254,7 @@ export type OwnerContext = {
   checkEdit?: () => void;
   releaseEdit?: () => void;
   openStorage?: (id: string) => boolean;
+  resumeOpen?: (conn: string, sub: string, failures: number) => boolean;
   ownerId: string;
   host: OwnerHost;
   caller: OwnerCaller | null;

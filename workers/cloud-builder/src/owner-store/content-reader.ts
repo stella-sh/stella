@@ -1,3 +1,4 @@
+import { withTimeout } from "../owner-gate/support.js";
 import { archiveRead } from "./archive-read.js";
 import { readOwnerState } from "./owner-state.js";
 import { staleContent } from "./content-edit.js";
@@ -29,26 +30,42 @@ export const purging = (ctx: OwnerContext, scope?: string) =>
   !!ctx.db.one("SELECT 1 FROM owner_state WHERE closed=1 OR purge_mode IS NOT NULL") ||
   (!!scope && !!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", scope));
 
-const checkedBytes = async (ctx: OwnerContext, pack: Pack): Promise<Uint8Array> => {
+const integrity = (problem: string) => {
+  console.error(JSON.stringify({ event: "owner_content_integrity_failure", problem }));
+  return new RpcError("UNAVAILABLE", "Saved content could not be verified.", {
+    reason: "content_integrity", retryable: false,
+  });
+};
+
+const checkedBytes = async (ctx: OwnerContext, pack: Pack, current?: () => boolean): Promise<Uint8Array> => {
+  let object: R2ObjectBody | null;
+  let bytes: Uint8Array;
   try {
-    const object = await ctx.env.CONVERSATION_ARCHIVE.get(objectKey(ctx, pack));
-    if (!object || object.size > 8 * 1024 * 1024) throw unavailable();
-    const bytes = new Uint8Array(await object.arrayBuffer());
-    if (digest(bytes) !== pack.sha) throw unavailable();
-    return bytes;
+    object = await withTimeout(ctx.env.CONVERSATION_ARCHIVE.get(objectKey(ctx, pack)), 10_000, "Saved content GET timed out.");
+    if (object && object.size <= 8 * 1024 * 1024) {
+      bytes = new Uint8Array(await withTimeout(object.arrayBuffer(), 10_000, "Saved content download timed out."));
+    }
   } catch {
+    // Network, timeout and R2 service errors tell us nothing about the bytes.
     throw unavailable();
   }
+  // A re-pack or deletion during GET can legitimately remove the old key.
+  if (current && !current()) throw unavailable();
+  if (!object) throw integrity("missing");
+  if (object.size > 8 * 1024 * 1024) throw integrity("size");
+  if (digest(bytes!) !== pack.sha) throw integrity("digest");
+  return bytes!;
 };
 
 const unpack = (pack: Pack, bytes: Uint8Array) => {
+  let records: Content[];
   try {
-    const records = JSON.parse(new TextDecoder().decode(bytes)) as Content[];
-    if (!Array.isArray(records) || records.length !== pack.count) throw unavailable();
-    return records;
+    records = JSON.parse(new TextDecoder().decode(bytes)) as Content[];
   } catch {
-    throw unavailable();
+    throw integrity("format");
   }
+  if (!Array.isArray(records) || records.length !== pack.count) throw integrity("count");
+  return records;
 };
 
 // Transfers and compaction already hold the same account archive slot.
@@ -69,7 +86,7 @@ const restore = (ctx: OwnerContext, row: Content) => {
   const sql = ctx.storage.sql;
   switch (row.kind) {
     case "view":
-      if (!row.body.source) throw unavailable();
+      if (!row.body.source) throw integrity("source");
       sql.exec("UPDATE view_index SET source=?, data_json=?, content_pack=NULL WHERE id=?", row.body.source, row.body.data_json, row.item);
       break;
     case "storage": {
@@ -132,8 +149,12 @@ const queued = (ctx: OwnerContext, kind: Kind, item: string) => {
     const packId = location(ctx.db, kind, item);
     if (packId === null) return alreadyWarm();
     const pack = ctx.db.one<Pack>("SELECT * FROM content_packs WHERE id=?", packId);
-    if (!pack || pack.pending_until || purging(ctx, pack.scope)) throw unavailable();
-    const bytes = await checkedBytes(ctx, pack);
+    if (purging(ctx, pack?.scope)) throw unavailable();
+    if (!pack || pack.pending_until) throw integrity("manifest");
+    const bytes = await checkedBytes(ctx, pack, () => {
+      assertCurrent();
+      return location(ctx.db, kind, item) === packId && !purging(ctx, pack.scope);
+    });
     assertCurrent();
     if (purging(ctx, pack.scope)) throw unavailable();
     const current = location(ctx.db, kind, item);
@@ -143,7 +164,7 @@ const queued = (ctx: OwnerContext, kind: Kind, item: string) => {
       ctx.storage.transactionSync(() => singleton(ctx, item, pack, bytes));
     if (!direct) {
       const found = unpack(pack, bytes).find((entry) => entry.kind === kind && entry.item === item);
-      if (!found) throw unavailable();
+      if (!found) throw integrity("member");
       ctx.storage.transactionSync(() => restore(ctx, found));
     }
     // Release the R2 backing store before materializing the Live response.
