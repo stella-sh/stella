@@ -49,7 +49,18 @@ export const serveAgentViewRequest = async (
     if (!removed.ok) return reply({ ok: false, error: removed.error.message });
     return reply({ ok: true, removed: removed.value });
   }
-  const links = cloudViewLinks({ conversationId, threadId: turn.threadId }, typeof body.source === "string" ? body.source : "", body.data);
+  const source = typeof body.source === "string" ? body.source : "";
+  // A task sends the result of an edit, not an edit list. Do not register
+  // references that were merely inherited from a previous or imported View.
+  let prior: IndexedViewSource | null = null;
+  if (source.includes("/workspace/world/") && typeof body.slug === "string") {
+    const found = await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "viewIndex.get", args: { id: viewIndexId(conversationId, body.slug) }, ownerGeneration: turn.ownerGeneration,
+    }) as RpcResponse<IndexedViewSource | null>;
+    if (!found.ok) return reply({ ok: false, error: found.error.message });
+    prior = found.value;
+  }
+  const links = await cloudViewLinks({ conversationId, threadId: turn.threadId }, source, body.data, prior?.source);
   if (links.paths.size) await remember(links.paths);
   body = { ...body, source: links.source, data: links.data };
   if (body.dataOnly === true) {

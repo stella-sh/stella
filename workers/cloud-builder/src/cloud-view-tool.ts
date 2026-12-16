@@ -155,6 +155,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       return { content: [{ type: "text" as const, text }], details: { slug: wanted, read: true } };
     }
     const editsArg = args.edits ?? args.patch;
+    let priorSource: string | undefined;
     let edited: { counts: number[]; snippets: string[] } | null = null;
     let savedData: { data?: unknown } | undefined;
     if (editsArg !== undefined) {
@@ -169,6 +170,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       }
       if (!current) return failure(`This chat has no view with slug "${wanted}" to edit. Write it with title and source first.`);
       try {
+        priorSource = current.source;
         const patched = applyViewEdits(current.source, viewEditsOf(editsArg));
         source = patched.source;
         edited = { counts: patched.counts, snippets: patched.snippets };
@@ -182,8 +184,8 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
       args = { ...rest, slug: wanted, title, source };
     }
     const original = args;
-    const links = cloudViewLinks({ conversationId: context.conversationId, threadId: context.task?.agentId }, source, args.data);
-    const rewritten = links.source !== source || args.data !== links.data;
+    const links = await cloudViewLinks({ conversationId: context.conversationId, threadId: context.task?.agentId }, source, args.data, priorSource);
+    const rewritten = links.changed;
     if (rewritten) {
       source = links.source;
       args = { ...args, source, ...(args.data !== undefined ? { data: links.data } : {}) };

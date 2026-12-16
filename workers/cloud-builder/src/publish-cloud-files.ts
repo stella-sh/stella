@@ -1,3 +1,4 @@
+import { rewriteViewFileReferences } from "@stella/views/file-references";
 import { createHash } from "node:crypto";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import { DEVICE_FILE_COPY_LIMITS, deviceFileLinkedPath, deviceFileCopyDigestInput, deviceFileCopyDigestFolder, HIDDEN_DEVICE_FILES_DRIVE_FOLDER } from "@stella/contracts/device-files";
@@ -97,34 +98,33 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
 
 // The View is posted before the save is flushed. Give it the stable address
 // immediately and remember only the original literal paths until that flush.
-export function cloudViewLinks(task: Pick<Task, "conversationId" | "threadId">, source: string, data: unknown) {
+export async function cloudViewLinks(
+  task: Pick<Task, "conversationId" | "threadId">, source: string, data: unknown, priorSource?: string,
+) {
   const paths = new Set<string>();
+  const prefix = `${WORLD_ROOT}/`;
+  const unchanged = { source, data, paths, changed: false };
+  if (!task.conversationId || isSlackConversationId(task.conversationId) ||
+      (!source.includes(prefix) && !JSON.stringify(data)?.includes(prefix))) return unchanged;
   const deviceId = device(task);
-  const convert = (value: string): string => {
-    if (!value.startsWith(`${WORLD_ROOT}/`) || value.includes("${") || value.includes("\\")) return value;
-    const encoded = (path: string) => encodeURIComponent(path).replace(/'/gu, "%27");
-    if (value.startsWith(`${WORLD_ROOT}/drive/`)) {
-      const parts = value.slice(`${WORLD_ROOT}/drive/`.length).split("/");
-      if (parts.every(part => part && !part.startsWith("."))) return `stella://drive/${parts.map(encoded).join("/")}`;
-      return value;
+  const drivePrefix = `${prefix}drive/`;
+  const resolve = (value: string): string | null => {
+    if (!value.startsWith(prefix) || value.includes("${") || /[\x00-\x1f\x7f\\]/u.test(value)) return null;
+    if (value.startsWith(drivePrefix)) {
+      const parts = value.slice(drivePrefix.length).split("/");
+      return parts.every(part => part && !part.startsWith(".")) ? value : null;
     }
-    if (!cloudFilePath(deviceId, value) || (paths.size >= limit && !paths.has(value))) return value;
+    if (!cloudFilePath(deviceId, value) || (paths.size >= limit && !paths.has(value))) return null;
     paths.add(value);
-    return `stella://drive/${deviceFileLinkedPath(digestOf(deviceId, value), value).split("/").map(encoded).join("/")}`;
+    return value;
   };
-  if (!task.conversationId || isSlackConversationId(task.conversationId)) return { source, data, paths };
-  source = source.replace(/(["'`])(\/workspace\/world\/[^"'`\r\n]+)\1/gu, (_match, quote, value) => `${quote}${convert(value)}${quote}`);
-  if (data !== undefined) {
-    let changed = false;
-    const json = JSON.stringify(data, (_key, value) => {
-      if (typeof value !== "string") return value;
-      const next = convert(value);
-      if (next !== value) changed = true;
-      return next;
-    });
-    if (changed) data = JSON.parse(json);
-  }
-  return { source, data, paths };
+  const rewritten = await rewriteViewFileReferences(source, data, resolve, async (found) =>
+    Object.fromEntries(found.map((value) => {
+      const path = value.startsWith(drivePrefix) ? value.slice(drivePrefix.length) : deviceFileLinkedPath(digestOf(deviceId, value), value);
+      return [value, `stella://drive/${path.split("/").map(encodeURIComponent).join("/")}`];
+    })), priorSource ? (start, end) => !priorSource.includes(source.slice(start, end)) : undefined,
+  );
+  return { ...rewritten, paths };
 }
 
 export const cloudViewPathsKey = (turn: { turnId: string; attemptGeneration?: number }) =>
