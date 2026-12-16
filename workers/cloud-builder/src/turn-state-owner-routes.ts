@@ -1575,22 +1575,21 @@ export const runTurnStateOwnerOperation = async (args: {
         ? requiredSafeInteger(row, "limit", 1, 128)
         : undefined;
       const now = routeNow(args.now);
-      const ownerActiveLeases = args.leases
-        .activeLeases(now)
-        .filter(
-          (entry) =>
-            entry.ownerId === lease.ownerId &&
-            entry.ownerGeneration === lease.ownerGeneration,
-        );
-      const activeTurnIds = new Set(ownerActiveLeases.map((entry) => entry.turnId));
-      const activeLeaseIds = new Set(ownerActiveLeases.map((entry) => entry.leaseId));
+      const isTurnActive = (turnId: string): boolean =>
+        args.leases
+          .activeLeases(routeNow(args.now))
+          .some(
+            (entry) =>
+              entry.ownerId === lease.ownerId &&
+              entry.ownerGeneration === lease.ownerGeneration &&
+              entry.turnId === turnId,
+          );
       try {
         const result = await drainTurnStateRetirements(storage, objectStore, {
           ownerId: lease.ownerId,
           ownerGeneration: lease.ownerGeneration,
           now,
-          activeTurnIds,
-          activeLeaseIds,
+          isTurnActive,
           ...(limit ? { limit } : {}),
         });
         await withCurrentOpenLeaseTransaction(
