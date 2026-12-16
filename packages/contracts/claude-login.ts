@@ -47,6 +47,10 @@ export const isClaudeLoginFailureText = (text: string): boolean =>
     text,
   );
 
+/** Sent when a turn resumes after its login was renewed under it. */
+export const CLAUDE_LOGIN_RENEWED_CONTINUE =
+  "Continue the interrupted request from where you left off. Use work already completed; do not repeat it.";
+
 export const cloudClaudeLoginEndedText = (email: string | undefined): string =>
   email
     ? `Your Claude sign-in for ${email} in your cloud has ended. Sign in again under Settings › AI plans (on the phone: the chat settings) to continue.`

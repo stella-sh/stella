@@ -53,6 +53,7 @@ import {
 import { isClaudeSessionId } from "@stella/contracts/backend/claude-sessions";
 import { CLAUDE_CODE_ORCHESTRATOR_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
 import {
+  CLAUDE_LOGIN_RENEWED_CONTINUE,
   cloudClaudeLoginEndedText,
   isClaudeLoginFailureText,
   readStoredClaudeLogin,
@@ -88,7 +89,7 @@ import {
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
 import { firstFableCreditsNotice, readCloudClaudePlan, readCloudModelLimits } from "./claude-model-limits.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
-import { openCloudClaudeLoginSync, type CloudClaudeLoginPost } from "./claude-login-sync.js";
+import { openCloudClaudeLoginSync, type CloudClaudeLoginPost, type CloudClaudeLoginSync } from "./claude-login-sync.js";
 import {
   CLOUD_HOST_STATE,
   CLOUD_TOOL_PROCESS_IDENTITY,
@@ -181,6 +182,8 @@ export type CloudClaudeKeeperInput = {
 };
 
 const INBOX_POLL_MS = 500;
+const MAX_LOGIN_REFUSALS = 3;
+const LOGIN_REFUSALS_RESET_MS = 5 * 60_000;
 
 const streamJsonUserMessage = (
   sessionId: string,
@@ -1920,7 +1923,11 @@ export const runNativeAgentTurn = async (
         })
       : undefined;
   try {
-    return await runNativeAgentTurnSignedIn(login?.profile ? { ...options, claudeAccount: { ...options.claudeAccount, ...login.profile } } : options);
+    return await runNativeAgentTurnSignedIn({
+      ...options,
+      ...(login?.profile ? { claudeAccount: { ...options.claudeAccount, ...login.profile } } : {}),
+      ...(login ? { login } : {}),
+    });
   } finally {
     await login?.close();
   }
@@ -1933,6 +1940,7 @@ const runNativeAgentTurnSignedIn = async (options: {
   systemPrompt: string;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
   claudeAccount: CloudClaudeAccountInput;
+  login?: Pick<CloudClaudeLoginSync, "copies" | "recover">;
   threadId: string;
   turnId: string;
   authoritativeHistoryCursor: string;
@@ -2116,8 +2124,13 @@ const runNativeAgentTurnSignedIn = async (options: {
     options.onStreamEvent?.(event, execution.model);
     if (event.type === "assistant" || event.type === "user") options.onSteps?.((stepOptions) => record.steps(stepOptions));
   };
+  let ranOnCopy = 0;
+  let ranSince = 0;
+  let loginRefusals = 0;
   const run = () => {
     rejectedLimit = undefined;
+    ranOnCopy = options.login?.copies() ?? 0;
+    ranSince = Date.now();
     return runCloudClaude({
       profile: options.profile,
       inputPrompt,
@@ -2163,8 +2176,8 @@ const runNativeAgentTurnSignedIn = async (options: {
   keeper = undefined;
   const carriedSession = adopted ? options.adoptedSession!.sessionId : writtenSession;
   const strippedThinking = new Set<string>();
-  const resumeAttempt = () => {
-    if (result.promptReplayed && result.sessionId) inputPrompt = CLAUDE_MODEL_LIMIT_CONTINUE;
+  const resumeAttempt = (continueText = CLAUDE_MODEL_LIMIT_CONTINUE) => {
+    if (result.promptReplayed && result.sessionId) inputPrompt = continueText;
     freshSessionId = undefined;
     sentInputPrompt = inputPrompt;
     record.beginAttempt(execution);
@@ -2182,6 +2195,16 @@ const runNativeAgentTurnSignedIn = async (options: {
         result = mergeClaudeAttempts(result, await run());
         continue;
       }
+    }
+    if (result.error && !result.kept && options.login && isClaudeLoginFailureText(result.error)) {
+      if (Date.now() - ranSince > LOGIN_REFUSALS_RESET_MS) loginRefusals = 0;
+      loginRefusals += 1;
+      if (loginRefusals > MAX_LOGIN_REFUSALS || !(await options.login.recover(ranOnCopy))) break;
+      if (options.cancellation?.aborted) break;
+      markTurnStep("claudeLoginResumed");
+      resumeAttempt(CLAUDE_LOGIN_RENEWED_CONTINUE);
+      result = mergeClaudeAttempts(result, await run());
+      continue;
     }
     if (result.error && !result.kept) {
       const limit = claudeUsageLimitOf(result.error);
