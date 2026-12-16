@@ -822,6 +822,8 @@ type ReporterState =
   | {
       phase: "deliver";
       carried?: string[];
+      /** How many times it has taken up waiting on its input, which a restart makes it do again. */
+      joined?: number;
     }
   | {
       phase: "report";
@@ -1365,7 +1367,10 @@ export function stellaAgents(host: StellaAgentsHost) {
               });
               await answerQueued(tx, agent, agentConversationId);
               dropOutdated();
-              return undefined;
+              // From here it only waits, for hours at times. Waiting again after a restart is progress: without a new state
+              // the fifth restart would end the task (`settings.restartLimit`), and the agent's result would go unreported.
+              const { checkpoint } = reporter.state;
+              return { status: "running", checkpoint: { ...checkpoint, joined: (checkpoint.joined ?? 0) + 1 } };
             }, context);
             if (placementChanged) return;
             if (heldByStop) {
