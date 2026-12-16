@@ -16,7 +16,7 @@ const PLANS = [
 ] as const;
 
 /** Plans signed in on this computer, in the cloud or on another of the account's computers. */
-export function useConnectedPlans() {
+export function usePlansConnectedAnywhere() {
   const { isAuthenticated } = useAuthState();
   const cloud = useCloudEngines(isAuthenticated);
   const claude = useClaudeLocalAccounts();
@@ -32,7 +32,7 @@ export function useConnectedPlans() {
   return PLANS.filter((plan) => here[plan.id] || computers.some((computer) => computer.signedIn.includes(plan.engine)));
 }
 
-export function ConnectedPlanMarks({ plans }: { plans: ReturnType<typeof useConnectedPlans> }) {
+export function ConnectedPlanMarks({ plans }: { plans: ReturnType<typeof usePlansConnectedAnywhere> }) {
   const t = useT();
   const tk = useTokens();
   if (plans.length === 0) {

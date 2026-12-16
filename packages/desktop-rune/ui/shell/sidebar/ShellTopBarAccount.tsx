@@ -12,7 +12,7 @@ import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { Button, DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
 import { useTokens } from "../../theme";
 import { aiPlansDialog } from "@/global/ai-plans/ai-plans-dialog-store";
-import { ConnectedPlanMarks, useConnectedPlans } from "@/global/ai-plans/connected-plans";
+import { ConnectedPlanMarks, usePlansConnectedAnywhere } from "@/global/ai-plans/connected-plans";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
 
@@ -24,7 +24,7 @@ export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: 
 export function SettingsMenuItems({ destinations, withPlan }: { destinations: SettingsDestination[]; withPlan: boolean }) {
   const t = useTokens();
   const tr = useT();
-  const plans = useConnectedPlans();
+  const plans = usePlansConnectedAnywhere();
   return (
     <>
       <MenuItem id="settings-menu-ai-plans" icon={Icons.stella.Sparkles} onSelect={() => aiPlansDialog.open()} trailing={<ConnectedPlanMarks plans={plans} />}>

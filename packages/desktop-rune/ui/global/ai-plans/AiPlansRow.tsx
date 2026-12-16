@@ -3,12 +3,12 @@ import { Icon, Icons, focusRingFor } from "../../kit";
 import { fontSize, look, mix, radius, useTokens } from "../../theme";
 import { aiPlansDialog } from "./ai-plans-dialog-store";
 import { preloadAiPlans } from "./AiPlansDialogHost";
-import { ConnectedPlanMarks, useConnectedPlans } from "./connected-plans";
+import { ConnectedPlanMarks, usePlansConnectedAnywhere } from "./connected-plans";
 
 export function AiPlansRow({ onOpen }: { onOpen: () => void }) {
   const t = useT();
   const tk = useTokens();
-  const plans = useConnectedPlans();
+  const plans = usePlansConnectedAnywhere();
   return (
     <col w="full" shrink={false}>
       <box w="full" h={1} fill={mix(tk.c.foreground, 8, "transparent")} />
