@@ -33,6 +33,7 @@ export const readPacked = async (
   bucket: Pick<R2Bucket, "get">,
   blobs: Iterable<BlobRow>,
   into: Map<string, Uint8Array>,
+  maxGap = 16_384,
 ): Promise<void> => {
   const groups = new Map<string, Range[]>();
   for (const row of blobs) {
@@ -47,7 +48,7 @@ export const readPacked = async (
     items.sort((a, b) => a.offset - b.offset);
     for (const item of items) {
       const last = requests.at(-1);
-      if (last?.key === key && item.offset - last.offset - last.length <= 16_384) {
+      if (last?.key === key && item.offset - last.offset - last.length <= maxGap) {
         last.items.push(item);
         last.length = item.offset + item.size - last.offset;
       } else {
@@ -118,12 +119,17 @@ export class ObjectJournal {
     return this.sql.exec("SELECT 1 FROM world_pending_objects LIMIT 1").toArray().length > 0;
   }
 
-  async drain(limit: number): Promise<void> {
+  private after = "";
+
+  async drain(limit: number, retained: (key: string) => boolean): Promise<void> {
     const keys = this.sql.exec<{ key: string }>(
-      "SELECT key FROM world_pending_objects WHERE created_at < ? LIMIT ?", this.now() - 60_000, limit,
-    ).toArray().map(({ key }) => key).filter((key) => !this.writing.has(key));
-    if (!keys.length) return;
-    await this.bucket.delete(keys);
-    for (const key of keys) this.sql.exec("DELETE FROM world_pending_objects WHERE key=?", key);
+      "SELECT key FROM world_pending_objects WHERE key > ? AND created_at < ? ORDER BY key LIMIT ?",
+      this.after, this.now() - 60_000, limit,
+    ).toArray().map(({ key }) => key);
+    this.after = keys.length === limit ? keys.at(-1)! : "";
+    const removable = keys.filter((key) => !this.writing.has(key) && !retained(key));
+    if (!removable.length) return;
+    await this.bucket.delete(removable);
+    for (const key of removable) this.sql.exec("DELETE FROM world_pending_objects WHERE key=?", key);
   }
 }
