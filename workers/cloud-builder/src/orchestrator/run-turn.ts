@@ -44,6 +44,7 @@ import {
 import {
   type LocalOwnerModelGrantExpectation,
   releaseOwnerModelGrantAfterBody,
+  renewingOwnerModelGrant,
 } from "../local-owner-model-grants.js";
 import {
   GATEWAY_PREPARE_PATH,
@@ -663,7 +664,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       void measuredHomePreparation.catch(() => undefined);
       const acquireModelGrant = (expected: LocalOwnerModelGrantExpectation) =>
         this.acquireOwnerModelGrant(expected);
-      let modelGrantWork =
+      const modelGrantWork =
         executionSelection.engine === "stella"
           ? measuredHomePreparation.then(async ({ memoryPreference }) => {
               const grantPreparationStartedAt = performance.now();
@@ -706,19 +707,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             })
           : undefined;
       void modelGrantWork?.catch(() => undefined);
-      const modelGrantForPhysicalRequest = async () => {
-        if (!modelGrantWork) return undefined;
-        const current = await modelGrantWork;
-        if (
-          !this.localOwnerModelGrants.valid(current.grant, current.expected)
-        ) {
-          throw new OwnerPurgeFenceError();
-        }
-        if (current.grant.expiresAt - Date.now() > 60_000) return current;
-        modelGrantWork = acquireModelGrant(current.expected);
-        void modelGrantWork.catch(() => undefined);
-        return await modelGrantWork;
-      };
+      const currentModelGrant = modelGrantWork && renewingOwnerModelGrant({
+        initial: modelGrantWork,
+        grants: this.localOwnerModelGrants,
+        // Without a first grant there is nothing to renew: fail as that did.
+        renew: async (last) => await (last ? acquireModelGrant(last.expected) : modelGrantWork),
+      });
+      const modelGrantForPhysicalRequest = async () => await currentModelGrant?.();
       const relayFetch = async (
         input: RequestInfo | URL,
         init?: RequestInit,

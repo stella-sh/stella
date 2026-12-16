@@ -12,6 +12,8 @@ import {
 
 export const OWNER_FENCE_KEY = "ownerPurgeFence";
 export const OWNER_FENCE_LEASE_TTL_MS = 30 * 60_000;
+/** With this much or less left, asserting a lease extends it. */
+export const OWNER_FENCE_LEASE_RENEW_BEFORE_MS = OWNER_FENCE_LEASE_TTL_MS / 2;
 const OWNER_FENCE_MAX_ACTIVE_LEASES = 512;
 const OWNER_FENCE_RECORD_VERSION = 3;
 
@@ -300,7 +302,7 @@ export class OwnerFence {
     ) {
       return FENCE_CHANGED();
     }
-    if (lease.expiresAt - now > OWNER_FENCE_LEASE_TTL_MS / 2)
+    if (lease.expiresAt - now > OWNER_FENCE_LEASE_RENEW_BEFORE_MS)
       return { ok: true, expiresAt: lease.expiresAt };
     const renewed = store.renewLeaseExact(
       lease,
