@@ -17,7 +17,6 @@ export type NativeApiTurn = {
   ownerId: string;
   ownerGeneration: string;
   turnId: string;
-  threadId?: string;
   conversationId?: string | undefined;
 };
 
@@ -170,6 +169,8 @@ const serveX = async (
   return reply(payload, status);
 };
 
+// Body: { turnId, api: "media" | "x", operation }. Answers with the same status and JSON body
+// as the public /api/media/v1/* and /api/x/* routes, so the runtime parses both alike.
 export const serveNativeApiRequest = async (
   env: NativeApiEnv,
   turn: NativeApiTurn,
@@ -177,21 +178,12 @@ export const serveNativeApiRequest = async (
 ): Promise<Response> => {
   if (!isRecord(body.operation))
     return reply({ error: "Missing operation." }, 400);
-  if (body.api !== "media" && body.api !== "x" && body.api !== "gpu")
+  if (body.api !== "media" && body.api !== "x")
     return reply({ error: "Unknown API." }, 400);
   const scoped: ScopedTurn = {
     ...turn,
     crew: await crewScopeForConversation(env, turn.conversationId),
   };
-  if (body.api === "gpu") {
-    if (!turn.threadId || !turn.conversationId || scoped.crew) return reply({ error: "GPUs are for personal tasks only." }, 403);
-    const response = await internal(env, scoped, "gpu.task", {
-      ...body.operation,
-      conversationId: turn.conversationId,
-      threadId: turn.threadId,
-    });
-    return response.ok ? reply(response.value) : rpcFailure(response, false);
-  }
   if (body.api === "media") return await serveMedia(env, scoped, body.operation);
   return await serveX(env, scoped, body.operation);
 };

@@ -83,7 +83,6 @@ export const COST_CATEGORIES = [
   "maps",
   "container",
   "container_spare",
-  "gpu",
   "browser",
   "hosting",
   "infra_fixed",

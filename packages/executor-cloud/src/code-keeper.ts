@@ -160,7 +160,7 @@ const delegatingConnect: ReplConnectClient = {
 const nativeApi =
   (api: NativeApiRequest["api"]) =>
   async (operation: NativeApiRequest["operation"]): Promise<NativeApiHttpResult> => {
-    const turn = live(api === "media" ? "Media generation" : api === "gpu" ? "Cloud GPU" : "X");
+    const turn = live(api === "media" ? "Media generation" : "X");
     const response = await postThrough(turn)(NATIVE_API_PATH, { turnId: turn.turnId, api, operation });
     const text = await response.text();
     let body: unknown = null;
@@ -195,7 +195,6 @@ const createHost = (): ToolHost => {
       return await handler(...args);
     },
     viewConversationId: conversationId!,
-    requestGpu: nativeApi("gpu"),
     requestMedia: nativeApi("media"),
     requestXApi: nativeApi("x"),
     mediaOutputDir: path.join(WORLD_ROOT, "drive", "media"),

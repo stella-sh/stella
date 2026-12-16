@@ -233,10 +233,6 @@
         "class_name": "AppReleaseChannel",
       },
       {
-        "name": "GPU_FLEET",
-        "class_name": "GpuFleet",
-      },
-      {
         "name": "SLACK_PREVIEW_DATA",
         "class_name": "SlackPreviewData",
       },
@@ -294,10 +290,6 @@
     {
       "tag": "v13",
       "new_sqlite_classes": ["SlackPreviewData"],
-    },
-    {
-      "tag": "v14",
-      "new_sqlite_classes": ["GpuFleet"],
     },
   ],
   "previews": {
@@ -460,10 +452,6 @@
           "class_name": "AppReleaseChannel",
         },
         {
-          "name": "GPU_FLEET",
-          "class_name": "GpuFleet",
-        },
-        {
           "name": "SLACK_PREVIEW_DATA",
           "class_name": "SlackPreviewData",
         },
@@ -608,10 +596,6 @@
             "class_name": "AppReleaseChannel",
           },
           {
-            "name": "GPU_FLEET",
-            "class_name": "GpuFleet",
-          },
-          {
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
@@ -669,10 +653,6 @@
         {
           "tag": "v13",
           "new_sqlite_classes": ["SlackPreviewData"],
-        },
-        {
-          "tag": "v14",
-          "new_sqlite_classes": ["GpuFleet"],
         },
       ],
     },
@@ -866,10 +846,6 @@
             "class_name": "AppReleaseChannel",
           },
           {
-            "name": "GPU_FLEET",
-            "class_name": "GpuFleet",
-          },
-          {
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
@@ -927,10 +903,6 @@
         {
           "tag": "v13",
           "new_sqlite_classes": ["SlackPreviewData"],
-        },
-        {
-          "tag": "v14",
-          "new_sqlite_classes": ["GpuFleet"],
         },
       ],
     },

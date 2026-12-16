@@ -1,4 +1,3 @@
-import type { GpuRequest } from "./backend/gpu.js";
 import { MEDIA_MODELS, type MediaModelKind } from "./media-models";
 
 export type MediaOperation =
@@ -21,7 +20,6 @@ export type XApiOperation =
 export type NativeApiHttpResult = { status: number; body: unknown };
 
 export type NativeApiRequest =
-  | { api: "gpu"; operation: GpuRequest }
   | { api: "media"; operation: MediaOperation }
   | { api: "x"; operation: XApiOperation };
 
