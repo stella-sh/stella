@@ -33,6 +33,7 @@ export const readPacked = async (
   bucket: Pick<R2Bucket, "get">,
   blobs: Iterable<BlobRow>,
   into: Map<string, Uint8Array>,
+  concurrency: 4 | 6 = 4,
 ): Promise<void> => {
   const groups = new Map<string, Range[]>();
   for (const row of blobs) {
@@ -56,8 +57,8 @@ export const readPacked = async (
     }
   }
   // Limit parallelism and retained memory even for badly fragmented pages.
-  for (let i = 0; i < requests.length; i += 4) {
-    await Promise.all(requests.slice(i, i + 4).map(async ({ key, items, offset, length }) => {
+  for (let i = 0; i < requests.length; i += concurrency) {
+    await Promise.all(requests.slice(i, i + concurrency).map(async ({ key, items, offset, length }) => {
       const object = await bucket.get(key, { range: { offset, length } });
       if (!object) throw new Error("Missing world pack.");
       const data = new Uint8Array(await object.arrayBuffer());
