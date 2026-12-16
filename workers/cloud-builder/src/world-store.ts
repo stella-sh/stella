@@ -566,7 +566,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   blobLocation(sha256: string) {
-    return this.reading(() => this.world.blobLocation(sha256));
+    return this.world.blobLocation(sha256, (run) => this.reading(run));
   }
 
   async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}) {

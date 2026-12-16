@@ -199,7 +199,11 @@ export const listWorldTree = async (
       }
       if (!isSyncedPath(child)) continue;
       const childPath = absoluteWorldPath(root, child);
-      let stat = await lstat(childPath);
+      let stat = await lstat(childPath).catch((error: unknown) => {
+        if (isErrno(error, "ENOENT") && skippedDeferred(root, child, previous[child])) return null;
+        throw error;
+      });
+      if (!stat) continue;
       const kind = stat.isSymbolicLink()
         ? "symlink"
         : stat.isDirectory()
@@ -656,6 +660,15 @@ const ancestorsOf = async (root: string, relative: string): Promise<"held" | "mi
   return "held";
 };
 
+// Only the background restorer can issue this receipt. A blind seed may
+// have been indexed while the restore was still holding the placeholder.
+// An ordinary local deletion (or an already observed inode) is not a skip.
+const skippedDeferred = (root: string, relative: string, prior?: WorldExpectation): boolean => {
+  if (!prior?.sha256 || prior.ino !== undefined || prior.ctimeMs !== undefined) return false;
+  const key = createHash("sha256").update(prior.sha256 + relative).digest("hex");
+  return existsSync(path.join(path.dirname(root), ".world-restore.ready.skipped", key));
+};
+
 const holdsExpected = async (
   root: string,
   relative: string,
@@ -786,7 +799,10 @@ const placeEntry = async (
     const held = await holdsWanted(root, relative, wanted, writers);
     return held ? (wanted.kind === "file" ? held : "placed") : "kept";
   };
-  if (!(await holdsExpected(root, relative, expected, writers))) return await already();
+  if (!(await holdsExpected(root, relative, expected, writers))) {
+    if (!skippedDeferred(root, relative, expected) || !(await holdsExpected(root, relative, null, writers))) return await already();
+    expected = null;
+  }
   if (wanted.kind === "file" && staged === null && wanted.sha256 !== expected?.sha256) return await already();
   if (expected === null && !(await guardedParents(root, relative))) return "kept";
   const replacedDirectory = expected?.kind === "dir";
@@ -834,7 +850,7 @@ const placeEntry = async (
     }
     return (await installedIdentity(destination, ino, wanted)) ?? "kept";
   } catch (error) {
-    if (replacedDirectory) await mkdir(destination, { mode: expected.mode & 0o7777 }).catch(() => undefined);
+    if (expected?.kind === "dir") await mkdir(destination, { mode: expected.mode & 0o7777 }).catch(() => undefined);
     throw error;
   }
 };
@@ -846,6 +862,7 @@ const placeDirectory = async (
   mode: number,
   writers: OpenWriters,
 ): Promise<"created" | "held" | "kept"> => {
+  if (skippedDeferred(root, relative, expected)) expected = null;
   const ancestors = await ancestorsOf(root, relative);
   if (ancestors === "changed" || (ancestors === "missing" && expected !== null)) return "kept";
   const destination = absoluteWorldPath(root, relative);

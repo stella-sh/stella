@@ -5,6 +5,7 @@ import {
   parentPath,
   pathWithin,
 } from "./path.js";
+import { WORLD_CAPABILITY_TTL_MS } from "../world-capability.js";
 import { abortUpload } from "./abort-uploads.js";
 import { executeWorldTool, type WorldToolFileApi } from "./tools.js";
 import {
@@ -760,7 +761,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   /** Deletes a node nothing points at any more; its blob becomes a collection candidate. */
-  private dropNodeIfUnused(nodeId: number): void {
+  private dropNodeIfUnused(nodeId: number, erase = false): void {
     const dropped = this.sql
       .exec<{ blob_sha256: string | null }>(
         `DELETE FROM world_nodes
@@ -773,7 +774,32 @@ export class WorldSqlStore implements WorldToolFileApi {
         nodeId,
       )
       .toArray()[0];
-    if (dropped?.blob_sha256) this.noteBlobCandidate(dropped.blob_sha256);
+    if (dropped?.blob_sha256) {
+      const sha = dropped.blob_sha256;
+      this.noteBlobCandidate(sha);
+      if (erase) this.unpinBlobs([sha]);
+      else if (this.deferredWindow() > this.now() && this.blobRow(sha)?.storage === "r2") {
+        this.pinBlob(sha, this.now() + WORLD_CAPABILITY_TTL_MS);
+      }
+    }
+  }
+
+  // A deferred restore has one non-renewable capability for the tar and
+  // every subsequent range. Remember that an export could still be fetching,
+  // not a pin per listed file per sandbox. Only actual releases get a durable
+  // grace period; opening another tar never prolongs an already retired hash.
+  private deferredThrough?: number;
+
+  private deferredWindow(): number {
+    return this.deferredThrough ??= Number(this.sql.exec<MetaRow>(
+      "SELECT value FROM world_meta WHERE key='deferred_through'",
+    ).toArray()[0]?.value ?? 0);
+  }
+
+  private startDeferredWindow(): void {
+    const until = this.now() + WORLD_CAPABILITY_TTL_MS;
+    this.sql.exec("INSERT OR REPLACE INTO world_meta(key,value) VALUES ('deferred_through',?)", String(until));
+    this.deferredThrough = until;
   }
 
   private noteBlobCandidate(sha256: string): void {
@@ -1740,10 +1766,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     return { revision: mutation.revision };
   }
 
-  private pinBlob(sha256: string): void {
-    const expiresAt = this.now() + WORLD_BLOB_PIN_TTL_MS;
+  private pinBlob(sha256: string, expiresAt = this.now() + WORLD_BLOB_PIN_TTL_MS): void {
     this.sql.exec(
-      "INSERT INTO world_blob_pins(sha256, expires_at) VALUES (?, ?) ON CONFLICT(sha256) DO UPDATE SET expires_at = excluded.expires_at",
+      "INSERT INTO world_blob_pins(sha256, expires_at) VALUES (?, ?) ON CONFLICT(sha256) DO UPDATE SET expires_at = max(expires_at, excluded.expires_at)",
       sha256,
       expiresAt,
     );
@@ -2644,6 +2669,7 @@ export class WorldSqlStore implements WorldToolFileApi {
             (left, right) => right.path.length - left.path.length,
           )) {
             this.deleteLiveEntryRow(entry, manifest, forkId);
+            if (entry.blob_sha256) this.unpinBlobs([entry.blob_sha256]);
           }
           removed += 1;
         } else {
@@ -2790,7 +2816,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
     }
     if (span) scrubSpan(span);
-    for (const nodeId of released) this.dropNodeIfUnused(nodeId);
+    for (const nodeId of released) this.dropNodeIfUnused(nodeId, true);
     this.clearCleanParent(forkId);
     return dropped;
   }
@@ -3681,11 +3707,23 @@ export class WorldSqlStore implements WorldToolFileApi {
     return prefetched;
   }
 
-  async blobLocation(sha256: string): Promise<{ size: number; r2Key?: string } | null> {
+  blobLocation(
+    sha256: string,
+    readCold: <T>(run: () => Promise<T>) => Promise<T> = (run) => this.reading(run),
+  ) {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
-    const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
-    if (!blob) return null;
-    return blob.storage === "r2" && blob.pack_offset === null && blob.size > WORLD_R2_THRESHOLD_BYTES
+    const blob = this.blobRow(sha256);
+    // A hot lookup is synchronous. The Worker streams standalone keys
+    // directly; only the asynchronous archive lookup needs a read slot.
+    if (blob) return this.location(blob);
+    return readCold(async () => {
+      const cold = await this.archive.get("b", sha256);
+      return cold ? this.location(cold) : null;
+    });
+  }
+
+  private location(blob: BlobRow): { size: number; r2Key?: string } {
+    return blob.storage === "r2" && blob.pack_offset === null
       ? { size: blob.size, r2Key: this.blobR2Key(blob) } : { size: blob.size };
   }
 
@@ -3736,6 +3774,7 @@ export class WorldSqlStore implements WorldToolFileApi {
      * No newer export can claim a retired location: lookup is serialized with
      * retirement, and published object keys are never reused.
      */
+    if (options.deferR2) this.startDeferredWindow();
     const lease: TarPage = { manifest: exportedManifestId, sqlite: new Set(), objects: new Set() };
     store.tarPages.add(lease);
     const finishExport = (): void => { store.tarPages.delete(lease); };
