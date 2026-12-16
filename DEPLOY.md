@@ -265,6 +265,15 @@ retry. Self-hosters run `bun scripts/selfhost.mjs update`, which deploys
 as above; a release that raises the minimum server API (`MIN_SUPPORTED_SERVER_API`
 in `packages/contracts/self-host.ts`) says so in its notes.
 
+### Pi tool detail rollback floor (cloud-builder)
+
+Once a deployment can write Pi detail references, **never roll back to a
+build without their readers and erasure paths**. Revert the unrelated change
+and redeploy with chunk and hot-record support, sealed R2 detail parts,
+thread scrub, and conversation prefix cleanup intact. Older builds can lose
+track of those parts during deletion; the prefix sweep can recover orphans
+only while the conversation still has its owner and ID.
+
 ### Pi's pre-upgrade copies (cloud-builder)
 
 pi-durable 1.5 migrates pi's tables in each conversation's Durable Object

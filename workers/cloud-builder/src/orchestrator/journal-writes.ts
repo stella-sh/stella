@@ -916,6 +916,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (pending === 0 && enqueueNewKeys() > 0) {
       pending = (await this.archive.drainPurge()).pending;
     }
+    if (pending === 0 && !(await this.archive.sweepPiEntries())) pending++;
     if (pending > 0) {
       log("error", "conversation_purge_incomplete", {
         conversationId: this.conversationId(),

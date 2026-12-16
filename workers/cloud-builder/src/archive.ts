@@ -219,6 +219,29 @@ export class ConversationArchive {
     }
   }
 
+  // An older build may have removed the manifest without deleting sidecars.
+  // After seal + quiesce, R2 itself is the retry cursor: remove the first
+  // page until empty, and keep the journal identity on any failure.
+  async sweepPiEntries(): Promise<boolean> {
+    if (!this.bucket) return true;
+    const conversation = await this.prefix();
+    if (!conversation) return true;
+    const prefix = `${conversation}/pi-entries/`;
+    try {
+      for (;;) {
+        const page = await withTimeout(this.bucket.list({ prefix, limit: 1000 }), R2_TIMEOUT_MS);
+        if (page.objects.length === 0) return !page.truncated;
+        await withTimeout(this.bucket.delete(page.objects.map(({ key }) => key)), R2_TIMEOUT_MS);
+        if (!page.truncated) return true;
+      }
+    } catch (error) {
+      this.log("error", "conversation_pi_sweep_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
   piEntryArchiveKeys(): string[] {
     return this.piEntries?.allKeys() ?? [];
   }
