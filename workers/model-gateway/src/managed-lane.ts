@@ -2317,6 +2317,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         clearTimeout(entry.giveUp);
         clearTimeout(entry.noHeaders);
         live.delete(entry);
+        void entry.done
+          .then(({ opening }) => {
+            if (opening.kind === "open" || opening.kind === "refused") {
+              return opening.response.body?.cancel().catch(() => undefined);
+            }
+          })
+          .catch(() => undefined);
         entry.abort.abort(reason);
       };
       start();
