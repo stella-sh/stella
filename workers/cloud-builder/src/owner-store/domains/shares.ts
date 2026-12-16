@@ -36,6 +36,8 @@ import {
 import { empty, literal, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
+import { catalogRoute } from "../drive-format.js";
+import { checkDriveAccess, readCatalog } from "../drive-transport.js";
 import { getFile, normalizeDrivePath, PERSONAL_DRIVE_SPACE } from "./drive.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 
@@ -331,17 +333,33 @@ const generateSlug = (): string => {
 
 const expireJobId = (slug: string): string => `${EXPIRE_JOB}:${slug}`;
 
-const stillInDrive = (ctx: OwnerContext, path: string): boolean =>
-  Boolean(getFile(ctx.db, PERSONAL_DRIVE_SPACE, path));
+// Fetch the current records in one catalog read, including all assets of a
+// published document. The caller must recheck immutable keys after network IO.
+const driveFiles = async (ctx: OwnerContext, paths: string[]): Promise<ReturnType<typeof getFile>[]> => {
+  checkDriveAccess(ctx);
+  const route = catalogRoute(ctx.db);
+  return route ? readCatalog(ctx, route, "catalog.files", paths) : paths.map((path) => getFile(ctx.db, PERSONAL_DRIVE_SPACE, path));
+};
 
+const stillInDrive = async (ctx: OwnerContext, path: string, key: string): Promise<boolean> =>
+  (await driveFiles(ctx, [path]))[0]?.r2_key === key;
 const fileGone = () => new RpcError("NOT_FOUND", "That file is not in your drive.");
 
-const withdrawPublish = async (ctx: OwnerContext, slug: string, key: string): Promise<never> => {
+const withdrawPublish = async (ctx: OwnerContext, slug: string, key: string, reason: unknown = fileGone()): Promise<never> => {
+  // If the post-PUT recheck fails, don't publish an unverified copy. Keep
+  // the owner expiry job until the object and all assets are actually gone.
   const bucket = bucketOf(ctx.env);
-  await bucket.delete(key).catch(() => {});
-  await deleteAssets(bucket, slug).catch(() => {});
-  dropRow(ctx, slug);
-  throw fileGone();
+  const now = Date.now();
+  ctx.db.run("UPDATE shares SET expires_at = ? WHERE slug = ?", now, slug);
+  ctx.jobs.schedule(EXPIRE_JOB, now, { slug }, { id: expireJobId(slug) });
+  try {
+    await bucket.delete(key);
+    await deleteAssets(bucket, slug);
+    dropRow(ctx, slug);
+  } catch {
+    throw unavailable();
+  }
+  throw reason;
 };
 
 const dropRow = (ctx: OwnerContext, slug: string): void => {
@@ -625,7 +643,7 @@ const shareFile = async (
   const shares = bucketOf(ctx.env);
   const base = baseUrlOf(ctx.env);
   const path = normalizeDrivePath(args.path);
-  const file = getFile(ctx.db, PERSONAL_DRIVE_SPACE, path);
+  const [file] = await driveFiles(ctx, [path]);
   if (!file) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
   const existing = ctx.db.one<ShareRow>(
     "SELECT * FROM shares WHERE file_path = ? AND expires_at > ?",
@@ -657,7 +675,7 @@ const shareFile = async (
   return await exclusive(ctx, async () => {
     const source = await drive.get(file.r2_key);
     if (!source) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
-    if (!stillInDrive(ctx, path)) throw fileGone();
+    if (!await stillInDrive(ctx, path, file.r2_key)) throw fileGone();
 
     const stale = await liveOrDropped(ctx, ctx.db.one<ShareRow>("SELECT * FROM shares WHERE file_path = ?", path));
     const slug = stale?.slug ?? generateSlug();
@@ -708,10 +726,10 @@ const shareFile = async (
       }
       throw unavailable();
     }
-    if (!stillInDrive(ctx, path)) return withdrawPublish(ctx, slug, key);
-    if (getFile(ctx.db, PERSONAL_DRIVE_SPACE, path)?.r2_key === file.r2_key) {
-      ctx.db.run("UPDATE shares SET file_source_key = ? WHERE slug = ?", file.r2_key, slug);
+    if (!await stillInDrive(ctx, path, file.r2_key).catch((error) => withdrawPublish(ctx, slug, key, error))) {
+      return withdrawPublish(ctx, slug, key);
     }
+    ctx.db.run("UPDATE shares SET file_source_key = ? WHERE slug = ?", file.r2_key, slug);
     return { url: buildFileShareUrl(base, slug, file.name), slug, expiresAt };
   });
 };
@@ -784,7 +802,7 @@ const saveDriveDocument = async (
   if (args.document !== undefined && identityOf(args.document).id !== identity.id) {
     throw new RpcError("BAD_REQUEST", "This link is for another page.");
   }
-  const file = getFile(ctx.db, PERSONAL_DRIVE_SPACE, path);
+  const [file] = await driveFiles(ctx, [path]);
   if (!file) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
   if (file.size_bytes === 0) throw new RpcError("BAD_REQUEST", "This page is empty.");
   if (file.size_bytes > SHARE_MAX_DRIVE_HTML_BYTES) {
@@ -807,16 +825,18 @@ const saveDriveDocument = async (
   const source = await drive.get(file.r2_key);
   if (!source) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
   const html = new Uint8Array(await source.arrayBuffer());
-  if (!stillInDrive(ctx, path)) throw fileGone();
+  if (!await stillInDrive(ctx, path, file.r2_key)) throw fileGone();
 
   const documentPath = `/${path}`;
   const folderLength = documentPath.lastIndexOf("/") + 1;
   const assets: { relative: string; r2Key: string; contentType: string }[] = [];
   const missingAssets: string[] = [];
   let assetBytes = 0;
-  for (const assetPath of documentAssetPaths(new TextDecoder().decode(html), documentPath)) {
+  const assetPaths = documentAssetPaths(new TextDecoder().decode(html), documentPath);
+  const versions = await driveFiles(ctx, assetPaths.map((asset) => asset.slice(1)));
+  for (const [index, assetPath] of assetPaths.entries()) {
     const relative = assetPath.slice(folderLength);
-    const asset = getFile(ctx.db, PERSONAL_DRIVE_SPACE, assetPath.slice(1));
+    const asset = versions[index];
     if (!asset) {
       missingAssets.push(relative);
       continue;
@@ -901,7 +921,10 @@ const saveDriveDocument = async (
       }
       throw unavailable();
     }
-    if (!stillInDrive(ctx, path)) return withdrawPublish(ctx, slug, key);
+    const current = await driveFiles(ctx, [path, ...assetPaths.map((asset) => asset.slice(1))]).catch((error) => withdrawPublish(ctx, slug, key, error));
+    if (current[0]?.r2_key !== file.r2_key || versions.some((asset, i) => current[i + 1]?.r2_key !== asset?.r2_key)) {
+      return withdrawPublish(ctx, slug, key);
+    }
     ctx.db.run("UPDATE shares SET asset_count = ? WHERE slug = ?", kept.size, slug);
     return {
       url: buildCanvasShareUrl(base, slug),
@@ -1102,7 +1125,7 @@ const expire = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
 
 export const endDriveFileShares = (
   ctx: OwnerContext,
-  targets: ReadonlyArray<{ path: string; folder: boolean }>,
+  targets: ReadonlyArray<{ path: string; folder: boolean; before?: number }>,
 ): ShareRow[] => {
   const rows = new Map<string, ShareRow>();
   for (const target of targets) {
@@ -1116,7 +1139,7 @@ export const endDriveFileShares = (
           `${document}0`,
         )
       : ctx.db.all<ShareRow>("SELECT * FROM shares WHERE file_path = ? OR document = ?", target.path, document);
-    for (const row of found) rows.set(row.slug, row);
+    for (const row of found) if (target.before === undefined || row.created_at <= target.before) rows.set(row.slug, row);
   }
   for (const row of rows.values()) {
     ctx.db.run("UPDATE shares SET expires_at = ? WHERE slug = ?", Math.min(row.expires_at, ctx.now), row.slug);

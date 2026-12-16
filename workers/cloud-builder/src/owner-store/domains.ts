@@ -1,4 +1,5 @@
 import { eventArchiveDomain } from "./event-archive.js";
+import { catalogDomain, routeDrive } from "./drive-routes.js";
 import { historyDomain, routeHistory } from "./history-routes.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
@@ -67,6 +68,7 @@ export const ownerDomains: OwnerDomain[] = [
   appSourceDomain,
   homeDomain,
   driveDomain,
+  catalogDomain,
   schedulesDomain,
   preferencesDomain,
   feedbackDomain,
@@ -178,4 +180,5 @@ for (const [name, meta] of Object.entries(DEFAULT_VIEW_META) as Array<[ViewName,
   });
 }
 
+routeDrive(registry);
 export const ownerRegistry = registry;

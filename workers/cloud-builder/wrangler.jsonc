@@ -232,6 +232,10 @@
         "class_name": "EventShelf",
       },
       {
+        "name": "DRIVE_CATALOGS",
+        "class_name": "DriveCatalog",
+      },
+      {
         "name": "OWNER_GATES",
         "class_name": "OwnerGate",
       },
@@ -322,6 +326,10 @@
     {
       "tag": "v16",
       "new_sqlite_classes": ["EventShelf"],
+    },
+    {
+      "tag": "v17",
+      "new_sqlite_classes": ["DriveCatalog"],
     },
   ],
   "previews": {
@@ -475,6 +483,10 @@
         {
           "name": "EVENT_SHELVES",
           "class_name": "EventShelf",
+        },
+        {
+          "name": "DRIVE_CATALOGS",
+          "class_name": "DriveCatalog",
         },
         {
           "name": "OWNER_GATES",
@@ -635,6 +647,10 @@
             "class_name": "EventShelf",
           },
           {
+            "name": "DRIVE_CATALOGS",
+            "class_name": "DriveCatalog",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -725,6 +741,10 @@
         {
           "tag": "v16",
           "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
+          "new_sqlite_classes": ["DriveCatalog"],
         },
       ],
     },
@@ -918,6 +938,10 @@
             "class_name": "EventShelf",
           },
           {
+            "name": "DRIVE_CATALOGS",
+            "class_name": "DriveCatalog",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -1008,6 +1032,10 @@
         {
           "tag": "v16",
           "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
+          "new_sqlite_classes": ["DriveCatalog"],
         },
       ],
     },

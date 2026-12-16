@@ -1,0 +1,177 @@
+import { readOwnerState } from "./domains/account.js";
+import { billingPlan } from "./domains/billing.js";
+import { driveDomain, purgeDriveBytes } from "./domains/drive.js";
+import { endDriveFileShares, removeEndedShareCopies } from "./domains/shares.js";
+import { CATALOG_READER, COPY_ACTIVE, copyDrive, drainSourcePage, eraseRetired, retireCatalog } from "./drive-copy.js";
+import {
+  COPY_JOB, ERASE_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, type CatalogResult, type CatalogRoute,
+} from "./drive-format.js";
+import { abortDriveUploads, finalSweepAt, recordDriveGrant, UPLOAD_DRAIN } from "./drive-grants.js";
+import { callCatalog, checkDriveAccess, readCatalog } from "./drive-transport.js";
+import { unwrapRpc } from "./errors.js";
+import type { OwnerContext, OwnerDomain, OwnerRegistry } from "./registry.js";
+
+// Legacy handlers include R2 writes, staged upload completion and cleanup leases.
+// Don't cross a handoff with even one of those resting at an await.
+const legacy = async <T>(ctx: OwnerContext, run: () => T): Promise<Awaited<T>> => {
+  const memory = ctx.db.memory!;
+  const writers = () => Number(memory.get(LEGACY_WRITERS) ?? 0);
+  memory.set(LEGACY_WRITERS, writers() + 1);
+  try {
+    return await run();
+  } finally {
+    if (writers() === 1) memory.delete(LEGACY_WRITERS);
+    else memory.set(LEGACY_WRITERS, writers() - 1);
+  }
+};
+
+const schedule = (ctx: OwnerContext, kind: string, at: number) => {
+  const pending = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", kind);
+  if (!pending || pending.run_at > at) ctx.jobs.schedule(kind, at, null, { id: kind });
+};
+
+// A bounded, replayable child outbox closes the gap between catalog commit
+// and invalidating owner subscriptions / withdrawing published share copies.
+// The ack advances in the transaction which persists the expiry jobs, not
+// when R2 answers. A retry after a lost RPC reply is therefore harmless.
+const observe = async (ctx: OwnerContext, route: CatalogRoute, result: CatalogResult) => {
+  const current = catalogRoute(ctx.db, ctx.crew?.space);
+  if (!current || current.incarnation !== route.incarnation) return;
+  const notices = result.notices.filter((notice) => notice.seq > current.ack);
+  if (!notices.length && current.revision >= result.revision) return;
+  const ended = ctx.storage.transactionSync(() => {
+    const rows = endDriveFileShares(ctx, notices.map((notice) => ({ path: notice.path, folder: !!notice.folder, before: notice.at })));
+    ctx.db.run(
+      "UPDATE catalog_routes SET revision = MAX(revision, ?), ack = MAX(ack, ?) WHERE incarnation = ?",
+      result.revision, notices.at(-1)?.seq ?? 0, route.incarnation,
+    );
+    return rows;
+  });
+  if (ended.length) await removeEndedShareCopies(ctx, ended);
+};
+
+const tick = async (ctx: OwnerContext) => {
+  const route = catalogRoute(ctx.db);
+  if (!route || readOwnerState(ctx.db).purge) return;
+  // Keep the watchdog even if this call fails, is canceled, or races a
+  // newer command's response. The newer write owns its own job stamp.
+  const prior = ctx.db.one<{ stamp: string }>("SELECT stamp FROM owner_jobs WHERE id = ?", TICK_JOB);
+  const result = await callCatalog(ctx, route, "catalog.tick", null, { plan: billingPlan(ctx) });
+  if (result.next !== null) {
+    const due = Math.max(Date.now() + 100, result.next);
+    const current = ctx.db.one<{ stamp: string; run_at: number }>("SELECT stamp, run_at FROM owner_jobs WHERE id = ?", TICK_JOB);
+    if (current && current.stamp !== prior?.stamp) schedule(ctx, TICK_JOB, due);
+    else ctx.jobs.schedule(TICK_JOB, due, null, { id: TICK_JOB });
+  }
+  await observe(ctx, route, result);
+  unwrapRpc(result.response);
+};
+
+const needsDevices = new Set(["drive.fileUrl", "drive.fileUrls", "drive.recordDeviceFiles", "drive.locateDeviceFiles"]);
+const readOnly = new Set([
+  "drive.list", "drive.changes", "drive.fileUrl", "drive.fileUrls", "drive.locateDeviceFiles", "drive.usage",
+  "drive.cloudFileVersions", "drive.turnStat", "drive.turnList", "drive.turnRead", "drive.turnTree", "drive.turnLocate",
+  "drive.turnAttachments", "drive.signImages",
+]);
+const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original: () => unknown) => {
+  const handoff = ctx.db.memory?.get(HANDOFF);
+  if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(100)]);
+  checkDriveAccess(ctx);
+  const route = catalogRoute(ctx.db, ctx.crew?.space);
+  if (!route) {
+    // After a reset, the first call re-arms activation for the new incarnation.
+    if (COPY_ACTIVE && ctx.db.one("SELECT 1 FROM catalog_enabled") && !ctx.db.one("SELECT 1 FROM owner_jobs WHERE id = ?", COPY_JOB)) {
+      schedule(ctx, COPY_JOB, ctx.now);
+    }
+    return legacy(ctx, async () => recordDriveGrant(ctx, name, await original()));
+  }
+  const devices = needsDevices.has(name)
+    ? ctx.db.all<{ device_id: string; name: string | null }>("SELECT device_id, name FROM devices")
+      .map((device) => ({ ...device, online: ctx.host.isDeviceOnline(device.device_id) }))
+    : undefined;
+  // A timeout can lose the reply *after* the child commits. Arrange a durable
+  // reconciliation first. Never replay a write here: clients have their own
+  // upload id / receipt key and must see a retryable transport failure.
+  if (!readOnly.has(name)) ctx.jobs.schedule(TICK_JOB, Math.min(Date.now() + 10_000,
+    ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", TICK_JOB)?.run_at ?? Infinity), null, { id: TICK_JOB });
+  const result = await callCatalog(ctx, route, name, args, { plan: billingPlan(ctx), devices, crew: ctx.crew });
+  if (result.next !== null) schedule(ctx, TICK_JOB, result.next);
+  await observe(ctx, route, result);
+  return recordDriveGrant(ctx, name, unwrapRpc(result.response));
+};
+
+const erase = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
+  ctx.jobs.cancel(COPY_JOB);
+  ctx.jobs.cancel(TICK_JOB);
+  for (const kind of Object.keys(driveDomain.jobs)) ctx.jobs.cancel(kind);
+  ctx.storage.transactionSync(() => retireCatalog(ctx.db));
+  const pending = (at = Date.now() + 100) => {
+    ctx.jobs.schedule(ERASE_JOB, at, null, { id: ERASE_JOB });
+    return { pending: true };
+  };
+  if (ctx.db.memory?.get(LEGACY_WRITERS)) return pending();
+  const deleting = readOwnerState(ctx.db).purge?.mode === "delete";
+  const after = deleting ? finalSweepAt(ctx) : 0;
+  if (await eraseRetired(ctx)) return pending();
+  if (drainSourcePage(ctx)) return pending();
+  if (after > Date.now() && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return pending(after);
+  if (deleting && await abortDriveUploads(ctx)) return pending();
+  if ((await purgeDriveBytes(ctx)).pending) return pending();
+  if (after > Date.now()) {
+    ctx.db.run("UPDATE catalog_grants SET swept = 1 WHERE id = 1");
+    return pending(after);
+  }
+  ctx.jobs.cancel(ERASE_JOB);
+  return { pending: false };
+};
+
+export const catalogDomain = {
+  name: "driveCatalog",
+  migrations: [CATALOG_READER, UPLOAD_DRAIN],
+  jobs: {
+    [COPY_JOB]: { run: copyDrive, maxAttempts: Infinity },
+    [TICK_JOB]: { run: tick, maxAttempts: Infinity },
+    [ERASE_JOB]: {
+      run: async (ctx) => { if (readOwnerState(ctx.db).purge) await erase(ctx); },
+      maxAttempts: Infinity,
+    },
+  },
+} satisfies OwnerDomain;
+
+export const routeDrive = (registry: OwnerRegistry): void => {
+  for (const [name, def] of registry.calls) {
+    if (!name.startsWith("drive.") || def.scope !== "owner") continue;
+    registry.calls.set(name, {
+      ...def,
+      handler: (ctx: OwnerContext, args: Parameters<typeof def.handler>[1]) => dispatch(ctx, name, args, () => def.handler(ctx, args)) as ReturnType<typeof def.handler>,
+    });
+  }
+  for (const [name, def] of registry.internal) {
+    if (!name.startsWith("drive.")) continue;
+    registry.internal.set(name, (ctx, args) => dispatch(ctx, name, args, () => def(ctx, args)));
+  }
+  for (const [name, def] of registry.views) {
+    if (!name.startsWith("drive.")) continue;
+    registry.views.set(name, {
+      ...def,
+      tables: [...(def.tables ?? ["drive_trash_entries"]), "catalog_routes"],
+      read: (ctx, args) => {
+        checkDriveAccess(ctx);
+        // Record the route as a dependency on the last hot frame too.
+        if (catalogRoute(ctx.db)) throw new Error("An active Drive catalog requires an asynchronous read");
+        return def.read(ctx, args);
+      },
+      readAsync: (ctx, args) => {
+        const route = catalogRoute(ctx.db);
+        return route ? readCatalog(ctx, route, name, args) : undefined;
+      },
+    });
+  }
+  for (const [name, def] of registry.jobs) {
+    if (!name.startsWith("drive.")) continue;
+    registry.jobs.set(name, { ...def, run: async (ctx, payload) => {
+      if (!catalogRoute(ctx.db) && !readOwnerState(ctx.db).purge) await legacy(ctx, () => def.run(ctx, payload));
+    } });
+  }
+  registry.purges.set("drive", erase);
+};
