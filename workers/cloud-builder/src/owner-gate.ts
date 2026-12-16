@@ -1089,6 +1089,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   }
 
   async applyStripeEvent(event: StripeEvent): Promise<void> {
+    // A deleted account keeps no billing state. Stripe still sends events for it (a dispute or refund on an old
+    // payment, the subscription ending when the customer is deleted); they are acknowledged and dropped.
+    if (this.ownerClosed()) {
+      log("info", "stripe_event_for_deleted_account", { type: event.type, id: event.id });
+      return;
+    }
     await this.billingWrite((ctx) => applyStripeEvent(ctx, event));
   }
 
