@@ -70,7 +70,7 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
   },
   "torrenting/speed-up-qbittorrent": {
     id: "guide-torrenting-speed-up-qbittorrent",
-    caption: "qBittorrent at 47 KiB/s. Stella lifts four speed limits and the download takes off.",
+    caption: "Stella with Claude, recorded on Linux. We set three caps and a schedule. The clip condenses 7½ minutes.",
     w: 1280,
     h: 960,
     phone: true,
