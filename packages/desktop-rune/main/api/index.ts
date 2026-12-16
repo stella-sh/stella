@@ -23,6 +23,7 @@ import type { createMemorySyncApi } from "./memory-sync.js";
 import type { createMusicApi } from "./music.js";
 import type { createNativeIntegrationApi } from "./native-integration.js";
 import type { createOfficePreviewApi } from "./office-preview.js";
+import type { createPlanReadingsApi } from "./plan-readings.js";
 import type { createRemoteExecutionConsentApi } from "./remote-execution-consent.js";
 import type { createScheduleApi } from "./schedule.js";
 import type { createSelfHostApi } from "./self-host.js";
@@ -63,6 +64,7 @@ export type DesktopModules = {
   music: ApiOf<typeof createMusicApi>;
   nativeIntegration: ApiOf<typeof createNativeIntegrationApi>;
   officePreview: ApiOf<typeof createOfficePreviewApi>;
+  planReadings: ApiOf<typeof createPlanReadingsApi>;
   remoteExecutionConsent: ApiOf<typeof createRemoteExecutionConsentApi>;
   schedule: ApiOf<typeof createScheduleApi>;
   selfHost: ApiOf<typeof createSelfHostApi>;

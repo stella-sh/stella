@@ -47,6 +47,7 @@ import { createExternalOpenerApi } from "../api/external-opener.js";
 import { createUiApi } from "../api/ui.js";
 import { createChatAlertApi } from "../api/chat-alert.js";
 import { createAnonymousCountsApi } from "../api/anonymous-counts.js";
+import { createPlanReadingsApi } from "../api/plan-readings.js";
 import { createUpkeepApi } from "../api/upkeep.js";
 import { upkeepChoiceChanged } from "../api/events.js";
 import { createUiStateKvApi } from "../api/ui-state.js";
@@ -953,6 +954,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         memorySync: memorySyncApi,
         nativeIntegration: nativeIntegrationApi,
         officePreview: officePreview.api,
+        planReadings: createPlanReadingsApi({ getStellaDataDir: lifecycle.getStellaDataDir }),
         remoteExecutionConsent: remoteExecutionConsentApi,
         schedule: scheduleApi,
         selfHost: selfHostApi,

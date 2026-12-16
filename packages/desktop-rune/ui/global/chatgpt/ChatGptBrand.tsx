@@ -1,3 +1,4 @@
+import { accountMenu } from "@/shell/account-menu/account-menu-store";
 import { useTokens } from "../../theme";
 import { Button, Notice, type IconData, showToast } from "../../kit";
 import { CHATGPT_SIWC } from "@stella/contracts/chatgpt-siwc";
@@ -60,9 +61,7 @@ export const announceChatGptPlanUseOff = (): void => {
     duration: 12_000,
     action: {
       label: translateNow("settings.engineAccounts.openAiPlans"),
-      onClick: () => {
-        void import("@/shell/settings-dialog-store").then(({ settingsDialog }) => settingsDialog.openAt("ai"));
-      },
+      onClick: () => accountMenu.open(),
     },
   });
 };

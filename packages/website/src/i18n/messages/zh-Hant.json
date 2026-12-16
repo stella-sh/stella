@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella 能用我的 Gemini 方案嗎？",
-          "a": "可以。在「設定 > AI 方案」中用 Google 登入，Gemini 就會在你登入的那台電腦上執行。步驟見[在電腦上使用你的 Gemini 方案](/ai/use-your-gemini-plan-on-your-computer)。"
+          "a": "可以。在「AI 方案」中用 Google 登入，Gemini 就會在你登入的那台電腦上執行。步驟見[在電腦上使用你的 Gemini 方案](/ai/use-your-gemini-plan-on-your-computer)。"
         },
         {
           "q": "Stella 能配合我的 Google 帳號使用嗎？",

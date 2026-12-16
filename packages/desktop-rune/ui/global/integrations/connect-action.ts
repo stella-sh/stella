@@ -1,6 +1,7 @@
-export const OPEN_CONNECT_DIALOG_EVENT = "stella:open-connect";
+import { router } from "@/app/route-store";
+import { dismissPostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
 
-export const openConnectDialog = (): void => {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(OPEN_CONNECT_DIALOG_EVENT));
+export const openPhoneDialog = (): void => {
+  dismissPostOnboardingHint("connect");
+  void router.navigate({ to: ".", search: (prev) => ({ ...prev, dialog: "connect" }) });
 };

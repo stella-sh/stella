@@ -16,7 +16,7 @@ export const engineSwitchPatch = (
   ...buildEngineTransitionReasoningPatch(preferences, engine),
 });
 
-const chatGptModelForAccount = async (preferences: LocalModelPreferences): Promise<string | undefined> => {
+export const chatGptModelForAccount = async (preferences: LocalModelPreferences): Promise<string | undefined> => {
   const wanted = preferences.codexModel || DEFAULT_CHATGPT_MODEL;
   const listed = await window.desktop?.system
     ?.listChatGptModels?.()

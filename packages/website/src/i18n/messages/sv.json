@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Kan Stella använda min Gemini-plan?",
-          "a": "Ja. Logga in med Google under Inställningar, AI-planer, så körs Gemini på datorn du loggade in på. Stegen finns i [Använd din Gemini-plan på din dator](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Logga in med Google under AI-planer, så körs Gemini på datorn du loggade in på. Stegen finns i [Använd din Gemini-plan på din dator](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kan Stella jobba med mitt Google-konto?",
