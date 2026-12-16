@@ -113,7 +113,9 @@ const erase = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   const deleting = readOwnerState(ctx.db).purge?.mode === "delete";
   const after = deleting ? finalSweepAt(ctx) : 0;
   if (await eraseRetired(ctx)) return pending();
-  if (drainSourcePage(ctx)) return pending();
+  // Closure/reset has already fenced interactive requests. Avoid stretching
+  // a large deletion over hours with the deliberately tiny live cleanup slice.
+  if (drainSourcePage(ctx, 256)) return pending();
   if (after > Date.now() && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return pending(after);
   if (deleting && await abortDriveUploads(ctx)) return pending();
   if ((await purgeDriveBytes(ctx)).pending) return pending();
