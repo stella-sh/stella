@@ -326,7 +326,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
             <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+              <ViewRoot mediaFile={filePath} tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
             </col>
           </box>
         ) : (
