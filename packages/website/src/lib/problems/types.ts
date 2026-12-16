@@ -24,6 +24,8 @@ export type ProblemPage = {
   prompt: string;
   demo: DemoText;
   byHand?: string[];
+  /** With a documented run, show the manual steps and evidence in place of the example chat. */
+  fieldTest?: { stepsTitle: string; result: string };
   costNote?: string;
   platforms: Platform[];
   faq: Faq[];

@@ -48,13 +48,18 @@ export function problemBody(page: ProblemPage, level = 2): string {
       ...SWARM_PROMPTS.flatMap(({ name, text }) => [`**${name}**`, "", `> ${text}`, ""]),
     ].join("\n");
   }
-  const lines = [page.answer, "", `${h} What you get`, "", ...page.gets.map((line) => `- ${line}`), "", `${h} Ask Stella`, "", `> ${page.prompt}`, ""];
+  const lines = [page.answer, ""];
+  const steps = page.byHand?.map((line, i) => `${i + 1}. ${line}`);
+  if (page.fieldTest && steps) {
+    lines.push(`${h} ${page.fieldTest.stepsTitle}`, "", ...steps, "", `${h} What we tested`, "", page.fieldTest.result, "");
+  }
+  lines.push(`${h} What you get`, "", ...page.gets.map((line) => `- ${line}`), "", `${h} Ask Stella`, "", `> ${page.prompt}`, "");
   const run = guideRun(`${page.niche}/${page.slug}`);
   if (run) lines.push(runResultMarkdown(run, h), "");
-  else lines.push(`${h} An example chat`, "", demoText(pageDemo(page)), "");
+  else if (!page.fieldTest) lines.push(`${h} An example chat`, "", demoText(pageDemo(page)), "");
   lines.push(`Works on ${page.platforms.map((p) => PLATFORM_NAMES[p]).join(", ")}.`, "", `${h} Questions`, "");
   for (const item of [...page.faq, ...sharedFaq(page)]) lines.push(`**${item.q}**`, item.a, "");
-  if (page.byHand?.length) lines.push(`${h} By hand`, "", ...page.byHand.map((line, i) => `${i + 1}. ${line}`), "");
+  if (!page.fieldTest && steps?.length) lines.push(`${h} By hand`, "", ...steps, "");
   const near = neighbours(page, 3);
   if (near.length) lines.push(`${h} Related`, "", ...near.map((other) => `- [${other.h1}](${abs(`${other.path}.md`)})`), "");
   return absLinks(lines.join("\n"));
