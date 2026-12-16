@@ -30,7 +30,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Stella Views: view programs run in PsychoScript live runs (the desktop's src/views.rs, included
 # by path). No GPU canvases (the default `widget-gpu` feature): views draw through Rune.
 psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "ce0c1e64910d086ac6b8e79d6eb982f28f362f73", default-features = false, features = ["locale"] }
-# Direct device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
+# Relayed device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
 # Native HTML pages (`<htmlpage>`, the desktop's src/html_page.rs included by path): Blitz lays the page out, vello_cpu

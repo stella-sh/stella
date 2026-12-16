@@ -1,39 +1,5 @@
-//! Stella's direct device link. A computer listens on an Iroh endpoint (QUIC with hole punching,
-//! public relays only as a fallback path) under a persistent key; devices pair to it once with a
-//! one-time code and from then on connect by key alone. No account, no Stella server.
-//!
-//! One node is both sides: it can have devices paired to it (it is their computer) and computers
-//! it paired to. Everything an embedder needs is [`Node::command`], JSON in and JSON out, and the
-//! JSON events it passes to the `emit` callback; the desktop engine, the phone engine, the C API
-//! and the CLI all expose exactly that surface.
-//!
-//! Commands: `status`, `rename {name}`, `pairing.create {ttlMs?}`, `pairing.short`,
-//! `pairing.cancel`, `pairing.allow {request}`, `pairing.deny {request}`, `pair {code}`, `pair.preview {code}`, `pair.short {code}`,
-//! `local.set {on}`, `nearby.start`, `nearby.stop`, `nearby.list`, `pair.nearby {id}`, `pair.nearby.confirm {id, code}`,
-//! `pair.nearby.cancel {id}`, `peers`, `device.revoke {id}`, `computer.forget {id}`,
-//! `computer.connect {id}`, `computer.disconnect {id}`, `computer.retry {id?}`,
-//! `request {id, body, timeoutMs?}`, `respond {req, ok, body?, error?}`, `emit {id?, body}`, `stop`.
-//! `pairing.create`, `pairing.short` and `pairing.cancel` take an optional `owner`: an increasing
-//! number per pairing dialog, so a dialog that closed can neither replace nor withdraw the code a
-//! newer one shows. `peers` answers with a `rev`, and `device`/`computer` events carry theirs: a
-//! snapshot older than an event already seen is older than that event's peer state.
-//! Events: `{kind:"request", req, from, body}`, `{kind:"event", from, body}`,
-//! `{kind:"device", id, state: accepted|paired|connected|disconnected|revoked|rejected, rev?, ...}`
-//! (`accepted`: a device redeemed a pairing code; `paired` once it then connected as a paired
-//! device, which it only does after saving this computer),
-//! `{kind:"computer", id, state: paired|connecting|online|offline|revoked|not_paired|forgotten, rev, ...}`,
-//! `{kind:"pairing", state: used|expired|withdrawn|short_ended|confirm|confirm_done, ...}` (`confirm`
-//! comes with `code: null` while the person has yet to allow the request, then again with the digits),
-//! `{kind:"nearby", id, state: found|lost|ended, ...}`.
-//!
-//! Local-network discovery (mDNS) and router port mapping stay off unless the config's
-//! `localNetwork` (or `local.set {on: true}`) turns them on: a node that only pairs by QR or short
-//! code never probes the local network, so starting it never raises the OS's local network prompt.
-
 mod client;
 mod host;
-mod local;
-mod nearby;
 pub mod pairing;
 pub mod pake;
 pub mod pq;
@@ -45,14 +11,13 @@ mod wire;
 pub mod ffi;
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use iroh::endpoint::{BindOpts, PortmapperConfig, QuicTransportConfig, VarInt, presets};
-use iroh::{Endpoint, RelayMode, RelayUrl, SecretKey};
+use iroh::endpoint::{NetReportConfig, PortmapperConfig, QuicTransportConfig, VarInt, presets};
+use iroh::{Endpoint, SecretKey, Watcher};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -69,52 +34,23 @@ pub const CLOSE_INSECURE: u32 = 4005;
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
 
 #[derive(Clone, Debug)]
-pub enum Relay {
-    /// Iroh's public relays and address lookup (n0): reachable across networks, free.
-    Default,
-    /// Your own relay (`iroh-relay`), with n0 address lookup.
-    Custom(String),
-    /// Direct paths only: same network, or addresses the pairing code carried.
-    Off,
-}
-
-#[derive(Clone, Debug)]
 pub struct Config {
     pub data_dir: PathBuf,
     pub name: String,
     pub platform: String,
-    pub relay: Relay,
-    /// The UDP port to listen on; `None` reuses the last one (else picks one).
-    pub port: Option<u16>,
-    /// Answer nearby devices on the local network. Phones, which are never computers, turn it off.
-    pub discoverable: bool,
-    /// Local-network discovery (mDNS) and router port mapping, off unless the person turned it on.
-    pub local_network: bool,
-    /// The mailbox behind short codes; `None` turns them off.
     pub rendezvous: Option<String>,
 }
 
 pub const DEFAULT_RENDEZVOUS: &str = "https://p2p.stella.sh";
 
 impl Config {
-    /// `{dataDir, name, platform, relay?: "default"|"off"|<url>, port?, discoverable?,
-    /// localNetwork?, rendezvous?: "off"|<url>}`.
     pub fn from_json(v: &Value) -> Result<Config, String> {
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_owned);
         let data_dir = s("dataDir").filter(|d| !d.is_empty()).ok_or("dataDir is required")?;
-        let relay = match s("relay").as_deref() {
-            None | Some("") | Some("default") => Relay::Default,
-            Some("off") => Relay::Off,
-            Some(url) => Relay::Custom(url.to_owned()),
-        };
         Ok(Config {
             data_dir: PathBuf::from(data_dir),
             name: s("name").unwrap_or_else(|| "Stella".into()),
             platform: s("platform").unwrap_or_else(|| std::env::consts::OS.into()),
-            relay,
-            port: v.get("port").and_then(|p| p.as_u64()).map(|p| p as u16),
-            discoverable: v.get("discoverable").and_then(|d| d.as_bool()).unwrap_or(true),
-            local_network: v.get("localNetwork").and_then(|d| d.as_bool()).unwrap_or(false),
             rendezvous: match s("rendezvous").as_deref() {
                 None | Some("") | Some("default") => Some(DEFAULT_RENDEZVOUS.to_owned()),
                 Some("off") => None,
@@ -151,13 +87,7 @@ pub(crate) struct Inner {
     next_rid: AtomicU64,
     devices: Mutex<HashMap<String, DeviceLink>>,
     computers: Mutex<HashMap<String, ComputerLink>>,
-    local: local::LocalLookup,
-    discoverable: bool,
-    relay_enabled: bool,
     rendezvous: Option<String>,
-    confirming: Mutex<Option<nearby::Confirming>>,
-    nearby: Mutex<nearby::Nearby>,
-    asking: Mutex<HashMap<String, nearby::Asking>>,
     short: Mutex<Option<short::Slot>>,
     stopped: AtomicBool,
     /// Orders peer changes against `peers` snapshots (see `next_rev`).
@@ -218,41 +148,26 @@ fn transport_config() -> QuicTransportConfig {
     QuicTransportConfig::builder()
         .keep_alive_interval(Duration::from_secs(2))
         .max_idle_timeout(Some(Duration::from_secs(8).try_into().expect("idle timeout fits")))
-        // 4 MiB per stream / 16 MiB connection windows saturate gigabit LAN & multi-chunk pipelines
-        // while keeping worst-case per-connection receive buffering strictly bounded.
         .stream_receive_window(VarInt::from_u32(4 * 1024 * 1024))
         .receive_window(VarInt::from_u32(16 * 1024 * 1024))
         .send_window(16 * 1024 * 1024)
         .build()
 }
 
-async fn bind(config: &Config, key: SecretKey, port: u16, local: &local::LocalLookup) -> Result<Endpoint, String> {
-    let mut builder = match &config.relay {
-        Relay::Off => Endpoint::builder(presets::N0DisableRelay),
-        Relay::Default => Endpoint::builder(presets::N0),
-        Relay::Custom(url) => {
-            let url: RelayUrl = url.parse().map_err(|e| format!("relay {url} isn't a URL: {e}"))?;
-            Endpoint::builder(presets::N0).relay_mode(RelayMode::custom([url]))
-        }
-    };
-    builder = builder
+async fn bind(key: SecretKey) -> Result<Endpoint, String> {
+    // No UDP sockets, even for old peers with cached IPs. Keep n0's relay lookup for roaming pairs.
+    let mut report = NetReportConfig::minimal();
+    report.https_probes = true; // Measure only public relay latency; no UDP or captive portal checks.
+    Endpoint::builder(presets::N0)
+        .clear_ip_transports()
+        .portmapper_config(PortmapperConfig::Disabled)
+        .net_report_config(report)
+        .addr_filter(iroh::address_lookup::AddrFilter::relay_only())
         .crypto_provider(pq::provider())
         .secret_key(key)
         .alpns(vec![ALPN.to_vec(), PAIR_ALPN.to_vec()])
-        .transport_config(transport_config());
-    builder = builder.address_lookup(local.clone());
-    if !config.local_network {
-        // UPnP, PCP and NAT-PMP talk to the router on the local network.
-        builder = builder.portmapper_config(PortmapperConfig::Disabled);
-    }
-    if port != 0 {
-        builder = builder
-            .bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)))
-            .map_err(|e| e.to_string())?
-            .bind_addr_with_opts(SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)), BindOpts::default().set_is_required(false))
-            .map_err(|e| e.to_string())?;
-    }
-    builder.bind().await.map_err(|e| e.to_string())
+        .transport_config(transport_config())
+        .bind().await.map_err(|e| e.to_string())
 }
 
 impl Node {
@@ -265,18 +180,7 @@ impl Node {
             .map_err(|e| format!("can't start the device link: {e}"))?;
         let (store, key) = store::Store::open(&config.data_dir)?;
         let identity = pq::Identity::load(&config.data_dir, &key)?;
-        let port = config.port.or(store.peers.port).unwrap_or(0);
-        let local = local::LocalLookup::default();
-        let endpoint = runtime.block_on(async {
-            match bind(&config, key.clone(), port, &local).await {
-                Ok(bound) => Ok(bound),
-                Err(e) if port != 0 => {
-                    eprintln!("stella-p2p: port {port} is taken ({e}); listening on another");
-                    bind(&config, key, 0, &local).await
-                }
-                Err(e) => Err(e),
-            }
-        })?;
+        let endpoint = runtime.block_on(bind(key))?;
         let inner = Arc::new(Inner {
             endpoint,
             store: Mutex::new(store),
@@ -288,13 +192,7 @@ impl Node {
             next_rid: AtomicU64::new(1),
             devices: Mutex::new(HashMap::new()),
             computers: Mutex::new(HashMap::new()),
-            local,
-            discoverable: config.discoverable,
-            relay_enabled: !matches!(config.relay, Relay::Off),
             rendezvous: config.rendezvous.clone(),
-            confirming: Mutex::new(None),
-            nearby: Mutex::new(nearby::Nearby::default()),
-            asking: Mutex::new(HashMap::new()),
             short: Mutex::new(None),
             stopped: AtomicBool::new(false),
             rev: AtomicU64::new(0),
@@ -303,19 +201,6 @@ impl Node {
             offer_owner: Mutex::new(OfferOwner::default()),
             identity,
         });
-        let bound = inner.endpoint.bound_sockets().into_iter().find(|a| a.is_ipv4()).map(|a| a.port());
-        {
-            let mut store = lock(&inner.store);
-            if bound.is_some() && store.peers.port != bound {
-                store.peers.port = bound;
-                let _ = store.save();
-            }
-        }
-        if config.local_network
-            && let Err(e) = runtime.block_on(nearby::set_local(&inner, true))
-        {
-            eprintln!("stella-p2p: {e}");
-        }
         runtime.spawn(host::accept_loop(inner.clone()));
         Ok(Node { runtime, inner })
     }
@@ -353,7 +238,6 @@ impl Node {
         // after shutdown returns (which would race with a replacement node opening the same dir).
         drop(lock(&inner.store));
         short::withdraw(&inner);
-        nearby::stop(&inner);
         self.runtime.block_on(async move {
             for (_, link) in lock(&inner.computers).drain() {
                 let _ = link.stop.send(true);
@@ -412,26 +296,7 @@ async fn run(inner: Arc<Inner>, cmd: &str, mut args: Value) -> Result<Value, Str
             host::create_offer(&inner, args.get("ttlMs").and_then(|t| t.as_u64()), owner).await
         }
         "pairing.short" => short::create(&inner, owner_arg(&args)).await,
-        "pairing.allow" => Ok(json!(nearby::decide(&inner, args.get("request").and_then(|r| r.as_u64()).ok_or("request is required")?, true))),
-        "pairing.deny" => Ok(json!(nearby::decide(&inner, args.get("request").and_then(|r| r.as_u64()).ok_or("request is required")?, false))),
         "pair.short" => short::pair(&inner, str_arg(&args, "code")?).await,
-        "local.set" => {
-            let on = args.get("on").and_then(|o| o.as_bool()).ok_or("on is required")?;
-            nearby::set_local(&inner, on).await?;
-            Ok(json!({ "localNetwork": inner.local.is_on() }))
-        }
-        "nearby.start" => nearby::start(&inner),
-        "nearby.stop" => {
-            nearby::stop(&inner);
-            Ok(Value::Null)
-        }
-        "nearby.list" => Ok(nearby::list(&inner)),
-        "pair.nearby" => nearby::ask(&inner, str_arg(&args, "id")?).await,
-        "pair.nearby.confirm" => nearby::confirm(&inner, str_arg(&args, "id")?, str_arg(&args, "code")?).await,
-        "pair.nearby.cancel" => {
-            nearby::cancel(&inner, str_arg(&args, "id")?);
-            Ok(Value::Null)
-        }
         "pairing.cancel" => {
             let mut owners = lock(&inner.offer_owner);
             if let Some(o) = owner_arg(&args) {
@@ -469,7 +334,6 @@ async fn run(inner: Arc<Inner>, cmd: &str, mut args: Value) -> Result<Value, Str
             inner.stopped.store(true, Ordering::Release);
             drop(lock(&inner.store));
             short::withdraw(&inner);
-            nearby::stop(&inner);
             for (_, link) in lock(&inner.computers).drain() {
                 let _ = link.stop.send(true);
             }
@@ -480,47 +344,26 @@ async fn run(inner: Arc<Inner>, cmd: &str, mut args: Value) -> Result<Value, Str
     }
 }
 
-fn reachable(inner: &Inner) -> (Option<String>, Vec<String>) {
-    let addr = inner.endpoint.addr();
-    let relay = addr.relay_urls().next().map(|u| u.to_string());
-    let mut ips: Vec<SocketAddr> = addr.ip_addrs().copied().filter(|a| !a.ip().is_loopback() && !a.ip().is_unspecified()).collect();
-    // Home networks first (most pairing happens on one), then other private ranges (often VPNs and
-    // containers), then public addresses.
-    ips.sort_by_key(|a| match a.ip() {
-        std::net::IpAddr::V4(v4) if v4.octets()[..2] == [192, 168] => 0,
-        std::net::IpAddr::V4(v4) if v4.octets()[0] == 10 => 1,
-        std::net::IpAddr::V4(v4) if v4.is_private() => 2,
-        std::net::IpAddr::V4(_) => 3,
-        std::net::IpAddr::V6(_) => 4,
-    });
-    ips.truncate(6);
-    (relay, ips.into_iter().map(|a| a.to_string()).collect())
+fn home_relay(inner: &Inner) -> Option<String> {
+    inner.endpoint.home_relay_status().get().iter().find(|r| r.is_connected()).map(|r| r.url().to_string())
 }
 
-/// Waits briefly for a home relay URL only when relays are enabled and none is connected yet.
-pub(crate) async fn wait_relay_if_enabled(inner: &Inner) {
-    if !inner.relay_enabled {
-        return;
+async fn wait_relay(inner: &Inner) {
+    if home_relay(inner).is_none() {
+        let _ = tokio::time::timeout(Duration::from_secs(8), inner.endpoint.online()).await;
     }
-    if inner.endpoint.addr().relay_urls().next().is_some() {
-        return;
-    }
-    let _ = tokio::time::timeout(Duration::from_secs(3), inner.endpoint.online()).await;
 }
 
 async fn status(inner: &Inner, wait_online: bool) -> Value {
     if wait_online {
-        wait_relay_if_enabled(inner).await;
+        wait_relay(inner).await;
     }
-    let (relay, addrs) = reachable(inner);
     json!({
         "id": inner.endpoint.id().to_string(),
         "name": *lock(&inner.name),
         "platform": inner.platform,
-        "relay": relay,
-        "addrs": addrs,
-        "port": lock(&inner.store).peers.port,
-        "localNetwork": inner.local.is_on(),
+        "relay": home_relay(inner),
+        "addrs": [],
     })
 }
 

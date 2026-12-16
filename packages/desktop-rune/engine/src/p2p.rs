@@ -1,5 +1,5 @@
-//! `p2p.*`: Stella's direct device link (crate `stella-p2p`, ../p2p). `p2p.start {dataDir, name,
-//! platform, relay?}` starts this computer's node once and `p2p.stop` shuts it down (a later start
+//! `p2p.*`: Stella's relayed device link (crate `stella-p2p`, ../p2p). `p2p.start {dataDir, name,
+//! platform}` starts this computer's node once and `p2p.stop` shuts it down (a later start
 //! makes a new one); every other `p2p.<command>` is that crate's command of the same name, with
 //! its reply. Its events reach TS as `{t:"p2p", ...event}`.
 //!
@@ -75,8 +75,6 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             fast::ensure_started(&config.data_dir);
             let started = node.as_ref().expect("started");
-            // Never block `p2p.start` waiting on public relay reachability: direct LAN peers dial
-            // immediately while the home relay connects in the background.
             started.command("status", json!({ "wait": false }), move |result| reply_host(rid, result));
         });
         return;

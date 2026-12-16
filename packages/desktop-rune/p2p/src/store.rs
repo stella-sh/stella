@@ -38,8 +38,6 @@ pub struct Computer {
     pub paired_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
-    #[serde(default)]
-    pub addrs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -55,33 +53,9 @@ pub struct Peers {
     pub devices: Vec<Device>,
     #[serde(default)]
     pub computers: Vec<Computer>,
-    /// The UDP port this node listened on last, so paired devices find it at the same address after a restart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub port: Option<u16>,
-    #[serde(default, skip_serializing_if = "NearbyGuard::is_clear")]
-    pub nearby_guard: NearbyGuard,
     /// Pairing mailboxes that have carried a short code's X-Wing key: one that stops is refused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rendezvous_pq: Vec<String>,
-}
-
-/// Failed nearby pairings (wrong digits, requests denied or left unanswered), kept across restarts
-/// and reconnects so the six digits never get a fresh budget (crate::nearby).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NearbyGuard {
-    #[serde(default)]
-    pub failures: u32,
-    #[serde(default)]
-    pub last_failure_at: u64,
-    #[serde(default)]
-    pub locked_until: u64,
-}
-
-impl NearbyGuard {
-    pub fn is_clear(&self) -> bool {
-        *self == NearbyGuard::default()
-    }
 }
 
 /// The one-way post-quantum ratchets (crate::pq), also kept apart from `peers.json` in
