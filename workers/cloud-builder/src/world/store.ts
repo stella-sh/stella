@@ -481,7 +481,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     null;
   private snapGenCache: number | null = null;
   private verifiedDirs: Set<string> | null = null;
-  /** Exports still streaming, by start time. Garbage collection waits for them (see collectGarbage). */
+  /** Active reads and exports; only idle tar streams have an expiry. Garbage collection waits for them (see collectGarbage). */
   private readonly streamingExports = new Map<symbol, { since: number; expire(): void } | null>();
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
@@ -3707,7 +3707,7 @@ export class WorldSqlStore implements WorldToolFileApi {
 
   /** The incremental client asks for the files in apply order. Resolve the entire
    * group before sending even the first byte (a missing file means re-list). */
-  async download(sha256s: string[]): Promise<Uint8Array | null> {
+  async download(sha256s: string[]) {
     if (!sha256s.length || sha256s.length > 64 || sha256s.some((sha) => !/^[0-9a-f]{64}$/u.test(sha))) {
       throw new Error("Invalid world download.");
     }
@@ -3722,45 +3722,87 @@ export class WorldSqlStore implements WorldToolFileApi {
       total += row.size;
       if (total > WORLD_READ_LIMIT_BYTES) throw new Error("World download exceeds 8 MiB.");
     }
-    const token = Symbol("download");
-    this.streamingExports.set(token, null);
+    return {
+      size: total,
+      send: async (out: WritableStream<Uint8Array>) => {
+        // Prefetch only small batches (at most 1 MiB plus 63 gaps of at
+        // most 16 KiB each). Large responses never allocate a batch buffer.
+        const prefetched = new Map<string, Uint8Array>();
+        if (total <= 2 * WORLD_CHUNK_BYTES) await readPacked(this.bucket, rows.values(), prefetched);
+        for (let i = 0; i < sha256s.length; i++) {
+          const row = rows.get(sha256s[i]!)!;
+          if (!row.size) continue;
+          const data = prefetched.get(row.sha256);
+          if (data) {
+            await this.writeChunk(out, data);
+            continue;
+          }
+          // Consecutive packed members in request order share one native
+          // R2 pipe. Never bridge a gap, a repeated member or another key.
+          let length = row.size;
+          if (row.pack_offset !== null && row.r2_key) {
+            while (i + 1 < sha256s.length) {
+              const next = rows.get(sha256s[i + 1]!)!;
+              if (next.r2_key !== row.r2_key || next.pack_offset !== row.pack_offset + length) break;
+              length += next.size;
+              i++;
+            }
+          }
+          await this.sendRange(out, row, 0, length);
+        }
+      },
+    };
+  }
+
+  private async writeChunk(out: WritableStream<Uint8Array>, data: Uint8Array): Promise<void> {
+    const writer = out.getWriter();
     try {
-      const files = new Map<string, Uint8Array>();
-      await readPacked(this.bucket, rows.values(), files);
-      const result = new Uint8Array(total);
-      let offset = 0;
-      for (const sha of sha256s) {
-        const row = rows.get(sha)!;
-        const bytes = files.get(sha) ?? await this.blobBytes(sha, 0, row.size);
-        if (bytes.byteLength !== row.size) throw new Error("Truncated world download.");
-        result.set(bytes, offset);
-        offset += row.size;
-      }
-      return result;
+      await writer.write(data);
     } finally {
-      this.streamingExports.delete(token);
+      writer.releaseLock();
+    }
+  }
+
+  private async sendRange(out: WritableStream<Uint8Array>, blob: BlobRow, offset: number, length: number) {
+    if (!length) return;
+    if (blob.storage === "r2") {
+      const object = await this.bucket.get(this.blobR2Key(blob), {
+        range: { offset: offset + (blob.pack_offset ?? 0), length },
+      });
+      if (!object) throw new Error("Missing world R2 blob.");
+      await object.body.pipeTo(out, { preventClose: true });
+      return;
+    }
+    const end = offset + length;
+    while (offset < end) {
+      const ordinal = Math.floor(offset / WORLD_CHUNK_BYTES);
+      const chunk = this.sql.exec<ChunkRow>(
+        `SELECT c.bytes FROM world_blob_chunks bc JOIN world_chunks c ON c.sha256 = bc.chunk_sha256
+          WHERE bc.blob_sha256 = ? AND bc.ordinal = ?`, blob.sha256, ordinal,
+      ).toArray()[0];
+      if (!chunk) throw new Error("Missing world blob chunk.");
+      const from = offset % WORLD_CHUNK_BYTES;
+      const count = Math.min(end - offset, WORLD_CHUNK_BYTES - from);
+      const data = byteView(chunk.bytes).subarray(from, from + count);
+      if (data.byteLength !== count) throw new Error("Truncated world blob.");
+      await this.writeChunk(out, data);
+      offset += count;
     }
   }
 
   async exportBlob(
     sha256: string,
     range?: { offset: number; length: number },
-  ): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null> {
+  ) {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
     const blob = this.blobRow(sha256) ?? await this.archive.get("b", sha256);
     if (!blob || this.erased(sha256)) return null;
     const { offset, length } = range ?? { offset: 0, length: blob.size };
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) ||
         offset < 0 || length < 0 || offset + length > blob.size) throw new Error("Invalid world range.");
-    // Finish reading small files before returning the stream: no stale SQLite
-    // chunk cursor or location can survive migration, repacking, or collection.
-    if (length <= WORLD_READ_LIMIT_BYTES) {
-      const bytes = await this.blobBytes(sha256, offset, length);
-      return { size: length, body: new Response(bytes).body! };
-    }
-    const object = await this.bucket.get(this.blobR2Key(blob), range ? { range } : {});
-    return object ? { size: length, body: object.body } : null;
+    return { size: length, send: (out: WritableStream<Uint8Array>) => this.sendRange(out, blob, offset, length) };
   }
+
   private fetchSingleChunkBlobsByShas(
     shas: readonly string[],
   ): Map<string, Uint8Array> {
