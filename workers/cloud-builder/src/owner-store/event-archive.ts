@@ -378,17 +378,26 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
 };
 /** A deletion only concerns rows at or below the then-current sequence. A
  * reused helper/conversation id gets a new suffix, never the old body. */
-export const eraseEvents = (db: OwnerDb, jobs: OwnerJobs, type: EventErase["type"], target: string) => {
+export type EventCutoff = { root: string; highest: number };
+export const eventCutoff = (db: OwnerDbReader) => db.one<EventCutoff>("SELECT root,highest FROM event_archive WHERE id=1");
+export const eraseEvents = (
+  db: OwnerDb,
+  jobs: OwnerJobs,
+  type: EventErase["type"],
+  target: string,
+  cutoff = eventCutoff(db),
+) => {
+  if (!cutoff || state(db)?.root !== cutoff.root) return;
   const column = type === "thread" ? "thread_id" : "conversation_id";
-  for (const table of ["event_facts", "event_health"]) db.run(`DELETE FROM ${table} WHERE ${column}=?`, target);
-  if (type === "thread") db.run("DELETE FROM event_cold WHERE thread_id=?", target);
-  if (!state(db)) return;
+  for (const table of ["event_facts", "event_health"]) db.run(`DELETE FROM ${table} WHERE ${column}=? AND seq<=?`, target, cutoff.highest);
+  if (type === "thread") db.run("DELETE FROM event_cold WHERE thread_id=? AND through<=?", target, cutoff.highest);
   db.run("UPDATE event_archive SET fence=fence+1 WHERE id=1");
   db.run(
-    `DELETE FROM event_seal WHERE EXISTS(SELECT 1 FROM agent_events WHERE ${column}=? AND seq IN (SELECT value FROM json_each(event_seal.seqs)))`,
+    `DELETE FROM event_seal WHERE EXISTS(SELECT 1 FROM agent_events WHERE ${column}=? AND seq<=? AND seq IN (SELECT value FROM json_each(event_seal.seqs)))`,
     target,
+    cutoff.highest,
   );
-  db.run("INSERT INTO event_erases(type,target,through) SELECT ?,?,highest FROM event_archive WHERE id=1", type, target);
+  db.run("INSERT INTO event_erases(type,target,through) VALUES(?,?,?)", type, target, cutoff.highest);
   jobs.schedule(EVENT_ERASE, 0, {}, { id: EVENT_ERASE });
 };
 
@@ -443,7 +452,7 @@ const purgePage = async (ctx: OwnerContext) => {
   if (!bucket) throw Error("Event storage unavailable for purge");
   const page = await bucket.list({ prefix: identity(st).prefix, limit: 1000 });
   if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
-  if (page.truncated) return { pending: true, progressed: true };
+  if (page.truncated) return { pending: true, progressed: sectors.length > 0 || page.objects.length > 0 };
   for (const table of ["agent_events", "event_facts", "event_health", "event_erases", "event_seal"]) {
     db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} LIMIT 2000)`);
     if (db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };

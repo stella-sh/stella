@@ -6,7 +6,7 @@ import type { ShelfId } from "../event-shelf.js";
 import { sha256Hex } from "../hash.js";
 import { releasingStub } from "../rpc-release.js";
 import { historyTables } from './history-format.js';
-import { eventSlot, eraseEvents } from "./event-archive.js";
+import { eventSlot, eraseEvents, eventCutoff } from "./event-archive.js";
 import { RpcError } from "./errors.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs, SqlValue } from "./registry.js";
 import { owesStarter } from "./domains/starter-debt.js";
@@ -23,7 +23,7 @@ const READER = {
     "CREATE TABLE dormant_state(id INTEGER PRIMARY KEY CHECK(id=1),root TEXT NOT NULL,fence INTEGER NOT NULL DEFAULT 0,through INTEGER NOT NULL DEFAULT 0,ticket INTEGER NOT NULL DEFAULT 0,cursor INTEGER NOT NULL DEFAULT 0,phase INTEGER NOT NULL DEFAULT 0,max_rank INTEGER NOT NULL DEFAULT 0,purging INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE dormant_slots(slot INTEGER PRIMARY KEY,name TEXT NOT NULL)",
     "CREATE TABLE dormant_stage(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,slots TEXT NOT NULL)",
-    "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1)",
+    "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1,event_root TEXT,event_through INTEGER)",
     "CREATE TABLE dormant_recent(thread TEXT PRIMARY KEY,until INTEGER NOT NULL) WITHOUT ROWID",
     "CREATE INDEX dormant_age ON dormant_recent(until)",
     "CREATE INDEX dormant_cancels ON agent_cancel_receipts(thread_id)",
@@ -222,12 +222,18 @@ const restore = (db: OwnerDb, pack: Pack) => {
     }
 };
 const queue = (db: OwnerDb, jobs: OwnerJobs, scope: DormantScope, slots: string | null = null) => {
+  // Freeze both authorities at deletion time: the published sleeper generation
+  // and the last sequence in this particular event archive. A retry can arrive
+  // after a new session or even a reset has reused the same logical id.
+  const cutoff = scope.kind === "conversation" ? eventCutoff(db) : null;
   db.run(
-    "INSERT INTO dormant_drain(kind,target,through,slots) VALUES (?,?,?,?)",
+    "INSERT INTO dormant_drain(kind,target,through,slots,event_root,event_through) VALUES (?,?,?,?,?,?)",
     scope.kind,
     scope.target,
     scope.through,
     slots,
+    cutoff?.root ?? null,
+    cutoff?.highest ?? null,
   );
   jobs.schedule(ERASE, 0, {}, { id: ERASE });
 };
@@ -235,7 +241,7 @@ export const eraseDormant = (db: OwnerDb, jobs: OwnerJobs, kind: "conversation" 
   const s = state(db);
   if (!s || !writable(db)) return;
   db.run("UPDATE dormant_state SET fence=fence+1 WHERE id=1");
-  queue(db, jobs, { kind, target, through: s.ticket });
+  queue(db, jobs, { kind, target, through: s.through });
   if (kind === "thread") db.run("DELETE FROM dormant_recent WHERE thread=?", target);
   else
     db.run(
@@ -520,7 +526,13 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
           s.through,
           limit + Math.min(512, db.one<{ n: number }>("SELECT count(*) n FROM (SELECT 1 FROM dormant_drain LIMIT 512)")!.n),
         );
-        for (const ref of refs) if (live(db, ref)) all.set(ref.seq, ref);
+        for (const ref of refs) {
+          if (live(db, ref)) all.set(ref.seq, ref);
+          else if (key === tkey(ref.thread) && ids.has(key) &&
+            (name === "computerThreads.start" || name === "ownerEvents.apply" ||
+             name.startsWith("claudeSessions.") || name.startsWith("agentLogs.") || name === "agentEvents.append") &&
+            !db.one("SELECT 1 FROM dormant_drain WHERE kind='discard' AND through=?", ref.seq)) throw retry();
+        }
       });
       // A newer publication can have moved a just-resolved alias. Retry
       // before acting rather than letting an old snapshot report absence.
@@ -563,8 +575,10 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
 // Directory work has no short-lived RPC state. An incomplete stage is below
 // publication and discarded on restart. A wake transfers the route back to
 // the gate, so its cleanup must NEVER retire the underlying history actor.
-type Drain = DormantScope & { id: number; slot: number; slots: string | null };
-export const sweepDormant = async (ctx: OwnerContext) => {
+type Drain = DormantScope & {
+  id: number; slot: number; slots: string | null; event_root: string | null; event_through: number | null;
+};
+export const sweepDormant = async (ctx: OwnerContext, progress = { progressed: false }) => {
   const { db } = ctx,
     s = state(db),
     q = db.one<Drain>("SELECT * FROM dormant_drain ORDER BY id LIMIT 1");
@@ -585,7 +599,11 @@ export const sweepDormant = async (ctx: OwnerContext) => {
     }
     if (q.kind !== "discard") {
       for (const doc of docs) {
-        if (doc.session && (await eraseSession(ctx, doc.thread, true)) === "pending") {
+        // A BuildSession records the owner, not a thread incarnation. The primary
+        // alias blocks a new start until this session has retired. Even if an
+        // old deployment bypassed that check, never erase a newer hot session.
+        const reused = q.kind !== "owner" && db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", doc.thread);
+        if (doc.session && !reused && (await eraseSession(ctx, doc.thread, true)) === "pending") {
           complete = false;
           return;
         }
@@ -601,19 +619,17 @@ export const sweepDormant = async (ctx: OwnerContext) => {
           );
           ctx.jobs.schedule("history.retire", 0, {}, { id: "history.retire" });
         }
-        if (q.kind === "conversation") eraseEvents(db, ctx.jobs, "thread", doc.thread);
+        if (q.kind === "conversation" && q.event_root && q.event_through !== null) {
+          eraseEvents(db, ctx.jobs, "thread", doc.thread, { root: q.event_root, highest: q.event_through });
+        }
       }
     }
-    if (
-      !(await stub(ctx, name).eraseDormant(
-        identity(s),
-        scope,
-        docs.map((d) => d.seq),
-      ))
-    )
-      complete = false;
+    const result = await stub(ctx, name).eraseDormant(identity(s), scope, docs.map((d) => d.seq));
+    if (!result.done) complete = false;
+    if (result.progressed) progress.progressed = true;
   });
   if (!same(db, s) || !complete) return true;
+  progress.progressed = true;
   if (slots.length === 8) db.run("UPDATE dormant_drain SET slot=? WHERE id=?", slots.at(-1)!.slot, q.id);
   else db.run("DELETE FROM dormant_drain WHERE id=?", q.id);
   return !!db.one("SELECT 1 FROM dormant_drain LIMIT 1");
@@ -695,21 +711,22 @@ const purge = async (ctx: OwnerContext) => {
       queue(db, ctx.jobs, { kind: "owner", target: "", through: s.ticket });
     });
   }
-  if (await sweepDormant(ctx)) return { pending: true };
-  if (db.one("SELECT 1 FROM history_deletions LIMIT 1")) return { pending: true };
+  const progress = { progressed: !s.purging };
+  if (await sweepDormant(ctx, progress)) return { pending: true, ...progress };
+  if (db.one("SELECT 1 FROM history_deletions LIMIT 1")) return { pending: true, ...progress };
   const slots = db.all<{ slot: number; name: string }>("SELECT * FROM dormant_slots LIMIT 8");
   await parallel(slots, async ({ name, slot }) => {
     await stub(ctx, name).retire();
     db.run("DELETE FROM dormant_slots WHERE slot=? AND name=?", slot, name);
   });
-  if (db.one("SELECT 1 FROM dormant_slots LIMIT 1")) return { pending: true };
+  if (db.one("SELECT 1 FROM dormant_slots LIMIT 1")) return { pending: true, progressed: true };
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw retry();
   const page = await bucket.list({ prefix: identity(s).prefix, limit: 1000 });
   if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
-  if (page.truncated) return { pending: true };
+  if (page.truncated) return { pending: true, progressed: progress.progressed || slots.length > 0 || page.objects.length > 0 };
   db.run("DELETE FROM dormant_recent WHERE thread IN (SELECT thread FROM dormant_recent LIMIT 1024)");
-  if (db.one("SELECT 1 FROM dormant_recent LIMIT 1")) return { pending: true };
+  if (db.one("SELECT 1 FROM dormant_recent LIMIT 1")) return { pending: true, progressed: true };
   db.run(
     "UPDATE dormant_state SET through=0,ticket=0,root=?,cursor=0,phase=0,max_rank=0,purging=0 WHERE id=1",
     crypto.randomUUID(),

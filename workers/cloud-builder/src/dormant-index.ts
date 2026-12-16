@@ -132,13 +132,19 @@ export class DormantIndex {
     const docs = sql
       .exec<{ seq: number; key: string }>(`SELECT seq,key FROM docs WHERE ${where} ORDER BY seq LIMIT ${RETIRE_PAGE}`, ...args)
       .toArray();
-    if (docs.some((doc) => !ack.includes(doc.seq))) return false;
+    if (docs.some((doc) => !ack.includes(doc.seq))) return { done: false, progressed: false };
     if (docs.length) {
       if (!this.bucket) throw Error("Dormant storage unavailable during deletion");
       await this.bucket.delete(docs.map((d) => d.key));
       sql.exec("DELETE FROM docs WHERE seq IN (SELECT value FROM json_each(?))", JSON.stringify(ack));
     }
-    sql.exec(`DELETE FROM refs WHERE (alias,seq) IN (SELECT alias,seq FROM refs WHERE ${where} LIMIT 512)`, ...args);
-    return docs.length < RETIRE_PAGE && !sql.exec(`SELECT 1 FROM refs WHERE ${where} LIMIT 1`, ...args).toArray().length;
+    // Keep primary t: aliases for every session on later pages. Caller ids
+    // must not be reused before the corresponding session acknowledges erase.
+    if (docs.length === RETIRE_PAGE) return { done: false, progressed: true };
+    const removed = sql.exec(`DELETE FROM refs WHERE (alias,seq) IN (SELECT alias,seq FROM refs WHERE ${where} LIMIT 512)`, ...args).rowsWritten;
+    return {
+      done: !sql.exec(`SELECT 1 FROM refs WHERE ${where} LIMIT 1`, ...args).toArray().length,
+      progressed: removed > 0 || docs.length > 0,
+    };
   }
 }

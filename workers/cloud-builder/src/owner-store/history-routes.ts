@@ -342,7 +342,11 @@ const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<
     if (reclaimHistoryPage(ctx, table)) progress.progressed = true;
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
-  ctx.db.run("DELETE FROM history_conflicts");
+  if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) {
+    ctx.db.run("DELETE FROM history_conflicts WHERE rowid IN (SELECT rowid FROM history_conflicts LIMIT 512)");
+    progress.progressed = true;
+    if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) return true;
+  }
   if (ctx.db.memory && [...ctx.db.memory.keys()].some((key) => key.startsWith("history.writers:"))) return true;
   if (ctx.env.CONVERSATION_ARCHIVE) {
     for (const prefix of [historyRoot, agentLogsPrefix, ownerPrefix]) {

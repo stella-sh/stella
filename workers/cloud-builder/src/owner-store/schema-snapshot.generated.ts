@@ -239,7 +239,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["driveCatalog.1-routes","eb6a4c1fc5f99aa8"],
     ["driveCatalog.1-upload-drain","38919de3f3b6cc31"],
     ["archive.1-reader","fec7e9bd26bdfaac"],
-    ["dormant.1-read","466fa755b4020792"],
+    ["dormant.1-read","0c0520ddc53c28b7"],
   ],
   tables: [
     "owner_rate_limits",
@@ -652,7 +652,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE dormant_state(id INTEGER PRIMARY KEY CHECK(id=1),root TEXT NOT NULL,fence INTEGER NOT NULL DEFAULT 0,through INTEGER NOT NULL DEFAULT 0,ticket INTEGER NOT NULL DEFAULT 0,cursor INTEGER NOT NULL DEFAULT 0,phase INTEGER NOT NULL DEFAULT 0,max_rank INTEGER NOT NULL DEFAULT 0,purging INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE dormant_slots(slot INTEGER PRIMARY KEY,name TEXT NOT NULL)",
     "CREATE TABLE dormant_stage(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,slots TEXT NOT NULL)",
-    "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1)",
+    "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1,event_root TEXT,event_through INTEGER)",
     "CREATE TABLE dormant_recent(thread TEXT PRIMARY KEY,until INTEGER NOT NULL) WITHOUT ROWID",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
