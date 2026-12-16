@@ -206,6 +206,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["history.1-upload-drain","8f64125f3d129022"],
     ["history.2-transfer","867d8d5bb8abd6c5"],
     ["event-shelf.1-read","3f393e55ee30ea19"],
+    ["event-shelf.2-enable","7d0c14aa51b63cae"],
     ["mcpServers.1-init","93bcf1d886fdd30f"],
     ["deviceOffline.1-running-on","50771ce36c80947f"],
     ["saved-values.1-init","c1c11a30e6803f7f"],
@@ -785,5 +786,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-logs:sweep-orphans', 'agentLogs.sweepOrphanSegments', 0, '{}', 0)",
     "INSERT OR IGNORE INTO history_enabled (id) VALUES (1)",
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('history.copy', 'history.copy', 0, '{}', 0)",
+    "INSERT OR IGNORE INTO event_archive(id,root,fence,hot,bytes,highest)\n        SELECT 1,lower(hex(randomblob(16))),0,n,n*1024,COALESCE((SELECT MAX(seq) FROM agent_events),0)\n        FROM (SELECT COALESCE((SELECT MAX(seq) FROM agent_events)-(SELECT MIN(seq) FROM agent_events)+1,0) n)",
+    "INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('agentEvents.seal','agentEvents.seal',0,'{}',0)",
   ],
 };
