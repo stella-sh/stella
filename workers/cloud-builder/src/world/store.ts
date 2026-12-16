@@ -2238,10 +2238,10 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
   }
 
-  private pendingAborts(limit: number) {
+  private pendingAborts(limit: number, after = "") {
     return this.sql.exec<{ r2_key: string; upload_id: string }>(
-      "SELECT value AS r2_key, substr(key, length('abort_upload:') + 1) AS upload_id FROM world_meta WHERE key > 'abort_upload:' AND key < 'abort_upload;' LIMIT ?",
-      limit,
+      "SELECT value AS r2_key, substr(key, length('abort_upload:') + 1) AS upload_id FROM world_meta WHERE key > ? AND key < 'abort_upload;' ORDER BY key LIMIT ?",
+      "abort_upload:" + after, limit,
     ).toArray();
   }
 
@@ -2251,14 +2251,36 @@ export class WorldSqlStore implements WorldToolFileApi {
       const sha256 = row.r2_key.split("/").at(-2);
       if (!sha256 || this.blobRow(sha256)?.r2_key !== row.r2_key) await this.bucket.delete(row.r2_key);
     } catch {
-      return; // keep the durable entry for the alarm or account purge
+      const key = "abort_failed:" + row.upload_id;
+      const first = this.sql.exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", key).toArray()[0]?.value;
+      if (first === undefined) this.sql.exec("INSERT INTO world_meta(key, value) VALUES (?, ?)", key, String(this.now()));
+      else if (this.now() - Number(first) >= 86_400_000) {
+        console.warn(JSON.stringify({ event: "world_multipart_abort_delayed", upload: sha256StringHexSync(row.upload_id).slice(0, 16) }));
+      }
+      return; // Keep the durable entry for the alarm or account purge.
     }
+    this.sql.exec("DELETE FROM world_meta WHERE key = ?", "abort_failed:" + row.upload_id);
     this.sql.exec("DELETE FROM world_meta WHERE key = ? AND value = ?", "abort_upload:" + row.upload_id, row.r2_key);
   }
 
+  // Retain the cursor across alarms and resets. A failing page should not
+  // starve every later upload. Wrap only on the next pass, not within a page.
   async retryAborts(): Promise<boolean> {
-    for (const row of this.pendingAborts(32)) await this.tryAbort(row);
-    return this.pendingAborts(1).length === 0;
+    const after = this.sql.exec<MetaRow>("SELECT value FROM world_meta WHERE key = 'abort_cursor'").toArray()[0]?.value;
+    const page = this.pendingAborts(32, after);
+    if (page.length === 32) {
+      this.sql.exec("INSERT OR REPLACE INTO world_meta(key, value) VALUES ('abort_cursor', ?)", page[31]!.upload_id);
+    } else if (after) this.sql.exec("DELETE FROM world_meta WHERE key = 'abort_cursor'");
+    for (const row of page) await this.tryAbort(row);
+    if (this.pendingAborts(1).length) return false;
+    this.sql.exec("DELETE FROM world_meta WHERE key = 'abort_cursor'");
+    return true;
+  }
+
+  async abortWorkspaceUploads(): Promise<boolean> {
+    const rows = this.sql.exec<WorldR2UploadRow>("SELECT * FROM world_r2_uploads LIMIT 32").toArray();
+    for (const row of rows) this.queueAbort(row);
+    return await this.retryAborts() && rows.length < 32;
   }
 
   async putBlobs(
