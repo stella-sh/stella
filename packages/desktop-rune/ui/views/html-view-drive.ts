@@ -42,6 +42,8 @@ const randomToken = (): string => {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+const loopbackMedia = typeof process !== "undefined" && (process.platform === "linux" || process.platform === "darwin");
+
 /** The link the page's `<img>` loads for a picture token: WebView2 serves a custom scheme as `https://<scheme>.localhost` (engine webview.rs scheme_url). */
 const pictureLink = (token: string, native: boolean): string =>
   !native && process.platform === "win32" ? `https://${HTML_VIEW_PICTURE_SCHEME}.localhost/${token}` : `${HTML_VIEW_PICTURE_SCHEME}://localhost/${token}`;
@@ -109,23 +111,27 @@ export function htmlViewDrive(grant: () => ViewDriveGrant | undefined) {
     async browserSource(src: unknown) {
       const path = viewDriveMediaPath(src);
       if (!path || !(await grant()?.allowed())) return null;
-      return (await lookup(path))?.url ?? null;
+      const file = await lookup(path);
+      // A player error may be an expired live link; a newly mounted slot
+      // (in particular, Try again) should always get a fresh one.
+      files.delete(path);
+      return file?.url ?? null;
     },
     permitted,
     document: randomToken(),
     /** An opaque link that only this desktop document's media elements can load. */
     async pictureUrl(src: unknown, native: boolean): Promise<string | null> {
       const path = viewDriveMediaPath(src);
-      if (!path || !(await grant()?.allowed()) || !permitted()) return null;
+      if (!path || !(await grant()?.allowed()) || !(await lookup(path))) return null;
       let key = tokens.get(path);
       if (!key) {
         key = randomToken();
         tokens.set(path, key);
         paths.set(key, path);
       }
-      // WebKitGTK probes custom schemes, but its GStreamer player can only
-      // stream HTTP. Keep the opaque link local and scoped to this document.
-      if (!native && process.platform === "linux" && !mediaType(path)?.startsWith("image/")) {
+      // WebKitGTK needs HTTP for GStreamer. On macOS a custom scheme isn't
+      // a reliable cross-origin boundary for canvas and Web Audio readback.
+      if (!native && loopbackMedia && !mediaType(path)?.startsWith("image/")) {
         loopback ??= Bun.serve({
           hostname: "127.0.0.1", port: 0,
           async fetch(req) {
@@ -170,11 +176,14 @@ export function htmlViewDrive(grant: () => ViewDriveGrant | undefined) {
       if (lower.origin !== undefined || (dest !== undefined && !["image", "audio", "video"].includes(dest))) return refused;
       const path = paths.get(new URL(url).pathname.slice(1));
       if (!path) return refused;
-      const file = await lookup(path);
-      if (!file) return refused;
       const type = mediaType(path);
       if (!type) return refused;
       const image = type.startsWith("image/");
+      // A document must not be able to replay a loopback key under the
+      // custom scheme to regain same-origin access.
+      if (!image && loopbackMedia) return refused;
+      const file = await lookup(path);
+      if (!file) return refused;
       const size = file.sizeBytes;
       if (!Number.isSafeInteger(size) || size <= 0 || (image && size > MAX_PICTURE_BYTES)) return refused;
       const responseHeaders = mediaHeaders(type);

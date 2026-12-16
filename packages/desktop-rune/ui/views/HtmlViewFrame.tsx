@@ -138,6 +138,11 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
       storage,
       mediaDocument: drive.document,
       hostMedia: platformCapabilities.webChat,
+      mediaLabels: {
+        offline: translateNow("cloudDrive.file.peerOffline"),
+        failed: translateNow("cloudDrive.file.copyLoadFailed"),
+        retry: translateNow("common.tryAgain"),
+      },
       data: s.data ?? null,
       theme: th,
       ...(ins ? { insets: ins } : {}),

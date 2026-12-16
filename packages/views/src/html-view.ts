@@ -40,6 +40,7 @@ export type HtmlViewInit = {
   game?: boolean;
   mediaDocument?: string;
   hostMedia?: boolean;
+  mediaLabels?: { offline: string; failed: string; retry: string };
 };
 
 /** What the page sends. */
@@ -306,16 +307,40 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   var driveAsked = Object.create(null);
   var drivePending = Object.create(null);
   var driveNext = 1;
-  function unavailable(el) {
-    if (String(el.tagName).toLowerCase() === "source") el = el.parentNode;
+  function clearNotice(el) {
+    if (!el || !el.__driveNote) return;
+    el.__driveNote.remove();
+    el.__driveNote = null;
+    el.style.display = el.__driveDisplay;
+  }
+  function unavailable(target, src) {
+    var el = String(target.tagName).toLowerCase() === "source" ? target.parentNode : target;
     if (!el || !el.parentNode || el.__driveNote) return;
-    var note = document.createElement("span");
-    note.textContent = "File offline or unavailable";
-    note.style.cssText = "display:inline-block;padding:8px;font:14px system-ui;color:inherit";
+    var labels = init.mediaLabels || {};
+    var note = document.createElement("button");
+    note.type = "button";
+    var offline = /^\s*stella:\/\/drive\/\.linked\//i.test(src);
+    note.textContent = ((offline ? labels.offline : labels.failed) || "File offline or unavailable.") + " " + (labels.retry || "Retry");
+    note.style.cssText = "display:block;width:100%;min-height:56px;padding:12px;border:0;border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:14px system-ui;white-space:normal;cursor:pointer";
     el.parentNode.insertBefore(note, el);
     el.__driveDisplay = el.style.display;
     el.style.display = "none";
     el.__driveNote = note;
+    note.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearNotice(el);
+      if (init.hostMedia) {
+        // A fresh slot makes the parent re-resolve even an unchanged source.
+        slots.delete(slotIds.get(el));
+        slotIds.delete(el);
+        hostMedia(el);
+      } else {
+        delete driveUrls[src];
+        if (target.getAttribute("src") !== src) target.setAttribute("src", src);
+        else driveSource(target, "src");
+      }
+    });
   }
   // The web sandbox has an opaque origin. Only the trusted parent loads the file,
   // painting it over a transparent layout placeholder. No URL or pixels cross back.
@@ -369,9 +394,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   function showDriveMedia(el, attr, src) {
     var url = driveUrls[src];
     if (el.getAttribute(attr) !== src) return;
-    if (!url) { if (attr === "src") unavailable(el); return; }
+    if (!url) { if (attr === "src") unavailable(el, src); return; }
     if (attr === "src") el.addEventListener("error", function () {
-      if (el.getAttribute(attr) === url && (el.error || el.complete && !el.naturalWidth || el.localName === "source")) unavailable(el);
+      if (el.getAttribute(attr) === url && (el.error || el.complete && !el.naturalWidth || el.localName === "source")) unavailable(el, src);
     });
     el.setAttribute(attr, url);
     if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
@@ -413,11 +438,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         if (init.hostMedia && slots.size) relayout();
         if (r.type === "attributes") {
           var elem = r.target.localName === "source" ? r.target.parentNode : r.target;
-          if (elem && elem.__driveNote) {
-            elem.__driveNote.remove();
-            elem.__driveNote = null;
-            elem.style.display = elem.__driveDisplay;
-          }
+          clearNotice(elem);
           driveMedia(r.target);
         }
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
@@ -476,7 +497,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
       case "stella:view-media-size": {
         var el = slots.get(m.id);
         if (!el) return true;
-        if (m.error) unavailable(el);
+        if (m.error) unavailable(el, m.src);
         else if (m.width > 0 && m.height > 0) {
           el.style.aspectRatio = m.width + " / " + m.height;
           if (el.localName === "img" && !el.hasAttribute("width") && !el.hasAttribute("height")) el.setAttribute("width", m.width);

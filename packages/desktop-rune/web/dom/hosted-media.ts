@@ -38,7 +38,7 @@ export function hostedMedia(frame: HTMLIFrameElement, host: NonNullable<WebviewP
           if (!current()) return;
           const width = player instanceof HTMLImageElement ? player.naturalWidth : player instanceof HTMLVideoElement ? player.videoWidth : 0;
           const height = player instanceof HTMLImageElement ? player.naturalHeight : player instanceof HTMLVideoElement ? player.videoHeight : 0;
-          frame.contentWindow?.postMessage({ type: "stella:view-media-size", id, width, height, error }, "*");
+          frame.contentWindow?.postMessage({ type: "stella:view-media-size", id, src, width, height, error }, "*");
           if (error) player.style.display = "none";
         };
         player.addEventListener("error", () => reply(true));
