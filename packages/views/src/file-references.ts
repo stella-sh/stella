@@ -4,7 +4,7 @@ import { viewDriveHrefPath } from "./links";
 
 type Reference = (start: number, end: number, literal: string) => void;
 const mediaTag = /^(?:img|image|video|audio|source)$/iu;
-const fileField = /^(?:src|href|images?|photos?|videos?|audio|clips?|poster|thumbnail|imageUrl|videoUrl|audioUrl)$/iu;
+const fileField = /^(?:src|href|images?|photos?|videos?|audio|clips?|cover|poster|thumbnail|imageUrl|videoUrl|audioUrl)$/iu;
 
 function markdown(text: string, offset: number, add: Reference) {
   for (const match of text.matchAll(/\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))\s*\)/gu)) {
@@ -147,6 +147,7 @@ export async function rewriteViewFileReferences(
     }
     return value;
   }
+  if (authored) fields.clear(); // Existing code cannot nominate new data fields.
   mapData(data);
   if (!paths.size) return { source, data, changed: false };
   const published = await publish([...paths]);
