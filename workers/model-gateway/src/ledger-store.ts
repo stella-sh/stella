@@ -11,6 +11,17 @@ import {
 import type { GatewayUsageEvent } from "@stella/contracts/gateway/usage";
 
 export const RESERVATION_LEASE_MS = GATEWAY_UPSTREAM_MAX_DURATION_MS + 60_000;
+export const LEDGER_SWEEP_BUCKET_MS = 30_000;
+const USAGE_OUTBOX_MIN_DELAY_MS = 15_000;
+
+export const bucketSweepAt = (
+  at: number,
+  now: number,
+  bucketMs = LEDGER_SWEEP_BUCKET_MS,
+): number => {
+  const floored = Math.max(now + bucketMs, at);
+  return Math.ceil(floored / bucketMs) * bucketMs;
+};
 
 export type LedgerReserveArgs = {
   jti: string;
@@ -191,20 +202,21 @@ export class LedgerStore {
 
   snapshot(jti: string): LedgerSnapshot {
     const row = this.ledgerRow(jti);
-    return row
-      ? {
-          budgetMicroCents: row.budget,
-          spentMicroCents: row.spent,
-          reservedMicroCents: row.reserved,
-          requests: row.requests,
-          maxRequests: row.max_requests,
-          closed: row.closed === 1,
-          expiresAt: row.expires_at,
-        }
-      : null;
+    if (!row || row.expires_at <= Date.now() - GATEWAY_RESULT_CACHE_TTL_MS) return null;
+    return {
+      budgetMicroCents: row.budget,
+      spentMicroCents: row.spent,
+      reservedMicroCents: row.reserved,
+      requests: row.requests,
+      maxRequests: row.max_requests,
+      closed: row.closed === 1,
+      expiresAt: row.expires_at,
+    };
   }
 
   replay(jti: string, requestId: string): { status: number; body: string } | null {
+    const ledger = this.ledgerRow(jti);
+    if (!ledger || ledger.expires_at <= Date.now() - GATEWAY_RESULT_CACHE_TTL_MS) return null;
     const row = this.storage.sql
       .exec<ResultRow>(
         "SELECT * FROM results WHERE jti = ? AND request_id = ? AND status > 0",
@@ -448,7 +460,7 @@ export class LedgerStore {
     );
   }
 
-  private nextAlarmAt(): number | null {
+  nextAlarmAt(now = Date.now()): number | null {
     const ledger = this.storage.sql
       .exec<{ at: number | null }>(
         "SELECT MIN(expires_at) + ? AS at FROM ledger",
@@ -458,22 +470,24 @@ export class LedgerStore {
     const outbox = this.storage.sql
       .exec<{ at: number | null }>("SELECT MIN(next_at) AS at FROM usage_outbox")
       .one().at;
-    const candidates = [ledger, outbox].filter((at): at is number => at !== null);
+    const candidates = [
+      ledger === null ? null : bucketSweepAt(ledger, now, LEDGER_SWEEP_BUCKET_MS),
+      outbox === null ? null : Math.max(now + USAGE_OUTBOX_MIN_DELAY_MS, outbox),
+    ].filter((at): at is number => at !== null);
     return candidates.length > 0 ? Math.min(...candidates) : null;
   }
 
   async armAlarm(): Promise<void> {
-    const next = this.nextAlarmAt();
-    if (next === null) return;
-    const at = Math.max(Date.now() + 250, next);
+    const at = this.nextAlarmAt();
+    if (at === null) return;
     const current = await this.storage.getAlarm();
     if (current === null || at < current) await this.storage.setAlarm(at);
   }
 
   // Cloudflare clears the fired alarm before alarm() runs.
   async rearmAfterAlarm(): Promise<void> {
-    const next = this.nextAlarmAt();
-    if (next !== null) await this.storage.setAlarm(Math.max(Date.now() + 250, next));
+    const at = this.nextAlarmAt();
+    if (at !== null) await this.storage.setAlarm(at);
   }
 
   expireSync(): void {
