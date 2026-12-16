@@ -34,6 +34,9 @@ export type ContainerMeter = {
   cpuUsec?: number;
   lastSeenAt: number;
   absorbed?: true;
+  /** Fixed deadline for the executor to flush its files after a refused renewal. */
+  saveUntil?: number;
+  needsCheckpoint?: true;
   phase?: "requesting" | "reserved";
   pending?: MeterCharge;
 };
@@ -151,9 +154,18 @@ export const containerBudgetMessage = (error: unknown): string | null => {
 };
 
 export const CONTAINER_BUDGET_MESSAGE =
-  "Your Stella budget doesn't have enough left to keep a cloud workspace running. Add credit or upgrade to keep going, or wait until it resets.";
+  "The remaining plan allowance and credit can't cover two minutes of cloud workspace time. Add credit or wait for your usage window to reset, then retry.";
 
 export const refusalMessage = (reservation: {
   message?: string;
   usageLimit?: StellaUsageLimit;
-}): string => reservation.usageLimit?.message || reservation.message || CONTAINER_BUDGET_MESSAGE;
+  cloudSandbox?: boolean;
+  remainingMicroCents?: number | null;
+}, size: InstanceSize): string => {
+  if (reservation.cloudSandbox === false && reservation.message) return reservation.message;
+  if (reservation.usageLimit?.reason === "free_allowance") return reservation.usageLimit.message;
+  if ((reservation.remainingMicroCents ?? 0) >= containerHold(size, 0).minimumMicroCents) {
+    return "Other tasks have reserved the allowance and credit needed for this cloud workspace. Retry when they finish or their reservations expire, or add credit now.";
+  }
+  return CONTAINER_BUDGET_MESSAGE;
+};

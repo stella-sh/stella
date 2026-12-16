@@ -1239,15 +1239,20 @@ export class PiConversationRuntime {
         },
       },
       beginAgentRun: async (run, context) => {
-        const authority = await this.#runAuthority(run, context);
+        const inherited = await this.#runAuthority(run, context);
+        const authority = { ...inherited };
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
         const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
+          managedAgentRun: authority.execution.engine === "stella",
           turnId,
           conversationId: authority.conversationId,
           expectedGeneration: authority.ownerGeneration,
         }));
         if (!admission.ok) throw new Error(admission.message);
+        // Bind the signed capability to this run's actual hold, never a parent
+        // or dispatch allowance shared by several parallel agents.
+        authority.budgetMicroCents = admission.snapshot.allowance.budgetMicroCents;
         const { harness, root } = await this.open();
         const guard = await this.#options.agentGuard?.(authority, turnId).catch(async (error: unknown) => {
           await this.#gate(authority).release({ turnId }).catch(() => undefined);
@@ -1667,8 +1672,10 @@ export class PiConversationRuntime {
       if (error instanceof Error && error.message === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
         this.#driveMissing.set(agentConversationId, active.turnId);
       }
-      void this.#dropLease(agentConversationId, held).catch((dropError: unknown) => this.#options.report(dropError));
       const budget = containerBudgetMessage(error);
+      // Keep the bridge alive for quiesce when the next tool was denied.
+      const drop = this.#dropLease(agentConversationId, held, Boolean(budget)).catch((dropError: unknown) => this.#options.report(dropError));
+      if (budget) await drop;
       throw budget ? new Error(budget) : error;
     } finally {
       signal?.removeEventListener("abort", stop);
@@ -1940,12 +1947,12 @@ export class PiConversationRuntime {
     if (held) await this.#releaseLease(agentConversationId, held, end);
   }
 
-  async #dropLease(agentConversationId: number, held: AgentLease): Promise<void> {
+  async #dropLease(agentConversationId: number, held: AgentLease, save = false): Promise<void> {
     const current = this.#leases.get(agentConversationId);
     if (!current || (await current.catch(() => undefined)) !== held) return;
     if (this.#leases.get(agentConversationId) !== current) return;
     this.#leases.delete(agentConversationId);
-    await this.#releaseLease(agentConversationId, held, { aborted: true });
+    await this.#releaseLease(agentConversationId, held, save ? {} : { aborted: true });
   }
 
   async #releaseLease(

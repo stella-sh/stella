@@ -16,6 +16,7 @@ import {
   type AttachedToolRequest,
   type AttachedToolResponse,
 } from "@stella/executor-cloud/attached-tool-protocol";
+import { containerBudgetMessage } from "./container-meter.js";
 import { SANDBOX_EXECUTOR } from "./sandbox-code.js";
 import { BridgeLaneRefusedError, createBridgeLane } from "./bridge-lane.js";
 import type { TurnExecutionContext } from "./turn-cancellation.js";
@@ -298,6 +299,7 @@ export const createAgentSandboxAttachment = (
           "x-stella-attached-token": httpBridge.token,
         },
         body: encodeAttachedToolFrame(frame),
+        ...("control" in frame && frame.control === "quiesce" ? { saving: true } : {}),
         timeoutMs: options.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
       });
       if (response.notDispatched) {
@@ -780,6 +782,7 @@ export const createAgentSandboxAttachment = (
             deps.emitEvent?.("attached_daemon_replaced", { toolCallId: request.toolCallId });
             return "not_dispatched";
           }
+          if (containerBudgetMessage(error)) throw error;
           const recovered = await recoverExchange(request);
           if (recovered) {
             deps.emitEvent?.("attached_exchange_recovered", {

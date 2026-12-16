@@ -1651,7 +1651,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       input.conversationId ?? "",
       now,
     );
-    return { ok: true, snapshot: await this.reserveTurnBudget(snapshot, turnId, now), replayed: false };
+    // Placement, thread admission and each Pi run are separate leases. Only the
+    // last of those spends model money, and only when using Stella's models.
+    // Reserving for every layer can lock all credit even on an external plan.
+    const admitted = input.lane === "agent" && !input.managedAgentRun
+      ? this.withTurnBudget(snapshot, 0)
+      : await this.reserveTurnBudget(snapshot, turnId, now);
+    return { ok: true, snapshot: admitted, replayed: false };
   }
 
   private async reserveTurnBudget(snapshot: OwnerSnapshot, turnId: string, now: number): Promise<OwnerSnapshot> {

@@ -55,6 +55,7 @@ import { log } from "../../build-session/shared/keys.js";
 import { empty, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
+import { containerHold } from "../../container-meter.js";
 import { SELFHOST_OWNER_EMAIL_DOMAIN } from "../../selfhost/owner-mode.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 
@@ -594,7 +595,11 @@ const capabilityBudget = (access: BillingAccess, reserved: number, minimum = 0):
   const floor = Math.round(PLAN_CATALOG[plan].limits.modelHoldFloorUsd * MICRO_CENTS_PER_USD);
   const available = Math.max(0, Math.floor(access.remainingMicroCents - reserved));
   const share = Math.max(Math.floor(available / 4), Math.min(available, floor), Math.max(0, Math.ceil(minimum)));
-  return Math.min(available, share, chunk);
+  // A speculative model grant must not take the last workspace startup
+  // hold. Respect a real request's minimum; this is not a separate wallet.
+  const workspace = PLAN_CATALOG[plan].cloudContainers ? containerHold("large", 0).minimumMicroCents : 0;
+  const modelRoom = Math.max(minimum, MIN_MODEL_REQUEST_MICRO_CENTS, available - workspace);
+  return Math.min(available, share, chunk, modelRoom);
 };
 
 export const recordBillingIdentity = (
