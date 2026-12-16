@@ -1,3 +1,4 @@
+import { publishCloudFiles } from "./publish-cloud-files.js";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
@@ -1986,6 +1987,10 @@ export class PiConversationRuntime {
       try {
         const linked = [...new Set([...held.linked, ...answerLinkedPaths(end.answer ?? "")])];
         const quiesced = await lease.quiesce(linked);
+        if (quiesced.settled && !quiesced.unsaved?.world && linked.length) {
+          await publishCloudFiles(this.#options.env, { ...record.owner, threadId: held.threadId, turnId: record.turnId }, "", linked)
+            .catch((error: unknown) => this.#options.report(error));
+        }
         background = quiesced.background;
         this.#options.log(
           quiesced.unsaved ? "pi_agent_save_failed" : quiesced.settled ? "pi_agent_quiesced" : "pi_agent_quiesce_unsettled",
@@ -2216,7 +2221,9 @@ export class PiConversationRuntime {
         const info = await this.#agentInfo(held.threadId, BACKGROUND_CONTEXT).catch(() => undefined);
         const described = { ...turn, ...(info?.description ? { description: info.description } : {}) };
         return target.kind === "view"
-          ? await serveAgentViewRequest(this.#options.env, described, payload)
+          ? await serveAgentViewRequest(this.#options.env, described, payload, async (paths) => {
+              for (const path of paths) held.linked.add(path);
+            })
           : await serveTurnUserAskRequest(this.#options.env, described, payload);
       }
       if (target.kind === "drive") {

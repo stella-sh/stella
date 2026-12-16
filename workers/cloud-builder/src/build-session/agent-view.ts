@@ -1,3 +1,4 @@
+import { cloudViewLinks } from "../publish-cloud-files.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewRemoveResponse, CloudViewResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
 import { viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
@@ -11,6 +12,7 @@ export const serveAgentViewRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string },
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "conversationId" | "originConversationId" | "threadId" | "description" | "agentRole">,
   body: Record<string, unknown>,
+  remember: (paths: Set<string>) => Promise<void>,
 ): Promise<Response> => {
   if (turn.agentRole === "orchestrator" || !turn.threadId) return reply({ ok: false, error: "Only a task posts views this way." });
   const conversationId = turn.conversationId ?? turn.originConversationId;
@@ -47,6 +49,9 @@ export const serveAgentViewRequest = async (
     if (!removed.ok) return reply({ ok: false, error: removed.error.message });
     return reply({ ok: true, removed: removed.value });
   }
+  const links = cloudViewLinks({ conversationId, threadId: turn.threadId }, typeof body.source === "string" ? body.source : "", body.data);
+  if (links.paths.size) await remember(links.paths);
+  body = { ...body, source: links.source, data: links.data };
   if (body.dataOnly === true) {
     const updated = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
       name: "viewIndex.setData",
