@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { log } from "./build-session/shared/keys.js";
+import { UploadChecks } from "./world/upload-checks.js";
 import { WorldSqlStore } from "./world/store.js";
 import { dependencyBackupPrefix, type StoredDependencyBackup } from "./sandbox-dependencies.js";
 import type { DiskClass } from "./instance-size.js";
@@ -238,6 +239,13 @@ export class WorldStore extends DurableObject<Env> {
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
     const state = await this.writing((world) => world.beginR2Upload(input.sha256, input.size, input.partBytes));
     if (state.exists) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+    else {
+      // A retry after an interrupted save may find an assembled, unpublished
+      // object. Resume checking it before asking for any more file bytes.
+      const target = this.world.r2UploadTarget(input.sha256);
+      if (target && Object.keys(target.parts).length === Math.ceil(target.size / target.partBytes) &&
+          await this.env.WORLDS_BUCKET.head(target.r2Key)) return { checking: target.uploadId };
+    }
     return state;
   }
 
@@ -247,6 +255,16 @@ export class WorldStore extends DurableObject<Env> {
 
   recordR2Part(input: { sha256: string; uploadId: string; partNumber: number; etag: string }) {
     return this.world.recordR2Part(input.sha256, input.uploadId, input.partNumber, input.etag);
+  }
+
+  private readonly uploadChecks = new UploadChecks(this.ctx);
+
+  async verifyR2Upload(input: { sha256: string; uploadId: string; until: number }) {
+    const status = await this.writing((world) =>
+      this.uploadChecks.step(world, this.env.WORLDS_BUCKET, input.sha256, input.uploadId, input.until),
+    );
+    if (status === "stored") await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+    return status;
   }
 
   async finishR2Upload(input: { sha256: string; uploadId: string; verifiedSha256: string }) {
