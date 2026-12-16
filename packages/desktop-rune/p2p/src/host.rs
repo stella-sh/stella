@@ -78,8 +78,6 @@ pub async fn accept_loop(inner: Arc<Inner>) {
                 pair_incoming(inner, conn).await;
             } else if conn.alpn() == ALPN {
                 device_incoming(inner, conn).await;
-            } else if conn.alpn() == crate::BULK_ALPN {
-                crate::bulk::incoming(inner, conn).await;
             } else {
                 conn.close(400u32.into(), b"unknown protocol");
             }
@@ -89,12 +87,11 @@ pub async fn accept_loop(inner: Arc<Inner>) {
 
 pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>, owner: Option<u64>) -> Result<Value, String> {
     let ttl = ttl_ms.map(Duration::from_millis).unwrap_or(pairing::DEFAULT_TTL).clamp(Duration::from_secs(30), Duration::from_secs(60 * 60));
-    crate::wait_relay_if_enabled(inner).await;
-    let (relay, mut addrs) = crate::reachable(inner);
-    addrs.truncate(4);
+    crate::wait_relay(inner).await;
+    let relay = crate::home_relay(inner).ok_or("Couldn't reach the relay. Check your internet connection and try again.")?;
     let secret = pairing::random_secret();
     let expires_at_ms = now_ms() + ttl.as_millis() as u64;
-    let code = Code { host: inner.endpoint.id(), secret, relay, addrs, pq: Some(inner.identity.pin().to_owned()), short_pq: false }.encode();
+    let code = Code { host: inner.endpoint.id(), secret, relay: Some(relay), pq: Some(inner.identity.pin().to_owned()), short_pq: false }.encode();
     {
         let owners = lock(&inner.offer_owner);
         if !owners.holds(owner) {
@@ -178,10 +175,14 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
         conn.close(400u32.into(), b"no pairing request");
         return;
     };
-    match hello.get("mode").and_then(|m| m.as_str()) {
-        Some("info") => return crate::nearby::answer_info(&inner, conn, send).await,
-        Some("nearby") => return crate::nearby::host_confirm(inner, conn, send, recv, hello).await,
-        _ => {}
+    if let Some(mode) = hello.get("mode").and_then(|m| m.as_str()) {
+        if mode == "info" {
+            let name = lock(&inner.name).clone();
+            let _ = wire::write(&mut send, &json!({ "name": name, "platform": inner.platform })).await;
+            let _ = send.finish();
+            let _ = tokio::time::timeout(Duration::from_secs(3), conn.closed()).await;
+        }
+        return;
     }
     let admitted = match admit_pairing(&inner, &conn, proof_of(&conn, "device", &hello)) {
         Ok(admitted) => admitted,
@@ -334,11 +335,10 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
     };
     if let Some(previous) = previous {
         previous.conn.close(CLOSE_REPLACED.into(), b"replaced by a newer connection");
-        crate::bulk::forget_device(&inner, &device_id);
     }
-    let (relay, addrs) = crate::reachable(&inner);
+    let relay = crate::home_relay(&inner);
     let name = lock(&inner.name).clone();
-    if wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform, "relay": relay, "addrs": addrs, "pq": pq::prove(&inner.identity, &conn, "computer") })).await.is_err() {
+    if wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform, "relay": relay, "addrs": [], "pq": pq::prove(&inner.identity, &conn, "computer") })).await.is_err() {
         drop_link(&inner, &device_id, conn.stable_id());
         return;
     }
@@ -391,7 +391,6 @@ fn drop_link(inner: &Inner, device_id: &str, stable: usize) {
         devices.remove(device_id);
         let rev = crate::next_rev(inner);
         drop(devices);
-        crate::bulk::forget_device(inner, device_id);
         (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "disconnected", "rev": rev }));
     }
 }
@@ -444,7 +443,6 @@ pub fn revoke(inner: &Inner, id: &str) -> Result<Value, String> {
             Some(crate::next_rev(inner))
         }
     };
-    crate::bulk::forget_device(inner, id);
     if let Some(rev) = rev {
         (inner.emit)(json!({ "kind": "device", "id": id, "state": "revoked", "rev": rev }));
     }
