@@ -5,8 +5,6 @@ export const TURN_STATE_OBJECT_FORMAT = "squashfs-zstd-v1" as const;
 export const TURN_STATE_OBJECT_PREFIX = "stella-checkpoints/v1" as const;
 export const TURN_STATE_MAX_ARCHIVE_BYTES =
   5 * 1024 * 1024 * 1024 - 5 * 1024 * 1024;
-export const TURN_STATE_CHECKPOINT_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
-export const TURN_STATE_PREPARED_OPERATION_MAX_AGE_MS = 24 * 60 * 60_000;
 const MAX_CANDIDATES = 8;
 
 export const WORLD_REGISTRY_SEGMENT = "world";
@@ -969,139 +967,6 @@ export type TurnStateObjectStore = {
   head(key: string): Promise<{ size: number; etag: string } | null>;
 };
 
-const retireExpiredTurnState = async (
-  storage: StrongTurnStateStorage,
-  args: {
-    ownerHash: string;
-    ownerGeneration: string;
-    now: number;
-    maxAgeMs: number;
-    limit: number;
-  },
-): Promise<{ pending: boolean }> => {
-  const { ownerHash, ownerGeneration, now, maxAgeMs, limit } = args;
-  let remainingBudget = limit;
-  let pending = false;
-
-  const threads = [
-    ...(await listAll<ThreadRecord>(storage, "turn-state:v1:thread:")).entries(),
-  ]
-    .filter(
-      ([, record]) =>
-        record.ownerHash === ownerHash &&
-        record.ownerGeneration === ownerGeneration,
-    )
-    .sort(([left], [right]) => left.localeCompare(right));
-
-  for (const [threadKey, record] of threads) {
-    const all = [
-      ...(record.committed ? [record.committed] : []),
-      ...record.candidates,
-    ];
-    const latestCreatedAt = all.reduce(
-      (max, candidate) => Math.max(max, candidate.createdAt),
-      0,
-    );
-    if (all.length > 0 && now - latestCreatedAt < maxAgeMs) continue;
-    if (remainingBudget <= 0) {
-      pending = true;
-      break;
-    }
-    remainingBudget -= 1;
-    await storage.transaction(async (tx) => {
-      const current = await tx.get<ThreadRecord>(threadKey);
-      if (
-        !current ||
-        current.ownerHash !== ownerHash ||
-        current.ownerGeneration !== ownerGeneration
-      ) {
-        return;
-      }
-      const currentAll = [
-        ...(current.committed ? [current.committed] : []),
-        ...current.candidates,
-      ];
-      const currentLatest = currentAll.reduce(
-        (max, candidate) => Math.max(max, candidate.createdAt),
-        0,
-      );
-      if (currentAll.length > 0 && now - currentLatest < maxAgeMs) return;
-      await retireThreadCandidates(
-        tx,
-        currentAll,
-        current.ownerHash,
-        current.ownerGeneration,
-        current.workspaceHash,
-        current.threadHash,
-        now,
-      );
-      for (const candidate of currentAll) {
-        if (candidate.native) continue;
-        const operationKey = operationRecordKey(candidate.operationId);
-        const operation = await tx.get<OperationRecord>(operationKey);
-        if (operation?.operationId === candidate.operationId) {
-          await tx.delete(operationKey);
-        }
-      }
-      await tx.delete(threadKey);
-    });
-  }
-
-  const preparedCutoff = Math.min(
-    maxAgeMs,
-    TURN_STATE_PREPARED_OPERATION_MAX_AGE_MS,
-  );
-  const operations = [
-    ...(
-      await listAll<OperationRecord>(storage, "turn-state:v1:operation:")
-    ).entries(),
-  ]
-    .filter(
-      ([, record]) =>
-        record.ownerHash === ownerHash &&
-        record.identity.ownerGeneration === ownerGeneration &&
-        record.state === "prepared" &&
-        now - record.createdAt >= preparedCutoff,
-    )
-    .sort(([left], [right]) => left.localeCompare(right));
-
-  for (const [operationKey] of operations) {
-    if (remainingBudget <= 0) {
-      pending = true;
-      break;
-    }
-    remainingBudget -= 1;
-    await storage.transaction(async (tx) => {
-      const current = await tx.get<OperationRecord>(operationKey);
-      if (
-        !current ||
-        current.ownerHash !== ownerHash ||
-        current.identity.ownerGeneration !== ownerGeneration ||
-        current.state !== "prepared" ||
-        now - current.createdAt < preparedCutoff
-      ) {
-        return;
-      }
-      if (current.objectKeys.native) {
-        await retireOperationObjects(
-          tx,
-          current.operationId,
-          [current.objectKeys.native],
-          current.ownerHash,
-          current.identity.ownerGeneration,
-          current.workspaceHash,
-          current.threadHash,
-          now,
-        );
-      } else {
-        await tx.delete(operationKey);
-      }
-    });
-  }
-
-  return { pending };
-};
-
 export const drainTurnStateRetirements = async (
   storage: StrongTurnStateStorage,
   objectStore: TurnStateObjectStore,
@@ -1109,8 +974,6 @@ export const drainTurnStateRetirements = async (
     ownerId: string;
     ownerGeneration: string;
     limit?: number;
-    now?: number;
-    maxAgeMs?: number;
   },
 ): Promise<{ pending: boolean; deleted: number; completed: number }> => {
   if (!exactText(args.ownerId) || !exactText(args.ownerGeneration)) {
@@ -1120,24 +983,7 @@ export const drainTurnStateRetirements = async (
   if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 128) {
     throw new Error("Turn state retirement limit is invalid.");
   }
-  const now = args.now ?? Date.now();
-  const maxAgeMs = args.maxAgeMs ?? TURN_STATE_CHECKPOINT_MAX_AGE_MS;
-  if (
-    !Number.isSafeInteger(now) ||
-    now < 0 ||
-    !Number.isSafeInteger(maxAgeMs) ||
-    maxAgeMs <= 0
-  ) {
-    throw new Error("Turn state retirement expiry window is invalid.");
-  }
   const ownerHash = await sha256Hex(args.ownerId);
-  const expired = await retireExpiredTurnState(storage, {
-    ownerHash,
-    ownerGeneration: args.ownerGeneration,
-    now,
-    maxAgeMs,
-    limit,
-  });
   const prefix = `${TURN_STATE_OBJECT_PREFIX}/${ownerHash}/`;
   const retirements = [
     ...(
@@ -1150,7 +996,7 @@ export const drainTurnStateRetirements = async (
         record.ownerGeneration === args.ownerGeneration,
     )
     .sort(([left], [right]) => left.localeCompare(right));
-  let pending = expired.pending || retirements.length > limit;
+  let pending = retirements.length > limit;
   let deleted = 0;
   let completed = 0;
   for (const [retirementKey, retirement] of retirements.slice(0, limit)) {
