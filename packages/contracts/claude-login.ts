@@ -53,5 +53,5 @@ export const CLAUDE_LOGIN_RENEWED_CONTINUE =
 
 export const cloudClaudeLoginEndedText = (email: string | undefined): string =>
   email
-    ? `Your Claude sign-in for ${email} in your cloud has ended. Sign in again under AI plans (on the phone: the chat settings) to continue.`
-    : "Your Claude sign-in in your cloud has ended. Sign in again under AI plans (on the phone: the chat settings) to continue.";
+    ? `Your Claude sign-in for ${email} in your cloud has ended. Sign in again in the Account menu (on the phone: the chat settings) to continue.`
+    : "Your Claude sign-in in your cloud has ended. Sign in again in the Account menu (on the phone: the chat settings) to continue.";

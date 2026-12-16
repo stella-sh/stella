@@ -153,7 +153,7 @@ export const chatGptAccessPlan = async (access: string) => {
   return { account, tier: typeof tier === "string" && /^[a-z]{2,24}$/iu.test(tier) ? tier : undefined };
 };
 
-export const CHATGPT_SIGN_IN_ENDED_ERROR = `Your ChatGPT sign-in on this computer has ended. Sign in to ChatGPT again in AI plans, or choose another model. ${CHATGPT_PLAN_ERROR_MARK}`;
+export const CHATGPT_SIGN_IN_ENDED_ERROR = `Your ChatGPT sign-in on this computer has ended. Sign in to ChatGPT again in the Account menu, or choose another model. ${CHATGPT_PLAN_ERROR_MARK}`;
 
 export const CHATGPT_RENEWAL_FAILED_ERROR = `Couldn't renew this computer's ChatGPT sign-in just now. Check the connection and try again. ${CHATGPT_PLAN_ERROR_MARK}`;
 export const CHATGPT_USAGE_UNAVAILABLE_CODE = "subscription_sharing_usage_unavailable";
