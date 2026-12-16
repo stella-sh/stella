@@ -20,6 +20,7 @@ import {
 } from "@stella/contracts/backend/claude-sessions";
 import { array, boolean, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
+import { assertHistoryWrite } from "../history-owner.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain } from "../registry.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
@@ -269,7 +270,7 @@ const bucketOf = (ctx: OwnerContext): R2Bucket => {
   return bucket;
 };
 
-const ownerPrefix = async (ownerId: string): Promise<string> =>
+export const ownerPrefix = async (ownerId: string): Promise<string> =>
   `conversations/${await sha256Hex(ownerId)}/claude-code-sessions/v1/`;
 
 const chunkObjectKey = async (
@@ -285,6 +286,44 @@ const chunkObjectKey = async (
     `${args.offset}-${args.chain.slice(0, 24)}`,
   ].join("/");
 
+// Before sealing, a short chunk lives in the same transaction as its index.
+// After sealing the signed name itself carries the range. A client still sees
+// exactly one raw/gzip chunk, including through a v1 signed URL.
+const rangeKey = /^(.*)#(\d+):(\d+)$/;
+export const readSessionObject = (bucket: R2Bucket, key: string): Promise<R2ObjectBody | null> => {
+  const range = rangeKey.exec(key);
+  return range ? bucket.get(range[1]!, { range: {offset: Number(range[2]), length: Number(range[3])} }) : bucket.get(key);
+};
+
+export const packSessionTail = async (ctx: OwnerContext): Promise<boolean> => {
+  const group = ctx.db.one<{group_id: string}>('SELECT group_id FROM session_tail LIMIT 1');
+  if (!group) return false;
+  const chunks = ctx.db.all<{key: string; bytes: ArrayBuffer}>(
+    'SELECT key, bytes FROM session_tail WHERE group_id = ? ORDER BY rowid LIMIT 128', group.group_id);
+  const body = new Uint8Array(chunks.reduce((n, c) => n + c.bytes.byteLength, 0));
+  let position = 0;
+  for (const c of chunks) {
+    body.set(new Uint8Array(c.bytes), position);
+    position += c.bytes.byteLength;
+  }
+  const key = `${ctx.historyPrefix}chunks/${crypto.randomUUID()}`;
+  const bucket = bucketOf(ctx);
+  await bucket.put(key, body);
+  const saved = await bucket.get(key);
+  if (!saved || await sha256BytesHex(new Uint8Array(await saved.arrayBuffer())) !== await sha256BytesHex(body)) {
+    throw new Error('Session bundle readback failed');
+  }
+  ctx.storage.transactionSync(() => {
+    let offset = 0;
+    for (const c of chunks) {
+      ctx.db.run("UPDATE claude_session_chunks SET object_key = ? WHERE object_key GLOB 'tail:*' AND object_key = ?",
+        `${key}#${offset}:${c.bytes.byteLength}`, c.key);
+      ctx.db.run('DELETE FROM session_tail WHERE key = ?', c.key);
+      offset += c.bytes.byteLength;
+    }
+  });
+  return true;
+};
 const decodeBase64 = (value: string): Uint8Array => {
   let binary: string;
   try {
@@ -350,6 +389,9 @@ const upsertSession = (db: OwnerDb, now: number, tag: ClaudeSessionSyncTag): voi
     tag.threadId,
     tag.sessionId,
   );
+  if (current && current.conversation_id !== tag.conversationId) {
+    throw new RpcError("CONFLICT", "A session cannot change conversations.");
+  }
   if (
     current &&
     now - current.updated_at < SESSION_TOUCH_MS &&
@@ -524,7 +566,7 @@ export const stageClaudeSessionChunk = async (
   env: { CONVERSATION_ARCHIVE?: R2Bucket },
   ownerId: string,
   raw: unknown,
-  options: { raw?: boolean } = {},
+  options: { raw?: boolean; prepare?: (bytes: Uint8Array) => void; prefix?: string; buffer?: (bytes: Uint8Array) => string } = {},
 ): Promise<StagedClaudeSessionChunk> => {
   const { data, ...args } = appendParser(raw) as ClaudeSessionAppendArgs;
   assertAppendShape(args);
@@ -540,9 +582,14 @@ export const stageClaudeSessionChunk = async (
   }
   const bucket = env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "Session sync isn't available right now.");
-  const objectKey = await chunkObjectKey(ownerId, args);
   const stored = options.raw ? { body: bytes } : await gzipWhenSmaller(bytes);
-  await bucket.put(objectKey, stored.body);
+  const buffered = options.buffer && stored.body.length <= 32 * 1024 ? options.buffer(stored.body) : undefined;
+  // Keep standalone chunk retries idempotent as well as small buffered ones.
+  const objectKey = buffered ?? (options.prefix
+    ? options.prefix + "chunks/" + await sha256Hex(await chunkObjectKey(ownerId, args))
+    : await chunkObjectKey(ownerId, args));
+  if (options.prepare) options.prepare(stored.body);
+  else if (!buffered) await bucket.put(objectKey, stored.body);
   return {
     ...args,
     length: bytes.byteLength,
@@ -579,6 +626,10 @@ const insertChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk, chunkInd
 
 const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): CommitResult => {
   assertAppendShape(args);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
+  if (!ctx.historyPrefix && ctx.db.one('SELECT 1 FROM history_deletions WHERE thread_id = ?', args.threadId)) {
+    throw new RpcError('CONFLICT', 'This session was erased.');
+  }
   enforceOwnerRateLimit(
     ctx.db,
     ctx.now,
@@ -657,17 +708,60 @@ const appendChunk = async (
   ctx: OwnerContext,
   args: ClaudeSessionAppendArgs,
 ): Promise<ClaudeSessionCalls["claudeSessions.append"]["result"]> => {
-  const staged = await stageClaudeSessionChunk(ctx.env, ctx.ownerId, args);
-  const { head, retired } = commitStagedChunk(ctx, staged);
+  let buffered: Uint8Array | undefined;
+  const staged = await stageClaudeSessionChunk(ctx.env, ctx.ownerId, args, ctx.historyPrefix ? {
+    prefix: ctx.historyPrefix,
+    buffer: bytes => { buffered = bytes; return 'tail:' + crypto.randomUUID(); },
+  } : {});
+  const {head, retired} = commitBuffered(ctx, staged, buffered);
   if (retired.length > 0) await bucketOf(ctx).delete(retired).catch(() => undefined);
   return head;
 };
+
+const commitPrepared = async (ctx: OwnerContext, raw: unknown): Promise<CommitResult | { upload: string; prefix: string | null }> => {
+  const { prepare, buffered, planned, ...rest } = raw as Record<string, unknown>;
+  const staged = stagedParser(rest) as StagedClaudeSessionChunk;
+  if (prepare === true) {
+    if (ctx.historyPrefix && buffered instanceof Uint8Array && buffered.byteLength <= 32 * 1024) {
+      return commitBuffered(ctx, { ...staged, objectKey: `tail:${crypto.randomUUID()}` }, buffered);
+    }
+    return { upload: ctx.historyPrefix ? `${ctx.historyPrefix}chunks/${crypto.randomUUID()}` : staged.objectKey,
+      prefix: ctx.historyPrefix ?? null };
+  }
+  if (planned !== undefined && planned !== (ctx.historyPrefix ?? null)) {
+    throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+  }
+  if (!ctx.historyPrefix) return commitStagedChunk(ctx, staged);
+  const result = commitBuffered(ctx, staged);
+  // Only new-style v2 uploads have a fresh key per retry. A legacy key can
+  // still be referenced by the original row even on replay.
+  if (planned && !ctx.db.one(`SELECT 1 FROM claude_session_chunks WHERE thread_id=? AND session_id=? AND path=?
+    AND generation=? AND offset=? AND object_key=?`, staged.threadId, staged.sessionId, staged.path, staged.generation,
+    staged.offset, staged.objectKey)) result.retired.push(staged.objectKey);
+  return result;
+};
+const commitBuffered = (ctx: OwnerContext, staged: StagedClaudeSessionChunk, buffered?: Uint8Array): CommitResult =>
+  ctx.storage.transactionSync(() => {
+    const result = commitStagedChunk(ctx, staged);
+    if (buffered && ctx.db.one("SELECT 1 FROM claude_session_chunks WHERE object_key GLOB 'tail:*' AND object_key = ?", staged.objectKey)) {
+      ctx.db.run('INSERT INTO session_tail (key, bytes, group_id) VALUES (?, ?, ?)', staged.objectKey,
+        new Uint8Array(buffered).buffer, JSON.stringify([staged.sessionId, staged.path, staged.generation]));
+    }
+    if (ctx.historyPrefix) {
+      for (const key of result.retired) {
+        if (key.startsWith('tail:')) ctx.db.run('DELETE FROM session_tail WHERE key = ?', key);
+        else ctx.db.run('INSERT OR IGNORE INTO session_retired(key) VALUES (?)', rangeKey.exec(key)?.[1] ?? key);
+      }
+    }
+    return ctx.historyPrefix ? { head: result.head, retired: [] } : result;
+  });
 
 const tagSession = (
   ctx: OwnerContext,
   args: ClaudeSessionSyncTag,
 ): null => {
   assertTag(args);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
   assertLease(ctx.db, args);
   upsertSession(ctx.db, ctx.now, args);
   return null;
@@ -745,6 +839,9 @@ const latestSession = async (
         })()
       : "";
   const canSignUrls = Boolean(publicBase && signingSecret);
+  if (canSignUrls && ctx.historyPrefix) {
+    while (await packSessionTail(ctx)) { /* do not issue a URL for a buffered key */ }
+  }
   const chunksByFileGen = new Map<string, ClaudeSessionChunkRef[]>();
   if (files.length > 0) {
     const rawChunks = ctx.db.all<{
@@ -850,9 +947,11 @@ const readChunk = async (
     args.index,
   );
   if (!chunk) throw new RpcError("NOT_FOUND", "That part of the session isn't stored.");
-  const object = await bucketOf(ctx).get(chunk.object_key);
-  if (!object) throw new RpcError("NOT_FOUND", "That part of the session is missing.");
-  const stored = new Uint8Array(await object.arrayBuffer());
+  const tail = chunk.object_key.startsWith('tail:') ? ctx.db.one<{bytes: ArrayBuffer}>(
+    'SELECT bytes FROM session_tail WHERE key = ?', chunk.object_key) : null;
+  const storedBytes = tail?.bytes ?? await (await readSessionObject(bucketOf(ctx), chunk.object_key))?.arrayBuffer();
+  if (!storedBytes) throw new RpcError('NOT_FOUND', 'That part of the session is missing.');
+  const stored = new Uint8Array(storedBytes);
   const bytes =
     chunk.encoding === "gzip" ? await transform(stored, new DecompressionStream("gzip")) : stored;
   if ((await sha256BytesHex(bytes)) !== chunk.sha256) {
@@ -860,22 +959,6 @@ const readChunk = async (
   }
   return { data: encodeBase64(bytes), sha256: chunk.sha256, offset: chunk.offset, chain: chunk.chain };
 };
-
-const purgeClaudeSessions = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
-  ctx.db.run("DELETE FROM claude_session_chunks");
-  ctx.db.run("DELETE FROM claude_session_files");
-  ctx.db.run("DELETE FROM claude_sessions");
-  ctx.db.run("DELETE FROM claude_session_supersessions");
-  const bucket = ctx.env.CONVERSATION_ARCHIVE;
-  if (!bucket) return { pending: false };
-  const listed = await bucket.list({ prefix: await ownerPrefix(ctx.ownerId), limit: 1_000 });
-  if (listed.objects.length > 0) {
-    await bucket.delete(listed.objects.map((entry) => entry.key));
-  }
-  return { pending: listed.truncated };
-};
-
-
 
 export const claudeSessionsDomain = {
   name: "claude-sessions",
@@ -924,8 +1007,7 @@ export const claudeSessionsDomain = {
     },
   },
   internal: {
-    "claudeSessions.commitStaged": (ctx: OwnerContext, raw: unknown) =>
-      commitStagedChunk(ctx, stagedParser(raw) as StagedClaudeSessionChunk),
+    "claudeSessions.commitStaged": commitPrepared,
     "claudeSessions.latestForRestore": (ctx: OwnerContext, raw: unknown) =>
       latestSession(ctx, object({ threadId: threadIdArg })(raw)),
     "claudeSessions.readChunkForRestore": async (ctx: OwnerContext, raw: unknown) =>
@@ -940,5 +1022,5 @@ export const claudeSessionsDomain = {
         })(raw),
       ),
   },
-  purge: (ctx) => purgeClaudeSessions(ctx),
+  // historyDomain owns the bounded account deletion for both generations.
 } satisfies OwnerDomain;

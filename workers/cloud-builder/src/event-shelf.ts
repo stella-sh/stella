@@ -1,0 +1,178 @@
+import { DurableObject } from "cloudflare:workers";
+import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
+import { sha256Hex } from "./hash.js";
+import type { EventRow } from "./owner-store/domains/agent-events.js";
+
+export type EventKey = Pick<EventRow, "seq" | "event_key" | "conversation_id" | "thread_id">;
+export type EventErase = { type: "conversation" | "thread"; id: string; through: number };
+export type ShelfId = { prefix: string; fence: number };
+
+type Pack = { key: string; digest: string; lo: number; hi: number; thread_id: string | null; conversation_id: string | null };
+
+/** A fixed number of *occupied* partitions per owner, not an actor per event.
+ * The two index orders are independent: receipt by the entire globally unique
+ * event key, timeline by helper. Both store the exact strings, never hashes.
+ * Every operation comes from OwnerGate, including partition creation. */
+export class EventShelf extends DurableObject<Cloudflare.Env> {
+  private tail = Promise.resolve();
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(work);
+    this.tail = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+  private open(id: ShelfId) {
+    const { kv, sql } = this.ctx.storage;
+    if (kv.get("retired") || id.fence < (kv.get<number>("fence") ?? 0)) throw Error("Event shelf has been retired");
+    const prefix = kv.get<string>("prefix");
+    if (prefix && prefix !== id.prefix) throw Error("Event shelf identity mismatch");
+    if (!prefix)
+      this.ctx.storage.transactionSync(() => {
+        sql.exec(
+          "CREATE TABLE receipts(seq INTEGER PRIMARY KEY,event_key TEXT NOT NULL UNIQUE, thread_id TEXT, conversation_id TEXT)",
+        );
+        sql.exec("CREATE INDEX receipts_thread ON receipts(thread_id) WHERE thread_id IS NOT NULL");
+        sql.exec("CREATE INDEX receipts_conversation ON receipts(conversation_id) WHERE conversation_id IS NOT NULL");
+        sql.exec(
+          "CREATE TABLE packs(lo INTEGER PRIMARY KEY, hi INTEGER NOT NULL, thread_id TEXT, conversation_id TEXT, key TEXT NOT NULL, digest TEXT NOT NULL, verified INTEGER NOT NULL)",
+        );
+        sql.exec("CREATE INDEX packs_thread ON packs(thread_id, hi)");
+        sql.exec("CREATE INDEX packs_conversation ON packs(conversation_id)");
+        kv.put("prefix", id.prefix);
+      });
+    return sql;
+  }
+
+  /** A retry after an interrupted apply is the same event iff seq matches.
+   * Receipts may be present *before* publication, never absent afterward. */
+  claim(id: ShelfId, keys: EventKey[]): Promise<number[]> {
+    return this.serial(async () => {
+      const sql = this.open(id);
+      return this.ctx.storage.transactionSync(() =>
+        keys.map((e) => {
+          sql.exec(
+            "INSERT INTO receipts VALUES(?,?,?,?) ON CONFLICT(event_key) DO NOTHING",
+            e.seq,
+            e.event_key,
+            e.thread_id,
+            e.conversation_id,
+          );
+          return sql.exec<{ seq: number }>("SELECT seq FROM receipts WHERE event_key=?", e.event_key).one().seq;
+        }),
+      );
+    });
+  }
+  subject(id: ShelfId, seq: number) {
+    return (
+      this.open(id)
+        .exec<{
+          thread_id: string | null;
+          conversation_id: string | null;
+        }>("SELECT thread_id,conversation_id FROM receipts WHERE seq=?", seq)
+        .toArray()[0] ?? null
+    );
+  }
+  find(id: ShelfId, keys: string[]): (number | null)[] {
+    const sql = this.open(id);
+    return keys.map(
+      (key) => sql.exec<{ seq: number }>("SELECT seq FROM receipts WHERE event_key=?", key).toArray()[0]?.seq ?? null,
+    );
+  }
+
+  seal(id: ShelfId, rows: EventRow[]): Promise<string> {
+    return this.serial(async () => {
+      const sql = this.open(id);
+      const bucket = this.env.CONVERSATION_ARCHIVE;
+      if (!bucket) throw Error("Event archive unavailable");
+      const first = rows[0]!,
+        hi = rows.at(-1)!.seq;
+      const text = JSON.stringify(rows),
+        digest = await sha256Hex(text);
+      const key = `${id.prefix}${first.seq}-${hi}-${digest}.json.gz`;
+      // Durably register the name before writing, including objects that
+      // were uploaded but never made visible. Deletion covers both states.
+      sql.exec(
+        "INSERT OR IGNORE INTO packs VALUES (?,?,?,?,?,?,0)",
+        first.seq,
+        hi,
+        first.thread_id,
+        first.conversation_id,
+        key,
+        digest,
+      );
+      const pack = sql.exec<Pack>("SELECT * FROM packs WHERE lo=?", first.seq).one();
+      if (pack.digest !== digest || pack.hi !== hi || pack.key !== key) throw Error("Event seal changed during retry");
+      await bucket.put(key, await gzip(text));
+      const object = await bucket.get(key);
+      if (!object || (await gunzip(object.body)) !== text) throw Error("Event archive readback mismatch");
+      sql.exec("UPDATE packs SET verified=1 WHERE lo=?", first.seq);
+      return sql.exec<{ digest: string }>("SELECT digest FROM packs WHERE lo=? AND verified=1", first.seq).one().digest;
+    });
+  }
+
+  async read(id: ShelfId, threadId: string, after: number, through: number, limit: number): Promise<EventRow[]> {
+    const sql = this.open(id);
+    const packs = sql
+      .exec<Pack>(
+        `SELECT * FROM packs WHERE thread_id=? AND hi>? AND hi<=? AND verified=1 ORDER BY hi LIMIT ?`,
+        threadId,
+        after,
+        through,
+        limit,
+      )
+      .toArray();
+    const rows: EventRow[] = [];
+    for (const pack of packs) {
+      const object = await this.env.CONVERSATION_ARCHIVE?.get(pack.key);
+      if (!object) throw Error("Stored event page unavailable");
+      const text = await gunzip(object.body);
+      if ((await sha256Hex(text)) !== pack.digest) throw Error("Stored event page damaged");
+      for (const row of JSON.parse(text) as EventRow[]) {
+        if (row.thread_id !== threadId || row.seq < pack.lo || row.seq > pack.hi) throw Error("Event page identity mismatch");
+        if (row.seq > after) rows.push(row);
+        if (rows.length === limit) return rows;
+      }
+    }
+    return rows;
+  }
+
+  /** Generation ordering also fences late writes from a reset OwnerGate.
+   * Rows disappear only after every corresponding body has been deleted. */
+  erase(id: ShelfId, specs: EventErase[]): Promise<{ complete: boolean; removed: Array<[string, number]> }> {
+    return this.serial(async () => {
+      const sql = this.open(id);
+      this.ctx.storage.kv.put("fence", id.fence);
+      let budget = 1024;
+      const removed: Array<[string, number]> = [];
+      for (const spec of specs) {
+        const column = spec.type === "conversation" ? "conversation_id" : "thread_id";
+        const packs = sql
+          .exec<Pack>(`SELECT * FROM packs WHERE ${column}=? AND hi<=? LIMIT 128`, spec.id, spec.through)
+          .toArray();
+        if (packs.length) {
+          if (!this.env.CONVERSATION_ARCHIVE) throw Error("Event archive unavailable during deletion");
+          await this.env.CONVERSATION_ARCHIVE.delete(packs.map((p) => p.key));
+          sql.exec("DELETE FROM packs WHERE lo IN (SELECT value FROM json_each(?))", JSON.stringify(packs.map((p) => p.lo)));
+          for (const pack of packs) if (pack.thread_id) removed.push([pack.thread_id, pack.hi]);
+          if (packs.length === 128) return { complete: false, removed };
+        }
+        budget -= sql.exec(
+          `DELETE FROM receipts WHERE seq IN (SELECT seq FROM receipts WHERE ${column}=? AND seq<=? LIMIT ?)`,
+          spec.id,
+          spec.through,
+          budget,
+        ).rowsWritten;
+        if (budget <= 0) return { complete: false, removed };
+      }
+      return { complete: true, removed };
+    });
+  }
+  retire(): Promise<void> {
+    return this.serial(async () => {
+      await this.ctx.storage.deleteAll();
+      this.ctx.storage.kv.put("retired", true);
+    });
+  }
+}

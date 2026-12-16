@@ -224,6 +224,14 @@
         "class_name": "OrchestratorSession",
       },
       {
+        "name": "THREAD_HISTORIES",
+        "class_name": "ThreadHistory",
+      },
+      {
+        "name": "EVENT_SHELVES",
+        "class_name": "EventShelf",
+      },
+      {
         "name": "OWNER_GATES",
         "class_name": "OwnerGate",
       },
@@ -306,6 +314,14 @@
     {
       "tag": "v14",
       "new_sqlite_classes": ["GpuFleet"],
+    },
+    {
+      "tag": "v15",
+      "new_sqlite_classes": ["ThreadHistory"],
+    },
+    {
+      "tag": "v16",
+      "new_sqlite_classes": ["EventShelf"],
     },
   ],
   "previews": {
@@ -451,6 +467,14 @@
         {
           "name": "ORCHESTRATOR_SESSIONS",
           "class_name": "OrchestratorSession",
+        },
+        {
+          "name": "THREAD_HISTORIES",
+          "class_name": "ThreadHistory",
+        },
+        {
+          "name": "EVENT_SHELVES",
+          "class_name": "EventShelf",
         },
         {
           "name": "OWNER_GATES",
@@ -603,6 +627,14 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
+            "name": "EVENT_SHELVES",
+            "class_name": "EventShelf",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -685,6 +717,14 @@
         {
           "tag": "v14",
           "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
+        },
+        {
+          "tag": "v16",
+          "new_sqlite_classes": ["EventShelf"],
         },
       ],
     },
@@ -870,6 +910,14 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
+            "name": "EVENT_SHELVES",
+            "class_name": "EventShelf",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -952,6 +1000,14 @@
         {
           "tag": "v14",
           "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
+        },
+        {
+          "tag": "v16",
+          "new_sqlite_classes": ["EventShelf"],
         },
       ],
     },

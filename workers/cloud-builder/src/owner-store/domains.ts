@@ -1,3 +1,5 @@
+import { eventArchiveDomain } from "./event-archive.js";
+import { historyDomain, routeHistory } from "./history-routes.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
 import { agentReportsDomain } from "./domains/agent-reports.js";
@@ -85,6 +87,10 @@ export const ownerDomains: OwnerDomain[] = [
   agentReportsDomain,
   emailDomain,
   agentLogsDomain,
+  historyDomain,
+  // Forward fallback: keep the additive DDL, not the new event paths.
+  // Generation 5 refuses a Gate that has already activated transfers.
+  { name: eventArchiveDomain.name, migrations: eventArchiveDomain.migrations },
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,
@@ -162,6 +168,7 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
 };
 
 const registry = createOwnerRegistry(ownerDomains);
+routeHistory(registry);
 for (const [name, meta] of Object.entries(DEFAULT_VIEW_META) as Array<[ViewName, ViewMeta]>) {
   const existing = registry.views.get(name);
   if (!existing) continue;

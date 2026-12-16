@@ -1029,6 +1029,7 @@ export class OwnerStore {
       jobs: this.jobs(),
       env: this.env,
       storage: this.ctx.storage,
+      waitUntil: (promise) => this.ctx.waitUntil(promise),
       now,
     };
   }
