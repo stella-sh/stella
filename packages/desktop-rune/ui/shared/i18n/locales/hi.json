@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "आपका मौजूदा Stella सत्र अब भी सक्रिय है। आप फिर से साइन इन करने की कोशिश कर सकते हैं।"
     },
     "integrations": {
-      "connectStellaApp": "Stella ऐप से कनेक्ट करें",
       "connectTitle": "कनेक्ट करें",
       "connected": "कनेक्टेड",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "आपका फ़ोन",
       "signInHeadline": "शुरू करने के लिए साइन इन करें",
       "signInSub": "{provider} कनेक्ट करने के लिए अपने Stella खाते में साइन इन करें।",
-      "signInToConnect": "कनेक्ट करने के लिए Stella में साइन इन करें",
       "getApp": {
         "appStoreQrAlt": "App Store से Stella डाउनलोड करने के लिए स्कैन करें",
         "platformLabel": "मोबाइल प्लेटफ़ॉर्म चुनें",
         "playStoreQrAlt": "Google Play से Stella डाउनलोड करने के लिए स्कैन करें",
-        "title": "ऐप पाएं"
+        "title": "ऐप पाएं",
+        "sameAccount": "अपने फ़ोन और इस कंप्यूटर पर एक ही Stella खाता इस्तेमाल करें।"
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "ऑफ़लाइन",
       "online": "ऑनलाइन",
-      "state": {
-        "asking": "वहाँ जवाब का इंतज़ार है",
-        "declined": "वहाँ अस्वीकार किया गया",
-        "enabled": "काम स्वीकार कर रहा है",
-        "notEnabled": "चालू नहीं है"
-      },
       "thisComputer": "यह कंप्यूटर",
-      "title": "आपके कंप्यूटर",
-      "unnamed": "कंप्यूटर"
+      "title": "आपके दूसरे डिवाइस से काम",
+      "unnamed": "कंप्यूटर",
+      "description": "अपने फ़ोन या दूसरे कंप्यूटर पर Stella को उन कंप्यूटरों पर टास्क शुरू करने दें जिन्हें आप चालू करते हैं।",
+      "asking": "वहाँ जवाब का इंतज़ार है"
     },
     "language": {
       "description": "ऐप और Stella के जवाबों के लिए।",
@@ -4432,10 +4427,6 @@
       "title": "गुमनाम उपयोग गिनती भेजें",
       "description": "इंस्टॉल, रोज़ाना उपयोग और जवाब देने वाले AI का प्रकार गिनता है। आपके संदेश या फ़ाइलें कभी नहीं।",
       "error": "यह सेटिंग नहीं बदली जा सकी। फिर से कोशिश करें।"
-    },
-    "thisComputerWork": {
-      "description": "अपने फ़ोन या दूसरे कंप्यूटर पर Stella को इस कंप्यूटर पर टास्क शुरू करने दें।",
-      "title": "आपके दूसरे डिवाइस से काम"
     },
     "approvalRules": {
       "title": "बिना पूछे अनुमति",
@@ -5362,21 +5353,16 @@
         "offline": "ऑफ़लाइन",
         "updating": "अपडेट हो रहा है",
         "reconnecting": "फिर से कनेक्ट हो रहा है",
-        "notEnabled": "सक्षम नहीं",
         "asking": "मंज़ूरी की प्रतीक्षा",
-        "declined": "अस्वीकार किया",
         "notReady": "तैयार नहीं"
       },
-      "title": "Stella कहाँ काम करती है",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella जगह नहीं बदल सकी",
       "cloud": "क्लाउड",
-      "cloudSignIn": "क्लाउड, साइन इन करें",
       "computer": "कंप्यूटर",
       "automatic": "स्वचालित",
       "thisComputer": "यह कंप्यूटर",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "कंप्यूटर सक्षम करें…"
+      "turnOn": "चालू करें"
     },
     "stellaMenu": {
       "showPet": "साथी दिखाएँ",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella यहाँ काम करती है",
+      "withPlan": "प्लान के साथ",
+      "phone": "फ़ोन",
+      "addPhone": "अपना फ़ोन जोड़ें",
+      "addAnotherPhone": "एक और फ़ोन जोड़ें"
     }
   },
   "sidebar": {

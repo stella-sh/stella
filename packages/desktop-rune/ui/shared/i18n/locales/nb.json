@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Den eksisterende Stella-økten din er fortsatt aktiv. Du kan prøve å logge inn igjen."
     },
     "integrations": {
-      "connectStellaApp": "Koble til Stella-appen",
       "connectTitle": "Koble til",
       "connected": "Tilkoblet",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Telefonen din",
       "signInHeadline": "Logg på for å komme i gang",
       "signInSub": "Logg på Stella-kontoen din for å koble til {provider}.",
-      "signInToConnect": "Logg på Stella for å koble til",
       "getApp": {
         "appStoreQrAlt": "Skann for å laste ned Stella fra App Store",
         "platformLabel": "Velg en mobilplattform",
         "playStoreQrAlt": "Skann for å laste ned Stella fra Google Play",
-        "title": "Last ned appen"
+        "title": "Last ned appen",
+        "sameAccount": "Bruk den samme Stella-kontoen på telefonen og denne datamaskinen."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Frakoblet",
       "online": "Tilkoblet",
-      "state": {
-        "asking": "Venter på svar der",
-        "declined": "Avslått der",
-        "enabled": "Tar imot arbeid",
-        "notEnabled": "Ikke aktivert"
-      },
       "thisComputer": "Denne datamaskinen",
-      "title": "Datamaskinene dine",
-      "unnamed": "Datamaskin"
+      "title": "Arbeid fra de andre enhetene dine",
+      "unnamed": "Datamaskin",
+      "description": "La Stella på telefonen eller andre datamaskiner starte oppgaver på datamaskinene du slår på.",
+      "asking": "Venter på svar der"
     },
     "language": {
       "description": "For appen og Stellas svar.",
@@ -4432,10 +4427,6 @@
       "title": "Send anonyme brukstall",
       "description": "Teller installasjoner, daglig bruk og hva slags AI som svarer. Aldri meldingene eller filene dine.",
       "error": "Kunne ikke endre innstillingen. Prøv igjen."
-    },
-    "thisComputerWork": {
-      "description": "La Stella på telefonen eller andre datamaskiner starte oppgaver på denne datamaskinen.",
-      "title": "Arbeid fra de andre enhetene dine"
     },
     "approvalRules": {
       "title": "Tillatt uten å spørre",
@@ -5362,21 +5353,16 @@
         "offline": "Frakoblet",
         "updating": "Oppdaterer",
         "reconnecting": "Kobler til igjen",
-        "notEnabled": "Ikke aktivert",
         "asking": "Venter på godkjenning",
-        "declined": "Avslått",
         "notReady": "Ikke klar"
       },
-      "title": "Hvor Stella jobber",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kunne ikke flytte",
       "cloud": "Sky",
-      "cloudSignIn": "Sky, logg inn",
       "computer": "Datamaskin",
       "automatic": "Automatisk",
       "thisComputer": "Denne datamaskinen",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktiver en datamaskin…"
+      "turnOn": "Slå på"
     },
     "stellaMenu": {
       "showPet": "Vis kjæledyr",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella jobber på",
+      "withPlan": "Med et abonnement",
+      "phone": "Telefon",
+      "addPhone": "Legg til telefonen din",
+      "addAnotherPhone": "Legg til en telefon til"
     }
   },
   "sidebar": {

@@ -257,10 +257,9 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   },
   {
     tab: "privacy",
-    availability: "native",
-    titleKey: "settings.thisComputerWork.title",
-    descriptionKey: "settings.thisComputerWork.description",
-    keywords: ["other devices", "phone", "remote", "tasks", "allow", "computers"],
+    titleKey: "settings.executionDevices.title",
+    descriptionKey: "settings.executionDevices.description",
+    keywords: ["other devices", "phone", "remote", "tasks", "allow", "computers", "your computers", "enable", "turn on", "online"],
   },
   {
     tab: "privacy",

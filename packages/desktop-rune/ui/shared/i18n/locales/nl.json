@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Je bestaande Stella-sessie is nog actief. Je kunt opnieuw proberen in te loggen."
     },
     "integrations": {
-      "connectStellaApp": "Verbinden met Stella-app",
       "connectTitle": "Verbinden",
       "connected": "Verbonden",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Je telefoon",
       "signInHeadline": "Log in om te beginnen",
       "signInSub": "Log in op je Stella-account om {provider} te verbinden.",
-      "signInToConnect": "Log in bij Stella om te verbinden",
       "getApp": {
         "appStoreQrAlt": "Scan om Stella te downloaden uit de App Store",
         "platformLabel": "Kies een mobiel platform",
         "playStoreQrAlt": "Scan om Stella te downloaden via Google Play",
-        "title": "Download de app"
+        "title": "Download de app",
+        "sameAccount": "Gebruik hetzelfde Stella-account op je telefoon en deze computer."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Wacht daar op antwoord",
-        "declined": "Daar geweigerd",
-        "enabled": "Neemt werk aan",
-        "notEnabled": "Niet ingeschakeld"
-      },
       "thisComputer": "Deze computer",
-      "title": "Je computers",
-      "unnamed": "Computer"
+      "title": "Werk vanaf je andere apparaten",
+      "unnamed": "Computer",
+      "description": "Laat Stella op je telefoon of andere computers taken starten op de computers die je inschakelt.",
+      "asking": "Wacht daar op antwoord"
     },
     "language": {
       "description": "Voor de app en de antwoorden van Stella.",
@@ -4432,10 +4427,6 @@
       "title": "Anonieme gebruikstellingen versturen",
       "description": "Telt installaties, dagelijks gebruik en het soort AI dat antwoordt. Nooit je berichten of bestanden.",
       "error": "Deze instelling kon niet worden gewijzigd. Probeer het opnieuw."
-    },
-    "thisComputerWork": {
-      "description": "Laat Stella op je telefoon of andere computers taken starten op deze computer.",
-      "title": "Werk vanaf je andere apparaten"
     },
     "approvalRules": {
       "title": "Toegestaan zonder te vragen",
@@ -5362,21 +5353,16 @@
         "offline": "Offline",
         "updating": "Bijwerken",
         "reconnecting": "Opnieuw verbinden",
-        "notEnabled": "Niet ingeschakeld",
         "asking": "Wacht op goedkeuring",
-        "declined": "Geweigerd",
         "notReady": "Niet gereed"
       },
-      "title": "Waar Stella werkt",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kon niet verhuizen",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, Inloggen",
       "computer": "Computer",
       "automatic": "Automatisch",
       "thisComputer": "Deze computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Een computer inschakelen…"
+      "turnOn": "Aanzetten"
     },
     "stellaMenu": {
       "showPet": "Maatje tonen",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella werkt op",
+      "withPlan": "Met een abonnement",
+      "phone": "Telefoon",
+      "addPhone": "Je telefoon toevoegen",
+      "addAnotherPhone": "Nog een telefoon toevoegen"
     }
   },
   "sidebar": {

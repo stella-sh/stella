@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "A meglévő Stella-munkameneted továbbra is aktív. Megpróbálhatsz újra bejelentkezni."
     },
     "integrations": {
-      "connectStellaApp": "Csatlakozás a Stella alkalmazáshoz",
       "connectTitle": "Csatlakozás",
       "connected": "Csatlakoztatva",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "A telefonod",
       "signInHeadline": "Jelentkezz be a kezdéshez",
       "signInSub": "Jelentkezz be a Stella-fiókodba a csatlakoztatáshoz: {provider}.",
-      "signInToConnect": "Jelentkezz be a Stellába a csatlakoztatáshoz",
       "getApp": {
         "appStoreQrAlt": "Olvasd be a Stella letöltéséhez az App Store-ból",
         "platformLabel": "Válassz mobilplatformot",
         "playStoreQrAlt": "Olvasd be a Stella letöltéséhez a Google Playről",
-        "title": "Töltsd le az appot"
+        "title": "Töltsd le az appot",
+        "sameAccount": "Használd ugyanazt a Stella-fiókot a telefonodon és ezen a számítógépen."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Ott válaszra vár",
-        "declined": "Ott elutasítva",
-        "enabled": "Munkát fogad",
-        "notEnabled": "Nincs engedélyezve"
-      },
       "thisComputer": "Ez a számítógép",
-      "title": "A számítógépeid",
-      "unnamed": "Számítógép"
+      "title": "Munka a többi eszközödről",
+      "unnamed": "Számítógép",
+      "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat azokon a számítógépeken, amelyeket bekapcsolsz.",
+      "asking": "Ott válaszra vár"
     },
     "language": {
       "description": "Az alkalmazáshoz és a Stella válaszaihoz.",
@@ -4432,10 +4427,6 @@
       "title": "Névtelen használati számok küldése",
       "description": "A telepítéseket, a napi használatot és a válaszoló AI fajtáját számolja. Soha nem az üzeneteid vagy fájljaid.",
       "error": "Nem sikerült módosítani ezt a beállítást. Próbáld újra."
-    },
-    "thisComputerWork": {
-      "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat ezen a számítógépen.",
-      "title": "Munka a többi eszközödről"
     },
     "approvalRules": {
       "title": "Kérdés nélkül engedélyezve",
@@ -5362,21 +5353,16 @@
         "offline": "Offline",
         "updating": "Frissítés alatt",
         "reconnecting": "Újracsatlakozás",
-        "notEnabled": "Nincs engedélyezve",
         "asking": "Jóváhagyásra vár",
-        "declined": "Elutasítva",
         "notReady": "Nem áll készen"
       },
-      "title": "Hol dolgozik a Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "A Stella nem tudott átköltözni",
       "cloud": "Felhő",
-      "cloudSignIn": "Felhő, bejelentkezés",
       "computer": "Számítógép",
       "automatic": "Automatikus",
       "thisComputer": "Ez a számítógép",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Számítógép engedélyezése…"
+      "turnOn": "Bekapcsolás"
     },
     "stellaMenu": {
       "showPet": "Társ megjelenítése",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "A Stella itt dolgozik",
+      "withPlan": "Előfizetéssel",
+      "phone": "Telefon",
+      "addPhone": "Telefon hozzáadása",
+      "addAnotherPhone": "Másik telefon hozzáadása"
     }
   },
   "sidebar": {

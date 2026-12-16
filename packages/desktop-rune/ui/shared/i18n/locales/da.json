@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Din eksisterende Stella-session er stadig aktiv. Du kan prøve at logge ind igen."
     },
     "integrations": {
-      "connectStellaApp": "Tilslut til Stella-appen",
       "connectTitle": "Tilslut",
       "connected": "Tilsluttet",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Din telefon",
       "signInHeadline": "Log ind for at komme i gang",
       "signInSub": "Log ind på din Stella-konto for at tilslutte {provider}.",
-      "signInToConnect": "Log ind på Stella for at tilslutte",
       "getApp": {
         "appStoreQrAlt": "Scan for at downloade Stella fra App Store",
         "platformLabel": "Vælg en mobilplatform",
         "playStoreQrAlt": "Scan for at downloade Stella fra Google Play",
-        "title": "Hent appen"
+        "title": "Hent appen",
+        "sameAccount": "Brug den samme Stella-konto på din telefon og denne computer."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Venter på svar der",
-        "declined": "Afvist der",
-        "enabled": "Tager imod arbejde",
-        "notEnabled": "Ikke slået til"
-      },
       "thisComputer": "Denne computer",
-      "title": "Dine computere",
-      "unnamed": "Computer"
+      "title": "Arbejde fra dine andre enheder",
+      "unnamed": "Computer",
+      "description": "Lad Stella på din telefon eller andre computere starte opgaver på de computere, du slår til.",
+      "asking": "Venter på svar der"
     },
     "language": {
       "description": "Til appen og Stellas svar.",
@@ -4432,10 +4427,6 @@
       "title": "Send anonyme brugstal",
       "description": "Tæller installationer, daglig brug og hvilken slags AI der svarer. Aldrig dine beskeder eller filer.",
       "error": "Indstillingen kunne ikke ændres. Prøv igen."
-    },
-    "thisComputerWork": {
-      "description": "Lad Stella på din telefon eller andre computere starte opgaver på denne computer.",
-      "title": "Arbejde fra dine andre enheder"
     },
     "approvalRules": {
       "title": "Tilladt uden at spørge",
@@ -5362,21 +5353,16 @@
         "offline": "Offline",
         "updating": "Opdaterer",
         "reconnecting": "Opretter forbindelse igen",
-        "notEnabled": "Ikke slået til",
         "asking": "Venter på godkendelse",
-        "declined": "Afvist",
         "notReady": "Ikke klar"
       },
-      "title": "Hvor Stella arbejder",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kunne ikke flytte",
       "cloud": "Sky",
-      "cloudSignIn": "Sky, log ind",
       "computer": "Computer",
       "automatic": "Automatisk",
       "thisComputer": "Denne computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Slå en computer til…"
+      "turnOn": "Slå til"
     },
     "stellaMenu": {
       "showPet": "Vis kæledyr",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella arbejder på",
+      "withPlan": "Med et abonnement",
+      "phone": "Telefon",
+      "addPhone": "Tilføj din telefon",
+      "addAnotherPhone": "Tilføj en telefon mere"
     }
   },
   "sidebar": {

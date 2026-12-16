@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Din befintliga Stella-session är fortfarande aktiv. Du kan försöka logga in igen."
     },
     "integrations": {
-      "connectStellaApp": "Anslut till Stella-appen",
       "connectTitle": "Anslut",
       "connected": "Ansluten",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Din telefon",
       "signInHeadline": "Logga in för att komma igång",
       "signInSub": "Logga in på ditt Stella-konto för att ansluta {provider}.",
-      "signInToConnect": "Logga in på Stella för att ansluta",
       "getApp": {
         "appStoreQrAlt": "Skanna för att ladda ner Stella från App Store",
         "platformLabel": "Välj en mobilplattform",
         "playStoreQrAlt": "Skanna för att ladda ner Stella från Google Play",
-        "title": "Hämta appen"
+        "title": "Hämta appen",
+        "sameAccount": "Använd samma Stella-konto på mobilen och den här datorn."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Väntar på svar där",
-        "declined": "Nekad där",
-        "enabled": "Tar emot arbete",
-        "notEnabled": "Inte aktiverad"
-      },
       "thisComputer": "Den här datorn",
-      "title": "Dina datorer",
-      "unnamed": "Dator"
+      "title": "Arbete från dina andra enheter",
+      "unnamed": "Dator",
+      "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på de datorer du slår på.",
+      "asking": "Väntar på svar där"
     },
     "language": {
       "description": "För appen och Stellas svar.",
@@ -4432,10 +4427,6 @@
       "title": "Skicka anonyma användningssiffror",
       "description": "Räknar installationer, daglig användning och vilken sorts AI som svarar. Aldrig dina meddelanden eller filer.",
       "error": "Det gick inte att ändra inställningen. Försök igen."
-    },
-    "thisComputerWork": {
-      "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på den här datorn.",
-      "title": "Arbete från dina andra enheter"
     },
     "approvalRules": {
       "title": "Tillåtet utan att fråga",
@@ -5362,21 +5353,16 @@
         "offline": "Offline",
         "updating": "Uppdaterar",
         "reconnecting": "Återansluter",
-        "notEnabled": "Inte aktiverad",
         "asking": "Väntar på godkännande",
-        "declined": "Nekad",
         "notReady": "Inte redo"
       },
-      "title": "Var Stella arbetar",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kunde inte flytta",
       "cloud": "Moln",
-      "cloudSignIn": "Moln, logga in",
       "computer": "Dator",
       "automatic": "Automatiskt",
       "thisComputer": "Den här datorn",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktivera en dator…"
+      "turnOn": "Slå på"
     },
     "stellaMenu": {
       "showPet": "Visa husdjur",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella arbetar på",
+      "withPlan": "Med ett abonnemang",
+      "phone": "Mobil",
+      "addPhone": "Lägg till din mobil",
+      "addAnotherPhone": "Lägg till en mobil till"
     }
   },
   "sidebar": {

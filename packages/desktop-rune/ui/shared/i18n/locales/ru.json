@@ -2592,7 +2592,6 @@
       "handoffFailedBody": "Ваша текущая сессия Stella по-прежнему активна. Можно попробовать войти снова."
     },
     "integrations": {
-      "connectStellaApp": "Подключить к приложению Stella",
       "connectTitle": "Подключение",
       "connected": "Подключено",
       "credential": {
@@ -2611,12 +2610,12 @@
       "phoneTitle": "Ваш телефон",
       "signInHeadline": "Войдите, чтобы начать",
       "signInSub": "Войдите в аккаунт Stella, чтобы подключить {provider}.",
-      "signInToConnect": "Войдите в Stella, чтобы подключить",
       "getApp": {
         "appStoreQrAlt": "Отсканируйте, чтобы скачать Stella из App Store",
         "platformLabel": "Выберите мобильную платформу",
         "playStoreQrAlt": "Отсканируйте, чтобы скачать Stella из Google Play",
-        "title": "Скачать приложение"
+        "title": "Скачать приложение",
+        "sameAccount": "Используйте один и тот же аккаунт Stella на телефоне и на этом компьютере."
       }
     },
     "legal": {
@@ -4037,15 +4036,11 @@
       },
       "offline": "Не в сети",
       "online": "В сети",
-      "state": {
-        "asking": "Ожидается ответ там",
-        "declined": "Отклонено там",
-        "enabled": "Принимает задачи",
-        "notEnabled": "Не включено"
-      },
       "thisComputer": "Этот компьютер",
-      "title": "Ваши компьютеры",
-      "unnamed": "Компьютер"
+      "title": "Работа с других устройств",
+      "unnamed": "Компьютер",
+      "description": "Разрешить Stella на телефоне или других компьютерах запускать задачи на компьютерах, которые вы включите.",
+      "asking": "Ожидается ответ там"
     },
     "language": {
       "description": "Для приложения и ответов Stella.",
@@ -4478,10 +4473,6 @@
       "title": "Отправлять анонимную статистику использования",
       "description": "Считает установки, ежедневное использование и вид ИИ, который отвечает. Никогда ваши сообщения или файлы.",
       "error": "Не удалось изменить настройку. Попробуйте ещё раз."
-    },
-    "thisComputerWork": {
-      "description": "Разрешить Stella на телефоне или других компьютерах запускать задачи на этом компьютере.",
-      "title": "Работа с других устройств"
     },
     "approvalRules": {
       "title": "Разрешено без вопросов",
@@ -5454,21 +5445,16 @@
         "offline": "Не в сети",
         "updating": "Обновляется",
         "reconnecting": "Переподключение",
-        "notEnabled": "Не включён",
         "asking": "Ждёт подтверждения",
-        "declined": "Отклонено",
         "notReady": "Не готов"
       },
-      "title": "Где работает Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella не смогла переместиться",
       "cloud": "Облако",
-      "cloudSignIn": "Облако, войти",
       "computer": "Компьютер",
       "automatic": "Автоматически",
       "thisComputer": "Этот компьютер",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Включить компьютер…"
+      "turnOn": "Включить"
     },
     "stellaMenu": {
       "showPet": "Показать компаньона",
@@ -5556,6 +5542,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella работает на",
+      "withPlan": "С подпиской",
+      "phone": "Телефон",
+      "addPhone": "Добавить телефон",
+      "addAnotherPhone": "Добавить ещё один телефон"
     }
   },
   "sidebar": {

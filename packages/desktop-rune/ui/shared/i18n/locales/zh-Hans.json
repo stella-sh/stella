@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "你现有的 Stella 会话仍然有效。你可以再次尝试登录。"
     },
     "integrations": {
-      "connectStellaApp": "连接到 Stella 应用",
       "connectTitle": "连接",
       "connected": "已连接",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "你的手机",
       "signInHeadline": "登录即可开始",
       "signInSub": "登录你的 Stella 账户以连接 {provider}。",
-      "signInToConnect": "登录 Stella 以连接",
       "getApp": {
         "appStoreQrAlt": "扫描以从 App Store 下载 Stella",
         "platformLabel": "选择移动平台",
         "playStoreQrAlt": "扫描以从 Google Play 下载 Stella",
-        "title": "获取 App"
+        "title": "获取 App",
+        "sameAccount": "在手机和这台电脑上使用同一个 Stella 账号。"
       }
     },
     "legal": {
@@ -3974,15 +3973,11 @@
       },
       "offline": "离线",
       "online": "在线",
-      "state": {
-        "asking": "正在等待那台电脑答复",
-        "declined": "已在那台电脑上拒绝",
-        "enabled": "正在接受工作",
-        "notEnabled": "未启用"
-      },
       "thisComputer": "这台电脑",
-      "title": "你的电脑",
-      "unnamed": "电脑"
+      "title": "来自其他设备的工作",
+      "unnamed": "电脑",
+      "description": "允许手机或其他电脑上的 Stella 在你开启的电脑上开始任务。",
+      "asking": "正在等待那台电脑答复"
     },
     "language": {
       "description": "用于应用界面和 Stella 的回复。",
@@ -4409,10 +4404,6 @@
       "title": "发送匿名使用计数",
       "description": "统计安装、每日使用情况和作答的 AI 类型。绝不包含你的消息或文件。",
       "error": "无法更改此设置。请重试。"
-    },
-    "thisComputerWork": {
-      "description": "允许手机或其他电脑上的 Stella 在这台电脑上开始任务。",
-      "title": "来自其他设备的工作"
     },
     "approvalRules": {
       "title": "无需询问即可执行",
@@ -5316,21 +5307,16 @@
         "offline": "离线",
         "updating": "正在更新",
         "reconnecting": "正在重新连接",
-        "notEnabled": "未启用",
         "asking": "等待批准",
-        "declined": "已拒绝",
         "notReady": "尚未就绪"
       },
-      "title": "Stella 在哪里工作",
-      "triggerLabel": "{title}：{target}",
       "moveFailed": "Stella 无法转移",
       "cloud": "云端",
-      "cloudSignIn": "云端，登录",
       "computer": "电脑",
       "automatic": "自动",
       "thisComputer": "这台电脑",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "启用一台电脑…"
+      "turnOn": "开启"
     },
     "stellaMenu": {
       "showPet": "显示桌面伙伴",
@@ -5418,6 +5404,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella 工作的地方",
+      "withPlan": "订阅后可用",
+      "phone": "手机",
+      "addPhone": "添加你的手机",
+      "addAnotherPhone": "添加其他手机"
     }
   },
   "sidebar": {

@@ -2561,7 +2561,6 @@
       "handoffFailedBody": "Sua sessão atual da Stella continua ativa. Você pode tentar entrar novamente."
     },
     "integrations": {
-      "connectStellaApp": "Conectar ao app da Stella",
       "connectTitle": "Conectar",
       "connected": "Conectado",
       "credential": {
@@ -2580,12 +2579,12 @@
       "phoneTitle": "Seu telefone",
       "signInHeadline": "Entre para começar",
       "signInSub": "Entre na sua conta Stella para conectar o {provider}.",
-      "signInToConnect": "Entre na Stella para conectar",
       "getApp": {
         "appStoreQrAlt": "Escaneie para baixar a Stella na App Store",
         "platformLabel": "Escolha uma plataforma móvel",
         "playStoreQrAlt": "Escaneie para baixar a Stella no Google Play",
-        "title": "Baixe o app"
+        "title": "Baixe o app",
+        "sameAccount": "Use a mesma conta da Stella no celular e neste computador."
       }
     },
     "legal": {
@@ -4005,15 +4004,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Aguardando resposta lá",
-        "declined": "Recusado lá",
-        "enabled": "Aceitando trabalho",
-        "notEnabled": "Não ativado"
-      },
       "thisComputer": "Este computador",
-      "title": "Seus computadores",
-      "unnamed": "Computador"
+      "title": "Trabalho dos seus outros dispositivos",
+      "unnamed": "Computador",
+      "description": "Permita que a Stella no seu celular ou em outros computadores inicie tarefas nos computadores que você ativar.",
+      "asking": "Aguardando resposta lá"
     },
     "language": {
       "description": "Para o app e as respostas da Stella.",
@@ -4444,10 +4439,6 @@
       "title": "Enviar contagens de uso anônimas",
       "description": "Conta instalações, uso diário e o tipo de IA que responde. Nunca suas mensagens ou arquivos.",
       "error": "Não foi possível alterar esta configuração. Tente novamente."
-    },
-    "thisComputerWork": {
-      "description": "Permita que a Stella no seu celular ou em outros computadores inicie tarefas neste computador.",
-      "title": "Trabalho dos seus outros dispositivos"
     },
     "approvalRules": {
       "title": "Permitido sem perguntar",
@@ -5386,21 +5377,16 @@
         "offline": "Offline",
         "updating": "Atualizando",
         "reconnecting": "Reconectando",
-        "notEnabled": "Não ativado",
         "asking": "Aguardando aprovação",
-        "declined": "Recusado",
         "notReady": "Não está pronto"
       },
-      "title": "Onde a Stella trabalha",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "A Stella não conseguiu se mover",
       "cloud": "Nuvem",
-      "cloudSignIn": "Nuvem, entrar",
       "computer": "Computador",
       "automatic": "Automático",
       "thisComputer": "Este computador",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ativar um computador…"
+      "turnOn": "Ativar"
     },
     "stellaMenu": {
       "showPet": "Mostrar mascote",
@@ -5488,6 +5474,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "A Stella trabalha em",
+      "withPlan": "Com um plano",
+      "phone": "Celular",
+      "addPhone": "Adicionar seu celular",
+      "addAnotherPhone": "Adicionar outro celular"
     }
   },
   "sidebar": {

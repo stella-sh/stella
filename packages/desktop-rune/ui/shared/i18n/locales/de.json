@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Deine bestehende Stella-Sitzung ist weiterhin aktiv. Du kannst die Anmeldung noch einmal versuchen."
     },
     "integrations": {
-      "connectStellaApp": "Mit der Stella-App verbinden",
       "connectTitle": "Verbinden",
       "connected": "Verbunden",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Dein Telefon",
       "signInHeadline": "Melde dich an, um zu starten",
       "signInSub": "Melde dich bei deinem Stella-Konto an, um {provider} zu verbinden.",
-      "signInToConnect": "Melde dich bei Stella an, um zu verbinden",
       "getApp": {
         "appStoreQrAlt": "Scannen, um Stella aus dem App Store zu laden",
         "platformLabel": "Mobile Plattform auswählen",
         "playStoreQrAlt": "Scannen, um Stella bei Google Play herunterzuladen",
-        "title": "App holen"
+        "title": "App holen",
+        "sameAccount": "Verwende auf deinem Handy und diesem Computer dasselbe Stella-Konto."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Wartet dort auf Antwort",
-        "declined": "Dort abgelehnt",
-        "enabled": "Nimmt Arbeit an",
-        "notEnabled": "Nicht aktiviert"
-      },
       "thisComputer": "Dieser Computer",
-      "title": "Deine Computer",
-      "unnamed": "Computer"
+      "title": "Arbeit von deinen anderen Geräten",
+      "unnamed": "Computer",
+      "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf den Computern starten, die du einschaltest.",
+      "asking": "Wartet dort auf Antwort"
     },
     "language": {
       "description": "Für die App und Stellas Antworten.",
@@ -4432,10 +4427,6 @@
       "title": "Anonyme Nutzungszahlen senden",
       "description": "Zählt Installationen, tägliche Nutzung und welche Art von KI antwortet. Niemals deine Nachrichten oder Dateien.",
       "error": "Diese Einstellung konnte nicht geändert werden. Versuch es noch einmal."
-    },
-    "thisComputerWork": {
-      "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf diesem Computer starten.",
-      "title": "Arbeit von deinen anderen Geräten"
     },
     "approvalRules": {
       "title": "Ohne Nachfrage erlaubt",
@@ -5362,21 +5353,16 @@
         "offline": "Offline",
         "updating": "Wird aktualisiert",
         "reconnecting": "Verbindet erneut",
-        "notEnabled": "Nicht aktiviert",
         "asking": "Wartet auf Genehmigung",
-        "declined": "Abgelehnt",
         "notReady": "Nicht bereit"
       },
-      "title": "Wo Stella arbeitet",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella konnte nicht umziehen",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, Anmelden",
       "computer": "Computer",
       "automatic": "Automatisch",
       "thisComputer": "Dieser Computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Computer aktivieren…"
+      "turnOn": "Einschalten"
     },
     "stellaMenu": {
       "showPet": "Begleiter anzeigen",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Umschalt"
+    },
+    "devicesPage": {
+      "worksOn": "Stella arbeitet auf",
+      "withPlan": "Mit einem Abo",
+      "phone": "Handy",
+      "addPhone": "Dein Handy hinzufügen",
+      "addAnotherPhone": "Weiteres Handy hinzufügen"
     }
   },
   "sidebar": {

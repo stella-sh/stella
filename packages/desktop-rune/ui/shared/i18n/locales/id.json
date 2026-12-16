@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "Sesi Stella Anda yang ada masih aktif. Anda dapat mencoba masuk lagi."
     },
     "integrations": {
-      "connectStellaApp": "Hubungkan ke Aplikasi Stella",
       "connectTitle": "Hubungkan",
       "connected": "Terhubung",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "Ponsel Anda",
       "signInHeadline": "Masuk untuk memulai",
       "signInSub": "Masuk ke akun Stella Anda untuk menghubungkan {provider}.",
-      "signInToConnect": "Masuk ke Stella untuk menghubungkan",
       "getApp": {
         "appStoreQrAlt": "Pindai untuk mengunduh Stella dari App Store",
         "platformLabel": "Pilih platform seluler",
         "playStoreQrAlt": "Pindai untuk mengunduh Stella dari Google Play",
-        "title": "Dapatkan aplikasinya"
+        "title": "Dapatkan aplikasinya",
+        "sameAccount": "Gunakan akun Stella yang sama di ponsel dan komputer ini."
       }
     },
     "legal": {
@@ -3974,15 +3973,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Menunggu jawaban di sana",
-        "declined": "Ditolak di sana",
-        "enabled": "Menerima pekerjaan",
-        "notEnabled": "Tidak diaktifkan"
-      },
       "thisComputer": "Komputer ini",
-      "title": "Komputer Anda",
-      "unnamed": "Komputer"
+      "title": "Pekerjaan dari perangkat Anda yang lain",
+      "unnamed": "Komputer",
+      "description": "Izinkan Stella di ponsel atau komputer lain memulai tugas di komputer yang Anda aktifkan.",
+      "asking": "Menunggu jawaban di sana"
     },
     "language": {
       "description": "Untuk aplikasi dan balasan Stella.",
@@ -4409,10 +4404,6 @@
       "title": "Kirim hitungan penggunaan anonim",
       "description": "Menghitung instalasi, penggunaan harian, dan jenis AI yang menjawab. Tidak pernah pesan atau file Anda.",
       "error": "Pengaturan ini tidak dapat diubah. Coba lagi."
-    },
-    "thisComputerWork": {
-      "description": "Izinkan Stella di ponsel atau komputer lain memulai tugas di komputer ini.",
-      "title": "Pekerjaan dari perangkat Anda yang lain"
     },
     "approvalRules": {
       "title": "Diizinkan tanpa bertanya",
@@ -5316,21 +5307,16 @@
         "offline": "Offline",
         "updating": "Memperbarui",
         "reconnecting": "Menghubungkan kembali",
-        "notEnabled": "Tidak diaktifkan",
         "asking": "Menunggu persetujuan",
-        "declined": "Ditolak",
         "notReady": "Belum siap"
       },
-      "title": "Tempat Stella bekerja",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella tidak dapat pindah",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, masuk",
       "computer": "Komputer",
       "automatic": "Otomatis",
       "thisComputer": "Komputer ini",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktifkan komputer…"
+      "turnOn": "Aktifkan"
     },
     "stellaMenu": {
       "showPet": "Tampilkan pendamping",
@@ -5418,6 +5404,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella bekerja di",
+      "withPlan": "Dengan paket",
+      "phone": "Ponsel",
+      "addPhone": "Tambahkan ponsel Anda",
+      "addAnotherPhone": "Tambahkan ponsel lain"
     }
   },
   "sidebar": {

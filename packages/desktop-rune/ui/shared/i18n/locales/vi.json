@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "Phiên Stella hiện tại của bạn vẫn hoạt động. Bạn có thể thử đăng nhập lại."
     },
     "integrations": {
-      "connectStellaApp": "Kết nối với ứng dụng Stella",
       "connectTitle": "Kết nối",
       "connected": "Đã kết nối",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "Điện thoại của bạn",
       "signInHeadline": "Đăng nhập để bắt đầu",
       "signInSub": "Đăng nhập vào tài khoản Stella của bạn để kết nối {provider}.",
-      "signInToConnect": "Đăng nhập vào Stella để kết nối",
       "getApp": {
         "appStoreQrAlt": "Quét để tải Stella từ App Store",
         "platformLabel": "Chọn nền tảng di động",
         "playStoreQrAlt": "Quét để tải Stella từ Google Play",
-        "title": "Tải ứng dụng"
+        "title": "Tải ứng dụng",
+        "sameAccount": "Dùng cùng một tài khoản Stella trên điện thoại và máy tính này."
       }
     },
     "legal": {
@@ -3974,15 +3973,11 @@
       },
       "offline": "Ngoại tuyến",
       "online": "Trực tuyến",
-      "state": {
-        "asking": "Đang chờ trả lời trên máy đó",
-        "declined": "Đã bị từ chối trên máy đó",
-        "enabled": "Đang nhận việc",
-        "notEnabled": "Chưa bật"
-      },
       "thisComputer": "Máy tính này",
-      "title": "Máy tính của bạn",
-      "unnamed": "Máy tính"
+      "title": "Công việc từ các thiết bị khác",
+      "unnamed": "Máy tính",
+      "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên những máy tính bạn bật.",
+      "asking": "Đang chờ trả lời trên máy đó"
     },
     "language": {
       "description": "Cho ứng dụng và câu trả lời của Stella.",
@@ -4409,10 +4404,6 @@
       "title": "Gửi số liệu sử dụng ẩn danh",
       "description": "Đếm lượt cài đặt, việc sử dụng hằng ngày và loại AI trả lời. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "error": "Không thể thay đổi cài đặt này. Hãy thử lại."
-    },
-    "thisComputerWork": {
-      "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên máy tính này.",
-      "title": "Công việc từ các thiết bị khác"
     },
     "approvalRules": {
       "title": "Cho phép không cần hỏi",
@@ -5316,21 +5307,16 @@
         "offline": "Ngoại tuyến",
         "updating": "Đang cập nhật",
         "reconnecting": "Đang kết nối lại",
-        "notEnabled": "Chưa bật",
         "asking": "Đang chờ phê duyệt",
-        "declined": "Đã từ chối",
         "notReady": "Chưa sẵn sàng"
       },
-      "title": "Nơi Stella làm việc",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella không thể chuyển đi",
       "cloud": "Đám mây",
-      "cloudSignIn": "Đám mây, Đăng nhập",
       "computer": "Máy tính",
       "automatic": "Tự động",
       "thisComputer": "Máy tính này",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bật một máy tính…"
+      "turnOn": "Bật"
     },
     "stellaMenu": {
       "showPet": "Hiện bạn đồng hành",
@@ -5418,6 +5404,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella làm việc trên",
+      "withPlan": "Khi có gói",
+      "phone": "Điện thoại",
+      "addPhone": "Thêm điện thoại của bạn",
+      "addAnotherPhone": "Thêm điện thoại khác"
     }
   },
   "sidebar": {

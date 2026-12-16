@@ -5,6 +5,9 @@ const DEVICE_ID_KEY = "Stella.deviceId";
 
 let cachedDeviceId: string | null = null;
 
+/** This computer's id without asking the host: undefined until it has been read once. */
+export const peekDeviceId = (): string | undefined => cachedDeviceId ?? uiState.getItem(DEVICE_ID_KEY) ?? undefined;
+
 export const writeLocalDeviceId = (deviceId: string) => {
   cachedDeviceId = deviceId;
   uiState.setItem(DEVICE_ID_KEY, deviceId);

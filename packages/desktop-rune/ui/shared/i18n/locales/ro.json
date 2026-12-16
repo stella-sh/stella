@@ -2572,7 +2572,6 @@
       "handoffFailedBody": "Sesiunea ta Stella existentă este încă activă. Poți încerca să te conectezi din nou."
     },
     "integrations": {
-      "connectStellaApp": "Conectează la aplicația Stella",
       "connectTitle": "Conectează",
       "connected": "Conectat",
       "credential": {
@@ -2591,12 +2590,12 @@
       "phoneTitle": "Telefonul tău",
       "signInHeadline": "Conectează-te ca să începi",
       "signInSub": "Conectează-te la contul tău Stella pentru a lega {provider}.",
-      "signInToConnect": "Conectează-te la Stella pentru a lega conturile",
       "getApp": {
         "appStoreQrAlt": "Scanează pentru a descărca Stella din App Store",
         "platformLabel": "Alege o platformă mobilă",
         "playStoreQrAlt": "Scanează pentru a descărca Stella din Google Play",
-        "title": "Descarcă aplicația"
+        "title": "Descarcă aplicația",
+        "sameAccount": "Folosește același cont Stella pe telefon și pe acest computer."
       }
     },
     "legal": {
@@ -4016,15 +4015,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Se așteaptă un răspuns acolo",
-        "declined": "Refuzat acolo",
-        "enabled": "Acceptă lucru",
-        "notEnabled": "Neactivat"
-      },
       "thisComputer": "Acest computer",
-      "title": "Computerele tale",
-      "unnamed": "Computer"
+      "title": "Lucru de pe celelalte dispozitive",
+      "unnamed": "Computer",
+      "description": "Permite ca Stella de pe telefon sau de pe alte computere să pornească sarcini pe computerele pe care le activezi.",
+      "asking": "Se așteaptă un răspuns acolo"
     },
     "language": {
       "description": "Pentru aplicație și răspunsurile Stellei.",
@@ -4455,10 +4450,6 @@
       "title": "Trimite numărători anonime de utilizare",
       "description": "Numără instalările, utilizarea zilnică și tipul de AI care răspunde. Niciodată mesajele sau fișierele tale.",
       "error": "Setarea nu a putut fi schimbată. Încearcă din nou."
-    },
-    "thisComputerWork": {
-      "description": "Permite ca Stella de pe telefon sau de pe alte computere să pornească sarcini pe acest computer.",
-      "title": "Lucru de pe celelalte dispozitive"
     },
     "approvalRules": {
       "title": "Permis fără întrebare",
@@ -5408,21 +5399,16 @@
         "offline": "Offline",
         "updating": "Se actualizează",
         "reconnecting": "Se reconectează",
-        "notEnabled": "Neactivat",
         "asking": "Se așteaptă aprobarea",
-        "declined": "Refuzat",
         "notReady": "Nu este pregătit"
       },
-      "title": "Unde lucrează Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella nu s-a putut muta",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, conectează-te",
       "computer": "Computer",
       "automatic": "Automat",
       "thisComputer": "Acest computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Activează un computer…"
+      "turnOn": "Activează"
     },
     "stellaMenu": {
       "showPet": "Arată însoțitorul",
@@ -5510,6 +5496,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella lucrează pe",
+      "withPlan": "Cu un abonament",
+      "phone": "Telefon",
+      "addPhone": "Adaugă telefonul tău",
+      "addAnotherPhone": "Adaugă alt telefon"
     }
   },
   "sidebar": {

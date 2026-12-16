@@ -2572,7 +2572,6 @@
       "handoffFailedBody": "החיבור הקיים שלכם ל-Stella עדיין פעיל. אפשר לנסות להתחבר שוב."
     },
     "integrations": {
-      "connectStellaApp": "התחבר לאפליקציית Stella",
       "connectTitle": "חיבור",
       "connected": "מחובר",
       "credential": {
@@ -2591,12 +2590,12 @@
       "phoneTitle": "הטלפון שלך",
       "signInHeadline": "התחבר כדי להתחיל",
       "signInSub": "התחבר לחשבון Stella שלך כדי לחבר את {provider}.",
-      "signInToConnect": "התחבר ל-Stella כדי לחבר",
       "getApp": {
         "appStoreQrAlt": "סרוק כדי להוריד את Stella מה-App Store",
         "platformLabel": "בחר פלטפורמה לנייד",
         "playStoreQrAlt": "סרוק כדי להוריד את Stella מ-Google Play",
-        "title": "הורדת האפליקציה"
+        "title": "הורדת האפליקציה",
+        "sameAccount": "יש להשתמש באותו חשבון Stella בטלפון ובמחשב הזה."
       }
     },
     "legal": {
@@ -4016,15 +4015,11 @@
       },
       "offline": "לא מקוון",
       "online": "מקוון",
-      "state": {
-        "asking": "ממתין לתשובה שם",
-        "declined": "נדחה שם",
-        "enabled": "מקבל עבודה",
-        "notEnabled": "לא מופעל"
-      },
       "thisComputer": "המחשב הזה",
-      "title": "המחשבים שלך",
-      "unnamed": "מחשב"
+      "title": "עבודה מהמכשירים האחרים שלך",
+      "unnamed": "מחשב",
+      "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשבים שמפעילים כאן.",
+      "asking": "ממתין לתשובה שם"
     },
     "language": {
       "description": "לאפליקציה ולתשובות של Stella.",
@@ -4455,10 +4450,6 @@
       "title": "שליחת ספירות שימוש אנונימיות",
       "description": "סופר התקנות, שימוש יומי וסוג ה-AI שעונה. אף פעם לא ההודעות או הקבצים שלך.",
       "error": "לא ניתן היה לשנות את ההגדרה. אפשר לנסות שוב."
-    },
-    "thisComputerWork": {
-      "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשב הזה.",
-      "title": "עבודה מהמכשירים האחרים שלך"
     },
     "approvalRules": {
       "title": "מותר בלי לשאול",
@@ -5408,21 +5399,16 @@
         "offline": "לא מקוון",
         "updating": "מתעדכן",
         "reconnecting": "מתחבר מחדש",
-        "notEnabled": "לא מופעל",
         "asking": "ממתין לאישור",
-        "declined": "נדחה",
         "notReady": "לא מוכן"
       },
-      "title": "איפה Stella עובדת",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella לא הצליחה לעבור",
       "cloud": "ענן",
-      "cloudSignIn": "ענן, התחברות",
       "computer": "מחשב",
       "automatic": "אוטומטי",
       "thisComputer": "המחשב הזה",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "הפעלת מחשב…"
+      "turnOn": "הפעלה"
     },
     "stellaMenu": {
       "showPet": "הצגת המלווה",
@@ -5510,6 +5496,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella עובדת על",
+      "withPlan": "עם מינוי",
+      "phone": "טלפון",
+      "addPhone": "הוספת הטלפון שלך",
+      "addAnotherPhone": "הוספת טלפון נוסף"
     }
   },
   "sidebar": {

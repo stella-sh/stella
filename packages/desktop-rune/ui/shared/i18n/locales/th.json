@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "เซสชัน Stella เดิมของคุณยังใช้งานได้อยู่ คุณลองลงชื่อเข้าใช้อีกครั้งได้"
     },
     "integrations": {
-      "connectStellaApp": "เชื่อมต่อกับแอป Stella",
       "connectTitle": "เชื่อมต่อ",
       "connected": "เชื่อมต่อแล้ว",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "โทรศัพท์ของคุณ",
       "signInHeadline": "ลงชื่อเข้าใช้เพื่อเริ่มต้น",
       "signInSub": "ลงชื่อเข้าใช้บัญชี Stella ของคุณเพื่อเชื่อมต่อ {provider}",
-      "signInToConnect": "ลงชื่อเข้าใช้ Stella เพื่อเชื่อมต่อ",
       "getApp": {
         "appStoreQrAlt": "สแกนเพื่อดาวน์โหลด Stella จาก App Store",
         "platformLabel": "เลือกแพลตฟอร์มมือถือ",
         "playStoreQrAlt": "สแกนเพื่อดาวน์โหลด Stella จาก Google Play",
-        "title": "ดาวน์โหลดแอป"
+        "title": "ดาวน์โหลดแอป",
+        "sameAccount": "ใช้บัญชี Stella เดียวกันบนโทรศัพท์และคอมพิวเตอร์เครื่องนี้"
       }
     },
     "legal": {
@@ -3974,15 +3973,11 @@
       },
       "offline": "ออฟไลน์",
       "online": "ออนไลน์",
-      "state": {
-        "asking": "กำลังรอคำตอบที่เครื่องนั้น",
-        "declined": "ถูกปฏิเสธที่เครื่องนั้น",
-        "enabled": "รับงานอยู่",
-        "notEnabled": "ยังไม่ได้เปิดใช้"
-      },
       "thisComputer": "คอมพิวเตอร์เครื่องนี้",
-      "title": "คอมพิวเตอร์ของคุณ",
-      "unnamed": "คอมพิวเตอร์"
+      "title": "งานจากอุปกรณ์อื่นของคุณ",
+      "unnamed": "คอมพิวเตอร์",
+      "description": "ให้ Stella บนโทรศัพท์หรือคอมพิวเตอร์เครื่องอื่นเริ่มงานบนคอมพิวเตอร์ที่คุณเปิดใช้ได้",
+      "asking": "กำลังรอคำตอบที่เครื่องนั้น"
     },
     "language": {
       "description": "สำหรับแอปและคำตอบของ Stella",
@@ -4409,10 +4404,6 @@
       "title": "ส่งจำนวนการใช้งานแบบไม่ระบุตัวตน",
       "description": "นับการติดตั้ง การใช้งานรายวัน และประเภทของ AI ที่ตอบ ไม่รวมข้อความหรือไฟล์ของคุณ",
       "error": "เปลี่ยนการตั้งค่านี้ไม่ได้ ลองอีกครั้ง"
-    },
-    "thisComputerWork": {
-      "description": "ให้ Stella บนโทรศัพท์หรือคอมพิวเตอร์เครื่องอื่นเริ่มงานบนคอมพิวเตอร์เครื่องนี้ได้",
-      "title": "งานจากอุปกรณ์อื่นของคุณ"
     },
     "approvalRules": {
       "title": "อนุญาตโดยไม่ต้องถาม",
@@ -5316,21 +5307,16 @@
         "offline": "ออฟไลน์",
         "updating": "กำลังอัปเดต",
         "reconnecting": "กำลังเชื่อมต่อใหม่",
-        "notEnabled": "ยังไม่ได้เปิดใช้",
         "asking": "กำลังรอการอนุมัติ",
-        "declined": "ถูกปฏิเสธ",
         "notReady": "ยังไม่พร้อม"
       },
-      "title": "ที่ที่ Stella ทำงาน",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella ย้ายไม่ได้",
       "cloud": "คลาวด์",
-      "cloudSignIn": "คลาวด์, ลงชื่อเข้าใช้",
       "computer": "คอมพิวเตอร์",
       "automatic": "อัตโนมัติ",
       "thisComputer": "คอมพิวเตอร์เครื่องนี้",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "เปิดใช้คอมพิวเตอร์…"
+      "turnOn": "เปิด"
     },
     "stellaMenu": {
       "showPet": "แสดงสัตว์เลี้ยง",
@@ -5418,6 +5404,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella ทำงานบน",
+      "withPlan": "เมื่อมีแพ็กเกจ",
+      "phone": "โทรศัพท์",
+      "addPhone": "เพิ่มโทรศัพท์ของคุณ",
+      "addAnotherPhone": "เพิ่มโทรศัพท์อีกเครื่อง"
     }
   },
   "sidebar": {

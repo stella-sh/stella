@@ -2561,7 +2561,6 @@
       "handoffFailedBody": "La tua sessione Stella esistente è ancora attiva. Puoi provare ad accedere di nuovo."
     },
     "integrations": {
-      "connectStellaApp": "Connetti all'app Stella",
       "connectTitle": "Connetti",
       "connected": "Connesso",
       "credential": {
@@ -2580,12 +2579,12 @@
       "phoneTitle": "Il tuo telefono",
       "signInHeadline": "Accedi per iniziare",
       "signInSub": "Accedi al tuo account Stella per connettere {provider}.",
-      "signInToConnect": "Accedi a Stella per connettere",
       "getApp": {
         "appStoreQrAlt": "Scansiona per scaricare Stella dall'App Store",
         "platformLabel": "Scegli una piattaforma mobile",
         "playStoreQrAlt": "Scansiona per scaricare Stella da Google Play",
-        "title": "Scarica l’app"
+        "title": "Scarica l’app",
+        "sameAccount": "Usa lo stesso account Stella sul telefono e su questo computer."
       }
     },
     "legal": {
@@ -4005,15 +4004,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "In attesa di una risposta lì",
-        "declined": "Rifiutato lì",
-        "enabled": "Accetta lavoro",
-        "notEnabled": "Non abilitato"
-      },
       "thisComputer": "Questo computer",
-      "title": "I tuoi computer",
-      "unnamed": "Computer"
+      "title": "Lavoro dagli altri tuoi dispositivi",
+      "unnamed": "Computer",
+      "description": "Consenti a Stella sul telefono o su altri computer di avviare attività sui computer che attivi.",
+      "asking": "In attesa di una risposta lì"
     },
     "language": {
       "description": "Per l’app e le risposte di Stella.",
@@ -4444,10 +4439,6 @@
       "title": "Invia conteggi di utilizzo anonimi",
       "description": "Conta installazioni, uso giornaliero e il tipo di IA che risponde. Mai i tuoi messaggi o file.",
       "error": "Impossibile modificare questa impostazione. Riprova."
-    },
-    "thisComputerWork": {
-      "description": "Consenti a Stella sul telefono o su altri computer di avviare attività su questo computer.",
-      "title": "Lavoro dagli altri tuoi dispositivi"
     },
     "approvalRules": {
       "title": "Consentito senza chiedere",
@@ -5383,21 +5374,16 @@
         "offline": "Offline",
         "updating": "In aggiornamento",
         "reconnecting": "Riconnessione",
-        "notEnabled": "Non abilitato",
         "asking": "In attesa di approvazione",
-        "declined": "Rifiutato",
         "notReady": "Non pronto"
       },
-      "title": "Dove lavora Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella non è riuscita a spostarsi",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, accedi",
       "computer": "Computer",
       "automatic": "Automatico",
       "thisComputer": "Questo computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Abilita un computer…"
+      "turnOn": "Attiva"
     },
     "stellaMenu": {
       "showPet": "Mostra mascotte",
@@ -5485,6 +5471,13 @@
     },
     "keys": {
       "shift": "Maiusc"
+    },
+    "devicesPage": {
+      "worksOn": "Stella lavora su",
+      "withPlan": "Con un piano",
+      "phone": "Telefono",
+      "addPhone": "Aggiungi il tuo telefono",
+      "addAnotherPhone": "Aggiungi un altro telefono"
     }
   },
   "sidebar": {

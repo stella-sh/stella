@@ -2592,7 +2592,6 @@
       "handoffFailedBody": "Vaše stávající relace Stelly je stále aktivní. Můžete se zkusit přihlásit znovu."
     },
     "integrations": {
-      "connectStellaApp": "Připojit k aplikaci Stella",
       "connectTitle": "Připojit",
       "connected": "Připojeno",
       "credential": {
@@ -2611,12 +2610,12 @@
       "phoneTitle": "Váš telefon",
       "signInHeadline": "Přihlaste se a začněte",
       "signInSub": "Přihlaste se ke svému účtu Stella, abyste připojili {provider}.",
-      "signInToConnect": "Pro připojení se přihlaste ke Stelle",
       "getApp": {
         "appStoreQrAlt": "Naskenujte pro stažení Stelly z App Store",
         "platformLabel": "Vyberte mobilní platformu",
         "playStoreQrAlt": "Naskenujte pro stažení Stelly z Google Play",
-        "title": "Stáhnout aplikaci"
+        "title": "Stáhnout aplikaci",
+        "sameAccount": "V telefonu i na tomto počítači použijte stejný účet Stella."
       }
     },
     "legal": {
@@ -4037,15 +4036,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Čeká se tam na odpověď",
-        "declined": "Tam odmítnuto",
-        "enabled": "Přijímá práci",
-        "notEnabled": "Nepovoleno"
-      },
       "thisComputer": "Tento počítač",
-      "title": "Vaše počítače",
-      "unnamed": "Počítač"
+      "title": "Práce z vašich dalších zařízení",
+      "unnamed": "Počítač",
+      "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na počítačích, které zapnete.",
+      "asking": "Čeká se tam na odpověď"
     },
     "language": {
       "description": "Pro aplikaci a odpovědi Stelly.",
@@ -4478,10 +4473,6 @@
       "title": "Odesílat anonymní počty používání",
       "description": "Počítá instalace, denní používání a druh AI, která odpovídá. Nikdy vaše zprávy ani soubory.",
       "error": "Toto nastavení se nepodařilo změnit. Zkuste to znovu."
-    },
-    "thisComputerWork": {
-      "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na tomto počítači.",
-      "title": "Práce z vašich dalších zařízení"
     },
     "approvalRules": {
       "title": "Povoleno bez ptaní",
@@ -5454,21 +5445,16 @@
         "offline": "Offline",
         "updating": "Aktualizuje se",
         "reconnecting": "Připojuje se znovu",
-        "notEnabled": "Nepovoleno",
         "asking": "Čeká na schválení",
-        "declined": "Odmítnuto",
         "notReady": "Není připraven"
       },
-      "title": "Kde Stella pracuje",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella se nemohla přesunout",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, přihlásit se",
       "computer": "Počítač",
       "automatic": "Automaticky",
       "thisComputer": "Tento počítač",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Povolit počítač…"
+      "turnOn": "Zapnout"
     },
     "stellaMenu": {
       "showPet": "Zobrazit společníka",
@@ -5556,6 +5542,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella pracuje na",
+      "withPlan": "S předplatným",
+      "phone": "Telefon",
+      "addPhone": "Přidat telefon",
+      "addAnotherPhone": "Přidat další telefon"
     }
   },
   "sidebar": {

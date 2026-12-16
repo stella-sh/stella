@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "既存の Stella セッションは引き続き有効です。もう一度サインインをお試しいただけます。"
     },
     "integrations": {
-      "connectStellaApp": "Stella アプリに接続",
       "connectTitle": "接続",
       "connected": "接続済み",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "あなたのスマートフォン",
       "signInHeadline": "サインインして始めましょう",
       "signInSub": "{provider} を接続するには、Stella アカウントにサインインしてください。",
-      "signInToConnect": "接続するには Stella にサインインしてください",
       "getApp": {
         "appStoreQrAlt": "スキャンして App Store から Stella をダウンロード",
         "platformLabel": "モバイルプラットフォームを選択",
         "playStoreQrAlt": "スキャンして Google Play から Stella をダウンロード",
-        "title": "アプリを入手"
+        "title": "アプリを入手",
+        "sameAccount": "スマホとこのコンピュータで同じ Stella アカウントを使ってください。"
       }
     },
     "legal": {
@@ -3974,15 +3973,11 @@
       },
       "offline": "オフライン",
       "online": "オンライン",
-      "state": {
-        "asking": "そのコンピュータで回答待ち",
-        "declined": "そのコンピュータで拒否",
-        "enabled": "作業を受け付け中",
-        "notEnabled": "有効になっていません"
-      },
       "thisComputer": "このコンピュータ",
-      "title": "あなたのコンピュータ",
-      "unnamed": "コンピュータ"
+      "title": "ほかのデバイスからの作業",
+      "unnamed": "コンピュータ",
+      "description": "スマートフォンやほかのコンピュータの Stella が、オンにしたコンピュータでタスクを始められるようにします。",
+      "asking": "そのコンピュータで回答待ち"
     },
     "language": {
       "description": "アプリと Stella の返答に使います。",
@@ -4409,10 +4404,6 @@
       "title": "匿名の利用カウントを送信",
       "description": "インストール数、日々の利用、回答した AI の種類を数えます。メッセージやファイルは含まれません。",
       "error": "この設定を変更できませんでした。もう一度お試しください。"
-    },
-    "thisComputerWork": {
-      "description": "スマートフォンやほかのコンピュータの Stella が、このコンピュータでタスクを始められるようにします。",
-      "title": "ほかのデバイスからの作業"
     },
     "approvalRules": {
       "title": "確認なしで許可",
@@ -5316,21 +5307,16 @@
         "offline": "オフライン",
         "updating": "アップデート中",
         "reconnecting": "再接続中",
-        "notEnabled": "有効になっていません",
         "asking": "承認待ち",
-        "declined": "拒否されました",
         "notReady": "準備ができていません"
       },
-      "title": "Stella が作業する場所",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella は移動できませんでした",
       "cloud": "クラウド",
-      "cloudSignIn": "クラウド、サインイン",
       "computer": "コンピュータ",
       "automatic": "自動",
       "thisComputer": "このコンピュータ",
       "deviceWithNote": "{name}、{note}",
-      "enableComputer": "コンピュータを有効にする…"
+      "turnOn": "オンにする"
     },
     "stellaMenu": {
       "showPet": "ペットを表示",
@@ -5418,6 +5404,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella が作業する場所",
+      "withPlan": "プランで利用可能",
+      "phone": "スマートフォン",
+      "addPhone": "スマートフォンを追加",
+      "addAnotherPhone": "別のスマートフォンを追加"
     }
   },
   "sidebar": {

@@ -2632,7 +2632,6 @@
       "handoffFailedBody": "جلسة Stella الحالية لديك ما زالت نشطة. يمكنك محاولة تسجيل الدخول مرة أخرى."
     },
     "integrations": {
-      "connectStellaApp": "اتصل بتطبيق Stella",
       "connectTitle": "اتصال",
       "connected": "متصل",
       "credential": {
@@ -2651,12 +2650,12 @@
       "phoneTitle": "هاتفك",
       "signInHeadline": "سجّل الدخول للبدء",
       "signInSub": "سجّل الدخول إلى حساب Stella لتوصيل {provider}.",
-      "signInToConnect": "سجّل الدخول إلى Stella للاتصال",
       "getApp": {
         "appStoreQrAlt": "امسح لتنزيل Stella من App Store",
         "platformLabel": "اختر منصة الهاتف المحمول",
         "playStoreQrAlt": "امسح لتنزيل Stella من Google Play",
-        "title": "احصل على التطبيق"
+        "title": "احصل على التطبيق",
+        "sameAccount": "استخدم حساب Stella نفسه على هاتفك وعلى هذا الكمبيوتر."
       }
     },
     "legal": {
@@ -4079,15 +4078,11 @@
       },
       "offline": "غير متصل",
       "online": "متصل",
-      "state": {
-        "asking": "في انتظار الرد هناك",
-        "declined": "تم الرفض هناك",
-        "enabled": "يقبل العمل",
-        "notEnabled": "غير مفعّل"
-      },
       "thisComputer": "هذا الكمبيوتر",
-      "title": "أجهزة الكمبيوتر لديك",
-      "unnamed": "كمبيوتر"
+      "title": "العمل من أجهزتك الأخرى",
+      "unnamed": "كمبيوتر",
+      "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على أجهزة الكمبيوتر التي تفعّلها.",
+      "asking": "في انتظار الرد هناك"
     },
     "language": {
       "description": "للتطبيق وردود Stella.",
@@ -4524,10 +4519,6 @@
       "title": "إرسال أعداد استخدام مجهولة الهوية",
       "description": "تحصي عمليات التثبيت والاستخدام اليومي ونوع الذكاء الاصطناعي الذي يجيبك. لا تشمل رسائلك أو ملفاتك أبدًا.",
       "error": "تعذّر تغيير هذا الإعداد. حاول مرة أخرى."
-    },
-    "thisComputerWork": {
-      "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على هذا الكمبيوتر.",
-      "title": "العمل من أجهزتك الأخرى"
     },
     "approvalRules": {
       "title": "مسموح دون سؤال",
@@ -5546,21 +5537,16 @@
         "offline": "غير متصل",
         "updating": "جارٍ التحديث",
         "reconnecting": "جارٍ إعادة الاتصال",
-        "notEnabled": "غير مفعّل",
         "asking": "في انتظار الموافقة",
-        "declined": "مرفوض",
         "notReady": "غير جاهز"
       },
-      "title": "مكان عمل Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "تعذّر على Stella الانتقال",
       "cloud": "السحابة",
-      "cloudSignIn": "السحابة، تسجيل الدخول",
       "computer": "كمبيوتر",
       "automatic": "تلقائي",
       "thisComputer": "هذا الكمبيوتر",
       "deviceWithNote": "{name}، {note}",
-      "enableComputer": "تفعيل كمبيوتر…"
+      "turnOn": "تشغيل"
     },
     "stellaMenu": {
       "showPet": "إظهار الرفيق",
@@ -5648,6 +5634,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "تعمل Stella على",
+      "withPlan": "مع اشتراك",
+      "phone": "الهاتف",
+      "addPhone": "إضافة هاتفك",
+      "addAnotherPhone": "إضافة هاتف آخر"
     }
   },
   "sidebar": {

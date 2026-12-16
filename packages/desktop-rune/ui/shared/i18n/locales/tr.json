@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Mevcut Stella oturumunuz hâlâ etkin. Yeniden giriş yapmayı deneyebilirsiniz."
     },
     "integrations": {
-      "connectStellaApp": "Stella Uygulamasına bağlan",
       "connectTitle": "Bağlan",
       "connected": "Bağlı",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Telefonunuz",
       "signInHeadline": "Başlamak için giriş yapın",
       "signInSub": "{provider} bağlamak için Stella hesabınıza giriş yapın.",
-      "signInToConnect": "Bağlanmak için Stella'ya giriş yapın",
       "getApp": {
         "appStoreQrAlt": "Stella'yı App Store'dan indirmek için tarayın",
         "platformLabel": "Bir mobil platform seçin",
         "playStoreQrAlt": "Stella'yı Google Play'den indirmek için tarayın",
-        "title": "Uygulamayı indir"
+        "title": "Uygulamayı indir",
+        "sameAccount": "Telefonunuzda ve bu bilgisayarda aynı Stella hesabını kullanın."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Çevrimdışı",
       "online": "Çevrimiçi",
-      "state": {
-        "asking": "Orada yanıt bekleniyor",
-        "declined": "Orada reddedildi",
-        "enabled": "İş kabul ediyor",
-        "notEnabled": "Etkin değil"
-      },
       "thisComputer": "Bu bilgisayar",
-      "title": "Bilgisayarlarınız",
-      "unnamed": "Bilgisayar"
+      "title": "Diğer cihazlarınızdan gelen işler",
+      "unnamed": "Bilgisayar",
+      "description": "Telefonunuzdaki veya diğer bilgisayarlardaki Stella, açtığınız bilgisayarlarda görev başlatabilsin.",
+      "asking": "Orada yanıt bekleniyor"
     },
     "language": {
       "description": "Uygulama ve Stella'nın yanıtları için.",
@@ -4432,10 +4427,6 @@
       "title": "Anonim kullanım sayıları gönder",
       "description": "Kurulumları, günlük kullanımı ve yanıt veren yapay zekâ türünü sayar. Mesajlarınız veya dosyalarınız asla dahil değildir.",
       "error": "Bu ayar değiştirilemedi. Tekrar dene."
-    },
-    "thisComputerWork": {
-      "description": "Telefonunuzdaki veya diğer bilgisayarlardaki Stella bu bilgisayarda görev başlatabilsin.",
-      "title": "Diğer cihazlarınızdan gelen işler"
     },
     "approvalRules": {
       "title": "Sormadan izin verilenler",
@@ -5362,21 +5353,16 @@
         "offline": "Çevrimdışı",
         "updating": "Güncelleniyor",
         "reconnecting": "Yeniden bağlanıyor",
-        "notEnabled": "Etkin değil",
         "asking": "Onay bekleniyor",
-        "declined": "Reddedildi",
         "notReady": "Hazır değil"
       },
-      "title": "Stella nerede çalışıyor",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella taşınamadı",
       "cloud": "Bulut",
-      "cloudSignIn": "Bulut, giriş yap",
       "computer": "Bilgisayar",
       "automatic": "Otomatik",
       "thisComputer": "Bu bilgisayar",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bir bilgisayarı etkinleştir…"
+      "turnOn": "Aç"
     },
     "stellaMenu": {
       "showPet": "Masaüstü arkadaşını göster",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella şurada çalışıyor",
+      "withPlan": "Bir planla",
+      "phone": "Telefon",
+      "addPhone": "Telefonunuzu ekleyin",
+      "addAnotherPhone": "Başka bir telefon ekleyin"
     }
   },
   "sidebar": {

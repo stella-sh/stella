@@ -2552,7 +2552,6 @@
       "handoffFailedBody": "Nykyinen Stella-istuntosi on yhä voimassa. Voit yrittää kirjautua uudelleen."
     },
     "integrations": {
-      "connectStellaApp": "Yhdistä Stella-sovellukseen",
       "connectTitle": "Yhdistä",
       "connected": "Yhdistetty",
       "credential": {
@@ -2571,12 +2570,12 @@
       "phoneTitle": "Puhelimesi",
       "signInHeadline": "Kirjaudu sisään aloittaaksesi",
       "signInSub": "Kirjaudu Stella-tiliisi yhdistääksesi: {provider}.",
-      "signInToConnect": "Kirjaudu Stellaan yhdistääksesi",
       "getApp": {
         "appStoreQrAlt": "Skannaa ladataksesi Stellan App Storesta",
         "platformLabel": "Valitse mobiilialusta",
         "playStoreQrAlt": "Skannaa ladataksesi Stellan Google Playsta",
-        "title": "Hanki sovellus"
+        "title": "Hanki sovellus",
+        "sameAccount": "Käytä samaa Stella-tiliä puhelimessasi ja tällä tietokoneella."
       }
     },
     "legal": {
@@ -3995,15 +3994,11 @@
       },
       "offline": "Ei verkossa",
       "online": "Verkossa",
-      "state": {
-        "asking": "Odottaa vastausta siellä",
-        "declined": "Hylätty siellä",
-        "enabled": "Ottaa töitä vastaan",
-        "notEnabled": "Ei käytössä"
-      },
       "thisComputer": "Tämä tietokone",
-      "title": "Tietokoneesi",
-      "unnamed": "Tietokone"
+      "title": "Työt muilta laitteiltasi",
+      "unnamed": "Tietokone",
+      "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tietokoneilla, jotka otat käyttöön.",
+      "asking": "Odottaa vastausta siellä"
     },
     "language": {
       "description": "Sovellukselle ja Stellan vastauksille.",
@@ -4432,10 +4427,6 @@
       "title": "Lähetä anonyymejä käyttömääriä",
       "description": "Laskee asennukset, päivittäisen käytön ja sen, millainen tekoäly vastaa. Ei koskaan viestejäsi tai tiedostojasi.",
       "error": "Asetusta ei voitu muuttaa. Yritä uudelleen."
-    },
-    "thisComputerWork": {
-      "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tällä tietokoneella.",
-      "title": "Työt muilta laitteiltasi"
     },
     "approvalRules": {
       "title": "Sallittu kysymättä",
@@ -5362,21 +5353,16 @@
         "offline": "Ei verkossa",
         "updating": "Päivitetään",
         "reconnecting": "Yhdistetään uudelleen",
-        "notEnabled": "Ei käytössä",
         "asking": "Odottaa hyväksyntää",
-        "declined": "Hylätty",
         "notReady": "Ei valmis"
       },
-      "title": "Missä Stella työskentelee",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella ei voinut siirtyä",
       "cloud": "Pilvi",
-      "cloudSignIn": "Pilvi, Kirjaudu sisään",
       "computer": "Tietokone",
       "automatic": "Automaattinen",
       "thisComputer": "Tämä tietokone",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ota tietokone käyttöön…"
+      "turnOn": "Ota käyttöön"
     },
     "stellaMenu": {
       "showPet": "Näytä kumppani",
@@ -5464,6 +5450,13 @@
     },
     "keys": {
       "shift": "Vaihto"
+    },
+    "devicesPage": {
+      "worksOn": "Stella työskentelee täällä",
+      "withPlan": "Tilauksella",
+      "phone": "Puhelin",
+      "addPhone": "Lisää puhelimesi",
+      "addAnotherPhone": "Lisää toinen puhelin"
     }
   },
   "sidebar": {

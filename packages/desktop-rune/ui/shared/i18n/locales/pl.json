@@ -2592,7 +2592,6 @@
       "handoffFailedBody": "Twoja dotychczasowa sesja Stelli jest nadal aktywna. Możesz spróbować zalogować się ponownie."
     },
     "integrations": {
-      "connectStellaApp": "Połącz z aplikacją Stella",
       "connectTitle": "Połącz",
       "connected": "Połączono",
       "credential": {
@@ -2611,12 +2610,12 @@
       "phoneTitle": "Twój telefon",
       "signInHeadline": "Zaloguj się, aby zacząć",
       "signInSub": "Zaloguj się na konto Stelli, aby połączyć {provider}.",
-      "signInToConnect": "Zaloguj się do Stelli, aby połączyć",
       "getApp": {
         "appStoreQrAlt": "Zeskanuj, aby pobrać Stellę z App Store",
         "platformLabel": "Wybierz platformę mobilną",
         "playStoreQrAlt": "Zeskanuj, aby pobrać Stellę z Google Play",
-        "title": "Pobierz aplikację"
+        "title": "Pobierz aplikację",
+        "sameAccount": "Używaj tego samego konta Stella na telefonie i na tym komputerze."
       }
     },
     "legal": {
@@ -4037,15 +4036,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Czeka tam na odpowiedź",
-        "declined": "Odrzucono tam",
-        "enabled": "Przyjmuje zadania",
-        "notEnabled": "Nie włączono"
-      },
       "thisComputer": "Ten komputer",
-      "title": "Twoje komputery",
-      "unnamed": "Komputer"
+      "title": "Praca z innych urządzeń",
+      "unnamed": "Komputer",
+      "description": "Pozwól Stelli na telefonie lub innych komputerach uruchamiać zadania na komputerach, które włączysz.",
+      "asking": "Czeka tam na odpowiedź"
     },
     "language": {
       "description": "Dla aplikacji i odpowiedzi Stelli.",
@@ -4478,10 +4473,6 @@
       "title": "Wysyłaj anonimowe statystyki użycia",
       "description": "Liczy instalacje, codzienne użycie i rodzaj AI, która odpowiada. Nigdy Twoich wiadomości ani plików.",
       "error": "Nie udało się zmienić tego ustawienia. Spróbuj ponownie."
-    },
-    "thisComputerWork": {
-      "description": "Pozwól Stelli na telefonie lub innych komputerach uruchamiać zadania na tym komputerze.",
-      "title": "Praca z innych urządzeń"
     },
     "approvalRules": {
       "title": "Dozwolone bez pytania",
@@ -5454,21 +5445,16 @@
         "offline": "Offline",
         "updating": "Aktualizacja",
         "reconnecting": "Ponowne łączenie",
-        "notEnabled": "Nie włączono",
         "asking": "Czeka na zatwierdzenie",
-        "declined": "Odrzucono",
         "notReady": "Nie jest gotowy"
       },
-      "title": "Gdzie pracuje Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella nie mogła się przenieść",
       "cloud": "Chmura",
-      "cloudSignIn": "Chmura, zaloguj się",
       "computer": "Komputer",
       "automatic": "Automatycznie",
       "thisComputer": "Ten komputer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Włącz komputer…"
+      "turnOn": "Włącz"
     },
     "stellaMenu": {
       "showPet": "Pokaż towarzyszkę",
@@ -5556,6 +5542,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella pracuje na",
+      "withPlan": "Z planem",
+      "phone": "Telefon",
+      "addPhone": "Dodaj swój telefon",
+      "addAnotherPhone": "Dodaj kolejny telefon"
     }
   },
   "sidebar": {
