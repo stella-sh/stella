@@ -19,7 +19,7 @@ export const fenceSavedWrite = (ctx: OwnerContext, name: string, expected?: stri
     if (generation !== state.generation) {
       throw new RpcError("CONFLICT", "The account was reset. Open it again before saving.", { retryable: false });
     }
-    if (state.purge || !state.writable) throw accountResettingError();
+    if (state.purge) throw accountResettingError();
   };
   check();
   // Recheck inside the synchronous save, not just at admission. Device,
