@@ -1,3 +1,4 @@
+import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
@@ -54,6 +55,7 @@ import {
   type OwnerSnapshot,
 } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
+  accountResettingError,
   beginOwnerPurge,
   callerSessionRevoked,
   conversationsWithSockets,
@@ -528,9 +530,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     capabilities?: string[];
     platform?: CostPlatform;
   }): Promise<RpcResponse> {
-    await this.ensureTestClaude();
     const store = this.ownerStore();
     const { db } = store.context(input.caller);
+    const state = savesContent(input.name) ? readOwnerState(db) : undefined;
+    await this.ensureTestClaude();
     if (callerSessionRevoked(db, input.caller)) {
       return {
         ok: false,
@@ -545,12 +548,14 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (readOwnerState(db).closed) {
       return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
     }
+    if (state?.purge?.mode === "reset") return { ok: false, error: toBackendError(accountResettingError()) };
     noteCallerIdentity(db, input.caller);
     const response = await store.call(
       input.name,
       input.args,
       input.caller,
       input.capabilities ? ownerClient(input.capabilities, input.platform) : undefined,
+      state?.generation,
     );
     if (response.ok && input.name === "memory.files.write") {
       this.clearWorldMemoryEmpty();
