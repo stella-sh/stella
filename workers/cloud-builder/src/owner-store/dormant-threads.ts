@@ -651,6 +651,7 @@ const scan = async (ctx: OwnerContext) => {
     attempts = 0;
   for (const { n, thread_id: id } of candidates) {
     if (!same(db, s) || !writable(db)) return;
+    if (db.memory?.has("owner.archiveReadTail")) break;
     cursor = n;
     if (
       s.phase === 0 ||

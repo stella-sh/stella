@@ -309,6 +309,7 @@ export const copyJob = (ctx: OwnerContext): void => {
       switched = 0;
     try {
       for (let pass = 0; pass < 24 && Date.now() - start < 4_000; pass++) {
+        if (ctx.db.memory?.has("owner.archiveReadTail")) break;
         const result = await moveHistoryPage(ctx);
         if (result === "done") {
           ctx.jobs.cancel(COPY_JOB);

@@ -236,6 +236,7 @@ const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
   const reclaiming = reclaimEmptiedRecords(ctx);
   let moved = 0;
   for (let pass = 0; pass < SEGMENTS_PER_PASS; pass += 1) {
+    if (ctx.db.memory?.has("owner.archiveReadTail")) break;
     const cutoff = ctx.now - inlineMs(ctx);
     const oldest = ctx.db.one<{ thread_id: string }>(
       `SELECT thread_id FROM agent_log_holders

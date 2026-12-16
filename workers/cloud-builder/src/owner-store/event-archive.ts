@@ -489,6 +489,7 @@ export const sealJob = (ctx: OwnerContext) => {
         start - 90 * DAY,
       );
       for (let i = 0; i < 64 && moved < 400 && Date.now() - start < 3800; i++) {
+        if (db.memory?.has("owner.archiveReadTail")) break;
         const count = await sealEvents(ctx);
         if (!count) {
           if (!db.one("SELECT 1 FROM event_erases LIMIT 1") && readOwnerState(db).writable) {
