@@ -5347,6 +5347,15 @@
       "emptyTitle": "Aucun fichier pour l’instant",
       "emptyBody": "Les fichiers de Stella apparaissent ici.",
       "recentlyDeleted": "Récemment supprimés",
+      "copies": {
+        "title": "Copies automatiques",
+        "about": "Stella conserve une copie des fichiers liés dans les réponses et les vues pour que vous puissiez les ouvrir sur d’autres appareils.",
+        "empty": "Aucune copie automatique dans Drive.",
+        "remove": "Supprimer la copie",
+        "removeAll": "Supprimer toutes les copies",
+        "impact": "Les fichiers d’origine restent en place. Pour rouvrir les liens, il faudra peut-être que l’appareil d’origine soit en ligne.",
+        "loadFailed": "Impossible de charger les copies automatiques."
+      },
       "otherFiles": "Autres fichiers",
       "otherFilesLabel": "Autres fichiers, {count}",
       "otherFilesTitle": "Code, journaux, archives et le reste",

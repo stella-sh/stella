@@ -5328,6 +5328,15 @@
       "emptyTitle": "Ancora nessun file",
       "emptyBody": "I file di Stella compaiono qui.",
       "recentlyDeleted": "Eliminati di recente",
+      "copies": {
+        "title": "Copie automatiche",
+        "about": "Stella salva una copia dei file collegati nelle risposte e nelle viste per permetterti di aprirli su altri dispositivi.",
+        "empty": "Nessuna copia automatica in Drive.",
+        "remove": "Rimuovi copia",
+        "removeAll": "Rimuovi tutte le copie",
+        "impact": "I file originali restano dove sono. Per riaprire i link, il dispositivo di origine potrebbe dover essere online.",
+        "loadFailed": "Impossibile caricare le copie automatiche."
+      },
       "otherFiles": "Altri file",
       "otherFilesLabel": "Altri file, {count}",
       "otherFilesTitle": "Codice, log, archivi e tutto il resto",
