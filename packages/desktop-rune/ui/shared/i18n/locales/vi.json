@@ -6192,17 +6192,14 @@
     "forgetBody": "Thiết bị này sẽ ngừng kết nối với máy đó. Các cuộc trò chuyện vẫn ở trên máy tính đó.",
     "computerChat": "Stella trên {name}",
     "pair": {
-      "intro": "Quét mã này bằng Stella trên điện thoại. Trên máy tính khác, nhập mã bên dưới trong Stella tại mục “Dùng Stella của máy tính khác”.",
-      "copy": "Sao chép mã",
+      "intro": "Quét bằng Stella trên điện thoại hoặc nhập mã bên dưới trên máy tính khác.",
+      "scan": "Quét mã này bằng Stella trên điện thoại.",
       "shortLabel": "Mã ghép nối ngắn",
-      "useOffline": "Dùng mã ngoại tuyến",
-      "noShort": "Mã ngắn cần có internet. Thay vào đó, hãy dán mã này trên máy tính kia.",
       "finishing": "Đang chờ {name} hoàn tất kết nối…"
     },
     "enter": {
       "title": "Dùng Stella của máy tính khác",
       "intro": "Nhập mã từ Cài đặt › Tài khoản › Kết nối thiết bị trên máy tính đó.",
-      "introAfterNearby": "Hoặc nhập mã từ Cài đặt › Tài khoản › Kết nối thiết bị trên máy tính đó.",
       "label": "Mã",
       "connect": "Kết nối",
       "connecting": "Đang kết nối…"
@@ -6212,7 +6209,6 @@
       "lastSeen": "Thấy lần cuối {time}",
       "notYet": "Chưa kết nối",
       "online": "Trực tuyến",
-      "onlineRelay": "Trực tuyến qua máy chuyển tiếp",
       "offline": "Đang ngủ hoặc ngoại tuyến",
       "updateComputer": "Cần cập nhật Stella",
       "updateDevice": "Cập nhật Stella tại đây để kết nối",
@@ -6234,26 +6230,6 @@
       "appsTitle": "Ứng dụng của {name}",
       "memoryEmpty": "Chưa có gì được lưu."
     },
-    "local": {
-      "label": "Tìm thiết bị trên mạng này",
-      "description": "Điện thoại và máy tính trên cùng mạng có thể ghép nối mà không cần mã. Máy tính có thể hỏi quyền truy cập mạng cục bộ."
-    },
-    "nearby": {
-      "title": "Máy tính ở gần",
-      "looking": "Đang tìm máy tính trên mạng này…",
-      "waiting": "Hãy cho phép trên {name} để tiếp tục.",
-      "connectTo": "Kết nối với {name}",
-      "digitsTitle": "Kết nối với {name}",
-      "digitsIntro": "Nhập sáu chữ số mà {name} đang hiển thị.",
-      "digitsLabel": "Mã sáu chữ số",
-      "denied": "{name} không cho phép.",
-      "ended": "{name} đã kết thúc yêu cầu. Hãy thử lại.",
-      "requestTitle": "{name} muốn dùng Stella của máy tính này",
-      "requestIntro": "Nhập mã này trên {name} để cho phép truy cập. Nếu bạn không yêu cầu, đừng cho phép.",
-      "deny": "Không cho phép",
-      "allow": "Cho phép",
-      "allowIntro": "Chỉ cho phép nếu bạn đang kết nối {name} ngay lúc này."
-    },
     "errors": {
       "notACode": "Đây không phải mã ghép nối của Stella.",
       "codeIncomplete": "Mã ghép nối này chưa đầy đủ. Hãy sao chép lại.",
@@ -6267,29 +6243,7 @@
       "closed": "Máy tính đã đóng kết nối.",
       "codeUsed": "Mã ghép nối này đã hết hạn hoặc đã được dùng. Hãy hiển thị mã mới trên máy tính.",
       "notPaired": "Thiết bị này chưa được ghép nối với máy tính đó.",
-      "nearbyUnavailable": "Tính năng tìm máy tính trên mạng này không khả dụng ở đây.",
-      "nearbyOff": "Tính năng tìm máy tính trên mạng này đang tắt. Hãy bật trong Cài đặt.",
-      "nearbyBusy": "Máy tính đó đang phản hồi một thiết bị khác. Hãy thử lại sau giây lát.",
-      "nearbyRefused": "Máy tính đó không nhận thiết bị ở gần.",
-      "nearbyNotLocal": "Máy tính đó chỉ ghép nối thiết bị ở gần trong mạng của chính nó. Hãy dùng mã QR hoặc mã ngắn của máy đó.",
-      "nearbyPaused": {
-        "other": "Máy tính đó đã tạm dừng ghép nối ở gần sau quá nhiều lần thử. Hãy thử lại sau {count} phút, hoặc dùng mã QR của máy đó."
-      },
-      "nearbyDeclined": "Máy tính đó không chấp nhận yêu cầu.",
-      "nearbyDenied": "Máy tính đó không cho phép.",
-      "digitsNeeded": "Nhập sáu chữ số hiển thị trên máy tính.",
-      "requestEnded": "Yêu cầu đó đã kết thúc. Hãy gửi lại yêu cầu tới máy tính.",
-      "digitsWrong": {
-        "other": "Các chữ số không khớp. Còn {count} lần thử."
-      },
-      "digitsUsedUp": "Các chữ số không khớp. Hãy gửi lại yêu cầu tới máy tính.",
-      "requestEndedByComputer": "Máy tính đã kết thúc yêu cầu. Hãy gửi lại.",
-      "serviceUnreachable": "Không thể kết nối tới dịch vụ ghép nối của Stella. Hãy kiểm tra kết nối internet, hoặc dùng mã ngoại tuyến.",
-      "shortOff": "Mã ngắn đang tắt trên thiết bị này. Hãy dùng mã ngoại tuyến.",
       "shortUsedUp": "Các lần thử sai đã dùng hết mã ngắn cho lần ghép nối này. Hãy dùng mã QR, hoặc bắt đầu ghép nối lại.",
-      "tooManyCodes": "Vừa có quá nhiều mã từ mạng này. Hãy đợi một phút, hoặc dùng mã ngoại tuyến.",
-      "serviceRefused": "Dịch vụ ghép nối của Stella đã từ chối mã ({status}). Hãy dùng mã ngoại tuyến.",
-      "serviceBusy": "Dịch vụ ghép nối của Stella đang bận. Hãy thử lại, hoặc dùng mã ngoại tuyến.",
       "shortFormat": "Mã phải gồm 9 chữ cái và chữ số, ví dụ K7M-Q2X-49P.",
       "shortGone": "Mã này đã hết hạn hoặc không tồn tại. Hãy kiểm tra lại, hoặc hiển thị mã mới trên máy tính.",
       "tooManyTries": "Vừa có quá nhiều lần thử từ mạng này. Hãy đợi một phút rồi thử lại.",

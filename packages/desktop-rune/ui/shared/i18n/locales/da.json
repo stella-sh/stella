@@ -6276,17 +6276,14 @@
     "forgetBody": "Denne enhed holder op med at forbinde til den. Chattene bliver på den computer.",
     "computerChat": "Stella på {name}",
     "pair": {
-      "intro": "Scan dette med Stella på din telefon. På en anden computer skal du indtaste koden nedenfor i Stella under Brug en anden computers Stella.",
-      "copy": "Kopiér kode",
+      "intro": "Scan med Stella på din telefon, eller indtast koden nedenfor på en anden computer.",
+      "scan": "Scan dette med Stella på din telefon.",
       "shortLabel": "Kort parringskode",
-      "useOffline": "Brug offlinekode",
-      "noShort": "Korte koder kræver internet. Indsæt i stedet denne kode på den anden computer.",
       "finishing": "Venter på, at {name} gør forbindelsen færdig…"
     },
     "enter": {
       "title": "Brug en anden computers Stella",
       "intro": "Indtast koden fra den computers Indstillinger › Konto › Forbind en enhed.",
-      "introAfterNearby": "Eller indtast koden fra den computers Indstillinger › Konto › Forbind en enhed.",
       "label": "Kode",
       "connect": "Forbind",
       "connecting": "Forbinder…"
@@ -6296,7 +6293,6 @@
       "lastSeen": "Sidst set {time}",
       "notYet": "Ikke forbundet endnu",
       "online": "Online",
-      "onlineRelay": "Online via et relæ",
       "offline": "I dvale eller offline",
       "updateComputer": "Skal have Stella opdateret",
       "updateDevice": "Opdater Stella her for at forbinde",
@@ -6318,26 +6314,6 @@
       "appsTitle": "Apps på {name}",
       "memoryEmpty": "Intet gemt endnu."
     },
-    "local": {
-      "label": "Find enheder på dette netværk",
-      "description": "Telefoner og computere på samme netværk kan parres uden en kode. Din computer beder muligvis om adgang til det lokale netværk."
-    },
-    "nearby": {
-      "title": "Computere i nærheden",
-      "looking": "Leder efter computere på dette netværk…",
-      "waiting": "Tillad det på {name} for at fortsætte.",
-      "connectTo": "Forbind til {name}",
-      "digitsTitle": "Forbind til {name}",
-      "digitsIntro": "Indtast de seks cifre, som {name} viser nu.",
-      "digitsLabel": "Sekscifret kode",
-      "denied": "{name} tillod det ikke.",
-      "ended": "{name} afsluttede anmodningen. Prøv igen.",
-      "requestTitle": "{name} vil bruge denne computers Stella",
-      "requestIntro": "Indtast denne kode på {name} for at give adgang. Tillad det ikke, hvis du ikke bad om det.",
-      "deny": "Tillad ikke",
-      "allow": "Tillad",
-      "allowIntro": "Tillad det kun, hvis du forbinder {name} lige nu."
-    },
     "errors": {
       "notACode": "Det er ikke en parringskode til Stella.",
       "codeIncomplete": "Parringskoden er ufuldstændig. Kopiér den igen.",
@@ -6351,31 +6327,7 @@
       "closed": "Computeren lukkede forbindelsen.",
       "codeUsed": "Parringskoden er udløbet eller allerede brugt. Vis en ny på computeren.",
       "notPaired": "Denne enhed er ikke parret med den computer.",
-      "nearbyUnavailable": "Det er ikke muligt at finde computere på dette netværk her.",
-      "nearbyOff": "Søgning efter computere på dette netværk er slået fra. Slå det til i Indstillinger.",
-      "nearbyBusy": "Computeren svarer en anden enhed lige nu. Prøv igen om et øjeblik.",
-      "nearbyRefused": "Computeren tager ikke imod enheder i nærheden.",
-      "nearbyNotLocal": "Computeren parrer kun enheder i nærheden på sit eget netværk. Brug i stedet dens QR-kode eller korte kode.",
-      "nearbyPaused": {
-        "one": "Computeren har sat parring i nærheden på pause efter for mange forsøg. Prøv igen om {count} minut, eller brug dens QR-kode.",
-        "other": "Computeren har sat parring i nærheden på pause efter for mange forsøg. Prøv igen om {count} minutter, eller brug dens QR-kode."
-      },
-      "nearbyDeclined": "Computeren accepterede ikke anmodningen.",
-      "nearbyDenied": "Computeren tillod det ikke.",
-      "digitsNeeded": "Indtast de seks cifre, der vises på computeren.",
-      "requestEnded": "Anmodningen er afsluttet. Spørg computeren igen.",
-      "digitsWrong": {
-        "one": "Cifrene passer ikke. {count} forsøg tilbage.",
-        "other": "Cifrene passer ikke. {count} forsøg tilbage."
-      },
-      "digitsUsedUp": "Cifrene passede ikke. Spørg computeren igen.",
-      "requestEndedByComputer": "Computeren afsluttede anmodningen. Spørg den igen.",
-      "serviceUnreachable": "Kunne ikke nå Stellas parringstjeneste. Tjek internetforbindelsen, eller brug offlinekoden.",
-      "shortOff": "Korte koder er slået fra på denne enhed. Brug offlinekoden.",
       "shortUsedUp": "Forkerte forsøg har opbrugt de korte koder til denne parring. Brug QR-koden, eller start parringen forfra.",
-      "tooManyCodes": "For mange koder fra dette netværk lige nu. Vent et minut, eller brug offlinekoden.",
-      "serviceRefused": "Stellas parringstjeneste afviste koden ({status}). Brug offlinekoden.",
-      "serviceBusy": "Stellas parringstjeneste har travlt. Prøv igen, eller brug offlinekoden.",
       "shortFormat": "Koden skal bestå af 9 bogstaver og tal, f.eks. K7M-Q2X-49P.",
       "shortGone": "Koden er udløbet eller findes ikke. Tjek den, eller vis en ny på computeren.",
       "tooManyTries": "For mange forsøg fra dette netværk lige nu. Vent et minut, og prøv igen.",

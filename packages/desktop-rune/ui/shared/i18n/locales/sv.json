@@ -6276,17 +6276,14 @@
     "forgetBody": "Den här enheten slutar ansluta till den. Chattarna finns kvar på den datorn.",
     "computerChat": "Stella på {name}",
     "pair": {
-      "intro": "Skanna det här med Stella i telefonen. På en annan dator anger du koden nedan i Stella under Använd en annan dators Stella.",
-      "copy": "Kopiera kod",
+      "intro": "Skanna med Stella i telefonen eller ange koden nedan på en annan dator.",
+      "scan": "Skanna det här med Stella i telefonen.",
       "shortLabel": "Kort parkopplingskod",
-      "useOffline": "Använd offlinekod",
-      "noShort": "Korta koder kräver internet. Klistra in den här koden på den andra datorn i stället.",
       "finishing": "Väntar på att {name} ska slutföra anslutningen…"
     },
     "enter": {
       "title": "Använd en annan dators Stella",
       "intro": "Ange koden från Inställningar › Konto › Anslut en enhet på den datorn.",
-      "introAfterNearby": "Eller ange koden från Inställningar › Konto › Anslut en enhet på den datorn.",
       "label": "Kod",
       "connect": "Anslut",
       "connecting": "Ansluter…"
@@ -6296,7 +6293,6 @@
       "lastSeen": "Senast sedd {time}",
       "notYet": "Inte ansluten än",
       "online": "Online",
-      "onlineRelay": "Online via ett relä",
       "offline": "I viloläge eller offline",
       "updateComputer": "Stella behöver uppdateras",
       "updateDevice": "Uppdatera Stella här för att ansluta",
@@ -6318,26 +6314,6 @@
       "appsTitle": "Appar på {name}",
       "memoryEmpty": "Inget sparat ännu."
     },
-    "local": {
-      "label": "Hitta enheter i det här nätverket",
-      "description": "Telefoner och datorer i samma nätverk kan parkopplas utan kod. Datorn kan be om åtkomst till det lokala nätverket."
-    },
-    "nearby": {
-      "title": "Datorer i närheten",
-      "looking": "Letar efter datorer i det här nätverket…",
-      "waiting": "Tillåt det på {name} för att fortsätta.",
-      "connectTo": "Anslut till {name}",
-      "digitsTitle": "Anslut till {name}",
-      "digitsIntro": "Ange de sex siffror som {name} visar nu.",
-      "digitsLabel": "Sexsiffrig kod",
-      "denied": "{name} tillät inte det.",
-      "ended": "{name} avslutade förfrågan. Försök igen.",
-      "requestTitle": "{name} vill använda den här datorns Stella",
-      "requestIntro": "Ange den här koden på {name} för att tillåta åtkomst. Tillåt det inte om du inte bad om det.",
-      "deny": "Tillåt inte",
-      "allow": "Tillåt",
-      "allowIntro": "Tillåt bara om du ansluter {name} just nu."
-    },
     "errors": {
       "notACode": "Det är ingen parkopplingskod för Stella.",
       "codeIncomplete": "Parkopplingskoden är ofullständig. Kopiera den igen.",
@@ -6351,31 +6327,7 @@
       "closed": "Datorn stängde anslutningen.",
       "codeUsed": "Parkopplingskoden har gått ut eller har redan använts. Visa en ny på datorn.",
       "notPaired": "Den här enheten är inte parkopplad med den datorn.",
-      "nearbyUnavailable": "Att hitta datorer i det här nätverket är inte tillgängligt här.",
-      "nearbyOff": "Att hitta datorer i det här nätverket är avstängt. Aktivera det i Inställningar.",
-      "nearbyBusy": "Datorn svarar en annan enhet just nu. Försök igen om en stund.",
-      "nearbyRefused": "Datorn tar inte emot enheter i närheten.",
-      "nearbyNotLocal": "Datorn parkopplar bara enheter i närheten i sitt eget nätverk. Använd dess QR-kod eller korta kod i stället.",
-      "nearbyPaused": {
-        "one": "Datorn har pausat parkoppling i närheten efter för många försök. Försök igen om {count} minut eller använd dess QR-kod.",
-        "other": "Datorn har pausat parkoppling i närheten efter för många försök. Försök igen om {count} minuter eller använd dess QR-kod."
-      },
-      "nearbyDeclined": "Datorn godkände inte begäran.",
-      "nearbyDenied": "Datorn tillät det inte.",
-      "digitsNeeded": "Ange de sex siffrorna som visas på datorn.",
-      "requestEnded": "Begäran har avslutats. Fråga datorn igen.",
-      "digitsWrong": {
-        "one": "Siffrorna stämmer inte. {count} försök kvar.",
-        "other": "Siffrorna stämmer inte. {count} försök kvar."
-      },
-      "digitsUsedUp": "Siffrorna stämde inte. Fråga datorn igen.",
-      "requestEndedByComputer": "Datorn avslutade begäran. Fråga den igen.",
-      "serviceUnreachable": "Det gick inte att nå Stellas parkopplingstjänst. Kontrollera internetanslutningen eller använd offlinekoden.",
-      "shortOff": "Korta koder är avstängda på den här enheten. Använd offlinekoden.",
       "shortUsedUp": "Felaktiga försök har förbrukat de korta koderna för den här parkopplingen. Använd QR-koden eller börja parkopplingen om.",
-      "tooManyCodes": "För många koder från det här nätverket just nu. Vänta en minut eller använd offlinekoden.",
-      "serviceRefused": "Stellas parkopplingstjänst avvisade koden ({status}). Använd offlinekoden.",
-      "serviceBusy": "Stellas parkopplingstjänst är upptagen. Försök igen eller använd offlinekoden.",
       "shortFormat": "Koden ska bestå av 9 bokstäver och siffror, till exempel K7M-Q2X-49P.",
       "shortGone": "Koden har gått ut eller finns inte. Kontrollera den eller visa en ny på datorn.",
       "tooManyTries": "För många försök från det här nätverket just nu. Vänta en minut och försök igen.",

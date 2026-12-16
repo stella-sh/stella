@@ -6276,17 +6276,14 @@
     "forgetBody": "Tämä laite lakkaa yhdistämästä siihen. Keskustelut jäävät sille tietokoneelle.",
     "computerChat": "Stella: {name}",
     "pair": {
-      "intro": "Skannaa tämä puhelimesi Stella-sovelluksella. Syötä toisella tietokoneella alla oleva koodi Stella-sovelluksen kohdassa ”Käytä toisen tietokoneen Stellaa”.",
-      "copy": "Kopioi koodi",
+      "intro": "Skannaa puhelimesi Stella-sovelluksella tai syötä alla oleva koodi toisella tietokoneella.",
+      "scan": "Skannaa tämä puhelimesi Stella-sovelluksella.",
       "shortLabel": "Lyhyt pariliitoskoodi",
-      "useOffline": "Käytä offline-koodia",
-      "noShort": "Lyhyet koodit tarvitsevat internetyhteyden. Liitä sen sijaan tämä koodi toisella tietokoneella.",
       "finishing": "Odotetaan, että {name} viimeistelee yhteyden…"
     },
     "enter": {
       "title": "Käytä toisen tietokoneen Stellaa",
       "intro": "Syötä koodi toisen tietokoneen kohdasta Asetukset › Tili › Yhdistä laite.",
-      "introAfterNearby": "Tai syötä koodi toisen tietokoneen kohdasta Asetukset › Tili › Yhdistä laite.",
       "label": "Koodi",
       "connect": "Yhdistä",
       "connecting": "Yhdistetään…"
@@ -6296,7 +6293,6 @@
       "lastSeen": "Nähty viimeksi {time}",
       "notYet": "Ei vielä yhdistetty",
       "online": "Verkossa",
-      "onlineRelay": "Verkossa välityspalvelimen kautta",
       "offline": "Lepotilassa tai offline-tilassa",
       "updateComputer": "Stella pitää päivittää",
       "updateDevice": "Päivitä Stella täällä yhdistääksesi",
@@ -6318,26 +6314,6 @@
       "appsTitle": "Laitteen {name} sovellukset",
       "memoryEmpty": "Mitään ei ole vielä tallennettu."
     },
-    "local": {
-      "label": "Etsi laitteita tästä verkosta",
-      "description": "Samassa verkossa olevat puhelimet ja tietokoneet voi yhdistää ilman koodia. Tietokone saattaa pyytää lupaa lähiverkon käyttöön."
-    },
-    "nearby": {
-      "title": "Lähellä olevat tietokoneet",
-      "looking": "Etsitään tietokoneita tästä verkosta…",
-      "waiting": "Salli se kohteessa {name} jatkaaksesi.",
-      "connectTo": "Yhdistä laitteeseen {name}",
-      "digitsTitle": "Yhdistä laitteeseen {name}",
-      "digitsIntro": "Syötä kuusi numeroa, jotka {name} näyttää nyt.",
-      "digitsLabel": "Kuusinumeroinen koodi",
-      "denied": "{name} ei sallinut yhteyttä.",
-      "ended": "{name} päätti pyynnön. Yritä uudelleen.",
-      "requestTitle": "{name} haluaa käyttää tämän tietokoneen Stella-sovellusta",
-      "requestIntro": "Syötä tämä koodi laitteella {name} salliaksesi pääsyn. Jos et pyytänyt tätä, älä salli sitä.",
-      "deny": "Älä salli",
-      "allow": "Salli",
-      "allowIntro": "Salli vain, jos yhdistät {name} juuri nyt."
-    },
     "errors": {
       "notACode": "Tämä ei ole Stellan pariliitoskoodi.",
       "codeIncomplete": "Pariliitoskoodi on puutteellinen. Kopioi se uudelleen.",
@@ -6351,31 +6327,7 @@
       "closed": "Tietokone sulki yhteyden.",
       "codeUsed": "Pariliitoskoodi on vanhentunut tai jo käytetty. Näytä uusi koodi tietokoneella.",
       "notPaired": "Tätä laitetta ei ole liitetty pariksi tuon tietokoneen kanssa.",
-      "nearbyUnavailable": "Tietokoneiden etsiminen tästä verkosta ei ole käytettävissä täällä.",
-      "nearbyOff": "Tietokoneiden etsiminen tästä verkosta on pois päältä. Ota se käyttöön kohdassa Asetukset.",
-      "nearbyBusy": "Tietokone vastaa toiselle laitteelle. Yritä hetken päästä uudelleen.",
-      "nearbyRefused": "Tietokone ei ota vastaan lähellä olevia laitteita.",
-      "nearbyNotLocal": "Tietokone muodostaa pariliitoksen lähellä oleviin laitteisiin vain omassa verkossaan. Käytä sen sijaan sen QR-koodia tai lyhyttä koodia.",
-      "nearbyPaused": {
-        "one": "Tietokone keskeytti lähipariliitokset liian monen yrityksen jälkeen. Yritä uudelleen {count} minuutin kuluttua tai käytä sen QR-koodia.",
-        "other": "Tietokone keskeytti lähipariliitokset liian monen yrityksen jälkeen. Yritä uudelleen {count} minuutin kuluttua tai käytä sen QR-koodia."
-      },
-      "nearbyDeclined": "Tietokone ei hyväksynyt pyyntöä.",
-      "nearbyDenied": "Tietokone ei sallinut sitä.",
-      "digitsNeeded": "Syötä tietokoneen näyttämät kuusi numeroa.",
-      "requestEnded": "Pyyntö päättyi. Pyydä tietokoneelta uudelleen.",
-      "digitsWrong": {
-        "one": "Numerot eivät täsmää. {count} yritys jäljellä.",
-        "other": "Numerot eivät täsmää. {count} yritystä jäljellä."
-      },
-      "digitsUsedUp": "Numerot eivät täsmänneet. Pyydä tietokoneelta uudelleen.",
-      "requestEndedByComputer": "Tietokone päätti pyynnön. Pyydä uudelleen.",
-      "serviceUnreachable": "Stellan pariliitospalveluun ei saatu yhteyttä. Tarkista internetyhteys tai käytä offline-koodia.",
-      "shortOff": "Lyhyet koodit ovat pois päältä tällä laitteella. Käytä offline-koodia.",
       "shortUsedUp": "Väärät yritykset käyttivät tämän pariliitoksen lyhyet koodit loppuun. Käytä QR-koodia tai aloita pariliitos alusta.",
-      "tooManyCodes": "Tästä verkosta tuli juuri liian monta koodia. Odota minuutti tai käytä offline-koodia.",
-      "serviceRefused": "Stellan pariliitospalvelu hylkäsi koodin ({status}). Käytä offline-koodia.",
-      "serviceBusy": "Stellan pariliitospalvelu on kiireinen. Yritä uudelleen tai käytä offline-koodia.",
       "shortFormat": "Koodissa pitäisi olla 9 kirjainta ja numeroa, esimerkiksi K7M-Q2X-49P.",
       "shortGone": "Koodi on vanhentunut tai sitä ei ole. Tarkista se tai näytä uusi koodi tietokoneella.",
       "tooManyTries": "Tästä verkosta tuli juuri liian monta yritystä. Odota minuutti ja yritä uudelleen.",

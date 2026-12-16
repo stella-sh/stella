@@ -69,8 +69,6 @@ export type P2pRequest =
   | { m: "turn.withdraw"; conversationId: string; clientMsgId: string }
   | { m: "file.read"; path: string; offset: number; length: number }
   | { m: "file.read"; drive: string; preview?: PagePreviewShape; version?: string; offset: number; length: number }
-  | { m: "file.open"; path: string }
-  | { m: "file.open"; drive: string; version: string }
   | { m: "file.put"; upload: string; name: string; mimeType?: string; offset: number; data: string; done: boolean }
   | { m: "rpc"; name: string; args: unknown }
   | { m: "live.sub"; id: string; view: string; args: unknown }
@@ -90,7 +88,6 @@ export type P2pHello = {
 
 export type P2pFileChunk = { data: string; size: number; offset: number; done: boolean; mimeType?: string; version?: string; mtimeMs?: number };
 export type P2pFilePut = { path: string } | { received: number };
-export type P2pFileTicket = { ticket: string; size: number; mimeType?: string; version?: string };
 
 export type P2pEvent =
   | { t: "conv"; ch: string; frame: string }
@@ -110,7 +107,7 @@ export type P2pDevice = {
 
 export type P2pComputerState =
   | { state: "idle" | "connecting" }
-  | { state: "online"; path?: { kind: "direct" | "relay" } | null }
+  | { state: "online" }
   | { state: "offline"; since?: number; reason?: string }
   | { state: "revoked" | "not_paired" };
 
@@ -130,13 +127,9 @@ export type P2pPairing = { code: string; url: string; expiresAt: number };
 
 export type P2pShortCode = P2pPairing & { short: string };
 
-export type P2pNearbyComputer = { id: string; name: string; platform: string; paired: boolean };
-
-export type P2pConfirmRequest = { request: number; code: string | null; device: { id: string; name: string; platform: string } };
-
 export type P2pPairResult = { computer: P2pComputer; conversationId: string | null };
 
-export type P2pStatus = { id: string; name: string; platform: string; relay: string | null; addrs: string[]; localNetwork?: boolean };
+export type P2pStatus = { id: string; name: string; platform: string; relay: string | null; addrs: string[] };
 
 export type P2pApi = {
   status(): Promise<P2pStatus>;
@@ -151,19 +144,6 @@ export type P2pApi = {
   createShortCode(owner?: number): Promise<P2pShortCode>;
   onShortCodeEnded(listener: (reason: string) => void): () => void;
   pair(code: string): Promise<P2pPairResult>;
-  localNetwork(): boolean;
-  subscribeLocalNetwork(listener: () => void): () => void;
-  setLocalNetwork(on: boolean): Promise<void>;
-  nearby(): P2pNearbyComputer[];
-  watchNearby(listener: () => void): () => void;
-  askNearby(id: string): Promise<void>;
-  confirmNearby(id: string, digits: string): Promise<P2pPairResult>;
-  cancelNearby(id: string): void;
-  onNearbyEnded(listener: (id: string, reason: string) => void): () => void;
-  confirming(): P2pConfirmRequest | null;
-  subscribeConfirming(listener: () => void): () => void;
-  allowNearby(request: number): Promise<void>;
-  denyNearby(request: number): Promise<void>;
   forgetComputer(id: string): Promise<void>;
   conversationFor(computerId: string): Promise<string | null>;
   computerForConversation(conversationId: string | null | undefined): P2pComputer | null;
@@ -201,12 +181,7 @@ export type P2pNodeEvent =
   | { kind: "device"; id: string; state: "accepted" | "paired" | "connected" | "disconnected" | "revoked" | "rejected"; device?: Omit<P2pDevice, "connected">; rev?: number }
   | ({ kind: "computer"; id: string; name?: string; rev?: number } & (P2pComputerState | { state: "paired" | "forgotten" }))
   | { kind: "pairing"; state: "used" | "expired" | "withdrawn" }
-  | { kind: "pairing"; state: "short_ended"; reason: string }
-  | ({ kind: "pairing"; state: "confirm" } & P2pConfirmRequest)
-  | { kind: "pairing"; state: "confirm_done"; request: number; result: string }
-  | ({ kind: "nearby"; state: "found" } & P2pNearbyComputer)
-  | { kind: "nearby"; id: string; state: "lost" }
-  | { kind: "nearby"; id: string; state: "ended"; reason: string };
+  | { kind: "pairing"; state: "short_ended"; reason: string };
 
 export type P2pTransport = {
   command<T = unknown>(name: string, args?: Record<string, unknown>): Promise<T>;

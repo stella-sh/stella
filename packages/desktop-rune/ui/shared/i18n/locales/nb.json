@@ -6276,17 +6276,14 @@
     "forgetBody": "Denne enheten slutter å koble til den. Chattene blir værende på den datamaskinen.",
     "computerChat": "Stella på {name}",
     "pair": {
-      "intro": "Skann dette med Stella på telefonen. På en annen datamaskin skriver du inn koden nedenfor i Stella under Bruk Stella på en annen datamaskin.",
-      "copy": "Kopier kode",
+      "intro": "Skann med Stella på telefonen eller skriv inn koden nedenfor på en annen datamaskin.",
+      "scan": "Skann dette med Stella på telefonen.",
       "shortLabel": "Kort paringskode",
-      "useOffline": "Bruk frakoblet kode",
-      "noShort": "Korte koder trenger internett. Lim inn denne koden på den andre datamaskinen i stedet.",
       "finishing": "Venter på at {name} skal fullføre tilkoblingen…"
     },
     "enter": {
       "title": "Bruk Stella på en annen datamaskin",
       "intro": "Skriv inn koden fra Innstillinger › Konto › Koble til en enhet på den datamaskinen.",
-      "introAfterNearby": "Eller skriv inn koden fra Innstillinger › Konto › Koble til en enhet på den datamaskinen.",
       "label": "Kode",
       "connect": "Koble til",
       "connecting": "Kobler til …"
@@ -6296,7 +6293,6 @@
       "lastSeen": "Sist sett {time}",
       "notYet": "Ikke tilkoblet ennå",
       "online": "På nett",
-      "onlineRelay": "På nett via et relé",
       "offline": "I dvale eller frakoblet",
       "updateComputer": "Stella må oppdateres",
       "updateDevice": "Oppdater Stella her for å koble til",
@@ -6318,26 +6314,6 @@
       "appsTitle": "Apper på {name}",
       "memoryEmpty": "Ingenting er lagret ennå."
     },
-    "local": {
-      "label": "Finn enheter på dette nettverket",
-      "description": "Telefoner og datamaskiner på samme nettverk kan kobles sammen uten kode. Datamaskinen kan be om tilgang til det lokale nettverket."
-    },
-    "nearby": {
-      "title": "Datamaskiner i nærheten",
-      "looking": "Ser etter datamaskiner på dette nettverket…",
-      "waiting": "Tillat det på {name} for å fortsette.",
-      "connectTo": "Koble til {name}",
-      "digitsTitle": "Koble til {name}",
-      "digitsIntro": "Skriv inn de seks sifrene som {name} viser nå.",
-      "digitsLabel": "Sekssifret kode",
-      "denied": "{name} tillot det ikke.",
-      "ended": "{name} avsluttet forespørselen. Prøv igjen.",
-      "requestTitle": "{name} vil bruke Stella på denne datamaskinen",
-      "requestIntro": "Skriv inn denne koden på {name} for å gi tilgang. Ikke tillat det hvis du ikke ba om dette.",
-      "deny": "Ikke tillat",
-      "allow": "Tillat",
-      "allowIntro": "Tillat det bare hvis du kobler til {name} akkurat nå."
-    },
     "errors": {
       "notACode": "Det er ikke en paringskode for Stella.",
       "codeIncomplete": "Paringskoden er ufullstendig. Kopier den på nytt.",
@@ -6351,31 +6327,7 @@
       "closed": "Datamaskinen lukket tilkoblingen.",
       "codeUsed": "Paringskoden er utløpt eller allerede brukt. Vis en ny på datamaskinen.",
       "notPaired": "Denne enheten er ikke paret med den datamaskinen.",
-      "nearbyUnavailable": "Søk etter datamaskiner på dette nettverket er ikke tilgjengelig her.",
-      "nearbyOff": "Søk etter datamaskiner på dette nettverket er slått av. Slå det på i Innstillinger.",
-      "nearbyBusy": "Datamaskinen svarer en annen enhet akkurat nå. Prøv igjen om et øyeblikk.",
-      "nearbyRefused": "Datamaskinen tar ikke imot enheter i nærheten.",
-      "nearbyNotLocal": "Datamaskinen parer bare enheter i nærheten på sitt eget nettverk. Bruk QR-koden eller den korte koden i stedet.",
-      "nearbyPaused": {
-        "one": "Datamaskinen har satt paring i nærheten på pause etter for mange forsøk. Prøv igjen om {count} minutt, eller bruk QR-koden.",
-        "other": "Datamaskinen har satt paring i nærheten på pause etter for mange forsøk. Prøv igjen om {count} minutter, eller bruk QR-koden."
-      },
-      "nearbyDeclined": "Datamaskinen godtok ikke forespørselen.",
-      "nearbyDenied": "Datamaskinen tillot det ikke.",
-      "digitsNeeded": "Skriv inn de seks sifrene som vises på datamaskinen.",
-      "requestEnded": "Forespørselen er avsluttet. Spør datamaskinen på nytt.",
-      "digitsWrong": {
-        "one": "Sifrene stemmer ikke. {count} forsøk igjen.",
-        "other": "Sifrene stemmer ikke. {count} forsøk igjen."
-      },
-      "digitsUsedUp": "Sifrene stemte ikke. Spør datamaskinen på nytt.",
-      "requestEndedByComputer": "Datamaskinen avsluttet forespørselen. Spør den på nytt.",
-      "serviceUnreachable": "Fikk ikke kontakt med Stellas paringstjeneste. Sjekk internettilkoblingen, eller bruk den frakoblede koden.",
-      "shortOff": "Korte koder er slått av på denne enheten. Bruk den frakoblede koden.",
       "shortUsedUp": "Feil forsøk har brukt opp de korte kodene for denne paringen. Bruk QR-koden, eller start paringen på nytt.",
-      "tooManyCodes": "For mange koder fra dette nettverket akkurat nå. Vent et minutt, eller bruk den frakoblede koden.",
-      "serviceRefused": "Stellas paringstjeneste avviste koden ({status}). Bruk den frakoblede koden.",
-      "serviceBusy": "Stellas paringstjeneste er opptatt. Prøv igjen, eller bruk den frakoblede koden.",
       "shortFormat": "Koden skal ha 9 bokstaver og tall, for eksempel K7M-Q2X-49P.",
       "shortGone": "Koden er utløpt eller finnes ikke. Sjekk den, eller vis en ny på datamaskinen.",
       "tooManyTries": "For mange forsøk fra dette nettverket akkurat nå. Vent et minutt, og prøv igjen.",

@@ -6276,17 +6276,14 @@
     "forgetBody": "Dit apparaat maakt er geen verbinding meer mee. De chats blijven op die computer.",
     "computerChat": "Stella op {name}",
     "pair": {
-      "intro": "Scan dit met Stella op je telefoon. Voer op een andere computer de code hieronder in Stella in onder ‘Stella van een andere computer gebruiken’.",
-      "copy": "Code kopiëren",
+      "intro": "Scan met Stella op je telefoon of voer de onderstaande code in op een andere computer.",
+      "scan": "Scan dit met Stella op je telefoon.",
       "shortLabel": "Korte koppelcode",
-      "useOffline": "Offlinecode gebruiken",
-      "noShort": "Korte codes hebben internet nodig. Plak in plaats daarvan deze code op de andere computer.",
       "finishing": "Wachten tot {name} klaar is met verbinden…"
     },
     "enter": {
       "title": "Stella van een andere computer gebruiken",
       "intro": "Voer de code in uit Instellingen › Account › Apparaat verbinden op die computer.",
-      "introAfterNearby": "Of voer de code in uit Instellingen › Account › Apparaat verbinden op die computer.",
       "label": "Code",
       "connect": "Verbinden",
       "connecting": "Verbinden…"
@@ -6296,7 +6293,6 @@
       "lastSeen": "Laatst gezien {time}",
       "notYet": "Nog niet verbonden",
       "online": "Online",
-      "onlineRelay": "Online via een relay",
       "offline": "In slaapstand of offline",
       "updateComputer": "Stella moet worden bijgewerkt",
       "updateDevice": "Werk Stella hier bij om te verbinden",
@@ -6318,26 +6314,6 @@
       "appsTitle": "Apps van {name}",
       "memoryEmpty": "Nog niets opgeslagen."
     },
-    "local": {
-      "label": "Apparaten op dit netwerk zoeken",
-      "description": "Telefoons en computers op hetzelfde netwerk kunnen zonder code koppelen. Je computer kan vragen om toegang tot het lokale netwerk."
-    },
-    "nearby": {
-      "title": "Computers in de buurt",
-      "looking": "Zoeken naar computers op dit netwerk…",
-      "waiting": "Sta het toe op {name} om verder te gaan.",
-      "connectTo": "Verbinden met {name}",
-      "digitsTitle": "Verbinden met {name}",
-      "digitsIntro": "Voer de zes cijfers in die {name} nu toont.",
-      "digitsLabel": "Code van zes cijfers",
-      "denied": "{name} heeft het niet toegestaan.",
-      "ended": "{name} heeft het verzoek beëindigd. Probeer het opnieuw.",
-      "requestTitle": "{name} wil Stella op deze computer gebruiken",
-      "requestIntro": "Voer deze code in op {name} om toegang te geven. Sta het niet toe als je hier niet om hebt gevraagd.",
-      "deny": "Niet toestaan",
-      "allow": "Toestaan",
-      "allowIntro": "Sta het alleen toe als je {name} nu aan het verbinden bent."
-    },
     "errors": {
       "notACode": "Dat is geen koppelcode van Stella.",
       "codeIncomplete": "Die koppelcode is onvolledig. Kopieer hem opnieuw.",
@@ -6351,31 +6327,7 @@
       "closed": "De computer heeft de verbinding gesloten.",
       "codeUsed": "Die koppelcode is verlopen of al gebruikt. Toon een nieuwe op de computer.",
       "notPaired": "Dit apparaat is niet gekoppeld aan die computer.",
-      "nearbyUnavailable": "Computers op dit netwerk zoeken is hier niet beschikbaar.",
-      "nearbyOff": "Computers op dit netwerk zoeken staat uit. Zet het aan in Instellingen.",
-      "nearbyBusy": "Die computer reageert op een ander apparaat. Probeer het zo opnieuw.",
-      "nearbyRefused": "Die computer accepteert geen apparaten in de buurt.",
-      "nearbyNotLocal": "Die computer koppelt apparaten in de buurt alleen op zijn eigen netwerk. Gebruik in plaats daarvan de QR-code of korte code.",
-      "nearbyPaused": {
-        "one": "Die computer heeft koppelen in de buurt gepauzeerd na te veel pogingen. Probeer het over {count} minuut opnieuw, of gebruik de QR-code.",
-        "other": "Die computer heeft koppelen in de buurt gepauzeerd na te veel pogingen. Probeer het over {count} minuten opnieuw, of gebruik de QR-code."
-      },
-      "nearbyDeclined": "Die computer heeft het verzoek niet geaccepteerd.",
-      "nearbyDenied": "Die computer heeft het niet toegestaan.",
-      "digitsNeeded": "Voer de zes cijfers in die de computer toont.",
-      "requestEnded": "Dat verzoek is beëindigd. Vraag het de computer opnieuw.",
-      "digitsWrong": {
-        "one": "Die cijfers kloppen niet. Nog {count} poging over.",
-        "other": "Die cijfers kloppen niet. Nog {count} pogingen over."
-      },
-      "digitsUsedUp": "Die cijfers klopten niet. Vraag het de computer opnieuw.",
-      "requestEndedByComputer": "De computer heeft het verzoek beëindigd. Vraag het opnieuw.",
-      "serviceUnreachable": "De koppeldienst van Stella is niet bereikbaar. Controleer de internetverbinding of gebruik de offlinecode.",
-      "shortOff": "Korte codes staan uit op dit apparaat. Gebruik de offlinecode.",
       "shortUsedUp": "Door verkeerde pogingen zijn de korte codes voor deze koppeling op. Gebruik de QR-code of begin opnieuw met koppelen.",
-      "tooManyCodes": "Net te veel codes vanaf dit netwerk. Wacht een minuut of gebruik de offlinecode.",
-      "serviceRefused": "De koppeldienst van Stella heeft de code geweigerd ({status}). Gebruik de offlinecode.",
-      "serviceBusy": "De koppeldienst van Stella is druk. Probeer het opnieuw of gebruik de offlinecode.",
       "shortFormat": "Die code moet uit 9 letters en cijfers bestaan, zoals K7M-Q2X-49P.",
       "shortGone": "Die code is verlopen of bestaat niet. Controleer hem of toon een nieuwe op de computer.",
       "tooManyTries": "Net te veel pogingen vanaf dit netwerk. Wacht een minuut en probeer het opnieuw.",

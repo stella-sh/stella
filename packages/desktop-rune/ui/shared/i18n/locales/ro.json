@@ -6360,17 +6360,14 @@
     "forgetBody": "Acest dispozitiv nu se mai conectează la el. Conversațiile rămân pe acel computer.",
     "computerChat": "Stella de pe {name}",
     "pair": {
-      "intro": "Scanează cu Stella de pe telefon. Pe alt computer, introdu codul de mai jos în Stella, la „Folosește Stella de pe alt computer”.",
-      "copy": "Copiază codul",
+      "intro": "Scanează cu Stella de pe telefon sau introdu codul de mai jos pe alt computer.",
+      "scan": "Scanează cu Stella de pe telefon.",
       "shortLabel": "Cod scurt de asociere",
-      "useOffline": "Folosește codul offline",
-      "noShort": "Codurile scurte au nevoie de internet. Lipește în schimb acest cod pe celălalt computer.",
       "finishing": "Se așteaptă ca {name} să termine conectarea…"
     },
     "enter": {
       "title": "Folosește Stella de pe alt computer",
       "intro": "Introdu codul din Setări › Cont › Conectează un dispozitiv de pe acel computer.",
-      "introAfterNearby": "Sau introdu codul din Setări › Cont › Conectează un dispozitiv de pe acel computer.",
       "label": "Cod",
       "connect": "Conectează",
       "connecting": "Se conectează…"
@@ -6380,7 +6377,6 @@
       "lastSeen": "Văzut {time}",
       "notYet": "Încă neconectat",
       "online": "Online",
-      "onlineRelay": "Online printr-un releu",
       "offline": "În repaus sau offline",
       "updateComputer": "Stella trebuie actualizată",
       "updateDevice": "Actualizează Stella aici pentru a te conecta",
@@ -6402,26 +6398,6 @@
       "appsTitle": "Aplicațiile lui {name}",
       "memoryEmpty": "Nimic salvat încă."
     },
-    "local": {
-      "label": "Găsește dispozitive în această rețea",
-      "description": "Telefoanele și computerele din aceeași rețea se pot asocia fără cod. Computerul poate cere permisiunea de acces la rețeaua locală."
-    },
-    "nearby": {
-      "title": "Computere din apropiere",
-      "looking": "Se caută computere în această rețea…",
-      "waiting": "Permite pe {name} pentru a continua.",
-      "connectTo": "Conectează-te la {name}",
-      "digitsTitle": "Conectează-te la {name}",
-      "digitsIntro": "Introdu cele șase cifre afișate acum de {name}.",
-      "digitsLabel": "Cod din șase cifre",
-      "denied": "{name} nu a permis conectarea.",
-      "ended": "{name} a încheiat cererea. Încearcă din nou.",
-      "requestTitle": "{name} vrea să folosească Stella de pe acest computer",
-      "requestIntro": "Introdu acest cod pe {name} pentru a permite accesul. Dacă nu ai cerut asta, nu permite.",
-      "deny": "Nu permite",
-      "allow": "Permite",
-      "allowIntro": "Permite doar dacă conectezi {name} chiar acum."
-    },
     "errors": {
       "notACode": "Acesta nu este un cod de asociere Stella.",
       "codeIncomplete": "Codul de asociere este incomplet. Copiază-l din nou.",
@@ -6435,33 +6411,7 @@
       "closed": "Computerul a închis conexiunea.",
       "codeUsed": "Codul de asociere a expirat sau a fost deja folosit. Afișează unul nou pe computer.",
       "notPaired": "Acest dispozitiv nu este asociat cu acel computer.",
-      "nearbyUnavailable": "Găsirea computerelor din această rețea nu este disponibilă aici.",
-      "nearbyOff": "Găsirea computerelor din această rețea este dezactivată. Activeaz-o din Setări.",
-      "nearbyBusy": "Computerul răspunde acum altui dispozitiv. Încearcă din nou peste câteva momente.",
-      "nearbyRefused": "Computerul nu acceptă dispozitive din apropiere.",
-      "nearbyNotLocal": "Computerul asociază dispozitive din apropiere doar în propria rețea. Folosește în schimb codul QR sau codul scurt al acestuia.",
-      "nearbyPaused": {
-        "few": "Computerul a întrerupt asocierea din apropiere după prea multe încercări. Încearcă din nou peste {count} minute sau folosește codul QR al acestuia.",
-        "one": "Computerul a întrerupt asocierea din apropiere după prea multe încercări. Încearcă din nou peste {count} minut sau folosește codul QR al acestuia.",
-        "other": "Computerul a întrerupt asocierea din apropiere după prea multe încercări. Încearcă din nou peste {count} de minute sau folosește codul QR al acestuia."
-      },
-      "nearbyDeclined": "Computerul nu a acceptat solicitarea.",
-      "nearbyDenied": "Computerul nu a permis.",
-      "digitsNeeded": "Introdu cele șase cifre afișate pe computer.",
-      "requestEnded": "Solicitarea s-a încheiat. Cere din nou de pe computer.",
-      "digitsWrong": {
-        "few": "Cifrele nu se potrivesc. Au mai rămas {count} încercări.",
-        "one": "Cifrele nu se potrivesc. A mai rămas {count} încercare.",
-        "other": "Cifrele nu se potrivesc. Au mai rămas {count} de încercări."
-      },
-      "digitsUsedUp": "Cifrele nu s-au potrivit. Cere din nou de pe computer.",
-      "requestEndedByComputer": "Computerul a încheiat solicitarea. Cere din nou.",
-      "serviceUnreachable": "Serviciul de asociere Stella nu a putut fi contactat. Verifică conexiunea la internet sau folosește codul offline.",
-      "shortOff": "Codurile scurte sunt dezactivate pe acest dispozitiv. Folosește codul offline.",
       "shortUsedUp": "Încercările greșite au epuizat codurile scurte pentru această asociere. Folosește codul QR sau reia asocierea de la început.",
-      "tooManyCodes": "Prea multe coduri din această rețea chiar acum. Așteaptă un minut sau folosește codul offline.",
-      "serviceRefused": "Serviciul de asociere Stella a refuzat codul ({status}). Folosește codul offline.",
-      "serviceBusy": "Serviciul de asociere Stella este ocupat. Încearcă din nou sau folosește codul offline.",
       "shortFormat": "Codul trebuie să aibă 9 litere și cifre, de exemplu K7M-Q2X-49P.",
       "shortGone": "Codul a expirat sau nu există. Verifică-l sau afișează unul nou pe computer.",
       "tooManyTries": "Prea multe încercări din această rețea chiar acum. Așteaptă un minut și încearcă din nou.",

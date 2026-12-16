@@ -6444,17 +6444,14 @@
     "forgetBody": "To urządzenie przestanie się z nim łączyć. Czaty zostaną na tamtym komputerze.",
     "computerChat": "Stella na {name}",
     "pair": {
-      "intro": "Zeskanuj to za pomocą Stella na telefonie. Na innym komputerze wpisz poniższy kod w Stella w sekcji „Użyj Stelli z innego komputera”.",
-      "copy": "Kopiuj kod",
+      "intro": "Zeskanuj kod w aplikacji Stella na telefonie lub wpisz poniższy kod na innym komputerze.",
+      "scan": "Zeskanuj to za pomocą Stella na telefonie.",
       "shortLabel": "Krótki kod parowania",
-      "useOffline": "Użyj kodu offline",
-      "noShort": "Krótkie kody wymagają internetu. Zamiast tego wklej ten kod na drugim komputerze.",
       "finishing": "Czekam, aż {name} zakończy łączenie…"
     },
     "enter": {
       "title": "Użyj Stelli z innego komputera",
       "intro": "Wpisz kod z Ustawienia › Konto › Połącz urządzenie na tamtym komputerze.",
-      "introAfterNearby": "Albo wpisz kod z Ustawienia › Konto › Połącz urządzenie na tamtym komputerze.",
       "label": "Kod",
       "connect": "Połącz",
       "connecting": "Łączenie…"
@@ -6464,7 +6461,6 @@
       "lastSeen": "Ostatnio widziane {time}",
       "notYet": "Jeszcze nie połączono",
       "online": "Online",
-      "onlineRelay": "Online przez przekaźnik",
       "offline": "Uśpiony lub offline",
       "updateComputer": "Wymaga aktualizacji Stelli",
       "updateDevice": "Zaktualizuj tu Stellę, aby się połączyć",
@@ -6486,26 +6482,6 @@
       "appsTitle": "Aplikacje: {name}",
       "memoryEmpty": "Nic jeszcze nie zapisano."
     },
-    "local": {
-      "label": "Szukaj urządzeń w tej sieci",
-      "description": "Telefony i komputery w tej samej sieci mogą się sparować bez kodu. Komputer może poprosić o zgodę na dostęp do sieci lokalnej."
-    },
-    "nearby": {
-      "title": "Pobliskie komputery",
-      "looking": "Szukanie komputerów w tej sieci…",
-      "waiting": "Zezwól na {name}, aby kontynuować.",
-      "connectTo": "Połącz z {name}",
-      "digitsTitle": "Połącz z {name}",
-      "digitsIntro": "Wpisz sześć cyfr wyświetlanych teraz na {name}.",
-      "digitsLabel": "Sześciocyfrowy kod",
-      "denied": "{name} nie zezwolił na połączenie.",
-      "ended": "{name} zakończył prośbę. Spróbuj ponownie.",
-      "requestTitle": "{name} chce używać Stella na tym komputerze",
-      "requestIntro": "Wpisz ten kod na {name}, aby zezwolić na dostęp. Jeśli nie proszono o to, nie zezwalaj.",
-      "deny": "Nie zezwalaj",
-      "allow": "Zezwól",
-      "allowIntro": "Zezwól tylko wtedy, gdy właśnie łączysz {name}."
-    },
     "errors": {
       "notACode": "To nie jest kod parowania Stelli.",
       "codeIncomplete": "Ten kod parowania jest niepełny. Skopiuj go ponownie.",
@@ -6519,35 +6495,7 @@
       "closed": "Komputer zamknął połączenie.",
       "codeUsed": "Ten kod parowania wygasł lub został już użyty. Wyświetl nowy na komputerze.",
       "notPaired": "To urządzenie nie jest sparowane z tym komputerem.",
-      "nearbyUnavailable": "Wyszukiwanie komputerów w tej sieci nie jest tu dostępne.",
-      "nearbyOff": "Wyszukiwanie komputerów w tej sieci jest wyłączone. Włącz je w Ustawieniach.",
-      "nearbyBusy": "Ten komputer odpowiada teraz innemu urządzeniu. Spróbuj ponownie za chwilę.",
-      "nearbyRefused": "Ten komputer nie przyjmuje pobliskich urządzeń.",
-      "nearbyNotLocal": "Ten komputer paruje pobliskie urządzenia tylko we własnej sieci. Użyj zamiast tego jego kodu QR lub krótkiego kodu.",
-      "nearbyPaused": {
-        "few": "Ten komputer wstrzymał parowanie w pobliżu po zbyt wielu próbach. Spróbuj ponownie za {count} minuty lub użyj jego kodu QR.",
-        "many": "Ten komputer wstrzymał parowanie w pobliżu po zbyt wielu próbach. Spróbuj ponownie za {count} minut lub użyj jego kodu QR.",
-        "one": "Ten komputer wstrzymał parowanie w pobliżu po zbyt wielu próbach. Spróbuj ponownie za {count} minutę lub użyj jego kodu QR.",
-        "other": "Ten komputer wstrzymał parowanie w pobliżu po zbyt wielu próbach. Spróbuj ponownie za {count} minuty lub użyj jego kodu QR."
-      },
-      "nearbyDeclined": "Ten komputer nie przyjął prośby.",
-      "nearbyDenied": "Ten komputer na to nie pozwolił.",
-      "digitsNeeded": "Wpisz sześć cyfr widocznych na komputerze.",
-      "requestEnded": "Ta prośba wygasła. Poproś komputer ponownie.",
-      "digitsWrong": {
-        "few": "Cyfry się nie zgadzają. Zostały {count} próby.",
-        "many": "Cyfry się nie zgadzają. Zostało {count} prób.",
-        "one": "Cyfry się nie zgadzają. Została {count} próba.",
-        "other": "Cyfry się nie zgadzają. Zostało {count} próby."
-      },
-      "digitsUsedUp": "Cyfry się nie zgadzały. Poproś komputer ponownie.",
-      "requestEndedByComputer": "Komputer zakończył prośbę. Poproś go ponownie.",
-      "serviceUnreachable": "Nie udało się połączyć z usługą parowania Stelli. Sprawdź połączenie z internetem lub użyj kodu offline.",
-      "shortOff": "Krótkie kody są wyłączone na tym urządzeniu. Użyj kodu offline.",
       "shortUsedUp": "Błędne próby wyczerpały krótkie kody dla tego parowania. Użyj kodu QR lub zacznij parowanie od nowa.",
-      "tooManyCodes": "Przed chwilą z tej sieci przyszło zbyt wiele kodów. Poczekaj minutę lub użyj kodu offline.",
-      "serviceRefused": "Usługa parowania Stelli odrzuciła kod ({status}). Użyj kodu offline.",
-      "serviceBusy": "Usługa parowania Stelli jest zajęta. Spróbuj ponownie lub użyj kodu offline.",
       "shortFormat": "Kod powinien mieć 9 liter i cyfr, na przykład K7M-Q2X-49P.",
       "shortGone": "Ten kod wygasł lub nie istnieje. Sprawdź go lub wyświetl nowy na komputerze.",
       "tooManyTries": "Przed chwilą z tej sieci było zbyt wiele prób. Poczekaj minutę i spróbuj ponownie.",

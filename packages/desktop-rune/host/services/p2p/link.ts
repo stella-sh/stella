@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -19,15 +19,6 @@ const readJson = (path: string): Record<string, unknown> | null => {
   } catch {
     return null;
   }
-};
-
-const settingsPath = () => join(p2pDataDir(), "settings.json");
-
-export const localNetworkSetting = (): boolean => readJson(settingsPath())?.localNetwork === true;
-
-export const saveLocalNetworkSetting = (on: boolean) => {
-  mkdirSync(p2pDataDir(), { recursive: true, mode: 0o700 });
-  writeFileSync(settingsPath(), `${JSON.stringify({ ...readJson(settingsPath()), localNetwork: on }, null, 2)}\n`, { mode: 0o600 });
 };
 
 export const hasPairedPeers = (): boolean => {
@@ -82,8 +73,6 @@ const ensureEngineEventPump = () => {
 // socket over gets to finish before the host takes it back.
 let fastSocket: Socket | null = null;
 let fastReady = false;
-let bulkSocket: { port: number; token: string } | null = null;
-let fastDownReason = "the engine's device link socket hasn't answered yet";
 const FAST_RETRY_MIN_MS = 100;
 const FAST_RETRY_MAX_MS = 10_000;
 const LEGACY_RETRY_MIN_MS = 5_000;
@@ -157,9 +146,7 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
         if (fastSocket === sock && !retired && epoch === linkEpoch) {
           fastReady = true;
           readied = true;
-          bulkSocket = msg.bulk === 1 ? { port, token } : null;
           fastSideClients = typeof msg.clients === "number";
-          if (msg.bulk !== 1) fastDownReason = "this engine predates stella/bulk/1";
           fastUpSince = Date.now();
           finish(true);
         } else {
@@ -169,7 +156,6 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
         return;
       }
       if (msg.t === "refused") {
-        fastDownReason = `the engine refused the channel (${typeof msg.error === "string" ? msg.error : "no reason given"})`;
         sock.destroy();
         finish(false);
         return;
@@ -239,7 +225,6 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
         fastReady = false;
         rejectAllFastPending("The device link channel closed.");
         if (readied && !retired && epoch === linkEpoch) {
-          fastDownReason = "the engine's command channel dropped (reopening)";
           if (Date.now() - fastUpSince >= FAST_STABLE_MS) fastRetryMs = fastSideClients ? FAST_RETRY_MIN_MS : LEGACY_RETRY_MIN_MS;
           if (!fastDropLogged) {
             fastDropLogged = true;
@@ -248,7 +233,6 @@ const openFastChannel = (port: number, token: string, epoch: number): Promise<bo
           scheduleFastReconnect(epoch);
         }
       }
-      if (!readied && error) fastDownReason = `the engine's device link socket didn't answer (${error.message})`;
       finish(false);
     };
     sock.on("error", onDown);
@@ -279,8 +263,6 @@ const scheduleFastReconnect = (epoch: number) => {
     if (retired || epoch !== linkEpoch || (fastSocket && fastReady)) return;
     const creds = readIpcCredentials();
     if (!creds) {
-      fastDownReason = "the engine's device link socket is gone (no .ipc.json)";
-      bulkSocket = null;
       return scheduleFastReconnect(epoch);
     }
     void openFastChannel(creds.port, creds.token, epoch).then((ok) => {
@@ -304,7 +286,6 @@ export const disposeFastLink = () => {
   retired = true;
   linkEpoch += 1;
   clearFastReconnect();
-  bulkSocket = null;
   fastRetryMs = FAST_RETRY_MIN_MS;
   fastSideClients = true;
   fastDropLogged = false;
@@ -336,23 +317,6 @@ const fastCommand = <T>(name: string, args: Record<string, unknown>, epoch: numb
   });
 };
 
-export const fastCredentials = (): { port: number; token: string } | { reason: string } => {
-  if (!linkReady || retired) return { reason: "the device link isn't running" };
-  const known = bulkSocket;
-  if (!known) return { reason: fastDownReason };
-  const creds = readIpcCredentials();
-  if (creds && creds.port === known.port && creds.token === known.token) return creds;
-  bulkSocket = null;
-  fastDownReason = "the engine restarted its device link socket (reopening)";
-  if (!fastRetryTimer) {
-    disposeFastSocket("The device link reconnected.");
-    scheduleFastReconnect(linkEpoch);
-  }
-  return { reason: fastDownReason };
-};
-
-export const linkStarted = () => started !== null && !retired;
-
 export const engineTransport: P2pTransport = {
   command: <T>(name: string, args: Record<string, unknown> = {}) => {
     if (retired) return Promise.reject(new Error("The device link stopped."));
@@ -381,8 +345,6 @@ export const startLink = (): Promise<P2pStatus> => {
     dataDir: p2pDataDir(),
     name: computerName(),
     platform: process.platform,
-    localNetwork: localNetworkSetting(),
-    relay: process.env.STELLA_P2P_RELAY || "default",
     rendezvous: process.env.STELLA_P2P_RENDEZVOUS || "default",
   })
     .then(async (status) => {
@@ -390,7 +352,6 @@ export const startLink = (): Promise<P2pStatus> => {
         throw new Error("The device link stopped.");
       }
       const creds = readIpcCredentials();
-      if (!creds) fastDownReason = "this engine has no loopback device link socket";
       if (creds && !(await openFastChannel(creds.port, creds.token, epoch)) && !retired && epoch === linkEpoch) {
         scheduleFastReconnect(epoch);
       }

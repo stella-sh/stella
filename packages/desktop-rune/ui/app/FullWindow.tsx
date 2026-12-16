@@ -19,7 +19,6 @@ import { TelemetryPreferenceBridge } from "@/features/cloud/TelemetryPreferenceB
 import { PlanStartedBridge } from "@/features/anonymous-counts/PlanStartedBridge";
 import { EmotesPreferenceBridge } from "@/features/emotes/EmotesPreferenceBridge";
 import { SelfHostLayer } from "@/global/self-host/SelfHostLayer";
-import { NearbyRequestLayer } from "../global/devices/NearbyRequestLayer";
 import { platformCapabilities } from "@/platform/capabilities";
 import { prefetchAuthSessionBeforeRender } from "@/global/auth/services/auth-session";
 import { seedBackendAccountBeforeRender } from "@/global/auth/hooks/use-cloud-conversation-session";
@@ -114,7 +113,6 @@ function App() {
         {platformCapabilities.nativeBridges ? <DeviceWorkOfferLayer /> : null}
         {platformCapabilities.nativeBridges ? <SavedValuesDeviceLayer /> : null}
         {platformCapabilities.nativeBridges ? <SelfHostLayer /> : null}
-        {platformCapabilities.nativeBridges ? <NearbyRequestLayer /> : null}
         <FullShell />
       </ChatStoreProvider>
       <LookRuntime />
