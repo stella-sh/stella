@@ -17,7 +17,10 @@ import {
   type GatewayUsageEvent,
   type GatewayUsageTokens,
 } from "@stella/contracts/gateway/usage";
-import { validateConnectedCloudBinding } from "@stella/model-catalog/cloud-binding";
+import {
+  nativeUpstreamModel,
+  validateConnectedCloudBinding,
+} from "@stella/model-catalog/cloud-binding";
 import {
   connectedCredentialForwardHeaders,
   connectedCredentialUpstreamUrl,
@@ -31,12 +34,11 @@ import {
 import { billingControl } from "./billing-control.js";
 import { chatGptRefusal, readChatGptLimit } from "./chatgpt-failover.js";
 import { GatewayError } from "./errors.js";
-import { nativeUpload } from "./native-upload.js";
+import { streamNativeBody } from "./native-stream-body.js";
 import {
   agentTypeFrom,
   createUpstreamController,
   ownedResponseBody,
-  readJsonObject,
   requestIdFrom,
   type GatewayDeps,
 } from "./request-util.js";
@@ -66,10 +68,16 @@ const ALL_CHATGPT_ACCOUNTS_LIMITED =
 const MOVING_TO_OTHER_ACCOUNT =
   "This ChatGPT account reached its rate limit, so Stella is switching to your other one.";
 
-export const subscriptionLimitOf = (status: number, bodyText: string): boolean => {
+export const subscriptionLimitOf = (
+  status: number,
+  bodyText: string,
+): boolean => {
   if (status !== 429) return false;
   try {
-    const parsed = JSON.parse(bodyText) as { error?: unknown; detail?: unknown };
+    const parsed = JSON.parse(bodyText) as {
+      error?: unknown;
+      detail?: unknown;
+    };
     const candidate = parsed.error ?? parsed.detail;
     return (
       Boolean(candidate) &&
@@ -222,33 +230,46 @@ export const handleNativeRelay = async (args: {
     agentTypeFrom(request) ?? claims.agentTypes?.[0] ?? "general";
   assertAgentTypeAllowed(claims, agentType);
 
-  const requestJson = await readJsonObject(request);
-  const requestedModel =
-    typeof requestJson.model === "string" ? requestJson.model.trim() : "";
-  if (!requestedModel) {
-    throw new GatewayError(
-      400,
-      "bad_request",
-      "The request body must name a model.",
-    );
-  }
-  if (requestJson.service_tier === "priority" && !turn.execution.fastMode) {
-    throw new GatewayError(403, "execution_mismatch", "This turn was not admitted for ChatGPT fast mode.");
-  }
-  const binding = validateConnectedCloudBinding({
-    execution: turn.execution,
-    credentialProvider: credential,
-    requestedModel,
-    requestPathname: pathname,
-    requestJson,
-  });
-  if (!binding.ok) {
-    throw new GatewayError(
-      binding.error.status,
-      binding.error.status === 403 ? "execution_mismatch" : "bad_request",
-      binding.error.message,
-    );
-  }
+  // The body streams through: these are known once it has been read, and the upload is refused before its end
+  // otherwise (see native-stream-body.ts).
+  let requestedModel = "";
+  let binding: { nativeModel: string; requestKind: string } = {
+    nativeModel: "",
+    requestKind: "",
+  };
+  const checkRequest = (requestJson: Record<string, unknown>): void => {
+    requestedModel =
+      typeof requestJson.model === "string" ? requestJson.model.trim() : "";
+    if (!requestedModel) {
+      throw new GatewayError(
+        400,
+        "bad_request",
+        "The request body must name a model.",
+      );
+    }
+    if (requestJson.service_tier === "priority" && !turn.execution.fastMode) {
+      throw new GatewayError(
+        403,
+        "execution_mismatch",
+        "This turn was not admitted for ChatGPT fast mode.",
+      );
+    }
+    const checked = validateConnectedCloudBinding({
+      execution: turn.execution,
+      credentialProvider: credential,
+      requestedModel,
+      requestPathname: pathname,
+      requestJson,
+    });
+    if (!checked.ok) {
+      throw new GatewayError(
+        checked.error.status,
+        checked.error.status === 403 ? "execution_mismatch" : "bad_request",
+        checked.error.message,
+      );
+    }
+    binding = checked;
+  };
 
   let access = await engineAccessFor(env, claims, credential, deps.now());
   const credentialOf = (from: EngineAccessResponse): NativeRelayCredential => ({
@@ -328,24 +349,42 @@ export const handleNativeRelay = async (args: {
     maxDurationMs: GATEWAY_UPSTREAM_MAX_DURATION_MS,
   });
   let upstream: Response;
+  let bodyRefusal: GatewayError | undefined;
   let subscriptionLimitReached = false;
   try {
-    const upload = nativeUpload({ requestJson, upstreamModel: binding.nativeModel, userCredential }, {
-      fetch: deps.fetch,
-      backendOrigin: env.STELLA_BACKEND_URL,
-      bucket: env.CONVERSATION_IMAGES,
-      ownerId: claims.sub,
-      signal: controller.signal,
-      traceId,
+    const upload = streamNativeBody(request.body, {
+      upstreamModel: nativeUpstreamModel,
+      check: checkRequest,
+      images: {
+        fetch: deps.fetch,
+        backendOrigin: env.STELLA_BACKEND_URL,
+        bucket: env.CONVERSATION_IMAGES,
+        ownerId: claims.sub,
+        signal: controller.signal,
+        traceId,
+      },
     });
-    const send = async () =>
-      await deps.fetch(target, {
+    try {
+      upstream = await deps.fetch(target, {
         method: "POST",
-        headers: connectedCredentialForwardHeaders(request, credentialOf(access)),
-        body: upload.open(),
+        headers: connectedCredentialForwardHeaders(
+          request,
+          credentialOf(access),
+        ),
+        body: upload.body,
         signal: controller.signal,
       });
-    upstream = await send();
+    } catch (error) {
+      bodyRefusal = upload.failure();
+      throw bodyRefusal ?? error;
+    }
+    bodyRefusal = upload.failure();
+    const refused = bodyRefusal;
+    if (refused) {
+      // The upstream answered before the whole (refused) body went: it never got a complete request.
+      await upstream.body?.cancel().catch(() => undefined);
+      throw refused;
+    }
     const limitedAccounts = new Set<string>();
     // The owner lets a spent plan's work move to their other account. Nothing has gone back yet, so the turn carries on.
     while (access.alternate && access.engineAccountId && !probe) {
@@ -361,18 +400,20 @@ export const handleNativeRelay = async (args: {
       if (!next?.engineAccountId) break;
       await upstream.body?.cancel().catch(() => undefined);
       if (limitedAccounts.has(next.engineAccountId)) {
-        upstream = chatGptRefusal({ message: ALL_CHATGPT_ACCOUNTS_LIMITED, code: CHATGPT_USAGE_LIMIT_CODE });
+        upstream = chatGptRefusal({
+          message: ALL_CHATGPT_ACCOUNTS_LIMITED,
+          code: CHATGPT_USAGE_LIMIT_CODE,
+        });
         subscriptionLimitReached = true;
         break;
       }
-      console.log(`[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`);
-      if (!upload.complete()) {
-        // Its images have left memory. The spent account is noted, so the agent's own retry goes to the other one.
-        upstream = chatGptRefusal({ message: MOVING_TO_OTHER_ACCOUNT });
-        break;
-      }
-      access = next;
-      upstream = await send();
+      console.log(
+        `[model-gateway] trace=${traceId} native=${credential} usage limit, moved to another account`,
+      );
+      // The request streamed through and is not kept to send again. The spent account is noted, so the agent's own
+      // retry goes to the other one.
+      upstream = chatGptRefusal({ message: MOVING_TO_OTHER_ACCOUNT });
+      break;
     }
     if (upstream.status === 429 && !probe) {
       const errorText = await readBoundedText(upstream.clone()).catch(
@@ -388,6 +429,7 @@ export const handleNativeRelay = async (args: {
     }
   } catch (error) {
     controller.dispose();
+    if (bodyRefusal && error === bodyRefusal) throw error;
     const cause = controller.cause();
     enqueue(cause === "client" ? "aborted" : "failed", unreported, undefined);
     if (cause === "client") {
