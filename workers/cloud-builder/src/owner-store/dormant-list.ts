@@ -14,6 +14,17 @@ import { CARD_COLUMNS, directoryOnly, INLINE, preview, type ThreadCard } from ".
 const OUTCOMES = 2 * 1024 * 1024;
 const HOT_CACHE = 48 * 1024;
 const COST = "(coalesce(length(CAST(result_json AS BLOB)),0)+coalesce(length(CAST(error_message AS BLOB)),0))";
+// Do not hand JS all the large hot results only to discard them for a list.
+// The preview path uses just the first 240 characters plus waiting state;
+// directory-only callers need wakers, never the final report or error text.
+const compactOutcome = (directory: boolean) => `
+  CASE WHEN result_json IS NULL THEN NULL
+    WHEN json_valid(result_json) THEN json_object(
+      'waitingFor',json_extract(result_json,'$.waitingFor'),
+      ${directory ? "'wakers',json_extract(result_json,'$.wakers')" :
+        "'finalText',CASE WHEN json_type(result_json,'$.finalText')='text' THEN substr(json_extract(result_json,'$.finalText'),1,240) END"})
+    ELSE substr(result_json,1,240) END AS result_json,
+  ${directory ? "NULL" : "substr(error_message,1,240)"} AS error_message`;
 const orders = [
   ["c", "conversation_id"],
   ["o", "origin_conversation_id"],
@@ -60,7 +71,9 @@ const asleep = async (directory: Directory, key: string, limit: number, before?:
   if (!shelf) return rows;
   let cursor: DormantPosition | null = before ? { rank: before.updatedAt, thread: before.threadId, seq: 0 } : null;
   do {
+    directory.budget.call();
     const page: DormantRank[] = await shelf.dormantRanks(directory.id, key, directory.through, cursor);
+    directory.budget.page(page.length);
     for (const ref of page) {
       if (!directory.visible(ref)) continue;
       rows.push({ ...ref, source: { key, ref } });
@@ -120,6 +133,7 @@ const cards = async (
     const shelf = directory?.shelf(key);
     if (!directory || !shelf) throw retry();
     for (let i = 0; i < ids.length; i += 16) {
+      directory.budget.call();
       const result = await shelf.dormantCards(directory.id, key, ids.slice(i, i + 16));
       for (const item of result) cold.set(item.seq, JSON.parse(item.card) as ThreadCard);
     }
@@ -129,7 +143,7 @@ const cards = async (
     const row = source
       ? cold.get(source.ref.seq)
       : ctx.db.one<ThreadCard>(
-          `SELECT ${CARD_COLUMNS},result_json,error_message,CASE WHEN status='running' THEN idle_json END idle_json
+          `SELECT ${CARD_COLUMNS},${directoryOnlyMode || bytes > threshold ? compactOutcome(directoryOnlyMode) : "result_json,error_message"},CASE WHEN status='running' THEN idle_json END idle_json
          FROM agent_threads WHERE thread_id=? AND updated_at=? AND ${COST}=?`,
           thread,
           rank,
@@ -144,6 +158,7 @@ const cards = async (
     } else if (source && bytes > INLINE) {
       const shelf = directory?.shelf(`t:${thread}`);
       if (!directory || !shelf) throw retry();
+      directory.budget.call();
       Object.assign(row, await shelf.dormantOutcome(directory.id, source.ref));
     }
     output.push({ row, deferred });
