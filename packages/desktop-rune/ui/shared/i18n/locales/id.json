@@ -5284,7 +5284,8 @@
       "usedUp": "Habis",
       "left": "Sisa {percent}",
       "starterAi": "AI pemula",
-      "planUsage": "Paket & penggunaan"
+      "planUsage": "Paket & penggunaan",
+      "phone": "Stella di ponselmu"
     },
     "cloudStartup": {
       "title": "Stella tidak dapat memulai chat"

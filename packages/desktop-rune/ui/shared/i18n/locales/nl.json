@@ -5330,7 +5330,8 @@
       "usedUp": "Op",
       "left": "{percent} over",
       "starterAi": "Starter-AI",
-      "planUsage": "Abonnement en gebruik"
+      "planUsage": "Abonnement en gebruik",
+      "phone": "Stella op je telefoon"
     },
     "cloudStartup": {
       "title": "Stella kon de chat niet starten"

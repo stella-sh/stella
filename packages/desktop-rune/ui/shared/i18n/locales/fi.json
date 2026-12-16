@@ -5330,7 +5330,8 @@
       "usedUp": "Käytetty",
       "left": "{percent} jäljellä",
       "starterAi": "Aloitus-AI",
-      "planUsage": "Tilaus ja käyttö"
+      "planUsage": "Tilaus ja käyttö",
+      "phone": "Stella puhelimellasi"
     },
     "cloudStartup": {
       "title": "Stella ei voinut käynnistää keskustelua"

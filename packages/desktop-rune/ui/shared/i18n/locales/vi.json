@@ -5284,7 +5284,8 @@
       "usedUp": "Đã hết",
       "left": "Còn {percent}",
       "starterAi": "AI khởi đầu",
-      "planUsage": "Gói và mức sử dụng"
+      "planUsage": "Gói và mức sử dụng",
+      "phone": "Stella trên điện thoại của bạn"
     },
     "cloudStartup": {
       "title": "Stella không thể bắt đầu trò chuyện"

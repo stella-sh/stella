@@ -5330,7 +5330,8 @@
       "usedUp": "Brukt opp",
       "left": "{percent} igjen",
       "starterAi": "Start-AI",
-      "planUsage": "Abonnement og bruk"
+      "planUsage": "Abonnement og bruk",
+      "phone": "Stella på telefonen din"
     },
     "cloudStartup": {
       "title": "Stella kunne ikke starte chatten"

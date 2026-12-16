@@ -5284,7 +5284,8 @@
       "usedUp": "모두 사용함",
       "left": "{percent} 남음",
       "starterAi": "스타터 AI",
-      "planUsage": "요금제 및 사용량"
+      "planUsage": "요금제 및 사용량",
+      "phone": "휴대폰에서 Stella 사용"
     },
     "cloudStartup": {
       "title": "Stella가 채팅을 시작하지 못했습니다"

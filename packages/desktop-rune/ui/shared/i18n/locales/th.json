@@ -5284,7 +5284,8 @@
       "usedUp": "ใช้หมดแล้ว",
       "left": "เหลือ {percent}",
       "starterAi": "AI เริ่มต้น",
-      "planUsage": "แพ็กเกจและการใช้งาน"
+      "planUsage": "แพ็กเกจและการใช้งาน",
+      "phone": "Stella บนมือถือของคุณ"
     },
     "cloudStartup": {
       "title": "Stella เริ่มแชทไม่ได้"

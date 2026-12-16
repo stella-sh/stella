@@ -5422,7 +5422,8 @@
       "usedUp": "Исчерпано",
       "left": "Осталось {percent}",
       "starterAi": "Стартовый ИИ",
-      "planUsage": "Тариф и использование"
+      "planUsage": "Тариф и использование",
+      "phone": "Stella на твоём телефоне"
     },
     "cloudStartup": {
       "title": "Stella не смогла запустить чат"

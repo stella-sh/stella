@@ -5514,7 +5514,8 @@
       "usedUp": "نفد",
       "left": "متبقٍ {percent}",
       "starterAi": "الذكاء الاصطناعي المبدئي",
-      "planUsage": "الخطة والاستخدام"
+      "planUsage": "الخطة والاستخدام",
+      "phone": "Stella على هاتفك"
     },
     "cloudStartup": {
       "title": "تعذّر على Stella بدء المحادثة"

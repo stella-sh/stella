@@ -5351,7 +5351,8 @@
       "usedUp": "Esaurito",
       "left": "{percent} rimanente",
       "starterAi": "IA di base",
-      "planUsage": "Piano e utilizzo"
+      "planUsage": "Piano e utilizzo",
+      "phone": "Stella sul tuo telefono"
     },
     "cloudStartup": {
       "title": "Stella non è riuscita ad avviare la chat"

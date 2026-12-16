@@ -5422,7 +5422,8 @@
       "usedUp": "Wykorzystane",
       "left": "Zostało {percent}",
       "starterAi": "AI na start",
-      "planUsage": "Plan i wykorzystanie"
+      "planUsage": "Plan i wykorzystanie",
+      "phone": "Stella na twoim telefonie"
     },
     "cloudStartup": {
       "title": "Stelli nie udało się uruchomić czatu"

@@ -5354,7 +5354,8 @@
       "usedUp": "Esgotado",
       "left": "{percent} restante",
       "starterAi": "IA inicial",
-      "planUsage": "Plano e uso"
+      "planUsage": "Plano e uso",
+      "phone": "Stella no seu celular"
     },
     "cloudStartup": {
       "title": "A Stella não conseguiu iniciar o chat"

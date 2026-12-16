@@ -5330,7 +5330,8 @@
       "usedUp": "ख़त्म",
       "left": "{percent} बाकी",
       "starterAi": "Starter AI",
-      "planUsage": "प्लान और उपयोग"
+      "planUsage": "प्लान और उपयोग",
+      "phone": "आपके फ़ोन पर Stella"
     },
     "cloudStartup": {
       "title": "Stella चैट शुरू नहीं कर सकी"

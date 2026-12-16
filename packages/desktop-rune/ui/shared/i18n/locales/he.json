@@ -5376,7 +5376,8 @@
       "usedUp": "נוצל",
       "left": "נותרו {percent}",
       "starterAi": "בינה מלאכותית למתחילים",
-      "planUsage": "תוכנית ושימוש"
+      "planUsage": "תוכנית ושימוש",
+      "phone": "Stella בטלפון שלך"
     },
     "cloudStartup": {
       "title": "Stella לא הצליחה להפעיל את הצ׳אט"

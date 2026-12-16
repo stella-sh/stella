@@ -5422,7 +5422,8 @@
       "usedUp": "Vyčerpáno",
       "left": "Zbývá {percent}",
       "starterAi": "Startovní AI",
-      "planUsage": "Tarif a využití"
+      "planUsage": "Tarif a využití",
+      "phone": "Stella v tvém telefonu"
     },
     "cloudStartup": {
       "title": "Stelle se nepodařilo spustit chat"

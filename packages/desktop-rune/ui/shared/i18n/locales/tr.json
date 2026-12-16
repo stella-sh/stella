@@ -5330,7 +5330,8 @@
       "usedUp": "Tükendi",
       "left": "{percent} kaldı",
       "starterAi": "Başlangıç yapay zekâsı",
-      "planUsage": "Plan ve kullanım"
+      "planUsage": "Plan ve kullanım",
+      "phone": "Telefonunda Stella"
     },
     "cloudStartup": {
       "title": "Stella sohbeti başlatamadı"

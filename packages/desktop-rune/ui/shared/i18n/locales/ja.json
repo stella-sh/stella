@@ -5284,7 +5284,8 @@
       "usedUp": "使い切りました",
       "left": "残り{percent}",
       "starterAi": "スターター AI",
-      "planUsage": "プランと使用量"
+      "planUsage": "プランと使用量",
+      "phone": "スマホで Stella"
     },
     "cloudStartup": {
       "title": "Stella はチャットを開始できませんでした"

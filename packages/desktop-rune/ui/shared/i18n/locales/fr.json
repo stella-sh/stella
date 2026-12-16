@@ -5369,7 +5369,8 @@
       "usedUp": "Épuisé",
       "left": "{percent} restants",
       "starterAi": "IA Découverte",
-      "planUsage": "Forfait et utilisation"
+      "planUsage": "Forfait et utilisation",
+      "phone": "Stella sur ton téléphone"
     },
     "cloudStartup": {
       "title": "Stella n’a pas pu démarrer la conversation"

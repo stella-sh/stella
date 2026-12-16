@@ -5376,7 +5376,8 @@
       "usedUp": "Epuizat",
       "left": "{percent} rămas",
       "starterAi": "AI de început",
-      "planUsage": "Plan și utilizare"
+      "planUsage": "Plan și utilizare",
+      "phone": "Stella pe telefonul tău"
     },
     "cloudStartup": {
       "title": "Stella nu a putut porni conversația"

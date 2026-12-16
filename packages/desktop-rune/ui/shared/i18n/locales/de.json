@@ -5330,7 +5330,8 @@
       "usedUp": "Aufgebraucht",
       "left": "{percent} übrig",
       "starterAi": "Starter-KI",
-      "planUsage": "Tarif & Nutzung"
+      "planUsage": "Tarif & Nutzung",
+      "phone": "Stella auf deinem Handy"
     },
     "cloudStartup": {
       "title": "Stella konnte den Chat nicht starten"

@@ -5284,7 +5284,8 @@
       "usedUp": "已用完",
       "left": "剩余 {percent}",
       "starterAi": "入门 AI",
-      "planUsage": "套餐与用量"
+      "planUsage": "套餐与用量",
+      "phone": "手机上的 Stella"
     },
     "cloudStartup": {
       "title": "Stella 无法开始聊天"

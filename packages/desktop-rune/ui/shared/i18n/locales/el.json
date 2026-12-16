@@ -5330,7 +5330,8 @@
       "usedUp": "Εξαντλήθηκε",
       "left": "Απομένει {percent}",
       "starterAi": "Αρχική AI",
-      "planUsage": "Πρόγραμμα και χρήση"
+      "planUsage": "Πρόγραμμα και χρήση",
+      "phone": "Η Stella στο κινητό σου"
     },
     "cloudStartup": {
       "title": "Η Stella δεν μπόρεσε να ξεκινήσει τη συνομιλία"

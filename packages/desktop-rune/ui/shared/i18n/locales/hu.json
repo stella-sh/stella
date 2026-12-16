@@ -5330,7 +5330,8 @@
       "usedUp": "Elfogyott",
       "left": "{percent} maradt",
       "starterAi": "Alap AI",
-      "planUsage": "Csomag és használat"
+      "planUsage": "Csomag és használat",
+      "phone": "Stella a telefonodon"
     },
     "cloudStartup": {
       "title": "A Stella nem tudta elindítani a csevegést"
