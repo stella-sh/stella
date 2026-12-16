@@ -507,6 +507,7 @@ export class CloudHomeStore {
       .filter(
         (entry) =>
           entry.slug !== "create-stella-cloud-app" &&
+          entry.slug !== "derive-site-api" &&
           !BUILTIN_SKILL_SLUGS.has(entry.slug),
       );
     const builtins = await builtinSkills();

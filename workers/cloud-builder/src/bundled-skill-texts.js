@@ -1,5 +1,3 @@
-import f0 from "../../../packages/home-seed/skills/derive-site-api/SKILL.md" with { type: "text" };
-import f1 from "../../../packages/home-seed/skills/derive-site-api/scripts/program.js" with { type: "text" };
 import f2 from "../../../packages/home-seed/skills/show-me/SKILL.md" with { type: "text" };
 import f3 from "../../../packages/home-seed/skills/skill-creator/SKILL.md" with { type: "text" };
 import f4 from "../../../packages/home-seed/skills/skill-creator/license.txt" with { type: "text" };
@@ -8,8 +6,6 @@ import f6 from "../../../packages/home-seed/skills/skill-creator/references/open
 import f7 from "../../../packages/home-seed/skills/skill-creator/scripts/generate_openai_yaml.py" with { type: "text" };
 import f8 from "../../../packages/home-seed/skills/skill-creator/scripts/init_skill.py" with { type: "text" };
 import f9 from "../../../packages/home-seed/skills/skill-creator/scripts/quick_validate.py" with { type: "text" };
-import f10 from "../../../packages/home-seed/skills/stella-browser/SKILL.md" with { type: "text" };
-import f11 from "../../../packages/home-seed/skills/stella-browser/reference.md" with { type: "text" };
 import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { type: "text" };
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
@@ -23,10 +19,6 @@ export const BUNDLED_SKILL_FILES = {
   "baku": {
     "SKILL.md": f17,
   },
-  "derive-site-api": {
-    "SKILL.md": f0,
-    "scripts/program.js": f1,
-  },
   "show-me": {
     "SKILL.md": f2,
   },
@@ -38,10 +30,6 @@ export const BUNDLED_SKILL_FILES = {
     "scripts/generate_openai_yaml.py": f7,
     "scripts/init_skill.py": f8,
     "scripts/quick_validate.py": f9,
-  },
-  "stella-browser": {
-    "SKILL.md": f10,
-    "reference.md": f11,
   },
   "stella-llm": {
     "SKILL.md": f12,

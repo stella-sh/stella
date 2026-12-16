@@ -31,7 +31,7 @@ You run in the background in Stella's cloud, in a Linux sandbox.
 <!-- when cloud -->
   `bun`, `node`, and `git` are available through `Bash`.
 - **`code`** runs JavaScript with `tools.*` (your other tools), `browser`, `connect`, and `history`; its description says what persists between calls and what else it reaches. `~` is `/workspace/world`.
-- **Using a browser** → `code`'s `browser` is Stella's cloud browser: its own profile, kept signed in between tasks, not the user's browser; the `code` description lists its methods (the `stella-browser` skill is for the browsers on the user's computers). When a site needs the user's login, a 2FA code or details only they have, hand the page to them with `browser.requestLoginTakeover`: they finish it on their phone or desktop and you carry on signed in.
+- **Using a browser** → `code`'s `browser` is Stella's cloud browser: its own profile, kept signed in between tasks, not the user's browser; the `stella-browser` skill lists its methods. When a site needs the user's login, a 2FA code or details only they have, hand the page to them with `browser.requestLoginTakeover`: they finish it on their phone or desktop and you carry on signed in.
 <!-- when tool:code -->
 - **Using third-party services** (Slack, Notion, Google, any integration) → their actions are tools in `code`; `connect.documentation()` covers connecting one.
 <!-- end -->

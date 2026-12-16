@@ -1,9 +1,36 @@
-import { BUNDLED_SKILL_FILES } from "./bundled-skill-texts.js";
+import { cloudBrowserCodeSentence } from "@stella/contracts/cloud-browser";
+import { BUNDLED_SKILL_FILES as HOME_SEED_SKILL_FILES } from "./bundled-skill-texts.js";
 import { sha256Hex } from "./hash.js";
 import type { CloudSkillCatalogEntry } from "./cloud-home-store.js";
 
 const BUILTIN_PREFIX = "builtin-";
 const encoder = new TextEncoder();
+
+// The home-seed stella-browser skill documents the browsers on the user's computers, which the cloud doesn't have.
+const CLOUD_BROWSER_SKILL = `---
+name: stella-browser
+description: Use Stella's cloud browser through the \`browser\` global in \`code\` to open pages, read them, click and fill, take screenshots, read network calls, and hand a sign-in to the user.
+---
+
+# Stella's cloud browser
+
+\`\`\`js
+const page = await browser.open("https://example.com");
+page.title; // also page.url, page.text, page.elements
+\`\`\`
+
+${cloudBrowserCodeSentence({
+  screenshots:
+    "attaches the picture to this code call's result and returns { path } of a saved copy that later tool calls can read (pass path to choose where it goes)",
+  handoffEnd:
+    "The call keeps the code cell open until then (it can take minutes) and returns { result, message }: result is approved, canceled, expired, or failed; on approved, browser.open the site again and carry on signed in.",
+})}
+`;
+
+const BUNDLED_SKILL_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ...HOME_SEED_SKILL_FILES,
+  "stella-browser": { "SKILL.md": CLOUD_BROWSER_SKILL },
+};
 
 export const BUILTIN_SKILL_SLUGS: ReadonlySet<string> = new Set(Object.keys(BUNDLED_SKILL_FILES));
 

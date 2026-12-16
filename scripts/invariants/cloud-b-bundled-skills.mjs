@@ -4,7 +4,9 @@ import path from "node:path";
 const SKILLS = "packages/home-seed/skills";
 const LIST = "workers/cloud-builder/src/bundled-skill-texts.js";
 const DESKTOP_ONLY = new Set([
+  "derive-site-api",
   "modify-stella",
+  "stella-browser",
   "stella-computer-linux",
   "stella-computer-macos",
   "stella-computer-windows",
