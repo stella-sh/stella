@@ -2066,13 +2066,25 @@ export class Sandbox extends DurableObject<Env> {
       if (!this.ctx.container?.running) {
         const lost: StoredUnsavedHold = {
           ...unsaved,
-          since: previous?.since ?? now,
+          since: options.stopAgent ? now : (previous?.since ?? now),
           until: now,
           checkAt: now,
           attempts: 0,
           generation,
         };
         if (previous) kv.delete(UNSAVED_HOLD_KEY);
+        if (options.stopAgent && previous) {
+          // An earlier run's save was tried and failed, and its hold is still open: those changes are older than this
+          // run and are lost with the container, unless an earlier step already kept them in a disk copy.
+          const kept = kv.get<StoredUnsavedSnapshot>(UNSAVED_SNAPSHOT_KEY)?.hold.since === previous.since;
+          this.#logUnsaved(kept ? "warn" : "error", kept ? "unsaved_hold_kept_in_snapshot" : "unsaved_hold_container_gone", previous);
+          await this.#tellUnsaved(previous, kept ? "kept" : "lost").catch(() => false);
+          if (previous.holder !== unsaved.holder) {
+            await this.#gate(previous.ownerId)
+              .releaseAgentContainer({ sandboxId: previous.sandboxId, holder: previous.holder })
+              .catch(() => undefined);
+          }
+        }
         if (options.stopAgent) {
           // No save was tried: the container was already gone (a deploy, a crash of the host), so whether anything was
           // left unsaved is unknown. Say that, not that changes are lost.
