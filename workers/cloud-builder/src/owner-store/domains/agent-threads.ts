@@ -1578,7 +1578,8 @@ const settleMove = async (ctx: OwnerContext, args: SettleMoveArgs): Promise<Agen
       throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
     }
     const event = ctx.db.one<{ detail: string | null }>(
-      "SELECT detail FROM agent_workflow_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+      "SELECT detail FROM agent_workflow_events WHERE thread_id = ? AND turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+      turn.thread_id,
       turn.turn_id,
     );
     const detail = event?.detail ? (JSON.parse(event.detail) as { moved?: { to?: unknown }; outside?: { where?: unknown } }) : undefined;
@@ -1789,7 +1790,8 @@ const moveReplay = (ctx: OwnerContext, args: MoveArgs, request: string): MoveRes
   const turn = ctx.db.one<TurnRow>("SELECT * FROM agent_turns WHERE client_msg_id = ?", args.moveId);
   if (!turn) return null;
   const event = ctx.db.one<{ detail: string | null }>(
-    "SELECT detail FROM agent_workflow_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+    "SELECT detail FROM agent_workflow_events WHERE thread_id = ? AND turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+    turn.thread_id,
     turn.turn_id,
   );
   const detail = event?.detail ? (JSON.parse(event.detail) as { outside?: MoveReceipt; request?: unknown }) : undefined;

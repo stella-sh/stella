@@ -393,14 +393,16 @@ const slugsOf = (rows: readonly { detail: string | null }[], key: "slug" | "slug
 };
 
 const tellViews = (db: OwnerDb, threadId: string, conversationId: string, itemId: string, now: number): void => {
+  // Preserve SQLite's single-index seek for MAX(seq) on unsealed accounts.
+  const events = db.one("SELECT 1 FROM event_archive WHERE id=1") ? "agent_workflow_events" : "agent_events";
   const told = db.one<{ seq: number | null }>(
-    "SELECT MAX(seq) AS seq FROM agent_workflow_events WHERE thread_id = ? AND kind = ?",
+    `SELECT MAX(seq) AS seq FROM ${events} WHERE thread_id = ? AND kind = ?`,
     threadId,
     VIEWS_TOLD_EVENT,
   )?.seq ?? 0;
   const slugs = slugsOf(
     db.all<{ detail: string | null }>(
-      "SELECT detail FROM agent_workflow_events WHERE thread_id = ? AND kind = ? AND seq > ? ORDER BY seq",
+      `SELECT detail FROM ${events} WHERE thread_id = ? AND kind = ? AND seq > ? ORDER BY seq`,
       threadId,
       AGENT_VIEW_EVENT,
       told,
