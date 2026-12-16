@@ -1,51 +1,38 @@
-import { useState } from "react";
 import { preloadSettingsScreen } from "@/shell/topbar/nav-surface-preloads";
-import { useSettingsDialogOpen } from "@/shell/settings-dialog-store";
-import { DropdownMenu, IconButton, Icons } from "../kit";
+import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
+import { IconButton, Icons } from "../kit";
+import { useMenuTriggerPress } from "../kit/menu-switch";
 import { useT } from "@/shared/i18n";
 import { useTokens } from "../theme";
-import { useSettingsMenu } from "./topbar/use-settings-menu";
-import { SettingsMenuItems } from "./sidebar/ShellTopBarAccount";
+import { AccountMenu } from "./account-menu/AccountMenu";
+import { accountMenu, useAccountMenu } from "./account-menu/account-menu-store";
 
-export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false }: { id?: string; showActiveState?: boolean }) {
+const TRIGGER = "shell-topbar-account-settings-trigger";
+
+/** The account menu for someone who is signed out, beside Sign in. */
+export function SettingsMenuButton() {
   const t = useTokens();
   const tr = useT();
-  const settingsOpen = useSettingsDialogOpen();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const { destinations, connectHint, applyPendingPopover, popovers } = useSettingsMenu(`${id}-trigger`);
-  const active = settingsOpen || menuOpen;
+  const { open } = useAccountMenu();
+  const connectHint = usePostOnboardingHint("connect");
+  useMenuTriggerPress(TRIGGER, accountMenu.open);
 
   return (
     <row noWindowDrag>
-      <DropdownMenu
-        id={id}
-        open={menuOpen}
-        onOpenChange={(next) => {
-          setMenuOpen(next);
-          if (!next) queueMicrotask(applyPendingPopover);
-        }}
-        side="bottom"
-        align="end"
-        sideOffset={8}
-        trigger={(trigger) => (
-          <IconButton
-            id={trigger.id}
-            slot="topbar.button"
-            about={{ id: trigger.id }}
-            icon={Icons.stella.Settings}
-            label={tr("settings.title")}
-            titleSide="bottom"
-            noWindowDrag
-            active={(showActiveState && active) || menuOpen}
-            dot={connectHint.active ? t.c.destructive : undefined}
-            onPress={trigger.toggle}
-            onHover={(inside) => inside && preloadSettingsScreen()}
-          />
-        )}
-      >
-        <SettingsMenuItems destinations={destinations} withPlan={false} />
-      </DropdownMenu>
-      {popovers}
+      <IconButton
+        id={TRIGGER}
+        slot="topbar.button"
+        about={{ id: TRIGGER }}
+        icon={Icons.stella.Settings}
+        label={tr("sidebar.account")}
+        titleSide="bottom"
+        noWindowDrag
+        active={open}
+        dot={connectHint.active ? t.c.destructive : undefined}
+        onPress={accountMenu.toggle}
+        onHover={(inside) => inside && preloadSettingsScreen()}
+      />
+      <AccountMenu anchor={TRIGGER} />
     </row>
   );
 }

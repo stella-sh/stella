@@ -19,7 +19,7 @@ import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-sh
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
 import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { t } from "../services/i18n-service.js";
-import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, upkeepChoiceChanged } from "../api/events.js";
+import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, planReadingsChanged, upkeepChoiceChanged } from "../api/events.js";
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
     const stellaDataDirPath = state.stellaDataDirPath;
@@ -163,6 +163,7 @@ export const createHostRunnerHandlers = (context, options) => ({
         await options.clearSupersededDeviceId();
     },
     signDeviceInput: async (input, signOptions) => await signDeviceInputWith(await options.loadDeviceSigner(), input, signOptions),
+    requestLinkedFileCopyPermission: () => context.services.authService.canCopyLinkedFiles(),
     requestRuntimeAuthRefresh: async () => await context.services.authService.refreshRuntimeAuth(),
     getChallengeToken: async () => await context.services.authService.getChallengeToken(),
     getScheduleScriptAuth: async () => await context.services.authService.getScheduleScriptAuth(),
@@ -345,6 +346,9 @@ const connectHostRunner = async (context) => {
     });
     state.upkeepChoiceUnsubscribe = runner.onUpkeepChoiceChanged(() => {
         upkeepChoiceChanged.broadcast(getAllWindows(context));
+    });
+    state.planReadingsUnsubscribe = runner.onPlanReadingsChanged(() => {
+        planReadingsChanged.broadcast(getAllWindows(context));
     });
     const logger = getMainLogger();
     const connectBeganAt = Math.round(process.uptime() * 1000);

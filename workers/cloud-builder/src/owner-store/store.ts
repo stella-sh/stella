@@ -1,3 +1,4 @@
+import { fenceSavedWrite } from "./saved-write.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   LIVE_CLOSE,
@@ -1043,6 +1044,7 @@ export class OwnerStore {
     args: unknown,
     caller: OwnerCaller | null,
     client?: OwnerClient,
+    expectedGeneration?: string,
   ): Promise<RpcResponse> {
     const def = this.registry.calls.get(name);
     if (!def || def.scope !== "owner") {
@@ -1056,7 +1058,8 @@ export class OwnerStore {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const value = await def.handler(this.context(caller, Date.now(), client), parsed as never);
+      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {
@@ -1092,7 +1095,8 @@ export class OwnerStore {
       };
     }
     try {
-      const value = await def({ ...this.context(null), ...(crew ? { crew } : {}) }, args ?? {});
+      const ctx = fenceSavedWrite(this.context(null), name, args);
+      const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {

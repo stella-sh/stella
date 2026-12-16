@@ -1,5 +1,8 @@
+import { multipleSignedInClients } from "./owner-store/domains/linked-file-copies.js";
+import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
+import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
@@ -55,6 +58,7 @@ import {
   type OwnerSnapshot,
 } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
+  accountResettingError,
   beginOwnerPurge,
   callerSessionRevoked,
   conversationsWithSockets,
@@ -531,9 +535,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     capabilities?: string[];
     platform?: CostPlatform;
   }): Promise<RpcResponse> {
-    await this.ensureTestClaude();
     const store = this.ownerStore();
     const { db } = store.context(input.caller);
+    const state = savesContent(input.name) ? readOwnerState(db) : undefined;
+    await this.ensureTestClaude();
     if (callerSessionRevoked(db, input.caller)) {
       return {
         ok: false,
@@ -548,12 +553,14 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (readOwnerState(db).closed) {
       return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
     }
+    if (state?.purge?.mode === "reset") return { ok: false, error: toBackendError(accountResettingError()) };
     noteCallerIdentity(db, input.caller);
     const response = await store.call(
       input.name,
       input.args,
       input.caller,
       input.capabilities ? ownerClient(input.capabilities, input.platform) : undefined,
+      state?.generation,
     );
     if (response.ok && input.name === "memory.files.write") {
       this.clearWorldMemoryEmpty();
@@ -639,6 +646,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   historyStorageReport(page: HistoryPage) {
     return historyStorage(this.ctx.storage.sql, page);
+  }
+
+  async repairDeletedContent(): Promise<{ queued: boolean }> {
+    const ctx = this.ownerStore().context(null);
+    const state = readOwnerState(ctx.db);
+    if (state.purge || state.closed) return { queued: false };
+    ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { approvedGeneration: state.generation }, { id: REPAIR_DELETED });
+    await this.scheduleAlarm(ctx.now);
+    return { queued: true };
   }
 
   contentStorageReport(page: ContentPage) {
@@ -760,6 +776,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const response = await store.internalCall(name, input.direct);
     await this.flushScheduledJobs(name, Date.now());
     return response;
+  }
+
+  async linkedFileCopiesAllowed(sessions: { id: string; expiresAt: string; createdAt: string }[]): Promise<boolean> {
+    return multipleSignedInClients(this.ownerStore().context(null), sessions);
   }
 
   async ownerInternal(input: {

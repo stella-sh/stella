@@ -22,7 +22,7 @@ import { TelemetrySettingsCard } from "@/global/settings/tabs/TelemetrySettingsC
 import { AnonymousCountsSettingsCard } from "@/global/settings/tabs/AnonymousCountsSettingsCard";
 import { YourDataCard } from "./YourDataCard";
 import { TrashSettingsCard } from "./TrashSettingsCard";
-import { ThisComputerWorkCard } from "@/global/settings/tabs/ThisComputerWorkCard";
+import { ComputersCard } from "./ComputersCard";
 import { ApprovalRulesCard } from "./ApprovalRulesCard";
 import { UpkeepSettingsCard } from "@/features/upkeep/UpkeepSettingsCard";
 import { AlwaysOnSettingsCard } from "@/features/always-on/AlwaysOnSettingsCard";
@@ -92,7 +92,7 @@ export function PrivacyTab() {
       {signedOut ? <LocalMemoryEraseSettings /> : null}
       {isCloudConversationReady ? <AlwaysOnSettingsCard /> : null}
       {window.desktop?.upkeep || isCloudConversationReady ? <UpkeepSettingsCard /> : null}
-      {platformCapabilities.nativeBridges && session.hasConnectedAccount ? <ThisComputerWorkCard /> : null}
+      {session.hasConnectedAccount ? <ComputersCard /> : null}
       {platformCapabilities.nativeSettings ? <ApprovalRulesCard /> : null}
       {window.desktop?.cloudHome ? <CloudSyncCard /> : null}
       {window.desktop?.cloudHome && isCloudConversationReady ? (

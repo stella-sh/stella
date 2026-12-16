@@ -84,6 +84,7 @@ export const createRunnerContext = ({
   requestBrowserExtensionConnect,
   requestConnectorConnection,
   requestRuntimeAuthRefresh,
+  requestLinkedFileCopyPermission,
   requestChallengeToken,
   getDeviceSigner,
   scheduleApi,
@@ -128,6 +129,7 @@ export const createRunnerContext = ({
     getAuthToken: () =>
       (context.state?.authToken ?? envAuthToken ?? "").trim() || null,
     ownerScopeOf: resolveJwtOwnerScope,
+    requestLinkedFileCopyPermission,
     driveFolder: path.join(stellaDataDir, "drive"),
     onLog: (event, fields) => {
       console.warn(`[device-files] ${event}`, fields);

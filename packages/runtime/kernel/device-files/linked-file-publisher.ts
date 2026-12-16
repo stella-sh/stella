@@ -12,18 +12,6 @@ import {
   deviceFileCopyDrivePath,
   deviceFileLinkedPath,
 } from "@stella/contracts/device-files";
-import {
-  isAssetDocumentPath,
-  isDocumentAssetPath,
-  relativeHtmlAssetPaths,
-  relativeMarkdownImagePaths,
-} from "@stella/contracts/html-relative-assets";
-import {
-  DEVICE_FILE_READ_LIMITS,
-  DEVICE_FOLDER_CONTENT_TYPE,
-  type DeviceFolderEntry,
-  type DeviceFolderListing,
-} from "@stella/contracts/device-file-reads";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import {
   EVIDENCE_THUMBNAIL_CONTENT_TYPE,
@@ -102,8 +90,6 @@ type BoundedReadResult = {
   sizeBytes: number;
 };
 
-const MAX_PRELOAD_FILE_BYTES = 1024 * 1024;
-const MAX_PRELOAD_TOTAL_BYTES = 4 * 1024 * 1024;
 const MAX_INFLIGHT_COPY_BYTES = 25 * 1024 * 1024;
 
 const fileSignature = (stat: Stats) =>
@@ -163,101 +149,9 @@ const readBounded = async (
   }
 };
 
-const htmlDocumentAssets = async (
-  documentPath: string,
-  stellaDataDir: string,
-  preloaded: Map<string, BoundedReadResult>,
-  preloadBudget: { remaining: number },
-): Promise<string[]> => {
-  const read = await readBounded(
-    documentPath,
-    DEVICE_FILE_COPY_LIMITS.maxFileBytes,
-    stellaDataDir,
-  ).catch(() => null);
-  if (!read) return [];
-  if (
-    read.sizeBytes <= MAX_PRELOAD_FILE_BYTES &&
-    read.sizeBytes <= preloadBudget.remaining
-  ) {
-    preloaded.set(documentPath, read);
-    preloadBudget.remaining -= read.sizeBytes;
-  }
-  const root = await fs.realpath(path.dirname(documentPath)).catch(() => null);
-  if (!root) return [];
-  const assets: string[] = [];
-  const text = read.bytes.toString("utf8");
-  const candidates = /\.html?$/iu.test(documentPath)
-    ? relativeHtmlAssetPaths(text, documentPath)
-    : relativeMarkdownImagePaths(text, documentPath);
-  for (const candidate of candidates) {
-    if (!isDocumentAssetPath(candidate)) continue;
-    const real = await fs.realpath(candidate).catch(() => null);
-    if (
-      real &&
-      real.startsWith(root + path.sep) &&
-      !path
-        .relative(root, real)
-        .split(path.sep)
-        .some((part) => part.startsWith("."))
-    ) {
-      assets.push(candidate);
-    }
-  }
-  return assets;
-};
-
 // Match drive.recordDeviceFiles: one invalid path would reject the whole batch.
 const recordablePath = (sourcePath: string) =>
   sourcePath.length <= 4_000 && sourcePath.trim() === sourcePath && !/[\u0000-\u001f\u007f]/u.test(sourcePath);
-
-const FOLDER_COPY_FILES = 50;
-
-const folderContents = async (
-  folderPath: string,
-  stellaDataDir: string,
-): Promise<{ listing: DeviceFolderListing; files: string[] }> => {
-  const root = await fs.realpath(folderPath);
-  const dirents = await fs.readdir(folderPath, { withFileTypes: true });
-  const entries: DeviceFolderEntry[] = [];
-  const files: string[] = [];
-  let truncated = false;
-  for (const dirent of dirents) {
-    if (dirent.name.startsWith(".")) continue;
-    if (entries.length >= DEVICE_FILE_READ_LIMITS.folderEntries) {
-      truncated = true;
-      break;
-    }
-    const entryPath = path.join(folderPath, dirent.name);
-    if (!recordablePath(entryPath) || !(await safeLinkedSource(entryPath, stellaDataDir))) continue;
-    const real = await fs.realpath(entryPath).catch(() => null);
-    if (!real || !real.startsWith(root + path.sep)) continue;
-    const stat = await fs.stat(real).catch(() => null);
-    if (!stat || (!stat.isFile() && !stat.isDirectory())) continue;
-    entries.push({
-      name: dirent.name,
-      path: entryPath,
-      kind: stat.isDirectory() ? "directory" : "file",
-      sizeBytes: stat.isDirectory() ? 0 : stat.size,
-      modifiedAt: stat.mtimeMs,
-    });
-    if (
-      stat.isFile() &&
-      stat.size > 0 &&
-      stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes &&
-      files.length < FOLDER_COPY_FILES
-    ) {
-      files.push(entryPath);
-    }
-  }
-  entries.sort((a, b) =>
-    a.kind === b.kind
-      ? a.name.localeCompare(b.name, undefined, { numeric: true })
-      : a.kind === "directory"
-        ? -1
-        : 1,
-  );
-  return { listing: { path: folderPath, entries, truncated }, files };
-};
 
 const COPY_CONCURRENCY = 4;
 
@@ -285,22 +179,6 @@ const createByteBudget = (limitBytes: number) => {
   };
 };
 
-const withHtmlDocumentAssets = async (
-  paths: string[],
-  stellaDataDir: string,
-): Promise<{ paths: string[]; preloaded: Map<string, BoundedReadResult> }> => {
-  const expanded = new Set(paths);
-  const preloaded = new Map<string, BoundedReadResult>();
-  const preloadBudget = { remaining: MAX_PRELOAD_TOTAL_BYTES };
-  for (const sourcePath of paths) {
-    if (!isAssetDocumentPath(sourcePath)) continue;
-    for (const asset of await htmlDocumentAssets(sourcePath, stellaDataDir, preloaded, preloadBudget)) {
-      expanded.add(asset);
-    }
-  }
-  return { paths: [...expanded], preloaded };
-};
-
 type PublishJob = { baseUrl: string; ownerScope: string };
 
 const encodedDriveLink = (value: string) => driveLinkTarget(
@@ -316,6 +194,7 @@ export const createLinkedFilePublisher = (deps: {
   ownerScopeOf: (token: string) => string | null;
   /** This computer's synced Stella Drive folder: a file in it is already in the Drive and is never copied again. */
   driveFolder?: string;
+  requestLinkedFileCopyPermission?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
   onLog?: (event: string, fields: Record<string, unknown>) => void;
 }): LinkedFilePublisher => {
@@ -343,7 +222,7 @@ export const createLinkedFilePublisher = (deps: {
   ) => {
     return await uploadDriveFile(
       client,
-      { path: drivePath, sizeBytes: bytes.byteLength, contentType, source: "agent" },
+      { path: drivePath, sizeBytes: bytes.byteLength, contentType, source: "agent", automaticLinkedFile: true },
       async (prepared) => {
         const response = await putSignedUpload({
           url: prepared.uploadUrl,
@@ -388,15 +267,8 @@ export const createLinkedFilePublisher = (deps: {
     client: BackendClient,
     sourcePath: string,
     contentType: string,
-    preloaded?: BoundedReadResult,
   ): Promise<CopyResult> => {
-    const snapshot =
-      preloaded ??
-      (await readBounded(
-        sourcePath,
-        DEVICE_FILE_COPY_LIMITS.maxFileBytes,
-        deps.stellaDataDir,
-      ));
+    const snapshot = await readBounded(sourcePath, DEVICE_FILE_COPY_LIMITS.maxFileBytes, deps.stellaDataDir);
     if (!snapshot) {
       return {
         kind: "oversized",
@@ -435,16 +307,10 @@ export const createLinkedFilePublisher = (deps: {
     client: BackendClient,
     sourcePath: string,
     contentType: string,
-    preloaded?: BoundedReadResult,
   ): Promise<CopyResult | null> => {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        return await copyToDrive(
-          client,
-          sourcePath,
-          contentType,
-          attempt === 1 ? preloaded : undefined,
-        );
+        return await copyToDrive(client, sourcePath, contentType);
       } catch (error) {
         deps.onLog?.("device_file_copy_failed", {
           file: path.basename(sourcePath),
@@ -487,53 +353,16 @@ export const createLinkedFilePublisher = (deps: {
     try {
       const records: DeviceFileRecordInput[] = [];
       const settled = new Map<string, string>();
-      // A View grants access only to the explicit references in its authored source.
-      const { paths: sourcePaths, preloaded } = viewLinks
-        ? { paths, preloaded: new Map<string, BoundedReadResult>() }
-        : await withHtmlDocumentAssets(paths, deps.stellaDataDir);
-      const filePaths = new Set<string>();
-      for (const sourcePath of sourcePaths) {
-        if (!recordablePath(sourcePath) || !(await safeLinkedSource(sourcePath, deps.stellaDataDir))) continue;
-        const stat = await fs.stat(sourcePath).catch(() => null);
-        if (!stat?.isDirectory()) {
-          filePaths.add(sourcePath);
-          continue;
-        }
-        if (viewLinks) continue;
-        const folder = await folderContents(sourcePath, deps.stellaDataDir).catch(() => null);
-        if (!folder) continue;
-        for (const inner of folder.files) filePaths.add(inner);
-        const manifest = new TextEncoder().encode(JSON.stringify(folder.listing));
-        const key = `${job.baseUrl}\0${job.ownerScope}\0${sourcePath}`;
-        const signature = `folder:${createHash("sha256").update(manifest).digest("hex")}`;
-        if (published.get(key) === signature) continue;
-        if (!stillSameOwner()) return;
-        const record = await uploadToDrive(
-          client,
-          deviceFileCopyDrivePath({
-            deviceName: deps.deviceName,
-            sourceDigest: sourceDigest(sourcePath),
-            fileName: `${path.basename(sourcePath) || "folder"}.folder.json`,
-            contentType: DEVICE_FOLDER_CONTENT_TYPE,
-          }),
-          manifest,
-          DEVICE_FOLDER_CONTENT_TYPE,
-        ).catch((error: unknown) => {
-          deps.onLog?.("device_folder_manifest_failed", {
-            folder: path.basename(sourcePath),
-            message: error instanceof Error ? error.message : String(error),
-          });
-          return null;
-        });
-        records.push({
-          sourcePath,
-          ...(record ? { drivePath: record.path } : {}),
-          sizeBytes: manifest.byteLength,
-          contentType: DEVICE_FOLDER_CONTENT_TYPE,
-        });
-        if (record) settled.set(key, signature);
-      }
-      const pendingFiles = [...filePaths];
+      // Only explicit targets. Do not enumerate directories, parse linked documents
+      // for more targets, or walk the computer when another device signs in.
+      const pendingFiles = paths.filter(recordablePath);
+      // Ask once per batch, never cache eligibility across account/device changes.
+      // A failed check still allows an owner to open the original via its live grant.
+      let permission: Promise<boolean> | undefined;
+      const canCopy = () => (permission ??= deps.requestLinkedFileCopyPermission?.().catch(() => false) ?? Promise.resolve(false));
+      let previous: Promise<Set<string>> | undefined;
+      const registeredPaths = () => (previous ??= client.call("drive.locateDeviceFiles", { paths: pendingFiles })
+        .then(({ files }) => new Set(files.filter((f) => f.deviceId === deps.deviceId && f.linkedPath).map((f) => f.sourcePath))));
       const fileSlots = new Array<{
         record: DeviceFileRecordInput;
         settledEntry?: [string, string];
@@ -547,8 +376,7 @@ export const createLinkedFilePublisher = (deps: {
             const slot = fileCursor++;
             if (!stillSameOwner()) return;
             const sourcePath = pendingFiles[slot]!;
-            const preloadedEntry = preloaded.get(sourcePath);
-            preloaded.delete(sourcePath);
+            if (!(await safeLinkedSource(sourcePath, deps.stellaDataDir))) continue;
             let stat: Awaited<ReturnType<typeof fs.stat>>;
             try {
               stat = await fs.stat(sourcePath);
@@ -561,11 +389,13 @@ export const createLinkedFilePublisher = (deps: {
               viewLinks[sourcePath] = encodedDriveLink(inDrive);
               continue;
             }
-            if (!inDrive && paths.includes(sourcePath)) {
+            let unchanged = false;
+            if (!inDrive) {
               const registered = await registerLinkedFile({
                 ...job, sourcePath, stat, deviceId: deps.deviceId, stellaDataDir: deps.stellaDataDir,
               });
               if (!registered) continue;
+              unchanged = registered === "unchanged";
               if (viewLinks) {
                 viewLinks[sourcePath] = encodedDriveLink(deviceFileLinkedPath(sourceDigest(sourcePath), sourcePath));
               }
@@ -590,10 +420,14 @@ export const createLinkedFilePublisher = (deps: {
               }
               continue;
             }
-            const usablePreloaded =
-              preloadedEntry && preloadedEntry.signature === signature
-                ? preloadedEntry
-                : undefined;
+            if (stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes && !(await canCopy())) {
+              // Do not orphan a retained copy when the account returns to one device.
+              // Re-linking after a second sign-in must still be able to promote a live-only file.
+              if (unchanged && (await registeredPaths()).has(sourcePath)) continue;
+              fileSlots[slot] = { record: { sourcePath, sizeBytes: stat.size, contentType } };
+              continue;
+            }
+            if (!stillSameOwner()) return;
             const reserveBytes =
               stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes
                 ? stat.size
@@ -603,7 +437,7 @@ export const createLinkedFilePublisher = (deps: {
             try {
               copy =
                 stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes
-                  ? await copyWithRetry(client, sourcePath, contentType, usablePreloaded)
+                  ? await copyWithRetry(client, sourcePath, contentType)
                   : ({ kind: "oversized", sizeBytes: stat.size, signature } as const);
             } finally {
               copyBudget.release(reserveBytes);
@@ -656,7 +490,7 @@ export const createLinkedFilePublisher = (deps: {
     return baseUrl && ownerScope ? { baseUrl, ownerScope } : null;
   };
 
-  // Serialize across messages and saves, but bound each batch's preloads and uploads.
+  // Serialize across messages and saves, bounding each batch of uploads.
   const enqueue = (paths: string[], job: PublishJob, links?: Record<string, string>) => {
     const batchSize = DEVICE_FILE_COPY_LIMITS.publishBatchSize;
     const run = queue.then(async () => {

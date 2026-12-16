@@ -477,6 +477,9 @@ export class RuntimeHostAdapter {
     async resumeUpkeep() {
         await this.host.resumeUpkeep();
     }
+    onPlanReadingsChanged(listener) {
+        return this.host.on("plan-readings-changed", listener);
+    }
     onUpkeepChoiceChanged(listener) {
         return this.host.on("upkeep-choice-changed", listener);
     }

@@ -1700,10 +1700,10 @@
     "providerError": {
       "chooseModel": "모델 선택",
       "upgrade": "업그레이드",
-      "openAiPlans": "AI 요금제 열기",
+      "openAiPlans": "계정 메뉴 열기",
       "chatGptMissing": {
         "title": "이 컴퓨터에서 ChatGPT에 로그인하세요",
-        "description": "선택한 ChatGPT 모델을 사용하려면 이 컴퓨터에서 ChatGPT에 로그인해야 합니다. 설정 › AI 요금제에서 로그인하거나 다른 모델을 선택하세요."
+        "description": "선택한 ChatGPT 모델을 사용하려면 이 컴퓨터에서 ChatGPT에 로그인해야 합니다. 계정 메뉴에서 로그인하거나 다른 모델을 선택하세요."
       },
       "keyNeeded": {
         "title": "제공업체 키 필요",
@@ -1729,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "ChatGPT에 다시 로그인하세요",
-        "description": "ChatGPT가 이 컴퓨터의 로그인을 종료했습니다. AI 요금제에서 다시 로그인하거나 다른 모델을 선택하세요."
+        "description": "ChatGPT가 이 컴퓨터의 로그인을 종료했습니다. 계정 메뉴에서 다시 로그인하거나 다른 모델을 선택하세요."
       },
       "chatGptPlanUnavailable": {
         "title": "이 계정에서는 ChatGPT로 Stella를 실행할 수 없습니다",
@@ -1745,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "이 컴퓨터에서 Gemini가 로그아웃되어 있습니다",
-        "description": "설정 › AI 요금제에서 Google로 로그인하거나 다른 모델을 선택하세요."
+        "description": "계정 메뉴에서 Google로 로그인하거나 다른 모델을 선택하세요."
       },
       "providerUsageLimit": {
         "title": "모델 제공업체의 한도에 도달했습니다",
@@ -2532,7 +2532,6 @@
       "handoffFailedBody": "기존 Stella 세션은 계속 유지됩니다. 다시 로그인해 볼 수 있습니다."
     },
     "integrations": {
-      "connectStellaApp": "Stella 앱에 연결",
       "connectTitle": "연결",
       "connected": "연결됨",
       "credential": {
@@ -2551,12 +2550,12 @@
       "phoneTitle": "내 휴대폰",
       "signInHeadline": "로그인하고 시작하세요",
       "signInSub": "{provider}을(를) 연결하려면 Stella 계정에 로그인하세요.",
-      "signInToConnect": "연결하려면 Stella에 로그인하세요",
       "getApp": {
         "appStoreQrAlt": "스캔해 App Store에서 Stella 다운로드",
         "platformLabel": "모바일 플랫폼 선택",
         "playStoreQrAlt": "스캔해 Google Play에서 Stella 다운로드",
-        "title": "앱 받기"
+        "title": "앱 받기",
+        "sameAccount": "휴대폰과 이 컴퓨터에서 같은 Stella 계정을 사용하세요."
       }
     },
     "legal": {
@@ -3583,9 +3582,7 @@
         "deletionScheduled": "계정이 삭제되도록 예약되었습니다. 완료되면 이메일로 알려 드립니다.",
         "signInBeforeDelete": "계정을 삭제하기 전에 로그인하세요."
       },
-      "signedInToStellaAs": "{email}(으)로 Stella에 로그인됨",
-      "aiManage": "관리",
-      "aiSummary": "Claude, ChatGPT, Gemini"
+      "signedInToStellaAs": "{email}(으)로 Stella에 로그인됨"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "어시스턴트 모델 선택기",
@@ -3796,56 +3793,23 @@
     },
     "engineAccounts": {
       "active": "사용 중",
-      "addInCloud": "클라우드에서",
-      "addOnComputer": "이 컴퓨터에서",
       "cardIntro": "이미 결제 중인 Claude, ChatGPT 또는 Gemini 요금제를 사용하세요.",
       "chatgptBrowserWaiting": "브라우저에서 ChatGPT 로그인을 완료하세요.",
-      "chatgptCloudSignedIn": "클라우드가 ChatGPT에 로그인되어 있습니다.",
-      "chatgptComputerSignedIn": "이 컴퓨터가 ChatGPT에 로그인되어 있습니다.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "{place}에서",
         "automatic": "기본값",
-        "automaticToast": "이제 각 컴퓨터가 자체 Claude Code 로그인을 사용합니다.",
         "chosen": "선택됨",
-        "chosenToast": "이제 모든 컴퓨터와 클라우드에서 {email}을(를) 사용합니다.",
-        "cliMissing": "Claude Code가 설치되어 있지 않음",
         "cloud": "클라우드",
-        "notSignedIn": "로그인 안 됨",
         "offline": "오프라인",
         "otherComputer": "다른 컴퓨터",
-        "signedInOn": "{place}이(가) Claude에 로그인되어 있습니다.",
-        "signedInOnAs": "{place}이(가) {email}(으)로 Claude에 로그인되어 있습니다.",
         "thisComputer": "{name}(이 컴퓨터)",
-        "thisComputerUnnamed": "이 컴퓨터",
         "unknown": "아직 Claude Code 로그인을 알리지 않음",
         "ownLogin": "각 컴퓨터의 자체 로그인",
-        "ownLoginHint": "각 컴퓨터에서 Claude Code에 로그인된 계정",
-        "ownLoginHere": "이 컴퓨터의 Claude Code 로그인",
-        "everywhere": "모든 컴퓨터와 클라우드",
         "usedOn": "{places}에서 사용",
-        "noteEnded": "{place}: 로그인이 만료되었습니다.",
-        "noteEnding": "{place}: 로그인이 {date}에 만료됩니다.",
-        "noteMissingChosen": "{place}이(가) {email}에 로그인되어 있지 않습니다.",
         "noteSignedOut": "{place}이(가) 로그인되어 있지 않습니다.",
         "cloudStart": "클라우드",
         "cloudInline": "클라우드",
-        "thisComputerInline": "이 컴퓨터",
-        "rowNotChosen": "{chosen}이 아닌 {email} 사용",
-        "rowEnded": "로그인 만료됨",
-        "rowEnding": "로그인 {date} 만료",
-        "automaticHint": "각 컴퓨터의 Claude Code에 이미 로그인된 계정을 사용합니다",
-        "chooseNote": "선택한 계정은 모든 컴퓨터와 클라우드에서 사용됩니다.",
-        "inUseTitle": "현재 사용 중",
-        "missingChosen": "{email}은(는) 여기에 로그인되어 있지 않습니다.",
-        "missingChosenFallback": "{email}은(는) 여기에 로그인되어 있지 않아 이 컴퓨터의 로그인을 사용합니다.",
-        "ownLoginNote": "이 컴퓨터의 Claude Code 로그인: {email}",
-        "reasonCloudLogin": "클라우드의 로그인",
-        "reasonOtherLogin": "Stella에서 추가됨",
-        "reasonOwnLogin": "이 컴퓨터의 Claude Code 로그인",
-        "reasonSelected": "Stella에서 선택함",
-        "noteKeychain": "{place}: 로그인은 아직 저장되어 있지만 Mac 키체인에서 찾을 수 없습니다.",
-        "rowKeychain": "키체인에서 찾을 수 없음"
+        "automaticHint": "각 컴퓨터의 Claude Code에 이미 로그인된 계정을 사용합니다"
       },
       "claudeLogin": {
         "approve": "열린 Anthropic 페이지에서 승인하면 자동으로 완료됩니다.",
@@ -3865,59 +3829,36 @@
       "claudeSyncNote": "도구 출력을 포함한 전체 Claude Code 세션이 Stella의 클라우드에 동기화됩니다.",
       "claudeSyncNoteSelfHosted": "도구 출력을 포함한 전체 Claude Code 세션이 내 Stella 서버에 동기화됩니다.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "여기서 Claude를 사용하려면 이 컴퓨터에 Claude Code를 설치하세요.",
       "connecting": "연결 중…",
       "enablePlanUsage": "ChatGPT 요금제 사용 활성화",
-      "enablePlanUsageCloud": "클라우드에서 ChatGPT 요금제 사용 활성화",
       "errorGeneric": "실패했습니다. 다시 시도하세요.",
       "finish": "연결",
       "moreLabel": "{name} 옵션",
       "openChatgptAgain": "ChatGPT 다시 열기",
       "pasteHintChatgpt": "ChatGPT가 연 페이지의 주소를 복사해 여기에 붙여넣으세요.",
       "pastePlaceholderUrl": "여기에 주소 붙여넣기",
-      "placeComputer": "이 컴퓨터",
-      "placeInUse": "{place}: 사용 중",
-      "placeSignedIn": "{place}: 로그인됨",
-      "placeSignedOut": "{place}: 로그인 안 됨",
-      "planUsageOffBody": "계정에서 ‘ChatGPT 요금제 사용 활성화’을 선택하거나 다른 모델을 고르세요.",
+      "planUsageOffBody": "계정 메뉴에서 해당 계정의 ‘로그인’을 누르거나 다른 모델을 선택하세요.",
       "planUsageOffTitle": "로그인했지만 ChatGPT 요금제 사용이 켜져 있지 않습니다",
       "remove": "삭제",
       "removed": "삭제했습니다.",
-      "revokeTitleCloud": "클라우드에서 ChatGPT 로그아웃됨",
-      "revokeTitleComputer": "이 컴퓨터에서 로그아웃됨",
-      "revokeUnconfirmed": "ChatGPT에서 로그아웃을 확인하지 않았습니다. ChatGPT 설정에서 Stella 연결을 해제할 수 있습니다.",
       "signIn": "로그인",
       "signInAgain": "다시 로그인",
-      "signInCloud": "클라우드에서 로그인",
       "signInComputer": "이 컴퓨터에서 로그인",
       "signOut": "로그아웃",
       "signOutCloud": "클라우드에서 로그아웃",
       "signOutComputer": "이 컴퓨터에서 로그아웃",
       "signedOut": "로그아웃했습니다.",
       "signedOutLogin": "로그아웃된 Claude Code 로그인",
-      "statusPlanUsageOff": "ChatGPT 요금제 사용이 활성화되지 않음",
-      "statusReauth": "계속 사용하려면 다시 로그인하세요",
-      "statusReauthCloud": "클라우드에서 사용하려면 다시 로그인하세요",
-      "statusReauthComputer": "이 컴퓨터에서 사용하려면 다시 로그인하세요",
-      "useAccount": "이 계정 사용",
       "inUse": "사용 중",
       "use": "사용",
       "notConnected": "연결되지 않음",
       "manageUsage": "사용량 관리",
-      "detailsLabel": "모든 계정과 컴퓨터",
-      "detailsLabelChatgpt": "모든 계정",
       "accountsLabel": "계정",
-      "computersLabel": "컴퓨터",
       "addAccount": "계정 추가",
-      "whereBoth": "이 컴퓨터와 클라우드",
       "whereComputer": "이 컴퓨터에서만",
       "whereCloud": "클라우드에서만",
-      "whereNone": "로그인되지 않음",
-      "stellaModels": "Stella 모델",
-      "stellaModelsHint": "Stella 요금제에 포함",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Google로 로그인",
-      "antigravitySignedIn": "이 컴퓨터가 Gemini에 로그인되어 있습니다.",
       "antigravityHint": "Google 요금제를 사용합니다",
       "antigravityOpened": "브라우저에 Google 로그인 페이지가 열렸습니다. 로그인한 뒤 표시되는 코드를 붙여넣으세요.",
       "antigravityCode": "Google에 표시된 코드 붙여넣기",
@@ -3938,7 +3879,7 @@
       "continueWithChatgpt": "ChatGPT로 계속하기",
       "planWelcomeTitle": "ChatGPT 요금제를 사용 중입니다",
       "planWelcomeBody": "Stella에서 보내는 ChatGPT 요청은 ChatGPT 요금제 사용량에서 차감됩니다. ChatGPT 설정에서 사용량을 확인하고 Stella의 한도를 설정하세요.",
-      "openAiPlans": "AI 요금제 열기"
+      "openAiPlans": "계정 메뉴 열기"
     },
     "engineModels": {
       "ariaLabel": "{engine} 모델",
@@ -3976,15 +3917,11 @@
       },
       "offline": "오프라인",
       "online": "온라인",
-      "state": {
-        "asking": "해당 컴퓨터에서 응답 대기 중",
-        "declined": "해당 컴퓨터에서 거절됨",
-        "enabled": "작업 받는 중",
-        "notEnabled": "사용 설정되지 않음"
-      },
       "thisComputer": "이 컴퓨터",
-      "title": "내 컴퓨터",
-      "unnamed": "컴퓨터"
+      "title": "다른 기기에서 보낸 작업",
+      "unnamed": "컴퓨터",
+      "description": "휴대폰이나 다른 컴퓨터의 Stella가 켜 둔 컴퓨터에서 작업을 시작할 수 있게 합니다.",
+      "asking": "해당 컴퓨터에서 응답 대기 중"
     },
     "language": {
       "description": "앱과 Stella의 답변에 사용됩니다.",
@@ -4220,7 +4157,8 @@
         "permissions": "macOS에서 손쉬운 사용, 화면 기록, 마이크 접근을 허용합니다.",
         "shortcuts": "받아쓰기 및 음성 단축키를 변경합니다.",
         "speaker": "Stella의 음성이 재생되는 스피커 또는 헤드폰을 선택합니다.",
-        "wakeWord": "“Hey Stella”를 듣고 음성 대화나 받아쓰기를 시작합니다."
+        "wakeWord": "“Hey Stella”를 듣고 음성 대화나 받아쓰기를 시작합니다.",
+        "connectors": "Stella가 Gmail, Google Calendar, Google Docs, Google Drive를 사용하도록 허용해요."
       },
       "noResultsBody": "더 짧거나 다른 단어로 시도해 보세요.",
       "noResultsTitle": "“{query}”와(과) 일치하는 설정이 없습니다",
@@ -4410,10 +4348,6 @@
       "title": "익명 사용 집계 보내기",
       "description": "설치, 일일 사용, 답변한 AI의 종류를 집계합니다. 메시지나 파일은 절대 포함되지 않습니다.",
       "error": "이 설정을 변경하지 못했습니다. 다시 시도하세요."
-    },
-    "thisComputerWork": {
-      "description": "휴대폰이나 다른 컴퓨터의 Stella가 이 컴퓨터에서 작업을 시작할 수 있게 합니다.",
-      "title": "다른 기기에서 보낸 작업"
     },
     "approvalRules": {
       "title": "묻지 않고 허용",
@@ -4715,28 +4649,26 @@
       "failedTitle": "캡처하지 못했습니다"
     },
     "connectors": {
-      "desktopRequired": "커넥터는 Stella 데스크톱 앱에서 사용할 수 있습니다.",
       "empty": "아직 사용할 수 있는 커넥터가 없습니다.",
       "loading": "커넥터 불러오는 중…",
       "noMatches": "검색과 일치하는 커넥터가 없습니다.",
       "searchLabel": "커넥터 검색",
-      "searchPlaceholder": "검색",
       "title": "커넥터",
-      "noMatchesTitle": "일치하는 항목 없음",
-      "noMatchesBody": "다른 이름으로 시도해 보세요.",
       "addAccount": "다른 계정 추가",
       "setPrimary": "기본으로 설정",
       "primary": "기본",
       "removeAccountBody": "Stella가 {connector}에서 이 계정을 더 이상 사용하지 않아요.",
       "removeAccountTitle": "{account}을(를) 삭제할까요?",
       "removeAccount": "제거",
-      "on": "켬",
-      "off": "끔",
-      "categoryTools": {
-        "other": "{category} · 도구 {count}개"
-      },
       "accountsLabel": "{connector} 계정",
-      "genericError": "문제가 발생했습니다."
+      "genericError": "문제가 발생했습니다.",
+      "reconnect": "다시 연결",
+      "about": {
+        "gmail": "이메일을 검색하고, 라벨을 붙이고, 초안을 쓰고, 보내요.",
+        "googlecalendar": "일정을 확인하고 변경하고, 빈 시간을 찾아요.",
+        "googledocs": "문서를 읽고, 쓰고, 댓글을 달아요.",
+        "googledrive": "파일을 찾고, 다운로드하고, 정리해요."
+      }
     },
     "display": {
       "agentThread": {
@@ -5287,8 +5219,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "요금제 및 사용량",
       "theme": "테마",
+      "add": "추가",
+      "devices": "기기",
+      "upgrade": "업그레이드",
+      "managePlan": "관리",
+      "back": "{when} 재개",
+      "usedUp": "모두 사용함",
+      "left": "{percent} 남음",
+      "starterAi": "스타터 AI",
+      "planUsage": "요금제 및 사용량",
       "phone": "휴대폰에서 Stella 사용"
     },
     "cloudStartup": {
@@ -5312,21 +5252,16 @@
         "offline": "오프라인",
         "updating": "업데이트 중",
         "reconnecting": "다시 연결하는 중",
-        "notEnabled": "사용 설정되지 않음",
         "asking": "승인 대기 중",
-        "declined": "거부됨",
         "notReady": "준비되지 않음"
       },
-      "title": "Stella가 작업하는 곳",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella가 이동하지 못했습니다",
       "cloud": "클라우드",
-      "cloudSignIn": "클라우드, 로그인",
       "computer": "컴퓨터",
       "automatic": "자동",
       "thisComputer": "이 컴퓨터",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "컴퓨터 사용 설정…"
+      "turnOn": "켜기"
     },
     "stellaMenu": {
       "showPet": "펫 표시",
@@ -5414,6 +5349,13 @@
     },
     "keys": {
       "shift": "Shift"
+    },
+    "devicesPage": {
+      "worksOn": "Stella가 작업하는 곳",
+      "withPlan": "요금제 필요",
+      "phone": "휴대폰",
+      "addPhone": "내 휴대폰 추가",
+      "addAnotherPhone": "다른 휴대폰 추가"
     }
   },
   "sidebar": {

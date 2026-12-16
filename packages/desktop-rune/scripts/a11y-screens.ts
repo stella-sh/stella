@@ -1,6 +1,6 @@
 const fromSettingsMenu = (item: string) => ({
   name: item,
-  steps: [["key", "Escape"], ["tap", "--key", "shell-topbar-account-settings-trigger"], ["tap", "--role", "menuitem", "--key", `settings-menu-${item}`, "--nth", "0"]],
+  steps: [["key", "Escape"], ["tap", "--key", "shell-topbar-account-settings-trigger"], ["tap", "--key", `settings-menu-${item}`, "--nth", "0"]],
 });
 
 /** The main screens the accessibility check opens, in order, with the session.ts steps that get there from the one before. */
@@ -20,8 +20,10 @@ export const SCREENS: Array<{ name: string; steps: string[][] }> = [
   { name: "music", steps: [["key", "Escape"], ["tap", "--key", "dock-app-music"]] },
   { name: "settings-menu", steps: [["key", "Escape"], ["tap", "--key", "shell-topbar-account-settings-trigger"]] },
   { name: "settings-general", steps: [["tap", "--key", "settings-menu-settings"]] },
-  ...["audio", "shortcuts", "ai", "account", "privacy", "savedValues"].map((tab) => ({ name: `settings-${tab}`, steps: [["tap", "--key", `settings-tab-${tab}`]] })),
-  ...["theme", "connect", "connectors", "feedback", "whats-new"].map(fromSettingsMenu),
+  ...["audio", "shortcuts", "connectors", "account", "privacy", "savedValues"].map((tab) => ({ name: `settings-${tab}`, steps: [["tap", "--key", `settings-tab-${tab}`]] })),
+  { name: "devices", steps: [["key", "Escape"], ["tap", "--key", "shell-topbar-account-settings-trigger"], ["tap", "--key", "account-menu-devices"]] },
+  { name: "phone", steps: [["tap", "--key", "devices-add-phone"]] },
+  ...["theme", "feedback"].map(fromSettingsMenu),
   { name: "chat", steps: [["key", "Escape"], ["tap", "--key", "composer-input", "--nth", "0"], ["type", "--text", "Plan my week", "--enter"], ["wait", "--text", "Plan my week"]] },
   // Last: it puts another look on.
   fromSettingsMenu("looks"),

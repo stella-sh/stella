@@ -22,6 +22,7 @@ export async function uploadDriveFile(
     contentType: string;
     source: string;
     sendWithoutSavingIfFull?: boolean;
+    automaticLinkedFile?: true;
     finalizeContentType?: string;
   },
   put: (prepared: DrivePrepared) => Promise<void>,
@@ -36,6 +37,7 @@ export async function uploadDriveFile(
       sizeBytes: args.sizeBytes,
       contentType: args.contentType,
       ...(args.sendWithoutSavingIfFull ? { sendWithoutSavingIfFull: true } : {}),
+      ...(args.automaticLinkedFile ? { automaticLinkedFile: true } : {}),
       ...(createOnly ? { ifAbsent: true } : {}),
     });
     await put(prepared);

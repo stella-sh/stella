@@ -3387,6 +3387,10 @@ export class StellaRuntimeHost {
       },
     );
     peer.registerRequestHandler(
+      METHOD_NAMES.HOST_LINKED_FILE_COPY_PERMISSION,
+      async () => (await this.options.hostHandlers.requestLinkedFileCopyPermission?.()) === true,
+    );
+    peer.registerRequestHandler(
       METHOD_NAMES.HOST_RUNTIME_AUTH_REFRESH,
       async (params) => {
         return (
@@ -3687,6 +3691,12 @@ export class StellaRuntimeHost {
       NOTIFICATION_NAMES.UPKEEP_CHOICE_CHANGED,
       () => {
         this.events.emit("upkeep-choice-changed", undefined);
+      },
+    );
+    peer.registerNotificationHandler(
+      NOTIFICATION_NAMES.PLAN_READINGS_CHANGED,
+      () => {
+        this.events.emit("plan-readings-changed", undefined);
       },
     );
     peer.registerNotificationHandler(

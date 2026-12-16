@@ -1,3 +1,4 @@
+import { noteSignedInClient } from "../owner-store/domains/linked-file-copies.js";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import { readOwnerState } from "../owner-store/domains/account.js";
 import {
@@ -303,6 +304,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         this.deviceRequestRelay().onDeviceGone(attachment.deviceId, other);
         this.closeSocket(other, DEVICE_PRESENCE_CLOSE.replaced, "replaced");
       }
+      noteSignedInClient(this.ownerStore().context(null, now), attachment.sessionId, "desktop", attachment.deviceId);
       attachment.phase = "connected";
       attachment.lastSeenAtMs = now;
       this.lastSeenMemory.set(socket, now);
@@ -835,7 +837,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         errorCode: SELECTED_DEVICE_NEEDS_CONSENT,
         errorMessage:
           args.remoteExecution === "declined"
-            ? "That computer is set not to accept work from your other devices. Allow it on that computer, in its device list."
+            ? "That computer is set not to accept work from your other devices. Turn it on in the Account menu › Devices, or in Settings › Privacy on that computer."
             : "That computer has not agreed to run work sent from elsewhere yet. It is asking on its own screen.",
       };
     }

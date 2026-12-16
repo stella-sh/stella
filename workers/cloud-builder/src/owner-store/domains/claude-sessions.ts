@@ -20,7 +20,7 @@ import {
 } from "@stella/contracts/backend/claude-sessions";
 import { array, boolean, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
-import { assertHistoryWrite } from "../history-owner.js";
+import { assertHistoryWrite, historyDisagreement } from "../history-owner.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain } from "../registry.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
@@ -381,7 +381,8 @@ const assertLease = (db: OwnerDb, tag: ClaudeSessionSyncTag): void => {
   }
 };
 
-const upsertSession = (db: OwnerDb, now: number, tag: ClaudeSessionSyncTag): void => {
+const upsertSession = (ctx: OwnerContext, tag: ClaudeSessionSyncTag): void => {
+  const { db, now } = ctx;
   const current = db.one<SessionRow>(
     `SELECT thread_id, session_id, conversation_id, device_id, cli_version, engine,
             origin_cwd, journal_cursor, journal_seq, lease_epoch, updated_at
@@ -390,7 +391,7 @@ const upsertSession = (db: OwnerDb, now: number, tag: ClaudeSessionSyncTag): voi
     tag.sessionId,
   );
   if (current && current.conversation_id !== tag.conversationId) {
-    throw new RpcError("CONFLICT", "A session cannot change conversations.");
+    historyDisagreement(ctx, "A session cannot change conversations.");
   }
   if (
     current &&
@@ -624,11 +625,16 @@ const insertChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk, chunkInd
   );
 };
 
+// A plain CONFLICT retries on released desktops. The existing session-conflict
+// reason marks this session diverged without losing its files or retrying it.
+export const sessionErased = () =>
+  new RpcError("CONFLICT", "This session was erased.", { reason: CLAUDE_SESSION_CONFLICT_REASON });
+
 const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): CommitResult => {
   assertAppendShape(args);
-  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId);
   if (!ctx.historyPrefix && ctx.db.one('SELECT 1 FROM history_deletions WHERE thread_id = ?', args.threadId)) {
-    throw new RpcError('CONFLICT', 'This session was erased.');
+    throw sessionErased();
   }
   enforceOwnerRateLimit(
     ctx.db,
@@ -642,7 +648,7 @@ const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): C
   const head = { path: args.path, generation: args.generation, length, chain: args.chain };
   const placement = placeChunk(ctx.db, args);
   if (placement.kind === "replay") {
-    upsertSession(ctx.db, ctx.now, args);
+    upsertSession(ctx, args);
     return { head, retired: [] };
   }
   if (placement.kind === "conflict") {
@@ -677,7 +683,7 @@ const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): C
   const chunkIndex = placement.kind === "extend" ? placement.file.chunk_count : 0;
   if (placement.kind === "extend") {
     insertChunk(ctx, args, chunkIndex);
-    upsertSession(ctx.db, ctx.now, args);
+    upsertSession(ctx, args);
     return { head, retired };
   }
   insertChunk(ctx, args, chunkIndex);
@@ -700,7 +706,7 @@ const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): C
     chunkIndex + 1,
     ctx.now,
   );
-  upsertSession(ctx.db, ctx.now, args);
+  upsertSession(ctx, args);
   return { head, retired };
 };
 
@@ -761,9 +767,9 @@ const tagSession = (
   args: ClaudeSessionSyncTag,
 ): null => {
   assertTag(args);
-  if (!ctx.historyPrefix) assertHistoryWrite(ctx.db, args.threadId, args.conversationId, args.deviceId);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId);
   assertLease(ctx.db, args);
-  upsertSession(ctx.db, ctx.now, args);
+  upsertSession(ctx, args);
   return null;
 };
 

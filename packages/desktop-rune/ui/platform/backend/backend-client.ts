@@ -46,7 +46,7 @@ const getToken = async (options?: { force?: boolean }) => {
 
 const cloudLive =
   createMainLiveTransport(baseUrl, () => accountSubject) ??
-  socketLiveTransport(new BackendClient({ baseUrl, getToken }));
+  socketLiveTransport(new BackendClient({ baseUrl, getToken }), () => accountSubject);
 const liveTransport = routeLiveTransport(localOwnerHost, cloudLive, () => localOwnerMode);
 
 export const backendClient = new BackendClient({
@@ -76,7 +76,7 @@ export const setBackendAccount = (
   accountSubject = subject;
   localOwnerMode = local;
   accountEpoch += 1;
-  backendClient.reconnect();
+  backendClient.noteSubject(subject);
   for (const listener of epochListeners) listener();
   syncLocalOwnerImport();
 };

@@ -558,7 +558,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   async sweep() {
     this.#quotes.prune();
     if (this.#active().length) await this.#arm(now());
-    for (const [key, l] of this.#kv.list<Lease>({ prefix: "closed:" })) {
+    for (const [key, l] of Array.from(this.#kv.list<Lease>({ prefix: "closed:" }))) {
       rememberVastAttempt(this.ctx.storage, l, l.stoppedAt);
       if (now() - l.stoppedAt! > GPU_GUARDS.retentionMs) {
         this.#kv.delete(`request:${l.owner}:${l.requestId}`);
@@ -576,7 +576,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
 
   async #reconcile(backup = false) {
     const adapters = providers(this.env);
-    for (const [key, data] of this.#kv.list<Uncertain>({ prefix: "uncertain:" })) {
+    for (const [key, data] of Array.from(this.#kv.list<Uncertain>({ prefix: "uncertain:" }))) {
       if (!backup) {
         // Recheck lost allocations promptly for the first five minutes. The
         // independent hourly sweep continues to cover late responses for a day.

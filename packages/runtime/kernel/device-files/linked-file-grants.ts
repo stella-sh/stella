@@ -55,7 +55,7 @@ const shareable = (source: string, data: string): boolean => {
 const inspect = async (sourcePath: string, data: string) => {
   if (!shareable(sourcePath, data)) return null;
   const stat = await fs.lstat(sourcePath);
-  if (!stat.isDirectory() && !(stat.isFile() && stat.nlink === 1)) return null;
+  if (!stat.isFile() || stat.nlink !== 1) return null;
   if (await fs.realpath(sourcePath) !== canonical(path.resolve(sourcePath))) return null;
   return stat;
 };
@@ -86,7 +86,7 @@ const version = (s: BigIntStats) =>
 
 export const registerLinkedFile = async (
   input: LinkedFileScope & { sourcePath: string; stat: Stats },
-): Promise<boolean> => {
+): Promise<false | "unchanged" | "registered"> => {
   const { sourcePath, stellaDataDir, deviceId, ownerScope, stat } = input;
   const linkedPath = linkedPathOf(deviceId, sourcePath);
   if (!ownerScope || !deviceId || !isLinkedFilePath(linkedPath)) return false;
@@ -102,6 +102,7 @@ export const registerLinkedFile = async (
       await handle.close();
     }
     const file = grantFile(input, linkedPath);
+    if (await fs.readFile(file, "utf8").catch(() => null) === record) return "unchanged";
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     const temp = `${file}.${randomUUID()}`;
     try {
@@ -110,7 +111,7 @@ export const registerLinkedFile = async (
     } finally {
       await fs.unlink(temp).catch(() => undefined);
     }
-    return true;
+    return "registered";
   } catch {
     return false;
   }

@@ -109,6 +109,38 @@ export const CONVERSATIONS_DROP_CATCH_UPS_MIGRATION = {
   statements: [`DROP TABLE IF EXISTS catch_ups`],
 };
 
+export const REPAIR_DELETED = "conversations.repairDeletedContent";
+const REPAIR_PAGE = 32;
+
+// Old deletion events could arrive before conversation.created and leave a
+// tombstone with no purge job. Walk the old rows once, without re-purging
+// already empty scopes or mistaking unindexed, live storage for an orphan.
+const repairDeleted: JobDef = {
+  maxAttempts: Infinity,
+  run: (ctx, payload) => {
+    const { after = 0, approvedGeneration } = payload as { after?: number; approvedGeneration?: string };
+    const state = readOwnerState(ctx.db);
+    if (state.purge || state.generation !== approvedGeneration) return;
+    const rows = ctx.db.all<{ cursor: number; conversation_id: string; deleted_at: number | null }>(
+      "SELECT rowid AS cursor, conversation_id, deleted_at FROM conversations WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      after, REPAIR_PAGE,
+    );
+    for (const { conversation_id: id, deleted_at } of rows) {
+      if (deleted_at === null || ctx.db.one("SELECT 1 FROM owner_jobs WHERE id=?", `purge:${id}`)) continue;
+      const lo = id + "/";
+      const hi = id + "0";
+      if (ctx.db.one("SELECT 1 FROM view_index WHERE conversation_id=? LIMIT 1", id) ||
+          ctx.db.one("SELECT 1 FROM view_storage_views WHERE view_id>=? AND view_id<? LIMIT 1", lo, hi) ||
+          ctx.db.one("SELECT 1 FROM view_storage WHERE view_id>=? AND view_id<? LIMIT 1", lo, hi)) {
+        scheduleConversationPurge(ctx.jobs, id, ctx.now);
+      }
+    }
+    if (rows.length === REPAIR_PAGE) {
+      ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { after: rows.at(-1)!.cursor, approvedGeneration }, { id: REPAIR_DELETED });
+    }
+  },
+};
+
 export const CONVERSATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -455,6 +487,7 @@ export const applyConversationEvent = (
           event.deletedAt,
           event.deletedAt,
         );
+        scheduleConversationPurge(ctx.jobs, event.conversationId, ctx.now);
         return;
       }
       if (row.deleted_at !== null) return;
@@ -516,7 +549,7 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
   });
   if (!card) throw new RpcError("BAD_REQUEST", "That isn't a view.");
   const snapshot = await ctx.host.snapshot();
-  if (!snapshot.writable) return { posted: false };
+  if (!snapshot.writable || !isLiveConversation(ctx.db, args.conversationId)) return { posted: false };
   try {
     await recordViewVersion(ctx, {
       conversationId: args.conversationId,
@@ -586,6 +619,7 @@ export const conversationsDomain = {
     CONVERSATIONS_DROP_EDITS_MIGRATION,
     CONVERSATIONS_MAIN_MIGRATION,
     CONVERSATIONS_DROP_CATCH_UPS_MIGRATION,
+
   ],
   purge: purgeConversationData,
   internal: {
@@ -593,6 +627,7 @@ export const conversationsDomain = {
     "conversations.publishActionCard": (ctx: OwnerContext, args: unknown) => publishActionCard(ctx, publishActionCardArgs(args)),
   },
   jobs: {
+    [REPAIR_DELETED]: repairDeleted,
     [CONVERSATION_PURGE_JOB]: conversationPurgeJob,
     [CONVERSATION_WELCOME_JOB]: conversationWelcomeJob,
   },
