@@ -1592,7 +1592,9 @@
         "proUsage": "Plus'ın 2,5 katı kullanım",
         "maxUsage": "Plus'ın 5 katı kullanım",
         "manyTasks": "Aynı anda birçok görev çalıştırın",
-        "pooled": "Her şey için tek bütçe, istediğiniz karışımla. Pro ve Max bütçenin tamamını katlar."
+        "trial": "Tek seferlik deneme hakkı",
+        "gpu": "Bulutta GPU kiralama",
+        "pooled": "Müsait olduğunda bulutta GPU kiralayın. Her saniye sağlayıcının fiyatıyla önce planınızın ortak bütçesinden, ardından varsa ön ödemeli kredinizden düşülür."
       },
       "credit": {
         "title": "Ek kredi",

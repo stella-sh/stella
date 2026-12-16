@@ -46,7 +46,7 @@ export const pricing = {
   hero: {
     eyebrow: "Pricing",
     title: "Free with your AI plan",
-    lede: "No AI plan? Plus, Pro and Max give you Stella’s AI. Have one? They add images, video, music, live voice and cloud tasks.",
+    lede: "No AI plan? Plus, Pro and Max give you Stella’s AI. Have one? Use your budget for media, live voice, cloud tasks and GPUs.",
   },
   table: {
     label: "Plans",
@@ -59,11 +59,11 @@ export const pricing = {
   },
   pool: {
     title: "One budget for everything",
-    body: "Stella’s models, voice, images, video, music, 3D and cloud all draw from it, in any mix. Pro and Max multiply the whole budget.",
+    body: "Stella’s models, voice, images, video, music, 3D, cloud tasks and GPUs all draw from it, in any mix. Pro and Max multiply the whole budget.",
   },
   mix: {
     title: "Spend it any way",
-    body: "Chat, tasks, voice, images: one pool.",
+    body: "Chat, tasks, voice, images and cloud GPUs share one budget.",
   },
   pace: {
     title: "Paced to last the month",
@@ -83,7 +83,7 @@ export const pricing = {
       },
       {
         q: "What does the budget cover?",
-        a: "Everything Stella runs on its servers: its AI, tasks, image, video, music and 3D, live voice, web search, the cloud and hosted sites and previews. One pool for all of it. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max.",
+        a: "Everything Stella runs on its servers: its AI, tasks, image, video, music and 3D, live voice, web search, cloud tasks, GPUs, hosted sites and previews. One pool for all of it. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max.",
       },
       {
         q: "What happens near a limit?",
@@ -91,7 +91,11 @@ export const pricing = {
       },
       {
         q: "Do my own models count against it?",
-        a: "No. Your Claude, ChatGPT or Gemini plan, API keys and local models never touch it.",
+        a: "No. Model calls on your Claude, ChatGPT or Gemini plan, API keys or local models don’t count. Cloud GPU rentals use your Stella budget.",
+      },
+      {
+        q: "How do I rent cloud GPUs?",
+        a: "Sign in on any personal plan to rent cloud GPUs when available. Each second costs what the provider charges and draws from your plan first (a one-time trial on Free), then any prepaid credits.",
       },
       {
         q: "Can I change or cancel?",

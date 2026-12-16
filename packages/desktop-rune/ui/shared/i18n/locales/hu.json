@@ -1592,7 +1592,9 @@
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
         "manyTasks": "Sok feladat futtatása egyszerre",
-        "pooled": "Egy keret mindenre, bármilyen arányban. A Pro és a Max a teljes keretet sokszorozza."
+        "trial": "Egyszeri próbakeret",
+        "gpu": "Felhőalapú GPU bérlése",
+        "pooled": "Szabad kapacitás esetén GPU-t bérelhetsz a felhőben. A szolgáltató másodpercenkénti díját először a csomagod közös keretéből, majd a rendelkezésre álló előre fizetett egyenlegedből vonjuk le."
       },
       "credit": {
         "title": "Extra kredit",

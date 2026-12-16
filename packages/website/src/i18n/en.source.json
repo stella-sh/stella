@@ -628,6 +628,7 @@
           "One-time trial of Stella's models",
           "Dictation and read-aloud",
           "Bring your own models and keys",
+          "Cloud GPUs at cost, billed per second",
           "{drive} of Drive storage"
         ]
       },
@@ -639,6 +640,7 @@
           "Live voice included",
           "Image, video, music and 3D included",
           "Cloud included, so tasks keep running with your computer off",
+          "Cloud GPUs at cost, billed per second",
           "{drive} of Drive storage"
         ]
       },
@@ -652,6 +654,7 @@
           "Live voice included",
           "Image, video, music and 3D included",
           "Cloud included, so tasks keep running with your computer off",
+          "Cloud GPUs at cost, billed per second",
           "{drive} of Drive storage"
         ]
       },
@@ -664,6 +667,7 @@
           "Live voice included",
           "Image, video, music and 3D included",
           "Cloud included, so tasks keep running with your computer off",
+          "Cloud GPUs at cost, billed per second",
           "{drive} of Drive storage"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Pricing",
       "title": "Free with your AI plan",
-      "lede": "No AI plan? Plus, Pro and Max give you Stella’s AI. Have one? They add images, video, music, live voice and cloud tasks."
+      "lede": "No AI plan? Plus, Pro and Max give you Stella’s AI. Have one? Use your budget for media, live voice, cloud tasks and GPUs."
     },
     "table": {
       "label": "Plans",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "One budget for everything",
-      "body": "Stella’s models, voice, images, video, music, 3D and cloud all draw from it, in any mix. Pro and Max multiply the whole budget."
+      "body": "Stella’s models, voice, images, video, music, 3D, cloud tasks and GPUs all draw from it, in any mix. Pro and Max multiply the whole budget."
     },
     "mix": {
       "title": "Spend it any way",
-      "body": "Chat, tasks, voice, images: one pool."
+      "body": "Chat, tasks, voice, images and cloud GPUs share one budget."
     },
     "pace": {
       "title": "Paced to last the month",
@@ -702,6 +706,7 @@
         "Work with your files and apps",
         "Use your own Claude, ChatGPT or Gemini plan",
         "Bring your own models and keys",
+        "Cloud GPUs use plan usage first, then credits",
         "Top up with extra credit anytime"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "What does the budget cover?",
-          "a": "Everything Stella runs on its servers: its AI, tasks, image, video, music and 3D, live voice, web search, the cloud and hosted sites and previews. One pool for all of it. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max."
+          "a": "Everything Stella runs on its servers: its AI, tasks, image, video, music and 3D, live voice, web search, cloud tasks, GPUs, hosted sites and previews. One pool for all of it. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max."
         },
         {
           "q": "What happens near a limit?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Do my own models count against it?",
-          "a": "No. Your Claude, ChatGPT or Gemini plan, API keys and local models never touch it."
+          "a": "No. Model calls on your Claude, ChatGPT or Gemini plan, API keys or local models don’t count. Cloud GPU rentals use your Stella budget."
+        },
+        {
+          "q": "How do I rent cloud GPUs?",
+          "a": "Sign in on any personal plan to rent cloud GPUs when available. Each second costs what the provider charges and draws from your plan first (a one-time trial on Free), then any prepaid credits."
         },
         {
           "q": "Can I change or cancel?",
@@ -746,7 +755,8 @@
         "Image, video, music and 3D",
         "Voice, read-aloud and dictation",
         "Web search, maps and the cloud browser",
-        "Hosted sites and previews"
+        "Hosted sites and previews",
+        "Cloud GPUs at provider cost, billed per second"
       ],
       "windowsLabel": "Example: usage windows on {plan}",
       "nextHours": "Next {hours} hours",
@@ -1373,7 +1383,7 @@
         {
           "label": "Where it runs",
           "cells": {
-            "stella": "On your computer. Paid Stella plans can also run tasks in Stella’s cloud.",
+            "stella": "On your computer. Paid Stella plans can also run tasks in Stella’s cloud. All plans offer cloud GPU rentals.",
             "cowork": "On Pro, Max and Ultra, new tasks run in Anthropic’s cloud (since 6 October 2026). Local folders, browser use and computer use go through the desktop app.",
             "openclaw": "Your own Gateway: a Mac, a Windows PC, a Linux machine or a server you run.",
             "hermes": "Self-hosted on your machine, a VPS or a serverless host, or in Hermes Cloud, Nous’s hosted service (one agent included on paid plans from $20 a month)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Whose usage it spends",
           "cells": {
-            "stella": "Your plan’s own limits. Stella adds no charge and no limit on top.",
+            "stella": "Your AI plan’s limits for model calls. Cloud GPU rentals use your Stella budget.",
             "cowork": "Your Claude plan.",
             "openclaw": "Your plan through sign-in; API billing with a key.",
             "hermes": "Self-hosted: ChatGPT not documented, Claude Max extra-usage credits, Gemini your API key. Hermes Cloud: your Nous plan and credits."
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Where it works",
-            "stella": "On your own computer. Paid plans add cloud tasks.",
+            "stella": "On your own computer. Paid plans add cloud tasks. All plans offer cloud GPU rentals.",
             "them": "In a cloud computer Meta runs for you"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Where it works",
-            "stella": "On your own computer. Paid plans add cloud tasks.",
+            "stella": "On your own computer. Paid plans add cloud tasks. All plans offer cloud GPU rentals.",
             "them": "Each teammate on its own cloud computer"
           },
           {

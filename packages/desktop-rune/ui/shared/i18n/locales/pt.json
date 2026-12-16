@@ -1598,7 +1598,9 @@
         "proUsage": "2,5x o uso do Plus",
         "maxUsage": "5x o uso do Plus",
         "manyTasks": "Execute muitas tarefas ao mesmo tempo",
-        "pooled": "Um orçamento para tudo, em qualquer combinação. Pro e Max multiplicam o orçamento inteiro."
+        "trial": "Cota de teste única",
+        "gpu": "Aluguel de GPU na nuvem",
+        "pooled": "Alugue GPUs na nuvem conforme a disponibilidade. Cada segundo é cobrado pelo preço do provedor, primeiro do orçamento compartilhado do plano e depois do saldo pré-pago disponível."
       },
       "credit": {
         "title": "Crédito extra",

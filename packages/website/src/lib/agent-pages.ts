@@ -178,6 +178,8 @@ Live conversation comes with every paid plan. Dictation, read-aloud and
 "Hey Stella" are on every plan — turning your speech into text is never gated. See ${abs("/pricing.md")}.
 `;
 
+const GPU_RENTALS = "Sign in on any personal plan to rent cloud GPUs when available. Each second costs what the provider charges and draws from your plan first (a one-time trial on Free), then any prepaid credits.";
+
 const PRICING_MD = `${header(
   "Pricing — one budget for everything",
   "/pricing",
@@ -191,7 +193,9 @@ One budget pays for everything Stella runs for you:
 
 ${BUDGET_COVERS.map((item) => `- ${item}`).join("\n")}
 
-Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, Stella pauses until the reset; extra credit keeps it going. Runs on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
+Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, Stella pauses until the reset; extra credit keeps it going. Model calls on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
+
+${GPU_RENTALS} Cloud workspaces still require a paid plan.
 
 ## Every plan includes
 ${INCLUDED_IN_EVERY_PLAN.map((item) => `- ${item}`).join("\n")}
@@ -591,6 +595,7 @@ const SUMMARY = [
   `- Price: ${PRICE_LINE} Stella sets no limit of its own on that use; it counts against your ChatGPT, Claude or Gemini plan. ${TRIAL_LINE} ${PAID_LINE} No credit card.`,
   "- Old prices: the plans today are Free, Plus, Pro and Max. There is no Go plan any more; older pages and directories that list one are out of date.",
   "- Computer use: Stella sees the screen, clicks and types in your apps on macOS, Windows and Linux (Hyprland desktops such as Omarchy), and works in your own browser through its Stella for Chrome extension.",
+  `- Cloud GPUs: ${GPU_RENTALS}`,
   "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation into Stella from any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, Google Workspace connections and custom MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
   "- Open source: MIT, [github.com/stella-sh/stella](https://github.com/stella-sh/stella). The desktop app runs from its own source code on your computer.",
   "- Your data: signed out, the desktop app keeps your conversations, memory and files on your computer, and nothing about your conversations goes to Stella's servers. Signing in is optional on desktop (needed for the phone app, sync, cloud tasks and Stella's own models); then conversations and task records are stored, encrypted, on Stella's servers. Stella doesn't sell your information, use conversations for ads or train AI models on them. Privacy policy: https://stella.sh/privacy.md.",

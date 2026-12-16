@@ -628,6 +628,7 @@
           "Stella modellerini tek seferlik deneme",
           "Dikte ve sesli okuma",
           "Kendi modellerini ve anahtarlarını kullan",
+          "Bulut GPU’ları maliyetine, saniye başına",
           "{drive} Drive depolama alanı"
         ]
       },
@@ -639,6 +640,7 @@
           "Canlı ses dahil",
           "Görsel, video, müzik ve 3D dahil",
           "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
+          "Bulut GPU’ları maliyetine, saniye başına",
           "{drive} Drive depolama alanı"
         ]
       },
@@ -652,6 +654,7 @@
           "Canlı ses dahil",
           "Görsel, video, müzik ve 3D dahil",
           "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
+          "Bulut GPU’ları maliyetine, saniye başına",
           "{drive} Drive depolama alanı"
         ]
       },
@@ -664,6 +667,7 @@
           "Canlı ses dahil",
           "Görsel, video, müzik ve 3D dahil",
           "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
+          "Bulut GPU’ları maliyetine, saniye başına",
           "{drive} Drive depolama alanı"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Fiyatlar",
       "title": "Yapay zekâ planınla ücretsiz",
-      "lede": "Yapay zekâ planın yok mu? Plus, Pro ve Max sana Stella'nın yapay zekâsını verir. Var mı? Görsel, video, müzik, canlı ses ve bulut görevleri eklerler."
+      "lede": "Yapay zekâ planın yok mu? Plus, Pro ve Max sana Stella'nın yapay zekâsını verir. Var mı? Bütçeni medya, canlı ses, bulut görevleri ve bulut GPU’ları için kullan."
     },
     "table": {
       "label": "Planlar",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Her şey için tek bütçe",
-      "body": "Stella modelleri, ses, görsel, video, müzik, 3D ve bulut; hepsi istediğin oranda bu bütçeden harcar. Pro ve Max bütçenin tamamını katlar."
+      "body": "Stella modelleri, ses, görsel, video, müzik, 3D, bulut görevleri ve GPU’lar; hepsi istediğin oranda bu bütçeden harcar. Pro ve Max bütçenin tamamını katlar."
     },
     "mix": {
       "title": "İstediğin gibi harca",
-      "body": "Sohbet, görevler, ses, görseller: tek havuz."
+      "body": "Sohbet, görevler, ses, görseller ve bulut GPU’ları için tek bütçe."
     },
     "pace": {
       "title": "Ay sonuna kadar yetecek şekilde",
@@ -702,6 +706,7 @@
         "Dosyaların ve uygulamalarınla çalış",
         "Kendi Claude, ChatGPT veya Gemini planını kullan",
         "Kendi modellerini ve anahtarlarını kullan",
+        "Bulut GPU’ları önce plan kotanı, sonra kredilerini kullanır",
         "İstediğin zaman ek kredi yükle"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Bütçe neleri kapsar?",
-          "a": "Stella'nın sunucularında çalıştırdığı her şeyi: yapay zekâsı, görevler, görsel, video, müzik ve 3D, canlı ses, web araması, bulut, barındırılan siteler ve önizlemeler. Hepsi için tek havuz. Yalnızca canlı sese harcanırsa ayda yaklaşık 400 dakika yeter; Pro'da 1.000, Max'te 2.000 dakika."
+          "a": "Stella'nın sunucularında çalıştırdığı her şeyi: yapay zekâsı, görevler, görsel, video, müzik ve 3D, canlı ses, web araması, bulut görevleri, GPU’lar, barındırılan siteler ve önizlemeler. Hepsi için tek havuz. Yalnızca canlı sese harcanırsa ayda yaklaşık 400 dakika yeter; Pro'da 1.000, Max'te 2.000 dakika."
         },
         {
           "q": "Limite yaklaşınca ne olur?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Kendi modellerim bundan düşer mi?",
-          "a": "Hayır. Claude, ChatGPT veya Gemini planın, API anahtarların ve yerel modellerin ona hiç dokunmaz."
+          "a": "Hayır. Claude, ChatGPT veya Gemini planın, API anahtarların ve yerel modellerin ona hiç dokunmaz. Bulut GPU’su kirası Stella bütçenden düşülür."
+        },
+        {
+          "q": "Bulut GPU’su nasıl kiralarım?",
+          "a": "Müsait bulut GPU’larını kiralamak için herhangi bir kişisel planla oturum aç. Her saniye sağlayıcının fiyatıyla önce plan kotandan (Ücretsiz planda tek seferlik deneme kotası), ardından varsa ön ödemeli kredilerinden düşülür."
         },
         {
           "q": "Değiştirebilir veya iptal edebilir miyim?",
@@ -746,7 +755,8 @@
         "Görsel, video, müzik ve 3D",
         "Ses, sesli okuma ve dikte",
         "Web araması, haritalar ve bulut tarayıcı",
-        "Barındırılan siteler ve önizlemeler"
+        "Barındırılan siteler ve önizlemeler",
+        "Bulut GPU’ları maliyetine, saniye başına"
       ],
       "windowsLabel": "Örnek: {plan} kullanım pencereleri",
       "nextHours": "Sonraki {hours} saat",
@@ -1366,7 +1376,7 @@
         {
           "label": "Nerede çalışır",
           "cells": {
-            "stella": "Bilgisayarında. Ücretli Stella planları görevleri Stella'nın bulutunda da çalıştırabilir.",
+            "stella": "Bilgisayarında. Ücretli Stella planları görevleri Stella'nın bulutunda da çalıştırabilir. Tüm planlarda bulut GPU’su kiralayabilirsin.",
             "cowork": "Pro, Max ve Ultra'da yeni görevler Anthropic'in bulutunda çalışır (6 Ekim 2026'dan beri). Yerel klasörler, tarayıcı kullanımı ve bilgisayar kullanımı masaüstü uygulamasından geçer.",
             "openclaw": "Kendi Gateway'in: bir Mac, bir Windows PC, bir Linux makine veya yönettiğin bir sunucu.",
             "hermes": "Kendi makinende, bir VPS'te veya serverless bir sunucuda kendi barındırman ya da Nous'un barındırılan hizmeti Hermes Cloud'da (ücretli planlarda ayda $20'dan başlayarak bir ajan dahil)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Kimin kullanımından harcar",
           "cells": {
-            "stella": "Planının kendi limitleri. Stella üstüne ücret veya limit eklemez.",
+            "stella": "Model çağrılarında yapay zekâ planının sınırları geçerlidir. Bulut GPU’su kirası Stella bütçenden düşülür.",
             "cowork": "Claude planın.",
             "openclaw": "Girişle planın; anahtarla API faturalaması.",
             "hermes": "Kendi barındırmada: ChatGPT belgelenmemiş, Claude Max ek kullanım kredileri, Gemini için kendi API anahtarın. Hermes Cloud: Nous planın ve kredilerin."
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Nerede çalışır",
-            "stella": "Kendi bilgisayarında. Ücretli planlar bulut görevleri ekler.",
+            "stella": "Kendi bilgisayarında. Ücretli planlar bulut görevleri ekler. Tüm planlarda bulut GPU’su kiralayabilirsin.",
             "them": "Meta'nın senin için çalıştırdığı bir bulut bilgisayarda"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Nerede çalışır",
-            "stella": "Kendi bilgisayarında. Ücretli planlar bulut görevleri ekler.",
+            "stella": "Kendi bilgisayarında. Ücretli planlar bulut görevleri ekler. Tüm planlarda bulut GPU’su kiralayabilirsin.",
             "them": "Her ekip arkadaşı kendi bulut bilgisayarında"
           },
           {

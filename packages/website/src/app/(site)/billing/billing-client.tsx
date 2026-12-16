@@ -456,7 +456,7 @@ function UsageSection({
 }) {
   const usage = status.usage;
   const def = PLAN_CATALOG[plan];
-  const lede = "One budget pays for everything Stella runs for you.";
+  const lede = "One budget covers everything Stella runs for you, including cloud GPUs billed per second at provider cost.";
   if (!usage || status.usagePolicy.kind !== "managed_cost") {
     return (
       <Section id="usage" title="Usage" lede={lede}>

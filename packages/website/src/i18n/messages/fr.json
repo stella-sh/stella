@@ -628,6 +628,7 @@
           "Essai unique des modèles de Stella",
           "Dictée et lecture à voix haute",
           "Vos propres modèles et clés",
+          "GPU cloud à prix coûtant, à la seconde",
           "{drive} de stockage Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Voix en direct incluse",
           "Image, vidéo, musique et 3D inclus",
           "Cloud inclus : vos tâches continuent ordinateur éteint",
+          "GPU cloud à prix coûtant, à la seconde",
           "{drive} de stockage Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Voix en direct incluse",
           "Image, vidéo, musique et 3D inclus",
           "Cloud inclus : vos tâches continuent ordinateur éteint",
+          "GPU cloud à prix coûtant, à la seconde",
           "{drive} de stockage Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Voix en direct incluse",
           "Image, vidéo, musique et 3D inclus",
           "Cloud inclus : vos tâches continuent ordinateur éteint",
+          "GPU cloud à prix coûtant, à la seconde",
           "{drive} de stockage Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Tarifs",
       "title": "Gratuit avec votre abonnement IA",
-      "lede": "Pas d’abonnement IA ? Plus, Pro et Max vous donnent l’IA de Stella. Vous en avez un ? Ils ajoutent images, vidéo, musique, voix en direct et tâches dans le cloud."
+      "lede": "Pas d’abonnement IA ? Plus, Pro et Max vous donnent l’IA de Stella. Vous en avez un ? Utilisez votre budget pour les médias, la voix en direct, les tâches et les GPU dans le cloud."
     },
     "table": {
       "label": "Forfaits",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Un seul budget pour tout",
-      "body": "Les modèles de Stella, la voix, les images, la vidéo, la musique, la 3D et le cloud y puisent tous, dans n’importe quelle proportion. Pro et Max multiplient le budget entier."
+      "body": "Les modèles de Stella, la voix, les images, la vidéo, la musique, la 3D, les tâches et les GPU dans le cloud y puisent tous, dans n’importe quelle proportion. Pro et Max multiplient le budget entier."
     },
     "mix": {
       "title": "Utilisez-le comme vous voulez",
-      "body": "Conversations, tâches, voix, images : un seul budget."
+      "body": "Un seul budget pour le chat, les tâches, la voix, les images et les GPU cloud."
     },
     "pace": {
       "title": "Réparti pour tenir tout le mois",
@@ -702,6 +706,7 @@
         "Travaillez avec vos fichiers et vos apps",
         "Utilisez votre propre abonnement Claude, ChatGPT ou Gemini",
         "Vos propres modèles et clés",
+        "Les GPU cloud utilisent d’abord votre forfait, puis vos crédits",
         "Rechargez en crédit supplémentaire à tout moment"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Que couvre le budget ?",
-          "a": "Tout ce que Stella exécute sur ses serveurs : son IA, les tâches, l’image, la vidéo, la musique et la 3D, la voix en direct, la recherche web, le cloud, ainsi que les sites hébergés et les aperçus. Un seul budget pour tout. Consacré uniquement à la voix en direct, il dure environ 400 minutes par mois avec Plus, 1 000 avec Pro et 2 000 avec Max."
+          "a": "Tout ce que Stella exécute sur ses serveurs : son IA, les tâches, l’image, la vidéo, la musique et la 3D, la voix en direct, la recherche web, les tâches et les GPU dans le cloud, ainsi que les sites hébergés et les aperçus. Un seul budget pour tout. Consacré uniquement à la voix en direct, il dure environ 400 minutes par mois avec Plus, 1 000 avec Pro et 2 000 avec Max."
         },
         {
           "q": "Que se passe-t-il près d’une limite ?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Mes propres modèles sont-ils décomptés ?",
-          "a": "Non. Votre abonnement Claude, ChatGPT ou Gemini, vos clés API et vos modèles locaux n’y touchent jamais."
+          "a": "Non. Votre abonnement Claude, ChatGPT ou Gemini, vos clés API et vos modèles locaux n’y touchent jamais. La location de GPU cloud est déduite de votre budget Stella."
+        },
+        {
+          "q": "Comment louer des GPU cloud ?",
+          "a": "Connectez-vous avec n’importe quel forfait personnel pour louer des GPU cloud selon les disponibilités. Chaque seconde est facturée au tarif du fournisseur, d’abord sur votre forfait (essai unique avec Gratuit), puis sur vos éventuels crédits prépayés."
         },
         {
           "q": "Puis-je changer de forfait ou résilier ?",
@@ -746,7 +755,8 @@
         "Image, vidéo, musique et 3D",
         "Voix, lecture à voix haute et dictée",
         "Recherche web, cartes et navigateur cloud",
-        "Sites hébergés et aperçus"
+        "Sites hébergés et aperçus",
+        "GPU cloud à prix coûtant, à la seconde"
       ],
       "windowsLabel": "Exemple : fenêtres d’utilisation avec {plan}",
       "nextHours": "Prochaines {hours} heures",
@@ -1366,7 +1376,7 @@
         {
           "label": "Où ça tourne",
           "cells": {
-            "stella": "Sur votre ordinateur. Les forfaits Stella payants peuvent aussi exécuter des tâches dans le cloud de Stella.",
+            "stella": "Sur votre ordinateur. Les forfaits Stella payants peuvent aussi exécuter des tâches dans le cloud de Stella. Tous les forfaits permettent de louer des GPU cloud.",
             "cowork": "Avec Pro, Max et Ultra, les nouvelles tâches tournent dans le cloud d’Anthropic (depuis le 6 octobre 2026). Les dossiers locaux, la navigation et l’utilisation de l’ordinateur passent par l’app de bureau.",
             "openclaw": "Votre propre Gateway : un Mac, un PC Windows, une machine Linux ou un serveur que vous gérez.",
             "hermes": "Auto-hébergé sur votre machine, un VPS ou un hébergeur serverless, ou dans Hermes Cloud, le service hébergé de Nous (un agent inclus dans les abonnements payants à partir de 20 $ par mois)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Quelle utilisation est décomptée",
           "cells": {
-            "stella": "Les limites de votre propre abonnement. Stella n’ajoute ni frais ni limite.",
+            "stella": "Les appels aux modèles sont soumis aux limites de votre forfait IA. La location de GPU cloud est déduite de votre budget Stella.",
             "cowork": "Votre abonnement Claude.",
             "openclaw": "Votre abonnement via la connexion ; facturation API avec une clé.",
             "hermes": "Auto-hébergé : ChatGPT non documenté, crédits d’utilisation supplémentaire Claude Max, Gemini via votre clé API. Hermes Cloud : votre abonnement et vos crédits Nous."
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Où il travaille",
-            "stella": "Sur votre propre ordinateur. Les forfaits payants ajoutent des tâches cloud.",
+            "stella": "Sur votre propre ordinateur. Les forfaits payants ajoutent des tâches cloud. Tous les forfaits permettent de louer des GPU cloud.",
             "them": "Dans un ordinateur cloud que Meta gère pour vous"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Où il travaille",
-            "stella": "Sur votre propre ordinateur. Les forfaits payants ajoutent des tâches cloud.",
+            "stella": "Sur votre propre ordinateur. Les forfaits payants ajoutent des tâches cloud. Tous les forfaits permettent de louer des GPU cloud.",
             "them": "Chaque coéquipier sur son propre ordinateur cloud"
           },
           {

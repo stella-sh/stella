@@ -1577,7 +1577,9 @@
         "proUsage": "2,5x penggunaan Plus",
         "maxUsage": "5x penggunaan Plus",
         "manyTasks": "Jalankan banyak tugas sekaligus",
-        "pooled": "Satu anggaran untuk semuanya, dengan campuran apa pun. Pro dan Max melipatgandakan seluruh anggaran."
+        "trial": "Kuota uji coba satu kali",
+        "gpu": "Sewa GPU di cloud",
+        "pooled": "Sewa GPU di cloud jika tersedia. Biaya per detik sesuai tarif penyedia dipotong dari anggaran bersama paketmu terlebih dahulu, lalu dari kredit prabayar yang tersedia."
       },
       "credit": {
         "title": "Kredit tambahan",

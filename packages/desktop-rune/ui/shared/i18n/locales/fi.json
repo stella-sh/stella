@@ -1592,7 +1592,9 @@
         "proUsage": "2,5x Plusin käyttö",
         "maxUsage": "5x Plusin käyttö",
         "manyTasks": "Aja monta tehtävää kerralla",
-        "pooled": "Yksi budjetti kaikkeen, missä tahansa suhteessa. Pro ja Max moninkertaistavat koko budjetin."
+        "trial": "Kertaluonteinen kokeilusaldo",
+        "gpu": "Pilvi-GPU:n vuokraus",
+        "pooled": "Voit vuokrata pilvi-GPU:n saatavuuden mukaan. Käyttö veloitetaan sekunneittain palveluntarjoajan hinnalla ensin tilauksesi yhteisestä budjetista ja sitten mahdollisesta ennakkoon maksetusta saldosta."
       },
       "credit": {
         "title": "Lisäsaldo",

@@ -1577,7 +1577,9 @@
         "proUsage": "Gấp 2,5 lần mức dùng của Plus",
         "maxUsage": "Gấp 5 lần mức dùng của Plus",
         "manyTasks": "Chạy nhiều tác vụ cùng lúc",
-        "pooled": "Một ngân sách cho mọi thứ, kết hợp tùy ý. Pro và Max nhân cả ngân sách lên."
+        "trial": "Hạn mức dùng thử một lần",
+        "gpu": "Thuê GPU đám mây",
+        "pooled": "Thuê GPU đám mây khi có sẵn. Phí tính theo giây với giá của nhà cung cấp, trừ vào ngân sách chung của gói trước, sau đó đến số dư trả trước nếu có."
       },
       "credit": {
         "title": "Tín dụng bổ sung",

@@ -89,14 +89,16 @@ export const planTagline = (plan: BillingPlan, t: Translate): string => t(`billi
 export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => {
   const def = PLAN_CATALOG[plan];
   const drive = t("billing.v3.includes.drive", { size: formatStorageSize(def.limits.driveBytes) });
+  const gpu = t("billing.v3.includes.gpu");
   if (plan === "free") {
-    return [t("billing.v3.includes.voice"), t("billing.v3.includes.byok")];
+    return [t("billing.v3.includes.trial"), t("billing.v3.includes.voice"), t("billing.v3.includes.byok"), gpu];
   }
   const included = [
     t("billing.v3.includes.models"),
     t("billing.v3.includes.liveVoice"),
     t("billing.v3.includes.mediaIncluded"),
     t("billing.v3.includes.cloud"),
+    gpu,
   ];
   if (plan === "plus") {
     return [...included, drive];

@@ -1622,7 +1622,9 @@
         "proUsage": "2,5× víc využití než Plus",
         "maxUsage": "5× víc využití než Plus",
         "manyTasks": "Spouštějte mnoho úkolů najednou",
-        "pooled": "Jeden rozpočet na všechno, v libovolném poměru. Pro a Max násobí celý rozpočet."
+        "trial": "Jednorázový zkušební kredit",
+        "gpu": "Pronájem GPU v cloudu",
+        "pooled": "GPU v cloudu si můžete pronajmout podle dostupnosti. Každou sekundu účtujeme za cenu poskytovatele nejprve ze společného rozpočtu tarifu a pak z případného předplaceného kreditu."
       },
       "credit": {
         "title": "Kredit navíc",

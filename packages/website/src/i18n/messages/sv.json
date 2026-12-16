@@ -628,6 +628,7 @@
           "Engångsprov av Stellas modeller",
           "Diktering och uppläsning",
           "Använd egna modeller och nycklar",
+          "GPU:er i molnet till självkostnadspris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Liveröst ingår",
           "Bild, video, musik och 3D ingår",
           "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
+          "GPU:er i molnet till självkostnadspris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Liveröst ingår",
           "Bild, video, musik och 3D ingår",
           "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
+          "GPU:er i molnet till självkostnadspris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Liveröst ingår",
           "Bild, video, musik och 3D ingår",
           "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
+          "GPU:er i molnet till självkostnadspris per sekund",
           "{drive} lagring i Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Priser",
       "title": "Gratis med din AI-plan",
-      "lede": "Ingen AI-plan? Plus, Pro och Max ger dig Stellas AI. Har du en? Då får du bilder, video, musik, liveröst och molnuppgifter på köpet."
+      "lede": "Ingen AI-plan? Plus, Pro och Max ger dig Stellas AI. Har du en? Använd din budget för medier, röstsamtal i realtid, uppgifter och GPU:er i molnet."
     },
     "table": {
       "label": "Planer",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "En budget för allt",
-      "body": "Stellas modeller, röst, bilder, video, musik, 3D och moln drar alla från den, i vilken mix som helst. Pro och Max multiplicerar hela budgeten."
+      "body": "Stellas modeller, röst, bilder, video, musik, 3D, uppgifter och GPU:er i molnet drar alla från den, i vilken mix som helst. Pro och Max multiplicerar hela budgeten."
     },
     "mix": {
       "title": "Använd den som du vill",
-      "body": "Chatt, uppgifter, röst, bilder: en gemensam pott."
+      "body": "En budget för chatt, uppgifter, röst, bilder och GPU:er i molnet."
     },
     "pace": {
       "title": "Räcker hela månaden",
@@ -702,6 +706,7 @@
         "Jobba med dina filer och appar",
         "Använd din egen Claude-, ChatGPT- eller Gemini-plan",
         "Använd egna modeller och nycklar",
+        "GPU:er i molnet använder först abonnemanget, sedan saldot",
         "Fyll på med extra saldo när du vill"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Vad täcker budgeten?",
-          "a": "Allt Stella kör på sina servrar: hennes AI, uppgifter, bild, video, musik och 3D, liveröst, webbsökning, molnet och webbplatser och förhandsvisningar som hostas. En pott för allt. Används den bara till liveröst räcker den cirka 400 minuter i månaden med Plus, 1 000 med Pro och 2 000 med Max."
+          "a": "Allt Stella kör på sina servrar: hennes AI, uppgifter, bild, video, musik och 3D, liveröst, webbsökning, uppgifter och GPU:er i molnet samt webbplatser och förhandsvisningar som hostas. En pott för allt. Används den bara till liveröst räcker den cirka 400 minuter i månaden med Plus, 1 000 med Pro och 2 000 med Max."
         },
         {
           "q": "Vad händer nära en gräns?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Räknas mina egna modeller in?",
-          "a": "Nej. Din Claude-, ChatGPT- eller Gemini-plan, API-nycklar och lokala modeller rör aldrig budgeten."
+          "a": "Nej. Din Claude-, ChatGPT- eller Gemini-plan, API-nycklar och lokala modeller rör aldrig budgeten. Hyra av GPU:er i molnet dras från din Stella-budget."
+        },
+        {
+          "q": "Hur hyr jag GPU:er i molnet?",
+          "a": "Logga in med valfritt personligt abonnemang för att hyra lediga GPU:er i molnet. Varje sekund kostar det leverantören tar betalt. Först används abonnemanget (ett engångsbelopp för att prova med Gratis), sedan eventuellt förbetalt saldo."
         },
         {
           "q": "Kan jag byta eller säga upp?",
@@ -746,7 +755,8 @@
         "Bild, video, musik och 3D",
         "Röst, uppläsning och diktering",
         "Webbsökning, kartor och molnwebbläsaren",
-        "Webbplatser och förhandsvisningar som hostas"
+        "Webbplatser och förhandsvisningar som hostas",
+        "GPU:er i molnet till självkostnadspris per sekund"
       ],
       "windowsLabel": "Exempel: användningsfönster med {plan}",
       "nextHours": "Nästa {hours} timmar",
@@ -1366,7 +1376,7 @@
         {
           "label": "Var den körs",
           "cells": {
-            "stella": "På din dator. Betalda Stella-planer kan också köra uppgifter i Stellas moln.",
+            "stella": "På din dator. Betalda Stella-planer kan också köra uppgifter i Stellas moln. Du kan hyra GPU:er i molnet med alla abonnemang.",
             "cowork": "Med Pro, Max och Ultra körs nya uppgifter i Anthropics moln (sedan 6 oktober 2026). Lokala mappar, webbläsaranvändning och datoranvändning går via datorappen.",
             "openclaw": "Din egen Gateway: en Mac, en Windows-dator, en Linux-maskin eller en server du driver.",
             "hermes": "Egen drift på din maskin, en VPS eller en serverlös värd, eller i Hermes Cloud, Nous hostade tjänst (en agent ingår i betalda planer från $20 i månaden)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Vems användning den drar",
           "cells": {
-            "stella": "Din plans egna gränser. Stella lägger inte till någon avgift eller gräns ovanpå.",
+            "stella": "Ditt AI-abonnemangs gränser gäller för modellanrop. Hyra av GPU:er i molnet dras från din Stella-budget.",
             "cowork": "Din Claude-plan.",
             "openclaw": "Din plan via inloggning; API-fakturering med en nyckel.",
             "hermes": "Egen drift: ChatGPT inte dokumenterat, Claude Max-krediter för extra användning, Gemini din API-nyckel. Hermes Cloud: din Nous-plan och dina krediter."
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Var den jobbar",
-            "stella": "På din egen dator. Betalda planer lägger till molnuppgifter.",
+            "stella": "På din egen dator. Betalda planer lägger till molnuppgifter. Du kan hyra GPU:er i molnet med alla abonnemang.",
             "them": "I en molndator som Meta kör åt dig"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Var den jobbar",
-            "stella": "På din egen dator. Betalda planer lägger till molnuppgifter.",
+            "stella": "På din egen dator. Betalda planer lägger till molnuppgifter. Du kan hyra GPU:er i molnet med alla abonnemang.",
             "them": "Varje kollega på en egen molndator"
           },
           {

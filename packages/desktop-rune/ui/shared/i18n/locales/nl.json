@@ -1592,7 +1592,9 @@
         "proUsage": "2,5x het gebruik van Plus",
         "maxUsage": "5x het gebruik van Plus",
         "manyTasks": "Veel taken tegelijk uitvoeren",
-        "pooled": "Eén budget voor alles, in elke mix. Pro en Max vermenigvuldigen het hele budget."
+        "trial": "Eenmalig proeftegoed",
+        "gpu": "Cloud-GPU’s huren",
+        "pooled": "Huur cloud-GPU’s als ze beschikbaar zijn. Elke seconde gaat tegen het tarief van de aanbieder eerst van je gedeelde abonnementsbudget af en daarna van je eventuele vooruitbetaalde tegoed."
       },
       "credit": {
         "title": "Extra tegoed",

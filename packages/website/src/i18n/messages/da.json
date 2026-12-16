@@ -628,6 +628,7 @@
           "Engangsprøve af Stellas modeller",
           "Diktering og oplæsning",
           "Brug dine egne modeller og nøgler",
+          "GPU’er i skyen til kostpris pr. sekund",
           "{drive} Drive-lagerplads"
         ]
       },
@@ -639,6 +640,7 @@
           "Live-stemme inkluderet",
           "Billeder, video, musik og 3D inkluderet",
           "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "GPU’er i skyen til kostpris pr. sekund",
           "{drive} Drive-lagerplads"
         ]
       },
@@ -652,6 +654,7 @@
           "Live-stemme inkluderet",
           "Billeder, video, musik og 3D inkluderet",
           "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "GPU’er i skyen til kostpris pr. sekund",
           "{drive} Drive-lagerplads"
         ]
       },
@@ -664,6 +667,7 @@
           "Live-stemme inkluderet",
           "Billeder, video, musik og 3D inkluderet",
           "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "GPU’er i skyen til kostpris pr. sekund",
           "{drive} Drive-lagerplads"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Priser",
       "title": "Gratis med dit AI-abonnement",
-      "lede": "Intet AI-abonnement? Plus, Pro og Max giver dig Stellas AI. Har du et? Så får du billeder, video, musik, live-stemme og cloudopgaver oveni."
+      "lede": "Intet AI-abonnement? Plus, Pro og Max giver dig Stellas AI. Har du et? Brug dit budget på medier, live-tale, opgaver og GPU’er i skyen."
     },
     "table": {
       "label": "Abonnementer",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Ét budget til alt",
-      "body": "Stellas modeller, stemme, billeder, video, musik, 3D og cloud trækker alle på det, i enhver blanding. Pro og Max ganger hele budgettet."
+      "body": "Stellas modeller, stemme, billeder, video, musik, 3D, opgaver og GPU’er i skyen trækker alle på det, i enhver blanding. Pro og Max ganger hele budgettet."
     },
     "mix": {
       "title": "Brug det, som du vil",
-      "body": "Chat, opgaver, stemme, billeder: én pulje."
+      "body": "Ét budget til chat, opgaver, tale, billeder og GPU’er i skyen."
     },
     "pace": {
       "title": "Holder hele måneden",
@@ -702,6 +706,7 @@
         "Arbejd med dine filer og apps",
         "Brug dit eget Claude-, ChatGPT- eller Gemini-abonnement",
         "Brug dine egne modeller og nøgler",
+        "GPU’er i skyen bruger først dit abonnement, så din saldo",
         "Køb ekstra kredit når som helst"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Hvad dækker budgettet?",
-          "a": "Alt, hvad Stella kører på sine servere: dens AI, opgaver, billeder, video, musik og 3D, live-stemme, websøgning, cloud samt hostede sites og forhåndsvisninger. Én pulje til det hele. Bruger du det kun på live-stemme, rækker det til omkring 400 minutter om måneden på Plus, 1.000 på Pro og 2.000 på Max."
+          "a": "Alt, hvad Stella kører på sine servere: dens AI, opgaver, billeder, video, musik og 3D, live-stemme, websøgning, opgaver og GPU’er i skyen samt hostede sites og forhåndsvisninger. Én pulje til det hele. Bruger du det kun på live-stemme, rækker det til omkring 400 minutter om måneden på Plus, 1.000 på Pro og 2.000 på Max."
         },
         {
           "q": "Hvad sker der tæt på en grænse?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Tæller mine egne modeller med?",
-          "a": "Nej. Dit Claude-, ChatGPT- eller Gemini-abonnement, API-nøgler og lokale modeller rører det aldrig."
+          "a": "Nej. Dit Claude-, ChatGPT- eller Gemini-abonnement, API-nøgler og lokale modeller rører det aldrig. Leje af GPU’er i skyen trækkes fra dit Stella-budget."
+        },
+        {
+          "q": "Hvordan lejer jeg GPU’er i skyen?",
+          "a": "Log ind med et hvilket som helst personligt abonnement for at leje ledige GPU’er i skyen. Hvert sekund koster det, udbyderen tager. Vi bruger først dit abonnement (et engangsbeløb til afprøvning på Gratis), derefter din eventuelle forudbetalte saldo."
         },
         {
           "q": "Kan jeg skifte eller opsige?",
@@ -746,7 +755,8 @@
         "Billeder, video, musik og 3D",
         "Stemme, oplæsning og diktering",
         "Websøgning, kort og cloud-browseren",
-        "Hostede sites og forhåndsvisninger"
+        "Hostede sites og forhåndsvisninger",
+        "GPU’er i skyen til kostpris pr. sekund"
       ],
       "windowsLabel": "Eksempel: forbrugsvinduer på {plan}",
       "nextHours": "Næste {hours} timer",
@@ -1373,7 +1383,7 @@
         {
           "label": "Hvor den kører",
           "cells": {
-            "stella": "På din computer. Betalte Stella-abonnementer kan også køre opgaver i Stellas cloud.",
+            "stella": "På din computer. Betalte Stella-abonnementer kan også køre opgaver i Stellas cloud. Du kan leje GPU’er i skyen på alle abonnementer.",
             "cowork": "På Pro, Max og Ultra kører nye opgaver i Anthropics cloud (siden 6. oktober 2026). Lokale mapper, browser- og computerstyring går gennem computerappen.",
             "openclaw": "Din egen Gateway: en Mac, en Windows-pc, en Linux-maskine eller en server, du selv driver.",
             "hermes": "Selvhostet på din egen maskine, en VPS eller en serverless-vært, eller i Hermes Cloud, Nous' hostede tjeneste (én agent inkluderet i betalte abonnementer fra $20 om måneden)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Hvis forbrug den bruger",
           "cells": {
-            "stella": "Dit abonnements egne grænser. Stella lægger hverken pris eller grænse oveni.",
+            "stella": "Dit AI-abonnements grænser gælder for modelkald. Leje af GPU’er i skyen trækkes fra dit Stella-budget.",
             "cowork": "Dit Claude-abonnement.",
             "openclaw": "Dit abonnement via login; API-fakturering med en nøgle.",
             "hermes": "Selvhostet: ChatGPT ikke dokumenteret, Claude Max med kredit til ekstra forbrug, Gemini med din API-nøgle. Hermes Cloud: dit Nous-abonnement og din kredit."
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Hvor den arbejder",
-            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni.",
+            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni. Du kan leje GPU’er i skyen på alle abonnementer.",
             "them": "På en cloudcomputer, Meta kører for dig"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Hvor den arbejder",
-            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni.",
+            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni. Du kan leje GPU’er i skyen på alle abonnementer.",
             "them": "Hver kollega på sin egen cloudcomputer"
           },
           {

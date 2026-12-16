@@ -52,7 +52,7 @@ export const PLAN_MATRIX: MatrixRow[] = [
   {
     label: "Where it runs",
     cells: {
-      stella: "On your computer. Paid Stella plans can also run tasks in Stella’s cloud.",
+      stella: "On your computer. Paid Stella plans can also run tasks in Stella’s cloud. All plans offer cloud GPU rentals.",
       cowork: "On Pro, Max and Ultra, new tasks run in Anthropic’s cloud (since 6 October 2026). Local folders, browser use and computer use go through the desktop app.",
       openclaw: "Your own Gateway: a Mac, a Windows PC, a Linux machine or a server you run.",
       hermes: "Self-hosted on your machine, a VPS or a serverless host, or in Hermes Cloud, Nous’s hosted service (one agent included on paid plans from $20 a month).",
@@ -70,7 +70,7 @@ export const PLAN_MATRIX: MatrixRow[] = [
   {
     label: "Whose usage it spends",
     cells: {
-      stella: "Your plan’s own limits. Stella adds no charge and no limit on top.",
+      stella: "Your AI plan’s limits for model calls. Cloud GPU rentals use your Stella budget.",
       cowork: "Your Claude plan.",
       openclaw: "Your plan through sign-in; API billing with a key.",
       hermes: "Self-hosted: ChatGPT not documented, Claude Max extra-usage credits, Gemini your API key. Hermes Cloud: your Nous plan and credits.",

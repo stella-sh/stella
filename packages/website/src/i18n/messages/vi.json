@@ -628,6 +628,7 @@
           "Dùng thử một lần các mô hình của Stella",
           "Đọc chính tả và đọc to",
           "Dùng mô hình và khóa của riêng bạn",
+          "GPU đám mây tính theo giá gốc từng giây",
           "{drive} dung lượng Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Đã gồm giọng nói trực tiếp",
           "Đã gồm hình ảnh, video, nhạc và 3D",
           "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "GPU đám mây tính theo giá gốc từng giây",
           "{drive} dung lượng Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Đã gồm giọng nói trực tiếp",
           "Đã gồm hình ảnh, video, nhạc và 3D",
           "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "GPU đám mây tính theo giá gốc từng giây",
           "{drive} dung lượng Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Đã gồm giọng nói trực tiếp",
           "Đã gồm hình ảnh, video, nhạc và 3D",
           "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "GPU đám mây tính theo giá gốc từng giây",
           "{drive} dung lượng Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Bảng giá",
       "title": "Miễn phí với gói AI của bạn",
-      "lede": "Chưa có gói AI? Plus, Pro và Max cho bạn AI của Stella. Đã có rồi? Các gói này thêm hình ảnh, video, nhạc, giọng nói trực tiếp và tác vụ trên đám mây."
+      "lede": "Chưa có gói AI? Plus, Pro và Max cho bạn AI của Stella. Đã có rồi? Dùng ngân sách cho nội dung đa phương tiện, giọng nói trực tiếp, tác vụ và GPU trên đám mây."
     },
     "table": {
       "label": "Các gói",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Một ngân sách cho mọi thứ",
-      "body": "Mô hình, giọng nói, hình ảnh, video, nhạc, 3D và đám mây của Stella đều dùng chung ngân sách này, kết hợp thế nào cũng được. Pro và Max nhân cả ngân sách lên nhiều lần."
+      "body": "Mô hình, giọng nói, hình ảnh, video, nhạc, 3D, tác vụ và GPU trên đám mây của Stella đều dùng chung ngân sách này, kết hợp thế nào cũng được. Pro và Max nhân cả ngân sách lên nhiều lần."
     },
     "mix": {
       "title": "Dùng sao tùy bạn",
-      "body": "Trò chuyện, tác vụ, giọng nói, hình ảnh: chung một nguồn."
+      "body": "Một ngân sách cho trò chuyện, tác vụ, giọng nói, hình ảnh và GPU đám mây."
     },
     "pace": {
       "title": "Chia đều để dùng cả tháng",
@@ -702,6 +706,7 @@
         "Làm việc với tệp và ứng dụng của bạn",
         "Dùng gói Claude, ChatGPT hoặc Gemini của riêng bạn",
         "Dùng mô hình và khóa của riêng bạn",
+        "GPU đám mây dùng hạn mức gói trước, rồi đến tín dụng",
         "Nạp thêm tín dụng bổ sung bất cứ lúc nào"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Ngân sách chi trả cho những gì?",
-          "a": "Mọi thứ Stella chạy trên máy chủ của mình: AI, tác vụ, hình ảnh, video, nhạc và 3D, giọng nói trực tiếp, tìm kiếm web, đám mây cùng các trang web và bản xem trước được lưu trữ. Tất cả dùng chung một nguồn. Nếu chỉ dùng cho giọng nói trực tiếp, ngân sách đủ khoảng 400 phút mỗi tháng với Plus, 1.000 phút với Pro và 2.000 phút với Max."
+          "a": "Mọi thứ Stella chạy trên máy chủ của mình: AI, tác vụ, hình ảnh, video, nhạc và 3D, giọng nói trực tiếp, tìm kiếm web, tác vụ và GPU trên đám mây cùng các trang web và bản xem trước được lưu trữ. Tất cả dùng chung một nguồn. Nếu chỉ dùng cho giọng nói trực tiếp, ngân sách đủ khoảng 400 phút mỗi tháng với Plus, 1.000 phút với Pro và 2.000 phút với Max."
         },
         {
           "q": "Chuyện gì xảy ra khi sắp chạm giới hạn?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Mô hình của riêng tôi có bị tính vào ngân sách không?",
-          "a": "Không. Gói Claude, ChatGPT hoặc Gemini, khóa API và mô hình cục bộ của bạn không bao giờ dùng đến ngân sách này."
+          "a": "Không. Gói Claude, ChatGPT hoặc Gemini, khóa API và mô hình cục bộ của bạn không bao giờ dùng đến ngân sách này. Phí thuê GPU đám mây được trừ vào ngân sách Stella của bạn."
+        },
+        {
+          "q": "Làm cách nào để thuê GPU đám mây?",
+          "a": "Đăng nhập bằng bất kỳ gói cá nhân nào để thuê GPU đám mây khi còn máy. Mỗi giây được tính theo giá của nhà cung cấp, trừ vào hạn mức gói trước (dùng thử một lần với gói Miễn phí), rồi đến tín dụng trả trước nếu có."
         },
         {
           "q": "Tôi có thể đổi hoặc hủy gói không?",
@@ -746,7 +755,8 @@
         "Hình ảnh, video, nhạc và 3D",
         "Giọng nói, đọc to và đọc chính tả",
         "Tìm kiếm web, bản đồ và trình duyệt đám mây",
-        "Trang web và bản xem trước được lưu trữ"
+        "Trang web và bản xem trước được lưu trữ",
+        "GPU đám mây tính theo giá gốc từng giây"
       ],
       "windowsLabel": "Ví dụ: các khung sử dụng trên {plan}",
       "nextHours": "{hours} giờ tới",
@@ -1366,7 +1376,7 @@
         {
           "label": "Chạy ở đâu",
           "cells": {
-            "stella": "Trên máy tính của bạn. Các gói Stella trả phí còn chạy được tác vụ trên đám mây của Stella.",
+            "stella": "Trên máy tính của bạn. Các gói Stella trả phí còn chạy được tác vụ trên đám mây của Stella. Gói nào cũng có thể thuê GPU đám mây.",
             "cowork": "Trên Pro, Max và Ultra, tác vụ mới chạy trên đám mây của Anthropic (từ ngày 6 tháng 10 năm 2026). Thư mục cục bộ, dùng trình duyệt và điều khiển máy tính đi qua ứng dụng máy tính.",
             "openclaw": "Gateway của riêng bạn: một máy Mac, một PC Windows, một máy Linux hoặc một máy chủ bạn tự vận hành.",
             "hermes": "Tự lưu trữ trên máy của bạn, VPS hoặc nền tảng serverless, hoặc trên Hermes Cloud, dịch vụ lưu trữ của Nous (gồm một tác nhân trong các gói trả phí từ $20 mỗi tháng)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Dùng mức sử dụng của ai",
           "cells": {
-            "stella": "Hạn mức của chính gói bạn. Stella không thu thêm phí và không thêm giới hạn nào.",
+            "stella": "Các lệnh gọi mô hình áp dụng giới hạn của gói AI bạn dùng. Phí thuê GPU đám mây được trừ vào ngân sách Stella của bạn.",
             "cowork": "Gói Claude của bạn.",
             "openclaw": "Gói của bạn khi đăng nhập; tính phí API khi dùng khóa.",
             "hermes": "Tự lưu trữ: ChatGPT chưa có tài liệu, Claude dùng tín dụng mức sử dụng bổ sung của Max, Gemini dùng khóa API của bạn. Hermes Cloud: gói và tín dụng Nous của bạn."
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Làm việc ở đâu",
-            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây.",
+            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây. Gói nào cũng có thể thuê GPU đám mây.",
             "them": "Trong một máy tính đám mây Meta vận hành cho bạn"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Làm việc ở đâu",
-            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây.",
+            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây. Gói nào cũng có thể thuê GPU đám mây.",
             "them": "Mỗi đồng đội trên một máy tính đám mây riêng"
           },
           {

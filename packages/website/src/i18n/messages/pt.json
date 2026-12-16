@@ -628,6 +628,7 @@
           "Teste único dos modelos da Stella",
           "Ditado e leitura em voz alta",
           "Use seus próprios modelos e chaves",
+          "GPUs na nuvem a preço de custo por segundo",
           "{drive} de armazenamento no Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Voz ao vivo incluída",
           "Imagem, vídeo, música e 3D incluídos",
           "Nuvem incluída: as tarefas continuam com o computador desligado",
+          "GPUs na nuvem a preço de custo por segundo",
           "{drive} de armazenamento no Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Voz ao vivo incluída",
           "Imagem, vídeo, música e 3D incluídos",
           "Nuvem incluída: as tarefas continuam com o computador desligado",
+          "GPUs na nuvem a preço de custo por segundo",
           "{drive} de armazenamento no Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Voz ao vivo incluída",
           "Imagem, vídeo, música e 3D incluídos",
           "Nuvem incluída: as tarefas continuam com o computador desligado",
+          "GPUs na nuvem a preço de custo por segundo",
           "{drive} de armazenamento no Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Preços",
       "title": "Grátis com o seu plano de IA",
-      "lede": "Não tem plano de IA? Plus, Pro e Max dão a você a IA da Stella. Já tem um? Eles adicionam imagens, vídeo, música, voz ao vivo e tarefas na nuvem."
+      "lede": "Não tem plano de IA? Plus, Pro e Max dão a você a IA da Stella. Já tem um? Use seu orçamento para mídia, voz ao vivo, tarefas e GPUs na nuvem."
     },
     "table": {
       "label": "Planos",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Um orçamento para tudo",
-      "body": "Os modelos da Stella, voz, imagens, vídeo, música, 3D e nuvem saem todos dele, na combinação que você quiser. Pro e Max multiplicam o orçamento inteiro."
+      "body": "Os modelos da Stella, voz, imagens, vídeo, música, 3D, tarefas e GPUs na nuvem saem todos dele, na combinação que você quiser. Pro e Max multiplicam o orçamento inteiro."
     },
     "mix": {
       "title": "Use como quiser",
-      "body": "Chat, tarefas, voz, imagens: um só saldo."
+      "body": "Um só orçamento para chat, tarefas, voz, imagens e GPUs na nuvem."
     },
     "pace": {
       "title": "Dosado para durar o mês",
@@ -702,6 +706,7 @@
         "Trabalhe com seus arquivos e apps",
         "Use seu próprio plano do Claude, ChatGPT ou Gemini",
         "Use seus próprios modelos e chaves",
+        "As GPUs na nuvem usam primeiro o plano e depois os créditos",
         "Recarregue com crédito extra quando quiser"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "O que o orçamento cobre?",
-          "a": "Tudo o que a Stella roda nos servidores dela: a IA, tarefas, imagem, vídeo, música e 3D, voz ao vivo, busca na web, a nuvem e sites e prévias hospedados. Um só saldo para tudo. Gasto só com voz ao vivo, dura cerca de 400 minutos por mês no Plus, 1.000 no Pro e 2.000 no Max."
+          "a": "Tudo o que a Stella roda nos servidores dela: a IA, tarefas, imagem, vídeo, música e 3D, voz ao vivo, busca na web, tarefas e GPUs na nuvem, sites e prévias hospedados. Um só saldo para tudo. Gasto só com voz ao vivo, dura cerca de 400 minutos por mês no Plus, 1.000 no Pro e 2.000 no Max."
         },
         {
           "q": "O que acontece perto do limite?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Meus próprios modelos contam no orçamento?",
-          "a": "Não. Seu plano do Claude, ChatGPT ou Gemini, chaves de API e modelos locais nunca entram nele."
+          "a": "Não. Seu plano do Claude, ChatGPT ou Gemini, chaves de API e modelos locais nunca entram nele. O aluguel de GPUs na nuvem sai do seu orçamento da Stella."
+        },
+        {
+          "q": "Como alugar GPUs na nuvem?",
+          "a": "Entre com qualquer plano pessoal para alugar GPUs na nuvem quando disponíveis. Cada segundo custa o que o provedor cobra. O valor sai primeiro da cota do plano (teste único no Free) e depois dos créditos pré-pagos disponíveis."
         },
         {
           "q": "Posso mudar ou cancelar?",
@@ -746,7 +755,8 @@
         "Imagem, vídeo, música e 3D",
         "Voz, leitura em voz alta e ditado",
         "Busca na web, mapas e navegador na nuvem",
-        "Sites e prévias hospedados"
+        "Sites e prévias hospedados",
+        "GPUs na nuvem a preço de custo por segundo"
       ],
       "windowsLabel": "Exemplo: janelas de uso no {plan}",
       "nextHours": "Próximas {hours} horas",
@@ -1373,7 +1383,7 @@
         {
           "label": "Onde roda",
           "cells": {
-            "stella": "No seu computador. Os planos pagos da Stella também rodam tarefas na nuvem da Stella.",
+            "stella": "No seu computador. Os planos pagos da Stella também rodam tarefas na nuvem da Stella. Todos os planos permitem alugar GPUs na nuvem.",
             "cowork": "No Pro, Max e Ultra, tarefas novas rodam na nuvem da Anthropic (desde 6 de outubro de 2026). Pastas locais, uso do navegador e uso do computador passam pelo app para desktop.",
             "openclaw": "No seu próprio Gateway: um Mac, um PC com Windows, uma máquina Linux ou um servidor seu.",
             "hermes": "Auto-hospedado na sua máquina, num VPS ou host serverless, ou no Hermes Cloud, o serviço hospedado da Nous (um agente incluído nos planos pagos a partir de $20 por mês)."
@@ -1391,7 +1401,7 @@
         {
           "label": "De quem é o uso gasto",
           "cells": {
-            "stella": "Os limites do seu próprio plano. A Stella não cobra nada nem impõe limite extra.",
+            "stella": "As chamadas aos modelos seguem os limites do seu plano de IA. O aluguel de GPUs na nuvem sai do seu orçamento da Stella.",
             "cowork": "O seu plano do Claude.",
             "openclaw": "O seu plano, via login; cobrança de API com chave.",
             "hermes": "Auto-hospedado: ChatGPT não documentado, créditos de uso extra do Claude Max, Gemini com a sua chave de API. Hermes Cloud: o seu plano e créditos da Nous."
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Onde trabalha",
-            "stella": "No seu próprio computador. Planos pagos somam tarefas na nuvem.",
+            "stella": "No seu próprio computador. Planos pagos somam tarefas na nuvem. Todos os planos permitem alugar GPUs na nuvem.",
             "them": "Num computador na nuvem que a Meta roda para você"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Onde trabalha",
-            "stella": "No seu próprio computador. Planos pagos somam tarefas na nuvem.",
+            "stella": "No seu próprio computador. Planos pagos somam tarefas na nuvem. Todos os planos permitem alugar GPUs na nuvem.",
             "them": "Cada colega no próprio computador na nuvem"
           },
           {

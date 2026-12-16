@@ -628,6 +628,7 @@
           "Jednorazowy okres próbny modeli Stelli",
           "Dyktowanie i czytanie na głos",
           "Własne modele i klucze",
+          "GPU w chmurze po kosztach, za sekundę",
           "{drive} miejsca na Dysku"
         ]
       },
@@ -639,6 +640,7 @@
           "Głos na żywo w cenie",
           "Obrazy, wideo, muzyka i 3D w cenie",
           "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
+          "GPU w chmurze po kosztach, za sekundę",
           "{drive} miejsca na Dysku"
         ]
       },
@@ -652,6 +654,7 @@
           "Głos na żywo w cenie",
           "Obrazy, wideo, muzyka i 3D w cenie",
           "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
+          "GPU w chmurze po kosztach, za sekundę",
           "{drive} miejsca na Dysku"
         ]
       },
@@ -664,6 +667,7 @@
           "Głos na żywo w cenie",
           "Obrazy, wideo, muzyka i 3D w cenie",
           "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
+          "GPU w chmurze po kosztach, za sekundę",
           "{drive} miejsca na Dysku"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Cennik",
       "title": "Za darmo z Twoim planem AI",
-      "lede": "Nie masz planu AI? Plus, Pro i Max dają Ci AI od Stelli. Masz? Dodają obrazy, wideo, muzykę, głos na żywo i zadania w chmurze."
+      "lede": "Nie masz planu AI? Plus, Pro i Max dają Ci AI od Stelli. Masz? Wykorzystaj budżet na multimedia, głos na żywo, zadania i GPU w chmurze."
     },
     "table": {
       "label": "Plany",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Jeden budżet na wszystko",
-      "body": "Modele Stelli, głos, obrazy, wideo, muzyka, 3D i chmura korzystają z jednej puli, w dowolnych proporcjach. Pro i Max mnożą cały budżet."
+      "body": "Modele Stelli, głos, obrazy, wideo, muzyka, 3D, zadania i GPU w chmurze korzystają z jednej puli, w dowolnych proporcjach. Pro i Max mnożą cały budżet."
     },
     "mix": {
       "title": "Wydawaj, jak chcesz",
-      "body": "Czat, zadania, głos, obrazy: jedna pula."
+      "body": "Jeden budżet na czat, zadania, głos, obrazy i GPU w chmurze."
     },
     "pace": {
       "title": "Rozłożony na cały miesiąc",
@@ -702,6 +706,7 @@
         "Praca z Twoimi plikami i aplikacjami",
         "Własny plan Claude, ChatGPT lub Gemini",
         "Własne modele i klucze",
+        "GPU w chmurze zużywają najpierw limit planu, potem środki",
         "Doładowanie dodatkowymi środkami w każdej chwili"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Co obejmuje budżet?",
-          "a": "Wszystko, co Stella uruchamia na swoich serwerach: AI, zadania, obrazy, wideo, muzykę i 3D, głos na żywo, wyszukiwanie w sieci, chmurę oraz hostowane strony i podglądy. Jedna pula na wszystko. Wydawany tylko na głos na żywo, wystarcza na około 400 minut miesięcznie w Plus, 1000 w Pro i 2000 w Max."
+          "a": "Wszystko, co Stella uruchamia na swoich serwerach: AI, zadania, obrazy, wideo, muzykę i 3D, głos na żywo, wyszukiwanie w sieci, zadania i GPU w chmurze oraz hostowane strony i podglądy. Jedna pula na wszystko. Wydawany tylko na głos na żywo, wystarcza na około 400 minut miesięcznie w Plus, 1000 w Pro i 2000 w Max."
         },
         {
           "q": "Co się dzieje blisko limitu?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Czy moje własne modele się do tego liczą?",
-          "a": "Nie. Twój plan Claude, ChatGPT lub Gemini, klucze API i modele lokalne nigdy z niego nie korzystają."
+          "a": "Nie. Twój plan Claude, ChatGPT lub Gemini, klucze API i modele lokalne nigdy z niego nie korzystają. Wynajem GPU w chmurze obciąża Twój budżet w Stelli."
+        },
+        {
+          "q": "Jak wynająć GPU w chmurze?",
+          "a": "Zaloguj się w dowolnym planie osobistym, by wynająć dostępne GPU w chmurze. Każdą sekundę rozliczamy według stawki dostawcy, najpierw z puli planu (w Free z jednorazowej puli próbnej), a potem z dostępnych środków przedpłaconych."
         },
         {
           "q": "Czy mogę zmienić plan lub zrezygnować?",
@@ -746,7 +755,8 @@
         "Obrazy, wideo, muzyka i 3D",
         "Głos, czytanie na głos i dyktowanie",
         "Wyszukiwanie, mapy i przeglądarka w chmurze",
-        "Hostowane strony i podglądy"
+        "Hostowane strony i podglądy",
+        "GPU w chmurze po kosztach, za sekundę"
       ],
       "windowsLabel": "Przykład: okna limitów w planie {plan}",
       "nextHours": "Najbliższe {hours} godz.",
@@ -1373,7 +1383,7 @@
         {
           "label": "Gdzie działa",
           "cells": {
-            "stella": "Na Twoim komputerze. Płatne plany Stelli mogą też uruchamiać zadania w chmurze Stelli.",
+            "stella": "Na Twoim komputerze. Płatne plany Stelli mogą też uruchamiać zadania w chmurze Stelli. GPU w chmurze można wynająć w każdym planie.",
             "cowork": "W Pro, Max i Ultra nowe zadania działają w chmurze Anthropic (od 6 października 2026). Lokalne foldery, przeglądarka i sterowanie komputerem działają przez aplikację na komputer.",
             "openclaw": "Na Twoim własnym Gateway: Mac, PC z Windows, maszyna z Linuksem lub Twój serwer.",
             "hermes": "Samodzielnie hostowany na Twojej maszynie, VPS-ie lub hoście serverless albo w Hermes Cloud, usłudze hostowanej Nous (jeden agent w płatnych planach od $20 miesięcznie)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Czyje użycie zużywa",
           "cells": {
-            "stella": "Limity Twojego własnego planu. Stella nie dolicza opłat ani dodatkowych limitów.",
+            "stella": "Wywołania modeli podlegają limitom Twojego planu AI. Wynajem GPU w chmurze obciąża Twój budżet w Stelli.",
             "cowork": "Twój plan Claude.",
             "openclaw": "Twój plan przy logowaniu; rozliczenie API przy kluczu.",
             "hermes": "Hostowany samodzielnie: ChatGPT nieudokumentowany, środki na dodatkowe użycie Claude Max, Gemini z Twoim kluczem API. Hermes Cloud: Twój plan i środki w Nous."
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Gdzie pracuje",
-            "stella": "Na Twoim własnym komputerze. Płatne plany dodają zadania w chmurze.",
+            "stella": "Na Twoim własnym komputerze. Płatne plany dodają zadania w chmurze. GPU w chmurze można wynająć w każdym planie.",
             "them": "Na komputerze w chmurze, który Meta uruchamia dla Ciebie"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Gdzie pracuje",
-            "stella": "Na Twoim własnym komputerze. Płatne plany dodają zadania w chmurze.",
+            "stella": "Na Twoim własnym komputerze. Płatne plany dodają zadania w chmurze. GPU w chmurze można wynająć w każdym planie.",
             "them": "Każdy współpracownik na własnym komputerze w chmurze"
           },
           {
