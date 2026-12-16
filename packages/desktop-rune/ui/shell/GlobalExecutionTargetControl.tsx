@@ -17,7 +17,7 @@ import { useT } from "@/shared/i18n";
 import { chosenBrainPlace, conversationBrainAvailable, useConversationBrain } from "@/features/execution-placement/conversation-brain";
 import { useCloudConversationBrain } from "@/features/execution-placement/cloud-conversation-brain";
 import { Button, DropdownMenu, Icon, Icons, MenuItem, type IconData } from "../kit";
-import { fontSize, look, mix, useTokens } from "../theme";
+import { fontSize, look, useTokens } from "../theme";
 
 const BLOCKER_LABEL_KEYS: Record<DeviceExecutionBlocker, string> = {
   offline: "shell.executionTarget.blocker.offline",
