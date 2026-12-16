@@ -69,9 +69,9 @@ export const routeLiveTransport = (
   };
 };
 
-export const socketLiveTransport = (client: BackendClient): BackendLiveTransport => ({
+export const socketLiveTransport = (client: BackendClient, getSubject: () => string | null): BackendLiveTransport => ({
   watch: (view, args, handlers) =>
     client.watch(view as never, args as never, handlers.onValue, handlers.onError),
-  reconnect: () => client.reconnect(),
+  reconnect: () => client.noteSubject(getSubject()),
   nudge: () => client.nudge(),
 });
