@@ -18,7 +18,9 @@ export type ExecutionDevicesError = "load" | "update";
 
 export function useExecutionDevicesController() {
   const { hasConnectedAccount } = useAuthSessionState();
-  const [devices, setDevices] = useState<DeviceDestination[] | null>(null);
+  const [devices, setDevices] = useState<DeviceDestination[] | null>(
+    () => (hasConnectedAccount && backendClient.peek("devices.list", {})?.value.devices) || null,
+  );
   const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
   const [error, setError] = useState<ExecutionDevicesError | null>(null);
   const [pendingDeviceId, setPendingDeviceId] = useState<string | null>(null);

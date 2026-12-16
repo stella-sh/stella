@@ -1021,6 +1021,7 @@ export const piChatsFor = (
         })().catch((error) => console.warn(`[pi-chat] computer thread ${record.kind} record failed`, error));
       },      localLog: (conversationId) =>
         conversationId.startsWith("local_") ? piLocalLog(session, conversationId) : undefined,
+      planReadingsChanged: () => hostBus.notify(NOTIFICATION_NAMES.PLAN_READINGS_CHANGED),
       emit: (payload) => {
         hostBus.notify(NOTIFICATION_NAMES.PI_CHAT_EVENTS, payload);
         noteLocalChatEvents(session, hostBus, chatsBySession.get(session), payload.conversationId);

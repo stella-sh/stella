@@ -35,6 +35,7 @@ import {
   DEVICE_FILES_DRIVE_FOLDER,
   HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
   deviceFileCopyDigestFolder,
+  deviceFileCopyDigestFolderOf,
   deviceFileCopyDigestInput,
   deviceFileLinkedPath,
   isLinkedFilePath,
@@ -1672,13 +1673,6 @@ const prepareUpload = async (
   ctx: OwnerContext,
   args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean },
 ) => {
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "drive.upload",
-    { count: 120, windowMs: 60_000 },
-    "Too many drive uploads. Wait a moment and try again.",
-  );
   const path = normalizeDrivePath(args.path);
   // Old publishers also copied folder contents and HTML siblings. Only the
   // new publisher marks an explicit link. Match its replace-mode digest slots
@@ -1688,10 +1682,16 @@ const prepareUpload = async (
     if (parts[0] === EVIDENCE_THUMBNAIL_DRIVE_ROOT) parts.shift();
     if (parts.length === 4 && (parts[0] === HIDDEN_DEVICE_FILES_DRIVE_FOLDER || parts[0] === DEVICE_FILES_DRIVE_FOLDER) &&
         /^[a-f0-9]{12}$/.test(parts[2]!)) {
-      if (!args.automaticLinkedFile) throw new RpcError("FORBIDDEN", "Only explicitly linked files can be copied automatically.");
-      if (!(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
+      if (args.automaticLinkedFile && !(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
     }
   }
+  enforceOwnerRateLimit(
+    ctx.db,
+    ctx.now,
+    "drive.upload",
+    { count: 120, windowMs: 60_000 },
+    "Too many drive uploads. Wait a moment and try again.",
+  );
   const sizeBytes = normalizeSize(args.sizeBytes);
   const contentType = normalizeContentType(args.contentType);
   const verdict = partitionWrite(ctx, [{ path, sizeBytes }]);
@@ -2611,17 +2611,28 @@ const recordDeviceFiles = (
     if (cloud && (!file.sha256 || !cloudFilePath(deviceId, sourcePath))) throw invalid("Invalid Cloud link.");
     const digest = createHash("sha256").update(deviceFileCopyDigestInput(deviceId, sourcePath)).digest("hex");
     const linkedPath = deviceFileLinkedPath(digest, sourcePath);
-    const drivePath = file.drivePath ? normalizeDrivePath(file.drivePath) : null;
+    let drivePath = file.drivePath ? normalizeDrivePath(file.drivePath) : null;
     if (drivePath && !getFile(ctx.db, PERSONAL_DRIVE_SPACE, drivePath)) {
       throw invalid("A device file's drive copy must already be in the drive.");
     }
     const name = sourcePath.slice(Math.max(sourcePath.lastIndexOf("/"), sourcePath.lastIndexOf("\\")) + 1);
-    const previous = ctx.db.one<{ drive_path: string | null }>(
-      "SELECT drive_path FROM drive_device_files WHERE device_id = ? AND source_path = ?",
+    const sizeBytes = normalizeSize(file.sizeBytes);
+    const previous = ctx.db.one<{ drive_path: string | null; size_bytes: number; updated_at: number; cloud_sha256: string | null }>(
+      "SELECT drive_path, size_bytes, updated_at, cloud_sha256 FROM drive_device_files WHERE device_id = ? AND source_path = ?",
       deviceId,
       sourcePath,
-    )?.drive_path ?? null;
-    unlistDeviceCopy(ctx, previous, deviceId, sourcePath);
+    );
+    // A live-only re-link (including an older publisher refused at prepare)
+    // must not detach a valid automatic copy. Desktop only reports size; for
+    // Cloud also require the pinned hash. Check the Drive version against the
+    // *previous* registration before this one can advance its timestamp.
+    const priorPath = previous?.drive_path;
+    if (!drivePath && previous && priorPath && previous.size_bytes === sizeBytes && previous.cloud_sha256 === (file.sha256 ?? null) &&
+        deviceFileCopyDigestFolderOf(priorPath) === deviceFileCopyDigestFolder(digest)) {
+      const copy = getFile(ctx.db, PERSONAL_DRIVE_SPACE, priorPath);
+      if (copy && copy.size_bytes === sizeBytes && copy.updated_at <= previous.updated_at) drivePath = priorPath;
+    }
+    if (priorPath && priorPath !== drivePath) unlistDeviceCopy(ctx, priorPath, deviceId, sourcePath);
     unlistDeviceCopy(ctx, drivePath, deviceId, sourcePath);
     ctx.db.run(
       `INSERT INTO drive_device_files
@@ -2641,7 +2652,7 @@ const recordDeviceFiles = (
       deviceName,
       drivePath,
       name || sourcePath,
-      normalizeSize(file.sizeBytes),
+      sizeBytes,
       normalizeContentType(file.contentType),
       ctx.now,
       isLinkedFilePath(linkedPath) ? linkedPath : null,

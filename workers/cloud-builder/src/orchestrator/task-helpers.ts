@@ -109,7 +109,7 @@ const spawn = async (host: TaskHelperHost, input: TaskHelperToolRequest): Promis
     if (runsOn && /^claude-code(?:[/:]|$)/u.test(runsOn) && device.availability && !device.availability.capabilities.includes("claude-code")) {
       return {
         ok: false,
-        error: `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask your starter to have the user sign in to Claude on ${name} (Settings › AI plans there), or start the agent in the cloud.`,
+        error: `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask your starter to have the user sign in to Claude on ${name} (in the Account menu there), or start the agent in the cloud.`,
       };
     }
     const started = await spawnDeviceAgent(

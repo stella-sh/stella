@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { useOnboardingState } from "@/global/onboarding/use-onboarding-state";
-import {
-  dismissPostOnboardingHint,
-  seedPostOnboardingHints,
-} from "@/global/onboarding/post-onboarding-hints";
+import { openPhoneDialog } from "@/global/integrations/connect-action";
+import { seedPostOnboardingHints } from "@/global/onboarding/post-onboarding-hints";
 import { platformCapabilities } from "@/platform/capabilities";
 import { notify } from "@/features/notifications/notification-store";
 import { useT } from "@/shared/i18n";
@@ -15,20 +13,6 @@ import {
 } from "./usage-nudges-store";
 
 const PHONE_APP_NOTIFICATION_ID = "phone-app-nudge";
-
-const finishPhoneApp = () => {
-  finishNudge("phoneApp");
-  dismissPostOnboardingHint("connect");
-};
-
-const openPhoneDialog = () => {
-  void import("@/app/route-store").then(({ router }) => {
-    void router.navigate({
-      to: ".",
-      search: (prev) => ({ ...prev, dialog: "connect" }),
-    });
-  });
-};
 
 export function UsageNudges() {
   const t = useT();
@@ -58,7 +42,7 @@ export function UsageNudges() {
           label: t("global.integrations.getApp.title"),
           primary: true,
           run: () => {
-            finishPhoneApp();
+            finishNudge("phoneApp");
             openPhoneDialog();
           },
         },

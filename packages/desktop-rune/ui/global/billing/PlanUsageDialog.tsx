@@ -5,17 +5,13 @@ import { useBillingScreen } from "./BillingScreen.styles";
 import { preloadUsageSurface } from "../../usage/usage-cache";
 import { useRef, useState } from "react";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
-import { CloudBoundary } from "@/features/cloud/CloudBoundary";
-import { SettingsTabContent } from "../../settings/parts";
 import { useT } from "@/shared/i18n";
 
 const BillingPanel = lazyScreen(() => import("./BillingScreen"), (module) => module.BillingPanel);
-const ProviderAccountsCard = lazyScreen(() => import("../cloud/ProviderAccountsCard"), (module) => module.ProviderAccountsCard);
 const UsagePanel = lazyScreen(() => import("../../usage/App"), (module) => module.UsagePanel);
 
 const TABS = [
   { key: "plan", labelKey: "billing.v3.plan.title" },
-  { key: "ai", labelKey: "settings.tabs.ai" },
   { key: "usage", labelKey: "billing.v3.usage.title" },
 ] as const;
 
@@ -32,7 +28,7 @@ export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
   const b = useBillingScreen();
   const [tab, setTab] = useState<PlanUsageTab>("plan");
   const focusRing = focusRingFor(useTokens());
-  const Panel = tab === "plan" ? BillingPanel : tab === "ai" ? ProviderAccountsCard : UsagePanel;
+  const Panel = tab === "plan" ? BillingPanel : UsagePanel;
   const ready = useLazyReady(open, Panel);
   const shown = useRef(false);
   if (!open) shown.current = false;
@@ -69,17 +65,7 @@ export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
         </row>
         <DialogBody id={`plan-usage-panel-${tab}`}><col w="full" role="tabpanel" {...s.planUsageDialogBody}>
           {ready ? (
-            tab === "ai" ? (
-              <col w="full" py={16}>
-                <SettingsTabContent>
-                  <CloudBoundary>
-                    <ProviderAccountsCard />
-                  </CloudBoundary>
-                </SettingsTabContent>
-              </col>
-            ) : (
-              <Panel />
-            )
+            <Panel />
           ) : (
             <col {...b.billingPanel} {...b.billingPanelLoading} aria-busy="true" />
           )}
