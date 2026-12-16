@@ -146,7 +146,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
   const phoneGame = game !== undefined && platform !== null;
   const [failedGame, setFailedGame] = useState<string | null>(null);
   // Drive media needs the page-local scheme handler. A dynamically added source can also request this fallback below.
-  const native = game === undefined && !refused && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\//iu.test(snapshot.html ?? ""));
+  const native = game === undefined && !refused && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\/|stella\.data/iu.test(snapshot.html ?? ""));
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const inlineRef = useRef(inline);

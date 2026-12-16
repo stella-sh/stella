@@ -338,6 +338,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   var drivePending = Object.create(null);
   var driveNext = 1;
   function showDriveMedia(el, attr, src) {
+    if (attr === "sheet" || attr === "style" || attr === "srcset") {
+      if (driveUrls[src]) driveList(el, attr, true);
+      return;
+    }
     var url = driveUrls[src];
     if (!url || el.getAttribute(attr) !== src) return;
     if (attr === "poster") el.removeAttribute(attr); // WebKit keeps a failed poster's place until it is taken away
@@ -377,6 +381,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     var src = el.getAttribute(attr);
     if (!src || !DRIVE.test(src)) return;
     if (driveUrls[src]) return showDriveMedia(el, attr, src);
+    askDrive(el, attr, src);
+  }
+  function askDrive(el, attr, src) {
     var id = drivePending[src];
     if (!id) {
       id = driveNext++;
@@ -386,9 +393,30 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     }
     driveAsked[id].targets.push({ el: el, attr: attr });
   }
+  // Only substitute inside actual media sinks. Never rewrite a script, the data it
+  // reads or a link. Re-read on reply: a script may already have changed the list.
+  var CSS_URL = /url\(\s*(?:"(stella:\/\/drive\/[^"]+)"|'(stella:\/\/drive\/[^']+)'|(stella:\/\/drive\/[^\s)]+))\s*\)/gi;
+  var CANDIDATE = /(?:^|,)\s*(stella:\/\/drive\/[^\s,]+)/gi;
+  function driveList(el, attr, apply) {
+    var text = attr === "sheet" ? el.textContent : el.getAttribute(attr);
+    if (!text || !/stella:\/\/drive\//i.test(text)) return;
+    var images = attr === "srcset";
+    var next = text.replace(images ? CANDIDATE : CSS_URL, function (match, a, b, c) {
+      var src = images ? a : a || b || c;
+      if (driveUrls[src]) return match.replace(src, driveUrls[src]);
+      if (!apply) askDrive(el, attr, src);
+      return match;
+    });
+    if (next === text) return;
+    if (attr === "sheet") el.textContent = next;
+    else el.setAttribute(attr, next);
+  }
   function driveMedia(el) {
     if (!el || !el.getAttribute) return;
     var tag = String(el.tagName).toLowerCase();
+    if (tag === "style") driveList(el, "sheet");
+    driveList(el, "style");
+    if (tag === "img" || tag === "source") driveList(el, "srcset");
     if (tag === "video") driveSource(el, "poster");
     if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
   }
@@ -396,7 +424,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     if (!node || node.nodeType !== 1) return;
     driveMedia(node);
     if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img[src],video,audio[src],source[src]");
+      var found = node.querySelectorAll("img,video,audio,source,style,[style]");
       for (var i = 0; i < found.length; i++) driveMedia(found[i]);
     }
   }
@@ -406,11 +434,17 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
+        if (r.type === "characterData") {
+          if (r.target.parentNode && r.target.parentNode.localName === "style") driveList(r.target.parentNode, "sheet");
+          continue;
+        }
+        if (r.target.localName === "style") { driveList(r.target, "sheet"); continue; }
+        if (r.type === "attributes" && r.attributeName === "style") { driveList(r.target, "style"); continue; }
         if (r.type === "attributes") { if (r.attributeName === "src") clearDriveNotice(r.target); driveMedia(r.target); }
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "poster"] });
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ["src", "poster", "style", "srcset"] });
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
