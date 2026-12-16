@@ -30,6 +30,7 @@ import {
 } from "@stella/contracts/view-card";
 import { empty, json, literal, number, object, optional, string } from "../args.js";
 import { ACTION_CARD_JOURNAL_MAX_BYTES, actionCardJournalCard, actionCardJournalTurnId } from "@stella/contracts/action-card-journal";
+import { prepareContent } from "../content-reader.js";
 import { assertOwnViewPath, boundedViewTime, recordViewVersion } from "./view-index.js";
 import { appendAgentEvent } from "./agent-events.js";
 import { RpcError } from "../errors.js";
@@ -517,6 +518,8 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
   if (!card) throw new RpcError("BAD_REQUEST", "That isn't a view.");
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable) return { posted: false };
+  const content = prepareContent(ctx, "viewIndex.record", args);
+  if (content) await content;
   try {
     await recordViewVersion(ctx, {
       conversationId: args.conversationId,

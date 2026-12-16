@@ -14,6 +14,7 @@ const baseGet = baseViewStorageDomain.views["viewStorage.get"];
 
 export const viewStorageDomain = {
   ...baseViewStorageDomain,
+  purge: undefined,
   calls: {
     ...baseViewStorageDomain.calls,
     "viewStorage.write": {

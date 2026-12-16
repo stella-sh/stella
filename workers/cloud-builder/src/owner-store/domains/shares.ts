@@ -1,3 +1,4 @@
+import { warmContent } from "../content-reader.js";
 import {
   parseShareDocument,
   SHARE_CANVAS_PATTERN,
@@ -588,6 +589,8 @@ const setVisibility = async (
       dropRow(ctx, row.slug);
       throw new RpcError("NOT_FOUND", "Share not found.");
     }
+    const hydration = row.view_id && warmContent(ctx, "view", row.view_id);
+    if (hydration) await hydration;
     const view = row.view_id !== null ? readIndexedViewRow(ctx.db, row.view_id) : null;
     const body = view ? viewPayloadBytes(view) : await object.arrayBuffer();
     try {
@@ -993,6 +996,8 @@ const saveView = async (
     "Too many canvases saved. Please wait a moment.",
   );
   return await exclusive(ctx, async () => {
+    const hydration = warmContent(ctx, "view", args.viewId);
+    if (hydration) await hydration;
     const view = readIndexedViewRow(ctx.db, args.viewId);
     if (!view) {
       throw new RpcError("NOT_FOUND", "This view hasn't reached your account yet. Try again in a moment.");
@@ -1051,6 +1056,8 @@ export const refreshViewShare = async (ctx: OwnerContext, changed: ShareableView
       ctx.now,
     );
     if (!row) return;
+    const hydration = warmContent(ctx, "view", changed.id);
+    if (hydration) await hydration;
     const view = readIndexedViewRow(ctx.db, changed.id) ?? changed;
     const expiresAt = ctx.now + SHARE_TTL_MS;
     await putObject(ctx, row.r2_key, viewPayloadBytes(view), {

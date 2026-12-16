@@ -11,8 +11,7 @@ import {
   TEAMMATE_WAITERS_JOB,
   TEAMMATE_WAITS_INDEX_JOB,
 } from "./domains/agent-reports.js";
-import { deleteConversationViewStorage } from "./domains/view-storage.js";
-import { deleteConversationViewIndex } from "./domains/view-index.js";
+import { eraseConversationContent } from "./content-domain.js";
 import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
@@ -330,8 +329,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
   const pending = await purgeDispatchArchive(ctx, conversationId);
-  deleteConversationViewStorage(ctx.db, conversationId);
-  deleteConversationViewIndex(ctx.db, conversationId);
+  const contentPending = await eraseConversationContent(ctx, conversationId);
   deleteConversationActivity(ctx.db, conversationId);
   ctx.db.run(
     `UPDATE conversations SET title = '', last_preview = NULL, last_role = NULL, activity = NULL
@@ -339,7 +337,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     conversationId,
   );
   // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
-  if (pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
+  if (pending || contentPending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
   else if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 

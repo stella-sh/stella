@@ -57,5 +57,14 @@ export const contentStorage = (sql: SqlStorage, { table, after, through }: Conte
     read++;
     cursor = item.cursor;
   }
-  return { table, through: end, next: read === rows && cursor < end ? cursor : null, groups: [...groups.values()] };
+  const values = [...groups.values()];
+  if (table === "schedules" && !after && sql.exec("SELECT 1 FROM sqlite_master WHERE name='content_totals'").toArray().length) {
+    const cold = sql.exec<{ rows: number }>("SELECT rows FROM content_totals WHERE kind='schedule'").toArray()[0]?.rows;
+    if (cold) {
+      const done = groups.get("done");
+      if (done) done.count += cold;
+      else values.push({ status: "done", count: cold, bytes: {} });
+    }
+  }
+  return { table, through: end, next: read === rows && cursor < end ? cursor : null, groups: values };
 };

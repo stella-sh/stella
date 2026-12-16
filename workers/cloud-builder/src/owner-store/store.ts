@@ -14,6 +14,7 @@ import {
   type LiveRowsSnapshot,
 } from "@stella/contracts/backend/live-patch";
 import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import { contentRead, prepareContent } from "./content-reader.js";
 import { prepareDormant, mayHaveDormant } from './dormant-threads.js';
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
@@ -710,6 +711,7 @@ export class OwnerStore {
     }
     if (
       targets.includes("owner_jobs") ||
+      targets.includes("view_index") || targets.includes("view_storage_views") || targets.includes("schedules") ||
       targets.includes("dispatches") ||
       targets.includes("device_presence")
     ) {
@@ -1063,6 +1065,8 @@ export class OwnerStore {
       }
       const parsed = def.parse(args ?? {});
       const ctx = this.context(caller, Date.now(), client);
+      const content = prepareContent(ctx, name, parsed);
+      if (content) await content;
       const wake = prepareDormant(ctx,name,parsed);
       if(wake) await wake;
       const value = await def.handler(ctx, parsed as never);
@@ -1102,6 +1106,8 @@ export class OwnerStore {
     }
     try {
       const ctx = { ...this.context(null), ...(crew ? { crew } : {}) };
+      const content = prepareContent(ctx, name, args);
+      if (content) await content;
       const wake = prepareDormant(ctx,name,args);
       if(wake) await wake;
       const value = await def(ctx, args ?? {});
@@ -2028,7 +2034,7 @@ export class OwnerStore {
 
   private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
     const def = this.registry.views.get(row.view);
-    if (!def || (!def.readAsync && !mayHaveDormant(row.view))) return false;
+    if (!def || (!def.readAsync && !mayHaveDormant(row.view) && !contentRead(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
     const running = this.pendingReads.get(key);
     if (running) {
@@ -2039,7 +2045,8 @@ export class OwnerStore {
       try {
         const args = def.parse(JSON.parse(row.args));
         const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        const wake = prepareDormant(this.context(caller,at),row.view,args);
+        const owner = this.context(caller, at);
+        const wake = prepareContent(owner, row.view, args) ?? prepareDormant(owner, row.view, args);
         if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
         return def.readAsync?.(ctx, args as never);
       } catch (error) {
