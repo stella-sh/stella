@@ -234,7 +234,7 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
                     src={p.src}
                     {...(p.referrer ? { referrer: p.referrer } : {})}
                     fit="contain"
-                    w="full"
+                    w={448} minW="full" maxW="full"
                     h="full"
                     label={p.alt}
                     onSize={current ? zoom.onImage : undefined}

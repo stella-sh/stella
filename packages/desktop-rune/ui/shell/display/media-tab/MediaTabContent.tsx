@@ -351,13 +351,13 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
       ) : (
       // Zoom only the wrapper: use the same raster as the sliding preview.
       <box ref={zoom.wrap} w="full" h="full" center>
-        {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+        {under ? <image src={under} fit="contain" absolute={FILL} w={448} minW="full" maxW="full" h="full" radius={0} /> : null}
         <image
           // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
           key={picture ? path : url}
           src={shown.url}
           fit="contain"
-          w="full"
+          w={448} minW="full"
           h="full"
           maxW="full"
           maxH="full"
@@ -606,8 +606,8 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
         {picture ? (
           picture.src ? (
             <>
-              {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
-              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+              {under ? <image src={under} fit="contain" absolute={FILL} w={448} minW="full" maxW="full" h="full" radius={0} /> : null}
+              <image src={picture.src} fit="contain" w={448} minW="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
             </>
           ) : picture.state === "arriving" ? (
             <ImageArriving />
@@ -625,7 +625,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
             }}
           />
         ) : null}
-        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
+        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w={448} minW="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
       </box>
     </col>
   );
