@@ -26,6 +26,8 @@ import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
 import { mediaDock, type DockClip } from "./media-dock";
 import { usePhonePicture, useSwapUnderlay, type PhonePicture } from "./phone-picture";
+import { LargeImageView, useLargeImage } from "./LargeImageView";
+import { largeLayout, phoneOversize, PhoneLargeBlob, PhoneLargePicture } from "./PhoneLargePicture";
 
 const NO_PATHS: string[] = [];
 
@@ -164,12 +166,25 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const { files, error, missing, missingMessages } = useDisplayFileBlobs(picture ? NO_PATHS : filePaths, "Media preview requires the Electron host runtime.");
   // The viewer shows one image per item; a set's images are separate items it steps through.
   const active = files[0];
+  // Pictures longer than 8,192 px on a side, which the engine doesn't draw: shown in a page that scrolls.
+  const oversize = phoneOversize(picture?.src);
+  const large = useLargeImage(active);
   const stageTop = phoneViewer ? insets.safeTop + 6 : 0;
-  const stageBottom = phoneViewer ? insets.mediaBottom : 0;
+  // A page (the long picture's) stays clear of the filmstrip when it opens, as the viewer's other pages do: the strip isn't cut out of it.
+  const paged = Boolean((picture?.src && oversize) || (!picture && active && large));
+  const stageBottom = phoneViewer ? (paged ? insets.bottom : insets.mediaBottom) : 0;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={stageTop} pb={stageBottom} layout={phoneViewer ? 0.24 : undefined}>
-      {picture ? (
+      {picture?.src && oversize ? (
+        <PhoneLargePicture src={picture.src} size={oversize} label={prompt ?? filenameOf(path)} under={picture.drawn} />
+      ) : picture ? (
         <PhoneImageFrame url={picture.src ?? ""} mimeType="" path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} picture={picture} />
+      ) : active && large ? (
+        phoneViewer ? (
+          <PhoneLargeBlob file={active} image={large} label={prompt ?? filenameOf(path)} loading={<ImageArriving />} />
+        ) : (
+          <LargeImageView file={active} image={large} label={prompt ?? filenameOf(path)} />
+        )
       ) : active ? (
         phoneViewer ? (
           <PhoneImageFrame url={active.url} mimeType={active.mimeType} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
@@ -593,6 +608,11 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
   const [loaded, setLoaded] = useState<string | null>(() => (url && arrivedImages.has(url) ? url : null));
   const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
   const here = url !== null && (loaded === url || arrivedImages.has(url));
+  // Too long for the engine to draw: its small copy where the page will show it, or the spinner.
+  const oversize = phoneOversize(picture?.src);
+  const [frame, setFrame] = useState({ w: 0, h: 0 });
+  const copy = oversize && picture?.drawn && !phoneOversize(picture.drawn) ? picture.drawn : null;
+  const at = oversize && frame.w > 0 && frame.h > 0 ? largeLayout(frame, oversize) : null;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={insets.safeTop + 6} pb={insets.mediaBottom}>
       <box
@@ -603,9 +623,16 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
         center
         onSize={(s) => {
           if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
+          setFrame((was) => (was.w === s.w && was.h === s.h ? was : { w: s.w, h: s.h }));
         }}
       >
-        {picture ? (
+        {oversize ? (
+          copy && at ? (
+            <image src={copy} fit="stretch" absolute={{ left: at.x, top: at.y }} w={at.w} h={at.h} radius={0} />
+          ) : (
+            <ImageArriving />
+          )
+        ) : picture ? (
           picture.src ? (
             <>
               {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
