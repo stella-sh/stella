@@ -2063,7 +2063,10 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
     const pending = this.r2UploadRow(sha256);
     if (pending && pending.size === size && pending.part_bytes === partBytes) {
-      return { exists: false, parts: Object.keys(this.r2UploadParts(pending)).map(Number) };
+      // The caller supplies a whole-file hash, not a proof for each part. A
+      // previous sender may have read a different file after listing it. Reuse
+      // the upload ID, but require this sender to overwrite every part.
+      return { exists: false, parts: [] };
     }
     if (pending) {
       this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", sha256, pending.upload_id);
