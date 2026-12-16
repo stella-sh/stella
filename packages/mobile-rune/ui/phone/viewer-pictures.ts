@@ -16,6 +16,7 @@ import { deviceFilesCurrent, deviceFilesGeneration } from "@/features/workspace-
 import { diagnosticsOwner } from "../../js/diagnostics";
 import { keptChatPicture } from "../../js/chat-evidence";
 import { keptDrivePicture } from "./pages/files/thumbnails";
+import { largePicturePage, oversizePicture } from "../../js/oversize-picture";
 
 const MAX_BYTES = 256 * 1024 * 1024;
 const MAX_ENTRIES = 400;
@@ -159,8 +160,11 @@ const viewerPictures = {
 
   drawnCopy(ref: PhonePictureRef): string | null {
     if (!scopeOf(ref)) return null;
-    return keptChatPicture(ref.drivePath, null, ref.owner) ?? (ref.owner ? null : keptDrivePicture(ref.drivePath));
+    return keptChatPicture(ref.drivePath, null, ref.owner, true) ?? (ref.owner ? null : keptDrivePicture(ref.drivePath));
   },
+
+  oversize: oversizePicture,
+  largePage: largePicturePage,
 
   fetch(ref: PhonePictureRef, read: () => Promise<{ bytes: Uint8Array; truncated?: boolean }>): Promise<string | null> {
     const scope = scopeOf(ref);

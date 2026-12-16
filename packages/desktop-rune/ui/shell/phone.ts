@@ -211,6 +211,10 @@ export type PhoneViewerPictures = {
   drawnCopy(ref: PhonePictureRef): string | null;
   /** Reads it (`read`, once for any number of asks) into a file and answers with that file; null when it isn't a picture to keep. */
   fetch(ref: PhonePictureRef, read: () => Promise<{ bytes: Uint8Array; truncated?: boolean }>): Promise<string | null>;
+  /** The picture's size when it is too long for the engine to draw (a side over 8,192 px), read from the file's first bytes; null for every other. */
+  oversize?(path: string): { width: number; height: number } | null;
+  /** The page `html` written beside the picture (a page loaded from a file reads only its own folder), as `file://…`; null when it can't be written. */
+  largePage?(path: string, html: string): string | null;
 };
 let viewerPictures: PhoneViewerPictures | null = null;
 export const setPhoneViewerPictures = (pictures: PhoneViewerPictures) => {
