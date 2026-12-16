@@ -1,3 +1,4 @@
+import { multipleSignedInClients } from "./owner-store/domains/linked-file-copies.js";
 import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
@@ -826,6 +827,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const response = await store.internalCall(name, input.direct);
     await this.flushScheduledJobs(name, Date.now());
     return response;
+  }
+
+  async linkedFileCopiesAllowed(sessions: { id: string; expiresAt: string; createdAt: string }[]): Promise<boolean> {
+    return multipleSignedInClients(this.ownerStore().context(null), sessions);
   }
 
   async ownerInternal(input: {
