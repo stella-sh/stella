@@ -8,6 +8,7 @@ import { awaitViewStatus, liveViewHost, readViewRestoreMark, readViewStatus, tel
 import { isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult, type ViewKind } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import type { ToolContext, ToolDefinition } from "../types.js";
+import { linkViewFiles, type ViewFilePublisher } from "./view-files.js";
 import { htmlCanvasSlug } from "./html-def.js";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { checkViewHelper, readViewHelper, tryViewHelper, viewHelperExists, viewHelperOf, writeViewHelper, type ViewHelperArgs } from "./view-helper.js";
@@ -42,6 +43,7 @@ export type ViewToolOptions = {
   stellaDataDir: string;
   rendersHere: boolean;
   publish?: ViewPublisher;
+  publishViewFiles?: ViewFilePublisher;
   index?: ViewIndexer;
   lookup?: ViewLookup;
   setKind?: ViewKindSetter;
@@ -253,6 +255,13 @@ async function removeView(remove: ViewRemover | undefined, conversationId: strin
 async function updateViewData(options: ViewToolOptions, slugArg: string, data: unknown, context: ToolContext) {
   const task = context.agentType !== AGENT_IDS.ORCHESTRATOR;
   const slug = htmlCanvasSlug(slugArg, slugArg);
+  let rewritten = false;
+  if (options.publishViewFiles) {
+    const linked = await linkViewFiles("", data, context, options.publishViewFiles);
+    if ("error" in linked) return linked;
+    rewritten = linked.changed;
+    data = linked.data;
+  }
   const text = JSON.stringify(data, null, 2);
   if (text === undefined) return { error: "data must be JSON." };
   const bytes = Buffer.byteLength(text, "utf8");
@@ -291,7 +300,7 @@ async function updateViewData(options: ViewToolOptions, slugArg: string, data: u
       : " The account already had newer data for it, so other devices keep that."
     : ` It couldn't reach the user's other devices (${cloudError}).`;
   const result = `View "${title}" has the new data${local ? ` (${slug}.data.json beside it here)` : ""}, with its code and saved values unchanged.${everywhere}${task ? ` Name it in your report by its slug "${slug}" when it matters.` : ""}`;
-  return { result, details: { filePath, slug, title, createdAt: cloud?.dataAt ?? createdAt, dataOnly: true } };
+  return { result, details: { filePath, slug, title, createdAt: cloud?.dataAt ?? createdAt, dataOnly: true, ...(rewritten ? { [SHOWN_ARGS_KEY]: { slug, data } } : {}) } };
 }
 
 export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
@@ -329,7 +338,8 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         return { result: viewSourceReadout({ slug, title: found.title || slug, source: found.source, hasData: found.data !== undefined }), details: { slug, read: true } };
       }
       const editsArg = args.edits ?? args.patch;
-      let edited: { counts: number[]; snippets: string[] } | null = null;
+      let edited: ReturnType<typeof applyViewEdits> | null = null;
+      const suppliedData = args.data;
       if (editsArg !== undefined) {
         if (source.trim()) return { error: "Give either source (the whole file) or edits, not both." };
         if (!slugArg) return { error: "slug is required with edits: it names the view to change." };
@@ -340,12 +350,12 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         if (!current) return { error: `This chat has no view with slug "${slug}" to edit. Write it with title and source first.` };
         let patched: ReturnType<typeof applyViewEdits>;
         try {
-          patched = applyViewEdits(current.source, viewEditsOf(editsArg));
+          patched = applyViewEdits(current.source, viewEditsOf(editsArg), !!options.publishViewFiles);
         } catch (error) {
           if (error instanceof ViewEditError) return { error: `View "${current.title || slug}" wasn't changed: ${error.message}` };
           throw error;
         }
-        edited = { counts: patched.counts, snippets: patched.snippets };
+        edited = patched;
         title ||= current.title || slug;
         source = patched.source;
         const here = await fs.access(at).then(() => true, () => false);
@@ -394,6 +404,21 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       const restored = shown || edited ? null : await restoredSinceLastCall(stellaDataDir, filePath, source, context);
       if (restored) return restored;
 
+      // Never discover files on show-by-slug, or from indexed source/data
+      // that an edit did not supply. Keep the actual author text for review edits.
+      const originalArgs = args;
+      const originalSource = source;
+      const linkFiles = !shown && options.publishViewFiles;
+      let linking = false;
+      if (linkFiles) {
+        const preview = await linkViewFiles(source, suppliedData, context, linkFiles, edited?.authored, true);
+        if ("error" in preview) return preview;
+        if (preview.changed) {
+          linking = true;
+          source = preview.source;
+          args = { ...args, source, ...(suppliedData !== undefined ? { data: preview.data } : {}) };
+        }
+      }
       const html = isHtmlViewSource(source);
       const [{ compileView, lintView, isRuneViewSource }, { iconProblems }, { viewTypeProblems, viewPropsNotice }] = await Promise.all([
         import("@stella/views/compile"),
@@ -420,7 +445,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
               ? await shootViewHere(stellaDataDir, filePath, source, kind, draft)
               : await options.shoot?.({ slug, source, ...draft }).catch(() => null) ?? { missing: "no renderer is connected" };
           if (review.id && await findView(filePath, context.conversationId ?? "", slug, options.lookup)) return { error: reviewConflict };
-          const checked = reviews.check(scope, slug, args, review.id, picture);
+          const checked = reviews.check(scope, slug, originalArgs, review.id, picture);
           if (checked.error) return { error: checked.error, details: { viewReview: true } };
           if (checked.note) {
             const image = picture && "shot" in picture
@@ -448,6 +473,12 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         helper = parsed;
       }
 
+      if (linking && linkFiles) {
+        const saved = await linkViewFiles(originalSource, suppliedData, context, linkFiles, edited?.authored);
+        if ("error" in saved) return saved;
+        source = saved.source;
+        args = { ...args, source, ...(suppliedData !== undefined ? { data: saved.data } : {}) };
+      }
       if (review.id && !reviews.finish(review.id)) return { error: reviewConflict };
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       const helperBefore = helper ? await writeViewHelper(filePath, helper, stellaDataDir) : null;
@@ -540,7 +571,8 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         (helper
           ? ` Its helper (${helperBefore?.name})${helperAnswered !== null ? ` started and answered on 127.0.0.1 in ${(helperAnswered / 1000).toFixed(1)} s, then stopped; it` : ""} runs while the App is open; \`await stella.helper()\` gives its URL.`
           : "") +
-        (edited ? viewEditsSummary(edited) : "") +
+        (edited && !linking ? viewEditsSummary(edited) : "") +
+        (linking ? " Local files were linked. Use read:true for the saved source before editing it." : "") +
         viewPropsNotice(misused) +
         viewShotText(pictured) + (warning ? `\n${warning}` : "");
       return withViewShot({
@@ -555,7 +587,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           ...(run?.renderMs != null ? { renderMs: run.renderMs } : {}),
           ...(run ? { rendered: true } : {}),
           ...(warning ? { viewWarning: warning } : {}),
-          ...(shown || edited || review.id ? { [SHOWN_ARGS_KEY]: args } : {}),
+          ...(linking || shown || edited || review.id ? { [SHOWN_ARGS_KEY]: args } : {}),
           ...(shot ? { shot: { width: shot.pixelWidth, height: shot.pixelHeight, contentHeight: shot.contentHeight } } : {}),
         },
       }, image);
