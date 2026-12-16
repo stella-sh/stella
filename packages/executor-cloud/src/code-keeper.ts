@@ -268,6 +268,15 @@ const createHost = (): ToolHost => {
         return { steps: body.steps };
       },
     },
+    codeMemoryRequest: async (args) => {
+      const turn = live("memory");
+      const response = await postThrough(turn)("/api/cloud/memory", { turnId: turn.turnId, args });
+      const body = (await response.json().catch(() => null)) as { ok?: boolean; result?: unknown; error?: string } | null;
+      if (!response.ok || body?.ok !== true || !("result" in body)) {
+        throw new Error(body?.error ?? `Memory request failed (${response.status}).`);
+      }
+      return body.result;
+    },
     agentHistoryQuery: async (args) => {
       const turn = live("history");
       const response = await postThrough(turn)("/api/cloud/history", { turnId: turn.turnId, args });

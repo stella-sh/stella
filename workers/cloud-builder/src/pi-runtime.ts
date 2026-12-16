@@ -1,3 +1,4 @@
+import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
 import { publishCloudFiles } from "./publish-cloud-files.js";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
@@ -401,6 +402,7 @@ export type PiRuntimeEnv = Pick<
   Partial<
     Pick<
       Cloudflare.Env,
+      | "AGENT_HOME"
       | "Sandbox"
       | "MODEL_GATEWAY"
       | "MODEL_GATEWAY_CONTROL"
@@ -591,6 +593,7 @@ const PI_BROKER_TARGETS: ReadonlySet<string> = new Set([
   "search",
   "view",
   "activity",
+  "memory",
   "thread-history",
   "user-ask",
   "code-connect",
@@ -2272,6 +2275,7 @@ export class PiConversationRuntime {
     try {
       if (target.kind === "agent-tool") return await this.#serveAgentTool(held, payload, request.signal);
       if (target.kind === "thread-history") return await this.#serveOwnHistory(held.threadId, payload);
+      if (target.kind === "memory") return await serveAgentMemoryRequest(this.#options.env, turn, payload.args);
       if (target.kind === "activity") return await serveAgentActivityRequest(this.#options.env, turn, payload);
       if (target.kind === "code-connect") return await serveAgentCodeConnectRequest(this.#options.env, turn, payload);
       if (target.kind === "native-api") return await serveNativeApiRequest(this.#options.env, turn, payload);

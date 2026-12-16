@@ -5,6 +5,7 @@ import { serveAgentMessageRequest } from "./agent-message.js";
 import { serveAgentHelpersRequest } from "./agent-helpers.js";
 import { CLOUD_THREAD_HISTORY, type CloudAgentHelpersResponse } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { serveAgentViewRequest } from "./agent-view.js";
+import { serveAgentMemoryRequest } from "./agent-memory.js";
 import { serveAgentActivityRequest } from "./agent-activity.js";
 import { serveAgentCodeConnectRequest } from "./agent-connect.js";
 import { serveAgentClaudeLoginRequest } from "./agent-claude-login.js";
@@ -1157,6 +1158,10 @@ const handleBrokerLocalRequest = async (
     if (target.kind === "view") {
       return await serveAgentViewRequest(host.env, turn, body, (paths) => rememberViewPaths(host.ctx.storage, turn, paths));
     }
+    if (target.kind === "memory") {
+      await host.assertTurnWritable(turn);
+      return await serveAgentMemoryRequest(host.env, turn, body.args);
+    }
     if (target.kind === "activity") {
       return await serveAgentActivityRequest(host.env, turn, body);
     }
@@ -1414,6 +1419,7 @@ export const handleTurnBroker = async (
       claimed.target.kind === "search" ||
       claimed.target.kind === "user-ask" ||
       claimed.target.kind === "view" ||
+      claimed.target.kind === "memory" ||
       claimed.target.kind === "activity" ||
       claimed.target.kind === "agent-move" ||
       claimed.target.kind === "agent-message" ||

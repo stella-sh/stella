@@ -8,6 +8,7 @@ import {
   memorySyncTooManyMessage,
   prepareMemorySync,
   type MemoryClient,
+  type MemoryClientRole,
   type MemoryFileInfo,
   type MemoryFileStore,
 } from "@stella/node-shared/memory/memory-client.js";
@@ -250,8 +251,9 @@ export const createWorldMemory = (
   fence?: MemoryEpochFence,
   turnEpoch?: string,
   onWrite?: () => Promise<void> | void,
+  role: MemoryClientRole = "orchestrator",
 ): MemoryClient =>
-  createMemoryClient(createWorldMemoryStore(world, fence, turnEpoch, onWrite));
+  createMemoryClient(createWorldMemoryStore(world, fence, turnEpoch, onWrite), { role });
 
 export const createWorldMemoryFile = async (
   world: () => Promise<MemoryWorld>,
