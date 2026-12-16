@@ -21,6 +21,7 @@ export type HistoryAuthority = HistoryIdentity & {
   epoch: number;
   cwd: string | null;
 };
+// sql-binds: one thread id and at most four static historyKeys columns.
 export const matchKey = (table: HistoryTable): string =>
   `thread_id = ? AND ${historyKeys[table].map((k) => `${k} = ?`).join(" AND ")}`;
 export const historyRoot = async (ownerId: string): Promise<string> =>

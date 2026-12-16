@@ -87,10 +87,6 @@ export const ownerDomains: OwnerDomain[] = [
   agentReportsDomain,
   emailDomain,
   agentLogsDomain,
-  historyDomain,
-  // Forward fallback: keep the additive DDL, not the new event paths.
-  // Generation 5 refuses a Gate that has already activated transfers.
-  { name: eventArchiveDomain.name, migrations: eventArchiveDomain.migrations, purge: eventArchiveDomain.purge },
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,
@@ -105,6 +101,10 @@ export const ownerDomains: OwnerDomain[] = [
   answerDaysDomain,
   gpuDomain,
   gpuReminderDomain,
+  historyDomain,
+  // Forward fallback: keep the additive DDL, not the new event paths.
+  // Generation 5 refuses a Gate that has already activated transfers.
+  { name: eventArchiveDomain.name, migrations: eventArchiveDomain.migrations, purge: eventArchiveDomain.purge },
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
