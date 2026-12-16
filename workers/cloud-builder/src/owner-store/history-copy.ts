@@ -13,7 +13,7 @@ import {
 import type { Migration, OwnerContext, OwnerDb, SqlValue } from "./registry.js";
 
 export const COPY_JOB = "history.copy";
-const COPYING = "history.copying";
+const COPYING = "owner.archiveWorking";
 export const handoffKey = (id: string) => `history.handoff:${id}`;
 export const inflightKey = (id: string) => `history.writers:${id}`;
 
@@ -50,9 +50,40 @@ export const HISTORY_READER: Migration = {
   ],
 };
 
-const ROWS = 384;
-const BYTES = 1024 * 1024;
+const ROWS = 160;
+const BYTES = 256 * 1024;
 const CLEANUP_ROWS = 512;
+/** A row limit alone isn't a byte limit: 512 large rows can be 128 MiB.
+ * Iterate lengths in SQLite (not JS payloads), and submit one small id list.
+ * Always permit the first row even when a legacy record alone exceeds quota. */
+export const reclaimHistoryPage = (
+  ctx: OwnerContext,
+  table: HistoryTable | "agent_log_holders",
+  threadId?: string,
+): number => {
+  const where = threadId === undefined ? "" : " WHERE thread_id = ?";
+  const cost =
+    table === "agent_log_records"
+      ? "length(cast(payload_json as blob))+length(cast(record_key as blob))+length(cast(holder as blob))+COALESCE(length(segment),0)+length(conversation_id)+256"
+      : table === "claude_session_chunks"
+        ? "length(object_key)+length(cast(path as blob))+640"
+        : table === "claude_sessions"
+          ? "length(cast(origin_cwd as blob))+2048"
+          : "2048";
+  const ids: number[] = [];
+  let bytes = 0;
+  for (const row of ctx.storage.sql.exec<{ id: number; size: number }>(
+    `SELECT rowid AS id,${cost}+length(cast(thread_id as blob)) AS size FROM ${table}${where} LIMIT ?`,
+    ...(threadId === undefined ? [] : [threadId]),
+    CLEANUP_ROWS,
+  )) {
+    if (ids.length && bytes + row.size > 1024 * 1024) break;
+    ids.push(row.id);
+    bytes += row.size;
+  }
+  if (ids.length) ctx.db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
+  return ids.length;
+};
 type Copy = { thread_id: string; incarnation: string; position: string; ticket: number };
 type Cursor = { table: number; key?: SqlValue[] };
 export const copying = (db: OwnerDb) => db.one<Copy>("SELECT * FROM history_copy WHERE id = 1");
@@ -79,11 +110,7 @@ const nextSource = (ctx: OwnerContext): Copy | "cleanup" | null => {
       db.one("SELECT 1 FROM history_routes WHERE thread_id = ?", threadId) ||
       db.one("SELECT 1 FROM history_deletions WHERE legacy = 1 AND thread_id = ?", threadId)
     ) {
-      db.run(
-        `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE thread_id = ? LIMIT ?)`,
-        threadId,
-        CLEANUP_ROWS,
-      );
+      reclaimHistoryPage(ctx, table, threadId);
       return "cleanup";
     }
     db.run(
@@ -217,7 +244,12 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
       ctx.db.run("UPDATE history_copy SET position = ? WHERE id = 1", JSON.stringify(cursor));
       if (through) ctx.db.run("DELETE FROM history_edits WHERE id <= ?", through);
     });
-    if (handoff && readOwnerState(ctx.db).writable && !memory?.get(inflightKey(threadId)) && !ctx.db.one("SELECT 1 FROM history_edits LIMIT 1")) {
+    if (
+      handoff &&
+      readOwnerState(ctx.db).writable &&
+      !memory?.get(inflightKey(threadId)) &&
+      !ctx.db.one("SELECT 1 FROM history_edits LIMIT 1")
+    ) {
       cutover(ctx, copy);
       return "switched";
     }

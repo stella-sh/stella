@@ -7,7 +7,16 @@ import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
-import { HISTORY_READER, COPY_JOB, abortCopy, copyJob, copying, handoffKey, inflightKey } from "./history-copy.js";
+import {
+  HISTORY_READER,
+  COPY_JOB,
+  abortCopy,
+  copyJob,
+  copying,
+  handoffKey,
+  inflightKey,
+  reclaimHistoryPage,
+} from "./history-copy.js";
 import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from "./history-format.js";
 import { enforceOwnerRateLimit } from "./rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
@@ -49,7 +58,11 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   // rollback release must keep new writes out of the legacy tables.
   const activated = write && !route && !!db.one("SELECT 1 FROM history_enabled");
   const eligible = activated && copying(db)?.thread_id !== threadId && (retiring || !legacyExists(db, threadId));
-  if ((route || eligible) && (logs || chunks))
+  const preparingUpload =
+    name === "claudeSessions.commitStaged" &&
+    (args as { prepare?: boolean }).prepare &&
+    !(args as { buffered?: Uint8Array }).buffered;
+  if ((route || eligible) && (logs || chunks) && !preparingUpload)
     enforceOwnerRateLimit(
       db,
       ctx.now,
@@ -235,16 +248,14 @@ const retireBatch = async (ctx: OwnerContext) => {
       }
       if (legacy) {
         for (const table of historyTables) {
-          ctx.db.run(
-            `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE thread_id = ? LIMIT 512)`,
-            threadId,
-          );
+          reclaimHistoryPage(ctx, table, threadId);
           if (ctx.db.one(`SELECT 1 FROM ${table} WHERE thread_id = ? LIMIT 1`, threadId)) return;
         }
-        const suffix = `${await sha256Hex(threadId)}/`;
-        if (!(await erasePage(ctx, (await agentLogsPrefix(ctx.ownerId)) + suffix))) return;
-        if (!(await erasePage(ctx, (await ownerPrefix(ctx.ownerId)) + suffix))) return;
       }
+      // An old request Worker can have staged v1 chunks even for a routed thread.
+      const suffix = `${await sha256Hex(threadId)}/`;
+      if (!(await erasePage(ctx, (await agentLogsPrefix(ctx.ownerId)) + suffix))) return;
+      if (!(await erasePage(ctx, (await ownerPrefix(ctx.ownerId)) + suffix))) return;
       ctx.db.run("DELETE FROM history_deletions WHERE incarnation = ?", incarnation);
     }),
   );
@@ -258,8 +269,8 @@ const eraseAccountPage = async (ctx: OwnerContext): Promise<boolean> => {
   enqueuePurge(ctx);
   if (await retireBatch(ctx)) return true;
   if (ctx.db.one("SELECT 1 FROM history_routes LIMIT 1")) return true;
-  for (const table of [...historyTables, "agent_log_holders"]) {
-    ctx.db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} LIMIT 2000)`);
+  for (const table of [...historyTables, "agent_log_holders"] as const) {
+    reclaimHistoryPage(ctx, table);
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
   if (ctx.db.memory && [...ctx.db.memory.keys()].some((key) => key.startsWith("history.writers:"))) return true;
@@ -275,6 +286,28 @@ const drain = async (ctx: OwnerContext, all: boolean) => {
   const pending = all ? await eraseAccountPage(ctx) : await retireBatch(ctx);
   if (pending) ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
   return { pending };
+};
+// Never make unrelated dispatches wait on a child RPC or a bucket sweep. A
+// crash just leaves the next alarm to pick up the durable retirement list.
+const retireJob = (ctx: OwnerContext) => {
+  const key = "history.retiring";
+  ctx.jobs.schedule(DELETE_JOB, Date.now() + 5000, {}, { id: DELETE_JOB });
+  if (ctx.db.memory?.has(key)) return;
+  ctx.db.memory?.set(key, true);
+  ctx.waitUntil!(
+    (async () => {
+      try {
+        const pending = await retireBatch(ctx);
+        // A deletion may have arrived while the sweep yielded. Preserve its job.
+        if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) ctx.jobs.cancel(DELETE_JOB);
+        else ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
+      } catch (error) {
+        console.error("history_retire_deferred", String(error));
+      } finally {
+        ctx.db.memory?.delete(key);
+      }
+    })(),
+  );
 };
 export const historyDomain = {
   name: "history",
@@ -293,15 +326,14 @@ export const historyDomain = {
   jobs: {
     [COPY_JOB]: { run: copyJob, maxAttempts: Infinity },
     [DELETE_JOB]: {
-      run: async (ctx) => {
-        await drain(ctx, !!readOwnerState(ctx.db).purge);
-      },
+      run: retireJob,
       maxAttempts: Infinity,
     },
   },
   purge: async (ctx) => {
     ctx.jobs.cancel(COPY_JOB);
     stopLegacyLogArchive(ctx);
+    if (ctx.db.memory?.has("history.retiring")) return { pending: true };
     return await drain(ctx, true);
   },
 } satisfies OwnerDomain;

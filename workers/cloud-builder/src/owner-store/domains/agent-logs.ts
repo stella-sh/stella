@@ -109,7 +109,7 @@ const AGENT_LOG_RECLAIM_KEY = "agentLogs.reclaim";
 const AGENT_LOG_RECLAIM_ROWS = 2_000;
 const AGENT_LOG_RECLAIM_CONTINUE_MS = 5_000;
 const SEGMENT_MAX_RECORDS = 200;
-const SEGMENT_MAX_BYTES = 2 * 1024 * 1024;
+const SEGMENT_MAX_BYTES = 384 * 1024;
 const SEGMENTS_PER_PASS = 10;
 
 type SegmentBody = { threadId: string; records: Array<[number, string]> };
@@ -202,6 +202,19 @@ const reclaimEmptiedRecords = (ctx: OwnerContext): boolean => {
 };
 
 const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
+  // Reclaim, history transfer and event sealing share one per-owner scratch
+  // budget. Never hold the foreground input gate while another job owns it.
+  const memory = ctx.db.memory;
+  const slot = "owner.archiveWorking";
+  if (memory?.has(slot)) {
+    ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, Date.now() + 5000, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
+    return;
+  }
+  memory?.set(slot, true);
+  try { await archiveLegacyPage(ctx); } finally { memory?.delete(slot); }
+};
+
+const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) return;
   const prefix = await agentLogsPrefix(ctx.ownerId);
@@ -220,7 +233,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
       ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
       return;
     }
-    const rows = ctx.db.all<{ seq: number; payload_json: string }>(
+    const rows = ctx.storage.sql.exec<{ seq: number; payload_json: string }>(
       `SELECT seq, payload_json FROM agent_log_records
         WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
         ORDER BY seq LIMIT ?`,
@@ -228,20 +241,20 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
       cutoff,
       SEGMENT_MAX_RECORDS,
     );
-    if (rows.length === 0) {
+    const records: Array<[number, string]> = [];
+    let bytes = 0;
+    for (const row of rows) {
+      if (records.length && bytes + row.payload_json.length > SEGMENT_MAX_BYTES) break;
+      records.push([row.seq, row.payload_json]);
+      bytes += row.payload_json.length;
+    }
+    if (records.length === 0) {
       ctx.db.run(
         "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ?",
         nextInlineCreatedAt(ctx.db, oldest.thread_id),
         oldest.thread_id,
       );
       continue;
-    }
-    const records: Array<[number, string]> = [];
-    let bytes = 0;
-    for (const row of rows) {
-      if (records.length > 0 && bytes + row.payload_json.length > SEGMENT_MAX_BYTES) break;
-      records.push([row.seq, row.payload_json]);
-      bytes += row.payload_json.length;
     }
     const first = records[0]![0];
     const last = records[records.length - 1]![0];

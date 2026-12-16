@@ -562,7 +562,7 @@ export const stageClaudeSessionChunk = async (
   env: { CONVERSATION_ARCHIVE?: R2Bucket },
   ownerId: string,
   raw: unknown,
-  options: { raw?: boolean; prefix?: string; buffer?: (bytes: Uint8Array) => string } = {},
+  options: { raw?: boolean; prepare?: (bytes: Uint8Array) => void; prefix?: string; buffer?: (bytes: Uint8Array) => string } = {},
 ): Promise<StagedClaudeSessionChunk> => {
   const { data, ...args } = appendParser(raw) as ClaudeSessionAppendArgs;
   assertAppendShape(args);
@@ -584,7 +584,8 @@ export const stageClaudeSessionChunk = async (
   const objectKey = buffered ?? (options.prefix
     ? options.prefix + "chunks/" + await sha256Hex(await chunkObjectKey(ownerId, args))
     : await chunkObjectKey(ownerId, args));
-  if (!buffered) await bucket.put(objectKey, stored.body);
+  if (options.prepare) options.prepare(stored.body);
+  else if (!buffered) await bucket.put(objectKey, stored.body);
   return {
     ...args,
     length: bytes.byteLength,
@@ -707,11 +708,39 @@ const appendChunk = async (
     prefix: ctx.historyPrefix,
     buffer: bytes => { buffered = bytes; return 'tail:' + crypto.randomUUID(); },
   } : {});
-  const {head, retired} = ctx.storage.transactionSync(() => {
+  const {head, retired} = commitBuffered(ctx, staged, buffered);
+  if (retired.length > 0) await bucketOf(ctx).delete(retired).catch(() => undefined);
+  return head;
+};
+
+const commitPrepared = async (ctx: OwnerContext, raw: unknown): Promise<CommitResult | { upload: string; prefix: string | null }> => {
+  const { prepare, buffered, planned, ...rest } = raw as Record<string, unknown>;
+  const staged = stagedParser(rest) as StagedClaudeSessionChunk;
+  if (prepare === true) {
+    if (ctx.historyPrefix && buffered instanceof Uint8Array && buffered.byteLength <= 32 * 1024) {
+      return commitBuffered(ctx, { ...staged, objectKey: `tail:${crypto.randomUUID()}` }, buffered);
+    }
+    return { upload: ctx.historyPrefix ? `${ctx.historyPrefix}chunks/${crypto.randomUUID()}` : staged.objectKey,
+      prefix: ctx.historyPrefix ?? null };
+  }
+  if (planned !== undefined && planned !== (ctx.historyPrefix ?? null)) {
+    throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+  }
+  if (!ctx.historyPrefix) return commitStagedChunk(ctx, staged);
+  const result = commitBuffered(ctx, staged);
+  // Only new-style v2 uploads have a fresh key per retry. A legacy key can
+  // still be referenced by the original row even on replay.
+  if (planned && !ctx.db.one(`SELECT 1 FROM claude_session_chunks WHERE thread_id=? AND session_id=? AND path=?
+    AND generation=? AND offset=? AND object_key=?`, staged.threadId, staged.sessionId, staged.path, staged.generation,
+    staged.offset, staged.objectKey)) result.retired.push(staged.objectKey);
+  return result;
+};
+const commitBuffered = (ctx: OwnerContext, staged: StagedClaudeSessionChunk, buffered?: Uint8Array): CommitResult =>
+  ctx.storage.transactionSync(() => {
     const result = commitStagedChunk(ctx, staged);
     if (buffered && ctx.db.one("SELECT 1 FROM claude_session_chunks WHERE object_key GLOB 'tail:*' AND object_key = ?", staged.objectKey)) {
       ctx.db.run('INSERT INTO session_tail (key, bytes, group_id) VALUES (?, ?, ?)', staged.objectKey,
-        new Uint8Array(buffered).buffer, JSON.stringify([args.sessionId, args.path, args.generation]));
+        new Uint8Array(buffered).buffer, JSON.stringify([staged.sessionId, staged.path, staged.generation]));
     }
     if (ctx.historyPrefix) {
       for (const key of result.retired) {
@@ -719,11 +748,8 @@ const appendChunk = async (
         else ctx.db.run('INSERT OR IGNORE INTO session_retired(key) VALUES (?)', rangeKey.exec(key)?.[1] ?? key);
       }
     }
-    return result;
+    return ctx.historyPrefix ? { head: result.head, retired: [] } : result;
   });
-  if (!ctx.historyPrefix && retired.length > 0) await bucketOf(ctx).delete(retired).catch(() => undefined);
-  return head;
-};
 
 const tagSession = (
   ctx: OwnerContext,
@@ -975,8 +1001,7 @@ export const claudeSessionsDomain = {
     },
   },
   internal: {
-    "claudeSessions.commitStaged": (ctx: OwnerContext, raw: unknown) =>
-      commitStagedChunk(ctx, stagedParser(raw) as StagedClaudeSessionChunk),
+    "claudeSessions.commitStaged": commitPrepared,
     "claudeSessions.latestForRestore": (ctx: OwnerContext, raw: unknown) =>
       latestSession(ctx, object({ threadId: threadIdArg })(raw)),
     "claudeSessions.readChunkForRestore": async (ctx: OwnerContext, raw: unknown) =>

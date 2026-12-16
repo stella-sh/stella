@@ -29,6 +29,7 @@ import { CLIENT_CAPABILITIES_HEADER, parseClientCapabilities } from "@stella/con
 import type { OwnerCaller, OwnerRegistry, PublicCallDef } from "./registry.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { requestPlatform } from "../billing/cost-ending.js";
+import { stageClaudeSessionChunk } from "./domains/claude-sessions.js";
 
 const MAX_RPC_BODY_BYTES = 1024 * 1024;
 
@@ -37,6 +38,43 @@ type RouteEnv = Pick<
   "OWNER_GATES" | "CLOUD_BUILDER_PUBLIC_URL" | "BUILDER_SERVICE_SECRET" | "CONVERSATION_ARCHIVE"
 >;
 
+/** Validate, compress and upload in the request Worker, not on OwnerGate.
+ * Only a small already-compressed write may cross the gate in-line. For all
+ * others the authority chooses the destination, then commits only metadata. */
+export const appendClaudeSessionChunk = async (
+  env: RouteEnv, caller: OwnerCaller, args: unknown,
+): Promise<RpcResponse> => {
+  let body!: Uint8Array;
+  const staged = await stageClaudeSessionChunk(env, caller.ownerId, args, { prepare: bytes => { body = bytes; } });
+  const commit = (input: unknown): Promise<RpcResponse> =>
+    ownerGateStub(env.OWNER_GATES, caller.ownerId).claudeSessionCommit({ staged: input, caller });
+  let response = await commit({ ...staged, prepare: true, ...(body.byteLength <= 32 * 1024 ? { buffered: body } : {}) });
+  // An older gate rejects the extra fields. Keep the historical v1 Worker
+  // staging path during mixed-version startup, including unencoded retries.
+  if (!response.ok && response.error.code === "BAD_REQUEST" && /is not allowed\.$/.test(response.error.message)) {
+    await env.CONVERSATION_ARCHIVE!.put(staged.objectKey, body);
+    response = await commit(staged);
+    if (!response.ok && staged.encoding && response.error.message === "encoding is not allowed.") {
+      response = await commit(await stageClaudeSessionChunk(env, caller.ownerId, args, { raw: true }));
+    }
+  }
+  if (!response.ok) return response;
+  const plan = response.value as { upload?: string; prefix?: string | null };
+  if (plan.upload) {
+    await env.CONVERSATION_ARCHIVE!.put(plan.upload, body);
+    response = await commit({ ...staged, objectKey: plan.upload, planned: plan.prefix });
+    if (!response.ok) {
+      // A v2 upload uses a unique random name, never a previous replay's key.
+      if (plan.prefix && response.error.message === "Session storage moved. Retry the upload.") {
+        await env.CONVERSATION_ARCHIVE!.delete(plan.upload).catch(() => undefined);
+      }
+      return response;
+    }
+  }
+  const { head, retired } = response.value as { head: unknown; retired: string[] };
+  if (retired.length) await env.CONVERSATION_ARCHIVE!.delete(retired).catch(() => undefined);
+  return { ok: true, value: head };
+};
 const rpcJson = (body: RpcResponse): Response =>
   Response.json(body, {
     status: body.ok ? 200 : rpcErrorStatus(body.error.code),
@@ -117,7 +155,13 @@ export const handleRpc = async (
   } catch (error) {
     return rpcJson({ ok: false, error: toBackendError(error) });
   }
-  // Route before staging: small session writes join the thread’s next R2 bundle.
+  if (name === "claudeSessions.append") {
+    try {
+      return rpcJson(await appendClaudeSessionChunk(env, caller, args));
+    } catch (error) {
+      return rpcJson({ ok: false, error: toBackendError(error) });
+    }
+  }
   if (def.scope === "owner") {
     const response = await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({
       name,

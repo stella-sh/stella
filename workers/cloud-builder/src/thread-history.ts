@@ -203,7 +203,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
           kv.put("epoch", id.epoch);
         }
         const append = name === "agentLogs.append" || name === "agentLogs.cloudAppend";
-        const adding = append || name === "claudeSessions.append";
+        const adding = append || name === "claudeSessions.append" || name === "claudeSessions.commitStaged";
         // At the maximum wire rate, a timer alone is not a bound. If R2 is
         // unavailable or behind, keep this helper's tail retryable instead of
         // letting it consume the rest of its index. Never gate reads or purge.
