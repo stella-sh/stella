@@ -1,4 +1,10 @@
-import { DormantIndex, type DirectoryBatch, type DormantScope, type DormantRef } from "./dormant-index.js";
+import {
+  DormantIndex,
+  type DirectoryBatch,
+  type DormantScope,
+  type DormantRef,
+  type DormantPosition,
+} from "./dormant-index.js";
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
@@ -8,7 +14,14 @@ export type EventKey = Pick<EventRow, "seq" | "event_key" | "conversation_id" | 
 export type EventErase = { type: "conversation" | "thread"; id: string; through: number };
 export type ShelfId = { prefix: string; fence: number };
 
-type Pack = { key: string; digest: string; lo: number; hi: number; thread_id: string | null; conversation_id: string | null };
+type Pack = {
+  key: string;
+  digest: string;
+  lo: number;
+  hi: number;
+  thread_id: string | null;
+  conversation_id: string | null;
+};
 
 /** A fixed number of *occupied* partitions per owner, not an actor per event.
  * The two index orders are independent: receipt by the entire globally unique
@@ -21,8 +34,17 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
   stageDormant(id: ShelfId, batch: DirectoryBatch) {
     return this.serial(() => this.sleepers().stage(id, batch));
   }
-  findDormant(id: ShelfId, key: string, through: number, limit: number) {
-    return this.sleepers().lookup(id, key, through, limit);
+  findDormant(id: ShelfId, key: string, through: number, limit: number, before?: DormantPosition) {
+    return this.sleepers().lookup(id, key, through, limit, before);
+  }
+  dormantRanks(id: ShelfId, key: string, through: number, before: DormantPosition | null) {
+    return this.sleepers().ranks(id, key, through, before);
+  }
+  dormantCards(id: ShelfId, key: string, sequences: number[]) {
+    return this.sleepers().cards(id, key, sequences);
+  }
+  dormantOutcome(id: ShelfId, ref: DormantRef) {
+    return this.sleepers().outcome(id, ref);
   }
   readDormant(id: ShelfId, ref: DormantRef) {
     return this.sleepers().load(id, ref);
@@ -131,7 +153,13 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async read(id: ShelfId, threadId: string, after: number, through: number, limit: number): Promise<EventRow[]> {
+  async read(
+    id: ShelfId,
+    threadId: string,
+    after: number,
+    through: number,
+    limit: number,
+  ): Promise<{ rows: EventRow[]; more: boolean }> {
     const sql = this.open(id);
     const packs = sql
       .exec<Pack>(
@@ -143,18 +171,23 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
       )
       .toArray();
     const rows: EventRow[] = [];
+    let bytes = 0;
     for (const pack of packs) {
       const object = await this.env.CONVERSATION_ARCHIVE?.get(pack.key);
       if (!object) throw Error("Stored event page unavailable");
       const text = await gunzip(object.body);
       if ((await sha256Hex(text)) !== pack.digest) throw Error("Stored event page damaged");
       for (const row of JSON.parse(text) as EventRow[]) {
-        if (row.thread_id !== threadId || row.seq < pack.lo || row.seq > pack.hi) throw Error("Event page identity mismatch");
-        if (row.seq > after) rows.push(row);
-        if (rows.length === limit) return rows;
+        if (row.thread_id !== threadId || row.seq < pack.lo || row.seq > pack.hi)
+          throw Error("Event page identity mismatch");
+        if (row.seq <= after) continue;
+        bytes += new TextEncoder().encode(JSON.stringify(row)).length;
+        if (rows.length && bytes > 512 * 1024) return { rows, more: true };
+        rows.push(row);
+        if (rows.length === limit) return { rows, more: true };
       }
     }
-    return rows;
+    return { rows, more: false };
   }
 
   /** Generation ordering also fences late writes from a reset OwnerGate.
