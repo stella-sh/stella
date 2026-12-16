@@ -1,17 +1,27 @@
 import { DurableObject } from "cloudflare:workers";
 import type { GpuRental, GpuTaskArgs, GpuTaskResult } from "@stella/contracts/backend/gpu";
 import { MICRO_CENTS_PER_USD } from "@stella/contracts/billing-tariffs";
-import { newKeys, openKey } from "./ssh.js";
+import { sha256Hex } from "../hash.js";
+import { constantTimeEqual, mintWebhookToken } from "../media/fal.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { bootstrap } from "./bootstrap.js";
 import { catalog, providers, Quotes } from "./catalog.js";
-import { healthy, type Health } from "./health.js";
-import { cappedGpuSeconds, gpuCentsPerHour, maxConcurrent } from "./policy.js";
-import { GpuNotSubmitted, type GpuOffer } from "./provider.js";
+import { healthy, operationResult, type Exchange, type Health } from "./exchange.js";
+import { gpuCentsPerHour, maxConcurrent } from "./policy.js";
+import type { GpuOffer } from "./provider.js";
 import { GPU_GUARDS, settings } from "./settings.js";
 
 type Task = Exclude<GpuTaskArgs, { action: "rent" }>;
 type Rent = Extract<GpuTaskArgs, { action: "rent" }>;
+type Command = Extract<Task, { action: "exec" | "upload" | "download" }>;
+type Operation = { id: string; op?: Command; result?: GpuTaskResult };
+type Reply = {
+  stop?: boolean;
+  probe?: boolean;
+  operationId?: string;
+  op?: Omit<Command, "conversationId" | "threadId" | "leaseId">;
+};
+
 type Lease = {
   id: string;
   owner: string;
@@ -26,18 +36,18 @@ type Lease = {
   attempt: string;
   previous: string[];
   instance?: string;
-  endpoint?: { host: string; port: number };
-  sealed?: string;
-  hostKey?: string;
+  callbackHash?: string;
   phase: "queued" | "reserving" | "creating" | "booting" | "running" | "stopping" | "finished";
   created: number;
   started?: number;
   health?: Health;
+  lastSeen?: number;
   fundedUntil?: number;
   charged: number;
   meterAt?: number;
   remindAt?: number;
-  // Failed preflights cost the owner nothing, even on delayed cleanup.
+  // Health callbacks can arrive before the provider confirms the allocation.
+  // Billing starts only after both succeed, including on a delayed close.
   accepted?: boolean;
   inspectAt?: number;
   stoppedAt?: number;
@@ -78,7 +88,7 @@ const status = (l: Lease): GpuTaskResult => ({
   reason: l.reason,
   message: l.message,
   health: l.health,
-  ...(l.capCents && l.started ? { deadline: l.started + cappedGpuSeconds(l.centsPerHour, l.capCents) * 1000 } : {}),
+  ...(l.capCents && l.started ? { deadline: l.started + Math.floor((l.capCents * 3600) / l.centsPerHour) * 1000 } : {}),
 });
 const now = () => Date.now();
 type Uncertain = { provider: GpuOffer["provider"]; expires: number; checkAt: number };
@@ -91,6 +101,7 @@ const offerKey = (o: GpuOffer) => (o.provider === "vast" ? o.offerId.split(":", 
 export class GpuFleet extends DurableObject<Cloudflare.Env> {
   #quotes = new Quotes(this.ctx.storage.sql);
   #busy = new Set<string>();
+  #wake = new Map<string, () => void>();
   get #kv() {
     return this.ctx.storage.kv;
   }
@@ -156,7 +167,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     return status(l);
   }
 
-  async task(owner: string, args: Task, generation?: string): Promise<GpuTaskResult> {
+  async task(owner: string, args: Task): Promise<GpuTaskResult> {
     if (args.action === "list" || (args.action === "status" && !args.leaseId)) {
       const rentals = this.#active()
         .filter((l) => l.owner === owner)
@@ -174,65 +185,69 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     const id = args.leaseId!;
     const l = this.#get(id) ?? this.#kv.get<Lease>(`closed:${id}`);
     if (!l || l.owner !== owner) return failure("GPU rental not found.");
-    if (l.phase === "finished") return status(l);
+    if (args.action === "status" || l.phase === "finished") return status(l);
     if (args.action === "stop") {
       this.#stop(l, "requested", "Stopped by a task.");
       await this.#arm(now());
       return status(this.#get(id) ?? this.#kv.get<Lease>(`closed:${id}`)!);
     }
-    // A monitor can see the cost and stop the lease, never the SSH identity.
-    if (
-      args.action !== "status" ||
-      l.threadId !== args.threadId ||
-      l.conversationId !== args.conversationId ||
-      generation !== l.ownerGeneration
-    )
-      return status(l);
-    const endpoint = l.endpoint;
-    if (!endpoint || !l.sealed || !l.hostKey || (l.fundedUntil ?? 0) <= now()) return status(l);
-    if (l.phase === "booting" && args.probe && args.probe.attempt === l.attempt) {
-      const { ok, health } = args.probe;
-      if (!ok || !health || !healthy(health, l.offer)) {
-        this.#stop(l, "failed", "The GPU did not pass its SSH, hardware or network check.", true);
-      } else {
-        this.#update(id, {
-          health,
-          phase: "running",
-          accepted: true,
-          meterAt: now(),
-          remindAt: l.started! + settings(this.env)!.reminderMs,
-        });
-      }
-      await this.#arm(now());
+    if (l.threadId !== args.threadId || l.conversationId !== args.conversationId)
+      return failure("Only the renting task can run code or access files on this GPU.");
+    if (l.phase !== "running" || (l.fundedUntil ?? 0) <= now())
+      return failure("The GPU isn't running. Check its status.");
+    const prev = this.#kv.get<Operation>(`op:${id}`);
+    if (args.action === "result") {
+      if (!prev || prev.id !== args.operationId) return failure("That GPU operation is no longer available.");
+      return prev.result ?? { status: "pending", operationId: prev.id };
     }
-    if (l.phase !== "running" && l.phase !== "booting") return status(l);
-    const privateKey = await openKey(this.env, l, l.sealed);
-    const current = this.#get(id) ?? this.#kv.get<Lease>(`closed:${id}`)!;
-    if (
-      current.attempt !== l.attempt ||
-      !current.sealed ||
-      current.endpoint?.host !== endpoint.host ||
-      current.endpoint.port !== endpoint.port ||
-      (current.fundedUntil ?? 0) <= now()
-    )
-      return status(current);
-    return {
-      ...status(current),
-      ssh: { ...endpoint, user: "root", privateKey, hostKey: l.hostKey },
-      ...(current.phase === "booting" ? { probeAttempt: l.attempt } : {}),
-    };
+    if (prev?.op) return failure("Another GPU operation is still running.");
+    const operationId = crypto.randomUUID();
+    this.#kv.put<Operation>(`op:${id}`, { id: operationId, op: args });
+    this.#wake.get(id)?.();
+    return { status: "pending", operationId };
+  }
+
+  async exchange(hash: string, input: Exchange): Promise<Reply> {
+    const id = input.leaseId;
+    let l = this.#get(id);
+    if (!l?.callbackHash || !constantTimeEqual(hash, l.callbackHash) || l.phase === "stopping") return { stop: true };
+    if (input.probe) return l.phase === "booting" || l.phase === "creating" ? { probe: true } : {};
+    if (input.health || input.unhealthy) {
+      if (!l.health && (!input.health || !healthy(input.health, l.offer))) {
+        this.#stop(l, "failed", "The GPU didn't pass its hardware or network check.", true);
+        await this.#arm(now());
+        return { stop: true };
+      }
+      if (!l.health) {
+        this.#update(id, { health: input.health, lastSeen: now() });
+        await this.#arm(now());
+      }
+      return {};
+    }
+    if (l.phase !== "running" || (l.fundedUntil ?? 0) <= now()) return {};
+    if (now() - (l.lastSeen ?? 0) > 30_000) this.#update(id, { lastSeen: now() });
+    let pending = this.#kv.get<Operation>(`op:${id}`);
+    if (pending?.op && input.operationId === pending.id && input.result) {
+      this.#kv.put<Operation>(`op:${id}`, { id: pending.id, result: operationResult(input.result) });
+      return {};
+    }
+    if (!pending?.op) {
+      if (this.#wake.has(id)) return {};
+      const ready = new Promise<void>((resolve) => this.#wake.set(id, resolve));
+      await Promise.race([ready, scheduler.wait(9_000)]);
+      this.#wake.delete(id);
+      l = this.#get(id);
+      if (!l || l.callbackHash !== hash || l.phase !== "running") return { stop: true };
+      if ((l.fundedUntil ?? 0) <= now()) return {};
+      pending = this.#kv.get<Operation>(`op:${id}`);
+    }
+    if (!pending?.op) return {};
+    const { conversationId: _conversation, threadId: _thread, leaseId: _lease, ...op } = pending.op;
+    return { operationId: pending.id, op };
   }
   #stop(l: Lease, reason: string, message: string, retry = false) {
-    this.#update(l.id, {
-      phase: "stopping",
-      stoppedAt: l.stoppedAt ?? now(),
-      reason,
-      message,
-      retry,
-      sealed: undefined,
-      hostKey: undefined,
-      endpoint: undefined,
-    });
+    this.#update(l.id, { phase: "stopping", stoppedAt: l.stoppedAt ?? now(), reason, message, retry });
+    this.#wake.get(l.id)?.();
   }
 
   async #start(l: Lease) {
@@ -250,22 +265,16 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       ...(l.capCents ? { capMicroCents: l.capCents * (MICRO_CENTS_PER_USD / 100) } : {}),
     });
     if (!hold.reserved) return this.#stop(l, "balance", hold.message);
-    const keys = await newKeys(this.env, l).catch(() => null);
-    if (!keys) return this.#stop(l, "failed", "Secure GPU key storage is unavailable.");
+    const token = mintWebhookToken();
+    const callbackHash = await sha256Hex(token);
     if (this.#get(l.id)?.phase !== "reserving") return;
     if (hold.fundedUntil <= now()) return this.#stop(l, "balance", "Not enough usage left to start the GPU.");
-    this.#update(l.id, {
-      phase: "creating",
-      sealed: keys.sealed,
-      hostKey: keys.hostKey,
-      fundedUntil: hold.fundedUntil,
-      started: now(),
-    });
+    this.#update(l.id, { phase: "creating", callbackHash, fundedUntil: hold.fundedUntil, started: now() });
     // Never repeat a POST if the response or the Durable Object was lost.
     await this.ctx.storage.sync();
     let machine;
     try {
-      machine = await provider.create(l.attempt, l.offer, bootstrap(keys.publicKey, keys.hostSecret));
+      machine = await provider.create(l.attempt, l.offer, bootstrap(config.callback, l.id, token));
     } catch (error) {
       // Provider adapters use sanitized errors; never include request data.
       console.error(
@@ -273,18 +282,12 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
         l.attempt,
         error instanceof Error ? error.message.slice(0, 150) : "allocation failed",
       );
-      if (error instanceof GpuNotSubmitted) this.#update(l.id, { started: undefined });
       if (this.#get(l.id)?.phase === "creating")
         this.#stop(l, "failed", "GPU allocation failed or the quote changed.", true);
       return;
     }
     const current = this.#get(l.id)!;
-    this.#update(l.id, {
-      instance: machine.id,
-      ...(current.phase === "creating"
-        ? { phase: "booting", endpoint: machine.status.toUpperCase() === "RUNNING" ? machine.ssh : undefined }
-        : {}),
-    });
+    this.#update(l.id, { instance: machine.id, ...(current.phase === "creating" ? { phase: "booting" } : {}) });
   }
 
   async #meter(l: Lease) {
@@ -297,7 +300,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     const current = this.#update(l.id, { charged: receipt.chargedMicroCents, meterAt: now() + GPU_GUARDS.meterMs });
     if (current.phase === "stopping") return;
     if (receipt.stop) {
-      const cap = l.capCents && seconds(l) >= cappedGpuSeconds(l.centsPerHour, l.capCents);
+      const cap = l.capCents && seconds(l) >= Math.floor((l.capCents * 3600) / l.centsPerHour);
       this.#stop(current, cap ? "cap" : "balance", cap ? "The GPU reached its spending cap." : receipt.message);
       return;
     }
@@ -329,8 +332,18 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
   async #running(l: Lease) {
     const provider = providers(this.env)[l.offer.provider];
     if (!provider || !l.instance) throw new Error("Missing GPU provider or instance");
-    if (l.phase === "booting" && now() - l.started! >= GPU_GUARDS.bootMs)
-      return this.#stop(l, "failed", "The GPU did not come online over SSH.", true);
+    if (l.phase === "booting") {
+      if (l.health) {
+        l = this.#update(l.id, {
+          phase: "running",
+          accepted: true,
+          meterAt: now(),
+          remindAt: l.started! + settings(this.env)!.reminderMs,
+        });
+      } else if (now() - l.started! >= GPU_GUARDS.bootMs) {
+        return this.#stop(l, "failed", "The GPU did not come online.", true);
+      }
+    }
     if (!l.meterAt || l.meterAt <= now() || l.fundedUntil! <= now() || (l.remindAt && l.remindAt <= now())) {
       await this.#meter(l);
       l = this.#get(l.id)!;
@@ -338,16 +351,9 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     }
     if (l.remindAt && now() >= l.remindAt) await this.#remind(l);
     if ((l.inspectAt ?? 0) <= now()) {
-      this.#update(l.id, { inspectAt: now() + (l.health ? 60_000 : 10_000) });
+      this.#update(l.id, { inspectAt: now() + (l.health ? 60_000 : 15_000) });
       const machine = await provider.get(l.attempt, l.instance!);
       const latest = this.#get(l.id)!;
-      if (
-        (latest.phase === "booting" || latest.phase === "running") &&
-        machine?.status.toUpperCase() === "RUNNING" &&
-        machine.ssh &&
-        (machine.ssh.host !== latest.endpoint?.host || machine.ssh.port !== latest.endpoint.port)
-      )
-        this.#update(l.id, { endpoint: machine.ssh });
       if (
         latest.phase !== "stopping" &&
         (!machine || ["STOPPED", "EXITED", "FAILED", "ERROR"].includes(machine.status.toUpperCase()))
@@ -363,19 +369,16 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
     if (l.started && !l.verified) {
       // The random attempt label is durable before submission. Reconcile even
       // when the host started but the provider never returned its ID.
-      if (l.instance) {
-        // Both adapters confirm deletion by immutable ID. A second list for
-        // the same allocation can be stale or throttle unrelated cleanups.
-        await provider.destroy(l.attempt, l.instance);
-      } else {
-        const matches = await provider.list(l.attempt);
-        for (const machine of matches) await provider.destroy(l.attempt, machine.id);
+      if (l.instance) await provider.destroy(l.attempt, l.instance);
+      const matches = await provider.list(l.attempt);
+      for (const machine of matches) await provider.destroy(l.attempt, machine.id);
+      if (matches.length && (await provider.list(l.attempt)).length) throw new Error("GPU termination pending");
+      if (!l.instance)
         this.#kv.put<Uncertain>(`uncertain:${l.attempt}`, {
           provider: l.offer.provider,
           checkAt: now() + 15_000,
           expires: now() + GPU_GUARDS.retentionMs,
         });
-      }
       this.#update(l.id, { verified: true });
     }
     const receipt = await this.#owner(l).settleGpu({
@@ -385,13 +388,8 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       final: true,
       providerSeconds: l.started ? Math.max(0, Math.ceil((now() - l.started) / 1000)) : 0,
     });
-    l = this.#update(l.id, {
-      charged: receipt.chargedMicroCents,
-      verified: true,
-      sealed: undefined,
-      hostKey: undefined,
-      endpoint: undefined,
-    });
+    this.#kv.delete(`op:${l.id}`);
+    l = this.#update(l.id, { charged: receipt.chargedMicroCents, verified: true, callbackHash: undefined });
     if (l.retry && !l.health && l.previous.length < GPU_GUARDS.maxReplacements) {
       const { offers } = await catalog(this.env, l.offer.needs);
       const excluded = [...l.previous, offerKey(l.offer)];

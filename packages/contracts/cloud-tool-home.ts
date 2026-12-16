@@ -17,7 +17,6 @@ export const WORLD_UNSYNCED_PATHS: readonly string[] = [
   ".bun",
   ".local/share/pnpm",
   ".stella/skills",
-  ".stella-gpu",
   ".saves",
 ];
 

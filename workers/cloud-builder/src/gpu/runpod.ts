@@ -1,13 +1,10 @@
 import { Buffer } from "node:buffer";
-import { isIP } from "node:net";
 import { gzipSync } from "node:zlib";
-import { isPublicAddress } from "@stella/views/network";
-import { GpuNotSubmitted, type GpuInstance, type GpuNeeds, type GpuOffer, type GpuProvider } from "./provider.js";
+import type { GpuInstance, GpuNeeds, GpuOffer, GpuProvider } from "./provider.js";
 
 export const POD_PREFIX = "stella-gpu-proto-";
 const POD_NAME = new RegExp(`^${POD_PREFIX}[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$`);
 const IMAGE = "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime";
-const SSH_PORT = "22/tcp";
 const CUDA = "12.8";
 const DEFAULT_DISK_GB = 30;
 // https://docs.runpod.io/pods/pricing: ephemeral container disk is $0.10/GB/month,
@@ -57,8 +54,6 @@ type Pod = {
   disk: number;
   image: string;
   ports: string[];
-  runtime?: { ports?: { private: number; type: string; public: number | null; ip: string | null }[] } | null;
-  ssh?: { direct?: { host: string; port: number } | null };
   mounts: Record<string, unknown>;
   globalNetworking: { enabled: boolean };
   restarts: { policy: string; terminateOnExit: boolean };
@@ -73,31 +68,12 @@ async function providerJson<T>(response: Response): Promise<T> {
   }
 }
 
-function onlySshPort(pod: Pod) {
-  return Array.isArray(pod.ports) && pod.ports.length === 1 && pod.ports[0] === SSH_PORT;
-}
-
-// Runpod v2 exposes public TCP mappings on the individual pod GET, not
-// the list. A stopped pod can retain a stale mapping. Never use ssh.proxy
-// or a provider-supplied command: the lease's own sshd owns this port.
-function directSsh(pod: Pod) {
-  if (pod.status !== "RUNNING" || !onlySshPort(pod)) return;
-  const mapping = pod.runtime?.ports?.find((p) => p.private === 22 && p.type?.toLowerCase() === "tcp");
-  const endpoint = mapping?.ip && mapping.public ? { host: mapping.ip, port: mapping.public } : pod.ssh?.direct;
-  if (!endpoint) return;
-  const { host, port } = endpoint;
-  if (typeof host !== "string" || host.includes("%") || !isIP(host) || !isPublicAddress(host)) return;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return;
-  return { host, port };
-}
-
 function instance(pod: Pod): GpuInstance {
   podPath(pod.id);
   return {
     id: pod.id,
     name: pod.name,
     status: pod.status,
-    ssh: directSsh(pod),
     gpuTypeId: pod.gpu?.id ?? null,
     usdPerHour: Number.isFinite(pod.cost) && Number.isInteger(pod.disk) ? pod.cost + diskRate(pod.disk) : null,
   };
@@ -114,7 +90,8 @@ function matches(pod: Pod, offer: GpuOffer, dataCenterIds?: string[]) {
     Math.abs(pod.cost - offer.computeUsdPerHour) < 1e-8 &&
     pod.disk === offer.diskGb &&
     pod.image === IMAGE &&
-    onlySshPort(pod) &&
+    Array.isArray(pod.ports) &&
+    pod.ports.length === 0 &&
     pod.mounts != null &&
     Object.values(pod.mounts).every((mount) => mount == null || (Array.isArray(mount) && !mount.length)) &&
     pod.globalNetworking?.enabled === false &&
@@ -264,12 +241,10 @@ export class RunPodProvider implements GpuProvider {
     const packed = Buffer.from(gzipSync(bootstrap)).toString("base64");
     if (!bootstrap.trim() || packed.length > 32 * 1024) throw new Error("Invalid GPU bootstrap size");
     if ((await this.list(jobId)).length) throw new Error("GPU job already allocated");
-    const catalog = await this.#catalog(quoted.needs, quoted.secure).catch(() => {
-      throw new GpuNotSubmitted("RunPod GPU quote refresh failed");
-    });
+    const catalog = await this.#catalog(quoted.needs, quoted.secure);
     const fresh = catalog.find(({ offer }) => offer.offerId === quoted.offerId);
     if (!fresh || (Object.keys(fresh.offer) as (keyof GpuOffer)[]).some((key) => fresh.offer[key] !== quoted[key])) {
-      throw new GpuNotSubmitted("GPU stock, configuration or price changed; request a new quote");
+      throw new Error("GPU stock, configuration or price changed; request a new quote");
     }
     const { offer, dataCenterIds } = fresh;
     const body = JSON.stringify({
@@ -279,23 +254,21 @@ export class RunPodProvider implements GpuProvider {
       dataCenterIds,
       disk: offer.diskGb,
       image: IMAGE,
-      // In v2 exposing a TCP port requests its public mapping. startSsh
-      // would inject the provider account’s keys, so leave it disabled.
-      ports: [SSH_PORT],
+      ports: [],
       mounts: {},
       startSsh: false,
       startJupyter: false,
       globalNetworking: false,
       env: {},
-      // Start with the fixed image's runtime paths only. A clean exec keeps
-      // provider-injected keys out of /proc/1/environ and root SSH sessions.
+      // exec, don't spawn: even /proc/1/environ must not retain the automatically injected pod key.
       entrypoint: [
         "/usr/bin/env",
-        "-i",
-        "HOME=/root",
-        "LANG=C.UTF-8",
-        "PATH=/usr/local/nvidia/bin:/usr/local/cuda/bin:/opt/conda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-        "LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64",
+        "-u",
+        "RUNPOD_API_KEY",
+        "-u",
+        "PUBLIC_KEY",
+        "-u",
+        "JUPYTER_PASSWORD",
         "python3",
         "-u",
         "-c",

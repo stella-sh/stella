@@ -1,3 +1,5 @@
+export const GPU_CHUNK_BYTES = 256 * 1024;
+
 export type GpuNeeds = {
   gpuTypeId?: string;
   minVramGb?: number;
@@ -31,7 +33,7 @@ export type GpuOffer = {
 
 export type GpuRequest =
   | { action: "list"; needs?: GpuNeeds }
-  | { action: "status"; leaseId?: string; probe?: { attempt: string; ok: boolean; health?: GpuHealth } }
+  | { action: "status"; leaseId?: string }
   | { action: "stop"; leaseId: string }
   | {
       action: "rent";
@@ -40,10 +42,31 @@ export type GpuRequest =
       capCents?: number;
       maxCentsPerHour?: number;
       requestId: string;
-    };
+    }
+  | { action: "exec"; leaseId: string; command: string; timeoutSec?: number }
+  | {
+      action: "upload";
+      leaseId: string;
+      path: string;
+      transferId: string;
+      offset: number;
+      data: string;
+      final: boolean;
+    }
+  | { action: "download"; leaseId: string; path: string; offset: number; limit: number }
+  | { action: "result"; leaseId: string; operationId: string };
 
 export type GpuTaskArgs = GpuRequest & { conversationId: string; threadId: string };
-export type GpuStatus = "available" | "idle" | "starting" | "running" | "stopping" | "stopped" | "failed";
+export type GpuStatus =
+  | "available"
+  | "idle"
+  | "starting"
+  | "running"
+  | "pending"
+  | "completed"
+  | "stopping"
+  | "stopped"
+  | "failed";
 
 export type GpuRental = {
   leaseId: string;
@@ -60,29 +83,29 @@ export type GpuRental = {
   capCents?: number;
 };
 
-export type GpuHealth = {
-  networkMbps: number;
-  diskGb: number;
-  ramGb: number;
-  cpuCores: number;
-  gpus: string[];
-  vramMb: number[];
-  bar1Mb: number[];
-};
-
-export type GpuSsh = { host: string; port: number; user: string; privateKey: string; hostKey: string };
-
 export type GpuTaskResult = Partial<GpuRental> & {
   status: GpuStatus;
   message?: string;
   offers?: GpuOffer[];
   rentals?: GpuRental[];
   verified?: boolean;
-  health?: GpuHealth;
-  ssh?: GpuSsh;
-  probeAttempt?: string;
+  health?: {
+    networkMbps: number;
+    diskGb: number;
+    ramGb: number;
+    cpuCores: number;
+    gpus: string[];
+    vramMb?: number[];
+    bar1Mb: number[];
+  };
   reason?: string;
   deadline?: number;
+  operationId?: string;
+  data?: string;
+  eof?: boolean;
+  stdout?: string;
+  stderr?: string;
+  exitCode?: number;
 };
 
 export type GpuCalls = {

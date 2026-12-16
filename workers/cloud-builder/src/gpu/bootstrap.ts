@@ -1,19 +1,61 @@
-// Only sshd listens. The task gets a pinned host key, not an account key,
-// agent socket, mount, or privileged Stella callback. No command relay.
-export const bootstrap = (publicKey: string, hostSecret: string): string => `
-import os,sys,subprocess,json,tempfile,pathlib,ctypes
-ROOT=pathlib.Path('/workspace')
+// A rental dials out. There is no SSH key, account credential, listening
+// socket or Drive mount. Even the one-lease callback cannot extend the clock,
+// rent a machine, access other tasks, or bill the owner. Treat it as untrusted.
+export const bootstrap = (url: string, id: string, token: string): string => `
+import os,sys,subprocess,signal,json,urllib.request,time,tempfile,pathlib,base64,ctypes
+URL,LEASE,TOKEN = ${JSON.stringify([url, id, token])}
+ROOT = pathlib.Path('/workspace')
 ROOT.mkdir(exist_ok=True)
 os.chdir(ROOT)
-os.umask(0o077)
+os.chown(ROOT, 10001, 10001)
+# No account or pod credentials in the environment, including on subprocesses.
 for name in list(os.environ):
     if name not in ('PATH','LD_LIBRARY_PATH','CUDA_HOME','LANG','NVIDIA_VISIBLE_DEVICES','NVIDIA_DRIVER_CAPABILITIES'):
         del os.environ[name]
-os.environ['HOME']='/root'
-run=pathlib.Path('/run/stella')
-run.mkdir(mode=0o700,parents=True,exist_ok=True)
-(run/'authorized_keys').write_text(${JSON.stringify(publicKey + "\n")})
-(run/'host').write_text(${JSON.stringify(hostSecret)})
+os.environ['HOME'] = str(ROOT)
+os.setgroups([])
+os.setgid(10001)
+os.setuid(10001)
+if ctypes.CDLL(None).prctl(38,1,0,0,0) != 0: sys.exit(1) # no_new_privs
+
+def output(f):
+    f.seek(0)
+    b=f.read(32769)
+    return b[:32768].decode('utf8','replace') + (' [truncated]' if len(b)>32768 else '')
+
+def execute(op):
+    if op['action']=='exec':
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            p=subprocess.Popen(['/bin/bash','-c',op['command']], stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+            try:
+                code=p.wait(timeout=op.get('timeoutSec',600))
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                code=124
+            return dict(exitCode=code,stdout=output(out),stderr=output(err))
+    path=(ROOT/op['path']).resolve()
+    if ROOT not in path.parents: raise ValueError('Use a file inside /workspace.')
+    start=op['offset']
+    if op['action']=='download':
+        with path.open('rb') as f:
+            f.seek(start)
+            data=f.read(op['limit'])
+            return dict(data=base64.b64encode(data).decode(),eof=not f.read(1))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_name('.stella-'+op['transferId'])
+    with tmp.open('xb' if not start else 'ab') as f:
+        if f.tell()!=start: raise ValueError('Unexpected chunk offset.')
+        f.write(base64.b64decode(op['data'],validate=True))
+    if op['final']: os.replace(tmp,path)
+    return {}
+
+def call(payload,probe=False):
+    req=urllib.request.Request(URL,data=json.dumps(dict(leaseId=LEASE,**payload)).encode(),headers={'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=25) as r:
+        if not probe: return json.load(r)
+        return len(r.read())
+
 def quota(name,default,divisor=1):
     try:
         v=pathlib.Path('/sys/fs/cgroup/'+name).read_text().split()
@@ -46,41 +88,28 @@ def health():
         f.write(b'x'*1048576)
         f.flush()
         os.fsync(f.fileno())
-    return dict(diskGb=round(disk.f_bavail*disk.f_frsize/1e9,2),ramGb=round(quota('memory.max',ram,1e9),2),cpuCores=quota('cpu.max',len(os.sched_getaffinity(0))),gpus=gpus,vramMb=vram,bar1Mb=bar)
+    t=time.monotonic()
+    size=call(dict(probe=True),True)
+    if size!=524288: raise ValueError('Network probe failed')
+    speed=round(8*size/1e6/(time.monotonic()-t),2)
+    return dict(networkMbps=speed,diskGb=round(disk.f_bavail*disk.f_frsize/1e9,2),ramGb=round(quota('memory.max',ram,1e9),2),cpuCores=quota('cpu.max',len(os.sched_getaffinity(0))),gpus=gpus,vramMb=vram,bar1Mb=bar)
 
-# Package installation must never start the distribution's default SSH
-# service (or accept provider account keys). Use only the image OS sources.
-os.umask(0o022)
-os.environ['DEBIAN_FRONTEND']='noninteractive'
-policy=pathlib.Path('/usr/sbin/policy-rc.d')
-policy.write_text('#!/bin/sh\\nexit 101\\n')
-policy.chmod(0o755)
-apt=['apt-get','-qq','-o','Acquire::Retries=2','-o','Acquire::http::Timeout=10']
-sources=pathlib.Path('/etc/apt/sources.list.d/ubuntu.sources')
-if sources.exists() or pathlib.Path('/etc/apt/sources.list').exists():
-    apt+=['-o','Dir::Etc::SourceList='+str(sources if sources.exists() else '/etc/apt/sources.list'),'-o','Dir::Etc::SourceParts=-']
-subprocess.run(apt+['update'],check=True,timeout=50)
-subprocess.run(apt+['install','-y','--no-install-recommends','openssh-server','rsync','tmux'],check=True,timeout=60)
-subprocess.run(['usermod','-p','*','root'],check=True)
-pathlib.Path('/run/sshd').mkdir(mode=0o755,parents=True,exist_ok=True)
-config='''Port 22
-HostKey /run/stella/host
-AuthorizedKeysFile /run/stella/authorized_keys
-PidFile /run/stella/sshd.pid
-AllowUsers root
-PermitRootLogin prohibit-password
-AuthenticationMethods publickey
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-UsePAM no
-PermitUserEnvironment no
-AllowAgentForwarding no
-AllowTcpForwarding yes
-GatewayPorts no
-Subsystem sftp internal-sftp
-SetEnv PATH=/opt/conda/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-'''
-(run/'sshd_config').write_text(config)
-(run/'health.json').write_text(json.dumps(health())+'\\n')
-os.execv('/usr/sbin/sshd',['/usr/sbin/sshd','-D','-e','-f',str(run/'sshd_config')])
+try: reply=dict(health=health())
+except Exception as e: reply=dict(unhealthy=type(e).__name__)
+# Retry delivery, not execution. No idle timeout: a background job may run
+# unattended for hours. The server renews the user's hold independently.
+while True:
+    try: cmd=call(reply)
+    except Exception:
+        time.sleep(2)
+        continue
+    if cmd.get('stop'): break
+    if 'operationId' not in cmd:
+        reply={}
+        time.sleep(0.2)
+        continue
+    if reply.get('operationId')==cmd['operationId']: continue
+    try: result=execute(cmd['op'])
+    except Exception as e: result=dict(message=str(e)[:300])
+    reply=dict(operationId=cmd['operationId'],result=result)
 `;
