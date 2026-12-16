@@ -66,6 +66,16 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       self.owner = Item.owners
     }
     static var owners: UInt64 = 0
+    /// The video output maps host time to the same timeline we draw in `pull()`.
+    /// Reading AVPlayer.currentTime while AVFoundation drains a paused decoder can
+    /// block the main thread across multiple frames of the pager's spring.
+    var playbackTime: CMTime {
+      if let output {
+        let t = output.itemTime(forHostTime: CACurrentMediaTime())
+        if t.isNumeric { return t }
+      }
+      return player.currentTime()
+    }
     var advancing: Bool { player.timeControlStatus == .playing }
   }
 
@@ -489,7 +499,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
 
   private func report(_ item: Item, ended: Bool = false) {
     let duration = Self.seconds(item.player.currentItem?.duration)
-    var time = item.player.currentTime().seconds
+    var time = item.playbackTime.seconds
     if !time.isFinite { time = 0 }
     if ended, let d = duration { time = d }
     let ranges: [[Double]] = (item.player.currentItem?.loadedTimeRanges ?? []).compactMap {
@@ -522,7 +532,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   private func nowPlaying(_ item: Item) {
     let now = item.now ?? [:]
     let title = (now["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? Self.name(of: item.src)
-    let elapsed = item.player.currentTime().seconds
+    let elapsed = item.playbackTime.seconds
     var info: [String: Any] = [
       MPMediaItemPropertyTitle: title,
       MPNowPlayingInfoPropertyMediaType: (item.video ? MPNowPlayingInfoMediaType.video : MPNowPlayingInfoMediaType.audio).rawValue,
