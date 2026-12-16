@@ -2637,9 +2637,11 @@ const recordDeviceFiles = (
   return { recorded };
 };
 
+type LocateDeviceFilesArgs = { paths: string[]; deviceId?: string };
+
 const locateDeviceFiles = (
   db: OwnerDbReader,
-  args: { paths: string[] },
+  args: LocateDeviceFilesArgs,
 ): { files: DeviceFileLocation[] } => {
   const files: DeviceFileLocation[] = [];
   const seen = new Set<string>();
@@ -2647,6 +2649,14 @@ const locateDeviceFiles = (
     const sourcePath = raw.trim();
     if (!sourcePath || seen.has(sourcePath)) continue;
     seen.add(sourcePath);
+    // A View may know only the document's virtual path or automatic copy.
+    // The indexed .linked digest prefix authenticates the copy slot against
+    // its registered source without reverse-scanning every owner's file.
+    const folder = sourcePath.startsWith("/") ? null : deviceFileCopyDigestFolderOf(sourcePath);
+    const copy = folder && /^[a-f0-9]{12}$/.test(folder);
+    const field = copy
+      ? "f.linked_path >= ? AND f.linked_path < ? AND df.path = ? AND df.updated_at <= f.updated_at AND df.size_bytes = f.size_bytes"
+      : isLinkedFilePath(sourcePath) ? "f.linked_path = ?" : "f.source_path = ?";
     const rows = db.all<
       DeviceFileRow & {
         current_name: string | null;
@@ -2659,12 +2669,15 @@ const locateDeviceFiles = (
          FROM drive_device_files f
          LEFT JOIN devices d ON d.device_id = f.device_id
          LEFT JOIN drive_files df ON df.space = ? AND df.path = f.drive_path
-        WHERE f.source_path = ?
+        WHERE ${field}${args.deviceId ? " AND f.device_id = ?" : ""}
         ORDER BY f.updated_at DESC LIMIT ?`,
       PERSONAL_DRIVE_SPACE,
+      ...(copy ? [`.linked/${folder}`, `.linked/${folder}g`] : []),
       sourcePath,
+      ...(args.deviceId ? [args.deviceId] : []),
       MAX_DEVICES_PER_SOURCE_PATH,
     );
+    if (copy && rows.length !== 1) continue;
     for (const row of rows) {
       const hasCopy = row.df_path !== null;
       files.push({
@@ -4106,11 +4119,12 @@ export const driveDomain = {
     "drive.locateDeviceFiles": {
       scope: "owner",
       parse: object({
+        deviceId: optional(string({ min: 1, max: 256 })),
         paths: array(string({ min: 1, max: MAX_DEVICE_FILE_SOURCE_CHARS }), {
           max: DEVICE_FILE_COPY_LIMITS.maxLocatePaths,
         }),
       }),
-      handler: (ctx: OwnerContext, args: { paths: string[] }) => locateDeviceFiles(ctx.db, args),
+      handler: (ctx: OwnerContext, args: LocateDeviceFilesArgs) => locateDeviceFiles(ctx.db, args),
     },
   },
   views: {
