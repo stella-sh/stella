@@ -318,12 +318,39 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return [];
   }
 
+  // Returned offers still authorize a hand-back acknowledgement while placement
+  // is live. Even after close, allow a full desktop polling day for that ack.
+  // Walk rowids, not the status index: even one stuck dispatch mustn't strand
+  // the tail, and an account with a large backlog must stay responsive.
+  protected pruneClosedOffers(now: number): void {
+    const { sql, kv } = this.ctx.storage;
+    const key = "dispatch.offerSweep";
+    const prior = kv.get<{ after: number; next: number }>(key);
+    if (prior && prior.next > now) return;
+    const limit = 256;
+    const page = sql.exec<{ rowid: number }>(
+      "SELECT rowid FROM dispatch_offers WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      prior?.after ?? 0, limit,
+    ).toArray();
+    const end = page.at(-1)?.rowid;
+    if (end !== undefined) {
+      sql.exec(
+        `DELETE FROM dispatch_offers WHERE rowid > ? AND rowid <= ? AND EXISTS (
+           SELECT 1 FROM dispatches d WHERE d.dispatch_id = dispatch_offers.dispatch_id
+           AND d.state IN ('completed','failed','canceled','blocked') AND d.gate_held = 0 AND d.updated_at < ?
+         )`,
+        prior?.after ?? 0, end, now - 86_400_000,
+      );
+    }
+    kv.put(key, page.length === limit ? { after: end!, next: now + 5_000 } : { after: 0, next: now + 300_000 });
+  }
   protected openOffer(
     dispatchId: string,
     device: DevicePresenceState,
     expiresAt: number,
     now: number,
   ): void {
+    this.pruneClosedOffers(now);
     this.ctx.storage.sql.exec(
       `INSERT INTO dispatch_offers (
          dispatch_id, device_id, presence_session_id, status, expires_at,
