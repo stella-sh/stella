@@ -9,7 +9,7 @@ import { connectComputer } from "../computer/ConnectComputer";
 import { connectServer } from "./ConnectServer";
 
 // Sign-in's one way off Stella's cloud: a quiet "Self-host" link at its foot opens a short sheet
-// with the two technical paths, pairing with Stella on a computer (direct link, no account) or
+// with the two technical paths, pairing with Stella on a computer (no account) or
 // connecting a self-hosted server. Each opens its own existing screen; Back from it returns here.
 
 const RAISE = 150;

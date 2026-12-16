@@ -1,5 +1,5 @@
 /// <reference path="./natives.d.ts" />
-// The phone's direct device link (crate stella-p2p in the engine, `p2p.*` commands): a phone is a
+// The phone's paired device link (crate stella-p2p in the engine, `p2p.*` commands): a phone is a
 // *device*. It pairs to a computer's Stella with the code that computer shows and then uses that
 // computer's chat, with no account and no Stella server. The peer store and the computer link are
 // the shared ones (contracts/p2p-device.ts): the chat layer reads a computer's chat through the
@@ -46,9 +46,6 @@ const startLink = (): Promise<P2pStatus> =>
     dataDir,
     name: deviceName(),
     platform: env.platform,
-    relay: env.env.STELLA_P2P_RELAY || "default",
-    // A phone is never a computer: it doesn't answer nearby devices.
-    discoverable: false,
     rendezvous: env.env.STELLA_P2P_RENDEZVOUS || "default",
   }).catch((error: unknown) => {
     started = null;
@@ -296,8 +293,7 @@ onEngineEvent("app.visible", ({ visible }: { visible?: boolean }) => {
   if (visible && store && !isReady()) void startOnce().catch(() => undefined);
 });
 
-// Starting the link opens its network endpoint, which on iOS asks for Local Network access, so it
-// starts only once the phone has paired to a computer (this flag) or someone pairs one now.
+// Start the relay connection only when pairing or reconnecting a paired computer.
 const PAIRED_KEY = "stella-phone-p2p-paired";
 const markPaired = (paired: boolean) => (paired ? __native.storageSet(PAIRED_KEY, "1") : __native.storageRemove(PAIRED_KEY));
 
@@ -422,23 +418,8 @@ export const phoneP2p: P2pApi & { start(): void; resume(): void; loaded(): Promi
   cancelPairing: async () => {},
   onPaired: () => () => {},
   revokeDevice: async () => {},
-  // A phone shows no codes and answers no nearby devices: it pairs by a computer's code, and it
-  // stays off the local network (iOS would ask for Local Network access).
   createShortCode: () => Promise.reject(new Error("A phone pairs to a computer; it doesn't offer codes.")),
   onShortCodeEnded: () => () => {},
-  localNetwork: () => false,
-  subscribeLocalNetwork: () => () => {},
-  setLocalNetwork: async () => {},
-  nearby: () => [],
-  watchNearby: () => () => {},
-  askNearby: () => Promise.reject(new Error("A phone pairs with a computer's code.")),
-  confirmNearby: () => Promise.reject(new Error("A phone pairs with a computer's code.")),
-  cancelNearby: () => {},
-  onNearbyEnded: () => () => {},
-  confirming: () => null,
-  subscribeConfirming: () => () => {},
-  allowNearby: async () => {},
-  denyNearby: async () => {},
   async pair(input) {
     const { store, chats } = live();
     const command = pairingCommand(input);

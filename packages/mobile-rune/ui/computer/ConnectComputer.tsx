@@ -1,5 +1,5 @@
 /// <reference path="../../js/natives.d.ts" />
-// "Use your computer's Stella": pairs the phone to a computer straight over the device link (no
+// "Use your computer's Stella": pairs the phone to a computer over the encrypted relay link (no
 // account), by scanning the QR code that computer shows (Settings › Account › Connect a device),
 // opening its `stella://p2p?c=…` link, or typing its code. The phone's sign-in layout (the
 // SignInScreen stand-in): the headline at the top, the ways in at the bottom within thumb reach.

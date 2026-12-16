@@ -88,7 +88,7 @@ try {
   installBackButton();
   watchSignInAfterUpdate();
   importLegacyOutbox();
-  // The direct device link: a computer the phone was using opens again, and its links pair.
+  // The paired device link: a computer the phone was using opens again, and its links pair.
   if (env.env.STELLA_PHONE_UI !== "probe") {
     restoreComputerMode();
     listenForPairingLinks();

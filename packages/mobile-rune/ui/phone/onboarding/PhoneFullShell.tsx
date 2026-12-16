@@ -56,7 +56,7 @@ function Onboarding() {
  * no connected identityIntent, no paired computer) when initial auth hits a definitive local
  * transport failure ("offline") or stalls past SLOW_STARTUP_MS ("slow", neutral copy).
  * Dismisses launch splash promptly, sends zero extra probes, never mutates global connectivity
- * or adds fake entitlements, and offers Retry, direct P2P computer pairing, or self-hosted server.
+ * or adds fake entitlements, and offers Retry, computer pairing, or self-hosted server.
  */
 function StartupFallback({ mode }: { mode: Exclude<StartupFallbackMode, "none"> }) {
   const t = useT();

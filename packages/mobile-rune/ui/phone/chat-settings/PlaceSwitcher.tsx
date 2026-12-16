@@ -23,8 +23,7 @@ import {
 // (destination.ts): the account's own placement (Automatic, Cloud, or one of the account's
 // computers from `devices.list`) and, apart from it, the computers this phone paired with over the
 // private device link. Choosing Cloud really sets cloud placement, and the face shows where the
-// next send goes. Paired computers come from the link's store without starting it, so opening the
-// drawer never starts local-network discovery; pairing another one is the explicit last choice.
+// next send goes. Paired computers come from the link's store without starting it.
 
 const gone = (computer: P2pComputer) => computer.link.state === "revoked" || computer.link.state === "not_paired";
 

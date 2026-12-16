@@ -1,5 +1,5 @@
 /// <reference path="../../js/natives.d.ts" />
-// Using a computer's Stella from the phone (the direct device link, js/p2p.ts). While the phone
+// Using a computer's Stella from the phone (the paired device link, js/p2p.ts). While the phone
 // uses a computer, its chat is that computer's own (`local_p2p-…`), which the chat layer reads and
 // sends to through the cloud's conversation client over the link (contracts/remote-conversations.ts).
 // The chat layer's private-chat path (chat storage "local") is how a signed-out phone gets a chat

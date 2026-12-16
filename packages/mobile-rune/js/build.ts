@@ -112,7 +112,7 @@ const namespaceFix: BunPlugin = {
 };
 // The chat layer's private-chat path (chat storage "local") reaches the desktop's chats through
 // `window.desktop`. On the phone those files read `globalThis.__stellaComputerChats` instead:
-// a computer's chats over the direct device link while the phone uses that computer
+// a computer's chats over the paired device link while the phone uses that computer
 // (ui/computer/computer-mode.ts), otherwise nothing. The rest of the app never sees a desktop
 // API, so it stays the phone's. The cloud chat bridge stands aside for that path meanwhile, as it
 // does on a computer, so the composer sends through it.
