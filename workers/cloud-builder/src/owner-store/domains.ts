@@ -1,3 +1,4 @@
+import { dormantDomain } from './dormant-threads.js';
 import { eventArchiveDomain } from "./event-archive.js";
 import { catalogDomain, routeDrive } from "./drive-routes.js";
 import { historyDomain, routeHistory } from "./history-routes.js";
@@ -94,6 +95,7 @@ export const ownerDomains: OwnerDomain[] = [
   agentLogsDomain,
   historyDomain,
   eventArchiveDomain,
+  dormantDomain,
   mcpServersDomain,
   deviceOfflineDomain,
   savedValuesDomain,

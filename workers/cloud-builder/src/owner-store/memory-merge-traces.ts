@@ -1,3 +1,4 @@
+import { eraseDormant } from './dormant-threads.js';
 import { eraseEvents } from './event-archive.js';
 import { deleteThreadHistory } from "./history-routes.js";
 import type { OwnerContext } from "./registry.js";
@@ -123,6 +124,7 @@ export const purgeAgentThreadTraces = async (
     ctx.db.run("DELETE FROM usage_limit_pauses WHERE thread_id = ?", threadId);
     eraseEvents(ctx.db, ctx.jobs, 'thread', threadId);
     ctx.db.run("DELETE FROM agent_events WHERE thread_id = ?", threadId);
+    eraseDormant(ctx.db,ctx.jobs,'thread',threadId);
     deleteThreadHistory(ctx.db, ctx.jobs, threadId);
     ctx.db.run("DELETE FROM agent_threads WHERE thread_id = ?", threadId);
   }

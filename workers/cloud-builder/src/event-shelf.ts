@@ -1,3 +1,4 @@
+import { DormantIndex, type DirectoryBatch, type DormantScope, type DormantRef } from "./dormant-index.js";
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
@@ -14,6 +15,24 @@ type Pack = { key: string; digest: string; lo: number; hi: number; thread_id: st
  * event key, timeline by helper. Both store the exact strings, never hashes.
  * Every operation comes from OwnerGate, including partition creation. */
 export class EventShelf extends DurableObject<Cloudflare.Env> {
+  private sleepers() {
+    return new DormantIndex(this.ctx.storage, this.env.CONVERSATION_ARCHIVE);
+  }
+  stageDormant(id: ShelfId, batch: DirectoryBatch) {
+    return this.serial(() => this.sleepers().stage(id, batch));
+  }
+  findDormant(id: ShelfId, key: string, through: number, limit: number) {
+    return this.sleepers().lookup(id, key, through, limit);
+  }
+  readDormant(id: ShelfId, ref: DormantRef) {
+    return this.sleepers().load(id, ref);
+  }
+  retiringDormant(id: ShelfId, scope: DormantScope) {
+    return this.serial(async () => this.sleepers().retiring(id, scope));
+  }
+  eraseDormant(id: ShelfId, scope: DormantScope, ack: number[]) {
+    return this.serial(() => this.sleepers().erase(id, scope, ack));
+  }
   private tail = Promise.resolve();
   private serial<T>(work: () => Promise<T>): Promise<T> {
     const run = this.tail.then(work);

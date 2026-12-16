@@ -27,6 +27,7 @@ import { ownerClient } from "./owner-store/writer-floor.js";
 import { isUnknownOperation, RpcError, toBackendError } from "./owner-store/errors.js";
 import { crewRefusal } from "./owner-store/crew-scope.js";
 import type { OwnerCrewScope } from "./owner-store/registry.js";
+import { prepareDormant } from './owner-store/dormant-threads.js';
 import { coldReceipts } from "./owner-store/event-archive.js";
 import { applyOwnerEventsToStore } from "./owner-store/owner-events.js";
 import {
@@ -576,6 +577,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       });
     }
     const store = this.ownerStore();
+    const wake = prepareDormant(store.context(null),'ownerEvents.apply',current);
+    if(wake) await wake;
     const done = current.filter(event => event.kind === 'thread.completed').map(event => `owner-event:thread.completed:${event.key}`);
     const receipts = done.length ? await coldReceipts(store.context(null), done) : undefined;
     const effects = applyOwnerEventsToStore(store.context(null), current, receipts);

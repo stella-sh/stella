@@ -14,6 +14,7 @@ import {
   type LiveRowsSnapshot,
 } from "@stella/contracts/backend/live-patch";
 import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import { prepareDormant, mayHaveDormant } from './dormant-threads.js';
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
 import {
@@ -1061,7 +1062,10 @@ export class OwnerStore {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const value = await def.handler(this.context(caller, Date.now(), client), parsed as never);
+      const ctx = this.context(caller, Date.now(), client);
+      const wake = prepareDormant(ctx,name,parsed);
+      if(wake) await wake;
+      const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {
@@ -1097,7 +1101,10 @@ export class OwnerStore {
       };
     }
     try {
-      const value = await def({ ...this.context(null), ...(crew ? { crew } : {}) }, args ?? {});
+      const ctx = { ...this.context(null), ...(crew ? { crew } : {}) };
+      const wake = prepareDormant(ctx,name,args);
+      if(wake) await wake;
+      const value = await def(ctx, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {
@@ -2021,7 +2028,7 @@ export class OwnerStore {
 
   private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
     const def = this.registry.views.get(row.view);
-    if (!def?.readAsync) return false;
+    if (!def || (!def.readAsync && !mayHaveDormant(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
     const running = this.pendingReads.get(key);
     if (running) {
@@ -2032,7 +2039,9 @@ export class OwnerStore {
       try {
         const args = def.parse(JSON.parse(row.args));
         const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        return def.readAsync!(ctx, args as never);
+        const wake = prepareDormant(this.context(caller,at),row.view,args);
+        if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
+        return def.readAsync?.(ctx, args as never);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -2327,7 +2336,10 @@ export class OwnerStore {
       return;
     }
     try {
-      await def.run(this.context(null, now), JSON.parse(job.payload));
+      const ctx = this.context(null, now), payload = JSON.parse(job.payload);
+      const wake = prepareDormant(ctx,job.kind,payload);
+      if(wake) await wake;
+      await def.run(ctx,payload);
       this.sql.exec(
         "DELETE FROM owner_jobs WHERE id = ? AND run_at = ? AND attempts = ? AND stamp IS ?",
         job.id,

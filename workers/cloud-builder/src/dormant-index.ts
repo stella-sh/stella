@@ -1,0 +1,142 @@
+import type { ShelfId } from "./event-shelf.js";
+import { sha256Hex } from "./hash.js";
+import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
+
+export type DormantRef = { seq: number; thread: string; conversation: string; rank: number };
+export type DormantScope = { kind: "discard" | "thread" | "conversation" | "owner"; target: string; through: number };
+export type DirectoryBatch = { ref: DormantRef; keys: string[]; body?: string; incarnation?: string };
+export type RetiringDoc = { seq: number; thread: string; incarnation: string | null };
+
+// A namespace partition serves either event receipts or sleeper metadata,
+// never both. Lookups compare the entire key. The gate publishes a high-water
+// sequence only after every alias and the verified body are durable.
+export class DormantIndex {
+  constructor(
+    private storage: DurableObjectStorage,
+    private bucket: R2Bucket | undefined,
+  ) {}
+  private open(id: ShelfId) {
+    const { sql, kv } = this.storage;
+    const root = kv.get<string>("dormant");
+    if (kv.get("retired") || kv.get("prefix") || (root && root !== id.prefix) || id.fence < (kv.get<number>("fence") ?? 0))
+      throw Error("Retired terminal index");
+    if (!root)
+      this.storage.transactionSync(() => {
+        sql.exec(
+          "CREATE TABLE docs(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,key TEXT NOT NULL,digest TEXT NOT NULL,incarnation TEXT)",
+        );
+        sql.exec("CREATE INDEX docs_thread ON docs(thread,seq)");
+        sql.exec("CREATE INDEX docs_conversation ON docs(conversation,seq)");
+        sql.exec(
+          "CREATE TABLE refs(alias TEXT NOT NULL,seq INTEGER NOT NULL,thread TEXT NOT NULL,conversation TEXT NOT NULL,rank INTEGER NOT NULL,PRIMARY KEY(alias,seq)) WITHOUT ROWID",
+        );
+        sql.exec("CREATE INDEX refs_recent ON refs(alias,rank DESC,thread DESC)");
+        sql.exec("CREATE INDEX refs_thread ON refs(thread,seq)");
+        sql.exec("CREATE INDEX refs_conversation ON refs(conversation,seq)");
+        sql.exec("CREATE INDEX refs_seq ON refs(seq)");
+        kv.put("dormant", id.prefix);
+      });
+    return sql;
+  }
+  async stage(id: ShelfId, { ref, keys, body, incarnation }: DirectoryBatch) {
+    const sql = this.open(id);
+    let digest: string | undefined;
+    if (body !== undefined) {
+      if (!this.bucket) throw Error("Dormant storage unavailable");
+      digest = await sha256Hex(body);
+      const key = `${id.prefix}${ref.seq}-${digest}.json.gz`;
+      sql.exec(
+        "INSERT OR IGNORE INTO docs VALUES(?,?,?,?,?,?)",
+        ref.seq,
+        ref.thread,
+        ref.conversation,
+        key,
+        digest,
+        incarnation ?? null,
+      );
+      if (sql.exec<{ digest: string }>("SELECT digest FROM docs WHERE seq=?", ref.seq).one().digest !== digest)
+        throw Error("Dormant generation conflict");
+      await this.bucket.put(key, await gzip(body));
+      const check = await this.load(id, ref);
+      if (check !== body) throw Error("Dormant body verification failed");
+    }
+    this.storage.transactionSync(() => {
+      for (const key of keys) {
+        sql.exec("INSERT OR IGNORE INTO refs VALUES(?,?,?,?,?)", key, ref.seq, ref.thread, ref.conversation, ref.rank);
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM refs WHERE alias=? AND seq=? AND thread=? AND conversation=? AND rank=?",
+              key,
+              ref.seq,
+              ref.thread,
+              ref.conversation,
+              ref.rank,
+            )
+            .toArray().length
+        )
+          throw Error("Dormant alias verification failed");
+      }
+    });
+    return { digest, count: keys.length };
+  }
+  lookup(id: ShelfId, key: string, through: number, limit: number) {
+    return this.open(id)
+      .exec<DormantRef>(
+        "SELECT seq,thread,conversation,rank FROM refs WHERE alias=? AND seq<=? ORDER BY rank DESC,thread DESC LIMIT ?",
+        key,
+        through,
+        limit,
+      )
+      .toArray();
+  }
+  async load(id: ShelfId, ref: DormantRef) {
+    const item = this.open(id)
+      .exec<{
+        key: string;
+        digest: string;
+      }>("SELECT key,digest FROM docs WHERE seq=? AND thread=? AND conversation=?", ref.seq, ref.thread, ref.conversation)
+      .one();
+    const blob = await this.bucket?.get(item.key);
+    if (!blob) throw Error("Dormant body unavailable");
+    const text = await gunzip(blob.body);
+    if ((await sha256Hex(text)) !== item.digest) throw Error("Dormant body damaged");
+    return text;
+  }
+  private selector(scope: DormantScope): [string, ...(string | number)[]] {
+    switch (scope.kind) {
+      case "discard":
+        return ["seq=?", scope.through];
+      case "owner":
+        return ["seq<=?", scope.through];
+      default:
+        return [`${scope.kind}=? AND seq<=?`, scope.target, scope.through];
+    }
+  }
+  // Disclose the history retirements first. OwnerGate enqueues each one
+  // durably before acknowledging and deleting the last copy of its address.
+  retiring(id: ShelfId, scope: DormantScope) {
+    const sql = this.open(id);
+    this.storage.kv.put("fence", id.fence);
+    const [where, ...args] = this.selector(scope);
+    return sql
+      .exec<RetiringDoc>(`SELECT seq,thread,incarnation FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
+      .toArray();
+  }
+  async erase(id: ShelfId, scope: DormantScope, ack: number[]) {
+    const sql = this.open(id),
+      [where, ...args] = this.selector(scope);
+    this.storage.kv.put("fence", id.fence);
+    const docs = sql
+      .exec<{ seq: number; key: string }>(`SELECT seq,key FROM docs WHERE ${where} ORDER BY seq LIMIT 32`, ...args)
+      .toArray();
+    if (docs.some((doc) => !ack.includes(doc.seq))) return false;
+    if (docs.length) {
+      if (!this.bucket) throw Error("Dormant storage unavailable during deletion");
+      await this.bucket.delete(docs.map((d) => d.key));
+      sql.exec("DELETE FROM docs WHERE seq IN (SELECT value FROM json_each(?))", JSON.stringify(ack));
+    }
+    sql.exec(`DELETE FROM refs WHERE (alias,seq) IN (SELECT alias,seq FROM refs WHERE ${where} LIMIT 512)`, ...args);
+    return docs.length < 32 && !sql.exec(`SELECT 1 FROM refs WHERE ${where} LIMIT 1`, ...args).toArray().length;
+  }
+}

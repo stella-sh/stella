@@ -1,6 +1,6 @@
 # Per-thread history: rollout and recovery
 
-**Two separate backend releases. Do not release the tip and skip the reader.**
+**Split every cutover into a reader release and a subsequent activation. Do not deploy the tip directly. See the integration order below.**
 
 **Hard release floor:** Once v15 has shipped, every following cloud-builder build must carry the ThreadHistory reader, class export, binding, and the complete migration chain including v15. Never deploy a pre-v15 checkout or use `deleted_classes` to bypass a migration error: that would erase every stored history. This also applies to every later storage-class migration (v16, v17, …) from the moment it ships. If the release checkout itself is old it may not contain our check; compare the running version before deploying.
 
@@ -20,7 +20,7 @@ A live object's SQLite holds sequence/replay indexes and the mutable write tail.
 `history_deletions` is a separate durable retirement list, not a live conversation row or transient job payload. Cancellation of an in-progress copy transfers its incarnation there too. The child retains only a non-identifying fence after erase. New use of a thread id gets a different incarnation and R2 prefix. Account erasure is incomplete until the list is empty, all old local rows have been drained, and the owner prefixes have been swept. Do not suppress retries. A SQLite file may remain physically large: reclaim is measured by the free list and `sql.databaseSize`, not file length.
 ## Event journal, subsequent releases
 
-v16 adds `EventShelf`; leave the inactive event reader in place for an entire release before enabling sealing (floor 7). The same no-removal rule applies. Roll back only to the v16 reader; it still recognizes cold receipts, reads and erases but parks the sealing job. The storage schema uses dedicated event migrations; no desktop format or protocol version bump.
+v16 adds `EventShelf`; leave the inactive event reader in place for an entire release before enabling sealing (floor 7). The same no-removal rule applies. Before v17, roll back only to the v16 reader; it still recognizes cold receipts, reads and erases but parks the sealing job. The storage schema uses dedicated event migrations; no desktop format or protocol version bump.
 
 The synchronous event transaction remains authoritative until publication. The age target is six hours, the high-water targets 120k rows or 96 MiB of logical payload plus index allowances. These are seal triggers, never admission limits. A bucket outage leaves original rows in place with a scheduled retry. Activation seeds a conservative row-ID span using two index seeks and 1 KiB per estimated old row; the incremental accounting reconciles when that journal drains. Event key receipts are never dropped by age. Sector hashes select one of 256 owner-local indexes; comparison uses the entire key. Sequences pin the source and replay the same seal after interruption. A sector stores a verified page index only after R2 GET and decompression match. The gate switches the visible prefix, updates workflow projections and deletes those exact source sequences in one transaction. Event and history jobs share a per-owner scratch slot with the legacy mover.
 
@@ -35,5 +35,23 @@ Hot-only `agentEvents.forThread` is the existing synchronous incremental view. C
 | 2 | v16 EventShelf and ordered deferred Live views | event-shelf.2-enable, floor 7 |
 | 3 | v17 DriveCatalog | Drive metadata, floor 8 |
 | 4 | v18 ArchiveCatalog | dispatch / media / ledger, floor 9 |
+| 5 | Dormant helper reader in separate EventShelf partitions, generation 10 | dormant.2-enable, floor 10 |
 
-Readers may share one release, in ascending migration order. Activations may share a **later** release, in ascending floor order. A later reader may ship alongside an earlier activation if that earlier reader is already fully deployed. For the simplest coordinated rollout, release all four readers, then all four activations; alternatively release the first two readers together, then floors 6 and 7, then the next pair of readers and their later activations. Never deploy a class chain with gaps, remove a deployed class, or roll back below the newest class reader. A paused writer keeps serving migrated records, deletion and exact replay. After any writer has run, keep its migration and enabled state intact; the floor is not a downgrade knob.
+On this branch use these boundaries (and retain later non-storage fixes at every step):
+
+1. Deploy through `aa5c718948` (v15 + v16 readers) everywhere.
+2. Deploy `70289c3085` and `76178d28d8` (floors 6 and 7) together or in order. Include the safety fixes through `2874e94f5f`. The rollback target for this wave is the v16 reader, with safety fixes retained.
+3. Deploy the reader wave through this generation-10 reader: v17 including signed upload drain, dispatch/outbox compatibility, v18 including ledger, and dormant helpers. No new floors in this wave. Keep this build for rollback.
+4. Only after every instance runs that reader, deploy the separate activations for Drive (8), dispatch/media (9), ledger (shares 9), and terminal helpers (10), together or in order.
+
+Never deploy a class chain with gaps, remove a deployed class, or roll back below the newest class reader or the highest activated floor. The reader release for each wave remains able to read, write, delete and replay migrated records while pausing that wave’s transfers. After any writer has run, keep its migration and enabled state intact; the floor is not a downgrade knob.
+
+### Dormant helper release (after floors 6–9)
+
+The terminal reader uses **different** owner-local `EventShelf` partitions, not a new class or a shared event actor. It must understand generation 10 but must not set floor 10. It can ship alongside the other readers. Enable `dormant.2-enable` (floor 10) only after it is fully deployed. Roll back to this reader to pause new freezes without disabling hydration, retirement or erasure.
+
+A helper can sleep after 72 hours without a change to any captured row, and only when completed, failed or canceled. A running or waiting helper, live parent/child, hold, starter debt, current command or device message, open or requested report, waiter, schedule/watch target or creator, unsealed event, pending handoff, pending upload, outstanding source rows or deletion prevents it. Recently read old helpers stay warm for two hours. The starter ledger and high-water mark travel with the thread, including the settled frontier of inputs dropped before delivery. The alarm scans row IDs in bounded pages rather than walking the account on a request. A pack over the synchronous restore budget remains hot, as does unresolved work; these are workload limits, not dropped threads. A paused or unavailable archive never acknowledges a move.
+
+`dormant_stage` pins the candidate. Every full-string alias, both directory orders, the immutable compressed bundle and its readback are checked before the publication cursor advances and the original rows are removed together. A changed source or interrupted stage is discarded, **not** retired: the hot helper still owns the log actor. Calls, deliveries, alarms, replay IDs and list subscriptions consult cold data before acting. Concurrent lookups of one generation share a restore; the transaction restoring the rows also queues the now-redundant pack for deletion. A cold failure is retryable, not a missing helper. Directory, recent, links and get use the original SQL ordering and old client limits after hydration. No per-helper locator or alias is retained on the gate while asleep. Activity records keep their existing independent expiry.
+
+Deletion uses a generation fence, then drains the occupied partitions. An outstanding history incarnation is added to `history_deletions` **before** its index entry is acknowledged; the eraser can restart at any point without having to hydrate the thread. Reset and delete wait for that outbox, the partitions and the bucket prefix. Never remove a deployed `EventShelf` class.
