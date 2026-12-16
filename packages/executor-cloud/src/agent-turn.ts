@@ -8,6 +8,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import {
   extractDriveLinkPaths,
@@ -171,6 +172,52 @@ export const CLOUD_GENERAL_PROMPT = (options: {
 
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
+
+const WORKSPACE_AUTOSAVE_EVERY_MS = 5 * 60_000;
+
+/** First save between 4 and 5 minutes in, spread by turn so many turns started together do not save together. */
+const workspaceAutosaveFirstMs = (turnId: string): number => {
+  let hash = 0;
+  for (let index = 0; index < turnId.length; index += 1) hash = (hash * 31 + turnId.charCodeAt(index)) >>> 0;
+  return 4 * 60_000 + (hash % 60_000);
+};
+
+const workspaceAutosave = (
+  turnId: string,
+  root: string,
+  world: { fresh: () => Promise<WorldSyncAccess> },
+): Effect.Effect<void> =>
+  Effect.sleep(workspaceAutosaveFirstMs(turnId)).pipe(
+    Effect.andThen(
+      Effect.forever(
+        Effect.uninterruptible(
+          Effect.promise(async () => {
+            const startedAt = Date.now();
+            try {
+              const pushed = await pushWorldProjection({ root, access: await world.fresh() });
+              console.error(
+                JSON.stringify({
+                  event: "agent_workspace_autosaved",
+                  turnId,
+                  ms: Date.now() - startedAt,
+                  ...(pushed.notSaved?.length ? { notSaved: pushed.notSaved.length } : {}),
+                }),
+              );
+            } catch (error) {
+              console.error(
+                JSON.stringify({
+                  event: "agent_workspace_autosave_failed",
+                  turnId,
+                  ms: Date.now() - startedAt,
+                  message: asError(error).message.slice(0, 300),
+                }),
+              );
+            }
+          }),
+        ).pipe(Effect.andThen(Effect.sleep(WORKSPACE_AUTOSAVE_EVERY_MS))),
+      ),
+    ),
+  );
 
 export const runAgentTurn = (
   attempt: CloudTurnAttemptPaths,
@@ -607,6 +654,10 @@ export const runAgentTurn = (
             ReturnType<typeof runNativeAgentTurn>
           >["nativeStateCheckpoint"]
         | undefined;
+      // Saves the workspace every few minutes while the agent works, so a turn that ends without its own save (a deploy, a
+      // crash) loses at most one interval. A save with no changes sends nothing; saves never overlap (world sync lock); a
+      // failed one is logged and never touches the turn. The end-of-turn save below runs after this stops.
+      const autosave = yield* Effect.forkScoped(workspaceAutosave(input.turnId, workspaceRoot, world));
       const nativeOutcome = yield* Effect.promise(async () => {
         try {
           return {
@@ -789,6 +840,8 @@ export const runAgentTurn = (
         await sendReceipts();
         if (unconfirmed.size > 0) await sendReceipts();
       });
+      // Waits for a save in progress to finish, so the end-of-turn save is always the last one.
+      yield* Fiber.interrupt(autosave);
       markTurnStep("worldPushStarted");
       const unsaved = new Set<string>();
       // A server that asks for workspaceSave holds this container and retries a failed save, so a failed save is
