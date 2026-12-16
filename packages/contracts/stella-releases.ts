@@ -216,6 +216,178 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-16",
+    release: 113,
+    title: "Cloud GPUs",
+    highlights: [
+      { title: "Cloud GPUs", text: "Stella can rent a cloud GPU when your computer isn’t up to the job. Try it for a 3D render or to train a model." },
+    ],
+    translations: {
+      es: {
+        title: "GPU en la nube",
+        highlights: [
+          { title: "GPU en la nube", text: "Si tu ordenador se queda corto, Stella puede alquilar una GPU en la nube. Pruébala para renderizar una escena 3D o entrenar un modelo." },
+        ],
+      },
+      fr: {
+        title: "GPU dans le cloud",
+        highlights: [
+          { title: "GPU dans le cloud", text: "Si votre ordinateur manque de puissance, Stella peut louer un GPU dans le cloud. Essayez-le pour faire un rendu 3D ou entraîner un modèle." },
+        ],
+      },
+      de: {
+        title: "Cloud-GPUs",
+        highlights: [
+          { title: "Cloud-GPUs", text: "Wenn die Leistung deines Computers nicht ausreicht, kann Stella eine GPU in der Cloud mieten. Probiere das beim Rendern einer 3D-Szene oder beim Trainieren eines Modells aus." },
+        ],
+      },
+      it: {
+        title: "GPU nel cloud",
+        highlights: [
+          { title: "GPU nel cloud", text: "Se il tuo computer non è abbastanza potente, Stella può noleggiare una GPU nel cloud. Provala per un rendering 3D o per addestrare un modello." },
+        ],
+      },
+      pt: {
+        title: "GPUs na nuvem",
+        highlights: [
+          { title: "GPUs na nuvem", text: "Se o seu computador não der conta, a Stella pode alugar uma GPU na nuvem. Experimente usar uma para renderizar uma cena 3D ou treinar um modelo." },
+        ],
+      },
+      nl: {
+        title: "GPU’s in de cloud",
+        highlights: [
+          { title: "GPU’s in de cloud", text: "Als je computer niet krachtig genoeg is, kan Stella een GPU in de cloud huren. Probeer het eens om een 3D-scène te renderen of een model te trainen." },
+        ],
+      },
+      ru: {
+        title: "Облачные GPU",
+        highlights: [
+          { title: "Облачные GPU", text: "Если мощности компьютера не хватает, Stella может арендовать графический процессор в облаке. Попробуйте отрендерить на нём 3D-сцену или обучить модель." },
+        ],
+      },
+      ja: {
+        title: "クラウド GPU",
+        highlights: [
+          { title: "クラウド GPU", text: "パソコンの性能が足りないときは、Stella がクラウドで GPU をレンタルできます。3D レンダリングやモデルの学習に使ってみてください。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "云端 GPU",
+        highlights: [
+          { title: "云端 GPU", text: "电脑性能不够时，Stella 可以租用云端 GPU。试试用它渲染 3D 场景或训练模型。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "雲端 GPU",
+        highlights: [
+          { title: "雲端 GPU", text: "電腦效能不足時，Stella 可以租用雲端 GPU。試試用它來算繪 3D 場景或訓練模型。" },
+        ],
+      },
+      ko: {
+        title: "클라우드 GPU",
+        highlights: [
+          { title: "클라우드 GPU", text: "컴퓨터 성능이 부족할 때 Stella가 클라우드 GPU를 빌릴 수 있어요. 3D 렌더링이나 모델 학습에 사용해 보세요." },
+        ],
+      },
+      pl: {
+        title: "GPU w chmurze",
+        highlights: [
+          { title: "GPU w chmurze", text: "Gdy komputerowi brakuje mocy, Stella może wynająć GPU w chmurze. Spróbuj wyrenderować na nim scenę 3D lub wytrenować model." },
+        ],
+      },
+      sv: {
+        title: "GPU:er i molnet",
+        highlights: [
+          { title: "GPU:er i molnet", text: "När din dator inte räcker till kan Stella hyra en GPU i molnet. Prova att använda den för att rendera en 3D-scen eller träna en modell." },
+        ],
+      },
+      nb: {
+        title: "GPU-er i skyen",
+        highlights: [
+          { title: "GPU-er i skyen", text: "Når datamaskinen din ikke er kraftig nok, kan Stella leie en GPU i skyen. Prøv å bruke den til å rendre en 3D-scene eller trene en modell." },
+        ],
+      },
+      da: {
+        title: "GPU’er i skyen",
+        highlights: [
+          { title: "GPU’er i skyen", text: "Hvis din computer ikke er kraftig nok, kan Stella leje en GPU i skyen. Prøv at bruge den til at rendere en 3D-scene eller træne en model." },
+        ],
+      },
+      fi: {
+        title: "Pilven grafiikkasuorittimet",
+        highlights: [
+          { title: "Pilven grafiikkasuorittimet", text: "Jos tietokoneesi teho ei riitä, Stella voi vuokrata grafiikkasuorittimen pilvestä. Kokeile sitä 3D-renderöintiin tai mallin kouluttamiseen." },
+        ],
+      },
+      cs: {
+        title: "GPU v cloudu",
+        highlights: [
+          { title: "GPU v cloudu", text: "Když vašemu počítači nestačí výkon, Stella si může pronajmout GPU v cloudu. Zkuste na něm vykreslit 3D scénu nebo natrénovat model." },
+        ],
+      },
+      el: {
+        title: "GPU στο cloud",
+        highlights: [
+          { title: "GPU στο cloud", text: "Αν ο υπολογιστής σου δεν είναι αρκετά ισχυρός, η Stella μπορεί να νοικιάσει μια GPU στο cloud. Δοκίμασέ τη για να αποδώσεις μια τρισδιάστατη σκηνή ή να εκπαιδεύσεις ένα μοντέλο." },
+        ],
+      },
+      tr: {
+        title: "Bulutta GPU kiralama",
+        highlights: [
+          { title: "Bulutta GPU kiralama", text: "Bilgisayarının gücü yetmediğinde Stella bulutta bir GPU kiralayabilir. 3B bir sahneyi işlemek veya bir modeli eğitmek için deneyebilirsin." },
+        ],
+      },
+      ro: {
+        title: "GPU-uri în cloud",
+        highlights: [
+          { title: "GPU-uri în cloud", text: "Dacă puterea calculatorului tău nu e suficientă, Stella poate închiria un GPU în cloud. Încearcă să îl folosești pentru a randa o scenă 3D sau a antrena un model." },
+        ],
+      },
+      hu: {
+        title: "Felhőalapú GPU-k",
+        highlights: [
+          { title: "Felhőalapú GPU-k", text: "Ha a számítógéped nem elég erős, Stella GPU-t bérelhet a felhőben. Próbáld ki 3D-s jelenetek rendereléséhez vagy egy modell betanításához." },
+        ],
+      },
+      ar: {
+        title: "وحدات معالجة الرسومات السحابية",
+        highlights: [
+          { title: "وحدات معالجة الرسومات السحابية", text: "إذا لم تكن قدرة جهازك كافية، يمكن لـ Stella استئجار وحدة معالجة رسومات في السحابة. جرّب استخدامها لتصيير مشهد ثلاثي الأبعاد أو لتدريب نموذج." },
+        ],
+      },
+      hi: {
+        title: "क्लाउड GPU",
+        highlights: [
+          { title: "क्लाउड GPU", text: "अगर आपके कंप्यूटर की क्षमता कम पड़ जाए, तो Stella क्लाउड पर GPU किराए पर ले सकती है। इससे कोई 3D सीन रेंडर करके या कोई मॉडल ट्रेन करके देखें।" },
+        ],
+      },
+      id: {
+        title: "GPU di cloud",
+        highlights: [
+          { title: "GPU di cloud", text: "Kalau komputer Anda kurang bertenaga, Stella bisa menyewa GPU di cloud. Coba gunakan untuk merender adegan 3D atau melatih model." },
+        ],
+      },
+      vi: {
+        title: "GPU trên đám mây",
+        highlights: [
+          { title: "GPU trên đám mây", text: "Khi máy tính của bạn không đủ mạnh, Stella có thể thuê GPU trên đám mây. Hãy thử dùng GPU này để kết xuất một cảnh 3D hoặc huấn luyện mô hình." },
+        ],
+      },
+      th: {
+        title: "GPU บนคลาวด์",
+        highlights: [
+          { title: "GPU บนคลาวด์", text: "ถ้าคอมพิวเตอร์ของคุณแรงไม่พอ Stella สามารถเช่า GPU บนคลาวด์ได้ ลองใช้เรนเดอร์ฉาก 3 มิติหรือฝึกโมเดลดู" },
+        ],
+      },
+      he: {
+        title: "מעבדים גרפיים בענן",
+        highlights: [
+          { title: "מעבדים גרפיים בענן", text: "אם המחשב שלך לא מספיק חזק, Stella יכולה לשכור מעבד גרפי בענן. אפשר לנסות אותו לרינדור סצנה בתלת־ממד או לאימון מודל." },
+        ],
+      },
+    },
+  },
+  {
     date: "2026-12-15",
     release: 112,
     at: "2026-12-16T02:02:52.879Z",
