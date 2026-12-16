@@ -70,6 +70,7 @@ const DRIVE_PATHS = new Set<string>(Object.values(TURN_BROKER_DRIVE_PATHS));
 
 export const TURN_BROKER_EVENTS_PATH = "/api/cloud/events";
 export const TURN_BROKER_MESSAGES_PATH = "/api/cloud/messages";
+export const TURN_BROKER_MEMORY_PATH = "/api/cloud/memory";
 export const TURN_BROKER_HISTORY_PATH = "/api/cloud/history";
 
 export const TURN_BROKER_USER_ASK_PATH = "/api/cloud/user-ask";
@@ -128,6 +129,7 @@ export type TurnBrokerTarget = {
     | "turn-event"
     | "thread-messages"
     | "thread-steps"
+    | "memory"
     | "thread-history"
     | "user-ask"
     | "view"
@@ -480,6 +482,14 @@ export const validateTurnBrokerTarget = (
   if (parsed.pathname === TURN_BROKER_MESSAGES_PATH) {
     return {
       kind: "thread-messages",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
+    };
+  }
+  if (parsed.pathname === TURN_BROKER_MEMORY_PATH) {
+    return {
+      kind: "memory",
       method: "POST",
       path: parsed.pathname,
       maxBodyBytes: MAX_CALLBACK_BODY_BYTES,

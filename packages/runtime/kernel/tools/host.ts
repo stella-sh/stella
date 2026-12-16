@@ -218,6 +218,7 @@ export const createToolHost = ({
   getOwnerBackendAuth,
   codeConnectClient,
   cloudBrowser,
+  codeMemoryRequest,
   codeHistoryQuery,
   agentHistoryQuery,
   deviceId,
@@ -536,6 +537,7 @@ export const createToolHost = ({
                   available: (context: ToolContext) =>
                     !context.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX),
                   call: (args: Record<string, unknown>, context: ToolContext) => {
+                    if (codeMemoryRequest) return codeMemoryRequest(args);
                     const role =
                       context.agentType === AGENT_IDS.ORCHESTRATOR
                         ? "orchestrator"

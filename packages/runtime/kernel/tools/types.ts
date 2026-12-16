@@ -208,6 +208,7 @@ export type ToolHostOptions = {
   viewConversationId?: string;
   activityWriter?: import("./defs/activity.js").ActivityWriter;
   codeConnectClient?: import("../connectors/connect-service.js").ReplConnectClient;
+  codeMemoryRequest?: (args: Record<string, unknown>) => Promise<unknown>;
   codeHistoryQuery?: (
     args: Record<string, unknown>,
     context: ToolContext,
