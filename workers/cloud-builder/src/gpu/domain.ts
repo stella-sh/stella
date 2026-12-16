@@ -1,5 +1,6 @@
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
-import { GPU_CHUNK_BYTES, type GpuTaskArgs, type GpuTaskResult } from "@stella/contracts/backend/gpu";
+import { healthParser } from "./health.js";
+import type { GpuTaskArgs, GpuTaskResult } from "@stella/contracts/backend/gpu";
 import { boolean, literal, number, object, optional, string, type Parser } from "../owner-store/args.js";
 import { RpcError } from "../owner-store/errors.js";
 import { enforceOwnerRateLimit } from "../owner-store/rate-limit.js";
@@ -11,8 +12,6 @@ const id = string({ min: 1, max: 128 });
 const uuid = string({ pattern: /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/ });
 const task = { conversationId: id, threadId: id };
 const scoped = { ...task, leaseId: uuid };
-const path = string({ min: 1, max: 1024, pattern: /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\0\\]+$/u });
-const offset = number({ int: true, min: 0, max: 2 ** 32 });
 const min = optional(number({ int: true, min: 1, max: 100_000 }));
 const needs = optional(
   object({
@@ -41,44 +40,17 @@ const parse: Parser<GpuTaskArgs> = (raw) => {
         offerId: uuid,
         needs,
         capCents: min,
-        maxCentsPerHour: min,
+        maxCentsPerHour: optional(number({ min: 0.000001, max: 100_000 })),
       })(raw);
     case "status":
-      return object({ ...task, action: literal("status"), leaseId: optional(uuid) })(raw);
+      return object({
+        ...task,
+        action: literal("status"),
+        leaseId: optional(uuid),
+        probe: optional(object({ attempt: uuid, ok: boolean(), health: optional(healthParser) })),
+      })(raw);
     case "stop":
       return object({ ...scoped, action: literal("stop") })(raw);
-    case "exec":
-      return object({
-        ...scoped,
-        action: literal("exec"),
-        command: string({ min: 1, max: 32768 }),
-        timeoutSec: optional(number({ int: true, min: 1, max: 14400 })),
-      })(raw);
-    case "upload": {
-      const op = object({
-        ...scoped,
-        action: literal("upload"),
-        path,
-        offset,
-        transferId: uuid,
-        final: boolean(),
-        data: string({ max: 4 * Math.ceil(GPU_CHUNK_BYTES / 3), pattern: /^[A-Za-z0-9+/]*={0,2}$/ }),
-      })(raw);
-      const bytes = (op.data.length * 3) / 4 - (op.data.endsWith("==") ? 2 : op.data.endsWith("=") ? 1 : 0);
-      if (!Number.isInteger(bytes) || bytes > GPU_CHUNK_BYTES || op.offset + bytes > 2 ** 32)
-        throw new RpcError("BAD_REQUEST", "Invalid GPU file chunk.");
-      return op;
-    }
-    case "download":
-      return object({
-        ...scoped,
-        action: literal("download"),
-        path,
-        offset,
-        limit: number({ int: true, min: 1, max: GPU_CHUNK_BYTES }),
-      })(raw);
-    case "result":
-      return object({ ...scoped, action: literal("result"), operationId: uuid })(raw);
     default:
       throw new RpcError("BAD_REQUEST", "Unknown GPU operation.");
   }
@@ -104,12 +76,13 @@ const handler = async (ctx: OwnerContext, args: GpuTaskArgs): Promise<GpuTaskRes
     const { ownerGeneration } = await ctx.host.snapshot();
     return await fleet(ctx.env).rent(ctx.ownerId, ownerGeneration, args);
   }
-  return await fleet(ctx.env).task(ctx.ownerId, args);
+  const generation = args.action === "status" && args.leaseId ? (await ctx.host.snapshot()).ownerGeneration : undefined;
+  return await fleet(ctx.env).task(ctx.ownerId, args, generation);
 };
 
 export const gpuDomain: OwnerDomain = {
   name: "gpu",
   purge: purgeGpuMeters,
-  calls: { "gpu.task": { scope: "owner", maxBodyBytes: 512 * 1024, parse, handler } },
+  calls: { "gpu.task": { scope: "owner", maxBodyBytes: 16 * 1024, parse, handler } },
   internal: { "gpu.task": (ctx, args) => handler(ctx, parse(args)) },
 };

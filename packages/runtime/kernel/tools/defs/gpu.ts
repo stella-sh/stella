@@ -5,7 +5,7 @@ import { BackendClient } from "@stella/contracts/backend/client";
 import type { GpuNeeds, GpuRequest, GpuTaskResult } from "@stella/contracts/backend/gpu";
 import { sleepUnlessAborted } from "@stella/node-shared/shared/effect-timers.js";
 import type { ToolContext, ToolDefinition, ToolHostOptions } from "../types.js";
-import { transferGpuFile } from "./gpu-transfer.js";
+import { gpuCommands, installGpuKeys, probeGpu, removeGpuKeys, type GpuConnection } from "./gpu-ssh.js";
 
 type GpuOptions = Pick<ToolHostOptions, "getCloudBackendAuth" | "requestGpu" | "mediaFileRoots"> & {
   stellaDataDir: string;
@@ -21,6 +21,12 @@ const positive = (value: unknown, name: string, max = Number.MAX_SAFE_INTEGER): 
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) {
     throw new Error(`Give a positive integer for ${name}.`);
   }
+  return value;
+};
+
+const hourlyLimit = (value: unknown) => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    throw new Error("Give a positive hourly limit in US cents.");
   return value;
 };
 
@@ -58,114 +64,94 @@ const forTask = (options: GpuOptions, context: ToolContext, signal?: AbortSignal
   };
 };
 
-const operation = async (call: Call, leaseId: string, request: GpuRequest, signal?: AbortSignal) => {
-  let reply = await call(request);
-  const operationId = reply.operationId;
-  const deadline = Date.now() + ((request.action === "exec" ? (request.timeoutSec ?? 600) : 0) + 90) * 1_000;
-  let delay = request.action === "exec" ? 250 : 100;
-  while (reply.status === "pending") {
-    if (!operationId) throw new Error("No operation ID returned for GPU work.");
-    if (Date.now() >= deadline)
-      throw new Error("GPU operation did not report back. Check status before retrying; it may still be running.");
-    await sleepUnlessAborted(delay, signal);
-    reply = await call({ action: "result", leaseId, operationId });
-    delay = Math.min(delay * 2, 2_000);
-  }
-  if (reply.status !== "completed") throw failure(reply);
-  return reply;
-};
-
 const run = async (options: GpuOptions, args: Record<string, unknown>, context: ToolContext, signal?: AbortSignal) => {
   const call = forTask(options, context, signal);
+  const drive = options.mediaFileRoots?.drive ?? path.join(options.stellaDataDir, "drive");
   const { action } = args;
   const needs = args.needs === undefined ? {} : { needs: args.needs as GpuNeeds };
-  if (action === "list") {
-    const reply = await call({ action, ...needs });
-    if (reply.status === "failed") throw failure(reply);
-    return reply;
-  }
-  if (action === "status") {
-    return await call({
+  let request: GpuRequest;
+  if (action === "list") request = { action, ...needs };
+  else if (action === "rent") {
+    request = {
       action,
-      ...(args.leaseId !== undefined ? { leaseId: required(args.leaseId, "leaseId") } : {}),
-    });
+      offerId: required(args.offerId, "offerId from list"),
+      requestId: randomUUID(),
+      ...needs,
+      ...(args.capCents !== undefined ? { capCents: positive(args.capCents, "capCents") } : {}),
+      ...(args.maxCentsPerHour !== undefined ? { maxCentsPerHour: hourlyLimit(args.maxCentsPerHour) } : {}),
+    };
+  } else if (action === "status") {
+    request = { action, ...(args.leaseId !== undefined ? { leaseId: required(args.leaseId, "leaseId") } : {}) };
+  } else if (action === "stop") request = { action, leaseId: required(args.leaseId, "leaseId") };
+  else throw new Error("Unknown GPU action.");
+
+  const deadline = Date.now() + (action === "stop" ? 3 : 40) * 60_000;
+  let id = "leaseId" in request ? request.leaseId : undefined;
+  const clear = async () => {
+    if (id) await removeGpuKeys(context, drive, id).catch(() => undefined);
+  };
+  let reply: GpuTaskResult;
+  try {
+    reply = await call(request);
+  } catch (error) {
+    if (action !== "rent" && action !== "stop") throw error;
+    throw new Error("GPU request interrupted. Check status before retrying; a rental may still be billing.");
   }
-  if (action === "rent" || action === "stop") {
-    const request: GpuRequest =
-      action === "stop"
-        ? { action, leaseId: required(args.leaseId, "leaseId") }
-        : {
-            action,
-            offerId: required(args.offerId, "offerId from list"),
-            requestId: randomUUID(),
-            ...needs,
-            ...(args.capCents !== undefined ? { capCents: positive(args.capCents, "capCents") } : {}),
-            ...(args.maxCentsPerHour !== undefined
-              ? { maxCentsPerHour: positive(args.maxCentsPerHour, "maxCentsPerHour") }
-              : {}),
-          };
-    let reply: GpuTaskResult;
-    try {
-      reply = await call(request);
-      const id = request.action === "stop" ? request.leaseId : reply.leaseId;
-      const deadline = Date.now() + (action === "rent" ? 40 : 3) * 60_000;
-      while (reply.status === (action === "rent" ? "starting" : "stopping")) {
-        if (!id) throw new Error("Missing GPU lease ID.");
-        if (Date.now() >= deadline) throw new Error(`GPU ${id} is still ${reply.status}.`);
-        await sleepUnlessAborted(2_000, signal);
-        reply = await call({ action: "status", leaseId: id });
+  id ??= reply.leaseId;
+  let follow = action === "rent";
+  let connection: GpuConnection | undefined;
+  for (;;) {
+    const { ssh, probeAttempt, ...info } = reply;
+    if (id && reply.leaseId && reply.leaseId !== id) throw new Error("GPU lease changed unexpectedly.");
+    if (action === "stop" || ["failed", "stopped", "idle", "stopping"].includes(info.status)) await clear();
+    if (info.status === "failed" && action !== "status") throw failure(info);
+    if (Date.now() >= deadline) throw new Error(`GPU ${id} is still ${info.status}. Check status before retrying.`);
+    if (info.status === "starting" && id && ssh && probeAttempt && action !== "stop") {
+      follow = true;
+      connection = await installGpuKeys(context, drive, id, ssh);
+      try {
+        const health = await probeGpu(context, connection, signal);
+        reply = await call({
+          action: "status",
+          leaseId: id,
+          probe: { attempt: probeAttempt, ok: !!health, ...(health ? { health } : {}) },
+        });
+      } finally {
+        if (reply.status !== "running") {
+          await clear();
+          connection = undefined;
+        }
       }
-      if (id && !reply.leaseId) reply = { ...reply, leaseId: id };
-    } catch (error) {
-      throw new Error(
-        `${error instanceof Error ? error.message : error} Check GPU status before retrying; a rental may still be billing.`,
-      );
+      continue;
     }
-    if (action === "rent" ? reply.status !== "running" : reply.status !== "stopped" && reply.status !== "idle") {
-      throw failure(reply);
+    if ((follow && info.status === "starting") || (action === "stop" && info.status === "stopping")) {
+      if (!id) throw new Error("Missing GPU lease ID.");
+      await sleepUnlessAborted(2_000, signal);
+      reply = await call({ action: "status", leaseId: id });
+      continue;
     }
-    return reply;
+    if (action === "stop" && info.status !== "stopped" && info.status !== "idle") throw failure(info);
+    if (info.status === "running" && id && action !== "stop") {
+      if (ssh) connection = await installGpuKeys(context, drive, id, ssh);
+      if (connection) return { ...info, leaseId: id, ssh: connection, commands: gpuCommands(connection) };
+    }
+    if (action === "rent") throw failure(info);
+    return info;
   }
-  const leaseId = required(args.leaseId, "leaseId from rent or status");
-  const send = (request: GpuRequest) => operation(call, leaseId, request, signal);
-  if (action === "exec") {
-    const command = required(args.command, "command");
-    if (command.length > 32_768) throw new Error("GPU commands can be at most 32768 characters.");
-    return await send({
-      action,
-      leaseId,
-      command,
-      ...(args.timeoutSec !== undefined ? { timeoutSec: positive(args.timeoutSec, "timeoutSec", 14_400) } : {}),
-    });
-  }
-  if (action === "upload" || action === "download") {
-    const drive = options.mediaFileRoots?.drive ?? path.join(options.stellaDataDir, "drive");
-    return await transferGpuFile(
-      context,
-      drive,
-      action,
-      required(args.localPath, "localPath"),
-      required(args.path, "GPU path"),
-      leaseId,
-      send,
-      signal,
-    );
-  }
-  throw new Error("Unknown GPU action.");
 };
 
 export const createGpuTool = (options: GpuOptions): ToolDefinition => ({
   name: "gpu",
   label: "Cloud GPU",
   description:
-    "Cloud GPUs billed to Stella usage. Follow the user’s spending instructions. List with needs, cheapest first. Use a 5090 only when needed. Use secure datacenters for sensitive work. Rent the smallest suitable offer by offerId (valid 5 min); waits for startup. Use leaseId for exec (command in /workspace; check exitCode), upload/download (localPath and path, one file up to 4 GiB), or stop. Run one operation per GPU at a time. Only the renting task can run commands or transfer files. Status without leaseId lists account rentals and spend; you can stop another task's rental when asked. Download results and stop promptly: storage is temporary and billing continues even after the task ends.",
+    "Cloud GPUs billed to Stella usage. Follow the user’s spending instructions. List with needs, cheapest first. Use a 5090 only when needed. Use secure datacenters for sensitive work. Rent the smallest suitable offer by offerId (valid 5 min); waits for pinned SSH and hardware verification. Status without leaseId lists rentals and spend. Only the renting task can retrieve fresh SSH access via status with leaseId. Use the returned commands with sh: scp or rsync your input folder, run the job via ssh in tmux under /workspace, then rsync results back. Never print, share or copy the key or .stella-gpu folder. Storage is temporary; pull results before stopping. Always call tools.gpu({action:'stop', leaseId}) in a finally block when done; billing continues after the task ends.",
   agentTypes: [AGENT_IDS.GENERAL],
   demoted: { searchTerms: ["GPU", "CUDA", "accelerator", "training", "rent", "compute", "RunPod", "Vast"] },
   replay: "unsafe",
   parameters: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["list", "rent", "status", "exec", "upload", "download", "stop"] },
+      action: { type: "string", enum: ["list", "rent", "status", "stop"] },
       needs: {
         type: "object",
         description: "Offer filters for list. Omit on rent or repeat unchanged.",
@@ -188,19 +174,10 @@ export const createGpuTool = (options: GpuOptions): ToolDefinition => ({
       leaseId: { type: "string" },
       capCents: { type: "integer", minimum: 1, description: "Optional maximum total spend in US cents." },
       maxCentsPerHour: {
-        type: "integer",
-        minimum: 1,
-        description: "Replacement rate ceiling; defaults to the quoted rate.",
+        type: "number",
+        minimum: 0.000001,
+        description: "Replacement rate ceiling in US cents (may be fractional); defaults to the quoted rate.",
       },
-      command: { type: "string", maxLength: 32_768 },
-      timeoutSec: {
-        type: "integer",
-        minimum: 1,
-        maximum: 14_400,
-        description: "Command timeout; default 600 seconds.",
-      },
-      localPath: { type: "string", description: "Task workspace or synced Drive file (also stella://drive/…)." },
-      path: { type: "string", maxLength: 1024, description: "GPU file relative to /workspace." },
     },
     required: ["action"],
     additionalProperties: false,

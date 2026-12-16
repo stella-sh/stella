@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
-import type { GpuInstance, GpuNeeds, GpuOffer, GpuProvider } from "./provider.js";
+import { isPublicAddress } from "@stella/views/network";
+import { GpuNotSubmitted, type GpuInstance, type GpuNeeds, type GpuOffer, type GpuProvider } from "./provider.js";
 
 const IMAGE = "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime";
 const PREFIX = "stella-gpu-proto-";
@@ -30,7 +31,9 @@ type Ask = {
   gpu_ram: number;
   num_gpus: number;
   cuda_max_good: number;
+  compute_cap: number;
   disk_space: number;
+  direct_port_count: number;
   inet_up: number;
   inet_down: number;
   inet_up_cost: number;
@@ -49,7 +52,8 @@ type Contract = {
   num_gpus: number;
   image_runtype: string;
   image_uuid: string;
-  ports: Record<string, unknown> | null;
+  public_ipaddr: string | null;
+  ports: Record<string, { HostPort: string | number }[]> | null;
   disk_space: number;
   dph_total: number;
 };
@@ -68,9 +72,26 @@ function instance(row: Summary): GpuInstance {
   };
 }
 
-// Port mappings may first appear after the image has finished loading.
+// Port mappings may first appear after the image has finished loading. Never
+// use ssh_host/ssh_port (Vast's proxy) or allow extra exposed services.
 function isolated(row: Contract) {
-  return row.image_runtype?.trim() === "args" && row.image_uuid === IMAGE && !Object.keys(row.ports ?? {}).length;
+  return (
+    row.image_runtype?.trim() === "args" &&
+    row.image_uuid === IMAGE &&
+    Object.keys(row.ports ?? {}).every((name) => name === "22/tcp")
+  );
+}
+
+function directInstance(row: Contract): GpuInstance {
+  const info = instance(row);
+  const host = row.public_ipaddr;
+  const binding = row.ports?.["22/tcp"]?.[0];
+  if (!binding || !host) return info;
+  const port = Number(binding.HostPort);
+  if (!isPublicAddress(host) || !Number.isInteger(port) || port < 1 || port > 65535) {
+    return { ...info, status: "FAILED" };
+  }
+  return { ...info, ssh: { host, port } };
 }
 
 class VastNotFound extends Error {}
@@ -85,7 +106,7 @@ export class VastProvider implements GpuProvider {
 
   async #request<T>(path: string, method: "GET" | "PUT" | "DELETE" = "GET", body?: string): Promise<T> {
     // Neither the provider's body nor a parser error is safe to log: an
-    // instance's arguments may include a single-lease callback capability.
+    // instance's arguments may include the single-lease SSH host identity.
     const response = await fetch(`https://console.vast.ai/api/${path}`, {
       method,
       headers: { authorization: `Bearer ${this.#apiKey}`, "content-type": "application/json" },
@@ -120,7 +141,10 @@ export class VastProvider implements GpuProvider {
       cpu_arch: { eq: "amd64" },
       gpu_arch: { eq: "nvidia" },
       cuda_max_good: { gte: 12.8 },
+      // PyTorch 2.8 cu128 only ships kernels for sm_70 and newer.
+      compute_cap: { gte: 700 },
       num_gpus: { eq: gpuCount },
+      direct_port_count: { gte: 1 },
       disk_space: { gte: diskGb },
       allocated_storage: diskGb,
       // Network usage is not in dph_total. A fixed hourly rate is only safe
@@ -130,7 +154,12 @@ export class VastProvider implements GpuProvider {
       ...(country && { geolocation: { in: [country] } }),
       ...(needs.secure && { datacenter: { eq: true } }),
       ...(machineId && { machine_id: { eq: machineId } }),
-      order: [["dph_total", "asc"]],
+      // No cache hint in the API. Prefer faster image pulls among equal prices.
+      order: [
+        ["dph_total", "asc"],
+        ["inet_down", "desc"],
+        ["disk_bw", "desc"],
+      ],
       limit: 500,
     };
     const { offers } = await this.#request<{ offers: Ask[] }>(
@@ -158,12 +187,14 @@ export class VastProvider implements GpuProvider {
         ask.cpu_arch !== "amd64" ||
         ask.gpu_arch !== "nvidia" ||
         !(ask.cuda_max_good >= 12.8) ||
+        !(ask.compute_cap >= 700) ||
         !region ||
         (country && region !== country) ||
         (needs.secure && !secure) ||
         !ask.gpu_name ||
         (needs.gpuTypeId && !ask.gpu_name.toLowerCase().includes(needs.gpuTypeId.toLowerCase())) ||
         ask.num_gpus !== gpuCount ||
+        !(ask.direct_port_count >= 1) ||
         !(vramGb >= (needs.minVramGb ?? 1)) ||
         !(ask.disk_space >= diskGb) ||
         !(cpuCores >= (needs.minCpuCores ?? 1)) ||
@@ -204,10 +235,10 @@ export class VastProvider implements GpuProvider {
 
   async list(jobId?: string): Promise<GpuInstance[]> {
     const name = jobId === undefined ? undefined : label(jobId);
-    // v1 only supports comparisons, not prefix matching. Bound the range
-    // between '-' and its ASCII successor, then check the complete UUID.
+    // Exact label filters work; range filters on labels can silently omit
+    // running contracts. For a prefix audit, page metadata and filter locally.
     const query = new URLSearchParams({
-      select_filters: JSON.stringify({ label: name ? { eq: name } : { gte: PREFIX, lt: "stella-gpu-proto." } }),
+      select_filters: JSON.stringify(name ? { label: { eq: name } } : {}),
       select_cols: JSON.stringify(["id", "label", "actual_status", "gpu_name", "dph_total"]),
     });
     const result: GpuInstance[] = [];
@@ -249,8 +280,7 @@ export class VastProvider implements GpuProvider {
   async get(jobId: string, id: string): Promise<GpuInstance | null> {
     const row = await this.#read(jobId, id);
     if (!row) return null;
-    const info = instance(row);
-    return isolated(row) ? info : { ...info, status: "FAILED" };
+    return isolated(row) ? directInstance(row) : { ...instance(row), status: "FAILED" };
   }
 
   async create(jobId: string, quoted: GpuOffer, bootstrap: string): Promise<GpuInstance> {
@@ -260,8 +290,13 @@ export class VastProvider implements GpuProvider {
     const machineId = Number(match[1]);
     const packed = Buffer.from(gzipSync(bootstrap)).toString("base64");
     if (!bootstrap.trim() || packed.length > 32 * 1024) throw new Error("Invalid GPU bootstrap size");
-    if ((await this.list(jobId)).length) throw new Error("GPU job already allocated");
-    const fresh = (await this.#catalog(quoted.needs, machineId)).find((o) => o.offerId === quoted.offerId);
+    // Vast rotates the ask ID between identical GPUs on the same machine,
+    // even for consecutive requests. Refresh the machine-scoped ask, not the
+    // stale ID. Revalidate the hardware and rate before the one allocation.
+    const offers = await this.#catalog(quoted.needs, machineId).catch(() => {
+      throw new GpuNotSubmitted("Vast GPU quote refresh failed");
+    });
+    const fresh = offers.find((o) => o.offerId === quoted.offerId) ?? offers[0];
     // Live reliability and throughput can fluctuate; the refreshed offer must
     // still pass both thresholds and match the quoted machine and fixed rates.
     if (
@@ -277,7 +312,7 @@ export class VastProvider implements GpuProvider {
       fresh.usdPerHour !== quoted.usdPerHour ||
       fresh.computeUsdPerHour !== quoted.computeUsdPerHour
     ) {
-      throw new Error("GPU stock, configuration or price changed; request a new quote");
+      throw new GpuNotSubmitted("GPU stock, configuration or price changed; request a new quote");
     }
     const body = JSON.stringify({
       client_id: "me",
@@ -285,10 +320,12 @@ export class VastProvider implements GpuProvider {
       image: IMAGE,
       disk: fresh.diskGb,
       cancel_unavail: true,
-      // Entrypoint mode: no SSH/Jupyter setup, ports, onstart or volumes. Exec
-      // with a clean environment so even /proc/1/environ drops Vast's injected
-      // per-instance key. Use a provider account with no saved environment secrets.
+      // Vast's CLI encodes -p as an env flag. Publish only the bootstrap's
+      // sshd; don't invoke Vast's SSH/Jupyter setup or install account keys.
+      // Exec with a clean environment so even /proc/1/environ drops Vast's
+      // injected per-instance key. Use an account without saved env secrets.
       runtype: "args",
+      env: { "-p 22:22": "1" },
       args: [
         "/usr/bin/env",
         "-i",
@@ -304,7 +341,7 @@ export class VastProvider implements GpuProvider {
     let id: string;
     try {
       const allocation = await this.#request<{ success: boolean; new_contract: number }>(
-        `v0/asks/${match[2]}/`,
+        `v0/asks/${fresh.offerId.split(":")[2]}/`,
         "PUT",
         body,
       );
@@ -331,7 +368,7 @@ export class VastProvider implements GpuProvider {
       await this.destroy(jobId, id);
       throw new Error("Vast GPU allocation differs from quoted terms");
     }
-    return instance(row);
+    return directInstance(row);
   }
 
   async destroy(jobId: string, id: string): Promise<void> {
