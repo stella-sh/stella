@@ -1,3 +1,4 @@
+import { clearSignedInClients, noteSignedInClient } from "./linked-file-copies.js";
 import {
   PRESENCE_AWAY_MS,
   PRESENCE_LABEL_MAX,
@@ -11,7 +12,7 @@ import {
 } from "@stella/contracts/backend/presence";
 import { agentReportReceipt } from "@stella/contracts/backend/agent-reports";
 import { CLIENT_MSG_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
-import { empty, literal, object, string } from "../args.js";
+import { empty, literal, object, optional, string } from "../args.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { queueStellaNote } from "./agent-reports.js";
@@ -72,8 +73,9 @@ const markActive = (ctx: Pick<OwnerContext, "db" | "jobs">, at: number, surface:
   for (const hook of presenceActiveHooks) hook({ db: ctx.db, jobs: ctx.jobs, now: at });
 };
 
-const active = (ctx: OwnerContext, args: PresenceCalls["presence.active"]["args"]): PresenceCalls["presence.active"]["result"] => {
+const active = (ctx: OwnerContext, args: PresenceCalls["presence.active"]["args"] & { installId?: string }): PresenceCalls["presence.active"]["result"] => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "presence.active", ACTIVE_RATE, "Too many presence updates. Please wait a moment.");
+  noteSignedInClient(ctx, ctx.caller?.sessionId, args.surface, args.installId);
   markActive(ctx, ctx.now, args.surface, args.label.trim().slice(0, PRESENCE_LABEL_MAX) || args.surface);
   return { activeAt: ctx.now };
 };
@@ -219,6 +221,7 @@ export const presenceDomain = {
       parse: object({
         surface: literal(...PRESENCE_SURFACES),
         label: string({ max: 200 }),
+        installId: optional(string({ min: 1, max: 256 })),
       }),
       handler: active,
     },
@@ -237,6 +240,7 @@ export const presenceDomain = {
     [PRESENCE_RETURN_JOB]: { run: returned, maxAttempts: 6 },
   },
   purge: (ctx) => {
+    clearSignedInClients(ctx);
     ctx.db.run("DELETE FROM user_presence");
     return { pending: false };
   },
