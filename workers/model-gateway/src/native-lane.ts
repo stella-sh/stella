@@ -20,7 +20,6 @@ import { validateConnectedCloudBinding } from "@stella/model-catalog/cloud-bindi
 import {
   connectedCredentialForwardHeaders,
   connectedCredentialUpstreamUrl,
-  nativeCredentialBody,
   type NativeRelayCredential,
 } from "@stella/model-catalog/native-relay";
 import { createRelayUsageParser } from "@stella/model-catalog/usage";
@@ -30,12 +29,7 @@ import {
 } from "./capability.js";
 import { billingControl } from "./billing-control.js";
 import { GatewayError } from "./errors.js";
-import {
-  inlineStoredImages,
-  mayCarryConversationImageRefs,
-  mayCarryStoredImages,
-  resolveConversationImageRefs,
-} from "./stored-images.js";
+import { nativeUpload } from "./native-upload.js";
 import {
   agentTypeFrom,
   createUpstreamController,
@@ -268,29 +262,6 @@ export const handleNativeRelay = async (args: {
       { retryable: true },
     );
   }
-  const requestText = JSON.stringify(requestJson);
-  const refs = mayCarryConversationImageRefs(requestText)
-    ? await resolveConversationImageRefs(requestJson, { bucket: env.CONVERSATION_IMAGES, ownerId: claims.sub })
-    : undefined;
-  if (refs && (refs.resolved > 0 || refs.missing > 0)) {
-    console.log(
-      `[model-gateway] trace=${traceId} native=${credential} conversation_image_refs resolved=${refs.resolved} missing=${refs.missing}`,
-    );
-  }
-  const images = mayCarryStoredImages(requestText)
-    ? await inlineStoredImages(refs?.json ?? requestJson, { fetch: deps.fetch, backendOrigin: env.STELLA_BACKEND_URL })
-    : undefined;
-  if (images && (images.inlined > 0 || images.failed > 0)) {
-    console.log(
-      `[model-gateway] trace=${traceId} native=${credential} stored_images_inlined=${images.inlined} failed=${images.failed}`,
-    );
-  }
-  const body = nativeCredentialBody({
-    requestJson: images?.json ?? refs?.json ?? requestJson,
-    upstreamModel: binding.nativeModel,
-    userCredential,
-  });
-
   const provider: GatewayProvider = "openai";
   const protocol: GatewayProtocol = "openai-responses";
   const { requestId } = requestIdFrom(request);
@@ -347,6 +318,14 @@ export const handleNativeRelay = async (args: {
   let upstream: Response;
   let subscriptionLimitReached = false;
   try {
+    const body = nativeUpload({ requestJson, upstreamModel: binding.nativeModel, userCredential }, {
+      fetch: deps.fetch,
+      backendOrigin: env.STELLA_BACKEND_URL,
+      bucket: env.CONVERSATION_IMAGES,
+      ownerId: claims.sub,
+      signal: controller.signal,
+      traceId,
+    });
     upstream = await deps.fetch(target, {
       method: "POST",
       headers,
