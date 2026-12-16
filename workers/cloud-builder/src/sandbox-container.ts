@@ -1,3 +1,4 @@
+import { readBoundedResponseBytes } from "./bounded-body.js";
 import { BACKGROUND_HOLD_MAX_MS } from "./code-wake-capability.js";
 import { MOUNT_SAVES_SCRIPT, SANDBOX_SAVES_HOST } from "./sandbox-saves.js";
 import { MOUNT_DRIVE_VIEW_SCRIPT } from "./sandbox-drive-view.js";
@@ -196,6 +197,7 @@ export type SandboxSessionHints = {
 };
 
 export type SandboxPortFetchRequest = {
+  stream?: boolean;
   processId?: string;
   saving?: boolean;
   port: number;
@@ -207,6 +209,7 @@ export type SandboxPortFetchRequest = {
 };
 
 export type SandboxPortFetchResponse = {
+  body?: ReadableStream<Uint8Array>;
   notDispatched?: true;
   ok: boolean;
   status: number;
@@ -3245,10 +3248,13 @@ export class Sandbox extends DurableObject<Env> {
             : {}),
         },
       );
+      if (request.stream && response.ok && response.body) {
+        return { ok: true, status: response.status, text: "", body: response.body };
+      }
       return {
         ok: response.ok,
         status: response.status,
-        text: await response.text(),
+        text: new TextDecoder().decode(await readBoundedResponseBytes(response, 64 * 1024)),
       };
     });
   }

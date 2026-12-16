@@ -1,3 +1,4 @@
+import type { AttachedResultStore } from "./attached-result.js";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { builderServiceSecret } from "./secret-rotation.js";
 import { CODE_WAKE_PATH, type AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
@@ -65,7 +66,7 @@ export type PiComputeEnv = Pick<
 
 export type PiComputeOwner = { ownerId: string; ownerGeneration: string; conversationId: string };
 
-export type PiComputeHost = {
+export type PiComputeHost = AttachedResultStore & {
   env: PiComputeEnv;
   storage: DurableObjectStorage;
   log(event: string, fields: Record<string, unknown>): void;
@@ -642,6 +643,8 @@ export const openPiComputeLease = async (
   const { createAgentSandboxAttachment } = await import("./agent-sandbox-attachment.js");
   const attachment = createAgentSandboxAttachment({
     context,
+    images: host.images,
+    storeDetails: host.storeDetails,
     attachWorld,
     prepareBrokerHandoff,
     startDaemon: async (command, options) => {

@@ -1578,6 +1578,7 @@ export class PiConversationRuntime {
 
   #computeHost(): PiComputeHost {
     return {
+      images: this.#options.images,
       env: this.#options.env,
       storage: this.#options.storage,
       log: this.#options.log,
