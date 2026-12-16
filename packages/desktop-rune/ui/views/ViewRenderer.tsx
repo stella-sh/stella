@@ -1,3 +1,4 @@
+import { useDriveFileRevision } from "@/features/cloud/drive-file-versions";
 import { isLinkedFilePath } from "@stella/contracts/device-files";
 import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactElement, type ReactNode } from "react";
 import { translateNow } from "@/shared/i18n";
@@ -575,6 +576,9 @@ function useMediaSrc(src: string, kind: "image" | "audio" | "video" = "image") {
   const named = kind === "image" ? viewDrivePicturePath(src) : kind === "audio" ? viewDriveAudioPath(src) : viewDriveMediaPath(src);
   const path = mediaOwner && named && (kind !== "video" || /\.(?:mp4|mov|m4v|webm|mkv|avi|ogv)$/iu.test(named)) ? named : null;
   const [resolved, setResolved] = useState<{ path: string; owner: object; url: string; error?: string }>();
+  // A cloud View can arrive before the turn flushes its files. The owner's
+  // batched change feed wakes this slot when its first copy is registered.
+  const revision = useDriveFileRevision(path && isLinkedFilePath(path) ? path : null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!path || !mediaOwner) return;
@@ -588,7 +592,7 @@ function useMediaSrc(src: string, kind: "image" | "audio" | "video" = "image") {
       if (live) setResolved({ path, owner: mediaOwner, url: "", error });
     });
     return () => { live = false; };
-  }, [path, mediaOwner, attempt]);
+  }, [path, mediaOwner, attempt, revision]);
   const current = resolved && resolved.owner === mediaOwner && resolved.path === path ? resolved : undefined;
   const retry = () => { setResolved(undefined); setAttempt((n) => n + 1); };
   return { src: drive ? current?.url ?? "" : src, error: current?.error, retry };
