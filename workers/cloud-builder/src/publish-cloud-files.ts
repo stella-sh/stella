@@ -2,6 +2,8 @@ import { rewriteViewFileReferences } from "@stella/views/file-references";
 import { createHash } from "node:crypto";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import { DEVICE_FILE_COPY_LIMITS, deviceFileLinkedPath, deviceFileCopyDigestInput, deviceFileCopyDigestFolder, HIDDEN_DEVICE_FILES_DRIVE_FOLDER } from "@stella/contracts/device-files";
+import { documentAssetPaths } from "@stella/contracts/document-asset-paths";
+import { DOCUMENT_ASSET_LIMITS, isAssetDocumentPath } from "@stella/contracts/html-relative-assets";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import type { DeviceFileRecordInput } from "@stella/contracts/backend/drive";
 import { cloudFilePath } from "./linked-cloud-file.js";
@@ -25,6 +27,36 @@ type Task = {
 const device = (task: Pick<Task, "threadId" | "agentRole">) => `cloud:${turnSaveKey(task)}`;
 const digestOf = (id: string, path: string) => createHash("sha256").update(deviceFileCopyDigestInput(id, path)).digest("hex");
 const batchSize = DEVICE_FILE_COPY_LIMITS.maxLocatePaths;
+type PublishEntry = { sourcePath: string; stored: string; assetBudget?: { remaining: number } };
+type World = ReturnType<Cloudflare.Env["WORLDS"]["getByName"]>;
+
+// Parse the same saved versions we publish. Never walk the directory: only
+// declared assets under this document's root can enter the normal file queue.
+async function referencedAssets(
+  world: World, deviceId: string, doc: PublishEntry, sha256: string, size: number, scan: { remaining: number },
+): Promise<PublishEntry[]> {
+  const root = doc.sourcePath.slice(0, doc.sourcePath.lastIndexOf("/") + 1);
+  const assetPath = (path: string) => path.startsWith(root) && path.trim() === path ? cloudFilePath(deviceId, path) : null;
+  const read = async (stored: string, hash: string, length: number) => {
+    if (!length || length > Math.min(scan.remaining, DOCUMENT_ASSET_LIMITS.maxDocumentBytes)) return null;
+    scan.remaining -= length;
+    const bytes = await world.readFile(stored, { length, sha256: hash });
+    return bytes?.length === length ? new TextDecoder().decode(bytes) : null;
+  };
+  const text = await read(doc.stored, sha256, size);
+  if (!text) return [];
+  const paths = await documentAssetPaths(doc.sourcePath, text, async path => {
+    const stored = assetPath(path);
+    if (!stored || !/\.(?:css|m?js)$/iu.test(path)) return null;
+    const entry = await world.stat(stored).catch(() => null);
+    return entry?.kind === "file" && entry.sha256 ? read(stored, entry.sha256, entry.size).catch(() => null) : null;
+  });
+  const assetBudget = { remaining: 64 * 1024 * 1024 };
+  return paths.flatMap(sourcePath => {
+    const stored = assetPath(sourcePath);
+    return stored ? [{ sourcePath, stored, assetBudget }] : [];
+  });
+}
 
 // Drive's direct upload checks quota and records cleanup debt before writing.
 // Pin every chunk to the original hash so workspace changes cannot splice versions.
@@ -62,11 +94,13 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
   if (!conversationId || isSlackConversationId(conversationId) || isSlackConversationId(task.originConversationId ?? "")) return;
   const paths = new Set([...viewPaths, ...extractLocalFileLinkPaths(answer)]);
   const deviceId = device(task);
-  const entries = [...paths].flatMap((sourcePath) => {
+  const entries: PublishEntry[] = [...paths].flatMap((sourcePath) => {
     const stored = cloudFilePath(deviceId, sourcePath);
     return stored ? [{ sourcePath, stored }] : [];
   });
   if (!entries.length) return;
+  const explicitCount = entries.length;
+  const scan = { remaining: 8 * 1024 * 1024 };
   const world = releasingStub(env.WORLDS.getByName(await worldName(task.ownerId)));
   const gate = ownerGateStub(env.OWNER_GATES, task.ownerId);
   const call = async (name: string, args: unknown) => unwrapRpc(await gate.ownerInternal({ name, args, ownerGeneration: task.ownerGeneration }));
@@ -75,19 +109,34 @@ export async function publishCloudFiles(env: Environment, task: Task, answer: st
   const canCopy = env.DRIVE;
   // Flush each page before copying more bytes. Retry a changed file or a
   // removed copy, but do not rewrite the same upload on a View/reply replay.
-  for (let start = 0; start < entries.length; start += batchSize) {
+  for (let start = 0; start < entries.length;) {
     const batch = entries.slice(start, start + batchSize);
+    start += batch.length;
     const versions = await call("drive.cloudFileVersions", {
       deviceId, paths: batch.map(({ sourcePath }) => sourcePath),
     }) as Record<string, string>;
     const files: (DeviceFileRecordInput & { sha256: string })[] = [];
-    for (const { stored, sourcePath } of batch) {
+    for (const item of batch) {
+      const { stored, sourcePath, assetBudget } = item;
       const entry = await world.stat(stored).catch(() => null);
-      if (entry?.kind !== "file" || !entry.sha256 || versions[sourcePath] === entry.sha256) continue;
+      if (entry?.kind !== "file" || !entry.sha256) continue;
+      // Re-scan on replay: a referenced image may change independently of
+      // the document. Never expand an asset as another document.
+      if (!assetBudget && isAssetDocumentPath(sourcePath) && entries.length - explicitCount < DOCUMENT_ASSET_LIMITS.maxPerPublish) {
+        const assets = await referencedAssets(world, deviceId, item, entry.sha256, entry.size, scan).catch(() => []);
+        for (const asset of assets) {
+          if (entries.length - explicitCount >= DOCUMENT_ASSET_LIMITS.maxPerPublish) break;
+          if (paths.has(asset.sourcePath)) continue;
+          paths.add(asset.sourcePath);
+          entries.push(asset);
+        }
+      }
+      if (versions[sourcePath] === entry.sha256) continue;
       const name = sourcePath.split("/").at(-1)!;
       const file = { sourcePath, sha256: entry.sha256, sizeBytes: entry.size, contentType: attachmentContentType({ name, declared: contentTypeForName(name) }) };
       let drivePath: string | undefined;
-      if (canCopy && env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) {
+      if (canCopy && env.DRIVE && entry.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes && (!assetBudget || entry.size <= assetBudget.remaining)) {
+        if (assetBudget) assetBudget.remaining -= entry.size;
         const folder = deviceFileCopyDigestFolder(digestOf(deviceId, sourcePath));
         const destination = `${HIDDEN_DEVICE_FILES_DRIVE_FOLDER}/Cloud/${folder}/${name}`;
         drivePath = await copyFile(call, env.DRIVE, destination, file, (offset, length) =>
