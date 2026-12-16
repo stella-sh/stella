@@ -28,8 +28,11 @@ export const saveExpiryMs = (setting: string | undefined): number => {
 
 /**
  * Small files of the whole world (core and every save) live in its Durable Object database, which the platform caps at
- * 10 GB; uploads stop short of that with room to spare. Larger files go to R2 and don't count.
+ * 10 GB. Past this size new small files go to R2, as larger files always do, so a save never fails for it.
  */
 export const WORLD_DATABASE_BUDGET_BYTES = 8 * 1024 * 1024 * 1024;
+
+/** Pieces of a large file wait in the database until the last one is in, so they may go past the budget for a while. */
+export const WORLD_DATABASE_STAGING_LIMIT_BYTES = 9 * 1024 * 1024 * 1024;
 
 export const WORLD_SAVE_QUOTA_BYTES = 20 * 1024 * 1024 * 1024;
