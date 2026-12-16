@@ -484,6 +484,7 @@ export const openPiComputeLease = async (
       : undefined;
     const options = {
       id: target.sessionId,
+      saveTarget: { turnId, attemptGeneration, view: turnSaveKey({ threadId }) },
       cwd: "/opt/stella",
       commandTimeoutMs: COMMAND_TIMEOUT_MS,
       env: executorSessionEnvironment(),

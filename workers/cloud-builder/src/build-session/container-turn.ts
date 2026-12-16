@@ -624,6 +624,9 @@ export const runContainerAgentTurn = async (
     const orchestrator = turn.agentRole === "orchestrator";
     const sessionOptions = {
       id: sessionId,
+      ...(turn.agentRole !== "orchestrator" ? {
+        saveTarget: { turnId: turn.turnId, attemptGeneration: turn.attemptGeneration!, view: turnSaveKey(turn) },
+      } : {}),
       cwd: "/opt/stella",
       commandTimeoutMs,
       env: executorSessionEnvironment(),
@@ -1823,6 +1826,9 @@ export const attachAgentWorld = async (
   );
   const sessionOptions = {
     id: args.sessionId,
+    ...(turn.agentRole !== "orchestrator" ? {
+      saveTarget: { turnId: turn.turnId, attemptGeneration: turn.attemptGeneration!, view: turnSaveKey(turn) },
+    } : {}),
     cwd: "/opt/stella",
     commandTimeoutMs: args.commandTimeoutMs,
     env: executorSessionEnvironment(),

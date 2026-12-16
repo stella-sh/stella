@@ -116,6 +116,7 @@ export type SandboxProcessInfo = {
 };
 
 export type SandboxSessionConfig = {
+  saveTarget?: ContainerMeter["saveTarget"];
   id: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -845,8 +846,9 @@ export class Sandbox extends DurableObject<Env> {
       (boot.workload === "world" && world
         ? world.dependencyBackup(sizeClass, this.ctx.id.toString()).catch(() => null)
         : Promise.resolve(null));
-    const snapshot = stored?.image === image ? stored : undefined;
-    if (budgetSnapshot && !snapshot) throw new Error("The saved cloud workspace needs its previous image. Contact Stella support to recover it.");
+    // A recovery snapshot boots by ID with its own base image. Only ordinary
+    // warm starts must match today's image; install today's code after restore.
+    const snapshot = unsavedSnapshot ?? budgetSnapshot ?? (stored?.image === image ? stored : undefined);
     const startedAt = Date.now();
     let bootMs = 0;
     let bootDetail = { configureMs: 0, readyProbeMs: 0, readyAttempts: 0 };
@@ -861,7 +863,13 @@ export class Sandbox extends DurableObject<Env> {
         );
         restored = true;
       } catch (error) {
-        if (budgetSnapshot) throw error; // Never replace the only saved copy with an empty disk.
+        if (budgetSnapshot || unsavedSnapshot) {
+          // Keep the recovery copy across transient restore errors. Expired
+          // snapshots must not lock a task out of its independently saved World.
+          if (!/expired|not found|does not exist|\b404\b/iu.test(errorText(error))) throw error;
+          this.#meterLog("container_recovery_snapshot_expired", { snapshotId: snapshot.id });
+          if (budgetSnapshot) this.ctx.storage.kv.delete(BUDGET_SNAPSHOT_KEY);
+        }
         if (error instanceof SnapshotRestoreTimeoutError) {
           console.log(
             JSON.stringify({
@@ -1030,6 +1038,7 @@ export class Sandbox extends DurableObject<Env> {
       }
     }
     this.#startedProcesses = new Set();
+    if (restored && (budgetSnapshot || unsavedSnapshot) && boot.world) this.#materializedWorld = boot.world;
     this.#codeBundle = code?.sha256 ?? null;
     this.#saveRuntimeHints();
     this.ctx.storage.kv.delete(BOOT_INCOMPLETE_KEY);
@@ -1959,7 +1968,10 @@ export class Sandbox extends DurableObject<Env> {
     return response.ok || response.error.code === "NOT_FOUND";
   }
 
-  async #retryUnsavedWorld(hold: StoredUnsavedHold): Promise<string | undefined> {
+  async #retryUnsavedWorld(
+    hold: Pick<StoredUnsavedHold, "worldName" | "turnId" | "attemptGeneration" | "view">,
+    timeoutMs = UNSAVED_SAVE_TIMEOUT_MS,
+  ): Promise<string | undefined> {
     const origin = (this.env.CLOUD_BUILDER_PUBLIC_URL as string | undefined)?.replace(/\/+$/u, "");
     if (!origin) return "Cloud containers are not configured.";
     const capability = await issueWorldCapability({
@@ -1971,7 +1983,7 @@ export class Sandbox extends DurableObject<Env> {
       ttlMs: WORLD_CAPABILITY_TTL_MS,
       view: hold.view,
     });
-    const result = await this.#run([...timeoutArgv(UNSAVED_SAVE_TIMEOUT_MS), CODE_KEEPER_CONTROL, "--world-save"], {
+    const result = await this.#run([...timeoutArgv(timeoutMs), CODE_KEEPER_CONTROL, "--world-save"], {
       cwd: "/",
       env: { STELLA_WORLD_ORIGIN: origin, STELLA_WORLD_NAME: hold.worldName, STELLA_WORLD_CAPABILITY: capability },
     });
@@ -2048,6 +2060,19 @@ export class Sandbox extends DurableObject<Env> {
     later(worldError ? { worldError } : { worldError: undefined });
   }
 
+  async #recoverySnapshot(name: string): Promise<ContainerSnapshot> {
+    const container = this.#container;
+    const snapshot = await raceWithDeadline(
+      () => container.snapshotContainer({ name }),
+      60_000,
+      () => { throw new Error("Saving the workspace disk timed out."); },
+    );
+    return {
+      id: snapshot.id, size: snapshot.size, image: container.images.sandbox!,
+      takenAt: Date.now(), sandbox: this.ctx.id.toString(),
+    };
+  }
+
   async #preserveUnsaved(hold: StoredUnsavedHold, budget = false): Promise<void> {
     const kv = this.ctx.storage.kv;
     const container = this.ctx.container;
@@ -2055,23 +2080,18 @@ export class Sandbox extends DurableObject<Env> {
     let failure = "";
     if (container?.running) {
       try {
-        const info = await container.inspect();
-        const snapshot = await container.snapshotContainer({ name: "stella-unsaved" });
-        kv.put(UNSAVED_SNAPSHOT_KEY, {
-          id: snapshot.id,
-          size: snapshot.size,
-          image: info?.image ?? container.images.sandbox!,
-          takenAt: Date.now(),
-          sandbox: this.ctx.id.toString(),
-          hold,
-        } satisfies StoredUnsavedSnapshot);
+        const snapshot = await this.#recoverySnapshot("stella-unsaved");
+        kv.put(UNSAVED_SNAPSHOT_KEY, { ...snapshot, hold } satisfies StoredUnsavedSnapshot);
+        await this.ctx.storage.sync();
         kept = true;
       } catch (error) {
         failure = errorText(error);
       }
     }
     const tried = (hold.snapshotAttempts ?? 0) + 1;
-    if (!kept && budget && container?.running && kv.get<ContainerMeter>(METER_KEY)?.saveUntil !== undefined) {
+    const draining = kv.get<ContainerMeter>(METER_KEY);
+    if (!kept && budget && container?.running && draining?.saveUntil !== undefined &&
+        (draining.saveAttempts ?? 0) < UNSAVED_SNAPSHOT_ATTEMPTS) {
       throw new Error(`The cloud workspace could not be preserved: ${failure}`);
     }
     if (!kept && !budget && container?.running && tried < UNSAVED_SNAPSHOT_ATTEMPTS) {
@@ -2829,8 +2849,12 @@ export class Sandbox extends DurableObject<Env> {
           const message = refusalMessage(hold, meter.size);
           const saveUntil = Date.now() + BUDGET_SAVE_MS;
           kv.put(BUDGET_STOP_KEY, message);
+          const generation = kv.get<number>(SESSION_GENERATION_KEY);
+          const session = [...kv.list<SandboxSessionConfig>({ prefix: SESSION_PREFIX })]
+            .find(([, config]) => config.generation === generation)?.[1];
           kv.put(METER_KEY, {
             ...current, saveUntil,
+            ...(session?.saveTarget ? { saveTarget: session.saveTarget } : {}),
             ...(this.#sessionLive() || this.#inflight ? { needsCheckpoint: true } : {}),
           } satisfies ContainerMeter);
           kv.put(METER_DUE_KEY, saveUntil);
@@ -2899,20 +2923,43 @@ export class Sandbox extends DurableObject<Env> {
       await this.#armAlarm();
       return;
     }
-    const draining = this.ctx.storage.kv.get<ContainerMeter>(METER_KEY);
-    if (draining?.needsCheckpoint && !unsaved && !this.ctx.storage.kv.get(UNSAVED_SNAPSHOT_KEY)) {
-      // Ordinary release snapshots are optional (off in production). A task
-      // still attached at the deadline needs a durable fallback regardless.
-      const container = this.#container;
-      const info = await container.inspect();
-      const snapshot = await container.snapshotContainer({ name: "stella-budget" });
-      this.ctx.storage.kv.put(BUDGET_SNAPSHOT_KEY, {
-        id: snapshot.id, size: snapshot.size, image: info?.image ?? container.images.sandbox!,
-        takenAt: Date.now(), sandbox: this.ctx.id.toString(),
-      } satisfies ContainerSnapshot);
-      await this.ctx.storage.sync();
+    const kv = this.ctx.storage.kv;
+    const draining = kv.get<ContainerMeter>(METER_KEY);
+    if (draining?.saveUntil !== undefined && (draining.needsCheckpoint || unsaved)) {
+      const attempts = (draining.saveAttempts ?? 0) + 1;
+      kv.put(METER_KEY, { ...draining, saveAttempts: attempts } satisfies ContainerMeter);
+      const target = unsaved ?? draining.saveTarget;
+      const worldName = kv.get<SandboxBoot>("boot")?.world;
+      // No responsive daemon is needed for this last-chance push. A fresh
+      // capability is scoped to the task view recorded by the trusted host.
+      const worldError = target && worldName && this.#materializedWorld === worldName
+        ? await this.#retryUnsavedWorld({ ...target, worldName }, 30_000).catch(errorText)
+        : "No materialized workspace to publish";
+      if (!worldError) this.#meterLog("container_budget_world_saved", { run: draining.run });
+      if (unsaved) {
+        if (!worldError && !unsaved.driveError) {
+          await this.#tellUnsaved(unsaved, "saved").catch(() => false);
+          await this.#endUnsavedHold(unsaved);
+        } else {
+          await this.#preserveUnsaved(unsaved, true);
+        }
+      } else if (worldError && !kv.get(UNSAVED_SNAPSHOT_KEY) && !kv.get(BUDGET_SNAPSHOT_KEY)) {
+        // Ordinary release snapshots are optional (off in production). Use
+        // the disk copy only if publishing the files independently failed.
+        try {
+          const snapshot = await this.#recoverySnapshot("stella-budget");
+          kv.put(BUDGET_SNAPSHOT_KEY, snapshot);
+          await this.ctx.storage.sync();
+        } catch (error) {
+          this.#meterLog("container_budget_checkpoint_failed", {
+            run: draining.run, attempts, worldError: worldError.slice(0, 300), message: errorText(error),
+          });
+          if (attempts < UNSAVED_SNAPSHOT_ATTEMPTS) throw error;
+        }
+      }
+    } else if (unsaved) {
+      await this.#preserveUnsaved(unsaved, true);
     }
-    if (unsaved) await this.#preserveUnsaved(unsaved, true);
     if (this.ctx.storage.kv.get<number>(RELEASE_DUE_KEY) !== undefined) {
       console.log(
         JSON.stringify({
