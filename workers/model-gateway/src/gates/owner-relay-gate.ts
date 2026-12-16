@@ -28,8 +28,6 @@ import {
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
 
 import {
-  bucketSweepAt,
-  LEDGER_SWEEP_BUCKET_MS,
   LedgerStore,
   RESERVATION_LEASE_MS,
   type LedgerReserveArgs,
@@ -747,6 +745,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }
 
   private async flushExpiredTierLeases(now: number): Promise<void> {
+    let deferred = false;
     for (const lease of [...this.tierLeasesById.values()]) {
       if (lease.expiresAtMs > now) continue;
       if (lease.inFlightMicroCents <= 0) {
@@ -769,7 +768,9 @@ export class OwnerRelayGate extends DurableObject<Env> {
         now + TIER_RESERVE_LEASE_MS,
         now,
       );
+      deferred = true;
     }
+    if (deferred) await this.armFollowupAlarm();
   }
 
   private async reserveTierHoldDirect(args: {
@@ -1022,66 +1023,40 @@ export class OwnerRelayGate extends DurableObject<Env> {
     }
   }
 
-  private static readonly FOLLOWUP_ALARM_MIN_DELAY_MS = 5_000;
-
-  private nextFollowupAlarmAt(now: number): number | null {
-    const next = this.followups.nextAt(now);
-    return next === null
-      ? null
-      : Math.max(now + OwnerRelayGate.FOLLOWUP_ALARM_MIN_DELAY_MS, next);
+  private async armFollowupAlarm(): Promise<void> {
+    const next = this.followups.nextAt(Date.now());
+    if (next === null) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || next < current) await this.ctx.storage.setAlarm(next);
   }
 
-  private nextCancellationAlarmAt(now: number): number | null {
+  private async armCancellationAlarm(): Promise<void> {
     const next = this.ctx.storage.sql
       .exec<{
         at: number | null;
       }>("SELECT MIN(expires_at) AS at FROM managed_cancellations")
       .one().at;
-    return next === null ? null : bucketSweepAt(next, now, LEDGER_SWEEP_BUCKET_MS);
-  }
-
-  private nextAlarmAt(now = Date.now()): number | null {
-    const candidates = [
-      this.ledger.nextAlarmAt(now),
-      this.nextFollowupAlarmAt(now),
-      this.nextCancellationAlarmAt(now),
-    ].filter((at): at is number => at !== null);
-    return candidates.length > 0 ? Math.min(...candidates) : null;
-  }
-
-  private async armAlarmAt(at: number | null): Promise<void> {
-    if (at === null) return;
+    if (next === null) return;
     const current = await this.ctx.storage.getAlarm();
+    const at = Math.max(Date.now() + 1_000, next);
     if (current === null || at < current) await this.ctx.storage.setAlarm(at);
   }
 
-  private async armFollowupAlarm(): Promise<void> {
-    await this.armAlarmAt(this.nextFollowupAlarmAt(Date.now()));
-  }
-
-  private async armCancellationAlarm(): Promise<void> {
-    await this.armAlarmAt(this.nextCancellationAlarmAt(Date.now()));
-  }
-
-  private async rearmAfterAlarm(): Promise<void> {
-    const next = this.nextAlarmAt();
-    if (next !== null) await this.ctx.storage.setAlarm(next);
-  }
-
   async alarm(): Promise<void> {
-    const now = Date.now();
     this.ledger.expireSync();
-    this.ctx.storage.sql.exec(
-      "DELETE FROM managed_cancellations WHERE expires_at <= ?",
-      now,
-    );
     try {
-      await this.flushExpiredTierLeases(now);
+      await this.flushExpiredTierLeases(Date.now());
       await this.runDueFollowups();
       await flushUsageOutbox(this.ledger, billingControl(this.env));
     } finally {
-      await this.rearmAfterAlarm();
+      await this.ledger.rearmAfterAlarm();
+      await this.armFollowupAlarm();
     }
+    this.ctx.storage.sql.exec(
+      "DELETE FROM managed_cancellations WHERE expires_at <= ?",
+      Date.now(),
+    );
+    await this.armCancellationAlarm();
   }
 
   async cancelManagedRequest(
