@@ -7,9 +7,7 @@ import {
 import { RpcError } from "./errors.js";
 import type { Migration } from "./registry.js";
 
-// The reader can safely serve and erase the helper-host format. Placement is
-// activated separately, after this version is the rollback target.
-export const OWNER_WRITER_GENERATION = 12;
+export const OWNER_WRITER_GENERATION = 5;
 
 export const BASELINE_WRITER_FLOOR = 5;
 

@@ -12,7 +12,7 @@ const RETRY_MS = 2_000;
 
 type Ticket = { id: string; host?: HelperHost };
 type Held = Ticket & { checkAt: number };
-type Waiting = { resolve: (release: () => void) => void; reject: (error: unknown) => void; signal: AbortSignal; abort: () => void };
+type Waiting = { after: number; resolve: (release: () => void) => void; reject: (error: unknown) => void; signal: AbortSignal; abort: () => void };
 
 // The conversation alone issues permits. The holder lives only as long as the
 // actual model operation, but its ticket survives a restart of the issuer. A
@@ -35,16 +35,28 @@ export class HelperPermits {
         this.retire(id);
         reject(signal.reason);
       };
-      this.waiting.set(id, { resolve, reject, signal, abort });
+      // A root-local request dies with its issuer. Merge it into the persistent
+      // FIFO by remembering which remote tickets were already ahead of it;
+      // neither waiting for nor holding a local permit writes any rows.
+      const after = host ? 0 : this.ctx.storage.kv.get<number>(NEXT) ?? 0;
+      this.waiting.set(id, { after, resolve, reject, signal, abort });
       signal.addEventListener("abort", abort, { once: true });
+      if (!host) {
+        void this.pump().catch(error => {
+          if (!this.waiting.delete(id)) return;
+          signal.removeEventListener("abort", abort);
+          reject(error);
+        });
+        return;
+      }
       const submit = async () => {
         // Keep the same key across a lost reply. An old grant can never wake a
         // different generation, even if the object has already started again.
         while (this.waiting.has(id) && !this.directory.closed) {
           try {
             const began = performance.now();
-            const held = host ? await this.directory.root(host).claimHelperPermit(host, id) : await this.claim({ id });
-            if (host) console.info(JSON.stringify({ event: "helper_permit_claim", immediate: held, ms: performance.now() - began }));
+            const held = await this.directory.root(host).claimHelperPermit(host, id);
+            console.info(JSON.stringify({ event: "helper_permit_claim", immediate: held, ms: performance.now() - began }));
             if (held && !this.grant(id)) this.retire(id);
             return;
           } catch {
@@ -81,7 +93,7 @@ export class HelperPermits {
       try {
         if (this.directory.closed) return;
         if (host) await this.directory.root(host).returnHelperPermit(host, id);
-        else await this.release({ id });
+        else await this.pump();
       } catch {
         // The issuer also probes every persisted holder. With this token gone
         // grant() returns false, which completes an interrupted return.
@@ -112,7 +124,7 @@ export class HelperPermits {
     const row = kv.get<Held>(HELD + ticket.id);
     if (row) return this.matches(ticket, row);
     if (kv.get(TOKEN + ticket.id)) return false;
-    if (this.holders().length < HELPER_MODEL_PERMITS && ![...kv.list({ prefix: ORDER, limit: 1 })].length) {
+    if (this.holders().length + this.live.size < HELPER_MODEL_PERMITS && ![...kv.list({ prefix: ORDER, limit: 1 })].length) {
       kv.put(HELD + ticket.id, { ...ticket, checkAt: Date.now() + PROBE_MS });
       return true;
     }
@@ -157,10 +169,22 @@ export class HelperPermits {
   }
 
   private async pump(): Promise<void> {
-    const room = HELPER_MODEL_PERMITS - this.holders().length;
+    let room = HELPER_MODEL_PERMITS - this.holders().length - this.live.size;
     if (room <= 0 || this.directory.closed) return;
     const kv = this.ctx.storage.kv;
     const page = [...kv.list<Ticket>({ prefix: ORDER, limit: room })];
+    let remote = 0;
+    const local = this.waiting.entries();
+    let next = local.next();
+    while (room-- > 0) {
+      const ticket = page[remote];
+      if (ticket && (next.done || Number(ticket[0].slice(ORDER.length)) <= next.value[1].after)) remote++;
+      else if (!next.done) {
+        this.grant(next.value[0]);
+        next = local.next();
+      } else break;
+    }
+    page.length = remote;
     if (!page.length) return;
     this.ctx.storage.transactionSync(() => {
       for (const [key, ticket] of page) {
@@ -179,12 +203,18 @@ export class HelperPermits {
     return [HELD, ORDER].some(prefix => [...kv.list({ prefix, limit: 1 })].length > 0);
   }
 
-  async reconcile(): Promise<void> {
+  async reconcile(restarted = false): Promise<void> {
     if (this.directory.binding || this.directory.closed || !HELPER_MODEL_PERMITS) return;
-    const holders = this.holders();
-    const now = Date.now();
     const kv = this.ctx.storage.kv;
-    const due = holders.filter(row => row.checkAt <= now);
+    const holders = this.holders().filter(row => {
+      if (row.host || !restarted) return true;
+      // Old reader builds could persist local tickets. No in-memory holder
+      // survived the issuer reset; a hosted holder, however, still might.
+      kv.delete(HELD + row.id);
+      return false;
+    });
+    const now = Date.now();
+    const due = holders.filter(row => restarted || row.checkAt <= now);
     for (const row of due) kv.put(HELD + row.id, { ...row, checkAt: now + PROBE_MS });
     if (holders.length) await this.directory.arm(Math.min(...holders.map(row => row.checkAt > now ? row.checkAt - now : PROBE_MS)));
     await Promise.all(due.map(row => this.offer(row)));

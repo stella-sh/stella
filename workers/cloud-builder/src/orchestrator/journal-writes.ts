@@ -906,14 +906,21 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     this.piRuntime = undefined;
     const runtime = await pi?.catch(() => undefined);
     if (runtime) {
-      await runtime.discard().then(
-        (runs) => log("info", "pi_purge_discarded", { runs }),
-        (error: unknown) => {
-          log("error", "pi_purge_discard_failed", { message: errorMessage(error) });
-          this.piRuntime = pi;
-          throw error;
-        },
-      );
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          log("info", "pi_purge_discarded", { runs: await runtime.discard() });
+          break;
+        } catch (error) {
+          log("error", "pi_purge_discard_failed", { attempt, message: errorMessage(error) });
+          if (attempt === 2) {
+            // No acknowledgement. Fence all outstanding writers *before*
+            // deleting any storage. The caller's durable job retries against
+            // a fresh, sealed instance with the manifest and blob keys intact.
+            await this.ctx.storage.sync();
+            this.ctx.abort("Fencing a failed helper discard before erasure.");
+          }
+        }
+      }
     }
     if (!host && !(await this.helpers.erasePage())) {
       return { body: { purged: false, pending: 1 }, status: 202 };

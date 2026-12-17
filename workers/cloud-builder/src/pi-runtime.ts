@@ -3522,7 +3522,12 @@ export class PiConversationRuntime {
     const opening = this.#opening;
     this.#opening = undefined;
     const opened = await opening?.catch(() => undefined);
-    await opened?.harness.close(BACKGROUND_CONTEXT);
+    try {
+      await opened?.harness.close(BACKGROUND_CONTEXT);
+    } catch (error) {
+      this.#opening ??= opening;
+      throw error;
+    }
   }
 
   async discard(): Promise<number> {
@@ -3533,7 +3538,8 @@ export class PiConversationRuntime {
     const leases = [...this.#leases.keys()];
     const guards = [...this.#guards.values()];
     this.#guards.clear();
-    await this.close();
+    // A failed harness shutdown must not skip the grants or running holds.
+    const closed = await this.close().then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const authority = this.#state?.authority;
     await Promise.all(
       leases.map((agentConversationId) =>
@@ -3557,6 +3563,7 @@ export class PiConversationRuntime {
         }
       }),
     );
+    if (!closed.ok) throw closed.error;
     return runs.length;
   }
 }

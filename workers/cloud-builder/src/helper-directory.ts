@@ -1,3 +1,4 @@
+import { withTimeout } from "./owner-gate/support.js";
 import { piThreadKey } from "./orchestrator/constants.js";
 import type { PiThreadRecord } from "./orchestrator/types.js";
 import type { PiThreadStart } from "./cloud-agent-dispatch.js";
@@ -117,7 +118,12 @@ export class HelperDirectory {
       const bound = this.binding;
       if (this.closed || (bound && !sameHost(address, bound))) return false;
       if (!storage.kv.get(MEMBER + threadId)) {
-        if (!(await this.root(address).confirmHelperHost(address, threadId).catch(() => false))) return false;
+        // The platform kills the whole object if its input gate is held
+        // for 30 s. A late answer is harmless: only this block enrolls.
+        const confirmed = await withTimeout(
+          this.root(address).confirmHelperHost(address, threadId), 5_000, "Helper route confirmation timed out.",
+        ).catch(() => false);
+        if (!confirmed) return false;
         if (!bound) storage.kv.put(HOST_BINDING, address);
         storage.kv.put(MEMBER + threadId, true);
       }

@@ -259,6 +259,12 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
         this.ownerGeneration = host.ownerGeneration;
         return;
       }
+      if (this.helpers.closed) {
+        // The previous process may have aborted to fence a failed discard.
+        // Only the durable purge job should resume, not a turn or a lease.
+        this.sealed = true;
+        return;
+      }
       const agentsView =
         await this.ctx.storage.get<AgentsView>(AGENTS_VIEW_KEY);
       this.agentsViewStored = agentsView !== undefined;
@@ -290,9 +296,13 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
       }
     });
     this.readerReady = wake;
+    // Never probe a sibling while holding this object's input gate. Issuance
+    // continues to count an unacknowledged remote holder in the meantime.
+    ctx.waitUntil(wake.then(() => this.helperPermits.reconcile(true)));
     // Not awaited inside blockConcurrencyWhile: OwnerGate calls back into this object while it registers.
     ctx.waitUntil(
       wake.then(async () => {
+        if (this.helpers.closed) return;
         const identity = this.indexIdentity();
         const conversationId = this.conversationId();
         if (!identity || !conversationId) return;
