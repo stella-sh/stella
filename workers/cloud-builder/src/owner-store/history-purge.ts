@@ -1,4 +1,5 @@
 import { parseSessionKey } from "../claude-session-key.js";
+import { readOwnerState } from "./owner-state.js";
 import { releasingStub } from "../rpc-release.js";
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import { deleteThreadHistory, reclaimHistoryPage } from "./history-copy.js";
@@ -17,14 +18,16 @@ export const HISTORY_PURGE_READER: Migration = {
   ],
 };
 
+const COUNT_ATTEMPTS = 3;
 const THREADS = 64;
 const ROWS = 4096;
 // Check the session alias before removing its raw holder. A holder or route
 // already retired by a previous phase no longer qualifies on the next pass.
 const directories = ["claude_sessions", "history_routes", "agent_log_holders", "agent_threads"] as const;
 type Check = { id: string; table: number; after?: SqlValue };
-type Count = { id: string; rows: number; table: number; after?: SqlValue[] };
+type Count = { id: string; rows: number; table: number; after?: SqlValue[]; attempts?: number };
 type Position = {
+  generation: string; updated?: number; counting?: boolean; unknown?: number;
   legacy: boolean; phase: number; row: number; through?: number; check?: Check;
   counted?: string; count?: Count; threads: number; rows: number;
 };
@@ -81,6 +84,57 @@ const countHot = (db: OwnerDb, count: Count): boolean => {
   return true;
 };
 
+type Entry = { n: number; thread_id: string; updated_at?: number };
+// The three indexed directories need only rows from this conversation. The
+// thread index has a descending timestamp before its implicit ascending rowid;
+// finish the timestamp's ties, then seek straight into older timestamps.
+const directoryPage = (ctx: OwnerContext, conversation: string, p: Position, limit: number) => {
+  const table = directories[p.phase]!;
+  const { db } = ctx;
+  if (table === "claude_sessions") {
+    // No conversation index. Stop on *either* 4K inspected keys or 64 hits;
+    // do not read the next 4K repeatedly on a densely matching conversation.
+    p.through ??= db.one<{ n: number }>("SELECT coalesce(max(rowid),0) n FROM claude_sessions")!.n;
+    const rows: Entry[] = [];
+    let inspected = 0, last = p.row;
+    for (const row of ctx.storage.sql.exec<Entry & { conversation_id: string }>(
+      "SELECT rowid n,thread_id,conversation_id FROM claude_sessions WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?",
+      p.row, p.through, ROWS,
+    )) {
+      inspected++;
+      last = row.n;
+      if (row.conversation_id !== conversation && parseSessionKey(row.thread_id)?.conversation !== conversation) continue;
+      rows.push(row);
+      if (rows.length === limit) break;
+    }
+    return { rows, more: inspected === ROWS || rows.length === limit, last };
+  }
+  let rows: Entry[];
+  if (table === "agent_threads") {
+    if (p.updated === undefined) {
+      rows = db.all<Entry>(
+        `SELECT rowid n,thread_id,updated_at FROM agent_threads WHERE conversation_id=?
+         ORDER BY updated_at DESC,rowid LIMIT ?`, conversation, limit,
+      );
+    } else {
+      rows = db.all<Entry>(
+        `SELECT rowid n,thread_id,updated_at FROM agent_threads WHERE conversation_id=? AND updated_at=? AND rowid>?
+         ORDER BY rowid LIMIT ?`, conversation, p.updated, p.row, limit,
+      );
+      if (rows.length < limit) rows.push(...db.all<Entry>(
+        `SELECT rowid n,thread_id,updated_at FROM agent_threads WHERE conversation_id=? AND updated_at<?
+         ORDER BY updated_at DESC,rowid LIMIT ?`, conversation, p.updated, limit - rows.length,
+      ));
+    }
+  } else {
+    rows = db.all<Entry>(
+      `SELECT rowid n,thread_id FROM ${table} WHERE conversation_id=? AND rowid>? ORDER BY rowid LIMIT ?`,
+      conversation, p.row, limit,
+    );
+  }
+  return { rows, more: rows.length === limit, last: rows.at(-1)?.n ?? p.row };
+};
+
 const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
   const { db } = ctx;
   const budget = { left: ROWS };
@@ -110,21 +164,15 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
     delete p.check;
     return true;
   };
+  let left = p.check ? THREADS - 1 : THREADS;
   if (p.check && (!verify() || !budget.left)) return false;
-  let left = THREADS;
   while (p.phase < (p.legacy ? directories.indexOf("agent_log_holders") + 1 : directories.length)) {
     const table = directories[p.phase]!;
-    // A rowid high-water also prevents new unrelated work from extending
-    // this pass forever. Never filter a non-indexed conversation before LIMIT.
-    p.through ??= db.one<{ n: number }>(`SELECT coalesce(max(rowid),0) n FROM ${table}`)!.n;
-    const page = db.all<{ n: number; thread_id: string; conversation_id: string }>(
-      `SELECT rowid n,thread_id,conversation_id FROM ${table} WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?`,
-      p.row, p.through, left,
-    );
-    for (const { n, thread_id: id, conversation_id: tag } of page) {
+    const page = directoryPage(ctx, conversation, p, left);
+    for (const { n, thread_id: id, updated_at } of page.rows) {
       p.row = n;
+      if (updated_at !== undefined) p.updated = updated_at;
       left--;
-      if (tag !== conversation && !(table === "claude_sessions" && parseSessionKey(id)?.conversation === conversation)) continue;
       if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=? AND legacy=1 LIMIT 1", id) &&
           !db.one("SELECT 1 FROM history_routes WHERE thread_id=?", id)) continue;
       if (table === "agent_threads" && !["agent_log_holders", "history_routes", ...historyTables].some(
@@ -133,7 +181,11 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
       p.check = { id, table: 0 };
       if (!verify() || !budget.left) return false;
     }
-    if (!left) return false;
+    if (page.more) {
+      p.row = page.last;
+      return false;
+    }
+    delete p.updated;
     p.phase++;
     p.row = 0;
     delete p.through;
@@ -148,13 +200,14 @@ export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, 
   const saved = historyProgress(db, conversation);
   const legacy = !db.one("SELECT 1 FROM history_enabled");
   const p: Position = saved ? JSON.parse(saved.position) : {
-    legacy, phase: legacy ? directories.indexOf("agent_log_holders") : 0, row: 0, threads: 0, rows: 0,
+    generation: readOwnerState(db).generation, legacy, phase: legacy ? directories.indexOf("agent_log_holders") : 0, row: 0, threads: 0, rows: 0,
   };
   const persist = () => {
     db.run("INSERT OR REPLACE INTO history_purges VALUES(?,?)", conversation, JSON.stringify(p));
     return false;
   };
-  if (!ctx.storage.transactionSync(() => scan(ctx, conversation, p) || persist())) return false;
+  if (!p.counting && !ctx.storage.transactionSync(() => scan(ctx, conversation, p) || persist())) return false;
+  p.counting = true;
   // One bounded count per alarm, exactly once per distinct disputed key.
   const next = db.one<{ thread_id: string }>(
     "SELECT thread_id FROM history_disputes WHERE conversation_id=? AND thread_id>? AND retained IS NULL ORDER BY thread_id LIMIT 1",
@@ -162,16 +215,34 @@ export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, 
   );
   if (next) {
     const id = next.thread_id;
-    const count = p.count ??= { id, rows: 0, table: 0 };
+    const count: Count = p.count ??= { id, rows: 0, table: 0 };
     const route = db.one<{ incarnation: string }>("SELECT incarnation FROM history_routes WHERE thread_id=?", id);
+    let unknown = false;
     if (route) {
-      persist();
-      const rows = await releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).retainedRows();
-      if (!current()) return false;
-      count.rows = rows;
+      // Persist the attempt before yielding. A repeatedly unavailable child
+      // (even an eviction during RPC) must not block a deletion for a count.
+      unknown = (count.attempts ?? 0) >= COUNT_ATTEMPTS;
+      if (!unknown) {
+        count.attempts = (count.attempts ?? 0) + 1;
+        persist();
+        try {
+          const result = await Promise.race([
+            releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).retainedRows(),
+            scheduler.wait(2_000).then(() => undefined),
+          ]);
+          unknown = result === undefined;
+          if (result !== undefined) count.rows = result;
+        } catch {
+          unknown = true;
+        }
+        if (!current()) return false;
+        if (unknown && count.attempts < COUNT_ATTEMPTS) return false;
+      }
     } else if (!countHot(db, count)) return persist();
     if (db.one("SELECT 1 FROM agent_log_holders WHERE thread_id=?", id)) count.rows++;
-    db.run("UPDATE history_disputes SET retained=? WHERE conversation_id=? AND thread_id=?", count.rows, conversation, id);
+    // NULL is uncounted; -1 is terminal and included in the unknown tally.
+    db.run("UPDATE history_disputes SET retained=? WHERE conversation_id=? AND thread_id=?", unknown ? -1 : count.rows, conversation, id);
+    if (unknown) p.unknown = (p.unknown ?? 0) + 1;
     p.counted = id;
     p.threads++;
     p.rows += count.rows;
@@ -179,6 +250,6 @@ export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, 
     return persist();
   }
   db.run("DELETE FROM history_purges WHERE conversation_id=?", conversation);
-  if (p.threads) console.warn(JSON.stringify({ event: "conversation_purge_history_retained", threads: p.threads, rows: p.rows }));
+  if (p.threads) console.warn(JSON.stringify({ event: "conversation_purge_history_retained", threads: p.threads, rows: p.rows, unknown: p.unknown ?? 0 }));
   return true;
 };
