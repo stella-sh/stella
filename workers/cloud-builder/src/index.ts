@@ -9,6 +9,7 @@ export { EventShelf } from "./event-shelf.js";
 export { DriveCatalog } from "./drive-catalog.js";
 export { ThreadHistory } from "./thread-history.js";
 export { ArchiveCatalog } from "./archive-catalog.js";
+export { D1ReplicaReader } from "./d1-replica.js";
 export { GpuFleet } from "./gpu/fleet.js";
 export { AuthKeys } from "./auth/auth-keys.js";
 export { BillingControl } from "./billing/control.js";
