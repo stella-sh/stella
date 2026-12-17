@@ -23,6 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { detachSharedModules } from "./lib/own-modules.mjs";
 
 const root = path.resolve(import.meta.dir, "..");
 const workflowFile = path.join(root, ".github/workflows/ci.yml");
@@ -246,6 +247,7 @@ const run = (label, command, env, cwd) =>
 
 const started = performance.now();
 if (needsInstall && selected.length) {
+  if (detachSharedModules(root)) console.log("This checkout shared another one's node_modules; installing its own.");
   for (const [command, env] of installs) {
     const result = await run("install", command, env, root);
     if (!result.ok) {
