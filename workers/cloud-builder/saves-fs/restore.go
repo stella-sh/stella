@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"strings"
 	"sync"
 	"syscall"
@@ -36,6 +38,7 @@ type deferredFile struct {
 	verifies int
 	done     bool
 	failed   bool
+	skipped  bool
 	settling bool
 	waiters  []int32
 }
@@ -61,6 +64,8 @@ type restorer struct {
 	started  time.Time
 	failures int
 	failed   string
+	root     string
+	skipped  string
 }
 
 func logf(format string, args ...any) {
@@ -239,6 +244,9 @@ func (r *restorer) watch() {
 			r.mu.Lock()
 			file := r.byInode[[2]uint64{st.Dev, st.Ino}]
 			switch {
+			case file != nil && file.skipped:
+				r.mu.Unlock()
+				r.respond(event.Fd, false)
 			case file == nil || file.done:
 				r.mu.Unlock()
 				r.respond(event.Fd, true)
@@ -296,14 +304,16 @@ func (r *restorer) claim(file *deferredFile) job {
 	return job{file: file, from: from, to: to}
 }
 
+var superseded = errors.New("deferred version was superseded")
+
 func (r *restorer) fetch(j job) error {
 	var last error
 	for attempt := 1; attempt <= attempts; attempt++ {
 		if attempt > 1 {
 			time.Sleep(time.Duration(attempt*attempt) * 250 * time.Millisecond)
 		}
-		if last = r.fetchOnce(j); last == nil {
-			return nil
+		if last = r.fetchOnce(j); last == nil || last == superseded {
+			return last
 		}
 	}
 	return last
@@ -320,12 +330,23 @@ func (r *restorer) fetchOnce(j job) error {
 	if err != nil {
 		return err
 	}
+	if response.StatusCode == http.StatusNotFound {
+		response.Body.Close()
+		request.Header.Set("X-Stella-World-Deferred", url.PathEscape(j.file.Path))
+		response, err = r.client.Do(request)
+		if err != nil {
+			return err
+		}
+	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound && response.Header.Get("X-Stella-World-Superseded") == "1" {
+		return superseded
+	}
 	want := fmt.Sprintf("bytes %d-%d/%d", j.from, j.to, j.file.Size)
 	if response.StatusCode != http.StatusPartialContent || response.Header.Get("Content-Range") != want {
 		return fmt.Errorf("HTTP %d %q, wanted %q", response.StatusCode, response.Header.Get("Content-Range"), want)
 	}
-	buf := make([]byte, 1<<20)
+	buf := make([]byte, min(1<<20, j.to-j.from+1))
 	position := j.from
 	for {
 		n, readErr := io.ReadFull(response.Body, buf)
@@ -365,7 +386,7 @@ func verify(file *deferredFile) error {
 		return fmt.Errorf("size %d, wanted %d", st.Size, file.Size)
 	}
 	hash := sha256.New()
-	buf := make([]byte, 1<<20)
+	buf := make([]byte, min(1<<20, file.Size))
 	for offset := int64(0); offset < file.Size; {
 		n, err := unix.Pread(file.fd, buf, offset)
 		if err != nil {
@@ -383,10 +404,80 @@ func verify(file *deferredFile) error {
 	return nil
 }
 
+// Only remove our own placeholder. A concurrent pull may already have
+// installed the replacement. Leave a receipt outside the tool's writable
+// tree for an executor that indexed the gated inode before the 404.
+func (r *restorer) discard(file *deferredFile) error {
+	root, err := os.OpenRoot(r.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var held unix.Stat_t
+	if err := unix.Fstat(file.fd, &held); err != nil {
+		return err
+	}
+	if held.Nlink == 0 {
+		return nil
+	}
+	parent, err := root.OpenFile(path.Dir(file.Path), unix.O_PATH|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	if err := os.MkdirAll(r.skipped, 0o755); err != nil {
+		return err
+	}
+	if err := os.Chmod(r.skipped, 0o755); err != nil {
+		return err
+	}
+	key := sha256.Sum256([]byte(file.Sha256 + file.Path))
+	receipt := r.skipped + "/" + hex.EncodeToString(key[:])
+	if err := os.WriteFile(receipt, nil, 0o600); err != nil {
+		return err
+	}
+	// Claim the entry before checking its identity. A tool can replace it
+	// between stat and unlink; never unlink that replacement.
+	name, aside := path.Base(file.Path), r.skipped+"-hold-"+hex.EncodeToString(key[:])
+	if err := unix.Renameat2(int(parent.Fd()), name, unix.AT_FDCWD, aside, unix.RENAME_NOREPLACE); err != nil {
+		if errors.Is(err, unix.ENOENT) && unix.Fstat(file.fd, &held) == nil && held.Nlink == 0 {
+			return nil
+		}
+		return err
+	}
+	var st unix.Stat_t
+	if unix.Lstat(aside, &st) == nil && st.Nlink == 1 && st.Ino == held.Ino && st.Dev == held.Dev {
+		return unix.Unlink(aside)
+	}
+	if err := unix.Renameat2(unix.AT_FDCWD, aside, int(parent.Fd()), name, unix.RENAME_NOREPLACE); err != nil {
+		return fmt.Errorf("concurrent edit kept at %s: %w", aside, err)
+	}
+	if unix.Fstat(file.fd, &held) == nil && held.Nlink == 0 {
+		return nil
+	}
+	return errors.New("deferred placeholder moved")
+}
+
 func (r *restorer) landed(file *deferredFile, err error) {
 	r.mu.Lock()
 	if file.done || file.failed {
 		r.mu.Unlock()
+		return
+	}
+	// Stop scheduling this file; wait for all already claimed ranges to
+	// finish before closing the descriptor so it cannot be reused mid-write.
+	if err == superseded && !file.skipped {
+		file.skipped = true
+		file.left -= int((file.Size - file.next + rangeBytes - 1) / rangeBytes)
+		file.next = file.Size
+	}
+	if file.skipped {
+		file.left--
+		if file.left > 0 {
+			r.mu.Unlock()
+			return
+		}
+		r.settle(file, r.discard(file))
 		return
 	}
 	if err != nil {
@@ -443,7 +534,7 @@ func (r *restorer) settle(file *deferredFile, err error) {
 	r.wake.Broadcast()
 	r.mu.Unlock()
 	for _, waiter := range waiters {
-		r.respond(waiter, err == nil)
+		r.respond(waiter, err == nil && !file.skipped)
 	}
 }
 
@@ -494,6 +585,8 @@ func runRestore(args []string) {
 		auth:    auth,
 		started: time.Now(),
 		failed:  *failedFlag,
+		root:    *root,
+		skipped: *ready + ".skipped",
 		client: &http.Client{
 			Timeout: 3 * time.Minute,
 			// One connection per worker: ranges over a single HTTP/2 connection share its window.

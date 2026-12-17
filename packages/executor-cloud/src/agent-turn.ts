@@ -86,6 +86,7 @@ import {
 } from "./workspace-paths.js";
 import {
   pullWorldProjection,
+  worldPullNotice,
   pushWorldProjection,
   notSavedNotice,
   renewableWorldAccess,
@@ -356,10 +357,12 @@ export const runAgentTurn = (
           });
       };
 
+      let pullNotice: string | undefined;
       markTurnStep("worldPullStarted");
       const worldPullPromise: Promise<{ ok: true } | { ok: false; error: Error }> =
         pullWorldProjection({ root: workspaceRoot, access: input.world }).then(
-          () => {
+          (marker) => {
+            pullNotice = worldPullNotice(marker);
             markTurnStep("worldPulled");
             return { ok: true as const };
           },
@@ -399,7 +402,7 @@ export const runAgentTurn = (
           throw hydrated.error;
         }
         turnDrive = hydrated.turnDrive;
-        return turnDrive.notice || undefined;
+        return [turnDrive.notice, pullNotice].filter(Boolean).join("\n") || undefined;
       };
 
       const cloudSystemPrompt = CLOUD_GENERAL_PROMPT({
@@ -1001,7 +1004,8 @@ export const runAgentTurn = (
         );
       });
 
-      const savedNotice = (): string => (unsaved.size > 0 ? `\n\n${notSavedNotice([...unsaved])}` : "");
+      const savedNotice = (): string =>
+        (pullNotice ? `\n\n${pullNotice}` : "") + (unsaved.size > 0 ? `\n\n${notSavedNotice([...unsaved])}` : "");
       // Only the last push counts: once it lands, everything an earlier failed push missed is saved too.
       const saveReport = (): Pick<AgentTurnTerminalResult, "workspaceSave"> =>
         reportsSave
