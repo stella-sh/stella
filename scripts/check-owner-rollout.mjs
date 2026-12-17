@@ -31,6 +31,12 @@ const requireBase = () => {
   for (const id of ["history.1-routes", "history.1-upload-drain", "history.1-ownership", "event-shelf.1-read"]) requireReader(id);
   if (has(candidate, "history.2-transfer")) {
     for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read"]) requireReader(id);
+    const parser = "workers/cloud-builder/src/claude-session-key.ts";
+    if (!show("workers/cloud-builder/src/owner-store/history-owner.ts").includes("sessionOwnership(") ||
+        !show("workers/cloud-builder/src/admin/history-storage.ts").includes("sessionKeys") ||
+        show(parser) !== fs.readFileSync(path.join(root, parser), "utf8")) {
+      throw new Error("Deploy the matching desktop session-key reader and run its ownership audit before transfer.");
+    }
     const bridge = show("workers/cloud-builder/src/build-session/agent-log-bridge.ts");
     if (!bridge.includes("AGENT_LOG_OWNERSHIP_CONFLICT_REASON")) {
       throw new Error("Deploy the v17/v18 reader that retains disputed sandbox mirrors first.");
