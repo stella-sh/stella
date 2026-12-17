@@ -14,7 +14,7 @@ export function Keybind({ keys }: { keys: string | string[]; className?: string 
 }
 
 const BRAND_KEY_ALIASES: Record<string, string> = { chatgpt: "openai", "kimi-coding": "kimi", "vercel-ai-gateway": "vercel", "github-copilot": "githubcopilot", antigravity: "gemini" };
-const BRAND_TINTS: Record<string, string> = { openai: "#10a37f", openrouter: "#6467f2" };
+const BRAND_TINTS: Record<string, string> = { openrouter: "#6467f2" };
 
 /** desktop-ui's `BrandIcon`: Stella's mark, Claude's mark, a provider's colour or tinted glyph, or a box. */
 export function BrandIcon({ brand, size = 16, color }: { brand: string; size?: number; className?: string; color?: string }) {
