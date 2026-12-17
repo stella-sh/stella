@@ -371,7 +371,10 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       return json({ ok: true }, 202);
     }
     if (url.pathname === AGENT_REPORT_TARGET_PATH) {
-      return this.handleAgentReportTarget(request);
+      // A report asks for the brain holder, then posts a turn. Both paths
+      // call the owner back (e.g. devices). Start from here, not the owner's
+      // running drain; the next report must not inherit this round trip.
+      return await this.depthRecovery.start(() => this.handleAgentReportTarget(request), request.signal);
     }
     if (url.pathname === CONVERSATION_BACKGROUND_TURNS_PATH) {
       return this.handleBackgroundTurns(request);
@@ -663,6 +666,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       return await this.cancelExactChatTurn(cancellation);
     }
     if (url.pathname !== "/turn") return json({ error: "Not found." }, 404);
+    if (request.headers.get(HEADER_TURN_AUTH_KIND) === "service") {
+      return await this.depthRecovery.start(() => this.handleTurnStart(request), request.signal);
+    }
     return await this.handleTurnStart(request);
   }
 
