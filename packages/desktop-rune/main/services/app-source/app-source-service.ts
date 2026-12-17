@@ -377,6 +377,32 @@ const holdsRepository = async (dir: string): Promise<boolean> => {
   };
   return walk(dir, 0);
 };
+/** How much set-aside files may take before the oldest go: below it, nothing set aside is ever deleted. */
+const SET_ASIDE_ROOM = 1024 ** 3;
+const sizeOf = async (target: string): Promise<number> => {
+  const stat = await fs.lstat(target).catch(() => null);
+  if (!stat) return 0;
+  if (!stat.isDirectory()) return stat.size;
+  let total = 0;
+  for (const entry of await fs.readdir(target).catch(() => [] as string[])) total += await sizeOf(path.join(target, entry));
+  return total;
+};
+/**
+ * What an update set aside (files nobody committed in the checkout, edits the source syncer found) may be the only copy
+ * of someone's work, and nobody is told it moved. So it stays while it takes little room; only past SET_ASIDE_ROOM do
+ * the oldest folders over 30 days go, and never one that holds a repository (someone's own, or a whole .git set aside).
+ */
+const sweepSetAside = async (root: string, now: number) => {
+  const entries = await fs.readdir(root).catch(() => [] as string[]);
+  const sized = await Promise.all(entries.map(async (entry) => ({ entry, at: Number(entry), size: await sizeOf(path.join(root, entry)) })));
+  let total = sized.reduce((sum, { size }) => sum + size, 0);
+  for (const { entry, at, size } of sized.filter(({ at }) => Number.isFinite(at)).sort((a, b) => a.at - b.at)) {
+    if (total <= SET_ASIDE_ROOM || now - at <= KEPT_DRAFT_KEEP_MS) break;
+    if (await holdsRepository(path.join(root, entry))) continue;
+    await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
+    total -= size;
+  }
+};
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const CATCH_UP_SUBJECT = "Catch up with Stella on your other computers";
@@ -2289,7 +2315,7 @@ export class AppSourceService {
 
   // A file nobody committed in the checkout (a task's scratch script written by a relative path, say) is part of no
   // version, yet the launcher refuses to sign while one is there, so every update and draft would be taken back on
-  // it, again and again. Move such files under <git common dir>/stella-set-aside/<time>/, kept 30 days, before a move.
+  // it, again and again. Move such files under <git common dir>/stella-set-aside/<time>/ before a move (kept: sweepSetAside).
   private async setStraysAside(cwd: string) {
     const listed = await gitRaw(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
     if (listed.code !== 0) return;
@@ -2320,13 +2346,7 @@ export class AppSourceService {
       to: target,
       ...(left.length > 0 ? { left: left.length, failed: left.slice(0, 3).join("; ") } : {}),
     });
-    for (const entry of await fs.readdir(root).catch(() => [] as string[])) {
-      const at = Number(entry);
-      // A folder holding a repository (someone's own, or a whole .git set aside) is never deleted by age.
-      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS && !(await holdsRepository(path.join(root, entry)))) {
-        await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
-      }
-    }
+    await sweepSetAside(root, now);
   }
 
   // Another ready draft that already holds this one (a draft built on top of it): putting that one in brings this
