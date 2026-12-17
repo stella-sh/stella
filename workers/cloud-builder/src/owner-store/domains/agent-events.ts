@@ -19,7 +19,7 @@ import { addWriteScope, registerIncrementalView, withWriteScope, type FlushDelta
 
 type Row = Record<string, SqlValue>;
 
-type EventRow = {
+export type EventRow = {
   seq: number;
   event_key: string;
   kind: string;
