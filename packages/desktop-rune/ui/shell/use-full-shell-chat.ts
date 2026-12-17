@@ -29,6 +29,8 @@ import { buildActivityTasks } from "@/features/chat/lib/event-transforms";
 import { useCapturedChatContext } from "./use-captured-chat-context";
 import { useTurnHandoff } from "./use-turn-handoff";
 import { useChatScrollManagement } from "@/chat/use-chat-scroll-management";
+import { sendLift } from "@/chat/send-lift";
+import { getResolvedReduceMotion } from "@/shared/lib/interface-preferences";
 import { useAgentInputRouting } from "./use-agent-input-routing";
 import { useStellaSendMessageBridge } from "./use-stella-send-message-bridge";
 import { useChatStore } from "@/context/chat-store-context";
@@ -882,11 +884,12 @@ export function useFullShellChat({
     const submittedSelectedText = selectedText;
     const submittedChatContext = chatContext;
     if (submittedMessage.trim()) revealChatOverCatalogApp();
+    let lifted: string | null = null;
     await sendMessage({
       text: submittedMessage,
       selectedText: submittedSelectedText,
       chatContext: submittedChatContext,
-      onClear: () => {
+      onClear: (sent) => {
         if (activeConversationIdRef.current !== submittedConversationId) {
           if (submittedConversationId) {
             composerTabMemory.set(submittedConversationId,
@@ -898,6 +901,11 @@ export function useFullShellChat({
             );
           }
           return;
+        }
+        // The words lift out of the composer into the row's bubble (chat/send-lift.tsx).
+        if (sent && !getResolvedReduceMotion()) {
+          lifted = sent.id;
+          sendLift.begin(sent.id, sent.text);
         }
         setMessage("");
         setSelectedText(null);
@@ -912,6 +920,7 @@ export function useFullShellChat({
         }
       },
       onRestore: () => {
+        if (lifted) sendLift.cancel(lifted);
         if (activeConversationIdRef.current !== submittedConversationId) {
           if (submittedConversationId) {
             const remembered: Partial<TabComposerMemory> =

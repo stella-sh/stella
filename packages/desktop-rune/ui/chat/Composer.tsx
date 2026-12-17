@@ -37,6 +37,7 @@ import { attachPathsToContext } from "./attach-paths";
 import { rune } from "./engine";
 import { useComputerModelKnown } from "../settings/model-preferences";
 import { CHAT_GLIDE } from "./glide";
+import { sendLift, useSendLiftHolding } from "./send-lift";
 import { composerTabMemory } from "../shell/composer-tab-memory";
 import { estimateTextWidth } from "@stella/views/format";
 
@@ -502,7 +503,9 @@ function ComposerImpl({
   const onMicFocus = useCallback((isFocused: boolean) => {
     if (isFocused) dictationRef.current.prewarm({ microphone: true });
   }, []);
+  useEffect(() => () => sendLift.dropField(inputId), [inputId]);
   const onInputFocus = useCallback((isFocused: boolean) => {
+    if (isFocused) sendLift.noteActive(inputId);
     if (isFocused) dictationRef.current.prewarm();
     else {
       composerTabMemory.flush();
@@ -613,8 +616,21 @@ function ComposerImpl({
   const addTitle = t("app.chat.composer.add");
   const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
+  // Where the field's first line of text starts, for a sent message's lift out of it (send-lift.tsx).
+  const liftHolding = useSendLiftHolding(inputId);
+  const fieldPadX = isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X;
+  const fieldPadTop = isExpanded ? FIELD_PAD_TOP : 3.5;
+  const fieldInset = useRef({ x: fieldPadX, top: fieldPadTop });
+  fieldInset.current = { x: fieldPadX, top: fieldPadTop };
+  const onFieldLayout = useCallback(
+    (r: { x: number; y: number; w: number; h: number }) => {
+      const inset = fieldInset.current;
+      sendLift.noteField(inputId, { x: r.x + inset.x, y: r.y + inset.top, w: Math.max(0, r.w - inset.x * 2), h: r.h });
+    },
+    [inputId],
+  );
   const field = (
-    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize}>
+    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize} onLayout={onFieldLayout}>
       {pill.measure}
       {wrap.measure}
       <ComposerTextarea
@@ -622,13 +638,14 @@ function ComposerImpl({
         value={fieldValue}
         dictationPartial={dictation.partial}
         dictating={dictationInFlight}
-        placeholder={placeholder}
+        label={placeholder}
+        placeholder={liftHolding ? "" : placeholder}
         disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}
         minLines={isExpanded ? wrap.minLines : undefined}
-        pt={isExpanded ? FIELD_PAD_TOP : 3.5}
+        pt={fieldPadTop}
         pb={isExpanded ? FIELD_PAD_BOTTOM : 3.5}
-        px={isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X}
+        px={fieldPadX}
         maxH={INPUT_MAX_H}
         marks={mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
