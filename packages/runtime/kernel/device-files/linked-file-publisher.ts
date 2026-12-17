@@ -12,6 +12,8 @@ import {
   deviceFileCopyDrivePath,
   deviceFileLinkedPath,
 } from "@stella/contracts/device-files";
+import { documentAssetPaths } from "@stella/contracts/document-asset-paths";
+import { DOCUMENT_ASSET_LIMITS, isAssetDocumentPath } from "@stella/contracts/html-relative-assets";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import {
   EVIDENCE_THUMBNAIL_CONTENT_TYPE,
@@ -334,6 +336,7 @@ export const createLinkedFilePublisher = (deps: {
   const publishPaths = async (
     paths: string[],
     job: PublishJob,
+    assets: Map<string, { remaining: number }>,
     viewLinks?: Record<string, string>,
   ): Promise<void> => {
     const stillSameOwner = (token = deps.getAuthToken()) => {
@@ -353,8 +356,6 @@ export const createLinkedFilePublisher = (deps: {
     try {
       const records: DeviceFileRecordInput[] = [];
       const settled = new Map<string, string>();
-      // Only explicit targets. Do not enumerate directories, parse linked documents
-      // for more targets, or walk the computer when another device signs in.
       const pendingFiles = paths.filter(recordablePath);
       // Ask once per batch, never cache eligibility across account/device changes.
       // A failed check still allows an owner to open the original via its live grant.
@@ -420,7 +421,9 @@ export const createLinkedFilePublisher = (deps: {
               }
               continue;
             }
-            if (stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes && !(await canCopy())) {
+            const budget = assets.get(sourcePath);
+            if (stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes &&
+                (!(await canCopy()) || (budget && stat.size > budget.remaining))) {
               // Do not orphan a retained copy when the account returns to one device.
               // Re-linking after a second sign-in must still be able to promote a live-only file.
               if (unchanged && (await registeredPaths()).has(sourcePath)) continue;
@@ -428,6 +431,7 @@ export const createLinkedFilePublisher = (deps: {
               continue;
             }
             if (!stillSameOwner()) return;
+            if (budget && stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes) budget.remaining -= stat.size;
             const reserveBytes =
               stat.size <= DEVICE_FILE_COPY_LIMITS.maxFileBytes
                 ? stat.size
@@ -490,13 +494,45 @@ export const createLinkedFilePublisher = (deps: {
     return baseUrl && ownerScope ? { baseUrl, ownerScope } : null;
   };
 
+  // Ask only about paths the linked document names. Never enumerate a folder,
+  // follow a symlink, or treat a discovered document as another root to crawl.
+  const referencedFiles = async (paths: string[], job: PublishJob) => {
+    const extra = new Map<string, { remaining: number }>();
+    const direct = new Set(paths);
+    let scanBytes = 8 * 1024 * 1024;
+    const readText = async (file: string) => {
+      if (!recordablePath(file) || !scanBytes) return null;
+      const current = currentJob();
+      if (current?.ownerScope !== job.ownerScope || current.baseUrl !== job.baseUrl) return null;
+      const read = await readBounded(file, Math.min(scanBytes, DOCUMENT_ASSET_LIMITS.maxDocumentBytes), deps.stellaDataDir).catch(() => null);
+      if (!read) return null;
+      scanBytes -= read.sizeBytes;
+      return read.bytes.toString("utf8");
+    };
+    for (const file of direct) {
+      if (!scanBytes || extra.size >= DOCUMENT_ASSET_LIMITS.maxPerPublish) break;
+      if (!isAssetDocumentPath(file) || drivePathInFolder(file)) continue;
+      const text = await readText(file);
+      if (!text) continue;
+      const budget = { remaining: 64 * 1024 * 1024 };
+      const refs = await documentAssetPaths(file, text, readText).catch(() => []);
+      for (const asset of refs) {
+        if (extra.size >= DOCUMENT_ASSET_LIMITS.maxPerPublish) break;
+        if (!direct.has(asset) && !extra.has(asset)) extra.set(asset, budget);
+      }
+    }
+    return extra;
+  };
   // Serialize across messages and saves, bounding each batch of uploads.
   const enqueue = (paths: string[], job: PublishJob, links?: Record<string, string>) => {
     const batchSize = DEVICE_FILE_COPY_LIMITS.publishBatchSize;
     const run = queue.then(async () => {
-      for (let start = 0; start < paths.length; start += batchSize) {
+      const assets = await referencedFiles(paths, job);
+      // Register the children first so the document is ready on first open.
+      const all = [...assets.keys(), ...paths];
+      for (let start = 0; start < all.length; start += batchSize) {
         try {
-          await publishPaths(paths.slice(start, start + batchSize), job, links);
+          await publishPaths(all.slice(start, start + batchSize), job, assets, links);
         } catch (error) {
           deps.onLog?.("device_files_record_failed", {
             message: error instanceof Error ? error.message : String(error),
@@ -532,7 +568,7 @@ export const createLinkedFilePublisher = (deps: {
       if (current?.ownerScope !== job.ownerScope || current.baseUrl !== job.baseUrl) {
         throw new Error("The signed-in account changed before these files were linked.");
       }
-      return links;
+      return Object.fromEntries(paths.filter((file) => links[file]).map((file) => [file, links[file]!]));
     },
     idle: () => queue,
   };
