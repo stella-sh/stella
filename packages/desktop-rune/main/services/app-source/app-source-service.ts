@@ -1237,29 +1237,66 @@ export class AppSourceService {
 
   /** Update, pressed while updates wait for nobody to be at the computer: those go in now. */
   async applyIdle(): Promise<AppSourceActionResult> {
-    const idle = [...this.waits].filter(([, wait]) => wait.idle).map(([what]) => what);
+    // Only what is still offered: a wait whose change went in, was replaced or is gone is dropped first, not pressed.
+    this.pruneWaits();
+    const idle = [...this.waits].filter(([, wait]) => wait.idle);
     let background = false;
     // The first may relaunch Stella: a version behind it is remembered as asked for, so it goes in after that too.
     const version = this.offeredVersion;
-    if (idle.length > 1 && version && idle.some((what) => what.startsWith("version:"))) {
+    if (idle.length > 1 && version && idle.some(([what]) => what.startsWith("version:"))) {
       await this.want({ kind: "version", version, from: null, at: Date.now() }).catch(() => "unsaved" as const);
     }
-    for (const what of idle) {
+    for (const [what, wait] of idle) {
       if (this.disposed) return { ok: true, background: true };
-      const change = this.accountChange;
-      const draft = what.startsWith("draft:")
-        ? (this.state.waiting.find((offer): offer is AppSourceDraftOffer => offer.kind === "draft" && offer.key === what)?.name ??
-          what.slice("draft:".length))
-        : this.state.waiting.find((offer) => offer.kind === "version")?.draft;
-      const result = what.startsWith("account:")
-        ? await this.applyAccountNow(change)
-        : draft
-          ? await this.applyDraft(draft)
-          : await this.applyUpstream();
+      const target = this.idleTarget(what, wait.key);
+      if (!target) {
+        this.dropWait(what, "nothing-offered");
+        continue;
+      }
+      const result =
+        target.kind === "account"
+          ? await this.applyAccountNow(this.accountChange)
+          : target.kind === "draft"
+            ? await this.applyDraft(target.name)
+            : await this.applyUpstream();
+      // Gone meanwhile (taken in another way, removed, replaced): nothing is left to put in, so nothing to say.
+      if (!result.ok && result.reason === "gone") {
+        this.dropWait(what, "gone");
+        continue;
+      }
       if (!result.ok && result.reason !== "nothing") return result;
       if (result.ok && result.background) background = true;
     }
     return { ok: true, ...(background ? { background: true } : {}) };
+  }
+
+  /**
+   * What an idle wait puts in, by the candidate that waits (`key`), not by parsing its label: a draft candidate's key is
+   * its sha (with the version it waits on for one made on an older version), never a draft name. Null once nothing
+   * waiting matches it any more.
+   */
+  private idleTarget(what: string, key: string): { kind: "draft"; name: string } | { kind: "account" } | { kind: "version" } | null {
+    if (what.startsWith("account:")) return this.accountChange ? { kind: "account" } : null;
+    if (what.startsWith("draft:")) {
+      if (key.startsWith("wanted:")) {
+        const name = what.slice("draft:".length);
+        return this.intent?.wanted.some((entry) => entry.kind === "draft" && entry.name === name) ? { kind: "draft", name } : null;
+      }
+      const offer = this.state.waiting.find(
+        (entry): entry is AppSourceDraftOffer => entry.kind === "draft" && this.draftAutoKey(entry) === key,
+      );
+      return offer ? { kind: "draft", name: offer.name } : null;
+    }
+    const draft = this.state.waiting.find((offer) => offer.kind === "version")?.draft;
+    return draft ? { kind: "draft", name: draft } : { kind: "version" };
+  }
+
+  private dropWait(what: string, why: string) {
+    const wait = this.waits.get(what);
+    if (!wait) return;
+    this.waits.delete(what);
+    this.options.log("app-source.update-wait-dropped", { what, why, waitedMs: Date.now() - wait.since });
+    this.publish(this.state);
   }
 
   private async applyAccountNow(change: AppSourceService["accountChange"]): Promise<AppSourceActionResult> {
@@ -1274,6 +1311,8 @@ export class AppSourceService {
     const result = await this.exclusive((cwd) =>
       this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),
     );
+    // Gone (taken another way, removed, replaced): what still offers it is out of date, so the window catches up now.
+    if (!result.ok && result.reason === "gone") void this.refresh();
     // Update was pressed while something passing held it (a reply, a swap finishing, the draft just changed): keep
     // the wish and put it in as soon as it can go, rather than refusing a press the user can only repeat.
     if (result.ok || result.reason !== "in-progress" || !this.options.installed) return result;
@@ -1340,6 +1379,8 @@ export class AppSourceService {
       throw new PlainFailure("in-progress", `The draft "${name}" is still being worked on.`);
     }
     if (found.code !== 0) {
+      const exists = await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+      if (exists.code !== 0 && !exists.stderr.trim()) throw new PlainFailure("gone", `The draft "${name}" no longer exists.`);
       throw new Error(found.stderr.trim() || `git rev-parse ${ref} failed`);
     }
     const [now = "", subject = ""] = found.stdout.trim().split("\0");
@@ -3298,15 +3339,24 @@ export class AppSourceService {
   }
 
   private autoCandidates(): AutoCandidate[] {
+    const candidates = this.pruneWaits();
     const state = this.state;
-    if (state.busy || state.merging) return [];
+    return state.busy || state.merging ? [] : candidates;
+  }
+
+  /**
+   * One that went in, was skipped or was replaced by a newer one waits for nothing any more. Pruned whenever the state
+   * is read again, busy or not and whatever the auto-taker is doing, so Update never shows for a wait with nothing behind it.
+   */
+  private pruneWaits(): AutoCandidate[] {
+    const state = this.state;
     const candidates = [...this.draftCandidates(state), this.wantedCandidate(state), this.versionCandidate(), this.accountCandidate()].filter(
       (candidate): candidate is AutoCandidate => candidate !== null,
     );
-    // One that went in, was skipped or was replaced by a newer one waits for nothing any more.
     const stale = [...this.waits].filter(([, wait]) => !candidates.some((candidate) => candidate.key === wait.key));
     if (stale.length > 0) {
       for (const [what] of stale) this.waits.delete(what);
+      this.options.log("app-source.update-waits-pruned", { what: stale.map(([what]) => what.slice(0, 32)).join(",") });
       this.publish(this.state);
     }
     return candidates;
@@ -3977,7 +4027,7 @@ export class AppSourceService {
 
   private waitsFor(offer: AppSourceWaiting): AppSourceWaitsFor | undefined {
     const what = offer.kind === "draft" ? `draft:${offer.name}` : offer.key.slice(0, "version:".length + 12);
-    const wait = this.waits.get(what) ?? this.waits.get(offer.kind === "draft" ? offer.key : PLAIN_WAIT);
+    const wait = this.waits.get(what) ?? this.waits.get(offer.kind === "draft" ? this.draftAutoKey(offer) : PLAIN_WAIT);
     if (wait?.idle) return "idle";
     return offer.adding ? this.refused.get(`wanted:${what}`) : undefined;
   }
@@ -4024,6 +4074,7 @@ export class AppSourceService {
             busy: this.busy,
             ...(this.heldFor ? { heldFor: this.heldFor } : {}),
           });
+          if (this.options.installed) this.pruneWaits();
           this.auto.wake();
         } catch (error) {
           this.options.log("app-source.refresh-failed", {
