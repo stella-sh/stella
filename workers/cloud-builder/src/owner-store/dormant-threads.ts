@@ -1,3 +1,4 @@
+import { parseSessionKey } from "../claude-session-key.js";
 import { dormantCard } from "./thread-card.js";
 import type { ThreadRow } from "./domains/agent-threads.js";
 import { archiveRead } from "./archive-read.js";
@@ -283,8 +284,8 @@ export const eraseDormant = (db: OwnerDb, jobs: OwnerJobs, kind: "conversation" 
   if (kind === "thread") db.run("DELETE FROM dormant_recent WHERE thread=?", target);
   else
     db.run(
-      "DELETE FROM dormant_recent WHERE thread IN (SELECT thread_id FROM agent_threads WHERE conversation_id=?)",
-      target,
+      "DELETE FROM dormant_recent WHERE thread IN (SELECT thread_id FROM agent_threads WHERE conversation_id=? UNION SELECT thread_id FROM history_routes WHERE conversation_id=?)",
+      target, target,
     );
 };
 const cancelStage = (ctx: OwnerContext) => {
@@ -598,6 +599,11 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
     add(key);
   };
   const ids = idsIn(args);
+  // A dormant helper must still veto a session for a different conversation.
+  if (name.startsWith("claudeSessions.") && typeof hotId === "string") {
+    const helper = parseSessionKey(hotId)?.helper;
+    if (helper) ids.add(tkey(helper));
+  }
   // A paused schedule may target an old helper. Reactivation and run-now
   // carry only the schedule id; resolve both endpoints before validation.
   const scheduleId = (args as { scheduleId?: string } | undefined)?.scheduleId;

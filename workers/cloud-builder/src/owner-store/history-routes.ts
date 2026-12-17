@@ -12,7 +12,9 @@ import {
   HISTORY_READER,
   COPY_JOB,
   copyJob,
-  abortCopy,
+  DELETE_JOB,
+  deleteThreadHistory,
+  retireHistory,
   copying,
   handoffKey,
   inflightKey,
@@ -22,7 +24,7 @@ import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from
 import { enforceOwnerRateLimit } from "./rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
 
-const DELETE_JOB = "history.retire";
+export { deleteThreadHistory } from "./history-copy.js";
 type Route = { incarnation: string; conversation_id: string; epoch: number; legacy: number };
 const routeFor = (db: OwnerDb, thread: string) =>
   db.one<Route>("SELECT incarnation, conversation_id, epoch, legacy FROM history_routes WHERE thread_id = ?", thread);
@@ -60,6 +62,10 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     throw new RpcError("NOT_FOUND", "This conversation was deleted.");
   }
   let route = routeFor(db, threadId);
+  // Released desktops send supersede only after tag. A delayed delivery
+  // must not recreate an unscoped route after the session was erased.
+  if (name === "claudeSessions.supersede" && !route && db.one("SELECT 1 FROM history_enabled") &&
+      !db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? LIMIT 1", threadId)) throw sessionErased();
   const retiring = !route && db.one("SELECT 1 FROM history_deletions WHERE legacy = 1 AND thread_id = ?", threadId);
   if (retiring && !write) throw new RpcError("NOT_FOUND", "This history was erased.");
   // The reader release never creates a route. Once activated, even the
@@ -247,31 +253,6 @@ export const routeHistory = (registry: OwnerRegistry): void => {
         return name === "claudeSessions.commitStaged" ? routedCommit(ctx, raw, invoke) : invoke(raw);
       });
   }
-};
-
-// This is an outbox, not a job payload. It survives conversation purge, reset
-// and removal of every source row, including the route and in-progress copy.
-export const retireHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string, legacy = false): void => {
-  const route = routeFor(db, threadId);
-  const id = route?.incarnation ?? abortCopy(db, threadId);
-  if (!id && !legacy) return;
-  db.run(
-    "INSERT OR IGNORE INTO history_deletions(incarnation, thread_id, legacy) VALUES(?, ?, ?)",
-    id ?? `legacy:${crypto.randomUUID()}`,
-    threadId,
-    route?.legacy ?? 1,
-  );
-  db.run("DELETE FROM history_routes WHERE thread_id = ?", threadId);
-  jobs.schedule(DELETE_JOB, 0, {}, { id: DELETE_JOB });
-};
-
-/** Remove the authority first, before any deletion I/O. A reincarnation
- * cannot inherit the route, the import cursor or a deleter's R2 prefix. */
-export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string): void => {
-  retireHistory(db, jobs, threadId, true);
-  // Bulk source tables are drained by the outbox. They are no longer visible
-  // and can be millions of rows even when the conversation is tiny.
-  db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
 };
 
 export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {

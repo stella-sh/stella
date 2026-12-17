@@ -1,3 +1,4 @@
+import { parseSessionKey, sessionOwnership } from "../claude-session-key.js";
 import { AGENT_LOG_OWNERSHIP_CONFLICT_REASON, agentLogDeviceHolder } from "@stella/contracts/backend/agent-logs";
 import { RpcError } from "./errors.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader } from "./registry.js";
@@ -6,7 +7,7 @@ type Home = { conversation_id: string };
 
 // A ticket is a lease on I/O, never a directory entry. A session tag can be
 // stale too. Start with the server's canonical row, then the holder/route.
-export const historyHome = (db: OwnerDbReader, thread: string) => {
+const historyHome = (db: OwnerDbReader, thread: string) => {
   const canonical = db.one<Home>("SELECT conversation_id FROM agent_threads WHERE thread_id=?", thread);
   const holder = db.one<Home & { holder: string }>("SELECT conversation_id,holder FROM agent_log_holders WHERE thread_id=?", thread);
   const route = db.one<Home>("SELECT conversation_id FROM history_routes WHERE thread_id=?", thread);
@@ -14,6 +15,34 @@ export const historyHome = (db: OwnerDbReader, thread: string) => {
   const disputed = !!((holder && holder.conversation_id !== conversation) ||
     (route?.conversation_id && route.conversation_id !== conversation));
   return { conversation, holder: holder?.holder, disputed };
+};
+
+// A matching session key is independent evidence even if the helper hasn't
+// synced yet, or if the conversation's directory has already been purged.
+// Compare the helper's *conversation*, not its current device: old sessions
+// persist across moves. A disagreement with either directory wins.
+const sessionHome = (db: OwnerDbReader, wireKey: string, tag: string) => {
+  const key = parseSessionKey(wireKey);
+  if (!key) return;
+  const thread = key.helper && db.one<Home>("SELECT conversation_id FROM agent_threads WHERE thread_id=?", key.helper);
+  const holder = key.helper && db.one<Home>("SELECT conversation_id FROM agent_log_holders WHERE thread_id=?", key.helper);
+  const outcome = sessionOwnership(key, tag, thread && thread.conversation_id, holder && holder.conversation_id);
+  return outcome === "mismatch" || outcome === "unreadable" ? undefined : key.conversation;
+};
+
+// The mover checks every tagged row as it streams; purge checks all remaining
+// tags synchronously. A route published after that check retains the proof
+// when the legacy rows are gone. Recheck the helper if it has since appeared.
+export const sourceHome = (db: OwnerDbReader, thread: string) => {
+  const home = historyHome(db, thread);
+  const session = db.one<Home>("SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1", thread);
+  const tag = session?.conversation_id ?? (!home.holder && thread.includes(":") ? home.conversation : undefined);
+  if (tag === undefined) return home;
+  const conversation = sessionHome(db, thread, tag);
+  return {
+    conversation: home.conversation || conversation,
+    disputed: home.disputed || !conversation || (!!home.conversation && home.conversation !== conversation),
+  };
 };
 
 // Pre-activation clients still deliver through the original hot tables. The
@@ -35,6 +64,8 @@ export const assertHistoryWrite = (
 ): void => {
   const home = historyHome(ctx.db, thread);
   if (home.disputed || (home.conversation && home.conversation !== conversation) ||
+      (device !== undefined && (!sessionHome(ctx.db, thread, conversation) ||
+        ctx.db.one("SELECT 1 FROM history_conflicts WHERE thread_id=?", thread))) ||
       (!home.conversation && ctx.db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation))) {
     return historyDisagreement(ctx, "This history belongs to another conversation.");
   }
@@ -53,7 +84,7 @@ export const quarantineHistory = (db: OwnerDb, thread: string): void => {
 
 export const ownsHistory = (db: OwnerDb, thread: string, conversation: string): boolean => {
   if (db.one("SELECT 1 FROM history_conflicts WHERE thread_id=?", thread)) return false;
-  const home = historyHome(db, thread);
+  const home = sourceHome(db, thread);
   if (home.disputed || home.conversation !== conversation ||
       db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation) ||
       db.one("SELECT 1 FROM agent_log_records WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation)) {
