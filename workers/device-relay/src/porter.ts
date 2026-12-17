@@ -5,8 +5,8 @@ const CHALLENGE_CONTEXT = new TextEncoder().encode("iroh-relay handshake v1 chal
 const AUTH_MS = 15_000;
 
 /** A bundle leaves at this size, or this long after the last one left: a lone packet never waits. */
-const BUNDLE_BYTES = 256 * 1024;
-const BUNDLE_MS = 2;
+const BUNDLE_BYTES = 32 * 1024;
+const BUNDLE_MS = 1;
 const BUNDLE_HEAD = 1 + KEY_BYTES;
 /** Frame type, the sender's key, congestion bits, datagram size. */
 const BATCH_HEAD = 1 + KEY_BYTES + 1 + 2;
