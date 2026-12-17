@@ -1,4 +1,4 @@
-import { EVENT_PAGES, leaveEventPages, readWaiting } from "./archive-read.js";
+import { EVENT_PAGES, leaveLane, readWaiting } from "./archive-read.js";
 import { JOB_STEP_MS, runSlice } from "./job-pace.js";
 import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
@@ -557,7 +557,7 @@ export const sealJob = (ctx: OwnerContext) => {
     } catch (err) {
       console.warn("event_archive_deferred", String(err));
     } finally {
-      if (db.memory) leaveEventPages(db.memory);
+      if (db.memory) leaveLane(db.memory);
       db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       if (moved) console.log(JSON.stringify({ event: "event_seal", moved, ms: Date.now() - start }));
     }

@@ -4,7 +4,7 @@ import { scanningHistory } from "./history-owner.js";
 import { parseSessionKey } from "../claude-session-key.js";
 import { dormantCard } from "./thread-card.js";
 import type { ThreadRow } from "./domains/agent-threads.js";
-import { archiveRead } from "./archive-read.js";
+import { archiveRead, DORMANT_PAGES, leaveLane, readWaiting } from "./archive-read.js";
 import { canArchiveSession, eraseSession } from "./session-purge.js";
 import { placementRemoteThreadAgentId } from "@stella/contracts/placement-thread-id";
 import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
@@ -759,7 +759,7 @@ const scan = async (ctx: OwnerContext) => {
     attempts = 0;
   for (const { n, thread_id: id } of candidates) {
     if (!same(db, s) || !writable(db)) return;
-    if (db.memory?.has("owner.archiveReadTail") || !stageMoving(db, "dormant")) break;
+    if ((db.memory && readWaiting(db.memory)) || !stageMoving(db, "dormant")) break;
     cursor = n;
     if (
       s.phase === 0 ||
@@ -771,7 +771,7 @@ const scan = async (ctx: OwnerContext) => {
         await scheduler.wait(10);
       }
     }
-    if (db.memory?.has("owner.archiveReadTail") || batch.bytes >= 384 * 1024 || attempts >= 12 || Date.now() - start > 1800) break;
+    if ((db.memory && readWaiting(db.memory)) || batch.bytes >= 384 * 1024 || attempts >= 12 || Date.now() - start > 1800) break;
   }
   if (!same(db, s)) return;
   const done = candidates.length < 64 && cursor === (candidates.at(-1)?.n ?? s.cursor);
@@ -800,7 +800,8 @@ const work = (ctx: OwnerContext, kind: string) => {
     next(JOB_STEP_MS);
     return;
   }
-  db.memory?.set(WORKING, true);
+  // Event reads go beside putting helpers to sleep (archiveRead), not beside a deletion's drain.
+  db.memory?.set(WORKING, kind === SEAL ? DORMANT_PAGES : true);
   ctx.waitUntil!(
     (async () => {
       try {
@@ -815,7 +816,8 @@ const work = (ctx: OwnerContext, kind: string) => {
       } catch (e) {
         console.warn("dormant_archive_deferred", String(e));
       } finally {
-        db.memory?.delete(WORKING);
+        if (kind === SEAL && db.memory) leaveLane(db.memory);
+        else db.memory?.delete(WORKING);
         db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       }
     })(),
