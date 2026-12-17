@@ -6268,15 +6268,20 @@ const SETTLE_DISPATCH_JOB = "agentThreads.settleOldDispatches";
 
 // One pass over the turns present at upgrade. Page the primary table before
 // filtering by status so even a large, fully settled owner does bounded work.
+const SETTLE_DISPATCH_PAGE = 512;
+// Above the owner alarm's hot-rearm limit (2 s): a long sweep is not a runaway
+// loop, and must not put this account's other jobs into backoff.
+const SETTLE_DISPATCH_STEP_MS = 5_000;
 const settleOldDispatches = (ctx: OwnerContext, range: { after: number; through: number }): void => {
   const rows = ctx.db.all<{
     cursor: number; thread_id: string | null; turn_id: string; owner_generation: string | null;
     attempt_generation: number | null; status: string;
   }>(
     `SELECT rowid AS cursor, thread_id, turn_id, owner_generation, attempt_generation, status
-       FROM agent_turns WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT 64`,
+       FROM agent_turns WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?`,
     range.after,
     range.through,
+    SETTLE_DISPATCH_PAGE,
   );
   for (const row of rows) {
     if (row.status !== "running" || row.thread_id === null || row.attempt_generation === null) continue;
@@ -6293,7 +6298,7 @@ const settleOldDispatches = (ctx: OwnerContext, range: { after: number; through:
   }
   const after = rows.at(-1)?.cursor;
   if (after !== undefined && after < range.through) {
-    ctx.jobs.schedule(SETTLE_DISPATCH_JOB, ctx.now + 100, { after, through: range.through }, { id: SETTLE_DISPATCH_JOB });
+    ctx.jobs.schedule(SETTLE_DISPATCH_JOB, ctx.now + SETTLE_DISPATCH_STEP_MS, { after, through: range.through }, { id: SETTLE_DISPATCH_JOB });
   }
 };
 
