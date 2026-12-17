@@ -6,7 +6,7 @@ import { phoneAlert, phoneSheet } from "../ask";
 import { glyph } from "../icons";
 import { Button, ChoiceRow, Hairline, SectionLabel, useRn } from "../kit";
 import { brainReady } from "./BrainSection";
-import { ProviderAccounts } from "../account/AccountRows";
+import { ProviderAccounts } from "../account/AiPlansPage";
 import { Dimmed, errorText, LineField, Note, Spinner, tapLight } from "../kit";
 import { ProviderConnect } from "./ProviderConnect";
 import { ProviderMark } from "./ProviderMark";

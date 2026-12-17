@@ -1,20 +1,23 @@
 import { useState, type ReactNode } from "react";
-import type { EngineProvider } from "@stella/contracts/backend/engines";
+import { isEngineConnectionUsable, type EngineProvider } from "@stella/contracts/backend/engines";
 import { getCachedDateTimeFormat, getCachedNumberFormat } from "@/app/usage/format";
+import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useLocale, useT } from "@/shared/i18n";
 import { useStellaAllowance } from "@/shell/account-menu/use-stella-allowance";
 import { Icon } from "../../../../desktop-rune/ui/kit";
+import { alpha } from "../../../../desktop-rune/ui/theme";
 import { isUsStorefront, useStorefront } from "../../../js/replace/ui/global/billing/store-checkout";
 import { phoneMenu, usePhoneMenuSource } from "../ask";
 import { glyph } from "../icons";
-import { Dot, PRESS, RowAction, Spinner, tapLight, TEXT, TNUM, trackFill, useRn } from "../kit";
+import { Dot, PRESS, RowAction, Spinner, tapLight, TEXT, TNUM, useRn } from "../kit";
 import { ConnectStep, openChatGptUsage } from "./engine-connect";
 import { PLAN_NAME_KEYS, useAiAccounts, type AiAccount, type AiAccounts, type AiPlan } from "./use-ai-accounts";
 import { usePlanReadings } from "./use-plan-readings";
 
-// The plans in the Account drawer: a name, and what's left of the plan under it as a bar in the text's own colour.
-// Nothing sits left of a name, so every row starts on the drawer's edge. The plan in use has the dot.
+// The Account drawer's "AI plans" page: Stella and every Claude, ChatGPT and Gemini account in one list. A row is a
+// name, and what's left of the plan under it as a bar in the text's own colour; a tap moves Stella onto it, and the
+// plan in use has the dot.
 
 const K = "shell.accountMenu";
 const HOUR = 60 * 60 * 1000;
@@ -84,7 +87,7 @@ function Usage({ left, resetsAt, out }: { left?: number; resetsAt?: number; out?
   const line = out ?? (percent && resetsAt ? `${percent} · ${t("billing.v3.usage.resets", { date: when(resetsAt) })}` : percent);
   return (
     <col mt={6} gap={7}>
-      <row role="progressbar" label={percent} h={BAR_H} radius={BAR_H / 2} fill={trackFill(c)}>
+      <row role="progressbar" label={percent} h={BAR_H} radius={BAR_H / 2} fill={alpha(c.text, c.dark ? 0.14 : 0.09)}>
         {left && !out ? <box w={`${left}%`} minW={BAR_H} h="full" radius={BAR_H / 2} fill={c.text} /> : null}
       </row>
       <UsageNote>{line}</UsageNote>
@@ -97,7 +100,7 @@ function ManageUsage() {
   const t = useT();
   const label = t("mobile.engineAccounts.manageUsage");
   return (
-    <row id="phone-account-chatgpt-usage" role="button" label={label} focusable selfAlign="start" h={34} mt={-6} mb={-8} pr={16} gap={4} align="center" pressScale={0.97} onPress={openChatGptUsage}>
+    <row id="phone-ai-plans-chatgpt-usage" role="button" label={label} focusable selfAlign="start" h={34} mt={-6} mb={-8} pr={16} gap={4} align="center" pressScale={0.97} onPress={openChatGptUsage}>
       <text {...TEXT.identitySecondary} color={c.textMuted}>
         {label}
       </text>
@@ -181,14 +184,14 @@ function StellaRow({ ai, onPlans }: { ai: AiAccounts; onPlans: () => void }) {
   const known = stella.planLabel !== undefined;
   return (
     <PlanRow
-      id="phone-account-stella"
+      id="phone-ai-plans-stella"
       label={name}
       name={name}
       selected={ai.stella.inUse}
       // The bar is held while the plan loads, so the rows under it stay put.
       usage={stella.plansOpen && (!known || out || stella.left !== undefined) ? <Usage left={stella.left} resetsAt={stella.paid && monthly ? monthly : undefined} out={out} /> : undefined}
       onPress={ai.busy ? undefined : ai.stella.use}
-      trailing={stella.plansOpen && known ? <RowAction id="phone-account-plans" label={t(`${K}.${stella.topPlan || !us ? "managePlan" : "upgrade"}`)} onPress={onPlans} /> : null}
+      trailing={stella.plansOpen && known ? <RowAction id="phone-ai-plans-manage" label={t(`${K}.${stella.topPlan || !us ? "managePlan" : "upgrade"}`)} onPress={onPlans} /> : null}
     />
   );
 }
@@ -218,17 +221,19 @@ const rememberListed = (count: number) => {
   if (listedLastTime() !== count) localStorage.setItem(COUNT_KEY, String(count));
 };
 
-/** Stella, every AI account, then "Add". */
-export function AiAccountRows({ ai, onPlans }: { ai: AiAccounts; onPlans: () => void }) {
+/** Stella, every AI account, then "Add". A sign-in under way takes the list's place. */
+export function AiPlansPage({ onPlans }: { onPlans: () => void }) {
   const t = useT();
+  const ai = useAiAccounts();
   const readings = usePlanReadings(ai.engines);
   const [reserved] = useState(listedLastTime);
   if (ai.loaded) rememberListed(ai.accounts.length);
+  if (ai.connecting) return <ConnectStep plan={ai.connecting} connect={ai.connect} placeName={ai.connectPlace} />;
   return (
     <col w="full" role="radiogroup" label={t("settings.tabs.ai")}>
       <StellaRow ai={ai} onPlans={onPlans} />
-      {ai.loaded ? ai.accounts.map((account) => <AccountRow key={account.key} account={account} readings={readings} ai={ai} scope="phone-account" named />) : reserved > 0 ? <box h={reserved * 50} /> : null}
-      <AddRow ai={ai} plans={["claude", "chatgpt", "gemini"]} scope="phone-account" />
+      {ai.loaded ? ai.accounts.map((account) => <AccountRow key={account.key} account={account} readings={readings} ai={ai} scope="phone-ai-plans" named />) : reserved > 0 ? <box h={reserved * 50} /> : null}
+      <AddRow ai={ai} plans={["claude", "chatgpt", "gemini"]} scope="phone-ai-plans" />
     </col>
   );
 }
@@ -245,4 +250,19 @@ export function ProviderAccounts({ provider }: { provider: EngineProvider }) {
       <AddRow ai={ai} plans={[plan]} scope="phone-chat-settings" />
     </col>
   );
+}
+
+/** The Account drawer row's value: the plans connected now ("Claude, Gemini"), or "Not connected". */
+export function useAiPlansSummary(enabled: boolean): string | undefined {
+  const t = useT();
+  const settings = useCloudEngines(enabled);
+  const devices = useBackendValue("devices.list", enabled ? {} : "skip")?.devices;
+  if (!enabled || settings === undefined) return undefined;
+  const names = [
+    // Claude counts wherever it's signed in (the cloud or a computer); the helper only knows the cloud.
+    settings.connections.some((row) => row.provider === "anthropic" && (row.places ?? []).length > 0) ? "Claude" : null,
+    settings.connections.some((row) => row.provider === "chatgpt" && isEngineConnectionUsable(row)) ? "ChatGPT" : null,
+    devices?.some((device) => device.availability?.capabilities.includes("antigravity")) ? "Gemini" : null,
+  ].filter(Boolean);
+  return names.length > 0 ? names.join(", ") : t("settings.engineAccounts.notConnected");
 }
