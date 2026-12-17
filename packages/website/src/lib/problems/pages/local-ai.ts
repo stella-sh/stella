@@ -43,7 +43,7 @@ export const LOCAL_AI_PAGES: ProblemPage[] = [
       "Flux and other newer models split up: the main file in models/diffusion_models, text encoders in models/text_encoders.",
       "To share folders, rename extra_model_paths.yaml.example in the ComfyUI folder and set base_path to your A1111 or Forge folder.",
     ],
-    related: ["pc-cleanup/find-large-files-taking-up-space", "local-ai/make-comfyui-faster-low-vram", "local-ai/torch-not-compiled-with-cuda-enabled"],
+    related: ["local-ai/make-comfyui-faster-low-vram", "local-ai/torch-not-compiled-with-cuda-enabled"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

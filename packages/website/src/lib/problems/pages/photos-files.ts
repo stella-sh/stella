@@ -85,7 +85,7 @@ export const PHOTOS_FILES_PAGES: ProblemPage[] = [
       "digiKam (free) and Lightroom Classic can file photos into date folders as they import.",
       "WhatsApp images often carry the date in their name instead, like IMG-20240312-WA0007.jpg.",
     ],
-    related: ["photos-files/find-duplicate-photos", "photos-files/rename-pdf-files-based-on-content", "photos-files/rename-photos-by-date-taken"],
+    related: ["photos-files/find-duplicate-photos", "photos-files/rename-pdf-files-based-on-content", "photos-files/convert-heic-to-jpg"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

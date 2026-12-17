@@ -47,7 +47,7 @@ export const PC_CLEANUP_PAGES: ProblemPage[] = [
       "Copy WhatsApp Images, WhatsApp Video and Voice Notes to your computer.",
       "In WhatsApp: Settings, Storage and data, Manage storage, then clear the biggest chats.",
     ],
-    related: ["photos-files/find-duplicate-photos", "pc-cleanup/check-free-disk-space", "pc-cleanup/find-large-files-taking-up-space"],
+    related: ["photos-files/find-duplicate-photos", "photos-files/sort-photos-into-folders-by-date"],
     platforms: ["windows", "mac"],
     lastChecked: "2026-11-24",
   }),
