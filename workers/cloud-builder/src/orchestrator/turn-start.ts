@@ -38,6 +38,7 @@ import {
 import { sha256Hex } from "../hash.js";
 import { HANDED_BACK_REASON } from "../dispatch-policy.js";
 import { HEADER_OWNER } from "../conversation-types.js";
+import { HEADER_CONVERSATION_ID } from "../build-session/shared/keys.js";
 import { normalizeOwnerGeneration } from "../owner-generation.js";
 import type {
   ChatTurnRequest,
@@ -102,6 +103,14 @@ const PI_PLACED_LEGACY_LOOKUP_MS = 7 * 24 * 60 * 60_000;
 function unplacedCancelRequestId(clientMsgId: string): string {
   return `pi-brain-unplaced:${clientMsgId}`.slice(0, 128);
 }
+
+const settleArrival = async <T>(clear: (() => void) | undefined, admit: () => Promise<T>): Promise<T> => {
+  try {
+    return await admit();
+  } finally {
+    clear?.();
+  }
+};
 
 export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
   private async followPlacedChat(placed: PiPlacedChat, fingerprint: string): Promise<void> {
@@ -369,7 +378,19 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         false,
       );
     }
-    return await this.withTurnAdmissionLock(async () => {
+    // A user's message that a running turn should make room for is noted from here, once it is
+    // authenticated for this conversation, until admitted or refused: the turn's next tool round
+    // waits briefly for it instead of starting another round the message would sit behind.
+    const arriving =
+      lane === "chat" &&
+      !start.piAgent &&
+      (handoff ? imported !== undefined : authKind === "user") &&
+      !["schedule", "agent-thread", "probe", "slack"].includes(start.source ?? "") &&
+      this.journal.meta().owner_id === ownerId &&
+      (handoff !== undefined ||
+        request.headers.get(HEADER_CONVERSATION_ID) === conversationId);
+    const clearArrival = arriving ? this.arrivingUserChats.mark() : undefined;
+    return await settleArrival(clearArrival, () => this.withTurnAdmissionLock(async () => {
       const boundOwner = this.journal.meta().owner_id;
       if (boundOwner && boundOwner !== ownerId) {
         return turnStartErrorResponse(
@@ -1185,6 +1206,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         } satisfies CloudTurnStartResponse,
         202,
       );
-    });
+    }));
   }
 }

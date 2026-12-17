@@ -425,6 +425,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           userWaiting: () =>
             this.currentPiRun?.makesRoom === true &&
             this.waitingUserTurns.size > 0,
+          userArriving: () =>
+            this.currentPiRun?.makesRoom === true ? this.arrivingUserChats : undefined,
           simulateSafeguardBlocks:
             (this.env as { STELLA_TEST_ACCOUNTS?: string })
               .STELLA_TEST_ACCOUNTS === "1",
