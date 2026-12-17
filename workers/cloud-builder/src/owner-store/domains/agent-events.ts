@@ -8,7 +8,8 @@ import {
   type AgentEventKind,
   type AgentEventRecord,
 } from "@stella/contracts/backend/agent-events";
-import { coldThrough, readEventPage, expectEventSeal, coldReceipts, eraseEvents } from "../event-archive.js";
+import { archiveRead } from "../archive-read.js";
+import { hotEventPage, coldThrough, readEventPage, expectEventSeal, coldReceipts, eraseEvents } from "../event-archive.js";
 import { json, number, object, optional, string } from "../args.js";
 import type {
   OwnerDb,
@@ -393,15 +394,10 @@ export const threadEvents = (
   args: { threadId: string; after?: number; limit?: number },
 ): { events: AgentEventRecord[]; hasMore: boolean } => {
   const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
-  const rows = db.all<EventRow>(
-    "SELECT * FROM agent_events WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
-    args.threadId,
-    args.after ?? 0,
-    limit + 1,
-  );
+  const {rows, more} = hotEventPage(db, args.threadId, args.after ?? 0, limit + 1);
   return {
     events: rows.slice(0, limit).map(record),
-    hasMore: rows.length > limit,
+    hasMore: more || rows.length > limit,
   };
 };
 
@@ -412,9 +408,9 @@ const coldEvents = (
   const through = coldThrough(ctx.db, args.threadId);
   if (!through) return undefined;
   const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
-  return readEventPage(ctx, args, through, limit + 1).then(({ rows, truncated }) => ({
+  return archiveRead(ctx.db, () => readEventPage(ctx, args, coldThrough(ctx.db, args.threadId), limit + 1)).then(({ rows, more }) => ({
     events: rows.slice(0, limit).map(record),
-    hasMore: truncated || rows.length > limit,
+    hasMore: more || rows.length > limit,
   }));
 };
 export const deleteConversationAgentEvents = (
@@ -539,15 +535,11 @@ registerIncrementalView<
       const state: IncrementalThreadEventsState = { ...prev, hasMore };
       return { value: { events: prev.events, hasMore }, state };
     }
-    const rows = ctx.db.all<EventRow>(
-      "SELECT * FROM agent_events WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
-      args.threadId,
-      prev.lastSeq,
-      remaining + 1,
-    );
+    const {rows, more} = hotEventPage(ctx.db, args.threadId, prev.lastSeq, remaining + 1);
     const appended = rows.slice(0, remaining).map(record);
     const events = appended.length > 0 ? [...prev.events, ...appended] : prev.events;
-    const hasMore = rows.length > remaining;
+    if (prev.events.length && JSON.stringify(events).length > 512 * 1024) return null;
+    const hasMore = more || rows.length > remaining;
     const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : prev.lastSeq;
     return {
       value: { events, hasMore },

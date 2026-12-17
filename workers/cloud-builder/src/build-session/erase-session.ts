@@ -40,6 +40,20 @@ const recordedOwners = async (storage: DurableObjectStorage, turn: TurnRequest |
   return owners;
 };
 
+// Only the last accepted turn is durable across idle log mirror drains.
+// An empty session is safe too: accepting a future turn records its owner.
+export const canArchiveForDeletion = async (host: BuildSessionInternals, request: Request): Promise<Response> => {
+  const input = (await request.json().catch(() => null)) as { ownerId?: unknown } | null;
+  if (typeof input?.ownerId !== "string" || !input.ownerId) return json({ safe: false }, 400);
+  const storage = host.ctx.storage;
+  const last = await storage.get<{ ownerId?: unknown }>(LAST_ACCEPTED_TURN_KEY);
+  if (last?.ownerId === input.ownerId) return json({ safe: true });
+  const empty = (await storage.list({ limit: 1 })).size === 0 && userTables(storage.sql).every(
+    (table) => storage.sql.exec(`SELECT 1 FROM ${quoted(table)} LIMIT 1`).toArray().length === 0,
+  );
+  return json({ safe: empty });
+};
+
 const refusal = (
   host: BuildSessionInternals,
   keys: readonly string[],

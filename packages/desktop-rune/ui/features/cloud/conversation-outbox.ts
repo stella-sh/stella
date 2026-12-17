@@ -12,6 +12,7 @@ import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import type { CloudAttachment } from "./cloud-composer-store";
 import type { DesktopExecutionTarget } from "../execution-placement/execution-target-store";
 import {
+  offeredIn,
   stopPendingIn,
   transitionSend,
   type NotSentReason,
@@ -23,6 +24,7 @@ import { journalUserMessageId, rememberSentMessageId } from "./sent-message-ids"
 import { sentPlaces } from "@/features/chat/lib/sent-places";
 import { pendingStops } from "./pending-stops";
 import { translateNow } from "@/shared/i18n";
+import { SEND_NOT_SENT } from "@/features/chat/pi/desktop-send-outbox";
 
 export type CloudConversationOutboxAuthority = {
   accountScope: string;
@@ -713,6 +715,10 @@ export const createCloudConversationOutbox = (
     list(): PendingPrompt[] {
       return readAll(STORAGE_PREFIX).sort(inSendOrder);
     },
+
+    interruptedBefore(): number {
+      return now() - FAILED_ENTRY_TTL_MS;
+    },
   };
 };
 
@@ -723,6 +729,7 @@ const createPendingPrompts = (
   outbox: ReturnType<typeof createCloudConversationOutbox>,
   durableHere: () => boolean,
   keepUnconfirmedStop?: (entry: PendingPrompt) => boolean,
+  asksBeforeResending = false,
 ) => {
   const pendingListeners = new Set<() => void>();
   let pending: readonly PendingPrompt[] = [];
@@ -1030,10 +1037,11 @@ const createPendingPrompts = (
         return true;
       }
       try {
+        const interruptedBefore = outbox.interruptedBefore();
         const hydrated = outbox
           .activate(authority)
           .map((entry) => {
-            const resumed = resumedOnActivation(entry.send);
+            const resumed = resumedOnActivation(entry, interruptedBefore);
             if (!resumed) return entry;
             return outbox.update({ ...entry, send: resumed }) ?? entry;
           });
@@ -1092,9 +1100,47 @@ const createPendingPrompts = (
         this.transition(authority, clientMsgId, { type: "released" });
       }
     },
+    awaitingLandingAnswer(authority: CloudConversationOutboxAuthority): PendingPrompt[] {
+      if (!asksBeforeResending || !this.isAuthorityReady(authority)) return [];
+      const interruptedBefore = outbox.interruptedBefore();
+      return pending.filter(
+        (entry) =>
+          ownsPending(entry, authority) &&
+          heldForLandingAnswer(entry, interruptedBefore) &&
+          !inFlightPending.has(pendingKey(authority, entry.clientMsgId)),
+      );
+    },
+    landingAnswered(
+      authority: CloudConversationOutboxAuthority,
+      clientMsgId: string,
+      sendKey: string,
+      known: boolean,
+    ): void {
+      const found = this.find(authority, clientMsgId);
+      if (
+        !found ||
+        sendKeyOf(found) !== sendKey ||
+        !heldForLandingAnswer(found, outbox.interruptedBefore()) ||
+        inFlightPending.has(pendingKey(authority, clientMsgId))
+      ) {
+        return;
+      }
+      if (known) this.drop(authority, clientMsgId);
+      else this.transition(authority, clientMsgId, { type: "failed", reason: "rejected", message: SEND_NOT_SENT });
+    },
   };
 
-  const resumedOnActivation = (send: SendState): SendState | null => {
+  // A send cut off long ago never goes out again by itself: the server may have retired its id, so a resend could
+  // land as a second message. One that never left this browser shows as not sent; one that may have reached the
+  // server waits, unsent, until the server says whether it knows the id.
+  const resumedOnActivation = (entry: PendingPrompt, interruptedBefore: number): SendState | null => {
+    const send = entry.send;
+    if (entry.createdAtMs < interruptedBefore && interruptedIn(send)) {
+      if (!offeredIn(send)) return { kind: "not_sent", reason: "rejected", message: SEND_NOT_SENT };
+      if (asksBeforeResending) {
+        return send.kind === "admitting" ? null : { kind: "admitting", cancelRequested: false, offered: true };
+      }
+    }
     if (send.kind === "admitting") return transitionSend(send, { type: "released" });
     if (send.kind === "not_sent" && send.reason === "network") {
       const retry = transitionSend(send, { type: "retry" });
@@ -1102,6 +1148,15 @@ const createPendingPrompts = (
     }
     return null;
   };
+
+  const interruptedIn = (send: SendState): boolean =>
+    (send.kind === "queued" || send.kind === "admitting" || send.kind === "dispatched") && !send.cancelRequested;
+
+  const heldForLandingAnswer = (entry: PendingPrompt, interruptedBefore: number): boolean =>
+    entry.createdAtMs < interruptedBefore &&
+    entry.send.kind === "admitting" &&
+    entry.send.offered === true &&
+    !entry.send.cancelRequested;
 
   const replacePending = (
     authority: CloudConversationOutboxAuthority,
@@ -1141,14 +1196,18 @@ const createPendingPrompts = (
 
 export type PendingPrompts = ReturnType<typeof createPendingPrompts>;
 
-export const pendingPrompts = createPendingPrompts(cloudConversationOutbox, isWebShell, (entry) =>
-  pendingStops.add({
-    accountScope: entry.accountScope,
-    ownerGeneration: entry.ownerGeneration,
-    clientMsgId: sendKeyOf(entry),
-    conversationId: entry.conversationId ?? entry.submission.requestedConversationId,
-    dispatchId: entry.dispatchId,
-  }),
+export const pendingPrompts = createPendingPrompts(
+  cloudConversationOutbox,
+  isWebShell,
+  (entry) =>
+    pendingStops.add({
+      accountScope: entry.accountScope,
+      ownerGeneration: entry.ownerGeneration,
+      clientMsgId: sendKeyOf(entry),
+      conversationId: entry.conversationId ?? entry.submission.requestedConversationId,
+      dispatchId: entry.dispatchId,
+    }),
+  true,
 );
 
 const REMOTE_STORAGE_PREFIX = "stella:p2p:";

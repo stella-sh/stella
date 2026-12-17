@@ -10,6 +10,8 @@ import {
 import { builderServiceSecret, builderServiceSecrets } from "./secret-rotation.js";
 import type { DeviceRequestRelay } from "./device-request-relay.js";
 import type { OwnerContext, OwnerDbReader } from "./owner-store/registry.js";
+import { catalogRoute } from "./owner-store/drive-format.js";
+import { checkDriveAccess, readCatalog } from "./owner-store/drive-transport.js";
 import { RpcError } from "./owner-store/errors.js";
 import { readCloudFileRange } from "./linked-cloud-file.js";
 
@@ -89,7 +91,13 @@ const offline = () => Response.json({ reason: "linked_file_offline" }, { status:
 
 export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay, request: Request): Promise<Response> => {
   const params = new URL(request.url).searchParams;
-  const file = linkedFile(ctx.db, params.get("path") ?? "");
+  const resolve = async (path: string): Promise<LinkedFile | null> => {
+    checkDriveAccess(ctx);
+    const route = catalogRoute(ctx.db);
+    return route ? readCatalog(ctx, route, "catalog.link", path) : linkedFile(ctx.db, path);
+  };
+  const file = await resolve(params.get("path") ?? "").catch(() => undefined);
+  if (file === undefined) return offline();
   if (!file || String(file.updated_at) !== params.get("revision")) return new Response(null, { status: 404 });
   const size = file.size_bytes;
   const range = request.method === "HEAD" ? null : request.headers.get("range");
@@ -115,7 +123,7 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
   headers.set("content-length", String(end - start));
   if (request.method === "HEAD") return new Response(null, { headers });
   const read = async (offset: number): Promise<Uint8Array | null> => {
-    if (request.signal.aborted || (offset !== start && linkedFile(ctx.db, file.linked_path)?.updated_at !== file.updated_at)) return null;
+    if (request.signal.aborted || (offset !== start && (await resolve(file.linked_path))?.updated_at !== file.updated_at)) return null;
     const length = Math.min(end - offset, LINKED_FILE_CHUNK_BYTES);
     if (file.cloud_sha256 !== null) {
       return readCloudFileRange(ctx, file.device_id, file.source_path, offset, length, size, file.cloud_sha256);

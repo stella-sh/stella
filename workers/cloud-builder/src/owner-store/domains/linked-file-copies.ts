@@ -55,6 +55,7 @@ export function multipleSignedInClients(ctx: OwnerContext, rows: Session[]): boo
 // Coalesce their D1 reads in this OwnerGate only. Recheck expiry and the local
 // sign-out fence on every use, including after a concurrent session revocation.
 export async function allowLinkedFileCopies(ctx: OwnerContext): Promise<boolean> {
+  if (ctx.drive) return ctx.drive.linkedFileCopiesAllowed === true;
   if (ctx.crew || !ctx.env.DB || participants(ctx).length < 2) return false;
   const now = Date.now();
   let batch = ctx.db.memory?.get(CACHE_KEY) as SessionBatch | undefined;
