@@ -6,6 +6,7 @@ import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { aiSignIn, type AiPlan } from "@/global/ai-accounts/ai-sign-in-store";
 import { PLAN_BRANDS, PLAN_NAME_KEYS, useAiAccounts, type AccountAction, type AiAccount } from "@/global/ai-accounts/use-ai-accounts";
 import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
+import { openChatGptUsage } from "@/global/chatgpt/ChatGptBrand";
 import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
 import { usePlanReadings } from "@/features/plan-usage/use-plan-readings";
 import { getCachedDateTimeFormat, getCachedNumberFormat } from "@/app/usage/format";
@@ -124,6 +125,8 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
   const backLabel = useBackLabel();
   const reading = usePlanReadings()(account.plan, account.email);
   const signIn = account.signIn;
+  // OpenAI gives apps no usage reading; its guidelines ask for this link instead.
+  const manage = account.plan === "chatgpt" && !signIn ? t("settings.engineAccounts.manageUsage") : undefined;
   const press = () => {
     if (!signIn) return void account.use();
     accountMenu.close();
@@ -136,7 +139,12 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       leading={<BrandIcon brand={PLAN_BRANDS[account.plan]} size={16} />}
       selected={account.inUse}
       onPress={press}
-      actions={account.actions.length > 0 ? <box ml={10} shrink={false}><RowActions account={account} onPick={onPick} selected={account.inUse} /></box> : undefined}
+      actions={manage || account.actions.length > 0 ? (
+        <row shrink={false} ml={manage ? 6 : 10} gap={4} align="center">
+          {manage ? <MenuAction id={`account-menu-usage-${account.key}`} label={`${manage}, ${account.name}`} onPress={() => { accountMenu.close(); openChatGptUsage(); }}>{manage}</MenuAction> : null}
+          {account.actions.length > 0 ? <RowActions account={account} onPick={onPick} selected={account.inUse} /> : null}
+        </row>
+      ) : undefined}
       trailing={account.actions.length > 0 ? undefined : <DotSlot on={account.inUse} />}
     >
       <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name.length > LONG_NAME ? account.name : undefined}>{account.name}</MenuText>

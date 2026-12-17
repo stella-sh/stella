@@ -1,69 +1,93 @@
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, unlink } from "node:fs/promises";
-import os from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import type { AntigravityPlan } from "@stella/contracts/engine-model-catalog";
 import type { PlanUsage, PlanWindow } from "@stella/contracts/plan-usage";
-import { ANTIGRAVITY_APP_DATA_DIR, antigravityCliEnv, antigravityPlanAccount } from "./antigravity-cli-status.js";
+import { ACP_INITIALIZE, antigravityPlanAccount, callAntigravityAcp, knownAntigravityVersion } from "./antigravity-cli-status.js";
 
-const run = promisify(execFile);
-type Bucket = { window?: string; remaining_fraction?: number; reset_time?: string };
-type Summary = { command?: { data?: { groups?: { name?: string; buckets?: Bucket[] }[] } } };
+const SAMPLE_EVERY_MS = 60_000;
+const SAMPLE_HOLDS_MS = 10 * 60_000;
 
-// ACP reports context size, not allowance. `agy usage` reports allowance but doesn't
-// take ACP's --gemini-dir or --app-data-dir. Give it a private home pointing only
-// at the running profile. Never copy a login or consult the user's standalone CLI.
-const quota = async (executable: string, home: string, sampledAt: number): Promise<PlanWindow | undefined> => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "stella-agy-"));
-  const folder = path.join(root, ".gemini");
-  const profile = path.join(folder, "antigravity-cli");
+/** Older versions send `/usage` to the model as a message. */
+const answersUsage = (home: string): boolean => {
+  const [major = 0, minor = 0, patch = 0] = (knownAntigravityVersion(home) ?? "").split(".").map(Number);
+  return major > 1 || (major === 1 && (minor > 5 || (minor === 5 && patch >= 31)));
+};
+
+const sessionFile = (home: string): string => path.join(home, "stella-usage-session.json");
+
+const savedSession = (home: string): string | undefined => {
   try {
-    await mkdir(folder);
-    await symlink(path.resolve(home, ANTIGRAVITY_APP_DATA_DIR), profile, "junction");
-    const { stdout } = await run(executable, ["usage", "--json"], {
-      cwd: root,
-      env: { ...process.env, ...antigravityCliEnv(folder), HOME: root, USERPROFILE: root },
-      windowsHide: true,
-      timeout: 3_000,
-    });
-    const summary = JSON.parse(stdout) as Summary;
-    const buckets = summary.command?.data?.groups?.find((group) => /\bGemini\b/iu.test(group.name ?? ""))?.buckets;
-    for (const period of ["week", "5h"] as const) {
-      const bucket = buckets?.find(({ window }) => window === (period === "week" ? "weekly" : "5h"));
-      const fraction = bucket?.remaining_fraction;
-      const resetAt = Date.parse(bucket?.reset_time ?? "");
-      if (typeof fraction === "number" && fraction >= 0 && fraction <= 1 && resetAt > sampledAt) {
-        return { period, left: fraction * 100, sampledAt, resetAt };
-      }
-    }
-  } finally {
-    // Never recurse into a tree that still contains a profile junction.
-    await unlink(profile).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
-    await rm(root, { force: true, recursive: true });
+    const id: unknown = JSON.parse(readFileSync(sessionFile(home), "utf8"));
+    return typeof id === "string" && id ? id : undefined;
+  } catch {
+    return undefined;
   }
 };
 
-// Coalesce simultaneous sessions and throttle failures too. Never cache credentials.
-let latest: { account: string; at: number; sample: Promise<PlanWindow | undefined> } | undefined;
+const LINE = /^\s*-\s+(Weekly|Five Hour) Limit Remaining:\s+(\d+(?:\.\d+)?)%\s+\(resets (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})\b/u;
+
+/** Reads the Gemini group of `/usage`, whose reset times are in this computer's time zone. */
+const geminiWindow = (text: string, sampledAt: number): PlanWindow | undefined => {
+  const windows = new Map<string, PlanWindow>();
+  let gemini = false;
+  for (const line of text.split("\n")) {
+    const group = /^-\s+\*\*(.+)\*\*/u.exec(line)?.[1];
+    if (group) gemini = /\bGemini\b/iu.test(group);
+    const match = gemini ? LINE.exec(line) : null;
+    if (!match) continue;
+    const [year, month, day, hour, minute] = match.slice(3).map(Number) as [number, number, number, number, number];
+    const resetAt = new Date(year, month - 1, day, hour, minute).getTime();
+    const left = Number(match[2]);
+    const period = match[1] === "Weekly" ? "week" : "5h";
+    if (left <= 100 && resetAt > sampledAt) windows.set(period, { period, left, resetAt, sampledAt });
+  }
+  return windows.get("week") ?? windows.get("5h");
+};
+
+type Replies = readonly { result?: { sessionId?: unknown } }[];
+
+const askUsage = async (executable: string, home: string, saved: string | undefined) => {
+  const opened = (replies: Replies) => saved ?? String(replies[1]?.result?.sessionId ?? "");
+  const folder = { cwd: home, mcpServers: [] };
+  const { replies, text } = await callAntigravityAcp(executable, home, [
+    { method: "initialize", params: ACP_INITIALIZE },
+    saved ? { method: "session/resume", params: { sessionId: saved, ...folder } } : { method: "session/new", params: folder },
+    { method: "session/prompt", params: (earlier: Replies) => ({ sessionId: opened(earlier), prompt: [{ type: "text", text: "/usage" }] }) },
+    { method: "session/close", params: (earlier: Replies) => ({ sessionId: opened(earlier) }) },
+  ]);
+  return { sessionId: replies[1]?.error ? undefined : opened(replies), refused: Boolean(replies[1]?.error), text };
+};
+
+// `agy` keeps every session on disk and can't delete one, so all samples of a profile share one.
+const quota = async (executable: string, home: string): Promise<PlanWindow | undefined> => {
+  const saved = savedSession(home);
+  let answer = await askUsage(executable, home, saved);
+  if (saved && answer.refused) answer = await askUsage(executable, home, undefined);
+  if (answer.sessionId && answer.sessionId !== saved) writeFileSync(sessionFile(home), JSON.stringify(answer.sessionId), { mode: 0o600 });
+  return geminiWindow(answer.text, Date.now());
+};
+
+let latest: { account: string; at: number; sample: Promise<PlanWindow | undefined>; window?: PlanWindow } | undefined;
 
 export const sampleAntigravityPlan = (executable: string, home: string, plan?: AntigravityPlan): (() => PlanUsage) => {
   const tier = plan?.name?.replace(/^Google AI\s+/iu, "") || plan?.tier;
   const receipt: PlanUsage = { provider: "gemini", ...(tier ? { tier } : {}) };
-  // Only sample when we can identify the active login. A keychain-only profile
-  // or an older CLI without `usage` can still report its tier and token counts.
   const sample = async () => {
     const account = await antigravityPlanAccount(home);
     if (!account) return;
     receipt.account = account;
-    const at = Date.now();
-    if (latest?.account !== account || at - latest.at >= 30_000) {
-      latest = { account, at, sample: quota(executable, home, at).catch(() => undefined) };
+    const now = Date.now();
+    const known = latest?.account === account ? latest.window : undefined;
+    if (known && known.resetAt > now && now - known.sampledAt < SAMPLE_HOLDS_MS) receipt.before = known;
+    if (!answersUsage(home)) return;
+    if (latest?.account !== account || now - latest.at >= SAMPLE_EVERY_MS) {
+      latest = { account, at: now, sample: quota(executable, home).catch(() => undefined), ...(known ? { window: known } : {}) };
     }
-    const before = await latest.sample;
-    if (before && before.resetAt > at) receipt.before = before;
+    const asked = latest;
+    const window = await asked.sample;
+    if (!window) return;
+    asked.window = window;
+    receipt.before = window;
   };
   void sample().catch(() => undefined);
   // Snapshot only what arrived while the CLI was working. Never delay a reply.

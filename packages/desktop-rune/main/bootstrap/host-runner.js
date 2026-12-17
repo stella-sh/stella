@@ -349,6 +349,7 @@ const connectHostRunner = async (context) => {
     });
     state.planReadingsUnsubscribe = runner.onPlanReadingsChanged(() => {
         planReadingsChanged.broadcast(getAllWindows(context));
+        context.services.planReadingsSync.schedule();
     });
     const logger = getMainLogger();
     const connectBeganAt = Math.round(process.uptime() * 1000);

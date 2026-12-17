@@ -71,10 +71,11 @@ export const callAntigravityAcp = async (
   calls: { method: string; params: unknown | ((replies: readonly AcpReply[]) => unknown) }[],
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = ASK_TIMEOUT_MS,
-): Promise<{ replies: AcpReply[]; problem?: string }> => {
+): Promise<{ replies: AcpReply[]; text: string; problem?: string }> => {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   return await new Promise((resolve) => {
     const replies: AcpReply[] = [];
+    let text = "";
     let stderr = "";
     let settled = false;
     const command = antigravityCommand(executable, antigravityAcpArgs(home));
@@ -92,7 +93,7 @@ export const callAntigravityAcp = async (
       const done = () => {
         stopClose();
         const detail = stderr.trim().split(/\r?\n/u).at(-1)?.slice(0, 300);
-        resolve({ replies: answered, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
+        resolve({ replies: answered, text, ...(problem ? { problem: detail ? `${problem} ${detail}` : problem } : {}) });
       };
       // Closing its input lets it end by itself; killing it leaves a crash file on Windows.
       const stopClose = forkTimeoutFiber(CLOSE_TIMEOUT_MS, () => {
@@ -129,12 +130,14 @@ export const callAntigravityAcp = async (
       for (let newline = buffer.indexOf("\n"); newline >= 0; newline = buffer.indexOf("\n")) {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
-        let message: AcpReply & { method?: unknown };
+        let message: AcpReply & { method?: unknown; params?: any };
         try {
-          message = JSON.parse(line) as AcpReply & { method?: unknown };
+          message = JSON.parse(line) as AcpReply & { method?: unknown; params?: any };
         } catch {
           continue;
         }
+        const update = message.method === "session/update" ? message.params?.update : undefined;
+        if (update?.sessionUpdate === "agent_message_chunk" && typeof update.content?.text === "string") text += update.content.text;
         if (message.method !== undefined || message.id !== replies.length + 1) continue;
         replies.push(message);
         send(replies.length);
@@ -222,11 +225,22 @@ const writeJson = (file: string, value: unknown): void => {
   }
 };
 
+const versionFile = (home: string): string => path.join(home, "stella-cli-version.json");
+
 // Only a public CLI release number, never a build string, path, plan or account identifier.
 export const noteAntigravityVersion = (home: string, result: unknown): void => {
   const version = (result as { agentInfo?: { version?: unknown } } | undefined)?.agentInfo?.version;
   const release = typeof version === "string" ? /^v?(\d{1,2}\.\d{1,3}\.\d{1,4})(?:[-+].*)?$/u.exec(version)?.[1] : undefined;
-  writeJson(path.join(home, "stella-cli-version.json"), release ?? null);
+  writeJson(versionFile(home), release ?? null);
+};
+
+export const knownAntigravityVersion = (home: string): string | undefined => {
+  try {
+    const release: unknown = JSON.parse(readFileSync(versionFile(home), "utf8"));
+    return typeof release === "string" ? release : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 const writeRecord = (home: string, record: SignInRecord): void => writeJson(antigravitySignInRecordFile(home), record);
@@ -392,14 +406,18 @@ export const claimAntigravityRemovalNotice = (home: string, model: string): bool
 /** Where `agy` before 1.5.16, and later ones off macOS, keep a sign-in: the only trace of one made before Stella kept a record. */
 export const antigravityTokenFile = (home: string): string => path.join(home, ANTIGRAVITY_APP_DATA_DIR, "antigravity-oauth-token");
 
-/** The signed-in Google login as plan readings name it; undefined where `agy` keeps the sign-in in a keychain. */
+/**
+ * The signed-in Google login as plan readings name it. Where `agy` keeps the sign-in in a keychain its email can't
+ * be read, so the profile stands for it until the next sign-out.
+ */
 export const antigravityPlanAccount = async (home: string): Promise<string | undefined> => {
-  try {
-    const login = JSON.parse(await readFile(antigravityTokenFile(home), "utf8")) as { id_token_email?: string };
-    return planAccountKey("gemini", login.id_token_email);
-  } catch {
-    return undefined;
-  }
+  const profile = path.join(home, ANTIGRAVITY_APP_DATA_DIR);
+  const login = await readFile(antigravityTokenFile(home), "utf8")
+    .then((text) => (JSON.parse(text) as { id_token_email?: string }).id_token_email)
+    .catch(() => undefined);
+  if (login) return planAccountKey("gemini", login);
+  const installation = (await readFile(path.join(profile, "installation_id"), "utf8").catch(() => "")).trim();
+  return installation ? planAccountKey("gemini", `${installation}:${antigravityAccountEpoch(home)}`) : undefined;
 };
 
 export const knownAntigravitySignIn = (home: string): boolean =>

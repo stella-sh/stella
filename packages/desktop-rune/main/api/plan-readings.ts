@@ -4,11 +4,14 @@ import { readPrivateJsonValueSync } from "@stella/node-shared/shared/private-fs"
 import { subscribe } from "./define.js";
 import { planReadingsChanged } from "./events.js";
 
+export const readPlanReadings = (stellaDataDir: string): PlanReading[] =>
+  currentPlanReadings(readPrivateJsonValueSync(path.join(stellaDataDir, "agent", PLAN_READINGS_FILE)), Date.now());
+
 export const createPlanReadingsApi = (options: { getStellaDataDir: () => string | null | undefined }) => ({
   planReadings: {
     list: (): PlanReading[] => {
       const dir = options.getStellaDataDir();
-      return dir ? currentPlanReadings(readPrivateJsonValueSync(path.join(dir, "agent", PLAN_READINGS_FILE)), Date.now()) : [];
+      return dir ? readPlanReadings(dir) : [];
     },
     onChanged: subscribe(planReadingsChanged),
   },
