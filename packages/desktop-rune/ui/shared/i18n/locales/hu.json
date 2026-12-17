@@ -2811,15 +2811,12 @@
       "active": "Használatban",
       "backLabel": "Vissza a Beállításokhoz",
       "chatgptBrowserWaiting": "Fejezd be a bejelentkezést a ChatGPT-be a böngésződben.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Ha itt adsz hozzá fiókot, a Stella felhője az Anthropic saját oldalán jelentkezik be a Claude Code-ba. Minden számítógép a saját Claude Code-bejelentkezését használja.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "A teljes Claude Code-munkamenetek, az eszközök kimeneteivel együtt, szinkronizálódnak a Stella felhőjébe.",
       "claudeSyncNoteSelfHosted": "A teljes Claude Code-munkamenetek, az eszközök kimeneteivel együtt, szinkronizálódnak a saját Stella-szervereddel.",
       "connectChatgpt": "ChatGPT-fiók csatlakoztatása",
       "connectClaude": "Claude-fiók hozzáadása",
       "connecting": "Csatlakozás…",
-      "continueAsChatgpt": "Folytatás ChatGPT-vel mint {name}",
       "continueWithChatgpt": "Folytatás a ChatGPT-fiókoddal",
       "enablePlanUsage": "ChatGPT-előfizetés használatának engedélyezése",
       "errorBody": "Valami hiba történt. Próbáld újra.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Használd a Claude- vagy ChatGPT-előfizetést, amiért már fizetsz",
       "title": "Claude és ChatGPT",
       "useAccount": "Ennek a fióknak a használata",
-      "signedIn": "Bejelentkezve",
-      "geminiNote": "A Gemini az egyes számítógépeken bejelentkezett Google-előfizetést használja. Azon a gépen jelentkezz be vagy ki, a Beállítások › AI-csomagok részen."
+      "geminiNote": "A Gemini az egyes számítógépeken bejelentkezett Google-előfizetést használja. Az adott számítógépen a Fiók menüben jelentkezhet be vagy ki."
     },
     "login": {
       "appleCompleteFailed": "Az Apple-bejelentkezést nem sikerült befejezni.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Csomag és használat",
       "theme": "Téma",
-      "phone": "Stella a telefonodon"
+      "phone": "Stella a telefonodon",
+      "add": "Hozzáadás",
+      "upgrade": "Csomagváltás",
+      "managePlan": "Kezelés",
+      "back": "Visszatér: {when}",
+      "usedUp": "Elfogyott",
+      "left": "{percent} maradt"
     },
     "cloudStartup": {
       "title": "A Stella nem tudta elindítani a csevegést"
@@ -5266,7 +5268,8 @@
       "automatic": "Automatikus",
       "thisComputer": "Ez a számítógép",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Számítógép engedélyezése…"
+      "enableComputer": "Számítógép engedélyezése…",
+      "turnOn": "Bekapcsolás"
     },
     "stellaMenu": {
       "showPet": "Társ megjelenítése",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Nem sikerült kódolni a képet",
       "loadFailed": "Nem sikerült betölteni a képet a másoláshoz"
+    },
+    "devicesPage": {
+      "worksOn": "A Stella itt dolgozik"
     }
   },
   "sidebar": {

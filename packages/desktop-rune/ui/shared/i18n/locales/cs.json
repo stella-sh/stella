@@ -2849,15 +2849,12 @@
       "active": "Používá se",
       "backLabel": "Zpět do Nastavení",
       "chatgptBrowserWaiting": "Dokončete přihlášení do ChatGPT v prohlížeči.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Přidáním účtu zde se cloud Stelly přihlásí do Claude Code na vlastní stránce Anthropic. Každý počítač používá své vlastní přihlášení do Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Celé relace Claude Code, včetně výstupů nástrojů, se synchronizují do cloudu Stelly.",
       "claudeSyncNoteSelfHosted": "Celé relace Claude Code, včetně výstupů nástrojů, se synchronizují na váš server Stella.",
       "connectChatgpt": "Připojit účet ChatGPT",
       "connectClaude": "Přidat účet Claude",
       "connecting": "Připojování…",
-      "continueAsChatgpt": "Pokračovat s ChatGPT jako {name}",
       "continueWithChatgpt": "Pokračovat s vaším účtem ChatGPT",
       "enablePlanUsage": "Povolit používání tarifu ChatGPT",
       "errorBody": "Něco se pokazilo. Zkuste to znovu.",
@@ -2899,8 +2896,7 @@
       "subtitle": "Použijte tarif Claude nebo ChatGPT, který už platíte",
       "title": "Claude a ChatGPT",
       "useAccount": "Použít tento účet",
-      "signedIn": "Přihlášeno",
-      "geminiNote": "Gemini používá tarif Google přihlášený na každém počítači. Přihlaste se nebo odhlaste na tom počítači v Nastavení › Tarify AI."
+      "geminiNote": "Gemini používá tarif Google přihlášený na každém počítači. Přihlásíte nebo odhlásíte se na daném počítači v nabídce Účet."
     },
     "login": {
       "appleCompleteFailed": "Přihlášení přes Apple se nepodařilo dokončit.",
@@ -5317,7 +5313,13 @@
     "accountMenu": {
       "planUsage": "Tarif a využití",
       "theme": "Motiv",
-      "phone": "Stella v tvém telefonu"
+      "phone": "Stella v tvém telefonu",
+      "add": "Přidat",
+      "upgrade": "Upgradovat",
+      "managePlan": "Spravovat",
+      "back": "Zpět {when}",
+      "usedUp": "Vyčerpáno",
+      "left": "Zbývá {percent}"
     },
     "cloudStartup": {
       "title": "Stelle se nepodařilo spustit chat"
@@ -5354,7 +5356,8 @@
       "automatic": "Automaticky",
       "thisComputer": "Tento počítač",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Povolit počítač…"
+      "enableComputer": "Povolit počítač…",
+      "turnOn": "Zapnout"
     },
     "stellaMenu": {
       "showPet": "Zobrazit společníka",
@@ -5444,6 +5447,9 @@
     "mediaClipboard": {
       "encodeFailed": "Obrázek se nepodařilo zakódovat",
       "loadFailed": "Obrázek se nepodařilo načíst ke zkopírování"
+    },
+    "devicesPage": {
+      "worksOn": "Stella pracuje na"
     }
   },
   "sidebar": {

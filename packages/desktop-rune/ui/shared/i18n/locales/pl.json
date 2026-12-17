@@ -2849,15 +2849,12 @@
       "active": "W użyciu",
       "backLabel": "Wróć do Ustawień",
       "chatgptBrowserWaiting": "Dokończ logowanie do ChatGPT w przeglądarce.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Dodanie konta tutaj loguje chmurę Stelli do Claude Code na stronie samego Anthropic. Każdy komputer używa własnego logowania do Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Pełne sesje Claude Code, łącznie z wynikami narzędzi, są synchronizowane z chmurą Stelli.",
       "claudeSyncNoteSelfHosted": "Pełne sesje Claude Code, łącznie z wynikami narzędzi, są synchronizowane z Twoim serwerem Stella.",
       "connectChatgpt": "Połącz konto ChatGPT",
       "connectClaude": "Dodaj konto Claude",
       "connecting": "Łączenie…",
-      "continueAsChatgpt": "Kontynuuj z ChatGPT jako {name}",
       "continueWithChatgpt": "Kontynuuj ze swoim kontem ChatGPT",
       "enablePlanUsage": "Włącz korzystanie z planu ChatGPT",
       "errorBody": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -2899,8 +2896,7 @@
       "subtitle": "Korzystaj z planu Claude lub ChatGPT, za który już płacisz",
       "title": "Claude i ChatGPT",
       "useAccount": "Użyj tego konta",
-      "signedIn": "Zalogowano",
-      "geminiNote": "Gemini korzysta z planu Google zalogowanego na każdym komputerze. Zaloguj się lub wyloguj na tym komputerze w Ustawienia › Plany AI."
+      "geminiNote": "Gemini korzysta z planu Google zalogowanego na każdym komputerze. Zaloguj się lub wyloguj w menu Konto na tym komputerze."
     },
     "login": {
       "appleCompleteFailed": "Nie udało się dokończyć logowania przez Apple.",
@@ -5317,7 +5313,13 @@
     "accountMenu": {
       "planUsage": "Plan i wykorzystanie",
       "theme": "Motyw",
-      "phone": "Stella na twoim telefonie"
+      "phone": "Stella na twoim telefonie",
+      "add": "Dodaj",
+      "upgrade": "Ulepsz",
+      "managePlan": "Zarządzaj",
+      "back": "Powrót {when}",
+      "usedUp": "Wykorzystane",
+      "left": "Zostało {percent}"
     },
     "cloudStartup": {
       "title": "Stelli nie udało się uruchomić czatu"
@@ -5354,7 +5356,8 @@
       "automatic": "Automatycznie",
       "thisComputer": "Ten komputer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Włącz komputer…"
+      "enableComputer": "Włącz komputer…",
+      "turnOn": "Włącz"
     },
     "stellaMenu": {
       "showPet": "Pokaż towarzyszkę",
@@ -5444,6 +5447,9 @@
     "mediaClipboard": {
       "encodeFailed": "Nie udało się zakodować obrazu",
       "loadFailed": "Nie udało się wczytać obrazu do skopiowania"
+    },
+    "devicesPage": {
+      "worksOn": "Stella pracuje na"
     }
   },
   "sidebar": {

@@ -2811,15 +2811,12 @@
       "active": "Käytössä",
       "backLabel": "Takaisin asetuksiin",
       "chatgptBrowserWaiting": "Viimeistele kirjautuminen ChatGPT:hen selaimessasi.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Kun lisäät tilin täällä, Stellan pilvi kirjautuu Claude Codeen Anthropicin omalla sivulla. Jokainen tietokone käyttää omaa Claude Code -kirjautumistaan.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Kokonaiset Claude Code -istunnot työkalujen tulosteineen synkronoidaan Stellan pilveen.",
       "claudeSyncNoteSelfHosted": "Kokonaiset Claude Code -istunnot työkalujen tulosteineen synkronoidaan omalle Stella-palvelimellesi.",
       "connectChatgpt": "Yhdistä ChatGPT-tili",
       "connectClaude": "Lisää Claude-tili",
       "connecting": "Yhdistetään…",
-      "continueAsChatgpt": "Jatka ChatGPT:llä käyttäjänä {name}",
       "continueWithChatgpt": "Jatka ChatGPT-tililläsi",
       "enablePlanUsage": "Ota ChatGPT-tilauksen käyttö käyttöön",
       "errorBody": "Jokin meni vikaan. Yritä uudelleen.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Käytä Claude- tai ChatGPT-tilausta, josta jo maksat",
       "title": "Claude ja ChatGPT",
       "useAccount": "Käytä tätä tiliä",
-      "signedIn": "Kirjautunut",
-      "geminiNote": "Gemini käyttää kullakin tietokoneella kirjautunutta Google-tilausta. Kirjaudu sisään tai ulos sillä tietokoneella kohdassa Asetukset › AI-tilaukset."
+      "geminiNote": "Gemini käyttää kullakin tietokoneella kirjautunutta Google-tilausta. Kirjaudu sisään tai ulos kyseisen tietokoneen Tili-valikosta."
     },
     "login": {
       "appleCompleteFailed": "Apple-kirjautumista ei voitu viimeistellä.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Tilaus ja käyttö",
       "theme": "Teema",
-      "phone": "Stella puhelimellasi"
+      "phone": "Stella puhelimellasi",
+      "add": "Lisää",
+      "upgrade": "Päivitä",
+      "managePlan": "Hallinnoi",
+      "back": "Palaa {when}",
+      "usedUp": "Käytetty",
+      "left": "{percent} jäljellä"
     },
     "cloudStartup": {
       "title": "Stella ei voinut käynnistää keskustelua"
@@ -5266,7 +5268,8 @@
       "automatic": "Automaattinen",
       "thisComputer": "Tämä tietokone",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ota tietokone käyttöön…"
+      "enableComputer": "Ota tietokone käyttöön…",
+      "turnOn": "Ota käyttöön"
     },
     "stellaMenu": {
       "showPet": "Näytä kumppani",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Kuvaa ei voitu koodata",
       "loadFailed": "Kuvaa ei voitu ladata kopiointia varten"
+    },
+    "devicesPage": {
+      "worksOn": "Stella työskentelee täällä"
     }
   },
   "sidebar": {

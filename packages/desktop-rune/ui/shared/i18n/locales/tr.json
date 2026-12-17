@@ -2811,15 +2811,12 @@
       "active": "Kullanımda",
       "backLabel": "Ayarlar'a dön",
       "chatgptBrowserWaiting": "Tarayıcında ChatGPT oturum açma işlemini tamamla.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Buradan hesap eklemek, Stella'nın bulutunun Anthropic'in kendi sayfasında Claude Code'a oturum açmasını sağlar. Her bilgisayar kendi Claude Code oturumunu kullanır.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Araç çıktıları dahil tüm Claude Code oturumları Stella'nın bulutuna senkronize edilir.",
       "claudeSyncNoteSelfHosted": "Araç çıktıları dahil tüm Claude Code oturumları kendi Stella sunucunuza senkronize edilir.",
       "connectChatgpt": "ChatGPT hesabını bağla",
       "connectClaude": "Claude hesabı ekle",
       "connecting": "Bağlanıyor…",
-      "continueAsChatgpt": "{name} olarak ChatGPT ile devam et",
       "continueWithChatgpt": "ChatGPT hesabınızla devam edin",
       "enablePlanUsage": "ChatGPT planı kullanımını etkinleştir",
       "errorBody": "Bir sorun oluştu. Tekrar dene.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Zaten ödediğin Claude veya ChatGPT planını kullan",
       "title": "Claude ve ChatGPT",
       "useAccount": "Bu hesabı kullan",
-      "signedIn": "Oturum açık",
-      "geminiNote": "Gemini, her bilgisayarda oturum açılmış Google planını kullanır. O bilgisayarda Ayarlar › Yapay zekâ planları bölümünden oturum açın veya kapatın."
+      "geminiNote": "Gemini, her bilgisayarda oturum açılmış Google planını kullanır. O bilgisayardaki Hesap menüsünden oturum açın veya kapatın."
     },
     "login": {
       "appleCompleteFailed": "Apple ile giriş tamamlanamadı.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Plan ve kullanım",
       "theme": "Tema",
-      "phone": "Telefonunda Stella"
+      "phone": "Telefonunda Stella",
+      "add": "Ekle",
+      "upgrade": "Yükselt",
+      "managePlan": "Yönet",
+      "back": "Dönüş: {when}",
+      "usedUp": "Tükendi",
+      "left": "{percent} kaldı"
     },
     "cloudStartup": {
       "title": "Stella sohbeti başlatamadı"
@@ -5266,7 +5268,8 @@
       "automatic": "Otomatik",
       "thisComputer": "Bu bilgisayar",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bir bilgisayarı etkinleştir…"
+      "enableComputer": "Bir bilgisayarı etkinleştir…",
+      "turnOn": "Aç"
     },
     "stellaMenu": {
       "showPet": "Masaüstü arkadaşını göster",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Görsel kodlanamadı",
       "loadFailed": "Kopyalanacak görsel yüklenemedi"
+    },
+    "devicesPage": {
+      "worksOn": "Stella şurada çalışıyor"
     }
   },
   "sidebar": {

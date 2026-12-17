@@ -6,7 +6,7 @@ import { phoneAlert, phoneSheet } from "../ask";
 import { glyph } from "../icons";
 import { Button, ChoiceRow, Hairline, SectionLabel, useRn } from "../kit";
 import { brainReady } from "./BrainSection";
-import { EngineAccountSection } from "./EngineAccounts";
+import { ProviderAccounts } from "../account/AccountRows";
 import { Dimmed, errorText, LineField, Note, Spinner, tapLight } from "../kit";
 import { ProviderConnect } from "./ProviderConnect";
 import { ProviderMark } from "./ProviderMark";
@@ -116,7 +116,7 @@ export function BrainPage({ settings, brainId }: { settings: ModelSettings; brai
   if (brain.kind === "engine") {
     return (
       <col w="full">
-        {brain.engine === "stella" ? <Note>Included with your Stella plan.</Note> : <EngineAccountSection provider={brain.engine} inUse={settings.engine === brain.engine} />}
+        {brain.engine === "stella" ? <Note>Included with your Stella plan.</Note> : <ProviderAccounts provider={brain.engine} />}
         <Hairline />
         <ModelList options={settings.modelsFor(brain.id)} onPick={(model) => settings.selectEngineModel(brain.engine, model)} />
       </col>

@@ -2830,15 +2830,12 @@
       "active": "În uz",
       "backLabel": "Înapoi la Setări",
       "chatgptBrowserWaiting": "Finalizează conectarea la ChatGPT în browser.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Adăugarea unui cont aici conectează cloudul Stella la Claude Code pe pagina proprie a Anthropic. Fiecare computer își folosește propria conectare la Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Sesiunile Claude Code complete, inclusiv rezultatele instrumentelor, se sincronizează cu cloudul Stella.",
       "claudeSyncNoteSelfHosted": "Sesiunile Claude Code complete, inclusiv rezultatele instrumentelor, se sincronizează cu serverul tău Stella.",
       "connectChatgpt": "Conectează contul ChatGPT",
       "connectClaude": "Adaugă cont Claude",
       "connecting": "Se conectează…",
-      "continueAsChatgpt": "Continuă cu ChatGPT ca {name}",
       "continueWithChatgpt": "Continuă cu contul tău ChatGPT",
       "enablePlanUsage": "Activează utilizarea abonamentului ChatGPT",
       "errorBody": "Ceva nu a mers bine. Încearcă din nou.",
@@ -2880,8 +2877,7 @@
       "subtitle": "Folosește abonamentul Claude sau ChatGPT pe care îl plătești deja",
       "title": "Claude și ChatGPT",
       "useAccount": "Folosește acest cont",
-      "signedIn": "Conectat",
-      "geminiNote": "Gemini folosește abonamentul Google conectat pe fiecare computer. Conectează-te sau deconectează-te pe acel computer, din Setări › Abonamente AI."
+      "geminiNote": "Gemini folosește abonamentul Google conectat pe fiecare computer. Conectează-te sau deconectează-te din meniul Cont de pe acel computer."
     },
     "login": {
       "appleCompleteFailed": "Conectarea cu Apple nu a putut fi finalizată.",
@@ -5273,7 +5269,13 @@
     "accountMenu": {
       "planUsage": "Plan și utilizare",
       "theme": "Temă",
-      "phone": "Stella pe telefonul tău"
+      "phone": "Stella pe telefonul tău",
+      "add": "Adaugă",
+      "upgrade": "Upgrade",
+      "managePlan": "Gestionează",
+      "back": "Revine {when}",
+      "usedUp": "Epuizat",
+      "left": "{percent} rămas"
     },
     "cloudStartup": {
       "title": "Stella nu a putut porni conversația"
@@ -5310,7 +5312,8 @@
       "automatic": "Automat",
       "thisComputer": "Acest computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Activează un computer…"
+      "enableComputer": "Activează un computer…",
+      "turnOn": "Activează"
     },
     "stellaMenu": {
       "showPet": "Arată însoțitorul",
@@ -5400,6 +5403,9 @@
     "mediaClipboard": {
       "encodeFailed": "Imaginea nu a putut fi codificată",
       "loadFailed": "Imaginea nu a putut fi încărcată pentru copiere"
+    },
+    "devicesPage": {
+      "worksOn": "Stella lucrează pe"
     }
   },
   "sidebar": {

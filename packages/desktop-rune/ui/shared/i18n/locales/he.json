@@ -2830,15 +2830,12 @@
       "active": "בשימוש",
       "backLabel": "חזרה להגדרות",
       "chatgptBrowserWaiting": "סיימו את ההתחברות ל-ChatGPT בדפדפן.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "הוספת חשבון כאן מחברת את הענן של Stella ל-Claude Code בדף של Anthropic עצמה. כל מחשב משתמש בחיבור Claude Code משלו.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "סשנים מלאים של Claude Code, כולל פלטי כלים, מסונכרנים לענן של Stella.",
       "claudeSyncNoteSelfHosted": "סשנים מלאים של Claude Code, כולל פלטי כלים, מסונכרנים לשרת Stella שלך.",
       "connectChatgpt": "חיבור חשבון ChatGPT",
       "connectClaude": "הוספת חשבון Claude",
       "connecting": "מתחבר…",
-      "continueAsChatgpt": "להמשיך עם ChatGPT בתור {name}",
       "continueWithChatgpt": "להמשיך עם חשבון ChatGPT שלכם",
       "enablePlanUsage": "הפעלת השימוש במינוי ChatGPT",
       "errorBody": "משהו השתבש. נסו שוב.",
@@ -2880,8 +2877,7 @@
       "subtitle": "שימוש במינוי Claude או ChatGPT שאתם כבר משלמים עליו",
       "title": "Claude ו-ChatGPT",
       "useAccount": "שימוש בחשבון הזה",
-      "signedIn": "מחובר",
-      "geminiNote": "Gemini משתמש בתוכנית Google שמחוברת בכל מחשב. אפשר להתחבר או להתנתק במחשב עצמו, בהגדרות › מינויי AI."
+      "geminiNote": "Gemini משתמש בתוכנית Google שמחוברת בכל מחשב. מתחברים או מתנתקים מתפריט החשבון במחשב ההוא."
     },
     "login": {
       "appleCompleteFailed": "לא ניתן היה להשלים את ההתחברות עם Apple.",
@@ -5273,7 +5269,13 @@
     "accountMenu": {
       "planUsage": "תוכנית ושימוש",
       "theme": "ערכת נושא",
-      "phone": "Stella בטלפון שלך"
+      "phone": "Stella בטלפון שלך",
+      "add": "הוספה",
+      "upgrade": "שדרוג",
+      "managePlan": "ניהול",
+      "back": "חוזר {when}",
+      "usedUp": "נוצל",
+      "left": "נותרו {percent}"
     },
     "cloudStartup": {
       "title": "Stella לא הצליחה להפעיל את הצ׳אט"
@@ -5310,7 +5312,8 @@
       "automatic": "אוטומטי",
       "thisComputer": "המחשב הזה",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "הפעלת מחשב…"
+      "enableComputer": "הפעלת מחשב…",
+      "turnOn": "הפעלה"
     },
     "stellaMenu": {
       "showPet": "הצגת המלווה",
@@ -5400,6 +5403,9 @@
     "mediaClipboard": {
       "encodeFailed": "לא ניתן היה לקודד את התמונה",
       "loadFailed": "לא ניתן היה לטעון את התמונה להעתקה"
+    },
+    "devicesPage": {
+      "worksOn": "Stella עובדת על"
     }
   },
   "sidebar": {

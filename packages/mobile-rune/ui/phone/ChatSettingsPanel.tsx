@@ -5,7 +5,7 @@ import { useT } from "@/shared/i18n";
 import { keyboardInset, type PhoneInsets } from "./insets";
 import { BRAND_TOP, DrawerTitle, GUTTER, Hairline, PanelPageHeader, Rise, SectionLabel, tapLight } from "./kit";
 import { accountsEngine, BrainSection, EngineAccountRow, ThinkingRow } from "./chat-settings/BrainSection";
-import { EngineAccountSection } from "./chat-settings/EngineAccounts";
+import { ProviderAccounts } from "./account/AccountRows";
 import { useWarmMount } from "./stage";
 import { usePhoneDestination } from "./chat-settings/destination";
 import { PlaceSwitcher } from "./chat-settings/PlaceSwitcher";
@@ -122,7 +122,7 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
           <ProvidersPage settings={settings} onOpenBrain={(id) => go({ name: "brain", id, from: "providers" })} />
         ) : route.name === "accounts" ? (
           accountsFor ? (
-            <EngineAccountSection provider={accountsFor} inUse />
+            <ProviderAccounts provider={accountsFor} />
           ) : null
         ) : route.name === "brain" ? (
           <BrainPage settings={settings} brainId={route.id} />

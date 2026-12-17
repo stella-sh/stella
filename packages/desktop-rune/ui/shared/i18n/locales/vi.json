@@ -2792,15 +2792,12 @@
       "active": "Đang dùng",
       "backLabel": "Quay lại Cài đặt",
       "chatgptBrowserWaiting": "Hoàn tất đăng nhập ChatGPT trong trình duyệt của bạn.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Thêm tài khoản ở đây sẽ đăng nhập đám mây của Stella vào Claude Code trên chính trang của Anthropic. Mỗi máy tính dùng đăng nhập Claude Code riêng.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Toàn bộ phiên Claude Code, kể cả đầu ra của công cụ, được đồng bộ lên đám mây của Stella.",
       "claudeSyncNoteSelfHosted": "Toàn bộ phiên Claude Code, kể cả đầu ra của công cụ, được đồng bộ lên máy chủ Stella của bạn.",
       "connectChatgpt": "Kết nối tài khoản ChatGPT",
       "connectClaude": "Thêm tài khoản Claude",
       "connecting": "Đang kết nối…",
-      "continueAsChatgpt": "Tiếp tục với ChatGPT dưới tên {name}",
       "continueWithChatgpt": "Tiếp tục với tài khoản ChatGPT của bạn",
       "enablePlanUsage": "Bật sử dụng gói ChatGPT",
       "errorBody": "Đã xảy ra lỗi. Hãy thử lại.",
@@ -2842,8 +2839,7 @@
       "subtitle": "Dùng gói Claude hoặc ChatGPT bạn đã trả phí",
       "title": "Claude và ChatGPT",
       "useAccount": "Dùng tài khoản này",
-      "signedIn": "Đã đăng nhập",
-      "geminiNote": "Gemini dùng gói Google đã đăng nhập trên từng máy tính. Đăng nhập hoặc đăng xuất trên máy tính đó, trong Cài đặt › Gói AI."
+      "geminiNote": "Gemini dùng gói Google đã đăng nhập trên từng máy tính. Đăng nhập hoặc đăng xuất từ menu Tài khoản trên máy tính đó."
     },
     "login": {
       "appleCompleteFailed": "Không thể hoàn tất đăng nhập bằng Apple.",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "Gói và mức sử dụng",
       "theme": "Chủ đề",
-      "phone": "Stella trên điện thoại của bạn"
+      "phone": "Stella trên điện thoại của bạn",
+      "add": "Thêm",
+      "upgrade": "Nâng cấp",
+      "managePlan": "Quản lý",
+      "back": "Có lại {when}",
+      "usedUp": "Đã hết",
+      "left": "Còn {percent}"
     },
     "cloudStartup": {
       "title": "Stella không thể bắt đầu trò chuyện"
@@ -5222,7 +5224,8 @@
       "automatic": "Tự động",
       "thisComputer": "Máy tính này",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bật một máy tính…"
+      "enableComputer": "Bật một máy tính…",
+      "turnOn": "Bật"
     },
     "stellaMenu": {
       "showPet": "Hiện bạn đồng hành",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "Không thể mã hóa hình ảnh",
       "loadFailed": "Không thể tải hình ảnh để sao chép"
+    },
+    "devicesPage": {
+      "worksOn": "Stella làm việc trên"
     }
   },
   "sidebar": {

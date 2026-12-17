@@ -316,6 +316,21 @@ export function PrimaryButton({ id, label, onPress, busy = false, disabled = fal
   return <Button id={id} label={label} onPress={onPress} busy={busy} disabled={disabled} variant={variant} size="lg" w="full" icon={icon} />;
 }
 
+/** A row's or page's quiet action: plain words, no pill, with a finger's room around them. */
+export function RowAction({ id, label, accessibilityLabel, icon, tone = "strong", busy = false, disabled = false, onPress }: { id?: string; label: string; accessibilityLabel?: string; icon?: IconData; tone?: "strong" | "muted"; busy?: boolean; disabled?: boolean; onPress: () => void }) {
+  const c = useRn();
+  const color = tone === "muted" ? c.textMuted : c.text;
+  const off = disabled || busy;
+  return (
+    <row id={id} role="button" label={accessibilityLabel ?? label} focusable={!off} disabled={off} selfAlign="center" h={40} gap={5} align="center" shrink={false} opacity={off ? DISABLED : 1} pressScale={0.97} onPress={off ? undefined : onPress}>
+      <text {...TEXT.textAction} color={color} maxLines={1}>
+        {label}
+      </text>
+      {icon ? <Icon icon={icon} size={13} color={color} /> : null}
+    </row>
+  );
+}
+
 /** A short coloured action inside prose (a "Try again" in a sentence). Never a row's or page's action: those are Buttons. */
 export function TextAction({ label, onPress, tone = "interactive", icon, disabled = false }: { label: string; onPress: () => void; tone?: "interactive" | "muted" | "danger"; icon?: IconData; disabled?: boolean }) {
   const c = useRn();

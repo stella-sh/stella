@@ -2811,15 +2811,12 @@
       "active": "In gebruik",
       "backLabel": "Terug naar Instellingen",
       "chatgptBrowserWaiting": "Rond het inloggen bij ChatGPT af in je browser.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Als je hier een account toevoegt, logt Stella's cloud in bij Claude Code op de eigen pagina van Anthropic. Elke computer gebruikt zijn eigen Claude Code-aanmelding.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Volledige Claude Code-sessies, inclusief tooluitvoer, worden gesynchroniseerd met Stella's cloud.",
       "claudeSyncNoteSelfHosted": "Volledige Claude Code-sessies, inclusief tooluitvoer, worden gesynchroniseerd met je eigen Stella-server.",
       "connectChatgpt": "ChatGPT-account verbinden",
       "connectClaude": "Claude-account toevoegen",
       "connecting": "Verbinden…",
-      "continueAsChatgpt": "Doorgaan met ChatGPT als {name}",
       "continueWithChatgpt": "Doorgaan met je ChatGPT-account",
       "enablePlanUsage": "Gebruik van ChatGPT-abonnement inschakelen",
       "errorBody": "Er ging iets mis. Probeer het opnieuw.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Gebruik het Claude- of ChatGPT-abonnement waarvoor je al betaalt",
       "title": "Claude en ChatGPT",
       "useAccount": "Dit account gebruiken",
-      "signedIn": "Ingelogd",
-      "geminiNote": "Gemini gebruikt het Google-abonnement dat op elke computer is ingelogd. Log in of uit op die computer, via Instellingen › AI-abonnementen."
+      "geminiNote": "Gemini gebruikt het Google-abonnement dat op elke computer is ingelogd. Log in of uit via het menu Account op die computer."
     },
     "login": {
       "appleCompleteFailed": "Inloggen met Apple kon niet worden voltooid.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Abonnement en gebruik",
       "theme": "Thema",
-      "phone": "Stella op je telefoon"
+      "phone": "Stella op je telefoon",
+      "add": "Toevoegen",
+      "upgrade": "Upgraden",
+      "managePlan": "Beheren",
+      "back": "Terug {when}",
+      "usedUp": "Op",
+      "left": "{percent} over"
     },
     "cloudStartup": {
       "title": "Stella kon de chat niet starten"
@@ -5266,7 +5268,8 @@
       "automatic": "Automatisch",
       "thisComputer": "Deze computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Een computer inschakelen…"
+      "enableComputer": "Een computer inschakelen…",
+      "turnOn": "Aanzetten"
     },
     "stellaMenu": {
       "showPet": "Maatje tonen",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Kon afbeelding niet coderen",
       "loadFailed": "Kon afbeelding niet laden om te kopiëren"
+    },
+    "devicesPage": {
+      "worksOn": "Stella werkt op"
     }
   },
   "sidebar": {

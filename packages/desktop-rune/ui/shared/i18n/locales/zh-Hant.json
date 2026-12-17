@@ -2792,15 +2792,12 @@
       "active": "使用中",
       "backLabel": "返回設定",
       "chatgptBrowserWaiting": "請在瀏覽器中完成 ChatGPT 登入。",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "在此新增帳號會讓 Stella 的雲端在 Anthropic 自己的頁面上登入 Claude Code。每台電腦使用各自的 Claude Code 登入。",
-      "claudeSection": "Claude",
       "claudeSyncNote": "完整的 Claude Code 工作階段（包括工具輸出）會同步到 Stella 的雲端。",
       "claudeSyncNoteSelfHosted": "完整的 Claude Code 工作階段（包括工具輸出）會同步到你的 Stella 伺服器。",
       "connectChatgpt": "連線 ChatGPT 帳號",
       "connectClaude": "新增 Claude 帳號",
       "connecting": "正在連線…",
-      "continueAsChatgpt": "以 {name} 身分繼續使用 ChatGPT",
       "continueWithChatgpt": "使用你的 ChatGPT 帳號繼續",
       "enablePlanUsage": "啟用 ChatGPT 方案使用",
       "errorBody": "發生錯誤,請再試一次。",
@@ -2842,8 +2839,7 @@
       "subtitle": "使用你已付費的 Claude 或 ChatGPT 方案",
       "title": "Claude 和 ChatGPT",
       "useAccount": "使用此帳號",
-      "signedIn": "已登入",
-      "geminiNote": "Gemini 使用每台電腦上登入的 Google 方案。請在那台電腦的 設定 › AI 方案 中登入或登出。"
+      "geminiNote": "Gemini 使用每台電腦上登入的 Google 方案。請在那台電腦的帳號選單中登入或登出。"
     },
     "login": {
       "appleCompleteFailed": "無法完成 Apple 登入。",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "方案與用量",
       "theme": "主題",
-      "phone": "手機上的 Stella"
+      "phone": "手機上的 Stella",
+      "add": "新增",
+      "upgrade": "升級",
+      "managePlan": "管理",
+      "back": "{when} 恢復",
+      "usedUp": "已用完",
+      "left": "剩餘 {percent}"
     },
     "cloudStartup": {
       "title": "Stella 無法開始聊天"
@@ -5222,7 +5224,8 @@
       "automatic": "自動",
       "thisComputer": "這台電腦",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "啟用一台電腦…"
+      "enableComputer": "啟用一台電腦…",
+      "turnOn": "開啟"
     },
     "stellaMenu": {
       "showPet": "顯示桌面夥伴",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "無法編碼圖片",
       "loadFailed": "無法載入要複製的圖片"
+    },
+    "devicesPage": {
+      "worksOn": "Stella 工作的地方"
     }
   },
   "sidebar": {

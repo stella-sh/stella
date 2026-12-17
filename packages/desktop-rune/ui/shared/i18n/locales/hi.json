@@ -2811,15 +2811,12 @@
       "active": "उपयोग में",
       "backLabel": "सेटिंग्स पर वापस जाएं",
       "chatgptBrowserWaiting": "अपने ब्राउज़र में ChatGPT में साइन इन पूरा करें।",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "यहां खाता जोड़ने से Stella का क्लाउड Anthropic के अपने पेज पर Claude Code में साइन इन होता है। हर कंप्यूटर अपना Claude Code साइन-इन इस्तेमाल करता है।",
-      "claudeSection": "Claude",
       "claudeSyncNote": "पूरे Claude Code सत्र, टूल आउटपुट सहित, Stella के क्लाउड में सिंक होते हैं।",
       "claudeSyncNoteSelfHosted": "पूरे Claude Code सत्र, टूल आउटपुट सहित, आपके Stella सर्वर में सिंक होते हैं।",
       "connectChatgpt": "ChatGPT अकाउंट कनेक्ट करें",
       "connectClaude": "Claude खाता जोड़ें",
       "connecting": "कनेक्ट हो रहा है…",
-      "continueAsChatgpt": "{name} के रूप में ChatGPT के साथ जारी रखें",
       "continueWithChatgpt": "अपने ChatGPT खाते के साथ जारी रखें",
       "enablePlanUsage": "ChatGPT प्लान का उपयोग चालू करें",
       "errorBody": "कुछ गलत हो गया। फिर से कोशिश करें।",
@@ -2861,8 +2858,7 @@
       "subtitle": "Claude या ChatGPT का वह प्लान इस्तेमाल करें जिसके लिए आप पहले से भुगतान करते हैं",
       "title": "Claude और ChatGPT",
       "useAccount": "यह खाता इस्तेमाल करें",
-      "signedIn": "साइन इन है",
-      "geminiNote": "Gemini हर कंप्यूटर पर साइन इन किए गए Google प्लान का उपयोग करता है। उसी कंप्यूटर पर सेटिंग्स › AI प्लान में साइन इन या साइन आउट करें।"
+      "geminiNote": "Gemini हर कंप्यूटर पर साइन इन किए गए Google प्लान का उपयोग करता है। उस कंप्यूटर पर खाता मेनू से साइन इन या साइन आउट करें।"
     },
     "login": {
       "appleCompleteFailed": "Apple साइन-इन पूरा नहीं हो सका।",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "प्लान और उपयोग",
       "theme": "थीम",
-      "phone": "आपके फ़ोन पर Stella"
+      "phone": "आपके फ़ोन पर Stella",
+      "add": "जोड़ें",
+      "upgrade": "अपग्रेड करें",
+      "managePlan": "मैनेज करें",
+      "back": "वापसी {when}",
+      "usedUp": "ख़त्म",
+      "left": "{percent} बाकी"
     },
     "cloudStartup": {
       "title": "Stella चैट शुरू नहीं कर सकी"
@@ -5266,7 +5268,8 @@
       "automatic": "स्वचालित",
       "thisComputer": "यह कंप्यूटर",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "कंप्यूटर सक्षम करें…"
+      "enableComputer": "कंप्यूटर सक्षम करें…",
+      "turnOn": "चालू करें"
     },
     "stellaMenu": {
       "showPet": "साथी दिखाएँ",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "छवि एन्कोड नहीं हो सकी",
       "loadFailed": "कॉपी करने के लिए छवि लोड नहीं हो सकी"
+    },
+    "devicesPage": {
+      "worksOn": "Stella यहाँ काम करती है"
     }
   },
   "sidebar": {
