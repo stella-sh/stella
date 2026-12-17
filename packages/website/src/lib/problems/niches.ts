@@ -38,9 +38,8 @@ export const NICHES: Niche[] = [
     sections: [
       { title: "Finished TikToks, Reels and Shorts.", slugs: ["auto-reframe-video", "sync-video-to-music-beat"] },
       { title: "YouTube videos.", slugs: ["make-gaming-montage"] },
-      { title: "Convert, trim and join video files.", slugs: ["convert-mkv-to-mp4", "extract-audio-from-mp4", "trim-video-without-reencoding", "join-mp4-without-reencoding", "burn-subtitles-into-video", "convert-hdr-video-to-sdr"] },
+      { title: "Convert, trim and join video files.", slugs: ["extract-audio-from-mp4", "trim-video-without-reencoding", "join-mp4-without-reencoding", "convert-hdr-video-to-sdr"] },
       { title: "Cuts, captions and sound.", slugs: ["reverse-video"] },
-      { title: "Fix, shrink and convert.", slugs: ["convert-mkv-to-mp4"] },
     ],
   },
   {
@@ -170,9 +169,9 @@ export const NICHES: Niche[] = [
     intro:
       "Paste the link or say what you want to keep. Stella (stella.sh) saves it in a format that plays.",
     sections: [
-      { title: "YouTube.", slugs: ["download-youtube-videos", "download-youtube-subtitles-as-srt", "export-youtube-playlist-to-csv", "archive-your-youtube-uploads"] },
+      { title: "YouTube.", slugs: ["download-youtube-videos", "export-youtube-playlist-to-csv", "archive-your-youtube-uploads"] },
       { title: "TikTok, Instagram, Twitch and other sites.", slugs: ["download-instagram-reels"] },
-      { title: "Music and podcasts.", slugs: ["spotify-playlist-to-mp3", "export-podcast-subscriptions-opml"] },
+      { title: "Music and podcasts.", slugs: ["spotify-playlist-to-mp3"] },
     ],
   },
   {
@@ -232,7 +231,6 @@ export const NICHES: Niche[] = [
     intro:
       "Find what's filling your computer, phone or cloud and clear it out. Just ask Stella (stella.sh).",
     sections: [
-      { title: "Big files, duplicates and old apps.", slugs: ["check-free-disk-space", "find-large-files-taking-up-space"] },
       { title: "iCloud, Google and phone storage.", slugs: ["whatsapp-media-taking-up-space"] },
     ],
   },
@@ -257,20 +255,6 @@ export const NICHES: Niche[] = [
       "Open it, rename it, find it, shrink it. Tell Stella (stella.sh) what you need done with your files.",
   },
   {
-    slug: "money-household",
-    recommended: "claude",
-    name: "Money, subscriptions and inbox",
-    h1: "Your money and inbox, sorted.",
-    title: "Money made easy: budgets, subscriptions, receipts and bill splits",
-    description:
-      "Find forgotten subscriptions, unsubscribe in bulk, sort receipts, split bills with friends and build a budget from your bank files. Just ask Stella (stella.sh).",
-    intro:
-      "Bank files, receipts and a busy inbox, sorted by Stella (stella.sh).",
-    sections: [
-      { title: "Budgets, bills and net worth.", slugs: ["bank-statement-pdf-to-csv"] },
-    ],
-  },
-  {
     slug: "audio",
     recommended: "claude",
     name: "Podcasts, audio and music",
@@ -282,8 +266,8 @@ export const NICHES: Niche[] = [
       "Bring the recording and say what it needs. Stella (stella.sh) edits it, cleans it up and hands it back.",
     sections: [
       { title: "Clean up a recording.", slugs: ["remove-background-music-from-video"] },
-      { title: "Convert, split and join audio files.", slugs: ["convert-m4a-to-mp3", "transcribe-audio-with-timestamps", "split-audio-into-equal-parts", "join-audio-with-crossfade", "match-voice-volume-across-recordings"] },
-      { title: "Convert and tag music files.", slugs: ["convert-flac-to-mp3", "convert-m4a-to-mp3", "edit-mp3-tags-in-bulk"] },
+      { title: "Convert, split and join audio files.", slugs: ["transcribe-audio-with-timestamps", "split-audio-into-equal-parts", "join-audio-with-crossfade", "match-voice-volume-across-recordings"] },
+      { title: "Convert and tag music files.", slugs: ["convert-flac-to-mp3", "edit-mp3-tags-in-bulk"] },
       { title: "Split, join, ringtones and audiobooks.", slugs: ["make-audiobook-with-chapters", "transcribe-voice-memos-to-text"] },
     ],
   },

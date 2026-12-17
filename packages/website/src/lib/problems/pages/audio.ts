@@ -93,7 +93,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Choose the MP3 encoder at 256 or 320 kbps, pick an output folder and start. Tags and cover carry over.",
       "On a Mac, the free XLD does the same. The Music app can't open FLAC.",
     ],
-    related: ["audio/edit-mp3-tags-in-bulk", "video/convert-mkv-to-mp4", "audio/convert-m4a-to-mp3"],
+    related: ["audio/edit-mp3-tags-in-bulk", "audio/split-audio-into-equal-parts", "video/extract-audio-from-mp4"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

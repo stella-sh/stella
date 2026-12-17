@@ -7,43 +7,26 @@ export { CHORE_GUIDES };
 export const LEARN_PATH = "/learn";
 export const LEARN_TITLE = "Computer chores, step by step";
 export const LEARN_DESCRIPTION =
-  "Convert, split, merge, rename and back up files on a Mac or Windows PC: short answers, exact steps, a real sample output for each, or ask Stella (stella.sh).";
+  "Convert, trim, split, join and back up files on a Mac or Windows PC: short answers, exact steps, a real sample output for each, or ask Stella (stella.sh).";
 
 /** The /learn hub's chapters, in order. Every chore guide appears in exactly one. */
 export const LEARN_GROUPS: { id: string; title: string; ids: string[] }[] = [
-  {
-    id: "pdfs",
-    title: "PDFs.",
-    ids: [
-      "files-folders/merge-pdf-files",
-      "files-folders/extract-pages-from-pdf",
-      "files-folders/compress-pdf-under-2mb",
-      "files-folders/pdf-to-jpg",
-      "files-folders/make-scanned-pdf-searchable",
-      "files-folders/rotate-pdf-page",
-    ],
-  },
   {
     id: "photos",
     title: "Photos and images.",
     ids: [
       "photos-files/convert-heic-to-jpg",
-      "photos-files/resize-images-in-bulk",
-      "photos-files/remove-exif-data",
-      "photos-files/change-image-dpi-to-300",
-      "photos-files/convert-svg-to-png",
       "photos-files/convert-animated-webp-to-gif",
+      "photos-files/find-duplicate-photos",
     ],
   },
   {
     id: "video",
     title: "Video files.",
     ids: [
-      "video/convert-mkv-to-mp4",
       "video/extract-audio-from-mp4",
       "video/trim-video-without-reencoding",
       "video/join-mp4-without-reencoding",
-      "video/burn-subtitles-into-video",
       "video/convert-hdr-video-to-sdr",
     ],
   },
@@ -51,7 +34,6 @@ export const LEARN_GROUPS: { id: string; title: string; ids: string[] }[] = [
     id: "audio",
     title: "Audio files.",
     ids: [
-      "audio/convert-m4a-to-mp3",
       "audio/transcribe-audio-with-timestamps",
       "audio/split-audio-into-equal-parts",
       "audio/join-audio-with-crossfade",
@@ -59,37 +41,19 @@ export const LEARN_GROUPS: { id: string; title: string; ids: string[] }[] = [
     ],
   },
   {
-    id: "data",
-    title: "Spreadsheets, contacts and mail.",
+    id: "files",
+    title: "Zips and contacts.",
     ids: [
-      "money-household/bank-statement-pdf-to-csv",
-      "files-folders/combine-csv-files-into-one",
-      "files-folders/keep-leading-zeros-in-csv",
-      "contacts-calendar-email/convert-vcf-to-csv",
-      "chats-data-exports/convert-mbox-to-eml",
-      "chats-data-exports/export-chrome-bookmarks-to-csv",
-    ],
-  },
-  {
-    id: "storage",
-    title: "Files and storage.",
-    ids: [
-      "pc-cleanup/check-free-disk-space",
-      "pc-cleanup/find-large-files-taking-up-space",
-      "photos-files/find-duplicate-photos",
-      "photos-files/rename-photos-by-date-taken",
-      "files-folders/restore-files-from-trash",
       "files-folders/extract-multiple-zip-files-at-once",
+      "contacts-calendar-email/convert-vcf-to-csv",
     ],
   },
   {
-    id: "youtube-podcasts",
-    title: "YouTube and podcast backups.",
+    id: "youtube",
+    title: "YouTube backups.",
     ids: [
-      "downloads/download-youtube-subtitles-as-srt",
       "downloads/export-youtube-playlist-to-csv",
       "downloads/archive-your-youtube-uploads",
-      "downloads/export-podcast-subscriptions-opml",
     ],
   },
 ];

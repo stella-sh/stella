@@ -14,7 +14,6 @@ import { EMULATION_PAGES } from "./emulation";
 import { FILES_FOLDERS_PAGES } from "./files-folders";
 import { GAME_MOD_PAGES } from "./game-mods";
 import { LOCAL_AI_PAGES } from "./local-ai";
-import { MONEY_HOUSEHOLD_PAGES } from "./money-household";
 import { PC_CLEANUP_PAGES } from "./pc-cleanup";
 import { PC_GAMING_PAGES } from "./pc-gaming";
 import { HOBBIES_PAGES } from "./hobbies";
@@ -44,7 +43,6 @@ export const ALL_PROBLEM_PAGES: ProblemPage[] = [
   ...FILES_FOLDERS_PAGES,
   ...CONTACTS_CALENDAR_EMAIL_PAGES,
   ...STUDY_PAGES,
-  ...MONEY_HOUSEHOLD_PAGES,
   ...CHATS_DATA_EXPORTS_PAGES,
   ...HOBBIES_PAGES,
   ...TORRENTING_PAGES,
