@@ -108,7 +108,9 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
       if (tag !== conversation && !(table === "claude_sessions" && parseSessionKey(id)?.conversation === conversation)) continue;
       if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=? AND legacy=1 LIMIT 1", id) &&
           !db.one("SELECT 1 FROM history_routes WHERE thread_id=?", id)) continue;
-      if (table === "agent_threads" && !historyTables.some(t => db.one(`SELECT 1 FROM ${t} WHERE thread_id=? LIMIT 1`, id))) continue;
+      if (table === "agent_threads" && !["agent_log_holders", "history_routes", ...historyTables].some(
+        t => db.one(`SELECT 1 FROM ${t} WHERE thread_id=? LIMIT 1`, id),
+      )) continue;
       p.check = { id, table: 0 };
       if (!verify()) return false;
     }
