@@ -24,6 +24,11 @@ import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella
 
 const PURGE_BATCH = 25;
 const PURGE_JOB_MAX_ATTEMPTS = Number.POSITIVE_INFINITY;
+/** Between slices of one purge. Above the owner alarm's 2 s hot-rearm limit, so a long purge is not taken for a
+ * runaway loop; the conversation is already hidden, so nobody waits on it. */
+const PURGE_STEP_MS = 5_000;
+const HISTORY_PAGES_PER_PASS = 8;
+const HISTORY_PASS_MS = 400;
 
 export const CONVERSATION_PURGE_JOB = "conversations.purge";
 
@@ -401,17 +406,24 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     );
     if (!current()) return;
     if (!sessions.done) {
-      // A bounded slice is done: carry on at once. Only refusals left: ask them again a little later.
-      scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + (sessions.progressed ? 0 : SESSION_ERASE_RETRY_MS));
+      // A bounded slice is done: carry on shortly. Only refusals left: ask them again a little later.
+      scheduleConversationPurge(
+        ctx.jobs, conversationId, Date.now() + (sessions.progressed ? PURGE_STEP_MS : SESSION_ERASE_RETRY_MS));
       return;
     }
   }
-  const finished = await deleteConversationHistory(ctx, conversationId, current);
-  if (!current()) return;
-  if (!finished) {
-    scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 20);
-    return;
+  const passEnds = Date.now() + HISTORY_PASS_MS;
+  for (let page = 1; !(await deleteConversationHistory(ctx, conversationId, current)); page++) {
+    if (!current()) return;
+    if (page >= HISTORY_PAGES_PER_PASS || Date.now() >= passEnds) {
+      scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + PURGE_STEP_MS);
+      return;
+    }
+    // Let the account's other requests in between pages.
+    await scheduler.wait(20);
+    if (!current()) return;
   }
+  if (!current()) return;
   forgetSessionEraseProgress(ctx, conversationId);
   dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
@@ -426,7 +438,7 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     conversationId,
   );
   // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
-  if (pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
+  if (pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + PURGE_STEP_MS);
   else if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 

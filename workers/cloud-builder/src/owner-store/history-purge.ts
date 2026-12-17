@@ -23,7 +23,16 @@ const THREADS = 64;
 const ROWS = 4096;
 // Check the session alias before removing its raw holder. A holder or route
 // already retired by a previous phase no longer qualifies on the next pass.
-const directories = ["claude_sessions", "history_routes", "agent_log_holders", "agent_threads"] as const;
+const directories = ["claude_sessions", "history_routes", "agent_log_holders", "agent_threads", "claude_sessions"] as const;
+// Before activation: the log holders as ever, then the sessions, at a phase of
+// their own. Up to d0b0d52cd6 a purge ended at phase 3 without them, and reads
+// any later phase as finished, so a rollback ends it instead of walking on.
+const LEGACY_HOLDERS = 2;
+const LEGACY_DONE = 3;
+const LEGACY_SESSIONS = 4;
+// Keep the retirement list this short before adding a page of sessions: a
+// rollback drains eight a second and takes more than ten in a row for a loop.
+const RETIRING = 8;
 type Check = { id: string; table: number; after?: SqlValue };
 type Count = { id: string; rows: number; table: number; after?: SqlValue[]; attempts?: number };
 type Position = {
@@ -143,10 +152,10 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
     const answer = checkThread(db, conversation, check, budget);
     if (answer === "pending") return false;
     if (answer === "conflict") quarantineHistory(db, check.id, conversation);
-    else if (p.legacy) {
-      // Before activation the holder is the legacy deletion boundary. Keep
-      // the original per-segment jobs; do not sweep v1 session prefixes or
-      // start retiring uploads while a pre-ticket client can still be live.
+    else if (p.legacy && p.phase === LEGACY_HOLDERS) {
+      // Before activation the holder is the legacy deletion boundary for
+      // logs. Keep the original per-segment jobs. A session has no holder:
+      // its own proven row is the boundary, and the outbox below drains it.
       const segments = new Set<string>();
       const removed = reclaimHistoryPage(ctx, "agent_log_records", check.id, { conversation, segments });
       if (removed < 0) {
@@ -166,7 +175,8 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
   };
   let left = p.check ? THREADS - 1 : THREADS;
   if (p.check && (!verify() || !budget.left)) return false;
-  while (p.phase < (p.legacy ? directories.indexOf("agent_log_holders") + 1 : directories.length)) {
+  while (p.phase < (p.legacy ? LEGACY_SESSIONS + 1 : LEGACY_SESSIONS)) {
+    if (p.phase === LEGACY_SESSIONS && db.one("SELECT 1 FROM history_deletions LIMIT 1 OFFSET ?", RETIRING)) return false;
     const table = directories[p.phase]!;
     const page = directoryPage(ctx, conversation, p, left);
     for (const { n, thread_id: id, updated_at } of page.rows) {
@@ -186,7 +196,7 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
       return false;
     }
     delete p.updated;
-    p.phase++;
+    p.phase = p.legacy ? LEGACY_SESSIONS + (p.phase - LEGACY_HOLDERS) : p.phase + 1;
     p.row = 0;
     delete p.through;
   }
@@ -200,8 +210,14 @@ export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, 
   const saved = historyProgress(db, conversation);
   const legacy = !db.one("SELECT 1 FROM history_enabled");
   const p: Position = saved ? JSON.parse(saved.position) : {
-    generation: readOwnerState(db).generation, legacy, phase: legacy ? directories.indexOf("agent_log_holders") : 0, row: 0, threads: 0, rows: 0,
+    generation: readOwnerState(db).generation, legacy, phase: legacy ? LEGACY_HOLDERS : 0, row: 0, threads: 0, rows: 0,
   };
+  // Begun by d0b0d52cd6 or earlier, and at its end there. Counted disputes
+  // keep their number; only ones found from here on are still to be counted.
+  if (p.legacy && p.phase === LEGACY_DONE) {
+    Object.assign(p, { phase: LEGACY_SESSIONS, row: 0 });
+    for (const key of ["counting", "counted", "count"] as const) delete p[key];
+  }
   const persist = () => {
     db.run("INSERT OR REPLACE INTO history_purges VALUES(?,?)", conversation, JSON.stringify(p));
     return false;

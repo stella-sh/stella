@@ -19,7 +19,7 @@ const PAGE = 2048;
 // helper suffix, in a bounded set of indexed joins, and use exactly the
 // mover's parser and decision. One outcome per session, never return IDs.
 const sessionCounts = (sql: SqlStorage, after: number, through: number) => {
-  const counts = { mainChat: 0, helperMatched: 0, helperMissing: 0, mismatch: 0, unreadable: 0 };
+  const counts = { mainChat: 0, scheduledRun: 0, helperMatched: 0, helperMissing: 0, mismatch: 0, unreadable: 0 };
   for (const row of sql.exec<{
     key: string; tag: string; thread: string | null; holder: string | null;
   }>(

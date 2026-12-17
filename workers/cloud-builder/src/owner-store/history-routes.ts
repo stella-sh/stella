@@ -363,10 +363,20 @@ const retireJob = (ctx: OwnerContext) => {
   ctx.waitUntil!(
     (async () => {
       try {
-        const pending = await retireBatch(ctx);
-        // A deletion may have arrived while the sweep yielded. Preserve its job.
-        if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) ctx.jobs.cancel(DELETE_JOB);
-        else ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
+        // Many batches per wake, then the 5 s wake armed above. Waking every
+        // 100 ms instead reads as a runaway loop and delays the whole account.
+        const until = Date.now() + 4_000;
+        for (;;) {
+          const progress = { progressed: false };
+          const pending = await retireBatch(ctx, progress);
+          // A deletion may have arrived while the sweep yielded. Preserve its job.
+          if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) {
+            ctx.jobs.cancel(DELETE_JOB);
+            break;
+          }
+          if (!progress.progressed || Date.now() >= until) break;
+          await scheduler.wait(20);
+        }
       } catch (error) {
         console.error("history_retire_deferred", String(error));
       } finally {
