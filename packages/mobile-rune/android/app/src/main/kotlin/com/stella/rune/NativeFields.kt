@@ -337,10 +337,13 @@ object NativeFields {
     }
     if (v.visibility != View.VISIBLE) {
       v.visibility = View.VISIBLE
-      // Shown again over the SurfaceView (after `hideField`, or placed while hidden): an EditText
-      // made visible in the same pass as a relayout sometimes kept its old, empty drawing, losing
-      // the placeholder until the next keystroke. Draw it once more after it has laid out.
-      v.post { v.invalidate() }
+      // Shown again over the SurfaceView (after `hideField`, or placed while hidden). The window
+      // tells the compositor which of its parts are see-through to the SurfaceView (its transparent
+      // region), and works that out again only after a layout pass: INVISIBLE → VISIBLE alone lays
+      // nothing out, so the compositor kept skipping the field's spot and its placeholder stayed
+      // unseen (though drawn) until a keystroke or focus relaid it. Lay it out, so the region is
+      // made again with the field in it.
+      v.requestLayout()
     }
     if (App.traceNative) v.post { AppLog.write("debug", "field ${f.n}: ${v.width}x${v.height} at ${v.x},${v.y} scroll ${v.scrollX},${v.scrollY} lines ${v.layout?.lineCount} layoutH ${v.layout?.height} alpha ${v.alpha} shown ${v.isShown}") }
   }
