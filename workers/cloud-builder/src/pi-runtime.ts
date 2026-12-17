@@ -1224,7 +1224,9 @@ export class PiConversationRuntime {
         void this.#ownerCall(authority, "activity.trace", { conversationId: authority.conversationId, agentId: threadId, ...update }).catch(() => undefined);
       },
       run: async (call, context) => {
-        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) return await this.#workerCode(call, context);
+        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) {
+          return await this.#options.depthRecovery.start(() => this.#workerCode(call, context), context.abortSignal);
+        }
         const signal = context.abortSignal;
         const active = call.role === "orchestrator" ? undefined : this.#runOf(call.threadId);
         const tools =
@@ -1243,7 +1245,8 @@ export class PiConversationRuntime {
         const started = Date.now();
         const fields = { role: call.role, tool: call.name, callId: call.callId };
         try {
-          const result = await tool.execute(call.callId, call.args, signal);
+          const execute = async () => await tool.execute(call.callId, call.args, signal);
+          const result = call.role === "orchestrator" ? await execute() : await this.#options.depthRecovery.start(execute, signal);
           this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started, ...toolResultErrorFields(result) });
           return {
             content: result.content as StellaToolOutcome["content"],
@@ -1477,7 +1480,7 @@ export class PiConversationRuntime {
           return await importAgentLog(harness, conversation, transport, threadId, context);
         },
       },
-      beginAgentRun: async (run, context) => {
+      beginAgentRun: (run, context) => this.#options.depthRecovery.start(async () => {
         this.#idleAgents.delete(run.agentConversationId);
         const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = this.#agentTurnId(authority, run);
@@ -1527,7 +1530,7 @@ export class PiConversationRuntime {
         const cardTurnId = this.#cardTurnId(run.threadId, info);
         if (cardTurnId) this.#options.agentStarted?.({ threadId: run.threadId, turnId: cardTurnId, ...info });
         this.#options.agentsChanged?.();
-      },
+      }, context.abortSignal),
       agentStopped: async ({ threadId }, context) => {
         const info = await this.#agentInfo(threadId, context);
         const turnId = this.#cardTurnId(threadId, info);

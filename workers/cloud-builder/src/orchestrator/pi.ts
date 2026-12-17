@@ -349,7 +349,13 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           try {
             const response = await guardedModelFetch({
               request: new Request(request, { signal: active.requestSignal }),
-              fetch: (value) => gateway.fetch(value),
+              fetch: (value) => this.depthRecovery.start(() => {
+                // A permit or long upload can outlive the grant. Recheck at
+                // the physical send, after waiting for the alarm.
+                if (this.purged()) throw new OwnerPurgeFenceError();
+                active.assertValid();
+                return gateway.fetch(value);
+              }, value.signal),
               mode: "authorize-before-fetch",
               authorize: async () => {
                 if (this.purged()) throw new OwnerPurgeFenceError();
