@@ -1670,6 +1670,13 @@ const nodeReplWorkerMain = async (
     } catch {
       return undefined;
     }
+    // A `return` inside a callback is not the cell's own: as a function body
+    // the cell would lose its result and its bindings. `void` parses wherever
+    // `await` does, so without awaits only a top-level `return` fails here.
+    try {
+      new vm.Script(code.replace(/\bfor\s+await\b/g, "for").replace(/\bawait\b/g, "void"), vmScriptOptions());
+      return undefined;
+    } catch {}
     return `(async () => {\n${code}\n})()`;
   };
 
@@ -1713,6 +1720,9 @@ const nodeReplWorkerMain = async (
     /^(?:(?:async\s+)?function\b|class\b|var\b|let\b|const\b|import\b|export\b|for\b|while\b|do\b|if\b|try\b|switch\b|with\b|throw\b|return\b|\{)/;
   const DYNAMIC_IMPORT_RE = /\bimport\s*\(/;
 
+  // Set once a cell runs as a function body: its own SyntaxError (a failed
+  // JSON.parse) must not run it a second time.
+  let ranAsBody = false;
   const evalCell = async (source: string): Promise<string> => {
     const trimmed = source.trim();
     const head = stripLeadingComments(source);
@@ -1760,6 +1770,7 @@ const nodeReplWorkerMain = async (
         const body = asFunctionBody(source);
         if (body !== undefined) {
           cellLineOffset = 1;
+          ranAsBody = true;
           const bodyScript = new vm.Script(body, vmScriptOptions());
           const value = await bodyScript.runInContext(vmContext);
           return renderEvalValue(value);
@@ -1796,6 +1807,7 @@ const nodeReplWorkerMain = async (
     cellCalls = [];
     lastToolFailure = undefined;
     cellLineOffset = 0;
+    ranAsBody = false;
     const scope: EvaluationScope = Object.freeze({ evaluationId });
     activeScope = scope;
     content = [];
@@ -1812,7 +1824,7 @@ const nodeReplWorkerMain = async (
         rendered = await evalCell(code);
       } catch (error) {
         const body =
-          (error as Error | undefined)?.name === "SyntaxError"
+          !ranAsBody && (error as Error | undefined)?.name === "SyntaxError"
             ? asFunctionBody(code)
             : undefined;
         if (body === undefined) throw error;
