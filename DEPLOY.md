@@ -200,6 +200,9 @@ its patch or when workspaces link different copies of one patched package (two
 copies of `@earendil-works/pi-durable` in one bundle fail every cloud chat turn
 with "Not a Harness").
 
+Register v15/v16 only via the release-only Worker with the previous sandbox image; keep both classes on every subsequent deploy, including dev.
+Before deploying the production reader, set `STELLA_DEPLOYED_BUILDER_SHA` to the full Worker-or-later commit verified serving 100% of production. Stop on split traffic or unknown provenance.
+
 Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
