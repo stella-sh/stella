@@ -1,6 +1,7 @@
 import { audioDevices as macAudioDevices, type AudioDevice } from "./macos-media";
 import { playAudioFile as playOnMac, type PlaybackEnd } from "./macos-audio-player";
 import { engine, onEngine } from "./engine";
+import { playableAudioSource } from "./decoded-audio";
 import { audioHooks } from "../kernel/platform-vault";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
@@ -46,12 +47,17 @@ class EnginePlayback implements AudioPlayback {
   private playedMs = 0;
   private resumedAt = 0;
   private paused = false;
+  private volume: number;
+  private deviceId: string | null;
 
+  /** `source` may still be on its way (a decoded copy being made): until it comes, controls only change what it starts with. */
   constructor(
     protected readonly api: NonNullable<ReturnType<typeof engine>>,
-    source: { path: string } | { stream: true; format?: string },
+    source: { path: string } | { stream: true; format?: string } | Promise<{ path: string } | null>,
     options: { volume: number; deviceId: string | null },
   ) {
+    this.volume = options.volume;
+    this.deviceId = options.deviceId;
     this.finished = new Promise((resolve) => {
       this.settle = (end, failure) => {
         if (!this.settle) return;
@@ -65,20 +71,34 @@ class EnginePlayback implements AudioPlayback {
       };
     });
     engineEnds.set(this.id, (end, failure) => this.settle?.(end, failure));
-    this.playing = api.audio.play({ id: this.id, ...source, volume: options.volume, device: options.deviceId }).then(
-      () => {
-        // The reply and the end can reach a busy host together: the end's event is handled first (this
-        // callback waits for a microtask), and a short sound that played through is still a started one.
-        if (!this.settle) return this.endedAs === "ended";
-        if (!this.paused) this.resumedAt = performance.now();
-        return true;
-      },
-      (error: Error) => {
-        console.error(`[audio] ${error.message}`);
-        this.settle?.("failed", error.message);
-        return false;
-      },
-    );
+    const start = (opened: { path: string } | { stream: true; format?: string }) => {
+      const paused = this.paused;
+      return api.audio.play({ id: this.id, ...opened, volume: this.volume, device: this.deviceId }).then(
+        () => {
+          // The reply and the end can reach a busy host together: the end's event is handled first (this
+          // callback waits for a microtask), and a short sound that played through is still a started one.
+          if (!this.settle) return this.endedAs === "ended";
+          if (this.paused && !paused) return true;
+          if (this.paused) this.control("pause");
+          else this.resumedAt = performance.now();
+          return true;
+        },
+        (error: Error) => {
+          console.error(`[audio] ${error.message}`);
+          this.settle?.("failed", error.message);
+          return false;
+        },
+      );
+    };
+    this.playing =
+      source instanceof Promise
+        ? source.then((opened) => {
+            if (!this.settle) return this.endedAs === "ended";
+            if (opened) return start(opened);
+            this.settle("failed", "can't decode this audio");
+            return false;
+          })
+        : start(source);
   }
 
   get elapsedSeconds() {
@@ -89,8 +109,15 @@ class EnginePlayback implements AudioPlayback {
     void this.api.audio.control({ id: this.id, op, value }).catch(() => {});
   }
 
-  setVolume(volume: number) { this.control("volume", Math.max(0, Math.min(1, volume))); }
-  setOutput(deviceId: string | null) { this.control("output", deviceId); }
+  setVolume(volume: number) {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.control("volume", this.volume);
+  }
+
+  setOutput(deviceId: string | null) {
+    this.deviceId = deviceId;
+    this.control("output", deviceId);
+  }
 
   pause() {
     if (this.paused || !this.settle) return;
@@ -157,16 +184,20 @@ const muted = process.env.STELLA_RUNE_MUTE_AUDIO === "1";
 
 export function playAudioFile(file: string, options: { volume: number; deviceId: string | null }): AudioPlayback | null {
   const volume = muted ? 0 : options.volume;
-  const playback = process.platform === "darwin" && !hostRunsInEngine() ? playOnMac(file, { volume, deviceUid: options.deviceId }) : startOnEngine(file, { ...options, volume });
+  const source = playableAudioSource(file);
+  const playback =
+    process.platform === "darwin" && !hostRunsInEngine() && !(source instanceof Promise)
+      ? playOnMac(file, { volume, deviceUid: options.deviceId })
+      : startOnEngine(source, { ...options, volume });
   if (playback && muted) playback.setVolume = () => {};
   return playback;
 }
 
-function startOnEngine(file: string, options: { volume: number; deviceId: string | null }): AudioPlayback | null {
+function startOnEngine(source: ReturnType<typeof playableAudioSource>, options: { volume: number; deviceId: string | null }): AudioPlayback | null {
   const api = engine();
   if (!api) return null;
   listen();
-  return new EnginePlayback(api, { path: file }, options);
+  return new EnginePlayback(api, source, options);
 }
 
 export async function audioDevices(): Promise<AudioDevice[]> {

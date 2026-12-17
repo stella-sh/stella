@@ -17,6 +17,7 @@ rune-notify = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cf
 rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
 rune-fx = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
 rune-light = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
 # Stella's shaders share bindings across entry points and use the full WGSL dialect.
 rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }

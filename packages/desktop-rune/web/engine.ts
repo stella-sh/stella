@@ -342,6 +342,7 @@ export const webEngine: Engine = {
     },
     probe: () => unsupported("media.probe"),
     analyze: () => unsupported("media.analyze"),
+    audio: () => unsupported("media.audio"),
   },
   views: (() => {
     let loaded: ReturnType<typeof createEngineViews> | null = null;

@@ -2,6 +2,7 @@
 
 mod analyze;
 mod audio;
+mod audio_file;
 mod avif;
 mod backdrop;
 mod boot_probe;

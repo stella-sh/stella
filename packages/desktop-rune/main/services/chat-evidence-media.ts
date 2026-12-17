@@ -8,7 +8,7 @@ import { naturalImageSize } from "../../host/platform/encoded-image-size.ts";
 import { EVIDENCE_PEAK_COUNT } from "@stella/contracts/chat-evidence";
 import { readZipEntries } from "@stella/node-shared/shared/zip";
 import { offscreenAudioPeaks } from "./offscreen-media-probe.js";
-import { offscreenMediaDurationMs, offscreenVideoPoster } from "../../host/services/media-probe.ts";
+import { engineAudioPeaks, offscreenMediaDurationMs, offscreenVideoPoster } from "../../host/services/media-probe.ts";
 
 const IS_MAC = process.platform === "darwin";
 const PROBE_TIMEOUT_MS = 20_000;
@@ -927,6 +927,10 @@ export const extractAudioPeaks = async (
     const direct = await extractWavPeaksDirect(filePath);
     if (direct) return direct;
   }
+
+  // Rune's own decoders read every format the tiles show on every OS, with no helper app or hidden page.
+  const decoded = await engineAudioPeaks(filePath, EVIDENCE_PEAK_COUNT);
+  if (decoded) return decoded;
 
   const ffmpeg = await resolveFfmpeg();
   if (ffmpeg) {
