@@ -1,7 +1,7 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — Use ChatGPT, Claude or Gemini on your computer. Free.",
+      "titleDefault": "Stella AI — Use ChatGPT, Claude or Gemini on your computer. Free.",
       "description": "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free, with no account or AI plan needed, and your own plan works too. Open source.",
       "shareImageAlt": "Stella — your personal AI assistant in your browser, on desktop, and on mobile."
     },
@@ -578,24 +578,6 @@
         "ai-for-emulation": "The best AI for emulators",
         "ai-for-comfyui": "The best AI for ComfyUI and local AI",
         "ai-for-fixing-your-pc": "The best AI for fixing your PC",
-        "free-autocropper-alternative": "A free AutoCropper alternative",
-        "skyrim-wabbajack-reuse-downloads": "Keep your Wabbajack downloads",
-        "free-stitch-fiddle-alternative": "A free Stitch Fiddle alternative",
-        "free-autopod-alternative": "A free AutoPod alternative",
-        "free-paste-alternative": "A free Paste alternative",
-        "free-hazel-alternative": "A free Hazel alternative",
-        "free-freedom-alternative": "A free Freedom alternative",
-        "free-negative-lab-pro-alternative": "A free Negative Lab Pro alternative",
-        "ark-survival-evolved-stack-size-editor": "Change ARK stack sizes, no mods",
-        "free-medal-alternative": "A free Medal alternative",
-        "anbernic-retroarch-save-transfer": "Move saves between Anbernic handhelds",
-        "elden-ring-region-checklist": "An Elden Ring region checklist",
-        "free-displayfusion-pro-alternative": "A free DisplayFusion Pro alternative",
-        "free-metadata-fixer-alternative": "A free Metadata Fixer alternative",
-        "free-restream-alternative": "A free Restream alternative",
-        "candle-wick-comparison-log": "A candle wick test log",
-        "free-sirv-spin-alternative": "A free Sirv Spin alternative",
-        "static-qr-label-sheets": "QR codes that never expire",
         "ai-assistant-for-windows": "An AI assistant that does tasks on your PC",
         "ai-assistant-for-mac": "An AI assistant that uses your Mac",
         "ai-assistant-for-linux": "An AI assistant for Linux",

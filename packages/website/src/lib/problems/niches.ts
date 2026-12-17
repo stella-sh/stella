@@ -15,14 +15,11 @@ export const NICHES: Niche[] = [
     planBody:
       "In a browser tab they can only write out steps. Stella puts that same AI on your PC: it finds mods, checks them for malware before anything runs, installs them, fixes clashes and makes new ones for you.",
     sections: [
-      { title: "Grand Theft Auto and Red Dead.", slugs: ["mod-gta-5", "gta-5-mods-not-working", "install-script-hook-v", "mod-gta-san-andreas", "mod-rdr2"] },
+      { title: "Grand Theft Auto and Red Dead.", slugs: ["mod-rdr2"] },
       { title: "Skyrim, Fallout and Starfield.", slugs: ["mod-skyrim", "install-skse"] },
-      { title: "Big adventures.", slugs: ["cyberpunk-mods-not-working-after-2-5", "mod-resident-evil-4"] },
-      { title: "Minecraft.", slugs: ["install-minecraft-mods", "install-sodium-iris-minecraft-1-21-fabric", "install-minecraft-shaders", "make-a-minecraft-mod", "install-minecraft-resource-pack", "allocate-more-ram-to-minecraft", "back-up-minecraft-worlds"] },
-      { title: "Sims 4.", slugs: ["install-wickedwhims", "sims-4-tray-files"] },
-      { title: "Cosy, building and survival.", slugs: ["stardew-valley-recolor-mods", "cozy-minecraft-texture-packs", "disney-dreamlight-valley-mods", "coral-island-mods"] },
-      { title: "Mod managers and making your own.", slugs: ["ai-mod-maker", "install-bepinex", "steam-deck-mods"] },
-      { title: "Error messages.", slugs: ["skyrim-newer-version-than-skse", "skse-dll-plugin-failed-to-load"] },
+      { title: "Big adventures.", slugs: ["cyberpunk-mods-not-working-after-2-5"] },
+      { title: "Minecraft.", slugs: ["install-minecraft-mods", "install-sodium-iris-minecraft-1-21-fabric", "install-minecraft-shaders", "make-a-minecraft-mod", "install-minecraft-resource-pack", "back-up-minecraft-worlds"] },
+      { title: "Mod managers and making your own.", slugs: ["ai-mod-maker"] },
     ],
   },
   {
@@ -37,23 +34,8 @@ export const NICHES: Niche[] = [
       "Drop in your clips and say what you want. Stella (stella.sh) edits it into a finished video.",
     sections: [
       { title: "Finished TikToks, Reels and Shorts.", slugs: ["auto-reframe-video", "sync-video-to-music-beat"] },
-      { title: "YouTube videos.", slugs: ["make-gaming-montage"] },
       { title: "Convert, trim and join video files.", slugs: ["extract-audio-from-mp4", "trim-video-without-reencoding", "join-mp4-without-reencoding", "convert-hdr-video-to-sdr"] },
       { title: "Cuts, captions and sound.", slugs: ["reverse-video"] },
-    ],
-  },
-  {
-    slug: "watches",
-    recommended: "claude",
-    name: "Alerts and watches",
-    h1: "Told the moment it's available.",
-    title: "Alerts made easy: tickets, tables, restocks and price drops",
-    description:
-      "Get told when concert tickets, restaurant tables, restocks, cheaper flights, rentals, class seats or campsites open up. Stella (stella.sh) keeps checking.",
-    intro:
-      "Say what you're waiting for. Stella (stella.sh) keeps checking and tells you the moment it's there.",
-    sections: [
-      { title: "Restocks and price drops.", slugs: ["pokemon-restock-alerts"] },
     ],
   },
   {
@@ -68,27 +50,8 @@ export const NICHES: Niche[] = [
     intro:
       "Say which console and which game. Stella (stella.sh) sets up the emulator, the controller and the saves.",
     sections: [
-      { title: "Nintendo Switch and 3DS.", slugs: ["set-up-switch-emulator-on-pc", "switch-emulator-firmware-and-keys", "switch-emulator-stuttering", "set-up-azahar-3ds-emulator"] },
-      { title: "PlayStation.", slugs: ["pcsx2-stuttering-fix", "ps1-emulator-for-pc", "psp-emulator-for-pc"] },
-      { title: "GameCube, Wii and retro consoles.", slugs: ["retroarch-missing-bios", "patch-rom-hacks-and-fan-translations"] },
-      { title: "Controllers, saves and Steam Deck.", slugs: ["set-up-emudeck-steam-deck"] },
-    ],
-  },
-  {
-    slug: "local-ai",
-    recommended: "claude",
-    needsTopModel: true,
-    name: "Local AI and ComfyUI",
-    h1: "AI that runs on your own computer.",
-    title: "Local AI made easy: ComfyUI, Ollama and models on your PC",
-    description:
-      "Install ComfyUI, fix broken nodes and workflows, add models and LoRAs, run Ollama and fix CUDA or VRAM errors. Just ask Stella (stella.sh).",
-    intro:
-      "Image makers and chat models that run on your own graphics card, set up and fixed by Stella (stella.sh).",
-    sections: [
-      { title: "Setting up ComfyUI.", slugs: ["add-models-and-loras-to-comfyui"] },
-      { title: "Fixing ComfyUI errors.", slugs: ["torch-not-compiled-with-cuda-enabled"] },
-      { title: "Small graphics cards.", slugs: ["make-comfyui-faster-low-vram"] },
+      { title: "Nintendo Switch and 3DS.", slugs: ["set-up-azahar-3ds-emulator"] },
+      { title: "PlayStation.", slugs: ["pcsx2-stuttering-fix"] },
     ],
   },
   {
@@ -103,10 +66,7 @@ export const NICHES: Niche[] = [
     intro:
       "Say what's wrong with your PC or your game. Stella (stella.sh) finds the cause and fixes it.",
     sections: [
-      { title: "FPS drops, stutter and crashes.", slugs: ["black-screen-when-launching-games", "d3dx9-43-dll-not-found"] },
-      { title: "Graphics drivers and heat.", slugs: ["update-graphics-drivers"] },
-      { title: "Monitors and HDR.", slugs: ["hdr-washed-out-windows-11"] },
-      { title: "Error messages.", slugs: ["vcruntime140-dll-missing"] },
+      { title: "FPS drops, stutter and crashes.", slugs: ["black-screen-when-launching-games"] },
     ],
   },
   {
@@ -137,7 +97,6 @@ export const NICHES: Niche[] = [
     sections: [
       { title: "Roblox and browser games.", slugs: ["xqc-claude-swarm-it"] },
       { title: "Fortnite and Minecraft.", slugs: ["make-a-fortnite-map"] },
-      { title: "Party games.", slugs: ["make-a-jackbox-style-party-game"] },
     ],
   },
   {
@@ -152,10 +111,9 @@ export const NICHES: Niche[] = [
     intro:
       "Say what you want on your device. Stella (stella.sh) sets it up from your computer.",
     sections: [
-      { title: "iPhone and iPad.", slugs: ["install-altstore-on-iphone", "sidestore-setup", "install-ipa-on-iphone", "altstore-apps-expire"] },
-      { title: "Android.", slugs: ["install-apk-from-pc-to-android", "youtube-revanced", "remove-bloatware-android-with-pc"] },
-      { title: "Meta Quest and VR.", slugs: ["sideload-quest-3-with-sidequest", "gorilla-tag-mods"] },
-      { title: "Consoles and handhelds.", slugs: ["how-to-mod-3ds", "install-decky-loader-steam-deck"] },
+      { title: "iPhone and iPad.", slugs: ["sidestore-setup"] },
+      { title: "Android.", slugs: ["youtube-revanced"] },
+      { title: "Consoles and handhelds.", slugs: ["how-to-mod-3ds"] },
     ],
   },
   {
@@ -169,24 +127,7 @@ export const NICHES: Niche[] = [
     intro:
       "Paste the link or say what you want to keep. Stella (stella.sh) saves it in a format that plays.",
     sections: [
-      { title: "YouTube.", slugs: ["download-youtube-videos", "export-youtube-playlist-to-csv", "archive-your-youtube-uploads"] },
-      { title: "TikTok, Instagram, Twitch and other sites.", slugs: ["download-instagram-reels"] },
-      { title: "Music and podcasts.", slugs: ["spotify-playlist-to-mp3"] },
-    ],
-  },
-  {
-    slug: "3d-printing",
-    recommended: "claude",
-    name: "3D printing and making",
-    h1: "From an idea to a finished print.",
-    title: "3D printing made easy: custom STLs, fixes and slicer setup",
-    description:
-      "Get a custom STL made, fix broken models, set up Bambu Lab or Prusa slicing, and make cosplay parts or laser-cut files. Just ask Stella (stella.sh).",
-    intro:
-      "Say what you want to print or make. Stella (stella.sh) makes the file and gets it print-ready.",
-    sections: [
-      { title: "Cosplay and sizing.", slugs: ["resize-a-3d-model-to-measurements"] },
-      { title: "Slicer settings.", slugs: ["bambu-studio-best-settings"] },
+      { title: "YouTube.", slugs: ["export-youtube-playlist-to-csv", "archive-your-youtube-uploads"] },
     ],
   },
   {
@@ -200,8 +141,8 @@ export const NICHES: Niche[] = [
     intro:
       "Say what you want to read and where. Stella (stella.sh) gets it there, tidy and with covers.",
     sections: [
-      { title: "Fanfic.", slugs: ["ao3-to-kindle", "fanfiction-to-epub"] },
-      { title: "A tidy library.", slugs: ["organize-kindle-library", "export-kindle-library-list", "remove-duplicate-ebooks"] },
+      { title: "Fanfic.", slugs: ["ao3-to-kindle"] },
+      { title: "A tidy library.", slugs: ["export-kindle-library-list"] },
     ],
   },
   {
@@ -215,23 +156,7 @@ export const NICHES: Niche[] = [
     intro:
       "Say which app and which music. Stella (stella.sh) moves it, adds it and tidies it.",
     sections: [
-      { title: "Your own songs.", slugs: ["add-your-own-music-to-apple-music"] },
-      { title: "Fixing and building playlists.", slugs: ["fix-greyed-out-songs-on-spotify", "make-spotify-playlist-from-list-of-songs", "sort-spotify-playlist-by-bpm"] },
-      { title: "Backups and exports.", slugs: ["export-apple-music-playlist"] },
-    ],
-  },
-  {
-    slug: "pc-cleanup",
-    recommended: "claude",
-    name: "Storage and photo cleanup",
-    h1: "Get your space back, safely.",
-    title: "Free up storage: Mac, Windows, iCloud and Google Photos",
-    description:
-      "Free up space on a Mac, PC, iPhone, iCloud or Google Photos: find what's big, clear duplicates and tidy folders. Just ask Stella (stella.sh).",
-    intro:
-      "Find what's filling your computer, phone or cloud and clear it out. Just ask Stella (stella.sh).",
-    sections: [
-      { title: "iCloud, Google and phone storage.", slugs: ["whatsapp-media-taking-up-space"] },
+      { title: "Fixing and building playlists.", slugs: ["make-spotify-playlist-from-list-of-songs", "sort-spotify-playlist-by-bpm"] },
     ],
   },
   {
@@ -265,10 +190,9 @@ export const NICHES: Niche[] = [
     intro:
       "Bring the recording and say what it needs. Stella (stella.sh) edits it, cleans it up and hands it back.",
     sections: [
-      { title: "Clean up a recording.", slugs: ["remove-background-music-from-video"] },
       { title: "Convert, split and join audio files.", slugs: ["transcribe-audio-with-timestamps", "split-audio-into-equal-parts", "join-audio-with-crossfade", "match-voice-volume-across-recordings"] },
       { title: "Convert and tag music files.", slugs: ["convert-flac-to-mp3", "edit-mp3-tags-in-bulk"] },
-      { title: "Split, join, ringtones and audiobooks.", slugs: ["make-audiobook-with-chapters", "transcribe-voice-memos-to-text"] },
+      { title: "Split, join, ringtones and audiobooks.", slugs: ["make-audiobook-with-chapters"] },
     ],
   },
   {
@@ -341,10 +265,10 @@ export const NICHES: Niche[] = [
     sections: [
       {
         title: "Programs.",
-        slugs: ["decompile-exe-to-source-code", "decompile-dotnet-dll-to-csharp", "decompile-python-exe", "patch-exe-file", "is-this-exe-safe", "extract-files-from-exe-installer"],
+        slugs: ["decompile-exe-to-source-code"],
       },
-      { title: "Android, Java and scripts.", slugs: ["decompile-apk", "edit-apk", "decompile-jar-file", "extract-electron-asar", "decompile-lua"] },
-      { title: "Games.", slugs: ["edit-save-file", "extract-unity-game-assets", "decompile-unity-game", "decompile-godot-game", "extract-renpy-rpa", "extract-pak-files"] },
+      { title: "Android, Java and scripts.", slugs: ["decompile-apk", "decompile-jar-file", "decompile-lua"] },
+      { title: "Games.", slugs: ["decompile-unity-game", "extract-renpy-rpa", "extract-pak-files"] },
     ],
   },
 ];

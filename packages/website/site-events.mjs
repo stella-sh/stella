@@ -4,7 +4,7 @@ import { siteVisitorDevice, siteVisitorOs } from "@stella/contracts/site-visitor
 // Events the page posts to /api/site-event. "view" is a landing: the first page of a tab's visit,
 // reached from another site or typed (same meaning as a Cloudflare Web Analytics visit), so visits
 // and installer clicks are counted by the same server, with the same bot rules.
-const PAGE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play", "view"]);
+const PAGE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play", "view", "job"]);
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
 const VALID_DETAIL = /^[a-z0-9-]{0,40}$/;

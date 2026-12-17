@@ -44,186 +44,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Make a project, import the .exe and let it analyze. Window → Decompile shows each function as C.",
       "Rename things as you work out what they do, then File → Export Program → C/C++ and tidy it until it builds.",
     ],
-    related: ["reverse-engineering/decompile-dotnet-dll-to-csharp", "reverse-engineering/decompile-python-exe", "reverse-engineering/extract-renpy-rpa"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "decompile-dotnet-dll-to-csharp",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "decompile dll",
-      "decompile c# dll to source code",
-      "decompile c# exe",
-      "how to decompile a dll",
-      "decompile dll visual studio",
-      "ilspy save as project",
-    ],
-    title: "Decompile a DLL back to C# source code you can build",
-    description:
-      "Only have the DLL? Stella (stella.sh) turns it back into C# source code as a project you can open, change and build.",
-    h1: "Decompile a DLL back to C# source code",
-    short: "Decompile a .NET DLL to C#",
-    lede: "Lost C# code, back as a project you can open.",
-    answer:
-      "Give Stella (stella.sh) the DLL or EXE and it gets the C# source code back as a project that opens in Visual Studio and builds.",
-    gets: ["The C# code, as a project", "A check that it builds and works the same", "Your original files left alone"],
-    prompt:
-      "I lost the source code for our program. Get the C# code back out of this DLL as a project I can build.",
-    demo: {
-      ack: "On it. Opening the DLL now.",
-      task: "Getting ShiftPay's C# back",
-      rows: ["Turning the DLL back into C#", "Recovering the pay rates inside", "Building it and comparing results"],
-      reply:
-        "Done. Open **ShiftPay.sln** in the new ShiftPay-RecoveredSource folder. It builds cleanly, and on your Nov 9 shifts it prints the same report as the original, down to the $4,021.11 total.",
-      files: ["ShiftPay-RecoveredSource"],
-    },
-    faq: [
-      ["How close is it to the original code?", "Very close. Most names come back too."],
-      ["Can I change it and use it again?", "Yes. It builds like any other project."],
-      ["Can I decompile a DLL in Visual Studio?", "To read it, yes: turn on Enable navigation to decompiled sources and press F12 on a type. For a project you can build, ask Stella."],
-    ],
-    byHand: [
-      "Download ILSpy from its GitHub releases page and open the DLL with File → Open.",
-      "Select it in the tree, then File → Save Code to write a Visual Studio project with one .cs file per class.",
-      "Open the .csproj in Visual Studio and build it. Comments and local variable names don't come back.",
-    ],
-    related: [
-      "reverse-engineering/decompile-exe-to-source-code",
-      "reverse-engineering/decompile-unity-game",
-      "reverse-engineering/decompile-python-exe",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "decompile-python-exe",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "decompile pyc",
-      "decompile python exe",
-      "decompile python exe pyinstaller",
-      "decompile python exe to py",
-      "decompile pyc python 3.12",
-      "pyinstxtractor",
-    ],
-    title: "Decompile a Python EXE back to .py source code",
-    description:
-      "Lost the Python code behind your EXE? Stella (stella.sh) gets the .py source back out of it so you can open and edit it again.",
-    h1: "Decompile a Python EXE back to .py source",
-    short: "Decompile a Python EXE",
-    lede: "Your Python code, back out of the EXE.",
-    answer:
-      "Stella (stella.sh) takes a Python EXE apart and gives you the .py files back, then checks they do the same as the EXE.",
-    gets: ["Your .py files, ready to edit", "A check against the EXE", "Everything in one folder"],
-    prompt:
-      "I made this EXE years ago and lost the Python code. Get it back so I can edit it.",
-    demo: {
-      ack: "On it. Unpacking the EXE.",
-      task: "Getting RentSplit's Python back",
-      rows: ["Unpacking the EXE", "Turning each file back into Python", "Running both on the same inputs"],
-      reply:
-        "Done. Your code is in a **RentSplit-source** folder in Downloads, starting with rentsplit_app.py. It gives the same output as the EXE on every input I tried. Your old comments weren't kept inside, so there are none.",
-      files: ["RentSplit-source"],
-    },
-    faq: [
-      ["Does it work on any Python EXE?", "It works on the usual kind, where Python was packed into one program."],
-      ["How do I decompile a .pyc file from Python 3.12?", "Give it to Stella and ask for the code. New versions like 3.12 trip up most decompilers, so Stella fixes what they get wrong."],
-    ],
-    byHand: [
-      "Download pyinstxtractor.py and run it on the EXE with the same Python version it was built with.",
-      "Turn the .pyc files back into .py with PyLingual at pylingual.io, or pycdc.",
-      "Fix any function that came out wrong, then run your .py and the EXE on the same inputs and compare.",
-    ],
-    related: [
-      "reverse-engineering/decompile-exe-to-source-code",
-      "reverse-engineering/decompile-dotnet-dll-to-csharp",
-      "reverse-engineering/decompile-jar-file",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "patch-exe-file",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "patch exe file",
-      "patch binary",
-      "patch binary file",
-      "binary patch tool",
-      "compare two binary files",
-      "hex edit exe",
-    ],
-    title: "Patch an EXE file to fix a bug in an old program",
-    description:
-      "Old program with a bug and no source code? Stella (stella.sh) patches the EXE itself and keeps a copy of the original.",
-    h1: "Patch an EXE file to fix a bug",
-    short: "Patch an EXE file",
-    lede: "A bug fixed in a program nobody supports anymore.",
-    answer:
-      "Even without the source code, Stella (stella.sh) can find the bug inside an EXE and patch just that part. Your original is kept.",
-    gets: ["The bug found and fixed", "The smallest possible change", "A copy of the original"],
-    prompt:
-      "This old program shows the wrong dates and the company is gone. Fix the program itself and keep a copy of the original.",
-    demo: {
-      ack: "On it. Finding where the dates go wrong.",
-      task: "Fixing the dates in LOANTRAK",
-      rows: ["Finding how it reads years", "Changing one byte", "Checking dates before and after 2000"],
-      reply:
-        "Fixed. It read any year from 20 up as 19-something, so every loan looked a century overdue. Now it lists **9 overdue books** and $30.75 in fines. The original is saved as LOANTRAK.ORIGINAL.EXE.",
-      files: ["LOANTRAK.EXE", "LOANTRAK.ORIGINAL.EXE"],
-    },
-    faq: [
-      ["Can you change a program without its code?", "Yes. Stella works on the program itself."],
-      ["Can I undo it?", "Yes. The original sits next to the fixed one."],
-    ],
-    byHand: [
-      "Copy the EXE first, then open it in Ghidra or x64dbg and find the code behind the bug.",
-      "Make the smallest change you can with Patch Instruction and File → Export Program, or a hex editor such as HxD.",
-      "Compare the two binary files with fc /b on Windows or cmp -l on Mac and Linux, then try the fix on real data.",
-    ],
-    related: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/edit-save-file", "reverse-engineering/extract-renpy-rpa"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "is-this-exe-safe",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "is this exe safe",
-      "analyze malware",
-      "malware analysis",
-      "how to analyze malware safely",
-      "is .exe safe to open",
-    ],
-    title: "Is this EXE safe? Check a file without running it",
-    description:
-      "Not sure about an EXE? Stella (stella.sh) takes it apart without opening it and tells you what it would do, verdict first.",
-    h1: "Is this EXE safe? Find out without running it",
-    short: "Is this EXE safe?",
-    lede: "Know what a suspicious file does before you open it.",
-    answer:
-      "Ask Stella (stella.sh) before you open it. It looks inside the EXE without running it and tells you plainly whether it's safe and what it would do.",
-    gets: ["A clear verdict", "What it would do to your computer", "Any websites it would contact"],
-    prompt:
-      "I got this EXE by email and haven't opened it. Is it safe? Tell me what it would do.",
-    demo: {
-      ack: "Looking inside it now, without running it.",
-      task: "Checking Invoice_2291.pdf.exe",
-      rows: ["Reading the file without opening it", "Decoding its hidden messages", "Listing what it would do"],
-      reply:
-        "**Not safe: don't open it.** It's a Windows program dressed up as a PDF. It would show a fake “Converting… done” message and put an advert on your Desktop. Nothing in it steals or downloads anything.",
-    },
-    faq: [
-      ["Is it risky to check?", "The file is never run, only read."],
-      ["What if my antivirus says it's fine?", "Ask anyway. Stella reads what the file actually does."],
-    ],
-    byHand: [
-      "Turn on file extensions in File Explorer: Invoice.pdf.exe is a program, not a PDF.",
-      "Search the file's SHA-256 on [VirusTotal](https://www.virustotal.com/) to see what antivirus engines say about it.",
-      "Detect It Easy and PEStudio show what it's made with and what it can do. Run it only in a throwaway virtual machine.",
-    ],
-    related: ["reverse-engineering/extract-files-from-exe-installer", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/extract-renpy-rpa"],
+    related: ["reverse-engineering/extract-renpy-rpa", "reverse-engineering/decompile-apk"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -257,50 +78,14 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
     },
     faq: [
       ["Do I need an Android phone?", "No. It all happens on your computer."],
-      ["Can Stella change the app too?", "Yes. See [edit an APK](/how/reverse-engineering/edit-apk)."],
+      ["Can Stella change the app too?", "Yes. Ask it to make the change and it rebuilds and signs the APK for you to install."],
     ],
     byHand: [
       "Download jadx from [its releases](https://github.com/skylot/jadx/releases) and open the APK in jadx-gui.",
       "Open AndroidManifest.xml under Resources: each uses-permission line is something the app asks for.",
       "Search the code for http to find its servers. jadx -d out app.apk saves everything to a folder.",
     ],
-    related: ["reverse-engineering/edit-apk", "reverse-engineering/decompile-jar-file", "reverse-engineering/decompile-exe-to-source-code"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "edit-apk",
-    niche: "reverse-engineering",
-    searchPhrases: ["edit apk", "apktool", "modify apk", "recompile apk", "edit apk package name"],
-    title: "Edit an APK: rename it, rebuild and sign it",
-    description:
-      "Want to change an Android app? Stella (stella.sh) edits the APK, rebuilds it and gives you one you can install on your phone.",
-    h1: "Edit an APK and rebuild it into a signed app",
-    short: "Edit and rebuild an APK",
-    lede: "Your own version of an Android app.",
-    answer:
-      "Tell Stella (stella.sh) what to change in the app, like its name, icon or text. It rebuilds the APK so you can install it.",
-    gets: ["The change you asked for", "An app ready to install", "The original left as it was"],
-    prompt:
-      "Rename this app to “FX Watch” and give me a version I can install on my phone.",
-    demo: {
-      ack: "On it. Renaming the app now.",
-      task: "Making FX Watch",
-      rows: ["Unpacking the app", "Changing the name under the icon", "Rebuilding and signing it"],
-      reply:
-        "Done. **FX-Watch-1.58.apk** is in your Downloads. Uninstall the original app from your phone first, then open this one. Keep the key file beside it, since updates need it.",
-      files: ["FX-Watch-1.58.apk"],
-    },
-    faq: [
-      ["What can I change?", "The name, pictures, colours, wording and how things work. Just describe it."],
-      ["How do I install it?", "Send it to your phone and open it."],
-    ],
-    byHand: [
-      "Unpack the app with [apktool](https://apktool.org/): apktool d app.apk.",
-      "For a new name, change app_name in res/values/strings.xml, then rebuild with apktool b yourfolder -o new.apk.",
-      "Sign it with your own key using apksigner, and uninstall the original from your phone before installing yours.",
-    ],
-    related: ["reverse-engineering/decompile-apk", "reverse-engineering/decompile-jar-file", "reverse-engineering/decompile-exe-to-source-code"],
+    related: ["reverse-engineering/decompile-jar-file", "reverse-engineering/decompile-exe-to-source-code"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -342,50 +127,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "To just read it in IntelliJ IDEA, add the JAR as a library and open any class.",
       "Build with a JDK of the version the JAR targets, fix what doesn't build, and compare both on the same inputs.",
     ],
-    related: ["reverse-engineering/decompile-dotnet-dll-to-csharp", "reverse-engineering/decompile-apk", "reverse-engineering/decompile-exe-to-source-code"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-electron-asar",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "extract asar",
-      "extract asar file",
-      "extract asar file windows",
-      "asar extract command",
-      "asar extract tool",
-      "extract electron app",
-      "modify electron app",
-    ],
-    title: "Extract and edit an Electron app's app.asar, then repack it",
-    description:
-      "Stella (stella.sh) opens an Electron app's app.asar, makes the change you want and puts it back, so the app just works your way.",
-    h1: "Extract an Electron app's app.asar, edit it and repack it",
-    short: "Extract and edit app.asar",
-    lede: "Change a desktop app that has no setting for it.",
-    answer:
-      "Many desktop apps keep their code in one ASAR file. Stella (stella.sh) opens it, makes your change and packs it up again.",
-    gets: ["The app working the way you want", "A backup of the original", "Everything else unchanged"],
-    prompt:
-      "This timer app always starts at 25 minutes. Change the app so it starts at 50.",
-    demo: {
-      ack: "On it. Opening the app's files.",
-      task: "Changing Pomodoro Desk",
-      rows: ["Unpacking app.asar", "Changing the timer and the button", "Packing it back, with a backup"],
-      reply:
-        "Done. Pomodoro Desk now opens at **50:00** with a **Go** button, and short breaks last 10 minutes. The original is saved beside it, so you can switch back.",
-    },
-    faq: [
-      ["Which apps does it work on?", "Apps built with Electron, which is a lot of chat, music and notes apps."],
-      ["What if the app updates?", "The update brings the old version back. Ask Stella to do it again."],
-    ],
-    byHand: [
-      "Find resources/app.asar in the app's folder, close the app and copy the file somewhere safe.",
-      "With Node.js installed, run npx @electron/asar extract app.asar app and change what you need.",
-      "Pack it with npx @electron/asar pack app app.asar and put it back. If the app closes at once, restore your copy.",
-    ],
-    related: ["reverse-engineering/extract-files-from-exe-installer", "reverse-engineering/patch-exe-file", "reverse-engineering/decompile-exe-to-source-code"],
+    related: ["reverse-engineering/decompile-apk", "reverse-engineering/decompile-exe-to-source-code"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -433,93 +175,6 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "edit-save-file",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "edit save file",
-      "save game editor",
-      "how to edit a save file",
-      "save file checksum fix",
-      "edit save file corrupted after editing",
-      "hex edit save file gold",
-    ],
-    title: "Edit a save file: values, scrambling and the checksum",
-    description:
-      "Want to edit a save file? Tell Stella (stella.sh) what you want, like more gold, and it changes your save so the game still loads it.",
-    h1: "How to edit a save file (and keep the game loading it)",
-    short: "Edit a save file",
-    lede: "Give yourself the gold, items or level you want.",
-    answer:
-      "Tell Stella (stella.sh) which game and what you want changed. It edits your save file, keeps a copy of the old one and makes sure the game accepts it.",
-    gets: ["The gold, items or stats you asked for", "A save the game still loads", "Your old save, kept"],
-    prompt:
-      "Give me 50,000 gold and 25 potions in my Lantern Hollow save.",
-    demo: {
-      ack: "On it. Opening your Lantern Hollow save.",
-      task: "Editing your save",
-      rows: ["Backing up slot 1", "Finding your gold and potions", "Updating the game's tamper check"],
-      reply:
-        "Done. Slot 1 now has **50,000 gold** (was 1,380) and **25 potions** (was 2). The game loads it with no corrupted warning, and the rest of Mira's progress is unchanged.",
-      files: ["slot1.sav.before-gold-edit.bak"],
-    },
-    faq: [
-      ["Does it work for any game?", "It works for most games that keep saves on your computer."],
-      ["Can I go back?", "Yes. Your old save is kept next to the new one."],
-      ["Why does my save say corrupted after editing?", "The game checks a checksum, and the edit broke it. Stella updates the checksum along with the value, so the game accepts it."],
-    ],
-    byHand: [
-      "Find the save, often in Documents\\My Games or %APPDATA% under the game's name, and copy it first.",
-      "Save, spend some gold, save to a second slot, and compare both in a hex editor such as ImHex to find the value.",
-      "If the game then calls the save corrupted, it checks a checksum: work out how it's made and update it too.",
-    ],
-    related: ["reverse-engineering/extract-electron-asar", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/extract-renpy-rpa"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-unity-game-assets",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "extract assets from unity game",
-      "unity asset extractor",
-      "extract images from unity game",
-      "extract music from unity game",
-      "how to extract unity assets",
-      "assetstudio alternative mac",
-    ],
-    title: "Extract assets from a Unity game: sprites, textures and music",
-    description:
-      "Want the sprites or music from a Unity game? Stella (stella.sh) pulls them out into a folder of normal pictures and sounds.",
-    h1: "How to extract assets from a Unity game",
-    short: "Extract Unity game assets",
-    lede: "The art and music out of a Unity game.",
-    answer:
-      "Point Stella (stella.sh) at a Unity game and it pulls out the art, music and sounds as normal files you can open.",
-    gets: ["Every picture, full size", "Music and sounds you can play", "All of it sorted in one folder"],
-    prompt:
-      "Get all the art and music out of this game into a folder on my Desktop.",
-    demo: {
-      ack: "On it. Opening the game's files.",
-      task: "Pulling art and music from Unguided",
-      rows: ["Finding the game's data folder", "Saving every picture as PNG", "Saving music and sounds as WAV"],
-      reply:
-        "Done. **Unguided Assets** on your Desktop has 448 pictures, with the game's own art kept apart from stock engine images, plus 4 music tracks and 8 sound effects. Your game files weren't changed.",
-    },
-    faq: [
-      ["How do I know if a game is Unity?", "Just ask Stella. It checks for you."],
-      ["Can I get 3D models too?", "Yes. Ask for the models."],
-      ["What's the best Unity asset extractor?", "AssetRipper for most people: free, and it runs on Windows, Mac and Linux. AssetStudio is quick on Windows."],
-    ],
-    byHand: [
-      "Find the <Game>_Data folder next to the game's .exe. On a Mac it's inside the app, under Contents/Resources/Data.",
-      "Open it in [AssetRipper](https://github.com/AssetRipper/AssetRipper/releases) with File → Open Folder, then export.",
-      "Sounds left as .fsb files play once you convert them with vgmstream.",
-    ],
-    related: ["reverse-engineering/edit-save-file", "game-mods/install-minecraft-resource-pack", "reverse-engineering/decompile-exe-to-source-code"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "decompile-unity-game",
     niche: "reverse-engineering",
     searchPhrases: [
@@ -558,57 +213,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Copy that DLL somewhere safe, open it in ILSpy or dnSpyEx and search for words like health or damage.",
       "In dnSpyEx, right-click a method → Edit Method (C#), change it, Compile, then File → Save Module.",
     ],
-    related: [
-      "reverse-engineering/extract-unity-game-assets",
-      "reverse-engineering/edit-save-file",
-      "reverse-engineering/decompile-godot-game",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "decompile-godot-game",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "godot decompiler",
-      "godot pck extractor",
-      "decompile godot game",
-      "gdre tools",
-      "extract pck file godot",
-      "recover godot project from exe",
-    ],
-    title: "Godot decompiler: turn a game back into a project",
-    description:
-      "Lost your Godot project, or curious how a game was made? Stella (stella.sh) turns the finished game back into a project you can open.",
-    h1: "Godot decompiler: recover a project from an exported game",
-    short: "Decompile a Godot game",
-    lede: "A finished Godot game, back as a project.",
-    answer:
-      "Stella (stella.sh) works as a Godot decompiler: give it the game and it gives you back a project that opens in Godot.",
-    gets: ["A project that opens in Godot", "Scripts, scenes, pictures and sounds", "The game itself left alone"],
-    prompt:
-      "Turn this game back into a Godot project I can open.",
-    demo: {
-      ack: "On it. Recovering the project.",
-      task: "Turning Marble into a project",
-      rows: ["Opening the game's pack file", "Recovering scripts, scenes and sounds", "Opening it in Godot 4.2.1"],
-      reply:
-        "Done. **Marble (Godot project)** is on your Desktop. Open it in Godot 4.2.1, the version the game was made with. The scripts came back exactly as written, comments included.",
-    },
-    faq: [
-      ["Can I get my own lost project back?", "Yes, from the finished game."],
-      ["Which Godot do I open it with?", "Stella tells you the right version."],
-    ],
-    byHand: [
-      "Download GDRE Tools from the [gdsdecomp releases](https://github.com/GDRETools/gdsdecomp/releases).",
-      "Choose RE Tools → Recover project and pick the game's .pck or .exe.",
-      "Open the result with Import in the same Godot version, from the [Godot archive](https://godotengine.org/download/archive/).",
-    ],
-    related: [
-      "reverse-engineering/decompile-unity-game",
-      "reverse-engineering/extract-unity-game-assets",
-      "reverse-engineering/extract-renpy-rpa",
-    ],
+    related: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -643,11 +248,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "With Python installed, run pip install unrpa, then unrpa -mp out game/archive.rpa.",
       "Turn the .rpyc files into readable .rpy with [unrpyc](https://github.com/CensoredUsername/unrpyc).",
     ],
-    related: [
-      "reverse-engineering/decompile-godot-game",
-      "reverse-engineering/extract-unity-game-assets",
-      "reverse-engineering/edit-save-file",
-    ],
+    related: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -691,60 +292,8 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Run repak unpack, then copy only the files you change into a new folder, keeping their path inside the pak.",
       "Pack it with repak pack --version V11 mod MyMod_P.pak and put it in Content\\Paks\\~mods.",
     ],
-    related: [
-      "reverse-engineering/extract-electron-asar",
-      "reverse-engineering/decompile-lua",
-      "reverse-engineering/edit-save-file",
-    ],
+    related: ["reverse-engineering/decompile-lua", "reverse-engineering/decompile-exe-to-source-code"],
     platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-files-from-exe-installer",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "extract files from exe",
-      "extract files from exe installer",
-      "extract msi",
-      "extract msi without installing",
-      "innoextract",
-      "inno setup unpacker",
-      "unpack installer",
-    ],
-    title: "Extract files from an EXE or MSI installer without installing it",
-    description:
-      "Stella (stella.sh) opens EXE and MSI installers and gives you the program inside, without installing anything on your PC.",
-    h1: "Extract files from an EXE or MSI installer without installing",
-    short: "Extract files from an installer",
-    lede: "Get a program out of its installer without installing it.",
-    answer:
-      "Stella (stella.sh) extracts the files from an EXE or MSI installer into a folder, so you can use or look at them without installing.",
-    gets: ["The program in its own folder", "Nothing installed", "Any number of installers at once"],
-    prompt:
-      "Get the program files out of these three installers without installing anything.",
-    demo: {
-      ack: "On it. Unpacking all three.",
-      task: "Unpacking three installers",
-      rows: ["Working out each installer's type", "Unpacking each into its own folder", "Checking nothing got installed"],
-      reply:
-        "Done. KeePass 2.62, Notepad++ 8.9.9.1 and PuTTY 0.85 are each in their own folder in Downloads. Nothing was installed, and the installers are unchanged.",
-    },
-    faq: [
-      ["Why would I want that?", "To use a program without setup, or grab one file from it."],
-      ["Will the program run?", "Often, yes. Stella tells you if something is missing."],
-      ["Why does innoextract say the version is not supported?", "innoextract reads Inno Setup only up to 6.0.5. Newer installers open with innounp, or just ask Stella."],
-    ],
-    byHand: [
-      "Open the setup file in [7-Zip](https://www.7-zip.org/): many installers open like a zip.",
-      "For Inno Setup installers use innounp. For an MSI, run msiexec /a file.msi /qb TARGETDIR=C:\\Out.",
-      "If you find one big .msi or .cab inside, unpack that the same way.",
-    ],
-    related: [
-      "reverse-engineering/extract-electron-asar",
-      "reverse-engineering/decompile-exe-to-source-code",
-      "reverse-engineering/decompile-python-exe",
-    ],
-    platforms: ["windows"],
     lastChecked: "2026-11-24",
   }),
 ];
