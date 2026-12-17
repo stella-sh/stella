@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Hvad er forskellen på Plus, Pro og Max?",
-          "a": "Alle tre kører GPT-6.1 Terra i chatten og DeepSeek V4.1 Flash i opgaver. Pro giver 2,5 gange forbruget i Plus og kører mange opgaver på én gang; Max giver 5 gange. Det er ét budget, så det gælder uanset hvordan du blander."
+          "a": "Alle tre kører Muse Ember i både chatten og opgaver. Pro giver 2,5 gange forbruget i Plus og kører mange opgaver på én gang; Max giver 5 gange. Det er ét budget, så det gælder uanset hvordan du blander."
         },
         {
           "q": "Hvad dækker budgettet?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Hvad sker der tæt på en grænse?",
-          "a": "Nye chats skifter til en lettere model, indtil grænsen nulstilles. Ved 100 % holder Stella pause indtil da, eller du kan købe ekstra kredit og fortsætte."
+          "a": "Intet ændrer sig, før du når 100 %. Så holder Stella pause, indtil grænsen nulstilles, eller du kan købe ekstra kredit og fortsætte."
         },
         {
           "q": "Tæller mine egne modeller med?",

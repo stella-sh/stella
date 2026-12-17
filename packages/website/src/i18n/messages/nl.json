@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Wat is het verschil tussen Plus, Pro en Max?",
-          "a": "Alle drie gebruiken GPT-6.1 Terra in de chat en DeepSeek V4.1 Flash voor taken. Pro geeft 2,5 keer het gebruik van Plus en voert veel taken tegelijk uit; Max geeft 5 keer zoveel. Het is één budget, dus dat geldt voor elke mix."
+          "a": "Alle drie gebruiken Muse Ember in de chat en voor taken. Pro geeft 2,5 keer het gebruik van Plus en voert veel taken tegelijk uit; Max geeft 5 keer zoveel. Het is één budget, dus dat geldt voor elke mix."
         },
         {
           "q": "Wat valt er onder het budget?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Wat gebeurt er vlak voor een limiet?",
-          "a": "Nieuwe chats schakelen over op een lichter model tot de limiet wordt gereset. Bij 100% pauzeert Stella tot dan, of je koopt extra tegoed om door te gaan."
+          "a": "Tot 100% verandert er niets. Daarna pauzeert Stella tot de limiet wordt gereset, of je koopt extra tegoed om door te gaan."
         },
         {
           "q": "Tellen mijn eigen modellen mee?",

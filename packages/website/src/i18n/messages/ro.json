@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Care e diferența dintre Plus, Pro și Max?",
-          "a": "Toate trei rulează GPT-6.1 Terra în chat și DeepSeek V4.1 Flash în sarcini. Pro îți dă de 2,5 ori utilizarea din Plus și rulează multe sarcini deodată; Max îți dă de 5 ori. E un singur buget, deci asta e valabil oricum l-ai folosi."
+          "a": "Toate trei rulează Muse Ember în chat și în sarcini. Pro îți dă de 2,5 ori utilizarea din Plus și rulează multe sarcini deodată; Max îți dă de 5 ori. E un singur buget, deci asta e valabil oricum l-ai folosi."
         },
         {
           "q": "Ce acoperă bugetul?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Ce se întâmplă aproape de limită?",
-          "a": "Chaturile noi trec pe un model mai ușor până se resetează limita. La 100%, Stella face pauză până atunci sau adaugi credit suplimentar ca să continui."
+          "a": "Nu se schimbă nimic până la 100%. Apoi Stella face pauză până se resetează limita sau adaugi credit suplimentar ca să continui."
         },
         {
           "q": "Modelele mele se scad din buget?",

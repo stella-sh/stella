@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Mi a különbség a Plus, a Pro és a Max között?",
-          "a": "Mindhárom a GPT-6.1 Terrát használja a chatben és a DeepSeek V4.1 Flasht a feladatokban. A Pro a Plus keretének 2,5-szeresét adja, és sok feladatot futtat egyszerre; a Max az 5-szörösét. Egyetlen keretről van szó, így ez bármilyen felhasználási arányra igaz."
+          "a": "Mindhárom a Muse Embert használja a beszélgetésekben és a feladatokban is. A Pro a Plus keretének 2,5-szeresét adja, és sok feladatot futtat egyszerre; a Max az 5-szörösét. Egyetlen keretről van szó, így ez bármilyen felhasználási arányra igaz."
         },
         {
           "q": "Mit fedez a keret?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Mi történik, ha közel a limit?",
-          "a": "Az új beszélgetések egy könnyebb modellre váltanak, amíg a limit meg nem újul. 100%-nál a Stella addig szünetel, vagy vegyél extra kreditet, és folytasd."
+          "a": "100%-ig semmi sem változik. Akkor a Stella szünetel, amíg a limit meg nem újul, vagy vegyél extra kreditet, és folytasd."
         },
         {
           "q": "A saját modelljeim is fogyasztják?",

@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Qual a diferença entre Plus, Pro e Max?",
-          "a": "Os três rodam o GPT-6.1 Terra no chat e o DeepSeek V4.1 Flash nas tarefas. O Pro dá 2,5 vezes o uso do Plus e roda várias tarefas ao mesmo tempo; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
+          "a": "Os três rodam o Muse Ember no chat e nas tarefas. O Pro dá 2,5 vezes o uso do Plus e roda várias tarefas ao mesmo tempo; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
         },
         {
           "q": "O que o orçamento cobre?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "O que acontece perto do limite?",
-          "a": "Chats novos passam para um modelo mais leve até o limite renovar. Em 100%, a Stella pausa até lá — ou adicione crédito extra para continuar."
+          "a": "Nada muda até você chegar a 100%. Aí a Stella pausa até o limite renovar — ou adicione crédito extra para continuar."
         },
         {
           "q": "Meus próprios modelos contam no orçamento?",

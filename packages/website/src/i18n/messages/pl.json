@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Czym różnią się Plus, Pro i Max?",
-          "a": "Wszystkie trzy używają GPT-6.1 Terra w czacie i DeepSeek V4.1 Flash w zadaniach. Pro daje 2,5 raza więcej użycia niż Plus i uruchamia wiele zadań naraz; Max daje 5 razy więcej. To jeden budżet, więc działa to przy każdym sposobie korzystania."
+          "a": "Wszystkie trzy używają Muse Ember w czacie i w zadaniach. Pro daje 2,5 raza więcej użycia niż Plus i uruchamia wiele zadań naraz; Max daje 5 razy więcej. To jeden budżet, więc działa to przy każdym sposobie korzystania."
         },
         {
           "q": "Co obejmuje budżet?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Co się dzieje blisko limitu?",
-          "a": "Nowe czaty przechodzą na lżejszy model, dopóki limit się nie odnowi. Przy 100% Stella robi przerwę do tego czasu — albo dodaj środki, by działać dalej."
+          "a": "Do 100% nic się nie zmienia. Potem Stella robi przerwę, dopóki limit się nie odnowi — albo dodaj środki, by działać dalej."
         },
         {
           "q": "Czy moje własne modele się do tego liczą?",

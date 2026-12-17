@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Plus, Pro và Max khác nhau thế nào?",
-          "a": "Cả ba đều chạy GPT-6.1 Terra khi trò chuyện và DeepSeek V4.1 Flash cho tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
+          "a": "Cả ba đều chạy Muse Ember cho cả trò chuyện lẫn tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
         },
         {
           "q": "Ngân sách chi trả cho những gì?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Chuyện gì xảy ra khi sắp chạm giới hạn?",
-          "a": "Các cuộc trò chuyện mới chuyển sang một mô hình nhẹ hơn cho đến khi giới hạn được đặt lại. Khi đạt 100%, Stella tạm dừng đến lúc đó, hoặc bạn có thể nạp tín dụng bổ sung để dùng tiếp."
+          "a": "Không có gì thay đổi cho đến khi bạn đạt 100%. Khi đó Stella tạm dừng đến khi giới hạn được đặt lại, hoặc bạn có thể nạp tín dụng bổ sung để dùng tiếp."
         },
         {
           "q": "Mô hình của riêng tôi có bị tính vào ngân sách không?",

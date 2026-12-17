@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Plus, Pro ve Max arasındaki fark ne?",
-          "a": "Üçü de sohbette GPT-6.1 Terra, görevlerde DeepSeek V4.1 Flash çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar ve aynı anda birçok görev çalıştırır; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
+          "a": "Üçü de hem sohbette hem görevlerde Muse Ember çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar ve aynı anda birçok görev çalıştırır; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
         },
         {
           "q": "Bütçe neleri kapsar?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Limite yaklaşınca ne olur?",
-          "a": "Yeni sohbetler, limit sıfırlanana kadar daha hafif bir modele geçer. %100'de Stella o zamana kadar durur; ya da devam etmek için ek kredi ekle."
+          "a": "%100'e ulaşana kadar hiçbir şey değişmez. Sonra Stella limit sıfırlanana kadar durur; ya da devam etmek için ek kredi ekle."
         },
         {
           "q": "Kendi modellerim bundan düşer mi?",
