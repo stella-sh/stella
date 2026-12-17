@@ -430,6 +430,7 @@ export type PiBrowserHandoff = {
 export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "safeMessage">;
 
 export type PiRuntimeOptions = {
+  depthRecovery: import("./orchestrator/depth-recovery.js").DepthRecovery;
   storage: DurableObjectStorage;
   bridgeScope: string;
   env: PiRuntimeEnv;
@@ -1460,13 +1461,13 @@ export class PiConversationRuntime {
         this.#idleAgents.delete(run.agentConversationId);
         const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
-        const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
+        const admission = await this.#options.depthRecovery.run("admit", () => retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
           managedAgentRun: authority.execution.engine === "stella",
           turnId,
           conversationId: authority.conversationId,
           expectedGeneration: authority.ownerGeneration,
-        }));
+        })));
         if (!admission.ok) throw new Error(admission.message);
         // Bind the signed capability to this run's actual hold, never a parent
         // or dispatch allowance shared by several parallel agents.
@@ -1569,8 +1570,9 @@ export class PiConversationRuntime {
           const cardTurnId = this.#cardTurnId(run.threadId, info);
           if (cardTurnId) this.#options.agentWaiting?.({ threadId: run.threadId, turnId: cardTurnId, ...info, waitingFor: end.waitingFor });
         }
-        await this.#gate(authority)
-          .release({ turnId: ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}` })
+        await this.#options.depthRecovery.run("release", () =>
+          this.#gate(authority).release({ turnId: ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}` }),
+        )
           .catch((error: unknown) => this.#options.report(error));
         this.#options.log("pi_agent_run_ended", { threadId: run.threadId, turnId: ended?.turnId });
       },

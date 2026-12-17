@@ -55,6 +55,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
   }
 
   async alarm(): Promise<void> {
+    this.depthRecovery.resume();
     try {
       await this.conversationAlarm();
     } finally {
@@ -70,6 +71,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       await this.searchVocabBackfill().catch((error: unknown) => {
         log("error", "journal_search_vocab_backfill_failed", { message: errorMessage(error) });
       });
+      await this.depthRecovery.rearm();
     }
   }
 
