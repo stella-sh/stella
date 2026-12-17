@@ -832,7 +832,6 @@
       "runsOn": "Platform",
       "code": "Kód",
       "onGitHub": "{name} a GitHubon",
-      "board": "Minden mért futás, a Stella sajátja és mindenki másé is, megtalálható a <link>gomodel.ai</link> oldalon.",
       "core": "A stella-qwen4 kivételével mind a <link>libstella</link>-ra épül, a közös, nyílt forráskódú CUDA-magunkra.",
       "rows": {
         "imagesr2": {

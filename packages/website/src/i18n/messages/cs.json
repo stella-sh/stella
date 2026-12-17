@@ -832,7 +832,6 @@
       "runsOn": "Platformy",
       "code": "Kód",
       "onGitHub": "{name} na GitHubu",
-      "board": "Všechna měření, od Stelly i od všech ostatních, najdete na <link>gomodel.ai</link>.",
       "core": "Všechny kromě stella-qwen4 stojí na <link>libstella</link>, našem sdíleném open-source jádru CUDA.",
       "rows": {
         "imagesr2": {

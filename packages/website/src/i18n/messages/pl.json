@@ -832,7 +832,6 @@
       "runsOn": "Działa na",
       "code": "Kod",
       "onGitHub": "{name} na GitHub",
-      "board": "Wszystkie zmierzone przebiegi, Stella i wszystkich innych, są na <link>gomodel.ai</link>.",
       "core": "Wszystkie poza stella-qwen4 opierają się na <link>libstella</link>, naszym wspólnym otwartym rdzeniu CUDA.",
       "rows": {
         "imagesr2": {

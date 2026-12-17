@@ -832,7 +832,6 @@
       "runsOn": "対応 OS",
       "code": "コード",
       "onGitHub": "GitHub の {name}",
-      "board": "Stella を含むすべての計測結果は <link>gomodel.ai</link> で公開しています。",
       "core": "stella-qwen4 以外はすべて、共有のオープンソース CUDA コア <link>libstella</link> の上に構築されています。",
       "rows": {
         "imagesr2": {

@@ -832,7 +832,6 @@
       "runsOn": "Alustat",
       "code": "Koodi",
       "onGitHub": "{name} GitHubissa",
-      "board": "Jokainen mitattu ajo, Stellan ja kaikkien muiden, löytyy osoitteesta <link>gomodel.ai</link>.",
       "core": "Kaikki paitsi stella-qwen4 rakentuvat <link>libstellan</link> varaan, joka on yhteinen avoimen lähdekoodin CUDA-ytimemme.",
       "rows": {
         "imagesr2": {

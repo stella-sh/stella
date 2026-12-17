@@ -832,7 +832,6 @@
       "runsOn": "Kjører på",
       "code": "Kode",
       "onGitHub": "{name} på GitHub",
-      "board": "Hver målte kjøring, Stellas og alle andres, ligger på <link>gomodel.ai</link>.",
       "core": "Alle unntatt stella-qwen4 bygger på <link>libstella</link>, vår felles CUDA-kjerne med åpen kildekode.",
       "rows": {
         "imagesr2": {

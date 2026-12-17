@@ -832,7 +832,6 @@
       "runsOn": "Roda em",
       "code": "Código",
       "onGitHub": "{name} no GitHub",
-      "board": "Todas as execuções medidas, da Stella e de todo mundo, estão no <link>gomodel.ai</link>.",
       "core": "Todos, exceto o stella-qwen4, são construídos sobre a <link>libstella</link>, nosso núcleo CUDA compartilhado e de código aberto.",
       "rows": {
         "imagesr2": {

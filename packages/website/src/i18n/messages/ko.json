@@ -832,7 +832,6 @@
       "runsOn": "지원 OS",
       "code": "코드",
       "onGitHub": "GitHub의 {name}",
-      "board": "Stella와 다른 모든 엔진의 측정 결과는 <link>gomodel.ai</link>에 있어요.",
       "core": "stella-qwen4를 제외한 모든 엔진은 공유 오픈소스 CUDA 코어인 <link>libstella</link> 위에 만들어졌습니다.",
       "rows": {
         "imagesr2": {

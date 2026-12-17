@@ -12,7 +12,6 @@ import {
   ENGINE_INDEX,
   ENGINE_LINKS,
   ENGINES_PATH,
-  GOMODEL_URL,
   LIBSTELLA_URL,
   H3_IMAGE,
   H3_VIDEO,
@@ -185,13 +184,6 @@ export async function EnginesPage({ locale }: { locale: Locale }) {
             </tbody>
           </table>
           <p className={e.board}>
-            {rich(m.index.board, {
-              link: (chunks, key) => (
-                <a key={key} href={GOMODEL_URL} target="_blank" rel="noopener">
-                  {chunks}
-                </a>
-              ),
-            })}{" "}
             {rich(m.index.core, {
               link: (chunks, key) => (
                 <a key={key} href={LIBSTELLA_URL} target="_blank" rel="noopener">

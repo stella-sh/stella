@@ -832,7 +832,6 @@
       "runsOn": "Платформы",
       "code": "Код",
       "onGitHub": "{name} на GitHub",
-      "board": "Все замеры — и Stella, и всех остальных — на <link>gomodel.ai</link>.",
       "core": "Все, кроме stella-qwen4, построены на <link>libstella</link> — нашем общем CUDA-ядре с открытым кодом.",
       "rows": {
         "imagesr2": {

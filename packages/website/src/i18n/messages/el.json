@@ -832,7 +832,6 @@
       "runsOn": "Τρέχει σε",
       "code": "Κώδικας",
       "onGitHub": "{name} στο GitHub",
-      "board": "Κάθε μετρημένη εκτέλεση, της Stella και όλων των άλλων, βρίσκεται στο <link>gomodel.ai</link>.",
       "core": "Όλες εκτός από το stella-qwen4 βασίζονται στο <link>libstella</link>, τον κοινό μας πυρήνα CUDA ανοιχτού κώδικα.",
       "rows": {
         "imagesr2": {

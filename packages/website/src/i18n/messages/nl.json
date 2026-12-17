@@ -832,7 +832,6 @@
       "runsOn": "Draait op",
       "code": "Code",
       "onGitHub": "{name} op GitHub",
-      "board": "Elke gemeten run, van Stella en van alle anderen, staat op <link>gomodel.ai</link>.",
       "core": "Alle behalve stella-qwen4 bouwen op <link>libstella</link>, onze gedeelde opensource-CUDA-kern.",
       "rows": {
         "imagesr2": {

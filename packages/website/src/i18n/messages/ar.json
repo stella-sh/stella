@@ -832,7 +832,6 @@
       "runsOn": "يعمل على",
       "code": "الكود",
       "onGitHub": "{name} على GitHub",
-      "board": "كل تشغيل مقيس، لـ Stella ولغيرها، موجود على <link>gomodel.ai</link>.",
       "core": "كلها باستثناء stella-qwen4 مبنية على <link>libstella</link>، نواة CUDA المشتركة مفتوحة المصدر لدينا.",
       "rows": {
         "imagesr2": {

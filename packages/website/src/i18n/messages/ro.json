@@ -832,7 +832,6 @@
       "runsOn": "Rulează pe",
       "code": "Cod",
       "onGitHub": "{name} pe GitHub",
-      "board": "Toate rulările măsurate, ale Stellei și ale tuturor celorlalți, sunt pe <link>gomodel.ai</link>.",
       "core": "Toate, în afară de stella-qwen4, se bazează pe <link>libstella</link>, nucleul nostru CUDA comun, open source.",
       "rows": {
         "imagesr2": {

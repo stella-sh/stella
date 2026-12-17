@@ -832,7 +832,6 @@
       "runsOn": "Çalıştığı yer",
       "code": "Kod",
       "onGitHub": "GitHub'da {name}",
-      "board": "Stella'nın ve diğer herkesin ölçülen tüm çalıştırmaları <link>gomodel.ai</link> üzerinde.",
       "core": "stella-qwen4 dışındakilerin hepsi, ortak açık kaynak CUDA çekirdeğimiz <link>libstella</link> üzerine kurulu.",
       "rows": {
         "imagesr2": {

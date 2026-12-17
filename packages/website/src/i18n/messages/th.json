@@ -832,7 +832,6 @@
       "runsOn": "รันบน",
       "code": "โค้ด",
       "onGitHub": "{name} บน GitHub",
-      "board": "ผลการวัดทุกครั้ง ทั้งของ Stella และของทุกเจ้า อยู่ที่ <link>gomodel.ai</link>",
       "core": "ทุกตัวยกเว้น stella-qwen4 สร้างบน <link>libstella</link> ซึ่งเป็นแกน CUDA โอเพนซอร์สที่เราใช้ร่วมกัน",
       "rows": {
         "imagesr2": {

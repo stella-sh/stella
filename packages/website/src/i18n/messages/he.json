@@ -832,7 +832,6 @@
       "runsOn": "רץ על",
       "code": "קוד",
       "onGitHub": "{name} ב-GitHub",
-      "board": "כל ריצה שנמדדה, של Stella ושל כל השאר, נמצאת ב-<link>gomodel.ai</link>.",
       "core": "כולם מלבד stella-qwen4 בנויים על <link>libstella</link>, ליבת ה-CUDA המשותפת שלנו בקוד פתוח.",
       "rows": {
         "imagesr2": {

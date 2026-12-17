@@ -832,7 +832,6 @@
       "runsOn": "运行平台",
       "code": "代码",
       "onGitHub": "GitHub 上的 {name}",
-      "board": "每一次实测，无论是 Stella 的还是其他所有人的，都在 <link>gomodel.ai</link> 上。",
       "core": "除 stella-qwen4 外，其余都构建在 <link>libstella</link> 之上，这是我们共享的开源 CUDA 核心。",
       "rows": {
         "imagesr2": {

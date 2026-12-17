@@ -832,7 +832,6 @@
       "runsOn": "Chạy trên",
       "code": "Mã nguồn",
       "onGitHub": "{name} trên GitHub",
-      "board": "Mọi lần đo, của Stella lẫn của tất cả những bên khác, đều có trên <link>gomodel.ai</link>.",
       "core": "Tất cả, trừ stella-qwen4, đều xây dựng trên <link>libstella</link>, lõi CUDA mã nguồn mở dùng chung của chúng tôi.",
       "rows": {
         "imagesr2": {

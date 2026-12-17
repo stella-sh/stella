@@ -20,7 +20,6 @@
 import { fmt, type Params } from "@/i18n/format";
 
 export const ENGINES_PATH = "/engines";
-export const GOMODEL_URL = "https://gomodel.ai";
 
 const GH = "https://github.com/stella-sh";
 
@@ -441,8 +440,6 @@ ${mdTable(
   ["Engine", "Model", "Does", "Runs on", "Code"],
   ENGINE_INDEX.map((e) => [e.name, e.model, e.kind, e.platforms, e.code]),
 )}
-
-Every measured run, Stella's and everyone else's: ${GOMODEL_URL}
 
 All but stella-qwen4 build on libstella, our shared open-source CUDA core (Apache-2.0): ${LIBSTELLA_URL}
 

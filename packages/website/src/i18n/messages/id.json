@@ -832,7 +832,6 @@
       "runsOn": "Berjalan di",
       "code": "Kode",
       "onGitHub": "{name} di GitHub",
-      "board": "Setiap hasil pengukuran, milik Stella maupun yang lain, ada di <link>gomodel.ai</link>.",
       "core": "Semua kecuali stella-qwen4 dibangun di atas <link>libstella</link>, inti CUDA open source bersama kami.",
       "rows": {
         "imagesr2": {

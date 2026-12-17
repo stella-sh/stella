@@ -832,7 +832,6 @@
       "runsOn": "इस पर चलता है",
       "code": "कोड",
       "onGitHub": "GitHub पर {name}",
-      "board": "हर मापा गया रन, Stella का और बाकी सबका, <link>gomodel.ai</link> पर है।",
       "core": "stella-qwen4 को छोड़कर सभी <link>libstella</link> पर बने हैं, जो हमारा साझा ओपन-सोर्स CUDA कोर है।",
       "rows": {
         "imagesr2": {
