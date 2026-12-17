@@ -4630,6 +4630,8 @@
       "updating": "Mise à jour…",
       "afterRecording": "Après votre enregistrement",
       "afterReply": "Quand Stella aura fini de répondre",
+      "whenFree": "Quand Stella sera libre",
+      "whenIdle": "S'installe après 5 minutes sans utiliser l'ordinateur",
       "conflicts": {
         "title": "Cette mise à jour recoupe vos modifications",
         "unsure": "Une tâche les fusionne lors de la mise à jour",
@@ -4637,7 +4639,7 @@
       },
       "autoUpdate": {
         "label": "Mises à jour automatiques",
-        "detail": "Stella installe les nouvelles versions toute seule sur tous vos ordinateurs. Celles qui redémarrent Stella attendent que vous passiez à une autre app."
+        "detail": "Stella installe elle-même les nouvelles versions sur tous vos ordinateurs. Celles qui redémarrent Stella attendent que vous ayez quitté l'ordinateur depuis 5 minutes."
       },
       "autoUpdateSaveFailed": "Impossible d'enregistrer la préférence de mise à jour automatique."
     },

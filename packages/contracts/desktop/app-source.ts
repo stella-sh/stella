@@ -11,6 +11,12 @@ export type AppSourceCommit = {
 
 export type AppSourceConflicts = { files: string[]; why: "allowance" | "unsure" };
 
+/**
+ * What holds an update back for now. "idle": it goes in by itself once nobody has touched the computer for 5 minutes, and
+ * this wait is the one time Update is offered for it. One being put in waits for a recording, a reply or other work to end.
+ */
+export type AppSourceWaitsFor = "recording" | "reply" | "busy" | "idle";
+
 export type AppSourceWaiting =
   | {
       kind: "version";
@@ -22,6 +28,7 @@ export type AppSourceWaiting =
       /** Ready to install automatically at a quiet moment; Update remains available now. */
       autoPending?: true;
       byItself?: true;
+      waitsFor?: AppSourceWaitsFor;
     }
   | {
       kind: "draft";
@@ -45,6 +52,7 @@ export type AppSourceWaiting =
       includedIn?: string;
       /** The task that made it is still running, so it may change yet. */
       taskRunning?: true;
+      waitsFor?: AppSourceWaitsFor;
     };
 
 export type AppSourceDraftOffer = Extract<AppSourceWaiting, { kind: "draft" }>;
@@ -91,8 +99,10 @@ export type AppSourceState = {
   skipped: AppSourceWaiting[];
   busy: boolean;
   autoUpdate: boolean;
-  heldForRecording?: boolean;
-  heldForReply?: boolean;
+  /** An update is in its 5-minute idle wait (one from another computer may have no entry in `waiting`). */
+  awaitsIdle?: true;
+  /** What the update going in right now waits for before it can go on. */
+  heldFor?: Exclude<AppSourceWaitsFor, "idle">;
   arrived?: {
     sha: string;
     from: string | null;
@@ -100,8 +110,10 @@ export type AppSourceState = {
     date: number;
     undone: boolean;
     flip: string;
-    /** Taking it relaunched Stella. A Stella release only shows its toast then; one that swapped in place stays in Notifications. */
-    relaunched: boolean;
+    /** A change made on this computer. */
+    own?: true;
+    /** Undone, or put back, by hand: no toast. */
+    quiet?: true;
   };
 };
 

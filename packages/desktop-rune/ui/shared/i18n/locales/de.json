@@ -4611,6 +4611,8 @@
       "updating": "Wird aktualisiert…",
       "afterRecording": "Nach deiner Aufnahme",
       "afterReply": "Wenn Stella fertig geantwortet hat",
+      "whenFree": "Sobald Stella frei ist",
+      "whenIdle": "Wird installiert, sobald der Computer 5 Minuten unbenutzt ist",
       "conflicts": {
         "title": "Dieses Update überschneidet sich mit deinen Änderungen",
         "unsure": "Beim Aktualisieren führt eine Aufgabe sie zusammen",
@@ -4618,7 +4620,7 @@
       },
       "autoUpdate": {
         "label": "Automatische Updates",
-        "detail": "Stella installiert neue Versionen auf all deinen Computern selbst. Updates, die Stella neu starten, warten, bis du zu einer anderen App wechselst."
+        "detail": "Stella installiert neue Versionen auf all deinen Computern von selbst. Solche, die Stella neu starten, warten, bis du 5 Minuten nicht am Computer warst."
       },
       "autoUpdateSaveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden."
     },

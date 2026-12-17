@@ -4637,6 +4637,8 @@
       "updating": "Se actualizează…",
       "afterRecording": "După înregistrare",
       "afterReply": "După ce Stella termină răspunsul",
+      "whenFree": "Când Stella e liberă",
+      "whenIdle": "Se instalează după 5 minute fără folosirea computerului",
       "conflicts": {
         "title": "Această actualizare se suprapune cu modificările tale",
         "unsure": "O sarcină le îmbină când actualizezi",
@@ -4644,7 +4646,7 @@
       },
       "autoUpdate": {
         "label": "Actualizări automate",
-        "detail": "Stella instalează singură versiunile noi pe toate computerele tale. Cele care repornesc Stella așteaptă până treci în altă aplicație."
+        "detail": "Stella instalează singură versiunile noi pe toate computerele tale. Cele care repornesc Stella așteaptă până când lipsești 5 minute de la computer."
       },
       "autoUpdateSaveFailed": "Preferința pentru actualizări automate nu a putut fi salvată."
     },

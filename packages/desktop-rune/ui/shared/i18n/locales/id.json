@@ -4585,6 +4585,8 @@
       "updating": "Memperbarui…",
       "afterRecording": "Setelah rekaman Anda",
       "afterReply": "Setelah Stella selesai membalas",
+      "whenFree": "Saat Stella senggang",
+      "whenIdle": "Dipasang setelah komputer tidak dipakai 5 menit",
       "conflicts": {
         "title": "Pembaruan ini bertumpang tindih dengan perubahanmu",
         "unsure": "Sebuah tugas menggabungkannya saat kamu memperbarui",
@@ -4592,7 +4594,7 @@
       },
       "autoUpdate": {
         "label": "Pembaruan otomatis",
-        "detail": "Stella memasang versi baru sendiri di semua komputermu. Versi yang memulai ulang Stella menunggu sampai kamu beralih ke aplikasi lain."
+        "detail": "Stella memasang versi baru sendiri di semua komputer Anda. Versi yang memulai ulang Stella menunggu sampai komputer tidak dipakai selama 5 menit."
       },
       "autoUpdateSaveFailed": "Tidak dapat menyimpan preferensi pembaruan otomatis."
     },

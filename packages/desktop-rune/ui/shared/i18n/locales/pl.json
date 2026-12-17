@@ -4663,6 +4663,8 @@
       "updating": "Aktualizowanie…",
       "afterRecording": "Po nagraniu",
       "afterReply": "Gdy Stella skończy odpowiadać",
+      "whenFree": "Gdy Stella będzie wolna",
+      "whenIdle": "Zainstaluje się po 5 minutach bez używania komputera",
       "conflicts": {
         "title": "Ta aktualizacja pokrywa się z twoimi zmianami",
         "unsure": "Przy aktualizacji połączy je zadanie",
@@ -4670,7 +4672,7 @@
       },
       "autoUpdate": {
         "label": "Automatyczne aktualizacje",
-        "detail": "Stella sama instaluje nowe wersje na wszystkich Twoich komputerach. Te, które uruchamiają Stellę ponownie, czekają, aż przełączysz się na inną aplikację."
+        "detail": "Stella sama instaluje nowe wersje na wszystkich Twoich komputerach. Te, które uruchamiają Stellę ponownie, czekają, aż nie będziesz używać komputera przez 5 minut."
       },
       "autoUpdateSaveFailed": "Nie udało się zapisać ustawienia automatycznych aktualizacji."
     },

@@ -79,6 +79,7 @@ export type ChangeSetClassification =
       hasUi: boolean;
       hasHostMain: false;
       hasRuntime: true;
+      runtimeItself: boolean;
     }
   | {
       mode: "restart";
@@ -87,19 +88,28 @@ export type ChangeSetClassification =
       hasUi: boolean;
       hasHostMain: boolean;
       hasRuntime: boolean;
+      runtimeItself: boolean;
       transient?: boolean;
       retainable?: boolean;
     };
 
+/** The runtime itself, as opposed to an extension for it (its prompts, tools and agents). */
+const changesRuntimeItself = (paths: string[]) =>
+  paths.some((file) => runtimeChange(file) && !file.startsWith("packages/runtime/extensions/"));
+
 /**
- * What an update going in now would disturb. `tasks`: the window stays, but running tasks redo the step they are on. So
- * while any runs it waits for the user to leave Stella alone, as a restart does; tasks never hold it back beyond that.
+ * What an update going in now would disturb, which decides when it goes in by itself (Rahul's rule): `nothing` as soon
+ * as it is ready; `runtime` (the runtime itself changes) and `restart` (the whole app does) once nobody has touched the
+ * computer for 5 minutes. Update is offered only during that wait. Running tasks never hold one back: they resume.
  */
-export type Disturbs = "nothing" | "tasks" | "restart";
+export type Disturbs = "nothing" | "runtime" | "restart";
 
 /** `retained`: the host is replaced under a window that stays. */
-export const disturbs = (mode: ChangeSetClassification["mode"], retained: boolean): Disturbs =>
-  mode === "ui-swap" ? "nothing" : mode === "runtime" || retained ? "tasks" : "restart";
+export const disturbs = (cls: ChangeSetClassification, retained: boolean): Disturbs => {
+  if (cls.mode === "ui-swap") return "nothing";
+  if (cls.mode === "restart" && !retained) return "restart";
+  return cls.runtimeItself ? "runtime" : "nothing";
+};
 
 const FULL_SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const CHANGE_SET_CACHE_LIMIT = 64;
@@ -188,6 +198,7 @@ export async function classifyChangeSet(
     hasUi,
     hasHostMain: touchesHostOrMain(paths),
     hasRuntime: restartsRuntime(paths),
+    runtimeItself: changesRuntimeItself(paths),
     ...(transient ? { transient: true } : {}),
   });
   const swap: ChangeSetClassification = { mode: "ui-swap", hasDeps: false, hasUi, hasHostMain: false, hasRuntime: false };
@@ -224,7 +235,7 @@ export async function classifyChangeSet(
     : await hasRequiresRestartMarker(cwd, from, to, paths, signal);
   if (!marker.ok) return restart(`Could not inspect diff for restart markers: ${marker.reason}`, true);
   if (marker.found) return remember(restart("requires-restart-marker"));
-  return remember(worker ? { mode: "runtime", hasDeps: false, hasUi, hasHostMain: false, hasRuntime: true } : swap);
+  return remember(worker ? { mode: "runtime", hasDeps: false, hasUi, hasHostMain: false, hasRuntime: true, runtimeItself: changesRuntimeItself(paths) } : swap);
 }
 export type UpdatePlan =
   | { kind: "none" }

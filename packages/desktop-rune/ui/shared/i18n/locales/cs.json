@@ -4663,6 +4663,8 @@
       "updating": "Aktualizace…",
       "afterRecording": "Po dokončení záznamu",
       "afterReply": "Až Stella dokončí odpověď",
+      "whenFree": "Až bude Stella volná",
+      "whenIdle": "Nainstaluje se po 5 minutách bez používání počítače",
       "conflicts": {
         "title": "Tato aktualizace se překrývá s vašimi změnami",
         "unsure": "Při aktualizaci je sloučí úloha",
@@ -4670,7 +4672,7 @@
       },
       "autoUpdate": {
         "label": "Automatické aktualizace",
-        "detail": "Stella instaluje nové verze sama na všech tvých počítačích. Ty, které Stellu restartují, počkají, až přepneš do jiné aplikace."
+        "detail": "Stella si nové verze instaluje sama na všech vašich počítačích. Ty, které Stellu restartují, počkají, až budete 5 minut pryč od počítače."
       },
       "autoUpdateSaveFailed": "Nastavení automatických aktualizací se nepodařilo uložit."
     },

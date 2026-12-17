@@ -100,7 +100,7 @@ export type ReleaseUpdaterOptions = {
   live?: LiveActivation;
   reportLive?: (commit: string) => Promise<void>;
   handoff?: HostHandoff;
-  checkHandoff?: (auto: boolean) => Promise<void>;
+  checkHandoff?: (automatic: Disturbs | null) => Promise<void>;
   /** The upstream branch this install follows. */
   branch: () => string;
   keys: () => readonly AppReleasePublicKey[];
@@ -913,8 +913,8 @@ export class ReleaseUpdater {
       canonical: Boolean(from),
       trees: { from: this.currentDir, to: staged.slotDir },
     });
-    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return "tasks";
-    return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : disturbs(cls.mode, false);
+    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return disturbs(cls, true);
+    return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : disturbs(cls, false);
   }
 
   /**
@@ -998,7 +998,7 @@ export class ReleaseUpdater {
           target: staged.slotDir,
           select: async (stageHost) => { await select(stageHost); return to; },
           restore,
-          check: () => this.options.checkHandoff!(options.auto),
+          check: () => this.options.checkHandoff!(options.auto ? disturbs(cls, true) : null),
           log: this.options.log,
         });
         this.options.holdStateForRelaunch();

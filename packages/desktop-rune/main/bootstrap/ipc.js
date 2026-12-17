@@ -565,30 +565,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             getMainLogger()?.process("app-source.relaunch-window", { shown, ...(carried ? { carried } : {}), ...(stacking?.above ? { above: true } : {}) });
             relaunchApp({ quiet: shown === "focused" ? null : shown });
         };
-        // What keeps an automatic restart from coming back exactly as Stella's window is now; null when nothing does. `focus`: the
-        // restarted window would only take the focus (it goes in once nobody is at the computer); `moves`: it would come back
-        // elsewhere (it waits a day, then goes in once nobody is at the computer).
-        /** @returns {Promise<{ why: "focus" | "moves"; detail: string } | null>} */
-        const restartWouldMoveWindow = async () => {
-            const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && (window.isVisible() || window.isMinimized()));
-            if (windows.length === 0)
-                return null;
-            // Wayland has no way to map a window without the compositor focusing and placing it (and X11 leaves it to the
-            // window manager), so on Linux an open Stella window waits for the Update button, for being closed, or for nobody at the computer.
-            if (process.platform === "linux")
-                return { why: "focus", detail: "A Stella window is open, and on Linux a restarted window can't be kept from taking the focus, so this waits for Update, for Stella's window to close, or for nobody at the computer." };
-            const full = state.windowManager?.getFullWindow() ?? null;
-            if (!full || full.isDestroyed() || !(full.isVisible() || full.isMinimized()))
-                return null;
-            if (full.isFullScreen())
-                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
-            const stacking = await full.getStacking().catch(() => null);
-            if (stacking?.fullscreen)
-                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
-            if (stacking?.onActiveDesktop === false)
-                return { why: "moves", detail: "Stella's window is on another desktop; a restart would bring it back on this one." };
-            return null;
-        };
         const userOccupied = createUserOccupied((event, data) => getMainLogger()?.process(event, data), {
             // Stella's own microphone or camera use (voice, dictation, a meeting it records, Show Stella) isn't someone else's call.
             ownMediaOpen: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy || isDictationActive() || state.meetingsService?.isRecording() || state.showStella?.isActive()),
@@ -643,7 +619,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             },
             systemIdle,
             userOccupied,
-            restartWouldMoveWindow,
             recordingOpen: () => Boolean(state.showStella?.isActive()),
             voiceActive: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy),
             dictationActive: () => isDictationActive(),
@@ -651,13 +626,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             pendingDialogs: () => hostDialogs.pending.size > 0,
             replying: async () => (await state.stellaHostRunner?.replying?.()) === true,
             answering: async () => (await state.stellaHostRunner?.answering?.()) === true,
-            working: async () => (await state.stellaHostRunner?.working?.()) === true,
             stellaFocused: () => Boolean(state.showStella?.isActive()) || stellaWindowFocused(),
-            isUserAway: () => {
-                if (state.showStella?.isActive()) return false;
-                const window = state.windowManager?.getFullWindow() ?? null;
-                return !window || window.isDestroyed() || !window.isVisible() || window.isMinimized();
-            },
             coverRenderer: () => updateTransition.cover(),
             // The Mac launcher puts its hold in front of every app (orderFrontRegardless), so a background restart there
             // goes without one; the Windows launcher slips a background hold in at the window's own place.
