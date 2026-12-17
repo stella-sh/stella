@@ -35,3 +35,30 @@ export const sessionOwnership = (
   if (key.scheduled) return "scheduledRun";
   return thread != null || holder != null ? "helperMatched" : "helperMissing";
 };
+
+/** The shape of a key the parser refuses, for the audit: known words stay, every id is masked, nothing else is
+ * shown. `<tag>` is the conversation the row is filed under. */
+const WORDS = new Set([
+  "dsp", "compact", "handoff", "placement-agent", "placement-chat", "thread", "subagent", "run", "general",
+  "orchestrator", "stella-cloud", "claude", "orch", "one-shot", "cron", "heartbeat", "schedule", "upkeep", "cleanup", "pi",
+]);
+const MASKS: ReadonlyArray<[RegExp, string]> = [
+  [new RegExp(`^${UUID}$`), "<uuid>"],
+  [new RegExp(`^(watch|task)-(cron|heartbeat)$`), "$&"],
+  [new RegExp(`^${UUID}-[0-9]{1,16}$`), "<uuid>-<number>"],
+  [new RegExp(`^${UUID}-[0-9a-f]+$`), "<uuid>-<hex>"],
+  [/^[0-9]+$/, "<number>"],
+  [/^[0-9a-f]{16,}$/, "<hex>"],
+  [/^[A-Za-z0-9._-]{1,128}$/, "<id>"],
+  [/^$/, ""],
+];
+export const sessionKeyForm = (key: string, tag: string): string => {
+  const parts = key.split(":", 9);
+  const masked = parts.slice(0, 8).map((part) => {
+    if (part === tag) return "<tag>";
+    if (WORDS.has(part)) return part;
+    const mask = MASKS.find(([shape]) => shape.test(part));
+    return mask ? part.replace(mask[0], mask[1]) : "<other>";
+  });
+  return masked.join(":") + (parts.length > 8 ? ":<more>" : "");
+};

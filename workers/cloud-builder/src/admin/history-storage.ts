@@ -1,4 +1,4 @@
-import { parseSessionKey, sessionOwnership } from "../claude-session-key.js";
+import { parseSessionKey, sessionKeyForm, sessionOwnership } from "../claude-session-key.js";
 
 // Read-only even on a cold Gate: never open the OwnerStore or apply a migration.
 // Count records, not distinct threads. Never return IDs, content or ticket keys.
@@ -15,26 +15,37 @@ export const historyPage = (params: URLSearchParams): HistoryPage | null => {
 };
 
 const PAGE = 2048;
+const FORMS = 64;
 // The legacy unanchored count joins the full key. Separately look up the
 // helper suffix, in a bounded set of indexed joins, and use exactly the
-// mover's parser and decision. One outcome per session, never return IDs.
-const sessionCounts = (sql: SqlStorage, after: number, through: number) => {
+// mover's parser and decision. One outcome per session, never return IDs:
+// an unreadable key is reported only by its masked form.
+const sessionCounts = (sql: SqlStorage, after: number, through: number, deletions: boolean) => {
   const counts = { mainChat: 0, scheduledRun: 0, helperMatched: 0, helperMissing: 0, mismatch: 0, unreadable: 0 };
+  const unreadableForms: Record<string, number> = {};
+  let deletedConversation = 0;
   for (const row of sql.exec<{
-    key: string; tag: string; thread: string | null; holder: string | null;
+    key: string; tag: string; thread: string | null; holder: string | null; deleted: number;
   }>(
     `WITH page AS MATERIALIZED (
        SELECT thread_id AS key, conversation_id AS tag,
               CASE WHEN instr(thread_id, ':') > 0 THEN substr(thread_id, instr(thread_id, ':') + 1) END AS helper
        FROM claude_sessions WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?
-     ) SELECT p.key, p.tag, a.conversation_id AS thread, h.conversation_id AS holder
+     ) SELECT p.key, p.tag, a.conversation_id AS thread, h.conversation_id AS holder,
+         ${deletions ? "EXISTS (SELECT 1 FROM conversations c WHERE c.conversation_id = p.tag AND c.deleted_at IS NOT NULL)" : "0"} AS deleted
        FROM page p LEFT JOIN agent_threads a ON a.thread_id = p.helper
        LEFT JOIN agent_log_holders h ON h.thread_id = p.helper`,
     after, through, PAGE,
   )) {
-    counts[sessionOwnership(parseSessionKey(row.key), row.tag, row.thread, row.holder)]++;
+    const outcome = sessionOwnership(parseSessionKey(row.key), row.tag, row.thread, row.holder);
+    counts[outcome]++;
+    deletedConversation += row.deleted;
+    if (outcome !== "unreadable") continue;
+    const form = sessionKeyForm(row.key, row.tag);
+    const slot = form in unreadableForms || Object.keys(unreadableForms).length < FORMS ? form : "<more forms>";
+    unreadableForms[slot] = (unreadableForms[slot] ?? 0) + 1;
   }
-  return counts;
+  return { sessionKeys: counts, unreadableForms, deletedConversation };
 };
 
 export const historyStorage = (sql: SqlStorage, { table, after, through }: HistoryPage) => {
@@ -70,6 +81,6 @@ export const historyStorage = (sql: SqlStorage, { table, after, through }: Histo
       `SELECT count(DISTINCT d.thread_id) n FROM history_disputes d JOIN conversations c
          ON c.conversation_id=d.conversation_id WHERE c.deleted_at IS NOT NULL`,
     ).one().n : 0;
-  const sessionKeys = table === "claude_sessions" ? sessionCounts(sql, after, end) : undefined;
-  return { table, available: true, ...stats, sessionKeys, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined, quarantinedDeleted };
+  const sessions = table === "claude_sessions" ? sessionCounts(sql, after, end, exists("conversations")) : undefined;
+  return { table, available: true, ...stats, ...sessions, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined, quarantinedDeleted };
 };
