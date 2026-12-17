@@ -327,6 +327,8 @@ const staleAfterMs = () => UPSTREAM_STALE_MS + Math.floor(Math.random() * UPSTRE
 const AUTO_APPLY_QUIET_MS = 1_500;
 const AUTO_APPLY_RETRY_MS = 500;
 const PLAIN_WAIT = "plain update";
+/** From `git push --porcelain`: a line per ref, marked "=" when the remote already had it. */
+const changedByPush = (said: string) => said.split("\n").some((line) => /^[ +*-]\t/.test(line));
 const AUTO_UPDATE_POLL_MS = 5_000;
 /** An update that changes the runtime itself or restarts Stella goes in by itself once nobody has touched the computer for this long. */
 const IDLE_MS = 5 * 60_000;
@@ -7076,19 +7078,24 @@ export class AppSourceService {
     this.pushFailures = 0;
   }
 
-  private async pushForkCommit(cwd: string, fork: ForkAccess, commit: string, lease?: string) {
+  /**
+   * Whether it changed the fork. Just after a push the fork can still answer a fetch with what it held before, so the
+   * same push is made again; announced as new, it had two computers answering each other until the server refused more.
+   */
+  private async pushForkCommit(cwd: string, fork: ForkAccess, commit: string, lease?: string): Promise<boolean> {
     try {
-      await git(
+      const said = await git(
         cwd,
         [
           "push",
-          "--quiet",
+          "--porcelain",
           ...(lease ? [`--force-with-lease=refs/heads/${fork.branch}:${lease}`] : []),
           fork.remote,
           `${commit}:refs/heads/${fork.branch}`,
         ],
         { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
       );
+      return changedByPush(said);
     } catch (error) {
       this.pushOwed = true;
       throw error;
@@ -7103,6 +7110,8 @@ export class AppSourceService {
       return;
     }
     const forkTip = await git(cwd, ["rev-parse", "--verify", ref]);
+    // A push that failed here may still have reached the fork: nobody was told of it.
+    const owed = this.pushOwed;
     let pushed = false;
     if (forkTip === head || (await isAncestor(cwd, head, forkTip))) {
       this.notShared = null;
@@ -7111,20 +7120,18 @@ export class AppSourceService {
     } else if (!(await isAncestor(cwd, forkTip, head))) {
       if (await this.onlyPublished(cwd, forkTip)) {
         this.notShared = null;
-        await this.pushForkCommit(cwd, fork, head, forkTip);
+        pushed = (await this.pushForkCommit(cwd, fork, head, forkTip)) || owed;
         await git(cwd, ["update-ref", ref, head]);
         this.pushLanded();
-        pushed = true;
         this.forkCurrent(cwd);
       } else {
         this.shareLater(cwd, fork);
       }
     } else {
       this.notShared = null;
-      await this.pushForkCommit(cwd, fork, head);
+      pushed = (await this.pushForkCommit(cwd, fork, head)) || owed;
       await git(cwd, ["update-ref", ref, head]);
       this.pushLanded();
-      pushed = true;
       this.forkCurrent(cwd);
     }
     if ((await this.pushChangeTags(cwd, fork, ref)) || pushed) {
@@ -7284,16 +7291,16 @@ export class AppSourceService {
       .filter((line) => line && !onFork.has(line.slice(CHANGE_TAG_PREFIX.length)))
       .map((line) => line.split("\0") as [string, string]);
     if (tags.length === 0) return false;
-    await git(
+    const said = await git(
       cwd,
-      ["push", "--quiet", fork.remote, ...tags.map(([name]) => `+${name}:${name}`)],
+      ["push", "--porcelain", fork.remote, ...tags.map(([name]) => `+${name}:${name}`)],
       { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
     );
     for (const [name, object] of tags) {
       const key = name.slice(CHANGE_TAG_PREFIX.length);
       await git(cwd, ["update-ref", `${FORK_CHANGES_PREFIX}${key}`, object]);
     }
-    return true;
+    return changedByPush(said);
   }
 
   private async hasOwnChanges(cwd: string) {
