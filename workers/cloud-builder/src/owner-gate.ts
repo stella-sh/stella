@@ -68,6 +68,7 @@ import {
   noteCallerIdentity,
   noteConversationSocket,
   readOwnerState,
+  readLiveAccountRevocations,
   readSessionRevocations,
   setDeletionHold,
 } from "./owner-store/domains/account.js";
@@ -612,6 +613,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   sessionRevocations(): SessionRevocations {
     return readSessionRevocations(this.ownerStore().context(null).db);
+  }
+
+  liveAccountRevocations(): SessionRevocations | null {
+    return readLiveAccountRevocations(this.ownerStore().context(null).db);
   }
 
   async revokeSessions(revocation: SessionRevocation): Promise<void> {

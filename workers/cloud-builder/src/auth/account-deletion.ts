@@ -3,6 +3,7 @@ import { EmailOutcomeUnknownError, emailTransports, sendAccountEmailVia, type Em
 import { forgetFeedbackSender } from "../owner-store/domains/feedback.js";
 import { buildAccountDeletionEmail, type AccountDeletionEmailKind } from "./email-templates.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { revokeOwnerSessions } from "../session-revocation.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
 
@@ -249,6 +250,8 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
 const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: number): Promise<void> => {
   const gate = ownerGateStub(env.OWNER_GATES, row.user_id);
   if (row.owner_closed_at === null) {
+    // Before the rows go: a D1 replica can still hold them, and only the gate can refuse what it finds there.
+    await revokeOwnerSessions(env, row.user_id, { minIatMs: Date.now(), sessionIds: [] });
     const db = d1(env);
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db

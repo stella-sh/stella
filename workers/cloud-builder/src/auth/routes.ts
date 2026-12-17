@@ -1,7 +1,10 @@
+import { waitUntil } from "cloudflare:workers";
 import { APP_INTEGRITY_HEADER } from "@stella/contracts/app-integrity";
 import { AUTH_CAPTCHA_HEADER } from "@stella/contracts/auth-challenge";
 import { createAuth, trustedOrigins } from "./auth.js";
 import { tryFastAuthToken } from "./fast-token.js";
+import { replicaGetSession } from "./replica-session.js";
+import { primaryOrReplica } from "../d1-replica.js";
 import { resignLegacySessionCredentials, withMigratedBearer } from "./legacy-session-signature.js";
 import { betterAuthKeys } from "../secret-rotation.js";
 import { loadPublicJwks } from "../auth-jwt.js";
@@ -18,6 +21,23 @@ const corsHeaders = (origin: string): Record<string, string> => ({
   vary: "Origin",
 });
 
+/** Better Auth's own answer takes about five trips to D1, which far from the primary is over a second. */
+const GET_SESSION_WAIT_MS = 2_000;
+
+const betterAuthHandled = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
+  const handled = createAuth(env, { request }).handler(request);
+  if (request.method !== "GET" || new URL(request.url).pathname !== "/api/auth/get-session" || !env.DB) return await handled;
+  // It also extends the session once a day, so it runs to its end whichever copy answers.
+  waitUntil(handled.catch(() => undefined));
+  return await primaryOrReplica(
+    "get-session",
+    env,
+    handled,
+    (db) => replicaGetSession(request, env, db),
+    GET_SESSION_WAIT_MS,
+  );
+};
+
 const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
   const keys = betterAuthKeys(env);
   const resigned = keys ? await resignLegacySessionCredentials(request, keys) : { request, bearer: null };
@@ -32,7 +52,7 @@ const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promis
     fastToken ??
       (deleting
         ? await (await import("./account-deletion.js")).requestAccountDeletion(resigned.request, env)
-        : await createAuth(env, { request: resigned.request }).handler(resigned.request)),
+        : await betterAuthHandled(resigned.request, env)),
     resigned.bearer,
   );
 };

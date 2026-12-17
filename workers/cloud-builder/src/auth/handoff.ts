@@ -20,6 +20,7 @@ import { makeSignature, symmetricDecrypt, symmetricEncrypt, type SecretConfig } 
 import { isDisposableEmail } from "./disposable-email-domains.js";
 import { issueIntegrityNonce } from "./integrity.js";
 import { readOttCookie, withClearedOttCookie } from "./ott-cookie.js";
+import { revokeSessionOrSkipReplicas } from "../session-revocation.js";
 
 type MagicLinkVerifyQuery = {
   token: string;
@@ -388,6 +389,9 @@ export const stellaHandoff = (config: HandoffConfig) => {
 
   const revokeIssued = async (issued: IssuedSession) => {
     if (!issued.sessionId || !issued.userId) return;
+    await revokeSessionOrSkipReplicas(config.env, issued.userId, issued.sessionId).catch(() =>
+      console.error("[auth] Couldn't record an unclaimed handoff session as ended"),
+    );
     await db()
       .prepare(`DELETE FROM "session" WHERE "id" = ? AND "userId" = ?`)
       .bind(issued.sessionId, issued.userId)

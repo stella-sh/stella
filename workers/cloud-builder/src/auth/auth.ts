@@ -33,7 +33,7 @@ import { reserveAuthMail } from "./mail-admission.js";
 import { oauthStateBinding } from "./oauth-binding.js";
 import { ottCookieHeader } from "./ott-cookie.js";
 import { ownerGateStub } from "../rpc-release.js";
-import { revokeOwnerSessions } from "../session-revocation.js";
+import { revokeOwnerSessions, revokeSessionOrSkipReplicas } from "../session-revocation.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
 import { ownerModeRefusesAuthPath } from "../selfhost/owner-mode.js";
 import { betterAuthCipherKey, betterAuthKeys } from "../secret-rotation.js";
@@ -257,17 +257,21 @@ const nativeOttRedirect = (env: AuthEnv): BetterAuthPlugin => ({
 
 type EndingSession = { userId: string; sessionId: string };
 
+/** Clients send the signed session token URI-encoded, as bearer() expects. */
+const bearerToken = (headers: Headers | null | undefined): string => {
+  const credential = bearerCredential(headers?.get("authorization")) ?? "";
+  try {
+    return decodeURIComponent(credential);
+  } catch {
+    return "";
+  }
+};
+
 const endingSession = async (ctx: {
   headers?: Headers | null;
   context: { internalAdapter: { findSession(token: string): Promise<unknown> } };
 }): Promise<EndingSession | null> => {
-  // Clients send the signed session token URI-encoded, as bearer() expects.
-  const credential = bearerCredential(ctx.headers?.get("authorization")) ?? "";
-  let bearer = "";
-  try {
-    bearer = decodeURIComponent(credential);
-  } catch {
-  }
+  const bearer = bearerToken(ctx.headers);
   const resolved =
     (await getSessionFromCtx(ctx as never).catch(() => null)) ??
     (bearer ? await ctx.context.internalAdapter.findSession(bearer.split(".")[0]!).catch(() => null) : null);
@@ -276,6 +280,19 @@ const endingSession = async (ctx: {
   const sessionId = typeof record?.session?.id === "string" ? record.session.id : "";
   if (!userId) return null;
   return { userId, sessionId };
+};
+
+/** Better Auth's sign-out deletes a session it failed to read, so end it here, where the row says whose it was. */
+const endUnreadSession = async (
+  env: AuthEnv,
+  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+): Promise<EndingSession | null> => {
+  const cookie = await ctx.getSignedCookie(ctx.context.authCookies.sessionToken.name, ctx.context.secret);
+  const token = cookie || bearerToken(ctx.headers).split(".")[0];
+  if (!token || !env.DB) return null;
+  return await env.DB.prepare('DELETE FROM "session" WHERE "token" = ? RETURNING "id" AS "sessionId", "userId"')
+    .bind(token)
+    .first<EndingSession>();
 };
 
 export const ownerInternalCall = async (
@@ -326,13 +343,23 @@ const revokedSessionTeardown = (env: AuthEnv): BetterAuthPlugin => ({
           const token = typeof (ctx.body as { token?: unknown } | undefined)?.token === "string"
             ? (ctx.body as { token: string }).token
             : "";
-          if (!caller || !token) return;
-          const target = (await ctx.context.internalAdapter.findSession(token).catch(() => null)) as
+          if (!caller) throw new APIError("UNAUTHORIZED");
+          if (!token) return;
+          const target = (await ctx.context.internalAdapter.findSession(token)) as
             | { session?: { id?: unknown; userId?: unknown } }
             | null;
           const sessionId = typeof target?.session?.id === "string" ? target.session.id : "";
           if (!sessionId || target?.session?.userId !== caller.userId) return;
           await endOwnerSession(env, caller.userId, sessionId);
+        }),
+      },
+      {
+        matcher: (ctx) => ctx.path === "/revoke-other-sessions",
+        handler: createAuthMiddleware(async (ctx) => {
+          const caller = await endingSession(ctx as never);
+          if (!caller?.sessionId) throw new APIError("UNAUTHORIZED");
+          const sessions = await ctx.context.internalAdapter.listSessions(caller.userId);
+          for (const { id } of sessions) if (id !== caller.sessionId) await endOwnerSession(env, caller.userId, id);
         }),
       },
     ],
@@ -400,12 +427,13 @@ const pushSignOutTeardown = (env: AuthEnv): BetterAuthPlugin => ({
       {
         matcher: (ctx) => ctx.path === "/sign-out",
         handler: createAuthMiddleware(async (ctx) => {
-          const ending = await endingSession(ctx as never);
+          const ending = (await endingSession(ctx as never)) ?? (await endUnreadSession(env, ctx));
           if (!ending?.sessionId) {
             console.warn(JSON.stringify({ event: "auth_push_teardown_skipped", reason: "no_session" }));
             return;
           }
-          await revokeOwnerSessions(env, ending.userId, { sessionId: ending.sessionId }).catch(
+          // Apps forget the session whatever the answer, so its row goes even when nothing could record it.
+          await revokeSessionOrSkipReplicas(env, ending.userId, ending.sessionId).catch(
             (error: unknown) => {
               console.error(
                 JSON.stringify({
