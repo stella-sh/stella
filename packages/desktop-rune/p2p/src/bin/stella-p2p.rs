@@ -33,8 +33,9 @@ fn main() {
     let data = take("--data");
     let name = take("--name").unwrap_or_else(|| "stella-p2p cli".into());
     let rendezvous = take("--rendezvous");
+    let relay = take("--relay");
     let short = args.iter().position(|a| a == "--short").map(|i| args.remove(i)).is_some();
-    let start = |data: &str, name: &str, emit: stella_p2p::Emit| start(data, name, rendezvous.clone(), emit);
+    let start = |data: &str, name: &str, emit: stella_p2p::Emit| start(data, name, rendezvous.clone(), relay.clone(), emit);
     let command = args.first().cloned().unwrap_or_else(|| usage("a command is required"));
     if matches!(command.as_str(), "help" | "--help" | "-h") {
         print!("{USAGE}");
@@ -140,13 +141,13 @@ fn main() {
     node.shutdown();
 }
 
-fn start(data: &str, name: &str, rendezvous: Option<String>, emit: stella_p2p::Emit) -> Node {
+fn start(data: &str, name: &str, rendezvous: Option<String>, relay: Option<String>, emit: stella_p2p::Emit) -> Node {
     let rendezvous = match rendezvous.as_deref() {
         Some("off") => None,
         Some(url) => Some(url.to_owned()),
         None => Some(stella_p2p::DEFAULT_RENDEZVOUS.to_owned()),
     };
-    let config = Config { data_dir: data.into(), name: name.into(), platform: std::env::consts::OS.into(), rendezvous };
+    let config = Config { data_dir: data.into(), name: name.into(), platform: std::env::consts::OS.into(), relay, rendezvous };
     Node::start(config, emit).unwrap_or_else(|e| die(&e))
 }
 

@@ -56,10 +56,10 @@ impl Code {
 }
 
 pub fn endpoint_addr(id: EndpointId, relay: Option<&str>) -> EndpointAddr {
-    // Legacy codes and peer records can contain arbitrary addresses. Only seed n0 relays;
+    // Legacy codes and peer records can contain arbitrary addresses. Only seed relays we know;
     // when no usable hint remains, resolve the computer's current relay by its public key.
     let relay = relay.and_then(|s| s.parse::<RelayUrl>().ok())
-        .filter(|url| iroh::defaults::prod::default_relay_map().contains(url));
+        .filter(crate::relays::known);
     EndpointAddr::from_parts(id, relay.into_iter().map(TransportAddr::Relay))
 }
 
