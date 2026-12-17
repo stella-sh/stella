@@ -217,6 +217,494 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-17",
+    release: 118,
+    at: "2026-12-17T22:20:09.000Z",
+    title: "Up-to-date usage for your AI plans",
+    summary: "The Account menu now shows current usage for your Claude and Gemini plans, and your computers agree on the newest version of each change you make to Stella.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Usage for Claude and Gemini", text: "Stella now asks Claude and Gemini directly how much of your plan is left, so the Account menu shows current numbers. For ChatGPT, “Manage usage” opens your usage page." },
+      { title: "Your changes to Stella", text: "If two of your computers have different versions of the same change to Stella, both now keep the newer one." },
+    ],
+    translations: {
+      es: {
+        title: "El uso al día de tus planes de IA",
+        summary: "El menú de la cuenta ahora muestra el uso actual de tus planes de Claude y Gemini, y tus ordenadores se ponen de acuerdo en la última versión de cada cambio que haces en Stella.",
+        highlights: [
+          { title: "Uso de Claude y Gemini", text: "Stella ahora pregunta directamente a Claude y Gemini cuánto queda de tu plan, así que el menú de la cuenta muestra cifras actuales. En ChatGPT, «Gestionar uso» abre tu página de uso." },
+          { title: "Tus cambios en Stella", text: "Si dos de tus ordenadores tienen versiones distintas del mismo cambio en Stella, ahora ambos conservan la más reciente." },
+        ],
+      },
+      fr: {
+        title: "L’utilisation à jour de vos forfaits d’IA",
+        summary: "Le menu du compte affiche désormais l’utilisation actuelle de vos forfaits Claude et Gemini, et vos ordinateurs s’accordent sur la dernière version de chaque modification que vous apportez à Stella.",
+        highlights: [
+          { title: "Utilisation de Claude et Gemini", text: "Stella demande désormais directement à Claude et à Gemini ce qu’il reste de votre forfait, et le menu du compte affiche donc des chiffres actuels. Pour ChatGPT, « Gérer l’utilisation » ouvre votre page d’utilisation." },
+          { title: "Vos modifications de Stella", text: "Si deux de vos ordinateurs ont des versions différentes d’une même modification de Stella, les deux gardent désormais la plus récente." },
+        ],
+      },
+      de: {
+        title: "Aktuelle Nutzung deiner KI-Tarife",
+        summary: "Das Kontomenü zeigt jetzt die aktuelle Nutzung deiner Claude- und Gemini-Tarife, und deine Computer einigen sich auf die neueste Version jeder Änderung, die du an Stella machst.",
+        highlights: [
+          { title: "Nutzung von Claude und Gemini", text: "Stella fragt Claude und Gemini jetzt direkt, wie viel von deinem Tarif übrig ist. So zeigt das Kontomenü aktuelle Zahlen. Bei ChatGPT öffnet „Nutzung verwalten“ deine Nutzungsseite." },
+          { title: "Deine Änderungen an Stella", text: "Haben zwei deiner Computer verschiedene Versionen derselben Änderung an Stella, behalten jetzt beide die neuere." },
+        ],
+      },
+      it: {
+        title: "Utilizzo aggiornato dei tuoi piani IA",
+        summary: "Il menu dell’account ora mostra l’utilizzo attuale dei tuoi piani Claude e Gemini, e i tuoi computer si accordano sull’ultima versione di ogni modifica che fai a Stella.",
+        highlights: [
+          { title: "Utilizzo di Claude e Gemini", text: "Stella ora chiede direttamente a Claude e Gemini quanto resta del tuo piano, così il menu dell’account mostra numeri attuali. Per ChatGPT, “Gestisci utilizzo” apre la tua pagina di utilizzo." },
+          { title: "Le tue modifiche a Stella", text: "Se due tuoi computer hanno versioni diverse della stessa modifica a Stella, ora entrambi tengono la più recente." },
+        ],
+      },
+      pt: {
+        title: "Uso atualizado dos seus planos de IA",
+        summary: "O menu da conta agora mostra o uso atual dos seus planos do Claude e do Gemini, e seus computadores ficam com a versão mais nova de cada mudança que você faz na Stella.",
+        highlights: [
+          { title: "Uso do Claude e do Gemini", text: "A Stella agora pergunta diretamente ao Claude e ao Gemini quanto resta do seu plano, então o menu da conta mostra números atuais. No ChatGPT, “Gerenciar uso” abre sua página de uso." },
+          { title: "Suas mudanças na Stella", text: "Se dois dos seus computadores tiverem versões diferentes da mesma mudança na Stella, agora os dois ficam com a mais nova." },
+        ],
+      },
+      nl: {
+        title: "Actueel gebruik van je AI-abonnementen",
+        summary: "Het accountmenu toont nu het actuele gebruik van je Claude- en Gemini-abonnementen, en je computers houden allemaal de nieuwste versie aan van elke wijziging die je in Stella maakt.",
+        highlights: [
+          { title: "Gebruik van Claude en Gemini", text: "Stella vraagt nu rechtstreeks aan Claude en Gemini hoeveel er van je abonnement over is, zodat het accountmenu actuele cijfers toont. Bij ChatGPT opent “Gebruik beheren” je gebruikspagina." },
+          { title: "Jouw wijzigingen in Stella", text: "Als twee van je computers verschillende versies van dezelfde wijziging in Stella hebben, houden ze nu allebei de nieuwste." },
+        ],
+      },
+      ru: {
+        title: "Актуальный расход ваших тарифов ИИ",
+        summary: "Меню аккаунта теперь показывает текущий расход тарифов Claude и Gemini, а ваши компьютеры хранят самую новую версию каждого изменения, которое вы вносите в Stella.",
+        highlights: [
+          { title: "Расход Claude и Gemini", text: "Stella теперь напрямую спрашивает у Claude и Gemini, сколько осталось по вашему тарифу, поэтому в меню аккаунта видны текущие цифры. Для ChatGPT «Управление использованием» открывает вашу страницу расхода." },
+          { title: "Ваши изменения в Stella", text: "Если на двух ваших компьютерах разные версии одного изменения Stella, теперь на обоих остаётся более новая." },
+        ],
+      },
+      ja: {
+        title: "AI プランの使用量が最新に",
+        summary: "アカウントメニューに Claude と Gemini のプランの現在の使用量が表示されるようになりました。Stella に加えた変更は、どのパソコンでも最新の版にそろいます。",
+        highlights: [
+          { title: "Claude と Gemini の使用量", text: "Stella がプランの残りを Claude と Gemini に直接確認するようになり、アカウントメニューに現在の数値が表示されます。ChatGPT では「使用量を管理」から使用量のページを開けます。" },
+          { title: "Stella に加えた変更", text: "2 台のパソコンに同じ変更の異なる版がある場合、どちらも新しいほうを残すようになりました。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "AI 套餐用量保持最新",
+        summary: "账户菜单现在会显示 Claude 和 Gemini 套餐的当前用量，你对 Stella 做的每项更改，在各台电脑上都会保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 现在会直接向 Claude 和 Gemini 查询套餐余量，账户菜单因此显示当前数字。对于 ChatGPT，“管理用量”会打开你的用量页面。" },
+          { title: "你对 Stella 的更改", text: "如果你的两台电脑上有同一项更改的不同版本，现在两台都会保留较新的版本。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "AI 方案用量保持最新",
+        summary: "帳戶選單現在會顯示 Claude 和 Gemini 方案的目前用量，你對 Stella 做的每項變更，在各台電腦上都會保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 現在會直接向 Claude 和 Gemini 查詢方案餘量，帳戶選單因此顯示目前數字。至於 ChatGPT，「管理用量」會開啟你的用量頁面。" },
+          { title: "你對 Stella 的變更", text: "如果你的兩台電腦上有同一項變更的不同版本，現在兩台都會保留較新的版本。" },
+        ],
+      },
+      ko: {
+        title: "AI 요금제의 최신 사용량",
+        summary: "이제 계정 메뉴에 Claude와 Gemini 요금제의 현재 사용량이 표시되고, Stella에 적용한 변경 사항은 모든 컴퓨터에서 최신 버전으로 맞춰집니다.",
+        highlights: [
+          { title: "Claude 및 Gemini 사용량", text: "이제 Stella가 요금제가 얼마나 남았는지 Claude와 Gemini에 직접 확인하므로 계정 메뉴에 현재 수치가 표시됩니다. ChatGPT는 ‘사용량 관리’를 누르면 사용량 페이지가 열립니다." },
+          { title: "Stella에 적용한 변경 사항", text: "두 컴퓨터에 같은 변경 사항의 서로 다른 버전이 있으면 이제 둘 다 더 새로운 버전을 유지합니다." },
+        ],
+      },
+      pl: {
+        title: "Aktualne użycie Twoich planów AI",
+        summary: "Menu konta pokazuje teraz bieżące użycie planów Claude i Gemini, a Twoje komputery trzymają się najnowszej wersji każdej zmiany, którą wprowadzasz w Stelli.",
+        highlights: [
+          { title: "Użycie Claude i Gemini", text: "Stella pyta teraz Claude i Gemini bezpośrednio, ile zostało z Twojego planu, więc menu konta pokazuje bieżące liczby. W przypadku ChatGPT „Zarządzaj użyciem” otwiera Twoją stronę użycia." },
+          { title: "Twoje zmiany w Stelli", text: "Jeśli dwa Twoje komputery mają różne wersje tej samej zmiany w Stelli, oba zachowują teraz nowszą." },
+        ],
+      },
+      sv: {
+        title: "Aktuell användning för dina AI-planer",
+        summary: "Kontomenyn visar nu aktuell användning för dina Claude- och Gemini-planer, och dina datorer håller sig till den senaste versionen av varje ändring du gör i Stella.",
+        highlights: [
+          { title: "Användning för Claude och Gemini", text: "Stella frågar nu Claude och Gemini direkt hur mycket av din plan som är kvar, så kontomenyn visar aktuella siffror. För ChatGPT öppnar ”Hantera användning” din användningssida." },
+          { title: "Dina ändringar i Stella", text: "Om två av dina datorer har olika versioner av samma ändring i Stella behåller nu båda den nyaste." },
+        ],
+      },
+      nb: {
+        title: "Oppdatert bruk for KI-abonnementene dine",
+        summary: "Kontomenyen viser nå gjeldende bruk for Claude- og Gemini-abonnementene dine, og datamaskinene dine holder seg til den nyeste versjonen av hver endring du gjør i Stella.",
+        highlights: [
+          { title: "Bruk for Claude og Gemini", text: "Stella spør nå Claude og Gemini direkte hvor mye som er igjen av abonnementet, så kontomenyen viser gjeldende tall. For ChatGPT åpner «Administrer bruk» brukssiden din." },
+          { title: "Endringene dine i Stella", text: "Hvis to av datamaskinene dine har ulike versjoner av den samme endringen i Stella, beholder nå begge den nyeste." },
+        ],
+      },
+      da: {
+        title: "Aktuelt forbrug for dine AI-abonnementer",
+        summary: "Kontomenuen viser nu det aktuelle forbrug for dine Claude- og Gemini-abonnementer, og dine computere holder sig til den nyeste version af hver ændring, du laver i Stella.",
+        highlights: [
+          { title: "Forbrug for Claude og Gemini", text: "Stella spørger nu Claude og Gemini direkte, hvor meget der er tilbage af dit abonnement, så kontomenuen viser aktuelle tal. For ChatGPT åbner “Administrer forbrug” din forbrugsside." },
+          { title: "Dine ændringer i Stella", text: "Hvis to af dine computere har forskellige versioner af den samme ændring i Stella, beholder begge nu den nyeste." },
+        ],
+      },
+      fi: {
+        title: "Tekoälytilaustesi ajantasainen käyttö",
+        summary: "Tilivalikko näyttää nyt Claude- ja Gemini-tilaustesi ajantasaisen käytön, ja tietokoneesi pitävät käytössä uusimman version jokaisesta Stellaan tekemästäsi muutoksesta.",
+        highlights: [
+          { title: "Claude- ja Gemini-käyttö", text: "Stella kysyy nyt suoraan Claudelta ja Geminiltä, paljonko tilauksestasi on jäljellä, joten tilivalikon luvut ovat ajan tasalla. ChatGPT:ssä ”Hallitse käyttöä” avaa käyttösivusi." },
+          { title: "Omat muutoksesi Stellaan", text: "Jos kahdella tietokoneellasi on eri versio samasta Stellan muutoksesta, molemmat säilyttävät nyt uudemman." },
+        ],
+      },
+      cs: {
+        title: "Aktuální využití vašich tarifů AI",
+        summary: "Nabídka účtu teď ukazuje aktuální využití vašich tarifů Claude a Gemini a vaše počítače se drží nejnovější verze každé změny, kterou ve Stelle uděláte.",
+        highlights: [
+          { title: "Využití Claude a Gemini", text: "Stella se teď ptá přímo Claude a Gemini, kolik z vašeho tarifu zbývá, takže nabídka účtu ukazuje aktuální čísla. U ChatGPT otevře „Spravovat využití“ vaši stránku s využitím." },
+          { title: "Vaše změny ve Stelle", text: "Pokud mají dva vaše počítače různé verze stejné změny ve Stelle, oba si teď nechají tu novější." },
+        ],
+      },
+      el: {
+        title: "Ενημερωμένη χρήση για τα πλάνα AI σου",
+        summary: "Το μενού λογαριασμού δείχνει πλέον την τρέχουσα χρήση για τα πλάνα σου στο Claude και στο Gemini, και οι υπολογιστές σου κρατούν τη νεότερη έκδοση κάθε αλλαγής που κάνεις στη Stella.",
+        highlights: [
+          { title: "Χρήση Claude και Gemini", text: "Η Stella ρωτά πλέον απευθείας το Claude και το Gemini πόσο απομένει από το πλάνο σου, οπότε το μενού λογαριασμού δείχνει τρέχοντα νούμερα. Για το ChatGPT, η «Διαχείριση χρήσης» ανοίγει τη σελίδα χρήσης σου." },
+          { title: "Οι αλλαγές σου στη Stella", text: "Αν δύο υπολογιστές σου έχουν διαφορετικές εκδόσεις της ίδιας αλλαγής στη Stella, πλέον κρατούν και οι δύο τη νεότερη." },
+        ],
+      },
+      tr: {
+        title: "Yapay zekâ planlarınızın güncel kullanımı",
+        summary: "Hesap menüsü artık Claude ve Gemini planlarınızın güncel kullanımını gösteriyor ve bilgisayarlarınız Stella’da yaptığınız her değişikliğin en yeni sürümünde buluşuyor.",
+        highlights: [
+          { title: "Claude ve Gemini kullanımı", text: "Stella artık planınızdan ne kadar kaldığını doğrudan Claude ve Gemini’a soruyor, böylece hesap menüsü güncel rakamları gösteriyor. ChatGPT için “Kullanımı yönet” kullanım sayfanızı açar." },
+          { title: "Stella’daki değişiklikleriniz", text: "İki bilgisayarınızda Stella’daki aynı değişikliğin farklı sürümleri varsa artık ikisi de yeni olanı tutuyor." },
+        ],
+      },
+      ro: {
+        title: "Utilizarea la zi a planurilor tale AI",
+        summary: "Meniul contului arată acum utilizarea curentă a planurilor tale Claude și Gemini, iar computerele tale păstrează cea mai nouă versiune a fiecărei modificări pe care o faci în Stella.",
+        highlights: [
+          { title: "Utilizare Claude și Gemini", text: "Stella întreabă acum direct Claude și Gemini cât a mai rămas din planul tău, așa că meniul contului arată cifre curente. Pentru ChatGPT, „Gestionează utilizarea” îți deschide pagina de utilizare." },
+          { title: "Modificările tale în Stella", text: "Dacă două dintre computerele tale au versiuni diferite ale aceleiași modificări în Stella, acum ambele o păstrează pe cea mai nouă." },
+        ],
+      },
+      hu: {
+        title: "Az AI-csomagjaid naprakész használata",
+        summary: "A fiókmenü mostantól a Claude- és Gemini-csomagod aktuális használatát mutatja, a számítógépeid pedig a Stellán végzett minden módosításod legújabb változatát tartják meg.",
+        highlights: [
+          { title: "Claude- és Gemini-használat", text: "Stella mostantól közvetlenül a Claude-tól és a Geminitől kérdezi meg, mennyi maradt a csomagodból, így a fiókmenü aktuális számokat mutat. ChatGPT esetén a „Használat kezelése” megnyitja a használati oldaladat." },
+          { title: "A Stellán végzett módosításaid", text: "Ha két számítógépeden ugyanannak a módosításnak más-más változata van, mostantól mindkettő az újabbat tartja meg." },
+        ],
+      },
+      ar: {
+        title: "استخدام محدَّث لخطط الذكاء الاصطناعي لديك",
+        summary: "تعرض قائمة الحساب الآن الاستخدام الحالي لخطتي Claude وGemini، وتحتفظ أجهزة الكمبيوتر لديك بأحدث نسخة من كل تغيير تجريه على Stella.",
+        highlights: [
+          { title: "استخدام Claude وGemini", text: "تسأل Stella الآن Claude وGemini مباشرةً عن المتبقي من خطتك، فتعرض قائمة الحساب أرقامًا حالية. بالنسبة إلى ChatGPT، يفتح «إدارة الاستخدام» صفحة استخدامك." },
+          { title: "تغييراتك على Stella", text: "إذا كان لدى جهازي كمبيوتر لديك نسختان مختلفتان من التغيير نفسه على Stella، فسيحتفظ كلاهما الآن بالأحدث." },
+        ],
+      },
+      hi: {
+        title: "आपके AI प्लान का ताज़ा उपयोग",
+        summary: "खाता मेनू अब आपके Claude और Gemini प्लान का मौजूदा उपयोग दिखाता है, और आपके कंप्यूटर Stella में किए गए हर बदलाव का सबसे नया वर्शन रखते हैं।",
+        highlights: [
+          { title: "Claude और Gemini का उपयोग", text: "Stella अब सीधे Claude और Gemini से पूछती है कि आपके प्लान में कितना बचा है, इसलिए खाता मेनू मौजूदा आँकड़े दिखाता है। ChatGPT के लिए “उपयोग प्रबंधित करें” आपका उपयोग पेज खोलता है।" },
+          { title: "Stella में आपके बदलाव", text: "अगर आपके दो कंप्यूटरों पर Stella के एक ही बदलाव के अलग-अलग वर्शन हैं, तो अब दोनों नया वाला रखते हैं।" },
+        ],
+      },
+      id: {
+        title: "Penggunaan terkini untuk paket AI Anda",
+        summary: "Menu akun kini menampilkan penggunaan terkini paket Claude dan Gemini Anda, dan komputer Anda menyimpan versi terbaru dari setiap perubahan yang Anda buat pada Stella.",
+        highlights: [
+          { title: "Penggunaan Claude dan Gemini", text: "Stella kini bertanya langsung kepada Claude dan Gemini berapa sisa paket Anda, sehingga menu akun menampilkan angka terkini. Untuk ChatGPT, “Kelola penggunaan” membuka halaman penggunaan Anda." },
+          { title: "Perubahan Anda pada Stella", text: "Jika dua komputer Anda memiliki versi berbeda dari perubahan yang sama pada Stella, kini keduanya menyimpan yang lebih baru." },
+        ],
+      },
+      vi: {
+        title: "Mức dùng mới nhất của các gói AI",
+        summary: "Menu tài khoản giờ hiển thị mức dùng hiện tại của gói Claude và Gemini, và các máy tính của bạn cùng giữ phiên bản mới nhất của mỗi thay đổi bạn thực hiện với Stella.",
+        highlights: [
+          { title: "Mức dùng Claude và Gemini", text: "Stella giờ hỏi trực tiếp Claude và Gemini xem gói của bạn còn lại bao nhiêu, nên menu tài khoản hiển thị số liệu hiện tại. Với ChatGPT, “Quản lý mức dùng” mở trang mức dùng của bạn." },
+          { title: "Thay đổi của bạn với Stella", text: "Nếu hai máy tính của bạn có các phiên bản khác nhau của cùng một thay đổi với Stella, giờ cả hai giữ bản mới hơn." },
+        ],
+      },
+      th: {
+        title: "ข้อมูลการใช้งานแพ็กเกจ AI ที่เป็นปัจจุบัน",
+        summary: "เมนูบัญชีแสดงการใช้งานปัจจุบันของแพ็กเกจ Claude และ Gemini ของคุณแล้ว และคอมพิวเตอร์ของคุณจะใช้เวอร์ชันล่าสุดของทุกการเปลี่ยนแปลงที่คุณทำกับ Stella",
+        highlights: [
+          { title: "การใช้งาน Claude และ Gemini", text: "ตอนนี้ Stella ถาม Claude และ Gemini โดยตรงว่าแพ็กเกจของคุณเหลือเท่าไร เมนูบัญชีจึงแสดงตัวเลขปัจจุบัน สำหรับ ChatGPT “จัดการการใช้งาน” จะเปิดหน้าการใช้งานของคุณ" },
+          { title: "การเปลี่ยนแปลงที่คุณทำกับ Stella", text: "หากคอมพิวเตอร์สองเครื่องของคุณมีการเปลี่ยนแปลงเดียวกันใน Stella คนละเวอร์ชัน ตอนนี้ทั้งสองเครื่องจะเก็บเวอร์ชันที่ใหม่กว่า" },
+        ],
+      },
+      he: {
+        title: "שימוש עדכני בתוכניות ה-AI שלך",
+        summary: "תפריט החשבון מציג עכשיו את השימוש הנוכחי בתוכניות Claude ו-Gemini שלך, והמחשבים שלך שומרים על הגרסה החדשה ביותר של כל שינוי שביצעת ב-Stella.",
+        highlights: [
+          { title: "שימוש ב-Claude וב-Gemini", text: "Stella שואלת עכשיו את Claude ואת Gemini ישירות כמה נשאר בתוכנית שלך, ולכן תפריט החשבון מציג מספרים עדכניים. ב-ChatGPT, ״ניהול שימוש״ פותח את דף השימוש שלך." },
+          { title: "השינויים שלך ב-Stella", text: "אם בשני מחשבים שלך יש גרסאות שונות של אותו שינוי ב-Stella, שניהם שומרים עכשיו את החדשה יותר." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
+    release: 117,
+    at: "2026-12-17T22:02:27.000Z",
+    title: "Steadier links between your devices",
+    summary: "Your phone and computers now connect through Stella's own servers, and a long chat keeps its context when you switch models.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Your phone and computers", text: "Your phone and paired computers now connect through Stella's own servers in the US and Europe. If one stops answering, Stella moves to the other." },
+      { title: "Switching models in a long chat", text: "When a long chat moves to another model, Stella now keeps a summary of the earlier part even if the old model can't write one." },
+    ],
+    more: ["You now stay signed in if refreshing your sign-in fails for a moment."],
+    translations: {
+      es: {
+        title: "Conexiones más estables entre tus dispositivos",
+        summary: "Tu teléfono y tus ordenadores ahora se conectan a través de los servidores de Stella, y un chat largo conserva su contexto al cambiar de modelo.",
+        highlights: [
+          { title: "Tu teléfono y tus ordenadores", text: "Tu teléfono y los ordenadores vinculados ahora se conectan a través de los servidores de Stella en EE. UU. y Europa. Si uno deja de responder, Stella pasa al otro." },
+          { title: "Cambiar de modelo en un chat largo", text: "Cuando un chat largo pasa a otro modelo, Stella ahora conserva un resumen de la parte anterior aunque el modelo antiguo no pueda escribirlo." },
+        ],
+        more: ["Ahora tu sesión sigue abierta si su renovación falla por un momento."],
+      },
+      fr: {
+        title: "Des liaisons plus stables entre vos appareils",
+        summary: "Votre téléphone et vos ordinateurs passent désormais par les serveurs de Stella, et une longue conversation garde son contexte quand vous changez de modèle.",
+        highlights: [
+          { title: "Votre téléphone et vos ordinateurs", text: "Votre téléphone et les ordinateurs associés se connectent désormais par les serveurs de Stella aux États-Unis et en Europe. Si l’un ne répond plus, Stella passe à l’autre." },
+          { title: "Changer de modèle dans une longue conversation", text: "Quand une longue conversation passe à un autre modèle, Stella garde désormais un résumé du début, même si l’ancien modèle ne peut pas l’écrire." },
+        ],
+        more: ["Vous restez maintenant connecté si le renouvellement de votre session échoue un instant."],
+      },
+      de: {
+        title: "Stabilere Verbindungen zwischen deinen Geräten",
+        summary: "Dein Smartphone und deine Computer verbinden sich jetzt über Stellas eigene Server, und ein langer Chat behält beim Modellwechsel seinen Kontext.",
+        highlights: [
+          { title: "Dein Smartphone und deine Computer", text: "Dein Smartphone und gekoppelte Computer verbinden sich jetzt über Stellas eigene Server in den USA und Europa. Antwortet einer nicht mehr, wechselt Stella zum anderen." },
+          { title: "Modellwechsel in einem langen Chat", text: "Wechselt ein langer Chat zu einem anderen Modell, behält Stella jetzt eine Zusammenfassung des früheren Teils, auch wenn das alte Modell keine schreiben kann." },
+        ],
+        more: ["Du bleibst jetzt angemeldet, wenn die Erneuerung deiner Anmeldung kurz fehlschlägt."],
+      },
+      it: {
+        title: "Collegamenti più stabili tra i tuoi dispositivi",
+        summary: "Il telefono e i computer ora si collegano tramite i server di Stella, e una chat lunga mantiene il contesto quando cambi modello.",
+        highlights: [
+          { title: "Il tuo telefono e i tuoi computer", text: "Il telefono e i computer associati ora si collegano tramite i server di Stella negli Stati Uniti e in Europa. Se uno smette di rispondere, Stella passa all’altro." },
+          { title: "Cambiare modello in una chat lunga", text: "Quando una chat lunga passa a un altro modello, Stella ora conserva un riassunto della parte precedente anche se il vecchio modello non riesce a scriverlo." },
+        ],
+        more: ["Ora resti connesso se il rinnovo dell’accesso non riesce per un momento."],
+      },
+      pt: {
+        title: "Conexões mais estáveis entre seus dispositivos",
+        summary: "Seu celular e seus computadores agora se conectam pelos servidores da Stella, e uma conversa longa mantém o contexto quando você troca de modelo.",
+        highlights: [
+          { title: "Seu celular e seus computadores", text: "Seu celular e os computadores pareados agora se conectam pelos servidores da Stella nos EUA e na Europa. Se um parar de responder, a Stella passa para o outro." },
+          { title: "Trocar de modelo em uma conversa longa", text: "Quando uma conversa longa passa para outro modelo, a Stella agora guarda um resumo da parte anterior mesmo que o modelo antigo não consiga escrevê-lo." },
+        ],
+        more: ["Agora você continua conectado se a renovação do seu login falhar por um momento."],
+      },
+      nl: {
+        title: "Stabielere verbindingen tussen je apparaten",
+        summary: "Je telefoon en computers maken nu verbinding via Stella’s eigen servers, en een lange chat houdt zijn context als je van model wisselt.",
+        highlights: [
+          { title: "Je telefoon en computers", text: "Je telefoon en gekoppelde computers maken nu verbinding via Stella’s eigen servers in de VS en Europa. Reageert de ene niet meer, dan gaat Stella over op de andere." },
+          { title: "Van model wisselen in een lange chat", text: "Als een lange chat naar een ander model gaat, bewaart Stella nu een samenvatting van het eerdere deel, ook als het oude model die niet kan schrijven." },
+        ],
+        more: ["Je blijft nu ingelogd als het vernieuwen van je aanmelding even mislukt."],
+      },
+      ru: {
+        title: "Более надёжная связь между вашими устройствами",
+        summary: "Телефон и компьютеры теперь соединяются через собственные серверы Stella, а длинный чат сохраняет контекст при смене модели.",
+        highlights: [
+          { title: "Ваш телефон и компьютеры", text: "Телефон и связанные с ним компьютеры теперь соединяются через собственные серверы Stella в США и Европе. Если один перестаёт отвечать, Stella переходит на другой." },
+          { title: "Смена модели в длинном чате", text: "Когда длинный чат переходит на другую модель, Stella теперь сохраняет краткое содержание предыдущей части, даже если старая модель не может его написать." },
+        ],
+        more: ["Теперь вы остаётесь в аккаунте, если обновить вход на мгновение не удалось."],
+      },
+      ja: {
+        title: "デバイス間の接続がより安定しました",
+        summary: "スマートフォンとパソコンがStella独自のサーバー経由でつながるようになり、長いチャットはモデルを切り替えても文脈を保ちます。",
+        highlights: [
+          { title: "スマートフォンとパソコン", text: "スマートフォンとペアリング済みのパソコンが、米国とヨーロッパにあるStella独自のサーバー経由でつながるようになりました。一方が応答しなくなると、Stellaはもう一方に切り替えます。" },
+          { title: "長いチャットでのモデルの切り替え", text: "長いチャットが別のモデルに移るとき、元のモデルが要約を書けない場合でも、Stellaがそれまでの内容の要約を残すようになりました。" },
+        ],
+        more: ["サインインの更新が一時的に失敗しても、サインインしたままになります。"],
+      },
+      "zh-Hans": {
+        title: "设备之间的连接更稳定",
+        summary: "你的手机和电脑现在通过 Stella 自己的服务器连接，切换模型时，长聊天也会保留上下文。",
+        highlights: [
+          { title: "你的手机和电脑", text: "手机和已配对的电脑现在通过 Stella 位于美国和欧洲的自有服务器连接。如果其中一台停止响应，Stella 会切换到另一台。" },
+          { title: "在长聊天中切换模型", text: "长聊天切换到其他模型时，即使旧模型无法写出摘要，Stella 现在也会保留前面内容的摘要。" },
+        ],
+        more: ["现在，登录状态刷新短暂失败时，你仍会保持登录。"],
+      },
+      "zh-Hant": {
+        title: "裝置之間的連線更穩定",
+        summary: "你的手機和電腦現在透過 Stella 自己的伺服器連線，切換模型時，長對話也會保留脈絡。",
+        highlights: [
+          { title: "你的手機和電腦", text: "手機和已配對的電腦現在透過 Stella 位於美國和歐洲的自有伺服器連線。如果其中一台停止回應，Stella 會切換到另一台。" },
+          { title: "在長對話中切換模型", text: "長對話切換到其他模型時，即使舊模型無法寫出摘要，Stella 現在也會保留前面內容的摘要。" },
+        ],
+        more: ["現在，登入狀態更新短暫失敗時，你仍會保持登入。"],
+      },
+      ko: {
+        title: "기기 간 연결이 더 안정적으로",
+        summary: "이제 휴대폰과 컴퓨터가 Stella 자체 서버를 통해 연결되고, 긴 채팅은 모델을 바꿔도 맥락을 유지합니다.",
+        highlights: [
+          { title: "휴대폰과 컴퓨터", text: "이제 휴대폰과 페어링된 컴퓨터가 미국과 유럽에 있는 Stella 자체 서버를 통해 연결됩니다. 한쪽이 응답하지 않으면 Stella가 다른 쪽으로 옮깁니다." },
+          { title: "긴 채팅에서 모델 바꾸기", text: "긴 채팅이 다른 모델로 옮겨 갈 때, 이전 모델이 요약을 쓸 수 없더라도 이제 Stella가 앞부분의 요약을 남겨 둡니다." },
+        ],
+        more: ["이제 로그인 갱신이 잠시 실패해도 로그인 상태가 유지됩니다."],
+      },
+      pl: {
+        title: "Stabilniejsze połączenia między urządzeniami",
+        summary: "Telefon i komputery łączą się teraz przez własne serwery Stelli, a długi czat zachowuje kontekst po zmianie modelu.",
+        highlights: [
+          { title: "Telefon i komputery", text: "Telefon i sparowane komputery łączą się teraz przez własne serwery Stelli w USA i Europie. Gdy jeden przestanie odpowiadać, Stella przechodzi na drugi." },
+          { title: "Zmiana modelu w długim czacie", text: "Gdy długi czat przechodzi na inny model, Stella zachowuje teraz podsumowanie wcześniejszej części, nawet jeśli stary model nie może go napisać." },
+        ],
+        more: ["Pozostajesz teraz zalogowany, jeśli odnowienie logowania na chwilę się nie powiedzie."],
+      },
+      sv: {
+        title: "Stabilare anslutning mellan dina enheter",
+        summary: "Din telefon och dina datorer ansluter nu via Stellas egna servrar, och en lång chatt behåller sitt sammanhang när du byter modell.",
+        highlights: [
+          { title: "Din telefon och dina datorer", text: "Din telefon och parkopplade datorer ansluter nu via Stellas egna servrar i USA och Europa. Om en slutar svara går Stella över till den andra." },
+          { title: "Byta modell i en lång chatt", text: "När en lång chatt går över till en annan modell behåller Stella nu en sammanfattning av den tidigare delen, även om den gamla modellen inte kan skriva någon." },
+        ],
+        more: ["Du förblir nu inloggad om förnyelsen av din inloggning misslyckas tillfälligt."],
+      },
+      nb: {
+        title: "Mer stabil forbindelse mellan enhetene dine",
+        summary: "Telefonen og datamaskinene dine kobler seg nå til via Stellas egne servere, og en lang chat beholder konteksten når du bytter modell.",
+        highlights: [
+          { title: "Telefonen og datamaskinene dine", text: "Telefonen og sammenkoblede datamaskiner kobler seg nå til via Stellas egne servere i USA og Europa. Hvis den ene slutter å svare, går Stella over til den andre." },
+          { title: "Bytte modell i en lang chat", text: "Når en lang chat går over til en annen modell, beholder Stella nå et sammendrag av den tidligere delen, selv om den gamle modellen ikke kan skrive det." },
+        ],
+        more: ["Du forblir nå pålogget hvis fornyelsen av påloggingen svikter et øyeblikk."],
+      },
+      da: {
+        title: "Mere stabil forbindelse mellem dine enheder",
+        summary: "Din telefon og dine computere forbinder nu via Stellas egne servere, og en lang chat beholder sin kontekst, når du skifter model.",
+        highlights: [
+          { title: "Din telefon og dine computere", text: "Din telefon og parrede computere forbinder nu via Stellas egne servere i USA og Europa. Hvis den ene holder op med at svare, skifter Stella til den anden." },
+          { title: "Skift model i en lang chat", text: "Når en lang chat går over til en anden model, beholder Stella nu et resumé af den tidligere del, selv om den gamle model ikke kan skrive det." },
+        ],
+        more: ["Du forbliver nu logget ind, hvis fornyelsen af dit login svigter et øjeblik."],
+      },
+      fi: {
+        title: "Vakaammat yhteydet laitteidesi välillä",
+        summary: "Puhelimesi ja tietokoneesi yhdistyvät nyt Stellan omien palvelinten kautta, ja pitkä keskustelu säilyttää yhteytensä aiempaan, kun vaihdat mallia.",
+        highlights: [
+          { title: "Puhelimesi ja tietokoneesi", text: "Puhelimesi ja siihen liitetyt tietokoneet yhdistyvät nyt Stellan omien palvelinten kautta Yhdysvalloissa ja Euroopassa. Jos toinen lakkaa vastaamasta, Stella siirtyy toiseen." },
+          { title: "Mallin vaihtaminen pitkässä keskustelussa", text: "Kun pitkä keskustelu siirtyy toiseen malliin, Stella säilyttää nyt yhteenvedon aiemmasta osasta, vaikka vanha malli ei pystyisi kirjoittamaan sitä." },
+        ],
+        more: ["Pysyt nyt kirjautuneena, jos kirjautumisen uusiminen epäonnistuu hetkellisesti."],
+      },
+      cs: {
+        title: "Stabilnější spojení mezi vašimi zařízeními",
+        summary: "Telefon a počítače se teď připojují přes vlastní servery Stelly a dlouhý chat si při změně modelu zachová kontext.",
+        highlights: [
+          { title: "Váš telefon a počítače", text: "Telefon a spárované počítače se teď připojují přes vlastní servery Stelly v USA a Evropě. Když jeden přestane odpovídat, Stella přejde na druhý." },
+          { title: "Změna modelu v dlouhém chatu", text: "Když dlouhý chat přejde na jiný model, Stella si teď ponechá souhrn předchozí části, i když ho starý model nedokáže napsat." },
+        ],
+        more: ["Teď zůstanete přihlášeni, i když se obnovení přihlášení na chvíli nepodaří."],
+      },
+      el: {
+        title: "Πιο σταθερή σύνδεση ανάμεσα στις συσκευές σας",
+        summary: "Το τηλέφωνο και οι υπολογιστές σας συνδέονται πλέον μέσω των διακομιστών της Stella, και μια μεγάλη συνομιλία διατηρεί το πλαίσιό της όταν αλλάζετε μοντέλο.",
+        highlights: [
+          { title: "Το τηλέφωνο και οι υπολογιστές σας", text: "Το τηλέφωνο και οι συζευγμένοι υπολογιστές συνδέονται πλέον μέσω των διακομιστών της Stella στις ΗΠΑ και την Ευρώπη. Αν ο ένας πάψει να απαντά, η Stella περνά στον άλλο." },
+          { title: "Αλλαγή μοντέλου σε μεγάλη συνομιλία", text: "Όταν μια μεγάλη συνομιλία περνά σε άλλο μοντέλο, η Stella κρατά πλέον μια περίληψη του προηγούμενου μέρους, ακόμη κι αν το παλιό μοντέλο δεν μπορεί να τη γράψει." },
+        ],
+        more: ["Παραμένετε πλέον συνδεδεμένοι αν η ανανέωση της σύνδεσής σας αποτύχει για λίγο."],
+      },
+      tr: {
+        title: "Cihazların arasında daha sağlam bağlantı",
+        summary: "Telefonun ve bilgisayarların artık Stella’nın kendi sunucuları üzerinden bağlanıyor ve uzun bir sohbet, modeli değiştirdiğinde bağlamını koruyor.",
+        highlights: [
+          { title: "Telefonun ve bilgisayarların", text: "Telefonun ve eşleştirilmiş bilgisayarların artık Stella’nın ABD ve Avrupa’daki kendi sunucuları üzerinden bağlanıyor. Biri yanıt vermezse Stella diğerine geçiyor." },
+          { title: "Uzun bir sohbette model değiştirme", text: "Uzun bir sohbet başka bir modele geçtiğinde, eski model yazamasa bile Stella artık önceki bölümün özetini saklıyor." },
+        ],
+        more: ["Oturumunun yenilenmesi bir anlığına başarısız olursa artık oturumun açık kalıyor."],
+      },
+      ro: {
+        title: "Conexiuni mai stabile între dispozitivele tale",
+        summary: "Telefonul și computerele tale se conectează acum prin serverele proprii ale Stellei, iar o conversație lungă își păstrează contextul când schimbi modelul.",
+        highlights: [
+          { title: "Telefonul și computerele tale", text: "Telefonul și computerele asociate se conectează acum prin serverele proprii ale Stellei din SUA și Europa. Dacă unul nu mai răspunde, Stella trece la celălalt." },
+          { title: "Schimbarea modelului într-o conversație lungă", text: "Când o conversație lungă trece la alt model, Stella păstrează acum un rezumat al părții anterioare, chiar dacă modelul vechi nu îl poate scrie." },
+        ],
+        more: ["Acum rămâi conectat dacă reînnoirea autentificării eșuează pentru un moment."],
+      },
+      hu: {
+        title: "Stabilabb kapcsolat az eszközeid között",
+        summary: "A telefonod és a számítógépeid mostantól Stella saját szerverein át kapcsolódnak, és a hosszú csevegés modellváltáskor is megőrzi a kontextusát.",
+        highlights: [
+          { title: "A telefonod és a számítógépeid", text: "A telefonod és a párosított számítógépek mostantól Stella saját amerikai és európai szerverein át kapcsolódnak. Ha az egyik nem válaszol, Stella átvált a másikra." },
+          { title: "Modellváltás hosszú csevegésben", text: "Amikor egy hosszú csevegés másik modellre vált, Stella mostantól megőrzi a korábbi rész összefoglalóját, akkor is, ha a régi modell nem tudja megírni." },
+        ],
+        more: ["Mostantól bejelentkezve maradsz, ha a bejelentkezésed megújítása egy pillanatra nem sikerül."],
+      },
+      ar: {
+        title: "اتصال أكثر ثباتًا بين أجهزتك",
+        summary: "يتصل هاتفك وأجهزة الكمبيوتر لديك الآن عبر خوادم Stella الخاصة، وتحتفظ المحادثة الطويلة بسياقها عند تغيير النموذج.",
+        highlights: [
+          { title: "هاتفك وأجهزة الكمبيوتر لديك", text: "يتصل هاتفك وأجهزة الكمبيوتر المقترنة الآن عبر خوادم Stella الخاصة في الولايات المتحدة وأوروبا. إذا توقف أحدها عن الاستجابة، تنتقل Stella إلى الآخر." },
+          { title: "تغيير النموذج في محادثة طويلة", text: "عندما تنتقل محادثة طويلة إلى نموذج آخر، تحتفظ Stella الآن بملخص للجزء السابق حتى إن لم يتمكن النموذج القديم من كتابته." },
+        ],
+        more: ["يبقى تسجيل دخولك الآن قائمًا إذا تعذّر تجديده للحظة."],
+      },
+      hi: {
+        title: "आपके डिवाइसों के बीच ज़्यादा स्थिर कनेक्शन",
+        summary: "आपका फ़ोन और कंप्यूटर अब Stella के अपने सर्वर से जुड़ते हैं, और मॉडल बदलने पर लंबी चैट अपना संदर्भ बनाए रखती है।",
+        highlights: [
+          { title: "आपका फ़ोन और कंप्यूटर", text: "आपका फ़ोन और पेयर किए गए कंप्यूटर अब अमेरिका और यूरोप में Stella के अपने सर्वर से जुड़ते हैं। एक जवाब देना बंद कर दे, तो Stella दूसरे पर चली जाती है।" },
+          { title: "लंबी चैट में मॉडल बदलना", text: "जब कोई लंबी चैट दूसरे मॉडल पर जाती है, तो Stella अब पिछले हिस्से का सारांश रखती है, भले ही पुराना मॉडल उसे न लिख पाए।" },
+        ],
+        more: ["साइन-इन रीफ़्रेश होने में पल भर की दिक्कत आने पर भी अब आप साइन इन रहते हैं।"],
+      },
+      id: {
+        title: "Koneksi antarperangkat yang lebih stabil",
+        summary: "Ponsel dan komputer Anda kini terhubung lewat server milik Stella sendiri, dan obrolan panjang tetap menyimpan konteksnya saat Anda mengganti model.",
+        highlights: [
+          { title: "Ponsel dan komputer Anda", text: "Ponsel dan komputer yang dipasangkan kini terhubung lewat server milik Stella sendiri di AS dan Eropa. Jika salah satunya berhenti merespons, Stella beralih ke yang lain." },
+          { title: "Mengganti model dalam obrolan panjang", text: "Saat obrolan panjang beralih ke model lain, Stella kini menyimpan ringkasan bagian sebelumnya meskipun model lama tidak dapat menulisnya." },
+        ],
+        more: ["Kini Anda tetap masuk jika pembaruan login gagal sesaat."],
+      },
+      vi: {
+        title: "Kết nối ổn định hơn giữa các thiết bị của bạn",
+        summary: "Điện thoại và máy tính của bạn giờ kết nối qua máy chủ riêng của Stella, và cuộc trò chuyện dài giữ được ngữ cảnh khi bạn đổi mô hình.",
+        highlights: [
+          { title: "Điện thoại và máy tính của bạn", text: "Điện thoại và các máy tính đã ghép nối giờ kết nối qua máy chủ riêng của Stella tại Mỹ và châu Âu. Nếu một máy chủ ngừng phản hồi, Stella chuyển sang máy chủ kia." },
+          { title: "Đổi mô hình trong cuộc trò chuyện dài", text: "Khi một cuộc trò chuyện dài chuyển sang mô hình khác, Stella giờ giữ lại bản tóm tắt phần trước đó, kể cả khi mô hình cũ không viết được." },
+        ],
+        more: ["Giờ bạn vẫn được đăng nhập nếu việc làm mới đăng nhập bị lỗi trong chốc lát."],
+      },
+      th: {
+        title: "การเชื่อมต่อระหว่างอุปกรณ์ของคุณเสถียรขึ้น",
+        summary: "โทรศัพท์และคอมพิวเตอร์ของคุณเชื่อมต่อผ่านเซิร์ฟเวอร์ของ Stella เองแล้ว และแชทยาวยังคงบริบทไว้เมื่อคุณเปลี่ยนโมเดล",
+        highlights: [
+          { title: "โทรศัพท์และคอมพิวเตอร์ของคุณ", text: "โทรศัพท์และคอมพิวเตอร์ที่จับคู่ไว้เชื่อมต่อผ่านเซิร์ฟเวอร์ของ Stella เองในสหรัฐอเมริกาและยุโรปแล้ว หากเครื่องหนึ่งไม่ตอบสนอง Stella จะย้ายไปอีกเครื่อง" },
+          { title: "การเปลี่ยนโมเดลในแชทยาว", text: "เมื่อแชทยาวย้ายไปใช้โมเดลอื่น ตอนนี้ Stella จะเก็บสรุปของส่วนก่อนหน้าไว้ แม้โมเดลเดิมจะเขียนสรุปไม่ได้" },
+        ],
+        more: ["ตอนนี้คุณยังคงลงชื่อเข้าใช้อยู่ แม้การต่ออายุการลงชื่อเข้าใช้จะล้มเหลวชั่วครู่"],
+      },
+      he: {
+        title: "חיבור יציב יותר בין המכשירים שלך",
+        summary: "הטלפון והמחשבים שלך מתחברים עכשיו דרך השרתים של Stella, ושיחה ארוכה שומרת על ההקשר שלה כשמחליפים מודל.",
+        highlights: [
+          { title: "הטלפון והמחשבים שלך", text: "הטלפון והמחשבים המשויכים מתחברים עכשיו דרך השרתים של Stella בארה״ב ובאירופה. אם אחד מפסיק להגיב, Stella עוברת לאחר." },
+          { title: "החלפת מודל בשיחה ארוכה", text: "כששיחה ארוכה עוברת למודל אחר, Stella שומרת עכשיו סיכום של החלק הקודם גם אם המודל הישן לא יכול לכתוב אותו." },
+        ],
+        more: ["החיבור לחשבון שלך נשמר עכשיו גם אם החידוש שלו נכשל לרגע."],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
     release: 116,
     at: "2026-12-17T18:59:06.000Z",
     title: "Every voice note plays",
