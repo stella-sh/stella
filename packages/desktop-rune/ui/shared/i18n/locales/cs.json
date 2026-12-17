@@ -5356,8 +5356,7 @@
       "automatic": "Automaticky",
       "thisComputer": "Tento počítač",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Povolit počítač…",
-      "turnOn": "Zapnout"
+      "enableComputer": "Povolit počítač…"
     },
     "stellaMenu": {
       "showPet": "Zobrazit společníka",
@@ -5447,9 +5446,6 @@
     "mediaClipboard": {
       "encodeFailed": "Obrázek se nepodařilo zakódovat",
       "loadFailed": "Obrázek se nepodařilo načíst ke zkopírování"
-    },
-    "devicesPage": {
-      "worksOn": "Stella pracuje na"
     }
   },
   "sidebar": {

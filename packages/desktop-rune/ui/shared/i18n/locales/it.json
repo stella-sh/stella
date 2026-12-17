@@ -5288,8 +5288,7 @@
       "automatic": "Automatico",
       "thisComputer": "Questo computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Abilita un computer…",
-      "turnOn": "Attiva"
+      "enableComputer": "Abilita un computer…"
     },
     "stellaMenu": {
       "showPet": "Mostra mascotte",
@@ -5379,9 +5378,6 @@
     "mediaClipboard": {
       "encodeFailed": "Impossibile codificare l'immagine",
       "loadFailed": "Impossibile caricare l'immagine da copiare"
-    },
-    "devicesPage": {
-      "worksOn": "Stella lavora su"
     }
   },
   "sidebar": {

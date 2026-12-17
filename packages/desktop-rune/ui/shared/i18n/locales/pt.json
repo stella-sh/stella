@@ -5291,8 +5291,7 @@
       "automatic": "Automático",
       "thisComputer": "Este computador",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ativar um computador…",
-      "turnOn": "Ativar"
+      "enableComputer": "Ativar um computador…"
     },
     "stellaMenu": {
       "showPet": "Mostrar mascote",
@@ -5382,9 +5381,6 @@
     "mediaClipboard": {
       "encodeFailed": "Não foi possível codificar a imagem",
       "loadFailed": "Não foi possível carregar a imagem para copiar"
-    },
-    "devicesPage": {
-      "worksOn": "A Stella trabalha em"
     }
   },
   "sidebar": {

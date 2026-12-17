@@ -5312,8 +5312,7 @@
       "automatic": "אוטומטי",
       "thisComputer": "המחשב הזה",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "הפעלת מחשב…",
-      "turnOn": "הפעלה"
+      "enableComputer": "הפעלת מחשב…"
     },
     "stellaMenu": {
       "showPet": "הצגת המלווה",
@@ -5403,9 +5402,6 @@
     "mediaClipboard": {
       "encodeFailed": "לא ניתן היה לקודד את התמונה",
       "loadFailed": "לא ניתן היה לטעון את התמונה להעתקה"
-    },
-    "devicesPage": {
-      "worksOn": "Stella עובדת על"
     }
   },
   "sidebar": {

@@ -5268,8 +5268,7 @@
       "automatic": "स्वचालित",
       "thisComputer": "यह कंप्यूटर",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "कंप्यूटर सक्षम करें…",
-      "turnOn": "चालू करें"
+      "enableComputer": "कंप्यूटर सक्षम करें…"
     },
     "stellaMenu": {
       "showPet": "साथी दिखाएँ",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "छवि एन्कोड नहीं हो सकी",
       "loadFailed": "कॉपी करने के लिए छवि लोड नहीं हो सकी"
-    },
-    "devicesPage": {
-      "worksOn": "Stella यहाँ काम करती है"
     }
   },
   "sidebar": {

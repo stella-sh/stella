@@ -5224,8 +5224,7 @@
       "automatic": "自动",
       "thisComputer": "这台电脑",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "启用一台电脑…",
-      "turnOn": "开启"
+      "enableComputer": "启用一台电脑…"
     },
     "stellaMenu": {
       "showPet": "显示桌面伙伴",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "无法编码图片",
       "loadFailed": "无法加载要复制的图片"
-    },
-    "devicesPage": {
-      "worksOn": "Stella 工作的地方"
     }
   },
   "sidebar": {

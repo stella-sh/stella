@@ -5444,8 +5444,7 @@
       "automatic": "تلقائي",
       "thisComputer": "هذا الكمبيوتر",
       "deviceWithNote": "{name}، {note}",
-      "enableComputer": "تفعيل كمبيوتر…",
-      "turnOn": "تشغيل"
+      "enableComputer": "تفعيل كمبيوتر…"
     },
     "stellaMenu": {
       "showPet": "إظهار الرفيق",
@@ -5535,9 +5534,6 @@
     "mediaClipboard": {
       "encodeFailed": "تعذّر ترميز الصورة",
       "loadFailed": "تعذّر تحميل الصورة لنسخها"
-    },
-    "devicesPage": {
-      "worksOn": "تعمل Stella على"
     }
   },
   "sidebar": {

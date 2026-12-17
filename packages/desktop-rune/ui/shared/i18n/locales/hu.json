@@ -5268,8 +5268,7 @@
       "automatic": "Automatikus",
       "thisComputer": "Ez a számítógép",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Számítógép engedélyezése…",
-      "turnOn": "Bekapcsolás"
+      "enableComputer": "Számítógép engedélyezése…"
     },
     "stellaMenu": {
       "showPet": "Társ megjelenítése",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Nem sikerült kódolni a képet",
       "loadFailed": "Nem sikerült betölteni a képet a másoláshoz"
-    },
-    "devicesPage": {
-      "worksOn": "A Stella itt dolgozik"
     }
   },
   "sidebar": {

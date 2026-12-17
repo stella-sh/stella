@@ -5268,8 +5268,7 @@
       "automatic": "Automatiskt",
       "thisComputer": "Den här datorn",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktivera en dator…",
-      "turnOn": "Slå på"
+      "enableComputer": "Aktivera en dator…"
     },
     "stellaMenu": {
       "showPet": "Visa husdjur",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Det gick inte att koda bilden",
       "loadFailed": "Det gick inte att läsa in bilden för kopiering"
-    },
-    "devicesPage": {
-      "worksOn": "Stella arbetar på"
     }
   },
   "sidebar": {

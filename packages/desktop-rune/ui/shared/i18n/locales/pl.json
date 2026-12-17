@@ -5356,8 +5356,7 @@
       "automatic": "Automatycznie",
       "thisComputer": "Ten komputer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Włącz komputer…",
-      "turnOn": "Włącz"
+      "enableComputer": "Włącz komputer…"
     },
     "stellaMenu": {
       "showPet": "Pokaż towarzyszkę",
@@ -5447,9 +5446,6 @@
     "mediaClipboard": {
       "encodeFailed": "Nie udało się zakodować obrazu",
       "loadFailed": "Nie udało się wczytać obrazu do skopiowania"
-    },
-    "devicesPage": {
-      "worksOn": "Stella pracuje na"
     }
   },
   "sidebar": {

@@ -5224,8 +5224,7 @@
       "automatic": "Tự động",
       "thisComputer": "Máy tính này",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bật một máy tính…",
-      "turnOn": "Bật"
+      "enableComputer": "Bật một máy tính…"
     },
     "stellaMenu": {
       "showPet": "Hiện bạn đồng hành",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "Không thể mã hóa hình ảnh",
       "loadFailed": "Không thể tải hình ảnh để sao chép"
-    },
-    "devicesPage": {
-      "worksOn": "Stella làm việc trên"
     }
   },
   "sidebar": {

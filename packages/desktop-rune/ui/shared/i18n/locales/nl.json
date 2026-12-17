@@ -5268,8 +5268,7 @@
       "automatic": "Automatisch",
       "thisComputer": "Deze computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Een computer inschakelen…",
-      "turnOn": "Aanzetten"
+      "enableComputer": "Een computer inschakelen…"
     },
     "stellaMenu": {
       "showPet": "Maatje tonen",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Kon afbeelding niet coderen",
       "loadFailed": "Kon afbeelding niet laden om te kopiëren"
-    },
-    "devicesPage": {
-      "worksOn": "Stella werkt op"
     }
   },
   "sidebar": {

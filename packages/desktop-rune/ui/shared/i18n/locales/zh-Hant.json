@@ -5224,8 +5224,7 @@
       "automatic": "自動",
       "thisComputer": "這台電腦",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "啟用一台電腦…",
-      "turnOn": "開啟"
+      "enableComputer": "啟用一台電腦…"
     },
     "stellaMenu": {
       "showPet": "顯示桌面夥伴",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "無法編碼圖片",
       "loadFailed": "無法載入要複製的圖片"
-    },
-    "devicesPage": {
-      "worksOn": "Stella 工作的地方"
     }
   },
   "sidebar": {
