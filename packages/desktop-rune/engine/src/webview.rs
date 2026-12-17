@@ -1575,7 +1575,10 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
                 #[cfg(target_os = "linux")]
                 native_bounds(view.child(), window, r);
                 #[cfg(target_os = "macos")]
-                mac::round(&view, corners(&p));
+                {
+                    mac::above_canvas(&view);
+                    mac::round(&view, corners(&p));
+                }
                 #[cfg(target_os = "windows")]
                 {
                     win_env::cool();
@@ -2286,6 +2289,19 @@ mod mac {
     pub fn unmask(view: &wry::WebView) {
         let key = objc2::rc::Retained::as_ptr(&view.webview()) as usize;
         HOLES.with(|h| h.borrow_mut().remove(&key));
+    }
+
+    /// Rune draws its canvas in a layer at zPosition 1.0 (so native views it hosts under the canvas
+    /// show through), which composites over a sibling at the default 0 whatever the subview order:
+    /// a page would load but never show. Pages sit at 2.0, where Rune hosts native views drawn
+    /// above its canvas; elements drawn over a page are cut out of it (`mask`).
+    pub fn above_canvas(view: &wry::WebView) {
+        const ABOVE_CANVAS_Z: f64 = 2.0;
+        let wk = view.webview();
+        wk.setWantsLayer(true);
+        if let Some(layer) = wk.layer() {
+            layer.setZPosition(ABOVE_CANVAS_Z);
+        }
     }
 
     pub fn round(view: &wry::WebView, c: [f32; 4]) {
