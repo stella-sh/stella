@@ -15,7 +15,7 @@ export async function documentAssets(path: string, text: string, signal: AbortSi
   if (!isPublishedDocument(path)) return null;
   const { files } = await backendClient.call("drive.locateDeviceFiles", { paths: [path] });
   const doc = files.find(file => file.linkedPath === path || file.drivePath === path);
-  if (!doc || !current()) return null;
+  if (!doc?.deviceId || !current()) return null;
   const { deviceId, sourcePath: documentPath } = doc;
   const references = /\.html?$/iu.test(documentPath) ? relativeHtmlAssetPaths : relativeMarkdownImagePaths;
   const paths = references(text, documentPath);
