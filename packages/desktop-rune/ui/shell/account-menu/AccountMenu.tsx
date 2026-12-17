@@ -255,7 +255,7 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
   const plans = PLANS.filter((plan) => plan !== "gemini" || geminiAvailable).filter((plan) => plan !== "claude" || platformCapabilities.nativeBridges || hasConnectedAccount);
   return (
     <Page>
-      <col w="full" minH={0} shrink scrollY py={RING_ROOM} my={-RING_ROOM} role="group" label={t("settings.tabs.ai")}>
+      <col minH={0} shrink scrollY pad={RING_ROOM} mx={-RING_ROOM} my={-RING_ROOM} role="group" label={t("settings.tabs.ai")}>
         <StellaRow inUse={stella.inUse} use={stella.use} hasOther={accounts.length > 0} />
         <AddRow plans={plans} />
         {accounts.map((account) => <AccountRow key={account.key} account={account} onPick={onPick} />)}
