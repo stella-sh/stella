@@ -99,6 +99,30 @@ export const RUN_CLIPS = {
     h: 960,
     phone: true,
   },
+  "pc-slow": {
+    id: "run-pc-slow",
+    caption: "A test PC slowed by an app stuck in a rescan loop: found, stopped and kept from starting at login. Recorded in Stella; 2½ minutes of work cut, plus two side notes about the test computer itself.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
+  },
+  "decompile-exe": {
+    id: "run-decompile-exe",
+    caption: "An 8 KB .NET program with no source, turned back into C# that builds. Recorded in Stella; a few minutes of work cut.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
+  },
+  "qbittorrent-speed": {
+    id: "run-qbittorrent-speed",
+    caption: "qBittorrent capped at 50 KB/s by three limits we set: found, removed, and the Debian download finished at about 10 MB/s. Recorded in Stella; about 1½ minutes of work cut and the download sped up 12×.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
+  },
 } satisfies Record<string, TaskClip>;
 
 const GUIDE_RUNS: Record<string, keyof typeof RUN_CLIPS> = {};

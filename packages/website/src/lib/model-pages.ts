@@ -388,6 +388,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "See what a program does, check if it's safe, edit a save file or patch a game. It builds new copies and leaves your originals alone.",
       },
     ],
+    run: "decompile-exe",
+    runTitle: "A real run.",
     guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk"],
     questions: [
       { q: "Can AI decompile an EXE?", a: "Yes. Stella gives you back code you can read, change and build again. See [decompile an EXE](/how/reverse-engineering/decompile-exe-to-source-code)." },
@@ -426,6 +428,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "New episodes download by themselves, land in the right Plex folder with the right names, and keep seeding.",
       },
     ],
+    run: "qbittorrent-speed",
+    runTitle: "A real run.",
     guides: ["torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/download-torrents-automatically-with-rss"],
     questions: [
       { q: "Can AI manage my torrents?", a: "Yes. Ask Stella to add, sort, rename, unpack or move them, or to fetch new ones every night." },
@@ -541,6 +545,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "\"Second monitor is black.\" \"Controller won't connect.\" \"Game closes on start.\" Say it like that.",
       },
     ],
+    run: "pc-slow",
+    runTitle: "A real run.",
     guides: ["pc-gaming/black-screen-when-launching-games"],
     questions: [
       { q: "Can AI fix my computer?", a: "Yes. Stella runs on your PC and fixes drivers, settings and startup problems itself, then tells you what changed." },
