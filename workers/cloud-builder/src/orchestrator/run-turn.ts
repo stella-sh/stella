@@ -1,6 +1,8 @@
 import { gpuRentalsAvailable } from "../gpu/settings.js";
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
 import {
+  MODEL_UNAVAILABLE_CODE,
+  STELLA_COULDNT_ANSWER_MESSAGE,
   executionMismatchText,
   modelUnavailableNotice,
 } from "@stella/contracts/gateway/model-unavailable";
@@ -147,12 +149,27 @@ const TIER_PAUSED_NOTICE =
   "Stella's models are paused for your plan right now. Upgrade to keep going, or try again later.";
 const TURN_BUDGET_SPENT_NOTICE =
   "This reply reached its spending limit before it finished. Send a message to continue.";
+const ALLOWANCE_IN_USE_NOTICE =
+  "Other work you have running is using what's left of your allowance. Try again when it finishes.";
+
+// Clients show the saved model error: an allowance limit by its mark, and any other plain sentence
+// under the code below. Every other 402 body would reach the person as raw JSON.
+const refusalResponse = (code: string, message: string): Response =>
+  Response.json({ error: { code, message, retryable: false } }, { status: 402 });
+
+const plainRefusal = async (response: Response, requestUrl: string, notice: string): Promise<Response> => {
+  const marked = await markStellaGatewayRefusal(response, requestUrl);
+  if (marked !== response || response.status !== 402) return marked;
+  void response.body?.cancel().catch(() => undefined);
+  return refusalResponse(MODEL_UNAVAILABLE_CODE, notice);
+};
 
 export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
   protected async planRefusalNotice(
     turn: ChatTurnRequest,
     refusal: GatewayPlanRefusal,
     callLimit?: StellaUsageLimit,
+    callNotice = TURN_BUDGET_SPENT_NOTICE,
   ): Promise<PlanRefusalNotice> {
     const snapshot = await this.ownerGateSnapshot(turn.ownerId).catch(
       (error: unknown) => {
@@ -195,7 +212,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         reason: "plan_limit",
       };
     }
-    return { message: TURN_BUDGET_SPENT_NOTICE };
+    return { message: callNotice };
   }
 
   protected async journalStoppedPrompt(turn: ChatTurnRequest): Promise<void> {
@@ -514,6 +531,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     let providerRejection: string | undefined;
     let gatewayRefusal: GatewayPlanRefusal | undefined;
     let callLimit: StellaUsageLimit | undefined;
+    let callNotice: string | undefined;
     try {
       await assertExactTurnActive();
       this.current = {
@@ -849,7 +867,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             : undefined;
         if (required === undefined) {
           void again.body?.cancel().catch(() => undefined);
-          return markStellaGatewayRefusal(response, request.url);
+          return plainRefusal(response, request.url, TURN_BUDGET_SPENT_NOTICE);
         }
         const growth = await this.ownerGate(turn.ownerId)
           .growTurnBudget({ turnId: turn.turnId, minimumMicroCents: required })
@@ -860,21 +878,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         if (!growth || growth.budgetMicroCents <= 0) {
           void again.body?.cancel().catch(() => undefined);
           callLimit = growth?.usageLimit;
-          if (!callLimit) return response;
-          // Clients show the saved model error, and know an allowance limit only by its mark.
+          callNotice = growth?.heldByOthers ? ALLOWANCE_IN_USE_NOTICE : STELLA_COULDNT_ANSWER_MESSAGE;
+          if (!callLimit) return plainRefusal(response, request.url, callNotice);
           void response.body?.cancel().catch(() => undefined);
-          return Response.json(
-            {
-              error: {
-                code: STELLA_USAGE_LIMIT_CODE,
-                message: markStellaUsageLimit(callLimit.reason, callLimit.message),
-                retryable: false,
-              },
-            },
-            { status: 402 },
-          );
+          return refusalResponse(STELLA_USAGE_LIMIT_CODE, markStellaUsageLimit(callLimit.reason, callLimit.message));
         }
         callLimit = undefined;
+        callNotice = undefined;
         void response.body?.cancel().catch(() => undefined);
         turnCapability = await mintOrchestratorTurnCapability(
           this.env,
@@ -893,7 +903,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           requiredMicroCents: required,
           budgetMicroCents: growth.budgetMicroCents,
         });
-        return execute(current(again));
+        return plainRefusal(await execute(current(again)), request.url, TURN_BUDGET_SPENT_NOTICE);
       };
       return await this.runPiTurn({
         turn,
@@ -917,7 +927,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const contextFailure = cloudContextFailure(error);
       const planNotice =
         !contextFailure && gatewayRefusal
-          ? await this.planRefusalNotice(turn, gatewayRefusal, callLimit)
+          ? await this.planRefusalNotice(turn, gatewayRefusal, callLimit, callNotice)
           : undefined;
       const safeguard =
         error instanceof SafeguardBlockedError ? error.info : undefined;

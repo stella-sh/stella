@@ -828,14 +828,17 @@ export const reservationHeld = (ctx: { db: OwnerDbReader }, id: string): number 
   return row ? Math.max(0, row.budget - row.settled) : 0;
 };
 
-export type GrownTurnGrant = { budgetMicroCents: number; usageLimit?: StellaUsageLimit };
-
-const ALLOWANCE_IN_USE_MESSAGE =
-  "Other work you have running is using what's left of your allowance. Try again when it finishes, or add credit or upgrade.";
+export type GrownTurnGrant = {
+  budgetMicroCents: number;
+  /** The allowance itself is too small for the call. */
+  usageLimit?: StellaUsageLimit;
+  /** The allowance would cover the call, but other running work is holding it. */
+  heldByOthers?: true;
+};
 
 /**
- * Widens a running turn's grant to cover a call that needs more than the turn was given. When it
- * can't, the budget is zero and `usageLimit` says why.
+ * Widens a running turn's grant to cover a call that needs more than the turn was given. The plan's
+ * usual share per grant gives way to what the call needs, as it could never run otherwise.
  */
 export const growTurnGrant = (
   ctx: OwnerContext,
@@ -855,20 +858,13 @@ export const growTurnGrant = (
   }
   const grown = reserveSpend(ctx, {
     id: input.id,
-    microCents: capabilityBudget(access, others, input.minimumMicroCents),
+    microCents: Math.max(capabilityBudget(access, others, input.minimumMicroCents), input.minimumMicroCents),
     expiresAt: input.expiresAt,
     category: "model",
     minimumMicroCents: input.minimumMicroCents,
   });
   if (grown.reserved) return { budgetMicroCents: grown.reservedMicroCents };
-  if (others <= 0) return { budgetMicroCents: 0 };
-  return {
-    budgetMicroCents: 0,
-    usageLimit: {
-      reason: access.plan === "free" ? "free_allowance" : "plan_limit",
-      message: ALLOWANCE_IN_USE_MESSAGE,
-    },
-  };
+  return { budgetMicroCents: 0, ...(others > 0 ? { heldByOthers: true as const } : {}) };
 };
 
 export const releaseSpend = (ctx: OwnerContext, id: string): void => {
