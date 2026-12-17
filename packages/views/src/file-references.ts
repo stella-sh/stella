@@ -380,13 +380,6 @@ export async function rewriteViewFileReferences(
       },
     });
   };
-  if (/src|href|poster|url\s*\(|Markdown|\.audio|\.openDrive|new\s+Audio|innerHTML|insertAdjacentHTML/iu.test(source)) {
-    const mod = await import("typescript");
-    const ts = (mod as { default?: typeof TS }).default ?? mod;
-    if (isHtmlViewSource(source)) {
-      htmlAssetRefs(source, add, (start, _end, body) => script(ts, body, start, true, data, sink, authored));
-    } else script(ts, source, 0, false, data, sink, authored);
-  }
   const urls = new Map<string, string>();
   const dataPaths = new Map<string, string>();
   function mapData(value: unknown, key = ""): unknown {
@@ -394,18 +387,30 @@ export async function rewriteViewFileReferences(
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapData(v, k)]));
     if (typeof value === "string" && fileField.test(key)) {
       if (urls.size) return urls.get(dataPaths.get(value) ?? "") ?? value;
+      // In a source save an image name can be a suffix (base + item.src).
+      // Only self-contained paths are links without tracing the expression.
+      if (source && !/^(?:file:\/|~?\/(?!\/)|[a-z]:[\\/])/iu.test(value.trim())) return value;
       const path = resolve(value);
       if (path) {
         paths.add(path);
         dataPaths.set(value, path);
+        // Already linked in data: don't also embed the original local path
+        // in a switch at its use site or depend on tracing component props.
+        return undefined;
       }
     }
     return value;
   }
-  // Data-only saves cannot consult old (possibly imported) code. They accept
-  // only conventional media fields. With new source, follow actual sinks:
-  // a gallery's images[] may be suffixes, not standalone paths under cwd.
-  if (!source) mapData(data);
+  // Only the conventional fields of the supplied data are links in their
+  // own right. Never ask existing source to nominate new data fields.
+  const traceData = mapData(data);
+  if (/src|href|poster|url\s*\(|Markdown|\.audio|\.openDrive|new\s+Audio|innerHTML|insertAdjacentHTML/iu.test(source)) {
+    const mod = await import("typescript");
+    const ts = (mod as { default?: typeof TS }).default ?? mod;
+    if (isHtmlViewSource(source)) {
+      htmlAssetRefs(source, add, (start, _end, body) => script(ts, body, start, true, traceData, sink, authored));
+    } else script(ts, source, 0, false, traceData, sink, authored);
+  }
   if (!paths.size) return { source, data, changed: false };
   const published = await publish([...paths]);
   for (const path of paths) {
