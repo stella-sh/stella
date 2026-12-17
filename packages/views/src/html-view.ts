@@ -36,6 +36,7 @@ export type HtmlViewInit = {
   live?: boolean;
   /** Bound to the owner's injected document; a later navigation doesn't inherit its media bridge. */
   mediaDocument?: string;
+  watchPreloads?: boolean;
   /** A sandboxed Rune game reports startup failures rather than leaving a blank surface. */
   game?: boolean;
 };
@@ -174,7 +175,8 @@ ${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><sc
  * Insert-only: the page's text is otherwise as written.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
-  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
+  const watchPreloads = /\bnew\s+(?:Audio|Image)\s*\(/u.test(html);
+  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript({ ...init, watchPreloads })}</script>`;
   return withFirstScript(html, tag);
 }
 
@@ -304,6 +306,26 @@ const MEDIA_BRIDGE = String.raw`
       }
     }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ["src", "poster", "style", "srcset"] });
   }
+  // A preload may never enter the document. Observe just those constructor
+  // instances, not every element created by every View. Their normal load,
+  // decode and playback still run in the platform media element.
+  function watchPreloads(name) {
+    var ctor = window[name];
+    if (typeof ctor !== "function") return;
+    window[name] = new Proxy(ctor, { construct: function (target, args, klass) {
+      var el = Reflect.construct(target, args, klass);
+      var changes = new MutationObserver(function () {
+        if (!el.isConnected) driveMedia(el);
+      });
+      changes.observe(el, { attributes: true, attributeFilter: ["src", "srcset"] });
+      if (name === "Audio" && typeof args[0] === "string" && DRIVE.test(args[0])) driveMedia(el);
+      return el;
+    }});
+  }
+  if (init.watchPreloads && !init.hostMedia && typeof Proxy === "function" && typeof MutationObserver === "function") {
+    watchPreloads("Image");
+    watchPreloads("Audio");
+  }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
 
@@ -327,7 +349,7 @@ const MEDIA_BRIDGE = String.raw`
  * its host accepts the embedding loader's placeholders for this page alone. */
 export function injectDocumentMedia(html: string, mediaDocument: string): string {
   return withFirstScript(html, `<script>(function () {
-    var init = ${safeJson({ mediaDocument })};
+    var init = ${safeJson({ mediaDocument, watchPreloads: /\bnew\s+(?:Audio|Image)\s*\(/u.test(html) })};
     function toHost(m) { window.__stellaBridge.post(m, "*"); }
     ${MEDIA_BRIDGE}
     window.addEventListener("message", function (event) {
