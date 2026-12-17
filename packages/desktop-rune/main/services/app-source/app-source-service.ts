@@ -423,6 +423,10 @@ const CHANGE_TAG_PREFIX = `refs/tags/${CHANGE_TAG}`;
 const FORK_CHANGES_PREFIX = "refs/stella/fork-changes/";
 /** The revision of each change tag this computer last pushed: pushed once, not again after an older app puts back its own. */
 const CHANGE_PUSHED_PREFIX = "refs/stella/change-pushed/";
+/** Where the other side's change tags are fetched when the record of them is taken afresh, before it replaces it. */
+const FORK_CHANGES_FRESH_PREFIX = "refs/stella/fork-changes-fresh/";
+/** Which copy the record under FORK_CHANGES_PREFIX came from: "share" or "fork". */
+const FORK_CHANGES_FROM_KEY = "stella.forkChangesFrom";
 const CHANGE_BASE_TRAILER = "Stella-Base:";
 const CHANGE_BASES_DIR = "stella-change-bases";
 const FORK_CHANGE_SCAN = 500;
@@ -6756,13 +6760,24 @@ export class AppSourceService {
       const tip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])).stdout.trim();
       if (tip) await fork.share.seed(fork.branch, tip);
     }
+    // Which change tags the other side holds is recorded for one copy, the share or the fork. When the account moves
+    // between them (and once on the first sync that keeps this), it is taken afresh from the copy now in use and only
+    // replaced once that fetch has succeeded; kept as it was, a tag only the old copy had looks sent and never reaches
+    // the new one, so the other computers get the change without its name.
+    const from = fork.share ? "share" : "fork";
+    const moved = (await gitRaw(cwd, ["config", "--get", FORK_CHANGES_FROM_KEY])).stdout.trim() !== from;
+    if (moved) await this.dropRefs(cwd, FORK_CHANGES_FRESH_PREFIX);
     await this.fetchArtifacts(
       cwd,
       fork,
-      [`+refs/heads/${fork.branch}:${INCOMING_REF}`, `+${CHANGE_TAG_PREFIX}*:${FORK_CHANGES_PREFIX}*`],
+      [
+        `+refs/heads/${fork.branch}:${INCOMING_REF}`,
+        `+${CHANGE_TAG_PREFIX}*:${moved ? FORK_CHANGES_FRESH_PREFIX : FORK_CHANGES_PREFIX}*`,
+      ],
       "fork",
       FORK_NEGOTIATION_TIPS,
     );
+    if (moved) await this.renewForkChanges(cwd, from);
     await this.recordForkBases(cwd).catch((error: unknown) =>
       this.options.log("app-source.change-bases-failed", { message: errorMessage(error) }),
     );
@@ -7356,6 +7371,45 @@ export class AppSourceService {
     const b = Number(when.get(theirs.object) ?? 0);
     if (a !== b) return a > b ? "ours" : "theirs";
     return ours.object >= theirs.object ? "ours" : "theirs";
+  }
+
+  private async refsUnder(cwd: string, prefix: string) {
+    const listed = await git(cwd, ["for-each-ref", "--format=%(refname)%00%(objectname)", prefix]);
+    return new Map(
+      listed.split("\n").filter(Boolean).map((line) => {
+        const [name = "", object = ""] = line.split("\0");
+        return [name.slice(prefix.length), object] as const;
+      }),
+    );
+  }
+
+  private async dropRefs(cwd: string, prefix: string) {
+    const refs = await this.refsUnder(cwd, prefix);
+    if (refs.size === 0) return;
+    const lines = [...refs].map(([key, object]) => `delete ${prefix}${key} ${object}`);
+    await git(cwd, ["update-ref", "--stdin"], { input: `${lines.join("\n")}\n` });
+  }
+
+  /** Makes the record of the other side's change tags exactly what was just fetched from the copy now in use. */
+  private async renewForkChanges(cwd: string, from: "share" | "fork") {
+    const [old, fresh] = await Promise.all([
+      this.refsUnder(cwd, FORK_CHANGES_PREFIX),
+      this.refsUnder(cwd, FORK_CHANGES_FRESH_PREFIX),
+    ]);
+    const lines: string[] = [];
+    let dropped = 0;
+    for (const [key, object] of old) {
+      if (fresh.has(key)) continue;
+      lines.push(`delete ${FORK_CHANGES_PREFIX}${key} ${object}`);
+      dropped += 1;
+    }
+    for (const [key, object] of fresh) {
+      if (old.get(key) !== object) lines.push(`update ${FORK_CHANGES_PREFIX}${key} ${object}`);
+      lines.push(`delete ${FORK_CHANGES_FRESH_PREFIX}${key} ${object}`);
+    }
+    if (lines.length > 0) await git(cwd, ["update-ref", "--stdin"], { input: `${lines.join("\n")}\n` });
+    await git(cwd, ["config", FORK_CHANGES_FROM_KEY, from]);
+    this.options.log("app-source.fork-changes-renewed", { from, held: fresh.size, dropped });
   }
 
   private async pushChangeTags(
