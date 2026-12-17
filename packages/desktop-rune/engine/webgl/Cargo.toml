@@ -6,7 +6,7 @@ license = "MIT"
 publish = false
 
 [features]
-desktop = ["dep:rune-gpu", "dep:mach2", "dep:objc2-core-foundation", "dep:objc2-io-surface", "dep:objc2-metal"]
+desktop = ["dep:rune-gpu", "dep:mach2", "dep:objc2-core-foundation", "dep:objc2-io-surface", "dep:rune-objc"]
 
 [dependencies]
 rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", optional = true }
@@ -21,7 +21,7 @@ half = "2"
 mach2 = { version = "0.4", optional = true }
 objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
 objc2-io-surface = { version = "0.3", optional = true, default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "objc2-core-foundation", "libc"] }
-objc2-metal = { version = "0.3", optional = true, default-features = false, features = ["std", "MTLPixelFormat"] }
+rune-objc = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", optional = true, features = ["metal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ash = "0.38"

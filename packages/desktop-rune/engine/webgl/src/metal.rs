@@ -9,7 +9,7 @@ use objc2_io_surface::{
     IOSurfaceRef, kIOSurfaceBytesPerElement, kIOSurfaceBytesPerRow, kIOSurfaceHeight,
     kIOSurfacePixelFormat, kIOSurfaceWidth,
 };
-use objc2_metal::MTLPixelFormat;
+use rune_objc::metal::MTLPixelFormat;
 use std::{
     io,
     sync::{Arc, Mutex, mpsc},
