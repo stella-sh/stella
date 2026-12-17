@@ -82,7 +82,10 @@ export class BuildSessionObject extends DurableObject<Env> {
   private alarmsRunning = 0;
 
   async alarm(): Promise<void> {
-    await this.conversationCalls.alarm(() => this.runDurabilityAlarm());
+    await this.conversationCalls.alarm(
+      () => this.runDurabilityAlarm(),
+      () => this.host.scheduleDurabilityAlarm(),
+    );
   }
 
   private async runDurabilityAlarm(): Promise<void> {
