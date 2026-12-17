@@ -7,10 +7,10 @@ export { chromeGlass };
 export const COMPOSER_GLASS_ID = "chat-composer-glass";
 const COMPOSER_GROUP = "chat-composer";
 
-export function composerGroupGlass(t: Tokens, grows = false): FxLayer | undefined {
+export function composerGroupGlass(t: Tokens, { grows = false, spacing = 20, veil }: { grows?: boolean; spacing?: number; veil?: number } = {}): FxLayer | undefined {
   const fx = chromeGlass(t).composer.fx as { glass: Glass } | undefined;
   if (!fx) return undefined;
-  return { glass: { ...fx.glass, group: COMPOSER_GROUP, spacing: 20, ...(grows ? { morphFrom: COMPOSER_GLASS_ID, morphUnified: false } : {}) } };
+  return { glass: { ...fx.glass, group: COMPOSER_GROUP, spacing, ...(veil === undefined ? {} : { veil: Math.max(veil, fx.glass.veil ?? 0) }), ...(grows ? { morphFrom: COMPOSER_GLASS_ID, morphUnified: false } : {}) } };
 }
 
 export function GlassSheen({ radius }: { radius: number }) {

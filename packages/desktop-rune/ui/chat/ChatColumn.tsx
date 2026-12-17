@@ -142,7 +142,7 @@ const ScrollToBottomSlot = memo(function ScrollToBottomSlot({ flags, hidden, bot
 function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: boolean; onPress: () => void; bottom: number; measure?: number }) {
   const t = useT();
   const tokens = useTokens();
-  const glass = composerGroupGlass(tokens, true);
+  const glass = composerGroupGlass(tokens, { grows: true });
   const solid = chromeGlass(tokens).controls;
   return (
     <box absolute={{ bottom: bottom + SCROLL_BUTTON_BOTTOM - COMPOSER_OVERLAP, left: 0, right: measure === undefined ? 0 : undefined }} w={measure === undefined ? undefined : "full"} maxW={measure} raise={2} h={SCROLL_BUTTON_SIZE} center inert={!shown}>
@@ -358,6 +358,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     current.requestFocus?.();
   }, []);
 
+  const ownPlaces = Boolean(lookLayout?.places);
+  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
     return (
       <StoreBackedComposer
@@ -377,13 +379,12 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         isDragOver={isDragOver}
         dropTextRef={composerDropTextRef}
         replyPeek={replyPeek}
+        dockFlags={composerDock ? flags : null}
       />
     );
   };
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
-  const ownPlaces = Boolean(lookLayout?.places);
-  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
