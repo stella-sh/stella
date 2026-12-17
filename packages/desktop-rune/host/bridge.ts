@@ -279,6 +279,9 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
         request<{ duration: number; size: { width: number; height: number } | null; poster: string | null }>("media.probe", { path, poster }),
       analyze: (path: string, hz = 30) =>
         request<{ hz: number; duration: number; level: number[]; low: number[]; high: number[] }>("media.analyze", { path, hz }),
+      /** Reads an audio file with Rune's own decoders (MP3, M4A/AAC, Ogg Vorbis/Opus, WebM, FLAC, WAV, AIFF; up to 64 MB): its length, `peaks` loudness slices (the loudest 1), and with `wav` a 16-bit WAV copy written there, for a player that can't read the file itself. */
+      audio: (path: string, options: { peaks?: number; wav?: string } = {}) =>
+        request<{ duration: number; rate: number; channels: number; peaks?: number[]; wav?: string }>("media.audio", { path, ...options }),
     },
     runepage: {
       post: (target: string, session: string, message: string) => request("runepage.post", { target, session, message }),

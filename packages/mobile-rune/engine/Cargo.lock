@@ -5598,6 +5598,7 @@ dependencies = [
  "psychoscript-mobile",
  "rune",
  "rune-a11y",
+ "rune-audio",
  "rune-fx",
  "rune-gpu",
  "rune-kit",

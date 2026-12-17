@@ -112,6 +112,13 @@ const digestOf = (key: string) => {
 
 const namedFile = (key: string, extension: string) => `${folder()}/${digestOf(key)}.${extension}`;
 
+/** A recording's waveform and length from the engine (`media.audio`, rune-audio), or null for what it can't decode. */
+const enginePeaks = async (path: string): Promise<{ peaks: number[]; durationMs: number } | null> => {
+  const decoded = await stella.engine.media.audio(path, { peaks: EVIDENCE_PEAK_COUNT }).catch(() => null);
+  if (!decoded?.peaks?.length) return null;
+  return { peaks: decoded.peaks, durationMs: Math.round(decoded.duration * 1000) };
+};
+
 const download = async (url: string, out: string, maxBytes: number, signal: AbortSignal, started: number): Promise<boolean> => {
   const response = await fetch(url, { signal });
   if (!response.ok) return false;
@@ -199,22 +206,26 @@ const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal
     if (!fetched) return null;
     return { ...base, kind: "page", thumbnail: out, subtitle: formatByteSize(file.sizeBytes) };
   }
-  if (kind === "audio") {
+  const recording = async (): Promise<Made | null> => {
     // The recording's waveform (RN's extractPreviewBars), read from a copy that is dropped after.
     if (file.sizeBytes > AUDIO_MAX_BYTES) return null;
     const source = fileName(key, `src.${extensionOf(file.drivePath)}`);
     if (!(await fetchFile(source, AUDIO_MAX_BYTES))) return null;
     try {
-      const { peaks, durationMs } = await phoneRequest<{ peaks: number[]; durationMs: number }>("media.audioPeaks", { path: source, count: EVIDENCE_PEAK_COUNT });
+      // Rune's own decoders first (every format, Ogg and WebM included, which AVFoundation can't read); the app's for the rest.
+      const { peaks, durationMs } = (await enginePeaks(source)) ?? (await phoneRequest<{ peaks: number[]; durationMs: number }>("media.audioPeaks", { path: source, count: EVIDENCE_PEAK_COUNT }));
       if (peaks.length === 0) return null;
-      return { ...base, kind: "audio", peaks, ...(durationMs > 0 ? { durationMs, subtitle: formatDuration(durationMs) } : {}) };
+      return { ...base, title: humanTitleFor(file.drivePath, "audio"), kind: "audio", peaks, ...(durationMs > 0 ? { durationMs, subtitle: formatDuration(durationMs) } : {}) };
     } finally {
       __native.removeFile(source);
     }
-  }
+  };
+  if (kind === "audio") return recording();
   if (kind === "video") {
+    // A WebM or Matroska file with no picture the phone can show is a recording (a browser's voice note): its waveform.
+    const matroska = /\.(webm|mkv)$/i.test(file.drivePath);
     // Streamed from its signed link; a paired computer's video has none this phone can reach.
-    if (owner) return null;
+    if (owner) return matroska ? recording() : null;
     const poster = await phoneRequest<{ path: string; durationMs: number }>("media.videoPoster", {
       url: file.url,
       out: fileName(key, "jpg"),
@@ -222,7 +233,11 @@ const build = async (key: string, file: DriveEvidenceSource, signal: AbortSignal
       token: deviceFilesToken(started),
       width: EVIDENCE_TILE_WIDTH.video,
       height: EVIDENCE_TILE_HEIGHT,
+    }).catch((error: unknown) => {
+      if (matroska) return null;
+      throw error;
     });
+    if (!poster) return recording();
     return {
       ...base,
       kind: "video",

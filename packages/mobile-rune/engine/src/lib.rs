@@ -20,6 +20,8 @@
 
 #![allow(dead_code)]
 
+#[path = "../../../desktop-rune/engine/src/audio_file.rs"]
+mod audio_file;
 #[path = "../../../desktop-rune/engine/src/backdrop.rs"]
 mod backdrop;
 #[path = "../../../desktop-rune/engine/src/engine.rs"]

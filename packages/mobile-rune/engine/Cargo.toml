@@ -20,6 +20,7 @@ rune = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa
 # `stella-wgsl`: Stella's own effect shaders are WGSL text, compiled when first used (`register_wgsl_compiler`).
 rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4", features = ["stella-wgsl"] }
 rune-media = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
 rune-kit = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4", features = ["markdown", "mermaid"] }
 rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }
 rune-fx = { git = "https://github.com/stella-sh/rune", rev = "3ba835602844cfcd31aaa1f5653834e46776d8d4" }

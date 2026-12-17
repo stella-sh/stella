@@ -44,6 +44,8 @@ pub fn route(v: Value) {
         "mark" => reply(rid, Ok(Value::Null)),
         // Durations and posters of local clips (the desktop's), off the engine thread.
         "media.probe" => crate::media::probe(rid, &v),
+        // A clip's length, waveform or WAV copy, read with Rune's own decoders (Ogg and WebM too, which AVFoundation can't).
+        "media.audio" => crate::audio_file::command(rid, &v),
         "stage" => {
             crate::stage::command(&v);
             reply(rid, Ok(Value::Null));

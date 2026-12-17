@@ -15,6 +15,9 @@
 // player), and iOS's (ios/StellaRune/Playback.swift, which can also carry the clip on in Picture in
 // Picture) on binaries that say so (`__native.env.appVideo`). Older iOS binaries leave `<video>`
 // to the engine (Rune's AVPlayer).
+//
+// AVPlayer reads no Ogg (Vorbis, Opus) or WebM audio: on iOS such a clip plays from a WAV copy the engine
+// decodes with Rune's own decoders (`media.audio`, rune-audio), made before the app is told to load it.
 
 import { setAudioHost, setVideoHost } from "../../desktop-rune/host/reconciler";
 import { phoneMedia } from "../../desktop-rune/ui/shell/display/media-tab/phone-media";
@@ -45,6 +48,8 @@ type Clip = {
   muted: boolean;
   /** When this side last told the app to play or pause it (performance.now()): a report crossing that isn't the player resuming by itself. */
   commanded: number;
+  /** Its decoded copy is being made: the app hears of it (with what was asked meanwhile) once that's done. */
+  decoding: boolean;
 };
 
 type Report = { kind: string; n?: number; target?: string | null; time?: number; duration?: number | null; playing?: boolean; advancing?: boolean; buffered?: [number, number][]; error?: string | null };
@@ -103,11 +108,99 @@ function mount(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   if (!src) return;
   const s = settings(p);
   const musicDeck = __native.env.musicOverlap === true && cmd === "playback" && /^music-player-\d+$/.test(s.target ?? "");
-  const clip: Clip = { n, cmd, musicDeck, target: null, src, settings: s, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
+  const decoding = cmd === "playback" && __native.env.platform === "ios" && foreignAudio(src);
+  const clip: Clip = { n, cmd, musicDeck, target: null, src, settings: s, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now(), decoding };
   clips.set(n, clip);
   index(clip, s.target);
   if (clip.playing) arbitrate(clip, s.target);
-  phonePost({ cmd, op: "load", n, src, musicDeck, autoplay: Boolean(p.autoplay), ...output(cmd, s) });
+  if (!decoding) {
+    phonePost({ cmd, op: "load", n, src, musicDeck, autoplay: Boolean(p.autoplay), ...output(cmd, s) });
+    return;
+  }
+  void decodedCopy(src).then((wav) => {
+    if (clips.get(n) !== clip) return;
+    clip.decoding = false;
+    phonePost({ cmd, op: "load", n, src: wav ?? src, musicDeck, autoplay: clip.playing, ...output(cmd, clip.settings) });
+    if (clip.time > 0) phonePost({ cmd, op: "seek", n, time: clip.time });
+  });
+}
+
+const FOREIGN = /\.(ogg|oga|opus|webm|weba|mka)$/i;
+function foreignAudio(src: string): boolean {
+  try {
+    return FOREIGN.test(/^https?:/i.test(src) ? new URL(src).pathname : src);
+  } catch {
+    return false;
+  }
+}
+
+const DECODED_KEEP = 16;
+const decodedDir = () => `${__native.env.caches}/decoded-audio`;
+const decodedIndex = () => `${decodedDir()}/index.json`;
+const decodedJobs = new Map<string, Promise<string | null>>();
+
+function hashOf(s: string): string {
+  let h = 0x811c9dc5;
+  let g = 0x9747b28c;
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+    g = Math.imul(g ^ s.charCodeAt(i), 0x5bd1e995);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0") + (g >>> 0).toString(16).padStart(8, "0");
+}
+
+/** The kept copies, the latest used last; the oldest go past DECODED_KEEP. */
+function keepDecoded(name: string) {
+  let names: string[] = [];
+  try {
+    const parsed = JSON.parse(__native.readText(decodedIndex()) ?? "[]");
+    if (Array.isArray(parsed)) names = parsed.filter((x): x is string => typeof x === "string");
+  } catch {}
+  names = [...names.filter((x) => x !== name), name];
+  while (names.length > DECODED_KEEP) __native.removeFile(`${decodedDir()}/${names.shift()}`);
+  __native.writeFile(decodedIndex(), JSON.stringify(names));
+}
+
+/** A WAV of `src` (a link: fetched first) decoded by the engine, or null when it can't be made. */
+function decodedCopy(src: string): Promise<string | null> {
+  const remote = /^https?:/i.test(src);
+  let key = src;
+  if (remote) {
+    try {
+      const url = new URL(src);
+      key = url.origin + url.pathname;
+    } catch {}
+  }
+  const name = `${hashOf(key)}.wav`;
+  const wav = `${decodedDir()}/${name}`;
+  const pending = decodedJobs.get(wav);
+  if (pending) return pending;
+  const job = (async () => {
+    if (__native.fileSize(wav) > 44) {
+      keepDecoded(name);
+      return wav;
+    }
+    let path = src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src;
+    const fetched = remote ? `${decodedDir()}/${hashOf(key)}.src` : null;
+    try {
+      if (fetched) {
+        const response = await fetch(src);
+        if (!response.ok) return null;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength === 0 || !__native.writeFile(fetched, bytes)) return null;
+        path = fetched;
+      }
+      const made = (await stella.engine.media.audio(path, { wav })).wav ?? null;
+      if (made) keepDecoded(name);
+      return made;
+    } catch {
+      return null;
+    } finally {
+      if (fetched) __native.removeFile(fetched);
+    }
+  })().finally(() => decodedJobs.delete(wav));
+  decodedJobs.set(wav, job);
+  return job;
 }
 
 function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
@@ -125,7 +218,7 @@ function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   clip.settings = s;
   clip.muted = s.muted;
   index(clip, s.target);
-  phonePost({ cmd: clip.cmd, op: "update", n, ...output(clip.cmd, s) });
+  if (!clip.decoding) phonePost({ cmd: clip.cmd, op: "update", n, ...output(clip.cmd, s) });
 }
 
 function unmount(n: number) {
@@ -184,7 +277,7 @@ function command(target: string, op: "play" | "pause" | "seek", time?: number): 
     clip.advancing = false;
     clip.commanded = clip.at;
   }
-  phonePost({ cmd: clip.cmd, op, n: clip.n, ...(op === "seek" ? { time: clip.time } : {}) });
+  if (!clip.decoding) phonePost({ cmd: clip.cmd, op, n: clip.n, ...(op === "seek" ? { time: clip.time } : {}) });
   return snapshot(clip);
 }
 
