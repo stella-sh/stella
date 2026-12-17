@@ -66,8 +66,8 @@ const SEARCH_VOCAB_PAUSE_MS = 250;
 
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected readonly helpers = new HelperDirectory(this.ctx, this.env.ORCHESTRATOR_SESSIONS);
-  readonly helperPermits = new HelperPermits(this.ctx, this.helpers);
   protected readonly depthRecovery = new DepthRecovery(() => this.armAlarmNoLaterThan(Date.now() + 1));
+  readonly helperPermits = new HelperPermits(this.ctx, this.helpers, this.depthRecovery);
   protected firstChatInIsolate = true;
   protected gatewayPreparedInInstance = false;
   protected readonly isolateId = crypto.randomUUID();

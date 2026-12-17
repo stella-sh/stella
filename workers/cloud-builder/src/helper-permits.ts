@@ -1,3 +1,4 @@
+import type { DepthRecovery } from "./orchestrator/depth-recovery.js";
 import { HELPER_MODEL_PERMITS } from "./cloud-harness-settings.js";
 import { type HelperDirectory } from "./helper-directory.js";
 import { sameHost, type HelperHost } from "./helper-host-name.js";
@@ -22,7 +23,11 @@ export class HelperPermits {
   private readonly live = new Set<string>();
   private readonly releasing = new Set<string>();
 
-  constructor(private readonly ctx: DurableObjectState, private readonly directory: HelperDirectory) {}
+  constructor(
+    private readonly ctx: DurableObjectState,
+    private readonly directory: HelperDirectory,
+    private readonly starts: DepthRecovery,
+  ) {}
 
   async acquire(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
@@ -194,7 +199,9 @@ export class HelperPermits {
       }
     });
     // Do not hold the caller open while the next host begins a model operation.
-    for (const [, ticket] of page) this.ctx.waitUntil(this.offer(ticket));
+    // A short generation can return its slot in the very same RPC chain
+    // that offered it. Break return → offer → return before each handoff.
+    for (const [, ticket] of page) this.ctx.waitUntil(this.starts.start(() => this.offer(ticket)));
     await this.directory.arm(PROBE_MS);
   }
 
