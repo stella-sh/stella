@@ -387,11 +387,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         setController: (controller) => {
             state.meetingCaptureController = controller;
         },
-        getAllWindows: () => getAllWindows(context),
-        getRunner: () => lifecycle.getRunner(),
-        setService: (service) => {
-            state.meetingsService = service;
-        },
     });
     const externalOpenerApi = createExternalOpenerApi();
     const systemApi = createSystemApi({
@@ -543,7 +538,17 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     let isDictationActive = () => false;
     let startHandsFreeDictation = () => undefined;
     state.isDictationActive = () => isDictationActive();
-    const isMeetingCaptureActive = async () => Boolean(state.meetingsService?.isRecording());
+    const isMeetingCaptureActive = async () => {
+        const controller = state.meetingCaptureController;
+        if (!controller) return false;
+        try {
+            const status = await controller.status();
+            return Boolean(status && status.available && (status.recording === true || status.paused === true));
+        }
+        catch {
+            return false;
+        }
+    };
     state.isMeetingCaptureActive = isMeetingCaptureActive;
     setLauncherTurnProbe(async () => (await state.stellaHostRunner?.replying?.()) === true);
     if (!state.appSourceService) {
