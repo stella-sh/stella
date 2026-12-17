@@ -1671,11 +1671,9 @@ export class AuthService {
     void this.getAuthToken().catch(() => undefined);
   }
 
-  async getAuthToken(
-    options: { forceRefresh?: boolean; allowStale?: boolean } = {},
-  ): Promise<string | null> {
+  /** Null only when nobody is signed in. Signed in with no token that still works throws, so it never reads as signed out. */
+  async getAuthToken(options: { forceRefresh?: boolean } = {}): Promise<string | null> {
     const forceRefresh = options.forceRefresh === true;
-    const allowStale = options.allowStale !== false;
     const cached = this.getCachedAuthToken();
     if (!forceRefresh && cached) {
       return cached;
@@ -1695,21 +1693,12 @@ export class AuthService {
       return null;
     }
     const last = this.currentScopeAuthToken();
-    if (!last) {
-      return null;
-    }
-    return allowStale || !this.isHostAuthTokenExpired(last) ? last : null;
+    if (last && !this.isHostAuthTokenExpired(last)) return last;
+    throw this.signInUnconfirmed();
   }
 
-  async getBackendToken(request?: { force?: boolean }): Promise<string | null> {
-    if (!request?.force) return await this.getAuthToken();
-    return (await this.refreshRuntimeAuth()).token;
-  }
-
-  async getBackendClientToken(request?: { force?: boolean }): Promise<string | null> {
-    const token = await this.getBackendToken(request);
-    if (token || !this.getBearerToken()) return token;
-    throw new BackendRequestError({
+  private signInUnconfirmed(): BackendRequestError {
+    return new BackendRequestError({
       code: "UNAVAILABLE",
       message: t("desktop.auth.confirmingSignIn"),
       retryable: true,
@@ -1717,9 +1706,11 @@ export class AuthService {
     });
   }
 
-  async whenRuntimeAuthenticated(): Promise<boolean> {
-    await this.awaitPendingResync();
-    return Boolean(await this.getAuthToken());
+  async getBackendToken(request?: { force?: boolean }): Promise<string | null> {
+    if (!request?.force) return await this.getAuthToken();
+    const { token } = await this.refreshRuntimeAuth();
+    if (token || !this.getBearerToken()) return token;
+    throw this.signInUnconfirmed();
   }
 
   async getScheduleScriptAuth(): Promise<{
@@ -1730,7 +1721,7 @@ export class AuthService {
     if (!baseUrl) {
       return null;
     }
-    const authToken = (await this.getAuthToken())?.trim() || null;
+    const authToken = (await this.getAuthToken().catch(() => null))?.trim() || null;
     return authToken && this.isHostAuthTokenFresh(authToken)
       ? { baseUrl, authToken }
       : null;
