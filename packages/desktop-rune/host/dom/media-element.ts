@@ -82,9 +82,11 @@ const touchDataCache = (key: string, entry: DataCacheEntry) => {
 };
 
 const extensionFor = (type: string, url: string) => {
-  const fromUrl = /\.(mp3|wav|m4a|aac|aiff?|caf|ogg|flac|mp4)(?:$|[?#])/i.exec(url)?.[1];
+  const fromUrl = /\.(mp3|wav|m4a|aac|aiff?|caf|ogg|oga|opus|webm|weba|flac|mp4)(?:$|[?#])/i.exec(url)?.[1];
   if (fromUrl) return fromUrl.toLowerCase();
   if (type.includes("wav")) return "wav";
+  if (type.includes("ogg") || type.includes("opus")) return "ogg";
+  if (type.includes("webm")) return "webm";
   if (type.includes("mp4") || type.includes("aac") || type.includes("m4a")) return "m4a";
   return "mp3";
 };

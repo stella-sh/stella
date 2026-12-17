@@ -465,6 +465,9 @@ function VideoView({ filePath }: { filePath: string }) {
     : copyAs
       ? () => void copyAs(filePath, filenameOf(filePath))
       : undefined;
+  // A WebM or Matroska file the video player can't open (AVFoundation reads no WebM) is most often a recording,
+  // a browser's voice note: it plays as one, through the audio player's own decoding.
+  if (failure && /\.(webm|mkv)$/i.test(filePath)) return <AudioView filePath={filePath} />;
   const stageTop = phoneViewer ? insets.safeTop + 6 : 0;
   const stageBottom = phoneViewer ? insets.mediaBottom : 0;
   return (

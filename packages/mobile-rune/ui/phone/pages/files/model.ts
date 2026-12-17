@@ -25,7 +25,7 @@ const kinds = (kind: ThumbnailKind, list: string) => {
 };
 kinds("image", "png jpg jpeg gif webp bmp svg heic heif avif tif tiff");
 kinds("video", "mp4 mov m4v webm");
-kinds("audio", "mp3 wav m4a aac flac ogg");
+kinds("audio", "mp3 wav m4a aac flac ogg oga opus weba");
 kinds("html", "html htm");
 kinds("text", "md markdown txt csv tsv json yaml yml toml xml css scss sql js mjs cjs ts tsx jsx py rb go rs java kt swift c h cc cpp hpp cs php sh zsh bash lua dart log");
 kinds("document", "pdf doc docx xls xlsx ppt pptx");
