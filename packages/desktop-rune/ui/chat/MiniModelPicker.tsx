@@ -152,8 +152,8 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
   const defaultModelId = useMemo(() => buildResolvedModelDefaultsMap(modelDefaults).orchestrator ?? buildModelDefaultsMap(modelDefaults).orchestrator ?? "", [modelDefaults]);
   const isStellaDefaultModel = (id: string) => id === "" || id === "stella/default";
   const stellaDefaultLabel = billingPlan && isPaidBillingPlan(billingPlan)
-    ? `Terra · ${t("app.chat.miniModelPicker.planSuffix")}`
-    : "Muse Spark";
+    ? `Muse Ember · ${t("app.chat.miniModelPicker.planSuffix")}`
+    : "Muse Ember";
   const isStellaPlanModel = committedEngine === "default" && isStellaDefaultModel(currentId);
   const labelForModel = useCallback(
     (id: string) => (id === "" || id === "stella/default" ? stellaDefaultLabel : getModelPickerDisplayLabel(id, modelNamesById)),
