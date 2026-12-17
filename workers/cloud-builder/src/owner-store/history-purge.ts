@@ -65,6 +65,7 @@ const countHot = (db: OwnerDb, count: Count): boolean => {
     const table = historyTables[count.table]!;
     const keys = historyKeys[table];
     const fields = keys.join(",");
+    // sql-binds: at most four historyKeys columns plus thread id and limit.
     const after = count.after ? ` AND (${fields})>(${keys.map(() => "?").join(",")})` : "";
     const query = `SELECT ${fields} FROM ${table} WHERE thread_id=?${after} ORDER BY ${fields}`;
     const args = [count.id, ...(count.after ?? [])];
@@ -93,7 +94,12 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
       // the original per-segment jobs; do not sweep v1 session prefixes or
       // start retiring uploads while a pre-ticket client can still be live.
       const segments = new Set<string>();
-      const removed = reclaimHistoryPage(ctx, "agent_log_records", check.id, segments);
+      const removed = reclaimHistoryPage(ctx, "agent_log_records", check.id, { conversation, segments });
+      if (removed < 0) {
+        quarantineHistory(db, check.id, conversation);
+        delete p.check;
+        return true;
+      }
       if (segments.size) ctx.jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: [...segments] });
       if (removed) {
         budget.left = 0;
@@ -104,7 +110,7 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
     delete p.check;
     return true;
   };
-  if (p.check && !verify()) return false;
+  if (p.check && (!verify() || !budget.left)) return false;
   let left = THREADS;
   while (p.phase < (p.legacy ? directories.indexOf("agent_log_holders") + 1 : directories.length)) {
     const table = directories[p.phase]!;

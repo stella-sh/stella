@@ -69,7 +69,7 @@ export const reclaimHistoryPage = (
   ctx: OwnerContext,
   table: HistoryTable | "agent_log_holders",
   threadId?: string,
-  segments?: Set<string>,
+  legacy?: { conversation: string; segments: Set<string> },
 ): number => {
   const where = threadId === undefined ? "" : " WHERE thread_id = ?";
   const cost =
@@ -82,14 +82,15 @@ export const reclaimHistoryPage = (
           : "2048";
   const ids: number[] = [];
   let bytes = 0;
-  for (const row of ctx.storage.sql.exec<{ id: number; size: number; segment?: string }>(
-    `SELECT rowid AS id,${segments ? "segment," : ""}${cost}+length(cast(thread_id as blob)) AS size FROM ${table}${where} LIMIT ?`,
+  for (const row of ctx.storage.sql.exec<{ id: number; size: number; segment?: string; conversation_id?: string }>(
+    `SELECT rowid AS id,${legacy ? "segment,conversation_id," : ""}${cost}+length(cast(thread_id as blob)) AS size FROM ${table}${where} LIMIT ?`,
     ...(threadId === undefined ? [] : [threadId]),
     CLEANUP_ROWS,
   )) {
+    if (legacy && row.conversation_id !== legacy.conversation) return -1;
     if (ids.length && bytes + row.size > 1024 * 1024) break;
     ids.push(row.id);
-    if (row.segment) segments?.add(row.segment);
+    if (row.segment) legacy?.segments.add(row.segment);
     bytes += row.size;
   }
   if (ids.length) ctx.db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
