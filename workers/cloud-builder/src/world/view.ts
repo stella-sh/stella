@@ -27,8 +27,8 @@ export const saveExpiryMs = (setting: string | undefined): number => {
 };
 
 /**
- * Small files of the whole world (core and every save) live in its Durable Object database, which the platform caps at
- * 10 GB. Past this size new small files go to R2, as larger files always do, so a save never fails for it.
+ * Bypass even the bounded durable buffer while an old database is being evacuated.
+ * The remaining space is for the live index, deletion and migration transactions.
  */
 export const WORLD_DATABASE_BUDGET_BYTES = 8 * 1024 * 1024 * 1024;
 

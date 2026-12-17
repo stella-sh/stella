@@ -315,7 +315,8 @@ export const deriveAgentReport = (
     return;
   }
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
-  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId)) return;
+  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId) ||
+      (db.one("SELECT 1 FROM event_archive") && db.one("SELECT 1 FROM agent_report_outbox WHERE report_id = ?", reportId))) return;
   scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
   const outcome = thread.status as AgentReportOutcome;
   fileReport(db, thread, reportId, outcome, reportText(thread, outcome), now);
@@ -331,7 +332,8 @@ export const fileEarlierAttemptReport = (
   const thread = readThread(db, threadId);
   if (!thread || attemptGeneration >= thread.attempt_generation || !text.trim()) return;
   const reportId = agentReportId(thread.thread_id, attemptGeneration);
-  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId)) return;
+  if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId) ||
+      (db.one("SELECT 1 FROM event_archive") && db.one("SELECT 1 FROM agent_report_outbox WHERE report_id = ?", reportId))) return;
   fileReport(db, { ...thread, attempt_generation: attemptGeneration, status: "completed" }, reportId, "completed", boundReportText(text.trim(), thread.thread_id), now);
 };
 
@@ -391,14 +393,16 @@ const slugsOf = (rows: readonly { detail: string | null }[], key: "slug" | "slug
 };
 
 const tellViews = (db: OwnerDb, threadId: string, conversationId: string, itemId: string, now: number): void => {
+  // Preserve SQLite's single-index seek for MAX(seq) on unsealed accounts.
+  const events = db.one("SELECT 1 FROM event_archive WHERE id=1") ? "agent_workflow_events" : "agent_events";
   const told = db.one<{ seq: number | null }>(
-    "SELECT MAX(seq) AS seq FROM agent_events WHERE thread_id = ? AND kind = ?",
+    `SELECT MAX(seq) AS seq FROM ${events} WHERE thread_id = ? AND kind = ?`,
     threadId,
     VIEWS_TOLD_EVENT,
   )?.seq ?? 0;
   const slugs = slugsOf(
     db.all<{ detail: string | null }>(
-      "SELECT detail FROM agent_events WHERE thread_id = ? AND kind = ? AND seq > ? ORDER BY seq",
+      `SELECT detail FROM ${events} WHERE thread_id = ? AND kind = ? AND seq > ? ORDER BY seq`,
       threadId,
       AGENT_VIEW_EVENT,
       told,
@@ -420,7 +424,7 @@ const tellViews = (db: OwnerDb, threadId: string, conversationId: string, itemId
 const viewsOf = (db: OwnerDbReader, row: OutboxRow): string[] =>
   row.requester_kind !== "conversation"
     ? []
-    : slugsOf(db.all<{ detail: string | null }>("SELECT detail FROM agent_events WHERE event_key = ?", `${VIEWS_TOLD_EVENT}:${row.report_id}`), "slugs");
+    : slugsOf(db.all<{ detail: string | null }>("SELECT detail FROM agent_workflow_events WHERE event_key = ?", `${VIEWS_TOLD_EVENT}:${row.report_id}`), "slugs");
 
 const fileReport = (
   db: OwnerDb,
@@ -1019,7 +1023,7 @@ const deliver = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   } catch (error) {
     const failures =
       (ctx.db.one<{ failures: number }>(
-        "SELECT COUNT(*) AS failures FROM agent_events WHERE event_key > ? AND event_key < ?",
+        "SELECT COUNT(*) AS failures FROM agent_workflow_events WHERE event_key > ? AND event_key < ?",
         `report_failed:${row.report_id}:`,
         `report_failed:${row.report_id};`,
       )?.failures ?? 0) + 1;
@@ -1107,7 +1111,7 @@ const auditReport = async (ctx: OwnerContext, payload: unknown): Promise<void> =
   if (superseded && row.state !== "dropped") return;
   if (row.state === "dropped") {
     const dropped = ctx.db.one<{ detail: string | null }>(
-      "SELECT detail FROM agent_events WHERE event_key = ?",
+      "SELECT detail FROM agent_workflow_events WHERE event_key = ?",
       `report_dropped:${reportId}`,
     );
     let reason = "delivery kept failing";
