@@ -45,7 +45,7 @@ export const STREAMING_PAGES: ProblemPage[] = [
       "Add a Video Capture Device in OBS and choose the card.",
       "PS5: turn off Enable HDCP under Settings > System > HDMI.",
     ],
-    related: ["video/make-gaming-montage", "pc-gaming/hdr-washed-out-windows-11", "pc-gaming/update-graphics-drivers"],
+    related: ["video/reverse-video", "video/sync-video-to-music-beat"],
     lastChecked: "2026-11-24",
   }),
 ];

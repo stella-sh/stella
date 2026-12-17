@@ -555,3 +555,43 @@
   letter-spacing: -0.008em;
   color: var(--h-body);
 }
+
+/* /ai topic pages: the jobs a download can start with (download-button.tsx JobPicker). */
+.hero .jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 640px;
+  margin-top: 22px;
+  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 200ms both;
+}
+
+.hero .jobs p {
+  width: 100%;
+  margin: 0 0 2px;
+  font-size: 14px;
+  color: #606069;
+}
+
+.hero .jobs button {
+  padding: 9px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(10, 10, 13, 0.14);
+  background: white;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 530;
+  color: #32323a;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
+}
+
+.hero .jobs button:hover {
+  border-color: #85858b;
+}
+
+.hero .jobs button[aria-pressed="true"] {
+  background: #edf4ff;
+  border-color: #4878db;
+  color: #234da3;
+}

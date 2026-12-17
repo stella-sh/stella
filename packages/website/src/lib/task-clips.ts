@@ -75,13 +75,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
     h: 960,
     phone: true,
   },
-  "sideloading/install-apk-from-pc-to-android": {
-    id: "guide-sideloading-install-apk-from-pc-to-android",
-    caption: "Three APKs from this PC, installed on Android (an emulator here) and opened.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
   "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram": {
     id: "guide-chats-data-exports-see-who-doesnt-follow-you-back-on-instagram",
     caption: "An Instagram data download in, a file of the 27 accounts that don't follow back out, in under a minute.",

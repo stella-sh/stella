@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { aiPageJob, aiPageJobs, aiPageSource } from "@stella/contracts/ai-page-jobs";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, isInstallGuideId } from "@stella/contracts/install-source";
 import { isSharedViewSlug, SHARED_VIEW_PARAM } from "@stella/contracts/view-share";
@@ -149,12 +150,53 @@ const readGuideParam = (): string | null => {
 export function usePageGuide(explicit?: string): string | undefined {
   const pathname = usePathname();
   const fromParam = useSyncExternalStore(subscribeNoop, readGuideParam, () => null);
+  const job = useContext(PageJobContext);
   if (explicit) return explicit;
+  if (job?.selected) return aiPageSource(job.page, job.selected);
   const match = pathname ? GUIDE_PATH.exec(pathname) : null;
   return match ? `${match[1]}/${match[2]}` : (appPageGuide(pathname) ?? fromParam ?? pageSource(pathname) ?? undefined);
 }
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
+
+/**
+ * The job picked on an /ai topic page (contracts/ai-page-jobs.ts): its downloads then name `ai/<page>--<job>` and
+ * carry the job's prompt as `ask`, so Stella's first chat offers that exact job, ready to send.
+ */
+const PageJobContext = createContext<{ page: string; selected: string | undefined; choose: (job: string | undefined) => void } | null>(null);
+
+/** Wraps an /ai page whose topic lists jobs; every download inside carries the picked one. */
+export function PageJobs({ page, children }: { page: string; children: ReactNode }) {
+  const [selected, choose] = useState<string>();
+  return <PageJobContext.Provider value={aiPageJobs(page).length ? { page, selected, choose } : null}>{children}</PageJobContext.Provider>;
+}
+
+/** The page's jobs as buttons: picking one (or picking it again to clear it) changes what the downloads carry. */
+export function JobPicker({ className, label }: { className?: string; label: string }) {
+  const job = useContext(PageJobContext);
+  if (!job) return null;
+  const { page, selected, choose } = job;
+  return (
+    <div className={className} role="group" aria-label={label}>
+      <p>{label}</p>
+      {aiPageJobs(page).map((entry) => (
+        <button
+          key={entry.id}
+          type="button"
+          title={entry.prompt}
+          aria-pressed={selected === entry.id}
+          onClick={() => {
+            const next = selected === entry.id ? undefined : entry.id;
+            choose(next);
+            if (next) siteEvent("job", aiPageSource(page, next));
+          }}
+        >
+          {entry.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export const FirstTask = createContext<{
   selected: string | undefined;
@@ -175,7 +217,8 @@ export function DownloadTasks({ children }: { children: ReactNode }) {
 export function usePageAsk(explicit?: string): string | undefined {
   const askParam = useSyncExternalStore(subscribeNoop, readAskParam, () => null);
   const task = useContext(FirstTask);
-  return explicit || askParam || task?.selected;
+  const job = useContext(PageJobContext);
+  return explicit || (job?.selected ? aiPageJob(job.page, job.selected)?.prompt : undefined) || askParam || task?.selected;
 }
 
 const SHARE_REF = /^[a-z0-9-]{1,40}$/;

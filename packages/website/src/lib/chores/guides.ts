@@ -59,10 +59,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "downloads/export-youtube-playlist-to-csv",
-      "downloads/spotify-playlist-to-mp3"
-    ],
+    "related": ["downloads/export-youtube-playlist-to-csv", "video/extract-audio-from-mp4"],
     "sources": [
       "https://support.google.com/youtube/answer/56100?hl=en",
       "https://support.google.com/accounts/answer/3024190?hl=en",
@@ -132,11 +129,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "downloads/archive-your-youtube-uploads",
-      "downloads/spotify-playlist-to-mp3",
-      "downloads/download-instagram-reels"
-    ],
+    "related": ["downloads/archive-your-youtube-uploads", "video/extract-audio-from-mp4"],
     "sources": [
       "https://takeout.google.com/?hl=en",
       "https://support.google.com/accounts/answer/3024190?hl=en",
@@ -210,10 +203,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "audio/transcribe-voice-memos-to-text",
-      "audio/split-audio-into-equal-parts"
-    ],
+    "related": ["audio/split-audio-into-equal-parts", "audio/match-voice-volume-across-recordings"],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
       "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg",
@@ -223,8 +213,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       "https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.4",
       "https://github.com/ggml-org/whisper.cpp/blob/v1.8.4/examples/cli/README.md",
       "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
-      "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
-      "https://stella.sh/how/audio/transcribe-voice-memos-to-text.md"
+      "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist"
     ],
     "searchPhrases": [
       "transcribe audio to text with timestamps",
@@ -303,7 +292,6 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "audio/make-audiobook-with-chapters",
-      "audio/remove-background-music-from-video",
       "audio/convert-flac-to-mp3"
     ],
     "sources": [
@@ -376,8 +364,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "audio/split-audio-into-equal-parts",
-      "audio/make-audiobook-with-chapters",
-      "audio/remove-background-music-from-video"
+      "audio/make-audiobook-with-chapters"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -477,8 +464,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "audio/transcribe-audio-with-timestamps",
-      "audio/make-audiobook-with-chapters",
-      "audio/remove-background-music-from-video"
+      "audio/make-audiobook-with-chapters"
     ],
     "sources": [
       "https://formulae.brew.sh/formula/ffmpeg",
@@ -550,10 +536,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "contacts-calendar-email/merge-duplicate-contacts",
-      "downloads/export-youtube-playlist-to-csv"
-    ],
+    "related": ["downloads/export-youtube-playlist-to-csv", "photos-files/find-duplicate-photos"],
     "sources": [
       "https://www.python.org/downloads/",
       "https://docs.python.org/3/using/mac.html",
@@ -625,10 +608,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "photos-files/sort-photos-into-folders-by-date",
-      "photos-files/rename-pdf-files-based-on-content"
-    ],
+    "related": ["photos-files/rename-pdf-files-based-on-content", "photos-files/convert-heic-to-jpg"],
     "sources": [
       "https://github.com/qarmin/czkawka/tree/12.0.2",
       "https://github.com/qarmin/czkawka/releases/tag/12.0.2",
@@ -711,8 +691,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "photos-files/find-duplicate-photos",
-      "photos-files/rename-pdf-files-based-on-content",
-      "photos-files/sort-photos-into-folders-by-date"
+      "photos-files/rename-pdf-files-based-on-content"
     ],
     "sources": [
       "https://support.apple.com/guide/mac-help/zip-and-unzip-files-and-folders-on-mac-mchlp2528/mac",
@@ -941,10 +920,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "video/reverse-video",
-      "video/make-gaming-montage"
-    ],
+    "related": ["video/reverse-video", "video/extract-audio-from-mp4"],
     "sources": [
       "https://ffmpeg.org/download.html",
       "https://ffmpeg.org/ffmpeg.html",
@@ -1115,7 +1091,6 @@ export const CHORE_GUIDES: ChoreGuide[] = [
       ]
     },
     "related": [
-      "photos-files/sort-photos-into-folders-by-date",
       "photos-files/find-duplicate-photos",
       "photos-files/convert-animated-webp-to-gif"
     ],
@@ -1198,10 +1173,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         }
       ]
     },
-    "related": [
-      "photos-files/sort-photos-into-folders-by-date",
-      "photos-files/rename-pdf-files-based-on-content"
-    ],
+    "related": ["photos-files/rename-pdf-files-based-on-content", "photos-files/find-duplicate-photos"],
     "sources": [
       "https://imagemagick.org/script/download.php",
       "https://imagemagick.org/script/command-line-options.php",

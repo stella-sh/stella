@@ -49,7 +49,7 @@ export const HOBBIES_PAGES: ProblemPage[] = [
       "In the free [Gramps](https://github.com/gramps-project/gramps/releases), create a family tree and choose Family Trees, Import.",
       "Choose Reports, Graphical Reports, Descendant Tree, pick the oldest ancestor, save as PDF and print.",
     ],
-    related: ["photos-files/sort-photos-into-folders-by-date", "contacts-calendar-email/merge-duplicate-contacts"],
+    related: ["photos-files/rename-pdf-files-based-on-content", "study/print-flashcards-double-sided"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

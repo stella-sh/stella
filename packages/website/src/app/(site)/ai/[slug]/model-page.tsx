@@ -16,6 +16,7 @@ import { demoFrom } from "@/lib/demo";
 import type { AnswerLink } from "./compare-page";
 import { getEntryById, getNiche, nichePath, type GuideEntry } from "@/lib/problems";
 import { liveCatalogApp } from "@/lib/catalog-apps";
+import { JobPicker, PageJobs } from "@/components/download-button";
 
 const ownClips = (page: AnswerPage) => {
   if (page.run && page.run in RUN_CLIPS) return [RUN_CLIPS[page.run as keyof typeof RUN_CLIPS]];
@@ -48,11 +49,13 @@ export function ModelAnswerPage({
   const app = liveCatalogApp(page.app);
 
   return (
+    <PageJobs page={page.slug}>
     <article className={h.page} data-tone="light" data-bg="#ffffff">
       <header className={h.hero} data-clip="">
         <HowTitle text={page.headline} />
         {page.lede ? <p className={h.sub}>{page.lede}</p> : null}
         <HeroCta desktopOnly={page.kind === "model" || Boolean(page.desktopOnly)} {...(app ? { app } : {})} />
+        {en ? <JobPicker className={h.jobs} label="Pick what Stella does first:" /> : null}
         {own ? (
           <TaskClips clips={own} className={h.heroClip} {...clipLabels} />
         ) : demo ? (
@@ -170,5 +173,6 @@ export function ModelAnswerPage({
       </nav>
       <div className={h.end} />
     </article>
+    </PageJobs>
   );
 }
