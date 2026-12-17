@@ -23,6 +23,7 @@ export const AGENT_LOG_APPEND_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const AGENT_LOG_APPEND_MAX_RECORDS = 200;
 export const AGENT_LOG_READ_MAX_RECORDS = 200;
 export const AGENT_LOG_MOVED_REASON = "agent_log_moved";
+export const AGENT_LOG_OWNERSHIP_CONFLICT_REASON = "agent_log_ownership_conflict";
 export const AGENT_LOG_HISTORY_MISSING_REASON = "agent_log_history_missing";
 
 export const agentLogFirstProvisional = (records: readonly AgentLogRecord[]): number | undefined =>

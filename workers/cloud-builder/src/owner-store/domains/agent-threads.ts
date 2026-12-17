@@ -1,5 +1,7 @@
 import { isCloudClaudeAccountKey, parseCloudModelSwitch, type CloudModelSwitch } from "@stella/contracts/cloud-native-state";
 import { Effect } from "effect";
+import { CARD_COLUMNS, type ThreadCard } from "../thread-card.js";
+import { listPage, directoryCards, getCard, listLinks } from "../dormant-list.js";
 import { registerIncrementalView, type FlushDelta } from "../store.js";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
@@ -39,6 +41,7 @@ import {
   type AgentMoveReason,
   AGENT_MOVE_REASON_TEXT,
   type AgentThreadCalls,
+  type AgentThreadViews,
   type AgentThreadControl,
   type AgentThreadLink,
   type AgentThreadSummary,
@@ -143,6 +146,7 @@ import {
   type OwnerDbReader,
   type OwnerDomain,
   type OwnerJobs,
+  type OwnerViewContext,
 } from "../registry.js";
 import { isSlackConversationId, NOT_SLACK_CONVERSATION_SQL } from "../../slack/conversation-id.js";
 import {
@@ -163,7 +167,7 @@ import {
   turnCredit,
 } from "./starter-debt.js";
 
-type ThreadRow = {
+export type ThreadRow = {
   thread_id: string;
   conversation_id: string;
   owner_generation: string | null;
@@ -378,7 +382,7 @@ export const AGENT_THREADS_DROP_WORKSPACE_FORK_MIGRATION = {
   statements: ["ALTER TABLE agent_threads DROP COLUMN workspace_fork_id"],
 };
 
-const summary = (row: ThreadRow, ownerId: string): AgentThreadSummary => ({
+const summary = (row: ThreadCard, ownerId: string): AgentThreadSummary => ({
   ownerId,
   threadId: row.thread_id,
   conversationId: row.conversation_id,
@@ -1814,9 +1818,9 @@ const moveReplay = (ctx: OwnerContext, args: MoveArgs, request: string): MoveRes
   };
 };
 
-const runsOnClaudeCode = (thread: ThreadRow): boolean => /^claude-code(?:\/|$)/u.test(thread.requested_model?.trim() ?? "");
+const runsOnClaudeCode = (thread: ThreadCard): boolean => /^claude-code(?:\/|$)/u.test(thread.requested_model?.trim() ?? "");
 
-const claudeSignInGone = (device: DeviceDestination | undefined, thread: ThreadRow): boolean =>
+const claudeSignInGone = (device: DeviceDestination | undefined, thread: ThreadCard): boolean =>
   device?.online === true &&
   runsOnClaudeCode(thread) &&
   deviceEngineSignIns(device.availability?.capabilities)?.includes("claude-code") === false;
@@ -1855,7 +1859,24 @@ const executionForCloudMove = async (
   throw new RpcError("CONFLICT", executionUnavailableMessage(candidates[0]!));
 };
 
+// Concurrent retries can both wake the same packed helper, observe the old
+// holder and then race the generation check. Share only identical calls until
+// the durable receipt takes over; changed arguments still take the normal
+// conflict path. The entire post-move bookkeeping must run just once, too.
 const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveResult> => {
+  const key = "agentThreads.move:" + JSON.stringify(args);
+  const pending = ctx.db.memory?.get(key) as Promise<MoveResult> | undefined;
+  if (pending) return await pending;
+  const moving = performOutsideMove(ctx, args);
+  ctx.db.memory?.set(key, moving);
+  try {
+    return await moving;
+  } finally {
+    ctx.db.memory?.delete(key);
+  }
+};
+
+const performOutsideMove = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveResult> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.moveId)) {
     throw new RpcError("BAD_REQUEST", "That move could not be sent. Try again.");
   }
@@ -2044,7 +2065,7 @@ type ThreadExecutor =
   | { kind: "dispatch"; deviceId: string }
   | { kind: "local"; deviceId: string | null };
 
-const threadExecutor = (row: ThreadRow): ThreadExecutor =>
+const threadExecutor = (row: ThreadCard): ThreadExecutor =>
   row.executor_device_id
     ? { kind: "dispatch", deviceId: row.executor_device_id }
     : row.placement === "computer"
@@ -2053,7 +2074,7 @@ const threadExecutor = (row: ThreadRow): ThreadExecutor =>
         ? { kind: "harness" }
         : { kind: "cloud" };
 
-const threadDeviceId = (row: ThreadRow): string | null => {
+const threadDeviceId = (row: ThreadCard): string | null => {
   const executor = threadExecutor(row);
   return executor.kind === "cloud" || executor.kind === "harness" ? null : executor.deviceId;
 };
@@ -2094,35 +2115,8 @@ const agentDirectory = async (
   ctx: OwnerContext,
   args: { conversationId: string; threadIds?: string[] },
 ): Promise<DirectoryResult> => {
-  const rows = new Map<string, ThreadRow>();
-  const asked = [...new Set(args.threadIds ?? [])];
-  const callerIsSlack = isSlackConversationId(args.conversationId);
-  for (const threadId of asked) {
-    const row = readThread(ctx.db, threadId);
-    if (!row) continue;
-    const crossesSlack =
-      callerIsSlack || isSlackConversationId(row.conversation_id)
-        ? args.conversationId !== row.conversation_id
-        : false;
-    if (!crossesSlack) rows.set(row.thread_id, row);
-  }
-  for (const column of ["conversation_id", "origin_conversation_id"] as const) {
-    for (const row of [
-      ...ctx.db.all<ThreadRow>(
-        `SELECT * FROM agent_threads WHERE ${column} = ? AND status IN ${LIVE_STATUSES_SQL}`,
-        args.conversationId,
-      ),
-      ...ctx.db.all<ThreadRow>(
-        `SELECT * FROM agent_threads WHERE ${column} = ?
-          ORDER BY updated_at DESC LIMIT ?`,
-        args.conversationId,
-        DIRECTORY_AGENTS_RECENT,
-      ),
-    ]) {
-      rows.set(row.thread_id, row);
-    }
-  }
-  const devices = [...rows.values()].some((row) => threadDeviceId(row) !== null)
+  const rows = await directoryCards(ctx, args, DIRECTORY_AGENTS_RECENT, LIVE_STATUSES_SQL);
+  const devices = rows.some((row) => threadDeviceId(row) !== null)
     ? await devicePresence(ctx)
     : new Map<string, DeviceDestination>();
   const resolvedDeviceIds = new Map<string, string>();
@@ -2134,7 +2128,7 @@ const agentDirectory = async (
     }
     return resolved;
   };
-  const agents = [...rows.values()].map((row): AgentDirectoryAgentRow => {
+  const agents = rows.map((row): AgentDirectoryAgentRow => {
     const deviceId = threadDeviceId(row);
     const device = deviceId ? devices.get(resolveDevice(deviceId)) : undefined;
     const between = row.status === "running" ? threadIdleWaitOf(row) : undefined;
@@ -6552,11 +6546,11 @@ const conversationThreadRows = (
   conversationId: string,
   filter: string,
   limit: number,
-): ThreadRow[] => {
-  const rows = new Map<string, ThreadRow>();
+): ThreadCard[] => {
+  const rows = new Map<string, ThreadCard>();
   for (const column of ["conversation_id", "origin_conversation_id"] as const) {
-    for (const row of db.all<ThreadRow>(
-      `SELECT * FROM agent_threads WHERE ${column} = ?${filter}
+    for (const row of db.all<ThreadCard>(
+      `SELECT ${CARD_COLUMNS},result_json,error_message FROM agent_threads WHERE ${column} = ?${filter}
         ORDER BY updated_at DESC, thread_id DESC LIMIT ?`,
       conversationId,
       limit,
@@ -6594,7 +6588,7 @@ const conversationThreadLinks = (db: OwnerDbReader, conversationId: string, limi
 
 const presentedSummary = (
   db: OwnerDbReader,
-  row: ThreadRow,
+  row: ThreadCard,
   ownerId: string,
   resolvedDevices?: Map<string, string>,
 ): AgentThreadSummary => {
@@ -6612,6 +6606,18 @@ const presentedSummary = (
     ...(runsOnDeviceId ? { runsOnDeviceId } : {}),
   };
   return endedWaiting(row) ? { ...presented, status: "waiting" } : presented;
+};
+
+const boundedPage = (ctx: OwnerViewContext, args: AgentThreadViews["agentThreads.forConversation"]["args"]) => {
+  const page = listPage(ctx, args, args.limit ?? 30);
+  return page?.then(({cards, ...info}) => {
+    const resolvedDevices = new Map<string, string>();
+    const threads = cards.map(({row, deferred}) => {
+      const value = presentedSummary(ctx.db, row, ctx.ownerId, resolvedDevices);
+      return deferred ? {...value, resultDeferred: true as const} : value;
+    });
+    return {threads, ...info};
+  });
 };
 
 const runningThreads = (db: OwnerDbReader, ownerId: string, conversationId: string): AgentThreadSummary[] => {
@@ -7124,7 +7130,10 @@ export const agentThreadsDomain = {
       read: (ctx, args) => runningThreads(ctx.db, ctx.ownerId, args.conversationId),
     },
     "agentThreads.forConversation": {
+      readAsync: boundedPage,
       parse: object({
+        fullResults: optional(literal(true)),
+        before: optional(object({updatedAt: number({int: true}), threadId: id(256)})),
         conversationId: id(),
         limit: optional(number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX })),
       }),
@@ -7141,6 +7150,7 @@ export const agentThreadsDomain = {
       },
     },
     "agentThreads.recent": {
+      readAsync: (ctx, args) => boundedPage(ctx, args)?.then(({threads}) => threads),
       parse: object({
         conversationId: id(),
         limit: number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX + 1 }),
@@ -7156,6 +7166,7 @@ export const agentThreadsDomain = {
       },
     },
     "agentThreads.links": {
+      readAsync: (ctx, args) => listLinks(ctx, args, args.limit ?? CONVERSATION_AGENT_THREADS_MAX),
       parse: object({
         conversationId: id(),
         limit: optional(number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX })),
@@ -7166,6 +7177,10 @@ export const agentThreadsDomain = {
       read: (ctx, args) => conversationThreadLinks(ctx.db, args.conversationId, args.limit ?? CONVERSATION_AGENT_THREADS_MAX),
     },
     "agentThreads.get": {
+      readAsync: (ctx, args) => {
+        const resolved = isPlacementThreadId(args.threadId) ? placementAliasThreadId(ctx.db, args.threadId, args.conversationId) : null;
+        return getCard(ctx, args, resolved)?.then((row) => row ? presentedSummary(ctx.db, row, ctx.ownerId) : null);
+      },
       parse: object({ conversationId: id(), threadId: id() }),
       tables: ["agent_threads", "device_successors"],
       scopes: (args) => [
@@ -7359,7 +7374,9 @@ export const agentThreadsDomain = {
 // Incremental live-view support for agentThreads.* views.
 // On scoped single-thread writes, fetches only the changed thread rows once per flush
 // (shared across all agentThreads.* views in the same flush) instead of rescanning up to 1,000 rows per view.
-const INCREMENTAL_MAX_DIRTY_THREADS = 50;
+// A changed row can carry a 1M-character report. Rescan the bounded window
+// rather than fetching a whole batch of unrelated results on a bulk update.
+const INCREMENTAL_MAX_DIRTY_THREADS = 2;
 const FLUSH_CACHE_THREADS_KEY = "agent_threads:rows";
 const FLUSH_CACHE_DEVICES_KEY = "device_successors:resolved";
 

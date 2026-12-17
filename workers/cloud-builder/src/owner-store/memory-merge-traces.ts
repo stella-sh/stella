@@ -1,4 +1,5 @@
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
+import { eraseDormant } from './dormant-threads.js';
 import { eraseEvents } from './event-archive.js';
 import { deleteThreadHistory } from "./history-routes.js";
 import { eraseAgentThreadSessions, freshThreadSessionErase, type ThreadSessionEraseProgress } from "./purge.js";
@@ -155,6 +156,7 @@ export const purgeAgentThreadTraces = async (
     ctx.db.run("DELETE FROM agent_cancel_receipts WHERE thread_id = ?", threadId);
     ctx.db.run("DELETE FROM agent_hosted_turns WHERE thread_id = ?", threadId);
     ctx.db.run("DELETE FROM usage_limit_pauses WHERE thread_id = ?", threadId);
+    eraseDormant(ctx.db, ctx.jobs, 'thread', threadId);
     eraseEvents(ctx.db, ctx.jobs, 'thread', threadId);
     ctx.db.run("DELETE FROM agent_events WHERE thread_id = ?", threadId);
     if (ctx.db.one("SELECT 1 FROM history_enabled")) deleteThreadHistory(ctx.db, ctx.jobs, threadId);

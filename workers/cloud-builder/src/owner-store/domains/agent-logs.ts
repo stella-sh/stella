@@ -25,8 +25,8 @@ import {
 import { array, json, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import { assertHistoryWrite, ownsHistory } from "../history-owner.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
+import { assertHistoryWrite } from "../history-owner.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { sha256Hex } from "../../hash.js";
 import { log } from "../../build-session/shared/keys.js";
 
@@ -111,7 +111,7 @@ const AGENT_LOG_RECLAIM_ROWS = 2_000;
 const AGENT_LOG_RECLAIM_CONTINUE_MS = 5_000;
 const SEGMENT_MAX_RECORDS = 200;
 const SEGMENT_MAX_BYTES = 384 * 1024;
-const SEGMENTS_PER_PASS = 10;
+const SEGMENTS_PER_PASS = 5;
 
 type SegmentBody = { threadId: string; records: Array<[number, string]> };
 
@@ -214,12 +214,19 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
   // budget. Never hold the foreground input gate while another job owns it.
   const memory = ctx.db.memory;
   const slot = "owner.archiveWorking";
-  if (memory?.has(slot)) {
+  if (memory?.has(slot) || Number(memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, Date.now() + 5000, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
     return;
   }
   memory?.set(slot, true);
-  try { await archiveLegacyPage(ctx); } finally { memory?.delete(slot); }
+  try {
+    await archiveLegacyPage(ctx);
+  } finally {
+    memory?.delete(slot);
+    // A completed foreground mover can otherwise be followed immediately by
+    // a second archive job in the same alarm before scratch is released.
+    memory?.set("owner.archiveCooldown", Date.now() + 350);
+  }
 };
 
 const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
@@ -229,6 +236,7 @@ const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
   const reclaiming = reclaimEmptiedRecords(ctx);
   let moved = 0;
   for (let pass = 0; pass < SEGMENTS_PER_PASS; pass += 1) {
+    if (ctx.db.memory?.has("owner.archiveReadTail")) break;
     const cutoff = ctx.now - inlineMs(ctx);
     const oldest = ctx.db.one<{ thread_id: string }>(
       `SELECT thread_id FROM agent_log_holders
@@ -345,7 +353,7 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) return;
   // Migrated threads can still reference v1 objects with no gate rows.
-  if (ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) return;
+  if (ctx.db.one("SELECT 1 AS busy FROM history_enabled LIMIT 1")) return;
   const cursor = (payload as { cursor?: unknown } | null)?.cursor;
   const prefix = await agentLogsPrefix(ctx.ownerId);
   const listed = await bucket.list({
@@ -375,7 +383,7 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
       ) !== null;
     if (!named) orphans.push(object.key);
   }
-  if (orphans.length > 0 && !ctx.db.one("SELECT 1 AS busy FROM history_routes LIMIT 1")) await bucket.delete(orphans);
+  if (orphans.length > 0 && !ctx.db.one("SELECT 1 AS busy FROM history_enabled LIMIT 1")) await bucket.delete(orphans);
   log("info", "agent_logs_orphans_swept", {
     listed: listed.objects.length,
     deleted: orphans.length,
@@ -867,30 +875,6 @@ const threadHistory = async (
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };
-};
-
-const SEGMENT_DELETE_BATCH = 500;
-export const deleteConversationAgentLogs = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  const threads = db
-    .all<{ thread_id: string }>("SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?", conversationId)
-    .map((row) => row.thread_id)
-    .filter((thread) => ownsHistory(db, thread, conversationId));
-  const segments: string[] = [];
-  for (const threadId of threads) {
-    for (const row of db.all<{ segment: string }>(
-      "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
-      threadId,
-    )) {
-      segments.push(row.segment);
-    }
-  }
-  for (let index = 0; index < segments.length; index += SEGMENT_DELETE_BATCH) {
-    jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments.slice(index, index + SEGMENT_DELETE_BATCH) });
-  }
-  for (const threadId of threads) {
-    db.run("DELETE FROM agent_log_records WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
-    db.run("DELETE FROM agent_log_holders WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
-  }
 };
 
 const threadIdArg = string({ min: 1, max: 256 });

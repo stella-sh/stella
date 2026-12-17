@@ -1,4 +1,5 @@
 import { RpcError } from "./errors.js";
+import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
@@ -156,12 +157,30 @@ export const coldThrough = (db: OwnerDbReader, threadId: string) =>
 const pageUnavailable = () => new RpcError("UNAVAILABLE", "Archived events are temporarily unavailable. Retry from the same cursor.", {
   retryable: true,
 });
+// Read keys and sizes first, never materialize all 201 event patches to
+// decide how many fit. A single large event must still advance the cursor.
+export const hotEventPage = (db: OwnerDbReader, thread: string, after: number, limit: number) => {
+  const sizes = db.all<{bytes: number}>(
+    `SELECT ${cost("agent_events")} bytes FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?`,
+    thread, after, limit,
+  );
+  let take = 0, used = 0;
+  for (const row of sizes) {
+    if (take && used + row.bytes > 512 * 1024) break;
+    used += row.bytes;
+    take++;
+  }
+  const rows = db.all<EventRow>(
+    "SELECT * FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?", thread, after, take,
+  );
+  return { rows, more: take < sizes.length };
+};
 export const readEventPage = async (
   ctx: Read,
   args: { threadId: string; after?: number },
   through: number,
   limit: number,
-): Promise<{ rows: EventRow[]; truncated: boolean }> => {
+): Promise<{ rows: EventRow[]; more: boolean }> => {
   const { threadId } = args,
     after = args.after ?? 0,
     db = ctx.db;
@@ -170,20 +189,22 @@ export const readEventPage = async (
   if (!st || !name) throw pageUnavailable();
   // Snapshot the hot suffix before yielding. Seal can now run in either order,
   // but a single read can neither skip nor double-observe a boundary record.
-  const hot = db.all<EventRow>(
-    "SELECT * FROM agent_events WHERE thread_id=? AND seq>? ORDER BY seq LIMIT ?",
-    threadId,
-    after,
-    limit,
-  );
+  const {rows: hot, more: hotMore} = hotEventPage(db, threadId, after, limit);
   let cold: EventRow[] = [];
+  let coldMore = false;
   try {
-    if (after < through) cold = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
+    if (after < through) {
+      const page = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
+      cold = page.rows;
+      coldMore = page.more;
+    }
   } catch {
     throw pageUnavailable();
   }
-  let suffix = hot;
-  if (cold.length < limit && hot.length) {
+  // A partial archived prefix must never be followed by newer hot rows:
+  // resuming after those would permanently skip the intervening events.
+  let suffix = coldMore ? [] : hot;
+  if (!coldMore && cold.length < limit && hot.length) {
     try {
       const known = await lookup(
         ctx,
@@ -207,9 +228,11 @@ export const readEventPage = async (
     cold = cold.filter(visible);
     suffix = suffix.filter(visible);
   }
+  const more = hotMore || coldMore || (suffix.length < hot.length && hot.length === limit);
+  if (more && !cold.length && !suffix.length) throw pageUnavailable();
   return {
     rows: [...cold, ...suffix].slice(0, limit),
-    truncated: suffix.length < hot.length && hot.length === limit,
+    more,
   };
 };
 
@@ -305,6 +328,11 @@ const keepFact = (db: OwnerDb, e: EventRow, now: number) => {
       .filter((k) => detail[k] !== undefined)
       .map((k) => [k, detail[k]]),
   );
+  if(e.kind==='resumed' && typeof detail.from==='string' && e.thread_id){
+    const task=db.one<{parent_thread_id:string|null;conversation_id:string;origin_conversation_id:string|null}>(
+      'SELECT parent_thread_id,conversation_id,origin_conversation_id FROM agent_threads WHERE thread_id=?',e.thread_id);
+    if(task)projected.starter=sentByStarter({parentThreadId:task.parent_thread_id,conversationIds:[task.conversation_id,task.origin_conversation_id]},detail.from);
+  }
   const oldError = e.kind === "canceled" && e.thread_patch ? JSON.parse(e.thread_patch)?.error_message : null;
   db.run(
     "INSERT OR IGNORE INTO event_health VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -372,17 +400,26 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
 };
 /** A deletion only concerns rows at or below the then-current sequence. A
  * reused helper/conversation id gets a new suffix, never the old body. */
-export const eraseEvents = (db: OwnerDb, jobs: OwnerJobs, type: EventErase["type"], target: string) => {
+export type EventCutoff = { root: string; highest: number };
+export const eventCutoff = (db: OwnerDbReader) => db.one<EventCutoff>("SELECT root,highest FROM event_archive WHERE id=1");
+export const eraseEvents = (
+  db: OwnerDb,
+  jobs: OwnerJobs,
+  type: EventErase["type"],
+  target: string,
+  cutoff = eventCutoff(db),
+) => {
+  if (!cutoff || state(db)?.root !== cutoff.root) return;
   const column = type === "thread" ? "thread_id" : "conversation_id";
-  for (const table of ["event_facts", "event_health"]) db.run(`DELETE FROM ${table} WHERE ${column}=?`, target);
-  if (type === "thread") db.run("DELETE FROM event_cold WHERE thread_id=?", target);
-  if (!state(db)) return;
+  for (const table of ["event_facts", "event_health"]) db.run(`DELETE FROM ${table} WHERE ${column}=? AND seq<=?`, target, cutoff.highest);
+  if (type === "thread") db.run("DELETE FROM event_cold WHERE thread_id=? AND through<=?", target, cutoff.highest);
   db.run("UPDATE event_archive SET fence=fence+1 WHERE id=1");
   db.run(
-    `DELETE FROM event_seal WHERE EXISTS(SELECT 1 FROM agent_events WHERE ${column}=? AND seq IN (SELECT value FROM json_each(event_seal.seqs)))`,
+    `DELETE FROM event_seal WHERE EXISTS(SELECT 1 FROM agent_events WHERE ${column}=? AND seq<=? AND seq IN (SELECT value FROM json_each(event_seal.seqs)))`,
     target,
+    cutoff.highest,
   );
-  db.run("INSERT INTO event_erases(type,target,through) SELECT ?,?,highest FROM event_archive WHERE id=1", type, target);
+  db.run("INSERT INTO event_erases(type,target,through) VALUES(?,?,?)", type, target, cutoff.highest);
   jobs.schedule(EVENT_ERASE, 0, {}, { id: EVENT_ERASE });
 };
 
@@ -452,7 +489,7 @@ export const sealJob = (ctx: OwnerContext) => {
   const db = ctx.db;
   if (!state(db) || readOwnerState(db).purge) return;
   ctx.jobs.schedule(EVENT_COPY, Date.now() + 5000, {}, { id: EVENT_COPY });
-  if (db.memory?.has(WORKING)) {
+  if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(EVENT_COPY, Date.now() + 750, {}, { id: EVENT_COPY });
     return;
   }
@@ -474,6 +511,7 @@ export const sealJob = (ctx: OwnerContext) => {
         start - 90 * DAY,
       );
       for (let i = 0; i < 64 && moved < 400 && Date.now() - start < 3800; i++) {
+        if (db.memory?.has("owner.archiveReadTail")) break;
         const count = await sealEvents(ctx);
         if (!count) {
           if (!db.one("SELECT 1 FROM event_erases LIMIT 1") && readOwnerState(db).writable) {
@@ -490,12 +528,14 @@ export const sealJob = (ctx: OwnerContext) => {
           break;
         }
         moved += count;
+        if (db.memory?.has("owner.archiveReadTail")) break;
         await scheduler.wait(20);
       }
     } catch (err) {
       console.warn("event_archive_deferred", String(err));
     } finally {
       db.memory?.delete(WORKING);
+      db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       if (moved) console.log(JSON.stringify({ event: "event_seal", moved, ms: Date.now() - start }));
     }
   };

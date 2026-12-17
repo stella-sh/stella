@@ -231,25 +231,37 @@ const signature = async (
   };
 };
 
-export const signR2Request = async (
+/** A bucket operation, never a presigned client URL. The parameter order and
+ * RFC 3986 escapes are part of the SigV4 canonical request. */
+export const signR2MultipartList = (signer: R2S3Signer, prefix: string) => {
+  const { origin, encodedBucket } = validatedEndpointAndBucket(signer.endpoint, signer.bucket);
+  const url = new URL(`${origin}/${encodedBucket}`);
+  url.search = `encoding-type=url&max-uploads=25&prefix=${encodeRfc3986(prefix)}&uploads=`;
+  return signRequest(signer, url, { method: "GET", payloadHash: EMPTY_PAYLOAD_SHA256 });
+};
+
+type SignedRequest = {
+  method: "PUT" | "DELETE" | "GET" | "HEAD";
+  payloadHash: string;
+  headers?: Record<string, string>;
+  now?: number;
+};
+
+export const signR2Request = (signer: R2S3Signer, args: SignedRequest & { key: string | { listUploadsUnder: string } }) => {
+  if (typeof args.key === "string") return signRequest(signer, r2ObjectUrl(signer, args.key), args);
+  if (args.method !== "GET" || !args.key.listUploadsUnder) throw new Error("Invalid R2 upload listing.");
+  const { origin, encodedBucket } = validatedEndpointAndBucket(signer.endpoint, signer.bucket);
+  const url = new URL(`/${encodedBucket}`, origin);
+  // Workspace cleanup expects the non-percent-encoded response; Drive decodes it explicitly.
+  url.search = `max-uploads=32&prefix=${encodeRfc3986(args.key.listUploadsUnder)}&uploads=`;
+  return signRequest(signer, url, args);
+};
+
+const signRequest = async (
   signer: R2S3Signer,
-  args: {
-    method: "PUT" | "DELETE" | "GET" | "HEAD";
-    key: string | { listUploadsUnder: string };
-    payloadHash: string;
-    headers?: Record<string, string>;
-    now?: number;
-  },
+  url: URL,
+  args: SignedRequest,
 ): Promise<{ url: string; headers: Record<string, string> }> => {
-  let url: URL;
-  if (typeof args.key === "string") url = r2ObjectUrl(signer, args.key);
-  else {
-    if (args.method !== "GET" || !args.key.listUploadsUnder) throw new Error("Invalid R2 upload listing.");
-    const { origin, encodedBucket } = validatedEndpointAndBucket(signer.endpoint, signer.bucket);
-    url = new URL(`/${encodedBucket}`, origin);
-    // SigV4 sorts canonical query parameters by their RFC 3986 encoded name.
-    url.search = `max-uploads=32&prefix=${encodeRfc3986(args.key.listUploadsUnder)}&uploads=`;
-  }
   const amzDate = amzDateOf(args.now ?? Date.now());
   const signed: Record<string, string> = {
     host: url.host,
