@@ -11,7 +11,7 @@ import { Icon, Icons } from "../../kit";
 import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
 import { onPhone } from "../../shell/phone";
-import type { Layout } from "../../../host/rune-jsx/props";
+import type { InputProps as RuneInputProps, Layout } from "../../../host/rune-jsx/props";
 
 /** The phone ask card's corner, concentric with the composer pill around it. */
 const ASK_CARD_RADIUS = 22;
@@ -113,21 +113,30 @@ export function UserAskTiming({ ask, label }: { ask: UserAsk; label?: (remaining
   );
 }
 
-type FieldInput = { type: string; maxLength?: number };
+type FieldInput = { type: string; maxLength?: number } & Pick<RuneInputProps, "inputMode" | "autofill" | "autocapitalize" | "autocorrect">;
+
+/** Logins, codes and card details are typed as is: no autocorrect or capitals, and the keyboard that fits. */
+const AS_TYPED = { autocapitalize: "none", autocorrect: false } as const;
 
 const inputPropsForField = (field: UserAskField): FieldInput => {
   const masked = field.type === "secret" ? "password" : "text";
   switch (userAskFieldInputKind(field)) {
     case "one_time_code":
-      return { type: "text", maxLength: 12 };
+      return { type: "text", maxLength: 12, autofill: "one-time-code", ...AS_TYPED };
     case "card_number":
-      return { type: masked, maxLength: 23 };
+      return { type: masked, maxLength: 23, inputMode: "numeric" };
     case "card_expiry":
-      return { type: "text", maxLength: 7 };
+      return { type: "text", maxLength: 7, ...AS_TYPED };
     case "card_cvc":
-      return { type: masked, maxLength: 4 };
+      return { type: masked, maxLength: 4, inputMode: "numeric" };
     case "postal_code":
-      return { type: masked, maxLength: 12 };
+      return { type: masked, maxLength: 12, autofill: "postal-code", autocapitalize: "characters", autocorrect: false };
+    case "email":
+      return { type: masked, inputMode: "email", autofill: "email" };
+    case "username":
+      return { type: masked, autofill: "username", ...AS_TYPED };
+    case "password":
+      return { type: masked, autofill: "current-password", ...AS_TYPED };
     default:
       return { type: masked };
   }
@@ -301,6 +310,10 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
             type={input.type}
             maxLength={input.maxLength}
             spellCheck={false}
+            inputMode={input.inputMode}
+            autoComplete={input.autofill}
+            autoCapitalize={input.autocapitalize}
+            autoCorrect={input.autocorrect === undefined ? undefined : input.autocorrect ? "on" : "off"}
             placeholder={field.placeholder}
             value={value}
             disabled={busy}

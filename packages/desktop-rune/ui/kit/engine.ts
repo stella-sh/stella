@@ -15,6 +15,9 @@ export const engine = {
     void e?.reduceMotion?.(pref).catch(() => {});
     return e !== undefined;
   },
+  locale(tag: string, dir: "ltr" | "rtl") {
+    void api()?.locale?.(tag, dir).catch(() => {});
+  },
   webviewColorScheme(dark: boolean) {
     void api()?.webview.colorScheme(dark).catch(() => {});
   },

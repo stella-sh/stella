@@ -187,7 +187,7 @@ export function CloudMemoryWipeSettings() {
           <DialogDescription>
               {t("settings.cloudMemory.wipe.finalBody", { word: CONFIRM_WORD })}
             </DialogDescription>
-          <TextField id="cloud-memory-wipe-confirm" label={t("settings.cloudMemory.wipe.typeToConfirm", { word: CONFIRM_WORD })} value={confirmationText} onValueChange={setConfirmationText} spellcheck={false} />
+          <TextField id="cloud-memory-wipe-confirm" label={t("settings.cloudMemory.wipe.typeToConfirm", { word: CONFIRM_WORD })} value={confirmationText} onValueChange={setConfirmationText} spellcheck={false} autocorrect={false} autocapitalize="characters" />
           <row w="full" justify="end" gap={8} px={24} pb={20}>
             <Button size="lg" onPress={closeConfirmation}>{t("common.cancel")}</Button>
             <Button variant="destructive" size="lg" onPress={confirmWipe} disabled={confirmationText !== CONFIRM_WORD || disabled}>{t("settings.cloudMemory.wipe.erasePermanently")}

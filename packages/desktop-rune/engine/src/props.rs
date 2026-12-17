@@ -855,6 +855,15 @@ pub struct Props {
     pub multiline: bool,
     pub secure: bool,
     pub spellcheck: Option<bool>,
+    /// HTML `inputmode` (`text`, `email`, `url`, `search`, `numeric`, `decimal`, `tel`, `none`): the
+    /// on-screen keyboard a phone shows, and whether the field holds prose.
+    pub input_mode: Option<String>,
+    /// HTML `autocapitalize` (`none`, `words`, `sentences`, `characters`); unset follows `input_mode`.
+    pub autocapitalize: Option<String>,
+    /// HTML `autocorrect`: the on-screen keyboard's corrections and suggestions; unset follows `input_mode`.
+    pub autocorrect: Option<bool>,
+    /// HTML `autocomplete` token (`email`, `username`, `one-time-code`, `postal-code`, …) the OS fills from.
+    pub autofill: Option<String>,
     pub read_only: bool,
     pub select_on_focus: bool,
     pub caret_color: Option<C>,

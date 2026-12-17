@@ -303,6 +303,8 @@ export function ComposerTextarea({ dictationPartial = "", tone = "default", disa
         marks={marks}
         multiline
         spellcheck
+        autocorrect
+        autocapitalize="sentences"
         readOnly={disabled}
         color={phoneInk ? "transparent" : foreground}
         placeholderColor={phone ? readablePlaceholder(tokens) : tokens.c.textWeaker}

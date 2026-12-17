@@ -338,6 +338,15 @@ export type InputProps = Omit<TextProps, "onKey"> & {
   /** Controlled value. Echoes of what the engine reported are recognised, so typing never races. */
   value?: string;
   multiline?: boolean; secure?: boolean; spellcheck?: boolean; readOnly?: boolean; selectOnFocus?: boolean;
+  /** HTML `inputmode`: the phone keyboard (`email` has @, `url` has / and .com, `numeric` is a keypad). Anything but
+   * `text` and `search` isn't prose: no spellcheck unless asked, and no autocorrect or capitals on a phone. */
+  inputMode?: "text" | "email" | "url" | "search" | "numeric" | "decimal" | "tel" | "none";
+  /** HTML `autocapitalize`, for an on-screen keyboard; unset follows `inputMode` (sentences for text). */
+  autocapitalize?: "none" | "words" | "sentences" | "characters";
+  /** HTML `autocorrect`: an on-screen keyboard's corrections and suggestions; unset follows `inputMode`. */
+  autocorrect?: boolean;
+  /** HTML `autocomplete`: what the OS offers to fill (saved email, password, a texted code). */
+  autofill?: "off" | "username" | "email" | "current-password" | "new-password" | "one-time-code" | "name" | "given-name" | "family-name" | "organization" | "tel" | "url" | "street-address" | "postal-code";
   caretColor?: Color;
   onInput?: (value: string) => void;
   /** Enter (Shift+Enter types a newline in a multiline field). */

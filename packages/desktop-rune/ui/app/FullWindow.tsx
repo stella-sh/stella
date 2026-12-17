@@ -2,6 +2,7 @@ import { LookRuntime } from "../looks/LookRuntime";
 import { memo, useContext, useEffect, type ReactNode } from "react";
 import { BackendAuthProvider } from "@/global/auth/BackendAuthProvider";
 import { I18nProvider } from "@/shared/i18n/RemoteI18nProvider";
+import { engine } from "../kit/engine";
 import { useLocale } from "@/shared/i18n/I18nProvider";
 import { localeDir } from "@stella/contracts/locales";
 import { BootstrapStateProvider } from "@/bootstrap/bootstrap-state";
@@ -93,7 +94,10 @@ function App() {
     return () => window.clearTimeout(timer);
   }, []);
   const transitionLook = useUpdateTransitionAppLook();
-  const dir = localeDir(useLocale());
+  const locale = useLocale();
+  const dir = localeDir(locale);
+  // The engine's text takes the interface language too: Han text in a Japanese interface draws in Japanese fonts.
+  useEffect(() => engine.locale(locale, dir), [locale, dir]);
   return (
     <>
     <col id="app" w="full" h="full" fill={windowPaints ? undefined : t.c.background} dir={dir} {...transitionLook}>

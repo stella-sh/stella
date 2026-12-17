@@ -117,6 +117,8 @@ export function MagicLinkAuthFlow({
           value={email}
           onValueChange={setEmail}
           onSubmit={onSubmit}
+          inputMode="email"
+          autofill="email"
           spellcheck={false}
           autoFocus={autoFocus}
         />
