@@ -7,6 +7,7 @@ import { T, useInk } from "./text";
 import { useTextBase } from "./scope";
 import { TimeInput } from "./time-input";
 import { useDismissLayer } from "../dismiss-layer";
+import type { InputProps as RuneInputProps } from "../../../host/rune-jsx/props";
 
 export type SwitchProps = Omit<Style, "id"> & {
   id?: string;
@@ -172,11 +173,25 @@ export type InputProps = Style & {
   field?: boolean;
 };
 
+const INPUT_MODES = new Set(["text", "email", "url", "search", "numeric", "decimal", "tel", "none"]);
+const AUTOFILLS = new Set(["off", "username", "email", "current-password", "new-password", "one-time-code", "name", "given-name", "family-name", "organization", "tel", "url", "street-address", "postal-code"]);
+
+/** The DOM's `inputMode`, `autoCapitalize`, `autoCorrect` and `autoComplete` as `<input>`'s keyboard hints (unknown values left out). */
+function keyboardHints(p: Pick<InputProps, "autoComplete" | "autoCorrect" | "autoCapitalize" | "inputMode">): Pick<RuneInputProps, "inputMode" | "autocapitalize" | "autocorrect" | "autofill"> {
+  const caps = p.autoCapitalize === "off" ? "none" : p.autoCapitalize === "on" ? "sentences" : p.autoCapitalize;
+  return {
+    inputMode: p.inputMode && INPUT_MODES.has(p.inputMode) ? (p.inputMode as RuneInputProps["inputMode"]) : undefined,
+    autocapitalize: caps === "none" || caps === "words" || caps === "sentences" || caps === "characters" ? caps : undefined,
+    autocorrect: p.autoCorrect === undefined ? undefined : p.autoCorrect !== "off",
+    autofill: p.autoComplete && AUTOFILLS.has(p.autoComplete) ? (p.autoComplete as RuneInputProps["autofill"]) : undefined,
+  };
+}
+
 const KEYS = ["Escape"];
 const PASSED_KEYS = ["ArrowUp", "ArrowDown", "Tab", "shift+Tab"];
 
 /** An `<input>` / `<textarea>` with the DOM handler shapes desktop-ui passes (`onChange(e)`, `onKeyDown(e)`); Enter submits the enclosing form. */
-export function Input({ field = false, value, defaultValue, type, disabled, readOnly, autoFocus, multiline, onChange, onInput, onKeyDown, onFocus, onBlur, placeholder, placeholderColor, spellCheck, id, "aria-label": aria, className: _c, rows, maxLength, name: _n, autoComplete: _a, autoCorrect: _ac, autoCapitalize: _ap, inputMode: _im, min: _min, max: _max, step: _s, "aria-invalid": _ai, onPaste: _p, ...style }: InputProps) {
+export function Input({ field = false, value, defaultValue, type, disabled, readOnly, autoFocus, multiline, onChange, onInput, onKeyDown, onFocus, onBlur, placeholder, placeholderColor, spellCheck, id, "aria-label": aria, className: _c, rows, maxLength, name: _n, autoComplete, autoCorrect, autoCapitalize, inputMode, min: _min, max: _max, step: _s, "aria-invalid": _ai, onPaste: _p, ...style }: InputProps) {
   const t = useTokens();
   const base = useTextBase();
   const ink = useInk();
@@ -221,6 +236,7 @@ export function Input({ field = false, value, defaultValue, type, disabled, read
       readOnly={readOnly || disabled}
       autoFocus={autoFocus}
       spellcheck={spellCheck}
+      {...keyboardHints({ autoComplete, autoCorrect, autoCapitalize, inputMode })}
       label={aria ?? placeholder}
       color={field ? t.c.foreground : (ink ?? t.c.foreground)}
       {...text}

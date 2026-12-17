@@ -294,6 +294,7 @@ function PasteStep({ provider, connect, placeName }: { provider: EngineProvider;
         value={connect.pasted}
         onChange={connect.setPasted}
         placeholder={chatgpt ? t(`${M}.pastePlaceholderUrl`) : t(`${M}.pastePlaceholder`)}
+        inputMode={chatgpt ? "url" : "text"}
         onSubmit={() => connect.finish()}
         trailing={connect.pasted ? null : <Button size="sm" selfAlign="start" label={t(`${M}.pasteFromClipboard`)} onPress={() => void connect.paste()} />}
       />

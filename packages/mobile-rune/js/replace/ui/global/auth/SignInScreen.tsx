@@ -191,6 +191,8 @@ function EmailSignIn() {
         value={email}
         placeholder={t("mobile.login.emailPlaceholder")}
         label={t("global.auth.emailLabel")}
+        inputMode="email"
+        autofill="email"
         error={!!error}
         onChange={setEmail}
         onSubmit={submit}

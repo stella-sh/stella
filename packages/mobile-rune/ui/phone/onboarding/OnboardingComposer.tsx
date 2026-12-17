@@ -34,6 +34,8 @@ export function OnboardingComposer({ disabled, text, onText, onSend }: { disable
         placeholder={t("mobile.onboarding.composerPlaceholder")}
         placeholderColor={readablePlaceholder(tokens)}
         readOnly={disabled}
+        autocorrect
+        autocapitalize="sentences"
         {...FIELD}
         color={tokens.c.textStrong}
         caretColor={tokens.c.primary}

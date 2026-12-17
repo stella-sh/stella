@@ -1,5 +1,6 @@
 /// <reference path="../../js/natives.d.ts" />
 import { useEffect, useState, type ReactNode } from "react";
+import type { InputProps } from "../../../desktop-rune/host/rune-jsx/props";
 import { Icon, type IconData } from "../../../desktop-rune/ui/kit";
 import { alpha, derive, font, fontSize, look, mix, radius, readableFill, readablePlaceholder, useTokens, type TextLook, type Tokens } from "../../../desktop-rune/ui/theme";
 import { chromeGlass, GlassSheen } from "../../../desktop-rune/ui/shell/glass";
@@ -615,6 +616,10 @@ export function Field({
   trailing,
   onSubmit,
   onFocus,
+  inputMode,
+  autocapitalize = "none",
+  autocorrect = false,
+  autofill,
 }: {
   id?: string;
   /** The frame's id (the input carries `id`). */
@@ -633,6 +638,11 @@ export function Field({
   trailing?: ReactNode;
   onSubmit?: () => void;
   onFocus?: (focused: boolean) => void;
+  /** The keyboard: these fields hold addresses, codes, keys and links, typed as is unless said (`<input>`'s props). */
+  inputMode?: InputProps["inputMode"];
+  autocapitalize?: InputProps["autocapitalize"];
+  autocorrect?: boolean;
+  autofill?: InputProps["autofill"];
 }) {
   const t = useTokens();
   const [focused, setFocused] = useState(false);
@@ -649,6 +659,10 @@ export function Field({
         label={label ?? placeholder}
         secure={secure}
         spellcheck={false}
+        inputMode={inputMode}
+        autocapitalize={autocapitalize}
+        autocorrect={autocorrect}
+        autofill={autofill}
         readOnly={disabled}
         {...text}
         color={t.c.textStrong}
@@ -676,6 +690,10 @@ export function LineField({
   secure = false,
   onSubmit,
   trailing,
+  inputMode,
+  autocapitalize = "none",
+  autocorrect = false,
+  autofill,
 }: {
   id?: string;
   value: string;
@@ -685,6 +703,11 @@ export function LineField({
   secure?: boolean;
   onSubmit?: () => void;
   trailing?: ReactNode;
+  /** The keyboard: these fields hold addresses, codes, keys and links, typed as is unless said (`<input>`'s props). */
+  inputMode?: InputProps["inputMode"];
+  autocapitalize?: InputProps["autocapitalize"];
+  autocorrect?: boolean;
+  autofill?: InputProps["autofill"];
 }) {
   const t = useTokens();
   const c = rnColors(t);
@@ -701,6 +724,10 @@ export function LineField({
         label={label ?? placeholder}
         secure={secure}
         spellcheck={false}
+        inputMode={inputMode}
+        autocapitalize={autocapitalize}
+        autocorrect={autocorrect}
+        autofill={autofill}
         {...FIELD_TEXT}
         color={c.text}
         caretColor={c.accent}

@@ -97,6 +97,23 @@ pub fn route(v: Value) {
             }
             reply(rid, Ok(Value::Null));
         }
+        // The interface language (BCP 47) and the way it reads, as on the desktop: Han text falls back to that
+        // language's fonts (Japanese ones for `ja`, not Chinese) and native menus take its direction.
+        "locale.set" => {
+            let tag = s(&v, "tag").trim();
+            rune::text::set_language((!tag.is_empty()).then_some(tag));
+            if !tag.is_empty() {
+                rune::labels::set_locale(tag);
+            }
+            rune::labels::set_direction(if s(&v, "dir") == "rtl" { rune::Direction::Rtl } else { rune::Direction::Ltr });
+            engine::with(|e| {
+                for slot in e.windows.values_mut() {
+                    slot.dirty = true;
+                }
+            });
+            windows::wake_all();
+            reply(rid, Ok(Value::Null));
+        }
         // A page's commands (the desktop's webview.rs): the app runs them in the page's web view.
         c if c.starts_with("webview.") && c != "webview.colorScheme" => {
             let js = match c {

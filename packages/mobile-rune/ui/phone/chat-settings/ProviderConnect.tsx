@@ -242,6 +242,7 @@ function SignIn({
           value={pasted}
           onChange={setPasted}
           placeholder="Paste the code"
+          inputMode="text"
           onSubmit={() => void finish()}
           trailing={
             pasted ? null : (

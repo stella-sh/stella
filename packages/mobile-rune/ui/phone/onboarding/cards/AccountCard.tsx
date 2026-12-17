@@ -184,6 +184,7 @@ function EngineRow({ spec, connection, disabled }: { spec: EngineSpec; connectio
             fill={c.background}
             value={link.pasted}
             placeholder={t(spec.placeholderKey)}
+            inputMode={spec.placeholderKey.endsWith("Url") ? "url" : "text"}
             error={!!link.error}
             onChange={link.setPasted}
             onFocus={(focused) => {

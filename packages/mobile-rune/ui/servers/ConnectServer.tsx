@@ -262,6 +262,7 @@ function ConnectServerScreen({ initialLink, signedOutHost = null }: { initialLin
                 id="phone-connect-server-link"
                 label={t("mobile.selfHost.pasteLabel")}
                 placeholder="stella://pair?…"
+                inputMode="url"
                 value={pasted}
                 h={CONTROL_H}
                 error={step.kind === "input" && !!step.error}

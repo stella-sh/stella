@@ -162,6 +162,8 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
               value={contact}
               onInput={(v) => setContact(v.slice(0, FEEDBACK_CONTACT_MAX_CHARS))}
               readOnly={sending}
+              inputMode="email"
+              autofill="email"
               spellcheck={false}
               {...field("contact")}
             />

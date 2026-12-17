@@ -227,6 +227,7 @@ function ConnectComputerSheet({ initialCode }: { initialCode: string | null }) {
                 id="phone-p2p-pairing"
                 label={t("devices.enter.label")}
                 placeholder="K7M-49PX"
+                autocapitalize="characters"
                 value={text}
                 h={CONTROL_H}
                 px={18}

@@ -30,6 +30,8 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     var reportedText: String?
     /// The text style its text was last restyled with (`configure`).
     var styled: String?
+    /// The keyboard its look asked for last (`keyboard(_:multiline:)`).
+    var keyboard: Keyboard?
     /// What its height was last measured for: text, width, line height, font size, tracking.
     var measured: (String, CGFloat, CGFloat, CGFloat, CGFloat)?
     var applying = false
@@ -157,6 +159,111 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     return .systemFont(ofSize: size, weight: weight)
   }
 
+  /// What a field's on-screen keyboard is: its keys, capitals, corrections, spelling marks and what it offers to fill.
+  fileprivate struct Keyboard: Equatable {
+    var type: UIKeyboardType = .default
+    var caps: UITextAutocapitalizationType = .sentences
+    var correct: UITextAutocorrectionType = .default
+    var spell: UITextSpellCheckingType = .default
+    var content: UITextContentType?
+  }
+
+  /// The keyboard a field asks for with HTML's `inputmode`, `autocapitalize`, `autocorrect`, `autocomplete` and
+  /// `spellcheck` (as Rune's `UITextInputTraits` mapping for its own fields); a one-line field that names no
+  /// `inputmode` or `autocomplete` has its keys guessed from its id, label and placeholder.
+  private func keyboard(_ m: [String: Any], multiline: Bool, secure: Bool) -> Keyboard {
+    var k = Keyboard()
+    if secure {
+      k.caps = .none
+      k.correct = .no
+      k.spell = .no
+      k.content = .password
+    }
+    let has = { (key: String) in m[key] != nil && !(m[key] is NSNull) }
+    // The name only guesses the keys and what to fill, and only when the field names neither.
+    if !has("inputMode") && !has("autofill") && !multiline && !secure {
+      let hint = "\(m["id"] as? String ?? "") \(m["label"] as? String ?? "") \(m["placeholder"] as? String ?? "")".lowercased()
+      if hint.contains("email") || hint.contains("@") {
+        k = Keyboard(type: .emailAddress, caps: .none, correct: .no, spell: .default, content: .emailAddress)
+      } else if hint.contains("pairing") {
+        // A computer's pairing code: letters and digits, typed as shown (`K7M-49PX`).
+        k = Keyboard(type: .asciiCapable, caps: .allCharacters, correct: .no, spell: .no, content: nil)
+      } else if hint.contains("code") {
+        k = Keyboard(type: .numberPad, caps: .sentences, correct: .default, spell: .default, content: .oneTimeCode)
+      }
+    }
+    // Addresses, numbers and codes aren't prose: no capitals, corrections or spelling marks unless asked.
+    let notProse = { (type: UIKeyboardType) in
+      k.type = type
+      k.caps = .none
+      k.correct = .no
+      k.spell = .no
+    }
+    switch m["inputMode"] as? String {
+    case "email": notProse(.emailAddress)
+    case "url": notProse(.URL)
+    case "search": k.caps = .none
+    case "numeric": notProse(.numberPad)
+    case "decimal": notProse(.decimalPad)
+    case "tel": notProse(.phonePad)
+    default: break
+    }
+    if !secure {
+      switch m["autocapitalize"] as? String {
+      case "none": k.caps = .none
+      case "words": k.caps = .words
+      case "sentences": k.caps = .sentences
+      case "characters": k.caps = .allCharacters
+      default: break
+      }
+      if let on = m["autocorrect"] as? Bool {
+        k.correct = on ? .yes : .no
+      }
+      if let on = m["spellcheck"] as? Bool {
+        k.spell = on ? .yes : .no
+        if !on && !has("autocorrect") { k.correct = .no }
+      }
+    }
+    switch m["autofill"] as? String {
+    case "off": k.content = nil
+    case "username": k.content = .username
+    case "email": k.content = .emailAddress
+    case "current-password": k.content = .password
+    case "new-password": k.content = .newPassword
+    case "one-time-code": k.content = .oneTimeCode
+    case "name": k.content = .name
+    case "given-name": k.content = .givenName
+    case "family-name": k.content = .familyName
+    case "organization": k.content = .organizationName
+    case "tel": k.content = .telephoneNumber
+    case "url": k.content = .URL
+    case "street-address": k.content = .fullStreetAddress
+    case "postal-code": k.content = .postalCode
+    default: break
+    }
+    return k
+  }
+
+  /// Puts `k` on the field's view; a keyboard already up takes it at once.
+  private func applyKeyboard(_ field: Field, _ k: Keyboard) {
+    guard field.keyboard != k else { return }
+    field.keyboard = k
+    if let tv = field.textView {
+      tv.keyboardType = k.type
+      tv.autocapitalizationType = k.caps
+      tv.autocorrectionType = k.correct
+      tv.spellCheckingType = k.spell
+      tv.textContentType = k.content
+    } else if let tf = field.textField {
+      tf.keyboardType = k.type
+      tf.autocapitalizationType = k.caps
+      tf.autocorrectionType = k.correct
+      tf.spellCheckingType = k.spell
+      tf.textContentType = k.content
+    }
+    if field.view.isFirstResponder { field.view.reloadInputViews() }
+  }
+
   private func configure(_ n: UInt32, _ m: [String: Any]) {
     let multiline = (m["multiline"] as? Bool) ?? false
     let secure = (m["secure"] as? Bool) ?? false
@@ -234,7 +341,6 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
       tv.textColor = fg
       tv.textContainerInset = UIEdgeInsets(top: pad[0], left: pad[3], bottom: pad[2], right: pad[1])
       if let tint { tv.tintColor = tint }
-      tv.autocorrectionType = (m["spellcheck"] as? Bool) == false ? .no : .default
       tv.isEditable = !((m["readOnly"] as? Bool) ?? false)
       (tv as? PasteTextView)?.takesFiles = (m["pasteFiles"] as? Bool) == true
     } else if let tf = field.textField {
@@ -243,28 +349,11 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
       tf.defaultTextAttributes = attrs
       tf.isSecureTextEntry = secure
       if let tint { tf.tintColor = tint }
-      let hint = "\(m["id"] as? String ?? "") \(m["label"] as? String ?? "") \(m["placeholder"] as? String ?? "")".lowercased()
-      if secure {
-        tf.textContentType = .password
-      } else if hint.contains("email") || hint.contains("@") {
-        tf.textContentType = .emailAddress
-        tf.keyboardType = .emailAddress
-        tf.autocapitalizationType = .none
-        tf.autocorrectionType = .no
-      } else if hint.contains("pairing") {
-        // A computer's pairing code: letters and digits, typed as shown (`K7M-49PX`).
-        tf.keyboardType = .asciiCapable
-        tf.autocapitalizationType = .allCharacters
-        tf.autocorrectionType = .no
-        tf.spellCheckingType = .no
-      } else if hint.contains("code") {
-        tf.textContentType = .oneTimeCode
-        tf.keyboardType = .numberPad
-      }
       tf.returnKeyType = (m["submit"] as? Bool) == true ? .go : .default
       tf.contentVerticalAlignment = .center
       tf.isEnabled = !((m["readOnly"] as? Bool) ?? false)
     }
+    applyKeyboard(field, keyboard(m, multiline: field.textView != nil, secure: secure))
     field.view.semanticContentAttribute = (m["dir"] as? String) == "rtl" ? .forceRightToLeft : .unspecified
     // The placeholder keeps the text's tracking, as Rune draws it (its stand-in while the field
     // is covered sits exactly where this label does, so the two never double up).

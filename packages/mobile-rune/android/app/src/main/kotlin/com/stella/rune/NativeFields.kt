@@ -347,6 +347,71 @@ object NativeFields {
 
   // MARK: configuration
 
+  /**
+   * A field's input type and autofill hint, from HTML's `inputmode`, `autocapitalize`, `autocorrect`, `autocomplete`
+   * and `spellcheck` (as Rune maps them for its own fields); a one-line field that names no `inputmode` or `autocomplete`
+   * has its keys guessed from its id, label and placeholder. Addresses, numbers and codes aren't prose: no capitals or suggestions.
+   */
+  private fun keyboard(m: JSONObject, multiline: Boolean, secure: Boolean, spellcheck: Boolean): Pair<Int, String?> {
+    fun has(k: String) = m.has(k) && !m.isNull(k)
+    val autofill = if (has("autofill")) autofillHint(m.optString("autofill")) else null
+    if (secure) return Pair(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, autofill ?: View.AUTOFILL_HINT_PASSWORD)
+    var mode = if (has("inputMode")) m.optString("inputMode") else ""
+    var fill = autofill
+    var guessedCaps: String? = null
+    // The name only guesses the keys and what to fill, and only when the field names neither.
+    if (!multiline && !has("inputMode") && !has("autofill")) {
+      val hint = "${m.optString("id")} ${m.optString("label")} ${m.optString("placeholder")}".lowercase()
+      when {
+        hint.contains("email") || hint.contains("@") -> mode = "email"
+        // A computer's pairing code: letters and digits, typed as shown (`K7M-49PX`).
+        hint.contains("pairing") -> guessedCaps = "characters"
+        hint.contains("code") -> { mode = "numeric"; fill = "smsOTPCode" }
+      }
+    }
+    var type = InputType.TYPE_CLASS_TEXT
+    var prose = true
+    when (mode) {
+      "email" -> { type = type or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; prose = false; fill = fill ?: View.AUTOFILL_HINT_EMAIL_ADDRESS }
+      "url" -> { type = type or InputType.TYPE_TEXT_VARIATION_URI; prose = false }
+      "numeric" -> return Pair(InputType.TYPE_CLASS_NUMBER, fill)
+      "decimal" -> return Pair(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL, fill)
+      "tel" -> return Pair(InputType.TYPE_CLASS_PHONE, fill ?: View.AUTOFILL_HINT_PHONE)
+    }
+    if (multiline) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    val caps = if (has("autocapitalize")) m.optString("autocapitalize") else guessedCaps ?: if (multiline && prose) "sentences" else "none"
+    type = type or when (caps) {
+      "sentences" -> InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+      "words" -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
+      "characters" -> InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+      else -> 0
+    }
+    val correct: Boolean? = when {
+      has("autocorrect") -> m.optBoolean("autocorrect")
+      !prose || !spellcheck -> false
+      multiline -> true
+      else -> null
+    }
+    if (correct == true) type = type or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+    if (correct == false) type = type or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    return Pair(type, fill)
+  }
+
+  /** Android's autofill hint for an HTML `autocomplete` token. */
+  private fun autofillHint(token: String): String? = when (token) {
+    "username" -> View.AUTOFILL_HINT_USERNAME
+    "email" -> View.AUTOFILL_HINT_EMAIL_ADDRESS
+    "current-password" -> View.AUTOFILL_HINT_PASSWORD
+    "new-password" -> "newPassword"
+    "one-time-code" -> "smsOTPCode"
+    "name" -> View.AUTOFILL_HINT_NAME
+    "given-name" -> "personGivenName"
+    "family-name" -> "personFamilyName"
+    "tel" -> View.AUTOFILL_HINT_PHONE
+    "street-address" -> View.AUTOFILL_HINT_POSTAL_ADDRESS
+    "postal-code" -> View.AUTOFILL_HINT_POSTAL_CODE
+    else -> null
+  }
   private fun color(v: Any?): Int? {
     var s = v as? String ?: return null
     if (s.startsWith("#")) s = s.substring(1)
@@ -437,44 +502,22 @@ object NativeFields {
     et.hint = m.optString("placeholder", "").ifEmpty { null }
     et.setHintTextColor(color(m.opt("placeholderColor")) ?: ((fg and 0x00ffffff) or 0x80000000.toInt()))
     val readOnly = m.optBoolean("readOnly", false)
-    val spellcheck = if (m.has("spellcheck")) m.optBoolean("spellcheck", true) else true
+    val spellcheck = if (m.has("spellcheck") && !m.isNull("spellcheck")) m.optBoolean("spellcheck", true) else true
+    val (type, autofill) = keyboard(m, field.multiline, secure, spellcheck)
+    if (et.inputType != type) et.inputType = type
+    if (autofill != null) {
+      et.setAutofillHints(autofill)
+      et.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+    } else {
+      et.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_AUTO
+    }
     if (field.multiline) {
-      var type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-      type = type or if (spellcheck) InputType.TYPE_TEXT_FLAG_AUTO_CORRECT else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-      if (et.inputType != type) et.inputType = type
       et.isSingleLine = false
       et.gravity = Gravity.TOP or Gravity.START
       et.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
     } else {
-      val hint = "${m.optString("id")} ${m.optString("label")} ${m.optString("placeholder")}".lowercase()
-      var type = InputType.TYPE_CLASS_TEXT
-      var autofill: String? = null
-      when {
-        secure -> {
-          type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-          autofill = View.AUTOFILL_HINT_PASSWORD
-        }
-        hint.contains("email") || hint.contains("@") -> {
-          type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-          autofill = View.AUTOFILL_HINT_EMAIL_ADDRESS
-        }
-        // A computer's pairing code: letters and digits, typed as shown (`K7M-49PX`).
-        hint.contains("pairing") -> type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        hint.contains("code") -> {
-          type = InputType.TYPE_CLASS_NUMBER
-          autofill = "smsOTPCode"
-        }
-        !spellcheck -> type = type or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-      }
-      if (et.inputType != type) et.inputType = type
       et.isSingleLine = true
       et.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-      if (autofill != null) {
-        et.setAutofillHints(autofill)
-        et.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
-      } else {
-        et.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_AUTO
-      }
       et.imeOptions = if (m.optBoolean("submit", false)) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_DONE
     }
     et.isEnabled = !readOnly
