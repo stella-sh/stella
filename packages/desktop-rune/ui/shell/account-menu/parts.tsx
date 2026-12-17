@@ -9,7 +9,7 @@ export const MENU_ROW_H = 34;
 export function useMenuInk() {
   const t = useTokens();
   const tint = (amount: number) => mix(t.c.foreground, amount, "transparent");
-  return { t, line: tint(8), track: tint(10), hover: tint(5), on: tint(t.dark ? 10 : 7), pill: tint(t.dark ? 10 : 6), pillHover: tint(t.dark ? 16 : 10), quiet: tint(t.dark ? 34 : 28) };
+  return { t, line: tint(8), track: tint(10), hover: tint(5), on: tint(t.dark ? 10 : 7), pill: tint(t.dark ? 10 : 6), quiet: tint(t.dark ? 34 : 28) };
 }
 
 type Tone = "strong" | "base" | "weak" | "weaker";
@@ -42,10 +42,10 @@ export function SelectedDot({ on }: { on: boolean }) {
   );
 }
 
-export function MenuPill({ id, children, label, icon, disabled, onPress, h = 22 }: { id?: string; children: string; label?: string; icon?: ReactNode; disabled?: boolean; onPress: () => void; h?: number }) {
+export function MenuAction({ id, children, label, icon, disabled, onPress, h = 22 }: { id?: string; children: string; label?: string; icon?: ReactNode; disabled?: boolean; onPress: () => void; h?: number }) {
   const k = useMenuInk();
   return (
-    <row id={id} role="button" label={label ?? children} focusable focusRing={focusRingFor(k.t)} h={h} px={h > 24 ? 10 : 9} gap={6} align="center" justify="center" radius={radius.full} fill={k.pill} hoverFill={k.pillHover} opacity={disabled ? 0.5 : 1} disabled={disabled} onPress={onPress} shrink={false}>
+    <row id={id} role="button" label={label ?? children} focusable focusRing={focusRingFor(k.t)} h={h} px={h > 24 ? 10 : 9} gap={6} align="center" justify="center" radius={radius.full} hoverFill={k.hover} opacity={disabled ? 0.5 : 1} disabled={disabled} onPress={onPress} shrink={false}>
       {icon}
       <MenuText size="sm" w={600} tone="strong">{children}</MenuText>
     </row>

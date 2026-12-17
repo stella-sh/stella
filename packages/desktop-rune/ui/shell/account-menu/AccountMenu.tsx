@@ -23,7 +23,7 @@ import { radius } from "../../theme";
 import { Panel } from "../topbar/chrome";
 import { accountMenu, useAccountMenu } from "./account-menu-store";
 import { DevicesPage, useWorkplaceLabel } from "./DevicesPage";
-import { ACCOUNT_MENU_WIDTH, MenuLine, MenuPill, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
+import { ACCOUNT_MENU_WIDTH, MenuLine, MenuAction, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
 import { useStellaAllowance } from "./use-stella-allowance";
 
 const ThemePicker = lazyScreen(() => import("@/settings/ThemePicker"), (module) => module.ThemePicker);
@@ -138,7 +138,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
     >
       <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name.length > LONG_NAME ? account.name : undefined}>{account.name}</MenuText>
       {signIn ? (
-        <MenuPill label={`${t("common.signIn")}, ${account.name}`} onPress={press}>{t("common.signIn")}</MenuPill>
+        <MenuAction label={`${t("common.signIn")}, ${account.name}`} onPress={press}>{t("common.signIn")}</MenuAction>
       ) : !reading ? null : reading.left <= 0 ? (
         <Note>{backLabel(reading.resetAt)}</Note>
       ) : (
@@ -171,7 +171,7 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
           {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
           {upgrade && !out ? (
             <row pl={2} shrink={false} onHover={(inside) => inside && preloadBillingScreen()}>
-              <MenuPill id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuPill>
+              <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
             </row>
           ) : null}
         </row>
@@ -179,8 +179,8 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
       </MenuRow>
       {out && stella.plansOpen ? (
         <row w="full" pl={40} pr={10} py={4} gap={6} shrink={false}>
-          {upgrade ? <MenuPill id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuPill> : null}
-          <MenuPill id="account-menu-add-credit" onPress={() => { accountMenu.close(); planUsageDialog.openCredit(); }}>{t("billing.v3.credit.add")}</MenuPill>
+          {upgrade ? <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction> : null}
+          <MenuAction id="account-menu-add-credit" onPress={() => { accountMenu.close(); planUsageDialog.openCredit(); }}>{t("billing.v3.credit.add")}</MenuAction>
         </row>
       ) : null}
     </>
@@ -197,9 +197,9 @@ function AddRow({ plans }: { plans: AiPlan[] }) {
       {plans.map((plan) => {
         const name = t(PLAN_NAME_KEYS[plan]);
         return (
-          <MenuPill key={plan} id={`account-menu-add-${plan}`} h={28} label={`${t(`${K}.add`)} ${name}`} icon={<BrandIcon brand={PLAN_BRANDS[plan]} size={14} />} onPress={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
+          <MenuAction key={plan} id={`account-menu-add-${plan}`} h={28} label={`${t(`${K}.add`)} ${name}`} icon={<BrandIcon brand={PLAN_BRANDS[plan]} size={14} />} onPress={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
             {name}
-          </MenuPill>
+          </MenuAction>
         );
       })}
     </row>
