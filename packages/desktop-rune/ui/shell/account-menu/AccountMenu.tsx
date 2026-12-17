@@ -134,7 +134,8 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       leading={<BrandIcon brand={PLAN_BRANDS[account.plan]} size={16} />}
       selected={account.inUse}
       onPress={press}
-      trailing={account.actions.length > 0 ? <RowActions account={account} onPick={onPick} selected={account.inUse} /> : <DotSlot on={account.inUse} />}
+      actions={account.actions.length > 0 ? <box ml={10} shrink={false}><RowActions account={account} onPick={onPick} selected={account.inUse} /></box> : undefined}
+      trailing={account.actions.length > 0 ? undefined : <DotSlot on={account.inUse} />}
     >
       <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name.length > LONG_NAME ? account.name : undefined}>{account.name}</MenuText>
       {signIn ? (
@@ -165,18 +166,21 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
   const upgrade = stella.plansOpen && stella.planLabel ? t(`${K}.${stella.topPlan ? "managePlan" : "upgrade"}`) : undefined;
   return (
     <>
-      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} trailing={<DotSlot on={inUse} />}>
-        <row grow={1} minW={0} gap={6} align="center">
+      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} actions={upgrade ? (
+        <row shrink={false} ml={6} gap={2} align="center" onHover={(inside) => inside && preloadBillingScreen()}>
+          <MenuText tone="weaker">·</MenuText>
+          <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
+        </row>
+      ) : null} trailing={
+        <>
+          {note ? <Note>{note}</Note> : stella.left === undefined ? null : <LeftBar left={stella.left} muted={muted} />}
+          <DotSlot on={inUse} />
+        </>
+      }>
+        <row minW={0} gap={6} align="center">
           <MenuText w={500} tone="strong">Stella</MenuText>
           {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
-          {upgrade ? (
-            <row shrink={false} gap={2} align="center" onHover={(inside) => inside && preloadBillingScreen()}>
-              <MenuText tone="weaker">·</MenuText>
-              <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
-            </row>
-          ) : null}
         </row>
-        {note ? <Note>{note}</Note> : stella.left === undefined ? null : <LeftBar left={stella.left} muted={muted} />}
       </MenuRow>
     </>
   );
