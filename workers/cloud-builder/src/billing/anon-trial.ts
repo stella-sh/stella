@@ -1,3 +1,4 @@
+import { patientD1 } from "../patient-d1.js";
 import {
   ANON_TRIAL_BUDGET_USD,
   ANON_TRIAL_CAPABILITY_PATH,
@@ -37,6 +38,8 @@ import { ownerModeEnabled } from "../selfhost/owner-mode.js";
 import { searchWeb, webSearchMaxCostMicroCents } from "../web-search.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Apps stop waiting for a trial after 15 seconds. */
+const TRIAL_CAPABILITY_WAIT_MS = 13_000;
 const SEARCH_TIMEOUT_MS = 90_000;
 const SEARCH_MODEL = "websearch";
 const BUDGET_MICRO_CENTS = dollarsToMicroCents(ANON_TRIAL_BUDGET_USD);
@@ -241,7 +244,7 @@ export async function handleAnonTrialCapabilityRoute(
   });
   if (!verified.ok) return badRequest("dpop_invalid");
 
-  const db = env.DB;
+  const db = patientD1(env.DB, TRIAL_CAPABILITY_WAIT_MS);
   try {
     const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);

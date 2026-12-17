@@ -5,6 +5,7 @@ import { tryFastAuthToken } from "./fast-token.js";
 import { resignLegacySessionCredentials, withMigratedBearer } from "./legacy-session-signature.js";
 import { betterAuthKeys } from "../secret-rotation.js";
 import { loadPublicJwks } from "../auth-jwt.js";
+import { patientD1 } from "../patient-d1.js";
 import { hybridSessionJwt } from "./session-jwt.js";
 
 const ALLOWED_HEADERS = ["authorization", "content-type", AUTH_CAPTCHA_HEADER, APP_INTEGRITY_HEADER].join(", ");
@@ -36,7 +37,11 @@ const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promis
   );
 };
 
-export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
+export const handleAuthRoute = async (request: Request, workerEnv: Cloudflare.Env): Promise<Response> => {
+  let refused = false;
+  const env = workerEnv.DB
+    ? { ...workerEnv, DB: patientD1(workerEnv.DB, undefined, () => (refused = true)) }
+    : workerEnv;
   if (
     (request.method === "GET" || request.method === "POST") &&
     new URL(request.url).pathname === "/api/auth/link/check"
@@ -63,6 +68,10 @@ export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Pr
       request.method === "GET" && new URL(request.url).pathname === "/api/auth/jwks" && hybridSessionJwt(env)
         ? Response.json(await loadPublicJwks(env))
         : await betterAuthResponse(request, env);
+    // Better Auth reads a session it couldn't look up as no session, and apps sign out on a 401.
+    if (refused && response.status === 401) {
+      response = Response.json({ error: "Sign-in is unavailable right now. Try again shortly." }, { status: 503 });
+    }
   } catch (error) {
     console.error(
       JSON.stringify({ event: "auth_request_failed", message: error instanceof Error ? error.message : String(error) }),

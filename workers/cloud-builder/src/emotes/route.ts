@@ -5,6 +5,7 @@ import {
   type Emote,
   type EmoteList,
 } from "@stella/contracts/emotes";
+import { patientD1, SharedRead } from "../patient-d1.js";
 import { DEFAULT_EMOTES } from "./catalog.js";
 
 type OverrideRow = {
@@ -19,17 +20,17 @@ type OverrideRow = {
 
 const key = (e: { provider: string; id: string }) => `${e.provider}:${e.id}`;
 
-const readOverrides = async (db: D1Database | undefined): Promise<OverrideRow[]> => {
-  if (!db) return [];
-  try {
-    const rows = await db
-      .prepare("SELECT provider, emote_id, name, status, animated, width, height FROM emote_overrides ORDER BY updated_at")
-      .all<OverrideRow>();
-    return rows.results ?? [];
-  } catch {
-    return [];
-  }
+const sharedOverrides = new SharedRead<OverrideRow[]>(0);
+
+const loadOverrides = async (db: D1Database): Promise<OverrideRow[]> => {
+  const rows = await patientD1(db)
+    .prepare("SELECT provider, emote_id, name, status, animated, width, height FROM emote_overrides ORDER BY updated_at")
+    .all<OverrideRow>();
+  return rows.results ?? [];
 };
+
+const readOverrides = async (db: D1Database | undefined): Promise<OverrideRow[]> =>
+  db ? await sharedOverrides.read(() => loadOverrides(db)).catch(() => []) : [];
 
 export const currentEmoteList = async (db: D1Database | undefined): Promise<EmoteList> => {
   const overrides = await readOverrides(db);

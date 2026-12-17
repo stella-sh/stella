@@ -29,11 +29,15 @@ export const verifyCaller = async (env: CallerEnv, token: string): Promise<Verif
 export const requireCaller = (request: Request, env: CallerEnv): Promise<VerifiedCaller> =>
   verifyCaller(env, bearerCredential(request.headers.get("authorization")) ?? "");
 
-export const verifySignedCaller = async (env: CallerEnv, token: string): Promise<VerifiedCaller> => {
+export const verifySignedCaller = async (
+  env: CallerEnv,
+  token: string,
+  keysTimeoutMs?: number,
+): Promise<VerifiedCaller> => {
   if (!token) {
     return { ok: false, error: new RpcError("UNAUTHENTICATED", "Sign in to continue.") };
   }
-  return toVerifiedCaller(await verifySignedUserToken(token, env as unknown as Cloudflare.Env));
+  return toVerifiedCaller(await verifySignedUserToken(token, env as unknown as Cloudflare.Env, keysTimeoutMs));
 };
 
 export const requireSignedCaller = (request: Request, env: CallerEnv): Promise<VerifiedCaller> =>
