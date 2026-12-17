@@ -337,7 +337,7 @@ const BytesCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, t("shell.display.canvas.desktopRequired"), undefined, undefined, fromDrive ? DRIVE_CANVAS_HTML_MAX_BYTES : CANVAS_HTML_MAX_BYTES);
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
   const actions = useMemo(() => readCanvasActionManifest(html), [html]);
-  const embedded = useEmbeddedCanvasAssets(html, item.filePath, canvasUrlApi() ? null : fromDrive ? "drive" : fileSource ? null : "device");
+  const embedded = useEmbeddedCanvasAssets(html, item.filePath, fileSource?.publishedDocument ? fileSource : canvasUrlApi() ? null : fromDrive ? "drive" : fileSource ? null : "device");
   return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} {...(fileSource?.drivePath ? { drivePath: fileSource.drivePath } : {})} />;
 };
 
@@ -368,6 +368,7 @@ const CanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
     }
     return <CanvasHeroFrameDocument item={item} location={null} frame={null} error={new PeerDriveUnavailableError().message} loading={false} />;
   }
+  if (fileSource?.publishedDocument) return <BytesCanvasHeroFrameContent item={item} />;
   const drivePath = item.cloudDrivePath ?? (item.driveBacked ? item.filePath.replace(/^\/+/u, "") : fileSource?.drivePath);
   if (drivePath && /\.html?$/iu.test(drivePath) && canvasDriveUrlApi()) return <DriveCanvasHeroFrameContent item={item} drivePath={drivePath} />;
   if (item.driveBacked) return <CloudCanvasHeroFrameContent item={item} />;

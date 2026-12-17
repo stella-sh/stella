@@ -1,3 +1,4 @@
+import { staticDocument } from "./static-document";
 import { useEffect, useState } from "react";
 import { embedRelativeHtmlAssets, relativeHtmlAssetPaths } from "@stella/contracts/html-relative-assets";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
@@ -128,7 +129,7 @@ export const embedCanvasAssetsForShare = async (
   return { html: embedded, unread: wanted.filter((path) => !included.has(path)) };
 };
 
-export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read">;
+export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read" | "publishedDocument">;
 
 export const useEmbeddedCanvasAssets = (
   html: string,
@@ -137,15 +138,21 @@ export const useEmbeddedCanvasAssets = (
 ): { html: string; loading: boolean } => {
   const enabled = source !== null;
   const [embedded, setEmbedded] = useState<{
-    source: string;
+    source: EmbeddedCanvasAssetSource;
+    documentPath: string;
+    original: string;
     html: string;
   } | null>(null);
   useEffect(() => {
-    if (!enabled || !html) return;
+    if (!source || !html) return;
     const controller = new AbortController();
     const settle = (result: string) => {
-      if (!controller.signal.aborted) setEmbedded({ source: html, html: result });
+      if (!controller.signal.aborted) setEmbedded({ source, documentPath, original: html, html: result });
     };
+    if (typeof source === "object" && source.publishedDocument) {
+      void staticDocument(html, source.publishedDocument, controller.signal).then(settle, () => settle(html));
+      return () => controller.abort();
+    }
     const embed =
       source === "drive"
         ? embedFromDrive
@@ -159,7 +166,7 @@ export const useEmbeddedCanvasAssets = (
     return () => controller.abort();
   }, [html, documentPath, enabled, source]);
   if (!enabled || !html) return { html, loading: false };
-  return embedded?.source === html
+  return embedded?.source === source && embedded.documentPath === documentPath && embedded.original === html
     ? { html: embedded.html, loading: false }
     : { html: "", loading: true };
 };
