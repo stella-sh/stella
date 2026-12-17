@@ -1,6 +1,6 @@
 import { useHtmlViewAudio } from "./html-view-audio";
 import { useOwnMediaGrant } from "./view-media-grant";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
 import { HTML_VIEW_DRIVE_OPEN, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
@@ -56,6 +56,14 @@ const withDeviceWidth = (html: string): string => {
 export const nativeHtmlViews = (): boolean =>
   (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
 
+/**
+ * A page someone can type in: a text input, a textarea or editable text, in its markup or made by its script. The
+ * phone's native page only hears a hardware keyboard, so these go to the WebView, whose fields raise the phone's own.
+ */
+const takesTyping = (html: string): boolean =>
+  /<textarea\b|\bcontenteditable\b|createElement\(\s*["'`](?:input|textarea)["'`]/iu.test(html) ||
+  (html.match(/<input\b[^>]*/giu) ?? []).some((tag) => !/\btype\s*=\s*\\?["']?(?:button|checkbox|color|file|hidden|image|radio|range|reset|submit)\b/iu.test(tag));
+
 const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   try {
@@ -96,6 +104,8 @@ export type HtmlViewFrameProps = {
   layoutWidth?: number;
   /** Rounds the phone's WebView (a card's tile), which Rune's clip doesn't reach. */
   radius?: number;
+  /** Whether the page is in the platform's WebView (true) or drawn by the engine; false again when it goes. */
+  onWebView?: (on: boolean) => void;
   /** The WebView finished loading the page. */
   onLoaded?: () => void;
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
@@ -113,6 +123,12 @@ export type HtmlViewFrameProps = {
    */
   openDrive?: OpenViewDrive;
 };
+
+/** Run in the phone's WebView page: its box ends above the keyboard and shrinks as that rises, and the field being typed in stays in view. */
+const KEEP_FIELD_IN_VIEW = `<script>addEventListener("resize", () => {
+  const e = document.activeElement;
+  if (e && (e.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.tagName))) e.scrollIntoView({ block: "nearest" });
+});</script>`;
 
 /** The bubble's look under an inline page's own CSS (which wins: it comes after). */
 const inlineBase = (textColor: string): string =>
@@ -133,7 +149,7 @@ const withInlineBase = (html: string, textColor: string): string => {
  * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
  * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme: given, title, kind, insets, still = false, active = true, layoutWidth, radius, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme: given, title, kind, insets, still = false, active = true, layoutWidth, radius, onWebView, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
   // A page on the phone hears its own platform, so it can lay out for touch.
@@ -146,7 +162,13 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
   const phoneGame = game !== undefined && platform !== null;
   const [failedGame, setFailedGame] = useState<string | null>(null);
   // Drive media needs the page-local scheme handler. A dynamically added source can also request this fallback below.
-  const native = game === undefined && !refused && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\/|stella\.data/iu.test(snapshot.html ?? ""));
+  const typing = useMemo(() => platform !== null && !still && takesTyping(snapshot.html ?? ""), [platform, still, snapshot.html]);
+  const native = game === undefined && !refused && !typing && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\/|stella\.data/iu.test(snapshot.html ?? ""));
+  useLayoutEffect(() => {
+    if (!onWebView) return;
+    onWebView(!native);
+    return () => onWebView(false);
+  }, [native, onWebView]);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const inlineRef = useRef(inline);
@@ -184,7 +206,7 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     }
     const doc = inlineText === null ? snapshot.html! : withInlineBase(snapshot.html!, inlineText);
     const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
-    return injectHtmlViewBridge(page, init);
+    return injectHtmlViewBridge(page, init, platform && !native && !still ? KEEP_FIELD_IN_VIEW : "");
     // A theme flip reloads legacy documents, but a game hears it live, without a restart.
   }, [snapshot.html, game, game === undefined && theme.dark, native, still, kind, title, layoutWidth, platform, inlineText, mediaDocument]);
 

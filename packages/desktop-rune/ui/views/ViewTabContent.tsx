@@ -160,6 +160,9 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const fieldIn = usePhoneFieldIn(scope);
   const keyboardHere = useRef(false);
   if (phone && fieldIn !== "none") keyboardHere.current = fieldIn !== "other";
+  // A WebView's page hides while anything is drawn over it (native.rs check_covers), the viewer's controls riding any
+  // keyboard up included, so its frame always ends above them: the composer's keyboard too.
+  const [webPage, setWebPage] = useState(false);
   // Over the keyboard the scroll's end is where the field sits, so the bottom feather would wash it out.
   const typingHere = fieldIn === "typing" && keyboardHere.current;
   const keyboardPad = useMemo(() => phoneViewerKeyboardPad(insets), [insets]);
@@ -181,7 +184,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   // controls where History was chosen, so the top stays clear like every other screen.
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} edge={phone ? "bottom" : "top"} /> : null;
   const frame = (body: ReactNode) => (
-    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current ? keyboardPad : undefined}>
+    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current || (phone && webPage) ? keyboardPad : undefined}>
       {phone ? null : (bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null))}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {body}
@@ -194,7 +197,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   if (isFramePage(snapshot)) {
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame ownAudio={!preview} key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} active={shown} kind={snapshot.kind} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
+        <HtmlViewFrame ownAudio={!preview} onWebView={setWebPage} key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} active={shown} kind={snapshot.kind} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
       </col>,
     );
   }
