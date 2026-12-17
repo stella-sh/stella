@@ -60,6 +60,7 @@ export type WorldTreeOperation =
 
 export type WorldApplyResult = {
   applied: number;
+  unavailable: string[];
   kept: string[];
   identities: Record<string, { ino: number; ctimeMs: number }>;
 };
@@ -198,7 +199,11 @@ export const listWorldTree = async (
       }
       if (!isSyncedPath(child)) continue;
       const childPath = absoluteWorldPath(root, child);
-      let stat = await lstat(childPath);
+      let stat = await lstat(childPath).catch((error: unknown) => {
+        if (isErrno(error, "ENOENT") && skippedDeferred(root, child, previous[child])) return null;
+        throw error;
+      });
+      if (!stat) continue;
       const kind = stat.isSymbolicLink()
         ? "symlink"
         : stat.isDirectory()
@@ -298,6 +303,16 @@ export const listWorldTree = async (
     }
   };
   await walk("");
+  // A save can beat the next pull. Don't publish an unlink performed by the
+  // restorer itself as a local deletion of the new remote version.
+  if (existsSync(path.join(path.dirname(root), ".world-restore.ready.skipped"))) {
+    for (const [relative, prior] of Object.entries(previous)) {
+      if (!index[relative] && skippedDeferred(root, relative, prior)) {
+        entries.push({ path: relative, ...prior });
+        index[relative] = prior;
+      }
+    }
+  }
   return { entries, index, oversized };
 };
 
@@ -518,6 +533,8 @@ async function* dataUntilEnd(frames: WorldTreeFrames): AsyncGenerator<Buffer> {
   }
 }
 
+class BlobIntegrityError extends Error {}
+
 const writeStagedFile = async (
   staged: string,
   entry: Readonly<{ path: string; mode: number; mtime: number; size: number; sha256?: string }>,
@@ -554,7 +571,7 @@ const writeStagedFile = async (
   }
   const sha256 = hasher.digest("hex");
   if (size !== entry.size || (entry.sha256 !== undefined && sha256 !== entry.sha256)) {
-    throw new Error(`World blob integrity check failed for ${entry.path}.`);
+    throw new BlobIntegrityError(`World blob integrity check failed for ${entry.path}.`);
   }
   return sha256;
 };
@@ -651,6 +668,15 @@ const ancestorsOf = async (root: string, relative: string): Promise<"held" | "mi
     if (!stat.isDirectory()) return "changed";
   }
   return "held";
+};
+
+// Only the background restorer can issue this receipt. A blind seed may
+// have been indexed while the restore was still holding the placeholder.
+// An ordinary local deletion (or an already observed inode) is not a skip.
+const skippedDeferred = (root: string, relative: string, prior?: WorldExpectation): boolean => {
+  if (!prior?.sha256 || prior.ino !== undefined || prior.ctimeMs !== undefined) return false;
+  const key = createHash("sha256").update(prior.sha256 + relative).digest("hex");
+  return existsSync(path.join(path.dirname(root), ".world-restore.ready.skipped", key));
 };
 
 const holdsExpected = async (
@@ -783,7 +809,10 @@ const placeEntry = async (
     const held = await holdsWanted(root, relative, wanted, writers);
     return held ? (wanted.kind === "file" ? held : "placed") : "kept";
   };
-  if (!(await holdsExpected(root, relative, expected, writers))) return await already();
+  if (!(await holdsExpected(root, relative, expected, writers))) {
+    if (!skippedDeferred(root, relative, expected) || !(await holdsExpected(root, relative, null, writers))) return await already();
+    expected = null;
+  }
   if (wanted.kind === "file" && staged === null && wanted.sha256 !== expected?.sha256) return await already();
   if (expected === null && !(await guardedParents(root, relative))) return "kept";
   const replacedDirectory = expected?.kind === "dir";
@@ -831,7 +860,7 @@ const placeEntry = async (
     }
     return (await installedIdentity(destination, ino, wanted)) ?? "kept";
   } catch (error) {
-    if (replacedDirectory) await mkdir(destination, { mode: expected.mode & 0o7777 }).catch(() => undefined);
+    if (expected?.kind === "dir") await mkdir(destination, { mode: expected.mode & 0o7777 }).catch(() => undefined);
     throw error;
   }
 };
@@ -843,6 +872,7 @@ const placeDirectory = async (
   mode: number,
   writers: OpenWriters,
 ): Promise<"created" | "held" | "kept"> => {
+  if (skippedDeferred(root, relative, expected)) expected = null;
   const ancestors = await ancestorsOf(root, relative);
   if (ancestors === "changed" || (ancestors === "missing" && expected !== null)) return "kept";
   const destination = absoluteWorldPath(root, relative);
@@ -900,7 +930,7 @@ export const applyWorldOperations = async (
   const reader = new ExactReader(input[Symbol.asyncIterator]());
   const staging = await freshStaging(root);
   const writers = new OpenWriters();
-  const result: WorldApplyResult = { applied: 0, kept: [], identities: {} };
+  const result: WorldApplyResult = { applied: 0, kept: [], identities: {}, unavailable: [] };
   for (;;) {
     const line = await reader.line(WORLD_PATH_LIMIT_BYTES * 8 + 4_096);
     if (line === null) return result;
@@ -927,6 +957,12 @@ export const applyWorldOperations = async (
         );
         if (placed === "kept") outcome = "kept";
         else if (placed !== "placed") result.identities[operation.path] = placed;
+      } catch (error) {
+        // Only a complete, fully consumed frame can be skipped. A cut stream
+        // or a local write failure is still fatal and must not advance sync.
+        if (!(error instanceof BlobIntegrityError)) throw error;
+        result.unavailable.push(operation.path);
+        continue;
       } finally {
         await rm(staged, { force: true });
       }
@@ -968,7 +1004,7 @@ const tarText = (field: Buffer): string => {
   return field.subarray(0, end < 0 ? field.byteLength : end).toString("utf8");
 };
 
-const paxRecords = (payload: Buffer): Record<string, string> => {
+export const paxRecords = (payload: Buffer): Record<string, string> => {
   const records: Record<string, string> = {};
   let at = 0;
   while (at < payload.byteLength) {
@@ -1059,7 +1095,10 @@ const stageArchivedFile = async (
   return { sha256: hasher.digest("hex"), staged: out !== null };
 };
 
-type ExportMember = WorldListingEntry & { staged?: string };
+type ExportMember = WorldListingEntry & { staged?: string; unavailable?: true };
+
+export const paxFileHash = (records: Record<string, string>): string | undefined =>
+  /^stella-sha256:([a-f0-9]{64})$/u.exec(records.comment ?? "")?.[1];
 
 const TAR_META_LIMIT_BYTES = 1024 * 1024;
 
@@ -1101,6 +1140,7 @@ const stageWorldExport = async (
     const archived = pax.path ?? longName ?? (prefix ? `${prefix}/${name}` : name);
     const target = pax.linkpath ?? longLink ?? tarText(header.subarray(157, 257));
     const mtime = pax.mtime !== undefined ? paxMtime(pax.mtime) : tarNumber(header.subarray(136, 148)) * 1_000;
+    const expectedHash = paxFileHash(pax);
     pax = {};
     longName = undefined;
     longLink = undefined;
@@ -1128,6 +1168,11 @@ const stageWorldExport = async (
     const staged = path.join(staging, String(members.length));
     const read = await stageArchivedFile(staged, { path: relative, mode, mtime, size }, reader.exactly(size), local);
     await skip(padding);
+    if (expectedHash && read.sha256 !== expectedHash) {
+      if (read.staged) await rm(staged, { force: true });
+      members.push({ path: relative, kind, mode, mtime, size, unavailable: true });
+      continue;
+    }
     const unchanged = prior?.kind === "file" && prior.sha256 === read.sha256 && prior.size === size;
     if (read.staged && unchanged) await rm(staged, { force: true });
     members.push({
@@ -1157,7 +1202,7 @@ export const mergeWorldExport = async (
   root: string,
   base: WorldIndex,
   input: AsyncIterable<Buffer>,
-): Promise<{ index: WorldIndex; kept: string[] }> => {
+): Promise<{ index: WorldIndex; kept: string[]; unavailable: string[] }> => {
   const staging = path.join(await freshStaging(root), randomUUID());
   await mkdir(staging, { mode: 0o700 });
   const writers = new OpenWriters();
@@ -1165,6 +1210,7 @@ export const mergeWorldExport = async (
     const members = await stageWorldExport(root, staging, base, input);
     const exported = new Set(members.map((member) => member.path));
     const kept: string[] = [];
+    const unavailable: string[] = [];
     const keptFolders = new Set<string>();
     const index: WorldIndex = {};
     const gone = Object.keys(base)
@@ -1173,8 +1219,13 @@ export const mergeWorldExport = async (
     for (const entryPath of gone) await removeExpected(root, entryPath, base[entryPath]!, writers);
     const createdDirectories: ExportMember[] = [];
     for (const member of members) {
-      const { staged, path: entryPath, ...entry } = member;
+      const { staged, unavailable: bad, path: entryPath, ...entry } = member;
       const expected = base[entryPath] ?? null;
+      if (bad) {
+        if (expected) index[entryPath] = expected;
+        unavailable.push(entryPath);
+        continue;
+      }
       index[entryPath] = entry;
       if (within(entryPath, keptFolders)) {
         kept.push(entryPath);
@@ -1201,7 +1252,7 @@ export const mergeWorldExport = async (
       await chmod(destination, member.mode & 0o7777);
       await utimes(destination, member.mtime / 1_000, member.mtime / 1_000);
     }
-    return { index, kept };
+    return { index, kept, unavailable };
   } finally {
     await removeTree(staging);
   }

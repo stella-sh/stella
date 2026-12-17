@@ -79,6 +79,7 @@ import {
 } from "./workspace-paths.js";
 import {
   pullWorldProjection,
+  worldPullNotice,
   pushWorldProjection,
   notSavedNotice,
   takeWorldSyncTiming,
@@ -738,7 +739,7 @@ export const runAttachedToolHost = (
           root: workspaceRoot,
           access: input.world,
         }).then(
-          () => null,
+          (marker) => worldPullNotice(marker) ?? null,
           (error: unknown) => {
             const message = asError(error).message;
             console.error(`world pull failed: ${message}`);
@@ -829,6 +830,9 @@ export const runAttachedToolHost = (
             : pullWorldProjection({
                 root: workspaceRoot,
                 access: input.world,
+              }).then((marker) => {
+                const notice = worldPullNotice(marker);
+                if (notice) syncNotices.push(notice);
               }).catch((error) => {
                 const message = asError(error).message;
                 console.error(`world pull failed: ${message}`);
