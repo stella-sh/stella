@@ -6,6 +6,7 @@ export type DisplayFileSource = {
   }>;
   mediaUrl?: () => Promise<string>;
   peekMediaUrl?: () => string | null;
+  publishedDocument?: string;
   drivePath?: string;
   /** The Drive version `drivePath` is read at, when known (the phone keeps pictures per version). */
   driveVersion?: string;

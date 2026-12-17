@@ -16,7 +16,10 @@ import { onPhone } from "../shell/phone";
 import { plainEmoteText } from "@stella/contracts/emotes";
 import { useEmoteLookup, useEmoteSources } from "@/features/emotes/emotes-store";
 
+import type { MarkdownAssets } from "@/shell/display/use-markdown-assets";
+
 interface MarkdownProps {
+  documentAssets?: MarkdownAssets;
   text: string;
   cacheKey?: string;
   hideHorizontalRules?: boolean;
@@ -78,7 +81,7 @@ function phoneTableLook(t: Tokens, chat: ChatText) {
 const phoneTableWidth = (width: number) => ({ textWidth: Math.max(1, Math.floor(width)), tableFullWidth: true, tableShrink: "widestFirst", tableFade: 28 });
 
 /** desktop-ui's chat `Markdown` (Streamdown, static) on the engine's Markdown, with Stella's file and app links. */
-export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ text, documentAssets, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner }: MarkdownProps) {
   const t = useTokens();
   const surface = useChatSurfaceLook();
   const chat = chatOverride ?? surface.markdown;
@@ -112,9 +115,14 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
     const prepared = plainEmoteText(prepareChatMarkdown(text, { hideHorizontalRules, hiddenFilePaths: hiddenKey ? hiddenKey.split("\0") : [] }), emoteLookup);
     return phone && textWidth ? phoneTableSource(prepared, textWidth, PHONE_TABLE_SIZE, PHONE_TABLE_GAP) : prepared;
   }, [plain, hiddenKey, hideHorizontalRules, text, emoteLookup, phone, textWidth]);
-  const images = useMemo(() => fetchedImageSources(source), [source]);
+  const images = useMemo(() => documentAssets ? { ...fetchedImageSources(source), ...documentAssets.images } : fetchedImageSources(source), [source, documentAssets]);
   const onLink = useCallback(
     (href: string) => {
+      if (documentAssets && href.startsWith("blob:document-")) {
+        const target = documentAssets.links.get(href);
+        if (target) void openReplyFile(target);
+        return;
+      }
       const slug = stellaAppSlug(href);
       if (slug) return openCloudAppPanel({ appId: slug });
       const filePath = stellaFilePath(href);
@@ -130,7 +138,7 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
       if (url) return openChatWebLink(url);
       void rune().shell.openExternal(href);
     },
-    [driveOwner, openFile],
+    [driveOwner, openFile, documentAssets],
   );
   if (plain) {
     return (

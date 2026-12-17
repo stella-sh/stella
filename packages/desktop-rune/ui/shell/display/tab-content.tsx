@@ -15,6 +15,7 @@ import { usePreviewParser } from "./use-preview-parser";
 import { useRetainedSurfaceActive } from "../../kit";
 import { CHAT_TEXT, markdownHasTable } from "../../kit";
 import { alpha, font, look, mixOklch, derive, useTokens, type Tokens } from "../../theme";
+import { useMarkdownAssets } from "./use-markdown-assets";
 import { Markdown } from "../../chat/Markdown";
 import { lazyScreen } from "../../kit/lazy";
 import { useViewport } from "../../kit/viewport";
@@ -448,6 +449,8 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
   const request = useMemo(() => (bytes ? { kind: "markdown" as const, bytes, truncated } : null), [bytes, truncated]);
   const parsed = usePreviewParser(request);
   const markdown = parsed?.result?.text ?? "";
+  const published = useContext(DisplayFileSourceContext)?.publishedDocument;
+  const assets = useMarkdownAssets(markdown);
   const hasTable = useMemo(() => markdownHasTable(markdown), [markdown]);
   const [textW, setTextW] = useState(0);
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({
@@ -482,7 +485,7 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
         <col id="display-markdown-viewer" grow={1} minH={0} scrollY pt={phone ? insets.top + 10 : 18} px={phone ? 16 : 20} pb={phone ? insets.bottom + 24 : 24}>
           {error || parsed?.error ? (
             <PreviewProblem error={error || parsed?.error} missing={missing} onRetry={missing ? undefined : onRetry} />
-          ) : loading || (request && !parsed) ? (
+          ) : loading || (request && !parsed) || (published && !!markdown.trim() && !plainText && !assets) ? (
             <Loading label={t("shell.display.filePreview.loading")} />
           ) : markdown.trim().length === 0 ? (
             <PreviewEmpty title={t("shell.display.preview.emptyTitle")} />
@@ -492,7 +495,7 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
             </text>
           ) : (
             <col w="full" maxW={760} onSize={hasTable ? (size) => setTextW(size.w) : undefined}>
-              <Markdown text={markdown} cacheKey={`document:${filePath}`} chat={DOCUMENT_TEXT} plainTextFrom={DOCUMENT_PLAIN_TEXT_FROM} textWidth={hasTable && textW > 0 ? textW : undefined} />
+              <Markdown text={assets?.text ?? markdown} documentAssets={assets} cacheKey={`document:${filePath}`} chat={DOCUMENT_TEXT} plainTextFrom={DOCUMENT_PLAIN_TEXT_FROM} textWidth={hasTable && textW > 0 ? textW : undefined} />
             </col>
           )}
         </col>

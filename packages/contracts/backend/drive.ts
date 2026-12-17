@@ -153,6 +153,10 @@ export type DriveCalls = {
     args: { path: string };
     result: DriveFileUrl;
   };
+  "drive.fileUrls": {
+    args: { paths: string[] };
+    result: { files: Record<string, DriveFileUrl | null> };
+  };
   "drive.pagePreview": {
     args: { path: string; shape?: PagePreviewShape };
     result: DrivePagePreview;
@@ -200,7 +204,7 @@ export type DriveCalls = {
     result: { recorded: number };
   };
   "drive.locateDeviceFiles": {
-    args: { paths: string[] };
+    args: { paths: string[]; deviceId?: string };
     result: { files: DeviceFileLocation[] };
   };
 };
