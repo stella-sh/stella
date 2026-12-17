@@ -1,3 +1,4 @@
+import { isHelperHostName } from "../../helper-host-name.js";
 import { Effect } from "effect";
 import { runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS } from "@stella/runtime/kernel/integrations/claude-code-mcp-timeouts.js";
@@ -151,7 +152,7 @@ export const callOrchestratorCliTurnRoute = async (
   signal?: AbortSignal,
 ): Promise<Response> => {
   const conversationId = turn.conversationId?.trim() ?? "";
-  if (!conversationId) throw new AgentTurnAuthorityLostError();
+  if (!conversationId || isHelperHostName(conversationId)) throw new AgentTurnAuthorityLostError();
   return await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
     `${ORCHESTRATOR_INTERNAL_ORIGIN}${path}`,
     {

@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
@@ -46,7 +47,7 @@ const purgeOrchestrator = async (
   conversationId: string,
 ): Promise<OrchestratorPurge> => {
   try {
-    const response = await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
+    const response = await env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId)).fetch(
       "https://orchestrator-session/purge",
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ownerId }) },
     );

@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { retryAfterDeploy } from "../agent-failure-diagnostic.js";
 import { doneResultJson, finishedAgainResultJson } from "@stella/contracts/agent-messaging";
 import { Effect } from "effect";
@@ -420,7 +421,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             if (!ownerId) throw new Error("history is unavailable in this session.");
             const request = { ...query, forModel: true };
             if (conversationId === this.conversationId()) return await this.runHistoryOp(request);
-            return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationId)).queryHistory(ownerId, request);
+            return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId))).queryHistory(ownerId, request);
           },
           archivedEntries: {
             read: (piConversationId, options) =>
@@ -945,7 +946,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         sessionHistory: async (conversationId, query) => {
           const request = { ...query, forModel: true };
           if (conversationId === this.conversationId()) return await this.runHistoryOp(request);
-          return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationId)).queryHistory(input.ownerId, request);
+          return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId))).queryHistory(input.ownerId, request);
         },
         dispatch: {
           env: this.env,

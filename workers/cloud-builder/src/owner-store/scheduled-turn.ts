@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { PLACEMENT_PROTOCOL } from "@stella/contracts/turn-plane/placement";
 import {
   TURN_OWNER_GENERATION_HEADER,
@@ -113,7 +114,7 @@ const startInCloud = async (
         }
       : {}),
   };
-  const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+  const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
     `${ORCHESTRATOR_INTERNAL_ORIGIN}/turn`,
     {
       method: "POST",

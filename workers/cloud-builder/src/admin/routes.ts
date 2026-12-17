@@ -1,3 +1,4 @@
+import { isHelperHostName } from "../helper-host-name.js";
 import { historyPage } from "./history-storage.js";
 import { isBillingPlan, type BillingPlan } from "@stella/contracts/billing-plans";
 import { OWNER_ENFORCEMENT_STATUSES, type OwnerEnforcementStatus } from "@stella/contracts/gateway/usage";
@@ -557,7 +558,7 @@ const conversationRestart = async (request: Request, env: AdminEnv): Promise<Res
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
   const body = await readBody(request);
   const conversationId = typeof body?.conversationId === "string" ? body.conversationId.trim() : "";
-  if (!/^[A-Za-z0-9._-]{8,128}$/.test(conversationId)) return fail(400, "conversationId is required.");
+  if (isHelperHostName(conversationId) || !/^[A-Za-z0-9._-]{8,128}$/.test(conversationId)) return fail(400, "conversationId is required.");
   return json(await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).restartForVerification());
 };
 

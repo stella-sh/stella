@@ -1,3 +1,4 @@
+import { conversationName } from "./helper-host-name.js";
 import { multipleSignedInClients } from "./owner-store/domains/linked-file-copies.js";
 import { savesContent } from "./owner-store/saved-write.js";
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
@@ -604,7 +605,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const { db } = this.ownerStore().context(null);
     const sessions = this.env.ORCHESTRATOR_SESSIONS;
     const conversations = sessions
-      ? conversationsWithSockets(db, now).map((id) => ({ id, stub: releasingStub(sessions.getByName(id)) }))
+      ? conversationsWithSockets(db, now).map((id) => ({ id, stub: releasingStub(sessions.getByName(conversationName(id))) }))
       : [];
     await Promise.all(
       conversations.map(async ({ id, stub }) => {

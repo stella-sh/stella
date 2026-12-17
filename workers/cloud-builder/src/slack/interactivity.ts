@@ -1,3 +1,4 @@
+import { isHelperHostName } from "../helper-host-name.js";
 import { ORCHESTRATOR_INTERNAL_ORIGIN } from "../build-session/shared/keys.js";
 import { loadInstallation, threadOwnerOf } from "./store.js";
 
@@ -33,7 +34,7 @@ export const handleSlackInteraction = async (
   } catch {
     return;
   }
-  if (typeof target.c !== "string" || typeof target.t !== "string") return;
+  if (typeof target.c !== "string" || isHelperHostName(target.c) || typeof target.t !== "string") return;
   const installation = await loadInstallation(env, teamId);
   if (!installation) return;
   const ownerId = await threadOwnerOf(env, teamId, target.c);

@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../owner-store/purge.js";
 import { defaultAgentExecution } from "../cloud-spawn-model.js";
 import { releasingStub } from "../rpc-release.js";
@@ -468,7 +469,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     }
     const response =
       handoff?.phase === "registered"
-        ? await releasingStub(sessions.getByName(row.conversation_id))
+        ? await releasingStub(sessions.getByName(conversationName(row.conversation_id)))
             .startAdmittedChat(request, handoff.authority, preparation)
         : await sessions
             .getByName(row.conversation_id)
@@ -684,7 +685,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
   ): Promise<DispatchRow> {
     const sessions = this.env.ORCHESTRATOR_SESSIONS;
     if (!sessions) throw new Error("Orchestrator sessions unavailable.");
-    await releasingStub(sessions.getByName(row.conversation_id)).startPiThread({
+    await releasingStub(sessions.getByName(conversationName(row.conversation_id))).startPiThread({
       ownerId: request.ownerId,
       ownerGeneration: request.ownerGeneration,
       conversationId: row.conversation_id,

@@ -1,3 +1,4 @@
+import { isHelperHostName } from "../helper-host-name.js";
 import { EMOTES_PATH } from "@stella/contracts/emotes";
 import { Hono, type MiddlewareHandler } from "hono";
 import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
@@ -262,7 +263,7 @@ const forwardToConversation = async (
   doPath: string,
   caller: ConversationCaller,
 ): Promise<Response> => {
-  if (isSlackConversationId(conversationId)) {
+  if (isHelperHostName(conversationId) || isSlackConversationId(conversationId)) {
     return Response.json({ error: "Conversation not found." }, { status: 404 });
   }
   const source = new URL(request.url);
@@ -293,7 +294,7 @@ const handleTurnStartRoute = async (
   conversationId: string,
   requestId: string,
 ): Promise<Response> => {
-  if (!CONVERSATION_ID_PATTERN.test(conversationId)) {
+  if (isHelperHostName(conversationId) || !CONVERSATION_ID_PATTERN.test(conversationId)) {
     return turnStartErrorResponse(
       "bad_request",
       "conversationId must be 8-128 URL-safe characters.",
@@ -340,7 +341,7 @@ const handleTurnStartRoute = async (
             false,
           );
     }
-    if (isSlackConversationId(conversationId)) {
+    if (isHelperHostName(conversationId) || isSlackConversationId(conversationId)) {
       return turnStartErrorResponse(
         "forbidden",
         "Slack conversations take turns only from Slack.",
@@ -1516,7 +1517,7 @@ app.all("/conversations/:id/socket", socketOnly, userAuth({ socket: "conversatio
   const conversationId = c.req.param("id");
   const requestId = c.var.requestId;
   const startedAt = Date.now();
-  if (isSlackConversationId(conversationId)) {
+  if (isHelperHostName(conversationId) || isSlackConversationId(conversationId)) {
     return refuseUpgrade(c.req.raw, CLOSE_NOT_FOUND, "Conversation not found.");
   }
   log("info", "conversation_socket_forwarding", { requestId, conversationId });
@@ -1630,6 +1631,7 @@ app.all(`/sessions/:sessionId{${BROKER_SESSION_ID}}/turn-broker`, async (c) => {
   const brokerSessionId = c.req.param("sessionId");
   const request = c.req.raw;
   const piConversation = /^pi(?::|%3[Aa])([A-Za-z0-9._~-]{1,128})$/u.exec(brokerSessionId)?.[1];
+  if (piConversation && isHelperHostName(piConversation)) return c.notFound();
   const response = piConversation
     ? await c.env.ORCHESTRATOR_SESSIONS.getByName(piConversation).fetch(
         new Request("https://orchestrator-session/pi-turn-broker", request),
@@ -1653,13 +1655,14 @@ app.all(`/sessions/:sessionId{${BROKER_SESSION_ID}}/turn-broker`, async (c) => {
 
 
 app.post("/conversations/:id/cancel", serviceSecret, jsonBody(tinyControl), (c) =>
-  forwardBody(
+  isHelperHostName(c.req.param("id")) ? c.notFound() : forwardBody(
     c.env.ORCHESTRATOR_SESSIONS.getByName(c.req.param("id")),
     "https://orchestrator-session/cancel",
     c.req.raw,
   ),
 );
 app.get("/conversations/:id/journal", serviceSecret, (c) => {
+  if (isHelperHostName(c.req.param("id"))) return c.notFound();
   const probe = new URL("https://orchestrator-session/journal");
   probe.search = new URL(c.req.url).search;
   return c.env.ORCHESTRATOR_SESSIONS.getByName(c.req.param("id")).fetch(

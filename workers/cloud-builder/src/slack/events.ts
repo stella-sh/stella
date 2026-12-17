@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { environmentSummary, loadEnvironment, slackEnvironmentsEnabled } from "./environment.js";
 import {
   TURN_OWNER_GENERATION_HEADER,
@@ -544,7 +545,7 @@ const handleMessage = async (
 
   const clientMsgId = `slack:${channelId}:${ts}`.slice(0, 64);
   const bindSlack = async (id: string): Promise<Response> =>
-    await env.ORCHESTRATOR_SESSIONS.getByName(id).fetch(`${ORCHESTRATOR_INTERNAL_ORIGIN}/slack/bind`, {
+    await env.ORCHESTRATOR_SESSIONS.getByName(conversationName(id)).fetch(`${ORCHESTRATOR_INTERNAL_ORIGIN}/slack/bind`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -569,7 +570,7 @@ const handleMessage = async (
     conversationId = next;
     bound = await bindSlack(conversationId);
   }
-  const stub = env.ORCHESTRATOR_SESSIONS.getByName(conversationId);
+  const stub = env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId));
   if (!bound.ok) {
     log("slack_bind_refused", { status: bound.status, conversationId });
     await slackTry(install.botToken, "reactions.remove", {

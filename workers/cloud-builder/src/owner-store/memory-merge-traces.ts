@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import { eraseAgentThreadSessions, freshThreadSessionErase, type ThreadSessionEraseProgress } from "./purge.js";
 import type { OwnerContext } from "./registry.js";
@@ -87,7 +88,7 @@ export const purgeAgentThreadTraces = async (
         };
       }
       requests += 1;
-      const response = await ctx.env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
+      const response = await ctx.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId)).fetch(
         "https://orchestrator-session/erase-agent-threads",
         {
           method: "POST",

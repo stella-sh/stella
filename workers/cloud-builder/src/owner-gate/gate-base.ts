@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { releasingStub } from "../rpc-release.js";
 import { OwnerHomeContextCache } from "../owner-home-context.js";
 import type { ModelGatewayControl } from "../managed-request-cancellation.js";
@@ -204,7 +205,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     if (existing) return existing.then(() => undefined);
     const preparation = withTimeout(
       (
-        releasingStub(sessions.getByName(conversationId)) as unknown as {
+        releasingStub(sessions.getByName(conversationName(conversationId))) as unknown as {
           prepareCloudChatReader(): Promise<unknown>;
         }
       ).prepareCloudChatReader(),
@@ -247,7 +248,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
           throw new Error("Conversation execution is not configured.");
         await withTimeout(
           releasingStub(
-            sessions.getByName(request.conversationId),
+            sessions.getByName(conversationName(request.conversationId)),
           ).freezeOwnerModelGrants(request),
           OWNER_MODEL_GRANT_FREEZE_TIMEOUT_MS,
           "Owner model grant freeze timed out.",

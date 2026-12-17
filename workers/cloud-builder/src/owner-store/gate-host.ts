@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { parseSafeguardCard } from "@stella/contracts/safeguard-block";
 import { releasingStub } from "../rpc-release.js";
 import { AGENT_STOP_WIRE_REASON } from "@stella/contracts/agent-status";
@@ -85,7 +86,7 @@ const startOrchestratorTurn = async (
   target: { conversationId: string; ownerGeneration: string },
   body: CloudTurnStartRequest,
 ): Promise<Response> =>
-  await deps.env.ORCHESTRATOR_SESSIONS.getByName(target.conversationId).fetch(
+  await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(target.conversationId)).fetch(
     `${ORCHESTRATOR_INTERNAL_ORIGIN}/turn`,
     {
       method: "POST",
@@ -190,7 +191,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   async controlHarnessAgent(input) {
     return {
       outcome: await releasingStub(
-        deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId),
+        deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)),
       ).controlPiHarnessAgent({
         ownerId: deps.ownerId(),
         ownerGeneration: input.ownerGeneration,
@@ -242,7 +243,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   },
 
   async agentReportTarget(input) {
-    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
       `${ORCHESTRATOR_INTERNAL_ORIGIN}${AGENT_REPORT_TARGET_PATH}`,
       {
         method: "POST",
@@ -264,7 +265,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   },
 
   async appendConversationNote(input) {
-    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
       `${ORCHESTRATOR_INTERNAL_ORIGIN}/journal`,
       {
         method: "POST",
@@ -304,7 +305,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   },
 
   async conversationBackgroundTurns(input) {
-    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
       `${ORCHESTRATOR_INTERNAL_ORIGIN}${CONVERSATION_BACKGROUND_TURNS_PATH}`,
       {
         method: "POST",
@@ -444,7 +445,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   },
 
   async resolveSafeguard(input) {
-    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
       "https://orchestrator-session/safeguard",
       {
         method: "POST",
@@ -475,7 +476,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
 
   async postConversationCard(input) {
     try {
-      const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+      const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(input.conversationId)).fetch(
         "https://orchestrator-session/cards",
         {
           method: "POST",

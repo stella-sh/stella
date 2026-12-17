@@ -1,3 +1,4 @@
+import { conversationName } from "../helper-host-name.js";
 import { isCloudAgentHelperTool, type CloudAgentHelpersResponse } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { releasingStub } from "../rpc-release.js";
 import { log } from "./shared/keys.js";
@@ -22,7 +23,7 @@ export const serveAgentHelpersRequest = async (
     return reply({ ok: false, error: "That helper request could not be read. Try again." });
   }
   try {
-    const result = await releasingStub(env.ORCHESTRATOR_SESSIONS.getByName(conversationId)).taskHelperTool({
+    const result = await releasingStub(env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId))).taskHelperTool({
       ownerId: turn.ownerId,
       ownerGeneration: turn.ownerGeneration,
       conversationId,

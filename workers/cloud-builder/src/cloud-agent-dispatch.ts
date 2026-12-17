@@ -1,3 +1,4 @@
+import { conversationName } from "./helper-host-name.js";
 import { MAX_AGENT_DEPTH, type AgentLineage } from "@stella/contracts/agent-depth";
 import { storedAgentStatusOf, type StoredAgentStatus } from "@stella/contracts/agent-status";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
@@ -590,9 +591,7 @@ export const dispatchCloudAgentTurn = async (args: {
     try {
       await (dependencies.startPiThread
         ? dependencies.startPiThread(start)
-        : dependencies.env.ORCHESTRATOR_SESSIONS.getByName(
-            caller.conversationId,
-          ).startPiThread(start));
+        : dependencies.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(caller.conversationId)).startPiThread(start));
     } catch (error) {
       throw new Error(
         `Starting the agent failed: ${errorMessage(error)}`.slice(0, 400),
@@ -985,9 +984,7 @@ export const steerCloudAgent = async (
     expected?: CloudAgentSteerExpectation;
   },
 ): Promise<CloudAgentSteerResult> => {
-  const steered = await args.env.ORCHESTRATOR_SESSIONS.getByName(
-    args.conversationId,
-  ).steerPiThread({
+  const steered = await args.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(args.conversationId)).steerPiThread({
     ownerId: args.ownerId,
     ownerGeneration: args.ownerGeneration,
     threadId: args.threadId,
@@ -1013,9 +1010,7 @@ export const cancelCloudAgentAttempt = async (args: {
   cancelRequestId: string;
   reason: string;
 }): Promise<"canceled" | "changed" | "pending"> => {
-  const stopped = await args.env.ORCHESTRATOR_SESSIONS.getByName(
-    args.conversationId,
-  ).stopPiThread({
+  const stopped = await args.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(args.conversationId)).stopPiThread({
     ownerId: args.ownerId,
     ownerGeneration: args.ownerGeneration,
     threadId: args.threadId,
@@ -1055,7 +1050,7 @@ export const cloudAgentAttemptState = async (args: {
   execution: CloudExecutionSelection | null;
   probe: CloudAgentAttemptProbe;
 }): Promise<CloudAgentAttemptState> => {
-  const session = args.env.ORCHESTRATOR_SESSIONS.getByName(args.conversationId);
+  const session = args.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(args.conversationId));
   if (args.harness) return await session.harnessAgentAttemptState(args.probe);
   if (!args.execution || runsAsPiAgent(args.execution)) {
     return await session.piThreadAttemptState(args.probe);
