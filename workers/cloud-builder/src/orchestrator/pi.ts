@@ -748,6 +748,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
 
   protected piThreadAgents(): import("../pi-runtime.js").PiThreadAgents {
     type Authority = import("../pi-runtime.js").PiAuthority;
+    const binding = this.helpers.binding;
     const executionOf = (model: string, authority: Authority) =>
       resolveCloudSpawnExecution(model, authority.execution);
     const scopedId = (
@@ -758,7 +759,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     ) =>
       toolScopedId({
         ownerGeneration: authority.ownerGeneration,
-        parentTurnId: `pi:${authority.conversationId}`,
+        parentTurnId: binding ? `pi:h:${binding.incarnation}:${binding.serial}` : `pi:${authority.conversationId}`,
         purpose,
         toolCallId: `${purpose === "thread" ? "" : parentTurnId}:${key}`,
       });
@@ -766,6 +767,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       authority: Authority,
       parentTurnId: string,
       attempt: Parameters<typeof dispatchCloudAgentTurn>[0]["attempt"],
+      parent?: { parentThreadId?: string; parentDepth?: number },
     ) => {
       this.worldMemoryKnownEmpty = false;
       return await this.rememberCloudAgentControlReceipt(
@@ -785,14 +787,17 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             releaseOwnerGate: async (input) => await this.releaseOwnerGate(input),
             deliverOwnerEvents: async (events) =>
               await this.deferOwnerEvents([...events]),
-            startPiThread: async (input) => await this.startPiThread(input),
+            startPiThread: async (input) => binding
+              ? await this.helpers.root(binding).startNestedHelper(binding, input)
+              : await this.startPiThread(input),
           },
           caller: {
             ownerId: authority.ownerId,
             ownerGeneration: authority.ownerGeneration,
             conversationId: authority.conversationId,
             parentTurnId,
-            agentDepth: 0,
+            agentDepth: parent?.parentDepth ?? 0,
+            ...(parent?.parentThreadId ? { parentThreadId: parent.parentThreadId } : {}),
           },
           attempt,
         }),
@@ -838,8 +843,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 },
               }
             : {}),
-        });
-        return { threadId: control.threadId };
+        }, args);
+        const indexed = !binding && this.helpers.route(control.threadId, authority);
+        return { threadId: control.threadId, ...(indexed ? { indexed: true as const } : {}) };
       },
       message: async (args, authority, parentTurnId) => {
         const prior = await this.requireCloudAgentControlReceipt(args.threadId, "any");

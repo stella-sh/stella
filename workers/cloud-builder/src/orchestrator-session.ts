@@ -56,6 +56,12 @@ export class OrchestratorSession extends DurableObject<Env> {
     return this.helpers.confirms(host, threadId);
   }
 
+  async startNestedHelper(source: HelperHost, input: PiThreadStart): Promise<void> {
+    if (input.ownerId !== source.ownerId || input.ownerGeneration !== source.ownerGeneration ||
+      input.conversationId !== source.conversationId || !this.helpers.confirms(source)) throw new Error("Unknown helper source.");
+    await this.startPiThread(input);
+  }
+
   async receiveHelperStart(host: HelperHost, input: PiThreadStart): Promise<void> {
     await this.helpers.receive(host, input);
   }

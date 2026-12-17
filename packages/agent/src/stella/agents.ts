@@ -584,11 +584,12 @@ export type RemoteAgentHost = {
       prompt: string;
       model?: string;
       parentThreadId?: string;
+      parentDepth?: number;
       workspace?: AgentWorkspaceSize;
       threadId?: string;
     },
     context: Context,
-  ): Promise<{ threadId: string; waiting?: boolean; note?: string }>;
+  ): Promise<{ threadId: string; waiting?: boolean; note?: string; indexed?: true }>;
   message(
     args: { key: string; threadId: string; message: string; framed?: boolean; model?: string },
     context: Context,
@@ -598,6 +599,7 @@ export type RemoteAgentHost = {
 
 export type StellaAgentsHost = {
   archive?: AgentArchive;
+  nestedEngine?: string;
   place(destination: SpawnDestination, caller: StellaPlacement): StellaPlacement | { error: string };
   remote?(placement: StellaPlacement): RemoteAgentHost | undefined;
   agentModel?(
@@ -720,12 +722,26 @@ const admitSpawned = async (
   threadId: string,
   pending: PendingSpawn,
   fence: StellaAgentRole | "stopped",
+  index?: AgentArchive,
 ): Promise<boolean> => {
   const state = await tx.doc(StellaAgentsDoc, home);
   if (state.spawning?.[callKey]) delete state.spawning[callKey];
   const known = state.calls[callKey];
   if (known) return wasStoppedRecord(state.agents[known.threadId]);
   const stopped = fence === "stopped" || (await stopLandedOn(tx, fence));
+  if (index && !stopped) {
+    // The owner ledger already tracks liveness, waiting and reports for this
+    // hosted thread. Keep only a directly addressable receipt here, not one
+    // more active record to deserialize for every change to the root.
+    index.write(home, threadId, {
+      record: {
+        conversationId: -1, description: pending.request.description, placement: pending.placement,
+        reported: [], remote: true, ...(pending.engine ? { engine: pending.engine } : {}), startedAt: Date.now(),
+      },
+      calls: { [callKey]: { threadId, reporter: -1 } },
+    });
+    return false;
+  }
   state.agents[threadId] = {
     conversationId: -1,
     description: pending.request.description,
@@ -2167,7 +2183,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const engine = choice && "engine" in choice ? choice.engine : undefined;
       const engineHost = engine ? host.engine?.(engine) : undefined;
       if (engine && !engineHost) throw new Error(`"${requested}" runs on ${engine}, which this host cannot start agents on.`);
-      if (engineHost && !orchestrator) {
+      if (engineHost && !orchestrator && engine !== host.nestedEngine) {
         throw new Error(`Only Stella can start an agent on "${requested}". Omit model to run this agent on yours.`);
       }
       const remote = engineHost ?? placedRemote;
@@ -2181,7 +2197,7 @@ export function stellaAgents(host: StellaAgentsHost) {
             description,
             prompt: args.prompt,
             ...(requested ? { model: requested } : {}),
-            ...(!orchestrator && caller.threadId ? { parentThreadId: caller.threadId } : {}),
+            ...(!orchestrator && caller.threadId ? { parentThreadId: caller.threadId, parentDepth: caller.depth } : {}),
             ...(workspace ? { workspace } : {}),
           },
           placement: { kind: placement.kind, ...(placement.kind === "device" ? { deviceId: placement.deviceId } : {}) },
@@ -2209,7 +2225,10 @@ export function stellaAgents(host: StellaAgentsHost) {
           throw error;
         }
         const threadId = started.threadId;
-        const fenced = prior ? false : await api.commit((tx) => admitSpawned(tx, api.conversationId, callKey, threadId, pending, caller), context);
+        const fenced = prior ? false : await api.commit((tx) => admitSpawned(
+          tx, api.conversationId, callKey, threadId, pending, caller,
+          started.indexed && orchestrator ? host.archive : undefined,
+        ), context);
         if (fenced) {
           const stopped = await remote.stop?.(threadId, context).then(
             (result) => result !== undefined,

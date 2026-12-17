@@ -318,12 +318,14 @@ export type PiThreadAgents = {
       description: string;
       prompt: string;
       model: string;
+      parentThreadId?: string;
+      parentDepth?: number;
       workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
       threadId?: string;
     },
     authority: PiAuthority,
     parentTurnId: string,
-  ): Promise<{ threadId: string }>;
+  ): Promise<{ threadId: string; indexed?: true }>;
   message(args: { key: string; threadId: string; message: string }, authority: PiAuthority, parentTurnId: string): Promise<void>;
   stop(args: { key: string; threadId: string }, authority: PiAuthority, parentTurnId: string): Promise<AgentStopResult | void>;
 };
@@ -1409,6 +1411,7 @@ export class PiConversationRuntime {
   #agents(): StellaAgentsHost {
     return {
       archive: this.#archive,
+      ...(PLACE_NEW_HELPERS ? { nestedEngine: THREAD_AGENT_ENGINE } : {}),
       rootPlacement: { kind: "cloud" },
       wakeSources: async (threadId: string) => [
         ...(await this.#keeperWakers(threadId)),
@@ -1429,7 +1432,7 @@ export class PiConversationRuntime {
       },
       agentModel: async (requested, caller, placement) => {
         if (placement) return { there: true };
-        if (requested.startsWith("stella/") && caller.model?.provider === STELLA_PROVIDER_ID) {
+        if ((!PLACE_NEW_HELPERS || !this.#options.threadAgents) && requested.startsWith("stella/") && caller.model?.provider === STELLA_PROVIDER_ID) {
           const effort = /^(.+):(low|medium|high|xhigh|max)$/.exec(requested);
           const thinkingLevel = (effort?.[2] as ModelThinkingLevel | undefined) ?? caller.thinkingLevel;
           return {
@@ -1460,7 +1463,7 @@ export class PiConversationRuntime {
         return { engine: THREAD_AGENT_ENGINE };
       },
       defaultAgentModel: (caller) =>
-        caller.model?.provider === CLAUDE_CODE_PROVIDER_ID && this.#options.threadAgents ? "default" : undefined,
+        (PLACE_NEW_HELPERS || caller.model?.provider === CLAUDE_CODE_PROVIDER_ID) && this.#options.threadAgents ? "default" : undefined,
       engine: (id) => (id === THREAD_AGENT_ENGINE ? this.#threadAgentHost() : undefined),
       execution: this.#execution(),
       agentLog: {
@@ -1702,7 +1705,8 @@ export class PiConversationRuntime {
       start: async (args) => {
         if (!args.model) throw new Error("An agent thread here needs the model it runs on.");
         const { authority, parentTurnId } = await scope();
-        return await threads.start({ ...args, model: args.model }, authority, parentTurnId);
+        const parent = args.parentThreadId ? this.#threadAgent(args.parentThreadId)?.authority : undefined;
+        return await threads.start({ ...args, model: args.model }, parent ?? authority, parentTurnId);
       },
       message: async (args) => {
         const { authority, parentTurnId } = await scope();
