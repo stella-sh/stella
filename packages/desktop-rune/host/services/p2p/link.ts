@@ -1,10 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { P2pNodeEvent, P2pStatus, P2pTransport } from "@stella/contracts/p2p";
 import { onEngineEvent, request } from "../../bridge";
-import { pickRelay, STELLA_RELAYS } from "./relay";
+import { pickRelay, relayUrl, STELLA_RELAYS } from "./relay";
 
 export const p2pDataDir = () => join(process.env.STELLA_DATA_DIR || join(homedir(), ".stella"), "p2p");
 
@@ -29,6 +30,16 @@ export const localNetworkSetting = (): boolean => readJson(settingsPath())?.loca
 export const saveLocalNetworkSetting = (on: boolean) => {
   mkdirSync(p2pDataDir(), { recursive: true, mode: 0o700 });
   writeFileSync(settingsPath(), `${JSON.stringify({ ...readJson(settingsPath()), localNetwork: on }, null, 2)}\n`, { mode: 0o600 });
+};
+
+/** This computer's room on the Cloudflare relay: made once, and kept so paired phones find it again. */
+const relayRoom = (): string => {
+  const known = readJson(settingsPath())?.relayRoom;
+  if (typeof known === "string" && /^[a-z0-9]{20,64}$/.test(known)) return known;
+  const room = randomBytes(16).toString("hex");
+  mkdirSync(p2pDataDir(), { recursive: true, mode: 0o700 });
+  writeFileSync(settingsPath(), `${JSON.stringify({ ...readJson(settingsPath()), relayRoom: room }, null, 2)}\n`, { mode: 0o600 });
+  return room;
 };
 
 export const hasPairedPeers = (): boolean => {
@@ -421,7 +432,7 @@ const openLink = async (epoch: number): Promise<P2pStatus> => {
     name: computerName(),
     platform: process.platform,
     localNetwork: localNetworkSetting(),
-    relay,
+    relay: relayUrl(relay, relayRoom()),
     rendezvous: process.env.STELLA_P2P_RENDEZVOUS || "default",
   });
 };

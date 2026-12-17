@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "stella-device-relay-dev",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Nothing about a connection is logged; errors only show up as Cloudflare's own counts.
+  "observability": { "enabled": false },
+  // A porter lives as long as its device's connection; this is all the work it may do in that time.
+  "limits": { "cpu_ms": 300000 },
+  "vars": { "PAUSED": "0" },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

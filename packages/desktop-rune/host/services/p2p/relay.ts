@@ -1,9 +1,12 @@
 /**
  * Which relay this computer's device link sits on. A phone reaches a computer through the computer's
- * relay, so this choice covers both ends, whatever version the phone runs. Stella's own relays come
- * first, nearest one wins; the public relay network ("default") carries the link only while neither answers.
+ * relay, so this choice covers both ends, whatever version the phone runs. Stella's relay on Cloudflare
+ * comes first (workers/device-relay), then Stella's two servers, nearest one first; the public relay
+ * network ("default") carries the link only while none of them answers.
  */
-export const STELLA_RELAYS = ["https://relay-us.stella.sh", "https://relay-eu.stella.sh"];
+export const CLOUDFLARE_RELAY = "https://stella-device-relay-dev.fromyou.workers.dev";
+const SERVER_RELAYS = ["https://relay-us.stella.sh", "https://relay-eu.stella.sh"];
+export const STELLA_RELAYS = [CLOUDFLARE_RELAY, ...SERVER_RELAYS];
 export const PUBLIC_RELAYS = "default";
 const PUBLIC_PING = "https://use1-1.relay.n0.iroh.link";
 
@@ -22,11 +25,22 @@ const answers = async (relay: string): Promise<boolean> => {
   }
 };
 
-/** The first Stella relay to answer, the public ones when only those do, null when nothing does (offline). */
-export const pickRelay = async (): Promise<string | null> => {
-  const answered = (relay: string) => answers(relay).then((ok) => (ok ? relay : Promise.reject(new Error("no answer"))));
-  return await Promise.any(STELLA_RELAYS.map(answered)).catch(async () => ((await answers(PUBLIC_PING)) ? PUBLIC_RELAYS : null));
+/** Whether it answers now, or on a second look: one lost ping moves nothing. */
+const steady = async (relay: string): Promise<boolean> => {
+  if (await answers(relay)) return true;
+  await new Promise((done) => setTimeout(done, SECOND_LOOK_MS));
+  return await answers(relay);
 };
+
+/** The first relay to answer in the order above, the public ones when only those do, null when nothing does (offline). */
+export const pickRelay = async (): Promise<string | null> => {
+  if (await answers(CLOUDFLARE_RELAY)) return CLOUDFLARE_RELAY;
+  const answered = (relay: string) => answers(relay).then((ok) => (ok ? relay : Promise.reject(new Error("no answer"))));
+  return await Promise.any(SERVER_RELAYS.map(answered)).catch(async () => ((await answers(PUBLIC_PING)) ? PUBLIC_RELAYS : null));
+};
+
+/** The address the engine takes: on Cloudflare, every computer has a room of its own, which its phones get with the address. */
+export const relayUrl = (relay: string, room: string) => (relay === CLOUDFLARE_RELAY ? `${relay}/${room}/` : relay);
 
 const stellaRelay = (relay: string) => STELLA_RELAYS.find((own) => new URL(own).host === new URL(relay).host.replace(/\.$/, "")) ?? null;
 
@@ -38,7 +52,7 @@ type RelayWatch = {
   move(relay: string): Promise<void>;
 };
 
-/** Moves the link when its relay stops answering, and back to a Stella relay once one does. */
+/** Moves the link when its relay stops answering, and back to the first choice once that answers and nobody is using it. */
 export const watchRelay = (link: RelayWatch) => {
   let stopped = false;
   let checking = false;
@@ -53,9 +67,7 @@ export const watchRelay = (link: RelayWatch) => {
       if (!current) return;
       const own = current === PUBLIC_RELAYS ? null : stellaRelay(current);
       if (own) {
-        if (await answers(own)) return;
-        await new Promise((done) => setTimeout(done, SECOND_LOOK_MS));
-        if (await answers(own)) return;
+        if ((await steady(own)) && (own === CLOUDFLARE_RELAY || link.busy() || !(await answers(CLOUDFLARE_RELAY)))) return;
       } else if (link.busy()) return;
       const next = await pickRelay();
       if (stopped || !next || next === (own ?? PUBLIC_RELAYS) || (!own && link.busy())) return;
