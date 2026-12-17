@@ -3953,6 +3953,9 @@ const runCleanup = async (ctx: OwnerContext): Promise<void> => {
 // A once-per-cycle cursor also covers old orphans and clock-skewed revisions.
 const PRUNE_BATCH = 512;
 const FLOOR_SWEEP_PAGE = 2048;
+// Above the owner alarm's hot-rearm limit (2 s): a long sweep is not a runaway
+// loop, and must not put this account's other jobs into backoff.
+const FLOOR_SWEEP_STEP_MS = 5_000;
 const pruneTombstones = (ctx: OwnerContext, payload: unknown): void => {
   const now = ctx.now;
   const expired = now - TOMBSTONE_TTL_MS;
@@ -4002,10 +4005,10 @@ const pruneTombstones = (ctx: OwnerContext, payload: unknown): void => {
         sweep = now + TOMBSTONE_TTL_MS;
       }
     }
-    if (after) due.push(now + 1_000);
+    if (after) due.push(now + FLOOR_SWEEP_STEP_MS);
     else if (ctx.db.one("SELECT 1 FROM drive_version_floor LIMIT 1")) due.push(sweep);
     if (due.length) {
-      ctx.jobs.schedule(DRIVE_PRUNE_JOB, Math.max(Math.min(...due), now + 1_000),
+      ctx.jobs.schedule(DRIVE_PRUNE_JOB, Math.max(Math.min(...due), now + FLOOR_SWEEP_STEP_MS),
         { floorCursor: after, nextSweep: sweep }, { id: DRIVE_PRUNE_JOB });
     }
   });
