@@ -1,6 +1,5 @@
 import {
   APP_SOURCE_SHARE_PATH,
-  APP_SOURCE_SHARE_REFS_HEADER,
   APP_SOURCE_SHARE_SERVED_HEADER,
   type AppSourceShareManifest,
 } from "@stella/contracts/backend/app-source";
@@ -17,6 +16,7 @@ import { forkName } from "./owner-store/domains/app-source.js";
 type ShareEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "CLOUD_BUILDER_PUBLIC_URL" | "APP_BUILDS">;
 
 const MAX_SEGMENT_BYTES = 64 * 1024 * 1024;
+const MAX_REFS_BYTES = 2 * 1024 * 1024;
 const MAX_REFS = 5_000;
 const REF_NAME = /^refs\/[A-Za-z0-9._\/-]{1,250}$/;
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -38,11 +38,10 @@ const readManifest = async (
   return { manifest: (await object.json()) as AppSourceShareManifest, etag: object.etag };
 };
 
-const parseRefs = (header: string | null): Record<string, string> | null => {
-  if (!header) return null;
+const parseRefs = (line: Uint8Array): Record<string, string> | null => {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(header), (ch) => ch.charCodeAt(0))));
+    parsed = JSON.parse(new TextDecoder().decode(line));
   } catch {
     return null;
   }
@@ -67,10 +66,14 @@ const write = async (
   const base = Number(url.searchParams.get("base"));
   if (!Number.isInteger(base) || base < 0) return fail(400, "base must be the generation you read.");
   const replace = url.searchParams.get("replace") === "1";
-  const refs = parseRefs(request.headers.get(APP_SOURCE_SHARE_REFS_HEADER));
+  const read = await readBodyBytes(request, MAX_SEGMENT_BYTES + MAX_REFS_BYTES);
+  if (!read.ok) return fail(read.status, read.status === 413 ? "These changes are too large to share." : read.error);
+  // The body is the refs as one JSON line, then the segment's bundle.
+  const newline = read.value.subarray(0, MAX_REFS_BYTES).indexOf(0x0a);
+  const refs = newline < 0 ? null : parseRefs(read.value.subarray(0, newline));
   if (!refs) return fail(400, "The share's refs are missing or not valid.");
-  const body = await readBodyBytes(request, MAX_SEGMENT_BYTES);
-  if (!body.ok) return fail(body.status, body.status === 413 ? "These changes are too large to share." : body.error);
+  const body = { value: read.value.subarray(newline + 1) };
+  if (body.value.byteLength > MAX_SEGMENT_BYTES) return fail(413, "These changes are too large to share.");
 
   const { manifest, etag } = await readManifest(env.APP_BUILDS, name);
   if (manifest.gen !== base) return Response.json({ error: "The share moved on.", gen: manifest.gen }, { status: 409 });

@@ -39,14 +39,15 @@ try {
     const [name, sha] = line.split(" ");
     if (name && sha) refs[`refs/${name.slice("refs/fork/".length)}`] = sha;
   }
-  const mirror = new ShareMirror({ cwd: repo, commonDir: repo, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
-  await mirror.copyFork(refs, "migration");
+  const owner = path.basename(forkRemote, ".git");
+  const mirror = new ShareMirror({ owner, cwd: repo, commonDir: repo, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
+  await mirror.copyFork(refs, ["refs/"], "migration");
   const manifest = await mirror.manifest();
   // A computer with only upstream history.
   const fresh = path.join(work, "fresh.git");
   execFileSync("git", ["clone", "-q", "--bare", "--shared", upstreamDir, fresh]);
   g(fresh, ["fetch", "-q", upstreamDir, "+refs/heads/*:refs/remotes/stella-upstream/*", "+refs/notes/*:refs/notes/*"]);
-  const check = new ShareMirror({ cwd: fresh, commonDir: fresh, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
+  const check = new ShareMirror({ owner, cwd: fresh, commonDir: fresh, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
   await check.sync();
   const got = g(fresh, ["--git-dir", check.dir, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"]);
   const want = Object.entries(refs).map(([n, s]) => `${n} ${s}`).sort().join("\n");
