@@ -70,7 +70,7 @@ final class VoicePeer: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigat
       self.container?.insertSubview(view, at: 0)
       self.view = view
       self.opening = m
-      UIApplication.shared.isIdleTimerDisabled = true
+      KeepAwake.set("voice", true)
       self.observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
         guard (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
         PhoneRequests.event("voice", ["type": "interrupted"])
@@ -112,7 +112,7 @@ final class VoicePeer: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigat
     view.configuration.userContentController.removeScriptMessageHandler(forName: "voice")
     view.stopLoading()
     view.removeFromSuperview()
-    UIApplication.shared.isIdleTimerDisabled = false
+    KeepAwake.set("voice", false)
     // WebKit hands the session back as its capture ends; dictation warms up after that.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Mic.shared.holdForVoice(false) }
   }

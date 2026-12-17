@@ -10,6 +10,7 @@ import { phoneBottomBarBase, usePhoneComposerReach, usePhoneSafeBottom, usePhone
 import { usePhoneInsets } from "./insets";
 import { usePhoneNav } from "./nav";
 import { GlassCircle, rt } from "./kit";
+import { useKeepAwakeWhileWatching } from "./keep-awake-watching";
 
 // The phone's focus on one message or agent (an activity row, a reply's quote): packages/mobile's
 // ReplyViewer in its FileViewerPanel. A panel floats over the chat from just under the status bar
@@ -73,6 +74,7 @@ function FocusPanel({ conversationId, root, title }: { conversationId: string; r
   const t = useT();
   const tk = useTokens();
   const focus = useFocusLineage(conversationId, root, title);
+  useKeepAwakeWhileWatching(root, focus.lineage);
   const safeTop = usePhoneSafeTop();
   const barBase = phoneBottomBarBase(usePhoneSafeBottom());
   const reach = usePhoneComposerReach();

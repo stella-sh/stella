@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -174,7 +173,7 @@ object Mic {
           stopAt = 0
           readGen = g
           // packages/mobile keeps the screen awake while it records (`keepAwake`).
-          App.activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          KeepAwake.set("dictation", true)
           read(opened, g, stand)
           MicService.start(App.appContext)
           watchForTakeover(opened, g)
@@ -289,7 +288,7 @@ object Mic {
     // Wakes a reader blocked in read(); it releases the recorder as it leaves.
     record?.let { r -> try { r.stop() } catch (_: Throwable) {} }
     record = null
-    App.activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    KeepAwake.set("dictation", false)
     if (wasRunning) AppLog.write("info", "[mic] $reason${if (message != null) ": $message" else ""}")
     val ev = JSONObject().put("gen", g).put("kind", reason)
     if (message != null) ev.put("message", message)

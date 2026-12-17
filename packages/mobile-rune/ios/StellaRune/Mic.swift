@@ -431,7 +431,7 @@ final class Mic {
     lastBufferAt = CACurrentMediaTime()
     lock.unlock()
     // packages/mobile keeps the screen awake while it records (`keepAwake`).
-    UIApplication.shared.isIdleTimerDisabled = true
+    KeepAwake.set("dictation", true)
     let nc = NotificationCenter.default
     observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
       guard let self, self.running, (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
@@ -617,7 +617,7 @@ final class Mic {
     restarting = false
     let wasRunning = running
     running = false
-    UIApplication.shared.isIdleTimerDisabled = false
+    KeepAwake.set("dictation", false)
     // Ready for the next tap while the app is in front; handed back to other apps otherwise.
     let inFront = UIApplication.shared.applicationState == .active
     let outOfSight = UIApplication.shared.applicationState == .background

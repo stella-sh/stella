@@ -11,7 +11,6 @@ import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -176,7 +175,7 @@ object VoicePeer {
     // In the window (Chromium holds back a page that isn't attached), one pixel and all but invisible.
     root.addView(web, 0, FrameLayout.LayoutParams(1, 1))
     view = web
-    App.activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    KeepAwake.set("voice", true)
     callAudio(root.context, true)
     web.loadDataWithBaseURL(BASE_URL, html, "text/html", "utf-8", null)
   }
@@ -200,7 +199,7 @@ object VoicePeer {
     (web.parent as? ViewGroup)?.removeView(web)
     // Give the page its close (the tracks stop, the microphone goes) before the renderer goes.
     main.postDelayed({ web.destroy() }, 300)
-    App.activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    KeepAwake.set("voice", false)
     callAudio(App.appContext, false)
   }
 

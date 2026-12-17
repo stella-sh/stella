@@ -322,7 +322,7 @@ object App : Engine.Callbacks {
    * unsupported, so its caller moves on instead of waiting.
    */
   fun command(m: JSONObject) {
-    if (Push.handle(m) || Mic.handle(m) || VoicePeer.handle(m) || WebSession.handle(m) || Pickers.handle(m) || Menus.handle(m) || Scanner.handle(m) || DeviceFilesGate.handle(m) || VideoPoster.handle(m) || PdfPages.handle(m) || FileThumbs.handle(m) || Playback.handle(m) || Videos.handle(m)) return
+    if (Push.handle(m) || Mic.handle(m) || VoicePeer.handle(m) || WebSession.handle(m) || Pickers.handle(m) || Menus.handle(m) || Scanner.handle(m) || DeviceFilesGate.handle(m) || VideoPoster.handle(m) || PdfPages.handle(m) || FileThumbs.handle(m) || Playback.handle(m) || Videos.handle(m) || KeepAwake.handle(m)) return
     val a = activity
     val cmd = m.optString("cmd").ifEmpty { m.optString("t") }
     when (cmd) {
@@ -473,6 +473,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     App.activity = this
+    KeepAwake.attach(this)
     Pickers.register(this)
     Push.registerActivity(this)
     Mic.registerActivity(this)
