@@ -539,7 +539,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     ownerId: string,
     input: OwnerGateAdmitInput,
   ): Promise<OwnerGateAdmission> {
-    if (input.lane !== "agent" || !input.piPreflight || input.managedAgentRun) {
+    if (input.lane !== "agent" || !input.piPreflight || input.managedAgentRun || !input.turnId?.trim()) {
       return await this.#requestAdmission(ownerId, input);
     }
     // Only a Pi preflight has no per-turn reservation. Concurrent tools
