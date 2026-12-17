@@ -30,7 +30,7 @@ const requireBase = () => {
   };
   for (const id of ["history.1-routes", "history.1-upload-drain", "history.1-ownership", "event-shelf.1-read"]) requireReader(id);
   if (has(candidate, "history.2-transfer")) {
-    for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read"]) requireReader(id);
+    for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read", "history.1-paged-purge"]) requireReader(id);
     const parser = "workers/cloud-builder/src/claude-session-key.ts";
     if (!show("workers/cloud-builder/src/owner-store/history-owner.ts").includes("sessionOwnership(") ||
         !show("workers/cloud-builder/src/admin/history-storage.ts").includes("sessionKeys") ||

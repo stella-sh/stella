@@ -166,7 +166,8 @@ const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" 
     if (table !== "agent_log_records") {
       const { conversation } = sourceHome(db, threadId);
       if (conversation && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversation) &&
-          ownsHistory(db, threadId, conversation)) {
+          !db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? LIMIT 1 OFFSET 4096", threadId) &&
+          !db.one("SELECT 1 FROM agent_log_records WHERE thread_id=? LIMIT 1", threadId) && ownsHistory(db, threadId, conversation)) {
         ctx.storage.transactionSync(() => deleteThreadHistory(db, ctx.jobs, threadId));
         return "cleanup";
       }
@@ -236,7 +237,12 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
   const summary = threadSummary(db, id);
   const home = sourceHome(db, id);
   const conversation = home.conversation;
-  if (home.disputed) quarantineHistory(db, id);
+  if (home.disputed) quarantineHistory(db, id, conversation);
+  if (conversation && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversation) &&
+      !db.one("SELECT 1 FROM history_conflicts WHERE thread_id=?", id)) {
+    ctx.storage.transactionSync(() => deleteThreadHistory(db, ctx.jobs, id));
+    return;
+  }
   ctx.storage.transactionSync(() => {
     db.run(
       `INSERT INTO history_routes (thread_id, conversation_id, incarnation, entries, synced_at, tool, since, legacy)
@@ -257,11 +263,11 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
 /** One bounded slice. A corrupt read, interrupted RPC or worker reset leaves
  * the source authoritative and the old cursor in place. */
 export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy" | "cleanup" | "switched" | number> => {
-  if (!readOwnerState(ctx.db).writable) return "busy";
+  if (!readOwnerState(ctx.db).writable || ctx.db.one("SELECT 1 FROM history_purges LIMIT 1")) return "busy";
   const copy = copying(ctx.db) ?? await nextSource(ctx);
   if (!copy) return "done";
   if (typeof copy === "string") return copy;
-  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable) return "busy";
+  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable || ctx.db.one("SELECT 1 FROM history_purges LIMIT 1")) return "busy";
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
@@ -291,7 +297,10 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   // no later conversation purge may take the chosen route as proof of title.
   const home = sourceHome(ctx.db, threadId);
   if (home.disputed || page.some(({ row }) => row?.conversation_id !== undefined && row.conversation_id !== home.conversation)) {
-    quarantineHistory(ctx.db, threadId);
+    quarantineHistory(ctx.db, threadId, home.conversation);
+    for (const tag of new Set(page.map(({ row }) => row?.conversation_id))) {
+      if (typeof tag === "string" && tag !== home.conversation) quarantineHistory(ctx.db, threadId, tag);
+    }
   }
   // A busy thread may never go silent between an R2 round trip and the
   // next alarm page. Give its *last* delta one short handoff window. Only
@@ -327,6 +336,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
     if (
       handoff &&
       readOwnerState(ctx.db).writable &&
+      !ctx.db.one("SELECT 1 FROM history_purges LIMIT 1") &&
       !memory?.get(inflightKey(threadId)) &&
       !ctx.db.one("SELECT 1 FROM history_edits LIMIT 1")
     ) {
