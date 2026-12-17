@@ -45,6 +45,7 @@ import { alwaysOnDomain } from "./domains/always-on.js";
 import { repeatedAsksDomain } from "./domains/repeated-asks.js";
 import { answerDaysDomain } from "./domains/answer-days.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
+import { OWNER_JOBS_KIND_INDEX_MIGRATION } from "./owner-schema.js";
 import type { ViewName } from "@stella/contracts/backend/api";
 import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
 
@@ -52,7 +53,7 @@ import { archiveDomain } from "./archive-routes.js";
 
 const systemDomain: OwnerDomain = {
   name: "system",
-  migrations: [RATE_LIMIT_MIGRATION],
+  migrations: [RATE_LIMIT_MIGRATION, OWNER_JOBS_KIND_INDEX_MIGRATION],
   calls: {
     "system.ping": {
       scope: "owner",
