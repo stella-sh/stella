@@ -1560,7 +1560,7 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.",
+        "lede": "The same Stella in every plan. Bigger plans give you more use.",
         "perMonth": "{price}/mo",
         "checkoutHint": "Checkout opens in your browser. Your budget starts right away.",
         "changeHint": "You'll confirm the change in your browser.",
@@ -1612,9 +1612,9 @@
       },
       "tagline": {
         "free": "Try Stella",
-        "plus": "Smarter Stella",
-        "pro": "Smarter Stella, more use",
-        "max": "Smarter Stella, highest use"
+        "plus": "More use, plus cloud tasks and live voice",
+        "pro": "A lot more use",
+        "max": "The most use"
       }
     },
     "modelRestriction": {
