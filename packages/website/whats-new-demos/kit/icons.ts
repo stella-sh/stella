@@ -41,4 +41,4 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export const ICON_TINT: Partial<Record<IconName, string>> = { openai: "#10a37f" };
+export const ICON_TINT: Partial<Record<IconName, string>> = {};
