@@ -1028,7 +1028,7 @@ function AllAppsPopoverBody({
  * The places and your Apps in one bare row under the composer, as wide as the composer's glass:
  * Files, then Email, Music, the App this install came with and every App you made
  * (in the order you got them). One click opens a place's menu above it, or opens an App (again minimizes it).
- * The row draws no surface: while the chat is scrolled up the composer's glass goes under it (Composer, `dockFlags`).
+ * The row draws no surface: while messages are behind it the composer's glass goes under it (Composer, `dockFlags`).
  */
 export const ComposerDock = memo(function ComposerDock() {
   const tr = useT();

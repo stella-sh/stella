@@ -6,6 +6,8 @@ export type ChatScrollFlags = {
   isFollowingLatest: boolean;
   isUserScrolling: boolean;
   showScrollButton: boolean;
+  /** Chat content rests or scrolls behind the dock row under the composer: the chat's end is below the composer's lower edge, and the view isn't at the end or on its way there. */
+  isUnderDock: boolean;
 };
 
 export type ChatScrollFlagStore = {
@@ -23,6 +25,7 @@ const INITIAL: ChatScrollFlags = {
   isFollowingLatest: true,
   isUserScrolling: false,
   showScrollButton: false,
+  isUnderDock: false,
 };
 
 export function createChatScrollFlags(): WritableChatScrollFlagStore {

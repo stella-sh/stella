@@ -82,9 +82,10 @@ export const UnderGlassContext = createContext(false);
 
 export const TimelineEndClearanceContext = createContext(0);
 
-const EndClearanceRow = memo(function EndClearanceRow() {
+/** The room under the last message. Its top is where the chat's content ends, so it reports where that is as the chat moves. */
+const EndClearanceRow = memo(function EndClearanceRow({ onMove }: { onMove: (r: Layout) => void }) {
   const clearance = Math.max(0, Math.round(useContext(TimelineEndClearanceContext)));
-  return <box id={END_CLEARANCE_ROW_KEY} w="full" h={clearance} arrivesWhole inert />;
+  return <box id={END_CLEARANCE_ROW_KEY} w="full" h={clearance} arrivesWhole inert onLayout={onMove} />;
 });
 
 const TAIL_ROW_KEY = "chat-row:chat-timeline:tail";
@@ -588,6 +589,11 @@ export const ChatTimeline = memo(function ChatTimeline({
     };
   }, [deferRows, landingId, restAtEnd]);
   const viewportTopRef = useRef(0);
+  const viewportEndRef = useRef(0);
+  const onContentEnd = list?.onContentEnd;
+  const onEndMove = useCallback((r: Layout) => {
+    if (viewportEndRef.current > 0) onContentEnd?.(r.y, viewportEndRef.current);
+  }, [onContentEnd]);
 
   const laidOutRef = useRef(false);
   const reportedRef = useRef<{ dataKey: string | undefined; onReady: (() => void) | undefined } | null>(null);
@@ -676,6 +682,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const onViewportLayout = useCallback(
     (r: Layout) => {
       viewportTopRef.current = r.y;
+      viewportEndRef.current = r.y + r.h;
       const innerW = Math.max(0, r.w - padding.pl - padding.pr);
       const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
       if (colW > 0) columnWidthStore.update(colW);
@@ -801,7 +808,7 @@ export const ChatTimeline = memo(function ChatTimeline({
                     {tail}
                   </col>
                 ) : null}
-                {underGlass ? <EndClearanceRow key={END_CLEARANCE_ROW_KEY} /> : null}
+                {underGlass ? <EndClearanceRow key={END_CLEARANCE_ROW_KEY} onMove={onEndMove} /> : null}
               </list>
             </>,
           )}
