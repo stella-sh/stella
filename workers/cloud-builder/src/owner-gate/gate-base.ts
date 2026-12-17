@@ -152,11 +152,29 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     }
   }
 
+  /** Purge requests with a pass running in this object right now (in memory: a restart ends every pass). */
+  private readonly runningPurges = new Map<string, number>();
+
   protected async purgeOwnerPass(
     mode: OwnerPurgeMode,
     requestId: string,
   ): Promise<{ pending: string[]; progressed?: boolean }> {
     const { runOwnerPurge } = await import("../owner-purge.js");
+    this.runningPurges.set(requestId, (this.runningPurges.get(requestId) ?? 0) + 1);
+    try {
+      return await this.runOwnerPurgePass(runOwnerPurge, mode, requestId);
+    } finally {
+      const left = (this.runningPurges.get(requestId) ?? 1) - 1;
+      if (left > 0) this.runningPurges.set(requestId, left);
+      else this.runningPurges.delete(requestId);
+    }
+  }
+
+  private async runOwnerPurgePass(
+    runOwnerPurge: typeof import("../owner-purge.js").runOwnerPurge,
+    mode: OwnerPurgeMode,
+    requestId: string,
+  ): Promise<{ pending: string[]; progressed?: boolean }> {
     return await runOwnerPurge({
       env: this.env as unknown as import("../build-session/shared/env.js").Env,
       ownerId: this.ownerId(),
@@ -630,17 +648,26 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
         const operationId = await sha256Hex(
           JSON.stringify({ path: "begin", body }),
         );
-        const result = await this.ownerFence().begin(body, async () => {
-          await this.modelGrants().beginFenceBarrier({
-            operationId,
-            path: "begin",
-            body,
-          });
-          await this.revokeModelReaders({
-            operationId,
-            reason: "owner_purge",
-          });
-        });
+        const result = await this.ownerFence().begin(
+          body,
+          async () => {
+            await this.modelGrants().beginFenceBarrier({
+              operationId,
+              path: "begin",
+              body,
+            });
+            await this.revokeModelReaders({
+              operationId,
+              reason: "owner_purge",
+            });
+          },
+          Date.now(),
+          {
+            holderRunning: async (holder) =>
+              this.runningPurges.has(holder) ||
+              ((await this.modelGrants().pendingFenceBarrier())?.body as { requestId?: unknown } | undefined)?.requestId === holder,
+          },
+        );
         await this.modelGrants().completeFenceBarrier(operationId);
         return { ok: true as const, result };
       } catch (error) {
