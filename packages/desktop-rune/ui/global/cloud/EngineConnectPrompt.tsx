@@ -17,7 +17,7 @@ export function EngineConnectPrompt({ connect }: { connect: EngineConnect }) {
         <text w="full" {...s.engineConnectPromptHint}>
           {t("settings.engineAccounts.pasteHintChatgpt")}
         </text>
-        <TextField id="engine-connect-paste" value={pasted} onValueChange={setPasted} onSubmit={() => void connect.finish(pasted)} placeholder={t("settings.engineAccounts.pastePlaceholderUrl")} label={t("settings.engineAccounts.pastePlaceholderUrl")} hideLabel spellcheck={false} disabled={busy} />
+        <TextField id="engine-connect-paste" value={pasted} onValueChange={setPasted} onSubmit={() => void connect.finish(pasted)} placeholder={t("settings.engineAccounts.pastePlaceholderUrl")} label={t("settings.engineAccounts.pastePlaceholderUrl")} hideLabel inputMode="url" spellcheck={false} disabled={busy} />
         {error ? (
           <text w="full" {...s.engineConnectPromptError} role="alert">
             {error}

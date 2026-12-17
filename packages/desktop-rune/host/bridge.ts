@@ -184,6 +184,8 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     },
     appearance: { get: () => request<Appearance>("appearance.get") },
     reduceMotion: (pref: "system" | "on" | "off") => request("motion.reduce", { pref }),
+    /** The interface language (BCP 47) and its direction: Han text takes that language's fonts, native menus its direction. */
+    locale: (tag: string, dir: "ltr" | "rtl") => request("locale.set", { tag, dir }),
     sinceInput: () => request<number | null>("input.last"),
     capture: {
       sources: (o: { types: string[]; thumbnailSize?: { width: number; height: number } }) => request<CaptureSource[]>("capture.sources", o),

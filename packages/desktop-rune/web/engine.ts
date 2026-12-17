@@ -246,6 +246,7 @@ export const webEngine: Engine = {
     meta.content = color;
   },
   reduceMotion: async () => {},
+  locale: async () => {},
   colorMotion: async (dur) => {
     const root = document.documentElement;
     if (colorMotionTimer) clearTimeout(colorMotionTimer);

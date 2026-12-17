@@ -118,6 +118,8 @@ export function ComposerTextarea({ dictationPartial = "", dictating = false, ton
         marks={marks}
         multiline
         spellcheck
+        autocorrect
+        autocapitalize="sentences"
         readOnly={disabled}
         color={foreground}
         placeholderColor={tokens.c.textWeaker}

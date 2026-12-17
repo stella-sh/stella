@@ -101,7 +101,7 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
         </row>
         {accountEmail ? null : (
           <col w="full" {...s.sidebarFeedbackContact}>
-            <TextField id="feedback-contact" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onValueChange={setContact} spellcheck={false} disabled={submitting} />
+            <TextField id="feedback-contact" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onValueChange={setContact} inputMode="email" autofill="email" spellcheck={false} disabled={submitting} />
           </col>
         )}
       </col>

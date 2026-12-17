@@ -53,7 +53,7 @@ pub fn note(s: &Win, tx: &Tx) {
                 return if prev_field.is_some() { Update::Clear } else { Update::Unchanged };
             };
             let editable = !props.read_only && !props.disabled && !props.secure;
-            let checking = match (editable, props.spellcheck != Some(false)) {
+            let checking = match (editable, crate::input::spellcheck_of(props) != Some(false)) {
                 (false, _) => 0,
                 (true, true) => REPLACEMENT | QUOTE | DASH,
                 (true, false) => REPLACEMENT,

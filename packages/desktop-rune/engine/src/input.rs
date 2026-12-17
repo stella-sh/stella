@@ -132,6 +132,64 @@ fn centred(p: &Props) -> Option<Props> {
     Some(Props { py: Some(pad), ..p.clone() })
 }
 
+/// Whether the field holds prose: HTML's `text` and `search` input modes (an address, number or code doesn't).
+pub fn prose(p: &Props) -> bool {
+    matches!(p.input_mode.as_deref(), None | Some("text" | "search"))
+}
+
+/// The field's spellcheck: as asked, else off where it isn't prose, as a browser leaves `type=email` and `type=url`
+/// unchecked (no misspelling marks, and on macOS no smart quotes or dashes).
+pub fn spellcheck_of(p: &Props) -> Option<bool> {
+    p.spellcheck.or_else(|| (!prose(p)).then_some(false))
+}
+
+fn input_mode(v: &str) -> Option<rune::InputMode> {
+    use rune::InputMode as M;
+    Some(match v {
+        "text" => M::Text,
+        "email" => M::Email,
+        "url" => M::Url,
+        "search" => M::Search,
+        "numeric" => M::Numeric,
+        "decimal" => M::Decimal,
+        "tel" => M::Tel,
+        "none" => M::None,
+        _ => return None,
+    })
+}
+
+fn autocapitalize(v: &str) -> Option<rune::Autocapitalize> {
+    use rune::Autocapitalize as A;
+    Some(match v {
+        "none" | "off" => A::None,
+        "words" => A::Words,
+        "sentences" | "on" => A::Sentences,
+        "characters" => A::Characters,
+        _ => return None,
+    })
+}
+
+fn autofill(v: &str) -> Option<rune::Autofill> {
+    use rune::Autofill as F;
+    Some(match v {
+        "off" => F::Off,
+        "username" => F::Username,
+        "email" => F::Email,
+        "current-password" => F::CurrentPassword,
+        "new-password" => F::NewPassword,
+        "one-time-code" => F::OneTimeCode,
+        "name" => F::Name,
+        "given-name" => F::GivenName,
+        "family-name" => F::FamilyName,
+        "organization" => F::Organization,
+        "tel" => F::Tel,
+        "url" => F::Url,
+        "street-address" => F::StreetAddress,
+        "postal-code" => F::PostalCode,
+        _ => return None,
+    })
+}
+
 pub fn build(s: &Win, n: u32, p: &Props) -> El {
     let centred = centred(p);
     let p = centred.as_ref().unwrap_or(p);
@@ -234,8 +292,20 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     if p.secure {
         e = e.secure();
     }
-    if let Some(on) = p.spellcheck {
+    if let Some(on) = spellcheck_of(p) {
         e = e.spellcheck(on);
+    }
+    if let Some(mode) = p.input_mode.as_deref().and_then(input_mode) {
+        e = e.input_mode(mode);
+    }
+    if let Some(cap) = p.autocapitalize.as_deref().and_then(autocapitalize) {
+        e = e.autocapitalize(cap);
+    }
+    if let Some(on) = p.autocorrect {
+        e = e.autocorrect(on);
+    }
+    if let Some(fill) = p.autofill.as_deref().and_then(autofill) {
+        e = e.autofill(fill);
     }
     if p.read_only {
         e = e.read_only(true);

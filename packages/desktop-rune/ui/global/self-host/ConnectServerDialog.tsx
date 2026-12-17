@@ -105,7 +105,7 @@ export function ConnectServerDialog({
               {t("selfHost.connect.intro")}
             </text>
             {notice ? <text w="full" {...s.selfHostDialogNotice}>{notice}</text> : null}
-            <TextField id="connect-server-link" code multiline rows={3} value={text} spellcheck={false} autoFocus placeholder="stella://pair?server=…&code=…" label={t("selfHost.connect.linkLabel")} hideLabel onValueChange={setText} disabled={busy} />
+            <TextField id="connect-server-link" code inputMode="url" multiline rows={3} value={text} spellcheck={false} autoFocus placeholder="stella://pair?server=…&code=…" label={t("selfHost.connect.linkLabel")} hideLabel onValueChange={setText} disabled={busy} />
             {error ? (
               <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}

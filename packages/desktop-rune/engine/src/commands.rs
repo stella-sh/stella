@@ -112,6 +112,23 @@ pub fn route(v: Value) {
             }
             reply(rid, Ok(Value::Null));
         }
+        "locale.set" => {
+            // The interface language (BCP 47) and the way it reads: Han text falls back to that language's fonts (Japanese
+            // ones for `ja`, not Chinese), Rune names spellcheck dictionaries in it, and native menus lay out right to left.
+            let tag = s(&v, "tag").trim();
+            rune::text::set_language((!tag.is_empty()).then_some(tag));
+            if !tag.is_empty() {
+                rune::labels::set_locale(tag);
+            }
+            rune::labels::set_direction(if s(&v, "dir") == "rtl" { rune::Direction::Rtl } else { rune::Direction::Ltr });
+            engine::with(|e| {
+                for slot in e.windows.values_mut() {
+                    slot.dirty = true;
+                }
+            });
+            windows::wake_all();
+            reply(rid, Ok(Value::Null));
+        }
         "colorMotion" => {
             engine::with(|e| e.color_motion = f(&v, "dur").filter(|d| *d > 0.0));
             reply(rid, Ok(Value::Null));

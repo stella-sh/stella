@@ -473,7 +473,7 @@ export function BrowserSection() {
                 motion={{ dur: 0.12 }}
               >
                 <Icon icon={Icons.stella.Globe} size={13} strokeWidth={1.7} color={addressFocused ? tk.c.textBase : tk.c.textWeak} />
-                <input id="browser-section-address-input" grow={1} minW={0} value={address} label={t("shell.browser.address")} spellcheck={false} selectOnFocus {...SM} color={tk.c.textBase} onInput={setAddress} onSubmit={navigate} onFocus={(focused) => setAddressFocused(focused)} />
+                <input id="browser-section-address-input" grow={1} minW={0} value={address} label={t("shell.browser.address")} inputMode="url" spellcheck={false} selectOnFocus {...SM} color={tk.c.textBase} onInput={setAddress} onSubmit={navigate} onFocus={(focused) => setAddressFocused(focused)} />
               </row>
             </row>
             {activeTab.loading && barWidth > 0 ? (

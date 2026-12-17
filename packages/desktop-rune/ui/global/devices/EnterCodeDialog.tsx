@@ -109,7 +109,7 @@ export function EnterCodeDialog({ initialCode, onClose, onPaired }: { initialCod
         {asking ? (
           <col {...s.selfHostDialogBody}>
             <text w="full" {...s.selfHostDialogDescription}>{t("devices.nearby.digitsIntro", { name: asking.name })}</text>
-            <TextField id="enter-code-digits" code value={digits} spellcheck={false} autoFocus placeholder="000000" label={t("devices.nearby.digitsLabel")} hideLabel onValueChange={(next) => setDigits(next.replace(/\D/g, "").slice(0, 6))} onSubmit={() => { if (busy === null && digits.length === 6) confirm(); }} disabled={busy !== null} />
+            <TextField id="enter-code-digits" code inputMode="numeric" value={digits} spellcheck={false} autoFocus placeholder="000000" label={t("devices.nearby.digitsLabel")} hideLabel onValueChange={(next) => setDigits(next.replace(/\D/g, "").slice(0, 6))} onSubmit={() => { if (busy === null && digits.length === 6) confirm(); }} disabled={busy !== null} />
             {error ? (
               <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
@@ -150,7 +150,7 @@ export function EnterCodeDialog({ initialCode, onClose, onPaired }: { initialCod
             </col>
             ) : null}
             <text w="full" {...s.selfHostDialogDescription}>{t(localNetwork ? "devices.enter.introAfterNearby" : "devices.enter.intro")}</text>
-            <TextField id="enter-code-text" code value={text} spellcheck={false} placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} hideLabel onValueChange={setText} onSubmit={() => { if (busy === null && text.trim()) pairWithCode(); }} disabled={busy !== null} />
+            <TextField id="enter-code-text" code autocapitalize="characters" value={text} spellcheck={false} placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} hideLabel onValueChange={setText} onSubmit={() => { if (busy === null && text.trim()) pairWithCode(); }} disabled={busy !== null} />
             {error ? (
               <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
