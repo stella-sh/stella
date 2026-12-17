@@ -53,6 +53,15 @@ export const PLATFORM_DDL = [
    )`,
 ];
 
+/**
+ * Each kind's earliest job in one index step, so the alarm guard's per-kind deadlines cost the
+ * number of kinds, not the number of jobs. Additive: older code never names it and keeps running.
+ */
+export const OWNER_JOBS_KIND_INDEX_MIGRATION = {
+  id: "system.2-owner-jobs-kind-run-at",
+  statements: [`CREATE INDEX IF NOT EXISTS owner_jobs_kind_run_at ON owner_jobs (kind, run_at)`],
+};
+
 export const OWNER_JOB_STAMP_DDL = [
   `UPDATE owner_jobs SET stamp = lower(hex(randomblob(16))) WHERE stamp IS NULL`,
   `CREATE TRIGGER IF NOT EXISTS owner_jobs_stamp_insert AFTER INSERT ON owner_jobs

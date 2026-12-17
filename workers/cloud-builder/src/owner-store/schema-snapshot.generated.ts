@@ -4,6 +4,7 @@ import type { OwnerSchemaSnapshot } from "./owner-schema.js";
 export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
   migrations: [
     ["platform.2-rate-limits","70e9c142f0ce7ae3"],
+    ["system.2-owner-jobs-kind-run-at","e3b52ff653cfedab"],
     ["conversations.1-init","2bcae97da0c4b77d"],
     ["conversations.2-drop-conversation-edits","68991a9455538132"],
     ["conversations.3-main-conversation","910d96084d2d9570"],
@@ -659,6 +660,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE dormant_stage(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,slots TEXT NOT NULL)",
     "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1,event_root TEXT,event_through INTEGER)",
     "CREATE TABLE dormant_recent(thread TEXT PRIMARY KEY,until INTEGER NOT NULL) WITHOUT ROWID",
+    "CREATE INDEX owner_jobs_kind_run_at ON owner_jobs (kind, run_at)",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
     "CREATE INDEX agent_threads_conversation ON agent_threads (conversation_id, updated_at DESC)",

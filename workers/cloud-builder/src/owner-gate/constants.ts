@@ -88,15 +88,20 @@ export const OWNER_LIVE_SOURCE = "owner_live";
 export const LEGACY_OWNER_STORE_SOURCE = "owner_store";
 /**
  * The whole object: consecutive wakes with something due within ALARM_HOT_REARM_MS while no owner
- * job made progress. Catches several kinds spinning together; above the per-kind limit.
+ * job made progress or finished. Catches several kinds spinning together; above the per-kind limit.
  */
 export const OWNER_WAKE_SOURCE = "owner_wake";
 export const ALARM_OBJECT_HOT_STREAK_LIMIT = 20;
 /**
  * A kind that makes progress (writes rows besides job rows, or moves the cursor in its payload)
- * pages at the alarm's 1 s minimum gap instead of backing off; logged every this many runs.
+ * pages at the alarm's 1 s minimum gap instead of backing off. After this many paging runs in a
+ * row (about 10 minutes) it is slowed to one run per OWNER_JOB_PAGING_SLOW_MS and warned about: a
+ * long real sweep still finishes, and a job that only rewrites a timestamp costs a fifth and shows.
+ * The run count is kept with the streaks under OWNER_PAGING_PREFIX, so it survives an eviction.
  */
-export const OWNER_JOB_PAGING_LOG_EVERY = 600;
+export const OWNER_JOB_PAGING_LIMIT = 600;
+export const OWNER_JOB_PAGING_SLOW_MS = 5_000;
+export const OWNER_PAGING_PREFIX = "owner_paging:";
 export const ALARM_WINDOW_MS = 60_000;
 export const ALARM_WINDOW_SOFT_LIMIT = 6;
 export const ALARM_WINDOW_HARD_LIMIT = 8;

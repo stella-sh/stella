@@ -64,8 +64,10 @@ import {
   ALARM_URGENT_HOT_STREAK_LIMIT,
   ALARM_OBJECT_HOT_STREAK_LIMIT,
   LEGACY_OWNER_STORE_SOURCE,
-  OWNER_JOB_PAGING_LOG_EVERY,
+  OWNER_JOB_PAGING_LIMIT,
+  OWNER_JOB_PAGING_SLOW_MS,
   OWNER_JOB_SOURCE_PREFIX,
+  OWNER_PAGING_PREFIX,
   OWNER_LIVE_SOURCE,
   OWNER_WAKE_SOURCE,
   ALARM_MAX_BACKOFF_MS,
@@ -1420,7 +1422,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
   private alarmBackoffCache: AlarmBackoffBySource | undefined = undefined;
   private alarmHotStreakCache: AlarmHotStreakBySource | undefined = undefined;
   private alarmRecentFiresCache: number[] | undefined = undefined;
-  private readonly pagingRuns = new Map<string, number>();
   private cachedAlarmAt: number | null | undefined = undefined;
   private dispatchDeadlinesCache: Array<[string, number]> | undefined = undefined;
   protected pendingMemoryPolicyCache: boolean | undefined = undefined;
@@ -1802,11 +1803,10 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       await this.kvPut(ALARM_RECENT_FIRES_KEY, recentFires);
       const { streaks: storedStreaks, hadStoredValue: hadStoredStreaks } =
         await this.loadAlarmHotStreak();
-      const progress = this.ownerStore().takeJobProgress();
-      let anyProgress = false;
-      for (const moved of progress.values()) anyProgress ||= moved;
+      const outcomes = this.ownerStore().takeJobOutcomes();
+      let anyWork = false;
+      for (const outcome of outcomes.values()) anyWork ||= outcome !== "loop";
       const legacyStreak = this.legacyOwnerStreak(storedStreaks);
-      const paged = new Set<string>();
       let objectLoop = false;
       const nextStreaks: AlarmHotStreakBySource = {};
       const nextBackoff: AlarmBackoffBySource = {};
@@ -1824,22 +1824,51 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         const kind = source.startsWith(OWNER_JOB_SOURCE_PREFIX)
           ? source.slice(OWNER_JOB_SOURCE_PREFIX.length)
           : null;
-        if (kind !== null && isHot && progress.get(kind) === true) {
+        if (kind !== null && isHot && outcomes.get(kind) === "done") {
+          // Its runs finished without bringing the kind back soon: separate jobs coming due close
+          // together (one check per finished helper, say), not one job coming back.
+          continue;
+        }
+        if (kind !== null && isHot && outcomes.get(kind) === "progress") {
           // It wrote rows or moved its payload cursor: a paging job moving on, not a loop. It keeps
-          // the alarm's 1 s minimum gap as its pace, and is logged now and then in case it never ends.
-          paged.add(kind);
-          const runs = (this.pagingRuns.get(kind) ?? 0) + 1;
-          this.pagingRuns.set(kind, runs);
-          if (runs % OWNER_JOB_PAGING_LOG_EVERY === 0) {
-            log("info", "owner_job_paging", { ownerId: this.ownerId(), kind, runs });
+          // the alarm's 1 s minimum gap as its pace until it has paged for a long time in a row.
+          const runs = (storedStreaks[OWNER_PAGING_PREFIX + kind] ?? 0) + 1;
+          nextStreaks[OWNER_PAGING_PREFIX + kind] = runs;
+          if (runs >= OWNER_JOB_PAGING_LIMIT) {
+            const until = now + OWNER_JOB_PAGING_SLOW_MS;
+            effectiveDeadlines.set(source, Math.max(effectiveAt, until));
+            nextBackoff[source] = Math.max(nextBackoff[source] ?? 0, until);
+            if (runs % OWNER_JOB_PAGING_LIMIT === 0) {
+              log("warn", "owner_job_paging", {
+                ownerId: this.ownerId(),
+                kind,
+                runs,
+                stepMs: OWNER_JOB_PAGING_SLOW_MS,
+              });
+            }
           }
           continue;
         }
-        if (!isHot) {
-          // Held back, not quiet: keep the streak so a looping kind that wakes again backs off further.
-          const held = heldUntil.get(source);
+        const heldTill = heldUntil.get(source);
+        if (kind !== null && heldTill !== undefined && heldTill > now && !outcomes.has(kind)) {
+          // Held and not run on this wake: its streak and paging count stay as they are, even when
+          // the hold ends within the hot limit, so a slowed or backed-off kind is not reset.
           const kept = storedStreaks[source];
-          if (held !== undefined && held > now && kept !== undefined) nextStreaks[source] = kept;
+          if (kept !== undefined) nextStreaks[source] = kept;
+          const pages = storedStreaks[OWNER_PAGING_PREFIX + kind];
+          if (pages !== undefined) nextStreaks[OWNER_PAGING_PREFIX + kind] = pages;
+          continue;
+        }
+        if (!isHot) {
+          // Held back, not quiet: keep the streak so a looping kind that wakes again backs off
+          // further, and the paging count so a slowed paging kind stays slowed.
+          const held = heldUntil.get(source);
+          if (held !== undefined && held > now) {
+            const kept = storedStreaks[source];
+            if (kept !== undefined) nextStreaks[source] = kept;
+            const pages = kind !== null ? storedStreaks[OWNER_PAGING_PREFIX + kind] : undefined;
+            if (pages !== undefined) nextStreaks[OWNER_PAGING_PREFIX + kind!] = pages;
+          }
         }
         let streakOver = 0;
         let sourceStreak = 0;
@@ -1884,14 +1913,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           }
         }
       }
-      for (const kind of this.pagingRuns.keys()) {
-        if (!paged.has(kind)) this.pagingRuns.delete(kind);
-      }
       // The whole object: something due again within the hot limit, wake after wake, with no owner
-      // job making progress means several kinds spin together. Hold the owner sources due soon.
+      // job making progress or finishing means several kinds spin together. Hold those due soon.
       let soonest = Number.POSITIVE_INFINITY;
       for (const at of effectiveDeadlines.values()) soonest = Math.min(soonest, at);
-      if (!anyProgress && soonest - now < ALARM_HOT_REARM_MS) {
+      if (!anyWork && soonest - now < ALARM_HOT_REARM_MS) {
         const objectStreak = (storedStreaks[OWNER_WAKE_SOURCE] ?? 0) + 1;
         nextStreaks[OWNER_WAKE_SOURCE] = objectStreak;
         const over = objectStreak - ALARM_OBJECT_HOT_STREAK_LIMIT;

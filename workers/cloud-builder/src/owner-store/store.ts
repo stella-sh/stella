@@ -61,6 +61,12 @@ const LIVE_REAUTH_LEAD_MS = 2 * 60_000;
 const LIVE_REAUTH_RETRY_BASE_MS = 5_000;
 const LIVE_REAUTH_RETRY_MAX_MS = 60_000;
 const JOB_BATCH = 32;
+/** The gate's ALARM_HOT_REARM_MS: a job that brings its own kind back sooner keeps that kind hot. */
+const JOB_SOON_MS = 2_000;
+export type JobOutcome = "progress" | "loop" | "done";
+const JOB_OUTCOME_RANK: Record<JobOutcome, number> = { done: 0, loop: 1, progress: 2 };
+/** What one job run did, watched through its own context. */
+type JobRunWatch = { kind: string; id: string; now: number; rows: number; jobs: boolean; soon: boolean };
 // A dispatch can re-enter this gate through a session and its sandbox. A long
 // serial drain can inherit that nested Workers request chain, even in waitUntil.
 // Leave burst overflow in owner_jobs for a fresh invocation (normally the alarm).
@@ -671,7 +677,7 @@ export class OwnerStore {
     this.log("info", "sql_binds_near_limit", { count, limit: SQL_BIND_LIMIT, statement });
   }
 
-  private reader(written?: { rows: number }): OwnerDb {
+  private reader(written?: JobRunWatch): OwnerDb {
     const sql = this.sql;
     return {
       all: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => {
@@ -686,7 +692,11 @@ export class OwnerStore {
         this.checkBinds(query, params.length);
         const rows = sql.exec(query, ...params).rowsWritten;
         this.noteWrite(query, params);
-        if (written && rows > 0 && !this.writesOnlyJobs(query)) written.rows += rows;
+        if (written) {
+          if (rows > 0 && !this.writesOnlyJobs(query)) written.rows += rows;
+          const targets = this.writeTables.get(query);
+          if (targets === null || targets?.includes("owner_jobs")) written.jobs = true;
+        }
       },
       transaction: <T>(fn: () => T): T => this.transaction(fn),
       memory: this.memory,
@@ -911,11 +921,16 @@ export class OwnerStore {
     this.ensureSchema();
     const held = this.heldJobKinds(now);
     if (held === null) return false;
+    if (held.size > 0) {
+      for (const [kind, at] of this.kindDeadlines()) {
+        if (at <= now && !held.has(kind)) return true;
+      }
+      return false;
+    }
     const first = this.sql
       .exec<{ id: string }>(
-        "SELECT id FROM owner_jobs WHERE run_at <= ? AND kind NOT IN (SELECT value FROM json_each(?)) ORDER BY run_at LIMIT ?",
+        "SELECT id FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?",
         now,
-        held,
         this.runningJobs.size + 1,
       )
       .toArray()
@@ -1003,11 +1018,19 @@ export class OwnerStore {
     };
   }
 
-  private jobs(): OwnerJobs {
+  private jobs(watch?: JobRunWatch): OwnerJobs {
     return {
       schedule: (kind, runAt, payload, options) => {
         if (!this.registry.jobs.has(kind)) {
           throw new Error(`Unknown owner job kind ${kind}.`);
+        }
+        if (
+          watch &&
+          kind === watch.kind &&
+          options?.id !== watch.id &&
+          Math.floor(runAt) < watch.now + JOB_SOON_MS
+        ) {
+          watch.soon = true;
         }
         const id = options?.id ?? crypto.randomUUID();
         const scheduledAt = Math.max(0, Math.floor(runAt));
@@ -1043,7 +1066,7 @@ export class OwnerStore {
     caller: OwnerCaller | null,
     now = Date.now(),
     client?: OwnerClient,
-    written?: { rows: number },
+    written?: JobRunWatch,
   ): OwnerContext {
     this.ensureSchema();
     return {
@@ -1052,7 +1075,7 @@ export class OwnerStore {
       host: this.host,
       caller,
       db: this.reader(written),
-      jobs: this.jobs(),
+      jobs: this.jobs(written),
       env: this.env,
       storage: this.ctx.storage,
       waitUntil: (promise) => this.ctx.waitUntil(promise),
@@ -2270,15 +2293,7 @@ export class OwnerStore {
    */
   nextDeadlines(): { live: number; kinds: Map<string, number> } {
     this.ensureSchema();
-    const kinds = new Map<string, number>();
-    for (const row of this.sql
-      .exec<{ kind: string; at: number }>(
-        "SELECT kind, MIN(run_at) AS at FROM owner_jobs WHERE id NOT IN (SELECT value FROM json_each(?)) GROUP BY kind",
-        JSON.stringify([...this.runningJobs]),
-      )
-      .toArray()) {
-      kinds.set(row.kind, row.at);
-    }
+    const kinds = this.kindDeadlines();
     let live = Number.POSITIVE_INFINITY;
     if (this.runningJobs.size > 0) live = Date.now() + RUNNING_JOB_RECHECK_MS;
     for (const socket of this.liveSockets()) {
@@ -2294,24 +2309,79 @@ export class OwnerStore {
     this.jobHoldAll = all;
   }
 
-  /** Kinds whose latest run this drain wrote rows besides its own job row, i.e. made progress. */
-  takeJobProgress(): Map<string, boolean> {
-    const progress = this.jobProgress;
-    this.jobProgress = new Map();
-    return progress;
+  /**
+   * How each kind's runs since the last call ended: `progress` (wrote rows or moved its payload
+   * cursor), `done` (finished without bringing its kind back within JOB_SOON_MS), or `loop` (anything
+   * else). One run of a kind that progressed or looped outweighs its runs that were done.
+   */
+  takeJobOutcomes(): Map<string, JobOutcome> {
+    const outcomes = this.jobOutcomes;
+    this.jobOutcomes = new Map();
+    return outcomes;
   }
 
-  /** JSON list of held kinds for `NOT IN json_each(?)`, or null while every kind is held. */
-  private heldJobKinds(now: number): string | null {
+  /**
+   * Each kind's earliest job that is not running, one step per kind along owner_jobs_kind_run_at:
+   * the cost follows the number of kinds, not the number of jobs.
+   */
+  private kindDeadlines(): Map<string, number> {
+    const kinds = new Map<string, number>();
+    const running = JSON.stringify([...this.runningJobs]);
+    let after = "";
+    for (;;) {
+      const row = this.sql
+        .exec<{ kind: string; at: number | null }>(
+          `SELECT o.kind AS kind,
+                  (SELECT j.run_at FROM owner_jobs AS j
+                    WHERE j.kind = o.kind AND j.id NOT IN (SELECT value FROM json_each(?))
+                    ORDER BY j.run_at LIMIT 1) AS at
+             FROM owner_jobs AS o WHERE o.kind > ? ORDER BY o.kind LIMIT 1`,
+          running,
+          after,
+        )
+        .toArray()[0];
+      if (!row) break;
+      if (row.at !== null) kinds.set(row.kind, row.at);
+      after = row.kind;
+    }
+    return kinds;
+  }
+
+  /** Kinds held now, or null while every kind is held. */
+  private heldJobKinds(now: number): Set<string> | null {
     if (this.jobHoldAll > now) return null;
-    const held: string[] = [];
-    for (const [kind, until] of this.jobHolds) if (until > now) held.push(kind);
-    return JSON.stringify(held);
+    const held = new Set<string>();
+    for (const [kind, until] of this.jobHolds) if (until > now) held.add(kind);
+    return held;
+  }
+
+  /** Due jobs in run order. With kinds held, read each other due kind by index instead of skipping held rows. */
+  private dueJobs(now: number, held: Set<string>, limit: number): JobRow[] {
+    if (held.size === 0) {
+      return this.sql
+        .exec<JobRow>("SELECT * FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?", now, limit)
+        .toArray();
+    }
+    const due: JobRow[] = [];
+    for (const [kind, at] of this.kindDeadlines()) {
+      if (at > now || held.has(kind)) continue;
+      due.push(
+        ...this.sql
+          .exec<JobRow>(
+            "SELECT * FROM owner_jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at LIMIT ?",
+            kind,
+            now,
+            limit,
+          )
+          .toArray(),
+      );
+    }
+    return due.sort((a, b) => a.run_at - b.run_at).slice(0, limit);
   }
 
   private jobHolds: ReadonlyMap<string, number> = new Map();
   private jobHoldAll = 0;
-  private jobProgress = new Map<string, boolean>();
+  private jobOutcomes = new Map<string, JobOutcome>();
 
   async onAlarm(now = Date.now()): Promise<void> {
     this.ensureSchema();
@@ -2344,14 +2414,7 @@ export class OwnerStore {
       const passNow = Math.max(now, Date.now());
       const held = this.heldJobKinds(passNow);
       if (held === null) break;
-      const due = this.sql
-        .exec<JobRow>(
-          "SELECT * FROM owner_jobs WHERE run_at <= ? AND kind NOT IN (SELECT value FROM json_each(?)) ORDER BY run_at LIMIT ?",
-          passNow,
-          held,
-          JOB_BATCH + ran.size,
-        )
-        .toArray()
+      const due = this.dueJobs(passNow, held, JOB_BATCH + ran.size)
         .filter((job) => !ran.has(job.id) && !this.runningJobs.has(job.id))
         .slice(0, JOB_BATCH);
       if (due.length === 0) break;
@@ -2373,6 +2436,27 @@ export class OwnerStore {
 
   private readonly runningJobs = new Set<string>();
 
+  /** Progress: rows written besides job rows, or the cursor in its own payload moved. Done: its own
+   *  row is left as it was (deleted after this), and it scheduled nothing of its kind due soon. */
+  private noteJobOutcome(job: JobRow, watch: JobRunWatch, now: number): void {
+    const after = this.sql
+      .exec<{ payload: string; run_at: number; stamp: string | null }>(
+        "SELECT payload, run_at, stamp FROM owner_jobs WHERE id = ?",
+        job.id,
+      )
+      .toArray()[0];
+    const moved = watch.rows > 0 || (after !== undefined && after.payload !== job.payload);
+    const rearmedSoon =
+      after !== undefined &&
+      (after.run_at !== job.run_at || after.stamp !== job.stamp) &&
+      after.run_at < now + JOB_SOON_MS;
+    const outcome: JobOutcome = moved ? "progress" : rearmedSoon || watch.soon || watch.jobs ? "loop" : "done";
+    const prior = this.jobOutcomes.get(job.kind);
+    if (prior === undefined || JOB_OUTCOME_RANK[outcome] > JOB_OUTCOME_RANK[prior]) {
+      this.jobOutcomes.set(job.kind, outcome);
+    }
+  }
+
   private async runJob(job: JobRow, now: number): Promise<void> {
     const def = this.registry.jobs.get(job.kind);
     if (!def) {
@@ -2389,23 +2473,12 @@ export class OwnerStore {
       return;
     }
     try {
-      const written = { rows: 0 };
-      const ctx = this.context(null, now, undefined, written), payload = JSON.parse(job.payload);
+      const watch: JobRunWatch = { kind: job.kind, id: job.id, now, rows: 0, jobs: false, soon: false };
+      const ctx = this.context(null, now, undefined, watch), payload = JSON.parse(job.payload);
       const wake = prepareDormant(ctx,job.kind,payload);
       if(wake) await wake;
       await def.run(ctx,payload);
-      // Progress: it wrote rows besides job rows, or moved the cursor it keeps in its own payload.
-      const moved =
-        written.rows > 0 ||
-        this.sql
-          .exec<{ payload: string }>("SELECT payload FROM owner_jobs WHERE id = ?", job.id)
-          .toArray()
-          .some((row) => row.payload !== job.payload);
-      if (moved) {
-        this.jobProgress.set(job.kind, true);
-      } else if (!this.jobProgress.has(job.kind)) {
-        this.jobProgress.set(job.kind, false);
-      }
+      this.noteJobOutcome(job, watch, now);
       this.sql.exec(
         "DELETE FROM owner_jobs WHERE id = ? AND run_at = ? AND attempts = ? AND stamp IS ?",
         job.id,
