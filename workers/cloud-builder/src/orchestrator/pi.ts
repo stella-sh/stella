@@ -1131,7 +1131,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       await this.armAlarmNoLaterThan(this.#nextHandoff);
       return;
     }
-    const page = [...this.ctx.storage.kv.list<PiThreadStart>({ prefix: PI_HANDOFF_PREFIX, limit: PI_HANDOFF_BATCH })];
+    const page = [...this.ctx.storage.kv.list<PiThreadStart & { queuedAt?: number }>({
+      prefix: PI_HANDOFF_PREFIX, limit: PI_HANDOFF_BATCH,
+    })];
     if (!page.length) {
       this.#handoffsPending = false;
       return;
@@ -1139,7 +1141,11 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     this.#pumpingHandoffs = true;
     try {
       await this.armAlarmNoLaterThan(Date.now() + 2_000);
-      if (this.waitingUserTurns.size) return;
+      // A root tool might itself be waiting for this helper. Give an
+      // arriving chat one short head start, never wait for it to run.
+      // Charge time from durable enqueue, including restarts and changes
+      // to the page. Older entries with no timestamp are already due.
+      if (this.waitingUserTurns.size && page.every(([, item]) => Date.now() < (item.queuedAt ?? 0) + 500)) return;
       const results = await Promise.allSettled(page.map(([key]) => this.#handoff(key)));
       for (const result of results) {
         if (result.status === "rejected") log("error", "pi_handoff_deferred", { message: errorMessage(result.reason) });
@@ -1247,7 +1253,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           await this.armAlarmNoLaterThan(Date.now() + 1);
           const debt = await this.queueOwnerEvents([started], {
             [piThreadKey(attempt.threadId)]: record,
-            [PI_HANDOFF_PREFIX + attempt.turnId]: input,
+            [PI_HANDOFF_PREFIX + attempt.turnId]: { ...input, queuedAt: now },
           });
           this.#handoffsPending = true;
           return debt;
