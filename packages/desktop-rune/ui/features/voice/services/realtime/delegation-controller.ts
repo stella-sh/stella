@@ -28,6 +28,8 @@ export type DelegationChannel = {
 export type DelegationControllerEvents = {
   onToolStart: (name: string, callId: string) => void;
   onToolEnd: (name: string, callId: string, result: string) => void;
+  /** No task is running any more: what the call says can go into the conversation again. */
+  onSettled?: () => void;
 };
 
 export type DelegationControllerDeps = {
@@ -285,7 +287,10 @@ export class DelegationController {
         text: `That did not go through. ${message || "The backend did not say why."} Tell the user briefly and offer to try again.`,
       });
     } finally {
-      if (this.active === task) this.active = null;
+      if (this.active === task) {
+        this.active = null;
+        this.deps.events.onSettled?.();
+      }
     }
   }
 

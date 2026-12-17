@@ -73,6 +73,11 @@ export class VoiceSessionManager {
   private activeVoiceStartedAt: number | null = null;
   private lastActivityAt = steadyNow();
   private quietTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * Lines said while Stella's agent works on a hand-off. Written into the conversation then, a spoken "I'm checking"
+   * would land after the agent's tool result and end its run as already answered; they follow once it settles.
+   */
+  private heldTranscripts: Array<{ conversationId: string; role: "user" | "assistant"; text: string }> = [];
 
   constructor(deps: VoiceSessionManagerDeps) {
     this.deps = deps;
@@ -195,6 +200,7 @@ export class VoiceSessionManager {
       this.unsubscribeRef.current();
       this.unsubscribeRef.current = null;
     }
+    this.flushHeldTranscripts();
     const current = this.sessionRef.current;
     this.sessionRef.current = null;
     if (current) {
@@ -278,8 +284,9 @@ export class VoiceSessionManager {
     text: string,
     uiVisibility: "visible" | "hidden",
     voiceSession?: { durationMs: number },
+    conversationId = this.deps.conversationIdRef.current,
   ): void {
-    const cid = this.deps.conversationIdRef.current;
+    const cid = conversationId;
     if (!cid) return;
 
     try {
@@ -301,8 +308,22 @@ export class VoiceSessionManager {
   private persistHiddenVoiceTranscript(
     role: "user" | "assistant",
     text: string,
+    delegating: boolean,
   ): void {
-    this.persistVoiceTranscript(role, text, "hidden");
+    const conversationId = this.deps.conversationIdRef.current;
+    if (!conversationId) return;
+    if (delegating) {
+      this.heldTranscripts.push({ conversationId, role, text });
+      return;
+    }
+    this.flushHeldTranscripts();
+    this.persistVoiceTranscript(role, text, "hidden", undefined, conversationId);
+  }
+
+  private flushHeldTranscripts(): void {
+    const held = this.heldTranscripts;
+    this.heldTranscripts = [];
+    for (const line of held) this.persistVoiceTranscript(line.role, line.text, "hidden", undefined, line.conversationId);
   }
 
   private beginVisibleVoiceSession(now = steadyNow()): void {
@@ -405,10 +426,16 @@ export class VoiceSessionManager {
         return;
       }
 
+      if (event.type === "delegation-settled") {
+        this.flushHeldTranscripts();
+        return;
+      }
+
       if (shouldPersistVoiceTranscriptToHistory(event)) {
         this.persistHiddenVoiceTranscript(
           event.type === "user-transcript" ? "user" : "assistant",
           event.text,
+          session.isDelegating,
         );
       }
     });

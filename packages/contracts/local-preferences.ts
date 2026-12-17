@@ -1,10 +1,12 @@
 export type RealtimeVoiceProvider = "stella" | "openai" | "xai";
 
-export type RealtimeVoiceUnderlyingProvider = "gptlive" | "openai" | "xai";
+export type RealtimeVoiceUnderlyingProvider = "muse" | "openai" | "xai";
 
 export type ReadAloudVoiceProvider = "stella" | "openai";
 
 export type RealtimeVoiceSelections = {
+  muse?: string;
+  /** Chosen for GPT-Live, which still answers where Muse isn't set up (self-hosted servers). */
   gptlive?: string;
   openai?: string;
   xai?: string;
@@ -24,7 +26,7 @@ export const resolveRealtimeUnderlyingProvider = (
 ): RealtimeVoiceUnderlyingProvider => {
   if (prefs.provider === "xai") return "xai";
   if (prefs.provider === "openai") return "openai";
-  return "gptlive";
+  return "muse";
 };
 
 export const isRealtimeVoiceEnabled = (

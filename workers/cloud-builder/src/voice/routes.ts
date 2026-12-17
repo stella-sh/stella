@@ -15,6 +15,7 @@ import {
 import { log } from "../build-session/shared/keys.js";
 import { sha256Hex } from "../hash.js";
 import { DictationUsageError, type MuseControl, type PreparedSession } from "../muse-transcribe-socket.js";
+import type { MuseRelayControl, MuseRelayStart } from "./muse-relay.js";
 import { RpcError, toBackendError, unwrapRpc } from "../owner-store/errors.js";
 import { readBodyText, readJsonObject } from "../http/body.js";
 import { requireCaller } from "../http/caller.js";
@@ -78,6 +79,24 @@ export const voiceInternal = async <T>(
   unwrapRpc(
     await ownerGateStub(env.OWNER_GATES, ownerId).ownerInternal({ name, args, ownerGeneration: generation }),
   ) as T;
+
+/** The relay's line to the owner's store, where the call's lease and charge live. */
+export const ownerVoiceRelayControl = (
+  env: Pick<VoiceEnv, "OWNER_GATES">,
+  ownerId: string,
+  leaseId: string,
+): MuseRelayControl => {
+  let generation: Promise<string> | null = null;
+  const call = async <T>(name: string, args: Record<string, unknown>) =>
+    await voiceInternal<T>(env, ownerId, await (generation ??= ownerGeneration(env, ownerId)), name, { leaseId, ...args });
+  return {
+    start: () => call<MuseRelayStart>("voice.relay.start", {}),
+    stillOpen: async (callId) => (await call<{ open: boolean }>("voice.relay.check", { callId })).open,
+    settle: async ({ startedAt, ...ending }) => {
+      await call("voice.relay.settle", { ...ending, ...(startedAt === null ? {} : { startedAt }) });
+    },
+  };
+};
 
 export const ownerDictationControl = (
   env: Pick<VoiceEnv, "OWNER_GATES">,

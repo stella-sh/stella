@@ -1,6 +1,6 @@
 import type { CostEndedBy, CostPlatform } from "./billing-cost-ending.js";
 
-export const TARIFF_VERSION = "2026-11-16.1";
+export const TARIFF_VERSION = "2026-12-17.1";
 
 export const MICRO_CENTS_PER_USD = 100_000_000;
 
@@ -136,8 +136,10 @@ export const SEARCH_TARIFF = {
   openRouterMaxUsd: 0.03,
 } as const;
 
-// OpenAI GPT-Live realtime voice, billed per second of open session.
+// Realtime voice, billed per second of open session. OpenAI bills a GPT-Live
+// session's first 15 seconds up front; Meta bills Muse from the handshake.
 export const REALTIME_VOICE_TARIFF = {
   gptLiveUsdPerMinute: 0.05,
-  minimumBilledSeconds: 15,
+  gptLiveMinimumBilledSeconds: 15,
+  museUsdPerMinute: 0.02,
 } as const;

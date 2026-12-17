@@ -53,6 +53,34 @@ export const GPT_LIVE_VOICES: readonly RealtimeVoiceCatalogEntry[] = [
   },
 ];
 
+/** Muse Realtime Voice has over 200 voices; these are the ones Stella offers. */
+export const MUSE_VOICES: readonly RealtimeVoiceCatalogEntry[] = [
+  { id: "jade", label: "Jade", description: "Warm and natural (default)." },
+  { id: "bay", label: "Bay", description: "Friendly, mid-range." },
+  { id: "album", label: "Album", description: "Pleasant and easy." },
+  { id: "bell", label: "Bell", description: "Composed and bright." },
+  { id: "fountain", label: "Fountain", description: "Friendly and open." },
+  { id: "gate", label: "Gate", description: "Confident." },
+  { id: "dusk", label: "Dusk", description: "Low and dark." },
+  { id: "autumn", label: "Autumn", description: "Warm, masculine." },
+  { id: "evergreen", label: "Evergreen", description: "Soothing, masculine." },
+  { id: "tide", label: "Tide", description: "Rich and calm, masculine." },
+  { id: "summer", label: "Summer", description: "Low and cheerful, masculine." },
+  { id: "anchor", label: "Anchor", description: "Deep and steady, masculine." },
+  { id: "skylark", label: "Skylark", description: "Spanish (Mexico), friendly." },
+  { id: "cirrus", label: "Cirrus", description: "Spanish (Spain), composed." },
+  { id: "cove", label: "Cove", description: "French, reassuring." },
+  { id: "patio", label: "Patio", description: "German, relaxed." },
+  { id: "moonlight", label: "Moonlight", description: "Italian, composed." },
+  { id: "bluebird", label: "Bluebird", description: "Portuguese (Brazil), friendly." },
+  { id: "tangerine", label: "Tangerine", description: "Portuguese (Portugal), friendly." },
+  { id: "seashore", label: "Seashore", description: "Mandarin, friendly." },
+  { id: "lamp", label: "Lamp", description: "Japanese, bright." },
+  { id: "kite", label: "Kite", description: "Korean, friendly." },
+  { id: "rainfall", label: "Rainfall", description: "Hindi, friendly." },
+  { id: "sunlight", label: "Sunlight", description: "Malay, friendly." },
+];
+
 export const STELLA_TTS_VOICES: readonly RealtimeVoiceCatalogEntry[] = [
   { id: "beth", label: "Beth", description: "Natural and clear — the default read-aloud voice." },
 ];
@@ -86,13 +114,14 @@ export const buildXaiRealtimeClientSecretRequest = (
 export const DEFAULT_OPENAI_REALTIME_VOICE = "marin";
 export const DEFAULT_XAI_REALTIME_VOICE = "eve";
 export const DEFAULT_GPT_LIVE_VOICE = "marin";
+export const DEFAULT_MUSE_VOICE = "jade";
 
 export function getDefaultRealtimeVoice(
   provider: RealtimeVoiceUnderlyingProvider,
 ): string {
   if (provider === "xai") return DEFAULT_XAI_REALTIME_VOICE;
   if (provider === "openai") return DEFAULT_OPENAI_REALTIME_VOICE;
-  return DEFAULT_GPT_LIVE_VOICE;
+  return DEFAULT_MUSE_VOICE;
 }
 
 export function getRealtimeVoiceCatalog(
@@ -100,6 +129,6 @@ export function getRealtimeVoiceCatalog(
 ): readonly RealtimeVoiceCatalogEntry[] {
   if (provider === "xai") return XAI_REALTIME_VOICES;
   if (provider === "openai") return OPENAI_REALTIME_VOICES;
-  return GPT_LIVE_VOICES;
+  return MUSE_VOICES;
 }
 

@@ -5,10 +5,10 @@
  */
 
 import type { DelegationChannel } from "./delegation-controller";
-import type { SessionAppendChannel } from "./session-append-channel";
+import type { VoiceAppends } from "./session-append-channel";
 
 export const createAppendDelegationChannel = (
-  appends: SessionAppendChannel,
+  appends: VoiceAppends,
 ): DelegationChannel => ({
   announceStart: (taskId, text) => {
     appends.append("thinking", text, taskId);

@@ -6,6 +6,7 @@ import type { RealtimeTransport } from "../transports/types";
 export type RealtimeProviderKey = RealtimeVoiceProvider;
 
 export type RealtimeTransportKind =
+  | "muse-relay"
   | "gptlive-webrtc"
   | "openai-webrtc"
   | "xai-websocket";
@@ -51,6 +52,7 @@ export interface VoiceSessionToken {
   leaseId?: string;
   leaseExpiresAt?: number;
   callAttempt?: string;
+  relayOrigin?: string;
 }
 
 export interface ProviderTokenContext {

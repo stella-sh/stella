@@ -3,6 +3,14 @@ import { createClientEventId } from "./transports/webrtc-media-session";
 
 export type SessionAppendKind = "commentary" | "thinking" | "instructions";
 
+/** Side notes to the voice model while a call runs. */
+export interface VoiceAppends {
+  append(kind: SessionAppendKind, content: string, delegationId: string | null): void;
+  /** True when the event only answered one of these notes. */
+  handleEvent(event: Record<string, unknown>): boolean;
+  dispose(): void;
+}
+
 const ACK_TIMEOUT_MS = 10_000;
 
 const APPEND_EVENT_TYPE: Record<SessionAppendKind, string> = {
@@ -55,7 +63,7 @@ type PendingAppend = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-export class SessionAppendChannel {
+export class SessionAppendChannel implements VoiceAppends {
   private readonly pending = new Map<string, PendingAppend>();
 
   constructor(

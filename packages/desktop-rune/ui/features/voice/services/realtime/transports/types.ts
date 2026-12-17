@@ -1,4 +1,4 @@
-export type RealtimeTransportProvider = "gptlive" | "openai" | "xai";
+export type RealtimeTransportProvider = "muse" | "gptlive" | "openai" | "xai";
 
 export type SdpAnswerFetcher = (
   sdpOffer: string,

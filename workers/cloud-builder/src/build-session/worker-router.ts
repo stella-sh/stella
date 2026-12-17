@@ -33,6 +33,7 @@ import {
 import { PROVIDER_OAUTH_CALLBACK_PATH } from "@stella/contracts/backend/providers";
 import { WEB_RENDERER_UPLOAD_PREFIX } from "@stella/contracts/backend/app-source";
 import { VIEW_ASK_PATH } from "@stella/contracts/backend/views";
+import { VOICE_RELAY_LEASE_PARAM, VOICE_RELAY_SOCKET_PATH } from "@stella/contracts/backend/voice";
 import { PREVIEW_SESSION_CAPABILITY_PATH } from "@stella/contracts/gateway/api";
 import { ANON_TRIAL_CAPABILITY_PATH, ANON_TRIAL_SEARCH_PATH } from "@stella/contracts/anon-trial";
 import { SITE_GUIDE_COMPLETIONS_PATH, SITE_GUIDE_WARM_PATH } from "@stella/contracts/site-guide";
@@ -1278,6 +1279,23 @@ app.all("/dictation/socket", socketOnly, async (c) => {
     },
   });
 });
+app.all(VOICE_RELAY_SOCKET_PATH, socketOnly, async (c) => {
+  const auth = await authenticateConversationCaller(c.req.raw, c.env, true, c.var.requestId, {
+    purpose: "voice",
+    resource: "",
+  });
+  if (!auth.ok) return auth.response;
+  const [{ handleMuseVoiceSocket }, { ownerVoiceRelayControl }] = await Promise.all([
+    import("../voice/muse-relay.js"),
+    import("../voice/routes.js"),
+  ]);
+  const leaseId = new URL(c.req.url).searchParams.get(VOICE_RELAY_LEASE_PARAM)?.trim() ?? "";
+  return handleMuseVoiceSocket({
+    env: c.env,
+    control: ownerVoiceRelayControl(c.env, auth.caller.ownerId, leaseId),
+    waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+  });
+});
 app.all(
   "/owners/me/devices/:deviceId{[A-Za-z0-9._~-]{1,256}}/presence",
   socketOnly,
@@ -1346,7 +1364,7 @@ const validSocketTicketSpec = (
     !isSocketTicketPurpose(purpose) ||
     !isSocketTicketResource(res, purpose) ||
     ((purpose === "conversation" || purpose === "presence") && !res) ||
-    ((purpose === "live" || purpose === "dictation") && res)
+    ((purpose === "live" || purpose === "dictation" || purpose === "voice") && res)
   ) {
     return null;
   }

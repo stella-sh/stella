@@ -87,7 +87,7 @@ export const serverFeatures = async (env: Cloudflare.Env): Promise<ServerFeature
     media: has(env, "FAL_KEY"),
     readAloud: has(env, "OPENROUTER_API_KEY", "OPENAI_API_KEY"),
     dictation: has(env, "META_MODEL_API_KEY", "OPENROUTER_API_KEY"),
-    realtimeVoice: has(env, "OPENAI_API_KEY"),
+    realtimeVoice: has(env, "META_MODEL_API_KEY", "OPENAI_API_KEY"),
     webSearch: webSearchBackend(env) !== "off",
     maps: has(env, "GOOGLE_MAPS_SERVER_API_KEY"),
     integrationsStore: false,

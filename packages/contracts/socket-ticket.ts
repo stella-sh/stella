@@ -9,6 +9,7 @@ export const SOCKET_TICKET_PURPOSES = [
   "live",
   "presence",
   "dictation",
+  "voice",
 ] as const;
 
 export type SocketTicketPurpose = (typeof SOCKET_TICKET_PURPOSES)[number];

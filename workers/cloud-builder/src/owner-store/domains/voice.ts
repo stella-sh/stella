@@ -14,6 +14,8 @@ import {
 import { Deferred, Effect } from "effect";
 import {
   GPT_LIVE_MODEL,
+  MUSE_REALTIME_MODEL,
+  MUSE_RELAY_ENDINGS,
   VOICE_HISTORY_MAX_CHARS,
   VOICE_HISTORY_MAX_MESSAGES,
   VOICE_INSTRUCTIONS_MAX_CHARS,
@@ -23,10 +25,12 @@ import {
   type VoiceLeaseEvent,
   type VoiceSession,
 } from "@stella/contracts/backend/voice";
-import { DEFAULT_GPT_LIVE_VOICE } from "@stella/contracts/realtime-voice-catalog";
+import { DEFAULT_GPT_LIVE_VOICE, DEFAULT_MUSE_VOICE } from "@stella/contracts/realtime-voice-catalog";
 import { log } from "../../build-session/shared/keys.js";
 import { estimateTtsUsage, resolveTtsVoice, TTS_MODEL, ttsProvider } from "../../voice/tts.js";
 import { HLS_MANIFEST_FILE, synthesizeHls, type HlsManifest } from "../../voice/hls.js";
+import type { MuseRelayStart } from "../../voice/muse-relay.js";
+import { museSessionConfig } from "../../voice/muse-session.js";
 import { mintTtsTicket, ttsObjectKey, ttsOwnerPrefix } from "../../voice/ticket.js";
 import { array, empty, literal, number, object, optional, string, type Parser } from "../args.js";
 import { RpcError } from "../errors.js";
@@ -41,12 +45,25 @@ const LEASE_TTL_MS = 10_000;
 const SESSION_MAX_MS = 5 * 60_000;
 const IDLE_REAP_MS = 2 * 60_000;
 const CLOSED_LEASE_RETENTION_MS = 24 * 60 * 60_000;
-/** GPT-Live bills per second of session time, and a new WebRTC session bills 15 seconds up front. */
-const ENVELOPE_MICRO_CENTS_PER_SECOND = Math.round(usdToMicroCents(REALTIME_VOICE_TARIFF.gptLiveUsdPerMinute) / 60);
-const SESSION_CHARGE_CAP = (SESSION_MAX_MS / 1_000) * ENVELOPE_MICRO_CENTS_PER_SECOND;
-const MIN_BILLED_SECONDS = REALTIME_VOICE_TARIFF.minimumBilledSeconds;
-/** The least a session may be admitted with: the provider's up-front 15 seconds. */
-const SESSION_MIN_CHARGE = MIN_BILLED_SECONDS * ENVELOPE_MICRO_CENTS_PER_SECOND;
+/** The shortest call worth opening on a nearly spent allowance. */
+const SESSION_MIN_SECONDS = 15;
+/** A relay that hasn't reported this long after its call closed is gone, and its socket to Meta with it. */
+const RELAY_SETTLE_GRACE_MS = 30_000;
+
+/** Both models bill per second of session time; GPT-Live bills its first 15 seconds up front. */
+type VoiceRate = { provider: "openai" | "meta"; microCentsPerSecond: number; minimumSeconds: number };
+const GPT_LIVE_RATE: VoiceRate = {
+  provider: "openai",
+  microCentsPerSecond: Math.round(usdToMicroCents(REALTIME_VOICE_TARIFF.gptLiveUsdPerMinute) / 60),
+  minimumSeconds: REALTIME_VOICE_TARIFF.gptLiveMinimumBilledSeconds,
+};
+const MUSE_RATE: VoiceRate = {
+  provider: "meta",
+  microCentsPerSecond: Math.round(usdToMicroCents(REALTIME_VOICE_TARIFF.museUsdPerMinute) / 60),
+  minimumSeconds: 0,
+};
+const isRelayed = (lease: { model: string }): boolean => lease.model === MUSE_REALTIME_MODEL;
+const voiceRate = (lease: { model: string }): VoiceRate => (isRelayed(lease) ? MUSE_RATE : GPT_LIVE_RATE);
 const VOICE_RESERVATION_MS = SESSION_MAX_MS + 2 * IDLE_REAP_MS + 30 * 60_000;
 const CONNECT_CONFIRM_WINDOW_MS = 30_000;
 const FREE_UNCONFIRMED_PER_HOUR = 3;
@@ -180,9 +197,10 @@ type LeaseRow = {
 const leaseMaxMs = (lease: Pick<LeaseRow, "max_ms">): number =>
   Math.min(SESSION_MAX_MS, lease.max_ms ?? SESSION_MAX_MS);
 const leaseDeadline = (lease: Pick<LeaseRow, "created_at" | "max_ms">): number => lease.created_at + leaseMaxMs(lease);
+const providerEnded = (reason: string): boolean => reason.startsWith("openai_") || reason.startsWith("meta_");
 const voiceEnding = (reason: string): CostEnding => {
   const code = reason.replace(/[^a-z0-9_]/g, "_").slice(0, 48) || "unknown";
-  if (reason.startsWith("openai_")) return { endedBy: "provider", reason: code };
+  if (providerEnded(reason)) return { endedBy: "provider", reason: code };
   switch (reason) {
     case "ended":
       return { endedBy: "user", reason: "hung_up" };
@@ -209,8 +227,7 @@ const secret = (env: Cloudflare.Env, name: string): string | null => {
 const readLease = (ctx: OwnerContext, leaseId: string): LeaseRow | null =>
   ctx.db.one<LeaseRow>("SELECT * FROM voice_leases WHERE lease_id = ?", leaseId);
 
-/** GPT-Live takes one text part per message (`input_text`, `output_text` for the assistant) and caps the list at 128 messages and 8,192 tokens. */
-const buildSessionInput = (history: VoiceHistoryMessage[]): unknown[] => {
+const recentHistory = (history: VoiceHistoryMessage[]): VoiceHistoryMessage[] => {
   const kept: VoiceHistoryMessage[] = [];
   let chars = 0;
   for (let index = history.length - 1; index >= 0; index -= 1) {
@@ -221,13 +238,16 @@ const buildSessionInput = (history: VoiceHistoryMessage[]): unknown[] => {
     chars += text.length;
     kept.push({ role: entry.role, text });
   }
-  kept.reverse();
-  return kept.map((entry) => ({
+  return kept.reverse();
+};
+
+/** GPT-Live takes one text part per message (`input_text`, `output_text` for the assistant) and caps the list at 128 messages and 8,192 tokens. */
+const buildSessionInput = (history: VoiceHistoryMessage[]): unknown[] =>
+  recentHistory(history).map((entry) => ({
     type: "message",
     role: entry.role,
     content: [{ type: entry.role === "assistant" ? "output_text" : "input_text", text: entry.text }],
   }));
-};
 
 const closeLiveSession = async (env: Cloudflare.Env, sessionId: string): Promise<boolean> => {
   const apiKey = secret(env, "OPENAI_API_KEY");
@@ -284,9 +304,9 @@ const deliveredCall = (lease: LeaseRow): boolean => lease.call_started_at !== nu
 
 const voiceEnvelope = (lease: LeaseRow, until: number): number => {
   if (!deliveredCall(lease)) return 0;
-  const seconds = Math.max(MIN_BILLED_SECONDS, Math.ceil(Math.max(0, until - lease.call_started_at!) / 1_000));
-  const cap = Math.min(SESSION_CHARGE_CAP, Math.floor(leaseMaxMs(lease) / 1_000) * ENVELOPE_MICRO_CENTS_PER_SECOND);
-  return Math.min(cap, seconds * ENVELOPE_MICRO_CENTS_PER_SECOND);
+  const rate = voiceRate(lease);
+  const seconds = Math.max(rate.minimumSeconds, Math.ceil(Math.max(0, until - lease.call_started_at!) / 1_000));
+  return Math.min(Math.floor(leaseMaxMs(lease) / 1_000), seconds) * rate.microCentsPerSecond;
 };
 
 const chargeLease = (
@@ -308,7 +328,7 @@ const chargeLease = (
             cost: {
               id,
               category: "voice",
-              provider: "openai",
+              provider: voiceRate(lease).provider,
               sku: lease.model,
               quantity: { seconds: Math.max(0, Math.ceil((input.until - lease.call_started_at!) / 1_000)) },
               providerCostMicroCents: residual,
@@ -330,6 +350,7 @@ const chargeLease = (
 
 const settleUndeliveredCall = (ctx: OwnerContext, lease: LeaseRow): void => {
   const id = `${voiceSpendId(lease.lease_id)}:undelivered`;
+  const rate = voiceRate(lease);
   settleSpend(
     { ...ctx, now: Date.now() },
     {
@@ -340,12 +361,12 @@ const settleUndeliveredCall = (ctx: OwnerContext, lease: LeaseRow): void => {
       cost: {
         id,
         category: "voice",
-        provider: "openai",
+        provider: rate.provider,
         sku: lease.model,
-        quantity: { seconds: MIN_BILLED_SECONDS },
-        providerCostMicroCents: MIN_BILLED_SECONDS * ENVELOPE_MICRO_CENTS_PER_SECOND,
+        quantity: { seconds: rate.minimumSeconds },
+        providerCostMicroCents: rate.minimumSeconds * rate.microCentsPerSecond,
         basis: "estimated",
-        outcome: "aborted",
+        outcome: providerEnded(lease.close_reason ?? "") ? "failed" : "aborted",
         requestId: lease.lease_id,
         tariffVersion: TARIFF_VERSION,
       } satisfies CostEntry,
@@ -374,6 +395,9 @@ const settleUnconfirmedCall = (ctx: OwnerContext, lease: LeaseRow): LeaseRow => 
   return { ...lease, call_confirm: callConfirm, call_started_at: callStartedAt };
 };
 
+const voiceOutcome = (reason: string): CostOutcome =>
+  providerEnded(reason) ? "failed" : reason === "ended" ? "succeeded" : "aborted";
+
 const closeLeaseNow = (
   ctx: OwnerContext,
   leaseRow: LeaseRow,
@@ -389,7 +413,13 @@ const closeLeaseNow = (
     lease.call_id ? 1 : 0,
     lease.lease_id,
   );
-  const outcome: CostOutcome = reason.startsWith("openai_") ? "failed" : reason === "ended" ? "succeeded" : "aborted";
+  if (isRelayed(lease) && lease.call_id) {
+    // The relay knows exactly how long the call ran, so it is charged when the relay reports (finishRelay).
+    if (releaseHold) releaseSpend(ctx, voiceSpendId(lease.lease_id));
+    log("info", "voice_lease_closed", { leaseId: lease.lease_id, reason, relayed: true });
+    return lease.call_id;
+  }
+  const outcome = voiceOutcome(reason);
   const residual = chargeLease(ctx, lease, {
     until: closedAt,
     receipt: "final",
@@ -407,6 +437,30 @@ const closeLeaseNow = (
   return lease.call_id;
 };
 
+/** The relay's socket to Meta is closed: charge the time it was open, never past the call's end. */
+const finishRelay = (ctx: OwnerContext, closed: LeaseRow, startedAt: number | null, endedAt: number): void => {
+  const lease = { ...closed, call_started_at: startedAt };
+  ctx.db.run("UPDATE voice_leases SET call_started_at = ?, hangup_pending = 0 WHERE lease_id = ?", startedAt, lease.lease_id);
+  if (startedAt === null) {
+    settleUndeliveredCall(ctx, lease);
+    return;
+  }
+  const reason = lease.close_reason ?? "unknown";
+  const chargedMicroCents = chargeLease(ctx, lease, {
+    until: Math.min(endedAt, lease.closed_at ?? endedAt),
+    receipt: "final",
+    outcome: voiceOutcome(reason),
+    ending: voiceEnding(reason),
+    release: true,
+  });
+  log("info", "voice_relay_settled", {
+    leaseId: lease.lease_id,
+    reason,
+    seconds: Math.round((endedAt - startedAt) / 1_000),
+    chargedMicroCents,
+  });
+};
+
 const settleHangup = (ctx: OwnerContext, lease: LeaseRow, confirmedAt: number | null): void => {
   if (!deliveredCall(lease)) {
     settleUndeliveredCall(ctx, lease);
@@ -421,7 +475,14 @@ const settleHangup = (ctx: OwnerContext, lease: LeaseRow, confirmedAt: number | 
   }
 };
 
+const RELAY_CALL_PREFIX = "relay_";
+
 const hangUp = async (ctx: OwnerContext, leaseId: string, callId: string): Promise<void> => {
+  if (callId.startsWith(RELAY_CALL_PREFIX)) {
+    // The relay closes the socket to Meta itself, then reports through voice.relay.settle.
+    scheduleReap(ctx, Date.now() + RELAY_SETTLE_GRACE_MS + 1_000);
+    return;
+  }
   if (!(await closeLiveSession(ctx.env, callId))) {
     scheduleReap(ctx, Date.now() + 30_000);
     return;
@@ -449,6 +510,7 @@ const openSession = async (
     history?: VoiceHistoryMessage[];
     voice?: string;
     model?: string;
+    relay?: { voice?: string };
   },
 ): Promise<VoiceSession> => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "voice.session", VOICE_SESSION_RATE, "Too many voice sessions. Try again in a minute.");
@@ -462,21 +524,29 @@ const openSession = async (
       ...(access.retryAfterMs > 0 ? { retryAfterMs: access.retryAfterMs } : {}),
     });
   if (!access.allowed) throw outOfBudget("Your Stella usage limit is reached.");
-  if (!secret(ctx.env, "OPENAI_API_KEY")) {
+  // Muse when the app can run a relayed call; installed apps that can't keep GPT-Live.
+  const relayOrigin = ctx.env.CLOUD_BUILDER_PUBLIC_URL?.trim().replace(/\/+$/u, "");
+  const relayed = Boolean(args.relay && relayOrigin && secret(ctx.env, "META_MODEL_API_KEY"));
+  if (!relayed && !secret(ctx.env, "OPENAI_API_KEY")) {
     throw new RpcError("UNAVAILABLE", "Voice sessions are not configured yet.", { retryable: false });
   }
   const instructions = args.instructions.trim();
   if (!instructions) throw new RpcError("BAD_REQUEST", "instructions is required.");
-  const model = args.model?.trim() || GPT_LIVE_MODEL;
-  const voice = args.voice?.trim() || DEFAULT_GPT_LIVE_VOICE;
-  const sessionConfig = JSON.stringify({
-    model,
-    instructions,
-    delegation: { type: "client" },
-    input: buildSessionInput(args.history ?? []),
-    audio: { output: { voice } },
-    store: false,
-  });
+  const model = relayed ? MUSE_REALTIME_MODEL : args.model?.trim() || GPT_LIVE_MODEL;
+  const voice = relayed ? args.relay?.voice?.trim() || DEFAULT_MUSE_VOICE : args.voice?.trim() || DEFAULT_GPT_LIVE_VOICE;
+  const sessionConfig = JSON.stringify(
+    relayed
+      ? museSessionConfig({ instructions, history: recentHistory(args.history ?? []), voice })
+      : {
+          model,
+          instructions,
+          delegation: { type: "client" },
+          input: buildSessionInput(args.history ?? []),
+          audio: { output: { voice } },
+          store: false,
+        },
+  );
+  const { microCentsPerSecond } = voiceRate({ model });
 
   const now = Date.now();
   const leaseId = `voice_${crypto.randomUUID()}`;
@@ -491,8 +561,8 @@ const openSession = async (
       { ...ctx, now },
       {
         id: voiceSpendId(leaseId),
-        microCents: SESSION_CHARGE_CAP,
-        minimumMicroCents: SESSION_MIN_CHARGE,
+        microCents: (SESSION_MAX_MS / 1_000) * microCentsPerSecond,
+        minimumMicroCents: SESSION_MIN_SECONDS * microCentsPerSecond,
         expiresAt: now + VOICE_RESERVATION_MS,
         category: "voice",
       },
@@ -500,7 +570,7 @@ const openSession = async (
     if (!hold.reserved) throw outOfBudget("Realtime voice needs more usage allowance than you have left.");
     maxMs = Math.min(
       SESSION_MAX_MS,
-      Math.max(MIN_BILLED_SECONDS, Math.floor(hold.reservedMicroCents / ENVELOPE_MICRO_CENTS_PER_SECOND)) * 1_000,
+      Math.max(SESSION_MIN_SECONDS, Math.floor(hold.reservedMicroCents / microCentsPerSecond)) * 1_000,
     );
     ctx.db.run(
       `INSERT INTO voice_leases (lease_id, model, voice, session_config, status, created_at, last_seen_at, max_ms, platform)
@@ -520,7 +590,13 @@ const openSession = async (
   scheduleReap(ctx, now + IDLE_REAP_MS + 1_000);
   log("info", "voice_session_opened", { leaseId, model, superseded: owed.length, maxMs });
   await Promise.all(owed.map((call) => hangUp(ctx, call.leaseId, call.callId)));
-  return { leaseId, model, voice, leaseExpiresAt: now + Math.min(LEASE_TTL_MS, maxMs) };
+  return {
+    leaseId,
+    model,
+    voice,
+    leaseExpiresAt: now + Math.min(LEASE_TTL_MS, maxMs),
+    ...(relayed && relayOrigin ? { relayOrigin } : {}),
+  };
 };
 
 const confirmOverdue = (lease: LeaseRow, now: number): boolean =>
@@ -565,6 +641,44 @@ const leaseEvent = async (
   }
   ctx.db.run("UPDATE voice_leases SET last_seen_at = ? WHERE lease_id = ?", ctx.now, lease.lease_id);
   return { directive: "continue", leaseExpiresAt: Math.min(ctx.now + LEASE_TTL_MS, deadline), reason: null };
+};
+
+const startRelay = (ctx: OwnerContext, raw: unknown): MuseRelayStart => {
+  const { leaseId } = object({ leaseId: string({ min: 1, max: 200 }) })(raw);
+  const lease = readLease(ctx, leaseId);
+  const now = Date.now();
+  if (!lease || !isRelayed(lease) || lease.status !== "open" || lease.call_id !== null || now >= leaseDeadline(lease)) {
+    throw new RpcError("CONFLICT", "The realtime voice session is no longer available.");
+  }
+  const callId = `${RELAY_CALL_PREFIX}${crypto.randomUUID()}`;
+  ctx.db.run("UPDATE voice_leases SET call_id = ?, call_created_at = ?, last_seen_at = ? WHERE lease_id = ?", callId, now, now, leaseId);
+  return { callId, session: JSON.parse(lease.session_config) as Record<string, unknown>, endsAt: leaseDeadline(lease) };
+};
+
+const relayCallArgs = { leaseId: string({ min: 1, max: 200 }), callId: string({ min: 1, max: 100 }) };
+
+const checkRelay = async (ctx: OwnerContext, raw: unknown): Promise<{ open: boolean }> => {
+  const { leaseId, callId } = object(relayCallArgs)(raw);
+  const lease = readLease(ctx, leaseId);
+  if (lease?.status !== "open" || lease.call_id !== callId) return { open: false };
+  return { open: ctx.now < leaseDeadline(lease) && ctx.now <= lease.last_seen_at + LEASE_TTL_MS };
+};
+
+const settleRelay = (ctx: OwnerContext, raw: unknown): { ok: true } => {
+  const { leaseId, callId, startedAt, endedAt, reason } = object({
+    ...relayCallArgs,
+    startedAt: optional(number({ int: true, min: 0 })),
+    endedAt: number({ int: true, min: 0 }),
+    reason: literal(...MUSE_RELAY_ENDINGS),
+  })(raw);
+  const lease = readLease(ctx, leaseId);
+  if (!lease || lease.call_id !== callId) return { ok: true };
+  if (lease.status === "open") {
+    closeLeaseNow(ctx, lease, reason === "session_expired" ? deadlineReason(lease) : reason, endedAt, false);
+  }
+  const closed = readLease(ctx, leaseId);
+  if (closed?.hangup_pending === 1) finishRelay(ctx, closed, startedAt ?? null, endedAt);
+  return { ok: true };
 };
 
 const createCall = async (ctx: OwnerContext, raw: unknown): Promise<{ sdp: string }> => {
@@ -676,7 +790,11 @@ const reap = async (ctx: OwnerContext): Promise<void> => {
     }
   }
   for (const lease of ctx.db.all<LeaseRow>("SELECT * FROM voice_leases WHERE hangup_pending = 1 AND call_id IS NOT NULL")) {
-    if (await closeLiveSession(ctx.env, lease.call_id!)) {
+    if (isRelayed(lease)) {
+      if (now - (lease.closed_at ?? 0) < RELAY_SETTLE_GRACE_MS) continue;
+      log("error", "voice_relay_never_settled", { leaseId: lease.lease_id });
+      finishRelay(ctx, lease, lease.call_created_at, lease.closed_at ?? now);
+    } else if (await closeLiveSession(ctx.env, lease.call_id!)) {
       ctx.db.run("UPDATE voice_leases SET hangup_pending = 0 WHERE lease_id = ?", lease.lease_id);
       settleHangup(ctx, lease, Date.now());
     } else if (now - (lease.closed_at ?? now) > VOICE_RESERVATION_MS) {
@@ -1232,7 +1350,8 @@ const settleMaps = (ctx: OwnerContext, raw: unknown) => {
 
 const purgeVoice = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
   const calls = ctx.db.all<{ call_id: string }>(
-    "SELECT call_id FROM voice_leases WHERE call_id IS NOT NULL AND (status = 'open' OR hangup_pending = 1)",
+    "SELECT call_id FROM voice_leases WHERE call_id IS NOT NULL AND model != ? AND (status = 'open' OR hangup_pending = 1)",
+    MUSE_REALTIME_MODEL,
   );
   ctx.db.run("DELETE FROM voice_leases");
   for (const { id } of ctx.db.all<{ id: string }>("SELECT id FROM tts_streams")) ctx.jobs.cancel(ttsJobId(id));
@@ -1272,6 +1391,7 @@ export const voiceDomain = {
         history: optional(array(historyArg, { max: VOICE_HISTORY_MAX_MESSAGES })),
         voice: optional(string({ max: 100 })),
         model: optional(string({ max: 100 })),
+        relay: optional(object({ voice: optional(string({ max: 100 })) })),
       }),
       handler: openSession,
     },
@@ -1301,6 +1421,9 @@ export const voiceDomain = {
   },
   internal: {
     "voice.sdp": createCall,
+    "voice.relay.start": startRelay,
+    "voice.relay.check": checkRelay,
+    "voice.relay.settle": settleRelay,
     "tts.admit": (ctx, raw) => {
       const { chars, vendor } = object({
         chars: number({ int: true, min: 1, max: TTS_MAX_INPUT_CHARS }),

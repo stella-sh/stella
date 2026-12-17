@@ -3,7 +3,7 @@ import type { MediaPage } from "../../../../host/media/media-page";
 import type { SharedMicrophoneLease } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import { isMicrophoneEnabled } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import type { HandleRef } from "../../../../host/media/protocol";
-import { PageMediaStream, useMediaPage } from "../../../host/media-client";
+import { mediaPage, PageMediaStream, useMediaPage } from "../../../host/media-client";
 
 export * from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 
@@ -12,11 +12,12 @@ let desiredKeepWarm = false;
 let keepWarmEpoch = 0;
 let keepWarmQueue: Promise<void> = Promise.resolve();
 
-export async function acquireSharedMicrophone(): Promise<SharedMicrophoneLease> {
+/** Realtime voice passes `voiceMediaPage`: on Linux only that page can open a microphone. */
+export async function acquireSharedMicrophone(page: () => MediaPage | null = mediaPage): Promise<SharedMicrophoneLease> {
   if (!isMicrophoneEnabled()) {
     throw new Error(translateNow("features.voice.errors.microphoneDisabled"));
   }
-  const { media, release } = await useMediaPage();
+  const { media, release } = await useMediaPage(page);
   let lease: { lease: HandleRef; stream: HandleRef };
   try {
     lease = await media.invoke<{ lease: HandleRef; stream: HandleRef }>("acquireSharedMicrophone");

@@ -484,7 +484,7 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
       "wake word",
       "super fast dictation",
       "dictation sounds",
-      "gpt live",
+      "live voice",
       "cloud transcription",
       "voice",
       "dictate",

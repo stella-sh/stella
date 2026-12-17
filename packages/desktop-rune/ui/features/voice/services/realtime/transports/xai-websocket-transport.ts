@@ -10,6 +10,7 @@ import {
   acquireSharedMicrophone,
   type SharedMicrophoneLease,
 } from "@/features/voice/services/shared-microphone";
+import { voiceMediaPage } from "../../../../../host/media-client";
 import { MicCapture } from "../audio-pipeline/mic-capture";
 import { PcmPlayer } from "../audio-pipeline/pcm-player";
 import type {
@@ -407,7 +408,7 @@ export class XaiWebSocketTransport implements RealtimeTransport {
     if (!this.micEnabled || this.destroyed) return;
 
     if (!this.micStream) {
-      const lease = await acquireSharedMicrophone();
+      const lease = await acquireSharedMicrophone(voiceMediaPage);
       if (!this.micEnabled || this.destroyed) {
         lease.release({ immediate: true });
         return;

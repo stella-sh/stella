@@ -26,7 +26,8 @@ import {
   createAppendDelegationChannel,
   createFunctionCallDelegationChannel,
 } from "./delegation-channels";
-import { SessionAppendChannel } from "./session-append-channel";
+import { createMuseDelegationChannel, MuseAppendChannel } from "./muse-channels";
+import { SessionAppendChannel, type VoiceAppends } from "./session-append-channel";
 import {
   TranscriptAccumulator,
   type CompletedTranscriptTurn,
@@ -61,7 +62,8 @@ export type VoiceSessionEvent =
   | { type: "speaking-start" }
   | { type: "speaking-end" }
   | { type: "user-speaking-start" }
-  | { type: "user-speaking-end" };
+  | { type: "user-speaking-end" }
+  | { type: "delegation-settled" };
 
 type VoiceSessionListener = (event: VoiceSessionEvent) => void;
 
@@ -219,7 +221,7 @@ export class RealtimeVoiceSession {
   private inputEnergyBuffer: Uint8Array | null = null;
   private outputEnergyBuffer: Uint8Array | null = null;
 
-  private readonly appends: SessionAppendChannel;
+  private appends: VoiceAppends;
   private readonly transcript: TranscriptAccumulator;
   private delegation: DelegationController | null = null;
   private updateFeed: ConversationUpdateFeed | null = null;
@@ -530,10 +532,14 @@ export class RealtimeVoiceSession {
   }
 
   private startDelegation() {
-    const channel =
-      this.sessionProvider === "stella"
+    const send = (event: Record<string, unknown>) => this.sendEvent(event);
+    const overMuse = this.transport?.provider === "muse";
+    if (overMuse) this.appends = new MuseAppendChannel(send);
+    const channel = overMuse
+      ? createMuseDelegationChannel(send, this.appends)
+      : this.sessionProvider === "stella"
         ? createAppendDelegationChannel(this.appends)
-        : createFunctionCallDelegationChannel((event) => this.sendEvent(event));
+        : createFunctionCallDelegationChannel(send);
     this.delegation = new DelegationController({
       channel,
       transcript: this.transcript,
@@ -558,6 +564,7 @@ export class RealtimeVoiceSession {
           this.emit({ type: "tool-start", name, callId }),
         onToolEnd: (name, callId, result) =>
           this.emit({ type: "tool-end", name, callId, result }),
+        onSettled: () => this.emit({ type: "delegation-settled" }),
       },
     });
   }

@@ -1283,12 +1283,16 @@ const normalizeRealtimeVoiceSelections = (
     return undefined;
   }
   const record = value as {
+    muse?: unknown;
     gptlive?: unknown;
     openai?: unknown;
     xai?: unknown;
     stella?: unknown;
   };
   const out: RealtimeVoiceSelections = {};
+  if (typeof record.muse === "string" && record.muse.trim().length > 0) {
+    out.muse = record.muse.trim();
+  }
   if (typeof record.gptlive === "string" && record.gptlive.trim().length > 0) {
     out.gptlive = record.gptlive.trim();
   }
