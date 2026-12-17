@@ -14,6 +14,8 @@
  * replaced is remembered and set back, and the object's regular alarm pass
  * runs only when that deadline has come (or was lost with the isolate).
  */
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
+
 const BATCH = 32;
 const BACKSTOP_MS = 10_000;
 // Code that sets or deletes the alarm doesn't know a send is waiting on it.
@@ -95,9 +97,9 @@ export class ConversationCalls {
       } catch {
         // #arm rejected the waiting sends.
       }
-      setTimeout(() => void tick(), WATCH_MS);
+      forkDelayed(WATCH_MS, () => void tick());
     };
-    setTimeout(() => void tick(), WATCH_MS);
+    forkDelayed(WATCH_MS, () => void tick());
   }
 
   #send(call: () => unknown): Promise<unknown> {

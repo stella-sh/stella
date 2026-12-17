@@ -1,3 +1,4 @@
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import { errorMessage, log } from "./support.js";
 
 // The generic Workers RPC error and the version returned by R2. Don't confuse the
@@ -21,7 +22,7 @@ type PendingStart = { at: number; run: () => void };
 export class DepthRecovery {
   readonly #waiting = new Set<() => void>();
   readonly #starts = new Set<PendingStart>();
-  #deadline?: ReturnType<typeof setTimeout>;
+  #deadline?: () => void;
   #arming?: Promise<void>;
   readonly #arm: () => Promise<void>;
 
@@ -41,7 +42,7 @@ export class DepthRecovery {
         if (!this.#starts.delete(entry)) return false;
         signal?.removeEventListener("abort", abort);
         if (!this.#starts.size) {
-          clearTimeout(this.#deadline);
+          this.#deadline?.();
           this.#deadline = undefined;
         }
         return true;
@@ -76,7 +77,9 @@ export class DepthRecovery {
     if (this.#deadline !== undefined) return;
     const first = this.#starts.values().next().value;
     if (!first) return;
-    this.#deadline = setTimeout(() => {
+    const deadline = forkDelayed(Math.max(0, first.at + START_DELAY_MS - Date.now()), () => {
+      // Interrupting is asynchronous: only the current deadline may run.
+      if (this.#deadline !== deadline) return;
       this.#deadline = undefined;
       const now = Date.now();
       let count = 0;
@@ -89,7 +92,8 @@ export class DepthRecovery {
       }
       if (count) log("info", "pi_start_late", { count, waitMs });
       this.#watchDeadline();
-    }, Math.max(0, first.at + START_DELAY_MS - Date.now()));
+    });
+    this.#deadline = deadline;
   }
 
   async run<T>(step: string, operation: () => Promise<T>): Promise<T> {
@@ -101,16 +105,16 @@ export class DepthRecovery {
         return await new Promise<T>((resolve, reject) => {
           const resume = () => {
             if (!this.#waiting.delete(resume)) return;
-            clearTimeout(timer);
+            stopTimer();
             log("info", "pi_depth_resume", { step, attempt: resumes + 1 });
             resolve(attempt(resumes + 1));
           };
           const cancel = () => {
             if (!this.#waiting.delete(resume)) return;
-            clearTimeout(timer);
+            stopTimer();
             reject(error);
           };
-          const timer = setTimeout(cancel, MAX_WAIT_MS);
+          const stopTimer = forkDelayed(MAX_WAIT_MS, cancel);
           this.#waiting.add(resume);
           void this.#arm().catch(cancel);
         });

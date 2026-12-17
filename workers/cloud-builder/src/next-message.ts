@@ -1,3 +1,4 @@
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import {
   defineExtension,
   defineTask,
@@ -43,23 +44,26 @@ export class ArrivingChats {
     const arriving = [...this.#pending];
     if (arriving.length === 0) return { waitedMs: 0, arriving: 0, timedOut: false };
     const started = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopTimer: (() => void) | undefined;
+    let done = false;
     let timedOut = false;
     let onAbort: (() => void) | undefined;
     await Promise.race([
       Promise.all(arriving),
       new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
+        stopTimer = forkDelayed(maxMs, () => {
+          if (done) return;
           timedOut = true;
           resolve();
-        }, maxMs);
+        });
       }),
       new Promise<void>((resolve) => {
         onAbort = () => resolve();
         signal?.addEventListener("abort", onAbort, { once: true });
       }),
     ]);
-    clearTimeout(timer);
+    done = true;
+    stopTimer?.();
     if (onAbort) signal?.removeEventListener("abort", onAbort);
     return { waitedMs: Date.now() - started, arriving: arriving.length, timedOut };
   }
