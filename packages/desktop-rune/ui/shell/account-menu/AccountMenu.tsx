@@ -165,16 +165,11 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
   const upgrade = stella.plansOpen && stella.planLabel ? t(`${K}.${stella.topPlan ? "managePlan" : "upgrade"}`) : undefined;
   return (
     <>
-      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} trailing={<DotSlot on={inUse} />} below={out && stella.plansOpen ? (
-        <>
-          {upgrade ? <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction> : null}
-          <MenuAction id="account-menu-add-credit" onPress={() => { accountMenu.close(); planUsageDialog.openCredit(); }}>{t("billing.v3.credit.add")}</MenuAction>
-        </>
-      ) : undefined}>
+      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} trailing={<DotSlot on={inUse} />}>
         <row grow={1} minW={0} gap={6} align="center">
           <MenuText w={500} tone="strong">Stella</MenuText>
           {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
-          {upgrade && !out ? (
+          {upgrade ? (
             <row shrink={false} gap={2} align="center" onHover={(inside) => inside && preloadBillingScreen()}>
               <MenuText tone="weaker">·</MenuText>
               <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
