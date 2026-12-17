@@ -22,7 +22,10 @@ import type { MenuSection } from "@/platform/context-menu";
 import { plainEmoteText } from "@stella/contracts/emotes";
 import { useEmoteLookup, useEmoteSources } from "@/features/emotes/emotes-store";
 
+import type { MarkdownAssets } from "@/shell/display/use-markdown-assets";
+
 interface MarkdownProps {
+  documentAssets?: MarkdownAssets;
   text: string;
   cacheKey?: string;
   hideHorizontalRules?: boolean;
@@ -119,7 +122,7 @@ export const markdownBlockGap = (t: Tokens, chat: ChatText, above: MarkdownBlock
   return Math.max(blockMargins(style, above)[1] ?? 0, blockMargins(style, below)[0] ?? 0);
 };
 
-export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner, onAnchor }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ text, documentAssets, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner, onAnchor }: MarkdownProps) {
   const t = useTokens();
   const surface = useChatSurfaceLook();
   const chat = chatOverride ?? surface.markdown;
@@ -145,9 +148,14 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
     const prepared = plainEmoteText(prepareChatMarkdown(text, { hideHorizontalRules, hiddenFilePaths: hiddenKey ? hiddenKey.split("\0") : [] }), emoteLookup);
     return phone && textWidth ? phoneTableSource(prepared, textWidth, PHONE_TABLE_SIZE, PHONE_TABLE_GAP) : prepared;
   }, [plain, hiddenKey, hideHorizontalRules, text, emoteLookup, phone, textWidth]);
-  const images = useMemo(() => fetchedImageSources(source), [source]);
+  const images = useMemo(() => documentAssets ? { ...fetchedImageSources(source), ...documentAssets.images } : fetchedImageSources(source), [source, documentAssets]);
   const onLink = useCallback(
     (href: string) => {
+      if (documentAssets && href.startsWith("blob:document-")) {
+        const target = documentAssets.links.get(href);
+        if (target) void openReplyFile(target);
+        return;
+      }
       if (href.startsWith("#")) return onAnchor?.(href);
       const filePath = stellaFilePath(href);
       if (filePath !== null) {
@@ -162,7 +170,7 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
       if (url) return openChatWebLink(url);
       void rune().shell.openExternal(href);
     },
-    [driveOwner, openFile, onAnchor],
+    [driveOwner, openFile, onAnchor, documentAssets],
   );
   const onLinkContextMenu = useCallback(
     ({ href, x, y }: { href: string; x: number; y: number }) => {
@@ -189,13 +197,14 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
         const url = normalizedHttpUrl(src);
         if (url) return webImageMenu(url);
         if (/^data:image\//i.test(src)) return [[{ label: translateNow("contextMenu.copyImage"), run: () => copyImage({ src }) }]];
+        if (documentAssets && src.startsWith("blob:document-")) return null;
         const local = images[src] ?? src;
         if (/^(?:blob|data):/i.test(local)) return null;
         const path = local.startsWith("file:") ? fileURLToPath(local) : local;
         return await fileMenu(path, { open: () => void openReplyFile(path, driveOwner), image: true })();
       }, { claims: ["image"] });
     },
-    [images, driveOwner],
+    [images, driveOwner, documentAssets],
   );
   if (plain) {
     return (
