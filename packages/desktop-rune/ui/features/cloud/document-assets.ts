@@ -1,10 +1,10 @@
 import type { DeviceFileLocation } from "@stella/contracts/backend/drive";
 import { DEVICE_FILE_COPY_LIMITS, deviceFileCopyDigestFolderOf, isLinkedFilePath } from "@stella/contracts/device-files";
-import { relativeHtmlAssetPaths, relativeMarkdownImagePaths, resolveRelativeHtmlAsset } from "@stella/contracts/html-relative-assets";
+import { isAssetDocumentPath, relativeHtmlAssetPaths, relativeMarkdownImagePaths, resolveRelativeHtmlAsset } from "@stella/contracts/html-relative-assets";
 import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 
 export const isPublishedDocument = (path: string) =>
-  /\.(?:html?|mdx?|markdown)$/iu.test(path) && (isLinkedFilePath(path) || !!deviceFileCopyDigestFolderOf(path));
+  isAssetDocumentPath(path) && (isLinkedFilePath(path) || /^[a-f0-9]{12}$/u.test(deviceFileCopyDigestFolderOf(path) ?? ""));
 
 /** A document and each of its assets have independent copy slots. Neither the
  * name of the local machine nor a path guessed from a slot identifies a source.
@@ -15,7 +15,7 @@ export async function documentAssets(path: string, text: string, signal: AbortSi
   if (!isPublishedDocument(path)) return null;
   const { files } = await backendClient.call("drive.locateDeviceFiles", { paths: [path] });
   const doc = files.find(file => file.linkedPath === path || file.drivePath === path);
-  if (!doc || !current()) return null;
+  if (!doc?.deviceId || !current()) return null;
   const { deviceId, sourcePath: documentPath } = doc;
   const references = /\.html?$/iu.test(documentPath) ? relativeHtmlAssetPaths : relativeMarkdownImagePaths;
   const paths = references(text, documentPath);
@@ -24,7 +24,12 @@ export async function documentAssets(path: string, text: string, signal: AbortSi
   async function locate(batch: string[]) {
     if (!current()) return;
     for (const item of batch) requested.add(item);
-    const result = await backendClient.call("drive.locateDeviceFiles", { paths: batch, deviceId });
+    // During a rolling upgrade the older locator can reject the device filter.
+    // Even then accept only registrations matching both the device and source.
+    const result = await backendClient.call("drive.locateDeviceFiles", { paths: batch, deviceId }).catch(error => {
+      if (!current() || error?.code !== "BAD_REQUEST") throw error;
+      return backendClient.call("drive.locateDeviceFiles", { paths: batch });
+    });
     for (const file of result.files) {
       if (file.deviceId === deviceId && requested.has(file.sourcePath) && file.linkedPath && isLinkedFilePath(file.linkedPath)) {
         found.set(file.sourcePath, file);

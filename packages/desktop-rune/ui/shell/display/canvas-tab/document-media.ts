@@ -1,7 +1,7 @@
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { HTML_VIEW_PICTURE_SCHEME, injectHtmlViewBridge } from "@stella/views/html-view";
 import { viewDriveMediaPath } from "@stella/views/links";
-import { subscribeBackendAccount } from "@/platform/backend/backend-client";
+import { readBackendAccountOwner, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { platformCapabilities } from "@/platform/capabilities";
 import { htmlViewDrive } from "@/views/html-view-drive";
 import type { WebviewRequest } from "../../../../host/rune-jsx/props";
@@ -9,9 +9,11 @@ import type { WebviewRequest } from "../../../../host/rune-jsx/props";
 /** This instance belongs to one account and one frame. Only the static
  * embedder can mint tokens; the page can request no additional files. */
 export function createDocumentMedia() {
+  const owner = readBackendAccountOwner();
+  const current = () => !!owner && readBackendAccountOwner() === owner;
   const drive = htmlViewDrive(() => ({
-    indexedOwner: () => true,
-    allowed: async () => true,
+    indexedOwner: current,
+    allowed: async () => current(),
     allowedNow: () => false,
     open: () => {},
   }));
