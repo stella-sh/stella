@@ -6194,6 +6194,94 @@ const threadIdleWaitOf = (
   }
 };
 
+// The delivery streams for a hosted thread and its dispatch turn are separate.
+// A late turn.started must not reopen a finished (or superseded) attempt.
+const settledDispatch = (
+  db: OwnerDbReader,
+  threadId: string,
+  generation: number,
+  owner: string | null,
+): { status: TerminalStatus; at: number } | null => {
+  const thread = db.one<Pick<ThreadRow, "attempt_generation" | "owner_generation" | "status" | "updated_at">>(
+    "SELECT attempt_generation, owner_generation, status, updated_at FROM agent_threads WHERE thread_id = ?",
+    threadId,
+  );
+  if (!thread || (owner !== null && thread.owner_generation !== null && thread.owner_generation !== owner)) return null;
+  if (thread.attempt_generation > generation) return { status: "canceled", at: thread.updated_at };
+  const status = agentStatusOf(thread.status);
+  return thread.attempt_generation === generation && status !== null && TERMINAL_STATUSES.has(status)
+    ? { status: agentThreadTerminalStatus(status), at: thread.updated_at }
+    : null;
+};
+
+const finishOldDispatch = (
+  db: OwnerDb,
+  threadId: string,
+  turnId: string,
+  ended: { status: TerminalStatus; at: number },
+  now: number,
+): void => {
+  recordAgentChange(
+    db,
+    {
+      threadId: threadId,
+      turnId: turnId,
+      kind: "attempt_ended",
+      key: `dispatch-repair:${turnId}`,
+      source: "owner:dispatch-repair",
+      now,
+    },
+    () => db.run(
+      "UPDATE agent_turns SET status = ?, updated_at = MAX(updated_at, ?) WHERE turn_id = ? AND status = 'running'",
+      ended.status,
+      ended.at,
+      turnId,
+    ),
+  );
+};
+
+// The other possible order: the dispatch already exists, but a later
+// generation overtakes it before the first terminal event is delivered.
+// Only the original attempt is superseded, not the new thread generation.
+agentChangeHooks.push((db, threadId, now, applied) => {
+  const previous = applied.threadBefore?.attempt_generation;
+  const next = applied.threadPatch?.attempt_generation;
+  if (typeof previous !== "number" || typeof next !== "number" || next <= previous) return;
+  for (const row of db.all<{ turn_id: string }>(
+    "SELECT turn_id FROM agent_turns WHERE thread_id = ? AND attempt_generation = ? AND status = 'running'",
+    threadId,
+    previous,
+  )) {
+    finishOldDispatch(db, threadId, row.turn_id, { status: "canceled", at: now }, now);
+  }
+});
+
+const SETTLE_DISPATCH_JOB = "agentThreads.settleOldDispatches";
+
+// One pass over the turns present at upgrade. Page the primary table before
+// filtering by status so even a large, fully settled owner does bounded work.
+const settleOldDispatches = (ctx: OwnerContext, range: { after: number; through: number }): void => {
+  const rows = ctx.db.all<{
+    cursor: number; thread_id: string | null; turn_id: string; owner_generation: string | null;
+    attempt_generation: number | null; status: string;
+  }>(
+    `SELECT rowid AS cursor, thread_id, turn_id, owner_generation, attempt_generation, status
+       FROM agent_turns WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT 64`,
+    range.after,
+    range.through,
+  );
+  for (const row of rows) {
+    if (row.status !== "running" || row.thread_id === null || row.attempt_generation === null) continue;
+    const ended = settledDispatch(ctx.db, row.thread_id, row.attempt_generation, row.owner_generation);
+    if (!ended) continue;
+    finishOldDispatch(ctx.db, row.thread_id, row.turn_id, ended, ctx.now);
+  }
+  const after = rows.at(-1)?.cursor;
+  if (after !== undefined && after < range.through) {
+    ctx.jobs.schedule(SETTLE_DISPATCH_JOB, ctx.now + 100, { after, through: range.through }, { id: SETTLE_DISPATCH_JOB });
+  }
+};
+
 export const applyAgentThreadEvent = (
   db: OwnerDb,
   event: AgentThreadEvent,
@@ -6203,21 +6291,25 @@ export const applyAgentThreadEvent = (
   switch (event.kind) {
     case "turn.started": {
       if (event.turnKind !== "agent" || readTurn(db, event.turnId)) return;
+      const ended = event.threadId && event.attemptGeneration !== undefined
+        ? settledDispatch(db, event.threadId, event.attemptGeneration, event.ownerGeneration)
+        : null;
       const insert = () => {
         db.run(
           `INSERT INTO agent_turns
              (turn_id, thread_id, conversation_id, owner_generation, attempt_generation,
               status, client_msg_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT DO NOTHING`,
           event.turnId,
           event.threadId ?? null,
           event.conversationId,
           event.ownerGeneration,
           event.attemptGeneration ?? null,
+          ended?.status ?? "running",
           event.clientMsgId ?? null,
           event.createdAt,
-          event.createdAt,
+          Math.max(event.createdAt, ended?.at ?? 0),
         );
         if (event.threadId) {
           freezeTurnCut(db, {
@@ -6237,7 +6329,7 @@ export const applyAgentThreadEvent = (
         {
           threadId: event.threadId,
           turnId: event.turnId,
-          kind: "turn_recorded",
+          kind: ended ? "attempt_ended" : "turn_recorded",
           key: ownerEventKey(event),
           source: `cloud:${event.conversationId}`,
           now: event.createdAt,
@@ -6940,6 +7032,15 @@ export const agentThreadsDomain = {
     AGENT_THREADS_OWES_STARTER_MIGRATION,
     STARTER_DEBT_MIGRATION,
     STARTER_CUT_MIGRATION,
+    {
+      id: "agent-threads.32-settle-old-dispatches",
+      statements: [
+        `INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)
+         SELECT '${SETTLE_DISPATCH_JOB}', '${SETTLE_DISPATCH_JOB}', 0,
+                json_object('after', 0, 'through', rowid), 0
+           FROM agent_turns ORDER BY rowid DESC LIMIT 1`,
+      ],
+    },
   ],
   calls: {
     "agentThreads.directory": {
@@ -7330,6 +7431,10 @@ export const agentThreadsDomain = {
     },
   },
   jobs: {
+    [SETTLE_DISPATCH_JOB]: {
+      maxAttempts: 20,
+      run: async (ctx, payload) => settleOldDispatches(ctx, payload as { after: number; through: number }),
+    },
     "agentThreads.dispatch": {
       maxAttempts: 3,
       run: async (ctx, payload) => await runDispatch(ctx, payload as DispatchJob),

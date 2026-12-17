@@ -40,6 +40,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["agent-threads.29-owes-starter","b159dc2acac1678a"],
     ["agent-threads.30-starter-ledger","a3966798249bb14e"],
     ["agent-threads.31-starter-cut","c76b9712b3d3d864"],
+    ["agent-threads.32-settle-old-dispatches","7321004bae9db45b"],
     ["billing.1-ledger","da861d54420220a0"],
     ["billing.2-cost-ledger","59cbb5aa02d7d84f"],
     ["billing.3-credit-note","ca28680421b6f0e0"],
