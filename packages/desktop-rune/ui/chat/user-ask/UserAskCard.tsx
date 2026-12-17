@@ -9,6 +9,7 @@ import { formatRemaining } from "@/features/user-ask/format-remaining";
 import { Button, Checkbox, Icon, Icons, Select, TextField, type TextFieldProps } from "../../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
+import { useComposerFocusReturn } from "../composer-focus-return";
 
 const NARROW_W = 600;
 
@@ -42,12 +43,14 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
   const t = useTokens();
   const surface = floatingCard(t);
   const [narrow, setNarrow] = useState(false);
+  const onFocusWithin = useComposerFocusReturn();
   return (
     <row
       w="full"
       justify="center"
       px={narrow ? 8 : 48}
       mb={10}
+      onFocusWithin={onFocusWithin}
       onSize={(r) => {
         const next = r.w < NARROW_W;
         if (next !== narrow) {

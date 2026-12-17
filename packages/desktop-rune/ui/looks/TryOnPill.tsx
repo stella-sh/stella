@@ -3,6 +3,7 @@ import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icon, Icons, MenuCheckboxItem } from "../kit";
 import type { IconData } from "../kit/icons";
 import type { KeyEvent } from "../rune";
+import { ReturnFocusWhenGone } from "../chat/composer-focus-return";
 import { chromeGlass } from "../shell/glass";
 import { derive, mixOklch, useOwnTokens, type Tokens } from "../theme";
 import { LOOKS, lookEntry } from "./registry";
@@ -89,6 +90,7 @@ const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { n
 
   return (
     <>
+      <ReturnFocusWhenGone within={focused} />
       <row
         id="look-try-on"
         noLook

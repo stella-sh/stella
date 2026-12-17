@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { CloudBrowserDeviceCodeDetail, CloudBrowserInteractionDetail, CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -7,6 +7,7 @@ import { useCloudBrowserActions, useCurrentConversationBrowserInteraction } from
 import { useT } from "@/shared/i18n";
 import { showToast, Button, Icon, Icons, type IconData } from "../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, useTokens, radius } from "../theme";
+import { ReturnFocusWhenGone } from "./composer-focus-return";
 
 const publicVerificationUrl = (value: string): string | null => {
   try {
@@ -41,6 +42,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
   const [busyDecision, setBusyDecision] = useState<"done" | "cancel" | null>(null);
   const [copied, setCopied] = useState(false);
   const [width, setWidth] = useState(Infinity);
+  const focused = useRef(false);
 
   const decideInteraction = useCallback(
     async (decision: "done" | "cancel") => {
@@ -171,7 +173,8 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
 
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={width < NARROW_W ? 8 : 48} mb={10} onSize={(r) => setWidth(r.w)}>
+    <row w="full" justify="center" px={width < NARROW_W ? 8 : 48} mb={10} onSize={(r) => setWidth(r.w)} onFocusWithin={(within) => (focused.current = within)}>
+      <ReturnFocusWhenGone within={focused} />
       {card}
     </row>
   );

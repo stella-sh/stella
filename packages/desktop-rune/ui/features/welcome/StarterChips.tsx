@@ -1,5 +1,6 @@
 import { Surface } from "../../looks/seams";
-import { memo, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useState } from "react";
+import { ComposerFocusContext } from "@/chat/composer-focus-return";
 import { useComposerNotice } from "@/features/chat/composer-notice-store";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
@@ -45,6 +46,7 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const look = useStarterLook();
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
+  const focusComposer = useContext(ComposerFocusContext);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     if (notice) onHeight?.(0);
@@ -89,7 +91,10 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
-              onPress={() => sendStarter(starter.prompt, starter.tap)}
+              onPress={() => {
+                sendStarter(starter.prompt, starter.tap);
+                focusComposer?.();
+              }}
             >
               <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={ideas ? tokens.c.primary : tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
               <text size={fontSize.base} lineHeight={17} weight={ideas ? 600 : 500} color={ideas ? tokens.c.textStrong : tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>

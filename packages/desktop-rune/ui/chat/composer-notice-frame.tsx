@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { lookMaterial, useLook } from "../looks/seams";
 import { derive, over, radius, type Tokens } from "../theme";
+import { useComposerFocusReturn } from "./composer-focus-return";
 import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, COMPOSER_NARROW_W } from "./Composer";
 
 /** The radius of cards above the composer, close to the composer's own expanded radius. */
@@ -29,6 +30,7 @@ const ENTER = { opacity: 0, y: 6, dur: 0.2, bounce: 0 } as const;
 export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number; hidden?: boolean; children: ReactNode }) {
   const [narrow, setNarrow] = useState(false);
   const chat = useLook()?.layout?.chat;
+  const onFocusWithin = useComposerFocusReturn();
   return (
     <row
       w="full"
@@ -39,6 +41,7 @@ export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number;
       inert={hidden}
       motion={hidden === undefined ? undefined : HIDE_MOTION}
       onSize={(r) => setNarrow(r.w < COMPOSER_NARROW_W)}
+      onFocusWithin={onFocusWithin}
     >
       <row w="full" maxW={narrow ? undefined : (chat?.composerMaxW ?? COMPOSER_MAX_W)} justify="center" minW={0} enter={ENTER}>
         {children}

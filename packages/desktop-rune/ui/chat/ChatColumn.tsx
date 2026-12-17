@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { SafeguardChatCard } from "@/chat/cards/LimitCards";
 import { ComposerNotice } from "@/chat/ComposerNotice";
+import { ComposerFocusContext } from "./composer-focus-return";
 import { ComputerLinkNotice } from "./ComputerLinkNotice";
 import { CloudBrowserInterventionCard } from "@/chat/CloudBrowserInterventionCard";
 import { CloudConnectorConnectCard } from "@/chat/ConnectorConnectCard";
@@ -358,6 +359,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     current.requestFocus?.();
   }, []);
 
+  const focusComposer = useCallback(() => replyComposerRef.current.requestFocus?.(), []);
+
   const ownPlaces = Boolean(lookLayout?.places);
   const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
@@ -464,7 +467,9 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
-              <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />
+              <ComposerFocusContext.Provider value={focusComposer}>
+                <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />
+              </ComposerFocusContext.Provider>
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
               {renderComposer(null)}
