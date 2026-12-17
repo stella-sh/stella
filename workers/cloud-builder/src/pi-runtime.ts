@@ -144,7 +144,7 @@ import {
   type JournalMessage,
   type JournalStart,
 } from "@stella/agent/stella/journal-sync";
-import { fitForHandover } from "@stella/agent/stella/handover";
+import { fitForHandover, restoreDroppedContext } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import { sameBaseModel } from "@stella/agent/engine/selection";
@@ -2819,6 +2819,9 @@ export class PiConversationRuntime {
       agent.thinkingLevel !== binding.thinkingLevel
     ) {
       await adopt();
+    }
+    if (await restoreDroppedContext(root, context).catch((error: unknown) => this.#options.report(error))) {
+      this.#options.log("pi_dropped_context_restoring", {});
     }
   }
 
