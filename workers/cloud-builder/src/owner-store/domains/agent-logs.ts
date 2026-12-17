@@ -25,8 +25,8 @@ import {
 import { array, json, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import { assertHistoryWrite, ownsHistory } from "../history-owner.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
+import { assertHistoryWrite } from "../history-owner.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { sha256Hex } from "../../hash.js";
 import { log } from "../../build-session/shared/keys.js";
 
@@ -875,30 +875,6 @@ const threadHistory = async (
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };
-};
-
-const SEGMENT_DELETE_BATCH = 500;
-export const deleteConversationAgentLogs = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  const threads = db
-    .all<{ thread_id: string }>("SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?", conversationId)
-    .map((row) => row.thread_id)
-    .filter((thread) => ownsHistory(db, thread, conversationId));
-  const segments: string[] = [];
-  for (const threadId of threads) {
-    for (const row of db.all<{ segment: string }>(
-      "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
-      threadId,
-    )) {
-      segments.push(row.segment);
-    }
-  }
-  for (let index = 0; index < segments.length; index += SEGMENT_DELETE_BATCH) {
-    jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments.slice(index, index + SEGMENT_DELETE_BATCH) });
-  }
-  for (const threadId of threads) {
-    db.run("DELETE FROM agent_log_records WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
-    db.run("DELETE FROM agent_log_holders WHERE thread_id = ? AND conversation_id = ?", threadId, conversationId);
-  }
 };
 
 const threadIdArg = string({ min: 1, max: 256 });

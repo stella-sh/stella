@@ -1,4 +1,4 @@
-import { HISTORY_PURGE_READER, purgeHistoryPage } from "./history-purge.js";
+import { HISTORY_PURGE_READER } from "./history-purge.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
@@ -6,7 +6,7 @@ import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
-import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
+import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import {
@@ -265,14 +265,7 @@ export const routeHistory = (registry: OwnerRegistry): void => {
   }
 };
 
-export const deleteConversationHistory = async (ctx: OwnerContext, conversationId: string, current: () => boolean) => {
-  if (!ctx.db.one("SELECT 1 FROM history_enabled")) {
-    // Do not start retiring v1 uploads before older uploaders have drained.
-    deleteConversationAgentLogs(ctx.db, ctx.jobs, conversationId);
-    return true;
-  }
-  return purgeHistoryPage(ctx, conversationId, current);
-};
+export { purgeHistoryPage as deleteConversationHistory } from "./history-purge.js";
 
 const enqueuePurge = (ctx: OwnerContext): void => {
   const partial = copying(ctx.db);

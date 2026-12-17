@@ -1,6 +1,7 @@
 import { parseSessionKey } from "../claude-session-key.js";
 import { releasingStub } from "../rpc-release.js";
-import { deleteThreadHistory } from "./history-copy.js";
+import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
+import { deleteThreadHistory, reclaimHistoryPage } from "./history-copy.js";
 import { historyKeys, historyTables, type HistoryRow } from "./history-format.js";
 import { quarantineHistory, sourceHome } from "./history-owner.js";
 import type { Migration, OwnerContext, OwnerDb, SqlValue } from "./registry.js";
@@ -24,7 +25,7 @@ const directories = ["claude_sessions", "history_routes", "agent_log_holders", "
 type Check = { id: string; table: number; after?: SqlValue };
 type Count = { id: string; rows: number; table: number; after?: SqlValue[] };
 type Position = {
-  phase: number; row: number; through?: number; check?: Check;
+  legacy: boolean; phase: number; row: number; through?: number; check?: Check;
   counted?: string; count?: Count; threads: number; rows: number;
 };
 export const historyProgress = (db: OwnerDb, conversation: string) =>
@@ -87,13 +88,25 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
     const answer = checkThread(db, conversation, check, budget);
     if (answer === "pending") return false;
     if (answer === "conflict") quarantineHistory(db, check.id, conversation);
-    else deleteThreadHistory(db, ctx.jobs, check.id);
+    else if (p.legacy) {
+      // Before activation the holder is the legacy deletion boundary. Keep
+      // the original per-segment jobs; do not sweep v1 session prefixes or
+      // start retiring uploads while a pre-ticket client can still be live.
+      const segments = new Set<string>();
+      const removed = reclaimHistoryPage(ctx, "agent_log_records", check.id, segments);
+      if (segments.size) ctx.jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: [...segments] });
+      if (removed) {
+        budget.left = 0;
+        if (db.one("SELECT 1 FROM agent_log_records WHERE thread_id=? LIMIT 1", check.id)) return false;
+      }
+      db.run("DELETE FROM agent_log_holders WHERE thread_id=?", check.id);
+    } else deleteThreadHistory(db, ctx.jobs, check.id);
     delete p.check;
     return true;
   };
   if (p.check && !verify()) return false;
   let left = THREADS;
-  while (p.phase < directories.length) {
+  while (p.phase < (p.legacy ? directories.indexOf("agent_log_holders") + 1 : directories.length)) {
     const table = directories[p.phase]!;
     // A rowid high-water also prevents new unrelated work from extending
     // this pass forever. Never filter a non-indexed conversation before LIMIT.
@@ -112,7 +125,7 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
         t => db.one(`SELECT 1 FROM ${t} WHERE thread_id=? LIMIT 1`, id),
       )) continue;
       p.check = { id, table: 0 };
-      if (!verify()) return false;
+      if (!verify() || !budget.left) return false;
     }
     if (!left) return false;
     p.phase++;
@@ -127,7 +140,10 @@ const scan = (ctx: OwnerContext, conversation: string, p: Position) => {
 export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, current: () => boolean) => {
   const { db } = ctx;
   const saved = historyProgress(db, conversation);
-  const p: Position = saved ? JSON.parse(saved.position) : { phase: 0, row: 0, threads: 0, rows: 0 };
+  const legacy = !db.one("SELECT 1 FROM history_enabled");
+  const p: Position = saved ? JSON.parse(saved.position) : {
+    legacy, phase: legacy ? directories.indexOf("agent_log_holders") : 0, row: 0, threads: 0, rows: 0,
+  };
   const persist = () => {
     db.run("INSERT OR REPLACE INTO history_purges VALUES(?,?)", conversation, JSON.stringify(p));
     return false;
