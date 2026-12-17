@@ -5,12 +5,12 @@ import type { DispatchRow } from "../owner-gate/types.js";
 import { readOwnerState } from "./domains/account.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "./registry.js";
 import { mediaMutation, moveMedia, serialMedia } from "./media-archive.js";
+import { stageStarted } from "./storage-stages.js";
 
 export type ArchiveIdentity = { ownerId: string; incarnation: string };
 export type ArchiveWrite = ArchiveIdentity & { ticket: number };
 type Route = { incarnation: string; ready: number; ticket: number };
 type Reader = Pick<OwnerViewContext, "ownerId" | "db" | "env">;
-export const ARCHIVE_ACTIVE = false;
 const JOB = "archive.copy";
 const RETRY = 60_000;
 const HOT = 6 * 3_600_000;
@@ -68,7 +68,7 @@ export async function purgeDispatchArchive(ctx: OwnerContext, conversationId: st
 }
 
 export function armArchive(ctx: OwnerContext): void {
-  if (!ARCHIVE_ACTIVE || ctx.db.one("SELECT 1 FROM owner_jobs WHERE id = ?", JOB)) return;
+  if (!stageStarted(ctx.db, "archive") || ctx.db.one("SELECT 1 FROM owner_jobs WHERE id = ?", JOB)) return;
   ctx.jobs.schedule(JOB, ctx.now + HOT, null, { id: JOB });
 }
 
@@ -193,7 +193,7 @@ export async function archivePage(ctx: OwnerContext): Promise<void> {
 }
 
 async function movePage(ctx: OwnerContext): Promise<void> {
-  if (!ARCHIVE_ACTIVE || readOwnerState(ctx.db).purge) return;
+  if (!stageStarted(ctx.db, "archive") || readOwnerState(ctx.db).purge) return;
   const receipts = await sweepReceipts(ctx);
   const dispatches = await copyDispatches(ctx);
   if (readOwnerState(ctx.db).purge) return;
@@ -218,11 +218,6 @@ export const archiveDomain = {
     } },
     [JOB]: { maxAttempts: Infinity, run: (ctx) => {
       if (readOwnerState(ctx.db).purge) return;
-      if (!ARCHIVE_ACTIVE) {
-        // Reader rollback must not consume the activation seed.
-        ctx.jobs.schedule(JOB, ctx.now + 30 * 60_000, null, { id: JOB });
-        return;
-      }
       // A crash or R2 failure leaves this retry armed. Do not hold up the
       // serialized queue of admission, billing and message delivery jobs.
       ctx.jobs.schedule(JOB, ctx.now + RETRY, null, { id: JOB });

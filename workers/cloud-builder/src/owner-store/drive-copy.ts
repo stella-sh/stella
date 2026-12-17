@@ -1,5 +1,6 @@
 import { releasingStub } from "../rpc-release.js";
 import { readOwnerState } from "./domains/account.js";
+import { sourceHeld } from "./storage-stages.js";
 import {
   COPY_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, driveFingerprint, driveTables,
   type DriveEntry, type DriveRow, type DriveTable,
@@ -38,7 +39,6 @@ export const CATALOG_READER: Migration = {
   ],
 };
 
-export const COPY_ACTIVE = false;
 // The same Gate also serves the user's live turns. Bound its synchronous
 // slice even for a full index with a large set of randomly ordered keys.
 const ROWS = 16;
@@ -133,8 +133,8 @@ type Progress = "done" | "busy" | "cleanup" | "switched" | number;
 export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
   const db = ctx.db;
   if (!readOwnerState(db).writable) return "busy";
-  if (catalogRoute(db)) return drainSourcePage(ctx) ? "cleanup" : "done";
-  if (!COPY_ACTIVE || !db.one("SELECT 1 FROM catalog_enabled")) return "done";
+  if (catalogRoute(db)) return !sourceHeld(db, "drive") && drainSourcePage(ctx) ? "cleanup" : "done";
+  if (!db.one("SELECT 1 FROM catalog_enabled")) return "done";
   if (db.one("SELECT 1 FROM catalog_retired LIMIT 1")) {
     await eraseRetired(ctx);
     return "cleanup";
@@ -187,12 +187,6 @@ export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
 
 export const copyDrive = (ctx: OwnerContext): void => {
   if (readOwnerState(ctx.db).purge) return;
-  if (!COPY_ACTIVE && !catalogRoute(ctx.db)) {
-    // During rollback, preserve the wake-up even though the transfer is
-    // parked. Returning to activation won't replay an applied migration.
-    ctx.jobs.schedule(COPY_JOB, Date.now() + 60_000, null, { id: COPY_JOB });
-    return;
-  }
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, null, { id: COPY_JOB });
   if (ctx.db.memory?.has(COPY_RUNNING)) return;
   ctx.db.memory?.set(COPY_RUNNING, true);

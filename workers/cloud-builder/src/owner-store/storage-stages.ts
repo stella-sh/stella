@@ -1,0 +1,114 @@
+import { RpcError } from "./errors.js";
+import { readOwnerState } from "./domains/account.js";
+import type { OwnerContext, OwnerDbReader, OwnerDomain } from "./registry.js";
+import { writerFloorLedgerId } from "./writer-floor.js";
+
+/**
+ * Which storage an account has moved to. Shipping the movers turns nothing on: an account moves only when an admin
+ * starts a stage for it, in this order, one account at a time.
+ *
+ * `history` and `drive` keep the rows they copied ("held") until the stage is released. The held rows are a spare
+ * copy as of the switch. Nothing reads them, newer changes are not in them, and erasing an account or a conversation
+ * still erases them. `dormant` leaves a helper awake while any of its old history rows remain, so it does little
+ * before history is released.
+ */
+export type StorageStage = "history" | "events" | "drive" | "archive" | "dormant";
+
+const job = (id: string, payload = "{}") =>
+  `INSERT OR IGNORE INTO owner_jobs(id,kind,run_at,payload,attempts) VALUES('${id}','${id}',0,'${payload}',0)`;
+
+/** `floor`: the oldest writer generation that can serve the account once the stage has started. */
+export const STORAGE_STAGES: Record<StorageStage, { floor: number; held: boolean; statements: string[] }> = {
+  history: {
+    floor: 6,
+    held: true,
+    statements: ["INSERT OR IGNORE INTO history_enabled(id) VALUES(1)", job("history.copy")],
+  },
+  events: {
+    floor: 7,
+    held: false,
+    statements: [
+      `INSERT OR IGNORE INTO event_archive(id,root,fence,hot,bytes,highest)
+       SELECT 1,lower(hex(randomblob(16))),0,n,n*1024,COALESCE((SELECT MAX(seq) FROM agent_events),0)
+       FROM (SELECT COALESCE((SELECT MAX(seq) FROM agent_events)-(SELECT MIN(seq) FROM agent_events)+1,0) n)`,
+      job("agentEvents.seal"),
+    ],
+  },
+  drive: {
+    floor: 8,
+    held: true,
+    statements: ["INSERT OR IGNORE INTO catalog_enabled(id) VALUES(1)", job("driveCatalog.copy")],
+  },
+  archive: { floor: 9, held: false, statements: [job("archive.copy", "null")] },
+  dormant: {
+    floor: 10,
+    held: false,
+    statements: [
+      "INSERT OR IGNORE INTO dormant_state(id,root) VALUES(1,lower(hex(randomblob(16))))",
+      job("threads.sleep"),
+    ],
+  },
+};
+const ORDER = Object.keys(STORAGE_STAGES) as StorageStage[];
+export const isStorageStage = (value: unknown): value is StorageStage => ORDER.includes(value as StorageStage);
+
+type Row = { stage: StorageStage; started_at: number; released_at: number | null };
+const row = (db: OwnerDbReader, stage: StorageStage) => db.one<Row>("SELECT * FROM storage_stages WHERE stage=?", stage);
+export const stageStarted = (db: OwnerDbReader, stage: StorageStage): boolean => !!row(db, stage);
+/** The stage still keeps the rows it copied. */
+export const sourceHeld = (db: OwnerDbReader, stage: "history" | "drive"): boolean => row(db, stage)?.released_at === null;
+
+const refuse = (message: string) => new RpcError("CONFLICT", message);
+
+export const startStage = (ctx: OwnerContext, stage: StorageStage): { started: boolean } => {
+  const { db } = ctx;
+  if (stageStarted(db, stage)) return { started: false };
+  if (!readOwnerState(db).writable) throw refuse("This account is being reset or deleted.");
+  const before = ORDER.slice(0, ORDER.indexOf(stage)).find((earlier) => !stageStarted(db, earlier));
+  if (before) throw refuse(`Start ${before} first.`);
+  const { floor, statements, held } = STORAGE_STAGES[stage];
+  ctx.storage.transactionSync(() => {
+    for (let generation = 1; generation <= floor; generation++) {
+      db.run(
+        "INSERT OR IGNORE INTO _owner_migrations(id,applied_at,contracts) VALUES(?,?,1)",
+        writerFloorLedgerId(generation), ctx.now,
+      );
+    }
+    for (const statement of statements) db.run(statement);
+    db.run("INSERT INTO storage_stages(stage,started_at,released_at) VALUES(?,?,?)", stage, ctx.now, held ? null : ctx.now);
+  });
+  return { started: true };
+};
+
+/** Lets the mover delete the rows it copied. This cannot be undone. */
+export const releaseStage = (ctx: OwnerContext, stage: StorageStage): { released: boolean } => {
+  const { db } = ctx;
+  if (!STORAGE_STAGES[stage].held) throw refuse(`${stage} keeps no old rows.`);
+  if (!stageStarted(db, stage)) throw refuse(`${stage} has not started.`);
+  const kind = stage === "history" ? "history.copy" : "driveCatalog.copy";
+  if (!sourceHeld(db, stage as "history" | "drive")) return { released: false };
+  if (!readOwnerState(db).writable) throw refuse("This account is being reset or deleted.");
+  if (db.one("SELECT 1 FROM owner_jobs WHERE id=?", kind)) throw refuse(`${stage} is still being copied.`);
+  ctx.storage.transactionSync(() => {
+    db.run("UPDATE storage_stages SET released_at=? WHERE stage=?", ctx.now, stage);
+    ctx.jobs.schedule(kind, ctx.now, {}, { id: kind });
+  });
+  return { released: true };
+};
+
+export const storageStages = (db: OwnerDbReader) =>
+  db.all<Row>("SELECT * FROM storage_stages ORDER BY started_at, rowid").map(({ stage, started_at, released_at }) => ({
+    stage,
+    startedAt: started_at,
+    releasedAt: released_at,
+  }));
+
+export const storageStagesDomain = {
+  name: "storage-stages",
+  migrations: [
+    {
+      id: "storage-stages.1-accounts",
+      statements: ["CREATE TABLE storage_stages(stage TEXT PRIMARY KEY, started_at INTEGER NOT NULL, released_at INTEGER)"],
+    },
+  ],
+} satisfies OwnerDomain;

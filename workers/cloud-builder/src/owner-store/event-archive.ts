@@ -546,12 +546,7 @@ export const eventArchiveDomain = {
   name: "event-shelf",
   migrations: [EVENT_READER],
   jobs: {
-    [EVENT_COPY]: {
-      run: (ctx) => {
-        ctx.jobs.schedule(EVENT_COPY, ctx.now + 60000, {}, { id: EVENT_COPY });
-      },
-      maxAttempts: Infinity,
-    },
+    [EVENT_COPY]: { run: sealJob, maxAttempts: Infinity },
     [EVENT_ERASE]: {
       run: (ctx) => {
         ctx.jobs.schedule(EVENT_ERASE, Date.now() + 5000, {}, { id: EVENT_ERASE });

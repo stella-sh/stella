@@ -3,6 +3,7 @@ import { releasingStub } from "../rpc-release.js";
 import { wakeHistorySource } from './dormant-threads.js';
 import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
+import { sourceHeld } from "./storage-stages.js";
 import {
   fingerprint,
   historyKeys,
@@ -138,12 +139,27 @@ export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: stri
   db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
 };
 
+const HELD_AFTER = "history.heldAfter";
+const HELD_SKIPS = 512;
+
 // A live route with remaining rows is the durable cleanup cursor. Never
 // reclaim an old page before *all* pages and intervening edits were verified.
 const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" | null> => {
   const db = ctx.db;
+  // While the stage holds its old rows, step over each helper already moved. The place is kept in memory only: a
+  // restart walks the list once more. Nothing adds rows behind it, since new writes go to a helper's own history.
+  const held = sourceHeld(db, "history");
+  let skips = 0;
   for (const table of historyTables) {
-    const row = db.one<{ thread_id: string }>(`SELECT thread_id FROM ${table} ORDER BY thread_id LIMIT 1`);
+    const place = `${HELD_AFTER}:${table}`;
+    const after = () => (held ? String(db.memory?.get(place) ?? "") : "");
+    let row: { thread_id: string } | null | undefined;
+    for (;;) {
+      row = db.one<{ thread_id: string }>(`SELECT thread_id FROM ${table} WHERE thread_id > ? ORDER BY thread_id LIMIT 1`, after());
+      if (!held || !row || !db.one("SELECT 1 FROM history_routes WHERE thread_id = ?", row.thread_id)) break;
+      db.memory?.set(place, row.thread_id);
+      if (++skips >= HELD_SKIPS) return "cleanup";
+    }
     if (!row) continue;
     const threadId = row.thread_id;
     if (

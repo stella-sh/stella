@@ -8,6 +8,7 @@ import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { driveObjectPage } from "./drive-objects.js";
 import { contentPage } from "./content-storage.js";
+import { isStorageStage } from "../owner-store/storage-stages.js";
 import { adminAccessDenied } from "./access.js";
 
 type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS" | "BUILD_SESSIONS">;
@@ -674,6 +675,22 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
       const ownerId = ownerIdOf(body?.ownerId);
       if (!ownerId || body?.confirm !== "repair-deleted-content") return fail(400, "Owner and confirmation required.");
       return json(await ownerGateStub(env.OWNER_GATES, ownerId).repairDeletedContent());
+    },
+  },
+  "/api/admin/owners/storage-stage": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const body = await readBody(request);
+      const ownerId = ownerIdOf(body?.ownerId);
+      const { stage, action } = body ?? {};
+      if (!ownerId || !isStorageStage(stage) || (action !== "start" && action !== "release") || body?.confirm !== `${action} ${stage}`) {
+        return fail(400, "Pass one ownerId, a stage, an action (start or release), and confirm as \"<action> <stage>\".");
+      }
+      try {
+        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storageStage(stage, action));
+      } catch (error) {
+        return fail(409, message(error));
+      }
     },
   },
   "/api/admin/owners/storage": { method: "GET", run: (_request, url, env) => storage(url, env) },

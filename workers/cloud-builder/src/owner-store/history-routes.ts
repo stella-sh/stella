@@ -13,6 +13,7 @@ import { RpcError, unwrapRpc } from "./errors.js";
 import {
   HISTORY_READER,
   COPY_JOB,
+  copyJob,
   DELETE_JOB,
   deleteThreadHistory,
   retireHistory,
@@ -398,14 +399,7 @@ export const historyDomain = {
     statements: ["CREATE TABLE history_conflicts(thread_id TEXT PRIMARY KEY)"],
   }, HISTORY_PURGE_READER],
   jobs: {
-    // Reader-only rollback: keep the interrupted cursor, but transfer no more
-    // pages until a writer is restored. Never discard the durable wakeup.
-    [COPY_JOB]: {
-      run: (ctx) => {
-        ctx.jobs.schedule(COPY_JOB, ctx.now + 60_000, {}, { id: COPY_JOB });
-      },
-      maxAttempts: Infinity,
-    },
+    [COPY_JOB]: { run: copyJob, maxAttempts: Infinity },
     [DELETE_JOB]: {
       run: retireJob,
       maxAttempts: Infinity,

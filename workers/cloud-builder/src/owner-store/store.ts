@@ -203,6 +203,7 @@ const INITIAL_NON_VIEW_TABLES = [
   "agent_message_receipts",
   "agent_teammate_waits",
   "drive_uploads",
+  "storage_stages",
   "catalog_enabled",
   "catalog_grants",
   "catalog_copy",
