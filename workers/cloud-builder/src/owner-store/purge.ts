@@ -3,7 +3,7 @@ import { eraseSession, type SessionEraseVerdict } from "./session-purge.js";
 import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
-import { deleteConversationHistory } from "./history-routes.js";
+import { deleteConversationHistory, eraseStagedTranscripts } from "./history-routes.js";
 import { eraseDormant } from "./dormant-threads.js";
 import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
 import { purgeDispatchArchive } from "./archive-routes.js";
@@ -424,10 +424,12 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     if (!current()) return;
   }
   if (!current()) return;
+  const staged = !!ctx.env.BACKUP_BUCKET && !(await eraseStagedTranscripts(ctx, { progressed: false }, conversationId));
+  if (!current()) return;
   forgetSessionEraseProgress(ctx, conversationId);
   dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
-  const pending = await purgeDispatchArchive(ctx, conversationId);
+  const pending = (await purgeDispatchArchive(ctx, conversationId)) || staged;
   if (!current()) return;
   deleteConversationViewStorage(ctx.db, conversationId);
   deleteConversationViewIndex(ctx.db, conversationId);

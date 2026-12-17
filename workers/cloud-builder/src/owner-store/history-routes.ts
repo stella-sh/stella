@@ -2,6 +2,7 @@ import { HISTORY_PURGE_READER } from "./history-purge.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
+import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
@@ -275,8 +276,7 @@ const enqueuePurge = (ctx: OwnerContext): void => {
   }
 };
 type Progress = { progressed: boolean };
-const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) => {
-  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress, bucket = ctx.env.CONVERSATION_ARCHIVE) => {
   if (!bucket) throw new Error("History archive unavailable during deletion");
   const page = await bucket.list({ prefix, limit: 1000 });
   if (page.objects.length) {
@@ -285,6 +285,11 @@ const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) 
   }
   return !page.truncated;
 };
+
+// A transcript staged for a cloud Claude turn is deleted by the turn that loads
+// it. One canceled before that leaves it here, so deletion sweeps the rest.
+export const eraseStagedTranscripts = async (ctx: OwnerContext, progress: Progress, conversation?: string) =>
+  erasePage(ctx, claudeHydratedPrefix(ctx.ownerId, conversation), progress, ctx.env.BACKUP_BUCKET);
 
 const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed: false }) => {
   pruneUploads(ctx.db);
@@ -350,6 +355,7 @@ const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<
       if (!(await erasePage(ctx, await prefix(ctx.ownerId), progress))) return true;
     }
   }
+  if (ctx.env.BACKUP_BUCKET && !(await eraseStagedTranscripts(ctx, progress))) return true;
   return false;
 };
 
