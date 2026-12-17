@@ -23,6 +23,10 @@ import {
  * `agentType` is dropped, and stored or referenced images are read and inlined.
  */
 const SMALL_VALUE_BYTES = 16 * 1024;
+// Far beyond a tool schema. Bound both lookahead scans and retained facts, independently
+// of the byte limit (a wide list of tiny items otherwise needs millions of JS objects).
+const MAX_DEPTH = 128;
+const MAX_MEMBERS = 65_536;
 /** Members of large objects that are kept in `facts`, by depth: request fields, then those of input items and tools. */
 const TRACKED_LISTS = new Set(["input", "tools"]);
 
@@ -36,6 +40,7 @@ type Frame = {
   expect: "key" | "colon" | "value" | "after";
   key: string;
   first: boolean;
+  members: number;
 };
 
 const B = {
@@ -126,8 +131,12 @@ export const streamNativeBody = (
             else if (inner === B.quote) break;
           }
           if (i >= limit) return -1;
-        } else if (byte === B.open || byte === B.openList) depth++;
-        else if (byte === B.close || byte === B.closeList) {
+        } else if (byte === B.open || byte === B.openList) {
+          // Include the enclosing containers even when this entire value is parsed at once.
+          depth++;
+          if (stack.length + depth > MAX_DEPTH)
+            throw new GatewayError(400, "bad_request", "The request body is nested too deeply.");
+        } else if (byte === B.close || byte === B.closeList) {
           depth--;
           if (depth === 0) return i + 1;
         }
@@ -159,7 +168,8 @@ export const streamNativeBody = (
   const summary = (value: unknown, depth: number): unknown => {
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value))
-      return depth <= 2 ? value.map((item) => summary(item, depth + 1)) : [];
+      // Only the top-level input and tool arrays are inspected item by item.
+      return depth === 1 ? value.map((item) => summary(item, depth + 1)) : [];
     const record = value as Record<string, unknown>;
     const kept: Record<string, unknown> = {};
     for (const [name, inner] of Object.entries(record)) {
@@ -202,6 +212,8 @@ export const streamNativeBody = (
       (typeof value !== "object" && typeof value !== "string")
     )
       return;
+    // No JSON strings means no image reference; avoid enumerating every numeric array item.
+    if (Array.isArray(value) && !buffer.subarray(start, end).includes(B.quote)) return;
     const sources: Source[] = [];
     const marked = markImages(
       value,
@@ -247,6 +259,7 @@ export const streamNativeBody = (
           expect: "key",
           key: "",
           first: true,
+          members: 0,
         });
         continue;
       }
@@ -268,6 +281,9 @@ export const streamNativeBody = (
             flushRaw(pos);
             rawStart = pos + 1;
           }
+          frame.members++;
+          if (frame.members >= MAX_MEMBERS)
+            throw new GatewayError(400, "bad_request", "A request body container has too many members.");
           pos++;
           frame.expect = frame.kind === "object" ? "key" : "value";
           frame.first = false;
@@ -389,6 +405,7 @@ export const streamNativeBody = (
         expect: byte === B.open ? "key" : "value",
         key: "",
         first: true,
+        members: 0,
       });
       pos++;
     }
@@ -483,12 +500,47 @@ export const streamNativeBody = (
     }
   };
 
+  // Tiny transport fragments must not make us copy and rescan a partial 16 KiB value on
+  // every read. Also bound the synchronous work and pending output of a single large read.
+  async function* blocks(reader: ReadableStreamDefaultReader<Uint8Array>) {
+    const size = 64 * 1024;
+    const staging = new Uint8Array(SMALL_VALUE_BYTES);
+    let used = 0;
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      const chunk = next.value;
+      let at = 0;
+      if (used) {
+        const n = Math.min(chunk.length, staging.length - used);
+        staging.set(chunk.subarray(0, n), used);
+        used += n;
+        at += n;
+        if (used === staging.length) {
+          yield staging;
+          used = 0;
+        }
+      }
+      while (chunk.length - at >= staging.length) {
+        const end = Math.min(at + size, chunk.length);
+        yield chunk.subarray(at, end);
+        at = end;
+      }
+      if (at < chunk.length) {
+        staging.set(chunk.subarray(at));
+        used = chunk.length - at;
+      }
+    }
+    if (used) yield staging.subarray(0, used);
+  }
+
   async function* pieces(): AsyncGenerator<string | Uint8Array> {
     const reader = source?.getReader();
+    const input = reader && blocks(reader);
     try {
       for (;;) {
-        const next = reader
-          ? await reader.read()
+        const next = input
+          ? await input.next()
           : { done: true as const, value: undefined };
         try {
           take(next.done ? undefined : next.value);
@@ -496,12 +548,12 @@ export const streamNativeBody = (
           failure = error instanceof GatewayError ? error : invalid();
           throw failure;
         }
-        while (out.length) {
-          const piece = out.shift()!;
+        for (const piece of out) {
           if (piece instanceof Uint8Array) yield piece;
           else if ("text" in piece) yield piece.text;
           else yield* slotChunks(piece.slot, args.images);
         }
+        out.length = 0;
         if (next.done) return;
       }
     } finally {
