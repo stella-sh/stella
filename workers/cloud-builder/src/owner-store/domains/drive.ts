@@ -122,7 +122,7 @@ const CLEANUP_LEASE_MS = 5 * 60_000;
 /** R2 deletes at most 1,000 keys per call. */
 const CLEANUP_BATCH = 1_000;
 const R2_DELETE_MAX_KEYS = 1_000;
-const CLEANUP_MAX_BATCHES_PER_RUN = 2;
+const CLEANUP_MAX_BATCHES_PER_RUN = 20;
 const CLEANUP_CONTINUE_MS = 60_000;
 const REPLACEMENT_GRACE_MS = DOWNLOAD_URL_EXPIRES_SECONDS * 1_000;
 const WRITE_DEBT_GRACE_MS = 15 * 60_000;
@@ -743,20 +743,6 @@ const armJob = (ctx: OwnerContext, kind: string, at: number): void => {
   ctx.jobs.schedule(kind, at, null, { id: kind });
 };
 
-// At 36k staged uploads/day, six hours of outstanding URLs is ~9k rows.
-// Stop minting *new* object keys well before an R2 outage can fill SQLite.
-// Never refuse retirement of a key already held by a live file, trash or a
-// pending upload: those are bounded pools, and deletes must keep working.
-const UPLOAD_BACKLOG = 65_536;
-const admitNewKeys = (ctx: OwnerContext, count = 1): void => {
-  if (!count) return;
-  const debt = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM drive_uploads")!.n;
-  if (debt + count <= UPLOAD_BACKLOG) return;
-  armJob(ctx, DRIVE_CLEANUP_JOB, ctx.now);
-  throw new RpcError("UNAVAILABLE", "Drive storage cleanup is catching up. Retry the upload shortly.", {
-    retryAfterMs: CLEANUP_CONTINUE_MS,
-  });
-};
 const queueCleanup = (
   ctx: OwnerContext,
   entry: { path: string; r2Key: string; notBefore: number },
@@ -1711,7 +1697,6 @@ const prepareUpload = async (
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
   });
   const now = Date.now();
-  admitNewKeys(ctx);
   const createOnly = args.ifAbsent === true || getFile(ctx.db, spaceOf(ctx), path) === null;
   ctx.db.run(
     `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at, create_only)
@@ -1748,7 +1733,6 @@ const prepareUnsavedUpload = async (
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
   });
   const now = Date.now();
-  admitNewKeys(ctx);
   ctx.db.run(
     `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at)
      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
@@ -1816,7 +1800,6 @@ const finalizeUnsavedUpload = async (
   // Seal validated bytes under a server-only unique key (never handed out as a presigned PUT URL)
   // with canonical R2 content-type metadata, pinned to the staged ETag so a racing PUT cannot swap bytes.
   const sealedKey = `${await epochPrefix(ctx)}unsaved/${row.upload_id}/${crypto.randomUUID()}`;
-  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path: row.path, r2Key: sealedKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const releaseSealed = (at: number) => {
     ctx.db.run("UPDATE drive_uploads SET expires_at = ? WHERE upload_id = ?", at, debtId);
@@ -2051,7 +2034,6 @@ const finalizeUpload = async (
   }
 
   const finalKey = `${await epochPrefix(ctx)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
-  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key: finalKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const sourceEtag = staged.httpEtag;
   try {
@@ -2179,7 +2161,6 @@ const prepareDirectPut = async (
   if (preflight.accepted.length === 0) throw quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded.");
   const uploadId = `direct-${crypto.randomUUID()}`;
   const r2Key = `${await epochPrefix(ctx)}direct/${uploadId}/${path}`;
-  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   return { path, uploadId, r2Key, debtId, writeUntil: ctx.now + DIRECT_STREAM_MS };
 };
@@ -3292,7 +3273,6 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const files = planned.filter((file) => acceptedSize.get(file.path) === file.sizeBytes);
 
   const prefix = await epochPrefix(ctx);
-  admitNewKeys(ctx, files.length);
   const entries: StoredEntry[] = [];
   for (const file of files) {
     const r2Key = `${prefix}writes/${createHash("sha256").update(crypto.randomUUID()).digest("hex")}/${file.reportedPath}`;
@@ -3390,7 +3370,6 @@ const turnStage = async (
   );
   const space = spaceOf(ctx);
   const uploads: Array<{ path: string; uploadId: string; url: string; expiresAt: number }> = [];
-  admitNewKeys(ctx, prepared.length);
   for (const { claim, uploadId, r2Key, url } of prepared) {
     ctx.db.run(
       `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at)

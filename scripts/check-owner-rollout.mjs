@@ -17,6 +17,10 @@ const requireBase = () => {
   }
   const show = file => execFileSync("git", ["show", `${previous}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const base = show(manifest);
+  // Emergency forward rollback for the parked reader only. No binding or schema downgrade.
+  if (!has(base, "driveCatalog.1-epochs") || !has(base, "archive.1-reader") || has(base, "history.2-transfer")) {
+    throw new Error("Use this rollback only from the parked v17/v18 floor-five reader, before activation.");
+  }
   // Reader-only rollback is a forward deploy. It must accept every floor
   // activated by this family, but cannot know a later content format.
   if (!has(candidate, "content.1-reader") && has(base, "content.1-reader")) {

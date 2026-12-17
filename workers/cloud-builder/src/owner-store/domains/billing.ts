@@ -55,7 +55,6 @@ import {
   ledgerArchiveJobs,
   LEDGER_ARCHIVE_MIGRATION,
   pruneExpiredLedger,
-  scheduleLedgerArchive,
   VOICE_HANGUP_ROWS,
 } from "../ledger-archive.js";
 import { COST_EXPORT_MEMORY_KEY, costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
@@ -1006,7 +1005,6 @@ const appendCost = (
   rollUpOutcome(ctx, entry, charged);
   allocateFixedInfra(ctx, currentPlan, level);
   scheduleCostExport(ctx);
-  scheduleLedgerArchive(ctx);
   if (Math.random() < 0.01) pruneExpiredLedger(ctx);
 };
 

@@ -138,12 +138,6 @@ export const ledgerPage = async (
 const schedule = (ctx: OwnerContext, at: number, cursor: Position | null = null) =>
   ctx.jobs.schedule(JOB, at, cursor, { id: JOB });
 
-export const scheduleLedgerArchive = (ctx: OwnerContext): void => {
-  const deadline = ctx.now + HOT + HOUR;
-  const pending = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", JOB);
-  if ((!pending || pending.run_at > deadline) && !closed(ctx.db)) schedule(ctx, deadline);
-};
-
 // Never move the latest cumulative charge (settleGpu), Vast's first meter,
 // any meter contributing to an open invoice day or its mutable correction.
 // Keep the end of each Vast metadata run too: as the 120-day window slides
@@ -291,7 +285,8 @@ const archivePass = async (ctx: OwnerContext, cursor: Position | null) => {
     }
   }
   if (closed(ctx.db)) return;
-  const inline = ctx.db.one("SELECT 1 FROM billing_cost_ledger LIMIT 1");
+  // Forward fallback: honor any stored expiry; do not wake just for the hot ledger.
+  const inline = ARCHIVE_ACTIVE && ctx.db.one("SELECT 1 FROM billing_cost_ledger LIMIT 1");
   const next = Math.min(expiry, inline ? ctx.now + HOUR : Infinity);
   if (Number.isFinite(next)) schedule(ctx, Math.max(ctx.now + 1_000, next));
   else ctx.jobs.cancel(JOB);

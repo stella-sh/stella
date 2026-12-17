@@ -1,4 +1,3 @@
-import { scheduleLedgerArchive } from "../owner-store/ledger-archive.js";
 import { readOwnerState } from "../owner-store/domains/account.js";
 import { scheduleCostExport } from "../owner-store/domains/billing-costs.js";
 import type { OwnerContext } from "../owner-store/registry.js";
@@ -73,7 +72,6 @@ export function reconcileVastCost(ctx: OwnerContext, input: VastActual) {
       date, meter.sku, meter.plan, meter.tariff_version, delta, ctx.now,
     );
     scheduleCostExport(ctx);
-    scheduleLedgerArchive(ctx);
     return delta;
   });
 }
