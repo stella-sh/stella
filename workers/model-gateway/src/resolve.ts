@@ -1,5 +1,6 @@
 import type { GatewayProtocol } from "@stella/contracts/gateway/api";
 import type { GatewayCapabilityClaims } from "@stella/contracts/gateway/capability";
+import { isRetiredStellaModel } from "@stella/contracts/stella-api";
 import {
   resolveManagedGatewayProvider,
   type ManagedGatewayProvider,
@@ -141,10 +142,11 @@ export const resolveManagedRoute = (args: {
       );
     }
     // The pin is what the client asked for; the plan decides what runs. A pick the account's plan
-    // doesn't include (a Free account's saved GPT-6.1 Terra) runs Stella's default model, as it
+    // doesn't include, or one no longer offered (a saved GPT-6.1 Terra), runs Stella's default model, as it
     // does on a session capability, instead of failing every turn as a mismatch.
     const asked = requested || STELLA_DEFAULT_MODEL;
-    if (asked !== turn.execution.model && selection.requestedModel !== turn.execution.model) {
+    const pinned = isRetiredStellaModel(turn.execution.model) ? STELLA_DEFAULT_MODEL : turn.execution.model;
+    if (asked !== turn.execution.model && selection.requestedModel !== pinned) {
       throw new GatewayError(
         403,
         "execution_mismatch",

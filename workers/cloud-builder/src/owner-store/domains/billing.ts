@@ -1,3 +1,4 @@
+import { hasLighterModel } from "@stella/model-catalog/model";
 import { gpuRentalsAvailable } from "../../gpu/settings.js";
 import type {
   BillingCalls,
@@ -501,6 +502,7 @@ const lighterModelUntil = (
   row: AccountRow,
 ): number | null => {
   if (current === "free" || row.usage_mode === "unlimited" || row.credit_balance > 0) return null;
+  if (!hasLighterModel(limitsAudienceFor(current))) return null;
   const near = [snapshot.rolling, snapshot.weekly, snapshot.monthly].filter(
     (window) => window.limit > 0 && window.used >= window.limit * LIGHTER_MODEL_AT_USED_SHARE,
   );
