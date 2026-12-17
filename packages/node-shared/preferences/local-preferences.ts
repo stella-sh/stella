@@ -30,6 +30,7 @@ import {
   parseReasoningEffortLevel,
   type ReasoningEffortLevel,
 } from "@stella/contracts/reasoning-effort";
+import { isRetiredStellaModel } from "@stella/contracts/stella-api";
 import { backgroundUpkeepChoiceOf, type BackgroundUpkeepChoice } from "@stella/contracts/upkeep";
 import {
   DEFAULT_MESSAGE_SOUND,
@@ -1219,7 +1220,7 @@ const normalizeModelPreferenceMap = (
     const trimmedAgentType = agentType.trim();
     const trimmedModel = typeof model === "string" ? model.trim() : "";
     if (!trimmedAgentType || !trimmedModel) continue;
-    if (trimmedModel === LEGACY_STELLA_DEFAULT_MODEL) continue;
+    if (trimmedModel === LEGACY_STELLA_DEFAULT_MODEL || isRetiredStellaModel(trimmedModel)) continue;
     if (RETIRED_MODEL_PROVIDERS.has(trimmedModel.split("/", 1)[0] ?? "")) {
       continue;
     }

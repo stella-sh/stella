@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { isPaidBillingPlan, normalizeBillingPlan } from "@stella/contracts/billing-plans";
 import { currentModelReference } from "@stella/contracts/engine-model-catalog";
 import { openModelPicker } from "@/features/workspace-display/default-tabs";
 import { OPEN_MODEL_PICKER_EVENT } from "@/global/billing/byok-action";
 import { engineOverlay, useEngineOverlayFocus, useEngineOverlayOpen } from "@/shell/display/engine-overlay-store";
 import { composerModelPin, useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { preloadModelsPicker } from "@/shell/topbar/nav-surface-preloads";
-import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useModelCatalog } from "@/global/settings/hooks/use-model-catalog";
@@ -116,10 +114,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   const computerId = computer?.id ?? null;
   const computerName = computer?.name ?? "";
 
-  const { isAuthenticated } = useAuthState();
   const { hasConnectedAccount } = useAuthSessionState();
-  const billingStatus = useBackendValue("billing.status", isAuthenticated ? {} : "skip");
-  const billingPlan = billingStatus ? normalizeBillingPlan(billingStatus.plan) : null;
   const devicesList = useBackendValue("devices.list", hasConnectedAccount ? {} : "skip");
   const { destination } = useModelDestination();
   const { allModels, defaults: stellaDefaultModels } = useModelCatalog({ includeGroups: false });
@@ -215,7 +210,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
     [modelDefaults],
   );
   const isStellaDefaultModel = (id: string) => id === "" || id === "stella/default";
-  const stellaDefaultLabel = billingPlan && isPaidBillingPlan(billingPlan) ? "Terra" : "Spark";
+  const stellaDefaultLabel = "Muse Ember";
   const isStellaPlanModel = committedEngine === "default" && isStellaDefaultModel(currentId);
   const resolvedId = currentId || defaultModelId;
   const rawModelLabel =

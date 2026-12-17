@@ -4,6 +4,15 @@ export const STELLA_PROMPTS_PATH = `${STELLA_API_BASE_PATH}/prompts/v3`;
 export const STELLA_DEFAULT_MODEL = "stella/default";
 export const STELLA_STANDARD_MODEL = "stella/standard";
 export const STELLA_DEFAULT_UPSTREAM_MODEL = "meta/muse-ember-1.1";
+
+/**
+ * Picks no longer offered on Stella's own AI, which runs Muse Ember on every plan. Apps and chats
+ * that saved one still send it, and run Stella's default model.
+ */
+const RETIRED_STELLA_MODELS: ReadonlySet<string> = new Set(["stella/openai/gpt-6.1-terra"]);
+
+export const isRetiredStellaModel = (model: string | null | undefined): boolean =>
+  RETIRED_STELLA_MODELS.has(model?.trim() ?? "");
 export const STELLA_MUSE_EMBER_UPSTREAM_MODEL = "meta/muse-ember";
 export const STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL =
   "deepseek/deepseek-v4.1-flash";
