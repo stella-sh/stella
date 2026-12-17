@@ -28,7 +28,7 @@ export class UploadChecks {
     world: WorldSqlStore, bucket: R2Bucket, sha256: string, uploadId: string, until: number,
   ): Promise<CheckResult> {
     const target = world.r2UploadTarget(sha256);
-    if (!target || target.uploadId !== uploadId) return world.blobLocation(sha256) ? "stored" : "gone";
+    if (!target || target.uploadId !== uploadId) return await world.blobLocation(sha256) ? "stored" : "gone";
     let check = this.checks.get(uploadId);
     if (!check) {
       if (this.checks.size >= MAX_CHECKS) return "busy";

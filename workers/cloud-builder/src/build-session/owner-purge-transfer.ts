@@ -54,6 +54,8 @@ import {
   sweepR2Prefix,
 } from "./shared/keys.js";
 import { ownerGateStub, released, releasingStub } from "../rpc-release.js";
+import { normalizeWorldPath } from "../world/path.js";
+import { storedViewPath } from "../world/view.js";
 import { busyWorldResponse } from "../world-busy.js";
 
 
@@ -642,32 +644,73 @@ const serveWorldRoute = async (
   if (action.kind === "blob") {
     if (request.method !== "GET")
       return json({ error: "Method not allowed." }, 405);
-    const location = await stub.blobLocation(action.sha256);
-    if (!location) return json({ error: "World blob was not found." }, 404);
-    if (location.r2Key) {
-      const range = singleByteRange(request.headers.get("range"), location.size);
-      if (range === "unsatisfiable") {
-        return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    const batch = new URL(request.url).searchParams.get("batch");
+    if (batch !== null) {
+      const requested = [action.sha256, ...batch.split(",")];
+      if (requested.length > 64 || requested.some((sha) => !/^[0-9a-f]{64}$/u.test(sha)) || request.headers.has("range")) {
+        return json({ error: "Malformed world blob batch." }, 400);
       }
-      const object = await env.WORLDS_BUCKET.get(location.r2Key, range ? { range } : {});
-      if (!object || !("body" in object)) return json({ error: "World blob was not found." }, 404);
-      return new Response(object.body, {
-        status: range ? 206 : 200,
+      let download;
+      try {
+        download = await stub.download(requested);
+      } catch (error) {
+        if (errorMessage(error).includes("World download exceeds")) return json({ error: "Batch too large." }, 413);
+        throw error;
+      }
+      if (!download) return json({ error: "World blob was not found." }, 404);
+      return new Response(download.body, {
         headers: {
           "content-type": "application/octet-stream",
-          "content-length": String(range ? range.length : location.size),
-          "accept-ranges": "bytes",
-          ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
+          "x-stella-world-batch": "1",
           "cache-control": "private, no-store",
         },
       });
     }
-    const blob = await stub.exportBlob(action.sha256);
-    if (!blob) return json({ error: "World blob was not found." }, 404);
-    return new Response(blob.body, {
+    const missing = async () => {
+      const response = json({ error: "World blob was not found." }, 404);
+      // Never treat a missing current file as success. Restore clients can
+      // skip only a version confirmed superseded in their own live view.
+      const encoded = request.headers.get("x-stella-world-deferred");
+      if (encoded) {
+        let path;
+        try {
+          const local = normalizeWorldPath(decodeURIComponent(encoded));
+          path = view ? storedViewPath(view, local) : local;
+          if (path) normalizeWorldPath(path);
+        } catch {
+          return response;
+        }
+        if (path && (await stub.stat(path))?.sha256 !== action.sha256) {
+          response.headers.set("x-stella-world-superseded", "1");
+        }
+      }
+      return response;
+    };
+    const location = await stub.blobLocation(action.sha256);
+    if (!location) return missing();
+    const range = singleByteRange(request.headers.get("range"), location.size);
+    if (range === "unsatisfiable") {
+      return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    }
+    // Immutable standalone keys can bypass the store, including for small
+    // files. A move may retire the key between lookup and GET. Resolve the
+    // hash again on a miss, including when it now points into a pack.
+    const get = (key?: string) => key
+      ? env.WORLDS_BUCKET.get(key, range ? { range } : {})
+      : stub.exportBlob(action.sha256, range ?? undefined);
+    let object = await get(location.r2Key);
+    if (!object && location.r2Key) {
+      const current = await stub.blobLocation(action.sha256);
+      if (current && current.size === location.size) object = await get(current.r2Key);
+    }
+    if (!object || !("body" in object)) return missing();
+    return new Response(object.body, {
+      status: range ? 206 : 200,
       headers: {
         "content-type": "application/octet-stream",
-        "content-length": String(blob.size),
+        "content-length": String(range ? range.length : location.size),
+        "accept-ranges": "bytes",
+        ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
         "cache-control": "private, no-store",
       },
     });
