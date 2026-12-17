@@ -137,7 +137,7 @@ export type OwnerHost = {
     userTurn?: boolean;
   }): Promise<void>;
   startScheduledTurn(input: ScheduledTurnStart): Promise<ScheduledTurnStarted>;
-  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[]; progressed?: boolean }>;
+  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[]; progressed?: boolean; retryAt?: number }>;
 };
 
 export type LocalAgentMessage = {
@@ -349,8 +349,11 @@ export type PurgeDef = (
   mode: OwnerPurgeMode,
 ) => PurgeResult | Promise<PurgeResult>;
 
-/** progressed: this pass got through a bounded slice and the next should follow at once, not after a backoff. */
-export type PurgeResult = { pending: boolean; progressed?: boolean };
+/**
+ * progressed: this pass got through a bounded slice and the next should follow at once, not after a backoff.
+ * retryAt: nothing failed; the domain only waits for this time (an upload grant expiring) and needs no pass before it.
+ */
+export type PurgeResult = { pending: boolean; progressed?: boolean; retryAt?: number };
 
 export type OwnerDomain = {
   name: string;

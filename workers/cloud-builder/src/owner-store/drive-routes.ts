@@ -115,7 +115,13 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
   return recordDriveGrant(ctx, name, unwrapRpc(result.response));
 };
 
-const erase = async (ctx: OwnerContext): Promise<{ pending: boolean; progressed?: boolean }> => {
+/** One erase call clears the account's Drive rows in pages of this many, until done or out of its time budget. */
+const ERASE_PAGE_ROWS = 1_000;
+const ERASE_BUDGET_MS = 500;
+/** Also bounds the call where the clock stands still between pages. */
+const ERASE_MAX_PAGES = 32;
+
+const erase = async (ctx: OwnerContext): Promise<{ pending: boolean; progressed?: boolean; retryAt?: number }> => {
   ctx.jobs.cancel(COPY_JOB);
   ctx.jobs.cancel(TICK_JOB);
   for (const kind of Object.keys(driveDomain.jobs)) ctx.jobs.cancel(kind);
@@ -124,22 +130,30 @@ const erase = async (ctx: OwnerContext): Promise<{ pending: boolean; progressed?
     ctx.jobs.schedule(ERASE_JOB, at, null, { id: ERASE_JOB });
     return { pending: true, progressed };
   };
+  // Waiting for the upload grant to run out is not a failure: the account's next pass is due then, not sooner.
+  const waiting = (at: number) => ({ ...pending(false, at), retryAt: at });
   if (ctx.db.memory?.get(LEGACY_WRITERS)) return pending(false);
   const deleting = readOwnerState(ctx.db).purge?.mode === "delete";
   const after = finalSweepAt(ctx);
   if (await eraseRetired(ctx)) return pending(true);
   // Closure/reset has already fenced interactive requests. Avoid stretching
-  // a large deletion over hours with the deliberately tiny live cleanup slice.
-  if (drainSourcePage(ctx, 256)) return pending(true);
+  // a large deletion over hours with the deliberately tiny live cleanup slice,
+  // and over hundreds of whole account passes: each one also asks every other
+  // store. Page until empty or out of budget, letting requests in between.
+  const budget = Date.now() + ERASE_BUDGET_MS;
+  for (let page = 1; drainSourcePage(ctx, ERASE_PAGE_ROWS); page += 1) {
+    if (page >= ERASE_MAX_PAGES || Date.now() >= budget) return pending(true);
+    await scheduler.wait(0);
+  }
   const started = Date.now();
-  if (deleting && after > started && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return pending(false, after);
+  if (deleting && after > started && ctx.db.one("SELECT 1 FROM catalog_grants WHERE swept = 1")) return waiting(after);
   const root = await driveOwnerPrefix(ctx.ownerId);
   if (await abortDriveUploads(ctx, root) || (await purgeDriveBytes(ctx)).pending) return pending(true);
   if (deleting) {
     // A listing started just before the deadline is not the final listing.
     if (after > started) {
       ctx.db.run("UPDATE catalog_grants SET swept = 1 WHERE id = 1");
-      return pending(false, after);
+      return waiting(after);
     }
     await releasingStub(ctx.env.DRIVE_CATALOGS.getByName(`deleted:${root}`)).watchDeleted(root);
   } else {

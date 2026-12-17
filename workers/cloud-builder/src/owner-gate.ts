@@ -518,8 +518,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async applyOwnerEvents(events: OwnerEvent[]): Promise<void> {
     const ownerId = this.ownerId();
-    if (this.ownerClosed()) {
-      log("error", "owner_events_refused", {
+    const state = readOwnerState(this.ownerStore().context(null).db);
+    if (state.closed) {
+      // The account's own purge deletes its conversations, and each one reports conversation.deleted back here:
+      // expected while it runs, so not an error. Anything else sent to a closed account still is.
+      const ownPurge = state.purge !== null && events.every((event) => event.kind === "conversation.deleted");
+      log(ownPurge ? "info" : "error", "owner_events_refused", {
         events: events.map((event) => `${event.kind}:${event.key}`).slice(0, 20),
         reason: "owner_closed",
       });
@@ -968,18 +972,24 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async purgeOwnerData(input: {
     mode: OwnerPurgeMode;
-  }): Promise<{ pending: string[]; progressed: boolean }> {
+  }): Promise<{ pending: string[]; progressed: boolean; retryAt?: number }> {
     const pending: string[] = [];
     let progressed = false;
+    // The earliest time a domain that only waits wants its next pass; dropped once any pending domain has no time.
+    let retryAt: number | undefined;
+    let untimed = false;
     for (const [domain, purge] of this.backendRegistry().purges) {
       const result = await this.billingWrite((ctx) => purge(ctx, input.mode));
-      if (result.pending) pending.push(domain);
-      if (result.pending && result.progressed) progressed = true;
+      if (!result.pending) continue;
+      pending.push(domain);
+      if (result.progressed) progressed = true;
+      if (result.retryAt === undefined) untimed = true;
+      else retryAt = Math.min(retryAt ?? Number.POSITIVE_INFINITY, result.retryAt);
     }
     this.invalidatePresenceCache();
     this.invalidateDispatchDeadlines();
     this.invalidateAlarmAndPendingCaches();
-    return { pending, progressed };
+    return { pending, progressed, ...(!untimed && retryAt !== undefined ? { retryAt } : {}) };
   }
 
   private ownerClosed(): boolean {
