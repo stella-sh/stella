@@ -1,3 +1,4 @@
+import type { DocumentMedia } from "./document-media";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { injectCanvasActionBridge } from "@stella/contracts/canvas-actions";
 import { injectCanvasBridge } from "@stella/contracts/canvas-bridge";
@@ -15,7 +16,7 @@ import { PreviewProblem } from "../preview-states";
 /** Local HTML documents open in the engine's own renderer when it confines pages, unless STELLA_NATIVE_HTML=0. */
 const nativeHtmlPages = () => nativeHtmlAllowed();
 
-export type CanvasFrameSource = { src: string } | { html: string };
+export type CanvasFrameSource = { src: string } | { html: string; media?: DocumentMedia };
 
 const OUTGOING = ["stella:canvas-link", "stella:canvas-open-external", "stella:canvas-compose", "stella:canvas-selection", "stella:canvas-scrolled", "stella:rune-canvas-port-out"];
 
@@ -175,7 +176,8 @@ export function CanvasFrame({
   latest.current = { onDocument, onNavigatedAway, onMessage };
   const web = stella.host?.web;
   const protocols = useMemo(() => web?.schemes() ?? [], [web]);
-  const html = "html" in source ? source.html : undefined;
+  const media = "html" in source ? source.media : undefined;
+  const html = useMemo(() => "html" in source ? media?.page(source.html) ?? source.html : undefined, [source, media]);
   const frameRect = useRef<Layout | null>(null);
   const showsChip = useRef(false);
   const isMain = viewerWindow === window;
@@ -288,6 +290,7 @@ export function CanvasFrame({
       preload={CANVAS_PRELOAD}
       protocols={protocols}
       onRequest={(r: WebviewRequest) => web?.request(undefined, r)}
+      {...media?.props}
       onLoad={onLoad}
       onError={() => setFailedSource(documentSource)}
       onMessage={onPageMessage}

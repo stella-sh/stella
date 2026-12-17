@@ -1,3 +1,5 @@
+import type { DocumentMedia } from "./document-media";
+import type { DocumentAssets } from "@/features/cloud/document-assets";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
@@ -304,7 +306,7 @@ const DriveCanvasHeroFrameContent = ({ item, drivePath }: { item: CanvasHtmlItem
   return <CanvasHeroFrameDocument item={item} reloadSeq={reloadSeq} location={canvasDocumentLocation(normalized, true)} frame={settled?.src ? { src: settled.src } : null} error={settled?.error ?? null} loading={!settled} actions={settled?.actions} />;
 };
 
-const HtmlCanvasHeroFrameContent = ({ item, html, error, loading, limited = false, drivePath, actions, peer = false }: { item: CanvasHtmlItem; html: string; error: string | null; loading: boolean; limited?: boolean; drivePath?: string; actions?: CanvasAction[]; peer?: boolean }) => {
+const HtmlCanvasHeroFrameContent = ({ item, html, media, error, loading, limited = false, drivePath, actions, peer = false }: { item: CanvasHtmlItem; html: string; media?: DocumentMedia; error: string | null; loading: boolean; limited?: boolean; drivePath?: string; actions?: CanvasAction[]; peer?: boolean }) => {
   const hasCanvasOrigin = canvasUrlApi() !== null;
   const location = peer ? null : drivePath ? canvasDocumentLocation(drivePath, true) : canvasDocumentLocation(item.filePath, Boolean(item.driveBacked));
   const bridged = useMemo(() => (html && !hasCanvasOrigin ? injectCanvasBridge(injectCanvasActionBridge(html)) : html), [html, hasCanvasOrigin]);
@@ -325,7 +327,7 @@ const HtmlCanvasHeroFrameContent = ({ item, html, error, loading, limited = fals
       cancelled = true;
     };
   }, [html, drivePath]);
-  if (!hasCanvasOrigin) return <CanvasHeroFrameDocument item={item} location={location} frame={bridged ? { html: bridged } : null} error={error} loading={loading} limited={limited} actions={actions} />;
+  if (!hasCanvasOrigin) return <CanvasHeroFrameDocument item={item} location={location} frame={bridged ? { html: bridged, media } : null} error={error} loading={loading} limited={limited} actions={actions} />;
   const settled = html && registered?.html === html ? registered : null;
   return <CanvasHeroFrameDocument item={item} location={location} frame={settled?.src ? { src: settled.src } : null} error={error ?? settled?.error ?? null} loading={loading || (Boolean(html) && !settled)} limited={limited} actions={actions} />;
 };
@@ -337,8 +339,14 @@ const BytesCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, t("shell.display.canvas.desktopRequired"), undefined, undefined, fromDrive ? DRIVE_CANVAS_HTML_MAX_BYTES : CANVAS_HTML_MAX_BYTES);
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
   const actions = useMemo(() => readCanvasActionManifest(html), [html]);
-  const embedded = useEmbeddedCanvasAssets(html, item.filePath, canvasUrlApi() ? null : fromDrive ? "drive" : fileSource ? null : "device");
-  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} {...(fileSource?.drivePath ? { drivePath: fileSource.drivePath } : {})} />;
+  const embedded = useEmbeddedCanvasAssets(html, item.filePath, fileSource?.publishedDocument ? fileSource : canvasUrlApi() ? null : fromDrive ? "drive" : fileSource ? null : "device");
+  const page = useMemo(() => fileSource?.publishedDocument && embedded.html
+    ? { html: injectCanvasBridge(injectCanvasActionBridge(embedded.html)), media: embedded.media } : null,
+    [fileSource?.publishedDocument, embedded.html, embedded.media]);
+  if (fileSource?.publishedDocument) {
+    return <CanvasHeroFrameDocument item={item} location={null} assets={embedded.assets ?? null} frame={page} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} />;
+  }
+  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} media={embedded.media} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} {...(fileSource?.drivePath ? { drivePath: fileSource.drivePath } : {})} />;
 };
 
 const PeerDriveCanvasHeroFrameContent = ({ item, source, drivePath }: { item: CanvasHtmlItem; source: DisplayFileSource; drivePath: string }) => {
@@ -347,7 +355,7 @@ const PeerDriveCanvasHeroFrameContent = ({ item, source, drivePath }: { item: Ca
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
   const actions = useMemo(() => readCanvasActionManifest(html), [html]);
   const embedded = useEmbeddedCanvasAssets(html, `/${drivePath.replace(/^\/+/u, "")}`, source);
-  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} peer />;
+  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} media={embedded.media} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} peer />;
 };
 
 const CloudCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
@@ -356,7 +364,7 @@ const CloudCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   const actions = useMemo(() => readCanvasActionManifest(html ?? ""), [html]);
   const documentPath = item.filePath.startsWith("/") ? item.filePath : `/${item.filePath}`;
   const embedded = useEmbeddedCanvasAssets(html ?? "", documentPath, canvasUrlApi() ? null : "drive");
-  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} error={error} loading={loading || embedded.loading} drivePath={item.filePath} actions={actions} />;
+  return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} media={embedded.media} error={error} loading={loading || embedded.loading} drivePath={item.filePath} actions={actions} />;
 };
 
 const CanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
@@ -369,6 +377,7 @@ const CanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
     return <CanvasHeroFrameDocument item={item} location={null} frame={null} error={new PeerDriveUnavailableError().message} loading={false} />;
   }
   const drivePath = item.cloudDrivePath ?? (item.driveBacked ? item.filePath.replace(/^\/+/u, "") : fileSource?.drivePath);
+  if (fileSource?.publishedDocument) return <BytesCanvasHeroFrameContent item={item} />;
   if (drivePath && /\.html?$/iu.test(drivePath) && canvasDriveUrlApi()) return <DriveCanvasHeroFrameContent item={item} drivePath={drivePath} />;
   if (item.driveBacked) return <CloudCanvasHeroFrameContent item={item} />;
   if (fileSource || !canvasUrlApi()) return <BytesCanvasHeroFrameContent item={item} />;
@@ -391,12 +400,12 @@ const frameId = (item: CanvasHtmlItem, reloadSeq: number, reset: number) => `can
 
 // Only the local-file loader can opt into a file: URL. Drive's /folder/page.html
 // is a virtual path, not a file under the root of this computer.
-function CanvasHeroFrameDocument({ item, native, reloadSeq = 0, location, frame, error, loading, limited = false, actions }: { item: CanvasHtmlItem; native?: { url: string } | null; reloadSeq?: number; location: CanvasDocumentLocation | null; frame: CanvasFrameSource | null; error: string | null; loading: boolean; limited?: boolean; actions?: CanvasAction[] }) {
+function CanvasHeroFrameDocument({ item, assets, native, reloadSeq = 0, location, frame, error, loading, limited = false, actions }: { item: CanvasHtmlItem; assets?: DocumentAssets | null; native?: { url: string } | null; reloadSeq?: number; location: CanvasDocumentLocation | null; frame: CanvasFrameSource | null; error: string | null; loading: boolean; limited?: boolean; actions?: CanvasAction[] }) {
   const t = useT();
   const tk = useTokens();
   const identity = useMemo(() => canvasIdentity(item), [item]);
   const { onFrameLoad } = useCanvasActions({ actions, identity });
-  const onLink = useCanvasLinks(location);
+  const onLink = useCanvasLinks(location, assets);
   const [navigationReset, setNavigationReset] = useState(0);
   const onMessage = useCallback((data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => onLink(data, host), [onLink]);
   if (error) {

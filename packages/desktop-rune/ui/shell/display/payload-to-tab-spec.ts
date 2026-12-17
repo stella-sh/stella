@@ -1,3 +1,4 @@
+import { isPublishedDocument } from "@/features/cloud/document-assets";
 import { isLinkedFilePath } from "@stella/contracts/device-files";
 import {
   CloudFileSource,
@@ -487,7 +488,7 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
     };
   }
   const nativeDriveCanvas =
-    !owner &&
+    !owner && !isPublishedDocument(path) &&
     payload.kind === "canvas-html" &&
     /\.html?$/iu.test(path) &&
     typeof window !== "undefined" &&
@@ -497,7 +498,7 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
     id: owner ? `drive:${owner}:${spec.id}` : `drive:${spec.id}`,
     render: nativeDriveCanvas
       ? spec.render
-      : owner || payload.kind === "canvas-html" || isLinkedFilePath(path)
+      : owner || payload.kind === "canvas-html" || isLinkedFilePath(path) || isPublishedDocument(path)
         ? () => createElement(CloudFileSource, { path, owner, children: spec.render() })
         : // This account's Drive file: from this computer's Drive folder when it is all here, else the cloud copy.
           () =>
@@ -538,7 +539,7 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
   switch (payload.kind) {
     case "canvas-html":
       if (drivePath) {
-        if (!owner) prefetchDriveCanvasUrl(drivePath);
+        if (!owner && !isPublishedDocument(drivePath)) prefetchDriveCanvasUrl(drivePath);
       } else if (payload.driveBacked) prefetchDriveCanvasUrl(payload.filePath);
       else prefetchLocalCanvasUrl(payload.filePath);
       return;

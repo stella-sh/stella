@@ -17,7 +17,8 @@ import { Button, CHAT_TEXT, Icons, Notice } from "../../kit";
 import { alpha, font, look, mixOklch, derive, useTokens, type Tokens, fontSize, radius } from "../../theme";
 import { Markdown, markdownBlockGap } from "../../chat/Markdown";
 import { rune } from "../../chat/engine";
-import { anchorChunk, type MarkdownDocument } from "./markdown-document";
+import { useMarkdownAssets, type MarkdownAssets } from "./use-markdown-assets";
+import { anchorChunk, splitMarkdownDocument, type MarkdownDocument } from "./markdown-document";
 import { lazyScreen } from "../../kit/lazy";
 import { useViewport } from "../../kit/viewport";
 
@@ -409,7 +410,7 @@ const pathKey = (filePath: string): string => {
   return (h >>> 0).toString(36);
 };
 
-const MarkdownDocumentBody = memo(function MarkdownDocumentBody({ filePath, document, scrollId }: { filePath: string; document: MarkdownDocument; scrollId: string }) {
+const MarkdownDocumentBody = memo(function MarkdownDocumentBody({ filePath, document, scrollId, assets }: { assets?: MarkdownAssets; filePath: string; document: MarkdownDocument; scrollId: string }) {
   const tk = useTokens();
   const [textW, setTextW] = useState(0);
   const anyTable = useMemo(() => document.chunks.some((chunk) => chunk.hasTable), [document]);
@@ -432,6 +433,7 @@ const MarkdownDocumentBody = memo(function MarkdownDocumentBody({ filePath, docu
           <col key={index} id={`${rowKey}-${index}`} w="full" pt={index === 0 ? 0 : markdownBlockGap(tk, DOCUMENT_TEXT, document.chunks[index - 1]!.last, chunk.first)}>
             <Markdown
               text={chunk.text}
+              documentAssets={assets}
               cacheKey={`document:${filePath}:${index}`}
               chat={DOCUMENT_TEXT}
               plainTextFrom={DOCUMENT_PLAIN_TEXT_FROM}
@@ -459,7 +461,9 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
   const request = useMemo(() => (bytes ? { kind: "markdown" as const, bytes, truncated } : null), [bytes, truncated]);
   const parsed = usePreviewParser(request);
   const markdown = parsed?.result?.text ?? "";
-  const document = parsed?.result?.document;
+  const published = useContext(DisplayFileSourceContext)?.publishedDocument;
+  const assets = useMarkdownAssets(markdown);
+  const document = useMemo(() => assets ? splitMarkdownDocument(assets.text) : parsed?.result?.document, [assets, parsed]);
   const scrollId = useMemo(() => `display-markdown-viewer-${pathKey(filePath)}`, [filePath]);
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({
     sourcePath: filePath,
@@ -483,7 +487,7 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
         <col id={scrollId} grow={1} minH={0} scrollY pt={18} px={20} pb={24}>
           {error || parsed?.error ? (
             <PreviewProblem error={error || parsed?.error} missing={missing} onRetry={missing ? undefined : onRetry} />
-          ) : loading || (request && !parsed) ? (
+          ) : loading || (request && !parsed) || (published && !!markdown.trim() && !plainText && !assets) ? (
             <Loading label={t("shell.display.filePreview.loading")} />
           ) : markdown.trim().length === 0 || (!plainText && !document) ? (
             <PreviewEmpty title={t("shell.display.preview.emptyTitle")} />
@@ -492,7 +496,7 @@ function MarkdownView({ filePath, title, onRetry }: { filePath: string; title?: 
               {markdown}
             </text>
           ) : (
-            <MarkdownDocumentBody filePath={filePath} document={document!} scrollId={scrollId} />
+            <MarkdownDocumentBody assets={assets} filePath={filePath} document={document!} scrollId={scrollId} />
           )}
         </col>
         {parsed?.result?.limited ? <LimitNotice /> : null}
