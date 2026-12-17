@@ -249,6 +249,8 @@ export class DispatchError extends Error {
 export type OwnerCrewScope = { space: string; home: string };
 
 export type OwnerContext = {
+  historyPrefix?: string;
+  waitUntil?(promise: Promise<void>): void;
   ownerId: string;
   host: OwnerHost;
   caller: OwnerCaller | null;
