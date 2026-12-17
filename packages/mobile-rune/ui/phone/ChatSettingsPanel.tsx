@@ -5,7 +5,7 @@ import { useT } from "@/shared/i18n";
 import { keyboardInset, type PhoneInsets } from "./insets";
 import { BRAND_TOP, DrawerTitle, GUTTER, Hairline, PanelPageHeader, Rise, SectionLabel, tapLight } from "./kit";
 import { accountsEngine, BrainSection, EngineAccountRow, ThinkingRow } from "./chat-settings/BrainSection";
-import { ProviderAccounts } from "./account/AccountRows";
+import { ProviderAccounts } from "./account/AiPlansPage";
 import { useWarmMount } from "./stage";
 import { usePhoneDestination } from "./chat-settings/destination";
 import { PlaceSwitcher } from "./chat-settings/PlaceSwitcher";

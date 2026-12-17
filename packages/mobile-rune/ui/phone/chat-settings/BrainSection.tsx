@@ -7,10 +7,11 @@ import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { glyph } from "../icons";
-import { ChoiceRow, RowAction, SectionLabel, SettingsRow, TEXT, Toggle, useRn, WordPicker } from "../kit";
+import { Button, ChoiceRow, rt, SectionLabel, SettingsRow, TEXT, Toggle, useRn, WordPicker } from "../kit";
 import { Note, openMenu, Spinner, Switcher, tapLight, type MenuChoice } from "../kit";
 import { ProviderMark } from "./ProviderMark";
 import { REASONING_OPTIONS, type Brain, type ModelSettings } from "./use-model-settings";
+import { radius } from "../../../../desktop-rune/ui/theme";
 
 // packages/mobile's chat-settings/BrainSection: the model switcher (the built-in brains, then
 // Other for the providers page), the current brain's first models with a dot on the chosen one,
@@ -104,7 +105,7 @@ export function BrainSection({ settings, active, onOpenProviders, onOpenBrain }:
             />
           ))
         )}
-        {current && moreLabel ? <row><RowAction label={moreLabel} onPress={() => onOpenBrain(current.id)} /></row> : null}
+        {current && moreLabel ? <Button size="sm" selfAlign="start" label={moreLabel} onPress={() => onOpenBrain(current.id)} /> : null}
       </col>
     </col>
   );
@@ -114,6 +115,15 @@ export const accountsEngine = (settings: ModelSettings): EngineProvider | null =
   const current = settings.brains.find((brain) => brain.id === settings.brainId);
   return current?.kind === "engine" && current.engine !== "stella" ? current.engine : null;
 };
+
+export const accountInitials = (row: Pick<EngineConnection, "email" | "label">): string => {
+  const source = (row.email ?? row.label).split("@")[0] ?? "";
+  const words = source.split(/[^A-Za-z0-9]+/u).filter(Boolean);
+  const letters = words.length >= 2 ? `${words[0]![0]}${words[1]![0]}` : source.slice(0, 2);
+  return letters.toUpperCase() || "?";
+};
+
+const AVATAR_TEXT = rt(13, 700, -0.2);
 
 export function EngineAccountRow({ provider, onPress }: { provider: EngineProvider; onPress: () => void }) {
   const c = useRn();
@@ -172,8 +182,14 @@ export function EngineAccountRow({ provider, onPress }: { provider: EngineProvid
           onPress();
         }}
       >
-        <box w={28} h={28} center shrink={false}>
-          <ProviderMark provider={provider} size={24} />
+        <box w={32} h={32} radius={radius.full} center fill={c.surfaceInset} shrink={false}>
+          {row ? (
+            <text {...AVATAR_TEXT} color={c.text} maxLines={1}>
+              {accountInitials(row)}
+            </text>
+          ) : (
+            <ProviderMark provider={provider} size={20} />
+          )}
         </box>
         <col grow={1} minW={0}>
           <text {...TEXT.identityPrimary} color={c.text} maxLines={1} truncate="middle">
