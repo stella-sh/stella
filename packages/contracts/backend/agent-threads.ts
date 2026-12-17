@@ -184,6 +184,8 @@ export type AgentThreadSummary = {
   status: string;
   attemptGeneration: number;
   resultJson?: string;
+  /** A list preview only. Read agentThreads.get for the complete report. */
+  resultDeferred?: true;
   errorMessage?: string;
   createdAt: number;
   updatedAt: number;
@@ -420,8 +422,18 @@ export type AgentThreadViews = {
    * `agentThreads.recent` and `agentThreads.links`, which go as row changes; this stays for older clients.
    */
   "agentThreads.forConversation": {
-    args: { conversationId: string; limit?: number };
-    result: { threads: AgentThreadSummary[]; hasMore: boolean };
+    args: {
+      conversationId: string;
+      limit?: number;
+      /** Exact reports, byte-paged. Continue strictly after the last returned row. */
+      fullResults?: true;
+      before?: { updatedAt: number; threadId: string };
+    };
+    result: {
+      threads: AgentThreadSummary[];
+      hasMore: boolean;
+      next?: { updatedAt: number; threadId: string };
+    };
   };
   /**
    * The conversation's most recently updated threads, newest first, as a keyed list: a change sends only

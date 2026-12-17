@@ -65,6 +65,7 @@ import {
   NOT_HIDDEN_DRIVE_PATH_SQL,
 } from "@stella/contracts/drive-hidden-paths";
 import { copyR2Object, presignR2Url, R2CopyPreconditionError, r2Signer, type R2Signer } from "../../r2-presign.js";
+import { DIRECT_STREAM_MS } from "../../drive-direct-stream.js";
 import { R2_PROXY_MAX_PUT_BYTES } from "../../r2-proxy.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
 import { prepareAttachmentImage } from "../../attachment-images.js";
@@ -115,13 +116,13 @@ const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
 const DOWNLOAD_URL_EXPIRES_SECONDS = 900;
 const URL_SIGN_WINDOW_MS = 5 * 60_000;
-const UPLOAD_URL_EXPIRES_SECONDS = 60 * 60;
+export const UPLOAD_URL_EXPIRES_SECONDS = 60 * 60;
 const PENDING_UPLOAD_TTL_MS = 6 * 60 * 60_000;
 const CLEANUP_LEASE_MS = 5 * 60_000;
 /** R2 deletes at most 1,000 keys per call. */
 const CLEANUP_BATCH = 1_000;
 const R2_DELETE_MAX_KEYS = 1_000;
-const CLEANUP_MAX_BATCHES_PER_RUN = 20;
+const CLEANUP_MAX_BATCHES_PER_RUN = 2;
 const CLEANUP_CONTINUE_MS = 60_000;
 const REPLACEMENT_GRACE_MS = DOWNLOAD_URL_EXPIRES_SECONDS * 1_000;
 const WRITE_DEBT_GRACE_MS = 15 * 60_000;
@@ -131,12 +132,12 @@ const SYNC_MAX_BYTES = 128 * MB;
 const SYNC_URL_EXPIRES_SECONDS = 1_800;
 const SYNC_MAX_PRESENCE = 500;
 const STAGE_MAX_FILES = 25;
-const STAGE_URL_EXPIRES_SECONDS = 30 * 60;
-const STAGE_TTL_MS = 2 * 60 * 60_000;
+export const STAGE_URL_EXPIRES_SECONDS = 30 * 60;
+export const STAGE_TTL_MS = 2 * 60 * 60_000;
 const DELETE_MAX_FILES = 100;
 const READ_MAX_BYTES = 8 * MB;
 const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000;
-const TOMBSTONE_PRUNE_EVERY_MS = 24 * 60 * 60_000;
+
 const WRITE_RECEIPT_TTL_MS = 7 * 24 * 60 * 60_000;
 
 const ATTACHMENT_MAX_COUNT = 4;
@@ -607,6 +608,12 @@ const signerOf = (ctx: Pick<OwnerContext, "env">): R2Signer => {
   return signer;
 };
 
+// A reset can later reconcile a retired generation without touching the new one.
+const epochPrefix = async (ctx: OwnerContext) => {
+  if (!ctx.driveEpoch) throw unavailable();
+  return `${await driveOwnerPrefix(ctx.ownerId)}epochs/${ctx.driveEpoch}/`;
+};
+
 const MAX_OWNER_PREFIX_CACHE = 256;
 const driveOwnerPrefixCache = new Map<string, Promise<string>>();
 
@@ -679,7 +686,10 @@ const mapWithConcurrency = async <T, R>(
       results[index] = await fn(items[index]!, index);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  // Keep the writer fence until *all* already-started R2 writes have settled.
+  const settled = await Promise.allSettled(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  const failed = settled.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
   return results;
 };
 
@@ -733,6 +743,20 @@ const armJob = (ctx: OwnerContext, kind: string, at: number): void => {
   ctx.jobs.schedule(kind, at, null, { id: kind });
 };
 
+// At 36k staged uploads/day, six hours of outstanding URLs is ~9k rows.
+// Stop minting *new* object keys well before an R2 outage can fill SQLite.
+// Never refuse retirement of a key already held by a live file, trash or a
+// pending upload: those are bounded pools, and deletes must keep working.
+const UPLOAD_BACKLOG = 65_536;
+const admitNewKeys = (ctx: OwnerContext, count = 1): void => {
+  if (!count) return;
+  const debt = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM drive_uploads")!.n;
+  if (debt + count <= UPLOAD_BACKLOG) return;
+  armJob(ctx, DRIVE_CLEANUP_JOB, ctx.now);
+  throw new RpcError("UNAVAILABLE", "Drive storage cleanup is catching up. Retry the upload shortly.", {
+    retryAfterMs: CLEANUP_CONTINUE_MS,
+  });
+};
 const queueCleanup = (
   ctx: OwnerContext,
   entry: { path: string; r2Key: string; notBefore: number },
@@ -1025,6 +1049,15 @@ const trashPath = (
       entry.held_files,
       entry.held_bytes,
     );
+    // Persist the catalog outbox in the exact transaction that removed the
+    // file. A partial batch, owner timeout or crash cannot lose a withdrawal.
+    if (ctx.drive && space === PERSONAL_DRIVE_SPACE) {
+      const targets = members
+        ? members.map((member) => ({ path: member.path, folder: false }))
+        : [{ path, folder }];
+      if (members && !folderHasFiles(ctx.db, space, path)) targets.push({ path, folder: true });
+      ctx.drive.endShares(targets);
+    }
     return trashEntryOf(entry);
   });
 };
@@ -1058,7 +1091,7 @@ const armTrashPurge = (ctx: OwnerContext): void => {
 };
 
 const capTrash = (ctx: OwnerContext, now: number): void => {
-  const { plan, unlimited } = billingPlan(ctx);
+  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
   for (;;) {
     const held = ctx.db.one<{ entries: number; files: number | null; bytes: number | null }>(
@@ -1239,17 +1272,14 @@ const moveToTrash = async (
   armJob(ctx, DRIVE_PRUNE_JOB, now + TOMBSTONE_TTL_MS);
   armTrashPurge(ctx);
   capTrash(ctx, now);
-  if (space === PERSONAL_DRIVE_SPACE) {
-    const ended = endDriveFileShares(
-      ctx,
-      members
-        ? [
-            ...members.map((member) => ({ path: member.path, folder: false })),
-            ...entries.filter((entry) => !folderHasFiles(ctx.db, space, entry.path)).map((entry) => ({ path: entry.path, folder: true })),
-          ]
-        : entries.map((entry) => ({ path: entry.path, folder: entry.kind === "folder" })),
-    );
-    await removeEndedShareCopies(ctx, ended);
+  if (space === PERSONAL_DRIVE_SPACE && !ctx.drive) {
+    const targets = members
+      ? [
+          ...members.map((member) => ({ path: member.path, folder: false })),
+          ...entries.filter((entry) => !folderHasFiles(ctx.db, space, entry.path)).map((entry) => ({ path: entry.path, folder: true })),
+        ]
+      : entries.map((entry) => ({ path: entry.path, folder: entry.kind === "folder" }));
+    await removeEndedShareCopies(ctx, endDriveFileShares(ctx, targets));
   }
   return { entries, missing };
 };
@@ -1319,7 +1349,7 @@ const restoreRoot = (db: OwnerDbReader, space: string, entry: TrashEntryRow): st
 const restoreEntries = (ctx: OwnerContext, ids: readonly string[]): DriveRestoreResult => {
   const space = spaceOf(ctx);
   const result: DriveRestoreResult = { restored: [], failed: [] };
-  const { plan, unlimited } = billingPlan(ctx);
+  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
   for (const id of new Set(ids)) {
     const entry = ctx.db.one<TrashEntryRow>("SELECT * FROM drive_trash_entries WHERE id = ? AND space = ?", id, space);
@@ -1556,11 +1586,11 @@ const cachedGetFile = (
 };
 
 const partitionWrite = (
-  ctx: Pick<OwnerContext, "db" | "env" | "now" | "crew">,
+  ctx: Pick<OwnerContext, "db" | "env" | "now" | "crew" | "drive">,
   files: WriteCandidate[],
   fileCache?: Map<string, FileRow | null>,
 ): WriteVerdict => {
-  const { plan, unlimited } = billingPlan(ctx);
+  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
   const proxied = !ctx.env.R2_ACCESS_KEY_ID?.trim() || !ctx.env.R2_SECRET_ACCESS_KEY?.trim();
   const label = planLabel(plan);
@@ -1674,13 +1704,14 @@ const prepareUpload = async (
   }
   const signer = signerOf(ctx);
   const uploadId = crypto.randomUUID();
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}uploads/${uploadId}/${path}`;
+  const r2Key = `${await epochPrefix(ctx)}uploads/${uploadId}/${path}`;
   const uploadUrl = await presignR2Url(signer, {
     method: "PUT",
     key: r2Key,
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
   });
   const now = Date.now();
+  admitNewKeys(ctx);
   const createOnly = args.ifAbsent === true || getFile(ctx.db, spaceOf(ctx), path) === null;
   ctx.db.run(
     `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at, create_only)
@@ -1710,13 +1741,14 @@ const prepareUnsavedUpload = async (
   }
   const uploadId = crypto.randomUUID();
   const path = normalizeDrivePath(unsavedAttachmentPath(uploadId, input.name));
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}unsaved/${uploadId}`;
+  const r2Key = `${await epochPrefix(ctx)}unsaved/${uploadId}`;
   const uploadUrl = await presignR2Url(signerOf(ctx), {
     method: "PUT",
     key: r2Key,
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
   });
   const now = Date.now();
+  admitNewKeys(ctx);
   ctx.db.run(
     `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at)
      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
@@ -1783,7 +1815,8 @@ const finalizeUnsavedUpload = async (
   }
   // Seal validated bytes under a server-only unique key (never handed out as a presigned PUT URL)
   // with canonical R2 content-type metadata, pinned to the staged ETag so a racing PUT cannot swap bytes.
-  const sealedKey = `${await driveOwnerPrefix(ctx.ownerId)}unsaved/${row.upload_id}/${crypto.randomUUID()}`;
+  const sealedKey = `${await epochPrefix(ctx)}unsaved/${row.upload_id}/${crypto.randomUUID()}`;
+  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path: row.path, r2Key: sealedKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const releaseSealed = (at: number) => {
     ctx.db.run("UPDATE drive_uploads SET expires_at = ? WHERE upload_id = ?", at, debtId);
@@ -2017,7 +2050,8 @@ const finalizeUpload = async (
     refuse(quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded."));
   }
 
-  const finalKey = `${await driveOwnerPrefix(ctx.ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  const finalKey = `${await epochPrefix(ctx)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key: finalKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const sourceEtag = staged.httpEtag;
   try {
@@ -2071,7 +2105,7 @@ const finalizeUpload = async (
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
-    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew }, [{ path, sizeBytes: stagedBytes }], fileCache);
+    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
       releaseCopy();
       retirePendingUpload(ctx, current, finishedAt);
@@ -2138,15 +2172,16 @@ const fileVersion = (r2Key: string): string =>
 const prepareDirectPut = async (
   ctx: OwnerContext,
   args: { path: string; sizeBytes: number },
-): Promise<{ path: string; uploadId: string; r2Key: string; debtId: string }> => {
+): Promise<{ path: string; uploadId: string; r2Key: string; debtId: string; writeUntil: number }> => {
   const path = normalizeDrivePath(args.path);
   const sizeBytes = Math.max(0, Math.floor(args.sizeBytes));
   const preflight = partitionWrite(ctx, [{ path, sizeBytes }]);
   if (preflight.accepted.length === 0) throw quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded.");
   const uploadId = `direct-${crypto.randomUUID()}`;
-  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  const r2Key = `${await epochPrefix(ctx)}direct/${uploadId}/${path}`;
+  admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
-  return { path, uploadId, r2Key, debtId };
+  return { path, uploadId, r2Key, debtId, writeUntil: ctx.now + DIRECT_STREAM_MS };
 };
 const commitDirectPut = (
   ctx: OwnerContext,
@@ -2197,7 +2232,7 @@ const commitDirectPut = (
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
-    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew }, [{ path, sizeBytes: stagedBytes }], fileCache);
+    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
       releaseDebt();
       return { refused: quotaExceeded(verdict.skipped[0]?.reason ?? "Drive quota exceeded.") };
@@ -2568,7 +2603,7 @@ const recordDeviceFiles = (
   }
   const deviceName =
     args.deviceName?.trim().slice(0, 200) ||
-    ctx.db.one<{ name: string | null }>("SELECT name FROM devices WHERE device_id = ?", deviceId)?.name ||
+    (ctx.drive ? ctx.drive.devices.get(deviceId) : ctx.db.one<{ name: string | null }>("SELECT name FROM devices WHERE device_id = ?", deviceId)?.name) ||
     "";
   let recorded = 0;
   for (const file of args.files) {
@@ -2642,6 +2677,7 @@ type LocateDeviceFilesArgs = { paths: string[]; deviceId?: string };
 const locateDeviceFiles = (
   db: OwnerDbReader,
   args: LocateDeviceFilesArgs,
+  devices?: Map<string, string | null>,
 ): { files: DeviceFileLocation[] } => {
   const files: DeviceFileLocation[] = [];
   const seen = new Set<string>();
@@ -2668,9 +2704,9 @@ const locateDeviceFiles = (
         df_content_type: string | null;
       }
     >(
-      `SELECT f.*, d.name AS current_name, df.path AS df_path, df.size_bytes AS df_size_bytes, df.content_type AS df_content_type
+      `SELECT f.*, ${devices ? "NULL" : "d.name"} AS current_name, df.path AS df_path, df.size_bytes AS df_size_bytes, df.content_type AS df_content_type
          FROM drive_device_files f
-         LEFT JOIN devices d ON d.device_id = f.device_id
+         ${devices ? "" : "LEFT JOIN devices d ON d.device_id = f.device_id"}
          LEFT JOIN drive_files df ON df.space = ? AND df.path = f.drive_path
         WHERE ${field}${args.deviceId ? deviceFilter : ""}
         ORDER BY f.updated_at DESC LIMIT ?`,
@@ -2686,7 +2722,7 @@ const locateDeviceFiles = (
       files.push({
         sourcePath: row.source_path,
         deviceId: row.device_id,
-        deviceName: row.current_name?.trim() || row.device_name || "another computer",
+        deviceName: (devices?.get(row.device_id) ?? row.current_name)?.trim() || row.device_name || "another computer",
         drivePath: hasCopy ? row.df_path : null,
         ...(row.linked_path ? { linkedPath: row.linked_path } : {}),
         name: row.name,
@@ -3093,7 +3129,7 @@ const commitTurnWritesIn = (
 
   const fileCache = new Map<string, FileRow | null>();
   const verdict = partitionWrite(
-    { db: ctx.db, env: ctx.env, now: finishedAt, crew: ctx.crew },
+    { db: ctx.db, env: ctx.env, now: finishedAt, crew: ctx.crew, drive: ctx.drive },
     placed.map(({ entry }) => ({ path: entry.path, sizeBytes: entry.sizeBytes })),
     fileCache,
   );
@@ -3255,7 +3291,8 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const acceptedSize = new Map(preflight.accepted.map((file) => [file.path, file.sizeBytes]));
   const files = planned.filter((file) => acceptedSize.get(file.path) === file.sizeBytes);
 
-  const prefix = await driveOwnerPrefix(ctx.ownerId);
+  const prefix = await epochPrefix(ctx);
+  admitNewKeys(ctx, files.length);
   const entries: StoredEntry[] = [];
   for (const file of files) {
     const r2Key = `${prefix}writes/${createHash("sha256").update(crypto.randomUUID()).digest("hex")}/${file.reportedPath}`;
@@ -3336,7 +3373,7 @@ const turnStage = async (
   });
   const verdict = partitionWrite(ctx, claims);
   const signer = verdict.accepted.length > 0 ? signerOf(ctx) : null;
-  const prefix = await driveOwnerPrefix(ctx.ownerId);
+  const prefix = await epochPrefix(ctx);
   const now = Date.now();
   const prepared = await Promise.all(
     verdict.accepted.map(async (claim) => {
@@ -3353,6 +3390,7 @@ const turnStage = async (
   );
   const space = spaceOf(ctx);
   const uploads: Array<{ path: string; uploadId: string; url: string; expiresAt: number }> = [];
+  admitNewKeys(ctx, prepared.length);
   for (const { claim, uploadId, r2Key, url } of prepared) {
     ctx.db.run(
       `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at)
@@ -3901,7 +3939,7 @@ const runCleanup = async (ctx: OwnerContext): Promise<void> => {
     if (due.length < CLEANUP_BATCH) break;
   }
   const next = ctx.db.one<{ at: number | null }>(
-    `SELECT MIN(MAX(expires_at, COALESCE(lease_expires_at, 0))) AS at FROM drive_uploads`,
+    `SELECT MIN(expires_at) AS at FROM drive_uploads`,
   )?.at;
   if (typeof next === "number") {
     ctx.jobs.schedule(DRIVE_CLEANUP_JOB, Math.max(next, now + CLEANUP_CONTINUE_MS), null, {
@@ -3910,35 +3948,68 @@ const runCleanup = async (ctx: OwnerContext): Promise<void> => {
   }
 };
 
-const pruneTombstones = (ctx: OwnerContext): void => {
+// Never scan all live floors to prune a day of tombstones. Each removed path
+// has an indexed floor and, normally, a lower revision than its tombstone.
+// A once-per-cycle cursor also covers old orphans and clock-skewed revisions.
+const PRUNE_BATCH = 512;
+const FLOOR_SWEEP_PAGE = 2048;
+const pruneTombstones = (ctx: OwnerContext, payload: unknown): void => {
   const now = ctx.now;
-  ctx.db.run("DELETE FROM drive_deletions WHERE deleted_at < ?", now - TOMBSTONE_TTL_MS);
-  ctx.db.run("DELETE FROM drive_write_receipts WHERE created_at < ?", now - WRITE_RECEIPT_TTL_MS);
-  ctx.db.run("DELETE FROM drive_legacy_write_keys WHERE created_at < ?", now - WRITE_RECEIPT_TTL_MS);
-  ctx.db.run(
-    `DELETE FROM drive_version_floor WHERE stamp < ? AND NOT EXISTS (
-       SELECT 1 FROM drive_files f WHERE f.space = drive_version_floor.space AND f.path = drive_version_floor.path
-     ) AND NOT EXISTS (
-       SELECT 1 FROM drive_deletions d WHERE d.space = drive_version_floor.space AND d.path = drive_version_floor.path
-     )`,
-    now - TOMBSTONE_TTL_MS,
-  );
-  const oldestTombstone = ctx.db.one<{ at: number | null }>("SELECT MIN(deleted_at) AS at FROM drive_deletions")?.at;
-  const oldestReceipt = ctx.db.one<{ at: number | null }>("SELECT MIN(created_at) AS at FROM drive_write_receipts")?.at;
-  const due = [
-    typeof oldestTombstone === "number" ? oldestTombstone + TOMBSTONE_TTL_MS : null,
-    typeof oldestReceipt === "number" ? oldestReceipt + WRITE_RECEIPT_TTL_MS : null,
-  ].filter((at): at is number => at !== null);
-  if (due.length > 0) {
-    ctx.jobs.schedule(
-      DRIVE_PRUNE_JOB,
-      Math.max(Math.min(...due), now + TOMBSTONE_PRUNE_EVERY_MS),
-      null,
-      { id: DRIVE_PRUNE_JOB },
+  const expired = now - TOMBSTONE_TTL_MS;
+  const cursor = isRecord(payload) ? finiteNumber(payload.floorCursor) ?? 0 : 0;
+  const nextSweep = isRecord(payload) ? finiteNumber(payload.nextSweep) ?? 0 : 0;
+  const due: number[] = [];
+  let after = cursor;
+  let sweep = nextSweep;
+  atomically(ctx, () => {
+    ctx.db.run(
+      `DELETE FROM drive_version_floor WHERE (space, path) IN (
+         SELECT space, path FROM drive_deletions WHERE deleted_at < ? ORDER BY deleted_at, rowid LIMIT ?
+       ) AND stamp < ? AND NOT EXISTS (
+         SELECT 1 FROM drive_files f WHERE f.space = drive_version_floor.space AND f.path = drive_version_floor.path
+       )`,
+      expired, PRUNE_BATCH, expired,
     );
-  }
+    for (const [table, column, ttl] of [
+      ["drive_deletions", "deleted_at", TOMBSTONE_TTL_MS],
+      ["drive_write_receipts", "created_at", WRITE_RECEIPT_TTL_MS],
+      ["drive_legacy_write_keys", "created_at", WRITE_RECEIPT_TTL_MS],
+    ] as const) {
+      ctx.db.run(
+        `DELETE FROM ${table} WHERE rowid IN (
+           SELECT rowid FROM ${table} WHERE ${column} < ? ORDER BY ${column}, rowid LIMIT ?
+         )`, now - ttl, PRUNE_BATCH,
+      );
+      const oldest = ctx.db.one<{ at: number | null }>(`SELECT MIN(${column}) AS at FROM ${table}`)?.at;
+      if (typeof oldest === "number") due.push(oldest + ttl + 1);
+    }
+    if (cursor || now >= nextSweep) {
+      const end = ctx.db.one<{ id: number | null }>(
+        "SELECT MAX(id) AS id FROM (SELECT rowid AS id FROM drive_version_floor WHERE rowid > ? ORDER BY rowid LIMIT ?)",
+        cursor, FLOOR_SWEEP_PAGE,
+      )?.id;
+      if (end) {
+        ctx.db.run(
+          `DELETE FROM drive_version_floor WHERE rowid > ? AND rowid <= ? AND stamp < ? AND NOT EXISTS (
+             SELECT 1 FROM drive_files f WHERE f.space = drive_version_floor.space AND f.path = drive_version_floor.path
+           ) AND NOT EXISTS (
+             SELECT 1 FROM drive_deletions d WHERE d.space = drive_version_floor.space AND d.path = drive_version_floor.path
+           )`, cursor, end, expired,
+        );
+        after = end;
+      } else {
+        after = 0;
+        sweep = now + TOMBSTONE_TTL_MS;
+      }
+    }
+    if (after) due.push(now + 1_000);
+    else if (ctx.db.one("SELECT 1 FROM drive_version_floor LIMIT 1")) due.push(sweep);
+    if (due.length) {
+      ctx.jobs.schedule(DRIVE_PRUNE_JOB, Math.max(Math.min(...due), now + 1_000),
+        { floorCursor: after, nextSweep: sweep }, { id: DRIVE_PRUNE_JOB });
+    }
+  });
 };
-
 const purgeDrive = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   ctx.db.run("DELETE FROM drive_files");
   ctx.db.run("DELETE FROM drive_uploads");
@@ -3955,6 +4026,10 @@ const purgeDrive = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   ctx.jobs.cancel(DRIVE_TRASH_JOB);
   ctx.jobs.cancel(DRIVE_TRANSFERS_JOB);
   ctx.jobs.cancel(DRIVE_MARK_DEVICE_COPIES_JOB);
+  return purgeDriveBytes(ctx);
+};
+
+export const purgeDriveBytes = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   const ownerPrefix = await driveOwnerPrefix(ctx.ownerId);
   for (const key of knownPagePreviews) {
     if (key.startsWith(ownerPrefix)) knownPagePreviews.delete(key);
@@ -3967,7 +4042,7 @@ const purgeDrive = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   if (listed.objects.length > 0) {
     await bucket.delete(listed.objects.map((object) => object.key));
   }
-  return { pending: listed.truncated };
+  return { pending: listed.truncated || listed.objects.length > 0 };
 };
 
 const pathArg = string({ min: 1, max: 4_000 });
@@ -4127,7 +4202,7 @@ export const driveDomain = {
           max: DEVICE_FILE_COPY_LIMITS.maxLocatePaths,
         }),
       }),
-      handler: (ctx: OwnerContext, args: LocateDeviceFilesArgs) => locateDeviceFiles(ctx.db, args),
+      handler: (ctx: OwnerContext, args: LocateDeviceFilesArgs) => locateDeviceFiles(ctx.db, args, ctx.drive?.devices),
     },
   },
   views: {
@@ -4183,7 +4258,7 @@ export const driveDomain = {
       return recordDeviceFiles(ctx, { ...input, deviceName: "Cloud" }, true);
     },
     "drive.usage": (ctx: OwnerContext) => {
-      const { plan, unlimited } = billingPlan(ctx);
+      const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
       return { ...usage(ctx.db), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };
     },
     "drive.fileUrl": (ctx: OwnerContext, raw: unknown) => {
@@ -4245,8 +4320,8 @@ export const driveDomain = {
     },
   },
   jobs: {
-    [DRIVE_CLEANUP_JOB]: { run: (ctx: OwnerContext) => runCleanup(ctx) },
-    [DRIVE_PRUNE_JOB]: { run: (ctx: OwnerContext) => pruneTombstones(ctx) },
+    [DRIVE_CLEANUP_JOB]: { run: runCleanup, maxAttempts: Infinity },
+    [DRIVE_PRUNE_JOB]: { run: pruneTombstones, maxAttempts: Infinity },
     [DRIVE_TRASH_JOB]: { run: (ctx: OwnerContext) => runTrashPurge(ctx) },
     [DRIVE_TRANSFERS_JOB]: { run: (ctx: OwnerContext) => runTransferExpiry(ctx) },
     [DRIVE_MARK_DEVICE_COPIES_JOB]: { run: (ctx: OwnerContext, payload: unknown) => runMarkDeviceCopies(ctx, payload) },

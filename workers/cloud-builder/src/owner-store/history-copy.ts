@@ -1,17 +1,20 @@
+import { parseSessionKey } from "../claude-session-key.js";
 import { releasingStub } from "../rpc-release.js";
-import { historyHome, quarantineHistory } from "./history-owner.js";
+import { wakeHistorySource } from './dormant-threads.js';
+import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
 import {
   fingerprint,
   historyKeys,
   historyTables,
+  historyPrefix,
   matchKey,
   threadSummary,
   type HistoryEntry,
   type HistoryRow,
   type HistoryTable,
 } from "./history-format.js";
-import type { Migration, OwnerContext, OwnerDb, SqlValue } from "./registry.js";
+import type { Migration, OwnerContext, OwnerDb, OwnerJobs, SqlValue } from "./registry.js";
 
 export const COPY_JOB = "history.copy";
 const COPYING = "owner.archiveWorking";
@@ -66,6 +69,7 @@ export const reclaimHistoryPage = (
   ctx: OwnerContext,
   table: HistoryTable | "agent_log_holders",
   threadId?: string,
+  legacy?: { conversation: string; segments: Set<string> },
 ): number => {
   const where = threadId === undefined ? "" : " WHERE thread_id = ?";
   const cost =
@@ -78,13 +82,15 @@ export const reclaimHistoryPage = (
           : "2048";
   const ids: number[] = [];
   let bytes = 0;
-  for (const row of ctx.storage.sql.exec<{ id: number; size: number }>(
-    `SELECT rowid AS id,${cost}+length(cast(thread_id as blob)) AS size FROM ${table}${where} LIMIT ?`,
+  for (const row of ctx.storage.sql.exec<{ id: number; size: number; segment?: string; conversation_id?: string }>(
+    `SELECT rowid AS id,${legacy ? "segment,conversation_id," : ""}${cost}+length(cast(thread_id as blob)) AS size FROM ${table}${where} LIMIT ?`,
     ...(threadId === undefined ? [] : [threadId]),
     CLEANUP_ROWS,
   )) {
+    if (legacy && row.conversation_id !== legacy.conversation) return -1;
     if (ids.length && bytes + row.size > 1024 * 1024) break;
     ids.push(row.id);
+    if (row.segment) legacy?.segments.add(row.segment);
     bytes += row.size;
   }
   if (ids.length) ctx.db.run(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
@@ -97,16 +103,44 @@ const clear = (db: OwnerDb) => {
   db.run("DELETE FROM history_copy");
   db.run("DELETE FROM history_edits");
 };
-export const abortCopy = (db: OwnerDb, threadId: string): string | undefined => {
+const abortCopy = (db: OwnerDb, threadId: string): string | undefined => {
   const copy = copying(db);
   if (copy?.thread_id !== threadId) return;
   clear(db);
   return copy.incarnation;
 };
 
+export const DELETE_JOB = "history.retire";
+// This is an outbox, not a job payload. It survives conversation purge, reset
+// and removal of every source row, including the route and in-progress copy.
+export const retireHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string, legacy = false): void => {
+  const route = db.one<{ incarnation: string; legacy: number }>(
+    "SELECT incarnation, legacy FROM history_routes WHERE thread_id=?", threadId,
+  );
+  const id = route?.incarnation ?? abortCopy(db, threadId);
+  if (!id && !legacy) return;
+  db.run(
+    "INSERT OR IGNORE INTO history_deletions(incarnation, thread_id, legacy) VALUES(?, ?, ?)",
+    id ?? `legacy:${crypto.randomUUID()}`,
+    threadId,
+    route?.legacy ?? 1,
+  );
+  db.run("DELETE FROM history_routes WHERE thread_id = ?", threadId);
+  jobs.schedule(DELETE_JOB, 0, {}, { id: DELETE_JOB });
+};
+
+/** Remove the authority first, before any deletion I/O. A reincarnation
+ * cannot inherit the route, the import cursor or a deleter's R2 prefix. */
+export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string): void => {
+  retireHistory(db, jobs, threadId, true);
+  // Bulk source tables are drained by the outbox. They are no longer visible
+  // and can be millions of rows even when the conversation is tiny.
+  db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
+};
+
 // A live route with remaining rows is the durable cleanup cursor. Never
 // reclaim an old page before *all* pages and intervening edits were verified.
-const nextSource = (ctx: OwnerContext): Copy | "cleanup" | null => {
+const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" | null> => {
   const db = ctx.db;
   for (const table of historyTables) {
     const row = db.one<{ thread_id: string }>(`SELECT thread_id FROM ${table} ORDER BY thread_id LIMIT 1`);
@@ -118,6 +152,28 @@ const nextSource = (ctx: OwnerContext): Copy | "cleanup" | null => {
     ) {
       reclaimHistoryPage(ctx, table, threadId);
       return "cleanup";
+    }
+    const helper = table !== "agent_log_records" ? parseSessionKey(threadId)?.helper : undefined;
+    for (const id of helper ? [threadId, helper] : [threadId]) {
+      if (db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", id)) continue;
+      if (id === helper && db.one("SELECT 1 FROM agent_log_holders WHERE thread_id=?", id)) continue;
+      const woke = await wakeHistorySource(ctx, id);
+      if (woke || !readOwnerState(db).writable || copying(db) ||
+          db.one("SELECT 1 FROM history_routes WHERE thread_id=?", threadId) ||
+          db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", threadId) ||
+          !db.one(`SELECT 1 FROM ${table} WHERE thread_id=? LIMIT 1`, threadId)) return "busy";
+    }
+    // Earlier releases removed the directory but left Claude data behind.
+    // A durable tombstone and a proven key authorize the same bounded drain
+    // as a fresh purge, without republishing the erased conversation.
+    if (table !== "agent_log_records") {
+      const { conversation } = sourceHome(db, threadId);
+      if (conversation && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversation) &&
+          !db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? LIMIT 1 OFFSET 4096", threadId) &&
+          !db.one("SELECT 1 FROM agent_log_records WHERE thread_id=? LIMIT 1", threadId) && ownsHistory(db, threadId, conversation)) {
+        ctx.storage.transactionSync(() => deleteThreadHistory(db, ctx.jobs, threadId));
+        return "cleanup";
+      }
     }
     db.run(
       "INSERT INTO history_copy(id, thread_id, incarnation, position) VALUES (1, ?, ?, ?)",
@@ -182,11 +238,14 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
   const { db } = ctx;
   const id = copy.thread_id;
   const summary = threadSummary(db, id);
-  const home = historyHome(db, id);
-  const conversation = home.conversation || db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM claude_sessions WHERE thread_id = ? LIMIT 1", id,
-  )?.conversation_id;
-  if (home.disputed) quarantineHistory(db, id);
+  const home = sourceHome(db, id);
+  const conversation = home.conversation;
+  if (home.disputed) quarantineHistory(db, id, conversation);
+  if (conversation && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversation) &&
+      !db.one("SELECT 1 FROM history_conflicts WHERE thread_id=?", id)) {
+    ctx.storage.transactionSync(() => deleteThreadHistory(db, ctx.jobs, id));
+    return;
+  }
   ctx.storage.transactionSync(() => {
     db.run(
       `INSERT INTO history_routes (thread_id, conversation_id, incarnation, entries, synced_at, tool, since, legacy)
@@ -207,14 +266,25 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
 /** One bounded slice. A corrupt read, interrupted RPC or worker reset leaves
  * the source authoritative and the old cursor in place. */
 export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy" | "cleanup" | "switched" | number> => {
-  if (!readOwnerState(ctx.db).writable) return "busy";
-  const copy = copying(ctx.db) ?? nextSource(ctx);
+  if (!readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
+  const copy = copying(ctx.db) ?? await nextSource(ctx);
   if (!copy) return "done";
-  if (copy === "cleanup") return "cleanup";
+  if (typeof copy === "string") return copy;
+  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
-    if (copying(ctx.db)?.incarnation === copy.incarnation) ctx.storage.transactionSync(() => clear(ctx.db));
+    // A partially imported child already has verified packs. Its address
+    // is also our durable collection cursor. Do not lose it on restart or
+    // sweep the authoritative legacy prefixes while retiring this copy.
+    const bucket = ctx.env.CONVERSATION_ARCHIVE;
+    if (!bucket) throw new Error("History archive unavailable during copy restart");
+    const prefix = await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation });
+    const page = await bucket.list({ prefix, limit: 512 });
+    if (page.objects.length) await bucket.delete(page.objects.map(({ key }) => key));
+    if (!page.truncated && copying(ctx.db)?.incarnation === copy.incarnation) {
+      ctx.storage.transactionSync(() => clear(ctx.db));
+    }
     return "cleanup";
   }
   const cursor = JSON.parse(copy.position) as Cursor;
@@ -228,12 +298,12 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   }
   // Record legacy disagreements while the row still exists. Copying is safe;
   // no later conversation purge may take the chosen route as proof of title.
-  const home = historyHome(ctx.db, threadId);
-  const assigned = home.conversation ?? ctx.db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1", threadId,
-  )?.conversation_id;
-  if (home.disputed || page.some(({ row }) => row?.conversation_id && row.conversation_id !== assigned)) {
-    quarantineHistory(ctx.db, threadId);
+  const home = sourceHome(ctx.db, threadId);
+  if (home.disputed || page.some(({ row }) => row?.conversation_id !== undefined && row.conversation_id !== home.conversation)) {
+    quarantineHistory(ctx.db, threadId, home.conversation);
+    for (const tag of new Set(page.map(({ row }) => row?.conversation_id))) {
+      if (typeof tag === "string" && tag !== home.conversation) quarantineHistory(ctx.db, threadId, tag);
+    }
   }
   // A busy thread may never go silent between an R2 round trip and the
   // next alarm page. Give its *last* delta one short handoff window. Only
@@ -269,6 +339,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
     if (
       handoff &&
       readOwnerState(ctx.db).writable &&
+      !scanningHistory(ctx.db) &&
       !memory?.get(inflightKey(threadId)) &&
       !ctx.db.one("SELECT 1 FROM history_edits LIMIT 1")
     ) {
@@ -289,14 +360,18 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
 export const copyJob = (ctx: OwnerContext): void => {
   if (!ctx.db.one("SELECT 1 FROM history_enabled") || readOwnerState(ctx.db).purge) return;
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, {}, { id: COPY_JOB });
-  if (ctx.db.memory?.has(COPYING)) return;
+  if (ctx.db.memory?.has(COPYING) || Number(ctx.db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
+    ctx.jobs.schedule(COPY_JOB, Date.now() + 1200, {}, { id: COPY_JOB });
+    return;
+  }
   ctx.db.memory?.set(COPYING, true);
   const work = async () => {
     const start = Date.now();
     let copied = 0,
       switched = 0;
     try {
-      for (let pass = 0; pass < 36 && Date.now() - start < 4_000; pass++) {
+      for (let pass = 0; pass < 24 && Date.now() - start < 4_000; pass++) {
+        if (ctx.db.memory?.has("owner.archiveReadTail")) break;
         const result = await moveHistoryPage(ctx);
         if (result === "done") {
           ctx.jobs.cancel(COPY_JOB);
@@ -315,6 +390,7 @@ export const copyJob = (ctx: OwnerContext): void => {
       console.error("history_copy_deferred", String(error));
     } finally {
       ctx.db.memory?.delete(COPYING);
+      ctx.db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       console.log(
         JSON.stringify({
           event: "history_copy",

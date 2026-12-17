@@ -1,3 +1,5 @@
+import { parseSessionKey, sessionOwnership } from "../claude-session-key.js";
+
 // Read-only even on a cold Gate: never open the OwnerStore or apply a migration.
 // Count records, not distinct threads. Never return IDs, content or ticket keys.
 const sources = ["agent_log_holders", "claude_sessions", "agent_log_records", "history_routes", "history_uploads"] as const;
@@ -13,6 +15,28 @@ export const historyPage = (params: URLSearchParams): HistoryPage | null => {
 };
 
 const PAGE = 2048;
+// The legacy unanchored count joins the full key. Separately look up the
+// helper suffix, in a bounded set of indexed joins, and use exactly the
+// mover's parser and decision. One outcome per session, never return IDs.
+const sessionCounts = (sql: SqlStorage, after: number, through: number) => {
+  const counts = { mainChat: 0, helperMatched: 0, helperMissing: 0, mismatch: 0, unreadable: 0 };
+  for (const row of sql.exec<{
+    key: string; tag: string; thread: string | null; holder: string | null;
+  }>(
+    `WITH page AS MATERIALIZED (
+       SELECT thread_id AS key, conversation_id AS tag,
+              CASE WHEN instr(thread_id, ':') > 0 THEN substr(thread_id, instr(thread_id, ':') + 1) END AS helper
+       FROM claude_sessions WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?
+     ) SELECT p.key, p.tag, a.conversation_id AS thread, h.conversation_id AS holder
+       FROM page p LEFT JOIN agent_threads a ON a.thread_id = p.helper
+       LEFT JOIN agent_log_holders h ON h.thread_id = p.helper`,
+    after, through, PAGE,
+  )) {
+    counts[sessionOwnership(parseSessionKey(row.key), row.tag, row.thread, row.holder)]++;
+  }
+  return counts;
+};
+
 export const historyStorage = (sql: SqlStorage, { table, after, through }: HistoryPage) => {
   if (!sources.includes(table)) throw new Error("Unknown history source");
   const exists = (name: string) => sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", name).toArray().length > 0;
@@ -41,5 +65,11 @@ export const historyStorage = (sql: SqlStorage, { table, after, through }: Histo
     after, end, PAGE,
   ).one();
   const quarantined = exists("history_conflicts") ? sql.exec<{ n: number }>("SELECT count(*) n FROM history_conflicts").one().n : 0;
-  return { table, available: true, ...stats, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined };
+  const quarantinedDeleted = exists("history_disputes") && exists("conversations")
+    ? sql.exec<{ n: number }>(
+      `SELECT count(DISTINCT d.thread_id) n FROM history_disputes d JOIN conversations c
+         ON c.conversation_id=d.conversation_id WHERE c.deleted_at IS NOT NULL`,
+    ).one().n : 0;
+  const sessionKeys = table === "claude_sessions" ? sessionCounts(sql, after, end) : undefined;
+  return { table, available: true, ...stats, sessionKeys, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined, quarantinedDeleted };
 };

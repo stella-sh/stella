@@ -160,13 +160,24 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return { applied: false, row: current };
     }
+    const report = !isTerminalDispatchState(from) && isTerminalDispatchState(to) &&
+      (next.ingress === "schedule" || (next.kind === "agent" && parseDeviceAgentDispatchKey(next.idempotency_key)));
+    // Persist the obligation in the same output gate as the transition, before
+    // the first await. A lost acknowledgement replays only to the idempotent
+    // attempt/fire consumers. Keep the exact previous state for `started`.
+    const receipt = `archive.report:${next.dispatch_id}`;
+    if (report) {
+      this.ownerStore().context(null).jobs.schedule("archive.report", Date.now() + 30_000,
+        { dispatchId: next.dispatch_id, from }, { id: receipt });
+    }
     this.invalidateDispatchDeadlines();
     const executorNotified = options.notifyExecutor !== false;
     if (executorNotified) this.notifyExecutor(next);
     this.notifyRequester(next, executorNotified);
-    if (!isTerminalDispatchState(from) && isTerminalDispatchState(to)) {
-      await this.reportDeviceAgentSettled(next);
-      await this.reportScheduledRunSettled(next, from);
+    if (report) {
+      if (await this.reportDeviceAgentSettled(next) && await this.reportScheduledRunSettled(next, from)) {
+        this.ownerStore().context(null).jobs.cancel(receipt);
+      } else await this.scheduleAlarm(Date.now());
     }
     return { applied: true, row: next };
   }
@@ -181,12 +192,12 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     );
   }
 
-  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<void> {
+  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<boolean> {
     const key =
       row.kind === "agent"
         ? parseDeviceAgentDispatchKey(row.idempotency_key)
         : null;
-    if (!key) return;
+    if (!key) return true;
     const response = await this.ownerStore().internalCall(
       "agentThreads.deviceSettled",
       {
@@ -204,10 +215,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
-  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<void> {
-    if (row.ingress !== "schedule") return;
+  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<boolean> {
+    if (row.ingress !== "schedule") return true;
     const response = await this.ownerStore().internalCall("schedules.runSettled", {
       clientMsgId: row.idempotency_key,
       state: row.state,
@@ -223,6 +235,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
   protected openOffers(dispatchId: string): Array<{
@@ -320,12 +333,39 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return [];
   }
 
+  // Returned offers still authorize a hand-back acknowledgement while placement
+  // is live. Even after close, allow a full desktop polling day for that ack.
+  // Walk rowids, not the status index: even one stuck dispatch mustn't strand
+  // the tail, and an account with a large backlog must stay responsive.
+  protected pruneClosedOffers(now: number): void {
+    const { sql, kv } = this.ctx.storage;
+    const key = "dispatch.offerSweep";
+    const prior = kv.get<{ after: number; next: number }>(key);
+    if (prior && prior.next > now) return;
+    const limit = 256;
+    const page = sql.exec<{ rowid: number }>(
+      "SELECT rowid FROM dispatch_offers WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      prior?.after ?? 0, limit,
+    ).toArray();
+    const end = page.at(-1)?.rowid;
+    if (end !== undefined) {
+      sql.exec(
+        `DELETE FROM dispatch_offers WHERE rowid > ? AND rowid <= ? AND EXISTS (
+           SELECT 1 FROM dispatches d WHERE d.dispatch_id = dispatch_offers.dispatch_id
+           AND d.state IN ('completed','failed','canceled','blocked') AND d.gate_held = 0 AND d.updated_at < ?
+         )`,
+        prior?.after ?? 0, end, now - 86_400_000,
+      );
+    }
+    kv.put(key, page.length === limit ? { after: end!, next: now + 5_000 } : { after: 0, next: now + 300_000 });
+  }
   protected openOffer(
     dispatchId: string,
     device: DevicePresenceState,
     expiresAt: number,
     now: number,
   ): void {
+    this.pruneClosedOffers(now);
     this.ctx.storage.sql.exec(
       `INSERT INTO dispatch_offers (
          dispatch_id, device_id, presence_session_id, status, expires_at,
@@ -840,6 +880,17 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return;
     }
     const row = this.dispatchRow(dispatchId);
+    if (!row && (frame.type === "complete" || frame.type === "return")) {
+      const ended = await this.closedDispatch(dispatchId, attachment).catch(() => null);
+      if (!ended) {
+        this.send(socket, { type: "error", code: "unavailable", message: "Try again shortly.", retryable: true });
+        return;
+      }
+      if (ended.ok) {
+        this.send(socket, { type: "dispatch", dispatch: ended.response.dispatch });
+        return;
+      }
+    }
     if (!row) {
       this.send(socket, {
         type: "error",
@@ -1999,6 +2050,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     }
   }
 
+  protected abstract closedDispatch(id: string, executor?: PresenceAttachment): Promise<OwnerGateStatusResult>;
   abstract release(input: { turnId: string }): Promise<void>;
   abstract cancelDispatch(input: OwnerGateCancelInput): Promise<OwnerGateStatusResult>;
   protected abstract claimScheduledStart(row: DispatchRow): string | null;

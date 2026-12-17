@@ -1,6 +1,7 @@
 import { normalizeBillingPlan, PLAN_CATALOG } from "@stella/contracts/billing-plans";
 import { MICRO_CENTS_PER_USD, TARIFF_VERSION } from "@stella/contracts/billing-tariffs";
-import type { OwnerContext, OwnerDbReader, OwnerPurgeMode } from "../registry.js";
+import type { OwnerContext, OwnerPurgeMode, PurgeResult } from "../registry.js";
+import { ledgerPage, purgeLedgerArchive } from "../ledger-archive.js";
 import { log } from "../../build-session/shared/keys.js";
 
 export const COST_EXPORT_JOB = "billing.costExport";
@@ -26,28 +27,6 @@ type DailyRow = {
   from_credit: number;
   updated_at: number;
   exported_at: number;
-};
-
-type LedgerRow = {
-  id: string;
-  at: number;
-  category: string;
-  provider: string;
-  sku: string | null;
-  quantity_json: string | null;
-  provider_cost: number;
-  basis: string;
-  outcome: string;
-  ended_by?: string | null;
-  reason?: string | null;
-  platform?: string | null;
-  attempt: number;
-  request_id: string | null;
-  charged: number;
-  from_credit: number;
-  tariff_version: string;
-  plan: string;
-  identity_level: number;
 };
 
 const usd = (microCents: number) => Number((microCents / MICRO_CENTS_PER_USD).toFixed(6));
@@ -270,8 +249,10 @@ export const costExportJobs = {
   [COST_EXPORT_JOB]: { run: runCostExport, maxAttempts: 20 },
 };
 
-export const purgeCostExport = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
+export const purgeCostExport = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<PurgeResult> => {
   if (mode !== "delete") return { pending: false };
+  const archive = await purgeLedgerArchive(ctx);
+  if (archive.pending) return archive;
   ctx.jobs.cancel(COST_EXPORT_JOB);
   ctx.db.memory?.delete(COST_EXPORT_MEMORY_KEY);
   const database = ctx.env.DB;
@@ -307,30 +288,11 @@ const parseCursor = (cursor: string | undefined): { at: number; id: string } | n
   return split > 0 && Number.isFinite(at) ? { at, id: cursor.slice(split + 1) } : null;
 };
 
-export const ownerCostReport = (ctx: { db: OwnerDbReader; now: number }, query: OwnerCostQuery) => {
+export const ownerCostReport = async (ctx: OwnerContext, query: OwnerCostQuery) => {
   const limit = Math.min(LEDGER_MAX_LIMIT, Math.max(1, Math.floor(query.limit ?? LEDGER_DEFAULT_LIMIT)));
   const fromAt = dayStart(query.from);
   const toAt = dayStart(query.to) + 24 * 60 * 60 * 1000;
   const cursor = parseCursor(query.cursor);
-  const ledger = cursor
-    ? ctx.db.all<LedgerRow>(
-        `SELECT * FROM billing_cost_ledger WHERE at >= ? AND at < ? AND (at < ? OR (at = ? AND id < ?))
-         ORDER BY at DESC, id DESC LIMIT ?`,
-        fromAt,
-        toAt,
-        cursor.at,
-        cursor.at,
-        cursor.id,
-        limit + 1,
-      )
-    : ctx.db.all<LedgerRow>(
-        "SELECT * FROM billing_cost_ledger WHERE at >= ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?",
-        fromAt,
-        toAt,
-        limit + 1,
-      );
-  const page = ledger.slice(0, limit);
-  const last = page.at(-1);
   const rollup = ctx.db.all<{
     category: string;
     provider: string;
@@ -379,6 +341,9 @@ export const ownerCostReport = (ctx: { db: OwnerDbReader; now: number }, query: 
   );
   const plan = normalizeBillingPlan(account?.plan ?? "free");
   const catalog = PLAN_CATALOG[plan];
+  const ledger = await ledgerPage(ctx, fromAt, toAt, cursor, limit + 1);
+  const page = ledger.slice(0, limit);
+  const last = page.at(-1);
   return {
     range: { from: query.from, to: query.to },
     tariffVersion: TARIFF_VERSION,
@@ -450,4 +415,4 @@ export const ownerCostReport = (ctx: { db: OwnerDbReader; now: number }, query: 
   };
 };
 
-export type OwnerCostReport = ReturnType<typeof ownerCostReport>;
+export type OwnerCostReport = Awaited<ReturnType<typeof ownerCostReport>>;
