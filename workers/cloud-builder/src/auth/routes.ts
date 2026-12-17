@@ -38,9 +38,9 @@ const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promis
 };
 
 export const handleAuthRoute = async (request: Request, workerEnv: Cloudflare.Env): Promise<Response> => {
-  let refused = false;
+  let failed = false;
   const env = workerEnv.DB
-    ? { ...workerEnv, DB: patientD1(workerEnv.DB, undefined, () => (refused = true)) }
+    ? { ...workerEnv, DB: patientD1(workerEnv.DB, undefined, () => (failed = true)) }
     : workerEnv;
   if (
     (request.method === "GET" || request.method === "POST") &&
@@ -68,8 +68,8 @@ export const handleAuthRoute = async (request: Request, workerEnv: Cloudflare.En
       request.method === "GET" && new URL(request.url).pathname === "/api/auth/jwks" && hybridSessionJwt(env)
         ? Response.json(await loadPublicJwks(env))
         : await betterAuthResponse(request, env);
-    // Better Auth reads a session it couldn't look up as no session, and apps sign out on a 401.
-    if (refused && response.status === 401) {
+    // Better Auth takes a session it couldn't look up or extend for no session, and apps sign out on a 401.
+    if (failed && response.status === 401) {
       response = Response.json({ error: "Sign-in is unavailable right now. Try again shortly." }, { status: 503 });
     }
   } catch (error) {
