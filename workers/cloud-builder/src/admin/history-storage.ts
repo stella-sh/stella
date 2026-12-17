@@ -65,6 +65,11 @@ export const historyStorage = (sql: SqlStorage, { table, after, through }: Histo
     after, end, PAGE,
   ).one();
   const quarantined = exists("history_conflicts") ? sql.exec<{ n: number }>("SELECT count(*) n FROM history_conflicts").one().n : 0;
+  const quarantinedDeleted = exists("history_disputes") && exists("conversations")
+    ? sql.exec<{ n: number }>(
+      `SELECT count(DISTINCT d.thread_id) n FROM history_disputes d JOIN conversations c
+         ON c.conversation_id=d.conversation_id WHERE c.deleted_at IS NOT NULL`,
+    ).one().n : 0;
   const sessionKeys = table === "claude_sessions" ? sessionCounts(sql, after, end) : undefined;
-  return { table, available: true, ...stats, sessionKeys, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined };
+  return { table, available: true, ...stats, sessionKeys, through: end, next: stats.scanned === PAGE && stats.cursor < end ? stats.cursor : null, quarantined, quarantinedDeleted };
 };

@@ -77,9 +77,18 @@ export const assertHistoryWrite = (
 // Retain a conflict marker even when the conversation purge later removes
 // its canonical row. Neither a later copy nor a second purge can turn that
 // ambiguity into proof. Only whole-account erasure may ignore it.
-export const quarantineHistory = (db: OwnerDb, thread: string): void => {
-  db.run("INSERT OR IGNORE INTO history_conflicts(thread_id) VALUES(?)", thread);
-  console.warn("history_owner_conflict_retained");
+export const quarantineHistory = (db: OwnerDb, thread: string, conversation?: string): void => {
+  const note = (id?: string | null) => {
+    if (id) db.run("INSERT OR IGNORE INTO history_disputes(conversation_id,thread_id) VALUES(?,?)", id, thread);
+  };
+  note(conversation);
+  if (db.one("SELECT 1 FROM history_conflicts WHERE thread_id=?", thread)) return;
+  db.run("INSERT INTO history_conflicts(thread_id) VALUES(?)", thread);
+  for (const table of ["agent_threads", "agent_log_holders", "history_routes", "claude_sessions"]) {
+    const home = db.one<Home>(`SELECT conversation_id FROM ${table} WHERE thread_id=? LIMIT 1`, thread);
+    note(home?.conversation_id);
+    if (table === "claude_sessions" && home) note(parseSessionKey(thread)?.conversation);
+  }
 };
 
 export const ownsHistory = (db: OwnerDb, thread: string, conversation: string): boolean => {
@@ -88,7 +97,7 @@ export const ownsHistory = (db: OwnerDb, thread: string, conversation: string): 
   if (home.disputed || home.conversation !== conversation ||
       db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation) ||
       db.one("SELECT 1 FROM agent_log_records WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation)) {
-    quarantineHistory(db, thread);
+    quarantineHistory(db, thread, conversation);
     return false;
   }
   return true;

@@ -1,3 +1,4 @@
+import { historyProgress } from "./history-purge.js";
 import { eraseSession, type SessionEraseVerdict } from "./session-purge.js";
 import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
@@ -366,7 +367,7 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
   deleteConversationAgentReports(db, jobs, conversationId);
   deleteConversationAgentEvents(db, conversationId, jobs);
   eraseDormant(db, jobs, "conversation", conversationId);
-  deleteConversationHistory(db, jobs, conversationId);
+  // Account-wide erasure drains history independently, including disputed rows.
   const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
   return running;
@@ -381,10 +382,10 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   const current = () => generation === readOwnerState(ctx.db).generation &&
     !!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId);
   if (!current()) return;
-  const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
-  if (!current()) return;
-  if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
-  {
+  if (!historyProgress(ctx.db, conversationId)) {
+    const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
+    if (!current()) return;
+    if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
     // A conversation another account now holds: only sessions that record this account as their owner are erased.
     const sessions = await eraseThreadSessions(
       ctx,
@@ -398,6 +399,12 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
       scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + (sessions.progressed ? 0 : SESSION_ERASE_RETRY_MS));
       return;
     }
+  }
+  const finished = await deleteConversationHistory(ctx, conversationId, current);
+  if (!current()) return;
+  if (!finished) {
+    scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 20);
+    return;
   }
   forgetSessionEraseProgress(ctx, conversationId);
   dropConversationHandoffModels(ctx, conversationId);
