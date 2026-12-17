@@ -5,6 +5,11 @@ import type { OwnerContext, OwnerDb, OwnerDbReader } from "./registry.js";
 
 type Home = { conversation_id: string };
 
+// Ownership is settled before diagnostic counting. Only verification
+// needs a stable directory; never stall unrelated moves on a child RPC.
+export const scanningHistory = (db: OwnerDbReader) =>
+  !!db.one("SELECT 1 FROM history_purges WHERE json_extract(position,'$.counting') IS NOT 1 LIMIT 1");
+
 // A ticket is a lease on I/O, never a directory entry. A session tag can be
 // stale too. Start with the server's canonical row, then the holder/route.
 const historyHome = (db: OwnerDbReader, thread: string) => {

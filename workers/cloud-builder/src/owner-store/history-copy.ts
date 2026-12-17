@@ -1,7 +1,7 @@
 import { parseSessionKey } from "../claude-session-key.js";
 import { releasingStub } from "../rpc-release.js";
 import { wakeHistorySource } from './dormant-threads.js';
-import { ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
+import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
 import {
   fingerprint,
@@ -266,11 +266,11 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
 /** One bounded slice. A corrupt read, interrupted RPC or worker reset leaves
  * the source authoritative and the old cursor in place. */
 export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy" | "cleanup" | "switched" | number> => {
-  if (!readOwnerState(ctx.db).writable || ctx.db.one("SELECT 1 FROM history_purges LIMIT 1")) return "busy";
+  if (!readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
   const copy = copying(ctx.db) ?? await nextSource(ctx);
   if (!copy) return "done";
   if (typeof copy === "string") return copy;
-  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable || ctx.db.one("SELECT 1 FROM history_purges LIMIT 1")) return "busy";
+  if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
     await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
@@ -339,7 +339,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
     if (
       handoff &&
       readOwnerState(ctx.db).writable &&
-      !ctx.db.one("SELECT 1 FROM history_purges LIMIT 1") &&
+      !scanningHistory(ctx.db) &&
       !memory?.get(inflightKey(threadId)) &&
       !ctx.db.one("SELECT 1 FROM history_edits LIMIT 1")
     ) {

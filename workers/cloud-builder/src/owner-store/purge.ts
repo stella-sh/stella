@@ -379,8 +379,14 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   // A reset can finish while remote erasure is in flight. Never let an old
   // cleanup job remove rows belonging to a newly reused conversation ID.
   const { generation } = readOwnerState(ctx.db);
-  const current = () => generation === readOwnerState(ctx.db).generation &&
-    !!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId);
+  const current = () => {
+    const same = generation === readOwnerState(ctx.db).generation;
+    if (same && ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId)) return true;
+    // An old job that yielded across a reset must not clear a newer purge.
+    ctx.db.run("DELETE FROM history_purges WHERE conversation_id=? AND (? OR json_extract(position,'$.generation')=?)",
+      conversationId, same ? 1 : 0, generation);
+    return false;
+  };
   if (!current()) return;
   if (!historyProgress(ctx.db, conversationId)) {
     const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
