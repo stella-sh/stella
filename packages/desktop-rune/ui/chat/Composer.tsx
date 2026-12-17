@@ -1,6 +1,6 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
-import { COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
+import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
@@ -61,12 +61,11 @@ const COMPOSER_PAD_X = 24;
 const COMPOSER_SHELL_INSET = 24;
 export const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
 export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - padX * 2) : max);
-// The dock row under the composer (see ComposerDock) has no surface of its own. Scrolled up, with messages passing
-// behind it, the composer's glass gives it one: a pill reaches down and holds the row, a rounded rectangle lets a
-// pill of the same width out below itself. Only the glass moves; the row and what's in the composer stay where they are.
-const COLUMN_PAD_BOTTOM = 4;
+// The dock row under the composer (see ComposerDock) has no surface of its own. With messages behind it, the
+// composer's glass gives it one: a pill reaches down and holds the row, a rounded rectangle lets a pill of the same width
+// out below itself. Only the glass moves; the row and what's in the composer stay where they are.
 /** From the composer's lower edge to the row's. */
-const DOCK_ROW_REACH = COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP + COMPOSER_DOCK_ROW_H;
+const DOCK_ROW_REACH = COMPOSER_COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP + COMPOSER_DOCK_ROW_H;
 const DOCK_HELD_REACH = DOCK_ROW_REACH + 5;
 const DOCK_PILL_PAD = 3;
 const DOCK_PILL_H = COMPOSER_DOCK_ROW_H + DOCK_PILL_PAD * 2;
@@ -81,17 +80,22 @@ const DOCK_PILL_INNER_H = MIN_COMPOSER_SHELL_HEIGHT - DOCK_PILL_SPACING * 2;
 const DOCK_PILL_INSET = { left: DOCK_PILL_SPACING, right: DOCK_PILL_SPACING } as const;
 /** Where the pill is, from the composer's lower edge: around the row, or inside the composer's shape (as it holds the row, or on its own), where the joined glass shows nothing of it. */
 const DOCK_PILL_AT = {
-  out: { absolute: { left: 0, right: 0, top: COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP - DOCK_PILL_PAD }, h: DOCK_PILL_H },
+  out: { absolute: { left: 0, right: 0, top: COMPOSER_COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP - DOCK_PILL_PAD }, h: DOCK_PILL_H },
   held: { absolute: { ...DOCK_PILL_INSET, top: DOCK_HELD_REACH - DOCK_PILL_SPACING - DOCK_PILL_INNER_H }, h: DOCK_PILL_INNER_H },
   away: { absolute: { ...DOCK_PILL_INSET, top: -DOCK_PILL_SPACING - DOCK_PILL_INNER_H }, h: DOCK_PILL_INNER_H },
 } as const;
 
-/** The row's own pill: in the composer's glass group, it flows out of the composer's shape and back. A solid one has no shape to share and fades in place. */
-const ComposerDockPill = memo(function ComposerDockPill({ at, drawn }: { at: keyof typeof DOCK_PILL_AT; drawn: boolean }) {
+/**
+ * The row's own pill: in the composer's glass group, it flows out of the composer's shape and back. A solid one has no shape to share and fades in place.
+ * Its glass is there, unseen, from before it sets out (`near`): glass that mounts with the move has no size to grow from, so it
+ * takes its full width at once while its left edge still travels, and reaches out past the composer's right side.
+ */
+const ComposerDockPill = memo(function ComposerDockPill({ at, near, drawn }: { at: keyof typeof DOCK_PILL_AT; near: boolean; drawn: boolean }) {
   const tokens = useTokens();
   const out = at === "out";
   const { solid } = tokens.material;
   const material = chromeGlass(tokens).composer;
+  const glass = near || drawn ? composerGroupGlass(tokens, { spacing: DOCK_PILL_SPACING, veil: DOCK_VEIL }) : undefined;
   return (
     <box
       id="composer-dock-pill"
@@ -99,7 +103,7 @@ const ComposerDockPill = memo(function ComposerDockPill({ at, drawn }: { at: key
       radius={DOCK_PILL_H / 2}
       opacity={solid && !out ? 0 : 1}
       inert
-      fx={drawn ? composerGroupGlass(tokens, { spacing: DOCK_PILL_SPACING, veil: DOCK_VEIL }) : undefined}
+      fx={glass && !drawn ? { ...glass, opacity: 0 } : glass}
       fill={material.fill}
       border={material.border}
       shadows={out ? material.shadows : material.shadows?.map((shadow) => ({ ...shadow, color: alpha(shadow.color, 0) }))}
@@ -187,7 +191,7 @@ type ComposerProps = {
   dropTextRef?: MutableRefObject<((text: string) => void) | null>;
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
-  /** The chat's scroll flags, when the dock row sits under the composer: scrolled up, the composer's glass goes under the row too. */
+  /** The chat's scroll flags, when the dock row sits under the composer: with messages behind the row, the composer's glass goes under it too. */
   dockFlags?: ChatScrollFlagStore | null;
 };
 
@@ -595,17 +599,17 @@ function ComposerImpl({
   const mentionMarks = useMentionMarks(message, tokens);
   const capped = !narrow;
   const shellMaxW = capped ? (wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W) : undefined;
-  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COLUMN_PAD_BOTTOM, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
+  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
   const rounded = isExpanded || hasAttachedChips;
   const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
-  const scrolledUp = useChatScrollFlag(dockFlags, "showScrollButton", false);
-  // Scrolled up, the dictation bar fades in and out where it belongs on screen, against the shell's own travel: riding
+  const underDock = useChatScrollFlag(dockFlags, "isUnderDock", false);
+  // With the glass under the row, the dictation bar fades in and out where it belongs on screen, against the shell's own travel: riding
   // the shell's moving edge it would cross the row's labels.
   const expandedWithoutBar = useRef(isExpanded);
   if (!dictationBelow) expandedWithoutBar.current = isExpanded;
-  const barPresence = scrolledUp ? { opacity: 0, y: expandedWithoutBar.current ? -DICTATION_BAR_H : -DICTATION_PILL_GROWTH, ...SHELL_SPRING } : undefined;
-  const dockReach = scrolledUp && !rounded ? DOCK_HELD_REACH : 0;
-  const dockPillDrawn = useDockPillDrawn(scrolledUp && rounded);
+  const barPresence = underDock ? { opacity: 0, y: expandedWithoutBar.current ? -DICTATION_BAR_H : -DICTATION_PILL_GROWTH, ...SHELL_SPRING } : undefined;
+  const dockReach = underDock && !rounded ? DOCK_HELD_REACH : 0;
+  const dockPillDrawn = useDockPillDrawn(underDock && rounded);
   const addTitle = t("app.chat.composer.add");
   const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
@@ -671,7 +675,7 @@ function ComposerImpl({
           pb={1 + dockReach}
           mb={-dockReach}
           radius={radius}
-          fx={composerGroupGlass(tokens, { spacing: dockPillDrawn ? DOCK_PILL_SPACING : undefined, veil: scrolledUp ? DOCK_VEIL : undefined })}
+          fx={composerGroupGlass(tokens, { spacing: dockPillDrawn ? DOCK_PILL_SPACING : undefined, veil: underDock ? DOCK_VEIL : undefined })}
           fill={chromeGlass(tokens).composer.fill}
           border={isDragOver ? look.dragBorder : chromeGlass(tokens).composer.border}
           shadows={isDragOver ? look.dragRing : chromeGlass(tokens).composer.shadows}
@@ -734,7 +738,7 @@ function ComposerImpl({
       {/* At the composer's lower edge, taking no room: the edge that stays put as the composer grows. */}
       {dockFlags ? (
         <box w="full" maxW={shellMaxW} h={0} mt={-COMPOSER_GAP}>
-          <ComposerDockPill at={!scrolledUp ? "away" : rounded ? "out" : "held"} drawn={dockPillDrawn} />
+          <ComposerDockPill at={!underDock ? "away" : rounded ? "out" : "held"} near={underDock || rounded} drawn={dockPillDrawn} />
         </box>
       ) : null}
       {previewScreenshot && previewScreenshotIndex !== null ? <ScreenshotPreviewOverlay screenshot={previewScreenshot} index={previewScreenshotIndex} onClose={closeScreenshotPreview} /> : null}

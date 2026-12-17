@@ -44,6 +44,7 @@ import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
+import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
 
 export type { ChatColumnProps };
 
@@ -76,7 +77,6 @@ const reportColumn = (r: Layout) => {
 
 const COMPOSER_OVERLAP = 12;
 const COMPOSER_GROUND_RISE = 8;
-const COMPOSER_BOTTOM = 10;
 const SCROLL_BUTTON_SIZE = 32;
 const SCROLL_BUTTON_BOTTOM = 28;
 const SCROLLBAR_W = 10;
