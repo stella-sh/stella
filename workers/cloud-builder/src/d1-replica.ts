@@ -1,4 +1,6 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, waitUntil } from "cloudflare:workers";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
+import { log } from "./build-session/shared/keys.js";
 
 export type D1Reader = Pick<D1DatabaseSession, "prepare" | "batch">;
 
@@ -15,4 +17,134 @@ export class D1ReplicaReader extends DurableObject<Cloudflare.Env> {
     const results = await session.batch(reads.map(({ sql, params }) => session.prepare(sql).bind(...params)));
     return results.every((result) => result.meta.served_by_primary === false) ? results : null;
   }
+
+  async skipUntil(untilMs: number): Promise<void> {
+    await this.ctx.storage.put("skipUntil", untilMs);
+  }
+
+  async skipping(): Promise<boolean> {
+    return Date.now() < ((await this.ctx.storage.get<number>("skipUntil")) ?? 0);
+  }
 }
+
+const skipsOf = (env: Pick<Cloudflare.Env, "D1_REPLICA_READERS">, userId: string) =>
+  env.D1_REPLICA_READERS.getByName(`skips:${userId}`);
+
+/** Sends an account's reads to the primary only, for when its owner gate couldn't be told that a session ended. */
+export const skipReplicasFor = async (
+  env: Pick<Cloudflare.Env, "D1_REPLICA_READERS">,
+  userId: string,
+  forMs: number,
+): Promise<void> => {
+  if (env.D1_REPLICA_READERS) await skipsOf(env, userId).skipUntil(Date.now() + forMs);
+};
+
+export const replicasSkippedFor = async (
+  env: Pick<Cloudflare.Env, "D1_REPLICA_READERS">,
+  userId: string,
+): Promise<boolean> => await skipsOf(env, userId).skipping();
+
+type ReplicaEnv = Pick<Cloudflare.Env, "DB" | "D1_REPLICA_READERS">;
+
+const REGIONS = ["enam", "weur"] as const satisfies readonly DurableObjectLocationHint[];
+const WARM_EVERY_MS = 30_000;
+
+const readFrom = async (env: ReplicaEnv, region: (typeof REGIONS)[number], reads: Read[]): Promise<D1Result[]> => {
+  const results = await env.D1_REPLICA_READERS.getByName(region, { locationHint: region }).read(reads);
+  if (!results) throw new Error("D1 sent the read to the primary.");
+  return results as D1Result[];
+};
+
+const readReplicas = async (env: ReplicaEnv, reads: Read[]): Promise<D1Result[]> =>
+  await Promise.any(REGIONS.map((region) => readFrom(env, region, reads)));
+
+class ReplicaStatement {
+  constructor(
+    readonly env: ReplicaEnv,
+    readonly sql: string,
+    readonly params: unknown[] = [],
+  ) {}
+  bind(...params: unknown[]): ReplicaStatement {
+    return new ReplicaStatement(this.env, this.sql, params);
+  }
+  async all(): Promise<D1Result | undefined> {
+    return (await readReplicas(this.env, [this.read]))[0];
+  }
+  async first(): Promise<unknown> {
+    return (await this.all())?.results[0] ?? null;
+  }
+  get read(): Read {
+    return { sql: this.sql, params: this.params };
+  }
+}
+
+const replicaOf = (env: ReplicaEnv): D1Reader =>
+  ({
+    prepare: (sql: string) => new ReplicaStatement(env, sql),
+    batch: async (statements: ReplicaStatement[]) =>
+      await readReplicas(env, statements.map((statement) => statement.read)),
+  }) as unknown as D1Reader;
+
+let warmedAt = 0;
+
+/** D1 sends a region's reads to the primary until its replica has seen some, which is too late once the primary is stuck. */
+const keepReplicasWarm = (env: ReplicaEnv): void => {
+  const now = Date.now();
+  if (now - warmedAt < WARM_EVERY_MS) return;
+  warmedAt = now;
+  waitUntil(Promise.allSettled(REGIONS.map((region) => readFrom(env, region, [{ sql: "SELECT 1", params: [] }]))));
+};
+
+type Answer<T> = { from: "primary" | "replica"; value: T };
+
+/**
+ * The primary's answer, or a read replica's once the primary has failed or been silent for `waitMs`.
+ * D1 can hold every query to a primary for tens of seconds without an error. A replica can lag behind it,
+ * so `replica` returns null for whatever only the primary may decide. A deployment without the binding uses
+ * the primary only.
+ */
+export const primaryOrReplica = async <T>(
+  read: string,
+  env: ReplicaEnv,
+  primary: Promise<T>,
+  replica: (db: D1Reader) => Promise<T | null>,
+  waitMs = 1_000,
+): Promise<T> => {
+  if (!env.D1_REPLICA_READERS) return await primary;
+  keepReplicasWarm(env);
+  let failure: { error: unknown } | null = null;
+  const fromPrimary = primary.then(
+    (value): Answer<T> => ({ from: "primary", value }),
+    (error: unknown) => {
+      failure = { error };
+      return null;
+    },
+  );
+  let stopTimer = (): void => undefined;
+  const silent = new Promise<null>((resolve) => {
+    stopTimer = forkDelayed(waitMs, () => resolve(null));
+  });
+  const early = await Promise.race([fromPrimary, silent]);
+  stopTimer();
+  if (early) return early.value;
+  const fromReplica = (async (): Promise<Answer<T> | null> => {
+    const value = await replica(replicaOf(env));
+    return value === null ? null : { from: "replica", value };
+  })().catch((error: unknown) => {
+    log("info", "d1_replica_unavailable", { read, message: error instanceof Error ? error.message : String(error) });
+    return null;
+  });
+  const answer = await Promise.race([
+    fromPrimary.then((found) => found ?? fromReplica),
+    fromReplica.then((found) => found ?? fromPrimary),
+  ]);
+  if (!answer) throw (failure as { error: unknown } | null)?.error;
+  if (answer.from === "replica") log("info", "d1_replica_answered", { read, primaryFailed: failure !== null });
+  return answer.value;
+};
+
+export const readPrimaryOrReplica = async <T>(
+  read: string,
+  env: ReplicaEnv & { DB: D1Database },
+  query: (db: D1Reader) => Promise<T>,
+): Promise<T> => await primaryOrReplica(read, env, query(env.DB), query);

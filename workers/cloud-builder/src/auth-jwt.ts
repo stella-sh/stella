@@ -4,6 +4,7 @@ import { withInfrastructureDeadline } from "./build-session/shared/keys.js";
 import { patientD1 } from "./patient-d1.js";
 import { admitSession, ownerGateRevocations, type RevocationSource } from "./session-revocation.js";
 import { HYBRID_JWS_ALGORITHM, HYBRID_JWS_LABELS, verifyHybridJwsSignature } from "@stella/contracts/hybrid-jws";
+import { readPrimaryOrReplica } from "./d1-replica.js";
 import { hybridSessionJwk, hybridSessionJwt, hybridSessionSigner } from "./auth/session-jwt.js";
 
 export type VerifiedToken = {
@@ -120,15 +121,15 @@ const JWKS_GRACE_PERIOD_MS = 3600 * 24 * 30 * 1000;
 
 const loadPublicJwksDirect = async (env: Cloudflare.Env): Promise<{ keys: unknown[] } | null> => {
   if (!env.DB) return null;
-  const rows = await env.DB.prepare(
-    'SELECT "id", "publicKey", "alg", "crv", "expiresAt" FROM "jwks"',
-  ).all<{
-    id: string;
-    publicKey: string;
-    alg: string | null;
-    crv: string | null;
-    expiresAt: string | number | null;
-  }>();
+  const rows = await readPrimaryOrReplica("public-jwks", { ...env, DB: env.DB }, (db) =>
+    db.prepare('SELECT "id", "publicKey", "alg", "crv", "expiresAt" FROM "jwks"').all<{
+      id: string;
+      publicKey: string;
+      alg: string | null;
+      crv: string | null;
+      expiresAt: string | number | null;
+    }>(),
+  );
   if (!rows.results?.length) return null;
   const now = Date.now();
   const keys: unknown[] = [];

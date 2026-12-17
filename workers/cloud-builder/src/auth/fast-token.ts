@@ -1,6 +1,7 @@
 import { makeSignature, symmetricDecrypt, type SecretConfig } from "better-auth/crypto";
 import { importJWK, SignJWT } from "jose";
 import { bearerCredential } from "../../../shared/bearer.js";
+import { primaryOrReplica, type D1Reader } from "../d1-replica.js";
 import type { BetterAuthKeys } from "../secret-rotation.js";
 import { ownerModeRefusesAuthPath } from "../selfhost/owner-mode.js";
 import {
@@ -11,6 +12,7 @@ import {
   STELLA_JWT_TTL_SECONDS,
   stellaJwtClaims,
 } from "./config.js";
+import { REPLICA_NEWEST_WRITE_SQL, replicaSessionLive } from "./replica-session.js";
 import { hybridSessionSigner, signHybridSessionJwt } from "./session-jwt.js";
 
 const SESSION_EXPIRES_IN_MS = SESSION_EXPIRES_IN_SECONDS * 1000;
@@ -119,6 +121,7 @@ const signingKeyFor = async (row: JwksRow, keys: BetterAuthKeys): Promise<Signin
 
 type SessionUserRow = {
   sessionId: string;
+  createdAt: string | number;
   expiresAt: string | number;
   userId: string;
   email: string | null;
@@ -149,21 +152,44 @@ export const tryFastAuthToken = async (
   const expectedSig = await makeSignature(sessionToken, keys.current);
   if (!constantTimeEqual(presentedSig, expectedSig)) return null;
 
-  const [sessionResult, jwksResult] = await env.DB.batch([
-    env.DB.prepare(
-      'SELECT s."id" AS sessionId, s."expiresAt" AS expiresAt, u."id" AS userId, u."email" AS email, u."isAnonymous" AS isAnonymous, u."identityLevel" AS identityLevel FROM "session" s INNER JOIN "user" u ON u."id" = s."userId" WHERE s."token" = ? LIMIT 1',
+  const reads = (db: D1Reader) => [
+    db.prepare(
+      'SELECT s."id" AS sessionId, s."createdAt" AS createdAt, s."expiresAt" AS expiresAt, u."id" AS userId, u."email" AS email, u."isAnonymous" AS isAnonymous, u."identityLevel" AS identityLevel FROM "session" s INNER JOIN "user" u ON u."id" = s."userId" WHERE s."token" = ? LIMIT 1',
     ).bind(sessionToken),
-    env.DB.prepare('SELECT "id", "privateKey", "alg", "createdAt", "expiresAt" FROM "jwks"'),
-  ]);
+    db.prepare('SELECT "id", "privateKey", "alg", "createdAt", "expiresAt" FROM "jwks"'),
+  ];
+  return await primaryOrReplica(
+    "auth-token",
+    env,
+    env.DB.batch(reads(env.DB)).then((results) => issueToken(env, keys, issuer, results, "primary")),
+    async (db) =>
+      await issueToken(env, keys, issuer, await db.batch([...reads(db), db.prepare(REPLICA_NEWEST_WRITE_SQL)]), "replica"),
+  );
+};
+
+const issueToken = async (
+  env: Cloudflare.Env,
+  keys: BetterAuthKeys,
+  issuer: string,
+  [sessionResult, jwksResult, newestWrite]: D1Result[],
+  source: "primary" | "replica",
+): Promise<Response | null> => {
   const row = (sessionResult?.results?.[0] ?? null) as SessionUserRow | null;
   if (!row) return null;
   const nowMs = Date.now();
 
   // Better Auth's getSession: an expired session is deleted and refused, and
-  // one past `updateAge` is extended (a write plus a new set-auth-token).
+  // one past `updateAge` is extended (a write plus a new set-auth-token), which
+  // a replica can't do: the session is still good, so the next call extends it.
   const expiresAtMs = parseDbTimeMs(row.expiresAt);
   if (expiresAtMs === null || expiresAtMs < nowMs) return null;
-  if (expiresAtMs - SESSION_EXPIRES_IN_MS + SESSION_UPDATE_AGE_MS <= nowMs) return null;
+  if (source === "primary") {
+    if (expiresAtMs - SESSION_EXPIRES_IN_MS + SESSION_UPDATE_AGE_MS <= nowMs) return null;
+  } else {
+    const session = { sessionId: row.sessionId, userId: row.userId, createdAtMs: parseDbTimeMs(row.createdAt) ?? Number.NaN };
+    const newestWriteAt = (newestWrite?.results?.[0] as { at?: unknown } | undefined)?.at;
+    if (!(await replicaSessionLive(env, session, newestWriteAt))) return null;
+  }
 
   const iat = Math.floor(nowMs / 1000);
   const user = {

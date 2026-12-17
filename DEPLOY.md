@@ -244,6 +244,9 @@ cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, sites-host: bun run deploy:production
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
+# D1 read replication (dash: the database > Settings) stays on for stella-v2-dev and stella-v2-prod: sign-in
+#   reads fall back to a replica while the primary is stuck. Logs: `d1_replica_answered` each time one answers,
+#   `d1_replica_unavailable` when none could (replication off, or too new to have seen traffic).
 # canvas-share: redeploy with every desktop release. It bundles the Views runtime, so a stale one can't open
 #   newer Views (shared links and cloud first pictures say "This view couldn't load"), even when its own files
 #   didn't change. Set VITE_STELLA_BACKEND_URL, VITE_STELLA_APPS_AUTH_HOST, VITE_CANVAS_SHARE_BASE_URL and
