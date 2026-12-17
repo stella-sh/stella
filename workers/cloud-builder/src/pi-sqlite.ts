@@ -42,6 +42,9 @@ function install(sql: SqlStorage, table: string, column: string) {
       AFTER ${change === "UPDATE" ? `UPDATE OF ${column}` : change} ON ${table}
       WHEN substr(OLD.${column}, 1, ${PI_CHUNK_PREFIX.length}) = '${PI_CHUNK_PREFIX}'
       ${change === "UPDATE" ? `AND OLD.${column} IS NOT NEW.${column}` : ""}
+      ${table === "document_revisions" && change === "DELETE"
+        ? "AND NOT EXISTS (SELECT 1 FROM stella_pi_chunks WHERE id = json_extract(OLD.content, '$.$stellaPiChunks') AND part = -1)"
+        : ""}
       BEGIN DELETE FROM stella_pi_chunks WHERE id = json_extract(OLD.${column}, '$.$stellaPiChunks'); END`);
   }
 }
@@ -120,7 +123,39 @@ export function clearPendingPiDetails(sql: SqlStorage): void {
   }
 }
 
-function spillValue(sql: SqlStorage, table: string, column: string, recordId: Cell, value: string): string {
+// Pi replaces the entire base of a latest-history document every 32 changes.
+// During that one transaction, keep the prior base's parts available for its
+// replacement. The -1 pin is never visible to a reader: either the transaction
+// rolls back, or we unpin (and reclaim every unused part) before committing.
+// The committed marker, rows and deletion behavior are unchanged for old builds.
+const CLEAR_REVISIONS = "DELETE FROM document_revisions WHERE document_id IN (SELECT value FROM json_each(?))";
+type Pinned = Map<number, string>;
+
+function retainBases(sql: SqlStorage, ids: string, pinned: Pinned): void {
+  const rows = sql.exec<{ document_id: number; content: string }>(
+    `SELECT document_id, content FROM document_revisions
+      WHERE document_id IN (SELECT value FROM json_each(?)) AND kind = 'base'
+        AND substr(content, 1, ?) = ?`, ids, PI_CHUNK_PREFIX.length, PI_CHUNK_PREFIX,
+  ).toArray();
+  if (!rows.length) return;
+  // Existing objects may have installed the original unconditional cleanup.
+  const trigger = "stella_pi_document_revisions_DELETE";
+  const ddl = sql.exec<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", trigger).next().value;
+  if (!ddl?.sql.includes("part = -1")) {
+    sql.exec("DROP TRIGGER IF EXISTS stella_pi_document_revisions_DELETE");
+    install(sql, "document_revisions", "content");
+  }
+  for (const { document_id, content } of rows) {
+    if (pinned.has(document_id)) continue;
+    const id = (JSON.parse(content) as Marker).$stellaPiChunks;
+    sql.exec("INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, -1, X'')", id);
+    pinned.set(document_id, id);
+  }
+}
+
+function spillValue(
+  sql: SqlStorage, table: string, column: string, recordId: Cell, value: string, pinned?: Pinned,
+): string {
   if (value.includes("$stellaPiDetails")) {
     const marker = attach(sql, table, recordId, value);
     if (marker !== value) return marker;
@@ -129,22 +164,37 @@ function spillValue(sql: SqlStorage, table: string, column: string, recordId: Ce
   // Bound temporary memory too: do not materialize the whole UTF-8 payload.
   if (value.length <= INLINE_BYTES && encoder.encode(value).byteLength <= INLINE_BYTES) return value;
   install(sql, table, column);
-  const id = crypto.randomUUID();
+  const previous = typeof recordId === "number" ? pinned?.get(recordId) : undefined;
+  const id = previous ?? crypto.randomUUID();
   const block = new Uint8Array(PART_BYTES);
   let bytes = 0;
   let parts = 0;
+  // An append to the agents map needn't shift every part of the calls map.
+  // These are byte-layout hints only, never instructions for parsing a record.
+  const calls = table === "document_revisions" ? value.indexOf(',"calls":{') : -1;
   for (let start = 0; start < value.length;) {
-    const { read, written } = encoder.encodeInto(value.slice(start, start + PART_BYTES + 1), block);
-    sql.exec("INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, ?, ?)",
+    const stop = Math.min(start + PART_BYTES + 1, calls > start ? calls : value.length);
+    const { read, written } = encoder.encodeInto(value.slice(start, stop), block);
+    sql.exec(previous
+      ? "INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, ?, ?) ON CONFLICT(id, part) DO UPDATE SET data=excluded.data WHERE data IS NOT excluded.data"
+      : "INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, ?, ?)",
       id, parts++, written === block.length ? block.buffer : block.slice(0, written).buffer);
     start += read;
     bytes += written;
+  }
+  if (previous) {
+    sql.exec("DELETE FROM stella_pi_chunks WHERE id = ? AND (part = -1 OR part >= ?)", id, parts);
+    pinned!.delete(recordId as number);
   }
   console.info(JSON.stringify({ event: "pi_sqlite_spill", table, column, bytes, parts }));
   return "\n" + JSON.stringify({ $stellaPiChunks: id, bytes, parts } satisfies Marker);
 }
 
-function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
+function spill(sql: SqlStorage, query: string, bindings: Cell[], pinned?: Pinned): void {
+  if (pinned && query === CLEAR_REVISIONS && typeof bindings[0] === "string") {
+    retainBases(sql, bindings[0], pinned);
+    return;
+  }
   if (!bindings.some((v) => typeof v === "string" && (v.length > INLINE_BYTES / 3 || v.includes("$stellaPiDetails")))) return;
   const insert = /^INSERT INTO (conversations|entries|tasks|submissions|documents|document_revisions) \(([^)]+)\) (?:VALUES|SELECT) /i.exec(query);
   const scrub = /^UPDATE entries SET head = \?, record = \? WHERE id = \?/i.test(query);
@@ -165,7 +215,7 @@ function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
     for (const row of rows) {
       const value = row[offset];
       if (typeof value !== "string") continue;
-      const next = spillValue(sql, table, column, row[0]!, value);
+      const next = spillValue(sql, table, column, row[0]!, value, table === "document_revisions" && row[2] === "base" ? pinned : undefined);
       if (next !== value) {
         row[offset] = next;
         changed = true;
@@ -177,7 +227,8 @@ function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
   for (let i = offset; i < bindings.length; i += columns.length) {
     const value = bindings[i];
     if (typeof value !== "string") continue;
-    bindings[i] = spillValue(sql, table, column, bindings[scrub ? 2 : i - offset]!, value);
+    bindings[i] = spillValue(sql, table, column, bindings[scrub ? 2 : i - offset]!, value,
+      table === "document_revisions" && bindings[i - offset + 2] === "base" ? pinned : undefined);
   }
 }
 
@@ -198,11 +249,22 @@ export function piStorage(storage: DurableObjectStorage): DurableObjectSqliteSto
       if (typeof row.content === "string") row.content = readPiJson(sql, row.content);
       return row;
     };
+    let pinned: Pinned | undefined;
     store = {
-      transaction: (closure) => storage.transaction(closure),
+      transaction: (closure) => storage.transaction(async () => {
+        pinned = new Map();
+        try {
+          const result = await closure();
+          // A replacement may fit inline, or the document may be retired.
+          for (const id of pinned.values()) sql.exec("DELETE FROM stella_pi_chunks WHERE id = ?", id);
+          return result;
+        } finally {
+          pinned = undefined;
+        }
+      }),
       sql: {
         exec(query, ...bindings) {
-          spill(sql, query, bindings);
+          spill(sql, query, bindings, pinned);
           const cursor = sql.exec(query, ...bindings);
           return {
             next() {
