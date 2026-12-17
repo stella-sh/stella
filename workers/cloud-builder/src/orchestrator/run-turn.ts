@@ -764,13 +764,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
                   if (activeGrant) activeGrant.assertValid();
                   else {
                     const policyStartedAt = performance.now();
+                    const generation = turn.ownerPurgeGeneration;
+                    const leaseId = turn.ownerPurgeLeaseId;
                     await requireCloudContext(
                       "agent_home_memory",
-                      this.ownerGate(turn.ownerId).assertMemoryPolicy(
-                        memoryPreference,
-                        turn.ownerPurgeGeneration,
-                        turn.ownerPurgeLeaseId,
-                        turn.turnId,
+                      this.depthRecovery.run("turn-policy", () =>
+                        this.ownerGate(turn.ownerId).assertMemoryPolicy(memoryPreference, generation, leaseId, turn.turnId),
                       ),
                     );
                     log("info", "chat_model_dispatch_prepared", {

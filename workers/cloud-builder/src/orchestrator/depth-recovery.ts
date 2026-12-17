@@ -61,6 +61,10 @@ export class DepthRecovery {
     }
   }
 
+  get waiting(): boolean {
+    return this.#waiting.size !== 0;
+  }
+
   async rearm(): Promise<void> {
     if (this.#waiting.size) await this.#arm();
   }
