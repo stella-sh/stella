@@ -696,20 +696,9 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..eda629abc006ed5e5b2a3aafb69df51a50cc3235
 --- /dev/null
 +++ b/dist/harness/request-release.js
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,39 @@
 +/** The request body fields that carry the transcript, across the providers' formats. */
 +const TRANSCRIPT_FIELDS = ["input", "messages", "contents", "instructions", "system", "tools"];
-+/** Characters of text in a JSON value, near enough to its serialized size to budget memory by. */
-+function textSize(value) {
-+    if (typeof value === "string")
-+        return value.length;
-+    if (value === null || typeof value !== "object")
-+        return 8;
-+    let size = 2;
-+    for (const key in value)
-+        size += key.length + 4 + textSize(value[key]);
-+    return size;
-+}
 +const forget = (body) => {
 +    if (body === null || typeof body !== "object")
 +        return;
@@ -718,22 +707,21 @@ index 0000000000000000000000000000000000000000..eda629abc006ed5e5b2a3aafb69df51a
 +            body[field] = undefined;
 +};
 +/**
-+ * Request options that end the phase's context hold (`HarnessSettings.acquireContext`) once the provider has the whole
-+ * request, and drop what the request was built from: a reply can stream for minutes, with many at once. The host's
++ * Drop the transcript once uploaded without releasing admission. The provider may keep streaming for minutes; the
++ * request must occupy its place until then even though its transcript need not stay in memory. The host's
 + * transport calls `onRequestSent` when the body has left; without that, a successful response does it. `messages` is
 + * emptied in place, since every layer below shares the array. Without a hold, nothing is dropped.
 + */
 +export function releaseOnceSent(runtime, model, messages, options) {
 +    let payload;
-+    const sent = (body, bytes = 0) => {
++    const sent = (body) => {
 +        if (!runtime.transcript.held() || payload === undefined)
 +            return;
-+        const size = Math.max(textSize(payload), bytes);
 +        messages.length = 0;
 +        forget(payload);
 +        forget(body);
 +        payload = undefined;
-+        runtime.transcript.release(size);
++        runtime.transcript.drop();
 +    };
 +    return {
 +        ...options,
@@ -839,7 +827,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2597,7 +2620,27 @@ export class TaskScheduler {
+@@ -2597,7 +2620,28 @@ export class TaskScheduler {
          };
          const settings = this.#settings;
          const models = this.#models;
@@ -853,13 +841,14 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
 +                if (release !== undefined)
 +                    invocation.controller.signal.throwIfAborted();
 +            },
-+            release: (size) => {
++            drop: () => this.#dropContext(invocation.conversationId),
++            release: () => {
 +                if (release === undefined)
 +                    return;
 +                const end = release;
 +                release = undefined;
 +                this.#dropContext(invocation.conversationId);
-+                end(size);
++                end();
 +            },
 +        };
          const runtime = {
@@ -1161,7 +1150,7 @@ index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12
 +    /** Hard limit including active ranges. Eviction never changes the durable transcript. */
 +    readonly contextCacheLimit?: number;
 +    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
-+    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<((size?: number) => void) | undefined>;
++    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<(() => void) | undefined>;
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
