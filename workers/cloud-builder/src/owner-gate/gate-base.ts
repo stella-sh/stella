@@ -158,7 +158,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected async purgeOwnerPass(
     mode: OwnerPurgeMode,
     requestId: string,
-  ): Promise<{ pending: string[]; progressed?: boolean }> {
+  ): Promise<{ pending: string[]; progressed?: boolean; retryAt?: number }> {
     const { runOwnerPurge } = await import("../owner-purge.js");
     this.runningPurges.set(requestId, (this.runningPurges.get(requestId) ?? 0) + 1);
     try {
@@ -174,7 +174,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     runOwnerPurge: typeof import("../owner-purge.js").runOwnerPurge,
     mode: OwnerPurgeMode,
     requestId: string,
-  ): Promise<{ pending: string[]; progressed?: boolean }> {
+  ): Promise<{ pending: string[]; progressed?: boolean; retryAt?: number }> {
     return await runOwnerPurge({
       env: this.env as unknown as import("../build-session/shared/env.js").Env,
       ownerId: this.ownerId(),
@@ -801,7 +801,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   >;
   abstract purgeOwnerData(input: {
     mode: OwnerPurgeMode;
-  }): Promise<{ pending: string[]; progressed: boolean }>;
+  }): Promise<{ pending: string[]; progressed: boolean; retryAt?: number }>;
   abstract eraseOwnerDatabase(): Promise<{ done: boolean; waiting?: "stripe" }>;
   /** Makes sure an alarm fires no later than `at`, subject to minimum-delay guard (never delayed by non-urgent alarm-rate caps). */
   protected abstract armSoonDrainBackstop(at: number): Promise<void>;

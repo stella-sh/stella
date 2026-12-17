@@ -186,13 +186,23 @@ const PURGE_WAIT_LOUD_AFTER = 12;
 const runAccountPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { purge } = readOwnerState(ctx.db);
   if (!purge) return;
-  const { pending, progressed } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
+  const { pending, progressed, retryAt } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
   if (pending.length > 0) {
     const previous = (payload as { waits?: unknown } | null)?.waits;
+    const prior = typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0;
     // A pass that erased a bounded slice and stopped carries on at once, not after a backoff.
-    const waits = progressed ? 0 : (typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0) + 1;
+    const waits = progressed ? 0 : prior + 1;
     if (progressed) {
       ctx.jobs.schedule(ACCOUNT_PURGE_JOB, ctx.now, { waits }, { id: ACCOUNT_PURGE_JOB_ID });
+      return;
+    }
+    if (retryAt !== undefined) {
+      // Nothing failed: every pending step only waits for a time (Drive's last sweep after the upload grant). The
+      // next pass is due then, not on a backoff that keeps waking the account meanwhile. PURGE_WAIT_MAX_MS keeps a
+      // long wait rejoining its fence well within the fence's takeover window.
+      const at = Math.min(ctx.now + PURGE_WAIT_MAX_MS, Math.max(ctx.now + PURGE_WAIT_BASE_MS, retryAt));
+      log("info", "owner_purge_waiting", { mode: purge.mode, pending, until: new Date(at).toISOString() });
+      ctx.jobs.schedule(ACCOUNT_PURGE_JOB, at, { waits: prior }, { id: ACCOUNT_PURGE_JOB_ID });
       return;
     }
     log(waits >= PURGE_WAIT_LOUD_AFTER ? "error" : "info", "owner_purge_waiting", {

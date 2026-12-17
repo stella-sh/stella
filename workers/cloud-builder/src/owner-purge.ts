@@ -15,6 +15,8 @@ export type OwnerPurgePass = {
   pending: string[];
   /** The pass stopped after a bounded slice of the account database's erase; run the next one at once. */
   progressed?: boolean;
+  /** Every pending step only waits for a time (an upload grant expiring): the next pass is due then, not sooner. */
+  retryAt?: number;
 };
 
 export type OwnerPurgeFenceHandle = {
@@ -93,7 +95,7 @@ export const runOwnerPurge = async (input: {
   mode: OwnerPurgeMode;
   requestId: string;
   slackConversations: () => string[];
-  purgeOwnerData: () => Promise<{ pending: string[]; progressed: boolean }>;
+  purgeOwnerData: () => Promise<{ pending: string[]; progressed: boolean; retryAt?: number }>;
   /** Account deletion's last step: erases every table and key of the owner's object not kept on purpose. */
   /** waiting: an outside step (closing the Stripe customer) failed and nothing was erased; retried on the next pass. */
   eraseOwnerDatabase: () => Promise<{ done: boolean; waiting?: "stripe" }>;
@@ -109,6 +111,7 @@ export const runOwnerPurge = async (input: {
   );
   const pending: string[] = [];
   let ownerDataProgressed = false;
+  let ownerDataRetryAt: number | undefined;
   if (mode === "delete") {
     try {
       if (!(await deleteOwnerWorlds(env, ownerId, input.slackConversations()))) return { pending: ["worlds"] };
@@ -130,6 +133,7 @@ export const runOwnerPurge = async (input: {
     pending.push(...ownerData.pending.map((domain) => `owner-data:${domain}`));
     // A domain that got through a bounded slice (agent sessions of a large conversation) carries on at once.
     if (ownerData.progressed) ownerDataProgressed = true;
+    ownerDataRetryAt = ownerData.retryAt;
   } catch (error) {
     pending.push("owner-data");
     log("error", "owner_storage_purge_step_failed", { store: "owner-data", message: errorMessage(error) });
@@ -156,6 +160,13 @@ export const runOwnerPurge = async (input: {
       log("error", "owner_storage_purge_step_failed", { store: "owner-database", message: errorMessage(error) });
     }
   }
-  log("info", "owner_purge_pass", { mode, deleted: storage.deleted, pending });
-  return { pending, ...(progressed || ownerDataProgressed ? { progressed: true } : {}) };
+  // Only owner data can wait for a time; any other pending step (a failure, a store still deleting) keeps the backoff.
+  const waitsOnly = ownerDataRetryAt !== undefined && pending.length > 0 && pending.every((step) => step.startsWith("owner-data:"));
+  const retryAt = waitsOnly && !progressed && !ownerDataProgressed ? ownerDataRetryAt : undefined;
+  log("info", "owner_purge_pass", { mode, deleted: storage.deleted, pending, ...(retryAt !== undefined ? { retryAt } : {}) });
+  return {
+    pending,
+    ...(progressed || ownerDataProgressed ? { progressed: true } : {}),
+    ...(retryAt !== undefined ? { retryAt } : {}),
+  };
 };
