@@ -2811,15 +2811,12 @@
       "active": "I bruk",
       "backLabel": "Tilbake til Innstillinger",
       "chatgptBrowserWaiting": "Fullfør påloggingen til ChatGPT i nettleseren.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Når du legger til en konto her, logges Stellas sky på Claude Code på Anthropics egen side. Hver datamaskin bruker sin egen Claude Code-pålogging.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Hele Claude Code-økter, inkludert verktøyutdata, synkroniseres til Stellas sky.",
       "claudeSyncNoteSelfHosted": "Hele Claude Code-økter, inkludert verktøyutdata, synkroniseres til Stella-serveren din.",
       "connectChatgpt": "Koble til ChatGPT-konto",
       "connectClaude": "Legg til Claude-konto",
       "connecting": "Kobler til…",
-      "continueAsChatgpt": "Fortsett med ChatGPT som {name}",
       "continueWithChatgpt": "Fortsett med ChatGPT-kontoen din",
       "enablePlanUsage": "Slå på bruk av ChatGPT-abonnement",
       "errorBody": "Noe gikk galt. Prøv igjen.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Bruk Claude- eller ChatGPT-abonnementet du allerede betaler for",
       "title": "Claude og ChatGPT",
       "useAccount": "Bruk denne kontoen",
-      "signedIn": "Logget inn",
-      "geminiNote": "Gemini bruker Google-abonnementet som er logget inn på hver datamaskin. Logg inn eller ut på den datamaskinen, under Innstillinger › AI-abonnementer."
+      "geminiNote": "Gemini bruker Google-abonnementet som er logget inn på hver datamaskin. Logg inn eller ut fra Konto-menyen på den datamaskinen."
     },
     "login": {
       "appleCompleteFailed": "Apple-innlogging kunne ikke fullføres.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Abonnement og bruk",
       "theme": "Tema",
-      "phone": "Stella på telefonen din"
+      "phone": "Stella på telefonen din",
+      "add": "Legg til",
+      "upgrade": "Oppgrader",
+      "managePlan": "Administrer",
+      "back": "Tilbake {when}",
+      "usedUp": "Brukt opp",
+      "left": "{percent} igjen"
     },
     "cloudStartup": {
       "title": "Stella kunne ikke starte chatten"
@@ -5266,7 +5268,8 @@
       "automatic": "Automatisk",
       "thisComputer": "Denne datamaskinen",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktiver en datamaskin…"
+      "enableComputer": "Aktiver en datamaskin…",
+      "turnOn": "Slå på"
     },
     "stellaMenu": {
       "showPet": "Vis kjæledyr",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Kunne ikke kode bildet",
       "loadFailed": "Kunne ikke laste inn bildet for kopiering"
+    },
+    "devicesPage": {
+      "worksOn": "Stella jobber på"
     }
   },
   "sidebar": {

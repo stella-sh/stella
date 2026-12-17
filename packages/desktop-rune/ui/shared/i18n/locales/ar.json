@@ -2887,15 +2887,12 @@
       "active": "قيد الاستخدام",
       "backLabel": "العودة إلى الإعدادات",
       "chatgptBrowserWaiting": "أكمل تسجيل الدخول إلى ChatGPT في متصفحك.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "إضافة حساب هنا تسجّل دخول سحابة Stella إلى Claude Code عبر صفحة Anthropic نفسها. يستخدم كل كمبيوتر تسجيل دخول Claude Code الخاص به.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "تتم مزامنة جلسات Claude Code الكاملة، بما فيها مخرجات الأدوات، مع سحابة Stella.",
       "claudeSyncNoteSelfHosted": "تتم مزامنة جلسات Claude Code الكاملة، بما فيها مخرجات الأدوات، مع خادم Stella الخاص بك.",
       "connectChatgpt": "ربط حساب ChatGPT",
       "connectClaude": "إضافة حساب Claude",
       "connecting": "جارٍ الاتصال…",
-      "continueAsChatgpt": "المتابعة باستخدام ChatGPT باسم {name}",
       "continueWithChatgpt": "المتابعة باستخدام حساب ChatGPT الخاص بك",
       "enablePlanUsage": "تفعيل استخدام خطة ChatGPT",
       "errorBody": "حدث خطأ ما. حاول مرة أخرى.",
@@ -2937,8 +2934,7 @@
       "subtitle": "استخدم خطة Claude أو ChatGPT التي تدفع مقابلها بالفعل",
       "title": "Claude وChatGPT",
       "useAccount": "استخدام هذا الحساب",
-      "signedIn": "تم تسجيل الدخول",
-      "geminiNote": "يستخدم Gemini خطة Google المسجَّل الدخول بها على كل كمبيوتر. سجّل الدخول أو الخروج على ذلك الكمبيوتر من الإعدادات › خطط الذكاء الاصطناعي."
+      "geminiNote": "يستخدم Gemini خطة Google المسجَّل الدخول بها على كل كمبيوتر. سجّل الدخول أو الخروج من قائمة الحساب على ذلك الكمبيوتر."
     },
     "login": {
       "appleCompleteFailed": "تعذّر إكمال تسجيل الدخول عبر Apple.",
@@ -5405,7 +5401,13 @@
     "accountMenu": {
       "planUsage": "الخطة والاستخدام",
       "theme": "السمة",
-      "phone": "Stella على هاتفك"
+      "phone": "Stella على هاتفك",
+      "add": "إضافة",
+      "upgrade": "ترقية",
+      "managePlan": "إدارة",
+      "back": "يعود {when}",
+      "usedUp": "نفد",
+      "left": "متبقٍ {percent}"
     },
     "cloudStartup": {
       "title": "تعذّر على Stella بدء المحادثة"
@@ -5442,7 +5444,8 @@
       "automatic": "تلقائي",
       "thisComputer": "هذا الكمبيوتر",
       "deviceWithNote": "{name}، {note}",
-      "enableComputer": "تفعيل كمبيوتر…"
+      "enableComputer": "تفعيل كمبيوتر…",
+      "turnOn": "تشغيل"
     },
     "stellaMenu": {
       "showPet": "إظهار الرفيق",
@@ -5532,6 +5535,9 @@
     "mediaClipboard": {
       "encodeFailed": "تعذّر ترميز الصورة",
       "loadFailed": "تعذّر تحميل الصورة لنسخها"
+    },
+    "devicesPage": {
+      "worksOn": "تعمل Stella على"
     }
   },
   "sidebar": {

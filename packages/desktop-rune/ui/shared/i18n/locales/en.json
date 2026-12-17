@@ -2826,15 +2826,12 @@
       "active": "In use",
       "backLabel": "Back to Settings",
       "chatgptBrowserWaiting": "Finish signing in to ChatGPT in your browser.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Adding an account here signs Stella's cloud in to Claude Code on Anthropic's own page. Each computer uses its own Claude Code sign-in.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Full Claude Code sessions, including tool outputs, sync to Stella's cloud.",
       "claudeSyncNoteSelfHosted": "Full Claude Code sessions, including tool outputs, sync to your Stella server.",
       "connectChatgpt": "Connect ChatGPT account",
       "connectClaude": "Add Claude account",
       "connecting": "Connecting…",
-      "continueAsChatgpt": "Continue with ChatGPT as {name}",
       "continueWithChatgpt": "Continue with your ChatGPT account",
       "enablePlanUsage": "Enable ChatGPT plan use",
       "errorBody": "Something went wrong. Try again.",
@@ -2877,8 +2874,7 @@
       "subtitle": "Use the Claude or ChatGPT plan you already pay for",
       "title": "Claude & ChatGPT",
       "useAccount": "Use this account",
-      "signedIn": "Signed in",
-      "geminiNote": "Gemini uses the Google plan signed in on each computer. Sign in or out on that computer, in Settings › AI plans."
+      "geminiNote": "Gemini uses the Google plan signed in on each computer. Sign in or out from the Account menu on that computer."
     },
     "login": {
       "updatedSignInAgain": "Stella was updated. Sign in again to pick up where you left off.",
@@ -5317,7 +5313,13 @@
     "accountMenu": {
       "planUsage": "Plan & usage",
       "theme": "Theme",
-      "phone": "Stella on your phone"
+      "phone": "Stella on your phone",
+      "add": "Add",
+      "upgrade": "Upgrade",
+      "managePlan": "Manage",
+      "back": "Back {when}",
+      "usedUp": "Used up",
+      "left": "{percent} left"
     },
     "cloudStartup": {
       "title": "Stella couldn't start chat"
@@ -5354,7 +5356,8 @@
       "automatic": "Automatic",
       "thisComputer": "This computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Enable a computer…"
+      "enableComputer": "Enable a computer…",
+      "turnOn": "Turn on"
     },
     "stellaMenu": {
       "showPet": "Show pet",
@@ -5444,6 +5447,9 @@
     "mediaClipboard": {
       "encodeFailed": "Could not encode image",
       "loadFailed": "Could not load image for copy"
+    },
+    "devicesPage": {
+      "worksOn": "Stella works on"
     }
   },
   "sidebar": {

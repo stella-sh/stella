@@ -2792,15 +2792,12 @@
       "active": "Digunakan",
       "backLabel": "Kembali ke Pengaturan",
       "chatgptBrowserWaiting": "Selesaikan proses masuk ke ChatGPT di browser Anda.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Menambahkan akun di sini membuat cloud Stella masuk ke Claude Code di halaman Anthropic sendiri. Setiap komputer menggunakan login Claude Code-nya sendiri.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Sesi Claude Code lengkap, termasuk output alat, disinkronkan ke cloud Stella.",
       "claudeSyncNoteSelfHosted": "Sesi Claude Code lengkap, termasuk output alat, disinkronkan ke server Stella Anda.",
       "connectChatgpt": "Hubungkan akun ChatGPT",
       "connectClaude": "Tambahkan akun Claude",
       "connecting": "Menghubungkan…",
-      "continueAsChatgpt": "Lanjutkan dengan ChatGPT sebagai {name}",
       "continueWithChatgpt": "Lanjutkan dengan akun ChatGPT Anda",
       "enablePlanUsage": "Aktifkan penggunaan paket ChatGPT",
       "errorBody": "Terjadi kesalahan. Coba lagi.",
@@ -2842,8 +2839,7 @@
       "subtitle": "Gunakan paket Claude atau ChatGPT yang sudah Anda bayar",
       "title": "Claude & ChatGPT",
       "useAccount": "Gunakan akun ini",
-      "signedIn": "Sudah masuk",
-      "geminiNote": "Gemini memakai paket Google yang masuk di setiap komputer. Masuk atau keluar di komputer itu, di Pengaturan › Paket AI."
+      "geminiNote": "Gemini memakai paket Google yang masuk di setiap komputer. Masuk atau keluar dari menu Akun di komputer itu."
     },
     "login": {
       "appleCompleteFailed": "Proses masuk dengan Apple tidak dapat diselesaikan.",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "Paket & penggunaan",
       "theme": "Tema",
-      "phone": "Stella di ponselmu"
+      "phone": "Stella di ponselmu",
+      "add": "Tambah",
+      "upgrade": "Upgrade",
+      "managePlan": "Kelola",
+      "back": "Kembali {when}",
+      "usedUp": "Habis",
+      "left": "Sisa {percent}"
     },
     "cloudStartup": {
       "title": "Stella tidak dapat memulai chat"
@@ -5222,7 +5224,8 @@
       "automatic": "Otomatis",
       "thisComputer": "Komputer ini",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktifkan komputer…"
+      "enableComputer": "Aktifkan komputer…",
+      "turnOn": "Aktifkan"
     },
     "stellaMenu": {
       "showPet": "Tampilkan pendamping",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "Tidak dapat mengenkode gambar",
       "loadFailed": "Tidak dapat memuat gambar untuk disalin"
+    },
+    "devicesPage": {
+      "worksOn": "Stella bekerja di"
     }
   },
   "sidebar": {

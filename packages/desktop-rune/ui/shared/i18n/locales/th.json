@@ -2792,15 +2792,12 @@
       "active": "กำลังใช้",
       "backLabel": "กลับไปที่การตั้งค่า",
       "chatgptBrowserWaiting": "ลงชื่อเข้าใช้ ChatGPT ในเบราว์เซอร์ให้เสร็จ",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "การเพิ่มบัญชีที่นี่จะให้คลาวด์ของ Stella ลงชื่อเข้าใช้ Claude Code ผ่านหน้าของ Anthropic เอง คอมพิวเตอร์แต่ละเครื่องใช้การลงชื่อเข้าใช้ Claude Code ของตัวเอง",
-      "claudeSection": "Claude",
       "claudeSyncNote": "เซสชัน Claude Code ทั้งหมด รวมถึงผลลัพธ์ของเครื่องมือ จะซิงค์ไปยังคลาวด์ของ Stella",
       "claudeSyncNoteSelfHosted": "เซสชัน Claude Code ทั้งหมด รวมถึงผลลัพธ์ของเครื่องมือ จะซิงค์ไปยังเซิร์ฟเวอร์ Stella ของคุณ",
       "connectChatgpt": "เชื่อมต่อบัญชี ChatGPT",
       "connectClaude": "เพิ่มบัญชี Claude",
       "connecting": "กำลังเชื่อมต่อ…",
-      "continueAsChatgpt": "ดำเนินการต่อด้วย ChatGPT ในชื่อ {name}",
       "continueWithChatgpt": "ดำเนินการต่อด้วยบัญชี ChatGPT ของคุณ",
       "enablePlanUsage": "เปิดใช้แพ็กเกจ ChatGPT",
       "errorBody": "เกิดข้อผิดพลาด ลองอีกครั้ง",
@@ -2842,8 +2839,7 @@
       "subtitle": "ใช้แพ็กเกจ Claude หรือ ChatGPT ที่คุณจ่ายอยู่แล้ว",
       "title": "Claude และ ChatGPT",
       "useAccount": "ใช้บัญชีนี้",
-      "signedIn": "ลงชื่อเข้าใช้แล้ว",
-      "geminiNote": "Gemini ใช้แพ็กเกจ Google ที่ลงชื่อเข้าใช้ไว้ในคอมพิวเตอร์แต่ละเครื่อง ลงชื่อเข้าใช้หรือออกจากระบบที่คอมพิวเตอร์เครื่องนั้นใน การตั้งค่า › แพ็กเกจ AI"
+      "geminiNote": "Gemini ใช้แพ็กเกจ Google ที่ลงชื่อเข้าใช้ไว้ในคอมพิวเตอร์แต่ละเครื่อง ลงชื่อเข้าใช้หรือออกจากระบบได้จากเมนูบัญชีบนคอมพิวเตอร์เครื่องนั้น"
     },
     "login": {
       "appleCompleteFailed": "ทำการเข้าสู่ระบบด้วย Apple ให้เสร็จไม่ได้",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "แพ็กเกจและการใช้งาน",
       "theme": "ธีม",
-      "phone": "Stella บนมือถือของคุณ"
+      "phone": "Stella บนมือถือของคุณ",
+      "add": "เพิ่ม",
+      "upgrade": "อัปเกรด",
+      "managePlan": "จัดการ",
+      "back": "กลับมา {when}",
+      "usedUp": "ใช้หมดแล้ว",
+      "left": "เหลือ {percent}"
     },
     "cloudStartup": {
       "title": "Stella เริ่มแชทไม่ได้"
@@ -5222,7 +5224,8 @@
       "automatic": "อัตโนมัติ",
       "thisComputer": "คอมพิวเตอร์เครื่องนี้",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "เปิดใช้คอมพิวเตอร์…"
+      "enableComputer": "เปิดใช้คอมพิวเตอร์…",
+      "turnOn": "เปิด"
     },
     "stellaMenu": {
       "showPet": "แสดงสัตว์เลี้ยง",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "เข้ารหัสรูปภาพไม่สำเร็จ",
       "loadFailed": "โหลดรูปภาพเพื่อคัดลอกไม่สำเร็จ"
+    },
+    "devicesPage": {
+      "worksOn": "Stella ทำงานบน"
     }
   },
   "sidebar": {

@@ -2811,15 +2811,12 @@
       "active": "In Verwendung",
       "backLabel": "Zurück zu den Einstellungen",
       "chatgptBrowserWaiting": "Schließe die Anmeldung bei ChatGPT in deinem Browser ab.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Wenn du hier ein Konto hinzufügst, meldet sich Stellas Cloud auf Anthropics eigener Seite bei Claude Code an. Jeder Computer nutzt seine eigene Claude-Code-Anmeldung.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Vollständige Claude-Code-Sitzungen, einschließlich Tool-Ausgaben, werden mit Stellas Cloud synchronisiert.",
       "claudeSyncNoteSelfHosted": "Vollständige Claude-Code-Sitzungen, einschließlich Tool-Ausgaben, werden mit deinem Stella-Server synchronisiert.",
       "connectChatgpt": "ChatGPT-Konto verbinden",
       "connectClaude": "Claude-Konto hinzufügen",
       "connecting": "Wird verbunden…",
-      "continueAsChatgpt": "Mit ChatGPT als {name} fortfahren",
       "continueWithChatgpt": "Mit deinem ChatGPT-Konto fortfahren",
       "enablePlanUsage": "Nutzung des ChatGPT-Abos aktivieren",
       "errorBody": "Etwas ist schiefgelaufen. Versuche es erneut.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Nutze das Claude- oder ChatGPT-Abo, für das du schon bezahlst",
       "title": "Claude & ChatGPT",
       "useAccount": "Dieses Konto verwenden",
-      "signedIn": "Angemeldet",
-      "geminiNote": "Gemini nutzt das Google-Abo, das auf dem jeweiligen Computer angemeldet ist. Melde dich dort unter Einstellungen › KI-Abos an oder ab."
+      "geminiNote": "Gemini nutzt das Google-Abo, das auf dem jeweiligen Computer angemeldet ist. Melde dich auf dem jeweiligen Computer im Konto-Menü an oder ab."
     },
     "login": {
       "appleCompleteFailed": "Anmeldung mit Apple konnte nicht abgeschlossen werden.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Tarif & Nutzung",
       "theme": "Theme",
-      "phone": "Stella auf deinem Handy"
+      "phone": "Stella auf deinem Handy",
+      "add": "Hinzufügen",
+      "upgrade": "Upgraden",
+      "managePlan": "Verwalten",
+      "back": "Zurück {when}",
+      "usedUp": "Aufgebraucht",
+      "left": "{percent} übrig"
     },
     "cloudStartup": {
       "title": "Stella konnte den Chat nicht starten"
@@ -5266,7 +5268,8 @@
       "automatic": "Automatisch",
       "thisComputer": "Dieser Computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Computer aktivieren…"
+      "enableComputer": "Computer aktivieren…",
+      "turnOn": "Einschalten"
     },
     "stellaMenu": {
       "showPet": "Begleiter anzeigen",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Bild konnte nicht kodiert werden",
       "loadFailed": "Bild konnte nicht zum Kopieren geladen werden"
+    },
+    "devicesPage": {
+      "worksOn": "Stella arbeitet auf"
     }
   },
   "sidebar": {

@@ -2811,15 +2811,12 @@
       "active": "Σε χρήση",
       "backLabel": "Πίσω στις Ρυθμίσεις",
       "chatgptBrowserWaiting": "Ολοκληρώστε τη σύνδεση στο ChatGPT στο πρόγραμμα περιήγησης.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Η προσθήκη λογαριασμού εδώ συνδέει το cloud της Stella στο Claude Code μέσω της σελίδας της ίδιας της Anthropic. Κάθε υπολογιστής χρησιμοποιεί τη δική του σύνδεση στο Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Οι πλήρεις συνεδρίες του Claude Code, μαζί με τα αποτελέσματα των εργαλείων, συγχρονίζονται στο cloud της Stella.",
       "claudeSyncNoteSelfHosted": "Οι πλήρεις συνεδρίες του Claude Code, μαζί με τα αποτελέσματα των εργαλείων, συγχρονίζονται στον διακομιστή Stella σας.",
       "connectChatgpt": "Σύνδεση λογαριασμού ChatGPT",
       "connectClaude": "Προσθήκη λογαριασμού Claude",
       "connecting": "Σύνδεση…",
-      "continueAsChatgpt": "Συνέχεια με ChatGPT ως {name}",
       "continueWithChatgpt": "Συνέχεια με τον λογαριασμό σου ChatGPT",
       "enablePlanUsage": "Ενεργοποίηση χρήσης προγράμματος ChatGPT",
       "errorBody": "Κάτι πήγε στραβά. Δοκιμάστε ξανά.",
@@ -2861,8 +2858,7 @@
       "subtitle": "Χρησιμοποιήστε το πρόγραμμα Claude ή ChatGPT που ήδη πληρώνετε",
       "title": "Claude και ChatGPT",
       "useAccount": "Χρήση αυτού του λογαριασμού",
-      "signedIn": "Συνδεδεμένο",
-      "geminiNote": "Το Gemini χρησιμοποιεί το πρόγραμμα Google που είναι συνδεδεμένο σε κάθε υπολογιστή. Συνδεθείτε ή αποσυνδεθείτε σε εκείνον τον υπολογιστή, στις Ρυθμίσεις › Προγράμματα AI."
+      "geminiNote": "Το Gemini χρησιμοποιεί το πρόγραμμα Google που είναι συνδεδεμένο σε κάθε υπολογιστή. Συνδεθείτε ή αποσυνδεθείτε από το μενού Λογαριασμός σε εκείνον τον υπολογιστή."
     },
     "login": {
       "appleCompleteFailed": "Δεν ήταν δυνατή η ολοκλήρωση της σύνδεσης με Apple.",
@@ -5229,7 +5225,13 @@
     "accountMenu": {
       "planUsage": "Πρόγραμμα και χρήση",
       "theme": "Θέμα",
-      "phone": "Η Stella στο κινητό σου"
+      "phone": "Η Stella στο κινητό σου",
+      "add": "Προσθήκη",
+      "upgrade": "Αναβάθμιση",
+      "managePlan": "Διαχείριση",
+      "back": "Πίσω {when}",
+      "usedUp": "Εξαντλήθηκε",
+      "left": "Απομένει {percent}"
     },
     "cloudStartup": {
       "title": "Η Stella δεν μπόρεσε να ξεκινήσει τη συνομιλία"
@@ -5266,7 +5268,8 @@
       "automatic": "Αυτόματα",
       "thisComputer": "Αυτός ο υπολογιστής",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ενεργοποίηση υπολογιστή…"
+      "enableComputer": "Ενεργοποίηση υπολογιστή…",
+      "turnOn": "Ενεργοποίηση"
     },
     "stellaMenu": {
       "showPet": "Εμφάνιση συντρόφου",
@@ -5356,6 +5359,9 @@
     "mediaClipboard": {
       "encodeFailed": "Δεν ήταν δυνατή η κωδικοποίηση της εικόνας",
       "loadFailed": "Δεν ήταν δυνατή η φόρτωση της εικόνας για αντιγραφή"
+    },
+    "devicesPage": {
+      "worksOn": "Η Stella δουλεύει σε"
     }
   },
   "sidebar": {

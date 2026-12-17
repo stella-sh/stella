@@ -138,7 +138,7 @@ const read = () => nav;
 export const usePhoneNav = () => useSyncExternalStore(subscribe, read, read);
 
 /** A page of the account drawer that something outside it asked for (the plans, from a usage-limit notice). */
-export type AccountPageRequest = "subscription" | "ai-plans";
+export type AccountPageRequest = "subscription";
 let accountPage: AccountPageRequest | null = null;
 const pageListeners = new Set<() => void>();
 const emitPage = () => pageListeners.forEach((l) => l());

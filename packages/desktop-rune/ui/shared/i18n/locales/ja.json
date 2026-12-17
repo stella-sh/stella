@@ -2792,15 +2792,12 @@
       "active": "使用中",
       "backLabel": "設定に戻る",
       "chatgptBrowserWaiting": "ブラウザで ChatGPT へのサインインを完了してください。",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "ここでアカウントを追加すると、Stella のクラウドが Anthropic 自身のページで Claude Code にサインインします。各コンピュータは独自の Claude Code のサインインを使います。",
-      "claudeSection": "Claude",
       "claudeSyncNote": "ツールの出力を含む Claude Code のセッション全体が Stella のクラウドに同期されます。",
       "claudeSyncNoteSelfHosted": "ツールの出力を含む Claude Code のセッション全体が、あなたの Stella サーバーに同期されます。",
       "connectChatgpt": "ChatGPT アカウントを接続",
       "connectClaude": "Claude アカウントを追加",
       "connecting": "接続中…",
-      "continueAsChatgpt": "{name} として ChatGPT で続ける",
       "continueWithChatgpt": "お使いの ChatGPT アカウントで続ける",
       "enablePlanUsage": "ChatGPT のプランの使用を有効にする",
       "errorBody": "問題が発生しました。もう一度お試しください。",
@@ -2842,8 +2839,7 @@
       "subtitle": "すでに契約している Claude または ChatGPT のプランを使う",
       "title": "Claude と ChatGPT",
       "useAccount": "このアカウントを使う",
-      "signedIn": "サインイン済み",
-      "geminiNote": "Gemini は各コンピュータでサインインしている Google プランを使います。サインインやサインアウトはそのコンピュータの 設定 › AI プラン で行えます。"
+      "geminiNote": "Gemini は各コンピュータでサインインしている Google プランを使います。サインインとサインアウトは、そのコンピューターのアカウントメニューから行います。"
     },
     "login": {
       "appleCompleteFailed": "Apple サインインを完了できませんでした。",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "プランと使用量",
       "theme": "テーマ",
-      "phone": "スマホで Stella"
+      "phone": "スマホで Stella",
+      "add": "追加",
+      "upgrade": "アップグレード",
+      "managePlan": "管理",
+      "back": "{when}に再開",
+      "usedUp": "使い切りました",
+      "left": "残り{percent}"
     },
     "cloudStartup": {
       "title": "Stella はチャットを開始できませんでした"
@@ -5222,7 +5224,8 @@
       "automatic": "自動",
       "thisComputer": "このコンピュータ",
       "deviceWithNote": "{name}、{note}",
-      "enableComputer": "コンピュータを有効にする…"
+      "enableComputer": "コンピュータを有効にする…",
+      "turnOn": "オンにする"
     },
     "stellaMenu": {
       "showPet": "ペットを表示",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "画像をエンコードできませんでした",
       "loadFailed": "コピーする画像を読み込めませんでした"
+    },
+    "devicesPage": {
+      "worksOn": "Stella が作業する場所"
     }
   },
   "sidebar": {

@@ -2825,15 +2825,12 @@
       "active": "Utilisé",
       "backLabel": "Retour aux réglages",
       "chatgptBrowserWaiting": "Terminez la connexion à ChatGPT dans votre navigateur.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Ajouter un compte ici connecte le cloud de Stella à Claude Code sur la page même d'Anthropic. Chaque ordinateur utilise sa propre connexion Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Les sessions Claude Code complètes, y compris les sorties des outils, sont synchronisées avec le cloud de Stella.",
       "claudeSyncNoteSelfHosted": "Les sessions Claude Code complètes, y compris les sorties des outils, sont synchronisées avec votre serveur Stella.",
       "connectChatgpt": "Connecter le compte ChatGPT",
       "connectClaude": "Ajouter un compte Claude",
       "connecting": "Connexion…",
-      "continueAsChatgpt": "Continuer avec ChatGPT en tant que {name}",
       "continueWithChatgpt": "Continuer avec votre compte ChatGPT",
       "enablePlanUsage": "Activer l'utilisation du forfait ChatGPT",
       "errorBody": "Une erreur s'est produite. Réessayez.",
@@ -2875,8 +2872,7 @@
       "subtitle": "Utilisez le forfait Claude ou ChatGPT que vous payez déjà",
       "title": "Claude et ChatGPT",
       "useAccount": "Utiliser ce compte",
-      "signedIn": "Connecté",
-      "geminiNote": "Gemini utilise l'abonnement Google connecté sur chaque ordinateur. Connectez-vous ou déconnectez-vous sur cet ordinateur, dans Réglages › Forfaits IA."
+      "geminiNote": "Gemini utilise l'abonnement Google connecté sur chaque ordinateur. Connectez-vous ou déconnectez-vous depuis le menu Compte de cet ordinateur."
     },
     "login": {
       "appleCompleteFailed": "Impossible de finaliser la connexion avec Apple.",
@@ -5268,7 +5264,13 @@
     "accountMenu": {
       "planUsage": "Forfait et utilisation",
       "theme": "Thème",
-      "phone": "Stella sur ton téléphone"
+      "phone": "Stella sur ton téléphone",
+      "add": "Ajouter",
+      "upgrade": "Améliorer",
+      "managePlan": "Gérer",
+      "back": "Retour {when}",
+      "usedUp": "Épuisé",
+      "left": "{percent} restants"
     },
     "cloudStartup": {
       "title": "Stella n’a pas pu démarrer la conversation"
@@ -5305,7 +5307,8 @@
       "automatic": "Automatique",
       "thisComputer": "Cet ordinateur",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Activer un ordinateur…"
+      "enableComputer": "Activer un ordinateur…",
+      "turnOn": "Activer"
     },
     "stellaMenu": {
       "showPet": "Afficher le compagnon",
@@ -5395,6 +5398,9 @@
     "mediaClipboard": {
       "encodeFailed": "Impossible d’encoder l’image",
       "loadFailed": "Impossible de charger l’image à copier"
+    },
+    "devicesPage": {
+      "worksOn": "Stella travaille sur"
     }
   },
   "sidebar": {

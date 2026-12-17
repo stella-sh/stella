@@ -2849,15 +2849,12 @@
       "active": "Используется",
       "backLabel": "Назад к настройкам",
       "chatgptBrowserWaiting": "Завершите вход в ChatGPT в браузере.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "При добавлении аккаунта здесь облако Stella входит в Claude Code на собственной странице Anthropic. Каждый компьютер использует свой вход в Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Полные сессии Claude Code, включая вывод инструментов, синхронизируются с облаком Stella.",
       "claudeSyncNoteSelfHosted": "Полные сессии Claude Code, включая вывод инструментов, синхронизируются с вашим сервером Stella.",
       "connectChatgpt": "Подключить аккаунт ChatGPT",
       "connectClaude": "Добавить аккаунт Claude",
       "connecting": "Подключение…",
-      "continueAsChatgpt": "Продолжить с ChatGPT как {name}",
       "continueWithChatgpt": "Продолжить с вашим аккаунтом ChatGPT",
       "enablePlanUsage": "Включить использование плана ChatGPT",
       "errorBody": "Что-то пошло не так. Попробуйте ещё раз.",
@@ -2899,8 +2896,7 @@
       "subtitle": "Используйте план Claude или ChatGPT, за который вы уже платите",
       "title": "Claude и ChatGPT",
       "useAccount": "Использовать этот аккаунт",
-      "signedIn": "Вход выполнен",
-      "geminiNote": "Gemini использует тариф Google, в который выполнен вход на каждом компьютере. Войдите или выйдите на том компьютере: Настройки › Тарифы ИИ."
+      "geminiNote": "Gemini использует тариф Google, в который выполнен вход на каждом компьютере. Войти или выйти можно в меню «Аккаунт» на том компьютере."
     },
     "login": {
       "appleCompleteFailed": "Не удалось завершить вход через Apple.",
@@ -5317,7 +5313,13 @@
     "accountMenu": {
       "planUsage": "Тариф и использование",
       "theme": "Тема",
-      "phone": "Stella на твоём телефоне"
+      "phone": "Stella на твоём телефоне",
+      "add": "Добавить",
+      "upgrade": "Улучшить",
+      "managePlan": "Управлять",
+      "back": "Снова {when}",
+      "usedUp": "Исчерпано",
+      "left": "Осталось {percent}"
     },
     "cloudStartup": {
       "title": "Stella не смогла запустить чат"
@@ -5354,7 +5356,8 @@
       "automatic": "Автоматически",
       "thisComputer": "Этот компьютер",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Включить компьютер…"
+      "enableComputer": "Включить компьютер…",
+      "turnOn": "Включить"
     },
     "stellaMenu": {
       "showPet": "Показать компаньона",
@@ -5444,6 +5447,9 @@
     "mediaClipboard": {
       "encodeFailed": "Не удалось закодировать изображение",
       "loadFailed": "Не удалось загрузить изображение для копирования"
+    },
+    "devicesPage": {
+      "worksOn": "Stella работает на"
     }
   },
   "sidebar": {

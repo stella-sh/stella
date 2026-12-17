@@ -2,6 +2,7 @@ import type {
   CloudExecutionSelection,
   LegacyCloudExecutionSelection,
 } from "../agent-engine.js";
+import type { PlanReading } from "../plan-usage.js";
 import { NEEDS_ACCOUNT } from "./protocol.js";
 
 export const ENGINE_PROVIDERS = ["anthropic", "chatgpt"] as const;
@@ -76,6 +77,8 @@ export type EngineSettings = {
   connections: EngineConnection[];
   chatGptRegistrations: ChatGptSharedRegistration[];
   claude?: ClaudeOverview;
+  /** The newest allowance of each Claude and Gemini login, as a computer (`deviceId`) or the cloud last reported it. */
+  planReadings?: (PlanReading & { deviceId?: string })[];
 };
 
 export const isEngineConnectionUsable = (connection: EngineConnection): boolean =>

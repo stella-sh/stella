@@ -2792,15 +2792,12 @@
       "active": "使用中",
       "backLabel": "返回设置",
       "chatgptBrowserWaiting": "请在浏览器中完成 ChatGPT 登录。",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "在此添加账号会让 Stella 的云端在 Anthropic 自己的页面上登录 Claude Code。每台电脑使用各自的 Claude Code 登录。",
-      "claudeSection": "Claude",
       "claudeSyncNote": "完整的 Claude Code 会话（包括工具输出）会同步到 Stella 的云端。",
       "claudeSyncNoteSelfHosted": "完整的 Claude Code 会话（包括工具输出）会同步到你的 Stella 服务器。",
       "connectChatgpt": "连接 ChatGPT 账号",
       "connectClaude": "添加 Claude 账号",
       "connecting": "正在连接…",
-      "continueAsChatgpt": "以 {name} 身份继续使用 ChatGPT",
       "continueWithChatgpt": "使用你的 ChatGPT 账号继续",
       "enablePlanUsage": "启用 ChatGPT 套餐使用",
       "errorBody": "出了点问题,请重试。",
@@ -2842,8 +2839,7 @@
       "subtitle": "使用你已付费的 Claude 或 ChatGPT 套餐",
       "title": "Claude 和 ChatGPT",
       "useAccount": "使用此账号",
-      "signedIn": "已登录",
-      "geminiNote": "Gemini 使用每台电脑上登录的 Google 方案。请在那台电脑的 设置 › AI 套餐 中登录或退出。"
+      "geminiNote": "Gemini 使用每台电脑上登录的 Google 方案。请在那台电脑的账户菜单中登录或退出。"
     },
     "login": {
       "appleCompleteFailed": "无法完成 Apple 登录。",
@@ -5185,7 +5181,13 @@
     "accountMenu": {
       "planUsage": "套餐与用量",
       "theme": "主题",
-      "phone": "手机上的 Stella"
+      "phone": "手机上的 Stella",
+      "add": "添加",
+      "upgrade": "升级",
+      "managePlan": "管理",
+      "back": "{when} 恢复",
+      "usedUp": "已用完",
+      "left": "剩余 {percent}"
     },
     "cloudStartup": {
       "title": "Stella 无法开始聊天"
@@ -5222,7 +5224,8 @@
       "automatic": "自动",
       "thisComputer": "这台电脑",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "启用一台电脑…"
+      "enableComputer": "启用一台电脑…",
+      "turnOn": "开启"
     },
     "stellaMenu": {
       "showPet": "显示桌面伙伴",
@@ -5312,6 +5315,9 @@
     "mediaClipboard": {
       "encodeFailed": "无法编码图片",
       "loadFailed": "无法加载要复制的图片"
+    },
+    "devicesPage": {
+      "worksOn": "Stella 工作的地方"
     }
   },
   "sidebar": {

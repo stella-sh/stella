@@ -2821,15 +2821,12 @@
       "active": "In uso",
       "backLabel": "Torna alle Impostazioni",
       "chatgptBrowserWaiting": "Completa l'accesso a ChatGPT nel browser.",
-      "chatgptSection": "ChatGPT",
       "claudeNote": "Aggiungendo un account qui, il cloud di Stella accede a Claude Code sulla pagina di Anthropic stessa. Ogni computer usa il proprio accesso a Claude Code.",
-      "claudeSection": "Claude",
       "claudeSyncNote": "Le sessioni complete di Claude Code, inclusi gli output degli strumenti, vengono sincronizzate con il cloud di Stella.",
       "claudeSyncNoteSelfHosted": "Le sessioni complete di Claude Code, inclusi gli output degli strumenti, vengono sincronizzate con il tuo server Stella.",
       "connectChatgpt": "Connetti l'account ChatGPT",
       "connectClaude": "Aggiungi account Claude",
       "connecting": "Connessione…",
-      "continueAsChatgpt": "Continua con ChatGPT come {name}",
       "continueWithChatgpt": "Continua con il tuo account ChatGPT",
       "enablePlanUsage": "Attiva l'uso del piano ChatGPT",
       "errorBody": "Qualcosa è andato storto. Riprova.",
@@ -2871,8 +2868,7 @@
       "subtitle": "Usa il piano Claude o ChatGPT che paghi già",
       "title": "Claude e ChatGPT",
       "useAccount": "Usa questo account",
-      "signedIn": "Accesso effettuato",
-      "geminiNote": "Gemini usa il piano Google con cui è stato effettuato l'accesso su ciascun computer. Accedi o esci su quel computer, in Impostazioni › Piani IA."
+      "geminiNote": "Gemini usa il piano Google con cui è stato effettuato l'accesso su ciascun computer. Accedi o esci dal menu Account su quel computer."
     },
     "login": {
       "appleCompleteFailed": "Impossibile completare l'accesso con Apple.",
@@ -5249,7 +5245,13 @@
     "accountMenu": {
       "planUsage": "Piano e utilizzo",
       "theme": "Tema",
-      "phone": "Stella sul tuo telefono"
+      "phone": "Stella sul tuo telefono",
+      "add": "Aggiungi",
+      "upgrade": "Upgrade",
+      "managePlan": "Gestisci",
+      "back": "Torna {when}",
+      "usedUp": "Esaurito",
+      "left": "{percent} rimanente"
     },
     "cloudStartup": {
       "title": "Stella non è riuscita ad avviare la chat"
@@ -5286,7 +5288,8 @@
       "automatic": "Automatico",
       "thisComputer": "Questo computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Abilita un computer…"
+      "enableComputer": "Abilita un computer…",
+      "turnOn": "Attiva"
     },
     "stellaMenu": {
       "showPet": "Mostra mascotte",
@@ -5376,6 +5379,9 @@
     "mediaClipboard": {
       "encodeFailed": "Impossibile codificare l'immagine",
       "loadFailed": "Impossibile caricare l'immagine da copiare"
+    },
+    "devicesPage": {
+      "worksOn": "Stella lavora su"
     }
   },
   "sidebar": {

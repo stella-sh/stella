@@ -17,19 +17,15 @@ import { Icon } from "../../../../desktop-rune/ui/kit";
 import { alpha, fontSize, radius } from "../../../../desktop-rune/ui/theme";
 import { currentStorefront, isUsStorefront, refreshStorefront, useStorefront, US_STOREFRONT } from "../../../js/replace/ui/global/billing/store-checkout";
 import { glyph } from "../icons";
-import { Button, Dot, Hairline, PrimaryButton, rt, SectionLabel, Spinner, TEXT, TNUM, tapLight, useRn, type RnColors } from "../kit";
+import { Dot, Hairline, PrimaryButton, RowAction, rt, SectionLabel, Spinner, TEXT, TNUM, tapLight, useRn, type RnColors } from "../kit";
 
-// packages/mobile's SubscriptionSection.jsx: the drawer's summary (the plan, a usage bar and when
-// it resets) and the Subscription page (current plan and usage, then every plan with its price,
-// subscribing through checkout on the web for a US App Store storefront).
+// The Subscription page: current plan and usage, then every plan with its price, subscribing
+// through checkout on the web for a US App Store storefront.
 
 type Translate = ReturnType<typeof useT>;
 
 const S = {
-  heroPlan: rt(fontSize["2xl"], 700, -0.4, 26),
   pagePlan: rt(fontSize["3xl"], 700, -0.6, 30),
-  heroMeta: rt(fontSize.md, 600, 0, 19),
-  heroMetaDanger: rt(fontSize.md, 600),
   overviewRenewal: rt(fontSize.md, 600),
   usageLabel: rt(fontSize.lg, 600),
   usageValue: rt(fontSize.lg, 600),
@@ -150,71 +146,6 @@ function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: num
 
 function StatusDot({ color }: { color: string }) {
   return <box w={6} h={6} radius={radius.full} fill={color} shrink={false} />;
-}
-
-/** SubscriptionSummaryCard: the drawer's plan, usage bar and reset line, opening the Subscription page. */
-export function SubscriptionSummaryCard({ onPress }: { onPress: () => void }) {
-  const c = useRn();
-  const t = useT();
-  const locale = useLocale();
-  const status = useBackendValue("billing.status", {});
-  if (!signedInStatus(status)) return null;
-
-  const plan = normalizeBillingPlan(status.plan);
-  const metrics = deriveUsageMetrics(status, plan);
-  const renewalDate = isPaidBillingPlan(plan) && status.currentPeriodEnd ? formatDate(status.currentPeriodEnd) : "";
-  const resetText = metrics
-    ? metrics.oneTime
-      ? t("billing.v3.usage.oneTimeNote")
-      : t("billing.v3.usage.resets", { date: formatReset(metrics.usage.monthlyResetsAt, locale) })
-    : renewalDate
-      ? status.cancelAtPeriodEnd
-        ? t("billing.mobile.accessEnds", { date: renewalDate })
-        : t("billing.mobile.renews", { date: renewalDate })
-      : "";
-  const planTitle = t("billing.mobile.planValue", { plan: planLabel(plan) });
-  const percentText = metrics ? t("billing.v3.usage.percentUsed", { percent: `${usedPercent(metrics.used, metrics.limit)}%` }) : "";
-  const metaLine = [percentText, resetText, metrics && metrics.credit > 0 ? `${t("billing.v3.usage.credit")}: ${formatUsd(metrics.credit)}` : ""].filter(Boolean).join(" · ");
-  const title = t("billing.mobile.sectionTitle");
-
-  return (
-    <col>
-      <SectionLabel>{title}</SectionLabel>
-      <col
-        id="phone-account-subscription-row"
-        role="button"
-        label={percentText ? `${title}, ${planTitle}, ${percentText}` : `${title}, ${planTitle}`}
-        focusable
-        gap={8}
-        py={4}
-        pressScale={0.985}
-        onPress={() => {
-          tapLight();
-          onPress();
-        }}
-      >
-        <row align="center" justify="between" gap={10}>
-          <text {...S.heroPlan} color={c.text} maxLines={1} grow={1} shrink>
-            {planTitle}
-          </text>
-          <Icon icon={glyph("chevron-right")} size={15} color={c.textMuted} />
-        </row>
-        {metrics ? <UsageTrack metrics={metrics} height={4} danger={metrics.percent >= 100 || metrics.blocked} /> : null}
-        {metrics?.blocked ? (
-          <row align="center" gap={7}>
-            <StatusDot color={c.danger} />
-            <text {...S.heroMetaDanger} color={c.danger} maxLines={1}>
-              {metrics.oneTime ? t("billing.v3.usage.freeOutTitle") : t("billing.v3.usage.outTitle")}
-            </text>
-          </row>
-        ) : metaLine ? (
-          <text {...S.heroMeta} color={c.textMuted} features={TNUM} maxLines={2}>
-            {metaLine}
-          </text>
-        ) : null}
-      </col>
-    </col>
-  );
 }
 
 type CheckoutPhase = "idle" | "starting" | "pending" | "error";
@@ -395,7 +326,7 @@ export function SubscriptionPage() {
           {details}
         </text>
         {canSubscribe || change ? (
-          <col mt={8}>{primary ? <PrimaryButton id={`phone-account-plan-${key}-action`} label={actionLabel} disabled={starting} onPress={onAction} /> : <row><Button id={`phone-account-plan-${key}-action`} size="sm" label={actionLabel} disabled={starting} onPress={onAction} /></row>}</col>
+          <col mt={primary ? 8 : 0}>{primary ? <PrimaryButton id={`phone-account-plan-${key}-action`} label={actionLabel} disabled={starting} onPress={onAction} /> : <row><RowAction id={`phone-account-plan-${key}-action`} label={actionLabel} disabled={starting} onPress={onAction} /></row>}</col>
         ) : null}
       </col>
     );
@@ -408,8 +339,7 @@ export function SubscriptionPage() {
         <Spinner color={c.text} />,
         t("billing.mobile.pendingTitle"),
         t("billing.mobile.pendingBody"),
-        <Button
-          size="sm"
+        <RowAction
           label={t("billing.mobile.pendingDismiss")}
           onPress={() => {
             tapLight();
@@ -428,8 +358,7 @@ export function SubscriptionPage() {
               null,
               checkout.error.code === "CONFLICT" ? t("billing.mobile.alreadySubscribedTitle") : t("errors.generic"),
               checkout.error.message,
-              <Button
-                size="sm"
+              <RowAction
                 label={t("billing.mobile.errorRetry")}
                 onPress={() => {
                   tapLight();
@@ -547,8 +476,7 @@ export function SubscriptionPage() {
               <StatusDot color={c.ok} />,
               t("billing.mobile.successTitle", { plan: planLabel(justSubscribed) }),
               t("billing.mobile.successBody"),
-              <Button
-                size="sm"
+              <RowAction
                 label={t("mobile.common.done")}
                 onPress={() => {
                   tapLight();
