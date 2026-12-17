@@ -1891,13 +1891,15 @@ export class AppSourceService {
       ...(plan.kind === "conflict" ? { conflicts: plan.conflicts.length } : {}),
     });
     if (plan.kind === "none") throw new PlainFailure("nothing", source.emptyMessage);
-    if (source.withoutTask && plan.kind !== "fast-forward") {
-      throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
+    // Taken unasked, a change made on an older version goes in as the clean merge prepared and checked for it, like any
+    // update; one that conflicts waits for the person, whose Update hands it to its task.
+    if (source.withoutTask && plan.kind === "conflict") {
+      throw new PlainFailure("nothing", "It conflicts with the current version, so it waits for Update.");
     }
     let to = plan.kind === "fast-forward" ? plan.tip : "";
     const handOff = async (merging: Extract<UpdatePlan, { kind: "clean" | "conflict" }>, gateOutput?: string) => {
       if (source.withoutTask) {
-        throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
+        throw new PlainFailure("nothing", "It doesn't merge cleanly with the current version, so it waits for Update.");
       }
       const changes =
         source.kind === "upstream"
@@ -3306,13 +3308,12 @@ export class AppSourceService {
     if (!this.autoUpdateOn()) return [];
     const offered = (entry: AppSourceWaiting): entry is AppSourceDraftOffer =>
       entry.kind === "draft" &&
-      !entry.stale &&
       !entry.adding &&
       !entry.problem &&
       !entry.userApplies &&
       !entry.includedIn;
     return state.waiting
-      .filter((entry): entry is AppSourceDraftOffer => offered(entry) && !this.auto.isDone(`draft:${entry.sha}`))
+      .filter((entry): entry is AppSourceDraftOffer => offered(entry) && !this.auto.isDone(this.draftAutoKey(entry)))
       .map((offer) => this.draftCandidate(offer, offered));
   }
 
@@ -3320,7 +3321,7 @@ export class AppSourceService {
     offer: AppSourceDraftOffer,
     offered: (entry: AppSourceWaiting) => entry is AppSourceDraftOffer,
   ): AutoCandidate {
-    const key = `draft:${offer.sha}`;
+    const key = this.draftAutoKey(offer);
     return {
       key,
       run: async () => {
@@ -3941,12 +3942,19 @@ export class AppSourceService {
   private autoOwns(draft: AppSourceDraftOffer) {
     return (
       this.autoUpdateOn() &&
-      !draft.stale &&
       !draft.problem &&
       !draft.userApplies &&
-      !this.auto.isDone(`draft:${draft.sha}`) &&
-      this.auto.failures(`draft:${draft.sha}`) < AUTO_SHOWN_AFTER_FAILURES
+      !this.auto.isDone(this.draftAutoKey(draft)) &&
+      this.auto.failures(this.draftAutoKey(draft)) < AUTO_SHOWN_AFTER_FAILURES
     );
+  }
+
+  /**
+   * A draft made on an older version is tried again on each new version: one that conflicted with this one may merge
+   * cleanly with the next.
+   */
+  private draftAutoKey(draft: { sha: string; stale?: boolean }) {
+    return draft.stale ? `draft:${draft.sha}@${(this.knownHead ?? "").slice(0, 12)}` : `draft:${draft.sha}`;
   }
 
   private waitsFor(offer: AppSourceWaiting): AppSourceWaitsFor | undefined {
