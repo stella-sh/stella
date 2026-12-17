@@ -392,7 +392,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       if (hint && !this.helpers.binding) {
         const host = this.helpers.host(Number(hint[2]));
         if (!host || host.incarnation !== hint[1] || this.helpers.closed) return json({ error: "Unknown turn." }, 401);
-        return await this.helpers.stub(host).hostedToolRequest(host, request);
+        // Forward the body over fetch. Disposing an RPC result when its
+        // headers arrive also closes the response stream inside it.
+        return await this.helpers.stub(host).fetch(request);
       }
       if (
         !this.piRuntime &&

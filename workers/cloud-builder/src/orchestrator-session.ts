@@ -1,3 +1,4 @@
+import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
 import { helperHostName, sameHost, isHelperHostName, type HelperHost } from "./helper-host-name.js";
 import { HelperDirectory } from "./helper-directory.js";
 import { DurableObject } from "cloudflare:workers";
@@ -100,11 +101,6 @@ export class OrchestratorSession extends DurableObject<Env> {
     return await (await this.loadImplementation()).readHostedHistory(threadId, { ...args, thread: threadId });
   }
 
-  async hostedToolRequest(host: HelperHost, request: Request): Promise<Response> {
-    this.helpers.check(host, host);
-    return await (await this.loadImplementation()).fetch(request);
-  }
-
   async eraseHelperHost(host: HelperHost): Promise<boolean> {
     if (!this.ctx.id.equals(this.env.ORCHESTRATOR_SESSIONS.idFromName(helperHostName(host)))) return false;
     const binding = this.helpers.binding;
@@ -151,8 +147,18 @@ export class OrchestratorSession extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (this.helpers.binding || isHelperHostName(this.ctx.id.name ?? "")) {
-      if (new URL(request.url).pathname !== "/owner-purge-cancel" || !this.helpers.binding) return new Response(null, { status: 404 });
+    const host = this.helpers.binding;
+    if (host || isHelperHostName(this.ctx.id.name ?? "")) {
+      const path = new URL(request.url).pathname;
+      if (!host) return new Response(null, { status: 404 });
+      if (path === "/pi-turn-broker") {
+        const turn = request.headers.get(TURN_BROKER_HEADERS.turnId);
+        if (this.helpers.closed || !turn?.startsWith(`pi:h:${host.incarnation}:${host.serial}:`) ||
+          request.headers.get(TURN_BROKER_HEADERS.ownerId) !== host.ownerId ||
+          request.headers.get(TURN_BROKER_HEADERS.ownerGeneration) !== host.ownerGeneration) {
+          return new Response(null, { status: 401 });
+        }
+      } else if (path !== "/owner-purge-cancel") return new Response(null, { status: 404 });
     }
     return await (await this.loadImplementation()).fetch(request);
   }

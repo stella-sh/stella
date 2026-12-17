@@ -10,6 +10,10 @@ const HELD = PREFIX + "held:";
 const NEXT = PREFIX + "next";
 const PROBE_MS = 30_000;
 const RETRY_MS = 2_000;
+// A host waiting on its first slot can have no requests in flight. Reopen
+// before idle eviction, or each lost waiter would rejoin at the back of a
+// long queue. One scheduled heartbeat per *host*, never per helper.
+const QUEUED_HOST_WAKE_MS = 8_000;
 
 type Ticket = { id: string; host?: HelperHost };
 type Held = Ticket & { checkAt: number };
@@ -63,6 +67,7 @@ export class HelperPermits {
             const held = await this.directory.root(host).claimHelperPermit(host, id);
             console.info(JSON.stringify({ event: "helper_permit_claim", immediate: held, ms: performance.now() - began }));
             if (held && !this.grant(id)) this.retire(id);
+            if (!held && this.waiting.has(id)) await this.directory.arm(QUEUED_HOST_WAKE_MS);
             return;
           } catch {
             await scheduler.wait(RETRY_MS);
@@ -211,8 +216,26 @@ export class HelperPermits {
   }
 
   async reconcile(restarted = false): Promise<void> {
-    if (this.directory.binding || this.directory.closed || !HELPER_MODEL_PERMITS) return;
+    if (this.directory.closed || !HELPER_MODEL_PERMITS) return;
+    if (this.directory.binding) {
+      if (this.waiting.size) await this.directory.arm(QUEUED_HOST_WAKE_MS);
+      return;
+    }
     const kv = this.ctx.storage.kv;
+    if (restarted) {
+      // A prior issuer may also have queued its own work. Scan only the
+      // outstanding FIFO (not helper history), a bounded page at a time.
+      let startAfter: string | undefined;
+      for (;;) {
+        const page = [...kv.list<Ticket>({ prefix: ORDER, limit: 64, startAfter })];
+        for (const [key, ticket] of page) if (!ticket.host) {
+          kv.delete(key);
+          kv.delete(TOKEN + ticket.id);
+        }
+        if (page.length < 64) break;
+        startAfter = page[page.length - 1]![0];
+      }
+    }
     const holders = this.holders().filter(row => {
       if (row.host || !restarted) return true;
       // Old reader builds could persist local tickets. No in-memory holder
