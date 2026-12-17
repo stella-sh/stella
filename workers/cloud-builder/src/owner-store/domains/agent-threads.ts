@@ -6274,7 +6274,14 @@ const settleOldDispatches = (ctx: OwnerContext, range: { after: number; through:
     if (row.status !== "running" || row.thread_id === null || row.attempt_generation === null) continue;
     const ended = settledDispatch(ctx.db, row.thread_id, row.attempt_generation, row.owner_generation);
     if (!ended) continue;
-    finishOldDispatch(ctx.db, row.thread_id, row.turn_id, ended, ctx.now);
+    // Historical cleanup only: no ledger event or agent hooks. Even a
+    // turn-only event can reawaken reports, reminders or memory upkeep.
+    ctx.db.run(
+      "UPDATE agent_turns SET status = ?, updated_at = MAX(updated_at, ?) WHERE turn_id = ? AND status = 'running'",
+      ended.status,
+      ended.at,
+      row.turn_id,
+    );
   }
   const after = rows.at(-1)?.cursor;
   if (after !== undefined && after < range.through) {
