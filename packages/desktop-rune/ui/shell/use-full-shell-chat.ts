@@ -145,6 +145,8 @@ const useOwnDeviceId = (enabled: boolean) => {
   return enabled ? deviceId : null;
 };
 const keepDraft = async (): Promise<boolean> => false;
+const joinDrafts = (first: string, second: string) =>
+  first.trim() && second.trim() ? `${first}\n\n${second}` : first.trim() ? first : second;
 
 export function useFullShellChat({
   activeConversationId,
@@ -180,7 +182,8 @@ export function useFullShellChat({
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
   const previousComposerConversationIdRef = useRef<string | null>(null);
-  const pendingAutoSendTextRef = useRef<string | null>(null);
+  const pendingAutoSendRef = useRef<{ text: string; whileBusy: boolean } | null>(null);
+  const scopeSettledRef = useRef(false);
   const signedInFromSignedOutRef = useRef<string | null>(null);
   const heldRetryStateRef = useRef({ settled: false, signedIn: false, remote: false });
   const sendAfterSignInRef = useRef<
@@ -191,14 +194,18 @@ export function useFullShellChat({
   >(async () => false);
   useLayoutEffect(() => {
     if (sessionIsLoading) return;
+    // Words written before the session settled belong to whoever is at the keyboard, not to the last account.
+    const writtenWhileStarting = !scopeSettledRef.current && previousComposerConversationIdRef.current === null;
+    scopeSettledRef.current = true;
     const scope = `${accountScope}\0${storageMode}`;
     const previousScope = composerOwner.get();
     if (previousScope === scope) return;
     const previousAccountScope = previousScope.split("\0")[0];
     const keepDraft =
-      isAccountScope(accountScope) &&
-      (isSignedOutScope(previousAccountScope) ||
-        (previousAccountScope === accountScope && signedInFromSignedOutRef.current === accountScope));
+      writtenWhileStarting ||
+      (isAccountScope(accountScope) &&
+        (isSignedOutScope(previousAccountScope) ||
+          (previousAccountScope === accountScope && signedInFromSignedOutRef.current === accountScope)));
     signedInFromSignedOutRef.current = keepDraft && previousAccountScope !== accountScope ? accountScope : null;
     const keptDrafts = !keepDraft && previousAccountScope === accountScope ? composerTabMemory.entries() : null;
     const leaving = previousComposerConversationIdRef.current;
@@ -248,13 +255,22 @@ export function useFullShellChat({
     }
     const remembered = composerTabMemory.take(activeConversationId);
     const pendingDraft = remembered?.message ? null : takePendingComposerDraft();
-    pendingAutoSendTextRef.current = pendingDraft?.send ? pendingDraft.text : null;
     const cameFromAnother = previousConversationId !== null;
-    if (cameFromAnother || remembered || pendingDraft) {
-      setMessage(remembered?.message ?? pendingDraft?.text ?? "");
+    const written = cameFromAnother ? "" : composerMessageStore.getSnapshot();
+    const kept = remembered?.message || pendingDraft?.text || "";
+    // A send pressed while Stella was starting stands, unless a saved draft joins its words.
+    const sendStands = !cameFromAnother && !kept && pendingAutoSendRef.current !== null;
+    if (!sendStands) {
+      pendingAutoSendRef.current = pendingDraft?.send && !written ? { text: pendingDraft.text, whileBusy: false } : null;
+      if (cameFromAnother || kept) setMessage(joinDrafts(kept, written));
     }
-    if (cameFromAnother || remembered?.chatContext) setChatContext(remembered?.chatContext ?? null);
-    if (cameFromAnother || remembered?.selectedText) setSelectedText(remembered?.selectedText ?? null);
+    if (cameFromAnother) {
+      setChatContext(remembered?.chatContext ?? null);
+      setSelectedText(remembered?.selectedText ?? null);
+    } else if (remembered) {
+      setChatContext((current) => current ?? remembered.chatContext);
+      setSelectedText((current) => current ?? remembered.selectedText);
+    }
     composerTabMemory.keepText(activeConversationId, composerMessageStore.getSnapshot());
     previousComposerConversationIdRef.current = activeConversationId;
   }, [
@@ -877,7 +893,13 @@ export function useFullShellChat({
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
   const isStreamingRef = useRef(isStreaming);
   isStreamingRef.current = isStreaming;
+  const awaitingConversation = !signedOutWebsite && (activeConversationId === null || cloudSelectionUnconfirmed);
   const handleSend = useCallback(async () => {
+    if (awaitingConversation) {
+      // Stella is still starting: the words stay in the composer and go out once the chat is open.
+      pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
+      return;
+    }
     const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const submittedConversationId = activeConversationId;
     const submittedMessage = composerMessageStore.getSnapshot();
@@ -944,6 +966,7 @@ export function useFullShellChat({
     });
   }, [
     activeConversationId,
+    awaitingConversation,
     chatContext,
     getIsFollowing,
     getShouldFollowSend,
@@ -1040,12 +1063,12 @@ export function useFullShellChat({
   ]);
   const hasUnsentAttachments = useHasUnsentBrowserAttachments();
   const submitWith = (hasMessage: boolean) =>
-    !cloudSelectionUnconfirmed && deriveComposerState({
+    deriveComposerState({
       hasMessage,
       chatContext,
       selectedText,
       conversationId: activeConversationId,
-      requireConversationId: !signedOutWebsite,
+      requireConversationId: !signedOutWebsite && !awaitingConversation,
     }).canSubmit;
   const canSubmitWithText = submitWith(true);
   const canSubmitWithoutText = submitWith(hasUnsentAttachments);
@@ -1056,18 +1079,19 @@ export function useFullShellChat({
   const autoSendDraftReady = useComposerMessageSelector(
     composerMessageStore,
     (text) =>
-      pendingAutoSendTextRef.current !== null &&
-      text === pendingAutoSendTextRef.current,
+      pendingAutoSendRef.current !== null &&
+      text === pendingAutoSendRef.current.text,
   );
   useEffect(() => {
-    const text = pendingAutoSendTextRef.current;
-    if (!text || isStreaming) return;
-    if (composerMessageStore.getSnapshot() !== text) return;
-    if (!canSubmitDraft(submittable, text)) return;
-    pendingAutoSendTextRef.current = null;
+    const pending = pendingAutoSendRef.current;
+    if (!pending || awaitingConversation || (isStreaming && !pending.whileBusy)) return;
+    pendingAutoSendRef.current = null;
+    if (composerMessageStore.getSnapshot() !== pending.text) return;
+    if (!canSubmitDraft(submittable, pending.text)) return;
     void handleSend();
   }, [
     autoSendDraftReady,
+    awaitingConversation,
     submittable,
     handleSend,
     isStreaming,

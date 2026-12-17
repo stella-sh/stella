@@ -26,6 +26,9 @@ let held: HeldSend | null = null;
 let generation = 0;
 let retrying = false;
 let quietMisses = false;
+let tries = 0;
+// Right after a start or a sign-in the runtime can still be learning of the account: the first retries say nothing.
+const SETTLING_TRIES = 3;
 
 export const needsEngineToSend = (reason: string | null | undefined): boolean => {
   const classification = classifyStellaProviderError(reason);
@@ -120,6 +123,8 @@ export const isRetryingHeldSend = (): boolean => quietMisses;
 
 export const hasHeldSend = (): boolean => held !== null || retrying;
 
+export const heldSendSettling = (): boolean => !retrying || (quietMisses && tries <= SETTLING_TRIES);
+
 export const retryHeldSend = async ({ attempts = 1, spacingMs = 1500 } = {}): Promise<void> => {
   if (!held || retrying) return;
   retrying = true;
@@ -131,6 +136,7 @@ export const retryHeldSend = async ({ attempts = 1, spacingMs = 1500 } = {}): Pr
       const heldGeneration = generation;
       held = null;
       quietMisses = attempt < attempts - 1;
+      tries = attempt + 1;
       if (await current.retry()) {
         dropStagedSend();
         return;

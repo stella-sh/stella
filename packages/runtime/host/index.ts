@@ -1634,11 +1634,16 @@ export class StellaRuntimeHost {
       });
     }
     this.syncHostAccountServices();
+    // The worker hears first: placement waits on the network, and a message sent meanwhile needs the account.
+    const told = this.workerController.getConnection();
+    const telling = told?.peer ? told.peer.request(METHOD_NAMES.INTERNAL_WORKER_CONFIGURE, params) : null;
+    telling?.catch(() => undefined);
     await this.syncHostExecutionPlacement();
     const connection = this.workerController.getConnection();
     if (!connection?.peer) {
       return { ok: true };
     }
+    if (telling && connection === told) return await telling;
     return await connection.peer.request(
       METHOD_NAMES.INTERNAL_WORKER_CONFIGURE,
       params,

@@ -567,10 +567,8 @@ function ComposerImpl({
     [setChatContext],
   );
 
-  const inputDisabled = !conversationId && !platformCapabilities.website;
   const onDropText = useCallback(
     (text: string) => {
-      if (inputDisabled) return;
       if (shouldAttachPastedText(text)) attachPastedText(text, setChatContext);
       else void rune().input.paste(inputId, text).then((r) => {
         if (!r) return;
@@ -579,7 +577,7 @@ function ComposerImpl({
       });
       focusInput();
     },
-    [focusInput, inputDisabled, inputId, refreshModelMentionTrigger, setChatContext],
+    [focusInput, inputId, refreshModelMentionTrigger, setChatContext],
   );
   useEffect(() => {
     if (!dropTextRef) return;
@@ -640,7 +638,6 @@ function ComposerImpl({
         dictating={dictationInFlight}
         label={placeholder}
         placeholder={liftHolding ? "" : placeholder}
-        disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}
         minLines={isExpanded ? wrap.minLines : undefined}
         pt={fieldPadTop}
@@ -706,7 +703,7 @@ function ComposerImpl({
           ) : null}
           <BrowserAttachmentTray />
           <col w="full" gap={isExpanded ? 8 : 0} role="form" label="chat-composer">
-            {inputDisabled ? null : <box absolute={{ left: 0, right: 0, top: 0, bottom: 0 }} a11yHidden noWindowDrag cursor="text" onPress={focusInput} />}
+            <box absolute={{ left: 0, right: 0, top: 0, bottom: 0 }} a11yHidden noWindowDrag cursor="text" onPress={focusInput} />
             <row
               w="full"
               align="center"
