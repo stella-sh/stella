@@ -5,6 +5,7 @@ import type { DispatchRow } from "../owner-gate/types.js";
 import { readOwnerState } from "./domains/account.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "./registry.js";
 import { mediaMutation, moveMedia, serialMedia } from "./media-archive.js";
+import { JOB_STEP_MS } from "./job-pace.js";
 import { stageStarted } from "./storage-stages.js";
 
 export type ArchiveIdentity = { ownerId: string; incarnation: string };
@@ -204,7 +205,7 @@ async function movePage(ctx: OwnerContext): Promise<void> {
     ctx.jobs.cancel(JOB);
     return;
   }
-  ctx.jobs.schedule(JOB, Date.now() + (dispatches || receipts || media ? 2_000 : 30 * 60_000), null, { id: JOB });
+  ctx.jobs.schedule(JOB, Date.now() + (dispatches || receipts || media ? JOB_STEP_MS : 30 * 60_000), null, { id: JOB });
 }
 
 export const archiveDomain = {
