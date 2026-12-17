@@ -15,6 +15,7 @@ import {
   REASONING_EFFORT_LEVELS,
   normalizeReasoningEffortLevel,
 } from "@stella/contracts/reasoning-effort";
+import { isRetiredStellaModel, STELLA_DEFAULT_MODEL } from "@stella/contracts/stella-api";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { cloudSandboxAccess } from "./billing.js";
 import {
@@ -510,7 +511,7 @@ const parseExecution = (value: unknown, path?: string): CloudExecutionSelection 
   }
   return {
     ...input,
-    model,
+    model: isRetiredStellaModel(model) ? STELLA_DEFAULT_MODEL : model,
     reasoningEffort: normalizeExecutionEffort(input.reasoningEffort),
   } as CloudExecutionSelection;
 };

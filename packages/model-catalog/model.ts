@@ -399,18 +399,14 @@ const BASE_MODE_CONFIGS: Record<ModelMode, ModeConfig> = {
   max: MUSE_EMBER_1_1_MODEL_CONFIG,
 };
 
-const PAID_MODE_OVERRIDES: Partial<Record<ModelMode, ModeConfig>> = {
-  standard: GPT_6_1_TERRA_MODEL_CONFIG,
-};
-
 const AUDIENCE_MODE_OVERRIDES: Record<
   ManagedModelAudience,
   Partial<Record<ModelMode, ModeConfig>>
 > = {
   free: {},
-  plus: PAID_MODE_OVERRIDES,
-  pro: PAID_MODE_OVERRIDES,
-  max: PAID_MODE_OVERRIDES,
+  plus: {},
+  pro: {},
+  max: {},
 };
 
 const AUDIENCE_AGENT_MODE_OVERRIDES: Partial<
@@ -423,6 +419,10 @@ const AUDIENCE_AGENT_MODE_OVERRIDES: Partial<
 };
 
 export const LIGHTER_MODEL_MODE: ModelMode = "light";
+
+/** Whether new chats on this plan move to a lighter model near a limit: not while both are the same. */
+export const hasLighterModel = (audience: ManagedModelAudience): boolean =>
+  getModelConfig(AGENT_IDS.ORCHESTRATOR, audience).model !== getModeConfig(LIGHTER_MODEL_MODE, audience).model;
 
 export const canOverrideStellaModel = (
   audience: ManagedModelAudience,
@@ -448,7 +448,6 @@ const PRO_ALLOWED_STELLA_MODEL_IDS: ReadonlySet<string> = new Set<string>([
   `stella/${MUSE_EMBER_MODEL}`,
   `stella/${MUSE_EMBER_1_1_MODEL}`,
   `stella/${MUSE_SPARK_1_3_MODEL}`,
-  `stella/${GPT_6_1_TERRA_MODEL}`,
 ]);
 
 /** A pick of "Muse Ember" (saved by desktops before 1.1) runs the current Ember. */
@@ -622,7 +621,6 @@ export function isModelMode(value: string): value is ModelMode {
 }
 
 export const ADDITIONAL_MANAGED_MODEL_IDS = [
-  GPT_6_1_TERRA_MODEL,
   MUSE_EMBER_1_1_MODEL,
   MUSE_SPARK_1_3_MODEL,
   DEEPSEEK_V4_1_FLASH_MODEL,

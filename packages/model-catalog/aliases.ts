@@ -1,3 +1,4 @@
+import { isRetiredStellaModel } from "@stella/contracts/stella-api";
 import {
   AGENT_MODELS,
   getModeConfig,
@@ -159,7 +160,7 @@ export const isListedStellaModel = (selection: string): boolean => {
   const parsed = parseStellaModelSelection(selection);
   if (!parsed) return false;
   if (parsed.kind !== "upstream") return true;
-  return isStellaModelAllowedForAudience(selection.trim(), "pro");
+  return isRetiredStellaModel(selection) || isStellaModelAllowedForAudience(selection.trim(), "pro");
 };
 
 export const resolveStellaModelConfigForSelection = (
