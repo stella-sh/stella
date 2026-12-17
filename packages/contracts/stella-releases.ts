@@ -217,6 +217,235 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-17",
+    release: 118,
+    title: "Up-to-date usage for your AI plans",
+    summary: "The Account menu now shows current usage for your Claude and Gemini plans, and your computers agree on the newest version of each change you make to Stella.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Usage for Claude and Gemini", text: "Stella now asks Claude and Gemini directly how much of your plan is left, so the Account menu shows current numbers. For ChatGPT, “Manage usage” opens your usage page." },
+      { title: "Your changes to Stella", text: "If two of your computers have different versions of the same change to Stella, both now keep the newer one." },
+    ],
+    translations: {
+      es: {
+        title: "El uso al día de tus planes de IA",
+        summary: "El menú de la cuenta ahora muestra el uso actual de tus planes de Claude y Gemini, y tus ordenadores se ponen de acuerdo en la última versión de cada cambio que haces en Stella.",
+        highlights: [
+          { title: "Uso de Claude y Gemini", text: "Stella ahora pregunta directamente a Claude y Gemini cuánto queda de tu plan, así que el menú de la cuenta muestra cifras actuales. En ChatGPT, «Gestionar uso» abre tu página de uso." },
+          { title: "Tus cambios en Stella", text: "Si dos de tus ordenadores tienen versiones distintas del mismo cambio en Stella, ahora ambos conservan la más reciente." },
+        ],
+      },
+      fr: {
+        title: "L’utilisation à jour de vos forfaits d’IA",
+        summary: "Le menu du compte affiche désormais l’utilisation actuelle de vos forfaits Claude et Gemini, et vos ordinateurs s’accordent sur la dernière version de chaque modification que vous apportez à Stella.",
+        highlights: [
+          { title: "Utilisation de Claude et Gemini", text: "Stella demande désormais directement à Claude et à Gemini ce qu’il reste de votre forfait, et le menu du compte affiche donc des chiffres actuels. Pour ChatGPT, « Gérer l’utilisation » ouvre votre page d’utilisation." },
+          { title: "Vos modifications de Stella", text: "Si deux de vos ordinateurs ont des versions différentes d’une même modification de Stella, les deux gardent désormais la plus récente." },
+        ],
+      },
+      de: {
+        title: "Aktuelle Nutzung deiner KI-Tarife",
+        summary: "Das Kontomenü zeigt jetzt die aktuelle Nutzung deiner Claude- und Gemini-Tarife, und deine Computer einigen sich auf die neueste Version jeder Änderung, die du an Stella machst.",
+        highlights: [
+          { title: "Nutzung von Claude und Gemini", text: "Stella fragt Claude und Gemini jetzt direkt, wie viel von deinem Tarif übrig ist. So zeigt das Kontomenü aktuelle Zahlen. Bei ChatGPT öffnet „Nutzung verwalten“ deine Nutzungsseite." },
+          { title: "Deine Änderungen an Stella", text: "Haben zwei deiner Computer verschiedene Versionen derselben Änderung an Stella, behalten jetzt beide die neuere." },
+        ],
+      },
+      it: {
+        title: "Utilizzo aggiornato dei tuoi piani IA",
+        summary: "Il menu dell’account ora mostra l’utilizzo attuale dei tuoi piani Claude e Gemini, e i tuoi computer si accordano sull’ultima versione di ogni modifica che fai a Stella.",
+        highlights: [
+          { title: "Utilizzo di Claude e Gemini", text: "Stella ora chiede direttamente a Claude e Gemini quanto resta del tuo piano, così il menu dell’account mostra numeri attuali. Per ChatGPT, “Gestisci utilizzo” apre la tua pagina di utilizzo." },
+          { title: "Le tue modifiche a Stella", text: "Se due tuoi computer hanno versioni diverse della stessa modifica a Stella, ora entrambi tengono la più recente." },
+        ],
+      },
+      pt: {
+        title: "Uso atualizado dos seus planos de IA",
+        summary: "O menu da conta agora mostra o uso atual dos seus planos do Claude e do Gemini, e seus computadores ficam com a versão mais nova de cada mudança que você faz na Stella.",
+        highlights: [
+          { title: "Uso do Claude e do Gemini", text: "A Stella agora pergunta diretamente ao Claude e ao Gemini quanto resta do seu plano, então o menu da conta mostra números atuais. No ChatGPT, “Gerenciar uso” abre sua página de uso." },
+          { title: "Suas mudanças na Stella", text: "Se dois dos seus computadores tiverem versões diferentes da mesma mudança na Stella, agora os dois ficam com a mais nova." },
+        ],
+      },
+      nl: {
+        title: "Actueel gebruik van je AI-abonnementen",
+        summary: "Het accountmenu toont nu het actuele gebruik van je Claude- en Gemini-abonnementen, en je computers houden allemaal de nieuwste versie aan van elke wijziging die je in Stella maakt.",
+        highlights: [
+          { title: "Gebruik van Claude en Gemini", text: "Stella vraagt nu rechtstreeks aan Claude en Gemini hoeveel er van je abonnement over is, zodat het accountmenu actuele cijfers toont. Bij ChatGPT opent “Gebruik beheren” je gebruikspagina." },
+          { title: "Jouw wijzigingen in Stella", text: "Als twee van je computers verschillende versies van dezelfde wijziging in Stella hebben, houden ze nu allebei de nieuwste." },
+        ],
+      },
+      ru: {
+        title: "Актуальный расход ваших тарифов ИИ",
+        summary: "Меню аккаунта теперь показывает текущий расход тарифов Claude и Gemini, а ваши компьютеры хранят самую новую версию каждого изменения, которое вы вносите в Stella.",
+        highlights: [
+          { title: "Расход Claude и Gemini", text: "Stella теперь напрямую спрашивает у Claude и Gemini, сколько осталось по вашему тарифу, поэтому в меню аккаунта видны текущие цифры. Для ChatGPT «Управление использованием» открывает вашу страницу расхода." },
+          { title: "Ваши изменения в Stella", text: "Если на двух ваших компьютерах разные версии одного изменения Stella, теперь на обоих остаётся более новая." },
+        ],
+      },
+      ja: {
+        title: "AI プランの使用量が最新に",
+        summary: "アカウントメニューに Claude と Gemini のプランの現在の使用量が表示されるようになりました。Stella に加えた変更は、どのパソコンでも最新の版にそろいます。",
+        highlights: [
+          { title: "Claude と Gemini の使用量", text: "Stella がプランの残りを Claude と Gemini に直接確認するようになり、アカウントメニューに現在の数値が表示されます。ChatGPT では「使用量を管理」から使用量のページを開けます。" },
+          { title: "Stella に加えた変更", text: "2 台のパソコンに同じ変更の異なる版がある場合、どちらも新しいほうを残すようになりました。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "AI 套餐用量保持最新",
+        summary: "账户菜单现在会显示 Claude 和 Gemini 套餐的当前用量，你对 Stella 做的每项更改，在各台电脑上都会保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 现在会直接向 Claude 和 Gemini 查询套餐余量，账户菜单因此显示当前数字。对于 ChatGPT，“管理用量”会打开你的用量页面。" },
+          { title: "你对 Stella 的更改", text: "如果你的两台电脑上有同一项更改的不同版本，现在两台都会保留较新的版本。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "AI 方案用量保持最新",
+        summary: "帳戶選單現在會顯示 Claude 和 Gemini 方案的目前用量，你對 Stella 做的每項變更，在各台電腦上都會保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 現在會直接向 Claude 和 Gemini 查詢方案餘量，帳戶選單因此顯示目前數字。至於 ChatGPT，「管理用量」會開啟你的用量頁面。" },
+          { title: "你對 Stella 的變更", text: "如果你的兩台電腦上有同一項變更的不同版本，現在兩台都會保留較新的版本。" },
+        ],
+      },
+      ko: {
+        title: "AI 요금제의 최신 사용량",
+        summary: "이제 계정 메뉴에 Claude와 Gemini 요금제의 현재 사용량이 표시되고, Stella에 적용한 변경 사항은 모든 컴퓨터에서 최신 버전으로 맞춰집니다.",
+        highlights: [
+          { title: "Claude 및 Gemini 사용량", text: "이제 Stella가 요금제가 얼마나 남았는지 Claude와 Gemini에 직접 확인하므로 계정 메뉴에 현재 수치가 표시됩니다. ChatGPT는 ‘사용량 관리’를 누르면 사용량 페이지가 열립니다." },
+          { title: "Stella에 적용한 변경 사항", text: "두 컴퓨터에 같은 변경 사항의 서로 다른 버전이 있으면 이제 둘 다 더 새로운 버전을 유지합니다." },
+        ],
+      },
+      pl: {
+        title: "Aktualne użycie Twoich planów AI",
+        summary: "Menu konta pokazuje teraz bieżące użycie planów Claude i Gemini, a Twoje komputery trzymają się najnowszej wersji każdej zmiany, którą wprowadzasz w Stelli.",
+        highlights: [
+          { title: "Użycie Claude i Gemini", text: "Stella pyta teraz Claude i Gemini bezpośrednio, ile zostało z Twojego planu, więc menu konta pokazuje bieżące liczby. W przypadku ChatGPT „Zarządzaj użyciem” otwiera Twoją stronę użycia." },
+          { title: "Twoje zmiany w Stelli", text: "Jeśli dwa Twoje komputery mają różne wersje tej samej zmiany w Stelli, oba zachowują teraz nowszą." },
+        ],
+      },
+      sv: {
+        title: "Aktuell användning för dina AI-planer",
+        summary: "Kontomenyn visar nu aktuell användning för dina Claude- och Gemini-planer, och dina datorer håller sig till den senaste versionen av varje ändring du gör i Stella.",
+        highlights: [
+          { title: "Användning för Claude och Gemini", text: "Stella frågar nu Claude och Gemini direkt hur mycket av din plan som är kvar, så kontomenyn visar aktuella siffror. För ChatGPT öppnar ”Hantera användning” din användningssida." },
+          { title: "Dina ändringar i Stella", text: "Om två av dina datorer har olika versioner av samma ändring i Stella behåller nu båda den nyaste." },
+        ],
+      },
+      nb: {
+        title: "Oppdatert bruk for KI-abonnementene dine",
+        summary: "Kontomenyen viser nå gjeldende bruk for Claude- og Gemini-abonnementene dine, og datamaskinene dine holder seg til den nyeste versjonen av hver endring du gjør i Stella.",
+        highlights: [
+          { title: "Bruk for Claude og Gemini", text: "Stella spør nå Claude og Gemini direkte hvor mye som er igjen av abonnementet, så kontomenyen viser gjeldende tall. For ChatGPT åpner «Administrer bruk» brukssiden din." },
+          { title: "Endringene dine i Stella", text: "Hvis to av datamaskinene dine har ulike versjoner av den samme endringen i Stella, beholder nå begge den nyeste." },
+        ],
+      },
+      da: {
+        title: "Aktuelt forbrug for dine AI-abonnementer",
+        summary: "Kontomenuen viser nu det aktuelle forbrug for dine Claude- og Gemini-abonnementer, og dine computere holder sig til den nyeste version af hver ændring, du laver i Stella.",
+        highlights: [
+          { title: "Forbrug for Claude og Gemini", text: "Stella spørger nu Claude og Gemini direkte, hvor meget der er tilbage af dit abonnement, så kontomenuen viser aktuelle tal. For ChatGPT åbner “Administrer forbrug” din forbrugsside." },
+          { title: "Dine ændringer i Stella", text: "Hvis to af dine computere har forskellige versioner af den samme ændring i Stella, beholder begge nu den nyeste." },
+        ],
+      },
+      fi: {
+        title: "Tekoälytilaustesi ajantasainen käyttö",
+        summary: "Tilivalikko näyttää nyt Claude- ja Gemini-tilaustesi ajantasaisen käytön, ja tietokoneesi pitävät käytössä uusimman version jokaisesta Stellaan tekemästäsi muutoksesta.",
+        highlights: [
+          { title: "Claude- ja Gemini-käyttö", text: "Stella kysyy nyt suoraan Claudelta ja Geminiltä, paljonko tilauksestasi on jäljellä, joten tilivalikon luvut ovat ajan tasalla. ChatGPT:ssä ”Hallitse käyttöä” avaa käyttösivusi." },
+          { title: "Omat muutoksesi Stellaan", text: "Jos kahdella tietokoneellasi on eri versio samasta Stellan muutoksesta, molemmat säilyttävät nyt uudemman." },
+        ],
+      },
+      cs: {
+        title: "Aktuální využití vašich tarifů AI",
+        summary: "Nabídka účtu teď ukazuje aktuální využití vašich tarifů Claude a Gemini a vaše počítače se drží nejnovější verze každé změny, kterou ve Stelle uděláte.",
+        highlights: [
+          { title: "Využití Claude a Gemini", text: "Stella se teď ptá přímo Claude a Gemini, kolik z vašeho tarifu zbývá, takže nabídka účtu ukazuje aktuální čísla. U ChatGPT otevře „Spravovat využití“ vaši stránku s využitím." },
+          { title: "Vaše změny ve Stelle", text: "Pokud mají dva vaše počítače různé verze stejné změny ve Stelle, oba si teď nechají tu novější." },
+        ],
+      },
+      el: {
+        title: "Ενημερωμένη χρήση για τα πλάνα AI σου",
+        summary: "Το μενού λογαριασμού δείχνει πλέον την τρέχουσα χρήση για τα πλάνα σου στο Claude και στο Gemini, και οι υπολογιστές σου κρατούν τη νεότερη έκδοση κάθε αλλαγής που κάνεις στη Stella.",
+        highlights: [
+          { title: "Χρήση Claude και Gemini", text: "Η Stella ρωτά πλέον απευθείας το Claude και το Gemini πόσο απομένει από το πλάνο σου, οπότε το μενού λογαριασμού δείχνει τρέχοντα νούμερα. Για το ChatGPT, η «Διαχείριση χρήσης» ανοίγει τη σελίδα χρήσης σου." },
+          { title: "Οι αλλαγές σου στη Stella", text: "Αν δύο υπολογιστές σου έχουν διαφορετικές εκδόσεις της ίδιας αλλαγής στη Stella, πλέον κρατούν και οι δύο τη νεότερη." },
+        ],
+      },
+      tr: {
+        title: "Yapay zekâ planlarınızın güncel kullanımı",
+        summary: "Hesap menüsü artık Claude ve Gemini planlarınızın güncel kullanımını gösteriyor ve bilgisayarlarınız Stella’da yaptığınız her değişikliğin en yeni sürümünde buluşuyor.",
+        highlights: [
+          { title: "Claude ve Gemini kullanımı", text: "Stella artık planınızdan ne kadar kaldığını doğrudan Claude ve Gemini’a soruyor, böylece hesap menüsü güncel rakamları gösteriyor. ChatGPT için “Kullanımı yönet” kullanım sayfanızı açar." },
+          { title: "Stella’daki değişiklikleriniz", text: "İki bilgisayarınızda Stella’daki aynı değişikliğin farklı sürümleri varsa artık ikisi de yeni olanı tutuyor." },
+        ],
+      },
+      ro: {
+        title: "Utilizarea la zi a planurilor tale AI",
+        summary: "Meniul contului arată acum utilizarea curentă a planurilor tale Claude și Gemini, iar computerele tale păstrează cea mai nouă versiune a fiecărei modificări pe care o faci în Stella.",
+        highlights: [
+          { title: "Utilizare Claude și Gemini", text: "Stella întreabă acum direct Claude și Gemini cât a mai rămas din planul tău, așa că meniul contului arată cifre curente. Pentru ChatGPT, „Gestionează utilizarea” îți deschide pagina de utilizare." },
+          { title: "Modificările tale în Stella", text: "Dacă două dintre computerele tale au versiuni diferite ale aceleiași modificări în Stella, acum ambele o păstrează pe cea mai nouă." },
+        ],
+      },
+      hu: {
+        title: "Az AI-csomagjaid naprakész használata",
+        summary: "A fiókmenü mostantól a Claude- és Gemini-csomagod aktuális használatát mutatja, a számítógépeid pedig a Stellán végzett minden módosításod legújabb változatát tartják meg.",
+        highlights: [
+          { title: "Claude- és Gemini-használat", text: "Stella mostantól közvetlenül a Claude-tól és a Geminitől kérdezi meg, mennyi maradt a csomagodból, így a fiókmenü aktuális számokat mutat. ChatGPT esetén a „Használat kezelése” megnyitja a használati oldaladat." },
+          { title: "A Stellán végzett módosításaid", text: "Ha két számítógépeden ugyanannak a módosításnak más-más változata van, mostantól mindkettő az újabbat tartja meg." },
+        ],
+      },
+      ar: {
+        title: "استخدام محدَّث لخطط الذكاء الاصطناعي لديك",
+        summary: "تعرض قائمة الحساب الآن الاستخدام الحالي لخطتي Claude وGemini، وتحتفظ أجهزة الكمبيوتر لديك بأحدث نسخة من كل تغيير تجريه على Stella.",
+        highlights: [
+          { title: "استخدام Claude وGemini", text: "تسأل Stella الآن Claude وGemini مباشرةً عن المتبقي من خطتك، فتعرض قائمة الحساب أرقامًا حالية. بالنسبة إلى ChatGPT، يفتح «إدارة الاستخدام» صفحة استخدامك." },
+          { title: "تغييراتك على Stella", text: "إذا كان لدى جهازي كمبيوتر لديك نسختان مختلفتان من التغيير نفسه على Stella، فسيحتفظ كلاهما الآن بالأحدث." },
+        ],
+      },
+      hi: {
+        title: "आपके AI प्लान का ताज़ा उपयोग",
+        summary: "खाता मेनू अब आपके Claude और Gemini प्लान का मौजूदा उपयोग दिखाता है, और आपके कंप्यूटर Stella में किए गए हर बदलाव का सबसे नया वर्शन रखते हैं।",
+        highlights: [
+          { title: "Claude और Gemini का उपयोग", text: "Stella अब सीधे Claude और Gemini से पूछती है कि आपके प्लान में कितना बचा है, इसलिए खाता मेनू मौजूदा आँकड़े दिखाता है। ChatGPT के लिए “उपयोग प्रबंधित करें” आपका उपयोग पेज खोलता है।" },
+          { title: "Stella में आपके बदलाव", text: "अगर आपके दो कंप्यूटरों पर Stella के एक ही बदलाव के अलग-अलग वर्शन हैं, तो अब दोनों नया वाला रखते हैं।" },
+        ],
+      },
+      id: {
+        title: "Penggunaan terkini untuk paket AI Anda",
+        summary: "Menu akun kini menampilkan penggunaan terkini paket Claude dan Gemini Anda, dan komputer Anda menyimpan versi terbaru dari setiap perubahan yang Anda buat pada Stella.",
+        highlights: [
+          { title: "Penggunaan Claude dan Gemini", text: "Stella kini bertanya langsung kepada Claude dan Gemini berapa sisa paket Anda, sehingga menu akun menampilkan angka terkini. Untuk ChatGPT, “Kelola penggunaan” membuka halaman penggunaan Anda." },
+          { title: "Perubahan Anda pada Stella", text: "Jika dua komputer Anda memiliki versi berbeda dari perubahan yang sama pada Stella, kini keduanya menyimpan yang lebih baru." },
+        ],
+      },
+      vi: {
+        title: "Mức dùng mới nhất của các gói AI",
+        summary: "Menu tài khoản giờ hiển thị mức dùng hiện tại của gói Claude và Gemini, và các máy tính của bạn cùng giữ phiên bản mới nhất của mỗi thay đổi bạn thực hiện với Stella.",
+        highlights: [
+          { title: "Mức dùng Claude và Gemini", text: "Stella giờ hỏi trực tiếp Claude và Gemini xem gói của bạn còn lại bao nhiêu, nên menu tài khoản hiển thị số liệu hiện tại. Với ChatGPT, “Quản lý mức dùng” mở trang mức dùng của bạn." },
+          { title: "Thay đổi của bạn với Stella", text: "Nếu hai máy tính của bạn có các phiên bản khác nhau của cùng một thay đổi với Stella, giờ cả hai giữ bản mới hơn." },
+        ],
+      },
+      th: {
+        title: "ข้อมูลการใช้งานแพ็กเกจ AI ที่เป็นปัจจุบัน",
+        summary: "เมนูบัญชีแสดงการใช้งานปัจจุบันของแพ็กเกจ Claude และ Gemini ของคุณแล้ว และคอมพิวเตอร์ของคุณจะใช้เวอร์ชันล่าสุดของทุกการเปลี่ยนแปลงที่คุณทำกับ Stella",
+        highlights: [
+          { title: "การใช้งาน Claude และ Gemini", text: "ตอนนี้ Stella ถาม Claude และ Gemini โดยตรงว่าแพ็กเกจของคุณเหลือเท่าไร เมนูบัญชีจึงแสดงตัวเลขปัจจุบัน สำหรับ ChatGPT “จัดการการใช้งาน” จะเปิดหน้าการใช้งานของคุณ" },
+          { title: "การเปลี่ยนแปลงที่คุณทำกับ Stella", text: "หากคอมพิวเตอร์สองเครื่องของคุณมีการเปลี่ยนแปลงเดียวกันใน Stella คนละเวอร์ชัน ตอนนี้ทั้งสองเครื่องจะเก็บเวอร์ชันที่ใหม่กว่า" },
+        ],
+      },
+      he: {
+        title: "שימוש עדכני בתוכניות ה-AI שלך",
+        summary: "תפריט החשבון מציג עכשיו את השימוש הנוכחי בתוכניות Claude ו-Gemini שלך, והמחשבים שלך שומרים על הגרסה החדשה ביותר של כל שינוי שביצעת ב-Stella.",
+        highlights: [
+          { title: "שימוש ב-Claude וב-Gemini", text: "Stella שואלת עכשיו את Claude ואת Gemini ישירות כמה נשאר בתוכנית שלך, ולכן תפריט החשבון מציג מספרים עדכניים. ב-ChatGPT, ״ניהול שימוש״ פותח את דף השימוש שלך." },
+          { title: "השינויים שלך ב-Stella", text: "אם בשני מחשבים שלך יש גרסאות שונות של אותו שינוי ב-Stella, שניהם שומרים עכשיו את החדשה יותר." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
     release: 117,
     title: "Steadier links between your devices",
     summary: "Your phone and computers now connect through Stella's own servers, and a long chat keeps its context when you switch models.",
