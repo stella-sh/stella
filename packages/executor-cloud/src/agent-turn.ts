@@ -192,26 +192,12 @@ const workspaceAutosave = (
       Effect.forever(
         Effect.uninterruptible(
           Effect.promise(async () => {
-            const startedAt = Date.now();
+            // Nothing goes to stderr: the server reads an executor's last stderr line as the reason a failed turn gives.
             try {
-              const pushed = await pushWorldProjection({ root, access: await world.fresh() });
-              console.error(
-                JSON.stringify({
-                  event: "agent_workspace_autosaved",
-                  turnId,
-                  ms: Date.now() - startedAt,
-                  ...(pushed.notSaved?.length ? { notSaved: pushed.notSaved.length } : {}),
-                }),
-              );
-            } catch (error) {
-              console.error(
-                JSON.stringify({
-                  event: "agent_workspace_autosave_failed",
-                  turnId,
-                  ms: Date.now() - startedAt,
-                  message: asError(error).message.slice(0, 300),
-                }),
-              );
+              await pushWorldProjection({ root, access: await world.fresh() });
+              markTurnStep("workspaceAutosaved");
+            } catch {
+              markTurnStep("workspaceAutosaveFailed");
             }
           }),
         ).pipe(Effect.andThen(Effect.sleep(WORKSPACE_AUTOSAVE_EVERY_MS))),
