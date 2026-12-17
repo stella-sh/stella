@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { DAY_MS, VAST_LOOKBACK_DAYS } from "../gpu/policy.js";
 import { RpcError } from "./errors.js";
+import { JOB_STEP_MS } from "./job-pace.js";
 import { stageStarted } from "./storage-stages.js";
 import type { OwnerContext, OwnerDbReader, PurgeResult } from "./registry.js";
 
@@ -280,20 +281,20 @@ const archivePass = async (ctx: OwnerContext, cursor: Position | null) => {
     await retire(ctx, oldest);
   } else if (stageStarted(ctx.db, "archive") && !closed(ctx.db)) {
     if (pruneExpiredLedger(ctx)) {
-      schedule(ctx, ctx.now + 1_000);
+      schedule(ctx, Date.now() + JOB_STEP_MS);
       return;
     }
     const { rows, last } = selectBatch(ctx, cursor);
     if (rows.length) await move(ctx, rows);
     if (last) {
-      if (!closed(ctx.db)) schedule(ctx, ctx.now + 1_000, last);
+      if (!closed(ctx.db)) schedule(ctx, Date.now() + JOB_STEP_MS, last);
       return;
     }
   }
   if (closed(ctx.db)) return;
   const inline = ctx.db.one("SELECT 1 FROM billing_cost_ledger LIMIT 1");
   const next = Math.min(expiry, inline ? ctx.now + HOUR : Infinity);
-  if (Number.isFinite(next)) schedule(ctx, Math.max(ctx.now + 1_000, next));
+  if (Number.isFinite(next)) schedule(ctx, Math.max(Date.now() + JOB_STEP_MS, next));
   else ctx.jobs.cancel(JOB);
 };
 

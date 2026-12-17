@@ -1,3 +1,4 @@
+import { JOB_STEP_MS, runSlice } from "./job-pace.js";
 import { RpcError } from "./errors.js";
 import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
@@ -490,7 +491,7 @@ export const sealJob = (ctx: OwnerContext) => {
   if (!state(db) || readOwnerState(db).purge) return;
   ctx.jobs.schedule(EVENT_COPY, Date.now() + 5000, {}, { id: EVENT_COPY });
   if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
-    ctx.jobs.schedule(EVENT_COPY, Date.now() + 750, {}, { id: EVENT_COPY });
+    ctx.jobs.schedule(EVENT_COPY, Date.now() + JOB_STEP_MS, {}, { id: EVENT_COPY });
     return;
   }
   if (db.one("SELECT 1 FROM event_erases LIMIT 1")) return;
@@ -553,10 +554,15 @@ export const eventArchiveDomain = {
         if (ctx.db.memory?.has(WORKING)) return;
         ctx.db.memory?.set(WORKING, true);
         ctx.waitUntil!(
-          erasePage(ctx)
+          runSlice(
+            () => erasePage(ctx),
+            () => !!ctx.db.memory?.has("owner.archiveReadTail") || !!readOwnerState(ctx.db).purge,
+          )
             .then((more) => {
+              // An account purge cancels this job and erases the rest itself.
+              if (readOwnerState(ctx.db).purge) return;
               if (more || ctx.db.one("SELECT 1 FROM event_erases LIMIT 1"))
-                ctx.jobs.schedule(EVENT_ERASE, Date.now() + 100, {}, { id: EVENT_ERASE });
+                ctx.jobs.schedule(EVENT_ERASE, Date.now() + JOB_STEP_MS, {}, { id: EVENT_ERASE });
               else ctx.jobs.cancel(EVENT_ERASE);
             })
             .catch((error) => console.warn("event_erase_deferred", String(error)))

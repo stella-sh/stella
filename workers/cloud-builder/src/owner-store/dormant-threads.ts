@@ -1,3 +1,4 @@
+import { JOB_STEP_MS, runSlice } from "./job-pace.js";
 import { scanningHistory } from "./history-owner.js";
 import { parseSessionKey } from "../claude-session-key.js";
 import { dormantCard } from "./thread-card.js";
@@ -791,7 +792,7 @@ const work = (ctx: OwnerContext, kind: string) => {
   const next = (ms: number) => ctx.jobs.schedule(kind, Date.now() + ms, {}, { id: kind });
   next(5000);
   if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
-    next(kind === ERASE ? 400 : 1350);
+    next(JOB_STEP_MS);
     return;
   }
   db.memory?.set(WORKING, true);
@@ -800,9 +801,10 @@ const work = (ctx: OwnerContext, kind: string) => {
       try {
         if (kind === SEAL) await scan(ctx);
         else {
-          // At most 8 partitions × 16 sessions, with four concurrent calls.
-          await sweepDormant(ctx);
-          if (db.one("SELECT 1 FROM dormant_drain LIMIT 1")) next(100);
+          // A page is at most 8 partitions × 16 sessions, with four concurrent calls.
+          await runSlice(() => sweepDormant(ctx), () => !writable(db) || !!db.memory?.has("owner.archiveReadTail"));
+          if (!writable(db)) return;
+          if (db.one("SELECT 1 FROM dormant_drain LIMIT 1")) next(JOB_STEP_MS);
           else ctx.jobs.cancel(kind);
         }
       } catch (e) {

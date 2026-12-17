@@ -1,3 +1,4 @@
+import { JOB_STEP_MS } from "./job-pace.js";
 import { parseSessionKey } from "../claude-session-key.js";
 import { releasingStub } from "../rpc-release.js";
 import { wakeHistorySource } from './dormant-threads.js';
@@ -377,7 +378,7 @@ export const copyJob = (ctx: OwnerContext): void => {
   if (!ctx.db.one("SELECT 1 FROM history_enabled") || readOwnerState(ctx.db).purge) return;
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, {}, { id: COPY_JOB });
   if (ctx.db.memory?.has(COPYING) || Number(ctx.db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
-    ctx.jobs.schedule(COPY_JOB, Date.now() + 1200, {}, { id: COPY_JOB });
+    ctx.jobs.schedule(COPY_JOB, Date.now() + JOB_STEP_MS, {}, { id: COPY_JOB });
     return;
   }
   ctx.db.memory?.set(COPYING, true);
