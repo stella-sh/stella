@@ -99,7 +99,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
       work: ({ cancellation, signal }) =>
         preceding.then(() => {
           this.waitingUserTurns.delete(turn.turnId);
-          const run = () => this.runTurn(
+          return this.runTurn(
             turn,
             cancellation,
             signal,
@@ -107,13 +107,6 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
             admission,
             options.resume === true,
           );
-          // The service request that admitted a report is long gone when
-          // it reaches the head of this queue. Start it on a fresh chain,
-          // not a previous turn's last RPC. Keep its place and its queued:
-          // record until runTurn claims it (including exact cancellation).
-          return turn.lane === "wake" && turn.source === "agent-thread"
-            ? this.depthRecovery.start(run)
-            : run();
         }),
       onInterrupt: () => {
         if (this.current?.turnId === turn.turnId) this.currentPiRun?.abort();

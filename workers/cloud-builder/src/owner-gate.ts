@@ -3800,8 +3800,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   }
 
   async alarm(): Promise<void> {
-    this.ensureSchema();
     this.invalidateCachedAlarm();
+    await this.conversationCalls.alarm(() => this.runOwnerAlarm());
+  }
+
+  private async runOwnerAlarm(): Promise<void> {
+    this.ensureSchema();
     const now = Date.now();
     try {
       const pendingFence = await this.modelGrants().pendingFenceBarrier();

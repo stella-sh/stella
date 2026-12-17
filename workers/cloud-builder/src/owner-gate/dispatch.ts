@@ -1635,7 +1635,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
     const existing = this.cachedAlarmAt;
-    if (existing !== null && existing <= guardedAt) return;
+    if (this.conversationCalls.waiting || (existing !== null && existing <= guardedAt)) return;
     try {
       await this.ctx.storage.setAlarm(guardedAt);
       this.cachedAlarmAt = guardedAt;
@@ -1846,6 +1846,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     if (options.preserveExisting === true && existingAlarm !== null) {
       next = Math.min(next, existingAlarm);
     }
+    // The pending conversation batch already armed the next alarm. Don't
+    // delete it or move it behind a housekeeping/backoff deadline.
+    if (this.conversationCalls.waiting) return;
     if (!Number.isFinite(next)) {
       if (existingAlarm !== null) {
         try {
