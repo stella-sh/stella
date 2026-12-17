@@ -109,7 +109,9 @@ import {
   openHolderGrants,
   reserveSessionGrant,
   type ReplacedGrant,
+  growTurnGrant,
   reserveSpend,
+  type GrownTurnGrant,
   reservationHeld,
   setAdminPlan,
   grantAdminCredit,
@@ -1881,6 +1883,21 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }),
     );
     return this.withTurnBudget(snapshot, reservation.reserved ? reservation.reservedMicroCents : 0);
+  }
+
+  async growTurnBudget(input: { turnId: string; minimumMicroCents: number }): Promise<GrownTurnGrant> {
+    this.ensureSchema();
+    const running = this.ctx.storage.sql
+      .exec("SELECT 1 FROM running WHERE turn_id = ?", input.turnId)
+      .toArray();
+    if (running.length === 0) return { budgetMicroCents: 0 };
+    return await this.billingWrite((ctx) =>
+      growTurnGrant(ctx, {
+        id: turnGrantId(input.turnId),
+        expiresAt: Date.now() + GATEWAY_TURN_CAPABILITY_TTL_MS,
+        minimumMicroCents: input.minimumMicroCents,
+      }),
+    );
   }
 
   private withTurnBudget(snapshot: OwnerSnapshot, budgetMicroCents: number): OwnerSnapshot {

@@ -830,6 +830,49 @@ export const reservationHeld = (ctx: { db: OwnerDbReader }, id: string): number 
   return row ? Math.max(0, row.budget - row.settled) : 0;
 };
 
+export type GrownTurnGrant = { budgetMicroCents: number; usageLimit?: StellaUsageLimit };
+
+const ALLOWANCE_IN_USE_MESSAGE =
+  "Other work you have running is using what's left of your allowance. Try again when it finishes, or add credit or upgrade.";
+
+/**
+ * Widens a running turn's grant to cover a call that needs more than the turn was given. When it
+ * can't, the budget is zero and `usageLimit` says why.
+ */
+export const growTurnGrant = (
+  ctx: OwnerContext,
+  input: { id: string; expiresAt: number; minimumMicroCents: number },
+): GrownTurnGrant => {
+  const others = Math.max(0, reservedGrants(ctx.db, ctx.now) - reservationHeld(ctx, input.id));
+  const access = accessFor(
+    billingConfig(ctx.env),
+    readAccount(ctx.db, ctx.now),
+    ctx.now,
+    others,
+    input.minimumMicroCents,
+    freeAllowanceWithheld(ctx.db),
+  );
+  if (!access.allowed) {
+    return { budgetMicroCents: 0, ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}) };
+  }
+  const grown = reserveSpend(ctx, {
+    id: input.id,
+    microCents: capabilityBudget(access, others, input.minimumMicroCents),
+    expiresAt: input.expiresAt,
+    category: "model",
+    minimumMicroCents: input.minimumMicroCents,
+  });
+  if (grown.reserved) return { budgetMicroCents: grown.reservedMicroCents };
+  if (others <= 0) return { budgetMicroCents: 0 };
+  return {
+    budgetMicroCents: 0,
+    usageLimit: {
+      reason: access.plan === "free" ? "free_allowance" : "plan_limit",
+      message: ALLOWANCE_IN_USE_MESSAGE,
+    },
+  };
+};
+
 export const releaseSpend = (ctx: OwnerContext, id: string): void => {
   ctx.db.run("DELETE FROM billing_grants WHERE jti = ?", id);
 };
