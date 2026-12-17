@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella peut-elle utiliser mon abonnement Gemini ?",
-          "a": "Oui. Connectez-vous avec Google dans Abonnements IA, et Gemini tourne sur l’ordinateur où vous vous êtes connecté. Les étapes sont dans [Utiliser votre abonnement Gemini sur votre ordinateur](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Oui. Ouvrez le menu du compte, choisissez Gemini à côté d’« Ajouter » et connectez-vous avec Google. Gemini fonctionne sur l’ordinateur où vous vous êtes connecté. Les étapes sont dans [Utiliser votre abonnement Gemini sur votre ordinateur](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Stella peut-elle travailler avec mon compte Google ?",

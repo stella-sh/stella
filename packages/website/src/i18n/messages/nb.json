@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Kan Stella bruke Gemini-abonnementet mitt?",
-          "a": "Ja. Logg inn med Google under AI-abonnementer, så kjører Gemini på datamaskinen du logget inn på. Stegene står i [Bruk Gemini-abonnementet ditt på datamaskinen](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Åpne kontomenyen, velg Gemini ved siden av «Legg til» og logg på med Google. Gemini kjører på datamaskinen du logget inn på. Stegene står i [Bruk Gemini-abonnementet ditt på datamaskinen](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kan Stella jobbe med Google-kontoen min?",
