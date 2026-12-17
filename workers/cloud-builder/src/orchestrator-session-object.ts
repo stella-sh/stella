@@ -44,6 +44,7 @@ export type { ChatTurnRequest } from "./orchestrator/types.js";
 export class OrchestratorSessionObject extends OrchestratorTurnStart {
   async ready(): Promise<void> {
     await this.readerReady;
+    await this.restorePiHandoffs();
   }
 
   async prepareCloudChatReader(): Promise<string> {
