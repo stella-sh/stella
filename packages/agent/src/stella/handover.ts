@@ -6,7 +6,8 @@ import { isContextHandoffText } from "@stella/contracts/context-handoff";
 
 const HEADROOM = 0.8;
 const REPLY_RESERVE_TOKENS = 16_384;
-const COMPACTION_ATTEMPTS = 3;
+const PREVIOUS_MODEL_ATTEMPTS = 2;
+const NEXT_MODEL_ATTEMPTS = 2;
 
 export const TRUNCATED_CONTEXT_NOTICE =
   "Older context before this point was dropped without a summary: the conversation moved to a model whose context window could not hold it, and summarizing it failed. Only the recent part follows. Search the conversation's history for anything earlier.";
@@ -39,7 +40,15 @@ export const isPiCompactionBoundary = (message: Message): boolean => {
   return hit;
 };
 
-export type HandoverFit = { fit: "fits" | "compacted" | "truncated"; window: number; budget: number; tokens: number; attempts: number };
+export type HandoverFit = {
+  fit: "fits" | "compacted" | "truncated";
+  window: number;
+  budget: number;
+  tokens: number;
+  attempts: number;
+  /** The conversation was already moved to its next model, because the previous one couldn't write the summary. */
+  adopted?: true;
+};
 
 const contextTokens = (messages: readonly Message[]): number =>
   messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
@@ -64,11 +73,18 @@ const truncationHead = (view: ContextView, budget: number): number | undefined =
   return head ?? last;
 };
 
+/**
+ * Make a conversation fit its next model's window. The summary is written by the model the conversation runs on. The
+ * previous one often can't: the cloud registers only the turn's own models, a model can be retired, and an account can
+ * be out of usage, which is why people switch. Then `adopt` moves the conversation to the next model, and that one
+ * writes the summary.
+ */
 export async function fitForHandover(args: {
   harness: Harness;
   conversation: Conversation;
   window: number;
   context: Context;
+  adopt: () => Promise<unknown>;
   report: (error: unknown) => void;
   compacting?: (fit: Omit<HandoverFit, "fit" | "attempts">) => void;
 }): Promise<HandoverFit> {
@@ -81,7 +97,13 @@ export async function fitForHandover(args: {
   };
   if (!(window > 0) || (await fits())) return { fit: "fits", window, budget, tokens, attempts: 0 };
   args.compacting?.({ window, budget, tokens });
-  for (let attempt = 1; attempt <= COMPACTION_ATTEMPTS; attempt += 1) {
+  let adopted = false;
+  let attempts = 0;
+  let left = PREVIOUS_MODEL_ATTEMPTS;
+  const reached = () => ({ window, budget, tokens, attempts, ...(adopted ? { adopted: true as const } : {}) });
+  while (left > 0) {
+    left -= 1;
+    attempts += 1;
     try {
       const task = await conversation.compact(compactionInstructions(budget), context);
       const settled = await harness.waitForTask(task, context);
@@ -90,10 +112,23 @@ export async function fitForHandover(args: {
         await (await harness.submission(outcome.result.submissionId, context))?.wait(context);
       }
       if (outcome.status === "completed" && (outcome.result.entryId !== undefined || outcome.result.submissionId !== undefined)) {
-        if (await fits()) return { fit: "compacted", window, budget, tokens, attempts: attempt };
+        if (await fits()) return { fit: "compacted", ...reached() };
       } else if (outcome.status === "failed") {
-        args.report(new Error(`Handover compaction failed (attempt ${attempt}): ${outcome.error.message}`));
+        const unavailable = (outcome.error.detail as { reason?: unknown } | undefined)?.reason === "no_model";
+        if (unavailable) left = 0;
+        if (!unavailable || adopted) {
+          args.report(new Error(`Handover compaction failed (attempt ${attempts}): ${outcome.error.message}`));
+        }
       }
+    } catch (error) {
+      if (context.abortSignal?.aborted) throw error;
+      args.report(error);
+    }
+    if (left > 0 || adopted) continue;
+    try {
+      await args.adopt();
+      adopted = true;
+      left = NEXT_MODEL_ATTEMPTS;
     } catch (error) {
       if (context.abortSignal?.aborted) throw error;
       args.report(error);
@@ -102,7 +137,7 @@ export async function fitForHandover(args: {
   const view = await conversation.context(context);
   const head = truncationHead(view, budget);
   const entry = head === undefined ? undefined : view.entries[head];
-  if (entry === undefined) return { fit: "fits", window, budget, tokens, attempts: COMPACTION_ATTEMPTS };
+  if (entry === undefined) return { fit: "fits", ...reached() };
   const submission = await conversation.submit(
     {
       type: "write",
@@ -118,5 +153,5 @@ export async function fitForHandover(args: {
   );
   await submission.wait(context);
   await fits();
-  return { fit: "truncated", window, budget, tokens, attempts: COMPACTION_ATTEMPTS };
+  return { fit: "truncated", ...reached() };
 }

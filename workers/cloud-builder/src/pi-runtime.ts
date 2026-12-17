@@ -2789,6 +2789,7 @@ export class PiConversationRuntime {
     const { harness, root } = await this.open();
     const agent = await root.agent(context);
     const model = this.#rootModel(binding.authority.execution);
+    const adopt = () => root.configure({ ...orchestratorAgent(model), thinkingLevel: binding.thinkingLevel }, context);
     if (agent.model && !sameBaseModel(agent.model, model)) {
       const window =
         model.provider === CLAUDE_CODE_PROVIDER_ID
@@ -2800,6 +2801,7 @@ export class PiConversationRuntime {
         conversation: root,
         window,
         context,
+        adopt,
         report: (error) => this.#options.report(error),
         compacting: (state) => this.#options.log("pi_handover", { ...handover, fit: "compacting", ...state }),
       }).catch((error: unknown) => this.#options.report(error));
@@ -2811,7 +2813,7 @@ export class PiConversationRuntime {
       agent.model?.modelId !== model.modelId ||
       agent.thinkingLevel !== binding.thinkingLevel
     ) {
-      await root.configure({ ...orchestratorAgent(model), thinkingLevel: binding.thinkingLevel }, context);
+      await adopt();
     }
   }
 

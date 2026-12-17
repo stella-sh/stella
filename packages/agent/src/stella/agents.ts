@@ -559,7 +559,8 @@ export type StellaAgentsHost = {
   rootPlacement: StellaPlacement;
   beginAgentRun?(run: AgentRun, context: Context): Promise<void>;
   ensureModel?(model: ModelRef, context: Context): Promise<void>;
-  fitModel?(agentConversationId: ConversationId, model: ModelRef, context: Context): Promise<void>;
+  /** `adopt` moves the agent to `model` at once, for when its previous model can't write the summary. */
+  fitModel?(agentConversationId: ConversationId, model: ModelRef, adopt: () => Promise<unknown>, context: Context): Promise<void>;
   endAgentRun?(run: AgentRun, context: Context, end?: AgentRunEnd): Promise<void>;
   runNote?(run: AgentRun, context: Context): Promise<string | undefined>;
   deliverReport?(report: AgentReport, context: Context): Promise<void>;
@@ -1850,19 +1851,21 @@ export function stellaAgents(host: StellaAgentsHost) {
           }, context);
           await (await store.conversation(agentConversationId, context))?.abort(context);
         }
+        const adopt = () =>
+          store.commit(async (tx) => {
+            await configure(tx, agentConversationId, {
+              model: runsOn.model,
+              thinkingLevel: runsOn.thinkingLevel ?? null,
+              ...(moved ? { extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) } } : {}),
+            });
+            return undefined;
+          }, context);
         if (moved) {
-          await host.fitModel?.(agentConversationId, runsOn.model, context).catch((error: unknown) =>
+          await host.fitModel?.(agentConversationId, runsOn.model, adopt, context).catch((error: unknown) =>
             console.warn("[stella-agents] fitting a task to its new model failed", { agentConversationId, error }),
           );
         }
-        await store.commit(async (tx) => {
-          await configure(tx, agentConversationId, {
-            model: runsOn.model,
-            thinkingLevel: runsOn.thinkingLevel ?? null,
-            ...(moved ? { extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) } } : {}),
-          });
-          return undefined;
-        }, context);
+        await adopt();
         return { interrupted };
       });
     switchesInFlight.set(agentConversationId, work);

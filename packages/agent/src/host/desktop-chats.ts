@@ -2310,12 +2310,12 @@ export function desktopChats(options: DesktopChatsOptions) {
                     }
                   : {}),
                 ensureModel: (model) => ensureModel(model),
-                fitModel: async (agentConversationId, model, runContext) => {
+                fitModel: async (agentConversationId, model, adopt, runContext) => {
                   const into = harnessRef;
                   const conversation = into ? await into.conversation(agentConversationId, runContext) : undefined;
                   if (!into || !conversation) return;
                   const window = handoverWindowOf(model, "worker");
-                  const fit = await fitForHandover({ harness: into, conversation, window, context: runContext, report: options.report });
+                  const fit = await fitForHandover({ harness: into, conversation, window, context: runContext, adopt, report: options.report });
                   if (fit.fit !== "fits") console.info("[stella-handover] task", { agentConversationId, to: model, ...fit });
                 },
                 beginAgentRun: async (run) => {
@@ -3669,18 +3669,17 @@ export function desktopChats(options: DesktopChatsOptions) {
     const agentDoc = await chat.harness.snapshot(AgentDoc, chat.root.id, context);
     const thinkingLevel = options.thinkingLevel?.() ?? "off";
     const moved = !sameBaseModel(agentDoc?.model, model);
+    const adopt = () =>
+      chat.root.configure({ model, thinkingLevel, ...(moved ? { extensions: orchestratorAgent(model).extensions } : {}) }, context);
     if (moved) {
       const window = handoverWindowOf(model, "orchestrator");
-      const fit = await fitForHandover({ harness: chat.harness, conversation: chat.root, window, context, report: options.report }).catch(
+      const fit = await fitForHandover({ harness: chat.harness, conversation: chat.root, window, context, adopt, report: options.report }).catch(
         (error: unknown) => options.report(error),
       );
       if (fit) console.info("[stella-handover]", { from: agentDoc?.model, to: model, ...fit });
     }
     if (moved || agentDoc?.model?.modelId !== model.modelId || (agentDoc?.thinkingLevel ?? "off") !== thinkingLevel) {
-      await chat.root.configure(
-        { model, thinkingLevel, ...(moved ? { extensions: orchestratorAgent(model).extensions } : {}) },
-        context,
-      );
+      await adopt();
     }
   };
 
