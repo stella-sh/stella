@@ -85,9 +85,12 @@ const groups = <T>(items: readonly T[], fn: (item: T) => number) => {
   }
   return [...out];
 };
-const parallel = async <T>(values: T[], work: (value: T) => Promise<void>) => {
-  for (let i = 0; i < values.length; i += 4) await Promise.all(values.slice(i, i + 4).map(work));
+const parallel = async <T>(values: T[], work: (value: T) => Promise<void>, width = 4) => {
+  for (let i = 0; i < values.length; i += width) await Promise.all(values.slice(i, i + width).map(work));
 };
+/** A page of events has its keys spread over as many shelves, each perhaps asleep, and an erase visits them all. Those
+ * calls carry a few keys and no events, so make them together: four at a time held a single read for 5 s on Cloudflare. */
+const KEY_SHELVES = 48;
 const same = (db: OwnerDbReader, st: State) => {
   const current = state(db);
   return current?.root === st.root && current.fence === st.fence;
@@ -117,7 +120,7 @@ const lookup = async (ctx: Read, st: State, keys: string[]) => {
     if (!name) return;
     const seqs = await stub(ctx, name).find(identity(st), items);
     for (const [i, seq] of seqs.entries()) if (seq !== null) result.set(items[i]!, seq);
-  });
+  }, KEY_SHELVES);
   return result;
 };
 export const coldReceipts = async (ctx: Read, keys: string[]): Promise<ReadonlyMap<string, number>> => {
@@ -177,6 +180,17 @@ export const hotEventPage = (db: OwnerDbReader, thread: string, after: number, l
   );
   return { rows, more: take < sizes.length };
 };
+/** Hot rows already known not to repeat an archived key. A key has one hot row at a time, so only that row can claim it
+ * later and the answer never changes. Without this a helper at work has the same shelves asked again on every read. */
+const FIRST = "events.first";
+const FIRST_MAX = 20_000;
+const firstRows = (db: OwnerDbReader, root: string): Set<number> => {
+  const held = db.memory?.get(FIRST) as { root: string; seqs: Set<number> } | undefined;
+  if (held?.root === root && held.seqs.size < FIRST_MAX) return held.seqs;
+  const seqs = new Set<number>();
+  db.memory?.set(FIRST, { root, seqs });
+  return seqs;
+};
 export const readEventPage = async (
   ctx: Read,
   args: { threadId: string; after?: number },
@@ -208,12 +222,11 @@ export const readEventPage = async (
   let suffix = coldMore ? [] : hot;
   if (!coldMore && cold.length < limit && hot.length) {
     try {
-      const known = await lookup(
-        ctx,
-        st,
-        hot.map((row) => row.event_key),
-      );
+      const first = firstRows(db, st.root);
+      const asked = hot.filter((row) => !first.has(row.seq));
+      const known = await lookup(ctx, st, asked.map((row) => row.event_key));
       suffix = hot.filter((row) => (known.get(row.event_key) ?? row.seq) === row.seq);
+      for (const row of asked) if ((known.get(row.event_key) ?? row.seq) === row.seq) first.add(row.seq);
     } catch {
       throw pageUnavailable();
     }
@@ -377,6 +390,7 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
         if (previous === key.seq) keep.add(key.seq);
       }
     },
+    KEY_SHELVES,
   );
   if (!same(db, st)) return 0;
   const canonical = page.filter((e) => keep.has(e.seq));
@@ -437,8 +451,9 @@ const erasePage = async (ctx: OwnerContext) => {
   const batch = erases.filter((e) => e.slot === start),
     ids = JSON.stringify(batch.map((e) => e.id));
   const slots = db.all<{ name: string; slot: number }>(
-    "SELECT slot,name FROM event_sectors WHERE slot>? ORDER BY slot LIMIT 8",
+    "SELECT slot,name FROM event_sectors WHERE slot>? ORDER BY slot LIMIT ?",
     start,
+    KEY_SHELVES,
   );
   const specs = batch.map((e) => ({ type: e.type, id: e.target, through: e.through }));
   let complete = true;
@@ -448,9 +463,9 @@ const erasePage = async (ctx: OwnerContext) => {
     if (same(db, st))
       for (const [thread, through] of result.removed)
         db.run("DELETE FROM event_cold WHERE thread_id=? AND through<=?", thread, through);
-  });
+  }, KEY_SHELVES);
   if (!same(db, st) || !complete) return true;
-  if (slots.length < 8) db.run("DELETE FROM event_erases WHERE id IN (SELECT value FROM json_each(?))", ids);
+  if (slots.length < KEY_SHELVES) db.run("DELETE FROM event_erases WHERE id IN (SELECT value FROM json_each(?))", ids);
   else db.run("UPDATE event_erases SET slot=? WHERE id IN (SELECT value FROM json_each(?))", slots.at(-1)!.slot, ids);
   return !!db.one("SELECT 1 FROM event_erases LIMIT 1");
 };
