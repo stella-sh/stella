@@ -152,14 +152,32 @@ const TURN_BUDGET_SPENT_NOTICE =
 const ALLOWANCE_IN_USE_NOTICE =
   "Other work you have running is using what's left of your allowance. Try again when it finishes.";
 
+const TOO_MUCH_AT_ONCE_NOTICE =
+  "Your account has too much running at once. Wait a minute, then send your message again.";
+
 // Clients show the saved model error: an allowance limit by its mark, and any other plain sentence
-// under the code below. Every other 402 body would reach the person as raw JSON.
+// under the code below. Every other refusal body would reach the person as raw JSON.
 const refusalResponse = (code: string, message: string): Response =>
   Response.json({ error: { code, message, retryable: false } }, { status: 402 });
 
+// Keeps the 429, which the engine retries by itself before the person sees anything.
+const plainBusy = async (response: Response): Promise<Response> => {
+  const body = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+  const code = body?.error?.code;
+  const message =
+    code === "rate_limited" || code === "concurrency_limit" ? TOO_MUCH_AT_ONCE_NOTICE : STELLA_COULDNT_ANSWER_MESSAGE;
+  const retryAfter = response.headers.get("retry-after");
+  return Response.json(
+    { error: { code: MODEL_UNAVAILABLE_CODE, message, retryable: true } },
+    { status: 429, ...(retryAfter ? { headers: { "retry-after": retryAfter } } : {}) },
+  );
+};
+
 const plainRefusal = async (response: Response, requestUrl: string, notice: string): Promise<Response> => {
   const marked = await markStellaGatewayRefusal(response, requestUrl);
-  if (marked !== response || response.status !== 402) return marked;
+  if (marked !== response) return marked;
+  if (response.status === 429) return plainBusy(response);
+  if (response.status !== 402) return response;
   void response.body?.cancel().catch(() => undefined);
   return refusalResponse(MODEL_UNAVAILABLE_CODE, notice);
 };
