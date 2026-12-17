@@ -4627,6 +4627,8 @@
       "updating": "Aggiornamento…",
       "afterRecording": "Dopo la registrazione",
       "afterReply": "Quando Stella ha finito di rispondere",
+      "whenFree": "Quando Stella è libera",
+      "whenIdle": "Si installa dopo 5 minuti senza usare il computer",
       "conflicts": {
         "title": "Questo aggiornamento si sovrappone alle tue modifiche",
         "unsure": "Un'attività le unisce quando aggiorni",
@@ -4634,7 +4636,7 @@
       },
       "autoUpdate": {
         "label": "Aggiornamenti automatici",
-        "detail": "Stella installa da sola le nuove versioni su tutti i tuoi computer. Quelle che riavviano Stella aspettano che tu passi a un'altra app."
+        "detail": "Stella installa da sola le nuove versioni su tutti i tuoi computer. Quelle che riavviano Stella aspettano che tu sia lontano dal computer da 5 minuti."
       },
       "autoUpdateSaveFailed": "Impossibile salvare la preferenza di aggiornamento automatico."
     },

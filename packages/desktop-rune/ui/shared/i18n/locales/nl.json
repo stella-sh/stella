@@ -4612,6 +4612,8 @@
       "updating": "Bijwerken…",
       "afterRecording": "Na je opname",
       "afterReply": "Zodra Stella klaar is met antwoorden",
+      "whenFree": "Zodra Stella vrij is",
+      "whenIdle": "Wordt geïnstalleerd na 5 minuten zonder gebruik van de computer",
       "conflicts": {
         "title": "Deze update overlapt met je wijzigingen",
         "unsure": "Een taak voegt ze samen als je bijwerkt",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatische updates",
-        "detail": "Stella installeert nieuwe versies zelf op al je computers. Versies die Stella herstarten, wachten tot je naar een andere app overschakelt."
+        "detail": "Stella installeert nieuwe versies zelf op al je computers. Versies die Stella herstarten, wachten tot je 5 minuten niet achter de computer zit."
       },
       "autoUpdateSaveFailed": "Kon de voorkeur voor automatische updates niet opslaan."
     },

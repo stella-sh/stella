@@ -4586,6 +4586,8 @@
       "updating": "正在更新…",
       "afterRecording": "錄製結束後",
       "afterReply": "等 Stella 回覆完",
+      "whenFree": "等 Stella 有空時",
+      "whenIdle": "電腦 5 分鐘無人使用後安裝",
       "conflicts": {
         "title": "此更新與你的變更有重疊",
         "unsure": "更新時會由一個任務合併它們",
@@ -4593,7 +4595,7 @@
       },
       "autoUpdate": {
         "label": "自動更新",
-        "detail": "Stella 會在你所有的電腦上自行安裝新版本。需要重新啟動 Stella 的版本會等到你切換到其他應用程式時再安裝。"
+        "detail": "Stella 會在你的所有電腦上自動安裝新版本。需要重新啟動 Stella 的版本會等到你離開電腦 5 分鐘後再安裝。"
       },
       "autoUpdateSaveFailed": "無法儲存自動更新偏好設定。"
     },

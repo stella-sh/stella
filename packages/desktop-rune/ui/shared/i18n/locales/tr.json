@@ -4612,6 +4612,8 @@
       "updating": "Güncelleniyor…",
       "afterRecording": "Kaydınızdan sonra",
       "afterReply": "Stella yanıtını bitirince",
+      "whenFree": "Stella müsait olunca",
+      "whenIdle": "Bilgisayar 5 dakika kullanılmayınca yüklenir",
       "conflicts": {
         "title": "Bu güncelleme değişikliklerinle çakışıyor",
         "unsure": "Güncellediğinde bir görev bunları birleştirir",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Otomatik güncellemeler",
-        "detail": "Stella yeni sürümleri tüm bilgisayarlarına kendisi yükler. Stella'yı yeniden başlatanlar, başka bir uygulamaya geçene kadar bekler."
+        "detail": "Stella yeni sürümleri tüm bilgisayarlarınıza kendisi yükler. Stella'yı yeniden başlatanlar, bilgisayardan 5 dakika uzak kalmanızı bekler."
       },
       "autoUpdateSaveFailed": "Otomatik güncelleme tercihi kaydedilemedi."
     },

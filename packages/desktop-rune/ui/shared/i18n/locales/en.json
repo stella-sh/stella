@@ -4612,6 +4612,8 @@
       "updating": "Updating…",
       "afterRecording": "After your recording",
       "afterReply": "After Stella's reply",
+      "whenFree": "When Stella is free",
+      "whenIdle": "Installs after 5 minutes away from the computer",
       "conflicts": {
         "title": "This update overlaps your changes",
         "unsure": "A task merges them when you update",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatic updates",
-        "detail": "Stella installs new versions by itself on all your computers. Ones that restart Stella wait until you switch to another app."
+        "detail": "Stella installs new versions by itself on all your computers. Ones that restart Stella wait until you've been away from the computer for 5 minutes."
       },
       "autoUpdateSaveFailed": "Could not save automatic update preference."
     },

@@ -1,6 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { useT } from "@/shared/i18n";
-import { useAppSourceState } from "@/features/app-source/app-source-store";
 import { Button, Icon, Icons, withStroke } from "../../kit";
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 
@@ -32,6 +30,7 @@ export const UpdateCard = ({
   tone,
   title,
   detail,
+  waiting = null,
   action,
   busy = false,
   disabled = false,
@@ -41,16 +40,16 @@ export const UpdateCard = ({
   tone: UpdateCardTone;
   title: string;
   detail?: string;
+  /** What it waits for while it is being put in, shown instead of `detail`. */
+  waiting?: string | null;
   action: UpdateCardAction | null;
   busy?: boolean;
   disabled?: boolean;
   placement?: "message" | "composer";
   mt?: number;
 }) => {
-  const t = useT();
   const tokens = useTokens();
-  const state = useAppSourceState();
-  const shownDetail = !busy ? detail : state?.heldForRecording === true ? t("shell.appSource.afterRecording") : state?.heldForReply === true ? t("shell.appSource.afterReply") : detail;
+  const shownDetail = busy ? (waiting ?? detail) : detail;
   const look = derive(tokens, "app-update-card", (k) => ({
     update: { fill: mixOklch(k.c.primary, 13, "transparent"), color: k.c.primary },
     done: { fill: mixOklch(k.c.success, 15, "transparent"), color: k.c.success },

@@ -5,12 +5,14 @@ import type {
   AppSourceFailure,
   AppSourceReleaseRefusal,
   AppSourceWaiting,
+  AppSourceWaitsFor,
 } from "@stella/contracts/desktop/app-source";
 import { showToast } from "@/kit";
 import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import {
   agentChange,
   appSourceApi,
+  offersUpdate,
   runAppSourceAction,
   useAppSourceState,
   usePendingAppSourceAction,
@@ -104,6 +106,16 @@ export const useAppSourceAction = () => {
   return { pending, run };
 };
 
+/** Why an update being put in hasn't gone in yet, or null while nothing holds it. */
+export const useWaitsForText = (offered?: AppSourceWaitsFor) => {
+  const t = useT();
+  const waitsFor = useAppSourceState()?.heldFor ?? offered;
+  if (waitsFor === "recording") return t("shell.appSource.afterRecording");
+  if (waitsFor === "reply") return t("shell.appSource.afterReply");
+  if (waitsFor === "idle") return t("shell.appSource.whenIdle");
+  return waitsFor === "busy" ? t("shell.appSource.whenFree") : null;
+};
+
 const DraftUpdateCard = ({
   draft,
   busy,
@@ -121,6 +133,7 @@ const DraftUpdateCard = ({
 }) => {
   const t = useT();
   const tPlural = useTPlural();
+  const waiting = useWaitsForText(draft.waitsFor);
   const shape = draft.restart
     ? t("shell.appSource.restarts")
     : tPlural("shell.appSource.files", draft.files);
@@ -130,8 +143,9 @@ const DraftUpdateCard = ({
       title={describeChange(t, draft.summary)}
       detail={
         draft.problem ??
-        (draft.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`)
+        (draft.waitsFor === "idle" ? t("shell.appSource.whenIdle") : draft.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`)
       }
+      waiting={waiting}
       busy={busy}
       disabled={disabled}
       placement={placement}
@@ -159,6 +173,7 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
   const { pending: running, run } = useAppSourceAction();
   const api = appSourceApi();
   const change = state ? agentChange(state, agentId) : null;
+  const waiting = useWaitsForText(change && change.kind !== "applied" ? change.offer.waitsFor : undefined);
   if (!state || !api || !change) return null;
   const pending = running === agentId;
   const blocked =
@@ -166,25 +181,28 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
 
   if (change.kind === "merge") {
     const { offer } = change;
+    const offered = pending || offersUpdate(state, offer);
     return (
       <UpdateCard
         tone="update"
         mt={mt}
         title={t("shell.appSource.updates.newVersion")}
         detail={t("shell.appSource.updating")}
+        waiting={waiting}
         busy={pending || offer.adding}
         disabled={blocked && !offer.adding}
-        action={{
-          label: t("shell.appSource.update"),
-          primary: true,
-          onClick: () => void run(agentId, () => addOffer(offer)),
-        }}
+        action={
+          offered
+            ? { label: t("shell.appSource.update"), primary: true, onClick: () => void run(agentId, () => addOffer(offer)) }
+            : null
+        }
       />
     );
   }
 
   if (change.kind === "draft") {
     const { offer } = change;
+    if (!pending && !offer.adding && !offersUpdate(state, offer)) return null;
     return (
       <DraftUpdateCard
         draft={offer}
@@ -219,6 +237,7 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
             ? t("shell.appSource.updatedJustNow")
             : t("shell.appSource.updatedAgo", { ago: when })
       }
+      waiting={waiting}
       busy={pending}
       disabled={blocked}
       action={

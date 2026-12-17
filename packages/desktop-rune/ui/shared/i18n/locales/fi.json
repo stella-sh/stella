@@ -4612,6 +4612,8 @@
       "updating": "Päivitetään…",
       "afterRecording": "Tallenteesi jälkeen",
       "afterReply": "Kun Stella on vastannut",
+      "whenFree": "Kun Stella on vapaa",
+      "whenIdle": "Asentuu, kun tietokonetta ei ole käytetty 5 minuuttiin",
       "conflicts": {
         "title": "Tämä päivitys menee päällekkäin muutostesi kanssa",
         "unsure": "Tehtävä yhdistää ne, kun päivität",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automaattiset päivitykset",
-        "detail": "Stella asentaa uudet versiot itse kaikille tietokoneillesi. Stellan uudelleenkäynnistävät odottavat, kunnes siirryt toiseen sovellukseen."
+        "detail": "Stella asentaa uudet versiot itse kaikille tietokoneillesi. Ne, jotka käynnistävät Stellan uudelleen, odottavat, kunnes olet ollut poissa tietokoneelta 5 minuuttia."
       },
       "autoUpdateSaveFailed": "Automaattisten päivitysten asetusta ei voitu tallentaa."
     },

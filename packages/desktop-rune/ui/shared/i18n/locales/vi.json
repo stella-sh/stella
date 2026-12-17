@@ -4586,6 +4586,8 @@
       "updating": "Đang cập nhật…",
       "afterRecording": "Sau khi ghi xong",
       "afterReply": "Sau khi Stella trả lời xong",
+      "whenFree": "Khi Stella rảnh",
+      "whenIdle": "Cài đặt sau 5 phút không dùng máy tính",
       "conflicts": {
         "title": "Bản cập nhật này trùng với thay đổi của bạn",
         "unsure": "Một tác vụ sẽ hợp nhất khi bạn cập nhật",
@@ -4593,7 +4595,7 @@
       },
       "autoUpdate": {
         "label": "Tự động cập nhật",
-        "detail": "Stella tự cài đặt phiên bản mới trên tất cả máy tính của bạn. Những bản cần khởi động lại Stella sẽ chờ đến khi bạn chuyển sang ứng dụng khác."
+        "detail": "Stella tự cài phiên bản mới trên mọi máy tính của bạn. Những bản khởi động lại Stella sẽ chờ đến khi bạn rời máy tính 5 phút."
       },
       "autoUpdateSaveFailed": "Không thể lưu tùy chọn tự động cập nhật."
     },

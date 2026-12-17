@@ -4612,6 +4612,8 @@
       "updating": "Frissítés…",
       "afterRecording": "A felvétel után",
       "afterReply": "Miután Stella befejezte a választ",
+      "whenFree": "Amint Stella ráér",
+      "whenIdle": "Akkor települ, ha 5 percig nem használod a számítógépet",
       "conflicts": {
         "title": "Ez a frissítés átfedésben van a módosításaiddal",
         "unsure": "Frissítéskor egy feladat egyesíti őket",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatikus frissítések",
-        "detail": "A Stella minden számítógépeden magától telepíti az új verziókat. Amelyek újraindítják a Stellát, megvárják, amíg átváltasz egy másik alkalmazásra."
+        "detail": "A Stella minden számítógépeden magától telepíti az új verziókat. Amelyek újraindítják a Stellát, megvárják, amíg 5 percig nem használod a számítógépet."
       },
       "autoUpdateSaveFailed": "Nem sikerült menteni az automatikus frissítés beállítását."
     },

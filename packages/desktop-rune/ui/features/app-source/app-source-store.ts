@@ -142,6 +142,15 @@ export const agentChange = (
   return commit ? { kind: "applied", commit } : null;
 };
 
+/**
+ * Whether Update is offered for it: never for one that goes in by itself, except while it waits for nobody to be at the
+ * computer, when pressing Update saves that wait.
+ */
+export const offersUpdate = (state: AppSourceState, offer: AppSourceWaiting) =>
+  offer.waitsFor === "idle" ||
+  !state.autoUpdate ||
+  !(offer.byItself || (offer.kind === "version" && offer.autoPending));
+
 export const versionOffer = (state: AppSourceState) =>
   state.waiting.find(
     (offer): offer is Extract<AppSourceWaiting, { kind: "version" }> =>

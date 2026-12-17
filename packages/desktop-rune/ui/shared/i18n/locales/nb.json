@@ -4612,6 +4612,8 @@
       "updating": "Oppdaterer…",
       "afterRecording": "Etter opptaket ditt",
       "afterReply": "Når Stella har svart ferdig",
+      "whenFree": "Når Stella er ledig",
+      "whenIdle": "Installeres når datamaskinen har vært ubrukt i 5 minutter",
       "conflicts": {
         "title": "Denne oppdateringen overlapper endringene dine",
         "unsure": "En oppgave slår dem sammen når du oppdaterer",
@@ -4619,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatiske oppdateringer",
-        "detail": "Stella installerer nye versjoner selv på alle datamaskinene dine. De som starter Stella på nytt, venter til du bytter til en annen app."
+        "detail": "Stella installerer nye versjoner selv på alle datamaskinene dine. De som starter Stella på nytt, venter til du har vært borte fra datamaskinen i 5 minutter."
       },
       "autoUpdateSaveFailed": "Kunne ikke lagre innstillingen for automatisk oppdatering."
     },
