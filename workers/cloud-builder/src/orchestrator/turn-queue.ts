@@ -79,13 +79,13 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
   protected enqueue(
     turn: ChatTurnRequest,
     freshAdmission = false,
-    options: { resume?: boolean } = {},
+    options: { resume?: boolean; first?: boolean } = {},
   ): void {
     if (this.turnExecutions.has(turn.turnId)) return;
-    if (this.turnExecutions.size > 0 && !turn.hiddenMessage && sharesUserChat(turn)) {
+    const userTurn = !turn.hiddenMessage && sharesUserChat(turn);
+    if (this.turnExecutions.size > 0 && userTurn) {
       this.waitingUserTurns.add(turn.turnId);
     }
-    const preceding = this.queue;
     const enqueuedAt = performance.now();
     const admission =
       freshAdmission && this.turnExecutions.size === 0 && !this.current
@@ -95,19 +95,22 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
             at: enqueuedAt,
           }
         : undefined;
+    const slot = this.#turnSlots.take(userTurn, options.first === true);
     const execution = startTurnExecution({
       work: ({ cancellation, signal }) =>
-        preceding.then(() => {
-          this.waitingUserTurns.delete(turn.turnId);
-          return this.runTurn(
-            turn,
-            cancellation,
-            signal,
-            enqueuedAt,
-            admission,
-            options.resume === true,
-          );
-        }),
+        slot.granted
+          .then(() => {
+            this.waitingUserTurns.delete(turn.turnId);
+            return this.runTurn(
+              turn,
+              cancellation,
+              signal,
+              enqueuedAt,
+              admission,
+              options.resume === true,
+            );
+          })
+          .finally(slot.release),
       onInterrupt: () => {
         if (this.current?.turnId === turn.turnId) this.currentPiRun?.abort();
       },
@@ -125,6 +128,8 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
     this.queue = execution.settled.catch(() => undefined);
     this.ctx.waitUntil(this.queue);
   }
+
+  readonly #turnSlots = new TurnSlots();
 
   protected async cancelExactChatTurn(
     request: ExactTurnCancellationRequest,
@@ -802,4 +807,69 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
     },
     resumeTurn?: boolean,
   ): Promise<Response>;
+}
+
+/**
+ * One turn runs at a time. A visible user turn goes ahead of waiting hidden turns
+ * (helper reports, wakes, schedules), so a user waits for at most the turn running
+ * now. Users keep their order, and so does everything else. A waiting hidden turn
+ * lets at most USERS_AHEAD_OF_HIDDEN user turns pass before it runs. The pick is
+ * deferred one microtask, so a restart that enqueues its persisted queue in one loop
+ * is ordered by the same rule. An orphaned turn being resumed goes first.
+ * Nothing is persisted: older code replays the same queued:<id> rows in queuedAt order.
+ */
+export const USERS_AHEAD_OF_HIDDEN = 4;
+
+type TurnSlotWaiter = { user: boolean; first: boolean; grant: () => void };
+
+export class TurnSlots {
+  readonly #waiting: TurnSlotWaiter[] = [];
+  #busy = false;
+  #picking = false;
+  #usersAhead = 0;
+
+  take(user: boolean, first: boolean): { granted: Promise<void>; release: () => void } {
+    let released = false;
+    const granted = new Promise<void>((grant) => {
+      this.#waiting.push({ user, first, grant });
+    });
+    this.#schedule();
+    return {
+      granted,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.#busy = false;
+        this.#schedule();
+      },
+    };
+  }
+
+  #schedule(): void {
+    if (this.#busy || this.#picking || this.#waiting.length === 0) return;
+    this.#picking = true;
+    queueMicrotask(() => {
+      this.#picking = false;
+      this.#pick();
+    });
+  }
+
+  #pick(): void {
+    if (this.#busy || this.#waiting.length === 0) return;
+    let index = this.#waiting.findIndex((waiter) => waiter.first);
+    if (index < 0) {
+      const oldest = this.#waiting[0]!;
+      const user = oldest.user ? -1 : this.#waiting.findIndex((waiter) => waiter.user);
+      if (user >= 0 && this.#usersAhead < USERS_AHEAD_OF_HIDDEN) {
+        index = user;
+        this.#usersAhead++;
+      } else {
+        index = 0;
+        if (!oldest.user) this.#usersAhead = 0;
+      }
+    }
+    const [next] = this.#waiting.splice(index, 1);
+    this.#busy = true;
+    next!.grant();
+  }
 }
