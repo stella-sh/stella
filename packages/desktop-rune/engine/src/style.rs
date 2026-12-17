@@ -401,7 +401,7 @@ pub fn motion(mut e: El, p: &Props) -> El {
             "slide" => LoopSpec::slide(period, l.from.map_or([0.0, 0.0], |o| o.xy()), l.to.map_or([0.0, 0.0], |o| o.xy())),
             _ => LoopSpec::opacity(period, 0.0, l.low.unwrap_or(0.35), l.high.unwrap_or(1.0)),
         };
-        e = e.looping(spec);
+        e = e.looping(spec.essential(essential_on(l)));
         if let Some(n) = l.times {
             e = e.loop_times(n);
         }
@@ -427,8 +427,12 @@ thread_local! {
 }
 
 fn essential(e: El, l: &crate::props::LoopP) -> El {
-    let e = if l.live { e.loop_live() } else { e };
-    if l.essential && crate::motion::essential_loops() { e.loop_essential() } else { e }
+    if l.live { e.loop_live() } else { e }
+}
+
+/// Reduced motion keeps this loop running (Rune's `LoopSpec::essential`).
+fn essential_on(l: &crate::props::LoopP) -> bool {
+    l.essential && crate::motion::essential_loops()
 }
 
 fn sequence(e: El, l: &crate::props::LoopP) -> El {
@@ -487,7 +491,7 @@ fn sequence(e: El, l: &crate::props::LoopP) -> El {
     if let Some(b) = l.beat {
         seq = seq.on_beat(f64::from(b));
     }
-    e.sequence(seq)
+    e.looping(LoopSpec::sequence(seq).essential(essential_on(l)))
 }
 
 fn cursor(name: &str) -> Option<Cursor> {
