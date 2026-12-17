@@ -777,7 +777,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     guides: [
       "game-mods/mod-skyrim",
       "reverse-engineering/decompile-exe-to-source-code",
-      "pc-cleanup/find-large-files-taking-up-space",
+      "photos-files/find-duplicate-photos",
       "game-mods/skse-dll-plugin-failed-to-load",
     ],
     questions: [
