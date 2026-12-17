@@ -108,6 +108,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
 
   protected async hasMaintenanceDebt(): Promise<boolean> {
     return (
+      this.depthRecovery.waiting ||
       (await this.hasOwnerFenceLeaseRetirementDebt()) ||
       (await this.hasOwnerEventDebt())
     );
@@ -537,7 +538,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     input: OwnerGateAdmitInput,
   ): Promise<OwnerGateAdmission> {
     try {
-      return await retryAfterDeploy(async () => await this.ownerGate(ownerId).admit(input));
+      return await this.depthRecovery.run("turn-admit", () =>
+        retryAfterDeploy(async () => await this.ownerGate(ownerId).admit(input)),
+      );
     } catch (error) {
       log("error", "owner_gate_admit_failed", {
         turnId: input.turnId,
@@ -557,7 +560,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     turn: Pick<ChatTurnRequest, "ownerId" | "turnId">,
   ): Promise<void> {
     try {
-      await this.ownerGate(turn.ownerId).release({ turnId: turn.turnId });
+      await this.depthRecovery.run("turn-release", () =>
+        this.ownerGate(turn.ownerId).release({ turnId: turn.turnId }),
+      );
     } catch (error) {
       log("error", "owner_gate_release_failed", {
         turnId: turn.turnId,
@@ -714,9 +719,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           ]);
           return { revision: 0, memory, skills };
         }
-        return await this.ownerGate(turn.ownerId).homeContext(
-          turn.ownerGeneration,
-          turn.ownerPurgeGeneration,
+        const generation = turn.ownerPurgeGeneration;
+        return await this.depthRecovery.run("turn-home", () =>
+          this.ownerGate(turn.ownerId).homeContext(turn.ownerGeneration, generation),
         );
       }));
     timings.homeMetadataRevision = metadata.revision;
