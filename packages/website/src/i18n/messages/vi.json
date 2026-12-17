@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella có dùng được gói Gemini của tôi không?",
-          "a": "Có. Đăng nhập bằng Google trong Gói AI, và Gemini sẽ chạy trên máy tính bạn đã đăng nhập. Các bước có trong [Dùng gói Gemini trên máy tính](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Có. Mở menu tài khoản, chọn Gemini bên cạnh “Thêm” rồi đăng nhập bằng Google. Gemini sẽ chạy trên máy tính bạn đã đăng nhập. Các bước có trong [Dùng gói Gemini trên máy tính](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Stella có làm việc với tài khoản Google của tôi không?",

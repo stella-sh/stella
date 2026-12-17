@@ -374,8 +374,8 @@ money is reachable without a session.
 3. Phone: Stella app → **Connect your own server** → scan. Desktop: open the
    link, or Stella → **Connect to your own server** and paste it.
 
-Models: without an OpenRouter key the owner connects their Claude or ChatGPT
-account in the app (Settings → AI plans); cloud turns use it by default
+Models: without an OpenRouter key, the owner opens the **Account menu** in Stella,
+chooses **Claude** or **ChatGPT** next to **Add** and signs in. Cloud turns use that account by default
 (Claude first, then ChatGPT, then Stella's models if a key is set). The owner
 account can't be deleted from a device; `bun scripts/selfhost.mjs destroy`
 removes the whole server.

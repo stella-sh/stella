@@ -1831,7 +1831,7 @@
       "questions": [
         {
           "q": "Poate Stella să-mi folosească planul Gemini?",
-          "a": "Da. Conectează-te cu Google din Abonamente AI, iar Gemini rulează pe computerul pe care te-ai conectat. Pașii sunt în [Folosește-ți planul Gemini pe computer](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Da. Deschide meniul contului, alege Gemini lângă „Adaugă” și conectează-te cu Google. Gemini rulează pe computerul pe care te-ai conectat. Pașii sunt în [Folosește-ți planul Gemini pe computer](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Poate Stella să lucreze cu contul meu Google?",

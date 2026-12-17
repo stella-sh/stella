@@ -1831,7 +1831,7 @@
       "questions": [
         {
           "q": "Kan Stella mijn Gemini-abonnement gebruiken?",
-          "a": "Ja. Log in met Google via AI-abonnementen, en Gemini draait op de computer waarop je bent ingelogd. De stappen staan in [Je Gemini-abonnement op je computer gebruiken](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Open het accountmenu, kies Gemini naast ‘Toevoegen’ en log in met Google. Gemini draait op de computer waarop je bent ingelogd. De stappen staan in [Je Gemini-abonnement op je computer gebruiken](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kan Stella met mijn Google-account werken?",

@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella Gemini planımı kullanabilir mi?",
-          "a": "Evet. Yapay zekâ planları bölümünde Google ile giriş yap; Gemini giriş yaptığın bilgisayarda çalışır. Adımlar [Gemini planını bilgisayarında kullan](/ai/use-your-gemini-plan-on-your-computer) sayfasında."
+          "a": "Evet. Hesap menüsünü aç, “Ekle” yanındaki Gemini’yi seç ve Google ile oturum aç. Gemini oturum açtığın bilgisayarda çalışır. Adımlar [Gemini planını bilgisayarında kullan](/ai/use-your-gemini-plan-on-your-computer) sayfasında."
         },
         {
           "q": "Stella Google hesabımla çalışabilir mi?",

@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella può usare il mio abbonamento Gemini?",
-          "a": "Sì. Accedi con Google in Piani IA, e Gemini gira sul computer su cui hai effettuato l’accesso. I passaggi sono in [Usa il tuo abbonamento Gemini sul computer](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Sì. Apri il menu dell’account, scegli Gemini accanto ad «Aggiungi» e accedi con Google. Gemini gira sul computer su cui hai effettuato l’accesso. I passaggi sono in [Usa il tuo abbonamento Gemini sul computer](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Stella può lavorare con il mio account Google?",
