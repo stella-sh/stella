@@ -2657,6 +2657,9 @@ const locateDeviceFiles = (
     const field = copy
       ? "f.linked_path >= ? AND f.linked_path < ? AND df.path = ? AND df.updated_at <= f.updated_at AND df.size_bytes = f.size_bytes"
       : isLinkedFilePath(sourcePath) ? "f.linked_path = ?" : "f.source_path = ?";
+    // Without ANALYZE, SQLite prefers scanning every record for the device
+    // over the narrow digest range. Unary + keeps that predicate filter-only.
+    const deviceFilter = copy ? " AND +f.device_id = ?" : " AND f.device_id = ?";
     const rows = db.all<
       DeviceFileRow & {
         current_name: string | null;
@@ -2669,7 +2672,7 @@ const locateDeviceFiles = (
          FROM drive_device_files f
          LEFT JOIN devices d ON d.device_id = f.device_id
          LEFT JOIN drive_files df ON df.space = ? AND df.path = f.drive_path
-        WHERE ${field}${args.deviceId ? " AND f.device_id = ?" : ""}
+        WHERE ${field}${args.deviceId ? deviceFilter : ""}
         ORDER BY f.updated_at DESC LIMIT ?`,
       PERSONAL_DRIVE_SPACE,
       ...(copy ? [`.linked/${folder}`, `.linked/${folder}g`] : []),
