@@ -8,6 +8,8 @@ const MAX_RESUMES = 3;
 const MAX_WAITING = 512;
 const ALARM_BATCH = 32;
 const MAX_WAIT_MS = 30_000;
+const START_DELAY_MS = 2_000;
+type PendingStart = { at: number; run: () => void };
 
 /**
  * A DO can inherit the chain of a new incoming RPC while it awaits an unrelated read.
@@ -18,7 +20,8 @@ const MAX_WAIT_MS = 30_000;
  */
 export class DepthRecovery {
   readonly #waiting = new Set<() => void>();
-  readonly #starts = new Set<() => void>();
+  readonly #starts = new Set<PendingStart>();
+  #deadline?: ReturnType<typeof setTimeout>;
   #arming?: Promise<void>;
   readonly #arm: () => Promise<void>;
 
@@ -26,7 +29,7 @@ export class DepthRecovery {
     this.#arm = arm;
   }
 
-  // Only initiate the operation in the alarm. Do not keep an alarm open for
+  // Prefer initiating the operation in an alarm. Do not keep an alarm open for
   // the reply: it may itself need a new alarm (a simultaneous report, tool
   // call, or the next helper). This queue is not a second persistent source
   // of work. On isolate death Pi's task checkpoint, or the caller of the RPC,
@@ -35,31 +38,58 @@ export class DepthRecovery {
     signal?.throwIfAborted();
     return new Promise((resolve, reject) => {
       const remove = () => {
-        if (!this.#starts.delete(start)) return false;
-        clearTimeout(timer);
+        if (!this.#starts.delete(entry)) return false;
         signal?.removeEventListener("abort", abort);
+        if (!this.#starts.size) {
+          clearTimeout(this.#deadline);
+          this.#deadline = undefined;
+        }
         return true;
       };
       const abort = () => {
         if (remove()) reject(signal?.reason);
       };
-      const failed = (error: unknown) => {
-        if (remove()) reject(error);
+      const entry: PendingStart = {
+        at: Date.now(),
+        run: () => {
+          // Only the first of abort, alarm or timer can claim this operation.
+          if (!remove()) return;
+          try {
+            signal?.throwIfAborted();
+            resolve(operation());
+          } catch (error) {
+            reject(error);
+          }
+        },
       };
-      const start = () => {
-        if (!remove()) return;
-        try {
-          resolve(operation());
-        } catch (error) {
-          reject(error);
-        }
-      };
-      const timer = setTimeout(() => failed(new Error("The conversation could not start its next operation.")), MAX_WAIT_MS);
-      this.#starts.add(start);
+      this.#starts.add(entry);
       signal?.addEventListener("abort", abort, { once: true });
-      this.#arming ??= this.#arm().finally(() => { this.#arming = undefined; });
-      void this.#arming.catch(failed);
+      this.#watchDeadline();
+      // A failed arm must not fail any generation either: the timer still owns it.
+      this.#arming ??= this.#arm().catch(() => undefined).finally(() => { this.#arming = undefined; });
     });
+  }
+
+  // Alarms cannot overlap. A slow alarm may be awaiting the very operation
+  // that needs to start next. Prefer a fresh chain, but never require one.
+  #watchDeadline(): void {
+    if (this.#deadline !== undefined) return;
+    const first = this.#starts.values().next().value;
+    if (!first) return;
+    this.#deadline = setTimeout(() => {
+      this.#deadline = undefined;
+      const now = Date.now();
+      let count = 0;
+      let waitMs = 0;
+      for (const entry of this.#starts) {
+        if (now - entry.at < START_DELAY_MS) break;
+        waitMs = Math.max(waitMs, now - entry.at);
+        entry.run();
+        count++;
+      }
+      if (count) log("info", "pi_start_late", { count, waitMs });
+      this.#watchDeadline();
+    }, Math.max(0, first.at + START_DELAY_MS - Date.now()));
   }
 
   async run<T>(step: string, operation: () => Promise<T>): Promise<T> {
@@ -93,7 +123,7 @@ export class DepthRecovery {
   // Never await a nested retry from the alarm that must finish before it can fire again.
   resume(): void {
     // Snapshot: work queued by a start must itself get a fresh event.
-    for (const start of Array.from(this.#starts).slice(0, ALARM_BATCH)) start();
+    for (const entry of Array.from(this.#starts).slice(0, ALARM_BATCH)) entry.run();
     let left = ALARM_BATCH;
     for (const start of this.#waiting) {
       start();
