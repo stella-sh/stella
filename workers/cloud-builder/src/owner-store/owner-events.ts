@@ -26,6 +26,7 @@ const KIND_ORDER: Record<OwnerEvent["kind"], number> = {
 export const applyOwnerEventsToStore = (
   ctx: Pick<OwnerContext, "db" | "jobs" | "now">,
   events: readonly OwnerEvent[],
+  completed?: ReadonlyMap<string, number>,
 ): AgentThreadEffects => {
   const { db } = ctx;
   const effects: AgentThreadEffects = { cards: [] };
@@ -54,6 +55,7 @@ export const applyOwnerEventsToStore = (
       case "thread.spawned":
       case "thread.idle":
       case "thread.completed":
+        if (event.kind === 'thread.completed' && completed?.has(`owner-event:thread.completed:${event.key}`)) break;
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
         break;
     }
