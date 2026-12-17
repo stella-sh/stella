@@ -1,5 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Paired devices' relay (src/index.ts). Production is relay.stella.sh, which desktops try first
+  // (packages/desktop-rune/host/services/p2p/relay.ts); Stella's Vultr relays are its backup.
   "name": "stella-device-relay-dev",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-30",
@@ -9,9 +11,37 @@
   "observability": { "enabled": false },
   // A porter lives as long as its device's connection; this is all the work it may do in that time.
   "limits": { "cpu_ms": 300000 },
-  "vars": { "PAUSED": "0" },
+  // Monthly spending limits in dollars (src/limits.ts): past them the relay refuses until the 1st.
+  // Its traffic costs about $0.0014 a GB passed on.
+  "vars": { "PAUSED": "0", "MONTHLY_USD": "1", "ROOM_MONTHLY_USD": "0.5" },
+  // Requests per address a minute (a computer pings every 5 minutes); room enough for shared addresses.
+  "ratelimits": [{ "name": "PER_ADDRESS", "namespace_id": "4101", "simple": { "limit": 600, "period": 60 } }],
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "METER", "class_name": "Meter" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Meter"] }
+  ],
+  "env": {
+    "production": {
+      "name": "stella-device-relay",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "relay.stella.sh", "custom_domain": true }],
+      "observability": { "enabled": false },
+      "limits": { "cpu_ms": 300000 },
+      "vars": { "PAUSED": "0", "MONTHLY_USD": "10", "ROOM_MONTHLY_USD": "1" },
+      "ratelimits": [{ "name": "PER_ADDRESS", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "ROOMS", "class_name": "Room" },
+          { "name": "METER", "class_name": "Meter" }
+        ]
+      }
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { cost, month, monthlyLimit, refusing, roomLimit } from "./limits";
 import { Porter } from "./porter";
 import { KEY_BYTES, ROOM_DATA, ROOM_FRAME, ROOM_JOIN, Frame, Health, PROTOCOL } from "./protocol";
 
@@ -19,18 +20,26 @@ export default {
     const { pathname } = new URL(request.url);
     const room = ROOM.exec(pathname);
     if (pathname !== "/ping" && !room) return new Response(null, { status: 404 });
-    if ((env.PAUSED as string) === "1") return new Response(null, { status: 503 });
+    const { success } = await env.PER_ADDRESS.limit({ key: request.headers.get("cf-connecting-ip") ?? "" });
+    if (!success) return new Response(null, { status: 429 });
+    if ((env.PAUSED as string) === "1" || (await refusing(env, room?.[1]))) return new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
     if (!room || room[2] === "ping") return new Response(null, { headers: { "access-control-allow-origin": "*", "cache-control": "no-store" } });
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
     const offered = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((name) => name.trim());
     if (!offered.includes(PROTOCOL)) return new Response(null, { status: 400 });
     const { 0: client, 1: server } = new WebSocketPair();
-    new Porter(server, env.ROOMS.getByName(room[1]!));
+    new Porter(server, env.ROOMS.getByName(room[1]!), room[1]!);
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": PROTOCOL } });
   },
 } satisfies ExportedHandler<Env>;
 
 const MAX_SOCKETS = 64;
+/** A room adds its traffic to the meter this soon after it, or at once past this much. */
+const REPORT_MS = 10_000;
+const REPORT_BYTES = 64 * 1024 ** 2;
+/** How long a room stays awake after its last message, as Cloudflare bills it. */
+const AWAKE_AFTER_MS = 10_000;
+export const FULL = 4507;
 const JOIN_MS = 15_000;
 
 /** What a porter's socket keeps while the room sleeps. `key` is set once its device has proved it holds it. */
@@ -57,6 +66,9 @@ const roomFrame = (type: Frame, payload: Uint8Array | number[]) => {
 export class Room extends DurableObject<Env> {
   /** Oldest first: the newest one of a key is the one packets go to. */
   private members: Member[] = [];
+  private unreported = { messages: 0, awakeMs: 0, bytes: 0 };
+  private lastMessage = 0;
+  private reporting: ReturnType<typeof setTimeout> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -74,6 +86,7 @@ export class Room extends DurableObject<Env> {
       const { at, key } = ws.deserializeAttachment() as Saved;
       if (!key && now - at > JOIN_MS) ws.close(1008, "never joined");
     }
+    if (this.full()) return new Response(null, { status: 507 });
     if (open.length >= MAX_SOCKETS) return new Response(null, { status: 429 });
     const { 0: porter, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
@@ -86,8 +99,13 @@ export class Room extends DurableObject<Env> {
     const bytes = new Uint8Array(message);
     if (bytes[0] === ROOM_DATA) {
       const to = this.active(bytes, 1);
-      if (to) send(to.ws, message);
+      if (!to) return;
+      send(to.ws, message);
+      this.count(message.byteLength);
+      if (this.unreported.bytes >= REPORT_BYTES) void this.report();
+      else this.reporting ??= setTimeout(() => void this.report(), REPORT_MS);
     } else if (bytes[0] === ROOM_JOIN) {
+      this.count(0);
       this.join(ws, bytes.slice(1, 1 + KEY_BYTES));
     }
   }
@@ -98,6 +116,39 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketError(ws: WebSocket) {
     this.leave(ws);
+  }
+
+  /** Whether this room is past its monthly limit, or shut by the month's. */
+  full(): boolean {
+    return this.ctx.storage.kv.get(`full:${month()}`) === true;
+  }
+
+  private count(bytes: number) {
+    const now = Date.now();
+    this.unreported.messages++;
+    this.unreported.awakeMs += Math.min(now - this.lastMessage, AWAKE_AFTER_MS);
+    this.unreported.bytes += bytes;
+    this.lastMessage = now;
+  }
+
+  /** Adds what this room's traffic cost to its month and to the month's meter; past either limit, the room shuts until the 1st. */
+  private async report() {
+    if (this.reporting !== null) clearTimeout(this.reporting);
+    this.reporting = null;
+    const { messages, awakeMs, bytes } = this.unreported;
+    this.unreported = { messages: 0, awakeMs: 0, bytes: 0 };
+    if (messages === 0) return;
+    const spent = cost(messages, awakeMs, bytes);
+    const { kv } = this.ctx.storage;
+    const now = month();
+    const mine = (kv.get<number>(`spent:${now}`) ?? 0) + spent;
+    kv.put(`spent:${now}`, mine);
+    const everyone = await this.env.METER.getByName(now)
+      .add(spent)
+      .catch(() => 0);
+    if (mine < roomLimit(this.env) && everyone < monthlyLimit(this.env)) return;
+    kv.put(`full:${now}`, true);
+    for (const ws of this.ctx.getWebSockets()) ws.close(FULL, "monthly limit");
   }
 
   private active(bytes: Uint8Array, at: number): Member | undefined {
@@ -125,9 +176,23 @@ export class Room extends DurableObject<Env> {
     const member = this.members[at]!;
     const wasActive = this.active(member.key, 0) === member;
     this.members.splice(at, 1);
+    if (this.members.length === 0) void this.report();
     if (!wasActive) return;
     const next = this.active(member.key, 0);
     if (next) return send(next.ws, roomFrame(Frame.Status, [Health.Healthy]));
     for (const other of this.members) send(other.ws, roomFrame(Frame.EndpointGone, member.key));
+  }
+}
+
+/** The month's spending across every room, in millionths of a dollar; one per month, so it starts again on the 1st. */
+export class Meter extends DurableObject<Env> {
+  add(spent: number): number {
+    const total = (this.ctx.storage.kv.get<number>("spent") ?? 0) + spent;
+    this.ctx.storage.kv.put("spent", total);
+    return total;
+  }
+
+  full(): boolean {
+    return (this.ctx.storage.kv.get<number>("spent") ?? 0) >= monthlyLimit(this.env);
   }
 }

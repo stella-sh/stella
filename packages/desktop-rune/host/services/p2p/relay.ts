@@ -1,10 +1,11 @@
 /**
  * Which relay this computer's device link sits on. A phone reaches a computer through the computer's
  * relay, so this choice covers both ends, whatever version the phone runs. Stella's relay on Cloudflare
- * comes first (workers/device-relay), then Stella's two servers, nearest one first; the public relay
- * network ("default") carries the link only while none of them answers.
+ * (relay.stella.sh, workers/device-relay) comes first; it refuses once past its monthly spending limit.
+ * Stella's two servers back it up, nearest one first, for now; the public relay network ("default")
+ * carries the link only while none of them answers.
  */
-export const CLOUDFLARE_RELAY = "https://stella-device-relay-dev.fromyou.workers.dev";
+export const CLOUDFLARE_RELAY = "https://relay.stella.sh";
 const SERVER_RELAYS = ["https://relay-us.stella.sh", "https://relay-eu.stella.sh"];
 export const STELLA_RELAYS = [CLOUDFLARE_RELAY, ...SERVER_RELAYS];
 export const PUBLIC_RELAYS = "default";
@@ -15,9 +16,15 @@ const SECOND_LOOK_MS = 5_000;
 const CHECK_MS = 5 * 60_000;
 const MIN_GAP_MS = 60_000;
 
+/** This computer's room on the Cloudflare relay: its pings go there, since a room past its monthly limit refuses on its own. */
+let room = "";
+export const useRelayRoom = (name: string) => {
+  room = name;
+};
+
 const answers = async (relay: string): Promise<boolean> => {
   try {
-    const reply = await fetch(`${relay}/ping`, { cache: "no-store", signal: AbortSignal.timeout(PING_MS) });
+    const reply = await fetch(relay === CLOUDFLARE_RELAY && room ? `${relay}/${room}/ping` : `${relay}/ping`, { cache: "no-store", signal: AbortSignal.timeout(PING_MS) });
     await reply.arrayBuffer();
     return reply.ok;
   } catch {

@@ -1,4 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3.js";
+import { remember } from "./limits";
 import { Frame, KEY_BYTES, MAX_PACKET, ROOM_DATA, ROOM_FRAME, ROOM_JOIN } from "./protocol";
 
 const CHALLENGE_CONTEXT = new TextEncoder().encode("iroh-relay handshake v1 challenge signature");
@@ -124,6 +125,7 @@ export class Porter {
   constructor(
     private readonly device: WebSocket,
     room: DurableObjectStub,
+    private readonly roomName: string,
   ) {
     device.binaryType = "arraybuffer";
     device.accept();
@@ -132,6 +134,7 @@ export class Porter {
     device.addEventListener("error", () => this.close(1011, ""));
     // The room is reached while the device signs, so joining costs one trip instead of two.
     this.room = room.fetch("https://room/", { headers: { upgrade: "websocket" } }).then((reply) => {
+      if (reply.status === 507) void remember(this.roomName, true);
       if (!reply.webSocket) throw new Error("the room is full");
       return reply.webSocket;
     });
@@ -228,7 +231,10 @@ export class Porter {
     room.binaryType = "arraybuffer";
     room.accept();
     room.addEventListener("message", ({ data }) => this.fromRoom(data as string | ArrayBuffer));
-    room.addEventListener("close", () => this.close(1012, "the room restarted"));
+    room.addEventListener("close", ({ code }) => {
+      if (code === 4507) void remember(this.roomName, true);
+      this.close(1012, "the room restarted");
+    });
     room.addEventListener("error", () => this.close(1012, "the room restarted"));
     this.roomSocket = room;
     this.bundle = new Bundle(key);

@@ -171,7 +171,8 @@ a git checkout run from source by the native launchers.
 | Desktop | Source checkout / verify harness; dev-backend launchers read `stella-app-dev` | `stella-app-prod` upstream via launchers from R2 `launcher/stable/` |
 
 Other workers: `telemetry`, `browser-gateway`, `sites-host` (dev and prod envs),
-`canvas-share` (one deployment, `stellashare.app`). Which app-source namespace a
+`canvas-share` (one deployment, `stellashare.app`), `device-relay` (paired devices' relay,
+`relay.stella.sh`; `bun run deploy:production`; a deploy drops live device links, which reconnect). Which app-source namespace a
 launcher reads is set by the backend it talks to (`ARTIFACTS` binding in
 cloud-builder's `wrangler.jsonc`).
 
