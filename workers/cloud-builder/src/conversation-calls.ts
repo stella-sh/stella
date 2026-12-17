@@ -9,9 +9,15 @@
  * already persisted before calling us, and keep their rows until acknowledged.
  * Synchronous callers keep their original RPC (and its error) until the reply.
  * No fire-and-forget acknowledgements and no second attempt on a failed send.
+ *
+ * The object's own alarm is borrowed, so its deadline is kept: the one this
+ * replaced is remembered and set back, and the object's regular alarm pass
+ * runs only when that deadline has come (or was lost with the isolate).
  */
 const BATCH = 32;
 const BACKSTOP_MS = 10_000;
+// Code that sets or deletes the alarm doesn't know a send is waiting on it.
+const WATCH_MS = 250;
 type Send = { start: () => void; reject: (reason: unknown) => void };
 type Sessions = Cloudflare.Env["ORCHESTRATOR_SESSIONS"];
 
@@ -20,24 +26,82 @@ export class ConversationCalls {
   readonly #ctx: DurableObjectState;
   #interrupt?: () => void;
   #running?: Promise<void>;
+  // Inside blockConcurrencyWhile no alarm can be delivered, so sends go out directly.
+  #locked = 0;
+  readonly #direct: boolean;
+  #armedAt?: number;
+  // The deadline our alarm replaced: a time, none (null), or nothing known (undefined).
+  #displaced?: number | null;
+  #dueElsewhere = false;
+  #watching = false;
 
   constructor(ctx: DurableObjectState) {
     this.#ctx = ctx;
+    const block = ctx.blockConcurrencyWhile.bind(ctx);
+    const wrapped = (async <T>(work: () => Promise<T>): Promise<T> => {
+      this.#locked += 1;
+      try {
+        return await block(work);
+      } finally {
+        this.#locked -= 1;
+      }
+    }) as DurableObjectState["blockConcurrencyWhile"];
+    try {
+      ctx.blockConcurrencyWhile = wrapped;
+    } catch {
+      // Checked below.
+    }
+    // Without the lock count a send under the lock could wait for an alarm that can't come.
+    this.#direct = ctx.blockConcurrencyWhile !== wrapped;
   }
 
   get waiting(): boolean {
     return this.#pending.size !== 0;
   }
 
-  #arm(): Promise<void> {
-    return this.#ctx.storage.setAlarm(Date.now() + 1).catch((error: unknown) => {
+  // Keeps the latest deadline another writer set, and takes the alarm back.
+  async #arm(): Promise<void> {
+    try {
+      const current = await this.#ctx.storage.getAlarm();
+      if (current !== this.#armedAt || current === null) {
+        if (current !== null && current <= Date.now()) {
+          // Due already: let it fire; the regular pass must run for it.
+          this.#dueElsewhere = true;
+          return;
+        }
+        this.#displaced = current;
+      }
+      const at = Date.now() + 1;
+      await this.#ctx.storage.setAlarm(at);
+      this.#armedAt = at;
+    } catch (error) {
       for (const item of this.#pending) item.reject(error);
       this.#pending.clear();
       throw error;
-    });
+    }
+  }
+
+  #watch(): void {
+    if (this.#watching) return;
+    this.#watching = true;
+    const tick = async () => {
+      if (!this.waiting) {
+        this.#watching = false;
+        return;
+      }
+      try {
+        const current = await this.#ctx.storage.getAlarm();
+        if (this.waiting && current !== this.#armedAt) await this.#arm();
+      } catch {
+        // #arm rejected the waiting sends.
+      }
+      setTimeout(() => void tick(), WATCH_MS);
+    };
+    setTimeout(() => void tick(), WATCH_MS);
   }
 
   #send(call: () => unknown): Promise<unknown> {
+    if (this.#direct || this.#locked > 0) return Promise.resolve().then(call);
     return new Promise((resolve, reject) => {
       const first = !this.waiting;
       this.#pending.add({
@@ -54,6 +118,7 @@ export class ConversationCalls {
         this.#interrupt?.();
         // #arm rejects each caller on failure.
         void this.#arm().catch(() => undefined);
+        this.#watch();
       }
     });
   }
@@ -72,9 +137,7 @@ export class ConversationCalls {
           get: (stub, method) => {
             const call = Reflect.get(stub, method);
             if (typeof call !== "function" || method === "then") return call;
-            // Purge freezes readers under blockConcurrencyWhile. Its input
-            // gate excludes incoming calls (including an alarm) until done.
-            if (typeof method === "symbol" || method === "freezeOwnerModelGrants") return call.bind(stub);
+            if (typeof method === "symbol") return call.bind(stub);
             return (...input: unknown[]) => this.#send(() => Reflect.apply(call, stub, input));
           },
         });
@@ -86,18 +149,33 @@ export class ConversationCalls {
     });
   }
 
-  async alarm(regular: () => Promise<void>): Promise<void> {
-    // If the regular drain suspended itself to make room, protect its
-    // durable work against eviction until its normal scheduling pass runs.
-    const backstop = this.#running && this.#ctx.storage.setAlarm(Date.now() + BACKSTOP_MS);
+  /**
+   * `regular` is the object's own alarm pass. `reschedule` re-arms its deadlines
+   * without doing their work, for code that skipped arming while a send waited.
+   */
+  async alarm(regular: () => Promise<void>, reschedule: () => Promise<void>): Promise<void> {
+    const displaced = this.#displaced;
+    const dueElsewhere = this.#dueElsewhere;
+    this.#displaced = undefined;
+    this.#dueElsewhere = false;
+    this.#armedAt = undefined;
     let left = BATCH;
     for (const send of this.#pending) {
       this.#pending.delete(send);
       send.start();
       if (--left === 0) break;
     }
-    if (backstop) {
-      await backstop;
+    if (this.#running) {
+      // The regular pass suspended itself to make room: protect its durable
+      // work against eviction until its own scheduling pass runs.
+      await this.#ctx.storage.setAlarm(Date.now() + BACKSTOP_MS);
+      if (this.waiting) await this.#arm();
+      return;
+    }
+    if (!dueElsewhere && displaced !== undefined && (displaced === null || displaced > Date.now())) {
+      // Only our wake: the object's deadline is still ahead, so its pass waits for it.
+      if (displaced !== null) await this.#ctx.storage.setAlarm(displaced);
+      await reschedule();
       if (this.waiting) await this.#arm();
       return;
     }

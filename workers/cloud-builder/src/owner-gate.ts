@@ -3707,7 +3707,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async alarm(): Promise<void> {
     this.invalidateCachedAlarm();
-    await this.conversationCalls.alarm(() => this.runOwnerAlarm());
+    await this.conversationCalls.alarm(
+      () => this.runOwnerAlarm(),
+      () => this.scheduleAlarm(Date.now(), { preserveExisting: true }),
+    );
   }
 
   private async runOwnerAlarm(): Promise<void> {
