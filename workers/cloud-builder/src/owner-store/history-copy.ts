@@ -1,6 +1,7 @@
+import { parseSessionKey } from "../claude-session-key.js";
 import { releasingStub } from "../rpc-release.js";
 import { wakeHistorySource } from './dormant-threads.js';
-import { historyHome, quarantineHistory } from "./history-owner.js";
+import { ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
 import {
   fingerprint,
@@ -13,7 +14,7 @@ import {
   type HistoryRow,
   type HistoryTable,
 } from "./history-format.js";
-import type { Migration, OwnerContext, OwnerDb, SqlValue } from "./registry.js";
+import type { Migration, OwnerContext, OwnerDb, OwnerJobs, SqlValue } from "./registry.js";
 
 export const COPY_JOB = "history.copy";
 const COPYING = "owner.archiveWorking";
@@ -99,11 +100,39 @@ const clear = (db: OwnerDb) => {
   db.run("DELETE FROM history_copy");
   db.run("DELETE FROM history_edits");
 };
-export const abortCopy = (db: OwnerDb, threadId: string): string | undefined => {
+const abortCopy = (db: OwnerDb, threadId: string): string | undefined => {
   const copy = copying(db);
   if (copy?.thread_id !== threadId) return;
   clear(db);
   return copy.incarnation;
+};
+
+export const DELETE_JOB = "history.retire";
+// This is an outbox, not a job payload. It survives conversation purge, reset
+// and removal of every source row, including the route and in-progress copy.
+export const retireHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string, legacy = false): void => {
+  const route = db.one<{ incarnation: string; legacy: number }>(
+    "SELECT incarnation, legacy FROM history_routes WHERE thread_id=?", threadId,
+  );
+  const id = route?.incarnation ?? abortCopy(db, threadId);
+  if (!id && !legacy) return;
+  db.run(
+    "INSERT OR IGNORE INTO history_deletions(incarnation, thread_id, legacy) VALUES(?, ?, ?)",
+    id ?? `legacy:${crypto.randomUUID()}`,
+    threadId,
+    route?.legacy ?? 1,
+  );
+  db.run("DELETE FROM history_routes WHERE thread_id = ?", threadId);
+  jobs.schedule(DELETE_JOB, 0, {}, { id: DELETE_JOB });
+};
+
+/** Remove the authority first, before any deletion I/O. A reincarnation
+ * cannot inherit the route, the import cursor or a deleter's R2 prefix. */
+export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string): void => {
+  retireHistory(db, jobs, threadId, true);
+  // Bulk source tables are drained by the outbox. They are no longer visible
+  // and can be millions of rows even when the conversation is tiny.
+  db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
 };
 
 // A live route with remaining rows is the durable cleanup cursor. Never
@@ -121,12 +150,26 @@ const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" 
       reclaimHistoryPage(ctx, table, threadId);
       return "cleanup";
     }
-    if (!db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", threadId)) {
-      const woke = await wakeHistorySource(ctx, threadId);
+    const helper = table !== "agent_log_records" ? parseSessionKey(threadId)?.helper : undefined;
+    for (const id of helper ? [threadId, helper] : [threadId]) {
+      if (db.one("SELECT 1 FROM agent_threads WHERE thread_id=?", id)) continue;
+      if (id === helper && db.one("SELECT 1 FROM agent_log_holders WHERE thread_id=?", id)) continue;
+      const woke = await wakeHistorySource(ctx, id);
       if (woke || !readOwnerState(db).writable || copying(db) ||
           db.one("SELECT 1 FROM history_routes WHERE thread_id=?", threadId) ||
           db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", threadId) ||
           !db.one(`SELECT 1 FROM ${table} WHERE thread_id=? LIMIT 1`, threadId)) return "busy";
+    }
+    // Earlier releases removed the directory but left Claude data behind.
+    // A durable tombstone and a proven key authorize the same bounded drain
+    // as a fresh purge, without republishing the erased conversation.
+    if (table !== "agent_log_records") {
+      const { conversation } = sourceHome(db, threadId);
+      if (conversation && db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversation) &&
+          ownsHistory(db, threadId, conversation)) {
+        ctx.storage.transactionSync(() => deleteThreadHistory(db, ctx.jobs, threadId));
+        return "cleanup";
+      }
     }
     db.run(
       "INSERT INTO history_copy(id, thread_id, incarnation, position) VALUES (1, ?, ?, ?)",
@@ -191,10 +234,8 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
   const { db } = ctx;
   const id = copy.thread_id;
   const summary = threadSummary(db, id);
-  const home = historyHome(db, id);
-  const conversation = home.conversation || db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM claude_sessions WHERE thread_id = ? LIMIT 1", id,
-  )?.conversation_id;
+  const home = sourceHome(db, id);
+  const conversation = home.conversation;
   if (home.disputed) quarantineHistory(db, id);
   ctx.storage.transactionSync(() => {
     db.run(
@@ -248,11 +289,8 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   }
   // Record legacy disagreements while the row still exists. Copying is safe;
   // no later conversation purge may take the chosen route as proof of title.
-  const home = historyHome(ctx.db, threadId);
-  const assigned = home.conversation ?? ctx.db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1", threadId,
-  )?.conversation_id;
-  if (home.disputed || page.some(({ row }) => row?.conversation_id && row.conversation_id !== assigned)) {
+  const home = sourceHome(ctx.db, threadId);
+  if (home.disputed || page.some(({ row }) => row?.conversation_id !== undefined && row.conversation_id !== home.conversation)) {
     quarantineHistory(ctx.db, threadId);
   }
   // A busy thread may never go silent between an R2 round trip and the
