@@ -187,6 +187,7 @@ const blocked = (db: OwnerDbReader, id: string, now: number) => {
 };
 const capture = (ctx: OwnerContext, id: string, seq: number): Pack | undefined => {
   const { db, now } = ctx;
+  if (db.one("SELECT 1 FROM history_purges LIMIT 1")) return;
   const stale = now - IDLE;
   const thread = db.one<Row>("SELECT * FROM agent_threads WHERE thread_id=?", id);
   const holder = db.one<Row>("SELECT * FROM agent_log_holders WHERE thread_id=?", id);

@@ -1,10 +1,11 @@
+import { HISTORY_PURGE_READER, purgeHistoryPage } from "./history-purge.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
-import { assertHistoryWrite, ownsHistory } from "./history-owner.js";
+import { assertHistoryWrite } from "./history-owner.js";
 import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
@@ -41,6 +42,16 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   const chunks = name === "claudeSessions.append" || name === "claudeSessions.commitStaged";
   const syncing = chunks || name === "claudeSessions.tag";
   const write = logs || syncing || name === "claudeSessions.supersede";
+  // The public tombstone precedes the first background page. A direct
+  // history lookup must not expose rows still awaiting verification.
+  if (!write && db.one(
+    `SELECT 1 FROM conversations WHERE deleted_at IS NOT NULL AND conversation_id=coalesce(
+       (SELECT conversation_id FROM agent_threads WHERE thread_id=?),
+       (SELECT conversation_id FROM agent_log_holders WHERE thread_id=?),
+       (SELECT nullif(conversation_id,'') FROM history_routes WHERE thread_id=?),
+       (SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1))`,
+    threadId, threadId, threadId, threadId,
+  )) throw new RpcError("NOT_FOUND", "This conversation was deleted.");
   if (write) {
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
@@ -255,23 +266,13 @@ export const routeHistory = (registry: OwnerRegistry): void => {
   }
 };
 
-export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  // Before activation, keep the deployed conversation deletion semantics.
-  // Uploads and tags alone do not authorize deleting an entire thread.
-  if (!db.one("SELECT 1 FROM history_enabled")) return deleteConversationAgentLogs(db, jobs, conversationId);
-  const rows = db.all<{ thread_id: string }>(
-    `SELECT thread_id FROM history_routes WHERE conversation_id = ?
-     UNION SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?
-     UNION SELECT thread_id FROM claude_sessions WHERE conversation_id = ?
-     UNION SELECT thread_id FROM agent_threads WHERE conversation_id = ?`,
-    conversationId,
-    conversationId,
-    conversationId,
-    conversationId,
-  );
-  for (const { thread_id } of rows) {
-    if (ownsHistory(db, thread_id, conversationId)) deleteThreadHistory(db, jobs, thread_id);
+export const deleteConversationHistory = async (ctx: OwnerContext, conversationId: string, current: () => boolean) => {
+  if (!ctx.db.one("SELECT 1 FROM history_enabled")) {
+    // Do not start retiring v1 uploads before older uploaders have drained.
+    deleteConversationAgentLogs(ctx.db, ctx.jobs, conversationId);
+    return true;
   }
+  return purgeHistoryPage(ctx, conversationId, current);
 };
 
 const enqueuePurge = (ctx: OwnerContext): void => {
@@ -338,6 +339,14 @@ const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<
     if (reclaimHistoryPage(ctx, table)) progress.progressed = true;
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
+  for (const table of ["history_purges", "history_disputes"]) {
+    const column = table === "history_purges" ? "conversation_id" : "(conversation_id,thread_id)";
+    const columns = table === "history_purges" ? "conversation_id" : "conversation_id,thread_id";
+    if (!ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) continue;
+    ctx.db.run(`DELETE FROM ${table} WHERE ${column} IN (SELECT ${columns} FROM ${table} LIMIT 512)`);
+    progress.progressed = true;
+    if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
+  }
   if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) {
     ctx.db.run("DELETE FROM history_conflicts WHERE rowid IN (SELECT rowid FROM history_conflicts LIMIT 512)");
     progress.progressed = true;
@@ -383,6 +392,7 @@ export const historyDomain = {
       id: "history.1-ownership",
       statements: ["CREATE TABLE history_conflicts(thread_id TEXT PRIMARY KEY)"],
     },
+    HISTORY_PURGE_READER,
     {
       id: "history.2-transfer",
       writerFloor: 6,
