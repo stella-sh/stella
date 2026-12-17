@@ -3,6 +3,10 @@
  * for "Hey Stella" and keeping the computer awake. They are settings left on, not work in progress, so they never hold
  * an update back. The engine counts them as busy while they run, so they pause first.
  */
+
+// @stella-requires-restart: keep this line, here, in every release. Versions #109 to #113 refuse to replace the host for as
+// long as either setting is on, so they can never take an update that way, this fix included. Their updater relaunches
+// instead when the version it goes to has a line with this marker that its own lacks. Without it they are stuck again.
 type Pause = () => (() => void) | Promise<() => void>;
 
 const KEY = Symbol.for("stella.rune.swapPauses");
