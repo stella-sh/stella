@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { DAY_MS, VAST_LOOKBACK_DAYS } from "../gpu/policy.js";
 import { RpcError } from "./errors.js";
 import { JOB_STEP_MS } from "./job-pace.js";
+import { LEDGER_PAGES, leaveLane } from "./archive-read.js";
 import { stageMoving } from "./storage-stages.js";
 import type { OwnerContext, OwnerDbReader, PurgeResult } from "./registry.js";
 
@@ -12,7 +13,7 @@ export const COST_LEDGER_RETENTION_MS = 120 * DAY_MS;
 const PACK_ROWS = 512;
 const PACK_BYTES = 512 * 1024;
 const INDEX_BATCH = 32;
-const JOB = "billing.ledgerArchive";
+const JOB = LEDGER_PAGES;
 const ARCHIVE_WORKING = "owner.archiveWorking";
 export const VOICE_HANGUP_ROWS = "category = 'voice' AND id LIKE 'voice:%:hangup' AND charged > 0";
 
@@ -312,7 +313,7 @@ const runArchive = async (ctx: OwnerContext, payload: unknown) => {
   try {
     await archivePass(ctx, cursor);
   } finally {
-    memory?.delete(ARCHIVE_WORKING);
+    if (memory) leaveLane(memory);
   }
 };
 

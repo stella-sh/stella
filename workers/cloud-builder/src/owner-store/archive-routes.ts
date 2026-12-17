@@ -6,6 +6,7 @@ import { readOwnerState } from "./domains/account.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "./registry.js";
 import { mediaMutation, moveMedia, serialMedia } from "./media-archive.js";
 import { JOB_STEP_MS } from "./job-pace.js";
+import { ARCHIVE_PAGES, leaveLane } from "./archive-read.js";
 import { stageMoving, stageStarted } from "./storage-stages.js";
 
 export type ArchiveIdentity = { ownerId: string; incarnation: string };
@@ -183,13 +184,13 @@ export async function archivePage(ctx: OwnerContext): Promise<void> {
     ctx.jobs.schedule(JOB, Date.now() + 5_000, null, { id: JOB });
     return;
   }
-  ctx.db.memory?.set(slot, true);
+  ctx.db.memory?.set(slot, ARCHIVE_PAGES);
   ctx.db.memory?.set(COPYING, true);
   try {
     await movePage(ctx);
   } finally {
     ctx.db.memory?.delete(COPYING);
-    ctx.db.memory?.delete(slot);
+    if (ctx.db.memory) leaveLane(ctx.db.memory);
   }
 }
 
