@@ -89,7 +89,7 @@ const StoreBackedComposer = memo(function StoreBackedComposer({ messageStore, su
   return <Composer {...props} message={message} canSubmit={canSubmitDraft(submittable, message)} />;
 });
 
-const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters, onStartersHeight }: { conversationId: string | null; starters: boolean; onStartersHeight: (height: number) => void }) {
+const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters, welcomeGuideId, onStartersHeight }: { conversationId: string | null; starters: boolean; welcomeGuideId: string | null; onStartersHeight: (height: number) => void }) {
   const { tryOn, keptAt } = useLookState();
   const tryingOn = tryOn !== null || keptAt !== null;
   const [lookMenuOpen, setLookMenuOpen] = useState(false);
@@ -104,7 +104,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
       <CloudBrowserInterventionCard conversationId={conversationId} />
       <UserAskList conversationId={conversationId} />
       <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={(tryingOn || starters) && lookMenuOpen} />
-      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} onHeight={onStartersHeight} /> : null}
+      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} welcomeGuideId={welcomeGuideId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} onHeight={onStartersHeight} /> : null}
     </col>
   );
 });
@@ -468,7 +468,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <col w="full" onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
               <ComposerFocusContext.Provider value={focusComposer}>
-                <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />
+                <AboveComposerCards conversationId={conversationId} starters={showStarters} welcomeGuideId={welcome?.guide?.id ?? null} onStartersHeight={onStartersHeight} />
               </ComposerFocusContext.Provider>
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
