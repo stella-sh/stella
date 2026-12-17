@@ -4,7 +4,7 @@
 // back. Then checks that a computer with only upstream gets every one of the fork's refs from the share.
 //
 //   bun scripts/app-source-share-migrate.ts --upstream <dir with upstream history> --fork <remote> \
-//     --fork-token-file <file> --share <backend url> --share-token-file <file> [--branch main]
+//     --fork-token-file <file> --share <backend url> --share-token-file <file> [--upstream-branch rune]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,7 +24,8 @@ const shareBase = arg("share");
 const shareToken = fs.readFileSync(arg("share-token-file"), "utf8").trim();
 const g = (cwd: string, args: string[], env: Record<string, string> = {}) =>
   execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 64 << 20 }).trim();
-const UPSTREAM = ["refs/remotes/stella-upstream/", "refs/notes/"];
+const upstreamBranch = arg("upstream-branch", "rune");
+const upstream = async () => ({ remote: upstreamDir, env: {}, branch: upstreamBranch });
 const log = (event: string, fields: Record<string, unknown>) => console.error(event, JSON.stringify(fields));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-share-migrate-"));
@@ -40,14 +41,14 @@ try {
     if (name && sha) refs[`refs/${name.slice("refs/fork/".length)}`] = sha;
   }
   const owner = path.basename(forkRemote, ".git");
-  const mirror = new ShareMirror({ owner, cwd: repo, commonDir: repo, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
+  const mirror = new ShareMirror({ owner, cwd: repo, commonDir: repo, baseUrl: shareBase, token: async () => shareToken, upstream, log });
   await mirror.copyFork(refs, ["refs/"], "migration");
   const manifest = await mirror.manifest();
   // A computer with only upstream history.
   const fresh = path.join(work, "fresh.git");
   execFileSync("git", ["clone", "-q", "--bare", "--shared", upstreamDir, fresh]);
   g(fresh, ["fetch", "-q", upstreamDir, "+refs/heads/*:refs/remotes/stella-upstream/*", "+refs/notes/*:refs/notes/*"]);
-  const check = new ShareMirror({ owner, cwd: fresh, commonDir: fresh, baseUrl: shareBase, token: async () => shareToken, upstreamRefs: UPSTREAM, log });
+  const check = new ShareMirror({ owner, cwd: fresh, commonDir: fresh, baseUrl: shareBase, token: async () => shareToken, upstream, log });
   await check.sync();
   const got = g(fresh, ["--git-dir", check.dir, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"]);
   const want = Object.entries(refs).map(([n, s]) => `${n} ${s}`).sort().join("\n");

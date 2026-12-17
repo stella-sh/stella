@@ -1194,7 +1194,7 @@ app.use(
     (path) => path === "/api/app-source/share" || path.startsWith("/api/app-source/share/"),
     async () => {
       const { handleAppSourceShare } = await import("../app-source-share.js");
-      return (request, env, ctx) => handleAppSourceShare(request, env, (promise) => ctx.waitUntil(promise));
+      return (request, env) => handleAppSourceShare(request, env);
     },
   ),
 );
