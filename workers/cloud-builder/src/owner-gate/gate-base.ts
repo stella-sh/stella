@@ -655,6 +655,9 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
 
   protected invalidateAlarmAndPendingCaches(): void {}
 
+  /** Loads the alarm guard's held job kinds into the store before a drain. */
+  protected async loadJobHolds(_now: number): Promise<void> {}
+
   private dueJobsDrain: Promise<void> | null = null;
   private pendingSoonDrain: Promise<void> | null = null;
   private pendingSoonRerun = false;
@@ -669,6 +672,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     this.dueJobsDrain = tail;
     if (prior) await prior;
     try {
+      await this.loadJobHolds(Date.now());
       return await run();
     } finally {
       release();
