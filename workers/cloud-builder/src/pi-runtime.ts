@@ -83,7 +83,7 @@ import {
   type StellaRequestRoute,
 } from "@stella/agent/provider/stella";
 import { StellaAgentDoc } from "@stella/agent/stella/agent-doc";
-import { nextMessageExtension } from "./next-message.js";
+import { type ArrivingChats, nextMessageExtension } from "./next-message.js";
 import { conversationHistoryQuery } from "@stella/agent/stella/own-history";
 import {
   AGENT_MOVE_CLOUD,
@@ -447,6 +447,8 @@ export type PiRuntimeOptions = {
   simulateSafeguardBlocks?: boolean;
   waitUntil(work: Promise<unknown>): void;
   userWaiting(): boolean;
+  /** User chats being admitted while this run could make room; see next-message.ts. */
+  userArriving(): ArrivingChats | undefined;
   report(error: unknown): void;
   log(event: string, fields: Record<string, unknown>): void;
   deliverNote(note: AgentNote, authority: PiAuthority): Promise<void>;
@@ -2702,7 +2704,11 @@ export class PiConversationRuntime {
             piAttachedCoding((call, context) => this.#attachedTool(call, context)),
             ...(this.#claudeCode ? [this.#claudeCode.extension(CLAUDE_CODE_SCOPE)] : []),
             this.#agentLog.extension(),
-            nextMessageExtension((conversation) => conversation === rootId && this.#options.userWaiting()),
+            nextMessageExtension({
+              waiting: (conversation) => conversation === rootId && this.#options.userWaiting(),
+              arriving: (conversation) => (conversation === rootId ? this.#options.userArriving() : undefined),
+              log: (event, fields) => this.#options.log(event, fields),
+            }),
             ...(this.#options.images ? [conversationImagesExtension(this.#options.images, this.#options.storage)] : []),
           ],
           turnLimits: {

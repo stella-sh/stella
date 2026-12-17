@@ -1,4 +1,5 @@
 import { DepthRecovery } from "./depth-recovery.js";
+import { ArrivingChats } from "../next-message.js";
 import { storageKeks } from "../secret-rotation.js";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
 import { DurableObject } from "cloudflare:workers";
@@ -81,6 +82,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   };
   protected queue: Promise<unknown> = Promise.resolve();
   protected readonly waitingUserTurns = new Set<string>();
+  protected readonly arrivingUserChats = new ArrivingChats();
   protected readonly turnExecutions = new Map<
     string,
     TurnExecution<Response>

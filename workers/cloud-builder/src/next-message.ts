@@ -9,24 +9,111 @@ import {
   type Extension,
 } from "@earendil-works/pi-durable";
 
-const EndAfterRound = defineTask<null, { phase: "done" }, AfterToolsDecision>({
-  name: "stella.end-after-round",
-  version: 1,
-  initial: () => ({ phase: "done" }),
-  phases: {
-    done: (_task, runtime, context) =>
-      runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: { terminate: true } } }), context),
-  },
-  abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
-});
+/** The longest a tool round waits, once, for user messages still being admitted. */
+export const ARRIVAL_WAIT_MS = 2_000;
 
-export const nextMessageExtension = (waits: (conversation: ConversationId) => boolean): Extension =>
-  defineExtension({
+/**
+ * User chats authenticated for this conversation and not yet admitted or refused. In memory
+ * only: after a restart nothing is arriving, and the client's request has failed anyway.
+ */
+export class ArrivingChats {
+  readonly #pending = new Set<Promise<void>>();
+
+  get size(): number {
+    return this.#pending.size;
+  }
+
+  /** Returns the clear, to call in a finally once the message is admitted, refused or failed. */
+  mark(): () => void {
+    let settle!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    this.#pending.add(pending);
+    return () => {
+      if (this.#pending.delete(pending)) settle();
+    };
+  }
+
+  /**
+   * Waits for the chats arriving now, never for later ones, so a stream of refused
+   * messages costs at most one bounded wait per round.
+   */
+  async settled(maxMs: number, signal?: AbortSignal): Promise<{ waitedMs: number; arriving: number; timedOut: boolean }> {
+    const arriving = [...this.#pending];
+    if (arriving.length === 0) return { waitedMs: 0, arriving: 0, timedOut: false };
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    let onAbort: (() => void) | undefined;
+    await Promise.race([
+      Promise.all(arriving),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, maxMs);
+      }),
+      new Promise<void>((resolve) => {
+        onAbort = () => resolve();
+        signal?.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+    clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
+    return { waitedMs: Date.now() - started, arriving: arriving.length, timedOut };
+  }
+}
+
+export type NextMessage = {
+  /** An admitted user message is queued behind the current run. */
+  waiting(conversation: ConversationId): boolean;
+  /** A user message is being admitted; undefined when this run does not make room. */
+  arriving(conversation: ConversationId): ArrivingChats | undefined;
+  log(event: string, fields: Record<string, unknown>): void;
+};
+
+const terminate = { status: "terminal", outcome: { status: "completed", result: { terminate: true } } } as const;
+const carryOn = { status: "terminal", outcome: { status: "completed", result: {} } } as const;
+
+export const nextMessageExtension = (next: NextMessage): Extension => {
+  const EndAfterRound = defineTask<null, { phase: "done" }, AfterToolsDecision>({
+    name: "stella.end-after-round",
+    version: 1,
+    initial: () => ({ phase: "done" }),
+    phases: {
+      done: (_task, runtime, context) => runtime.commit(() => terminate, context),
+    },
+    abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+  });
+  // Between tool rounds only, and once per round: a message still being admitted is waited for
+  // (bounded), then the round ends for it if it was admitted, or carries on as if nothing came.
+  const AwaitArrival = defineTask<null, { phase: "wait" }, AfterToolsDecision>({
+    name: "stella.await-arrival",
+    version: 1,
+    initial: () => ({ phase: "wait" }),
+    phases: {
+      wait: async (_task, runtime, context) => {
+        const conversation = runtime.conversationId;
+        const outcome = await next.arriving(conversation)?.settled(ARRIVAL_WAIT_MS, runtime.signal);
+        const admitted = next.waiting(conversation);
+        if (outcome && outcome.arriving > 0) next.log("pi_user_arrival_wait", { ...outcome, admitted });
+        await runtime.commit(() => (admitted ? terminate : carryOn), context);
+      },
+    },
+    abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+  });
+  return defineExtension({
     name: "stella-next-message",
-    tasks: [EndAfterRound],
+    tasks: [EndAfterRound, AwaitArrival],
     hooks: [
       hook(GenerationTask, {
-        afterTools: (_assistant, _results, api) => (waits(api.conversationId) ? { tasks: [hookTask(EndAfterRound, null)] } : undefined),
+        afterTools: (_assistant, _results, api) => {
+          if (next.waiting(api.conversationId)) return { tasks: [hookTask(EndAfterRound, null)] };
+          if (next.arriving(api.conversationId)?.size) return { tasks: [hookTask(AwaitArrival, null)] };
+          return undefined;
+        },
       }),
     ],
   });
+};
