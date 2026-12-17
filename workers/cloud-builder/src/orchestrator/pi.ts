@@ -228,7 +228,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     expected: LocalOwnerModelGrantExpectation,
   ) {
     const freezeEpoch = this.localOwnerModelGrants.freezeEpoch(expected);
-    const issued = await retryAfterDeploy(() => this.ownerGate(expected.ownerId).acquireModelGrant({
+    const issued = await this.depthRecovery.run("grant", () => retryAfterDeploy(() => this.ownerGate(expected.ownerId).acquireModelGrant({
       ownerId: expected.ownerId,
       ownerGeneration: expected.ownerGeneration,
       conversationId: expected.conversationId,
@@ -237,7 +237,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       leaseId: expected.leaseId,
       fenceGeneration: expected.fenceGeneration,
       policy: expected.memoryPolicy,
-    }));
+    })));
     const grant = this.localOwnerModelGrants.validAfter(
       issued,
       expected,
@@ -291,9 +291,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     const leaseId = fenced.ownerPurgeLeaseId;
     try {
       if (!leaseId) throw new OwnerPurgeFenceError();
-      const { memory } = await retryAfterDeploy(() =>
+      const { memory } = await this.depthRecovery.run("home", () => retryAfterDeploy(() =>
         this.ownerGate(authority.ownerId).homeContext(authority.ownerGeneration, fenceGeneration),
-      );
+      ));
       const expected: LocalOwnerModelGrantExpectation = {
         ownerId: authority.ownerId,
         ownerGeneration: authority.ownerGeneration,
@@ -402,6 +402,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     this.piRuntime ??= import("../pi-runtime.js").then(
       ({ PiConversationRuntime }) =>
         new PiConversationRuntime({
+          depthRecovery: this.depthRecovery,
           storage: this.ctx.storage,
           bridgeScope: this.ctx.id.toString(),
           env: this.env,
@@ -563,7 +564,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 taskMemory: async (authority: { ownerId: string }) =>
                   this.worldMemoryKnownEmpty
                     ? null
-                    : await readTaskMemory(await ownerMemoryWorld(this.env.WORLDS, authority.ownerId)),
+                    : await this.depthRecovery.run("task-memory", async () =>
+                        await readTaskMemory(await ownerMemoryWorld(this.env.WORLDS, authority.ownerId)),
+                      ),
               }),
           moveBrain: slack ? undefined : async (authority, host, brief, model) => {
             const handoff: BrainHandoff = {
