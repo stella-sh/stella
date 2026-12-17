@@ -9,54 +9,51 @@ const READ_ONLY = /^\s*select\b/iu;
 
 const refusedInQueue = (error: unknown): boolean => error instanceof Error && error.message.includes(OVERLOADED);
 
-type Retry = <T>(run: () => Promise<T>) => Promise<T>;
+/** Better Auth inserts to find out whether a row exists, so a broken constraint is an answer, not a failure. */
+const isAnswer = (error: unknown): boolean => error instanceof Error && /constraint/iu.test(error.message);
 
-const once: Retry = async (run) => await run();
+type Ask = <T>(readOnly: boolean, run: () => Promise<T>) => Promise<T>;
 
 class PatientStatement {
   constructor(
     readonly native: D1PreparedStatement,
     readonly readOnly: boolean,
-    readonly retry: Retry,
+    readonly ask: Ask,
   ) {}
-  get #retry(): Retry {
-    return this.readOnly ? this.retry : once;
-  }
   bind(...values: unknown[]): PatientStatement {
-    return new PatientStatement(this.native.bind(...values), this.readOnly, this.retry);
+    return new PatientStatement(this.native.bind(...values), this.readOnly, this.ask);
   }
   async first(column?: string): Promise<unknown> {
-    return await this.#retry(() => (column === undefined ? this.native.first() : this.native.first(column)));
+    return await this.ask(this.readOnly, () => (column === undefined ? this.native.first() : this.native.first(column)));
   }
   async run(): Promise<D1Result> {
-    return await this.#retry(() => this.native.run());
+    return await this.ask(this.readOnly, () => this.native.run());
   }
   async all(): Promise<D1Result> {
-    return await this.#retry(() => this.native.all());
+    return await this.ask(this.readOnly, () => this.native.all());
   }
   async raw(options?: { columnNames?: boolean }): Promise<unknown> {
-    return await this.#retry(() => this.native.raw(options as { columnNames: true }));
+    return await this.ask(this.readOnly, () => this.native.raw(options as { columnNames: true }));
   }
 }
 
 class PatientDatabase {
   readonly #db: D1Database;
-  readonly #retry: Retry;
-  constructor(db: D1Database, giveUpAfterMs: number, onRefused: () => void) {
+  readonly #ask: Ask;
+  constructor(db: D1Database, giveUpAfterMs: number, onFailed: () => void) {
     this.#db = db;
     const startedAt = Date.now();
-    this.#retry = async (run) => {
+    this.#ask = async (readOnly, run) => {
       for (let refused = 0; ; refused += 1) {
         try {
           const result = await run();
           if (refused > 0) log("info", "d1_overload_outlasted", { refused, ms: Date.now() - startedAt });
           return result;
         } catch (error) {
-          if (!refusedInQueue(error)) throw error;
           const left = giveUpAfterMs - (Date.now() - startedAt);
           const base = RETRY_WAITS_MS[refused];
-          if (base === undefined || left <= 0) {
-            onRefused();
+          if (!readOnly || !refusedInQueue(error) || base === undefined || left <= 0) {
+            if (!isAnswer(error)) onFailed();
             throw error;
           }
           await sleep(Math.min(left, base * (0.75 + Math.random() / 2)));
@@ -65,14 +62,14 @@ class PatientDatabase {
     };
   }
   prepare(sql: string): PatientStatement {
-    return new PatientStatement(this.#db.prepare(sql), READ_ONLY.test(sql), this.#retry);
+    return new PatientStatement(this.#db.prepare(sql), READ_ONLY.test(sql), this.#ask);
   }
   async batch(statements: PatientStatement[]): Promise<D1Result[]> {
-    const retry = statements.every((statement) => statement.readOnly) ? this.#retry : once;
-    return await retry(() => this.#db.batch(statements.map((statement) => statement.native)));
+    const readOnly = statements.every((statement) => statement.readOnly);
+    return await this.#ask(readOnly, () => this.#db.batch(statements.map((statement) => statement.native)));
   }
   async exec(sql: string): Promise<D1ExecResult> {
-    return await this.#db.exec(sql);
+    return await this.#ask(false, () => this.#db.exec(sql));
   }
   withSession(constraint?: string): D1DatabaseSession {
     return this.#db.withSession(constraint);
@@ -86,8 +83,8 @@ class PatientDatabase {
 export const patientD1 = (
   db: D1Database,
   giveUpAfterMs = GIVE_UP_AFTER_MS,
-  onRefused: () => void = () => undefined,
-): D1Database => new PatientDatabase(db, giveUpAfterMs, onRefused) as unknown as D1Database;
+  onFailed: () => void = () => undefined,
+): D1Database => new PatientDatabase(db, giveUpAfterMs, onFailed) as unknown as D1Database;
 const KNOWN_ANSWERS_AFTER_MS = 1_000;
 const KNOWN_FOR_MS = 60 * 60_000;
 const FOLLOW_EVERY_MS = 250;
