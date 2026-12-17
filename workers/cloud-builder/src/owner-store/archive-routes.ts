@@ -6,7 +6,7 @@ import { readOwnerState } from "./domains/account.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerViewContext } from "./registry.js";
 import { mediaMutation, moveMedia, serialMedia } from "./media-archive.js";
 import { JOB_STEP_MS } from "./job-pace.js";
-import { stageStarted } from "./storage-stages.js";
+import { stageMoving, stageStarted } from "./storage-stages.js";
 
 export type ArchiveIdentity = { ownerId: string; incarnation: string };
 export type ArchiveWrite = ArchiveIdentity & { ticket: number };
@@ -194,10 +194,13 @@ export async function archivePage(ctx: OwnerContext): Promise<void> {
 }
 
 async function movePage(ctx: OwnerContext): Promise<void> {
-  if (!stageStarted(ctx.db, "archive") || readOwnerState(ctx.db).purge) return;
+  // A paused stage keeps the retry armed before this page, and looks again then.
+  const stop = () => !stageMoving(ctx.db, "archive") || !!readOwnerState(ctx.db).purge;
+  if (stop()) return;
   const receipts = await sweepReceipts(ctx);
+  if (stop()) return;
   const dispatches = await copyDispatches(ctx);
-  if (readOwnerState(ctx.db).purge) return;
+  if (stop()) return;
   const media = await serialMedia(ctx, () => moveMedia(ctx, ctx.now - HOT));
   if (readOwnerState(ctx.db).purge) return;
   if (!receipts && !dispatches && !media && !ctx.db.one("SELECT 1 FROM media_jobs LIMIT 1") && !ctx.db.one("SELECT 1 FROM dispatches LIMIT 1") &&

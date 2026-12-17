@@ -11,7 +11,13 @@ import { writerFloorLedgerId } from "./writer-floor.js";
  * copy as of the switch. Nothing reads them, newer changes are not in them, and erasing an account or a conversation
  * still erases them. `dormant` leaves a helper awake while any of its old history rows remain, so it does little
  * before history is released.
+ *
+ * A stage can be paused and resumed. Every mover looks before each page, so a pause takes effect within one page and
+ * the mover later carries on from where it was. Reading, waking a helper and erasing take no notice of it.
  */
+export type StageAction = "start" | "release" | "pause" | "resume";
+export const isStageAction = (value: unknown): value is StageAction =>
+  value === "start" || value === "release" || value === "pause" || value === "resume";
 export type StorageStage = "history" | "events" | "drive" | "archive" | "dormant";
 
 const job = (id: string, payload = "{}") =>
@@ -52,11 +58,29 @@ export const STORAGE_STAGES: Record<StorageStage, { floor: number; held: boolean
 const ORDER = Object.keys(STORAGE_STAGES) as StorageStage[];
 export const isStorageStage = (value: unknown): value is StorageStage => ORDER.includes(value as StorageStage);
 
-type Row = { stage: StorageStage; started_at: number; released_at: number | null };
+type Row = { stage: StorageStage; started_at: number; released_at: number | null; paused_at: number | null };
 const row = (db: OwnerDbReader, stage: StorageStage) => db.one<Row>("SELECT * FROM storage_stages WHERE stage=?", stage);
 export const stageStarted = (db: OwnerDbReader, stage: StorageStage): boolean => !!row(db, stage);
 /** The stage still keeps the rows it copied. */
 export const sourceHeld = (db: OwnerDbReader, stage: "history" | "drive"): boolean => row(db, stage)?.released_at === null;
+
+/** The stage's mover may take its next page. */
+export const stageMoving = (db: OwnerDbReader, stage: StorageStage): boolean => row(db, stage)?.paused_at === null;
+/** How often a paused mover looks again. Resuming wakes it at once. */
+export const PAUSED_MS = 60_000;
+
+const MOVERS: Record<StorageStage, string[]> = {
+  history: ["history.copy"],
+  events: ["agentEvents.seal"],
+  drive: ["driveCatalog.copy"],
+  archive: ["archive.copy", "billing.ledgerArchive"],
+  dormant: ["threads.sleep"],
+};
+
+/** Runs the stage's movers now. One that had finished has no job, and needs none. */
+const wake = ({ db, now }: OwnerContext, stage: StorageStage): void => {
+  for (const id of MOVERS[stage]) db.run("UPDATE owner_jobs SET run_at=? WHERE id=? AND run_at>?", now, id, now);
+};
 
 const refuse = (message: string) => new RpcError("CONFLICT", message);
 
@@ -76,6 +100,7 @@ export const startStage = (ctx: OwnerContext, stage: StorageStage): { started: b
     }
     for (const statement of statements) db.run(statement);
     db.run("INSERT INTO storage_stages(stage,started_at,released_at) VALUES(?,?,?)", stage, ctx.now, held ? null : ctx.now);
+    wake(ctx, stage);
   });
   return { started: true };
 };
@@ -85,6 +110,7 @@ export const releaseStage = (ctx: OwnerContext, stage: StorageStage): { released
   const { db } = ctx;
   if (!STORAGE_STAGES[stage].held) throw refuse(`${stage} keeps no old rows.`);
   if (!stageStarted(db, stage)) throw refuse(`${stage} has not started.`);
+  if (!stageMoving(db, stage)) throw refuse(`${stage} is paused. Resume it first.`);
   const kind = stage === "history" ? "history.copy" : "driveCatalog.copy";
   if (!sourceHeld(db, stage as "history" | "drive")) return { released: false };
   if (!readOwnerState(db).writable) throw refuse("This account is being reset or deleted.");
@@ -96,11 +122,23 @@ export const releaseStage = (ctx: OwnerContext, stage: StorageStage): { released
   return { released: true };
 };
 
+export const pauseStage = (ctx: OwnerContext, stage: StorageStage, paused: boolean): { changed: boolean } => {
+  const { db } = ctx;
+  if (!stageStarted(db, stage)) throw refuse(`${stage} has not started.`);
+  if (stageMoving(db, stage) !== paused) return { changed: false };
+  ctx.storage.transactionSync(() => {
+    db.run("UPDATE storage_stages SET paused_at=? WHERE stage=?", paused ? ctx.now : null, stage);
+    if (!paused) wake(ctx, stage);
+  });
+  return { changed: true };
+};
+
 export const storageStages = (db: OwnerDbReader) =>
-  db.all<Row>("SELECT * FROM storage_stages ORDER BY started_at, rowid").map(({ stage, started_at, released_at }) => ({
+  db.all<Row>("SELECT * FROM storage_stages ORDER BY started_at, rowid").map(({ stage, started_at, released_at, paused_at }) => ({
     stage,
     startedAt: started_at,
     releasedAt: released_at,
+    pausedAt: paused_at,
   }));
 
 export const storageStagesDomain = {
@@ -108,7 +146,7 @@ export const storageStagesDomain = {
   migrations: [
     {
       id: "storage-stages.1-accounts",
-      statements: ["CREATE TABLE storage_stages(stage TEXT PRIMARY KEY, started_at INTEGER NOT NULL, released_at INTEGER)"],
+      statements: ["CREATE TABLE storage_stages(stage TEXT PRIMARY KEY, started_at INTEGER NOT NULL, released_at INTEGER, paused_at INTEGER)"],
     },
   ],
 } satisfies OwnerDomain;

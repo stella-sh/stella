@@ -1,4 +1,5 @@
 import { JOB_STEP_MS, runSlice } from "./job-pace.js";
+import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { scanningHistory } from "./history-owner.js";
 import { parseSessionKey } from "../claude-session-key.js";
 import { dormantCard } from "./thread-card.js";
@@ -758,7 +759,7 @@ const scan = async (ctx: OwnerContext) => {
     attempts = 0;
   for (const { n, thread_id: id } of candidates) {
     if (!same(db, s) || !writable(db)) return;
-    if (db.memory?.has("owner.archiveReadTail")) break;
+    if (db.memory?.has("owner.archiveReadTail") || !stageMoving(db, "dormant")) break;
     cursor = n;
     if (
       s.phase === 0 ||
@@ -787,6 +788,10 @@ const work = (ctx: OwnerContext, kind: string) => {
   if (!writable(db)) {
     if (kind === SEAL && db.one("SELECT 1 FROM owner_state WHERE closed=0"))
       ctx.jobs.schedule(SEAL, Date.now() + 60000, {}, { id: SEAL });
+    return;
+  }
+  if (kind === SEAL && !stageMoving(db, "dormant")) {
+    ctx.jobs.schedule(SEAL, Date.now() + PAUSED_MS, {}, { id: SEAL });
     return;
   }
   const next = (ms: number) => ctx.jobs.schedule(kind, Date.now() + ms, {}, { id: kind });

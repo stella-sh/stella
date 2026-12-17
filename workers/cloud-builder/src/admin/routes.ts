@@ -8,7 +8,7 @@ import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { driveObjectPage } from "./drive-objects.js";
 import { contentPage } from "./content-storage.js";
-import { isStorageStage } from "../owner-store/storage-stages.js";
+import { isStageAction, isStorageStage } from "../owner-store/storage-stages.js";
 import { adminAccessDenied } from "./access.js";
 
 type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS" | "BUILD_SESSIONS">;
@@ -683,8 +683,8 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
       const body = await readBody(request);
       const ownerId = ownerIdOf(body?.ownerId);
       const { stage, action } = body ?? {};
-      if (!ownerId || !isStorageStage(stage) || (action !== "start" && action !== "release") || body?.confirm !== `${action} ${stage}`) {
-        return fail(400, "Pass one ownerId, a stage, an action (start or release), and confirm as \"<action> <stage>\".");
+      if (!ownerId || !isStorageStage(stage) || !isStageAction(action) || body?.confirm !== `${action} ${stage}`) {
+        return fail(400, "Pass one ownerId, a stage, an action (start, release, pause or resume), and confirm as \"<action> <stage>\".");
       }
       try {
         return json(await ownerGateStub(env.OWNER_GATES, ownerId).storageStage(stage, action));
