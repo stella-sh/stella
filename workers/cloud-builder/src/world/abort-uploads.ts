@@ -50,17 +50,26 @@ const sweepListedUploads = async (env: Env, prefix: string): Promise<boolean> =>
   }
   // Drain from the first page; a successful abort invalidates old cursors.
   for (let page = 0; page < 4; page++) {
-    const request = await signR2Request(signer, {
-      method: "GET", key: { listUploadsUnder: prefix }, payloadHash: EMPTY_PAYLOAD_SHA256,
-    });
-    const response = await fetch(request.url, { headers: request.headers, redirect: "error" });
+    let request: Request;
+    try {
+      const signed = await signR2Request(signer, {
+        method: "GET", key: { listUploadsUnder: prefix }, payloadHash: EMPTY_PAYLOAD_SHA256,
+      });
+      // Workers refuse redirect: "error"; "manual" hands back a 3xx, which is not a listing.
+      request = new Request(signed.url, { headers: signed.headers, redirect: "manual" });
+    } catch {
+      // A request that can't be built never will be; retrying would only hold the deletion to the deadline.
+      warn("request_invalid");
+      return true;
+    }
+    // Network errors throw here and are retried.
+    const response = await fetch(request);
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      if (response.status === 401 || response.status === 403) {
-        warn(`http_${response.status}`);
-        return true;
-      }
-      throw new Error("Workspace multipart listing failed.");
+      if (response.status === 429 || response.status >= 500) throw new Error("Workspace multipart listing failed.");
+      // Refused (401, 403), redirected or otherwise rejected: asking again gets the same answer.
+      warn(`http_${response.status}`);
+      return true;
     }
     const xml = await response.text();
     if (!/<ListMultipartUploadsResult(?:\s[^>]*)?>/u.test(xml) || !/<\/ListMultipartUploadsResult>\s*$/u.test(xml) ||
