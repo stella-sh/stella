@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { DAY_MS, VAST_LOOKBACK_DAYS } from "../gpu/policy.js";
 import { RpcError } from "./errors.js";
-import { ARCHIVE_ACTIVE } from "./ledger-format.js";
+import { stageStarted } from "./storage-stages.js";
 import type { OwnerContext, OwnerDbReader, PurgeResult } from "./registry.js";
 
 const HOUR = 3_600_000;
@@ -278,7 +278,7 @@ const archivePass = async (ctx: OwnerContext, cursor: Position | null) => {
   const expiry = oldest ? oldest.last_at + COST_LEDGER_RETENTION_MS + 1 : Infinity;
   if (oldest && expiry <= ctx.now) {
     await retire(ctx, oldest);
-  } else if (ARCHIVE_ACTIVE && !closed(ctx.db)) {
+  } else if (stageStarted(ctx.db, "archive") && !closed(ctx.db)) {
     if (pruneExpiredLedger(ctx)) {
       schedule(ctx, ctx.now + 1_000);
       return;

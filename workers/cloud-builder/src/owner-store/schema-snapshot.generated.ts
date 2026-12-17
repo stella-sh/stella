@@ -243,6 +243,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["driveCatalog.1-epochs","080524be7ce3718a"],
     ["archive.1-reader","fec7e9bd26bdfaac"],
     ["dormant.1-read","22f6a8ac77ec87af"],
+    ["storage-stages.1-accounts","3ac3e1907181a111"],
   ],
   tables: [
     "owner_rate_limits",
@@ -453,6 +454,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "dormant_stage",
     "dormant_drain",
     "dormant_recent",
+    "storage_stages",
   ],
   ddl: [
     "CREATE TABLE owner_rate_limits (\n       scope TEXT PRIMARY KEY,\n       window_start INTEGER NOT NULL,\n       count INTEGER NOT NULL\n     )",
@@ -663,6 +665,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE dormant_stage(seq INTEGER PRIMARY KEY,thread TEXT NOT NULL,conversation TEXT NOT NULL,slots TEXT NOT NULL)",
     "CREATE TABLE dormant_drain(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT NULL,through INTEGER NOT NULL,slots TEXT,slot INTEGER NOT NULL DEFAULT -1,event_root TEXT,event_through INTEGER)",
     "CREATE TABLE dormant_recent(thread TEXT PRIMARY KEY,until INTEGER NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE storage_stages(stage TEXT PRIMARY KEY, started_at INTEGER NOT NULL, released_at INTEGER)",
     "CREATE INDEX owner_jobs_kind_run_at ON owner_jobs (kind, run_at)",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",

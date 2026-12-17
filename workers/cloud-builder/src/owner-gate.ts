@@ -4,6 +4,7 @@ import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
+import { releaseStage, startStage, storageStages, type StorageStage } from "./owner-store/storage-stages.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -719,6 +720,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return { queued: true };
   }
 
+  /** Moves one account to the next storage stage, or lets go of the rows a stage kept. */
+  async storageStage(stage: StorageStage, action: "start" | "release"): Promise<{ changed: boolean; stages: ReturnType<typeof storageStages> }> {
+    const ctx = this.ownerStore().context(null);
+    const changed = action === "start" ? startStage(ctx, stage).started : releaseStage(ctx, stage).released;
+    log("info", "owner_storage_stage", { ownerId: this.ownerId(), stage, action, changed, bytes: this.ctx.storage.sql.databaseSize });
+    await this.scheduleAlarm(ctx.now);
+    return { changed, stages: storageStages(ctx.db) };
+  }
+
   contentStorageReport(page: ContentPage) {
     return contentStorage(this.ctx.storage.sql, page);
   }
@@ -729,6 +739,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     jobs: Array<{ kind: string; count: number; nextRunAt: number }>;
     jobsCapped: boolean;
     alarmAt: number | null;
+    stages: ReturnType<typeof storageStages>;
   }> {
     this.ensureSchema();
     this.ownerStore().ensureSchema();
@@ -774,6 +785,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       jobs,
       jobsCapped: jobs.reduce((sum, job) => sum + job.count, 0) >= STORAGE_REPORT_COUNT_CAP,
       alarmAt: await this.ctx.storage.getAlarm(),
+      stages: storageStages(this.ownerStore().context(null).db),
     };
   }
 

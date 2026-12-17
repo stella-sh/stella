@@ -32,7 +32,9 @@ const requireBase = () => {
   if (!/^\s*(?:async\s+)?download\(/m.test(show("workers/cloud-builder/src/world-store.ts"))) {
     throw new Error("The serving Worker does not implement the sandbox's batched restore API.");
   }
-  if (has(candidate, "history.2-transfer")) {
+  // storage-stages.1-accounts ships the movers. They run for an account as soon as an admin starts a stage for it, so
+  // the version being replaced (the way back) must already read everything they write.
+  if (has(candidate, "storage-stages.1-accounts") || has(candidate, "history.2-transfer")) {
     for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read", "history.1-paged-purge"]) requireReader(id);
     const parser = "workers/cloud-builder/src/claude-session-key.ts";
     if (!show("workers/cloud-builder/src/owner-store/history-owner.ts").includes("sessionOwnership(") ||

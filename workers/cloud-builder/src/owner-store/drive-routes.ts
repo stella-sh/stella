@@ -4,7 +4,7 @@ import { billingPlan } from "./domains/billing.js";
 import { allowLinkedFileCopies } from "./domains/linked-file-copies.js";
 import { driveDomain, driveOwnerPrefix, purgeDriveBytes } from "./domains/drive.js";
 import { endDriveFileShares, removeEndedShareCopies } from "./domains/shares.js";
-import { CATALOG_READER, COPY_ACTIVE, copyDrive, drainSourcePage, eraseRetired, retireCatalog } from "./drive-copy.js";
+import { CATALOG_READER, copyDrive, drainSourcePage, eraseRetired, retireCatalog } from "./drive-copy.js";
 import {
   COPY_JOB, ERASE_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, type CatalogResult, type CatalogRoute,
 } from "./drive-format.js";
@@ -88,7 +88,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
   const route = catalogRoute(ctx.db, ctx.crew?.space);
   if (!route) {
     // After a reset, the first call re-arms activation for the new incarnation.
-    if (COPY_ACTIVE && ctx.db.one("SELECT 1 FROM catalog_enabled") && !ctx.db.one("SELECT 1 FROM owner_jobs WHERE id = ?", COPY_JOB)) {
+    if (ctx.db.one("SELECT 1 FROM catalog_enabled") && !ctx.db.one("SELECT 1 FROM owner_jobs WHERE id = ?", COPY_JOB)) {
       schedule(ctx, COPY_JOB, ctx.now);
     }
     return legacy(ctx, async () => recordDriveGrant(ctx, name, await original()));
