@@ -7,7 +7,7 @@ import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
 import type { HtmlPageState, Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
 import { useRetainedSurfaceActive } from "../../../kit";
 import { useTokens, fixed } from "../../../theme";
-import { useViewerInsets } from "../../phone";
+import { onPhone, useViewerInsets } from "../../phone";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useTheme } from "@/context/theme-context";
@@ -16,6 +16,15 @@ import { useTheme } from "@/context/theme-context";
 const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
 
 export type CanvasFrameSource = { src: string } | { html: string; media?: DocumentMedia };
+
+/**
+ * Added on the phone: the WebView's box ends above the keyboard and shrinks as it rises, so the field being
+ * typed in is scrolled back into view (as HtmlViewFrame's KEEP_FIELD_IN_VIEW does for saved Views).
+ */
+const KEEP_FIELD_IN_VIEW = `addEventListener("resize", () => {
+  const e = document.activeElement;
+  if (e && (e.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.tagName))) e.scrollIntoView({ block: "nearest" });
+});`;
 
 const OUTGOING = ["stella:canvas-link", "stella:canvas-open-external", "stella:canvas-compose", "stella:canvas-selection", "stella:canvas-scrolled", "stella:rune-canvas-port-out"];
 
@@ -218,6 +227,10 @@ export function CanvasFrame({
   // inset moves the document, not its native view: give the page a real viewport
   // above the filename row and composer. Opening the filmstrip must not reflow it.
   const viewerInsets = useViewerInsets();
+  // In the phone's full-bleed viewer, whose bottom controls ride the keyboard up from `keyboardBase`.
+  const phone = onPhone() && viewerInsets.keyboardBase > 0;
+  // Bottom padding `mediaBottom` with the keyboard down, growing as the controls are lifted (as phoneViewerKeyboardPad).
+  const keyboardPad = useMemo(() => ({ pad: [viewerInsets.keyboardBase, viewerInsets.mediaBottom - viewerInsets.keyboardBase] as [number, number] }), [viewerInsets.keyboardBase, viewerInsets.mediaBottom]);
   const [scheme, setScheme] = useState<string | null>(null);
   const [pageBg, setPageBg] = useState<{ dark: boolean; bg: string } | null>(null);
   const appDarkRef = useRef(appDark);
@@ -324,9 +337,9 @@ export function CanvasFrame({
       />
     );
   }
-  return (
+  const page = (
     <webview
-      mb={viewerInsets.mediaBottom}
+      mb={phone ? 0 : viewerInsets.mediaBottom}
       id={id}
       grow={1}
       minH={0}
@@ -335,7 +348,7 @@ export function CanvasFrame({
       transparent
       fill={(pageBg && pageBg.dark === appDark ? pageBg.bg : undefined) ?? pageBackdrop(scheme, appDark)}
       {...(html !== undefined ? { html } : { url: (source as { src: string }).src })}
-      preload={CANVAS_PRELOAD}
+      preload={phone ? `${CANVAS_PRELOAD};${KEEP_FIELD_IN_VIEW}` : CANVAS_PRELOAD}
       protocols={protocols}
       onRequest={(r: WebviewRequest) => web?.request(undefined, r)}
       onLoad={onLoad}
@@ -345,6 +358,13 @@ export function CanvasFrame({
       }}
     />
   );
+  // A WebView's page hides while anything Rune draws covers it (native.rs check_covers), the viewer's controls riding
+  // the keyboard up included (a field in the page, or the viewer's composer): its frame ends above them, keyboard or not.
+  return phone ? (
+    <col grow={1} minH={0} w="full" pb={viewerInsets.mediaBottom} keyboard={keyboardPad}>
+      {page}
+    </col>
+  ) : page;
 }
 
 export function useHtmlCanvasSource(html: string): { source: CanvasFrameSource | null; error: string | null } {
