@@ -6692,6 +6692,12 @@ export class AppSourceService {
         this.forkWaits = 0;
         await this.syncWithFork(cwd, fork, !drafting);
         this.forkFailures = 0;
+        // A share whose parts build on a release upstream has since withdrawn is rewritten from here (this computer read it).
+        if (fork.share) {
+          await fork.share.heal(accountDeviceName()).catch((error: unknown) =>
+            this.options.log("app-source.share-heal-failed", { message: errorMessage(error) }),
+          );
+        }
         if (!fork.share) await this.copyForkToShare(cwd, fork);
       })().catch((error) => {
         forkFailed = forkWait === null;
@@ -7399,7 +7405,10 @@ export class AppSourceService {
           baseUrl,
           // Nothing reaches the share once the computer is on another account: its token would open that account's share.
           token: async () => ((await this.currentOwner().catch(() => null)) === owner ? this.options.getAuthToken() : null),
-          upstreamRefs: [UPSTREAM_REF_PREFIX, RELEASE_NOTES_REFS, REFUSED_RELEASE_PREFIX],
+          upstream: async () => {
+            const access = await this.sourceAccess().catch(() => null);
+            return access ? { remote: access.upstream.remote, env: fetchEnv(access.upstream.token), branch: this.followedBranch } : null;
+          },
           log: this.options.log,
         }),
       };
