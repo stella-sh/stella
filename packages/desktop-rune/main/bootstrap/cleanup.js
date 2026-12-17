@@ -38,6 +38,7 @@ export const registerBootstrapProcessCleanups = (context) => {
     });
     processRuntime.registerCleanup("before-quit", "engine-account-access", () => {
         context.services.claudeLocalAccounts.dispose();
+        context.services.planReadingsSync.dispose();
         context.services.claudeCliUpdater.dispose();
         context.services.antigravityCliUpdater.dispose();
         context.services.engineAccountAccess.dispose();

@@ -25,7 +25,7 @@ import {
 } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { stellaToolNameFromClaudeCode } from "@stella/contracts/claude-code-tool-names";
 import { createClaudeCodeToolMcpHost } from "@stella/runtime/kernel/integrations/claude-code-tool-mcp-host.js";
-import { createClaudePlanMeter } from "@stella/runtime/kernel/integrations/claude-plan-usage.js";
+import { createClaudePlanMeter, type ClaudePlanMeter } from "@stella/runtime/kernel/integrations/claude-plan-usage.js";
 import { createClaudeCodeCompactionDetector } from "@stella/runtime/kernel/integrations/claude-code-compaction.js";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
@@ -308,7 +308,7 @@ export class CliAssistantAssembler {
     private readonly fallbackModel: string,
     private readonly isStellaTool: (toolName: string) => boolean = (toolName) =>
       toolName.startsWith("mcp__"),
-    private readonly meter?: ReturnType<typeof createClaudePlanMeter>,
+    private readonly meter?: ClaudePlanMeter,
   ) {}
 
   readonly #compaction = createClaudeCodeCompactionDetector();
@@ -687,11 +687,12 @@ export const runOrchestratorTurn = async (args: {
   };
   const lane = new OrchestratorEventLane(broker, abortTurn);
   const isStellaTool = stellaToolPredicate(spec.toolCatalog);
+  const planMeter = claudeAccount.seeded ? undefined : createClaudePlanMeter(claudeAccount);
   const assembler = new CliAssistantAssembler(
     (event) => lane.emit(event),
     execution.model,
     isStellaTool,
-    claudeAccount.seeded ? undefined : createClaudePlanMeter(claudeAccount),
+    planMeter,
   );
   const correlator = createClaudeNativeToolUseCorrelator(isStellaTool);
   const nativeTools = spec.webTools && !spec.compact ? CLOUD_CLI_WEB_TOOLS : [];
@@ -841,6 +842,7 @@ export const runOrchestratorTurn = async (args: {
             }
           : {}),
         ...(spec.quiet ? { quiet: true } : {}),
+        ...(planMeter ? { planMeter } : {}),
         onStreamEvent: (event, model) => {
           correlator.observeStreamEvent(event);
           if (event.type === "assistant") {

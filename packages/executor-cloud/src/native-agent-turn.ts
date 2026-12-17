@@ -112,6 +112,7 @@ import {
 } from "./agent-history.js";
 import { pruneAgentHistory } from "./prune-history.js";
 import { createNativeTranscript } from "./native-transcript.js";
+import type { ClaudePlanMeter } from "@stella/runtime/kernel/integrations/claude-plan-usage.js";
 import { claudeCodeTranscript } from "@stella/runtime/kernel/integrations/claude-code-transcript.js";
 import { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS } from "@stella/runtime/kernel/integrations/claude-code-mcp-timeouts.js";
 import { CLAUDE_CODE_GUARDED_SHELL_TOOLS } from "@stella/runtime/kernel/integrations/claude-code-output-redaction.js";
@@ -898,6 +899,7 @@ export const runCloudClaude = async (options: {
   stateRoot: string;
   toolHost: CloudClaudeToolHost;
   onStreamEvent?: (event: ClaudeStreamJsonEvent) => void;
+  planMeter?: ClaudePlanMeter;
   cancellation?: NativeTurnCancellation;
   inbox?: AgentInbox;
   quietEnd?: CloudClaudeQuietEnd;
@@ -1316,6 +1318,7 @@ export const runCloudClaude = async (options: {
     // started), before it reads the initialize request; a prompt written
     // with it then opens a query that began before Stella's server was
     // connected, so it has none of Stella's tools.
+    const askPlanUsage = (): void => options.planMeter?.ask((line) => stdin?.write(`${line}\n`));
     const sendPromptOnceListed = (): void => {
       const send = (extraContext?: string) => {
         if (promptSent || inputEnded || cancellation.aborted) return;
@@ -1428,7 +1431,7 @@ export const runCloudClaude = async (options: {
       outputTokens += numberAt(usage.output_tokens);
     };
     const onJson = (event: ClaudeStreamJsonEvent): void => {
-        if (toolChannel.handle(event)) {
+        if (options.planMeter?.answered(event) || toolChannel.handle(event)) {
           return;
         }
         options.onStreamEvent?.(event);
@@ -1699,6 +1702,7 @@ export const runCloudClaude = async (options: {
           },
         };
         if (!keeperReused) stdin.write(`${toolChannel.initializeLine}\n`);
+        askPlanUsage();
         sendPromptOnceListed();
       });
     const result = keeper
@@ -1707,6 +1711,7 @@ export const runCloudClaude = async (options: {
           feedInput: (input: NodeJS.WritableStream) => {
             stdin = input;
             input.write(`${toolChannel.initializeLine}\n`);
+            askPlanUsage();
             sendPromptOnceListed();
           },
           ...launchOf(args),
@@ -1953,6 +1958,7 @@ const runNativeAgentTurnSignedIn = async (options: {
   nativeStateRoot?: string;
   claudeToolHost?: CloudClaudeToolHost;
   onStreamEvent?: (event: ClaudeStreamJsonEvent, model: string) => void;
+  planMeter?: ClaudePlanMeter;
   onModelFallback?: (text: string) => void;
   offerModelSwitch?: true;
   onSteps?: (read: (options: { openCall?: boolean }) => AgentMessage[]) => void;
@@ -2140,6 +2146,7 @@ const runNativeAgentTurnSignedIn = async (options: {
       stateRoot,
       toolHost,
       onStreamEvent,
+      ...(options.planMeter ? { planMeter: options.planMeter } : {}),
       ...(options.cancellation ? { cancellation: options.cancellation } : {}),
       ...(options.inbox ? { inbox: options.inbox } : {}),
       ...(options.quietEnd ? { quietEnd: options.quietEnd } : {}),

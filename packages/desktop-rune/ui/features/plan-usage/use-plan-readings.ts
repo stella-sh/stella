@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { planAccountKey, type PlanReading } from "@stella/contracts/plan-usage";
+import { currentPlanReadings, planAccountKey, type PlanReading } from "@stella/contracts/plan-usage";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
+import { useAuthState } from "@/global/auth/BackendAuthProvider";
+import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { createResourceStore, useResourceStore } from "@/shared/lib/resource-cache";
 
 export type PlanReadingOf = (provider: PlanReading["provider"], email: string | undefined) => PlanReading | undefined;
@@ -30,7 +32,10 @@ const useUnexpired = (readings: PlanReading[] | undefined): PlanReading[] | unde
  * telling the UI its email: leave it out to read the Google account signed in on this computer.
  */
 export const usePlanReadings = (): PlanReadingOf => {
-  const readings = useUnexpired(useResourceStore(store, KEY).data);
+  const { isAuthenticated } = useAuthState();
+  const here = useResourceStore(store, KEY).data;
+  const synced = useCloudEngines(isAuthenticated)?.planReadings;
+  const readings = useUnexpired(useMemo(() => currentPlanReadings([...(here ?? []), ...(synced ?? [])], Date.now()), [here, synced]));
   const { status: gemini } = useAntigravity();
   const geminiAccount = gemini?.signedIn ? gemini.planAccount : undefined;
 

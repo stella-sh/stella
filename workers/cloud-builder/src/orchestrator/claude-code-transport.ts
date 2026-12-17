@@ -7,6 +7,7 @@ import {
   type ClaudeCodeTurnSpec,
 } from "@stella/agent/engine/claude-code";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import type { PlanUsage } from "@stella/contracts/plan-usage";
 import { isReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import {
   CLOUD_CLI_SESSION_LOST_MARK,
@@ -55,6 +56,7 @@ export type CloudClaudeCodeHost = {
   models: { read(): Promise<CloudClaudeCodeModels | undefined>; write(models: CloudClaudeCodeModels): Promise<void> };
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   log(event: string, fields: Record<string, unknown>): void;
+  notePlanUsage?(turn: CloudClaudeCodeTurn, usage: PlanUsage): void;
   inlineImages?<T extends { type: string }>(content: readonly T[]): Promise<readonly T[]>;
 };
 
@@ -429,6 +431,7 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
     for (const event of batch.events) {
       if (event.type === "assistant_message") {
         attempt.answered = true;
+        if (event.message.planUsage) host.notePlanUsage?.(attempt.turn, event.message.planUsage);
         for (const line of streamEventsOf(event.message)) attempt.spec.onEvent(line);
       } else if (event.type === "model_limit_offer") {
         attempt.offer = event;
