@@ -1,8 +1,11 @@
 import { useContext, useMemo } from "react";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
+import { ChatRuntimeContext } from "@/context/chat-runtime-context";
+import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
 import type { EventRecord } from "@/features/chat/lib/event-transforms";
 import { deriveConversationFiles } from "@/features/workspace-display/derive-conversation-files";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { deriveTurnViewPayloads } from "@/features/chat/lib/derive-turn-resource";
 import { minimizedTray } from "@/shell/dock/minimized-tray-store";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
@@ -133,6 +136,8 @@ const useConversationStripEntries = (): Omit<StripEntry, "group">[] => {
     ChatMessagesContext,
   ) as ReadonlyArray<EventRecord> | null;
   const events = messages ?? EMPTY_MESSAGES;
+  const conversationId = useContext(ChatRuntimeContext)?.conversation.conversationId ?? null;
+  const driveOwner = isRemoteConversation(conversationId) ? conversationId : null;
   return useMemo(() => {
     const entries: Omit<StripEntry, "group">[] = [];
     for (const file of deriveConversationFiles(events)) {
@@ -140,7 +145,7 @@ const useConversationStripEntries = (): Omit<StripEntry, "group">[] => {
       if (drive?.stored === false) continue;
       const payload: DisplayTabPayload = drive
         ? { ...file.payload, cloudDrivePath: drive.path }
-        : file.payload;
+        : driveOwner ? { ...file.payload, cloudDriveOwner: driveOwner } : file.payload;
       const localId = stripIdFor(payload);
       if (!localId) continue;
       const id = drive ? `drive:${localId}` : localId;
@@ -176,7 +181,7 @@ const useConversationStripEntries = (): Omit<StripEntry, "group">[] => {
       });
     }
     return entries;
-  }, [events]);
+  }, [events, driveOwner]);
 };
 
 const NO_SETS: StripSet[] = [];
@@ -267,6 +272,10 @@ export const showSibling = (fromId: string, entry: FileEntry): void => {
   if (indexed) {
     followIndexedView(indexed).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
     noteIndexedViewOpened(indexed);
+  }
+  if ((entry as Partial<StripEntry>).from === "stella" && entry.filePath && !entry.payload.cloudDrivePath && !isViewPayload(entry.payload) && fileViewer.surfaceOf(fromId) === DOCKED) {
+    void openReplyFile(entry.filePath, entry.payload.cloudDriveOwner);
+    return;
   }
   prefetchDisplayPayload(entry.payload);
   openDisplayPayloadTab(entry.payload, { activate: false });

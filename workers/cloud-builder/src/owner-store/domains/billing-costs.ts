@@ -7,7 +7,7 @@ export const COST_EXPORT_JOB = "billing.costExport";
 const COST_EXPORT_INTERVAL_MS = 60 * 60 * 1000;
 const COST_EXPORT_BATCH = 200;
 const COST_EXPORT_MAX_BATCHES = 5;
-const COST_EXPORT_MEMORY_KEY = "billing.costExportAt";
+export const COST_EXPORT_MEMORY_KEY = "billing.costExportAt";
 const LEDGER_DEFAULT_LIMIT = 100;
 const LEDGER_MAX_LIMIT = 500;
 

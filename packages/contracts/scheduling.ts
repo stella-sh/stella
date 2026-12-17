@@ -26,6 +26,7 @@ export type LocalCronPayload =
       prompt: string
       route?: 'orchestrator' | 'agent'
       threadId?: string
+      model?: string
     }
   | {
       kind: 'watch'
@@ -34,6 +35,7 @@ export type LocalCronPayload =
       instructions?: string
       route?: 'orchestrator' | 'agent'
       threadId?: string
+      model?: string
       once?: boolean
       runsOn?: 'either'
       on?: ScheduleEventSource

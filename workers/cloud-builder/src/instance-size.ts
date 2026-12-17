@@ -1,11 +1,33 @@
 import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
 
-export type InstanceSize = "small" | "heavy" | "medium" | "large";
+export type InstanceSize = "compact" | "small" | "heavy" | "medium" | "large";
 
-export const INSTANCE_SIZES: readonly InstanceSize[] = ["small", "heavy", "medium", "large"];
+export const INSTANCE_SIZES: readonly InstanceSize[] = ["compact", "small", "heavy", "medium", "large"];
 
 export const isInstanceSize = (value: unknown): value is InstanceSize =>
-  value === "small" || value === "heavy" || value === "medium" || value === "large";
+  value === "compact" ||
+  value === "small" ||
+  value === "heavy" ||
+  value === "medium" ||
+  value === "large";
+
+export const SANDBOX_STANDARD_TIERS = ["4g", "2g"] as const;
+
+export type SandboxStandardTier = (typeof SANDBOX_STANDARD_TIERS)[number];
+
+export const DEFAULT_SANDBOX_STANDARD_TIER: SandboxStandardTier = "4g";
+
+export const isSandboxStandardTier = (value: unknown): value is SandboxStandardTier =>
+  typeof value === "string" &&
+  (SANDBOX_STANDARD_TIERS as readonly string[]).includes(value.trim().toLowerCase());
+
+export const defaultStandardInstanceSize = (
+  env?: { SANDBOX_STANDARD_TIER?: string } | undefined,
+): InstanceSize => {
+  const raw = env?.SANDBOX_STANDARD_TIER?.trim().toLowerCase();
+  if (raw === "2g" || raw === "compact") return "compact";
+  return "small";
+};
 
 export type ContainerInstance =
   | "standard-4"
@@ -21,6 +43,13 @@ export const INSTANCE_TIERS: Record<
     diskBytes: number;
   }
 > = {
+  compact: {
+    instance: { vcpu: 1, memoryMib: 2 * 1024, diskMb: 20_000 },
+    instanceType: "custom-1-2g-20g",
+    vCpu: 1,
+    memoryBytes: 2 * 1024 ** 3,
+    diskBytes: 20_000 * 1000 ** 2,
+  },
   small: {
     instance: { vcpu: 1, memoryMib: 4 * 1024, diskMb: 20_000 },
     instanceType: "custom-1-4g-20g",
@@ -66,10 +95,12 @@ const WORKSPACE_INSTANCE_SIZES: Record<AgentWorkspaceSize, InstanceSize> = {
 
 export const initialInstanceSize = (args: {
   workspace?: AgentWorkspaceSize | undefined;
-}): InstanceSize => (args.workspace ? WORKSPACE_INSTANCE_SIZES[args.workspace] : "small");
+  env?: { SANDBOX_STANDARD_TIER?: string } | undefined;
+}): InstanceSize =>
+  args.workspace ? WORKSPACE_INSTANCE_SIZES[args.workspace] : defaultStandardInstanceSize(args.env);
 
 export const sizeAfterOutOfMemory = (size: InstanceSize): InstanceSize | null =>
-  size === "large" ? null : "large";
+  size === "large" ? null : size === "compact" ? "heavy" : "large";
 
 export const sizeAfterOutOfDisk = (size: InstanceSize): InstanceSize | null =>
   INSTANCE_SIZES.slice(INSTANCE_SIZES.indexOf(size) + 1).find(

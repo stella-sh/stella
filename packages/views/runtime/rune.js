@@ -4,7 +4,8 @@
 function __sv_rune(kit, factory, allowed) {
   const host = { $$host: "Rune" };
   const base = new Set(allowed.base);
-  const special = { input: new Set(allowed.input), icon: new Set(allowed.icon), glass: new Set(allowed.glass), vector: new Set(allowed.vector) };
+  const special = Object.create(null);
+  for (const name of Object.keys(allowed)) special[name] = new Set(allowed[name]);
   const Fragment = {};
   const update = kit.rune.invalidate;
   let failure;
@@ -82,6 +83,9 @@ function __sv_rune(kit, factory, allowed) {
     return color;
   }
   const tags = { col: container("col"), row: container("row"), box: container("box"), spacer: container("spacer"), glass: container("glass"), text, rich, icon, input, vector };
+  for (const tag of ["image", "video", "audio"]) {
+    tags[tag] = (props) => kit.h(host, propsOf(tag, props));
+  }
   function h(tag, props, ...kids) {
     if (typeof tag === "function") return tag(kids.length ? { ...props, children: kids.length === 1 ? kids[0] : kids } : props || {});
     const children = [];

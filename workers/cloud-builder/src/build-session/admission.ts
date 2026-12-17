@@ -36,6 +36,7 @@ import {
   LAST_ACCEPTED_TURN_KEY,
   type LastAcceptedTurn,
   agentLivenessWindowMs,
+  AGENT_STALLED_KEY,
   agentRecoveryIdentity,
   CLOUD_TURN_SOURCES,
   agentExecutionMarkerKey,
@@ -130,16 +131,22 @@ export const startAgentTurn = (
   return trackAgentExecution(host, turn, execution);
 };
 
+// The watchdog marks a hung turn stalled before interrupting it. Its interrupt only stops the executor: the
+// executor-loss recovery that follows saves the workspace (or holds it) and then releases the container.
+const keepsContainer = async (host: AdmissionHost, turn: TurnRequest): Promise<boolean> =>
+  host.builderFallbackRecoveries.has(turn.turnId) ||
+  (await host.ctx.storage.get<string>(AGENT_STALLED_KEY)) === agentRecoveryIdentity(turn);
+
 const executionHooks = (host: AdmissionHost, turn: TurnRequest) => ({
-  onInterrupt: () =>
-    host.builderFallbackRecoveries.has(turn.turnId)
-      ? host.quiesceCurrentAgentSession(turn)
-      : host.terminateCurrentAgentSession(turn),
+  onInterrupt: async () =>
+    (await keepsContainer(host, turn))
+      ? await host.quiesceCurrentAgentSession(turn)
+      : await host.terminateCurrentAgentSession(turn),
   // createSession() may ignore AbortSignal and resolve after the immediate destroy.
-  afterInterrupt: () =>
-    host.builderFallbackRecoveries.has(turn.turnId)
-      ? host.quiesceCurrentAgentSession(turn)
-      : host.terminateCurrentAgentSession(turn),
+  afterInterrupt: async () =>
+    (await keepsContainer(host, turn))
+      ? await host.quiesceCurrentAgentSession(turn)
+      : await host.terminateCurrentAgentSession(turn),
 });
 
 const trackAgentExecution = (
@@ -285,9 +292,9 @@ const claimTaskSpare = async (
   host: Pick<BuildSessionInternals, "ctx" | "env">,
   turn: TurnRequest,
 ): Promise<AgentSpareClaim | null> => {
-  const asked = initialInstanceSize({ workspace: turn.workspace });
+  const asked = initialInstanceSize({ workspace: turn.workspace, env: host.env });
   const size =
-    asked === initialInstanceSize({})
+    asked === initialInstanceSize({ env: host.env })
       ? await agentContainerSize(host.ctx.storage, BUILD_SESSION_CONTAINER_SIZE_KEYS, asked)
       : asked;
   const conversationId = turn.conversationId ?? turn.originConversationId;

@@ -74,6 +74,13 @@ export class ConversationArchive {
   private sealed = false;
   private rolling: Promise<void> | null = null;
   private rerunAt: number | null = null;
+  private noBoundaryMemo: {
+    epoch: number;
+    floor: number;
+    ceiling: number;
+    hadRowAfterCeiling: boolean;
+    latestTerminalTurnIdAtOrBelow: string | null;
+  } | null = null;
 
   seal(): void {
     this.sealed = true;
@@ -219,6 +226,29 @@ export class ConversationArchive {
     }
   }
 
+  // An older build may have removed the manifest without deleting sidecars.
+  // After seal + quiesce, R2 itself is the retry cursor: remove the first
+  // page until empty, and keep the journal identity on any failure.
+  async sweepPiEntries(): Promise<boolean> {
+    if (!this.bucket) return true;
+    const conversation = await this.prefix();
+    if (!conversation) return true;
+    const prefix = `${conversation}/pi-entries/`;
+    try {
+      for (;;) {
+        const page = await withTimeout(this.bucket.list({ prefix, limit: 1000 }), R2_TIMEOUT_MS);
+        if (page.objects.length === 0) return !page.truncated;
+        await withTimeout(this.bucket.delete(page.objects.map(({ key }) => key)), R2_TIMEOUT_MS);
+        if (!page.truncated) return true;
+      }
+    } catch (error) {
+      this.log("error", "conversation_pi_sweep_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
   piEntryArchiveKeys(): string[] {
     return this.piEntries?.allKeys() ?? [];
   }
@@ -243,10 +273,41 @@ export class ConversationArchive {
       if (this.sealed || this.journal.isDeleted()) return;
       const plan = this.residencyCeiling(checkpoint);
       if (!plan) return;
+      const belowContext = plan.reason !== "checkpoint";
+      const meta = this.journal.meta();
+      const latest = this.journal.latestTerminalTurn();
+      const effectiveCeiling =
+        belowContext && latest?.ctx_start_seq != null
+          ? Math.min(plan.ceiling, latest.ctx_start_seq - 1)
+          : plan.ceiling;
+      const noBoundaryKey = {
+        epoch: meta.epoch,
+        floor: meta.hot_min_seq,
+        ceiling: effectiveCeiling,
+        hadRowAfterCeiling: meta.next_seq - 1 > effectiveCeiling,
+        latestTerminalTurnIdAtOrBelow:
+          latest &&
+          (latest.last_seq === null || latest.last_seq <= effectiveCeiling)
+            ? latest.turn_id
+            : null,
+      };
+      const memo = this.noBoundaryMemo;
+      if (
+        memo &&
+        memo.epoch === noBoundaryKey.epoch &&
+        memo.floor === noBoundaryKey.floor &&
+        memo.ceiling === noBoundaryKey.ceiling &&
+        memo.hadRowAfterCeiling === noBoundaryKey.hadRowAfterCeiling &&
+        memo.latestTerminalTurnIdAtOrBelow ===
+          noBoundaryKey.latestTerminalTurnIdAtOrBelow
+      ) {
+        return;
+      }
       for (let pass = 0; pass < SEGMENTS_PER_PASS; pass += 1) {
-        const cutSeq = this.resolveCut(plan.ceiling, plan.reason !== "checkpoint");
+        const cutSeq = this.resolveCut(plan.ceiling, belowContext);
         if (cutSeq === null) {
           if (pass === 0) {
+            this.noBoundaryMemo = noBoundaryKey;
             this.log("info", "rollover_no_boundary", {
               ceiling: plan.ceiling,
               reason: plan.reason,
@@ -257,6 +318,7 @@ export class ConversationArchive {
           }
           return;
         }
+        this.noBoundaryMemo = null;
         const committed = await this.cut(cutSeq, now);
         if (!committed || this.sealed || this.journal.isDeleted()) return;
         if (committed >= cutSeq) return;

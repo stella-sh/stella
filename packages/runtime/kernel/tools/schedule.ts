@@ -31,11 +31,14 @@ import {
   shownNextRun,
   resolveReminderTarget,
   resolveScheduleTarget,
+  scheduleModelFor,
+  scheduleModelNote,
   scheduleTargetLabel,
   REMINDER_TO_SELF_NOTE,
   type ScheduleListRow,
   type ScheduleTarget,
 } from "./defs/schedule-manage-def.js";
+import { scheduleModelArg } from "@stella/contracts/schedule-model";
 
 export type ScheduleToolOptions = {
   scheduleApi?: ScheduleToolApi;
@@ -185,6 +188,7 @@ const summarizeJob = (record: LocalCronJobRecord): ScheduleListRow => {
       : payload.kind === "task" || payload.kind === "watch"
         ? { deliverTo: payload.route ?? "orchestrator" }
         : {}),
+    ...(usedModel(payload) ? { model: usedModel(payload) } : {}),
     ...(payload.kind === "watch" && payload.once ? { once: true as const } : {}),
     ...(payload.kind === "watch" && record.lastOutputPreview
       ? { lastFinding: record.lastOutputPreview }
@@ -197,6 +201,19 @@ const summarizeJob = (record: LocalCronJobRecord): ScheduleListRow => {
   };
 };
 
+const deliverToOf = (payload: Extract<LocalCronPayload, { kind: "task" | "watch" }>): "orchestrator" | "agent" | "thread" =>
+  payload.threadId ? "thread" : (payload.route ?? "orchestrator");
+
+const usedModel = (payload: LocalCronPayload): string | undefined =>
+  (payload.kind === "task" || payload.kind === "watch") && deliverToOf(payload) !== "orchestrator" && payload.model
+    ? payload.model
+    : undefined;
+
+const modelNote = (record: LocalCronJobRecord): string =>
+  record.payload.kind === "task" || record.payload.kind === "watch"
+    ? scheduleModelNote(record.payload.model, deliverToOf(record.payload))
+    : "";
+
 type BuiltPayload = { payload: LocalCronPayload; computerScript?: string };
 
 const buildPayloadForAdd = (
@@ -206,6 +223,7 @@ const buildPayloadForAdd = (
   const kind = asTrimmedString(args.kind);
   if (args.runsOn === "either" && kind !== "watch") throw new Error(EITHER_IS_FOR_WATCHES);
   if (kind !== "watch" && args.on !== undefined) throw new Error('Only kind="watch" takes on.');
+  const model = scheduleModelFor(kind, args.model);
   if (kind === "reminder") {
     const message = asTrimmedString(args.message);
     if (!message) {
@@ -231,6 +249,7 @@ const buildPayloadForAdd = (
         prompt,
         route: target?.kind === "orchestrator" ? "orchestrator" : "agent",
         ...(target?.kind === "thread" ? { threadId: target.threadId } : {}),
+        ...(model ? { model } : {}),
       },
     };
   }
@@ -240,6 +259,7 @@ const buildPayloadForAdd = (
       ...(instructions ? { instructions } : {}),
       ...(target?.kind === "agent" ? { route: "agent" as const } : {}),
       ...(target?.kind === "thread" ? { threadId: target.threadId } : {}),
+      ...(model ? { model } : {}),
       ...(args.once === true ? { once: true } : {}),
     };
     if (target?.kind === "agent" && !instructions) {
@@ -308,12 +328,16 @@ const buildPayloadPatch = (
     current.kind === "task" || current.kind === "watch"
       ? resolveScheduleTarget(args, { threadId: callerThreadId(context) }, "update")
       : undefined;
+  const model = scheduleModelArg(args.model);
+  if (model && current.kind !== "task" && current.kind !== "watch") {
+    throw new Error(`model only applies to a task or watch (this entry is ${getCronTriggerKind(current)}).`);
+  }
   const on = eventSourceArg(args.on);
   if (on && current.kind !== "watch") throw new Error("on only applies to a watch that runs on events.");
   if (current.kind === "watch") {
     const once = typeof args.once === "boolean" ? args.once : undefined;
     const clearFilter = args.script === "" && current.on !== undefined && !isCloudEventSource(current.on);
-    if (!prompt && !script && !clearFilter && !on && target === undefined && once === undefined) return null;
+    if (!prompt && !script && !clearFilter && !on && target === undefined && once === undefined && model === undefined) return null;
     if (on && !current.on) throw new Error("This watch runs on a schedule: remove it and add one with on to run it on events.");
     if (on && current.on && isCloudEventSource(on) !== isCloudEventSource(current.on)) {
       throw new Error("A watch stays where it runs: remove it and add a new one to move it between the cloud and this computer.");
@@ -326,10 +350,11 @@ const buildPayloadPatch = (
       ...(on ? { on } : {}),
       ...(prompt ? { instructions: prompt } : {}),
       ...(once !== undefined ? { once } : {}),
+      ...(model !== undefined ? { model } : {}),
     };
     return { payload: target ? retarget(next, target) : next, ...(script && onComputer ? { computerScript: script } : {}) };
   }
-  if (!message && !prompt && !script && !(current.kind === "task" && target)) return null;
+  if (!message && !prompt && !script && !(current.kind === "task" && (target || model !== undefined))) return null;
 
   if (message) {
     if (current.kind !== "notify") {
@@ -339,8 +364,8 @@ const buildPayloadPatch = (
     }
     return { payload: { kind: "notify", text: message } };
   }
-  if (current.kind === "task" && (prompt || target)) {
-    const next = { ...current, ...(prompt ? { prompt } : {}) };
+  if (current.kind === "task" && (prompt || target || model !== undefined)) {
+    const next = { ...current, ...(prompt ? { prompt } : {}), ...(model !== undefined ? { model } : {}) };
     return { payload: target ? retarget(next, target) : next };
   }
   if (prompt) {
@@ -502,7 +527,7 @@ const handleScheduleAdd = async (
     throw error;
   }
   return {
-    result: `Added ${getCronTriggerKind(record.payload)} "${record.name}" (${record.id}), ${whenNote(record)}.${eventSourceNote(eventSourceOfRecord(record), record.secret, secretGivenIn(payload))}${targetNote(record, context)}${watchCheckNote(record)}${computerCheckNote(check, on)}${sampleCheckNote(record.sampleFound)}${whereNote(record, payload)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
+    result: `Added ${getCronTriggerKind(record.payload)} "${record.name}" (${record.id}), ${whenNote(record)}.${eventSourceNote(eventSourceOfRecord(record), record.secret, secretGivenIn(payload))}${targetNote(record, context)}${modelNote(record)}${watchCheckNote(record)}${computerCheckNote(check, on)}${sampleCheckNote(record.sampleFound)}${whereNote(record, payload)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
     details: cronDetails("added", record),
   };
 };
@@ -666,7 +691,7 @@ const handleScheduleUpdate = async (
     return { error: `No schedule entry found with jobId ${jobId}.` };
   }
   return {
-    result: `Updated ${getCronTriggerKind(record.payload)} "${record.name}" (${record.id}), ${whenNote(record)}.${args.on !== undefined ? eventSourceNote(eventSourceOfRecord(record), record.secret) : ""}${payloadPatch ? targetNote(record, context) : ""}${payloadPatch?.kind === "watch" && payloadPatch.script ? watchCheckNote(record) : ""}${computerCheckNote(check, on)}${sampleCheckNote(record.sampleFound)}`,
+    result: `Updated ${getCronTriggerKind(record.payload)} "${record.name}" (${record.id}), ${whenNote(record)}.${args.on !== undefined ? eventSourceNote(eventSourceOfRecord(record), record.secret) : ""}${payloadPatch ? targetNote(record, context) : ""}${args.model !== undefined ? modelNote(record) || " It runs on the configured model." : ""}${payloadPatch?.kind === "watch" && payloadPatch.script ? watchCheckNote(record) : ""}${computerCheckNote(check, on)}${sampleCheckNote(record.sampleFound)}`,
     details: cronDetails("updated", record),
   };
 };

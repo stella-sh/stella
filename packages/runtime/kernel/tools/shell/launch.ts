@@ -14,13 +14,15 @@ import { bunExecutable } from "../../shared/bun-executable.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
 import { applyBundledGitRuntimeEnv } from "@stella/node-shared/app-source/git-env.js";
 import { GIT_GUARD_SOURCE_PREFIX } from "./git-guard.js";
+import { driveShellPrefix } from "../../drive-sync/drive-open.js";
 
 const DEFERRED_DELETE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * A POSIX shell (sh, bash, zsh) first sources Stella's git guard when its environment names one (agent shells,
  * tools/shell/git-guard.ts). It goes in the command rather than a startup file because a login shell's profile can
- * put another git ahead of Stella's on PATH, and zsh reads no file Stella can point it at.
+ * put another git ahead of Stella's on PATH, and zsh reads no file Stella can point it at. bash and zsh also source
+ * what downloads a Drive file kept online only as a command is about to read it (drive-sync/drive-shell-hook.ts).
  */
 export const buildShellCommand = (
   command: string,
@@ -33,7 +35,7 @@ export const buildShellCommand = (
   // The heavy-build lease's shims go first on PATH after the profile has run, for the same reason (heavy-lease.ts).
   const leased = withHeavyShimPath(command, state.heavyShimDir, shell);
   return kind === "sh" || kind === "bash" || kind === "zsh" || kind === "dash" || kind === "ksh"
-    ? `${GIT_GUARD_SOURCE_PREFIX}${leased}`
+    ? `${GIT_GUARD_SOURCE_PREFIX}${kind === "bash" || kind === "zsh" ? driveShellPrefix() : ""}${leased}`
     : leased;
 };
 

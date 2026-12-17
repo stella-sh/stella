@@ -628,6 +628,7 @@
           "Engangsprøve av Stellas modeller",
           "Diktering og opplesning",
           "Bruk egne modeller og nøkler",
+          "GPU-er i skyen til kostpris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Direktestemme inkludert",
           "Bilde, video, musikk og 3D inkludert",
           "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
+          "GPU-er i skyen til kostpris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Direktestemme inkludert",
           "Bilde, video, musikk og 3D inkludert",
           "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
+          "GPU-er i skyen til kostpris per sekund",
           "{drive} lagring i Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Direktestemme inkludert",
           "Bilde, video, musikk og 3D inkludert",
           "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
+          "GPU-er i skyen til kostpris per sekund",
           "{drive} lagring i Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Priser",
       "title": "Gratis med AI-abonnementet ditt",
-      "lede": "Ikke noe AI-abonnement? Plus, Pro og Max gir deg Stellas AI. Har du ett? Da får du i tillegg bilder, video, musikk, direktestemme og skyoppgaver."
+      "lede": "Ikke noe AI-abonnement? Plus, Pro og Max gir deg Stellas AI. Har du ett? Bruk budsjettet ditt på medier, direktetale, oppgaver og GPU-er i skyen."
     },
     "table": {
       "label": "Abonnementer",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Ett budsjett for alt",
-      "body": "Stellas modeller, stemme, bilder, video, musikk, 3D og sky trekker alle fra det, i hvilken som helst blanding. Pro og Max ganger opp hele budsjettet."
+      "body": "Stellas modeller, stemme, bilder, video, musikk, 3D, oppgaver og GPU-er i skyen trekker alle fra det, i hvilken som helst blanding. Pro og Max ganger opp hele budsjettet."
     },
     "mix": {
       "title": "Bruk det som du vil",
-      "body": "Samtaler, oppgaver, stemme, bilder: én felles pott."
+      "body": "Ett budsjett for chat, oppgaver, tale, bilder og GPU-er i skyen."
     },
     "pace": {
       "title": "Varer hele måneden",
@@ -702,6 +706,7 @@
         "Jobb med filene og appene dine",
         "Bruk ditt eget Claude-, ChatGPT- eller Gemini-abonnement",
         "Bruk egne modeller og nøkler",
+        "GPU-er i skyen bruker først abonnementet, så saldoen",
         "Fyll på med ekstra kreditt når du vil"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Hva dekker budsjettet?",
-          "a": "Alt Stella kjører på sine servere: hennes AI, oppgaver, bilde, video, musikk og 3D, direktestemme, nettsøk, skyen og nettsteder og forhåndsvisninger som driftes. Én pott for alt. Brukt bare på direktestemme varer det omtrent 400 minutter i måneden med Plus, 1 000 med Pro og 2 000 med Max."
+          "a": "Alt Stella kjører på sine servere: hennes AI, oppgaver, bilde, video, musikk og 3D, direktestemme, nettsøk, oppgaver og GPU-er i skyen samt nettsteder og forhåndsvisninger som driftes. Én pott for alt. Brukt bare på direktestemme varer det omtrent 400 minutter i måneden med Plus, 1 000 med Pro og 2 000 med Max."
         },
         {
           "q": "Hva skjer nær en grense?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Teller mine egne modeller med?",
-          "a": "Nei. Claude-, ChatGPT- eller Gemini-abonnementet ditt, API-nøkler og lokale modeller berører det aldri."
+          "a": "Nei. Claude-, ChatGPT- eller Gemini-abonnementet ditt, API-nøkler og lokale modeller berører det aldri. Leie av GPU-er i skyen trekkes fra Stella-budsjettet ditt."
+        },
+        {
+          "q": "Hvordan leier jeg GPU-er i skyen?",
+          "a": "Logg inn med et hvilket som helst personlig abonnement for å leie ledige GPU-er i skyen. Hvert sekund koster det leverandøren tar. Vi bruker først abonnementet (et engangsbeløp til utprøving på Gratis), deretter eventuell forhåndsbetalt saldo."
         },
         {
           "q": "Kan jeg bytte eller si opp?",
@@ -746,7 +755,8 @@
         "Bilde, video, musikk og 3D",
         "Stemme, opplesning og diktering",
         "Nettsøk, kart og skynettleseren",
-        "Nettsteder og forhåndsvisninger som driftes"
+        "Nettsteder og forhåndsvisninger som driftes",
+        "GPU-er i skyen til kostpris per sekund"
       ],
       "windowsLabel": "Eksempel: bruksvinduer med {plan}",
       "nextHours": "Neste {hours} timer",
@@ -1366,7 +1376,7 @@
         {
           "label": "Hvor den kjører",
           "cells": {
-            "stella": "På datamaskinen din. Betalte Stella-abonnementer kan også kjøre oppgaver i Stellas sky.",
+            "stella": "På datamaskinen din. Betalte Stella-abonnementer kan også kjøre oppgaver i Stellas sky. Du kan leie GPU-er i skyen med alle abonnementer.",
             "cowork": "Med Pro, Max og Ultra kjører nye oppgaver i Anthropics sky (siden 6. oktober 2026). Lokale mapper, nettleserbruk og datamaskinbruk går via skrivebordsappen.",
             "openclaw": "Din egen Gateway: en Mac, en Windows-PC, en Linux-maskin eller en server du drifter.",
             "hermes": "Egen drift på maskinen din, en VPS eller en serverløs vert, eller i Hermes Cloud, Nous’ driftede tjeneste (én agent inkludert i betalte abonnementer fra $20 i måneden)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Hvem sin bruk den trekker fra",
           "cells": {
-            "stella": "Abonnementets egne grenser. Stella legger ikke på noen avgift eller grense.",
+            "stella": "Grensene i KI-abonnementet ditt gjelder for modellkall. Leie av GPU-er i skyen trekkes fra Stella-budsjettet ditt.",
             "cowork": "Claude-abonnementet ditt.",
             "openclaw": "Abonnementet ditt via pålogging; API-fakturering med en nøkkel.",
             "hermes": "Egen drift: ChatGPT ikke dokumentert, Claude Max-kreditter for ekstra bruk, Gemini API-nøkkelen din. Hermes Cloud: Nous-abonnementet og kredittene dine."
@@ -1814,7 +1824,7 @@
       "questions": [
         {
           "q": "Kan Stella bruke Gemini-abonnementet mitt?",
-          "a": "Ja. Logg inn med Google under Innstillinger, AI-abonnementer, så kjører Gemini på datamaskinen du logget inn på. Stegene står i [Bruk Gemini-abonnementet ditt på datamaskinen](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Åpne kontomenyen, velg Gemini ved siden av «Legg til» og logg på med Google. Gemini kjører på datamaskinen du logget inn på. Stegene står i [Bruk Gemini-abonnementet ditt på datamaskinen](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kan Stella jobbe med Google-kontoen min?",
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Hvor den jobber",
-            "stella": "På din egen datamaskin. Betalte abonnementer gir i tillegg skyoppgaver.",
+            "stella": "På din egen datamaskin. Betalte abonnementer gir i tillegg skyoppgaver. Du kan leie GPU-er i skyen med alle abonnementer.",
             "them": "I en skydatamaskin Meta kjører for deg"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Hvor den jobber",
-            "stella": "På din egen datamaskin. Betalte abonnementer gir i tillegg skyoppgaver.",
+            "stella": "På din egen datamaskin. Betalte abonnementer gir i tillegg skyoppgaver. Du kan leie GPU-er i skyen med alle abonnementer.",
             "them": "Hver kollega på sin egen skydatamaskin"
           },
           {

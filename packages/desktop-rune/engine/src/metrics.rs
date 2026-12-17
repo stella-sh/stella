@@ -59,7 +59,7 @@ pub struct Metrics {
     rec_first_at: Option<f64>,
     rec_last_at: Option<f64>,
     rec_dropped: u64,
-    rec_work: Option<(wgpu::hal::work::Work, bool)>,
+    rec_work: Option<(rune_gpu::work::Work, bool)>,
     rec_drew: Vec<(&'static str, u64)>,
     rec_cpu: f64,
     frames_total: u64,
@@ -73,7 +73,7 @@ impl Metrics {
             std::fs::OpenOptions::new().create(true).append(true).open(p).ok()
         });
         if file.is_some() {
-            wgpu::hal::work::enable();
+            rune_gpu::work::enable();
         }
         Metrics {
             line_buf: if file.is_some() { Vec::with_capacity(512) } else { Vec::new() },
@@ -118,7 +118,7 @@ impl Metrics {
         }
     }
 
-    pub fn runtime_compiles(device: &wgpu::Device) {
+    pub fn runtime_compiles(device: &rune_gpu::Device) {
         static SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let Some(n) = rune::render::precompiled_misses(device) else { return };
         if n > SEEN.swap(n, std::sync::atomic::Ordering::Relaxed) {
@@ -278,13 +278,13 @@ impl Metrics {
         self.rec_first_at = None;
         self.rec_last_at = None;
         self.rec_dropped = 0;
-        wgpu::hal::work::enable();
-        wgpu::hal::work::log(gpu_log);
+        rune_gpu::work::enable();
+        rune_gpu::work::log(gpu_log);
         if gpu_log {
-            let _ = wgpu::hal::work::take_log();
+            let _ = rune_gpu::work::take_log();
         }
-        self.rec_work = Some((wgpu::hal::work::totals(), gpu_log));
-        self.rec_drew = wgpu::hal::work::tallies();
+        self.rec_work = Some((rune_gpu::work::totals(), gpu_log));
+        self.rec_drew = rune_gpu::work::tallies();
         self.rec_cpu = process_cpu_ms();
         self.unchanged = 0;
         self.skipped = 0;
@@ -295,13 +295,13 @@ impl Metrics {
         let elapsed_cpu_ms = (process_cpu_ms() - self.rec_cpu).max(0.0);
         let mem = process_memory_json();
         let rec_work = self.rec_work.take().map(|(before, logged)| {
-            let now = wgpu::hal::work::totals();
-            let tallies = wgpu::hal::work::tallies();
-            let tex_mb = wgpu::hal::work::texture_bytes() as f64 / 1048576.0;
-            let buf_mb = wgpu::hal::work::buffer_bytes() as f64 / 1048576.0;
+            let now = rune_gpu::work::totals();
+            let tallies = rune_gpu::work::tallies();
+            let tex_mb = rune_gpu::work::texture_bytes() as f64 / 1048576.0;
+            let buf_mb = rune_gpu::work::buffer_bytes() as f64 / 1048576.0;
             let gpu_log = if logged {
-                let log = wgpu::hal::work::take_log();
-                wgpu::hal::work::log(false);
+                let log = rune_gpu::work::take_log();
+                rune_gpu::work::log(false);
                 Some(log)
             } else {
                 None

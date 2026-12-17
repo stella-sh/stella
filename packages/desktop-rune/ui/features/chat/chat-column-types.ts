@@ -53,6 +53,8 @@ export type ChatColumnConversation = {
     isLoadingOlder: boolean;
     isLoadingNewer: boolean;
     isInitialLoading: boolean;
+    /** The first window of a chat opened with nothing held is still arriving. */
+    isOpening?: boolean;
     loadOlder?: () => boolean | void | Promise<boolean>;
     notice?: string | null;
     releaseOlder?: () => void;

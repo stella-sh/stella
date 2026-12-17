@@ -628,6 +628,7 @@
           "Kertakokeilu Stellan malleista",
           "Sanelu ja ääneen luku",
           "Omat mallit ja avaimet",
+          "Pilvi-GPU:t omakustannushintaan sekunneittain",
           "{drive} tallennustilaa Drivessa"
         ]
       },
@@ -639,6 +640,7 @@
           "Reaaliaikainen ääni sisältyy",
           "Kuvat, video, musiikki ja 3D sisältyvät",
           "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
+          "Pilvi-GPU:t omakustannushintaan sekunneittain",
           "{drive} tallennustilaa Drivessa"
         ]
       },
@@ -652,6 +654,7 @@
           "Reaaliaikainen ääni sisältyy",
           "Kuvat, video, musiikki ja 3D sisältyvät",
           "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
+          "Pilvi-GPU:t omakustannushintaan sekunneittain",
           "{drive} tallennustilaa Drivessa"
         ]
       },
@@ -664,6 +667,7 @@
           "Reaaliaikainen ääni sisältyy",
           "Kuvat, video, musiikki ja 3D sisältyvät",
           "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
+          "Pilvi-GPU:t omakustannushintaan sekunneittain",
           "{drive} tallennustilaa Drivessa"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Hinnat",
       "title": "Ilmainen tekoälytilauksellasi",
-      "lede": "Ei tekoälytilausta? Plus, Pro ja Max antavat sinulle Stellan tekoälyn. Onko sinulla jo tilaus? Saat lisäksi kuvat, videon, musiikin, reaaliaikaisen äänen ja pilvitehtävät."
+      "lede": "Ei tekoälytilausta? Plus, Pro ja Max antavat sinulle Stellan tekoälyn. Onko sinulla jo tilaus? Käytä budjettisi mediaan, reaaliaikaiseen puheeseen, pilvitehtäviin ja pilvi-GPU:ihin."
     },
     "table": {
       "label": "Tilaukset",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Yksi budjetti kaikkeen",
-      "body": "Stellan mallit, ääni, kuvat, video, musiikki, 3D ja pilvi käyttävät kaikki samaa budjettia, missä suhteessa tahansa. Pro ja Max moninkertaistavat koko budjetin."
+      "body": "Stellan mallit, ääni, kuvat, video, musiikki, 3D, pilvitehtävät ja pilvi-GPU:t käyttävät kaikki samaa budjettia, missä suhteessa tahansa. Pro ja Max moninkertaistavat koko budjetin."
     },
     "mix": {
       "title": "Käytä miten haluat",
-      "body": "Keskustelut, tehtävät, ääni, kuvat: yksi yhteinen potti."
+      "body": "Yksi budjetti chatille, tehtäville, puheelle, kuville ja pilvi-GPU:ille."
     },
     "pace": {
       "title": "Riittää koko kuukaudeksi",
@@ -702,6 +706,7 @@
         "Työskentele tiedostojesi ja sovellustesi kanssa",
         "Käytä omaa Claude-, ChatGPT- tai Gemini-tilaustasi",
         "Omat mallit ja avaimet",
+        "Pilvi-GPU:t kuluttavat ensin tilauksen käyttövaraa, sitten saldoa",
         "Lisää saldoa milloin tahansa"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Mitä budjetti kattaa?",
-          "a": "Kaiken, mitä Stella ajaa palvelimillaan: tekoälyn, tehtävät, kuvat, videon, musiikin ja 3D:n, reaaliaikaisen äänen, verkkohaun, pilven sekä isännöidyt sivustot ja esikatselut. Yksi potti kaikelle. Pelkkään reaaliaikaiseen ääneen käytettynä se riittää noin 400 minuutiksi kuukaudessa Plussalla, 1 000 Prolla ja 2 000 Maxilla."
+          "a": "Kaiken, mitä Stella ajaa palvelimillaan: tekoälyn, tehtävät, kuvat, videon, musiikin ja 3D:n, reaaliaikaisen äänen, verkkohaun, pilvitehtävät, pilvi-GPU:t sekä isännöidyt sivustot ja esikatselut. Yksi potti kaikelle. Pelkkään reaaliaikaiseen ääneen käytettynä se riittää noin 400 minuutiksi kuukaudessa Plussalla, 1 000 Prolla ja 2 000 Maxilla."
         },
         {
           "q": "Mitä tapahtuu, kun raja lähestyy?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Kuluttavatko omat mallini budjettia?",
-          "a": "Eivät. Claude-, ChatGPT- tai Gemini-tilauksesi, API-avaimet ja paikalliset mallit eivät koskaan kuluta sitä."
+          "a": "Eivät. Claude-, ChatGPT- tai Gemini-tilauksesi, API-avaimet ja paikalliset mallit eivät koskaan kuluta sitä. Pilvi-GPU:iden vuokra vähennetään Stella-budjetistasi."
+        },
+        {
+          "q": "Miten vuokraan pilvi-GPU:ita?",
+          "a": "Kirjaudu sisään millä tahansa henkilökohtaisella tilauksella ja vuokraa vapaita pilvi-GPU:ita. Jokainen sekunti maksaa palveluntarjoajan hinnan. Käytämme ensin tilauksen käyttövaran (Ilmainen-tilauksessa kertaluonteinen kokeilu) ja sitten mahdollisen ennakkoon maksetun saldon."
         },
         {
           "q": "Voinko vaihtaa tai peruuttaa?",
@@ -746,7 +755,8 @@
         "Kuvat, video, musiikki ja 3D",
         "Ääni, ääneen luku ja sanelu",
         "Verkkohaku, kartat ja pilviselain",
-        "Isännöidyt sivustot ja esikatselut"
+        "Isännöidyt sivustot ja esikatselut",
+        "Pilvi-GPU:t omakustannushintaan sekunneittain"
       ],
       "windowsLabel": "Esimerkki: käyttöjaksot {plan}-tilauksella",
       "nextHours": "Seuraavat {hours} tuntia",
@@ -1366,7 +1376,7 @@
         {
           "label": "Missä se toimii",
           "cells": {
-            "stella": "Tietokoneellasi. Stellan maksulliset tilaukset voivat ajaa tehtäviä myös Stellan pilvessä.",
+            "stella": "Tietokoneellasi. Stellan maksulliset tilaukset voivat ajaa tehtäviä myös Stellan pilvessä. Pilvi-GPU:ita voi vuokrata kaikilla tilauksilla.",
             "cowork": "Pro-, Max- ja Ultra-tilauksilla uudet tehtävät toimivat Anthropicin pilvessä (6. lokakuuta 2026 alkaen). Paikalliset kansiot, selaimen käyttö ja tietokoneen käyttö kulkevat työpöytäsovelluksen kautta.",
             "openclaw": "Oma Gatewaysi: Mac, Windows-PC, Linux-kone tai ylläpitämäsi palvelin.",
             "hermes": "Itse ylläpidettynä koneellasi, VPS:llä tai serverless-alustalla, tai Hermes Cloudissa, Nousin ylläpitämässä palvelussa (yksi agentti sisältyy maksullisiin tilauksiin alkaen $20 kuukaudessa)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Kenen käyttöä se kuluttaa",
           "cells": {
-            "stella": "Tilauksesi omia rajoja. Stella ei lisää päälle maksua eikä rajaa.",
+            "stella": "Mallikutsuihin sovelletaan tekoälytilauksesi rajoja. Pilvi-GPU:iden vuokra vähennetään Stella-budjetistasi.",
             "cowork": "Claude-tilaustasi.",
             "openclaw": "Tilaustasi kirjautumisen kautta; avaimella API-laskutusta.",
             "hermes": "Itse ylläpidettynä: ChatGPT ei dokumentoitu, Claude Maxin lisäkäyttökrediitit, Geminissä API-avaimesi. Hermes Cloud: Nous-tilaustasi ja krediittejäsi."
@@ -1814,7 +1824,7 @@
       "questions": [
         {
           "q": "Voiko Stella käyttää Gemini-tilaustani?",
-          "a": "Voi. Kirjaudu Googlella kohdassa Asetukset, Tekoälytilaukset, niin Gemini toimii tietokoneella, jolla kirjauduit. Vaiheet löytyvät sivulta [Käytä Gemini-tilaustasi tietokoneellasi](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Voi. Avaa tilivalikko, valitse Lisää-kohdan vierestä Gemini ja kirjaudu Googlella. Gemini toimii tietokoneella, jolla kirjauduit. Vaiheet löytyvät sivulta [Käytä Gemini-tilaustasi tietokoneellasi](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Voiko Stella toimia Google-tilini kanssa?",
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Missä se työskentelee",
-            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät.",
+            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät. Pilvi-GPU:ita voi vuokrata kaikilla tilauksilla.",
             "them": "Pilvitietokoneessa, jota Meta ajaa puolestasi"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Missä se työskentelee",
-            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät.",
+            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät. Pilvi-GPU:ita voi vuokrata kaikilla tilauksilla.",
             "them": "Kukin kollega omalla pilvitietokoneellaan"
           },
           {

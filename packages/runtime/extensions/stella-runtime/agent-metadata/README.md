@@ -37,3 +37,7 @@ Fences may nest. `tool:` names come from `STELLA_PROMPT_FENCE_TOOLS` in
 `@stella/contracts/stella-prompts`, where `renderStellaPrompt` lives;
 `history` means the turn's `code` carries the history client. The generator
 fails on an unbalanced fence or an unknown condition.
+
+The inline `<!-- agent:gpu -->…<!-- /agent:gpu -->` clause is for the
+orchestrator when its agents can rent GPUs. It grants no tool. Desktops opt
+in with `?agentClauses=1`; older clients receive the text without the clause.

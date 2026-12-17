@@ -12,7 +12,10 @@ import {
 
 export const OWNER_FENCE_KEY = "ownerPurgeFence";
 export const OWNER_FENCE_LEASE_TTL_MS = 30 * 60_000;
-const OWNER_FENCE_MAX_ACTIVE_LEASES = 512;
+/** With this much or less left, asserting a lease extends it. */
+export const OWNER_FENCE_LEASE_RENEW_BEFORE_MS = OWNER_FENCE_LEASE_TTL_MS / 2;
+/** Far above one lease per open agent run: a full fence also refuses the owner's own turns. */
+const OWNER_FENCE_MAX_ACTIVE_LEASES = 4096;
 const OWNER_FENCE_RECORD_VERSION = 3;
 
 export type OwnerPurgeMode = "temporary" | "permanent";
@@ -300,7 +303,7 @@ export class OwnerFence {
     ) {
       return FENCE_CHANGED();
     }
-    if (lease.expiresAt - now > OWNER_FENCE_LEASE_TTL_MS / 2)
+    if (lease.expiresAt - now > OWNER_FENCE_LEASE_RENEW_BEFORE_MS)
       return { ok: true, expiresAt: lease.expiresAt };
     const renewed = store.renewLeaseExact(
       lease,

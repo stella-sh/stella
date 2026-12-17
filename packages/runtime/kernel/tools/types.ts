@@ -5,6 +5,7 @@ import type {
   NativeApiHttpResult,
   XApiOperation,
 } from "@stella/contracts/native-api-tools";
+import type { GpuRequest } from "@stella/contracts/backend/gpu";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import type {
   AgentModelConfigSnapshot,
@@ -194,12 +195,14 @@ export type ToolHostOptions = {
   }>;
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  requestGpu?: (operation: GpuRequest, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestMedia?: (operation: MediaOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestXApi?: (operation: XApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   requestMessages?: (operation: MessagesApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
   mediaOutputDir?: string;
   mediaFileRoots?: { drive?: string };
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  publishViewFiles?: import("../device-files/linked-file-publisher.js").LinkedFilePublisher["publishViewFiles"];
   publishView?: import("./defs/view.js").ViewPublisher;
   setViewData?: import("./defs/view.js").ViewDataSetter;
   lookupView?: import("./defs/view.js").ViewLookup;
@@ -208,6 +211,7 @@ export type ToolHostOptions = {
   viewConversationId?: string;
   activityWriter?: import("./defs/activity.js").ActivityWriter;
   codeConnectClient?: import("../connectors/connect-service.js").ReplConnectClient;
+  codeMemoryRequest?: (args: Record<string, unknown>) => Promise<unknown>;
   codeHistoryQuery?: (
     args: Record<string, unknown>,
     context: ToolContext,

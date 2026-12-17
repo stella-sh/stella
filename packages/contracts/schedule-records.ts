@@ -31,6 +31,7 @@ export const scheduleWatchFieldsOf = (payload: CronPayload) =>
         ...(cloudEventSourceOf(payload) ? { on: cloudEventSourceOf(payload)! } : {}),
         ...(payload.route ? { route: payload.route } : {}),
         ...(payload.threadId ? { targetThreadId: payload.threadId } : {}),
+        ...(payload.model !== undefined ? { model: payload.model } : {}),
         ...(payload.once !== undefined ? { once: payload.once } : {}),
         ...(payload.runsOn === "either" ? { runsOn: "either" as const } : {}),
       }
@@ -38,6 +39,7 @@ export const scheduleWatchFieldsOf = (payload: CronPayload) =>
       ? {
           ...(payload.route ? { route: payload.route } : {}),
           ...(payload.threadId ? { targetThreadId: payload.threadId } : {}),
+          ...(payload.model !== undefined ? { model: payload.model } : {}),
         }
       : {};
 
@@ -49,6 +51,7 @@ const payloadOf = (row: ScheduleRow): LocalCronJobRecord["payload"] => {
       instructions: row.prompt,
       ...(row.route === "agent" ? { route: "agent" as const } : {}),
       ...(row.targetThreadId ? { threadId: row.targetThreadId } : {}),
+      ...(row.model ? { model: row.model } : {}),
       ...(row.once ? { once: true } : {}),
       ...(row.on ? { on: row.on } : {}),
       ...(row.runsOn === "either" ? { runsOn: "either" as const } : {}),
@@ -59,6 +62,7 @@ const payloadOf = (row: ScheduleRow): LocalCronJobRecord["payload"] => {
     prompt: row.prompt,
     route: row.route,
     ...(row.targetThreadId ? { threadId: row.targetThreadId } : {}),
+    ...(row.model ? { model: row.model } : {}),
   };
 };
 

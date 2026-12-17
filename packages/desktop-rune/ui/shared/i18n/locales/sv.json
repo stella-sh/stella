@@ -73,8 +73,7 @@
         "add": "Lägg till",
         "attachFiles": "Bifoga filer…",
         "capture": "Skärmbild",
-        "showStella": "Spela in skärmen",
-        "chooseFiles": "Välj filer"
+        "showStella": "Spela in skärmen"
       },
       "agentCompletion": {
         "openNamedThread": "Öppna uppgift: {title}",
@@ -1592,7 +1591,9 @@
         "proUsage": "2,5x användningen i Plus",
         "maxUsage": "5x användningen i Plus",
         "manyTasks": "Kör många uppgifter samtidigt",
-        "pooled": "En budget för allt, i vilken mix som helst. Pro och Max multiplicerar hela budgeten."
+        "trial": "Engångsbelopp för provanvändning",
+        "gpu": "Hyra av GPU i molnet",
+        "pooled": "Hyr en GPU i molnet när det finns ledig kapacitet. Varje sekund debiteras till leverantörens pris, först från abonnemangets gemensamma budget och sedan från eventuellt förbetalt saldo."
       },
       "credit": {
         "title": "Extra saldo",
@@ -1714,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Välj modell",
       "upgrade": "Uppgradera",
-      "openAiPlans": "Öppna AI-abonnemang",
+      "openAiPlans": "Öppna kontomenyn",
       "chatGptMissing": {
         "title": "Logga in på ChatGPT på den här datorn",
-        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in under Inställningar › AI-abonnemang eller välj en annan modell."
+        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in från kontomenyn eller välj en annan modell."
       },
       "keyNeeded": {
         "title": "Leverantörsnyckel krävs",
@@ -1743,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Logga in på ChatGPT igen",
-        "description": "ChatGPT har avslutat inloggningen på den här datorn. Logga in igen under AI-abonnemang eller välj en annan modell."
+        "description": "ChatGPT har avslutat inloggningen på den här datorn. Logga in igen från kontomenyn eller välj en annan modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT kör inte Stella på det här kontot",
@@ -1759,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini är utloggat på den här datorn",
-        "description": "Logga in med Google under Inställningar › AI-abonnemang eller välj en annan modell."
+        "description": "Logga in med Google från kontomenyn eller välj en annan modell."
       },
       "providerUsageLimit": {
         "title": "Din modelleverantörs gräns har nåtts",
@@ -2551,7 +2552,6 @@
       "handoffFailedBody": "Din befintliga Stella-session är fortfarande aktiv. Du kan försöka logga in igen."
     },
     "integrations": {
-      "connectStellaApp": "Anslut till Stella-appen",
       "connectTitle": "Anslut",
       "connected": "Ansluten",
       "credential": {
@@ -2570,12 +2570,12 @@
       "phoneTitle": "Din telefon",
       "signInHeadline": "Logga in för att komma igång",
       "signInSub": "Logga in på ditt Stella-konto för att ansluta {provider}.",
-      "signInToConnect": "Logga in på Stella för att ansluta",
       "getApp": {
         "appStoreQrAlt": "Skanna för att ladda ner Stella från App Store",
         "platformLabel": "Välj en mobilplattform",
         "playStoreQrAlt": "Skanna för att ladda ner Stella från Google Play",
-        "title": "Hämta appen"
+        "title": "Hämta appen",
+        "sameAccount": "Använd samma Stella-konto på mobilen och den här datorn."
       }
     },
     "legal": {
@@ -3603,9 +3603,7 @@
         "deletionScheduled": "Ditt konto är schemalagt för radering. Vi mejlar dig när det är klart.",
         "signInBeforeDelete": "Logga in innan du raderar ditt konto."
       },
-      "signedInToStellaAs": "Inloggad i Stella som {email}",
-      "aiManage": "Hantera",
-      "aiSummary": "Claude, ChatGPT och Gemini"
+      "signedInToStellaAs": "Inloggad i Stella som {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellväljare för assistent",
@@ -3816,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Används",
-      "addInCloud": "I molnet",
-      "addOnComputer": "På den här datorn",
       "cardIntro": "Använd Claude-, ChatGPT- eller Gemini-abonnemanget du redan betalar för.",
       "chatgptBrowserWaiting": "Slutför inloggningen till ChatGPT i webbläsaren.",
-      "chatgptCloudSignedIn": "Ditt moln är inloggat på ChatGPT.",
-      "chatgptComputerSignedIn": "Den här datorn är inloggad på ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "På {place}",
         "automatic": "Standard",
-        "automaticToast": "Varje dator använder nu sin egen Claude Code-inloggning.",
         "chosen": "Vald",
-        "chosenToast": "{email} används nu på alla dina datorer och i molnet.",
-        "cliMissing": "Claude Code är inte installerat",
         "cloud": "Moln",
-        "notSignedIn": "Inte inloggad",
         "offline": "Offline",
         "otherComputer": "En annan dator",
-        "signedInOn": "{place} är inloggad på Claude.",
-        "signedInOnAs": "{place} är inloggad på Claude som {email}.",
         "thisComputer": "{name} (den här datorn)",
-        "thisComputerUnnamed": "Den här datorn",
         "unknown": "Har inte rapporterat någon Claude Code-inloggning än",
         "ownLogin": "Varje dators egen inloggning",
-        "ownLoginHint": "Kontot som Claude Code är inloggat på på varje dator",
-        "ownLoginHere": "Claude Code-inloggningen på den här datorn",
-        "everywhere": "På alla dina datorer och i molnet",
         "usedOn": "På {places}",
-        "noteEnded": "{place}: inloggningen har gått ut.",
-        "noteEnding": "{place}: inloggningen går ut {date}.",
-        "noteMissingChosen": "{place} är inte inloggad på {email}.",
         "noteSignedOut": "{place} är inte inloggad.",
         "cloudStart": "Molnet",
         "cloudInline": "molnet",
-        "thisComputerInline": "den här datorn",
-        "rowNotChosen": "Använder {email}, inte {chosen}",
-        "rowEnded": "Inloggningen har gått ut",
-        "rowEnding": "Inloggningen går ut {date}",
-        "automaticHint": "Använder det konto som Claude Code redan är inloggat med på varje dator",
-        "chooseNote": "Kontot du väljer används på alla dina datorer och i molnet.",
-        "inUseTitle": "Används nu",
-        "missingChosen": "{email} är inte inloggat här.",
-        "missingChosenFallback": "{email} är inte inloggat här, så den egna inloggningen används.",
-        "ownLoginNote": "Den här datorns egen Claude Code-inloggning: {email}",
-        "reasonCloudLogin": "Molnets inloggning",
-        "reasonOtherLogin": "Tillagd i Stella",
-        "reasonOwnLogin": "Den här datorns egen Claude Code-inloggning",
-        "reasonSelected": "Vald i Stella",
-        "noteKeychain": "{place}: inloggningen finns kvar, men Macens Nyckelring hittar den inte.",
-        "rowKeychain": "Hittades inte i Nyckelring"
+        "automaticHint": "Använder det konto som Claude Code redan är inloggat med på varje dator"
       },
       "claudeLogin": {
         "approve": "Godkänn på Anthropics sida som öppnades, så slutförs det av sig självt.",
@@ -3885,60 +3850,36 @@
       "claudeSyncNote": "Hela Claude Code-sessioner, inklusive verktygsutdata, synkroniseras till Stellas moln.",
       "claudeSyncNoteSelfHosted": "Hela Claude Code-sessioner, inklusive verktygsutdata, synkroniseras till din Stella-server.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Installera Claude Code på den här datorn för att använda Claude här.",
       "connecting": "Ansluter…",
       "enablePlanUsage": "Aktivera användning av ChatGPT-abonnemang",
-      "enablePlanUsageCloud": "Aktivera användning av ChatGPT-abonnemang i molnet",
       "errorGeneric": "Det fungerade inte. Försök igen.",
       "finish": "Anslut",
       "moreLabel": "Alternativ för {name}",
       "openChatgptAgain": "Öppna ChatGPT igen",
       "pasteHintChatgpt": "Kopiera adressen till sidan som ChatGPT öppnar och klistra in den här.",
       "pastePlaceholderUrl": "Klistra in adressen här",
-      "placeComputer": "Den här datorn",
-      "placeInUse": "{place}: används",
-      "placeSignedIn": "{place}: inloggad",
-      "placeSignedOut": "{place}: inte inloggad",
-      "planUsageOffBody": "Välj ”Aktivera användning av ChatGPT-abonnemang” på kontot, eller välj en annan modell.",
+      "planUsageOffBody": "Tryck på ”Logga in” vid kontot i kontomenyn, eller välj en annan modell.",
       "planUsageOffTitle": "Inloggad, men användning av ChatGPT-abonnemanget är inte aktiverad",
       "remove": "Ta bort",
       "removed": "Borttaget.",
-      "revokeTitleCloud": "Utloggad från ChatGPT i molnet",
-      "revokeTitleComputer": "Utloggad på den här datorn",
-      "revokeUnconfirmed": "ChatGPT bekräftade inte utloggningen. Du kan koppla från Stella i ChatGPT-inställningarna.",
       "signIn": "Logga in",
       "signInAgain": "Logga in igen",
-      "signInCloud": "Logga in i molnet",
       "signInComputer": "Logga in på den här datorn",
       "signOut": "Logga ut",
       "signOutCloud": "Logga ut från molnet",
       "signOutComputer": "Logga ut på den här datorn",
       "signedOut": "Utloggad.",
       "signedOutLogin": "Utloggad Claude Code-inloggning",
-      "statusPlanUsageOff": "Användning av ChatGPT-abonnemang är inte aktiverad",
-      "statusReauth": "Logga in igen för att fortsätta använda det",
-      "statusReauthCloud": "Logga in igen för att använda det i molnet",
-      "statusReauthComputer": "Logga in igen för att använda det på den här datorn",
-      "useAccount": "Använd det här kontot",
       "inUse": "Används",
       "use": "Använd",
       "notConnected": "Inte ansluten",
       "manageUsage": "Hantera användning",
-      "detailsLabel": "Alla konton och datorer",
-      "detailsLabelChatgpt": "Alla konton",
-      "cloudSwitchAtLimit": "Byt konto i molnet när en användningsgräns nås",
       "accountsLabel": "Konton",
-      "computersLabel": "Datorer",
       "addAccount": "Lägg till konto",
-      "whereBoth": "På den här datorn och i molnet",
       "whereComputer": "Bara på den här datorn",
       "whereCloud": "Bara i molnet",
-      "whereNone": "Inte inloggad",
-      "stellaModels": "Stellas modeller",
-      "stellaModelsHint": "Ingår i din Stella-plan",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Logga in med Google",
-      "antigravitySignedIn": "Den här datorn är inloggad på Gemini.",
       "antigravityHint": "Använder ditt Google-abonnemang",
       "antigravityOpened": "Googles inloggningssida öppnades i webbläsaren. Logga in där och klistra sedan in koden som visas.",
       "antigravityCode": "Klistra in koden som Google visar",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Fortsätt med ChatGPT",
       "planWelcomeTitle": "Du använder ditt ChatGPT-abonnemang",
       "planWelcomeBody": "ChatGPT-förfrågningar i Stella räknas mot ditt ChatGPT-abonnemang. Granska användningen och ange Stellas gräns i inställningarna i ChatGPT.",
-      "openAiPlans": "Öppna AI-abonnemang"
+      "openAiPlans": "Öppna kontomenyn"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Väntar på svar där",
-        "declined": "Nekad där",
-        "enabled": "Tar emot arbete",
-        "notEnabled": "Inte aktiverad"
-      },
       "thisComputer": "Den här datorn",
-      "title": "Dina datorer",
-      "unnamed": "Dator"
+      "title": "Arbete från dina andra enheter",
+      "unnamed": "Dator",
+      "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på de datorer du slår på.",
+      "asking": "Väntar på svar där"
     },
     "language": {
       "description": "För appen och Stellas svar.",
@@ -4241,7 +4178,8 @@
         "permissions": "Bevilja åtkomst till hjälpmedel, skärminspelning och mikrofon på macOS.",
         "shortcuts": "Ändra kortkommandon för diktering och röst.",
         "speaker": "Välj högtalaren eller hörlurarna som Stellas röst spelas upp genom.",
-        "wakeWord": "Lyssnar efter ”Hey Stella” och startar ett röstsamtal eller en diktering."
+        "wakeWord": "Lyssnar efter ”Hey Stella” och startar ett röstsamtal eller en diktering.",
+        "connectors": "Låt Stella använda Gmail, Google Calendar, Google Docs och Google Drive."
       },
       "noResultsBody": "Prova ett kortare eller annat ord.",
       "noResultsTitle": "Ingen inställning matchar ”{query}”",
@@ -4433,10 +4371,6 @@
       "title": "Skicka anonyma användningssiffror",
       "description": "Räknar installationer, daglig användning och vilken sorts AI som svarar. Aldrig dina meddelanden eller filer.",
       "error": "Det gick inte att ändra inställningen. Försök igen."
-    },
-    "thisComputerWork": {
-      "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på den här datorn.",
-      "title": "Arbete från dina andra enheter"
     },
     "approvalRules": {
       "title": "Tillåtet utan att fråga",
@@ -4678,6 +4612,8 @@
       "updating": "Uppdaterar…",
       "afterRecording": "Efter din inspelning",
       "afterReply": "När Stella har svarat klart",
+      "whenFree": "När Stella är ledig",
+      "whenIdle": "Installeras när datorn varit oanvänd i 5 minuter",
       "conflicts": {
         "title": "Den här uppdateringen överlappar dina ändringar",
         "unsure": "En uppgift slår ihop dem när du uppdaterar",
@@ -4685,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatiska uppdateringar",
-        "detail": "Stella installerar nya versioner själv på alla dina datorer. De som startar om Stella väntar tills du byter till en annan app."
+        "detail": "Stella installerar nya versioner själv på alla dina datorer. De som startar om Stella väntar tills du har varit borta från datorn i 5 minuter."
       },
       "autoUpdateSaveFailed": "Det gick inte att spara inställningen för automatisk uppdatering."
     },
@@ -4741,29 +4677,26 @@
       "failedTitle": "Det gick inte att fånga det"
     },
     "connectors": {
-      "desktopRequired": "Anslutningar finns i Stellas skrivbordsapp.",
       "empty": "Inga anslutningar tillgängliga än.",
       "loading": "Laddar anslutningar …",
       "noMatches": "Inga anslutningar matchar sökningen.",
       "searchLabel": "Sök anslutningar",
-      "searchPlaceholder": "Sök",
       "title": "Anslutningar",
-      "noMatchesTitle": "Inga träffar",
-      "noMatchesBody": "Prova ett annat namn.",
       "addAccount": "Lägg till ett konto till",
       "setPrimary": "Ange som primärt",
       "primary": "Primärt",
       "removeAccountBody": "Stella slutar använda det här kontot för {connector}.",
       "removeAccountTitle": "Ta bort {account}?",
       "removeAccount": "Ta bort",
-      "on": "På",
-      "off": "Av",
-      "categoryTools": {
-        "one": "{category} · {count} verktyg",
-        "other": "{category} · {count} verktyg"
-      },
       "accountsLabel": "{connector}-konton",
-      "genericError": "Något gick fel."
+      "genericError": "Något gick fel.",
+      "reconnect": "Anslut igen",
+      "about": {
+        "gmail": "Sök, märk, skriv utkast till och skicka e-post.",
+        "googlecalendar": "Se och ändra händelser och hitta lediga tider.",
+        "googledocs": "Läs, skriv och kommentera dokument.",
+        "googledrive": "Hitta, ladda ner och ordna filer."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5267,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnemang och användning",
       "theme": "Tema",
+      "add": "Lägg till",
+      "devices": "Enheter",
+      "upgrade": "Uppgradera",
+      "managePlan": "Hantera",
+      "back": "Tillbaka {when}",
+      "usedUp": "Slut",
+      "left": "{percent} kvar",
+      "starterAi": "Start-AI",
+      "planUsage": "Abonnemang och användning",
       "phone": "Stella på din mobil"
     },
     "cloudStartup": {
@@ -5359,21 +5300,16 @@
         "offline": "Offline",
         "updating": "Uppdaterar",
         "reconnecting": "Återansluter",
-        "notEnabled": "Inte aktiverad",
         "asking": "Väntar på godkännande",
-        "declined": "Nekad",
         "notReady": "Inte redo"
       },
-      "title": "Var Stella arbetar",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kunde inte flytta",
       "cloud": "Moln",
-      "cloudSignIn": "Moln, logga in",
       "computer": "Dator",
       "automatic": "Automatiskt",
       "thisComputer": "Den här datorn",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktivera en dator…"
+      "turnOn": "Slå på"
     },
     "stellaMenu": {
       "showPet": "Visa husdjur",
@@ -5417,6 +5353,15 @@
       "emptyTitle": "Inga filer ännu",
       "emptyBody": "Filer från Stella visas här.",
       "recentlyDeleted": "Nyligen raderade",
+      "copies": {
+        "title": "Automatiska kopior",
+        "about": "Stella sparar kopior av filer som länkas i svar och vyer så att du kan öppna dem på andra enheter.",
+        "empty": "Inga automatiska kopior i Drive.",
+        "remove": "Ta bort kopia",
+        "removeAll": "Ta bort alla kopior",
+        "impact": "Originalfilerna ligger kvar. Enheten där de finns kan behöva vara online för att länkarna ska gå att öppna igen.",
+        "loadFailed": "Det gick inte att läsa in automatiska kopior."
+      },
       "otherFiles": "Övriga filer",
       "otherFilesLabel": "Övriga filer, {count}",
       "otherFilesTitle": "Kod, loggar, arkiv och resten",
@@ -5453,9 +5398,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "Det gick inte att koda bilden",
-      "loadFailed": "Det gick inte att läsa in bilden för kopiering"
+    "devicesPage": {
+      "worksOn": "Stella arbetar på",
+      "withPlan": "Med ett abonnemang",
+      "phone": "Mobil",
+      "addPhone": "Lägg till din mobil",
+      "addAnotherPhone": "Lägg till en mobil till"
     }
   },
   "sidebar": {
@@ -5984,6 +5932,9 @@
     "copyImage": "Kopiera bild",
     "copyImageAddress": "Kopiera bildadress",
     "openWithDefaultApp": "Öppna med standardappen",
+    "openWith": "Öppna med",
+    "openWithOther": "Annat…",
+    "rename": "Byt namn",
     "showInFinder": "Visa i Finder",
     "showInExplorer": "Visa i Utforskaren",
     "showInFolder": "Öppna mappen den ligger i",
@@ -7472,6 +7423,12 @@
     "needsDesktop": "ChatGPT-inloggning på den här datorn kräver Stellas skrivbordsapp."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Det gick inte att flytta ”{name}”",
+      "renameFailed": "Det gick inte att byta namn på ”{name}”",
+      "taken": "Det finns redan något som heter ”{name}” där.",
+      "movedTo": "Flyttad till {folder}"
+    },
     "keep": {
       "downloading": "Laddar ned för att behålla på den här datorn",
       "kept": "Behålls på den här datorn",

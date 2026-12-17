@@ -216,6 +216,840 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-17",
+    release: 115,
+    at: "2026-12-17T06:29:06.918Z",
+    title: "A new Account menu",
+    summary: "See all your AI accounts and choose where Stella works from the same menu.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Your accounts in one list", text: "The Account menu lists Stella alongside all your AI accounts. Pick a plan next to “Add” and a sign-in window opens." },
+      { title: "Devices", text: "Open Devices in the Account menu to choose where Stella works, enable a computer or add a phone." },
+    ],
+    more: ["When you scroll up in a chat, the controls under the message box now have their own background so the labels stay easy to read.", "You’ll find Connectors on its own page in Settings.", "Updates install as soon as they’re ready. If one is waiting for you to step away, “Update” shows why and lets you install it right away.", "Pages and notes Stella links to now open on your other devices with their pictures, styles and clips.", "Saved Views now show pictures from Drive even when they're used as backgrounds.", "Live pages start updating again on their own after a brief server problem.", "Cloud tasks now save their files every five minutes as they work."],
+    translations: {
+      es: {
+        title: "Un nuevo menú de la cuenta",
+        summary: "Consulta todas tus cuentas de IA y elige dónde trabaja Stella desde el mismo menú.",
+        highlights: [
+          { title: "Todas tus cuentas en una lista", text: "El menú de la cuenta muestra Stella junto a todas tus cuentas de IA. Elige un plan junto a «Añadir» para iniciar sesión en una ventana aparte." },
+          { title: "Dispositivos", text: "Abre Dispositivos en el menú de la cuenta para elegir dónde trabaja Stella, habilitar un ordenador o añadir un teléfono." },
+        ],
+        more: ["Al desplazarte hacia arriba en un chat, los controles bajo el cuadro de mensaje ahora tienen su propio fondo para que las etiquetas se lean bien.", "Conectores tiene su propia página en Ajustes.", "Las actualizaciones se instalan en cuanto están listas. Si alguna espera a que te alejes del ordenador, «Actualizar» te indica el motivo y te permite instalarla al momento.", "Las páginas y notas que enlaza Stella ahora se abren en tus otros dispositivos con sus imágenes, estilos y clips.", "Las Vistas guardadas ahora muestran las imágenes de Drive incluso cuando se usan como fondo.", "Las páginas en directo vuelven a actualizarse solas tras un fallo breve del servidor.", "Las tareas en la nube guardan sus archivos cada cinco minutos mientras trabajan."],
+      },
+      fr: {
+        title: "Un nouveau menu du compte",
+        summary: "Retrouvez tous vos comptes IA et choisissez où Stella travaille dans le même menu.",
+        highlights: [
+          { title: "Vos comptes dans une seule liste", text: "Le menu du compte affiche Stella aux côtés de tous vos comptes IA. Choisissez un forfait à côté d’« Ajouter » pour vous connecter dans une fenêtre distincte." },
+          { title: "Appareils", text: "Ouvrez Appareils dans le menu du compte pour choisir où Stella travaille, activer un ordinateur ou ajouter un téléphone." },
+        ],
+        more: ["Quand vous remontez dans une conversation, les commandes sous la zone de saisie ont désormais leur propre fond pour que les libellés restent lisibles.", "Connecteurs a désormais sa propre page dans les Paramètres.", "Les mises à jour s’installent dès qu’elles sont prêtes. Si l’une d’elles attend que vous vous éloigniez de l’ordinateur, « Mettre à jour » vous indique pourquoi et vous permet de l’installer tout de suite.", "Sur vos autres appareils, les pages et les notes auxquelles Stella renvoie s’ouvrent avec leurs images, leur mise en forme et leurs clips.", "Les Vues enregistrées affichent les images de Drive même en arrière-plan.", "Les pages en direct se remettent à jour toutes seules après une brève panne du serveur.", "Les tâches dans le cloud enregistrent leurs fichiers toutes les cinq minutes pendant leur exécution."],
+      },
+      de: {
+        title: "Ein neues Kontomenü",
+        summary: "Sieh alle deine KI-Konten und wähle im selben Menü, wo Stella arbeitet.",
+        highlights: [
+          { title: "Alle Konten in einer Liste", text: "Im Kontomenü steht Stella neben all deinen KI-Konten. Wähle neben „Hinzufügen“ ein Abo, um dich in einem eigenen Fenster anzumelden." },
+          { title: "Geräte", text: "Öffne „Geräte“ im Kontomenü, um auszuwählen, wo Stella arbeitet, einen Computer zu aktivieren oder ein Smartphone hinzuzufügen." },
+        ],
+        more: ["Wenn du im Chat nach oben scrollst, bekommen die Bedienelemente unter dem Eingabefeld einen eigenen Hintergrund, damit die Beschriftungen gut lesbar bleiben.", "„Connectors“ hat jetzt eine eigene Seite in den Einstellungen.", "Updates werden installiert, sobald sie bereit sind. Wartet ein Update darauf, dass du eine Pause machst, zeigt dir „Update“ den Grund und du kannst es sofort installieren.", "Von Stella verlinkte Seiten und Notizen öffnen sich auf deinen anderen Geräten mit Bildern, Formatierung und Clips.", "Gespeicherte Ansichten zeigen Bilder aus Drive jetzt auch als Hintergrund an.", "Live-Seiten aktualisieren sich nach einer kurzen Serverstörung wieder von selbst.", "Cloud-Aufgaben speichern ihre Dateien während der Arbeit alle fünf Minuten."],
+      },
+      it: {
+        title: "Un nuovo menu dell’account",
+        summary: "Vedi tutti i tuoi account IA e scegli dove lavora Stella dallo stesso menu.",
+        highlights: [
+          { title: "I tuoi account in un unico elenco", text: "Il menu dell’account mostra Stella insieme a tutti i tuoi account IA. Scegli un piano accanto ad «Aggiungi» per accedere in una finestra separata." },
+          { title: "Dispositivi", text: "Apri Dispositivi nel menu dell’account per scegliere dove lavora Stella, abilitare un computer o aggiungere un telefono." },
+        ],
+        more: ["Quando scorri verso l’alto in una chat, i comandi sotto la casella del messaggio hanno uno sfondo tutto loro, così le etichette restano leggibili.", "Connettori ora ha una pagina dedicata in Impostazioni.", "Gli aggiornamenti si installano appena sono pronti. Se uno aspetta che ti allontani dal computer, «Aggiorna» ti spiega perché e ti permette di installarlo subito.", "Le pagine e le note a cui Stella rimanda si aprono sugli altri dispositivi con immagini, stili e clip.", "Le Viste salvate mostrano le immagini di Drive anche quando sono usate come sfondo.", "Le pagine in tempo reale riprendono ad aggiornarsi da sole dopo un breve problema del server.", "Le attività nel cloud salvano i file ogni cinque minuti durante l’esecuzione."],
+      },
+      pt: {
+        title: "Um novo menu da conta",
+        summary: "Veja todas as suas contas de IA e escolha onde a Stella trabalha no mesmo menu.",
+        highlights: [
+          { title: "Suas contas em uma só lista", text: "O menu da conta mostra a Stella junto com todas as suas contas de IA. Escolha um plano ao lado de Adicionar para entrar em uma janela separada." },
+          { title: "Dispositivos", text: "Abra Dispositivos no menu da conta para escolher onde a Stella trabalha, habilitar um computador ou adicionar um celular." },
+        ],
+        more: ["Ao rolar a conversa para cima, os controles abaixo da caixa de mensagem ganham um fundo próprio para facilitar a leitura dos rótulos.", "Conectores agora tem uma página própria em Configurações.", "As atualizações são instaladas assim que ficam prontas. Se alguma estiver esperando você se afastar do computador, “Atualizar” mostra o motivo e permite instalá-la na hora.", "As páginas e notas que a Stella envia por link agora abrem nos seus outros dispositivos com imagens, estilos e clipes.", "As Visualizações salvas agora mostram imagens do Drive até quando são usadas como plano de fundo.", "Após uma breve falha no servidor, as páginas ao vivo voltam a se atualizar sozinhas.", "As tarefas na nuvem salvam os arquivos a cada cinco minutos durante a execução."],
+      },
+      nl: {
+        title: "Een nieuw accountmenu",
+        summary: "Bekijk al je AI-accounts en kies waar Stella werkt vanuit hetzelfde menu.",
+        highlights: [
+          { title: "Je accounts in één lijst", text: "In het accountmenu staat Stella naast al je AI-accounts. Kies naast ‘Toevoegen’ een abonnement om in een apart venster in te loggen." },
+          { title: "Apparaten", text: "Open Apparaten in het accountmenu om te kiezen waar Stella werkt, een computer in te schakelen of een telefoon toe te voegen." },
+        ],
+        more: ["Als je in een chat omhoog scrolt, krijgen de knoppen onder het berichtvak een eigen achtergrond zodat de tekst goed leesbaar blijft.", "Connectors heeft nu een eigen pagina in Instellingen.", "Updates worden geïnstalleerd zodra ze klaar zijn. Als een update wacht tot je even weg bent, zie je bij ‘Bijwerken’ waarom en kun je hem meteen installeren.", "Pagina’s en notities waar Stella naar linkt openen op je andere apparaten met hun afbeeldingen, opmaak en clips.", "Opgeslagen Weergaven tonen nu ook afbeeldingen uit Drive die als achtergrond dienen.", "Na een korte serverstoring worden livepagina’s vanzelf weer bijgewerkt.", "Cloudtaken slaan hun bestanden tijdens het werk elke vijf minuten op."],
+      },
+      ru: {
+        title: "Новое меню аккаунта",
+        summary: "Все аккаунты ИИ и выбор места работы Stella теперь в одном меню.",
+        highlights: [
+          { title: "Все аккаунты в одном списке", text: "В меню аккаунта рядом со Stella видны все ваши аккаунты ИИ. Выберите тариф рядом с «Добавить», чтобы открыть отдельное окно входа." },
+          { title: "Устройства", text: "Откройте «Устройства» в меню аккаунта, чтобы выбрать, где работает Stella, разрешить работу на компьютере или добавить телефон." },
+        ],
+        more: ["Когда вы прокручиваете чат вверх, у кнопок под полем сообщения появляется свой фон, чтобы надписи оставались разборчивыми.", "В разделе «Настройки» появилась отдельная страница «Коннекторы».", "Обновления устанавливаются сразу, как только они готовы. Если установка отложена до вашего перерыва, кнопка «Обновить» покажет причину и позволит установить обновление сразу.", "Страницы и заметки по ссылкам от Stella теперь открываются на других устройствах вместе с изображениями, оформлением и роликами.", "В сохранённых Представлениях теперь видны даже фоновые изображения из Drive.", "После краткого сбоя сервера страницы с данными в реальном времени снова обновляются сами.", "Во время работы облачные задачи сохраняют файлы каждые пять минут."],
+      },
+      ja: {
+        title: "新しいアカウントメニュー",
+        summary: "すべての AI アカウントの確認も、Stella が作業する場所の選択も、ひとつのメニューでできます。",
+        highlights: [
+          { title: "アカウントを一覧で確認", text: "アカウントメニューに Stella とすべての AI アカウントが並びます。「追加」の横でプランを選ぶと、サインイン用のウィンドウが開きます。" },
+          { title: "デバイス", text: "アカウントメニューの「デバイス」で、Stella が作業する場所を選んだり、パソコンでの作業を有効にしたり、スマートフォンを追加したりできます。" },
+        ],
+        more: ["チャットを上にスクロールすると、メッセージ入力欄の下にあるボタンに背景が付き、文字が読みやすくなります。", "「設定」に「コネクタ」専用のページができました。", "アップデートは準備ができ次第インストールされます。パソコンから離れるのを待っている場合は、「アップデート」で理由を確認し、その場でインストールできます。", "Stella がリンクしたページやメモを別のデバイスで開いても、画像や書式、クリップが表示されます。", "保存したビューで、背景に使われている Drive の画像も表示されるようになりました。", "サーバーに一時的な問題が起きても、リアルタイム表示のページは自動で更新を再開します。", "クラウドのタスクは作業中に 5 分ごとにファイルを保存します。"],
+      },
+      "zh-Hans": {
+        title: "全新的账户菜单",
+        summary: "在同一个菜单里查看所有 AI 账户，选择让 Stella 在哪里工作。",
+        highlights: [
+          { title: "所有账户一目了然", text: "账户菜单将 Stella 和你的所有 AI 账户列在一起。在“添加”旁选择套餐，就会打开单独的登录窗口。" },
+          { title: "设备", text: "打开账户菜单中的“设备”，选择让 Stella 在哪里工作、启用一台电脑或添加手机。" },
+        ],
+        more: ["向上滚动聊天时，消息输入框下方的一排控件现在有了独立背景，文字依然清晰易读。", "“设置”中现在有了单独的“连接器”页面。", "更新准备好后就会自动安装。如果需要等你离开电脑，“更新”按钮会显示原因，你也可以点它立即安装。", "在其他设备上打开 Stella 链接的页面和笔记时，图片、样式和视频片段也会一起显示。", "保存的视图现在也能显示用作背景的 Drive 图片。", "服务器短暂出错后，实时页面会自动恢复更新。", "云端任务在运行期间每五分钟保存一次文件。"],
+      },
+      "zh-Hant": {
+        title: "全新的帳戶選單",
+        summary: "在同一個選單裡查看所有 AI 帳戶，選擇讓 Stella 在哪裡工作。",
+        highlights: [
+          { title: "所有帳戶一目了然", text: "帳戶選單會列出 Stella 和你所有的 AI 帳戶。在「新增」旁選擇方案，就會開啟獨立的登入視窗。" },
+          { title: "裝置", text: "開啟帳戶選單中的「裝置」，選擇讓 Stella 在哪裡工作、啟用一台電腦或新增手機。" },
+        ],
+        more: ["向上捲動聊天內容時，訊息輸入框下方的一排控制項現在有了獨立背景，文字依然清晰易讀。", "「設定」裡現在有獨立的「連接器」頁面。", "更新準備好後就會自動安裝。如果需要等你離開電腦，「更新」按鈕會顯示原因，你也可以按一下立即安裝。", "在其他裝置上開啟 Stella 連結的頁面和筆記時，圖片、樣式和影片片段也會一起顯示。", "已儲存的檢視現在也能顯示用作背景的 Drive 圖片。", "伺服器短暫出錯後，即時頁面會自動恢復更新。", "雲端任務執行期間每五分鐘會儲存一次檔案。"],
+      },
+      ko: {
+        title: "새로운 계정 메뉴",
+        summary: "한 메뉴에서 모든 AI 계정을 확인하고 Stella가 작업할 곳을 선택하세요.",
+        highlights: [
+          { title: "모든 계정을 한 목록에서", text: "계정 메뉴에 Stella와 모든 AI 계정이 함께 표시돼요. ‘추가’ 옆에서 요금제를 선택하면 별도의 로그인 창이 열려요." },
+          { title: "기기", text: "계정 메뉴에서 ‘기기’를 열어 Stella가 작업할 곳을 선택하거나 컴퓨터를 활성화하거나 휴대폰을 추가하세요." },
+        ],
+        more: ["채팅을 위로 스크롤하면 메시지 입력창 아래의 버튼에 별도 배경이 생겨 글자가 또렷하게 보여요.", "설정에 커넥터 전용 페이지가 생겼어요.", "업데이트는 준비되는 대로 설치돼요. 자리를 비울 때까지 기다리는 경우에는 ‘업데이트’ 버튼에서 이유를 확인하고 바로 설치할 수 있어요.", "Stella가 링크한 페이지와 메모를 다른 기기에서 열어도 이미지, 스타일, 동영상 클립이 함께 표시돼요.", "저장한 뷰에서 배경으로 사용된 Drive 이미지도 볼 수 있어요.", "서버에 잠시 문제가 생겨도 실시간 페이지가 자동으로 업데이트를 재개해요.", "클라우드 작업은 진행 중에 5분마다 파일을 저장해요."],
+      },
+      pl: {
+        title: "Nowe menu konta",
+        summary: "Zobacz wszystkie konta AI i wybierz, gdzie pracuje Stella, w jednym menu.",
+        highlights: [
+          { title: "Wszystkie konta na jednej liście", text: "W menu konta obok Stelli znajdziesz wszystkie swoje konta AI. Wybierz plan obok „Dodaj”, aby otworzyć osobne okno logowania." },
+          { title: "Urządzenia", text: "Otwórz „Urządzenia” w menu konta, aby wybrać, gdzie pracuje Stella, włączyć komputer do pracy lub dodać telefon." },
+        ],
+        more: ["Gdy przewijasz czat w górę, przyciski pod polem wiadomości zyskują własne tło, dzięki czemu napisy pozostają czytelne.", "W sekcji Ustawienia jest teraz osobna strona „Łączniki”.", "Aktualizacje instalują się, gdy tylko są gotowe. Jeśli instalacja czeka, aż odejdziesz od komputera, przycisk „Aktualizuj” pokazuje powód i pozwala zainstalować aktualizację od razu.", "Strony i notatki z linków od Stelli otwierają się na innych urządzeniach wraz z obrazami, stylami i klipami.", "Zapisane Widoki wyświetlają teraz także obrazy z Drive użyte jako tło.", "Po krótkiej awarii serwera strony z danymi na żywo same wznawiają aktualizacje.", "Zadania w chmurze zapisują pliki co pięć minut podczas pracy."],
+      },
+      sv: {
+        title: "En ny kontomeny",
+        summary: "Se alla dina AI-konton och välj var Stella arbetar i samma meny.",
+        highlights: [
+          { title: "Alla konton i en lista", text: "Kontomenyn visar Stella tillsammans med alla dina AI-konton. Välj ett abonnemang bredvid Lägg till så öppnas ett separat inloggningsfönster." },
+          { title: "Enheter", text: "Öppna Enheter i kontomenyn för att välja var Stella arbetar, aktivera en dator eller lägga till en telefon." },
+        ],
+        more: ["När du rullar uppåt i en chatt får knapparna under meddelandefältet en egen bakgrund så att texten förblir lätt att läsa.", "Anslutningar har nu en egen sida i Inställningar.", "Uppdateringar installeras så snart de är klara. Om en uppdatering väntar tills du lämnar datorn visar ”Uppdatera” varför och låter dig installera den direkt.", "Sidor och anteckningar som Stella länkar till öppnas nu med bilder, formatering och klipp på dina andra enheter.", "Sparade Vyer visar nu bilder från Drive även när de används som bakgrund.", "Livesidor börjar uppdateras av sig själva igen efter ett kort serverfel.", "Molnuppgifter sparar sina filer var femte minut medan de körs."],
+      },
+      nb: {
+        title: "En ny kontomeny",
+        summary: "Se alle AI-kontoene dine og velg hvor Stella jobber i samme meny.",
+        highlights: [
+          { title: "Alle kontoene i én liste", text: "Kontomenyen viser Stella sammen med alle AI-kontoene dine. Velg et abonnement ved siden av Legg til for å åpne et eget innloggingsvindu." },
+          { title: "Enheter", text: "Åpne Enheter i kontomenyen for å velge hvor Stella jobber, aktivere en datamaskin eller legge til en telefon." },
+        ],
+        more: ["Når du ruller opp i en chat, får knappene under meldingsfeltet en egen bakgrunn slik at teksten fortsatt er lett å lese.", "Tilkoblinger har fått en egen side i Innstillinger.", "Oppdateringer installeres så snart de er klare. Hvis en oppdatering venter til du går fra datamaskinen, viser «Oppdater» hvorfor og lar deg installere den med en gang.", "Sider og notater Stella lenker til, åpnes nå med bilder, formatering og klipp på de andre enhetene dine.", "Lagrede Visninger viser nå bilder fra Drive også når de brukes som bakgrunn.", "Sider med sanntidsdata begynner å oppdatere seg selv igjen etter en kort serverfeil.", "Skyoppgaver lagrer filene sine hvert femte minutt mens de kjører."],
+      },
+      da: {
+        title: "En ny kontomenu",
+        summary: "Se alle dine AI-konti, og vælg, hvor Stella arbejder, i samme menu.",
+        highlights: [
+          { title: "Alle dine konti på én liste", text: "Kontomenuen viser Stella sammen med alle dine AI-konti. Vælg et abonnement ud for Tilføj for at åbne et separat loginvindue." },
+          { title: "Enheder", text: "Åbn Enheder i kontomenuen for at vælge, hvor Stella arbejder, aktivere en computer eller tilføje en telefon." },
+        ],
+        more: ["Når du ruller op i en chat, får knapperne under beskedfeltet deres egen baggrund, så teksten stadig er let at læse.", "Forbindelser har fået sin egen side i Indstillinger.", "Opdateringer installeres, så snart de er klar. Hvis en opdatering venter på, at du går fra computeren, viser »Opdater« hvorfor og lader dig installere den med det samme.", "Sider og noter, som Stella linker til, åbner nu med billeder, formatering og klip på dine andre enheder.", "Gemte Visninger viser nu også billeder fra Drive, når de bruges som baggrund.", "Sider med livedata begynder selv at opdatere igen efter en kort serverfejl.", "Opgaver i skyen gemmer deres filer hvert femte minut, mens de kører."],
+      },
+      fi: {
+        title: "Uusi tilivalikko",
+        summary: "Näet kaikki tekoälytilisi ja voit valita Stellan työskentelypaikan samasta valikosta.",
+        highlights: [
+          { title: "Kaikki tilit samassa luettelossa", text: "Tilivalikossa näet Stellan ja kaikki tekoälytilisi. Valitse tilaus Lisää-kohdan vierestä, niin kirjautumisikkuna avautuu." },
+          { title: "Laitteet", text: "Avaa tilivalikosta Laitteet, niin voit valita Stellan työskentelypaikan, ottaa tietokoneen käyttöön tai lisätä puhelimen." },
+        ],
+        more: ["Kun vierität keskustelua ylöspäin, viestikentän alla olevat painikkeet saavat oman taustan, jotta tekstit pysyvät helppolukuisina.", "Asetukset-osiossa on nyt oma Liitännät-sivu.", "Päivitykset asentuvat heti, kun ne ovat valmiita. Jos asennus odottaa, että poistut koneelta, näet syyn Päivitä-painikkeesta ja voit asentaa päivityksen heti.", "Stellan linkittämät sivut ja muistiinpanot avautuvat muilla laitteillasi kuvineen, tyyleineen ja videoleikkeineen.", "Tallennetut Näkymät näyttävät nyt myös taustakuvina käytetyt Driven kuvat.", "Reaaliaikaiset sivut alkavat taas päivittyä itsestään lyhyen palvelinhäiriön jälkeen.", "Pilvitehtävät tallentavat tiedostonsa viiden minuutin välein työn aikana."],
+      },
+      cs: {
+        title: "Nová nabídka účtu",
+        summary: "V jedné nabídce uvidíte všechny účty AI a vyberete, kde má Stella pracovat.",
+        highlights: [
+          { title: "Všechny účty v jednom seznamu", text: "V nabídce účtu najdete vedle Stelly všechny své účty AI. Vyberte tarif vedle položky Přidat a otevře se samostatné přihlašovací okno." },
+          { title: "Zařízení", text: "V nabídce účtu otevřete Zařízení a vyberte, kde má Stella pracovat, povolte počítač nebo přidejte telefon." },
+        ],
+        more: ["Když v chatu posouváte obsah nahoru, tlačítka pod polem pro zprávu mají vlastní pozadí, takže jejich popisky zůstávají dobře čitelné.", "V části Nastavení mají teď Konektory vlastní stránku.", "Aktualizace se nainstalují, jakmile jsou připravené. Pokud některá čeká, až odejdete od počítače, tlačítko „Aktualizovat“ ukáže důvod a umožní vám ji nainstalovat hned.", "Stránky a poznámky z odkazů od Stelly se na dalších zařízeních otevřou i s obrázky, styly a klipy.", "Uložená Zobrazení teď ukazují i obrázky z Drive použité jako pozadí.", "Po krátkém výpadku serveru se stránky s živými daty začnou samy znovu aktualizovat.", "Úkoly v cloudu během práce ukládají soubory každých pět minut."],
+      },
+      el: {
+        title: "Νέο μενού λογαριασμού",
+        summary: "Δες όλους τους λογαριασμούς AI και διάλεξε πού δουλεύει η Stella από το ίδιο μενού.",
+        highlights: [
+          { title: "Οι λογαριασμοί σου σε μία λίστα", text: "Στο μενού λογαριασμού θα βρεις τη Stella μαζί με όλους τους λογαριασμούς AI. Διάλεξε πρόγραμμα δίπλα στην «Προσθήκη» για να ανοίξει ξεχωριστό παράθυρο σύνδεσης." },
+          { title: "Συσκευές", text: "Άνοιξε τις «Συσκευές» στο μενού λογαριασμού για να διαλέξεις πού δουλεύει η Stella, να ενεργοποιήσεις έναν υπολογιστή ή να προσθέσεις ένα τηλέφωνο." },
+        ],
+        more: ["Όταν κάνεις κύλιση προς τα πάνω σε μια συνομιλία, τα κουμπιά κάτω από το πεδίο μηνύματος αποκτούν δικό τους φόντο, ώστε οι ετικέτες να παραμένουν ευανάγνωστες.", "Οι «Συνδέσεις» έχουν πλέον δική τους σελίδα στις Ρυθμίσεις.", "Οι ενημερώσεις εγκαθίστανται μόλις είναι έτοιμες. Αν κάποια περιμένει να απομακρυνθείς από τον υπολογιστή, το κουμπί «Ενημέρωση» δείχνει γιατί και σου επιτρέπει να την εγκαταστήσεις αμέσως.", "Οι σελίδες και οι σημειώσεις από συνδέσμους της Stella ανοίγουν στις άλλες συσκευές σου με τις εικόνες, τη μορφοποίηση και τα κλιπ τους.", "Οι αποθηκευμένες Προβολές εμφανίζουν τώρα και εικόνες από το Drive που χρησιμοποιούνται ως φόντο.", "Μετά από σύντομο πρόβλημα στον διακομιστή, οι σελίδες με ζωντανά δεδομένα αρχίζουν πάλι να ενημερώνονται αυτόματα.", "Οι εργασίες στο cloud αποθηκεύουν τα αρχεία τους κάθε πέντε λεπτά όσο εκτελούνται."],
+      },
+      tr: {
+        title: "Yeni hesap menüsü",
+        summary: "Tüm yapay zekâ hesaplarınızı görün ve Stella’nın nerede çalışacağını aynı menüden seçin.",
+        highlights: [
+          { title: "Tüm hesaplarınız tek listede", text: "Hesap menüsünde Stella ve tüm yapay zekâ hesaplarınız bir arada görünür. Ekle’nin yanından bir plan seçtiğinizde ayrı bir oturum açma penceresi açılır." },
+          { title: "Cihazlar", text: "Stella’nın nerede çalışacağını seçmek, bir bilgisayarı etkinleştirmek veya telefon eklemek için hesap menüsünden Cihazlar bölümünü açın." },
+        ],
+        more: ["Sohbette yukarı kaydırdığınızda mesaj kutusunun altındaki düğmelerin kendi arka planı olur, böylece yazılar kolayca okunur.", "Ayarlar içinde artık Bağlayıcılar için ayrı bir sayfa var.", "Güncellemeler hazır olur olmaz yüklenir. Bir güncelleme bilgisayarın başından ayrılmanızı bekliyorsa “Güncelle” düğmesi nedenini gösterir ve hemen yüklemenizi sağlar.", "Stella’nın bağlantı verdiği sayfalar ve notlar diğer cihazlarınızda resimleri, biçimleri ve klipleriyle birlikte açılır.", "Kayıtlı Görünümlerde artık arka plan olarak kullanılan Drive resimleri de görünür.", "Kısa bir sunucu sorununun ardından canlı sayfalar kendiliğinden güncellenmeye devam eder.", "Bulut görevleri çalışırken dosyalarını beş dakikada bir kaydeder."],
+      },
+      ro: {
+        title: "Un nou meniu al contului",
+        summary: "Vezi toate conturile AI și alege unde lucrează Stella din același meniu.",
+        highlights: [
+          { title: "Conturile tale într-o singură listă", text: "Meniul contului afișează Stella alături de toate conturile tale AI. Alege un abonament lângă „Adaugă” și se deschide o fereastră separată de conectare." },
+          { title: "Dispozitive", text: "Deschide Dispozitive din meniul contului pentru a alege unde lucrează Stella, a activa un computer sau a adăuga un telefon." },
+        ],
+        more: ["Când derulezi în sus într-o conversație, butoanele de sub caseta de mesaj au acum un fundal propriu, astfel încât textul rămâne ușor de citit.", "Conectori are acum o pagină proprie în Setări.", "Actualizările se instalează imediat ce sunt gata. Dacă o actualizare așteaptă să pleci de la computer, butonul „Actualizează” îți arată motivul și îți permite să o instalezi pe loc.", "Paginile și notițele din linkurile trimise de Stella se deschid pe celelalte dispozitive cu imagini, stiluri și clipuri.", "Vizualizările salvate afișează acum și imaginile din Drive folosite ca fundal.", "Paginile cu date în timp real reîncep să se actualizeze singure după o scurtă problemă la server.", "Sarcinile din cloud își salvează fișierele la fiecare cinci minute în timpul lucrului."],
+      },
+      hu: {
+        title: "Új fiókmenü",
+        summary: "Egy menüben láthatod az összes AI-fiókodat, és kiválaszthatod, hol dolgozzon Stella.",
+        highlights: [
+          { title: "Minden fiókod egy listán", text: "A fiókmenüben Stella mellett az összes AI-fiókod megjelenik. Válassz csomagot a Hozzáadás mellett, és külön ablakban jelentkezhetsz be." },
+          { title: "Eszközök", text: "A fiókmenü Eszközök oldalán kiválaszthatod, hol dolgozzon Stella, engedélyezhetsz egy számítógépet, vagy hozzáadhatsz egy telefont." },
+        ],
+        more: ["Ha felfelé görgetsz a beszélgetésben, az üzenetmező alatti gombok saját hátteret kapnak, így a feliratok jól olvashatók maradnak.", "Az Összekötők külön oldalt kapott a Beállítások között.", "A frissítések azonnal települnek, amint elkészülnek. Ha egy frissítés arra vár, hogy felállj a géptől, a „Frissítés” gomb megmutatja az okát, és rögtön telepítheted is.", "A Stella által linkelt oldalak és jegyzetek a többi eszközödön is a képekkel, formázással és klipekkel együtt nyílnak meg.", "A mentett Nézetek most már a háttérként használt Drive-képeket is megjelenítik.", "Rövid szerverhiba után az élő adatokkal működő oldalak maguktól újra frissülnek.", "A felhőben futó feladatok munka közben ötpercenként mentik a fájljaikat."],
+      },
+      ar: {
+        title: "قائمة حساب جديدة",
+        summary: "اطّلع على كل حسابات الذكاء الاصطناعي واختر أين تعمل Stella من القائمة نفسها.",
+        highlights: [
+          { title: "حساباتك في قائمة واحدة", text: "تعرض قائمة الحساب Stella إلى جانب كل حسابات الذكاء الاصطناعي. اختر خطة بجانب «إضافة» لتفتح نافذة منفصلة لتسجيل الدخول." },
+          { title: "الأجهزة", text: "افتح «الأجهزة» من قائمة الحساب لاختيار مكان عمل Stella أو تفعيل كمبيوتر أو إضافة هاتف." },
+        ],
+        more: ["عند التمرير لأعلى في المحادثة، تظهر خلفية خاصة للأزرار أسفل مربع الرسالة لتبقى تسمياتها واضحة وسهلة القراءة.", "أصبحت لـ«الموصلات» صفحة خاصة في «الإعدادات».", "تُثبَّت التحديثات فور جاهزيتها. إذا كان أحدها ينتظر ابتعادك عن الكمبيوتر، يعرض زر «تحديث» السبب ويتيح لك تثبيته فورًا.", "تُفتح الصفحات والملاحظات التي ترسل Stella روابطها على أجهزتك الأخرى بصورها وتنسيقاتها ومقاطعها.", "تعرض العروض المحفوظة الآن صور Drive حتى عند استخدامها كخلفيات.", "تستأنف الصفحات المباشرة تحديث محتواها تلقائيًا بعد أي عطل قصير في الخادم.", "تحفظ المهام السحابية ملفاتها كل خمس دقائق أثناء العمل."],
+      },
+      hi: {
+        title: "नया खाता मेनू",
+        summary: "एक ही मेनू में अपने सभी AI खाते देखें और चुनें कि Stella कहाँ काम करे।",
+        highlights: [
+          { title: "आपके सभी खाते एक सूची में", text: "खाता मेनू में Stella के साथ आपके सभी AI खाते दिखते हैं। “जोड़ें” के बगल में कोई प्लान चुनें और साइन इन करने के लिए अलग विंडो खुलेगी।" },
+          { title: "डिवाइस", text: "खाता मेनू में “डिवाइस” खोलकर चुनें कि Stella कहाँ काम करे, किसी कंप्यूटर को काम के लिए चालू करें या फ़ोन जोड़ें।" },
+        ],
+        more: ["चैट में ऊपर स्क्रॉल करने पर अब मैसेज बॉक्स के नीचे के बटनों की अपनी अलग बैकग्राउंड दिखती है, जिससे उन पर लिखा टेक्स्ट आसानी से पढ़ा जा सकता है।", "अब “सेटिंग्स” में “कनेक्टर” का अलग पेज है।", "अपडेट तैयार होते ही इंस्टॉल हो जाते हैं। अगर कोई अपडेट आपके कंप्यूटर से दूर जाने का इंतज़ार कर रहा है, तो “अपडेट करें” बटन पर आप वजह देख सकते हैं और उसे तुरंत इंस्टॉल कर सकते हैं।", "Stella जिन पेज और नोट के लिंक देती है, वे अब आपके दूसरे डिवाइस पर तस्वीरों, फ़ॉर्मैटिंग और क्लिप के साथ खुलते हैं।", "सेव किए गए व्यू में अब Drive की वे तस्वीरें भी दिखती हैं जो बैकग्राउंड में लगी हैं।", "सर्वर में थोड़ी देर की दिक्कत के बाद लाइव पेज अपने आप फिर से अपडेट होने लगते हैं।", "क्लाउड में चल रहे काम के दौरान हर पाँच मिनट में फ़ाइलें सेव होती हैं।"],
+      },
+      id: {
+        title: "Menu akun baru",
+        summary: "Lihat semua akun AI Anda dan pilih tempat Stella bekerja dari menu yang sama.",
+        highlights: [
+          { title: "Semua akun dalam satu daftar", text: "Menu akun menampilkan Stella bersama semua akun AI Anda. Pilih paket di sebelah Tambah untuk membuka jendela masuk terpisah." },
+          { title: "Perangkat", text: "Buka Perangkat di menu akun untuk memilih tempat Stella bekerja, mengaktifkan komputer, atau menambahkan ponsel." },
+        ],
+        more: ["Saat Anda menggulir ke atas dalam obrolan, tombol di bawah kotak pesan kini memiliki latar belakang sendiri agar teksnya tetap mudah dibaca.", "Konektor kini memiliki halaman sendiri di Pengaturan.", "Pembaruan langsung terpasang begitu siap. Jika pembaruan menunggu Anda meninggalkan komputer, tombol “Perbarui” menampilkan alasannya dan memungkinkan Anda langsung memasangnya.", "Halaman dan catatan dari tautan Stella kini terbuka di perangkat lain lengkap dengan gambar, format, dan klipnya.", "Tampilan tersimpan kini juga menampilkan gambar dari Drive yang digunakan sebagai latar belakang.", "Halaman dengan data langsung kembali diperbarui secara otomatis setelah gangguan singkat pada server.", "Tugas di cloud menyimpan file setiap lima menit selama berjalan."],
+      },
+      vi: {
+        title: "Menu tài khoản mới",
+        summary: "Xem tất cả tài khoản AI và chọn nơi Stella làm việc ngay trong cùng một menu.",
+        highlights: [
+          { title: "Các tài khoản trong một danh sách", text: "Menu tài khoản hiển thị Stella cùng tất cả tài khoản AI của bạn. Chọn một gói bên cạnh Thêm để mở cửa sổ đăng nhập riêng." },
+          { title: "Thiết bị", text: "Mở Thiết bị trong menu tài khoản để chọn nơi Stella làm việc, bật một máy tính cho Stella sử dụng hoặc thêm điện thoại." },
+        ],
+        more: ["Khi bạn cuộn lên trong cuộc trò chuyện, hàng nút bên dưới ô tin nhắn giờ có nền riêng để các nhãn luôn dễ đọc.", "Trình kết nối nay có trang riêng trong Cài đặt.", "Bản cập nhật được cài đặt ngay khi sẵn sàng. Nếu bản cập nhật đang chờ bạn rời máy tính, nút “Cập nhật” sẽ cho biết lý do và cho phép bạn cài đặt ngay.", "Các trang và ghi chú từ liên kết Stella gửi nay mở trên thiết bị khác với đầy đủ hình ảnh, định dạng và đoạn phim.", "Chế độ xem đã lưu nay hiển thị cả ảnh từ Drive dùng làm nền.", "Các trang hiển thị dữ liệu trực tiếp tự cập nhật trở lại sau khi máy chủ gặp sự cố ngắn.", "Các tác vụ trên đám mây lưu tệp năm phút một lần trong khi chạy."],
+      },
+      th: {
+        title: "เมนูบัญชีใหม่",
+        summary: "ดูบัญชี AI ทั้งหมดและเลือกให้ Stella ทำงานที่ไหนได้ในเมนูเดียว",
+        highlights: [
+          { title: "ทุกบัญชีในรายการเดียว", text: "เมนูบัญชีแสดง Stella พร้อมบัญชี AI ทั้งหมดของคุณ เลือกแพ็กเกจข้าง “เพิ่ม” เพื่อเปิดหน้าต่างลงชื่อเข้าใช้แยกต่างหาก" },
+          { title: "อุปกรณ์", text: "เปิด “อุปกรณ์” ในเมนูบัญชีเพื่อเลือกให้ Stella ทำงานที่ไหน เปิดใช้งานคอมพิวเตอร์ หรือเพิ่มโทรศัพท์" },
+        ],
+        more: ["เมื่อเลื่อนขึ้นในแชต แถวปุ่มใต้ช่องข้อความจะมีพื้นหลังของตัวเองเพื่อให้อ่านข้อความบนปุ่มได้ง่ายเหมือนเดิม", "ตอนนี้ “ตัวเชื่อมต่อ” มีหน้าเฉพาะใน “การตั้งค่า” แล้ว", "ระบบจะติดตั้งอัปเดตทันทีที่พร้อม หากต้องรอให้คุณลุกจากคอมพิวเตอร์ ปุ่ม “อัปเดต” จะแสดงเหตุผลและให้คุณติดตั้งได้ทันที", "หน้าและโน้ตจากลิงก์ที่ Stella ส่งให้จะเปิดบนอุปกรณ์อื่นของคุณพร้อมรูปภาพ รูปแบบ และคลิป", "มุมมองที่บันทึกไว้จะแสดงรูปภาพจาก Drive ที่ใช้เป็นพื้นหลังด้วย", "หน้าที่แสดงข้อมูลสดจะกลับมาอัปเดตเองหลังจากเซิร์ฟเวอร์มีปัญหาชั่วครู่", "งานบนคลาวด์จะบันทึกไฟล์ทุกห้านาทีระหว่างทำงาน"],
+      },
+      he: {
+        title: "תפריט חשבון חדש",
+        summary: "אפשר לראות את כל חשבונות ה־AI ולבחור איפה Stella תעבוד מאותו תפריט.",
+        highlights: [
+          { title: "כל החשבונות ברשימה אחת", text: "בתפריט החשבון מופיעים Stella וכל חשבונות ה־AI שלך. בחירת מינוי ליד ״הוספה״ פותחת חלון כניסה נפרד." },
+          { title: "מכשירים", text: "בתפריט החשבון, ב״מכשירים״, אפשר לבחור איפה Stella תעבוד, לאפשר עבודה במחשב או להוסיף טלפון." },
+        ],
+        more: ["כשגוללים למעלה בצ׳אט, הכפתורים שמתחת לתיבת ההודעה מקבלים רקע משלהם כדי שהכיתוב יישאר קריא.", "ל״מחברים״ יש עכשיו עמוד משלו ב״הגדרות״.", "עדכונים מותקנים ברגע שהם מוכנים. אם עדכון ממתין להפסקה שלך מהעבודה במחשב, הכפתור ״עדכן״ מציג את הסיבה ומאפשר להתקין אותו מיד.", "דפים ופתקים ש־Stella שולחת אליהם קישורים נפתחים במכשירים האחרים שלך עם התמונות, העיצוב והסרטונים.", "תצוגות שמורות מציגות עכשיו גם תמונות מ־Drive שמשמשות כרקע.", "דפים עם נתונים בזמן אמת חוזרים להתעדכן מעצמם אחרי תקלה קצרה בשרת.", "משימות בענן שומרות את הקבצים שלהן כל חמש דקות בזמן העבודה."],
+      },
+    },
+  },
+  {
+    date: "2026-12-16",
+    release: 114,
+    at: "2026-12-16T23:37:50.000Z",
+    title: "Your files on every computer",
+    summary: "Open a file Stella links to on another computer, play videos right in a View, and let Stella update while tasks are running.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Open files on another computer", text: "If Stella links to a file in a reply or a View, you can open it on your other computers too. No need to copy it to Drive yourself." },
+      { title: "Pictures, audio and video in Views", text: "See pictures from Drive and play audio and video without leaving the View." },
+      { title: "Automatic updates", text: "When you step away from Stella, updates now go in by themselves even if tasks are still running." },
+    ],
+    more: ["In Files, you can clear the copies Stella makes for links without deleting the originals.", "If a reply stalls or your message gets no answer, Stella now says so instead of waiting.", "The working mark in chat keeps moving until Stella finishes.", "A long chat opens at the newest message even on a slow connection.", "As you dictate a long message, the message box scrolls with your words unless you scroll back up.", "When you pick an option in a reply, your choice stays marked on every device.", "If a cloud task can't save its files, Stella keeps them and tries again."],
+    translations: {
+      es: {
+        title: "Tus archivos en todos tus ordenadores",
+        summary: "Abre en otro ordenador los archivos que enlaza Stella, reproduce vídeos en una Vista y deja que Stella se actualice mientras hay tareas en marcha.",
+        highlights: [
+          { title: "Abre archivos en otro ordenador", text: "Si Stella incluye un enlace a un archivo en una respuesta o una Vista, también puedes abrirlo en tus otros ordenadores. No hace falta que lo copies a Drive." },
+          { title: "Imágenes, audio y vídeo en las Vistas", text: "Mira imágenes de Drive y reproduce audio y vídeo sin salir de la Vista." },
+          { title: "Actualizaciones automáticas", text: "Cuando dejas de usar Stella un rato, las actualizaciones se instalan solas aunque haya tareas en marcha." },
+        ],
+        more: ["En Archivos puedes borrar las copias que Stella crea para los enlaces sin eliminar los originales.", "Si una respuesta se atasca o tu mensaje se queda sin respuesta, Stella te avisa en vez de seguir esperando.", "El indicador de actividad del chat sigue moviéndose hasta que Stella termina.", "Los chats largos se abren en el último mensaje incluso con una conexión lenta.", "Al dictar un mensaje largo, el cuadro de texto se desplaza al ritmo de tus palabras, salvo que te desplaces hacia arriba.", "Si eliges una opción en una respuesta, queda marcada en todos tus dispositivos.", "Si una tarea en la nube no puede guardar sus archivos, Stella los conserva y vuelve a intentarlo."],
+      },
+      fr: {
+        title: "Vos fichiers sur tous vos ordinateurs",
+        summary: "Ouvrez sur un autre ordinateur les fichiers liés par Stella, regardez des vidéos dans une Vue et laissez Stella se mettre à jour pendant les tâches.",
+        highlights: [
+          { title: "Ouvrir un fichier sur un autre ordinateur", text: "Si Stella ajoute un lien vers un fichier dans une réponse ou une Vue, vous pouvez aussi l’ouvrir sur vos autres ordinateurs. Inutile de le copier vous-même sur Drive." },
+          { title: "Images, son et vidéo dans les Vues", text: "Affichez les images de Drive et lisez des fichiers audio et vidéo sans quitter la Vue." },
+          { title: "Mises à jour automatiques", text: "Quand vous laissez Stella de côté, les mises à jour s’installent toutes seules, même si des tâches sont en cours." },
+        ],
+        more: ["Dans Fichiers, vous pouvez effacer les copies que Stella crée pour les liens sans supprimer les originaux.", "Si une réponse se bloque ou si votre message reste sans réponse, Stella vous prévient au lieu d’attendre.", "L’indicateur d’activité du chat reste animé jusqu’à ce que Stella ait terminé.", "Même avec une connexion lente, une longue conversation s’ouvre sur le dernier message.", "Quand vous dictez un long message, la zone de saisie défile au fil de vos mots, sauf si vous remontez dans le texte.", "L’option que vous choisissez dans une réponse reste cochée sur tous vos appareils.", "Si une tâche dans le cloud ne peut pas enregistrer ses fichiers, Stella les conserve et réessaie."],
+      },
+      de: {
+        title: "Deine Dateien auf jedem Computer",
+        summary: "Öffne von Stella verlinkte Dateien auf einem anderen Computer, spiele Videos direkt in einer Ansicht ab und lass Stella auch bei laufenden Aufgaben Updates installieren.",
+        highlights: [
+          { title: "Dateien auf einem anderen Computer öffnen", text: "Verlinkt Stella in einer Antwort oder Ansicht eine Datei, kannst du sie auch auf deinen anderen Computern öffnen. Du musst sie nicht selbst in Drive kopieren." },
+          { title: "Bilder, Audio und Video in Ansichten", text: "Sieh dir Bilder aus Drive an und spiele Audio und Videos ab, ohne die Ansicht zu verlassen." },
+          { title: "Automatische Updates", text: "Wenn du Stella eine Weile nicht benutzt, werden Updates von selbst installiert, auch wenn noch Aufgaben laufen." },
+        ],
+        more: ["Unter „Dateien“ kannst du die Kopien löschen, die Stella für Links erstellt, ohne die Originale zu löschen.", "Wenn eine Antwort hängen bleibt oder deine Nachricht unbeantwortet bleibt, sagt Stella dir Bescheid, statt weiter zu warten.", "Die Aktivitätsanzeige im Chat bewegt sich, bis Stella fertig ist.", "Auch bei einer langsamen Verbindung öffnet sich ein langer Chat bei der neuesten Nachricht.", "Beim Diktieren einer langen Nachricht scrollt das Eingabefeld mit, es sei denn, du scrollst nach oben.", "Wählst du in einer Antwort eine Option aus, bleibt sie auf allen Geräten markiert.", "Kann eine Cloud-Aufgabe ihre Dateien nicht speichern, behält Stella sie und versucht es erneut."],
+      },
+      it: {
+        title: "I tuoi file su ogni computer",
+        summary: "Apri su un altro computer i file a cui Stella rimanda, guarda i video direttamente in una Vista e lascia che Stella si aggiorni mentre le attività sono in corso.",
+        highlights: [
+          { title: "Apri i file su un altro computer", text: "Se Stella inserisce un link a un file in una risposta o in una Vista, puoi aprirlo anche sugli altri tuoi computer. Non serve copiarlo su Drive." },
+          { title: "Immagini, audio e video nelle Viste", text: "Guarda le immagini di Drive e riproduci audio e video senza uscire dalla Vista." },
+          { title: "Aggiornamenti automatici", text: "Quando smetti di usare Stella per un po’, gli aggiornamenti si installano da soli anche se ci sono attività in corso." },
+        ],
+        more: ["In File puoi eliminare le copie che Stella crea per i link senza cancellare gli originali.", "Se una risposta si blocca o un messaggio resta senza risposta, Stella ti avvisa invece di aspettare.", "L’indicatore di attività nella chat continua a muoversi finché Stella non ha finito.", "Anche con una connessione lenta, le chat lunghe si aprono sull’ultimo messaggio.", "Quando detti un messaggio lungo, il testo scorre man mano che parli, a meno che non torni verso l’alto.", "Se scegli un’opzione in una risposta, resta selezionata su tutti i dispositivi.", "Se un’attività nel cloud non riesce a salvare i file, Stella li conserva e riprova."],
+      },
+      pt: {
+        title: "Seus arquivos em todos os computadores",
+        summary: "Abra em outro computador os arquivos que a Stella envia por link, assista a vídeos em uma Visualização e deixe a Stella se atualizar enquanto as tarefas estão em andamento.",
+        highlights: [
+          { title: "Abra arquivos em outro computador", text: "Se a Stella incluir um link para um arquivo em uma resposta ou Visualização, você também poderá abri-lo nos seus outros computadores. Não é preciso copiá-lo para o Drive." },
+          { title: "Imagens, áudio e vídeo nas Visualizações", text: "Veja imagens do Drive e reproduza áudio e vídeo sem sair da Visualização." },
+          { title: "Atualizações automáticas", text: "Quando você para de usar a Stella por um tempo, as atualizações são instaladas automaticamente, mesmo com tarefas em andamento." },
+        ],
+        more: ["Em Arquivos, você pode apagar as cópias que a Stella cria para os links sem excluir os originais.", "Se uma resposta travar ou sua mensagem ficar sem resposta, a Stella avisa em vez de continuar esperando.", "O indicador de atividade no chat continua se mexendo até a Stella terminar.", "Mesmo com uma conexão lenta, as conversas longas abrem na mensagem mais recente.", "Ao ditar uma mensagem longa, a caixa de texto acompanha sua fala, a menos que você role para cima.", "Quando você escolhe uma opção em uma resposta, ela fica marcada em todos os dispositivos.", "Se uma tarefa na nuvem não conseguir salvar os arquivos, a Stella os mantém e tenta de novo."],
+      },
+      nl: {
+        title: "Je bestanden op elke computer",
+        summary: "Open bestanden waar Stella naar linkt op een andere computer, speel video’s af in een Weergave en laat Stella updates installeren terwijl er taken lopen.",
+        highlights: [
+          { title: "Bestanden openen op een andere computer", text: "Zet Stella een link naar een bestand in een antwoord of Weergave? Dan kun je het ook op je andere computers openen. Je hoeft het niet zelf naar Drive te kopiëren." },
+          { title: "Afbeeldingen, audio en video in Weergaven", text: "Bekijk afbeeldingen uit Drive en speel audio en video af zonder de Weergave te verlaten." },
+          { title: "Automatische updates", text: "Als je Stella even niet gebruikt, worden updates vanzelf geïnstalleerd, ook als er nog taken lopen." },
+        ],
+        more: ["In Bestanden kun je de kopieën die Stella voor links maakt wissen zonder de originelen te verwijderen.", "Als een antwoord blijft hangen of je bericht onbeantwoord blijft, laat Stella het je weten in plaats van te wachten.", "De activiteitsindicator in de chat blijft bewegen tot Stella klaar is.", "Ook bij een trage verbinding opent een lange chat bij het nieuwste bericht.", "Als je een lang bericht dicteert, scrolt het tekstvak met je woorden mee, tenzij je zelf omhoog scrolt.", "Kies je een optie in een antwoord, dan blijft die op al je apparaten gemarkeerd.", "Als een cloudtaak de bestanden niet kan opslaan, bewaart Stella ze en probeert het opnieuw."],
+      },
+      ru: {
+        title: "Ваши файлы на любом компьютере",
+        summary: "Открывайте файлы по ссылкам от Stella на другом компьютере, смотрите видео прямо в Представлении и обновляйте Stella, пока задачи выполняются.",
+        highlights: [
+          { title: "Открывайте файлы на другом компьютере", text: "Если Stella добавит ссылку на файл в ответ или Представление, вы сможете открыть его и на других своих компьютерах. Копировать файл в Drive вручную не нужно." },
+          { title: "Изображения, аудио и видео в Представлениях", text: "Смотрите изображения из Drive, слушайте аудио и смотрите видео, не выходя из Представления." },
+          { title: "Автоматические обновления", text: "Когда вы на время отвлекаетесь от Stella, обновления устанавливаются сами, даже если задачи ещё выполняются." },
+        ],
+        more: ["В разделе «Файлы» можно удалить копии, которые Stella создаёт для ссылок, не затронув оригиналы.", "Если ответ завис или сообщение осталось без ответа, Stella сообщит об этом, а не будет ждать дальше.", "Индикатор в чате движется, пока Stella не закончит работу.", "Даже при медленном соединении длинный чат открывается на последнем сообщении.", "Когда вы диктуете длинное сообщение, текст прокручивается вслед за вашими словами, если только вы не прокрутите его вверх.", "Выбранный в ответе вариант остаётся отмеченным на всех устройствах.", "Если облачной задаче не удаётся сохранить файлы, Stella оставляет их у себя и повторяет попытку."],
+      },
+      ja: {
+        title: "どのパソコンでも自分のファイルを",
+        summary: "Stella がリンクしたファイルを別のパソコンで開いたり、ビューで動画を再生したりできます。タスクの実行中も Stella は自動で更新されます。",
+        highlights: [
+          { title: "別のパソコンでファイルを開く", text: "Stella が返信やビューに載せたリンクから、ほかのパソコンでもファイルを開けます。自分で Drive にコピーする必要はありません。" },
+          { title: "ビューで画像・音声・動画を楽しむ", text: "ビューを開いたまま、Drive の画像を見たり、音声や動画を再生したりできます。" },
+          { title: "自動更新", text: "Stella をしばらく操作しないと、タスクの実行中でも更新が自動で適用されます。" },
+        ],
+        more: ["「ファイル」では、元のファイルを残したまま、Stella がリンク用に作ったコピーを削除できます。", "返信が途中で止まったり、メッセージに返事がなかったりすると、Stella は待ち続けずにそのことをお知らせします。", "チャットの作業中マークが、Stella の作業が終わるまで動き続けます。", "通信が遅くても、長いチャットは最新のメッセージの位置で開きます。", "長いメッセージを音声で入力すると、話すのに合わせて入力欄がスクロールします。自分で上にスクロールすると止まります。", "返信の中で選んだ項目は、どのデバイスでも選択されたままになります。", "クラウドのタスクでファイルを保存できなかった場合、Stella はファイルを保持してもう一度保存を試みます。"],
+      },
+      "zh-Hans": {
+        title: "在每台电脑上打开你的文件",
+        summary: "在另一台电脑上打开 Stella 链接的文件，直接在视图里播放视频，还能让 Stella 在任务运行时自动更新。",
+        highlights: [
+          { title: "在另一台电脑上打开文件", text: "如果 Stella 在回复或视图中放了文件链接，你也可以在自己的其他电脑上打开文件，不必自己复制到 Drive。" },
+          { title: "视图里的图片、音频和视频", text: "不用离开视图，就能查看 Drive 中的图片，播放音频和视频。" },
+          { title: "自动更新", text: "当你暂时不使用 Stella 时，即使还有任务在运行，更新也会自动安装。" },
+        ],
+        more: ["在“文件”中，你可以清除 Stella 为链接创建的副本，不会删掉原件。", "如果回复卡住了，或你的消息没有得到回复，Stella 会告诉你，而不是一直等下去。", "聊天中的工作指示图标会一直动到 Stella 完成工作。", "即使网速很慢，打开很长的聊天时也会直接显示最新消息。", "语音输入长消息时，输入框会跟着你说的话滚动，除非你手动向上滚动。", "在回复中选定一个选项后，所有设备上都会保留选中标记。", "如果云端任务无法保存文件，Stella 会保留文件并再次尝试。"],
+      },
+      "zh-Hant": {
+        title: "在每台電腦上開啟你的檔案",
+        summary: "在另一台電腦上開啟 Stella 連結的檔案，直接在檢視中播放影片，還能讓 Stella 在任務執行時自動更新。",
+        highlights: [
+          { title: "在另一台電腦上開啟檔案", text: "如果 Stella 在回覆或檢視中附上檔案連結，你也能在自己的其他電腦上開啟檔案，不必自己複製到 Drive。" },
+          { title: "檢視中的圖片、音訊和影片", text: "不用離開檢視，就能查看 Drive 中的圖片，播放音訊和影片。" },
+          { title: "自動更新", text: "當你暫時不使用 Stella 時，即使還有任務在執行，更新也會自動安裝。" },
+        ],
+        more: ["在「檔案」中，你可以清除 Stella 為連結建立的副本，不會刪除原始檔案。", "如果回覆卡住，或你的訊息沒有得到回覆，Stella 會告訴你，不再一直等下去。", "聊天中的工作指示圖示會持續動到 Stella 完成工作為止。", "即使網路很慢，開啟很長的對話時也會直接顯示最新訊息。", "用語音輸入長訊息時，輸入框會隨著你說的話捲動，除非你手動往上捲動。", "在回覆中選定一個選項後，所有裝置都會保留選取標記。", "如果雲端任務無法儲存檔案，Stella 會保留檔案並再次嘗試。"],
+      },
+      ko: {
+        title: "어느 컴퓨터에서나 내 파일 열기",
+        summary: "Stella가 링크한 파일을 다른 컴퓨터에서 열고, 뷰에서 바로 동영상을 재생하세요. 작업이 진행 중이어도 Stella가 자동으로 업데이트됩니다.",
+        highlights: [
+          { title: "다른 컴퓨터에서 파일 열기", text: "Stella가 답변이나 뷰에 파일 링크를 넣으면 다른 컴퓨터에서도 파일을 열 수 있어요. 직접 Drive에 복사할 필요가 없어요." },
+          { title: "뷰에서 사진, 오디오, 동영상 보기", text: "뷰를 벗어나지 않고 Drive의 사진을 보고 오디오와 동영상을 재생할 수 있어요." },
+          { title: "자동 업데이트", text: "Stella를 잠시 사용하지 않으면 작업이 진행 중이어도 업데이트가 자동으로 설치돼요." },
+        ],
+        more: ["파일에서 원본은 그대로 두고 Stella가 링크용으로 만든 사본만 삭제할 수 있어요.", "답변이 멈추거나 메시지에 답이 오지 않으면 Stella가 계속 기다리는 대신 알려 줘요.", "채팅의 작업 중 표시가 Stella가 일을 마칠 때까지 계속 움직여요.", "연결이 느려도 긴 채팅을 열면 최신 메시지가 바로 보여요.", "긴 메시지를 받아쓰기로 입력할 때 직접 위로 스크롤하지 않는 한 말하는 내용에 맞춰 입력창이 스크롤돼요.", "답변에서 선택한 항목은 모든 기기에서 선택된 상태로 유지돼요.", "클라우드 작업에서 파일을 저장하지 못하면 Stella가 파일을 보관하고 다시 시도해요."],
+      },
+      pl: {
+        title: "Twoje pliki na każdym komputerze",
+        summary: "Otwieraj pliki z linków od Stelli na innym komputerze, oglądaj filmy w Widoku i pozwól Stelli aktualizować się w trakcie zadań.",
+        highlights: [
+          { title: "Otwieraj pliki na innym komputerze", text: "Jeśli Stella doda link do pliku w odpowiedzi lub Widoku, otworzysz go też na innych swoich komputerach. Nie musisz samodzielnie kopiować pliku do Drive." },
+          { title: "Obrazy, dźwięk i wideo w Widokach", text: "Oglądaj obrazy z Drive i odtwarzaj dźwięk oraz filmy bez wychodzenia z Widoku." },
+          { title: "Automatyczne aktualizacje", text: "Gdy przez chwilę nie korzystasz ze Stelli, aktualizacje instalują się same, nawet jeśli zadania nadal trwają." },
+        ],
+        more: ["W sekcji Pliki możesz usunąć kopie tworzone przez Stellę na potrzeby linków, nie usuwając oryginałów.", "Jeśli odpowiedź utknie lub wiadomość pozostanie bez odpowiedzi, Stella da Ci znać, zamiast dalej czekać.", "Wskaźnik pracy na czacie porusza się, dopóki Stella nie skończy.", "Nawet przy wolnym połączeniu długi czat otwiera się na najnowszej wiadomości.", "Gdy dyktujesz długą wiadomość, pole tekstowe przewija się w miarę mówienia, chyba że przewiniesz je w górę.", "Opcja wybrana w odpowiedzi pozostaje zaznaczona na wszystkich urządzeniach.", "Jeśli zadanie w chmurze nie może zapisać plików, Stella zachowuje je i próbuje ponownie."],
+      },
+      sv: {
+        title: "Dina filer på alla datorer",
+        summary: "Öppna filer som Stella länkar till på en annan dator, spela upp videor direkt i en Vy och låt Stella uppdateras medan uppgifter körs.",
+        highlights: [
+          { title: "Öppna filer på en annan dator", text: "Om Stella länkar till en fil i ett svar eller en Vy kan du öppna den på dina andra datorer också. Du behöver inte kopiera den till Drive själv." },
+          { title: "Bilder, ljud och video i Vyer", text: "Se bilder från Drive och spela upp ljud och video utan att lämna Vyn." },
+          { title: "Automatiska uppdateringar", text: "När du tar en paus från Stella installeras uppdateringar av sig själva även om uppgifter fortfarande körs." },
+        ],
+        more: ["I Filer kan du ta bort kopiorna som Stella skapar för länkar utan att radera originalen.", "Om ett svar fastnar eller ditt meddelande blir utan svar säger Stella till i stället för att vänta.", "Aktivitetsindikatorn i chatten fortsätter att röra sig tills Stella är klar.", "Även med en långsam anslutning öppnas en lång chatt vid det senaste meddelandet.", "När du dikterar ett långt meddelande rullar textfältet med medan du pratar, om du inte själv rullar uppåt.", "När du väljer ett alternativ i ett svar förblir det markerat på alla enheter.", "Om en molnuppgift inte kan spara sina filer behåller Stella dem och försöker igen."],
+      },
+      nb: {
+        title: "Filene dine på alle datamaskiner",
+        summary: "Åpne filer Stella lenker til på en annen datamaskin, spill av videoer rett i en Visning og la Stella oppdatere seg mens oppgaver kjører.",
+        highlights: [
+          { title: "Åpne filer på en annen datamaskin", text: "Hvis Stella lenker til en fil i et svar eller en Visning, kan du også åpne den på de andre datamaskinene dine. Du trenger ikke kopiere den til Drive selv." },
+          { title: "Bilder, lyd og video i Visninger", text: "Se bilder fra Drive og spill av lyd og video uten å forlate Visningen." },
+          { title: "Automatiske oppdateringer", text: "Når du tar en pause fra Stella, installeres oppdateringer automatisk selv om oppgaver fortsatt kjører." },
+        ],
+        more: ["I Filer kan du fjerne kopiene Stella lager til lenker uten å slette originalene.", "Hvis et svar stopper opp eller meldingen din blir stående ubesvart, sier Stella fra i stedet for å vente.", "Aktivitetsindikatoren i chatten fortsetter å bevege seg til Stella er ferdig.", "Selv med treg forbindelse åpnes en lang chat på den nyeste meldingen.", "Når du dikterer en lang melding, ruller tekstfeltet i takt med det du sier, med mindre du ruller opp selv.", "Når du velger et alternativ i et svar, forblir det merket på alle enhetene dine.", "Hvis en skyoppgave ikke får lagret filene sine, beholder Stella dem og prøver igjen."],
+      },
+      da: {
+        title: "Dine filer på alle computere",
+        summary: "Åbn filer, som Stella linker til, på en anden computer, afspil videoer direkte i en Visning, og lad Stella opdatere, mens opgaver kører.",
+        highlights: [
+          { title: "Åbn filer på en anden computer", text: "Hvis Stella linker til en fil i et svar eller en Visning, kan du også åbne den på dine andre computere. Du behøver ikke selv kopiere den til Drive." },
+          { title: "Billeder, lyd og video i Visninger", text: "Se billeder fra Drive, og afspil lyd og video uden at forlade Visningen." },
+          { title: "Automatiske opdateringer", text: "Når du holder en pause fra Stella, installeres opdateringer af sig selv, selvom der stadig kører opgaver." },
+        ],
+        more: ["I Filer kan du fjerne de kopier, Stella laver til links, uden at slette originalerne.", "Hvis et svar går i stå, eller din besked ikke får et svar, siger Stella til i stedet for at vente.", "Aktivitetsindikatoren i chatten bevæger sig, indtil Stella er færdig.", "Selv med en langsom forbindelse åbner en lang chat ved den nyeste besked.", "Når du dikterer en lang besked, ruller tekstfeltet i takt med dine ord, medmindre du selv ruller op.", "Når du vælger en mulighed i et svar, forbliver den markeret på alle dine enheder.", "Hvis en opgave i skyen ikke kan gemme sine filer, beholder Stella dem og prøver igen."],
+      },
+      fi: {
+        title: "Tiedostosi kaikilla tietokoneillasi",
+        summary: "Avaa Stellan linkittämä tiedosto toisella tietokoneella, katso videoita suoraan Näkymässä ja anna Stellan päivittyä tehtävien aikana.",
+        highlights: [
+          { title: "Avaa tiedostoja toisella tietokoneella", text: "Jos Stella lisää tiedostolinkin vastaukseen tai Näkymään, voit avata tiedoston myös muilla tietokoneillasi. Sinun ei tarvitse kopioida sitä itse Driveen." },
+          { title: "Kuvat, ääni ja videot Näkymissä", text: "Katsele Driven kuvia ja toista ääntä ja videoita poistumatta Näkymästä." },
+          { title: "Automaattiset päivitykset", text: "Kun pidät tauon Stellan käytöstä, päivitykset asentuvat itsestään, vaikka tehtäviä olisi vielä käynnissä." },
+        ],
+        more: ["Tiedostot-osiossa voit poistaa Stellan linkkejä varten tekemät kopiot poistamatta alkuperäisiä tiedostoja.", "Jos vastaus jumittuu tai viestisi jää ilman vastausta, Stella ilmoittaa siitä eikä jää odottamaan.", "Keskustelun työskentelymerkki liikkuu, kunnes Stella on valmis.", "Pitkä keskustelu avautuu uusimman viestin kohdalta myös hitaalla yhteydellä.", "Kun sanelet pitkää viestiä, tekstikenttä vierii puheesi tahdissa, ellet itse vieritä ylöspäin.", "Vastauksesta valitsemasi vaihtoehto pysyy merkittynä kaikilla laitteillasi.", "Jos pilvitehtävä ei pysty tallentamaan tiedostojaan, Stella säilyttää ne ja yrittää uudelleen."],
+      },
+      cs: {
+        title: "Vaše soubory na každém počítači",
+        summary: "Otevřete soubor z odkazu od Stelly na jiném počítači, přehrávejte videa přímo v Zobrazení a nechte Stellu aktualizovat i během práce na úkolech.",
+        highlights: [
+          { title: "Otevírejte soubory na jiném počítači", text: "Pokud Stella vloží odkaz na soubor do odpovědi nebo Zobrazení, můžete soubor otevřít i na svých dalších počítačích. Nemusíte ho sami kopírovat do Drive." },
+          { title: "Obrázky, zvuk a video v Zobrazeních", text: "Prohlížejte si obrázky z Drive a přehrávejte zvuk a video přímo v Zobrazení." },
+          { title: "Automatické aktualizace", text: "Když Stellu chvíli nepoužíváte, aktualizace se nainstalují samy, i když ještě běží úkoly." },
+        ],
+        more: ["V části Soubory můžete odstranit kopie, které Stella vytváří pro odkazy, aniž byste smazali originály.", "Když se odpověď zasekne nebo vaše zpráva zůstane bez odpovědi, Stella vám dá vědět, místo aby dál čekala.", "Ukazatel aktivity v chatu se pohybuje, dokud Stella práci nedokončí.", "I při pomalém připojení se dlouhý chat otevře u nejnovější zprávy.", "Když diktujete dlouhou zprávu, textové pole se posouvá podle toho, jak mluvíte, pokud sami neposunete text nahoru.", "Možnost vybraná v odpovědi zůstane označená na všech zařízeních.", "Když se úkolu v cloudu nepodaří uložit soubory, Stella je uchová a zkusí to znovu."],
+      },
+      el: {
+        title: "Τα αρχεία σου σε κάθε υπολογιστή",
+        summary: "Άνοιξε αρχεία από συνδέσμους της Stella σε άλλον υπολογιστή, δες βίντεο σε μια Προβολή και άφησε τη Stella να ενημερώνεται ενώ εκτελούνται εργασίες.",
+        highlights: [
+          { title: "Άνοιξε αρχεία σε άλλον υπολογιστή", text: "Αν η Stella βάλει σύνδεσμο προς ένα αρχείο σε απάντηση ή Προβολή, μπορείς να το ανοίξεις και στους άλλους υπολογιστές σου. Δεν χρειάζεται να το αντιγράψεις στο Drive." },
+          { title: "Εικόνες, ήχος και βίντεο στις Προβολές", text: "Δες εικόνες από το Drive και παίξε αρχεία ήχου και βίντεο χωρίς να φύγεις από την Προβολή." },
+          { title: "Αυτόματες ενημερώσεις", text: "Όταν σταματάς για λίγο να χρησιμοποιείς τη Stella, οι ενημερώσεις εγκαθίστανται αυτόματα, ακόμα κι αν εκτελούνται εργασίες." },
+        ],
+        more: ["Στα Αρχεία μπορείς να διαγράψεις τα αντίγραφα που φτιάχνει η Stella για τους συνδέσμους χωρίς να διαγράψεις τα πρωτότυπα.", "Αν μια απάντηση κολλήσει ή το μήνυμά σου μείνει αναπάντητο, η Stella σε ενημερώνει αντί να περιμένει.", "Η ένδειξη δραστηριότητας στη συνομιλία συνεχίζει να κινείται μέχρι να τελειώσει η Stella.", "Ακόμα και με αργή σύνδεση, μια μεγάλη συνομιλία ανοίγει στο πιο πρόσφατο μήνυμα.", "Όταν υπαγορεύεις ένα μεγάλο μήνυμα, το πεδίο κειμένου κυλά όσο μιλάς, εκτός αν κάνεις κύλιση προς τα πάνω.", "Η επιλογή που κάνεις σε μια απάντηση παραμένει σημειωμένη σε όλες τις συσκευές σου.", "Αν μια εργασία στο cloud δεν μπορεί να αποθηκεύσει τα αρχεία της, η Stella τα κρατά και δοκιμάζει ξανά."],
+      },
+      tr: {
+        title: "Dosyalarınız her bilgisayarda",
+        summary: "Stella’nın bağlantı verdiği dosyaları başka bir bilgisayarda açın, videoları doğrudan Görünüm içinde oynatın ve görevler sürerken Stella’nın güncellenmesine izin verin.",
+        highlights: [
+          { title: "Dosyaları başka bir bilgisayarda açın", text: "Stella bir yanıta veya Görünüme dosya bağlantısı eklediğinde dosyayı diğer bilgisayarlarınızda da açabilirsiniz. Drive’a kendiniz kopyalamanız gerekmez." },
+          { title: "Görünümlerde resim, ses ve video", text: "Görünümden ayrılmadan Drive’daki resimlere bakın, ses ve video dosyalarını oynatın." },
+          { title: "Otomatik güncellemeler", text: "Stella’yı kullanmaya ara verdiğinizde görevler hâlâ sürse bile güncellemeler kendiliğinden yüklenir." },
+        ],
+        more: ["Dosyalar bölümünde, Stella’nın bağlantılar için oluşturduğu kopyaları asıl dosyaları silmeden kaldırabilirsiniz.", "Bir yanıt takılırsa veya mesajınız yanıtsız kalırsa Stella beklemek yerine size haber verir.", "Sohbetteki çalışma göstergesi Stella işini bitirene kadar hareket eder.", "Bağlantı yavaş olsa bile uzun sohbetler en yeni mesajdan açılır.", "Sesle uzun bir mesaj yazarken siz yukarı kaydırmadıkça mesaj kutusu konuşmanızı takip eder.", "Bir yanıtta seçtiğiniz seçenek tüm cihazlarınızda işaretli kalır.", "Buluttaki bir görev dosyalarını kaydedemezse Stella dosyaları saklar ve tekrar dener."],
+      },
+      ro: {
+        title: "Fișierele tale pe orice computer",
+        summary: "Deschide pe alt computer fișierele către care Stella trimite linkuri, redă videoclipuri direct într-o Vizualizare și lasă Stella să se actualizeze în timp ce rulează sarcini.",
+        highlights: [
+          { title: "Deschide fișiere pe alt computer", text: "Dacă Stella include un link către un fișier într-un răspuns sau într-o Vizualizare, îl poți deschide și pe celelalte computere ale tale. Nu trebuie să-l copiezi tu în Drive." },
+          { title: "Imagini, sunet și video în Vizualizări", text: "Vezi imagini din Drive și redă fișiere audio și video fără să ieși din Vizualizare." },
+          { title: "Actualizări automate", text: "Când iei o pauză de la Stella, actualizările se instalează singure chiar dacă încă rulează sarcini." },
+        ],
+        more: ["În Fișiere poți șterge copiile create de Stella pentru linkuri fără să ștergi originalele.", "Dacă un răspuns se blochează sau mesajul tău rămâne fără răspuns, Stella te anunță în loc să mai aștepte.", "Indicatorul de activitate din chat se mișcă până când Stella termină.", "Chiar și cu o conexiune lentă, o conversație lungă se deschide la cel mai recent mesaj.", "Când dictezi un mesaj lung, textul se derulează pe măsură ce vorbești, dacă nu derulezi tu în sus.", "Opțiunea aleasă într-un răspuns rămâne bifată pe toate dispozitivele tale.", "Dacă o sarcină din cloud nu își poate salva fișierele, Stella le păstrează și încearcă din nou."],
+      },
+      hu: {
+        title: "A fájljaid minden számítógépeden",
+        summary: "Nyisd meg a Stella által belinkelt fájlokat másik gépen, játssz le videókat közvetlenül a Nézetben, és hagyd, hogy Stella futó feladatok mellett is frissüljön.",
+        highlights: [
+          { title: "Fájlok megnyitása másik gépen", text: "Ha Stella egy fájlra mutató linket tesz egy válaszba vagy Nézetbe, a többi gépeden is megnyithatod a fájlt. Nem kell magadnak a Drive-ra másolnod." },
+          { title: "Képek, hang és videó a Nézetekben", text: "A Nézetből való kilépés nélkül megnézheted a Drive-on tárolt képeket, és lejátszhatsz hangfájlokat és videókat." },
+          { title: "Automatikus frissítések", text: "Ha egy ideig nem használod Stellát, a frissítések maguktól települnek, akkor is, ha még futnak feladatok." },
+        ],
+        more: ["A Fájlok között az eredeti fájlok törlése nélkül eltávolíthatod a Stella által a linkekhez készített másolatokat.", "Ha egy válasz elakad, vagy az üzeneted válasz nélkül marad, Stella várakozás helyett szól.", "A csevegésben a munka jelzője addig mozog, amíg Stella végez.", "A hosszú beszélgetések lassú kapcsolat esetén is a legújabb üzenetnél nyílnak meg.", "Ha hosszú üzenetet diktálsz, a szövegmező követi a szavaidat, hacsak nem görgetsz feljebb.", "A válaszban kiválasztott lehetőség minden eszközödön bejelölve marad.", "Ha egy felhőben futó feladat nem tudja menteni a fájljait, Stella megőrzi őket, és újra próbálkozik."],
+      },
+      ar: {
+        title: "ملفاتك على كل أجهزة الكمبيوتر",
+        summary: "افتح الملفات التي تضع Stella روابطها على جهاز كمبيوتر آخر، وشاهد الفيديو مباشرةً في أي عرض، واسمح بتحديث Stella تلقائيًا أثناء تنفيذ المهام.",
+        highlights: [
+          { title: "فتح الملفات على كمبيوتر آخر", text: "إذا أضافت Stella رابطًا لملف في رد أو عرض، يمكنك فتحه على أجهزة الكمبيوتر الأخرى أيضًا. لا حاجة لنسخه بنفسك إلى Drive." },
+          { title: "الصور والصوت والفيديو في العروض", text: "شاهد صورك من Drive وشغّل الصوت والفيديو من دون مغادرة العرض." },
+          { title: "التحديثات التلقائية", text: "عندما تتوقف عن استخدام Stella لبعض الوقت، تُثبَّت التحديثات تلقائيًا حتى لو كانت هناك مهام قيد التنفيذ." },
+        ],
+        more: ["في «الملفات»، يمكنك حذف النسخ التي تنشئها Stella للروابط من دون حذف الملفات الأصلية.", "إذا تعثّر الرد أو بقيت رسالتك بلا إجابة، تخبرك Stella بذلك بدلًا من الانتظار.", "يظل مؤشر العمل في المحادثة متحركًا إلى أن تنتهي Stella.", "تُفتح المحادثات الطويلة عند أحدث رسالة حتى لو كان الاتصال بطيئًا.", "عند إملاء رسالة طويلة، يتحرك النص في مربع الرسالة مع كلامك ما لم تمرّر إلى أعلى.", "عندما تختار أحد الخيارات في رد، يظل اختيارك محددًا على جميع أجهزتك.", "إذا تعذّر على مهمة سحابية حفظ ملفاتها، تحتفظ بها Stella وتحاول مجددًا."],
+      },
+      hi: {
+        title: "हर कंप्यूटर पर आपकी फ़ाइलें",
+        summary: "Stella के दिए लिंक से दूसरे कंप्यूटर पर फ़ाइल खोलें, सीधे व्यू में वीडियो चलाएँ और काम चलते हुए भी Stella को अपडेट होने दें।",
+        highlights: [
+          { title: "दूसरे कंप्यूटर पर फ़ाइलें खोलें", text: "अगर Stella किसी जवाब या व्यू में किसी फ़ाइल का लिंक देती है, तो आप उसे अपने दूसरे कंप्यूटरों पर भी खोल सकते हैं। आपको खुद उसे Drive में कॉपी करने की ज़रूरत नहीं है।" },
+          { title: "व्यू में तस्वीरें, ऑडियो और वीडियो", text: "व्यू से बाहर जाए बिना Drive की तस्वीरें देखें और ऑडियो और वीडियो चलाएँ।" },
+          { title: "अपने आप अपडेट", text: "जब आप कुछ देर के लिए Stella का इस्तेमाल बंद करते हैं, तो काम जारी रहने पर भी अपडेट अपने आप इंस्टॉल हो जाते हैं।" },
+        ],
+        more: ["“फ़ाइलें” में आप मूल फ़ाइलें मिटाए बिना वे कॉपी हटा सकते हैं जो Stella लिंक के लिए बनाती है।", "अगर जवाब अटक जाए या आपके मैसेज का कोई जवाब न आए, तो Stella इंतज़ार करने के बजाय आपको बता देती है।", "चैट में काम जारी होने का निशान तब तक हिलता रहता है जब तक Stella का काम पूरा नहीं हो जाता।", "कनेक्शन धीमा हो तब भी लंबी चैट सबसे नए मैसेज पर खुलती है।", "जब आप बोलकर लंबा मैसेज लिखते हैं, तो मैसेज बॉक्स आपके शब्दों के साथ स्क्रॉल होता रहता है, जब तक कि आप खुद ऊपर स्क्रॉल न करें।", "जवाब में आप जो विकल्प चुनते हैं, वह आपके सभी डिवाइस पर चुना हुआ दिखता है।", "अगर क्लाउड में चल रहा कोई काम अपनी फ़ाइलें सेव नहीं कर पाता, तो Stella उन्हें रखती है और फिर से कोशिश करती है।"],
+      },
+      id: {
+        title: "File Anda di setiap komputer",
+        summary: "Buka file dari tautan Stella di komputer lain, putar video langsung di Tampilan, dan biarkan Stella memperbarui diri saat tugas berjalan.",
+        highlights: [
+          { title: "Buka file di komputer lain", text: "Jika Stella menyertakan tautan file dalam balasan atau Tampilan, Anda juga bisa membukanya di komputer Anda yang lain. Anda tidak perlu menyalinnya sendiri ke Drive." },
+          { title: "Gambar, audio, dan video di Tampilan", text: "Lihat gambar dari Drive serta putar audio dan video tanpa meninggalkan Tampilan." },
+          { title: "Pembaruan otomatis", text: "Saat Anda berhenti menggunakan Stella sejenak, pembaruan terpasang otomatis meski tugas masih berjalan." },
+        ],
+        more: ["Di File, Anda bisa menghapus salinan yang dibuat Stella untuk tautan tanpa menghapus file asli.", "Jika balasan terhenti atau pesan Anda tidak dijawab, Stella akan memberi tahu Anda alih-alih terus menunggu.", "Penanda aktivitas di obrolan terus bergerak hingga Stella selesai bekerja.", "Obrolan panjang terbuka di pesan terbaru meski koneksi lambat.", "Saat Anda mendiktekan pesan panjang, kotak pesan bergulir mengikuti ucapan Anda kecuali jika Anda menggulir ke atas.", "Opsi yang Anda pilih dalam balasan tetap ditandai di semua perangkat Anda.", "Jika tugas di cloud gagal menyimpan file, Stella mempertahankan file tersebut dan mencoba lagi."],
+      },
+      vi: {
+        title: "Tệp của bạn trên mọi máy tính",
+        summary: "Mở tệp từ liên kết Stella gửi trên máy tính khác, phát video ngay trong Chế độ xem và để Stella cập nhật khi các tác vụ vẫn đang chạy.",
+        highlights: [
+          { title: "Mở tệp trên máy tính khác", text: "Nếu Stella chèn liên kết đến một tệp trong câu trả lời hoặc Chế độ xem, bạn cũng có thể mở tệp đó trên các máy tính khác của mình. Bạn không cần tự sao chép tệp vào Drive." },
+          { title: "Hình ảnh, âm thanh và video trong Chế độ xem", text: "Xem ảnh từ Drive, phát âm thanh và video mà không cần rời Chế độ xem." },
+          { title: "Tự động cập nhật", text: "Khi bạn tạm ngừng dùng Stella, các bản cập nhật sẽ tự cài đặt dù vẫn có tác vụ đang chạy." },
+        ],
+        more: ["Trong mục Tệp, bạn có thể xóa các bản sao mà Stella tạo cho liên kết mà không xóa tệp gốc.", "Nếu câu trả lời bị gián đoạn hoặc tin nhắn của bạn không có hồi âm, Stella sẽ báo cho bạn thay vì tiếp tục chờ.", "Biểu tượng đang làm việc trong cuộc trò chuyện liên tục chuyển động cho đến khi Stella làm xong.", "Ngay cả khi kết nối chậm, cuộc trò chuyện dài vẫn mở ở tin nhắn mới nhất.", "Khi bạn đọc một tin nhắn dài để nhập bằng giọng nói, ô tin nhắn sẽ cuộn theo lời bạn nói trừ khi bạn cuộn lên.", "Khi bạn chọn một phương án trong câu trả lời, lựa chọn đó vẫn được đánh dấu trên mọi thiết bị.", "Nếu một tác vụ trên đám mây không lưu được tệp, Stella sẽ giữ lại các tệp đó và thử lại."],
+      },
+      th: {
+        title: "ไฟล์ของคุณบนคอมพิวเตอร์ทุกเครื่อง",
+        summary: "เปิดไฟล์จากลิงก์ที่ Stella ส่งให้บนคอมพิวเตอร์อีกเครื่อง เล่นวิดีโอในมุมมองได้เลย และให้ Stella อัปเดตขณะที่งานยังดำเนินอยู่",
+        highlights: [
+          { title: "เปิดไฟล์บนคอมพิวเตอร์อีกเครื่อง", text: "หาก Stella ใส่ลิงก์ไฟล์ไว้ในคำตอบหรือมุมมอง คุณก็เปิดไฟล์นั้นบนคอมพิวเตอร์เครื่องอื่นของคุณได้โดยไม่ต้องคัดลอกไปยัง Drive เอง" },
+          { title: "รูปภาพ เสียง และวิดีโอในมุมมอง", text: "ดูรูปภาพจาก Drive และเล่นเสียงกับวิดีโอได้โดยไม่ต้องออกจากมุมมอง" },
+          { title: "อัปเดตอัตโนมัติ", text: "เมื่อคุณหยุดใช้ Stella สักพัก ระบบจะติดตั้งอัปเดตให้เองแม้งานยังดำเนินอยู่" },
+        ],
+        more: ["ในส่วนไฟล์ คุณลบสำเนาที่ Stella สร้างไว้สำหรับลิงก์ได้โดยไม่ต้องลบต้นฉบับ", "หากคำตอบค้างหรือข้อความของคุณไม่ได้รับคำตอบ Stella จะแจ้งให้ทราบแทนที่จะรอต่อไป", "สัญลักษณ์การทำงานในแชตจะเคลื่อนไหวจนกว่า Stella จะทำงานเสร็จ", "แม้การเชื่อมต่อจะช้า แชตยาว ๆ ก็จะเปิดที่ข้อความล่าสุด", "เมื่อคุณพูดเพื่อพิมพ์ข้อความยาว ๆ ช่องข้อความจะเลื่อนตามคำพูดของคุณ เว้นแต่คุณจะเลื่อนกลับขึ้นไปเอง", "เมื่อเลือกตัวเลือกในคำตอบ ตัวเลือกนั้นจะยังมีเครื่องหมายกำกับบนอุปกรณ์ทุกเครื่องของคุณ", "หากงานบนคลาวด์บันทึกไฟล์ไม่ได้ Stella จะเก็บไฟล์ไว้แล้วลองอีกครั้ง"],
+      },
+      he: {
+        title: "הקבצים שלך בכל מחשב",
+        summary: "אפשר לפתוח במחשב אחר קובץ ש־Stella קישרה אליו, לנגן סרטונים ישירות בתצוגה ולתת ל־Stella להתעדכן בזמן שמשימות רצות.",
+        highlights: [
+          { title: "פתיחת קבצים במחשב אחר", text: "אם Stella מוסיפה קישור לקובץ בתשובה או בתצוגה, אפשר לפתוח אותו גם במחשבים האחרים שלך. אין צורך להעתיק אותו ל־Drive בעצמך." },
+          { title: "תמונות, שמע ווידאו בתצוגות", text: "אפשר לראות תמונות מ־Drive ולנגן שמע ווידאו בלי לצאת מהתצוגה." },
+          { title: "עדכונים אוטומטיים", text: "כשלוקחים הפסקה מהשימוש ב־Stella, העדכונים מותקנים אוטומטית גם אם משימות עדיין רצות." },
+        ],
+        more: ["ב״קבצים״ אפשר למחוק את העותקים ש־Stella יוצרת עבור קישורים בלי למחוק את הקבצים המקוריים.", "אם תשובה נתקעת או שההודעה שלך נשארת ללא מענה, Stella מודיעה על כך במקום להמשיך לחכות.", "סמל הפעילות בצ׳אט ממשיך לזוז עד ש־Stella מסיימת לעבוד.", "גם בחיבור איטי, שיחה ארוכה נפתחת בהודעה האחרונה.", "בהכתבת הודעה ארוכה, תיבת ההודעה נגללת בקצב הדיבור שלך, אלא אם גוללים חזרה למעלה.", "אפשרות שבחרת בתשובה נשארת מסומנת בכל המכשירים שלך.", "אם משימה בענן לא מצליחה לשמור את הקבצים שלה, Stella שומרת אותם אצלה ומנסה שוב."],
+      },
+    },
+  },
+  {
+    date: "2026-12-16",
+    release: 113,
+    at: "2026-12-16T18:57:58.082Z",
+    title: "Cloud GPUs, and a sharper Browser",
+    summary: "Stella can now rent a powerful graphics card when a job needs one, schedules can use the model you choose, and pages in the Browser panel are sharper.",
+    tags: ["New", "Improvements", "Fixes"],
+    demos: [
+      { id: "cloud-gpu", label: "Asked to make a Lisbon photo sharp enough for a poster, Stella's task rents a cloud GPU, upscales the photo, saves it to Drive and shuts the GPU down, then she replies that it's ready." },
+      { id: "sharp-browser", label: "A Lisbon walking guide open in the Browser panel turns from soft to sharp as a line sweeps across the page." },
+    ],
+    highlights: [
+      { title: "Cloud GPUs", text: "Ask for something that needs a powerful graphics card, and Stella rents one, brings the result back and shuts it down. It counts toward your Stella usage.", demo: "cloud-gpu" },
+      { title: "Pick a model for a schedule", text: "Scheduled tasks can now run on the model you choose. Just say which one when you set it up." },
+      { title: "Sharper Browser", text: "Pages in the Browser panel now show at your screen's full sharpness.", demo: "sharp-browser" },
+    ],
+    more: ["Cloud tasks are more reliable: long or busy ones keep going instead of stopping partway, and very large results come through.", "Cloud tasks no longer stop for budget when you still have enough credit.", "Cloud tasks can use Stella's cloud browser on the first try.", "Closing the tasks list puts the cursor back in the message box, so you can keep typing.", "On an unsteady connection, Stella's installer picks up an interrupted download where it left off.", "Stella closes faster when you quit.", "“Open with” lets you pick which app on your computer opens a file.", "In your Drive folders, you can rename files and drag them into other folders, and “Undo” puts a moved file back.", "“Copy image” now works for JPEG, WebP, GIF and other common formats, not just PNG.", "On Mac and Windows, Stella uses less memory while it's minimized."],
+    translations: {
+      es: {
+        title: "GPU en la nube y un Navegador más nítido",
+        summary: "Stella ya puede alquilar una tarjeta gráfica potente cuando un trabajo la necesita, las tareas programadas pueden usar el modelo que elijas y las páginas del panel Navegador se ven más nítidas.",
+        highlights: [
+          { title: "GPU en la nube", text: "Pide algo que necesite una tarjeta gráfica potente y Stella alquila una, te trae el resultado y la apaga. Cuenta como parte de tu uso de Stella.", demo: "cloud-gpu" },
+          { title: "Elige un modelo para una tarea programada", text: "Las tareas programadas ya pueden funcionar con el modelo que elijas. Solo di cuál quieres al crearlas." },
+          { title: "Un Navegador más nítido", text: "Las páginas del panel Navegador ahora se ven con toda la nitidez de tu pantalla.", demo: "sharp-browser" },
+        ],
+        more: ["Las tareas en la nube son más fiables: las largas o con mucho trabajo siguen adelante en lugar de pararse a medias, y los resultados muy grandes llegan bien.", "Las tareas en la nube ya no se detienen por presupuesto cuando aún te queda crédito suficiente.", "Las tareas en la nube pueden usar el navegador en la nube de Stella a la primera.", "Al cerrar la lista de tareas, el cursor vuelve al cuadro de mensaje para que sigas escribiendo.", "Con una conexión inestable, el instalador de Stella retoma la descarga interrumpida donde se quedó.", "Stella se cierra más rápido cuando sales.", "«Abrir con» te permite elegir qué aplicación de tu ordenador abre un archivo.", "En tus carpetas de Drive puedes cambiar el nombre de los archivos y arrastrarlos a otras carpetas, y «Deshacer» devuelve a su sitio un archivo movido.", "«Copiar imagen» ahora funciona con JPEG, WebP, GIF y otros formatos habituales, no solo con PNG.", "En Mac y Windows, Stella usa menos memoria mientras está minimizada."],
+      },
+      fr: {
+        title: "Des GPU dans le cloud et un Navigateur plus net",
+        summary: "Stella peut désormais louer une carte graphique puissante quand une tâche en a besoin, les tâches planifiées peuvent utiliser le modèle de votre choix et les pages du panneau Navigateur sont plus nettes.",
+        highlights: [
+          { title: "GPU dans le cloud", text: "Demandez quelque chose qui nécessite une carte graphique puissante : Stella en loue une, vous rapporte le résultat, puis l'éteint. C'est compté dans votre utilisation de Stella.", demo: "cloud-gpu" },
+          { title: "Choisissez un modèle pour une tâche planifiée", text: "Les tâches planifiées peuvent désormais s'exécuter avec le modèle de votre choix. Dites simplement lequel au moment de les créer." },
+          { title: "Un Navigateur plus net", text: "Les pages du panneau Navigateur s'affichent désormais avec toute la netteté de votre écran.", demo: "sharp-browser" },
+        ],
+        more: ["Les tâches dans le cloud sont plus fiables : celles qui sont longues ou chargées continuent au lieu de s'arrêter en cours de route, et les très gros résultats arrivent bien.", "Les tâches dans le cloud ne s'arrêtent plus pour une question de budget quand il vous reste assez de crédit.", "Les tâches dans le cloud peuvent utiliser le navigateur cloud de Stella du premier coup.", "Quand vous fermez la liste des tâches, le curseur revient dans la zone de message et vous pouvez continuer à écrire.", "Si la connexion est instable, le programme d'installation de Stella reprend le téléchargement interrompu là où il s'était arrêté.", "Stella se ferme plus vite quand vous quittez l'application.", "« Ouvrir avec » vous permet de choisir quelle application de votre ordinateur ouvre un fichier.", "Dans vos dossiers Drive, vous pouvez renommer des fichiers et les faire glisser vers d'autres dossiers, et « Annuler » remet à sa place un fichier déplacé.", "« Copier l’image » fonctionne désormais avec JPEG, WebP, GIF et d'autres formats courants, et plus seulement avec PNG.", "Sur Mac et Windows, Stella utilise moins de mémoire quand sa fenêtre est réduite."],
+      },
+      de: {
+        title: "Cloud-GPUs und ein schärferer Browser",
+        summary: "Stella kann jetzt eine leistungsstarke Grafikkarte mieten, wenn eine Aufgabe sie braucht, geplante Aufgaben können das Modell deiner Wahl nutzen, und Seiten im Browser-Panel sind schärfer.",
+        highlights: [
+          { title: "Cloud-GPUs", text: "Bitte um etwas, das eine leistungsstarke Grafikkarte braucht: Stella mietet eine, bringt dir das Ergebnis und schaltet sie wieder ab. Das zählt zu deiner Stella-Nutzung.", demo: "cloud-gpu" },
+          { title: "Ein Modell für geplante Aufgaben wählen", text: "Geplante Aufgaben können jetzt mit dem Modell deiner Wahl laufen. Sag beim Einrichten einfach, welches es sein soll." },
+          { title: "Schärferer Browser", text: "Seiten im Browser-Panel werden jetzt in der vollen Schärfe deines Bildschirms angezeigt.", demo: "sharp-browser" },
+        ],
+        more: ["Cloud-Aufgaben sind zuverlässiger: Lange oder umfangreiche laufen weiter, statt mittendrin zu stoppen, und sehr große Ergebnisse kommen an.", "Cloud-Aufgaben stoppen nicht mehr wegen des Budgets, wenn du noch genug Guthaben hast.", "Cloud-Aufgaben können Stellas Cloud-Browser gleich beim ersten Versuch nutzen.", "Wenn du die Aufgabenliste schließt, steht der Cursor wieder im Eingabefeld und du kannst weiterschreiben.", "Bei instabiler Verbindung setzt das Installationsprogramm von Stella einen unterbrochenen Download dort fort, wo er aufgehört hat.", "Stella schließt sich schneller, wenn du sie beendest.", "Mit „Öffnen mit“ wählst du, welche App auf deinem Computer eine Datei öffnet.", "In deinen Drive-Ordnern kannst du Dateien umbenennen und in andere Ordner ziehen, und „Rückgängig“ bringt eine verschobene Datei zurück.", "„Bild kopieren“ funktioniert jetzt mit JPEG, WebP, GIF und anderen gängigen Formaten, nicht nur mit PNG.", "Auf Mac und Windows braucht Stella weniger Speicher, solange das Fenster minimiert ist."],
+      },
+      it: {
+        title: "GPU nel cloud e un Browser più nitido",
+        summary: "Ora Stella può noleggiare una scheda grafica potente quando un lavoro lo richiede, le attività programmate possono usare il modello che scegli e le pagine nel pannello Browser sono più nitide.",
+        highlights: [
+          { title: "GPU nel cloud", text: "Chiedi qualcosa che richiede una scheda grafica potente: Stella ne noleggia una, ti porta il risultato e la spegne. Rientra nel tuo utilizzo di Stella.", demo: "cloud-gpu" },
+          { title: "Scegli un modello per un'attività programmata", text: "Le attività programmate ora possono usare il modello che scegli. Basta dire quale quando le imposti." },
+          { title: "Un Browser più nitido", text: "Le pagine nel pannello Browser ora si vedono con tutta la nitidezza del tuo schermo.", demo: "sharp-browser" },
+        ],
+        more: ["Le attività nel cloud sono più affidabili: quelle lunghe o impegnative vanno avanti invece di fermarsi a metà, e i risultati molto grandi arrivano a destinazione.", "Le attività nel cloud non si fermano più per il budget quando hai ancora credito sufficiente.", "Le attività nel cloud riescono a usare il browser cloud di Stella al primo tentativo.", "Quando chiudi l'elenco delle attività, il cursore torna nella casella del messaggio e puoi continuare a scrivere.", "Con una connessione instabile, il programma di installazione di Stella riprende il download interrotto da dove si era fermato.", "Stella si chiude più in fretta quando esci.", "“Apri con” ti permette di scegliere quale app del tuo computer apre un file.", "Nelle tue cartelle di Drive puoi rinominare i file e trascinarli in altre cartelle, e “Annulla” rimette a posto un file spostato.", "“Copia immagine” ora funziona con JPEG, WebP, GIF e altri formati comuni, non solo con PNG.", "Su Mac e Windows, Stella usa meno memoria quando è ridotta a icona."],
+      },
+      pt: {
+        title: "GPUs na nuvem e um Navegador mais nítido",
+        summary: "Agora a Stella pode alugar uma placa de vídeo potente quando um trabalho precisa, as tarefas agendadas podem usar o modelo que você escolher e as páginas no painel Navegador estão mais nítidas.",
+        highlights: [
+          { title: "GPUs na nuvem", text: "Peça algo que precise de uma placa de vídeo potente, e a Stella aluga uma, traz o resultado e a desliga. Isso conta no seu uso da Stella.", demo: "cloud-gpu" },
+          { title: "Escolha um modelo para uma tarefa agendada", text: "As tarefas agendadas agora podem rodar no modelo que você escolher. É só dizer qual na hora de criar." },
+          { title: "Navegador mais nítido", text: "As páginas no painel Navegador agora aparecem com toda a nitidez da sua tela.", demo: "sharp-browser" },
+        ],
+        more: ["As tarefas na nuvem estão mais confiáveis: as longas ou com muito trabalho seguem em frente em vez de parar no meio, e resultados muito grandes chegam direitinho.", "As tarefas na nuvem não param mais por causa do orçamento quando você ainda tem crédito suficiente.", "As tarefas na nuvem conseguem usar o navegador na nuvem da Stella de primeira.", "Ao fechar a lista de tarefas, o cursor volta para a caixa de mensagem e você pode continuar digitando.", "Com uma conexão instável, o instalador da Stella retoma o download interrompido de onde parou.", "A Stella fecha mais rápido quando você sai.", "“Abrir com” permite escolher qual aplicativo do seu computador abre um arquivo.", "Nas suas pastas do Drive, você pode renomear arquivos e arrastá-los para outras pastas, e “Desfazer” devolve um arquivo movido ao lugar de antes.", "“Copiar imagem” agora funciona com JPEG, WebP, GIF e outros formatos comuns, não só com PNG.", "No Mac e no Windows, a Stella usa menos memória enquanto está minimizada."],
+      },
+      nl: {
+        title: "GPU's in de cloud en een scherpere browser",
+        summary: "Stella kan nu een krachtige grafische kaart huren als een klus die nodig heeft, geplande taken kunnen het model gebruiken dat jij kiest en pagina's in het browserpaneel zijn scherper.",
+        highlights: [
+          { title: "GPU's in de cloud", text: "Vraag om iets waarvoor een krachtige grafische kaart nodig is, en Stella huurt er een, brengt je het resultaat en zet hem weer uit. Het telt mee voor je Stella-gebruik.", demo: "cloud-gpu" },
+          { title: "Kies een model voor een geplande taak", text: "Geplande taken kunnen nu draaien op het model dat jij kiest. Zeg er gewoon bij welk model je wilt als je de taak instelt." },
+          { title: "Scherpere browser", text: "Pagina's in het browserpaneel worden nu op de volledige scherpte van je scherm getoond.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudtaken zijn betrouwbaarder: lange of drukke taken gaan door in plaats van halverwege te stoppen, en heel grote resultaten komen goed aan.", "Cloudtaken stoppen niet meer vanwege het budget als je nog genoeg tegoed hebt.", "Cloudtaken kunnen Stella's cloudbrowser meteen bij de eerste poging gebruiken.", "Als je de takenlijst sluit, staat de cursor weer in het berichtvak en kun je verder typen.", "Bij een haperende verbinding gaat het installatieprogramma van Stella met een onderbroken download verder waar die was gebleven.", "Stella sluit sneller als je haar afsluit.", "Met ‘Open met’ kies je welke app op je computer een bestand opent.", "In je Drive-mappen kun je bestanden een andere naam geven en naar andere mappen slepen, en ‘Ongedaan maken’ zet een verplaatst bestand terug.", "‘Afbeelding kopiëren’ werkt nu ook met JPEG, WebP, GIF en andere gangbare formaten, niet alleen met PNG.", "Op Mac en Windows gebruikt Stella minder geheugen zolang het venster geminimaliseerd is."],
+      },
+      ru: {
+        title: "Облачные GPU и более чёткий браузер",
+        summary: "Stella теперь может арендовать мощную видеокарту, когда она нужна для задачи, задачи по расписанию могут работать на выбранной вами модели, а страницы на панели «Браузер» стали чётче.",
+        highlights: [
+          { title: "Облачные GPU", text: "Попросите о чём-то, для чего нужна мощная видеокарта: Stella арендует её, принесёт результат и отключит её. Это учитывается в вашем использовании Stella.", demo: "cloud-gpu" },
+          { title: "Выбор модели для задачи по расписанию", text: "Задачи по расписанию теперь могут работать на выбранной вами модели. Просто скажите, на какой, когда будете создавать задачу." },
+          { title: "Более чёткий браузер", text: "Страницы на панели «Браузер» теперь отображаются со всей чёткостью вашего экрана.", demo: "sharp-browser" },
+        ],
+        more: ["Облачные задачи стали надёжнее: долгие и насыщенные продолжают работу, а не останавливаются на полпути, а очень большие результаты доходят.", "Облачные задачи больше не останавливаются из-за бюджета, если на балансе ещё достаточно средств.", "Облачные задачи могут пользоваться облачным браузером Stella с первой попытки.", "Когда вы закрываете список задач, курсор возвращается в поле сообщения, и можно печатать дальше.", "При нестабильном соединении установщик Stella продолжает прерванную загрузку с того места, где она остановилась.", "Stella быстрее закрывается при выходе.", "«Открыть с помощью» позволяет выбрать, какое приложение на вашем компьютере откроет файл.", "В папках Drive можно переименовывать файлы и перетаскивать их в другие папки, а «Отменить» возвращает перемещённый файл на место.", "«Копировать изображение» теперь работает с JPEG, WebP, GIF и другими распространёнными форматами, а не только с PNG.", "На Mac и Windows Stella занимает меньше памяти, пока её окно свёрнуто."],
+      },
+      ja: {
+        title: "クラウド GPU と、よりくっきりしたブラウザ",
+        summary: "作業に必要なとき、Stella が高性能なグラフィックカードをレンタルできるようになりました。スケジュールしたタスクで使うモデルを選べるようになり、ブラウザパネルのページもよりくっきり表示されます。",
+        highlights: [
+          { title: "クラウド GPU", text: "高性能なグラフィックカードが必要なことを頼むと、Stella が 1 台レンタルし、結果を届けてから停止します。Stella の利用量に含まれます。", demo: "cloud-gpu" },
+          { title: "スケジュールのモデルを選べる", text: "スケジュールしたタスクを、選んだモデルで実行できるようになりました。設定するときに、使いたいモデルを伝えるだけです。" },
+          { title: "よりくっきりしたブラウザ", text: "ブラウザパネルのページが、お使いの画面の鮮明さをフルに生かして表示されるようになりました。", demo: "sharp-browser" },
+        ],
+        more: ["クラウドのタスクがより安定しました。長いタスクや処理の多いタスクも途中で止まらずに続き、とても大きな結果もきちんと届きます。", "クレジットが十分に残っているのに、クラウドのタスクが予算を理由に止まることがなくなりました。", "クラウドのタスクが、Stella のクラウドブラウザを 1 回目から使えるようになりました。", "タスク一覧を閉じるとカーソルがメッセージ入力欄に戻り、そのまま入力を続けられます。", "接続が不安定なときも、Stella のインストーラーは中断したダウンロードを途中から再開します。", "終了するとき、Stella がこれまでより早く閉じるようになりました。", "「このアプリケーションで開く」で、パソコンのどのアプリでファイルを開くかを選べます。", "Drive のフォルダで、ファイルの名前を変えたり、別のフォルダへドラッグしたりできます。移動したファイルは「元に戻す」で元の場所に戻せます。", "「画像をコピー」が、PNG だけでなく JPEG、WebP、GIF などの一般的な形式でも使えるようになりました。", "Mac と Windows では、最小化している間の Stella のメモリ使用量が減りました。"],
+      },
+      "zh-Hans": {
+        title: "云端 GPU，以及更清晰的浏览器",
+        summary: "任务需要时，Stella 现在可以租用强大的显卡；定时任务可以使用你选择的模型；“浏览器”面板中的页面也更清晰了。",
+        highlights: [
+          { title: "云端 GPU", text: "提出需要强大显卡的请求，Stella 就会租用一块，把结果带回来，然后将它关闭。这会计入你的 Stella 用量。", demo: "cloud-gpu" },
+          { title: "为定时任务选择模型", text: "定时任务现在可以用你选择的模型运行。设置时说一声要用哪个就行。" },
+          { title: "更清晰的浏览器", text: "“浏览器”面板中的页面现在会以你屏幕的最高清晰度显示。", demo: "sharp-browser" },
+        ],
+        more: ["云端任务更可靠了：耗时长或工作量大的任务会继续运行，不再中途停下，非常大的结果也能顺利送达。", "只要你的额度还足够，云端任务就不会再因预算而停止。", "云端任务第一次尝试就能用上 Stella 的云端浏览器。", "关闭任务列表后，光标会回到消息输入框，你可以接着输入。", "网络不稳定时，Stella 的安装程序会从中断的地方继续下载。", "退出时，Stella 关闭得更快了。", "用“打开方式”可以选择由电脑上的哪个应用打开文件。", "在你的 Drive 文件夹里，可以重命名文件，也可以把文件拖到其他文件夹；点“撤销”可将移动过的文件放回原处。", "“复制图片”现在支持 JPEG、WebP、GIF 等常见格式，不再只限于 PNG。", "在 Mac 和 Windows 上，Stella 最小化时占用的内存更少。"],
+      },
+      "zh-Hant": {
+        title: "雲端 GPU，以及更清晰的瀏覽器",
+        summary: "工作需要時，Stella 現在可以租用強大的顯示卡；排程任務可以使用你選擇的模型；「瀏覽器」面板中的頁面也更清晰了。",
+        highlights: [
+          { title: "雲端 GPU", text: "提出需要強大顯示卡的要求，Stella 就會租用一張，把結果帶回來，然後將它關閉。這會計入你的 Stella 用量。", demo: "cloud-gpu" },
+          { title: "為排程任務選擇模型", text: "排程任務現在可以用你選擇的模型執行。設定時說一聲要用哪個就行。" },
+          { title: "更清晰的瀏覽器", text: "「瀏覽器」面板中的頁面現在會以你螢幕的最高清晰度顯示。", demo: "sharp-browser" },
+        ],
+        more: ["雲端任務更可靠了：耗時長或工作量大的任務會繼續執行，不再中途停下，非常大的結果也能順利送達。", "只要你的額度還足夠，雲端任務就不會再因預算而停止。", "雲端任務第一次嘗試就能用上 Stella 的雲端瀏覽器。", "關閉任務列表後，游標會回到訊息輸入框，你可以接著輸入。", "網路不穩定時，Stella 的安裝程式會從中斷的地方繼續下載。", "結束時，Stella 關閉得更快了。", "用「打開方式」可以選擇由電腦上的哪個應用程式開啟檔案。", "在你的 Drive 資料夾裡，可以重新命名檔案，也可以把檔案拖到其他資料夾；按「還原」可將移動過的檔案放回原處。", "「複製圖片」現在支援 JPEG、WebP、GIF 等常見格式，不再只限於 PNG。", "在 Mac 和 Windows 上，Stella 最小化時佔用的記憶體更少。"],
+      },
+      ko: {
+        title: "클라우드 GPU, 그리고 더 선명해진 브라우저",
+        summary: "이제 작업에 필요하면 Stella가 강력한 그래픽 카드를 빌릴 수 있고, 예약 작업에 원하는 모델을 쓸 수 있으며, 브라우저 패널의 페이지가 더 선명해졌습니다.",
+        highlights: [
+          { title: "클라우드 GPU", text: "강력한 그래픽 카드가 필요한 일을 부탁하면 Stella가 하나를 빌려 결과를 가져온 뒤 종료합니다. Stella 사용량에 포함됩니다.", demo: "cloud-gpu" },
+          { title: "예약 작업의 모델 선택", text: "이제 예약 작업을 원하는 모델로 실행할 수 있습니다. 설정할 때 어떤 모델을 쓸지 말하기만 하면 됩니다." },
+          { title: "더 선명해진 브라우저", text: "이제 브라우저 패널의 페이지가 화면이 낼 수 있는 최대 선명도로 표시됩니다.", demo: "sharp-browser" },
+        ],
+        more: ["클라우드 작업이 더 안정적입니다. 길거나 처리할 일이 많은 작업도 도중에 멈추지 않고 계속되며, 아주 큰 결과도 제대로 전달됩니다.", "크레딧이 충분히 남아 있으면 클라우드 작업이 더 이상 예산 때문에 멈추지 않습니다.", "클라우드 작업이 Stella의 클라우드 브라우저를 첫 시도에 바로 사용할 수 있습니다.", "작업 목록을 닫으면 커서가 메시지 입력창으로 돌아와 계속 입력할 수 있습니다.", "연결이 불안정해도 Stella 설치 프로그램이 중단된 다운로드를 멈춘 지점부터 이어서 받습니다.", "종료할 때 Stella가 더 빨리 닫힙니다.", "‘다음으로 열기’에서 컴퓨터의 어떤 앱으로 파일을 열지 고를 수 있습니다.", "Drive 폴더에서 파일 이름을 바꾸고 다른 폴더로 끌어다 놓을 수 있으며, ‘실행 취소’를 누르면 옮긴 파일이 제자리로 돌아갑니다.", "‘이미지 복사’가 이제 PNG뿐 아니라 JPEG, WebP, GIF 등 널리 쓰이는 형식에서도 작동합니다.", "Mac과 Windows에서는 창을 최소화해 둔 동안 Stella가 메모리를 덜 사용합니다."],
+      },
+      pl: {
+        title: "GPU w chmurze i ostrzejsza Przeglądarka",
+        summary: "Stella może teraz wynająć mocną kartę graficzną, gdy wymaga tego zadanie, zaplanowane zadania mogą korzystać z wybranego przez ciebie modelu, a strony w panelu Przeglądarka są ostrzejsze.",
+        highlights: [
+          { title: "GPU w chmurze", text: "Poproś o coś, co wymaga mocnej karty graficznej, a Stella ją wynajmie, dostarczy wynik i ją wyłączy. Wlicza się to do twojego wykorzystania Stelli.", demo: "cloud-gpu" },
+          { title: "Wybierz model dla zaplanowanego zadania", text: "Zaplanowane zadania mogą teraz działać na wybranym przez ciebie modelu. Po prostu powiedz, na którym, gdy je ustawiasz." },
+          { title: "Ostrzejsza Przeglądarka", text: "Strony w panelu Przeglądarka wyświetlają się teraz z pełną ostrością twojego ekranu.", demo: "sharp-browser" },
+        ],
+        more: ["Zadania w chmurze są bardziej niezawodne: długie lub intensywne działają dalej, zamiast zatrzymywać się w połowie, a bardzo duże wyniki docierają bez problemu.", "Zadania w chmurze nie zatrzymują się już z powodu budżetu, gdy masz jeszcze wystarczająco dużo środków.", "Zadania w chmurze mogą korzystać z przeglądarki Stelli w chmurze już za pierwszym razem.", "Po zamknięciu listy zadań kursor wraca do pola wiadomości i możesz pisać dalej.", "Przy niestabilnym połączeniu instalator Stelli wznawia przerwane pobieranie od miejsca, w którym się zatrzymało.", "Stella szybciej się zamyka, gdy kończysz pracę.", "„Otwórz za pomocą” pozwala wybrać, która aplikacja na komputerze otworzy plik.", "W folderach Drive możesz zmieniać nazwy plików i przeciągać je do innych folderów, a „Cofnij” przywraca przeniesiony plik na miejsce.", "„Kopiuj obraz” działa teraz z JPEG, WebP, GIF i innymi popularnymi formatami, nie tylko z PNG.", "Na Macu i w Windows Stella zużywa mniej pamięci, gdy jest zminimalizowana."],
+      },
+      sv: {
+        title: "GPU:er i molnet och en skarpare webbläsare",
+        summary: "Stella kan nu hyra ett kraftfullt grafikkort när ett jobb behöver det, schemalagda uppgifter kan använda modellen du väljer och sidor i webbläsarpanelen är skarpare.",
+        highlights: [
+          { title: "GPU:er i molnet", text: "Be om något som kräver ett kraftfullt grafikkort, så hyr Stella ett, kommer tillbaka med resultatet och stänger av det. Det räknas in i din Stella-användning.", demo: "cloud-gpu" },
+          { title: "Välj modell för en schemalagd uppgift", text: "Schemalagda uppgifter kan nu köras på modellen du väljer. Säg bara vilken när du lägger upp uppgiften." },
+          { title: "Skarpare webbläsare", text: "Sidor i webbläsarpanelen visas nu med skärmens fulla skärpa.", demo: "sharp-browser" },
+        ],
+        more: ["Molnuppgifter är mer tillförlitliga: långa eller intensiva uppgifter fortsätter i stället för att stanna halvvägs, och mycket stora resultat kommer fram.", "Molnuppgifter stannar inte längre på grund av budgeten när du har tillräckligt med saldo kvar.", "Molnuppgifter kan använda Stellas molnwebbläsare på första försöket.", "När du stänger uppgiftslistan hamnar markören i meddelandefältet igen, så att du kan fortsätta skriva.", "Vid en ostadig anslutning återupptar Stellas installationsprogram en avbruten nedladdning där den slutade.", "Stella stängs snabbare när du avslutar.", "Med ”Öppna med” väljer du vilken app på datorn som öppnar en fil.", "I dina Drive-mappar kan du byta namn på filer och dra dem till andra mappar, och ”Ångra” lägger tillbaka en flyttad fil.", "”Kopiera bild” fungerar nu med JPEG, WebP, GIF och andra vanliga format, inte bara PNG.", "På Mac och Windows använder Stella mindre minne medan fönstret är minimerat."],
+      },
+      nb: {
+        title: "GPU-er i skyen og en skarpere nettleser",
+        summary: "Stella kan nå leie et kraftig skjermkort når en jobb trenger det, planlagte oppgaver kan bruke modellen du velger, og sider i nettleserpanelet er skarpere.",
+        highlights: [
+          { title: "GPU-er i skyen", text: "Be om noe som krever et kraftig skjermkort, så leier Stella et, kommer tilbake med resultatet og slår det av. Det teller med i Stella-bruken din.", demo: "cloud-gpu" },
+          { title: "Velg modell for en planlagt oppgave", text: "Planlagte oppgaver kan nå kjøre på modellen du velger. Bare si hvilken når du setter opp oppgaven." },
+          { title: "Skarpere nettleser", text: "Sider i nettleserpanelet vises nå med skjermens fulle skarphet.", demo: "sharp-browser" },
+        ],
+        more: ["Skyoppgaver er mer pålitelige: Lange eller travle oppgaver fortsetter i stedet for å stoppe halvveis, og svært store resultater kommer fram.", "Skyoppgaver stopper ikke lenger på grunn av budsjettet når du fortsatt har nok kreditt.", "Skyoppgaver kan bruke Stellas skynettleser på første forsøk.", "Når du lukker oppgavelisten, er markøren tilbake i meldingsfeltet, så du kan skrive videre.", "Ved en ustabil tilkobling fortsetter Stellas installasjonsprogram en avbrutt nedlasting der den slapp.", "Stella lukkes raskere når du avslutter.", "Med «Åpne med» velger du hvilken app på datamaskinen som åpner en fil.", "I Drive-mappene dine kan du gi filer nytt navn og dra dem til andre mapper, og «Angre» legger en flyttet fil tilbake.", "«Kopier bilde» fungerer nå med JPEG, WebP, GIF og andre vanlige formater, ikke bare PNG.", "På Mac og Windows bruker Stella mindre minne mens vinduet er minimert."],
+      },
+      da: {
+        title: "GPU'er i skyen og en skarpere browser",
+        summary: "Stella kan nu leje et kraftigt grafikkort, når en opgave kræver det, planlagte opgaver kan bruge den model, du vælger, og sider i browserpanelet er skarpere.",
+        highlights: [
+          { title: "GPU'er i skyen", text: "Bed om noget, der kræver et kraftigt grafikkort, så lejer Stella et, kommer tilbage med resultatet og slukker det igen. Det tæller med i dit Stella-forbrug.", demo: "cloud-gpu" },
+          { title: "Vælg en model til en planlagt opgave", text: "Planlagte opgaver kan nu køre på den model, du vælger. Sig bare hvilken, når du sætter opgaven op." },
+          { title: "Skarpere browser", text: "Sider i browserpanelet vises nu med din skærms fulde skarphed.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudopgaver er mere pålidelige: Lange eller travle opgaver fortsætter i stedet for at stoppe halvvejs, og meget store resultater når frem.", "Cloudopgaver stopper ikke længere på grund af budgettet, når du stadig har nok kredit.", "Cloudopgaver kan bruge Stellas cloudbrowser i første forsøg.", "Når du lukker opgavelisten, er markøren tilbage i beskedfeltet, så du kan skrive videre.", "Ved en ustabil forbindelse genoptager Stellas installationsprogram en afbrudt download, hvor den slap.", "Stella lukker hurtigere, når du afslutter.", "Med „Åbn med“ vælger du, hvilken app på din computer der åbner en fil.", "I dine Drive-mapper kan du omdøbe filer og trække dem over i andre mapper, og „Fortryd“ lægger en flyttet fil tilbage.", "„Kopiér billede“ virker nu med JPEG, WebP, GIF og andre almindelige formater, ikke kun PNG.", "På Mac og Windows bruger Stella mindre hukommelse, mens vinduet er minimeret."],
+      },
+      fi: {
+        title: "Pilven grafiikkasuorittimet ja terävämpi selain",
+        summary: "Stella voi nyt vuokrata tehokkaan näytönohjaimen, kun työ sitä vaatii, ajastetut tehtävät voivat käyttää valitsemaasi mallia, ja Selain-paneelin sivut ovat terävämpiä.",
+        highlights: [
+          { title: "Pilven grafiikkasuorittimet", text: "Pyydä jotain, mihin tarvitaan tehokas näytönohjain, niin Stella vuokraa sellaisen, tuo tuloksen ja sammuttaa sen. Se lasketaan mukaan Stella-käyttöösi.", demo: "cloud-gpu" },
+          { title: "Valitse malli ajastetulle tehtävälle", text: "Ajastetut tehtävät voivat nyt toimia valitsemallasi mallilla. Kerro vain, millä, kun luot tehtävän." },
+          { title: "Terävämpi selain", text: "Selain-paneelin sivut näkyvät nyt näyttösi täydellä terävyydellä.", demo: "sharp-browser" },
+        ],
+        more: ["Pilvitehtävät ovat luotettavampia: pitkät tai työläät tehtävät jatkuvat eivätkä pysähdy kesken, ja hyvin suuret tulokset tulevat perille.", "Pilvitehtävät eivät enää pysähdy budjetin takia, kun saldoa on vielä riittävästi.", "Pilvitehtävät voivat käyttää Stellan pilviselainta heti ensimmäisellä yrittämällä.", "Kun suljet tehtäväluettelon, kohdistin palaa viestikenttään ja voit jatkaa kirjoittamista.", "Kun yhteys pätkii, Stellan asennusohjelma jatkaa keskeytynyttä latausta siitä, mihin se jäi.", "Stella sulkeutuu nopeammin, kun lopetat sen.", "”Avaa ohjelmalla” antaa sinun valita, mikä tietokoneesi sovellus avaa tiedoston.", "Drive-kansioissasi voit nimetä tiedostoja uudelleen ja vetää niitä toisiin kansioihin, ja ”Kumoa” palauttaa siirretyn tiedoston paikalleen.", "”Kopioi kuva” toimii nyt myös JPEG-, WebP-, GIF- ja muilla yleisillä muodoilla, ei vain PNG:llä.", "Macissa ja Windowsissa Stella käyttää vähemmän muistia, kun sen ikkuna on pienennettynä."],
+      },
+      cs: {
+        title: "GPU v cloudu a ostřejší Prohlížeč",
+        summary: "Stella si teď může pronajmout výkonnou grafickou kartu, když ji úkol potřebuje, naplánované úkoly můžou používat model, který si vyberete, a stránky v panelu Prohlížeč jsou ostřejší.",
+        highlights: [
+          { title: "GPU v cloudu", text: "Požádejte o něco, co potřebuje výkonnou grafickou kartu, a Stella si ji pronajme, přinese výsledek a vypne ji. Započítává se to do vašeho využití Stelly.", demo: "cloud-gpu" },
+          { title: "Vyberte model pro naplánovaný úkol", text: "Naplánované úkoly teď můžou běžet na modelu, který si vyberete. Stačí při nastavování říct, na kterém." },
+          { title: "Ostřejší Prohlížeč", text: "Stránky v panelu Prohlížeč se teď zobrazují v plné ostrosti vaší obrazovky.", demo: "sharp-browser" },
+        ],
+        more: ["Cloudové úkoly jsou spolehlivější: dlouhé nebo náročné pokračují dál, místo aby se zastavily uprostřed, a velmi velké výsledky dorazí v pořádku.", "Cloudové úkoly se už nezastavují kvůli rozpočtu, když máte ještě dost kreditu.", "Cloudové úkoly můžou používat cloudový prohlížeč Stelly hned na první pokus.", "Když zavřete seznam úkolů, kurzor se vrátí do pole zprávy a můžete psát dál.", "Při nestabilním připojení naváže instalátor Stelly na přerušené stahování tam, kde skončilo.", "Stella se při ukončení zavírá rychleji.", "Přes „Otevřít v aplikaci“ si vyberete, která aplikace ve vašem počítači soubor otevře.", "Ve složkách na Drive můžete soubory přejmenovávat a přetahovat do jiných složek a „Vrátit zpět“ dá přesunutý soubor zase na místo.", "„Kopírovat obrázek“ teď funguje i pro JPEG, WebP, GIF a další běžné formáty, nejen pro PNG.", "Na Macu a ve Windows Stella zabírá méně paměti, když je minimalizovaná."],
+      },
+      el: {
+        title: "GPU στο cloud και πιο ευκρινές πρόγραμμα περιήγησης",
+        summary: "Η Stella μπορεί πλέον να νοικιάζει μια ισχυρή κάρτα γραφικών όταν τη χρειάζεται μια δουλειά, οι προγραμματισμένες εργασίες μπορούν να χρησιμοποιούν το μοντέλο που επιλέγετε, και οι σελίδες στο πλαίσιο «Πρόγραμμα περιήγησης» είναι πιο ευκρινείς.",
+        highlights: [
+          { title: "GPU στο cloud", text: "Ζητήστε κάτι που χρειάζεται ισχυρή κάρτα γραφικών και η Stella νοικιάζει μία, σας φέρνει το αποτέλεσμα και την απενεργοποιεί. Υπολογίζεται στη χρήση σας στη Stella.", demo: "cloud-gpu" },
+          { title: "Επιλέξτε μοντέλο για μια προγραμματισμένη εργασία", text: "Οι προγραμματισμένες εργασίες μπορούν πλέον να εκτελούνται με το μοντέλο που επιλέγετε. Απλώς πείτε ποιο θέλετε όταν τις ρυθμίζετε." },
+          { title: "Πιο ευκρινές πρόγραμμα περιήγησης", text: "Οι σελίδες στο πλαίσιο «Πρόγραμμα περιήγησης» εμφανίζονται πλέον με όλη την ευκρίνεια της οθόνης σας.", demo: "sharp-browser" },
+        ],
+        more: ["Οι εργασίες στο cloud είναι πιο αξιόπιστες: όσες είναι μεγάλες ή απαιτητικές συνεχίζουν αντί να σταματούν στη μέση, και τα πολύ μεγάλα αποτελέσματα φτάνουν κανονικά.", "Οι εργασίες στο cloud δεν σταματούν πλέον λόγω προϋπολογισμού όταν έχετε ακόμα αρκετή πίστωση.", "Οι εργασίες στο cloud μπορούν να χρησιμοποιούν το πρόγραμμα περιήγησης της Stella στο cloud με την πρώτη προσπάθεια.", "Όταν κλείνετε τη λίστα εργασιών, ο δρομέας επιστρέφει στο πλαίσιο μηνύματος για να συνεχίσετε να γράφετε.", "Με ασταθή σύνδεση, το πρόγραμμα εγκατάστασης της Stella συνεχίζει μια λήψη που διακόπηκε από το σημείο όπου σταμάτησε.", "Η Stella κλείνει πιο γρήγορα όταν κάνετε έξοδο.", "Με το «Άνοιγμα με» επιλέγετε ποια εφαρμογή του υπολογιστή σας ανοίγει ένα αρχείο.", "Στους φακέλους σας στο Drive μπορείτε να μετονομάζετε αρχεία και να τα σύρετε σε άλλους φακέλους, και η «Αναίρεση» επαναφέρει ένα αρχείο που μετακινήθηκε.", "Η «Αντιγραφή εικόνας» λειτουργεί πλέον με JPEG, WebP, GIF και άλλες συνηθισμένες μορφές, όχι μόνο με PNG.", "Σε Mac και Windows, η Stella χρησιμοποιεί λιγότερη μνήμη όσο είναι ελαχιστοποιημένη."],
+      },
+      tr: {
+        title: "Bulut GPU'ları ve daha net bir Tarayıcı",
+        summary: "Stella artık bir iş gerektirdiğinde güçlü bir ekran kartı kiralayabiliyor, zamanlanmış görevler seçtiğiniz modeli kullanabiliyor ve Tarayıcı panelindeki sayfalar daha net görünüyor.",
+        highlights: [
+          { title: "Bulut GPU'ları", text: "Güçlü bir ekran kartı gerektiren bir şey isteyin; Stella bir tane kiralar, sonucu getirir ve kartı kapatır. Bu, Stella kullanımınıza dahil edilir.", demo: "cloud-gpu" },
+          { title: "Zamanlanmış görev için model seçin", text: "Zamanlanmış görevler artık seçtiğiniz modelle çalışabiliyor. Görevi ayarlarken hangisini istediğinizi söylemeniz yeterli." },
+          { title: "Daha net Tarayıcı", text: "Tarayıcı panelindeki sayfalar artık ekranınızın tam netliğinde görünüyor.", demo: "sharp-browser" },
+        ],
+        more: ["Bulut görevleri daha güvenilir: uzun veya yoğun görevler yarıda durmak yerine devam ediyor ve çok büyük sonuçlar sorunsuz ulaşıyor.", "Hâlâ yeterli krediniz varken bulut görevleri artık bütçe yüzünden durmuyor.", "Bulut görevleri, Stella'nın bulut tarayıcısını ilk denemede kullanabiliyor.", "Görev listesini kapattığınızda imleç mesaj kutusuna geri dönüyor, böylece yazmaya devam edebiliyorsunuz.", "Bağlantı kararsız olduğunda Stella'nın yükleyicisi, yarıda kesilen indirmeye kaldığı yerden devam ediyor.", "Çıktığınızda Stella daha hızlı kapanıyor.", "“Birlikte aç” ile bir dosyayı bilgisayarınızdaki hangi uygulamanın açacağını seçebiliyorsunuz.", "Drive klasörlerinizde dosyaları yeniden adlandırabilir ve başka klasörlere sürükleyebilirsiniz; “Geri al” taşınan dosyayı eski yerine koyar.", "“Görseli kopyala” artık yalnızca PNG ile değil, JPEG, WebP, GIF ve diğer yaygın biçimlerle de çalışıyor.", "Mac ve Windows'ta Stella, simge durumuna küçültülmüşken daha az bellek kullanıyor."],
+      },
+      ro: {
+        title: "GPU-uri în cloud și un Browser mai clar",
+        summary: "Stella poate închiria acum o placă grafică puternică atunci când o lucrare are nevoie de ea, sarcinile programate pot folosi modelul ales de tine, iar paginile din panoul Browser sunt mai clare.",
+        highlights: [
+          { title: "GPU-uri în cloud", text: "Cere ceva ce are nevoie de o placă grafică puternică, iar Stella închiriază una, îți aduce rezultatul și o oprește. Se adaugă la utilizarea ta Stella.", demo: "cloud-gpu" },
+          { title: "Alege un model pentru o sarcină programată", text: "Sarcinile programate pot rula acum pe modelul ales de tine. Spune doar pe care îl vrei când le configurezi." },
+          { title: "Browser mai clar", text: "Paginile din panoul Browser se văd acum la claritatea maximă a ecranului tău.", demo: "sharp-browser" },
+        ],
+        more: ["Sarcinile din cloud sunt mai fiabile: cele lungi sau solicitante merg mai departe în loc să se oprească la jumătate, iar rezultatele foarte mari ajung cu bine.", "Sarcinile din cloud nu se mai opresc din cauza bugetului când mai ai destul credit.", "Sarcinile din cloud pot folosi browserul din cloud al Stellei din prima încercare.", "Când închizi lista de sarcini, cursorul revine în caseta de mesaj, ca să poți scrie în continuare.", "La o conexiune instabilă, programul de instalare Stella reia descărcarea întreruptă de unde a rămas.", "Stella se închide mai repede când ieși.", "Cu „Deschide cu” alegi ce aplicație de pe calculatorul tău deschide un fișier.", "În folderele tale din Drive poți redenumi fișiere și le poți trage în alte foldere, iar „Anulează” pune la loc un fișier mutat.", "„Copiază imaginea” funcționează acum cu JPEG, WebP, GIF și alte formate obișnuite, nu doar cu PNG.", "Pe Mac și Windows, Stella folosește mai puțină memorie cât timp este minimizată."],
+      },
+      hu: {
+        title: "Felhőalapú GPU-k és élesebb Böngésző",
+        summary: "Stella mostantól erős videokártyát bérelhet, ha egy munkához szükség van rá, az ütemezett feladatok az általad választott modellt használhatják, és a Böngésző panel oldalai élesebbek.",
+        highlights: [
+          { title: "Felhőalapú GPU-k", text: "Kérj valamit, amihez erős videokártya kell, és Stella bérel egyet, elhozza az eredményt, majd leállítja. Ez beleszámít a Stella-használatodba.", demo: "cloud-gpu" },
+          { title: "Válassz modellt egy ütemezett feladathoz", text: "Az ütemezett feladatok mostantól az általad választott modellel futhatnak. Csak mondd meg, melyikkel, amikor beállítod a feladatot." },
+          { title: "Élesebb Böngésző", text: "A Böngésző panel oldalai mostantól a képernyőd teljes élességével jelennek meg.", demo: "sharp-browser" },
+        ],
+        more: ["A felhőbeli feladatok megbízhatóbbak: a hosszú vagy sok munkával járó feladatok folytatódnak, és nem állnak le félúton, a nagyon nagy eredmények pedig rendben megérkeznek.", "A felhőbeli feladatok már nem állnak le a keret miatt, ha még van elég kredited.", "A felhőbeli feladatok már első próbálkozásra használni tudják Stella felhőböngészőjét.", "Ha bezárod a feladatlistát, a kurzor visszakerül az üzenetmezőbe, így folytathatod a gépelést.", "Ingadozó kapcsolatnál Stella telepítője onnan folytatja a megszakadt letöltést, ahol abbamaradt.", "Stella gyorsabban bezárul, amikor kilépsz.", "A „Társítás” menüben kiválaszthatod, hogy a számítógéped melyik alkalmazása nyisson meg egy fájlt.", "A Drive-mappáidban átnevezheted a fájlokat, és áthúzhatod őket más mappákba, a „Visszavonás” pedig visszateszi az áthelyezett fájlt.", "A „Kép másolása” mostantól JPEG, WebP, GIF és más gyakori formátumokkal is működik, nem csak PNG-vel.", "Macen és Windowson Stella kevesebb memóriát használ, amíg az ablaka kis méretben van."],
+      },
+      ar: {
+        title: "وحدات معالجة رسومات سحابية ومتصفح أوضح",
+        summary: "يمكن لـ Stella الآن استئجار بطاقة رسومات قوية عندما تحتاج إليها مهمة ما، ويمكن للمهام المجدولة استخدام النموذج الذي تختاره، وأصبحت الصفحات في لوحة المتصفح أكثر وضوحًا.",
+        highlights: [
+          { title: "وحدات معالجة الرسومات السحابية", text: "اطلب شيئًا يحتاج إلى بطاقة رسومات قوية، فتستأجر Stella واحدة وتعود إليك بالنتيجة ثم توقف تشغيلها. ويُحتسب ذلك ضمن استخدامك لـ Stella.", demo: "cloud-gpu" },
+          { title: "اختر نموذجًا لمهمة مجدولة", text: "يمكن الآن تشغيل المهام المجدولة على النموذج الذي تختاره. ما عليك سوى ذكر النموذج عند إعداد المهمة." },
+          { title: "متصفح أوضح", text: "تظهر الصفحات في لوحة المتصفح الآن بكامل وضوح شاشتك.", demo: "sharp-browser" },
+        ],
+        more: ["أصبحت المهام السحابية أكثر موثوقية: تواصل المهام الطويلة أو الكثيفة عملها بدلًا من أن تتوقف في منتصف الطريق، وتصل النتائج الكبيرة جدًا كما ينبغي.", "لم تعد المهام السحابية تتوقف بسبب الميزانية ما دام لديك رصيد كافٍ.", "يمكن للمهام السحابية استخدام متصفح Stella السحابي من المحاولة الأولى.", "عند إغلاق قائمة المهام يعود المؤشر إلى مربع الرسالة لتواصل الكتابة.", "عندما يكون الاتصال غير مستقر، يستأنف برنامج تثبيت Stella التنزيل الذي انقطع من حيث توقف.", "تُغلق Stella أسرع عند إنهائها.", "يتيح لك «فتح باستخدام» اختيار التطبيق الذي يفتح الملف على جهازك.", "في مجلداتك على Drive، يمكنك إعادة تسمية الملفات وسحبها إلى مجلدات أخرى، ويعيد «تراجع» الملف المنقول إلى مكانه.", "يعمل «نسخ الصورة» الآن مع JPEG وWebP وGIF وغيرها من الصيغ الشائعة، وليس مع PNG فقط.", "على Mac وWindows، تستهلك Stella ذاكرة أقل أثناء تصغير نافذتها."],
+      },
+      hi: {
+        title: "क्लाउड GPU और ज़्यादा साफ़ ब्राउज़र",
+        summary: "अब ज़रूरत पड़ने पर Stella किसी काम के लिए दमदार ग्राफ़िक्स कार्ड किराए पर ले सकती है, शेड्यूल किए गए कार्य आपका चुना हुआ मॉडल इस्तेमाल कर सकते हैं, और ब्राउज़र पैनल में पेज ज़्यादा साफ़ दिखते हैं।",
+        highlights: [
+          { title: "क्लाउड GPU", text: "कुछ ऐसा माँगें जिसके लिए दमदार ग्राफ़िक्स कार्ड चाहिए, और Stella एक किराए पर लेती है, नतीजा आप तक लाती है और उसे बंद कर देती है। यह आपके Stella उपयोग में गिना जाता है।", demo: "cloud-gpu" },
+          { title: "शेड्यूल किए गए कार्य के लिए मॉडल चुनें", text: "शेड्यूल किए गए कार्य अब आपके चुने हुए मॉडल पर चल सकते हैं। कार्य सेट करते समय बस बता दें कि कौन-सा मॉडल चाहिए।" },
+          { title: "ज़्यादा साफ़ ब्राउज़र", text: "ब्राउज़र पैनल में पेज अब आपकी स्क्रीन की पूरी स्पष्टता के साथ दिखते हैं।", demo: "sharp-browser" },
+        ],
+        more: ["क्लाउड कार्य अब ज़्यादा भरोसेमंद हैं: लंबे या भारी कार्य बीच में रुकने के बजाय चलते रहते हैं, और बहुत बड़े नतीजे भी ठीक से पहुँचते हैं।", "पर्याप्त क्रेडिट बचा हो, तो क्लाउड कार्य अब बजट की वजह से नहीं रुकते।", "क्लाउड कार्य Stella के क्लाउड ब्राउज़र को पहली ही कोशिश में इस्तेमाल कर सकते हैं।", "कार्य सूची बंद करने पर कर्सर वापस मैसेज बॉक्स में आ जाता है, ताकि आप लिखना जारी रख सकें।", "कनेक्शन अस्थिर हो, तो Stella का इंस्टॉलर रुके हुए डाउनलोड को वहीं से आगे बढ़ाता है जहाँ वह रुका था।", "बंद करने पर Stella अब ज़्यादा जल्दी बंद होती है।", "“इससे खोलें” से आप चुन सकते हैं कि आपके कंप्यूटर का कौन-सा ऐप फ़ाइल खोले।", "अपने Drive फ़ोल्डरों में आप फ़ाइलों का नाम बदल सकते हैं और उन्हें दूसरे फ़ोल्डरों में खींच सकते हैं, और “पूर्ववत करें” दूसरी जगह ले जाई गई फ़ाइल को वापस उसकी जगह रख देता है।", "“छवि कॉपी करें” अब सिर्फ़ PNG ही नहीं, JPEG, WebP, GIF और दूसरे आम फ़ॉर्मैट के साथ भी काम करता है।", "Mac और Windows पर, मिनिमाइज़ रहने के दौरान Stella कम मेमोरी इस्तेमाल करती है।"],
+      },
+      id: {
+        title: "GPU di cloud, dan Browser yang lebih tajam",
+        summary: "Stella kini bisa menyewa kartu grafis bertenaga saat suatu pekerjaan membutuhkannya, tugas terjadwal bisa memakai model pilihan Anda, dan halaman di panel Browser tampil lebih tajam.",
+        highlights: [
+          { title: "GPU di cloud", text: "Minta sesuatu yang membutuhkan kartu grafis bertenaga, lalu Stella menyewanya, membawakan hasilnya, dan mematikannya. Ini dihitung dalam penggunaan Stella Anda.", demo: "cloud-gpu" },
+          { title: "Pilih model untuk tugas terjadwal", text: "Tugas terjadwal kini bisa berjalan dengan model pilihan Anda. Cukup sebutkan modelnya saat Anda mengaturnya." },
+          { title: "Browser lebih tajam", text: "Halaman di panel Browser kini tampil dengan ketajaman penuh layar Anda.", demo: "sharp-browser" },
+        ],
+        more: ["Tugas cloud lebih andal: tugas yang panjang atau sibuk terus berjalan alih-alih berhenti di tengah jalan, dan hasil yang sangat besar tetap sampai.", "Tugas cloud tidak lagi berhenti karena anggaran saat kredit Anda masih cukup.", "Tugas cloud bisa memakai browser cloud Stella pada percobaan pertama.", "Saat daftar tugas ditutup, kursor kembali ke kotak pesan sehingga Anda bisa terus mengetik.", "Saat koneksi tidak stabil, penginstal Stella melanjutkan unduhan yang terputus dari titik terakhirnya.", "Stella menutup lebih cepat saat Anda keluar.", "“Buka dengan” memungkinkan Anda memilih aplikasi mana di komputer yang membuka sebuah file.", "Di folder Drive Anda, file bisa diganti namanya dan diseret ke folder lain, dan “Urungkan” mengembalikan file yang dipindahkan ke tempatnya.", "“Salin gambar” kini berfungsi untuk JPEG, WebP, GIF, dan format umum lainnya, bukan hanya PNG.", "Di Mac dan Windows, Stella memakai lebih sedikit memori saat diminimalkan."],
+      },
+      vi: {
+        title: "GPU trên đám mây và Trình duyệt sắc nét hơn",
+        summary: "Stella giờ có thể thuê card đồ họa mạnh khi công việc cần đến, tác vụ theo lịch có thể dùng mô hình bạn chọn, và các trang trong bảng Trình duyệt sắc nét hơn.",
+        highlights: [
+          { title: "GPU trên đám mây", text: "Hãy yêu cầu một việc cần card đồ họa mạnh, Stella sẽ thuê một chiếc, mang kết quả về rồi tắt nó đi. Phần này được tính vào mức sử dụng Stella của bạn.", demo: "cloud-gpu" },
+          { title: "Chọn mô hình cho tác vụ theo lịch", text: "Tác vụ theo lịch giờ có thể chạy trên mô hình bạn chọn. Chỉ cần nói rõ mô hình nào khi bạn thiết lập." },
+          { title: "Trình duyệt sắc nét hơn", text: "Các trang trong bảng Trình duyệt giờ hiển thị với độ sắc nét tối đa của màn hình bạn.", demo: "sharp-browser" },
+        ],
+        more: ["Tác vụ trên đám mây đáng tin cậy hơn: tác vụ dài hoặc nhiều việc vẫn tiếp tục thay vì dừng giữa chừng, và các kết quả rất lớn vẫn đến nơi.", "Tác vụ trên đám mây không còn dừng vì ngân sách khi bạn vẫn còn đủ tín dụng.", "Tác vụ trên đám mây có thể dùng trình duyệt đám mây của Stella ngay từ lần thử đầu tiên.", "Khi bạn đóng danh sách tác vụ, con trỏ trở lại ô nhập tin nhắn để bạn gõ tiếp.", "Khi kết nối không ổn định, trình cài đặt Stella tiếp tục lượt tải bị gián đoạn từ chỗ đã dừng.", "Stella đóng nhanh hơn khi bạn thoát.", "“Mở bằng” cho bạn chọn ứng dụng nào trên máy tính sẽ mở tệp.", "Trong các thư mục Drive, bạn có thể đổi tên tệp và kéo tệp sang thư mục khác, còn “Hoàn tác” đưa tệp đã chuyển về chỗ cũ.", "“Sao chép hình ảnh” giờ dùng được với JPEG, WebP, GIF và các định dạng phổ biến khác, không chỉ PNG.", "Trên Mac và Windows, Stella dùng ít bộ nhớ hơn khi đang thu nhỏ."],
+      },
+      th: {
+        title: "GPU บนคลาวด์ และเบราว์เซอร์ที่คมชัดขึ้น",
+        summary: "ตอนนี้ Stella เช่าการ์ดจอแรงๆ ได้เมื่องานต้องใช้ งานตามกำหนดเวลาใช้โมเดลที่คุณเลือกได้ และหน้าเว็บในแผงเบราว์เซอร์คมชัดขึ้น",
+        highlights: [
+          { title: "GPU บนคลาวด์", text: "ขอสิ่งที่ต้องใช้การ์ดจอแรงๆ แล้ว Stella จะเช่ามาให้ นำผลลัพธ์กลับมา แล้วปิดเครื่องที่เช่า โดยนับรวมในการใช้งาน Stella ของคุณ", demo: "cloud-gpu" },
+          { title: "เลือกโมเดลให้งานตามกำหนดเวลา", text: "ตอนนี้งานตามกำหนดเวลาทำงานบนโมเดลที่คุณเลือกได้แล้ว แค่บอกว่าจะใช้โมเดลไหนตอนตั้งค่างาน" },
+          { title: "เบราว์เซอร์คมชัดขึ้น", text: "ตอนนี้หน้าเว็บในแผงเบราว์เซอร์แสดงด้วยความคมชัดเต็มที่ของหน้าจอคุณ", demo: "sharp-browser" },
+        ],
+        more: ["งานบนคลาวด์เชื่อถือได้มากขึ้น งานที่ยาวหรือมีอะไรต้องทำเยอะจะทำต่อไปแทนที่จะหยุดกลางคัน และผลลัพธ์ขนาดใหญ่มากก็ส่งมาถึง", "งานบนคลาวด์จะไม่หยุดเพราะงบประมาณอีกต่อไปเมื่อคุณยังมีเครดิตเพียงพอ", "งานบนคลาวด์ใช้เบราว์เซอร์บนคลาวด์ของ Stella ได้ตั้งแต่ครั้งแรกที่ลอง", "เมื่อปิดรายการงาน เคอร์เซอร์จะกลับไปอยู่ในช่องข้อความ คุณจึงพิมพ์ต่อได้เลย", "เมื่อการเชื่อมต่อไม่เสถียร ตัวติดตั้ง Stella จะดาวน์โหลดส่วนที่ค้างไว้ต่อจากจุดที่หยุด", "Stella ปิดตัวเร็วขึ้นเมื่อคุณออกจากโปรแกรม", "“เปิดด้วย” ให้คุณเลือกได้ว่าจะใช้แอปไหนในคอมพิวเตอร์เปิดไฟล์", "ในโฟลเดอร์ Drive ของคุณ คุณเปลี่ยนชื่อไฟล์และลากไฟล์ไปยังโฟลเดอร์อื่นได้ และ “เลิกทำ” จะนำไฟล์ที่ย้ายกลับที่เดิม", "“คัดลอกรูปภาพ” ใช้ได้กับ JPEG, WebP, GIF และรูปแบบทั่วไปอื่นๆ แล้ว ไม่ใช่แค่ PNG", "บน Mac และ Windows นั้น Stella ใช้หน่วยความจำน้อยลงขณะย่อหน้าต่างอยู่"],
+      },
+      he: {
+        title: "מעבדים גרפיים בענן ודפדפן חד יותר",
+        summary: "Stella יכולה עכשיו לשכור כרטיס מסך חזק כשעבודה צריכה אותו, משימות מתוזמנות יכולות להשתמש במודל שבחרת, והדפים בחלונית הדפדפן חדים יותר.",
+        highlights: [
+          { title: "מעבדים גרפיים בענן", text: "אפשר לבקש משהו שדורש כרטיס מסך חזק, ו-Stella שוכרת אחד, מביאה את התוצאה ומכבה אותו. זה נכלל בשימוש שלך ב-Stella.", demo: "cloud-gpu" },
+          { title: "בחירת מודל למשימה מתוזמנת", text: "משימות מתוזמנות יכולות עכשיו לרוץ על המודל שבחרת. פשוט אומרים איזה מודל כשמגדירים את המשימה." },
+          { title: "דפדפן חד יותר", text: "הדפים בחלונית הדפדפן מוצגים עכשיו בחדות המלאה של המסך שלך.", demo: "sharp-browser" },
+        ],
+        more: ["משימות בענן אמינות יותר: משימות ארוכות או עמוסות ממשיכות במקום לעצור באמצע, ותוצאות גדולות מאוד מגיעות כמו שצריך.", "משימות בענן כבר לא נעצרות בגלל התקציב כשעדיין יש לך מספיק קרדיט.", "משימות בענן יכולות להשתמש בדפדפן הענן של Stella כבר בניסיון הראשון.", "כשסוגרים את רשימת המשימות, הסמן חוזר לתיבת ההודעה ואפשר להמשיך להקליד.", "כשהחיבור לא יציב, תוכנית ההתקנה של Stella ממשיכה הורדה שנקטעה מהמקום שבו נעצרה.", "Stella נסגרת מהר יותר כשיוצאים ממנה.", "„פתיחה באמצעות” מאפשרת לבחור איזו אפליקציה במחשב תפתח קובץ.", "בתיקיות ה-Drive שלך אפשר לשנות שמות של קבצים ולגרור אותם לתיקיות אחרות, ו„ביטול” מחזיר קובץ שהועבר למקומו.", "„העתק תמונה” עובד עכשיו עם JPEG, WebP, GIF ופורמטים נפוצים אחרים, לא רק עם PNG.", "ב-Mac וב-Windows, Stella משתמשת בפחות זיכרון כשהחלון שלה ממוזער."],
+      },
+    },
+  },
+  {
     date: "2026-12-15",
     release: 112,
     at: "2026-12-16T02:02:52.879Z",

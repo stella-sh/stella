@@ -5,6 +5,7 @@ import {
   Bot,
   Check,
   FolderOpen,
+  Gpu,
   KeyRound,
   MonitorSmartphone,
   Plus,
@@ -65,6 +66,7 @@ const INCLUDED_ICONS: Record<(typeof INCLUDED_IN_EVERY_PLAN)[number], LucideIcon
   "Work with your files and apps": FolderOpen,
   "Use your own Claude, ChatGPT or Gemini plan": Bot,
   "Bring your own models and keys": KeyRound,
+  "Cloud GPUs use plan usage first, then credits": Gpu,
   "Top up with extra credit anytime": Plus,
 };
 

@@ -1,3 +1,5 @@
+import { eventArchiveDomain } from "./event-archive.js";
+import { historyDomain, routeHistory } from "./history-routes.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
 import { agentReportsDomain } from "./domains/agent-reports.js";
@@ -10,6 +12,8 @@ import { homeDomain } from "./domains/home.js";
 import { driveDomain } from "./domains/drive.js";
 import { schedulesDomain } from "./domains/schedules.js";
 import { preferencesDomain } from "./domains/preferences.js";
+import { gpuReminderDomain } from "../gpu/reminder.js";
+import { gpuDomain } from "../gpu/domain.js";
 import { feedbackDomain } from "./domains/feedback.js";
 import { accountDomain } from "./domains/account.js";
 import { sharesDomain } from "./domains/shares.js";
@@ -103,6 +107,10 @@ export const ownerDomains: OwnerDomain[] = [
   messagesStellaDomain,
   repeatedAsksDomain,
   answerDaysDomain,
+  gpuDomain,
+  gpuReminderDomain,
+  historyDomain,
+  eventArchiveDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
@@ -166,6 +174,7 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
 };
 
 const registry = createOwnerRegistry(ownerDomains);
+routeHistory(registry);
 for (const [name, meta] of Object.entries(DEFAULT_VIEW_META) as Array<[ViewName, ViewMeta]>) {
   const existing = registry.views.get(name);
   if (!existing) continue;

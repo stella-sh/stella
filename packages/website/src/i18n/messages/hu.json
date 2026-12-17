@@ -628,6 +628,7 @@
           "A Stella modelljeinek egyszeri kipróbálása",
           "Diktálás és felolvasás",
           "Saját modellek és kulcsok",
+          "Felhőbeli GPU-k önköltségi áron, másodpercenként",
           "{drive} Drive-tárhely"
         ]
       },
@@ -639,6 +640,7 @@
           "Élő hang benne van",
           "Kép, videó, zene és 3D benne van",
           "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
+          "Felhőbeli GPU-k önköltségi áron, másodpercenként",
           "{drive} Drive-tárhely"
         ]
       },
@@ -652,6 +654,7 @@
           "Élő hang benne van",
           "Kép, videó, zene és 3D benne van",
           "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
+          "Felhőbeli GPU-k önköltségi áron, másodpercenként",
           "{drive} Drive-tárhely"
         ]
       },
@@ -664,6 +667,7 @@
           "Élő hang benne van",
           "Kép, videó, zene és 3D benne van",
           "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
+          "Felhőbeli GPU-k önköltségi áron, másodpercenként",
           "{drive} Drive-tárhely"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Árak",
       "title": "Ingyenes az AI-előfizetéseddel",
-      "lede": "Nincs AI-előfizetésed? A Plus, a Pro és a Max a Stella saját AI-ját adja. Van? Akkor képet, videót, zenét, élő hangot és felhős feladatokat adnak hozzá."
+      "lede": "Nincs AI-előfizetésed? A Plus, a Pro és a Max a Stella saját AI-ját adja. Van? A keretedet médiatartalmakra, élő hangra, felhőbeli feladatokra és GPU-kra is fordíthatod."
     },
     "table": {
       "label": "Csomagok",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Egy keret mindenre",
-      "body": "A Stella modelljei, a hang, a kép, a videó, a zene, a 3D és a felhő is ebből fogy, tetszőleges arányban. A Pro és a Max a teljes keretet megsokszorozza."
+      "body": "A Stella modelljei, a hang, a kép, a videó, a zene, a 3D, a felhő és a GPU-k is ebből fogy, tetszőleges arányban. A Pro és a Max a teljes keretet megsokszorozza."
     },
     "mix": {
       "title": "Költsd, ahogy akarod",
-      "body": "Chat, feladatok, hang, képek: egy közös keret."
+      "body": "Közös keret a csevegésre, feladatokra, hangra, képekre és felhőbeli GPU-kra."
     },
     "pace": {
       "title": "Kitart egész hónapban",
@@ -702,6 +706,7 @@
         "Munka a fájljaiddal és appjaiddal",
         "Saját Claude, ChatGPT vagy Gemini előfizetés",
         "Saját modellek és kulcsok",
+        "A felhőbeli GPU-k először a csomagkeretet, majd az egyenleget használják",
         "Extra kredit bármikor"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Mit fedez a keret?",
-          "a": "Mindent, amit a Stella a saját szerverein futtat: az AI-ját, a feladatokat, a képet, videót, zenét és 3D-t, az élő hangot, a webes keresést, a felhőt, valamint a hosztolt oldalakat és előnézeteket. Egy közös keret mindenre. Ha csak élő hangra költöd, havonta nagyjából 400 percre elég a Pluson, 1000-re a Prón és 2000-re a Maxon."
+          "a": "Mindent, amit a Stella a saját szerverein futtat: az AI-ját, a feladatokat, a képet, videót, zenét és 3D-t, az élő hangot, a webes keresést, a felhőt, a GPU-kat, valamint a hosztolt oldalakat és előnézeteket. Egy közös keret mindenre. Ha csak élő hangra költöd, havonta nagyjából 400 percre elég a Pluson, 1000-re a Prón és 2000-re a Maxon."
         },
         {
           "q": "Mi történik, ha közel a limit?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "A saját modelljeim is fogyasztják?",
-          "a": "Nem. A Claude, ChatGPT vagy Gemini előfizetésed, az API-kulcsaid és a helyi modellek nem érintik."
+          "a": "Nem. A Claude, ChatGPT vagy Gemini előfizetésed, az API-kulcsaid és a helyi modellek nem érintik. A felhőbeli GPU-k bérleti díját a Stella-keretedből vonjuk le."
+        },
+        {
+          "q": "Hogyan bérelhetek felhőbeli GPU-t?",
+          "a": "Jelentkezz be bármelyik személyes csomaggal, és bérelj felhőbeli GPU-t, ha van szabad kapacitás. Másodpercenként a szolgáltató árát vonjuk le előbb a csomagod keretéből (Free esetén az egyszeri próbakeretből), majd a feltöltött egyenlegedből."
         },
         {
           "q": "Válthatok vagy lemondhatom?",
@@ -746,7 +755,8 @@
         "Kép, videó, zene és 3D",
         "Hang, felolvasás és diktálás",
         "Webes keresés, térképek és a felhős böngésző",
-        "Hosztolt oldalak és előnézetek"
+        "Hosztolt oldalak és előnézetek",
+        "Felhőbeli GPU-k önköltségi áron, másodpercenként"
       ],
       "windowsLabel": "Példa: használati ablakok a {plan} csomaggal",
       "nextHours": "Következő {hours} óra",
@@ -1373,7 +1383,7 @@
         {
           "label": "Hol fut",
           "cells": {
-            "stella": "A gépeden. A fizetős Stella-csomagok a Stella felhőjében is futtathatnak feladatokat.",
+            "stella": "A gépeden. A fizetős Stella-csomagok a Stella felhőjében is futtathatnak feladatokat. Minden csomaggal bérelhetsz felhőbeli GPU-t.",
             "cowork": "Pro, Max és Ultra esetén az új feladatok az Anthropic felhőjében futnak (2026. október 6. óta). A helyi mappák, a böngésző és a számítógép-vezérlés az asztali appon keresztül megy.",
             "openclaw": "A saját Gatewayed: egy Mac, egy windowsos PC, egy linuxos gép vagy egy általad üzemeltetett szerver.",
             "hermes": "Saját üzemeltetésben a gépeden, egy VPS-en vagy serverless hoszton, vagy a Hermes Cloudban, a Nous hosztolt szolgáltatásában (a havi 20 $-tól induló fizetős csomagokban egy agent benne van)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Kinek a keretéből fogy",
           "cells": {
-            "stella": "Az előfizetésed saját limitjeiből. A Stella nem tesz rá se díjat, se limitet.",
+            "stella": "A modellhívásokra az AI-csomagod korlátai érvényesek. A felhőbeli GPU-k bérleti díját a Stella-keretedből vonjuk le.",
             "cowork": "A Claude-előfizetésedből.",
             "openclaw": "Bejelentkezéssel az előfizetésedből; kulccsal API-számlázással.",
             "hermes": "Saját üzemeltetésben: ChatGPT nincs dokumentálva, Claude Max extra használati kreditek, Gemini a saját API-kulcsod. Hermes Cloud: a Nous-csomagod és kreditjeid."
@@ -1821,7 +1831,7 @@
       "questions": [
         {
           "q": "Használhatja a Stella a Gemini-előfizetésemet?",
-          "a": "Igen. Jelentkezz be Google-lel a Beállítások > AI-előfizetések menüpontban, és a Gemini azon a gépen fut, ahol bejelentkeztél. A lépések itt: [Használd a Gemini-előfizetésedet a gépeden](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Igen. Nyisd meg a fiókmenüt, válaszd a „Hozzáadás” mellett a Geminit, majd jelentkezz be Google-fiókkal. A Gemini azon a gépen fut, ahol bejelentkeztél. A lépések itt: [Használd a Gemini-előfizetésedet a gépeden](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Tud a Stella dolgozni a Google-fiókommal?",
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Hol dolgozik",
-            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak.",
+            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak. Minden csomaggal bérelhetsz felhőbeli GPU-t.",
             "them": "Egy felhős gépen, amelyet a Meta futtat neked"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Hol dolgozik",
-            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak.",
+            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak. Minden csomaggal bérelhetsz felhőbeli GPU-t.",
             "them": "Minden csapattárs a saját felhős gépén"
           },
           {

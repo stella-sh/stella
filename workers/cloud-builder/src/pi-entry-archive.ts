@@ -322,14 +322,14 @@ export class PiEntryArchive {
       let record: string | undefined;
       if (row.record.startsWith(PI_CHUNK_PREFIX)) {
         const marker = JSON.parse(row.record);
-        if (typeof marker.hot === "string") {
+        if (marker.hot) {
           const cold = { id: marker.$stellaPiChunks, parts: marker.parts, bytes: marker.bytes };
           this.sql.exec(
             `INSERT INTO pi_archive_details (id, first_id, parts, bytes) VALUES (?, ?, ?, ?)
              ON CONFLICT(first_id, id) DO NOTHING`,
             cold.id, range.first_id, cold.parts, cold.bytes,
           );
-          record = marker.hot;
+          record = typeof marker.hot === "string" ? marker.hot : JSON.stringify(marker.hot);
           row.cold = cold;
           await this.uploadCold(range.r2_key, cold);
           details.records++;
@@ -408,6 +408,10 @@ export class PiEntryArchive {
         continue;
       }
       const rows = await this.readRows(object);
+      if (!rows) {
+        this.discard(object);
+        continue;
+      }
       const gone = drop(rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown })));
       if (gone.size === 0) {
         dropped += this.storage.transactionSync(() => this.retire(object, rows));
@@ -443,9 +447,21 @@ export class PiEntryArchive {
     return bytes;
   }
 
-  private async readRows(object: ArchiveRow): Promise<EntryRow[]> {
+  private async readRows(object: ArchiveRow): Promise<EntryRow[] | null> {
     const bytes = await this.readBytes(object.r2_key);
-    if (!bytes) throw new Error("Missing archived Pi entries during erase.");
+    if (!bytes) {
+      // The pre-sidecar uploader committed an empty retry without a PUT,
+      // leaving the *planned* row count intact. Only those legacy keys can
+      // have this shape. Never treat a failed GET or malformed data as empty.
+      const legacy = `/pi-entries/${object.conversation_id}/${pad(object.first_id)}-${pad(object.last_id)}.jsonl.gz`;
+      if (!object.r2_key.endsWith(legacy) || this.sql.exec(
+        `SELECT 1 FROM pi_archive_details WHERE first_id = ? LIMIT 1`, object.first_id,
+      ).toArray().length) throw new Error("Missing archived Pi entries during erase.");
+      this.log("error", "pi_entries_legacy_archive_missing", {
+        firstId: object.first_id, lastId: object.last_id, plannedRows: object.rows,
+      });
+      return null;
+    }
     const text = Buffer.from(await streamThrough(bytes, new DecompressionStream("gzip"))).toString("utf8");
     const out: EntryRow[] = [];
     for (const line of text.split("\n")) {

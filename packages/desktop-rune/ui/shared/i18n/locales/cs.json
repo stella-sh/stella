@@ -77,8 +77,7 @@
         "add": "Přidat",
         "attachFiles": "Připojit soubory…",
         "capture": "Snímek obrazovky",
-        "showStella": "Nahrát obrazovku",
-        "chooseFiles": "Vybrat soubory"
+        "showStella": "Nahrát obrazovku"
       },
       "agentCompletion": {
         "openNamedThread": "Otevřít úlohu: {title}",
@@ -1622,7 +1621,9 @@
         "proUsage": "2,5× víc využití než Plus",
         "maxUsage": "5× víc využití než Plus",
         "manyTasks": "Spouštějte mnoho úkolů najednou",
-        "pooled": "Jeden rozpočet na všechno, v libovolném poměru. Pro a Max násobí celý rozpočet."
+        "trial": "Jednorázový zkušební kredit",
+        "gpu": "Pronájem GPU v cloudu",
+        "pooled": "GPU v cloudu si můžete pronajmout podle dostupnosti. Každou sekundu účtujeme za cenu poskytovatele nejprve ze společného rozpočtu tarifu a pak z případného předplaceného kreditu."
       },
       "credit": {
         "title": "Kredit navíc",
@@ -1744,10 +1745,10 @@
     "providerError": {
       "chooseModel": "Vybrat model",
       "upgrade": "Upgradovat",
-      "openAiPlans": "Otevřít Tarify AI",
+      "openAiPlans": "Otevřít nabídku účtu",
       "chatGptMissing": {
         "title": "Přihlaste se k ChatGPT na tomto počítači",
-        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se v Nastavení › Tarify AI, nebo vyberte jiný model."
+        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se z nabídky účtu, nebo vyberte jiný model."
       },
       "keyNeeded": {
         "title": "Je potřeba klíč poskytovatele",
@@ -1773,7 +1774,7 @@
       },
       "chatGptAuth": {
         "title": "Přihlaste se k ChatGPT znovu",
-        "description": "ChatGPT ukončil přihlášení tohoto počítače. Přihlaste se znovu v části Tarify AI, nebo vyberte jiný model."
+        "description": "ChatGPT ukončil přihlášení tohoto počítače. Přihlaste se znovu z nabídky účtu, nebo vyberte jiný model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT u tohoto účtu používání ve Stelle neumožňuje",
@@ -1789,7 +1790,7 @@
       },
       "geminiLogin": {
         "title": "Gemini je na tomto počítači odhlášen",
-        "description": "Přihlaste se přes Google v Nastavení › Tarify AI, nebo vyberte jiný model."
+        "description": "Přihlaste se přes Google z nabídky účtu, nebo vyberte jiný model."
       },
       "providerUsageLimit": {
         "title": "Byl dosažen limit poskytovatele modelu",
@@ -2591,7 +2592,6 @@
       "handoffFailedBody": "Vaše stávající relace Stelly je stále aktivní. Můžete se zkusit přihlásit znovu."
     },
     "integrations": {
-      "connectStellaApp": "Připojit k aplikaci Stella",
       "connectTitle": "Připojit",
       "connected": "Připojeno",
       "credential": {
@@ -2610,12 +2610,12 @@
       "phoneTitle": "Váš telefon",
       "signInHeadline": "Přihlaste se a začněte",
       "signInSub": "Přihlaste se ke svému účtu Stella, abyste připojili {provider}.",
-      "signInToConnect": "Pro připojení se přihlaste ke Stelle",
       "getApp": {
         "appStoreQrAlt": "Naskenujte pro stažení Stelly z App Store",
         "platformLabel": "Vyberte mobilní platformu",
         "playStoreQrAlt": "Naskenujte pro stažení Stelly z Google Play",
-        "title": "Stáhnout aplikaci"
+        "title": "Stáhnout aplikaci",
+        "sameAccount": "V telefonu i na tomto počítači použijte stejný účet Stella."
       }
     },
     "legal": {
@@ -3645,9 +3645,7 @@
         "deletionScheduled": "Smazání vašeho účtu je naplánováno. Až bude hotovo, pošleme vám e-mail.",
         "signInBeforeDelete": "Před smazáním účtu se přihlaste."
       },
-      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}",
-      "aiManage": "Spravovat",
-      "aiSummary": "Claude, ChatGPT a Gemini"
+      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Výběr modelu asistenta",
@@ -3858,56 +3856,23 @@
     },
     "engineAccounts": {
       "active": "Aktivní",
-      "addInCloud": "V cloudu",
-      "addOnComputer": "Na tomto počítači",
       "cardIntro": "Využijte tarif Claude, ChatGPT nebo Gemini, který už platíte.",
       "chatgptBrowserWaiting": "Dokončete přihlášení do ChatGPT v prohlížeči.",
-      "chatgptCloudSignedIn": "Váš cloud je přihlášený k ChatGPT.",
-      "chatgptComputerSignedIn": "Tento počítač je přihlášený k ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Na: {place}",
         "automatic": "Výchozí",
-        "automaticToast": "Každý počítač teď používá své vlastní přihlášení ke Claude Code.",
         "chosen": "Vybráno",
-        "chosenToast": "{email} se teď používá na všech vašich počítačích i v cloudu.",
-        "cliMissing": "Claude Code není nainstalovaný",
         "cloud": "Cloud",
-        "notSignedIn": "Nepřihlášeno",
         "offline": "Offline",
         "otherComputer": "Jiný počítač",
-        "signedInOn": "{place}: přihlášeno ke Claude.",
-        "signedInOnAs": "{place}: přihlášeno ke Claude jako {email}.",
         "thisComputer": "{name} (tento počítač)",
-        "thisComputerUnnamed": "Tento počítač",
         "unknown": "Zatím nenahlásil přihlášení ke Claude Code",
         "ownLogin": "Vlastní přihlášení každého počítače",
-        "ownLoginHint": "Účet, ke kterému je Claude Code přihlášen na každém počítači",
-        "ownLoginHere": "Přihlášení Claude Code na tomto počítači",
-        "everywhere": "Na všech vašich počítačích a v cloudu",
         "usedOn": "Na: {places}",
-        "noteEnded": "{place}: přihlášení skončilo.",
-        "noteEnding": "{place}: přihlášení skončí {date}.",
-        "noteMissingChosen": "{place} není přihlášen k účtu {email}.",
         "noteSignedOut": "{place} není přihlášen.",
         "cloudStart": "Cloud",
         "cloudInline": "cloud",
-        "thisComputerInline": "tento počítač",
-        "rowNotChosen": "Používá {email}, ne {chosen}",
-        "rowEnded": "Přihlášení skončilo",
-        "rowEnding": "Přihlášení skončí {date}",
-        "automaticHint": "Použije účet, ke kterému je Claude Code na daném počítači už přihlášený",
-        "chooseNote": "Vybraný účet se použije na všech vašich počítačích i v cloudu.",
-        "inUseTitle": "Právě používáno",
-        "missingChosen": "{email} tu není přihlášený.",
-        "missingChosenFallback": "{email} tu není přihlášený, proto se používá vlastní přihlášení.",
-        "ownLoginNote": "Vlastní přihlášení tohoto počítače ke Claude Code: {email}",
-        "reasonCloudLogin": "Přihlášení cloudu",
-        "reasonOtherLogin": "Přidáno ve Stella",
-        "reasonOwnLogin": "Vlastní přihlášení tohoto počítače ke Claude Code",
-        "reasonSelected": "Vybráno ve Stella",
-        "noteKeychain": "{place}: přihlášení je stále uložené, ale Klíčenka na Macu ho nenajde.",
-        "rowKeychain": "Nenalezeno v Klíčence"
+        "automaticHint": "Použije účet, ke kterému je Claude Code na daném počítači už přihlášený"
       },
       "claudeLogin": {
         "approve": "Schvalte to na stránce Anthropic, která se otevřela, a přihlášení se dokončí samo.",
@@ -3927,60 +3892,36 @@
       "claudeSyncNote": "Celé relace Claude Code, včetně výstupů nástrojů, se synchronizují do cloudu Stelly.",
       "claudeSyncNoteSelfHosted": "Celé relace Claude Code, včetně výstupů nástrojů, se synchronizují na váš server Stella.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Nainstalujte Claude Code do tohoto počítače, abyste tu mohli používat Claude.",
       "connecting": "Připojování…",
       "enablePlanUsage": "Povolit používání tarifu ChatGPT",
-      "enablePlanUsageCloud": "Povolit používání tarifu ChatGPT v cloudu",
       "errorGeneric": "Nepovedlo se to. Zkuste to znovu.",
       "finish": "Připojit",
       "moreLabel": "Možnosti pro {name}",
       "openChatgptAgain": "Znovu otevřít ChatGPT",
       "pasteHintChatgpt": "Zkopírujte adresu stránky, kterou ChatGPT otevře, a vložte ji sem.",
       "pastePlaceholderUrl": "Sem vložte adresu",
-      "placeComputer": "Tento počítač",
-      "placeInUse": "{place}: používá se",
-      "placeSignedIn": "{place}: přihlášeno",
-      "placeSignedOut": "{place}: nepřihlášeno",
-      "planUsageOffBody": "U účtu zvolte „Povolit používání tarifu ChatGPT“, nebo vyberte jiný model.",
+      "planUsageOffBody": "V nabídce účtu klikněte u daného účtu na „Přihlásit se“, nebo vyberte jiný model.",
       "planUsageOffTitle": "Přihlášeno, ale používání tarifu ChatGPT není povolené",
       "remove": "Odebrat",
       "removed": "Odebráno.",
-      "revokeTitleCloud": "Odhlášeno z ChatGPT v cloudu",
-      "revokeTitleComputer": "Odhlášeno na tomto počítači",
-      "revokeUnconfirmed": "ChatGPT nepotvrdil odhlášení. Stellu můžete odpojit v Nastavení ChatGPT.",
       "signIn": "Přihlásit se",
       "signInAgain": "Přihlásit se znovu",
-      "signInCloud": "Přihlásit se v cloudu",
       "signInComputer": "Přihlásit se na tomto počítači",
       "signOut": "Odhlásit se",
       "signOutCloud": "Odhlásit se z cloudu",
       "signOutComputer": "Odhlásit se na tomto počítači",
       "signedOut": "Odhlášeno.",
       "signedOutLogin": "Odhlášené přihlášení Claude Code",
-      "statusPlanUsageOff": "Používání tarifu ChatGPT není povolené",
-      "statusReauth": "Pokud ho chcete dál používat, přihlaste se znovu",
-      "statusReauthCloud": "Pokud ho chcete používat v cloudu, přihlaste se znovu",
-      "statusReauthComputer": "Pokud ho chcete používat na tomto počítači, přihlaste se znovu",
-      "useAccount": "Použít tento účet",
       "inUse": "Používá se",
       "use": "Použít",
       "notConnected": "Nepřipojeno",
       "manageUsage": "Spravovat využití",
-      "detailsLabel": "Všechny účty a počítače",
-      "detailsLabelChatgpt": "Všechny účty",
-      "cloudSwitchAtLimit": "V cloudu přepnout účet při dosažení limitu využití",
       "accountsLabel": "Účty",
-      "computersLabel": "Počítače",
       "addAccount": "Přidat účet",
-      "whereBoth": "Na tomto počítači a v cloudu",
       "whereComputer": "Jen na tomto počítači",
       "whereCloud": "Jen v cloudu",
-      "whereNone": "Nepřihlášeno",
-      "stellaModels": "Modely Stelly",
-      "stellaModelsHint": "Součást vašeho plánu Stelly",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Přihlásit se přes Google",
-      "antigravitySignedIn": "Tento počítač je přihlášen do Gemini.",
       "antigravityHint": "Využívá váš tarif Google",
       "antigravityOpened": "V prohlížeči se otevřela přihlašovací stránka Googlu. Přihlaste se tam a vložte kód, který se zobrazí.",
       "antigravityCode": "Vložte kód zobrazený Googlem",
@@ -4001,7 +3942,7 @@
       "continueWithChatgpt": "Pokračovat s ChatGPT",
       "planWelcomeTitle": "Používáte svůj tarif ChatGPT",
       "planWelcomeBody": "Požadavky na ChatGPT ve Stelle se započítávají do vašeho tarifu ChatGPT. Využití zkontrolujete a limit pro Stellu nastavíte v nastavení ChatGPT.",
-      "openAiPlans": "Otevřít Tarify AI"
+      "openAiPlans": "Otevřít nabídku účtu"
     },
     "engineModels": {
       "ariaLabel": "Modely {engine}",
@@ -4039,15 +3980,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Čeká se tam na odpověď",
-        "declined": "Tam odmítnuto",
-        "enabled": "Přijímá práci",
-        "notEnabled": "Nepovoleno"
-      },
       "thisComputer": "Tento počítač",
-      "title": "Vaše počítače",
-      "unnamed": "Počítač"
+      "title": "Práce z vašich dalších zařízení",
+      "unnamed": "Počítač",
+      "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na počítačích, které zapnete.",
+      "asking": "Čeká se tam na odpověď"
     },
     "language": {
       "description": "Pro aplikaci a odpovědi Stelly.",
@@ -4283,7 +4220,8 @@
         "permissions": "Udělte v systému macOS přístup ke zpřístupnění, záznamu obrazovky a mikrofonu.",
         "shortcuts": "Změňte klávesové zkratky pro diktování a hlas.",
         "speaker": "Vyberte reproduktor nebo sluchátka, kterými se přehrává hlas Stelly.",
-        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci nebo diktování."
+        "wakeWord": "Naslouchá „Hey Stella“ a zahájí hlasovou konverzaci nebo diktování.",
+        "connectors": "Povolte Stelle používat Gmail, Google Calendar, Google Docs a Google Drive."
       },
       "noResultsBody": "Zkuste kratší nebo jiné slovo.",
       "noResultsTitle": "Žádné nastavení neodpovídá „{query}“",
@@ -4479,10 +4417,6 @@
       "title": "Odesílat anonymní počty používání",
       "description": "Počítá instalace, denní používání a druh AI, která odpovídá. Nikdy vaše zprávy ani soubory.",
       "error": "Toto nastavení se nepodařilo změnit. Zkuste to znovu."
-    },
-    "thisComputerWork": {
-      "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na tomto počítači.",
-      "title": "Práce z vašich dalších zařízení"
     },
     "approvalRules": {
       "title": "Povoleno bez ptaní",
@@ -4730,6 +4664,8 @@
       "updating": "Aktualizace…",
       "afterRecording": "Po dokončení záznamu",
       "afterReply": "Až Stella dokončí odpověď",
+      "whenFree": "Až bude Stella volná",
+      "whenIdle": "Nainstaluje se po 5 minutách bez používání počítače",
       "conflicts": {
         "title": "Tato aktualizace se překrývá s vašimi změnami",
         "unsure": "Při aktualizaci je sloučí úloha",
@@ -4737,7 +4673,7 @@
       },
       "autoUpdate": {
         "label": "Automatické aktualizace",
-        "detail": "Stella instaluje nové verze sama na všech tvých počítačích. Ty, které Stellu restartují, počkají, až přepneš do jiné aplikace."
+        "detail": "Stella si nové verze instaluje sama na všech vašich počítačích. Ty, které Stellu restartují, počkají, až budete 5 minut pryč od počítače."
       },
       "autoUpdateSaveFailed": "Nastavení automatických aktualizací se nepodařilo uložit."
     },
@@ -4793,31 +4729,26 @@
       "failedTitle": "Snímek se nepodařilo pořídit"
     },
     "connectors": {
-      "desktopRequired": "Konektory jsou dostupné v desktopové aplikaci Stella.",
       "empty": "Zatím nejsou k dispozici žádné konektory.",
       "loading": "Načítání konektorů…",
       "noMatches": "Hledání neodpovídá žádnému konektoru.",
       "searchLabel": "Hledat konektory",
-      "searchPlaceholder": "Hledat",
       "title": "Konektory",
-      "noMatchesTitle": "Žádné shody",
-      "noMatchesBody": "Zkuste jiný název.",
       "addAccount": "Přidat další účet",
       "setPrimary": "Nastavit jako hlavní",
       "primary": "Hlavní",
       "removeAccountBody": "Stella přestane tento účet používat pro {connector}.",
       "removeAccountTitle": "Odebrat {account}?",
       "removeAccount": "Odebrat",
-      "on": "Zapnuto",
-      "off": "Vypnuto",
-      "categoryTools": {
-        "one": "{category} · {count} nástroj",
-        "few": "{category} · {count} nástroje",
-        "many": "{category} · {count} nástroje",
-        "other": "{category} · {count} nástrojů"
-      },
       "accountsLabel": "Účty {connector}",
-      "genericError": "Něco se pokazilo."
+      "genericError": "Něco se pokazilo.",
+      "reconnect": "Znovu připojit",
+      "about": {
+        "gmail": "Hledání, štítkování, psaní konceptů a odesílání e-mailů.",
+        "googlecalendar": "Zobrazení a úpravy událostí a hledání volného času.",
+        "googledocs": "Čtení, psaní a komentování dokumentů.",
+        "googledrive": "Hledání, stahování a uspořádání souborů."
+      }
     },
     "display": {
       "agentThread": {
@@ -5428,8 +5359,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Tarif a využití",
       "theme": "Motiv",
+      "add": "Přidat",
+      "devices": "Zařízení",
+      "upgrade": "Upgradovat",
+      "managePlan": "Spravovat",
+      "back": "Zpět {when}",
+      "usedUp": "Vyčerpáno",
+      "left": "Zbývá {percent}",
+      "starterAi": "Startovní AI",
+      "planUsage": "Tarif a využití",
       "phone": "Stella v tvém telefonu"
     },
     "cloudStartup": {
@@ -5453,21 +5392,16 @@
         "offline": "Offline",
         "updating": "Aktualizuje se",
         "reconnecting": "Připojuje se znovu",
-        "notEnabled": "Nepovoleno",
         "asking": "Čeká na schválení",
-        "declined": "Odmítnuto",
         "notReady": "Není připraven"
       },
-      "title": "Kde Stella pracuje",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella se nemohla přesunout",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, přihlásit se",
       "computer": "Počítač",
       "automatic": "Automaticky",
       "thisComputer": "Tento počítač",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Povolit počítač…"
+      "turnOn": "Zapnout"
     },
     "stellaMenu": {
       "showPet": "Zobrazit společníka",
@@ -5511,6 +5445,15 @@
       "emptyTitle": "Zatím žádné soubory",
       "emptyBody": "Tady se zobrazují soubory od Stelly.",
       "recentlyDeleted": "Nedávno smazané",
+      "copies": {
+        "title": "Automatické kopie",
+        "about": "Stella ukládá kopie souborů odkazovaných v odpovědích a zobrazeních, abyste je mohli otevřít na jiných zařízeních.",
+        "empty": "Na Disku nejsou žádné automatické kopie.",
+        "remove": "Odebrat kopii",
+        "removeAll": "Odebrat všechny kopie",
+        "impact": "Původní soubory zůstanou na svém místě. K opětovnému otevření odkazů může být nutné připojit původní zařízení k internetu.",
+        "loadFailed": "Automatické kopie se nepodařilo načíst."
+      },
       "otherFiles": "Ostatní soubory",
       "otherFilesLabel": "Ostatní soubory, {count}",
       "otherFilesTitle": "Kód, protokoly, archivy a všechno ostatní",
@@ -5547,9 +5490,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "Obrázek se nepodařilo zakódovat",
-      "loadFailed": "Obrázek se nepodařilo načíst ke zkopírování"
+    "devicesPage": {
+      "worksOn": "Stella pracuje na",
+      "withPlan": "S předplatným",
+      "phone": "Telefon",
+      "addPhone": "Přidat telefon",
+      "addAnotherPhone": "Přidat další telefon"
     }
   },
   "sidebar": {
@@ -6110,6 +6056,9 @@
     "copyImage": "Kopírovat obrázek",
     "copyImageAddress": "Kopírovat adresu obrázku",
     "openWithDefaultApp": "Otevřít ve výchozí aplikaci",
+    "openWith": "Otevřít v aplikaci",
+    "openWithOther": "Jiná…",
+    "rename": "Přejmenovat",
     "showInFinder": "Zobrazit ve Finderu",
     "showInExplorer": "Zobrazit v Průzkumníku souborů",
     "showInFolder": "Otevřít nadřazenou složku",
@@ -7664,6 +7613,12 @@
     "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Přesun „{name}“ se nezdařil",
+      "renameFailed": "„{name}“ se nepodařilo přejmenovat",
+      "taken": "Něco s názvem „{name}“ už tam je.",
+      "movedTo": "Přesunuto do {folder}"
+    },
     "keep": {
       "downloading": "Stahuje se k uchování v tomto počítači",
       "kept": "Uchováno v tomto počítači",

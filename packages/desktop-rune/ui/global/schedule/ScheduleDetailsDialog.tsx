@@ -9,7 +9,7 @@ import type {
 import { describeScheduleTiming } from "@stella/contracts/schedule-format";
 import { scheduleTimingText } from "@stella/contracts/schedule-notice";
 import type { ScheduleEventSource, WebhookVerifyType } from "@stella/contracts/schedule-triggers";
-import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { eventSourceText, localizeTimingClocks, nextRunText, scheduleModelText } from "@/shell/sidebar-sections/schedule-labels";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useI18n, useT, useTPlural } from "@/shared/i18n";
 import { Button, Button as KitButton, ConfirmDialog, Dialog, DialogBody, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, Icons } from "../../kit";
@@ -47,6 +47,7 @@ type DialogRow = {
   schedule?: LocalCronSchedule;
   zone?: string;
   on?: ScheduleEventSource;
+  model?: string;
   conversationId?: string;
 };
 
@@ -76,7 +77,9 @@ const recurrenceText = (row: DialogRow, nowMs: number, i18n: TimingI18n): string
 };
 
 const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
-  const on = record.payload.kind === "watch" ? record.payload.on : undefined;
+  const { payload } = record;
+  const on = payload.kind === "watch" ? payload.on : undefined;
+  const model = scheduleModelText(payload, t);
   return {
     kind: "cron",
     id: record.id,
@@ -85,6 +88,7 @@ const cronToRow = (record: LocalCronJobRecord, t: Translate): DialogRow => {
     nextRunAtMs: record.nextRunAtMs,
     ...(on ? { on } : { schedule: record.schedule }),
     ...(record.zone ? { zone: record.zone } : {}),
+    ...(model ? { model } : {}),
     conversationId: record.conversationId,
   };
 };
@@ -303,6 +307,12 @@ const ScheduleDialogRow = memo(function ScheduleDialogRow({
             </>
           ) : null}
           {badge ? <text {...s.scheduleDetailsDialogRowMetaText}>{badge}</text> : null}
+          {row.model ? (
+            <>
+              {recurrence || badge ? <text {...s.scheduleDetailsDialogRowMetaText} {...s.scheduleDetailsDialogRowMetaSep}>·</text> : null}
+              <text {...s.scheduleDetailsDialogRowMetaText}>{row.model}</text>
+            </>
+          ) : null}
         </row>
         {webhook?.url ? <WebhookUrl url={webhook.url} /> : null}
         {webhook?.verify ? <text {...s.scheduleDetailsDialogRowMetaText}>{webhookVerifyText(webhook.verify, t)}</text> : null}

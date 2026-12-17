@@ -66,7 +66,7 @@ export const deviceModelRefusal = (
       : (deviceEngineSignIns(capabilities)?.includes(engine) ?? true);
   if (runs) return undefined;
   const name = device.label?.trim() || device.deviceId;
-  return `${name} isn't signed in to ${DEVICE_ENGINE_SIGN_IN[engine]}, so "${model}" can't run there. Pick a model that runs there (see the devices list), or ask the user to sign in on ${name} (Settings › AI plans there).`;
+  return `${name} isn't signed in to ${DEVICE_ENGINE_SIGN_IN[engine]}, so "${model}" can't run there. Pick a model that runs there (see the devices list), or ask the user to sign in on ${name} (in the Account menu there).`;
 };
 
 const knownEngines = (value: unknown): DeviceEngine[] | undefined =>
@@ -90,6 +90,7 @@ export type ExecutionContextSnapshot = {
   devices: ExecutionContextDevice[];
   destination: ExecutionDestination;
   devicesKnown: boolean;
+  agentGpu?: true;
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
@@ -109,6 +110,7 @@ const labelText = (value: string): string =>
 export const createExecutionContextSnapshot = (args: {
   devices: readonly (DeviceDestination & { signedIn?: DeviceEngine[]; machine?: MachineLoad })[] | null;
   destination: ExecutionDestination;
+  agentGpu?: boolean | undefined;
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
   emotes?: EmoteAccess | undefined;
@@ -146,6 +148,7 @@ export const createExecutionContextSnapshot = (args: {
         return device.online && machine ? { machine } : {};
       })(),
     })),
+  ...(args.agentGpu === true ? { agentGpu: true as const } : {}),
   ...(args.media
     ? {
         media: {
@@ -276,6 +279,7 @@ export const readExecutionContextSnapshot = (
   return createExecutionContextSnapshot({
     devices: snapshot.devicesKnown ? devices : null,
     destination,
+    agentGpu: snapshot.agentGpu === true,
     media: readMediaAccess(snapshot.media),
     email: readEmailAccess(snapshot.email),
     emotes: readEmoteAccess(snapshot.emotes),

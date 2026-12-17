@@ -40,6 +40,7 @@ export type ModelDestination =
       kind: "cloud" | "device";
       placeStart: string;
       place: string;
+      deviceId?: string;
       signedIn: readonly DeviceEngine[] | undefined;
       antigravityModels?: readonly string[];
       accountProviders: ReadonlySet<string> | undefined;
@@ -158,6 +159,7 @@ export function useModelDestination(): {
       kind: "device",
       placeStart: label,
       place: label,
+      deviceId: target.deviceId,
       signedIn: signInsOf(target.deviceId),
       fableUsesCredits: fableUsesCreditsOn(target.deviceId),
       antigravityModels: antigravityModelsOf(target.deviceId),

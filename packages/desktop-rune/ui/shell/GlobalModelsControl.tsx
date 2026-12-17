@@ -27,8 +27,8 @@ import { BrandIcon, PopoverHeader, Button, IconButton, Switch, type IconData } f
 import { useMenuTriggerPress } from "../kit/menu-switch";
 import { fontSize, look, useTokens } from "../theme";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
+import { CLOUD_ICON } from "./cloud-icon";
 import { Panel } from "./topbar/chrome";
-import { ExecutionTargetFooter } from "./GlobalExecutionTargetControl";
 import { useViewport } from "../kit/viewport";
 import { useChatComputer } from "../global/devices/use-devices";
 import {
@@ -93,11 +93,6 @@ const DEVICE_ICON: IconData = {
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>`,
 };
-const CLOUD_ICON: IconData = {
-  name: "topbar/ai-device-cloud",
-  view: 24,
-  body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
-};
 const BADGE_SIZE = 9;
 
 export function GlobalModelsControl({ visible = true }: { visible?: boolean; placement?: "footer" | "topbar" }) {
@@ -110,7 +105,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   const ready = useLazyReady(open && visible, AgentModelPicker);
   const narrow = useViewport((w) => w <= 760);
   const panelW = useViewport((w) => Math.min(380, w * 0.92), open);
-  const panelH = useViewport((_, h) => Math.min(475, h * 0.8), open);
+  const panelH = useViewport((_, h) => Math.min(520, h * 0.8), open);
   const conversationId = useUiState().state.conversationId;
   const computer = useChatComputer(conversationId);
   const computerId = computer?.id ?? null;
@@ -302,7 +297,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
               title={tr("shell.models.title")}
               trailing={
                 <row gap={8} align="center">
-                  <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap onPress={() => composerModelPin.toggle()}>
+                  <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap py={3.6} a11yHidden onPress={() => composerModelPin.toggle()}>
                     {tr("shell.models.showInComposer")}
                   </text>
                   <Switch id="work-models-pin-switch" label={tr("shell.models.showInComposer")} hideLabel checked={modelPinned} onCheckedChange={() => composerModelPin.toggle()} />
@@ -313,7 +308,6 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
           <col grow={1} minH={0} minW={0} clip={0}>
             <AgentModelPicker active={open} focusSection={focus} />
           </col>
-          <ExecutionTargetFooter active={open} onClose={close} />
         </col>
       </Panel>
     </>

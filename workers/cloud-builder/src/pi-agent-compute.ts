@@ -52,7 +52,8 @@ import { egressForConversation, prepareSlackEnvironment, slackEnvironmentsEnable
 import { isSlackConversationId } from "./slack/conversation-id.js";
 import { conversationWorldName } from "./slack/scope.js";
 import { startTurnExecution } from "./turn-cancellation.js";
-import type { InstanceSize } from "./instance-size.js";
+import { defaultStandardInstanceSize, type InstanceSize } from "./instance-size.js";
+import { resolveSandboxIdleTimeoutMs } from "./sandbox-lifecycle.js";
 import { issueWorldCapability } from "./world-capability.js";
 import { agentSandboxId, turnSaveKey, WORLD_ROOT, worldName } from "./workspace.js";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
@@ -62,7 +63,7 @@ export type PiComputeEnv = Pick<
   Cloudflare.Env,
   "OWNER_GATES" | "WORLDS" | "BUILDER_SERVICE_SECRET"
 > &
-  Partial<Pick<Cloudflare.Env, "AGENT_HOME" | "Sandbox" | "SANDBOX_IDLE_TIMEOUT_MS" | "CLOUD_BUILDER_PUBLIC_URL" | "DB" | "BETTER_AUTH_SECRET">>;
+  Partial<Pick<Cloudflare.Env, "AGENT_HOME" | "Sandbox" | "SANDBOX_IDLE_TIMEOUT_MS" | "SANDBOX_STANDARD_TIER" | "CLOUD_BUILDER_PUBLIC_URL" | "DB" | "BETTER_AUTH_SECRET">>;
 
 export type PiComputeOwner = { ownerId: string; ownerGeneration: string; conversationId: string };
 
@@ -163,13 +164,11 @@ const hex = async (value: string): Promise<string> =>
 const sandboxFor = (
   host: PiComputeHost,
   target: { sandboxId: string; size: InstanceSize; world: string; owner: string },
-): SandboxHandle => {
-  const idle = Number(host.env.SANDBOX_IDLE_TIMEOUT_MS);
-  return agentContainerHandle(host.env.Sandbox, {
+): SandboxHandle =>
+  agentContainerHandle(host.env.Sandbox, {
     ...target,
-    ...(Number.isSafeInteger(idle) && idle > 0 ? { idleTimeoutMs: idle } : {}),
+    idleTimeoutMs: resolveSandboxIdleTimeoutMs(host.env),
   });
-};
 
 const piLog =
   (host: PiComputeHost) =>
@@ -423,7 +422,7 @@ export const openPiComputeLease = async (
   const [, hash, size] = await Promise.all([
     host.storage.put(generationKey(agentConversationId), attemptGeneration),
     hex(`${turnId}:${attemptGeneration}`).then((v) => v.slice(0, 32)),
-    agentContainerSize(host.storage, sizeKeys, "small"),
+    agentContainerSize(host.storage, sizeKeys, defaultStandardInstanceSize(host.env)),
   ]);
   const sessionId = `pi-agent-${hash}`;
   const leaseOpened = Date.now();

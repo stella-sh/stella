@@ -1,3 +1,5 @@
+import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
+import { publishCloudFiles } from "./publish-cloud-files.js";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
@@ -26,6 +28,7 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { clearContext, entriesOfJournalSpan, removeFromContext } from "@stella/agent/stella/safeguard";
 import {
+  AgentDoc,
   AssistantEntry,
   defineExtension,
   hook,
@@ -71,6 +74,7 @@ import { accountByokProvider, listedAccountProviderModel } from "@stella/agent/p
 import { effectiveContextModels } from "@stella/agent/provider/effective-context";
 import {
   STELLA_PROVIDER_ID,
+  parseStellaModelId,
   stellaModelId,
   stellaProvider,
   type StellaGatewayAccess,
@@ -227,8 +231,14 @@ import {
 import { ownerGateStub } from "./rpc-release.js";
 import { BROWSER_BUDGET_MESSAGE } from "./browser-billing.js";
 import { containerBudgetMessage } from "./container-meter.js";
-import { piAgentContainerSizeKeys, raiseAgentContainerSize } from "./agent-container.js";
-import { initialInstanceSize } from "./instance-size.js";
+import { piAgentContainerSizeKeys, raiseAgentContainerSize, unsavedWorkspaceNote } from "./agent-container.js";
+import {
+  describeInstanceSize,
+  initialInstanceSize,
+  INSTANCE_TIERS,
+  isOutOfMemoryFailure,
+  sizeAfterOutOfMemory,
+} from "./instance-size.js";
 
 const toolResultErrorFields = (result: { isError?: boolean; details?: unknown }): { isError: boolean; errorClass?: string } => {
   if (result.isError !== true) return { isError: false };
@@ -392,17 +402,19 @@ export type PiTurnBinding = {
 
 export type PiRuntimeEnv = Pick<
   Cloudflare.Env,
-  "OWNER_GATES" | "WORLDS" | "BUILDER_SERVICE_SECRET"
+  "OWNER_GATES" | "WORLDS" | "DRIVE" | "BUILDER_SERVICE_SECRET"
 > &
   Partial<
     Pick<
       Cloudflare.Env,
+      | "AGENT_HOME"
       | "Sandbox"
       | "MODEL_GATEWAY"
       | "MODEL_GATEWAY_CONTROL"
       | "CAPABILITY_SIGNING_KEY"
       | "CAPABILITY_SIGNING_KID"
       | "SANDBOX_IDLE_TIMEOUT_MS"
+      | "SANDBOX_STANDARD_TIER"
       | "CLOUD_BUILDER_PUBLIC_URL"
       | "BROWSER_GATEWAY"
     >
@@ -452,6 +464,7 @@ export type PiRuntimeOptions = {
   agentEnded?(event: PiAgentInfo & { threadId: string; turnId: string; outcome: import("@stella/contracts/agent-status").AgentAttemptOutcome }): void;
   agentWaiting?(event: PiAgentInfo & { threadId: string; turnId: string; waitingFor: string }): void;
   wakeSources?(threadId: string, authority: PiAuthority): Promise<string[]>;
+  agentStellaModel?(model: string, authority: PiAuthority): StellaModelSpec;
   agentsChanged?(): void;
   agentLedger?(event: PiAgentLedgerEvent): void;
   agentIdle?(event: PiAgentIdleEvent): void;
@@ -587,6 +600,7 @@ const PI_BROKER_TARGETS: ReadonlySet<string> = new Set([
   "search",
   "view",
   "activity",
+  "memory",
   "thread-history",
   "user-ask",
   "code-connect",
@@ -608,10 +622,6 @@ const keeperWakersOf = (work: AgentBackgroundWork): string[] => {
 };
 const LEASE_STOP_WAIT_MS = 30_000;
 const deliveredFilesKey = (threadId: string) => `piAgentFiles:${threadId}`;
-const unsavedNote = (threadId: string, unsaved: { world?: string; drive?: string }): string => {
-  const reason = (unsaved.world ?? unsaved.drive ?? "").replace(/\s+/gu, " ").slice(0, 300);
-  return `[NOT SAVED: task ${threadId}'s ${unsaved.world ? "workspace" : "Drive"} changes from its last run could not be saved (${reason}). They are kept in its cloud workspace and the save is retried; you are told when they are saved or if they are lost. Tell the user.]`;
-};
 const REPORT_FILES_WAIT_MS = 15 * 60_000;
 
 const answerLinkedPaths = (answer: string): string[] => [
@@ -705,6 +715,8 @@ export class PiConversationRuntime {
   #state: PiAgentState | undefined;
   #memoryEnabled: boolean | undefined;
   readonly #threadAgents = new Map<string, ThreadAgent>();
+  /** Stella models agents were started on by name, beside the conversation's own. */
+  readonly #agentModels = new Map<string, StellaModelSpec>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
   readonly #traceAuthority = new Map<string, PiAuthority>();
@@ -907,7 +919,7 @@ export class PiConversationRuntime {
   async #setModels(state: Pick<PiAgentState, "models" | "authority"> | undefined): Promise<void> {
     if (!state && this.#threadAgents.size === 0) return;
     const models = [...(state?.models ?? [])];
-    for (const { model } of this.#threadAgents.values()) {
+    for (const model of [...[...this.#threadAgents.values()].map((agent) => agent.model), ...this.#agentModels.values()]) {
       if (model && !models.some((known) => known.agentType === model.agentType && known.alias === model.alias)) {
         models.push(model);
       }
@@ -1208,6 +1220,13 @@ export class PiConversationRuntime {
         return { error: `This conversation cannot start an agent on device ${destination.deviceId}.` };
       },
       remote: (placement) => (placement.kind === "device" ? this.#deviceAgentHost(placement.deviceId) : undefined),
+      ensureModel: async (ref) => {
+        const alias = ref.provider === STELLA_PROVIDER_ID ? parseStellaModelId(ref.modelId)?.alias : undefined;
+        if (!alias || !this.#options.agentStellaModel) return;
+        const state = await this.#agentState();
+        this.#agentModels.set(alias, this.#options.agentStellaModel(alias, state.authority));
+        await this.#setModels(state);
+      },
       agentModel: async (requested, caller, placement) => {
         if (placement) return { there: true };
         if (requested.startsWith("stella/") && caller.model?.provider === STELLA_PROVIDER_ID) {
@@ -1255,8 +1274,7 @@ export class PiConversationRuntime {
         },
       },
       beginAgentRun: async (run, context) => {
-        const inherited = await this.#runAuthority(run, context);
-        const authority = { ...inherited };
+        const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
         const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
@@ -1520,7 +1538,7 @@ export class PiConversationRuntime {
           const name = there?.label?.trim() || deviceId;
           if (there?.online && there.availability && !there.availability.capabilities.includes("claude-code")) {
             throw new Error(
-              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (Settings › AI plans there) and try again, or start the agent in the cloud with destination "cloud".`,
+              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (in the Account menu there) and try again, or start the agent in the cloud with destination "cloud".`,
             );
           }
         }
@@ -1641,6 +1659,8 @@ export class PiConversationRuntime {
       void this.#endLease(agentConversationId, { aborted: true }).catch((error: unknown) => this.#options.report(error));
     };
     signal?.addEventListener("abort", stop, { once: true });
+    let toolResult: SerializedAgentToolResult | undefined;
+    let oomCheckNeeded = false;
     try {
       signal?.throwIfAborted();
       held.used = true;
@@ -1693,7 +1713,16 @@ export class PiConversationRuntime {
           totalMs: Math.round(performance.now() - toolT0),
         });
       }
-      return result;
+      toolResult = result;
+      const fromSize = held.lease.record.size;
+      if (fromSize && sizeAfterOutOfMemory(fromSize) !== null) {
+        const text = result.outcome.kind === "error" ? result.outcome.message : result.outcome.text;
+        oomCheckNeeded =
+          fromSize === "compact" ||
+          result.outcome.kind === "error" ||
+          isOutOfMemoryFailure({ message: text }) ||
+          /(?:exit\s*code|exitCode|code)\s*[:=]\s*(?:137|null)\b|\bKilled\b/i.test(text);
+      }
     } catch (error) {
       if (error instanceof Error && error.message === CLOUD_DRIVE_VIEW_MISSING_ERROR) {
         this.#driveMissing.set(agentConversationId, active.turnId);
@@ -1711,6 +1740,54 @@ export class PiConversationRuntime {
         held.drained = undefined;
       }
     }
+    if (oomCheckNeeded && toolResult) {
+      const steppedUp = await this.#stepUpLeaseAfterOom(agentConversationId, active, held, toolResult).catch(
+        (error: unknown) => {
+          this.#options.report(error);
+          return undefined;
+        },
+      );
+      if (steppedUp) return steppedUp;
+    }
+    return toolResult!;
+  }
+
+  async #stepUpLeaseAfterOom(
+    agentConversationId: ConversationId,
+    active: ActiveRun,
+    held: AgentLease,
+    result: SerializedAgentToolResult,
+  ): Promise<SerializedAgentToolResult | undefined> {
+    const fromSize = held.lease.record.size;
+    const fallbackNext = fromSize ? sizeAfterOutOfMemory(fromSize) : null;
+    if (!fromSize || !fallbackNext) return undefined;
+    const text = result.outcome.kind === "error" ? result.outcome.message : result.outcome.text;
+    const pressure = await held.lease.probePressure().catch(() => undefined);
+    const matchedText = isOutOfMemoryFailure({ message: text });
+    const next = pressure?.resizedTo ?? (matchedText ? fallbackNext : undefined);
+    if (!next) return undefined;
+    await raiseAgentContainerSize(this.#options.storage, piAgentContainerSizeKeys(held.threadId), next);
+    held.resized = true;
+    await held.drained?.promise;
+    const current = this.#leases.get(agentConversationId);
+    if (current && (await current.catch(() => undefined)) === held && this.#leases.get(agentConversationId) === current) {
+      this.#leases.delete(agentConversationId);
+      await this.#releaseLease(agentConversationId, held, {}, { renewing: true });
+    }
+    this.#options.log("pi_agent_oom_step_up", {
+      conversationId: active.authority.conversationId,
+      threadId: held.threadId,
+      turnId: active.turnId,
+      from: fromSize,
+      to: next,
+      fromInstanceType: INSTANCE_TIERS[fromSize].instanceType,
+      toInstanceType: INSTANCE_TIERS[next].instanceType,
+      kernelOom: pressure?.resizedTo !== undefined,
+    });
+    const note = `[Workspace: this agent's cloud container (${describeInstanceSize(fromSize)}) hit an out-of-memory limit during this call and has been upgraded to ${describeInstanceSize(next)} with your workspace files preserved. Your next tool call will run on the larger container (in-memory runtime variables were reset); continue from where you left off.]`;
+    return result.outcome.kind === "error"
+      ? { ...result, outcome: { kind: "error", message: `${result.outcome.message}\n\n${note}` } }
+      : { ...result, outcome: { kind: "ok", text: `${result.outcome.text}\n\n${note}` } };
   }
 
   #execution(): StellaExecutionHost {
@@ -1734,7 +1811,7 @@ export class PiConversationRuntime {
         if (refusal) return { error: refusal };
         if (needs.claudeCode && device.availability && !device.availability.capabilities.includes("claude-code")) {
           return {
-            error: `${name} isn't signed in to Claude Code, so you, on Claude Code, can't run there. Ask the user to sign in to Claude on ${name} (Settings › AI plans there) and try again.`,
+            error: `${name} isn't signed in to Claude Code, so you, on Claude Code, can't run there. Ask the user to sign in to Claude on ${name} (in the Account menu there) and try again.`,
           };
         }
         return { deviceId: device.deviceId, name };
@@ -1910,7 +1987,7 @@ export class PiConversationRuntime {
         await raiseAgentContainerSize(
           this.#options.storage,
           piAgentContainerSizeKeys(threadId),
-          initialInstanceSize({ workspace: role.workspace }),
+          initialInstanceSize({ workspace: role.workspace, env: this.#options.env }),
         );
       }
       const lease = await openPiComputeLease(this.#computeHost(), {
@@ -1996,6 +2073,10 @@ export class PiConversationRuntime {
       try {
         const linked = [...new Set([...held.linked, ...answerLinkedPaths(end.answer ?? "")])];
         const quiesced = await lease.quiesce(linked);
+        if (quiesced.settled && !quiesced.unsaved?.world && linked.length) {
+          await publishCloudFiles(this.#options.env, { ...record.owner, threadId: held.threadId, turnId: record.turnId }, "", linked)
+            .catch((error: unknown) => this.#options.report(error));
+        }
         background = quiesced.background;
         this.#options.log(
           quiesced.unsaved ? "pi_agent_save_failed" : quiesced.settled ? "pi_agent_quiesced" : "pi_agent_quiesce_unsettled",
@@ -2019,7 +2100,7 @@ export class PiConversationRuntime {
                 {
                   rootConversationId: root.id,
                   threadId: held.threadId,
-                  text: unsavedNote(held.threadId, unsaved),
+                  text: unsavedWorkspaceNote(held.threadId, unsaved),
                   requestId: `unsaved:${record.turnId}:${record.attemptGeneration}`,
                 },
                 authority,
@@ -2216,6 +2297,7 @@ export class PiConversationRuntime {
     try {
       if (target.kind === "agent-tool") return await this.#serveAgentTool(held, payload, request.signal);
       if (target.kind === "thread-history") return await this.#serveOwnHistory(held.threadId, payload);
+      if (target.kind === "memory") return await serveAgentMemoryRequest(this.#options.env, turn, payload.args);
       if (target.kind === "activity") return await serveAgentActivityRequest(this.#options.env, turn, payload);
       if (target.kind === "code-connect") return await serveAgentCodeConnectRequest(this.#options.env, turn, payload);
       if (target.kind === "native-api") return await serveNativeApiRequest(this.#options.env, turn, payload);
@@ -2226,7 +2308,9 @@ export class PiConversationRuntime {
         const info = await this.#agentInfo(held.threadId, BACKGROUND_CONTEXT).catch(() => undefined);
         const described = { ...turn, ...(info?.description ? { description: info.description } : {}) };
         return target.kind === "view"
-          ? await serveAgentViewRequest(this.#options.env, described, payload)
+          ? await serveAgentViewRequest(this.#options.env, described, payload, async (paths) => {
+              for (const path of paths) held.linked.add(path);
+            })
           : await serveTurnUserAskRequest(this.#options.env, described, payload);
       }
       if (target.kind === "drive") {
@@ -2600,7 +2684,7 @@ export class PiConversationRuntime {
       await raiseAgentContainerSize(
         this.#options.storage,
         piAgentContainerSizeKeys(attempt.threadId),
-        initialInstanceSize({ workspace: attempt.workspace }),
+        initialInstanceSize({ workspace: attempt.workspace, env: this.#options.env }),
       );
     }
     if (!this.#threadAgents.has(attempt.threadId)) {
@@ -2703,6 +2787,17 @@ export class PiConversationRuntime {
       threadId = (await harness.snapshot(StellaAgentDoc, conversationId, context))?.threadId;
     }
     return inherited((await this.#agentState()).authority);
+  }
+
+  /** The gateway pins a run to its capability's model, so an agent started on another Stella model needs one for its own. */
+  async #onAgentModel(authority: PiAuthority, run: AgentRun, context: Context): Promise<PiAuthority> {
+    const { execution } = authority;
+    if (execution.engine !== "stella") return { ...authority };
+    const { harness } = await this.open();
+    const agent = await harness.snapshot(AgentDoc, run.agentConversationId, context);
+    const alias = agent?.model?.provider === STELLA_PROVIDER_ID ? parseStellaModelId(agent.model.modelId)?.alias : undefined;
+    if (!alias || alias === execution.model) return { ...authority };
+    return { ...authority, execution: { ...execution, model: alias, reasoningEffort: agent?.thinkingLevel ? normalizeReasoningEffortLevel(agent.thinkingLevel) : execution.reasoningEffort } };
   }
 
   async #hostedConversation(threadId: string, context: Context): Promise<number | undefined> {

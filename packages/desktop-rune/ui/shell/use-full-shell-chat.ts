@@ -19,7 +19,7 @@ import {
 } from "@/features/chat/hooks/use-composer-message-state";
 import { takePendingComposerDraft } from "@/global/onboarding/chat/pending-handoff";
 import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
-import { useFirstReplyRecovery } from "@/features/chat/hooks/use-first-reply-recovery";
+import { useUnansweredRecovery } from "@/features/chat/hooks/use-unanswered-recovery";
 import { useFirstRunWelcome } from "@/features/welcome/first-run";
 import { useComposerPrewarm } from "@/features/cloud/use-composer-prewarm";
 import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
@@ -785,7 +785,9 @@ export function useFullShellChat({
     journalState,
     cloudChatShown && !isPrivateChat ? cloudChat.conversation.loadOlder : null,
     projectedMessages,
+    shownOptimisticEvents.length > 0,
   );
+  const isOpeningHistory = cloudChatShown && !isPrivateChat && (journalState.openingToSeq ?? null) !== null;
   const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
   useEffect(() => {
     if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
@@ -806,13 +808,18 @@ export function useFullShellChat({
     activeConversationId: cloudSelectionUnconfirmed ? null : activeConversationId,
     sendMessage,
   });
-  useFirstReplyRecovery({
-    conversationId: settled && chatDrawn && !cloudChatPaused && !cloudChat.sendsThroughJournal &&
-      !localSending && !isStreaming && !piChat.isStreaming && !hasNewerMessages && !tasks.some((task) => task.status === "running")
-      ? ownConversationId : null,
+  const latestHelperStart = tasks.reduce<number | undefined>(
+    (latest, task) => Math.max(latest ?? task.startedAtMs, task.startedAtMs),
+    undefined,
+  );
+  useUnansweredRecovery({
+    conversationId: settled && chatDrawn && !cloudChatPaused && !localSending && !awaitingMessageAdmission &&
+      !isStreaming && !piChat.isStreaming && !hasNewerMessages && !tasks.some((task) => task.status === "running")
+      ? activeConversationId : null,
     messages: displayMessages,
-    entryId: piChat.projection.turn.entryId,
-    requestId: piChat.projection.turn.userMessageId,
+    records: cloudChat.records,
+    localEntryId: piChat.projection.turn.entryId,
+    helperStartedAt: latestHelperStart,
     send: sendContextlessMessage,
   });
   useStellaSendMessageBridge({
@@ -1096,6 +1103,7 @@ export function useFullShellChat({
         isLoadingOlder: isLoadingOlderMessages,
         isLoadingNewer: isLoadingNewerMessages,
         isInitialLoading: isInitialLoadingMessages,
+        isOpening: isOpeningHistory,
         loadOlder: loadOlderMessages,
         notice: historyNotice,
         releaseOlder: releaseOlderMessages,
@@ -1115,6 +1123,7 @@ export function useFullShellChat({
       hasOlderMessages,
       hasNewerMessages,
       isInitialLoadingMessages,
+      isOpeningHistory,
       isLoadingOlderActivity,
       isLoadingOlderFiles,
       isLoadingOlderMessages,

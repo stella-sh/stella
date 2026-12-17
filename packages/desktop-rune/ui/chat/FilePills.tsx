@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import { basenameOf, localFilePathForPayload } from "@/features/workspace-display/path-to-viewer";
@@ -68,7 +69,7 @@ export const FilePill = memo(function FilePill({ entry }: { entry: ConversationF
   ) : (
     <FilePillView
       entry={entry}
-      onOpen={() => openDisplayPayloadTab(entry.payload)}
+      onOpen={() => entry.set?.from === "stella" ? void openReplyFile(entry.path, entry.payload.cloudDriveOwner) : openDisplayPayloadTab(entry.payload)}
       localFilePath={entry.payload.kind === "canvas-html" && entry.payload.driveBacked ? null : localFilePathForPayload(entry.payload)}
     />
   );

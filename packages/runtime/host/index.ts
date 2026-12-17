@@ -88,6 +88,8 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
+import { serveLinkedFile } from "./device-request-server.js";
 import { tokenSubject } from "../kernel/runner/backend-session.js";
 import type { PlacementSleepResume } from "./execution-placement-bridge.js";
 import type {
@@ -319,6 +321,7 @@ export class StellaRuntimeHost {
   hostAuthTokenForcePromise: Promise<string> | null = null;
   deviceSuccessionClaimPromise: Promise<void> | null = null;
   hostAccountServicesKey: string | null = null;
+  private placementOwnerScope: string | null = null;
   hostExecutionPlacementBridge: ExecutionPlacementBridge | null = null;
   hostExecutionPlacementSyncQueue: Promise<void> = Promise.resolve();
   hostExecutionPlacementRetryTimer: HostTimerHandle | null = null;
@@ -879,10 +882,12 @@ export class StellaRuntimeHost {
       }
       this.hostExecutionPlacementOffReason = missing;
     }
+    const ownerScope = resolveJwtOwnerScope(eligibility.authToken);
     const client = eligible ? this.ensureHostBackendClient() : null;
     if (
       this.hostExecutionPlacementBridge &&
       client &&
+      this.placementOwnerScope === ownerScope &&
       this.hostExecutionPlacementBridge.client === client &&
       this.hostExecutionPlacementBridge.isRunning
     ) {
@@ -962,6 +967,20 @@ export class StellaRuntimeHost {
         );
       },
       serveDeviceRequest: async (request) => {
+        if (request.method === "linkedFile.read") {
+          if (!ownerScope || !eligibility.backendUrl || !eligibility.deviceIdentity) {
+            return { ok: false, code: "forbidden", message: "Sign in to open linked files." };
+          }
+          return serveLinkedFile(request, {
+            stellaDataDir: this.options.initializeParams.stellaDataDirPath,
+            baseUrl: eligibility.backendUrl,
+            deviceId: eligibility.deviceIdentity.deviceId,
+            ownerScope,
+          }, () => this.hostExecutionPlacementBridge === bridge && bridge.isRegistered &&
+            this.configCache.hasConnectedAccount === true && this.configCache.cloudSyncEnabled === true &&
+            this.getConfiguredHostBackendUrl() === eligibility.backendUrl &&
+            resolveJwtOwnerScope(this.getConfiguredHostAuthToken()) === ownerScope);
+        }
         if (request.method === "mcp.listTools" || request.method === "mcp.callTool") {
           if (request.mobileDeviceId !== DEVICE_REQUEST_CLOUD_ASKER) {
             return {
@@ -1211,7 +1230,7 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; noReport?: unknown; agentType?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; noReport?: unknown; agentType?: unknown; model?: unknown })
             : null;
         if (scheduledAgent?.agentType !== undefined && !isMessagesAgentType(scheduledAgent.agentType)) {
           return { status: "error", error: "Update Stella on this computer to run this kind of task." };
@@ -1228,6 +1247,7 @@ export class StellaRuntimeHost {
               ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
               ...(scheduledAgent.noReport === true ? { noReport: true } : {}),
               ...(isMessagesAgentType(scheduledAgent.agentType) ? { agentType: scheduledAgent.agentType } : {}),
+              ...(typeof scheduledAgent.model === "string" && scheduledAgent.model.trim() ? { requestedModel: scheduledAgent.model.trim() } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;
@@ -1327,12 +1347,13 @@ export class StellaRuntimeHost {
         text,
         ownerGeneration,
         sender,
+        model,
       }) => {
         const result = await this.requestWorker<{
           outcome?: AgentMessageDeviceOutcome;
         } | null>(
           METHOD_NAMES.INTERNAL_WORKER_DELIVER_AGENT_MESSAGE,
-          { threadId, text, messageId, ownerGeneration, ...(sender ? { sender } : {}) },
+          { threadId, text, messageId, ownerGeneration, ...(sender ? { sender } : {}), ...(model ? { model } : {}) },
           {
             ensureWorker: true,
             recordActivity: true,
@@ -1411,6 +1432,7 @@ export class StellaRuntimeHost {
         }
       },
     });
+    this.placementOwnerScope = ownerScope;
     this.hostExecutionPlacementBridge = bridge;
     try {
       await bridge.start();
@@ -1504,16 +1526,14 @@ export class StellaRuntimeHost {
       return;
     }
     this.syncHostAccountServices();
-    if (this.options.sleepResume) {
-      void this.syncHostExecutionPlacement().catch((error) => {
-        console.warn(
-          "[runtime-host] Execution placement failed to resume after sleep:",
-          error instanceof Error ? error.message : String(error),
-        );
-      });
-    } else {
-      await this.syncHostExecutionPlacement();
-    }
+    // Never awaited: it asks the app about this computer's sign-ins, and the app may need this runtime to answer (which
+    // Claude Code to run). The app is attached only once this returns, so waiting here for it would never end.
+    void this.syncHostExecutionPlacement().catch((error) => {
+      console.warn(
+        "[runtime-host] Execution placement failed to start:",
+        error instanceof Error ? error.message : String(error),
+      );
+    });
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }
@@ -2652,6 +2672,7 @@ export class StellaRuntimeHost {
     threadId: string;
     messageId: string;
     text: string;
+    model?: string;
   }): Promise<AgentMessageDeviceOutcome> {
     const result = await this.requestWorker<{
       outcome?: AgentMessageDeviceOutcome;
@@ -3113,13 +3134,14 @@ export class StellaRuntimeHost {
                 if (!client) throw new Error("Sign in to Stella to reach it from this computer.");
                 await client.call("schedules.tellStella", { conversationId, noteId, text });
               },
-              startAgent: async ({ conversationId, key, description, prompt }) =>
+              startAgent: async ({ conversationId, key, description, prompt, model }) =>
                 await this.createBackgroundAgent({
                   conversationId,
                   threadId: key,
                   description,
                   prompt,
                   scheduled: true,
+                  ...(model ? { requestedModel: model } : {}),
                 }),
               messageAgent: (message) => this.messageAgent(message),
             }),
@@ -3370,6 +3392,10 @@ export class StellaRuntimeHost {
         }
         return this.deviceIdentity;
       },
+    );
+    peer.registerRequestHandler(
+      METHOD_NAMES.HOST_LINKED_FILE_COPY_PERMISSION,
+      async () => (await this.options.hostHandlers.requestLinkedFileCopyPermission?.()) === true,
     );
     peer.registerRequestHandler(
       METHOD_NAMES.HOST_RUNTIME_AUTH_REFRESH,
@@ -3672,6 +3698,12 @@ export class StellaRuntimeHost {
       NOTIFICATION_NAMES.UPKEEP_CHOICE_CHANGED,
       () => {
         this.events.emit("upkeep-choice-changed", undefined);
+      },
+    );
+    peer.registerNotificationHandler(
+      NOTIFICATION_NAMES.PLAN_READINGS_CHANGED,
+      () => {
+        this.events.emit("plan-readings-changed", undefined);
       },
     );
     peer.registerNotificationHandler(

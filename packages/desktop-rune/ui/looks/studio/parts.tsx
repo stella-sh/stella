@@ -109,7 +109,7 @@ export const RailRow = memo(function RailRow({
 export function KeyHint({ children }: { children: string }) {
   const l = studioLook(useTokens());
   return (
-    <text {...META_TEXT} color={l.count} shrink={false} nowrap inert>
+    <text {...META_TEXT} color={l.count} shrink={false} nowrap inert a11yHidden>
       {children}
     </text>
   );

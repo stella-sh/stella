@@ -158,5 +158,5 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
 
 function SavedTree({ tree, scope, filePath }: { tree: NonNullable<ViewSnapshot["tree"]>; scope: string; filePath: string }) {
   const openDrive = useOwnViewDriveOpener(filePath);
-  return <ViewRoot tree={tree} dispatch={NOOP} scope={scope} front={false} mode={STILL} openDrive={openDrive} />;
+  return <ViewRoot mediaFile={filePath} tree={tree} dispatch={NOOP} scope={scope} front={false} mode={STILL} openDrive={openDrive} />;
 }

@@ -169,7 +169,7 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
       <col grow={1} minH={0} w="full" pad={typeof snapshot.tree === "object" && snapshot.tree.t === "Rune" ? 0 : 20}>
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openDrive} />
+        <ViewRoot mediaFile={preview ? undefined : filePath} tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openDrive} />
       </col>
       {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}
     </col>,

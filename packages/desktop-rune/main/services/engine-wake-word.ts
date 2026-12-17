@@ -1,4 +1,5 @@
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
+import { pauseForHostSwap } from "../../host/services/swap-pauses.ts";
 import { engine, onEngine } from "../../host/platform/engine.ts";
 import { discardWakeModels, ensureWakeModels } from "./wake-word-model.js";
 
@@ -14,6 +15,7 @@ const generations = ((globalThis as Record<symbol, unknown>)[Symbol.for("stella.
 export class EngineWakeWord {
   private enabled = false;
   private paused = false;
+  private swapping = false;
   private disposed = false;
   private generation: number | null = null;
   private models: Promise<{ stage1: string; stage2: string }> | null = null;
@@ -21,9 +23,18 @@ export class EngineWakeWord {
   private reloads = 0;
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly unsubscribe: () => void;
+  private readonly leaveSwaps: () => void;
 
   constructor(private readonly options: Options) {
     this.unsubscribe = onEngine("wake", (event) => this.onEvent(event));
+    this.leaveSwaps = pauseForHostSwap("wake-word", () => {
+      this.swapping = true;
+      this.sync();
+      return () => {
+        this.swapping = false;
+        this.sync();
+      };
+    });
   }
 
   setEnabled(enabled: boolean): void {
@@ -49,6 +60,7 @@ export class EngineWakeWord {
     this.abortDownloads();
     this.stop();
     this.unsubscribe();
+    this.leaveSwaps();
   }
 
   private abortDownloads(): void {
@@ -60,7 +72,7 @@ export class EngineWakeWord {
   }
 
   private get wanted(): boolean {
-    return this.enabled && !this.paused && !this.disposed;
+    return this.enabled && !this.paused && !this.swapping && !this.disposed;
   }
 
   private sync(): void {

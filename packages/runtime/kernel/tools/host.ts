@@ -218,6 +218,7 @@ export const createToolHost = ({
   getOwnerBackendAuth,
   codeConnectClient,
   cloudBrowser,
+  codeMemoryRequest,
   codeHistoryQuery,
   agentHistoryQuery,
   deviceId,
@@ -225,9 +226,11 @@ export const createToolHost = ({
   setViewData,
   lookupView,
   removeView,
+  publishViewFiles,
   shootView,
   viewConversationId,
   activityWriter,
+  requestGpu,
   requestMedia,
   requestXApi,
   requestMessages,
@@ -513,6 +516,7 @@ export const createToolHost = ({
         nativeShellChannels: true,
         toolHoldsCell: (toolName) =>
           toolCatalog.get(toolName)?.awaitsUser === true ||
+          toolName === "gpu" ||
           CHAT_SHOWN_TOOLS.has(toolName),
         searchTools: async (query, context, limit) =>
           searchToolCatalog(
@@ -535,6 +539,7 @@ export const createToolHost = ({
                   available: (context: ToolContext) =>
                     !context.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX),
                   call: (args: Record<string, unknown>, context: ToolContext) => {
+                    if (codeMemoryRequest) return codeMemoryRequest(args);
                     const role =
                       context.agentType === AGENT_IDS.ORCHESTRATOR
                         ? "orchestrator"
@@ -711,9 +716,11 @@ export const createToolHost = ({
     ...(setViewData ? { setViewData } : {}),
     ...(lookupView ? { lookupView } : {}),
     ...(removeView ? { removeView } : {}),
+    ...(publishViewFiles ? { publishViewFiles } : {}),
     ...(shootView ? { shootView } : {}),
     ...(viewConversationId ? { viewConversationId } : {}),
     ...(ownerActivity ? { activityWriter: taskActivity } : {}),
+    ...(requestGpu ? { requestGpu } : {}),
     ...(requestMedia ? { requestMedia } : {}),
     ...(requestXApi ? { requestXApi } : {}),
     ...(requestMessages ? { requestMessages } : {}),

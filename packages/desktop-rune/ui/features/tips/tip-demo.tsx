@@ -98,7 +98,7 @@ export function DemoComposer({ id, text, texts, onHeight }: { id: string; text: 
   const wideLines = measured ? Math.max(2, ...texts.map((item, i) => Math.round(sizes[`w${i}:${item}`]! / LINE))) : 2;
   const measure = { size: fontSize.md, lineHeight: LINE, tracking: APP_TRACKING } as const;
   return (
-    <box w="full" onSize={(r) => {
+    <box w="full" a11yHidden onSize={(r) => {
       setW((prev) => (Math.abs(prev - r.w) < 0.5 ? prev : r.w));
       onHeight?.(r.h);
     }}>

@@ -1,3 +1,4 @@
+import { hostedMedia } from "./hosted-media";
 import { createElement, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode, type Ref } from "react";
 import type { BoxProps, IconProps, ImageProps, ListProps, MediaProps, Run, SurfaceProps, TextProps, VectorProps, WebviewProps, WindowProps } from "../../host/rune-jsx/props";
 import { useHost } from "./host";
@@ -447,6 +448,9 @@ export function Webview(raw: WebviewProps) {
   const generation = useRef({ html: p.html, count: 0 });
   if (generation.current.html !== p.html) generation.current = { html: p.html, count: generation.current.count + 1 };
   const pageCount = generation.current.count;
+  useLayoutEffect(() => {
+    if (frame.current && p.hostMedia) return hostedMedia(frame.current, p.hostMedia);
+  }, [pageCount, p.hostMedia?.document]);
   useLayoutEffect(() => {
     const f = frame.current;
     if (!f || !p.id) return;

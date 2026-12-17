@@ -1,7 +1,7 @@
 import { purgeSlackOwner } from "./slack/store.js";
 import type { Env } from "./build-session/shared/env.js";
 import { errorMessage, log } from "./build-session/shared/keys.js";
-import { purgeOwnerStorage } from "./build-session/owner-purge-transfer.js";
+import { deleteOwnerWorlds, purgeOwnerStorage } from "./build-session/owner-purge-transfer.js";
 import type { OwnerPurgeMode } from "./owner-store/registry.js";
 import type {
   OwnerFenceBeginInput,
@@ -13,6 +13,8 @@ import type { TurnStateOwnerResult } from "./turn-state-owner-routes.js";
 
 export type OwnerPurgePass = {
   pending: string[];
+  /** The pass stopped after a bounded slice of the account database's erase; run the next one at once. */
+  progressed?: boolean;
 };
 
 export type OwnerPurgeFenceHandle = {
@@ -90,7 +92,11 @@ export const runOwnerPurge = async (input: {
   ownerId: string;
   mode: OwnerPurgeMode;
   requestId: string;
-  purgeOwnerData: () => Promise<{ pending: string[] }>;
+  slackConversations: () => string[];
+  purgeOwnerData: () => Promise<{ pending: string[]; progressed: boolean }>;
+  /** Account deletion's last step: erases every table and key of the owner's object not kept on purpose. */
+  /** waiting: an outside step (closing the Stripe customer) failed and nothing was erased; retried on the next pass. */
+  eraseOwnerDatabase: () => Promise<{ done: boolean; waiting?: "stripe" }>;
   fence: OwnerPurgeFenceHandle;
 }): Promise<OwnerPurgePass> => {
   const { env, ownerId, mode, fence } = input;
@@ -102,10 +108,19 @@ export const runOwnerPurge = async (input: {
     input.requestId,
   );
   const pending: string[] = [];
+  let ownerDataProgressed = false;
+  if (mode === "delete") {
+    try {
+      if (!(await deleteOwnerWorlds(env, ownerId, input.slackConversations()))) return { pending: ["worlds"] };
+    } catch (error) {
+      log("error", "owner_storage_purge_step_failed", { store: "worlds", message: errorMessage(error) });
+      return { pending: ["worlds"] };
+    }
+  }
   if (await purgeTurnState(fence, generation)) pending.push("turn-state");
   if (await purgeBrowserProfile(env, ownerId)) pending.push("browser-profile:default");
   try {
-    await purgeSlackOwner(env as unknown as Cloudflare.Env, ownerId, mode === "delete" ? "delete" : "reset");
+    if (env.DB) await purgeSlackOwner(env as unknown as Cloudflare.Env, ownerId, mode === "delete" ? "delete" : "reset");
   } catch (error) {
     pending.push("slack");
     log("error", "owner_storage_purge_step_failed", { store: "slack", message: errorMessage(error) });
@@ -113,6 +128,8 @@ export const runOwnerPurge = async (input: {
   try {
     const ownerData = await input.purgeOwnerData();
     pending.push(...ownerData.pending.map((domain) => `owner-data:${domain}`));
+    // A domain that got through a bounded slice (agent sessions of a large conversation) carries on at once.
+    if (ownerData.progressed) ownerDataProgressed = true;
   } catch (error) {
     pending.push("owner-data");
     log("error", "owner_storage_purge_step_failed", { store: "owner-data", message: errorMessage(error) });
@@ -123,6 +140,22 @@ export const runOwnerPurge = async (input: {
     const released = await fence.release(generation);
     if (!released.ok) pending.push("fence");
   }
+  // Last, once every other store is gone: earlier steps still read the owner's tables (conversation lists, Slack
+  // threads, Drive files) to find what to delete elsewhere.
+  let progressed = false;
+  if (pending.length === 0 && mode === "delete") {
+    try {
+      const erase = await input.eraseOwnerDatabase();
+      if (erase.waiting) pending.push(`owner-database:${erase.waiting}`);
+      else if (!erase.done) {
+        pending.push("owner-database");
+        progressed = true;
+      }
+    } catch (error) {
+      pending.push("owner-database");
+      log("error", "owner_storage_purge_step_failed", { store: "owner-database", message: errorMessage(error) });
+    }
+  }
   log("info", "owner_purge_pass", { mode, deleted: storage.deleted, pending });
-  return { pending };
+  return { pending, ...(progressed || ownerDataProgressed ? { progressed: true } : {}) };
 };

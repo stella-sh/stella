@@ -8,6 +8,7 @@ import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
 import { onMainLocaleChanged, t } from "../../main/services/i18n-service.js";
 import { engineKeep, engineKept, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { pauseForHostSwap } from "../services/swap-pauses";
 import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
@@ -46,6 +47,20 @@ export const shell = {
   async openPath(target: string): Promise<string> {
     if (externalOpensLogged()) { console.error(`[shell] openPath (logged, not opened): ${target}`); return ""; }
     return await viaEngine("shell.openPath", (e) => e.shell?.openPath(target), () => openWithSystem(target));
+  },
+  /** The apps the system lists for a file (macOS and Windows; Linux reads its desktop entries, `linux-open-with.ts`). */
+  async appsFor(target: string): Promise<Array<{ name: string; path: string; default?: boolean }>> {
+    return await viaEngine("shell.appsFor", (e) => e.shell?.appsFor(target), () => []);
+  },
+  /** Opens files in an app by its path (a macOS bundle, a Windows program); null, or what went wrong. */
+  async openPathsWith(application: string, targets: string[]): Promise<string | null> {
+    if (externalOpensLogged()) { console.error(`[shell] openPathsWith (logged, not opened): ${application} ${targets.join(" ")}`); return null; }
+    return await viaEngine<string | null>("shell.openPathsWith", (e) => e.shell?.openPathsWith(application, targets), () => "Couldn't reach the window to open the file.");
+  },
+  /** Windows' own "Open with" chooser for a file. */
+  async chooseAppFor(target: string): Promise<string | null> {
+    if (externalOpensLogged()) { console.error(`[shell] chooseAppFor (logged): ${target}`); return null; }
+    return await viaEngine<string | null>("shell.chooseAppFor", (e) => e.shell?.chooseAppFor(target), () => "Couldn't reach the window to open the file.");
   },
   showItemInFolder(target: string) {
     if (externalOpensLogged()) { console.error(`[shell] showItemInFolder (logged): ${target}`); return; }
@@ -214,6 +229,54 @@ export const powerSaveBlocker = {
     if (current === undefined) powerBlockerVault.leases.set(name, this.start(type));
   },
 };
+
+/** Longer than any swap takes; the successor holds the computer awake itself well before it ends. */
+const SWAP_AWAKE_S = 60;
+const SWAP_AWAKE_WAIT_MS = 1_500;
+
+/** Keeps the computer awake between the old host letting go and its successor taking over; the result ends it early. */
+const awakeAcrossSwap = async (display: boolean): Promise<() => void> => {
+  if (process.platform === "win32") {
+    // Without ES_CONTINUOUS this only restarts Windows' idle countdown, which is a minute or more.
+    const { dlopen, FFIType } = await import("bun:ffi");
+    const kernel32 = dlopen("kernel32.dll", { SetThreadExecutionState: { args: [FFIType.u32], returns: FFIType.u32 } });
+    kernel32.symbols.SetThreadExecutionState(display ? 0x3 : 0x1);
+    kernel32.close();
+    return () => {};
+  }
+  const cmd = process.platform === "darwin"
+    ? ["caffeinate", display ? "-d" : "-i", "-t", String(SWAP_AWAKE_S)]
+    : ["systemd-inhibit", `--what=${display ? "idle:sleep" : "sleep"}`, "--who=Stella", `--why=${t("desktop.power.working")}`, "--mode=block",
+      "sh", "-c", `echo held; exec sleep ${SWAP_AWAKE_S}`];
+  // Its own process group: the outgoing host's is ended with it.
+  const child = spawn(cmd[0]!, cmd.slice(1), { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  child.unref();
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, process.platform === "darwin" ? 0 : SWAP_AWAKE_WAIT_MS);
+    const done = () => { clearTimeout(timer); resolve(); };
+    child.stdout?.once("data", done);
+    child.once("error", done);
+    child.once("exit", done);
+  });
+  child.stdout?.destroy();
+  return () => {
+    try { if (child.pid) process.kill(-child.pid, "SIGTERM"); } catch {}
+  };
+};
+
+pauseForHostSwap("keep-awake", async () => {
+  const held = [...powerBlockerVault.blockers];
+  if (held.length === 0) return () => {};
+  const release = await awakeAcrossSwap(held.some(([, entry]) => entry.type === "prevent-display-sleep")).catch(() => () => {});
+  const lifted = held.filter(([id, entry]) => entry.engine && powerBlockerVault.blockers.get(id) === entry);
+  await Promise.all(lifted.map(([id]) => viaEngine("power.unblock", (e) => e.power.unblock(id), () => false)));
+  return () => {
+    void Promise.all(lifted.map(([id, entry]) =>
+      powerBlockerVault.blockers.get(id) === entry
+        ? viaEngine("power.block", (e) => e.power.block(id, entry.type === "prevent-display-sleep", t("desktop.power.working")), () => false)
+        : false)).finally(release);
+  };
+});
 
 export const globalShortcut = {
   register(accelerator: string, callback: () => void, owner?: string): boolean {

@@ -9,13 +9,24 @@ function runeControls(ui, stella) {
     const stored = stella.storage.get(id);
     return [stored == null ? initial : stored, (next) => stella.storage.set(id, next)];
   }
-  function Choices({ options, onPick, selected }) {
+  // Remembers the pick itself (per message for a reply block, synced to the person's other devices) unless the author
+  // passes `selected`, so a tapped option stays marked. Pressing another option moves the mark and calls onPick again.
+  function Choices({ id, options, onPick, selected }) {
+    let hash = 5381;
+    const all = options.join("\n");
+    for (let i = 0; i < all.length; i++) hash = (hash * 33 + all.charCodeAt(i)) >>> 0;
+    const [picked, setPicked] = value("ui.choice." + (id != null ? String(id) : hash.toString(36)), null);
+    const own = selected === undefined;
+    const current = own ? picked : selected;
     return row({ w: "full", gap: 8, wrap: true }, options.map((name) => {
-      const active = selected === name;
+      const active = current === name;
       return row({ key: name, center: true, radius: 18, px: 16, minH: 36, py: 7,
         label: name, role: "button", selected: active, fill: active ? accent() : surface(),
         borderWidth: 1, border: active ? accent() : "separator", pressScale: 0.97,
-        onPress: () => onPick(name) }, [
+        onPress: () => {
+          if (own && picked !== name) setPicked(name);
+          onPick(name);
+        } }, [
         text(name, { size: 14, weight: "medium", color: active ? (stella.theme.dark ? "#101723" : "#ffffff") : "text" }),
       ]);
     }));

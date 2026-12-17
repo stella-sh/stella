@@ -44,7 +44,7 @@ import { agentInputAction, agentInputSender, isAutomaticInputId, isOwnWakeId, ty
 import { deviceEngineSignIns, deviceModelRefusal, type ExecutionContextSnapshot, type ExecutionDestination } from "@stella/contracts/execution-context";
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
-import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { reactionEntryData, splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { answerEngineOf } from "@stella/contracts/telemetry/answer-engine";
 import {
   isPiAgentText,
@@ -155,6 +155,8 @@ import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts"
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
+import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
+import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
@@ -295,7 +297,7 @@ export const claudeSignInNoteText = (
     `Claude Code on ${where} can't answer since ${new Date(since).toISOString()}: its Claude sign-in${held.email ? ` (${held.email})` : ""} there has ended or was refused, so work there that runs on Claude waits for a sign-in instead of failing. Waiting there:`,
     ...held.tasks.map((task) => `- ${task.description} (thread_id: ${task.threadId})`),
     ...(held.reply ? ["- your own reply in this chat"] : []),
-    `They continue by themselves, with their context, as soon as someone signs in to Claude on ${computer.name} (Settings › AI plans there), or when the login answers again (that computer tries it every few minutes, in case Anthropic refused it by mistake); they give up after 12 hours. Until then history.threads() shows them as waiting for a Claude sign-in, and messages to them wait too.`,
+    `They continue by themselves, with their context, as soon as someone signs in to Claude on ${computer.name} (in the Account menu there), or when the login answers again (that computer tries it every few minutes, in case Anthropic refused it by mistake); they give up after 12 hours. Until then history.threads() shows them as waiting for a Claude sign-in, and messages to them wait too.`,
     "Only the user can sign in, so tell them when they're next around if it matters to them. A task that can't wait can be carried on elsewhere with send_message's destination (the cloud or another computer), or stopped.",
   ].join("\n");
 };
@@ -422,6 +424,7 @@ export type DesktopChatsOptions = {
   simulateSafeguardBlocks?: boolean;
   setStellaModel?(pick: string): void | Promise<void>;
   emit(payload: PiChatEventsPayload): void;
+  planReadingsChanged?(): void;
   report(error: unknown): void;
 };
 
@@ -565,6 +568,11 @@ export function desktopChats(options: DesktopChatsOptions) {
   const placedThreads = new Map<string, string>();
   const directory = path.join(options.dataDir, "agent");
   const historyIndex = historyIndexes(path.join(directory, "history-index"));
+  const readings = planReadings({
+    file: path.join(directory, PLAN_READINGS_FILE),
+    changed: () => options.planReadingsChanged?.(),
+    report: options.report,
+  });
 
   const activeFile = path.join(directory, "active.json");
   let active: Promise<Set<string>> | undefined;
@@ -1593,7 +1601,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     if (await chatGptUnavailable(pick)) {
       throw new Error(
-        `"${reference}" runs on your ChatGPT plan, and this computer isn't signed in to ChatGPT. Sign in with ChatGPT in Settings › AI plans on this computer, or pick another model.`,
+        `"${reference}" runs on your ChatGPT plan, and this computer isn't signed in to ChatGPT. Sign in with ChatGPT in the Account menu on this computer, or pick another model.`,
       );
     }
     if (pick?.kind === "engine" && pick.engine === ANTIGRAVITY_CLI_PROVIDER_ID) {
@@ -1698,7 +1706,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           const name = there?.label?.trim() || deviceId;
           if (there?.online && there.availability && !there.availability.capabilities.includes("claude-code")) {
             throw new Error(
-              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (Settings › AI plans there) and try again, or start the agent in the cloud with destination "cloud".`,
+              `${name} isn't signed in to Claude Code, so a Claude Code agent can't run there. Ask the user to sign in to Claude on ${name} (in the Account menu there) and try again, or start the agent in the cloud with destination "cloud".`,
             );
           }
         }
@@ -1709,7 +1717,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           if (signedIn && !signedIn.includes("chatgpt")) {
             const name = there?.label?.trim() || deviceId;
             throw new Error(
-              `${name} isn't signed in to ChatGPT, so "${model}" can't run there and nothing was started. Pick a model that runs there (see the devices list), or ask the user to sign in with ChatGPT in Settings › AI plans on ${name}.`,
+              `${name} isn't signed in to ChatGPT, so "${model}" can't run there and nothing was started. Pick a model that runs there (see the devices list), or ask the user to sign in with ChatGPT in the Account menu on ${name}.`,
             );
           }
         }
@@ -1719,7 +1727,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           if (signedIn && !signedIn.includes("antigravity")) {
             const name = there?.label?.trim() || deviceId;
             throw new Error(
-              `${name} isn't signed in to Google Antigravity, so "${model}" can't run there and nothing was started. Pick a computer that is (see the devices list), or ask the user to sign in with Google under Settings › AI plans on ${name}.`,
+              `${name} isn't signed in to Google Antigravity, so "${model}" can't run there and nothing was started. Pick a computer that is (see the devices list), or ask the user to sign in with Google in the Account menu on ${name}.`,
             );
           }
         }
@@ -2474,6 +2482,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           context,
         );
         harnessRef = harness;
+        readings.observe(harness);
         const initialPick = parseModelPick(options.stellaModel?.());
         const initialEngine = initialPick?.kind === "engine" ? cliEngineOf(initialPick.engine) : undefined;
         const initialModel = initialEngine ? initialEngine.ensureModel(initialPick!.kind === "engine" ? initialPick!.modelId : "default") : stellaModelRef("orchestrator");
@@ -3260,6 +3269,26 @@ export function desktopChats(options: DesktopChatsOptions) {
   // agent-report:…, schedule:…, journal:…) all carry a scheme.
   const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
 
+  const earlierReply = async (chat: Chat, requestId: string, input: EntryId, answer: EntryId) => {
+    let cursor: Cursor | undefined;
+    do {
+      const page = await chat.root.entries({ minEntryId: input, maxEntryId: answer }, 32, cursor, context);
+      for (const entry of page.items as unknown as PiEntry[]) {
+        if (entry.id === answer) continue;
+        if (reactionEntryData(entry)?.clientMsgId === requestId) return { status: "answered" } as const;
+        const said = entry.model?.[0];
+        if (entry.kind !== "pi.assistant" || said?.role !== "assistant" || said.stella?.hidden) continue;
+        if (said.stopReason !== "toolUse" && said.stopReason !== "stop") continue;
+        if (said.voiceSession || "reminder" in said || "welcome" in said || "viewRestore" in said) continue;
+        if (!splitMessageReplyRefs(said).text) continue;
+        const answeredBy = answerEngineOf(said);
+        return { status: "answered", ...(answeredBy ? { answeredBy } : {}) } as const;
+      }
+      cursor = page.next;
+    } while (cursor !== undefined);
+    return undefined;
+  };
+
   const tellSendResult = async (conversationId: string, chat: Chat, record: SubmissionRecord): Promise<void> => {
     if (record.type !== "input" || !userSend(record.requestId)) return;
     const requestId = record.requestId;
@@ -3269,7 +3298,11 @@ export function desktopChats(options: DesktopChatsOptions) {
       const message = (page.items[0] as unknown as PiEntry | undefined)?.model?.[0];
       if (message?.role !== "assistant") return;
       if (message.stopReason !== "stop" && message.stopReason !== "length") return;
-      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) return tell({ status: "no_reply" });
+      if (message.stella?.hidden || !splitMessageReplyRefs(message).text) {
+        const earlier = await earlierReply(chat, requestId, record.entry, record.answer);
+        if (earlier) return tell(earlier);
+        return tell({ status: "no_reply", reason: message.stella?.hidden || piMessageText(message).trim() ? "hidden" : "empty" });
+      }
       const answeredBy = answerEngineOf(message);
       tell({ status: "answered", ...(answeredBy ? { answeredBy } : {}) });
     } else if (record.status === "unanswered" && !chat.mirror?.handedOn(requestId)) {
@@ -3971,7 +4004,7 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; noReport?: true; toolset?: "messages" },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; noReport?: true; toolset?: "messages"; requestedModel?: string },
   ): Promise<{ threadId: string }> => {
     const { ownPlan: askedOwnPlan, topTier: askedTopTier, ...start } = agent;
     const ownPlan = start.toolset === "messages" ? undefined : askedOwnPlan;
@@ -4251,6 +4284,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       text: string,
       messageId: string,
       sender?: AgentInputSender,
+      model?: string,
     ): Promise<"steered" | "resumed" | "queued" | "not_found"> {
       const conversationId = await chatOfTask(threadId);
       if (!conversationId || !text.trim()) return "not_found";
@@ -4269,6 +4303,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           fromOrchestrator: true,
           ...(report ? { report: true as const, reportFrom: report.threadId } : {}),
           ...(wake ? { wake: true as const } : automatic ? { note: true as const } : {}),
+          ...(model ? { model } : {}),
         },
         context,
       );

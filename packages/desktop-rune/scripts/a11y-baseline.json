@@ -1,0 +1,7 @@
+[
+  {
+    "rule": "small-target",
+    "key": "composer-input:",
+    "reason": "Only the line of text itself: pressing anywhere in the message box around it puts the caret there."
+  }
+]

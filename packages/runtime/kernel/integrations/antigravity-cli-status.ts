@@ -1,8 +1,10 @@
 import { savedAgeMs } from "@stella/contracts/server-clock";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { antigravityPlanModels, antigravityReportedOf, type AntigravityPlan } from "@stella/contracts/engine-model-catalog";
+import { planAccountKey } from "@stella/contracts/plan-usage";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { lagAwareTimeout } from "../shared/lag-aware-timeout.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
@@ -143,8 +145,8 @@ export const callAntigravityAcp = async (
 };
 
 export const isAntigravityAuthRequired = (error: unknown): boolean => {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-  return Number(code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
+  const { code, acpCode, message } = (error ?? {}) as { code?: unknown; acpCode?: unknown; message?: unknown };
+  return Number(acpCode ?? code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
 };
 
 /**
@@ -218,6 +220,13 @@ const writeJson = (file: string, value: unknown): void => {
   } catch (error) {
     console.warn("[antigravity-cli] couldn't write", { file: path.basename(file), error: error instanceof Error ? error.message : String(error) });
   }
+};
+
+// Only a public CLI release number, never a build string, path, plan or account identifier.
+export const noteAntigravityVersion = (home: string, result: unknown): void => {
+  const version = (result as { agentInfo?: { version?: unknown } } | undefined)?.agentInfo?.version;
+  const release = typeof version === "string" ? /^v?(\d{1,2}\.\d{1,3}\.\d{1,4})(?:[-+].*)?$/u.exec(version)?.[1] : undefined;
+  writeJson(path.join(home, "stella-cli-version.json"), release ?? null);
 };
 
 const writeRecord = (home: string, record: SignInRecord): void => writeJson(antigravitySignInRecordFile(home), record);
@@ -382,6 +391,16 @@ export const claimAntigravityRemovalNotice = (home: string, model: string): bool
 
 /** Where `agy` before 1.5.16, and later ones off macOS, keep a sign-in: the only trace of one made before Stella kept a record. */
 export const antigravityTokenFile = (home: string): string => path.join(home, ANTIGRAVITY_APP_DATA_DIR, "antigravity-oauth-token");
+
+/** The signed-in Google login as plan readings name it; undefined where `agy` keeps the sign-in in a keychain. */
+export const antigravityPlanAccount = async (home: string): Promise<string | undefined> => {
+  try {
+    const login = JSON.parse(await readFile(antigravityTokenFile(home), "utf8")) as { id_token_email?: string };
+    return planAccountKey("gemini", login.id_token_email);
+  } catch {
+    return undefined;
+  }
+};
 
 export const knownAntigravitySignIn = (home: string): boolean =>
   isAntigravityStandIn() || (readRecord(home)?.signedIn ?? existsSync(antigravityTokenFile(home)));

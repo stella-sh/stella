@@ -121,6 +121,7 @@ export function MenuSwitchTargets({ self, close }: { self: string | readonly str
               absolute={{ left: r.x - origin.x, top: r.y - origin.y }}
               w={r.w}
               h={r.h}
+              a11yHidden
               noWindowDrag
               pressOnDown
               onPress={() => {

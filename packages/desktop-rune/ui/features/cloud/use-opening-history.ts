@@ -5,12 +5,15 @@ import type { ConversationState } from "./conversation-store";
 
 const EMPTY: MessageRecord[] = [];
 
-function hasContext(messages: MessageRecord[]): boolean {
+function hasContext(messages: MessageRecord[], replacing: boolean): boolean {
   let rows = 0;
   for (const message of messages) {
     if (!isUiDisplayableChatEvent(message) || isSilentAssistantChatEvent(message)) continue;
-    if (message.type === "user_message" ||
-        (typeof message.payload?.text === "string" && message.payload.text.trim())) return true;
+    // A watch delivery is a real reply, but not a replacement for a whole
+    // screen. Keep the prior window until we have scrollback or it rejoins.
+    // On a fresh open show real messages immediately, as before.
+    if (!replacing && (message.type === "user_message" ||
+        (typeof message.payload?.text === "string" && message.payload.text.trim()))) return true;
     // A history made entirely of cards can itself fill the screen.
     if (++rows >= 16) return true;
   }
@@ -27,6 +30,7 @@ export function useOpeningHistory(
   state: ConversationState,
   loadOlder: (() => boolean) | null,
   messages: MessageRecord[],
+  sentHere: boolean,
 ) {
   const prior = useRef<{
     loader: typeof loadOlder;
@@ -42,7 +46,7 @@ export function useOpeningHistory(
     held.first >= state.floorSeq && held.last <= state.headSeq && first !== undefined && first > held.last
     ? held : null;
   const sparse = loadOlder && state.hasOlder && first !== undefined && !state.olderNotice &&
-    !hasContext(messages);
+    !hasContext(messages, !!previous);
   const seeking = sparse && state.status === "live" && !state.catchingUp;
   // With no previous screen, ChatTimeline sees the short projection and
   // pages it itself. A held screen looks full, so drive that read here.
@@ -60,6 +64,8 @@ export function useOpeningHistory(
       : null;
   }, [first, last, loadOlder, messages, previous, sparse, state.epoch]);
   if (sparse && previous) return previous.messages;
+  // The first window comes in pieces, oldest first. Shown early, it opens on an old message and then jumps.
+  if (loadOlder && state.catchingUp && (state.openingToSeq ?? null) !== null && !sentHere) return EMPTY;
   // No prior screen: keep the opening loader rather than presenting a lone
   // notice as the entire conversation. Offline or failed reads still show it.
   return seeking ? EMPTY : messages;

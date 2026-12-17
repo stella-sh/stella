@@ -36,6 +36,9 @@ export const createAppSourceApi = (options: {
       applyAll: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
         service(caller)?.applyAll() ?? unavailable,
       ),
+      applyIdle: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
+        service(caller)?.applyIdle() ?? unavailable,
+      ),
       applyUpstream: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
         service(caller)?.applyUpstream() ?? unavailable,
       ),

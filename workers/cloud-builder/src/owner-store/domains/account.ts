@@ -1,3 +1,5 @@
+import { readOwnerState, invalidateOwnerState } from "../owner-state.js";
+export { readOwnerState, invalidateOwnerState, accountResettingError, ACCOUNT_RESETTING_REASON, type OwnerState } from "../owner-state.js";
 import type { IdentityLevel } from "@stella/contracts/gateway/api";
 import { empty } from "../args.js";
 import { RpcError } from "../errors.js";
@@ -12,7 +14,7 @@ import type { OwnerContext, OwnerDb, OwnerDomain, OwnerPurgeMode } from "../regi
 import { REMINDER_RETURN_JOB, SCHEDULE_FIRE_JOB } from "./schedules.js";
 
 export const ACCOUNT_PURGE_JOB = "account.purge";
-const ACCOUNT_PURGE_JOB_ID = "account.purge";
+export const ACCOUNT_PURGE_JOB_ID = "account.purge";
 
 const ACCOUNT_MIGRATION = {
   id: "account.1-owner-state",
@@ -58,79 +60,13 @@ const ACCOUNT_CONVERSATION_SOCKETS_MIGRATION = {
 
 const REVOKED_SESSION_HOLD_MS = 20 * 60_000;
 
-export type OwnerState = {
-  generation: string;
-  writable: boolean;
-  closed: boolean;
-  deletionHold: boolean;
-  identityLevel: IdentityLevel;
-  minIatMs: number;
-  purge: { requestId: string; mode: OwnerPurgeMode } | null;
-};
-
-type OwnerStateRow = {
-  generation: string;
-  writable: number;
-  closed: number;
-  is_anonymous: number;
-  identity_level: number;
-  min_iat_ms: number;
-  purge_request_id: string | null;
-  purge_mode: string | null;
-  deletion_hold?: number;
-};
-
-const toIdentityLevel = (value: unknown): IdentityLevel =>
-  value === 2 || value === 3 ? value : 1;
-
-const OWNER_STATE_CACHE_KEY = "account:owner_state";
 const REVOKED_SESSIONS_CACHE_KEY = "account:revoked_sessions";
 
 type CachedRevokedSessions = { entries: Array<{ sessionId: string; untilMs: number }> };
 
-const invalidateOwnerState = (db: OwnerDb): void => {
-  db.memory?.delete(OWNER_STATE_CACHE_KEY);
-};
-
 const invalidateRevokedSessions = (db: OwnerDb): void => {
   db.memory?.delete(REVOKED_SESSIONS_CACHE_KEY);
 };
-
-export const readOwnerState = (db: OwnerDb): OwnerState => {
-  const cached = db.memory?.get(OWNER_STATE_CACHE_KEY) as OwnerState | undefined;
-  if (cached) return cached;
-  let row = db.one<OwnerStateRow>("SELECT * FROM owner_state WHERE id = 1");
-  if (!row) {
-    db.run(
-      `INSERT INTO owner_state (id, generation, writable, closed, is_anonymous, identity_level, min_iat_ms)
-       VALUES (1, ?, 1, 0, 0, 1, 0)`,
-      crypto.randomUUID(),
-    );
-    row = db.one<OwnerStateRow>("SELECT * FROM owner_state WHERE id = 1")!;
-  }
-  const state: OwnerState = {
-    generation: row.generation,
-    writable: row.writable === 1 && row.deletion_hold !== 1,
-    closed: row.closed === 1,
-    deletionHold: row.deletion_hold === 1,
-    identityLevel: toIdentityLevel(row.identity_level),
-    minIatMs: row.min_iat_ms,
-    purge:
-      row.purge_request_id && (row.purge_mode === "reset" || row.purge_mode === "delete")
-        ? { requestId: row.purge_request_id, mode: row.purge_mode }
-        : null,
-  };
-  db.memory?.set(OWNER_STATE_CACHE_KEY, state);
-  return state;
-};
-
-export const ACCOUNT_RESETTING_REASON = "account_resetting";
-export const accountResettingError = (): RpcError =>
-  new RpcError("UNAVAILABLE", "Stella is still deleting this account's data. Try again in a moment.", {
-    retryable: true,
-    retryAfterMs: 2_000,
-    reason: ACCOUNT_RESETTING_REASON,
-  });
 
 export const noteCallerIdentity = (
   db: OwnerDb,
@@ -202,8 +138,12 @@ export const beginOwnerPurge = (ctx: OwnerContext, mode: OwnerPurgeMode): void =
       `reset:${generation}`,
     );
   } else {
+    // A new generation on first close: every writer still holding the old one (a late completion, an internal
+    // call, an owner event) is refused as stale from here on.
     ctx.db.run(
-      `UPDATE owner_state SET writable = 0, closed = 1, purge_request_id = ?, purge_mode = 'delete' WHERE id = 1`,
+      `UPDATE owner_state SET generation = CASE WHEN closed = 1 THEN generation ELSE ? END,
+         writable = 0, closed = 1, purge_request_id = ?, purge_mode = 'delete' WHERE id = 1`,
+      crypto.randomUUID(),
       state.purge?.requestId ?? `close:${ctx.ownerId}`,
     );
   }
@@ -240,10 +180,15 @@ const PURGE_WAIT_LOUD_AFTER = 12;
 const runAccountPurge = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { purge } = readOwnerState(ctx.db);
   if (!purge) return;
-  const { pending } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
+  const { pending, progressed } = await ctx.host.purgeOwner(purge.mode, purge.requestId);
   if (pending.length > 0) {
     const previous = (payload as { waits?: unknown } | null)?.waits;
-    const waits = (typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0) + 1;
+    // A pass that erased a bounded slice and stopped carries on at once, not after a backoff.
+    const waits = progressed ? 0 : (typeof previous === "number" && Number.isSafeInteger(previous) ? previous : 0) + 1;
+    if (progressed) {
+      ctx.jobs.schedule(ACCOUNT_PURGE_JOB, ctx.now, { waits }, { id: ACCOUNT_PURGE_JOB_ID });
+      return;
+    }
     log(waits >= PURGE_WAIT_LOUD_AFTER ? "error" : "info", "owner_purge_waiting", {
       mode: purge.mode,
       pending,

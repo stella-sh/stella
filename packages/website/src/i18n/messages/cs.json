@@ -628,6 +628,7 @@
           "Jednorázová zkušební verze modelů Stella",
           "Diktování a čtení nahlas",
           "Vlastní modely a klíče",
+          "Cloudová GPU za nákladovou cenu po sekundách",
           "{drive} úložiště na Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Živý hlas v ceně",
           "Obrázky, video, hudba a 3D v ceně",
           "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
+          "Cloudová GPU za nákladovou cenu po sekundách",
           "{drive} úložiště na Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Živý hlas v ceně",
           "Obrázky, video, hudba a 3D v ceně",
           "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
+          "Cloudová GPU za nákladovou cenu po sekundách",
           "{drive} úložiště na Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Živý hlas v ceně",
           "Obrázky, video, hudba a 3D v ceně",
           "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
+          "Cloudová GPU za nákladovou cenu po sekundách",
           "{drive} úložiště na Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Ceník",
       "title": "Zdarma s vaším AI předplatným",
-      "lede": "Nemáte AI předplatné? Plus, Pro a Max vám dají AI od Stella. Máte ho? Přidají obrázky, video, hudbu, živý hlas a úlohy v cloudu."
+      "lede": "Nemáte AI předplatné? Plus, Pro a Max vám dají AI od Stella. Máte ho? Využijte rozpočet na média, živý hlas, úlohy v cloudu a cloudová GPU."
     },
     "table": {
       "label": "Plány",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Jeden rozpočet na všechno",
-      "body": "Modely Stella, hlas, obrázky, video, hudba, 3D i cloud z něj čerpají v libovolném poměru. Pro a Max násobí celý rozpočet."
+      "body": "Modely Stella, hlas, obrázky, video, hudba, 3D, cloudové úlohy i GPU z něj čerpají v libovolném poměru. Pro a Max násobí celý rozpočet."
     },
     "mix": {
       "title": "Utrácejte, jak chcete",
-      "body": "Chat, úlohy, hlas, obrázky: jeden společný rozpočet."
+      "body": "Jeden rozpočet na chat, úlohy, hlas, obrázky i cloudová GPU."
     },
     "pace": {
       "title": "Rozložený na celý měsíc",
@@ -702,6 +706,7 @@
         "Práce s vašimi soubory a aplikacemi",
         "Vlastní předplatné Claude, ChatGPT nebo Gemini",
         "Vlastní modely a klíče",
+        "Cloudová GPU čerpají nejdřív z tarifu, pak z kreditu",
         "Dobití kreditu kdykoli"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Co rozpočet pokrývá?",
-          "a": "Vše, co Stella spouští na svých serverech: její AI, úlohy, obrázky, video, hudbu a 3D, živý hlas, vyhledávání na webu, cloud a hostované weby a náhledy. Jeden společný rozpočet na všechno. Kdybyste ho utráceli jen za živý hlas, vystačí asi na 400 minut měsíčně s Plus, 1 000 s Pro a 2 000 s Max."
+          "a": "Vše, co Stella spouští na svých serverech: její AI, úlohy, obrázky, video, hudbu a 3D, živý hlas, vyhledávání na webu, cloudové úlohy, GPU a hostované weby a náhledy. Jeden společný rozpočet na všechno. Kdybyste ho utráceli jen za živý hlas, vystačí asi na 400 minut měsíčně s Plus, 1 000 s Pro a 2 000 s Max."
         },
         {
           "q": "Co se stane, když se blížím limitu?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Počítají se do něj moje vlastní modely?",
-          "a": "Ne. Vaše předplatné Claude, ChatGPT nebo Gemini, API klíče a lokální modely se ho nedotknou."
+          "a": "Ne. Vaše předplatné Claude, ChatGPT nebo Gemini, API klíče a lokální modely se ho nedotknou. Pronájem cloudových GPU se odečítá z rozpočtu Stella."
+        },
+        {
+          "q": "Jak si pronajmu cloudové GPU?",
+          "a": "Přihlaste se s libovolným osobním tarifem a pronajměte si cloudové GPU podle dostupnosti. Každou sekundu účtujeme za cenu poskytovatele, nejdřív z tarifu (u Free z jednorázové zkušební částky), pak z předplaceného kreditu."
         },
         {
           "q": "Můžu plán změnit nebo zrušit?",
@@ -746,7 +755,8 @@
         "Obrázky, video, hudba a 3D",
         "Hlas, čtení nahlas a diktování",
         "Vyhledávání na webu, mapy a cloudový prohlížeč",
-        "Hostované weby a náhledy"
+        "Hostované weby a náhledy",
+        "Cloudová GPU za nákladovou cenu po sekundách"
       ],
       "windowsLabel": "Příklad: okna využití s plánem {plan}",
       "nextHours": "Příštích {hours} hodin",
@@ -1373,7 +1383,7 @@
         {
           "label": "Kde běží",
           "cells": {
-            "stella": "Na vašem počítači. Placené plány Stella mohou spouštět úlohy i v cloudu Stella.",
+            "stella": "Na vašem počítači. Placené plány Stella mohou spouštět úlohy i v cloudu Stella. Cloudová GPU si můžete pronajmout se všemi tarify.",
             "cowork": "S Pro, Max a Ultra běží nové úlohy v cloudu Anthropicu (od 6. října 2026). Lokální složky, prohlížeč a ovládání počítače jdou přes desktopovou aplikaci.",
             "openclaw": "Vaše vlastní Gateway: Mac, PC s Windows, stroj s Linuxem nebo server, který provozujete.",
             "hermes": "Na vlastním hardwaru: váš stroj, VPS nebo serverless hosting, nebo v Hermes Cloud, hostované službě od Nous (jeden agent v ceně placených plánů od 20 $ měsíčně)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Čí limit se čerpá",
           "cells": {
-            "stella": "Limity vašeho předplatného. Stella nic nepřidává — žádný poplatek ani limit navíc.",
+            "stella": "Pro volání modelů platí limity vašeho tarifu AI. Pronájem cloudových GPU se odečítá z rozpočtu Stella.",
             "cowork": "Vaše předplatné Claude.",
             "openclaw": "Vaše předplatné přes přihlášení; s klíčem účtování API.",
             "hermes": "Vlastní hardware: ChatGPT nezdokumentováno, Claude kredity za využití navíc u Max, Gemini váš API klíč. Hermes Cloud: váš plán a kredity Nous."
@@ -1821,7 +1831,7 @@
       "questions": [
         {
           "q": "Může Stella používat moje předplatné Gemini?",
-          "a": "Ano. Přihlaste se přes Google v Nastavení > AI předplatná a Gemini poběží na počítači, kde jste se přihlásili. Postup najdete v článku [Použijte předplatné Gemini na počítači](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ano. Otevřete nabídku účtu, vedle položky „Přidat“ vyberte Gemini a přihlaste se přes Google. Gemini poběží na počítači, kde jste se přihlásili. Postup najdete v článku [Použijte předplatné Gemini na počítači](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Umí Stella pracovat s mým účtem Google?",
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Kde pracuje",
-            "stella": "Na vašem vlastním počítači. Placené plány přidávají úlohy v cloudu.",
+            "stella": "Na vašem vlastním počítači. Placené plány přidávají úlohy v cloudu. Cloudová GPU si můžete pronajmout se všemi tarify.",
             "them": "Na cloudovém počítači, který pro vás provozuje Meta"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Kde pracuje",
-            "stella": "Na vašem vlastním počítači. Placené plány přidávají úlohy v cloudu.",
+            "stella": "Na vašem vlastním počítači. Placené plány přidávají úlohy v cloudu. Cloudová GPU si můžete pronajmout se všemi tarify.",
             "them": "Každý kolega na vlastním cloudovém počítači"
           },
           {

@@ -4,6 +4,7 @@ export type ViewEditsResult = {
   source: string;
   snippets: string[];
   counts: number[];
+  authored?: (start: number, end: number) => boolean;
 };
 
 export class ViewEditError extends Error {}
@@ -90,7 +91,10 @@ const closest = (source: string, search: string): string => {
   return numbered(lines, from, to);
 };
 
-export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResult {
+export function applyViewEdits(source: string, edits: ViewEdit[], trackAuthorship = false): ViewEditsResult {
+  // A replacement can shift or straddle any earlier edit. Mirror exactly
+  // which code units were supplied this call, independent of snippet ranges.
+  let mask = trackAuthorship ? "0".repeat(source.length) : "";
   let text = source;
   const counts: number[] = [];
   let regions: Array<[number, number]> = [];
@@ -118,14 +122,16 @@ export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResu
     const next: Array<[number, number]> = [];
     let shift = 0;
     let cursor = 0;
-    let out = "";
+    let out = "", nextMask = "";
     for (const at of found) {
       out += text.slice(cursor, at) + edit.newString;
+      if (trackAuthorship) nextMask += mask.slice(cursor, at) + "1".repeat(edit.newString.length);
       cursor = at + edit.oldString.length;
       next.push([at + shift, at + shift + edit.newString.length]);
       shift += delta;
     }
     out += text.slice(cursor);
+    if (trackAuthorship) mask = nextMask + mask.slice(cursor);
     regions = regions.map(([start, end]) => {
       let moved = 0;
       for (const at of found) if (at < start) moved += delta;
@@ -135,7 +141,9 @@ export function applyViewEdits(source: string, edits: ViewEdit[]): ViewEditsResu
     counts.push(found.length);
     text = out;
   });
-  return { source: text, snippets: snippetsOf(text, regions), counts };
+  return { source: text, snippets: snippetsOf(text, regions), counts,
+    ...(trackAuthorship ? { authored: (start: number, end: number) => !mask.slice(start, end).includes("0") } : {}),
+  };
 }
 
 function snippetsOf(text: string, regions: Array<[number, number]>): string[] {

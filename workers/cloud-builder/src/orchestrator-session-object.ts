@@ -411,7 +411,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     if (url.pathname === "/slack/stop") return this.handleSlackStop(request);
     if (url.pathname === "/cards") return this.handleCard(request);
     if (url.pathname === "/safeguard") return this.handleSafeguard(request);
-    if (url.pathname === "/purge") return this.handlePurge();
+    if (url.pathname === "/purge") return this.handlePurge(request);
     if (url.pathname === "/erase-agent-threads") return this.handleEraseAgentThreads(request);
     if (url.pathname === "/owner-purge-cancel") {
       const body = (await request.json().catch(() => ({}))) as {

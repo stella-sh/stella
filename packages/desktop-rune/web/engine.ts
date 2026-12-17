@@ -225,6 +225,9 @@ export const webEngine: Engine = {
     },
     openPath: async () => "Opening files isn't available in the browser",
     showItemInFolder: async () => {},
+    openPathsWith: async () => "Opening files isn't available in the browser",
+    chooseAppFor: async () => "Opening files isn't available in the browser",
+    appsFor: async () => [],
   },
   fonts: async (f) => {
     const root = document.documentElement.style;

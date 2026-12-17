@@ -896,27 +896,27 @@ enum Plan {
 
 struct Gpu {
     key: rune::compose::DeviceKey,
-    copy_layout: wgpu::BindGroupLayout,
-    down_layout: wgpu::BindGroupLayout,
-    index_layout: wgpu::BindGroupLayout,
-    comp_layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
+    copy_layout: rune_gpu::BindGroupLayout,
+    down_layout: rune_gpu::BindGroupLayout,
+    index_layout: rune_gpu::BindGroupLayout,
+    comp_layout: rune_gpu::BindGroupLayout,
+    sampler: rune_gpu::Sampler,
     maker: Maker,
     pipes: std::sync::Arc<Pipes>,
-    uniform: wgpu::Buffer,
-    no_recs: wgpu::Buffer,
+    uniform: rune_gpu::Buffer,
+    no_recs: rune_gpu::Buffer,
 }
 
-type PipeKey = (&'static str, wgpu::TextureFormat);
+type PipeKey = (&'static str, rune_gpu::TextureFormat);
 
 #[derive(Default)]
 struct Pipes {
-    made: std::sync::Mutex<(HashMap<PipeKey, wgpu::RenderPipeline>, bool)>,
+    made: std::sync::Mutex<(HashMap<PipeKey, rune_gpu::RenderPipeline>, bool)>,
     ready: std::sync::Condvar,
 }
 
 impl Pipes {
-    fn lock(&self) -> std::sync::MutexGuard<'_, (HashMap<PipeKey, wgpu::RenderPipeline>, bool)> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, (HashMap<PipeKey, rune_gpu::RenderPipeline>, bool)> {
         self.made.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -932,33 +932,33 @@ impl Drop for Warmed {
 
 #[derive(Clone)]
 struct Maker {
-    device: wgpu::Device,
-    module: wgpu::ShaderModule,
-    copy: wgpu::BindGroupLayout,
-    down: wgpu::BindGroupLayout,
-    index: wgpu::BindGroupLayout,
-    comp: wgpu::BindGroupLayout,
+    device: rune_gpu::Device,
+    module: rune_gpu::ShaderModule,
+    copy: rune_gpu::BindGroupLayout,
+    down: rune_gpu::BindGroupLayout,
+    index: rune_gpu::BindGroupLayout,
+    comp: rune_gpu::BindGroupLayout,
 }
 
 impl Maker {
-    fn make(&self, entry: &'static str, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+    fn make(&self, entry: &'static str, format: rune_gpu::TextureFormat) -> rune_gpu::RenderPipeline {
         let bind = match entry {
             "copy" => &self.copy,
             "down" => &self.down,
             "index" => &self.index,
             _ => &self.comp,
         };
-        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("swapfx"), bind_group_layouts: &[Some(bind)], immediate_size: 0 });
-        let blend = (entry == "comp").then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let layout = self.device.create_pipeline_layout(&rune_gpu::PipelineLayoutDescriptor { label: Some("swapfx"), bind_group_layouts: &[Some(bind)], immediate_size: 0 });
+        let blend = (entry == "comp").then_some(rune_gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        self.device.create_render_pipeline(&rune_gpu::RenderPipelineDescriptor {
             label: Some("swapfx"),
             layout: Some(&layout),
-            vertex: wgpu::VertexState { module: &self.module, entry_point: Some(if entry == "index" { "vs_index" } else { "vs" }), compilation_options: Default::default(), buffers: &[] },
-            fragment: Some(wgpu::FragmentState {
+            vertex: rune_gpu::VertexState { module: &self.module, entry_point: Some(if entry == "index" { "vs_index" } else { "vs" }), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(rune_gpu::FragmentState {
                 module: &self.module,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+                targets: &[Some(rune_gpu::ColorTargetState { format, blend, write_mask: rune_gpu::ColorWrites::ALL })],
             }),
             primitive: Default::default(),
             depth_stencil: None,
@@ -980,24 +980,24 @@ fn pooled<R>(f: impl FnOnce() -> R) -> R {
 
 struct Res {
     size: (u32, u32),
-    format: wgpu::TextureFormat,
+    format: rune_gpu::TextureFormat,
     before: Mipped,
     live: Mipped,
-    comp: wgpu::BindGroup,
+    comp: rune_gpu::BindGroup,
 }
 
 struct Bound {
-    index: wgpu::BindGroup,
-    comp: wgpu::BindGroup,
-    index_view: wgpu::TextureView,
+    index: rune_gpu::BindGroup,
+    comp: rune_gpu::BindGroup,
+    index_view: rune_gpu::TextureView,
     origin: [f32; 4],
 }
 
 struct Mipped {
-    tex: wgpu::Texture,
-    full: wgpu::TextureView,
-    levels: Vec<wgpu::TextureView>,
-    downs: Vec<wgpu::BindGroup>,
+    tex: rune_gpu::Texture,
+    full: rune_gpu::TextureView,
+    levels: Vec<rune_gpu::TextureView>,
+    downs: Vec<rune_gpu::BindGroup>,
 }
 
 impl Default for Swap {
@@ -1349,7 +1349,7 @@ impl Swap {
         }
     }
 
-    pub fn hook(&mut self, device: &wgpu::Device, phase: EffectPhase<'_, '_>, s: &rune::render::EffectSite<'_>) {
+    pub fn hook(&mut self, device: &rune_gpu::Device, phase: EffectPhase<'_, '_>, s: &rune::render::EffectSite<'_>) {
         let Some(gpu) = self.gpu.as_ref() else { return };
         match phase {
             EffectPhase::Backdrop(enc) => {
@@ -1571,65 +1571,65 @@ fn mixed(uv_old: vec2f, uv_new: vec2f, k: f32) -> vec4f {
 }
 "#;
 
-fn tex_entry(binding: u32, sample_type: wgpu::TextureSampleType) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
+fn tex_entry(binding: u32, sample_type: rune_gpu::TextureSampleType) -> rune_gpu::BindGroupLayoutEntry {
+    rune_gpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture { sample_type, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+        visibility: rune_gpu::ShaderStages::FRAGMENT,
+        ty: rune_gpu::BindingType::Texture { sample_type, view_dimension: rune_gpu::TextureViewDimension::D2, multisampled: false },
         count: None,
     }
 }
 
-fn float(filterable: bool) -> wgpu::TextureSampleType {
-    wgpu::TextureSampleType::Float { filterable }
+fn float(filterable: bool) -> rune_gpu::TextureSampleType {
+    rune_gpu::TextureSampleType::Float { filterable }
 }
 
-fn buffer_entry(binding: u32, ty: wgpu::BufferBindingType) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
+fn buffer_entry(binding: u32, ty: rune_gpu::BufferBindingType) -> rune_gpu::BindGroupLayoutEntry {
+    rune_gpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
+        visibility: rune_gpu::ShaderStages::VERTEX | rune_gpu::ShaderStages::FRAGMENT,
+        ty: rune_gpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     }
 }
 
-const UNIFORM: wgpu::BufferBindingType = wgpu::BufferBindingType::Uniform;
-const STORAGE: wgpu::BufferBindingType = wgpu::BufferBindingType::Storage { read_only: true };
+const UNIFORM: rune_gpu::BufferBindingType = rune_gpu::BufferBindingType::Uniform;
+const STORAGE: rune_gpu::BufferBindingType = rune_gpu::BufferBindingType::Storage { read_only: true };
 
-fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }
+fn sampler_entry(binding: u32) -> rune_gpu::BindGroupLayoutEntry {
+    rune_gpu::BindGroupLayoutEntry { binding, visibility: rune_gpu::ShaderStages::FRAGMENT, ty: rune_gpu::BindingType::Sampler(rune_gpu::SamplerBindingType::Filtering), count: None }
 }
 
 impl Gpu {
-    fn new(device: &wgpu::Device, key: rune::compose::DeviceKey, format: wgpu::TextureFormat) -> Gpu {
-        let layout = |label: &str, entries: &[wgpu::BindGroupLayoutEntry]| device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries });
+    fn new(device: &rune_gpu::Device, key: rune::compose::DeviceKey, format: rune_gpu::TextureFormat) -> Gpu {
+        let layout = |label: &str, entries: &[rune_gpu::BindGroupLayoutEntry]| device.create_bind_group_layout(&rune_gpu::BindGroupLayoutDescriptor { label: Some(label), entries });
         let copy_layout = layout("swapfx copy", &[tex_entry(0, float(false))]);
         let down_layout = layout("swapfx down", &[tex_entry(0, float(true)), sampler_entry(1)]);
         let index_layout = layout("swapfx index", &[buffer_entry(0, UNIFORM), buffer_entry(5, STORAGE)]);
         let comp_layout = layout(
             "swapfx composite",
-            &[buffer_entry(0, UNIFORM), tex_entry(1, float(true)), tex_entry(2, float(true)), sampler_entry(3), tex_entry(4, wgpu::TextureSampleType::Uint), buffer_entry(5, STORAGE)],
+            &[buffer_entry(0, UNIFORM), tex_entry(1, float(true)), tex_entry(2, float(true)), sampler_entry(3), tex_entry(4, rune_gpu::TextureSampleType::Uint), buffer_entry(5, STORAGE)],
         );
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("swapfx"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        let module = device.create_shader_module(rune_gpu::ShaderModuleDescriptor { label: Some("swapfx"), source: rune_gpu::ShaderSource::Wgsl(WGSL.into()) });
+        let sampler = device.create_sampler(&rune_gpu::SamplerDescriptor {
             label: Some("swapfx"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: rune_gpu::FilterMode::Linear,
+            min_filter: rune_gpu::FilterMode::Linear,
+            mipmap_filter: rune_gpu::MipmapFilterMode::Linear,
+            address_mode_u: rune_gpu::AddressMode::ClampToEdge,
+            address_mode_v: rune_gpu::AddressMode::ClampToEdge,
             ..Default::default()
         });
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx"), size: UNIFORM_BYTES as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let no_recs = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx records"), size: REC_BYTES as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        let uniform = device.create_buffer(&rune_gpu::BufferDescriptor { label: Some("swapfx"), size: UNIFORM_BYTES as u64, usage: rune_gpu::BufferUsages::UNIFORM | rune_gpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let no_recs = device.create_buffer(&rune_gpu::BufferDescriptor { label: Some("swapfx records"), size: REC_BYTES as u64, usage: rune_gpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let maker = Maker { device: device.clone(), module, copy: copy_layout.clone(), down: down_layout.clone(), index: index_layout.clone(), comp: comp_layout.clone() };
         let gpu = Gpu { key, copy_layout, down_layout, index_layout, comp_layout, sampler, maker, pipes: Default::default(), uniform, no_recs };
         gpu.warm(format);
         gpu
     }
 
-    fn warm(&self, format: wgpu::TextureFormat) {
-        let keys: [PipeKey; 4] = [("copy", format), ("down", format), ("index", wgpu::TextureFormat::R32Uint), ("comp", format)];
+    fn warm(&self, format: rune_gpu::TextureFormat) {
+        let keys: [PipeKey; 4] = [("copy", format), ("down", format), ("index", rune_gpu::TextureFormat::R32Uint), ("comp", format)];
         {
             let mut made = self.pipes.lock();
             if made.1 || keys.iter().all(|k| made.0.contains_key(k)) {
@@ -1654,7 +1654,7 @@ impl Gpu {
         }
     }
 
-    fn pipe(&self, entry: &'static str, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+    fn pipe(&self, entry: &'static str, format: rune_gpu::TextureFormat) -> rune_gpu::RenderPipeline {
         let key = (entry, format);
         let mut made = self.pipes.lock();
         loop {
@@ -1672,26 +1672,26 @@ impl Gpu {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn pass(&self, enc: &mut wgpu::CommandEncoder, pipe: (&'static str, wgpu::TextureFormat), target: &wgpu::TextureView, bind: &wgpu::BindGroup, draw: (u32, u32), clear: bool, scissor: Option<[u32; 4]>) {
+    fn pass(&self, enc: &mut rune_gpu::CommandEncoder, pipe: (&'static str, rune_gpu::TextureFormat), target: &rune_gpu::TextureView, bind: &rune_gpu::BindGroup, draw: (u32, u32), clear: bool, scissor: Option<[u32; 4]>) {
         if scissor.is_some_and(|[x0, y0, x1, y1]| x1 <= x0 || y1 <= y0) {
             return;
         }
         let pipe = self.pipe(pipe.0, pipe.1);
         let load = if clear {
-            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+            rune_gpu::LoadOp::Clear(rune_gpu::Color::TRANSPARENT)
         } else if scissor.is_some() {
-            wgpu::LoadOp::Load
+            rune_gpu::LoadOp::Load
         } else {
             // SAFETY: full-screen triangle overwrites every texel of the mip target.
-            wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() })
+            rune_gpu::LoadOp::DontCare(unsafe { rune_gpu::LoadOpDontCare::enabled() })
         };
-        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        let mut pass = enc.begin_render_pass(&rune_gpu::RenderPassDescriptor {
             label: Some("swapfx"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            color_attachments: &[Some(rune_gpu::RenderPassColorAttachment {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+                ops: rune_gpu::Operations { load, store: rune_gpu::StoreOp::Store },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
@@ -1707,30 +1707,30 @@ impl Gpu {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn copy_base(&self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, dst: &Mipped, format: wgpu::TextureFormat, size: (u32, u32), region: Option<[u32; 4]>) {
+    fn copy_base(&self, device: &rune_gpu::Device, enc: &mut rune_gpu::CommandEncoder, src: &rune_gpu::TextureView, dst: &Mipped, format: rune_gpu::TextureFormat, size: (u32, u32), region: Option<[u32; 4]>) {
         let src_tex = src.texture();
         let [x0, y0, x1, y1] = region.map_or([0, 0, size.0, size.1], |r| [r[0].min(size.0), r[1].min(size.1), r[2].min(size.0), r[3].min(size.1)]);
         if x1 <= x0 || y1 <= y0 {
             return;
         }
-        if src_tex.format() == dst.tex.format() && src_tex.width() >= size.0 && src_tex.height() >= size.1 && src_tex.usage().contains(wgpu::TextureUsages::COPY_SRC) {
-            let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
+        if src_tex.format() == dst.tex.format() && src_tex.width() >= size.0 && src_tex.height() >= size.1 && src_tex.usage().contains(rune_gpu::TextureUsages::COPY_SRC) {
+            let at = rune_gpu::Origin3d { x: x0, y: y0, z: 0 };
             enc.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo { texture: src_tex, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
-                wgpu::TexelCopyTextureInfo { texture: &dst.tex, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
-                wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
+                rune_gpu::TexelCopyTextureInfo { texture: src_tex, mip_level: 0, origin: at, aspect: rune_gpu::TextureAspect::All },
+                rune_gpu::TexelCopyTextureInfo { texture: &dst.tex, mip_level: 0, origin: at, aspect: rune_gpu::TextureAspect::All },
+                rune_gpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
             );
             return;
         }
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind = device.create_bind_group(&rune_gpu::BindGroupDescriptor {
             label: Some("swapfx copy"),
             layout: &self.copy_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(src) }],
+            entries: &[rune_gpu::BindGroupEntry { binding: 0, resource: rune_gpu::BindingResource::TextureView(src) }],
         });
         self.pass(enc, ("copy", format), &dst.levels[0], &bind, (3, 1), false, Some([x0, y0, x1, y1]));
     }
 
-    fn build_mips(&self, enc: &mut wgpu::CommandEncoder, dst: &Mipped, format: wgpu::TextureFormat, count: usize, region: Option<[u32; 4]>) {
+    fn build_mips(&self, enc: &mut rune_gpu::CommandEncoder, dst: &Mipped, format: rune_gpu::TextureFormat, count: usize, region: Option<[u32; 4]>) {
         let n = count.min(dst.downs.len());
         let (w, h) = (dst.tex.width(), dst.tex.height());
         for (i, down) in dst.downs.iter().take(n).enumerate() {
@@ -1741,27 +1741,27 @@ impl Gpu {
         }
     }
 
-    fn index(&self, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, bind: &wgpu::BindGroup, recs: u32) {
-        self.pass(enc, ("index", wgpu::TextureFormat::R32Uint), target, bind, (6, recs), true, None);
+    fn index(&self, enc: &mut rune_gpu::CommandEncoder, target: &rune_gpu::TextureView, bind: &rune_gpu::BindGroup, recs: u32) {
+        self.pass(enc, ("index", rune_gpu::TextureFormat::R32Uint), target, bind, (6, recs), true, None);
     }
 
-    fn comp_group(&self, device: &wgpu::Device, before: &Mipped, live: &Mipped, index: &wgpu::TextureView, recs: &wgpu::Buffer) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+    fn comp_group(&self, device: &rune_gpu::Device, before: &Mipped, live: &Mipped, index: &rune_gpu::TextureView, recs: &rune_gpu::Buffer) -> rune_gpu::BindGroup {
+        device.create_bind_group(&rune_gpu::BindGroupDescriptor {
             label: Some("swapfx composite"),
             layout: &self.comp_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&before.full) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&live.full) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(index) },
-                wgpu::BindGroupEntry { binding: 5, resource: recs.as_entire_binding() },
+                rune_gpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
+                rune_gpu::BindGroupEntry { binding: 1, resource: rune_gpu::BindingResource::TextureView(&before.full) },
+                rune_gpu::BindGroupEntry { binding: 2, resource: rune_gpu::BindingResource::TextureView(&live.full) },
+                rune_gpu::BindGroupEntry { binding: 3, resource: rune_gpu::BindingResource::Sampler(&self.sampler) },
+                rune_gpu::BindGroupEntry { binding: 4, resource: rune_gpu::BindingResource::TextureView(index) },
+                rune_gpu::BindGroupEntry { binding: 5, resource: recs.as_entire_binding() },
             ],
         })
     }
 
-    fn bind(&self, device: &wgpu::Device, res: &Res, recs: &[Rec], paint: [f32; 4]) -> Bound {
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx records"), size: (recs.len().max(1) * REC_BYTES) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: true });
+    fn bind(&self, device: &rune_gpu::Device, res: &Res, recs: &[Rec], paint: [f32; 4]) -> Bound {
+        let buffer = device.create_buffer(&rune_gpu::BufferDescriptor { label: Some("swapfx records"), size: (recs.len().max(1) * REC_BYTES) as u64, usage: rune_gpu::BufferUsages::STORAGE, mapped_at_creation: true });
         let mut data = vec![0u8; recs.len().max(1) * REC_BYTES];
         for (k, r) in recs.iter().enumerate() {
             for (w, v) in r.a.iter().chain(&r.b).chain(&r.p).chain(&r.c).enumerate() {
@@ -1773,10 +1773,10 @@ impl Gpu {
             bytes.copy_from_slice(&data);
         }
         buffer.unmap();
-        let index = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let index = device.create_bind_group(&rune_gpu::BindGroupDescriptor {
             label: Some("swapfx index"),
             layout: &self.index_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: buffer.as_entire_binding() }],
+            entries: &[rune_gpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() }, rune_gpu::BindGroupEntry { binding: 5, resource: buffer.as_entire_binding() }],
         });
         let (x0, y0) = (paint[0].floor().max(0.0), paint[1].floor().max(0.0));
         let (w, h) = (((paint[2].ceil() - x0).max(1.0)) as u32, ((paint[3].ceil() - y0).max(1.0)) as u32);
@@ -1785,44 +1785,44 @@ impl Gpu {
     }
 }
 
-fn index_texture(device: &wgpu::Device, size: (u32, u32)) -> wgpu::TextureView {
+fn index_texture(device: &rune_gpu::Device, size: (u32, u32)) -> rune_gpu::TextureView {
     device
-        .create_texture(&wgpu::TextureDescriptor {
+        .create_texture(&rune_gpu::TextureDescriptor {
             label: Some("swapfx index"),
-            size: wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
+            size: rune_gpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R32Uint,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            dimension: rune_gpu::TextureDimension::D2,
+            format: rune_gpu::TextureFormat::R32Uint,
+            usage: rune_gpu::TextureUsages::RENDER_ATTACHMENT | rune_gpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
         .create_view(&Default::default())
 }
 
 impl Res {
-    fn new(device: &wgpu::Device, gpu: &Gpu, size: (u32, u32), format: wgpu::TextureFormat) -> Res {
+    fn new(device: &rune_gpu::Device, gpu: &Gpu, size: (u32, u32), format: rune_gpu::TextureFormat) -> Res {
         let levels = MIPS.min(32 - size.0.min(size.1).max(1).leading_zeros());
         let mipped = |label: &str| {
-            let tex = device.create_texture(&wgpu::TextureDescriptor {
+            let tex = device.create_texture(&rune_gpu::TextureDescriptor {
                 label: Some(label),
-                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                size: rune_gpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
                 mip_level_count: levels,
                 sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
+                dimension: rune_gpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage: rune_gpu::TextureUsages::RENDER_ATTACHMENT | rune_gpu::TextureUsages::TEXTURE_BINDING | rune_gpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             let full = tex.create_view(&Default::default());
-            let level_views: Vec<wgpu::TextureView> =
-                (0..levels).map(|l| tex.create_view(&wgpu::TextureViewDescriptor { base_mip_level: l, mip_level_count: Some(1), ..Default::default() })).collect();
+            let level_views: Vec<rune_gpu::TextureView> =
+                (0..levels).map(|l| tex.create_view(&rune_gpu::TextureViewDescriptor { base_mip_level: l, mip_level_count: Some(1), ..Default::default() })).collect();
             let downs = (1..levels as usize)
                 .map(|l| {
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    device.create_bind_group(&rune_gpu::BindGroupDescriptor {
                         label: Some("swapfx down"),
                         layout: &gpu.down_layout,
-                        entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&level_views[l - 1]) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gpu.sampler) }],
+                        entries: &[rune_gpu::BindGroupEntry { binding: 0, resource: rune_gpu::BindingResource::TextureView(&level_views[l - 1]) }, rune_gpu::BindGroupEntry { binding: 1, resource: rune_gpu::BindingResource::Sampler(&gpu.sampler) }],
                     })
                 })
                 .collect();

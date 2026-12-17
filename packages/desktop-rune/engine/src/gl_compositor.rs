@@ -11,11 +11,6 @@ use stella_htmlpage::GpuPage;
 pub const ROLE: f32 = 5.0;
 
 pub fn remember(gpu: &GpuHandle) {
-    #[cfg(target_os = "macos")]
-    stella_htmlpage::GlFrame::install_metal(
-        rune_gpu::metal::raw_device,
-        rune_gpu::metal::texture_from_raw,
-    );
     let handle = gpu.clone();
     stella_htmlpage::gpu::install(move || {
         handle.with(|device, queue| (device.clone(), queue.clone()))
@@ -76,9 +71,9 @@ impl Pages {
 
     pub fn draw(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        pass: &mut wgpu::RenderPass<'_>,
+        device: &rune_gpu::Device,
+        queue: &rune_gpu::Queue,
+        pass: &mut rune_gpu::RenderPass<'_>,
         site: &EffectSite<'_>,
     ) {
         if let Some(entry) = self.0.get_mut(&site.mark) {

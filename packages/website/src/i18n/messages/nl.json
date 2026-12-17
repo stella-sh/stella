@@ -628,6 +628,7 @@
           "Eenmalige proef van Stella's modellen",
           "Dicteren en voorlezen",
           "Gebruik je eigen modellen en sleutels",
+          "Cloud-GPU’s tegen kostprijs per seconde",
           "{drive} Drive-opslag"
         ]
       },
@@ -639,6 +640,7 @@
           "Live spraak inbegrepen",
           "Beeld, video, muziek en 3D inbegrepen",
           "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
+          "Cloud-GPU’s tegen kostprijs per seconde",
           "{drive} Drive-opslag"
         ]
       },
@@ -652,6 +654,7 @@
           "Live spraak inbegrepen",
           "Beeld, video, muziek en 3D inbegrepen",
           "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
+          "Cloud-GPU’s tegen kostprijs per seconde",
           "{drive} Drive-opslag"
         ]
       },
@@ -664,6 +667,7 @@
           "Live spraak inbegrepen",
           "Beeld, video, muziek en 3D inbegrepen",
           "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
+          "Cloud-GPU’s tegen kostprijs per seconde",
           "{drive} Drive-opslag"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Prijzen",
       "title": "Gratis met je AI-abonnement",
-      "lede": "Geen AI-abonnement? Plus, Pro en Max geven je de AI van Stella. Heb je er al een? Dan krijg je er beeld, video, muziek, live spraak en cloudtaken bij."
+      "lede": "Geen AI-abonnement? Plus, Pro en Max geven je de AI van Stella. Heb je er al een? Gebruik je budget voor media, live spraak, cloudtaken en cloud-GPU’s."
     },
     "table": {
       "label": "Abonnementen",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Eén budget voor alles",
-      "body": "Stella's modellen, spraak, beeld, video, muziek, 3D en cloud putten er allemaal uit, in elke mix. Pro en Max vermenigvuldigen het hele budget."
+      "body": "Stella's modellen, spraak, beeld, video, muziek, 3D, cloudtaken en GPU’s putten er allemaal uit, in elke mix. Pro en Max vermenigvuldigen het hele budget."
     },
     "mix": {
       "title": "Besteed het zoals je wilt",
-      "body": "Chat, taken, spraak, beeld: één pot."
+      "body": "Eén budget voor chat, taken, spraak, beelden en cloud-GPU’s."
     },
     "pace": {
       "title": "Verdeeld over de hele maand",
@@ -702,6 +706,7 @@
         "Werk met je bestanden en apps",
         "Gebruik je eigen Claude-, ChatGPT- of Gemini-abonnement",
         "Gebruik je eigen modellen en sleutels",
+        "Cloud-GPU’s gebruiken eerst je bundel, daarna je tegoed",
         "Altijd extra tegoed bijkopen"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Wat valt er onder het budget?",
-          "a": "Alles wat Stella op haar servers draait: haar AI, taken, beeld, video, muziek en 3D, live spraak, zoeken op het web, de cloud en gehoste sites en previews. Eén pot voor alles. Als je het alleen aan live spraak besteedt, kom je ongeveer 400 minuten per maand toe met Plus, 1.000 met Pro en 2.000 met Max."
+          "a": "Alles wat Stella op haar servers draait: haar AI, taken, beeld, video, muziek en 3D, live spraak, zoeken op het web, cloudtaken, GPU’s en gehoste sites en previews. Eén pot voor alles. Als je het alleen aan live spraak besteedt, kom je ongeveer 400 minuten per maand toe met Plus, 1.000 met Pro en 2.000 met Max."
         },
         {
           "q": "Wat gebeurt er vlak voor een limiet?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Tellen mijn eigen modellen mee?",
-          "a": "Nee. Je Claude-, ChatGPT- of Gemini-abonnement, API-sleutels en lokale modellen komen er nooit aan."
+          "a": "Nee. Je Claude-, ChatGPT- of Gemini-abonnement, API-sleutels en lokale modellen komen er nooit aan. De huur van cloud-GPU’s gaat van je Stella-budget af."
+        },
+        {
+          "q": "Hoe huur ik cloud-GPU’s?",
+          "a": "Log in met een persoonlijk abonnement om beschikbare cloud-GPU’s te huren. Elke seconde kost wat de aanbieder rekent. We gebruiken eerst je bundel (een eenmalig proeftegoed bij Gratis) en daarna je eventuele prepaidtegoed."
         },
         {
           "q": "Kan ik wijzigen of opzeggen?",
@@ -746,7 +755,8 @@
         "Beeld, video, muziek en 3D",
         "Spraak, voorlezen en dicteren",
         "Zoeken op het web, kaarten en de cloudbrowser",
-        "Gehoste sites en previews"
+        "Gehoste sites en previews",
+        "Cloud-GPU’s tegen kostprijs per seconde"
       ],
       "windowsLabel": "Voorbeeld: gebruiksvensters op {plan}",
       "nextHours": "Komende {hours} uur",
@@ -1373,7 +1383,7 @@
         {
           "label": "Waar het draait",
           "cells": {
-            "stella": "Op je computer. Betaalde Stella-abonnementen kunnen taken ook in de cloud van Stella draaien.",
+            "stella": "Op je computer. Betaalde Stella-abonnementen kunnen taken ook in de cloud van Stella draaien. Je kunt met elk abonnement cloud-GPU’s huren.",
             "cowork": "Op Pro, Max en Ultra draaien nieuwe taken in de cloud van Anthropic (sinds 6 oktober 2026). Lokale mappen, browser- en computerbediening lopen via de desktopapp.",
             "openclaw": "Je eigen Gateway: een Mac, een Windows-pc, een Linux-machine of een server die je zelf beheert.",
             "hermes": "Zelf gehost op je eigen machine, een VPS of een serverless host, of in Hermes Cloud, de gehoste dienst van Nous (één agent inbegrepen bij betaalde abonnementen vanaf $20 per maand)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Wiens gebruik het kost",
           "cells": {
-            "stella": "De eigen limieten van je abonnement. Stella rekent niets extra en legt er geen limiet bovenop.",
+            "stella": "Voor modelaanroepen gelden de limieten van je AI-abonnement. De huur van cloud-GPU’s gaat van je Stella-budget af.",
             "cowork": "Je Claude-abonnement.",
             "openclaw": "Je abonnement via inloggen; API-facturering met een sleutel.",
             "hermes": "Zelf gehost: ChatGPT niet gedocumenteerd, Claude Max met tegoed voor extra gebruik, Gemini met je API-sleutel. Hermes Cloud: je Nous-abonnement en tegoed."
@@ -1821,7 +1831,7 @@
       "questions": [
         {
           "q": "Kan Stella mijn Gemini-abonnement gebruiken?",
-          "a": "Ja. Log in met Google via Instellingen, AI-abonnementen, en Gemini draait op de computer waarop je bent ingelogd. De stappen staan in [Je Gemini-abonnement op je computer gebruiken](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Open het accountmenu, kies Gemini naast ‘Toevoegen’ en log in met Google. Gemini draait op de computer waarop je bent ingelogd. De stappen staan in [Je Gemini-abonnement op je computer gebruiken](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kan Stella met mijn Google-account werken?",
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Waar het werkt",
-            "stella": "Op je eigen computer. Betaalde abonnementen voegen cloudtaken toe.",
+            "stella": "Op je eigen computer. Betaalde abonnementen voegen cloudtaken toe. Je kunt met elk abonnement cloud-GPU’s huren.",
             "them": "Op een cloudcomputer die Meta voor je draait"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Waar het werkt",
-            "stella": "Op je eigen computer. Betaalde abonnementen voegen cloudtaken toe.",
+            "stella": "Op je eigen computer. Betaalde abonnementen voegen cloudtaken toe. Je kunt met elk abonnement cloud-GPU’s huren.",
             "them": "Elke teammate op een eigen cloudcomputer"
           },
           {

@@ -481,7 +481,7 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
             label: "Editing it",
             cells: [
               "Open copies switch to the new version in milliseconds and keep their state",
-              "A look change swaps in after a short pause; deeper changes when you step away from Stella",
+              "A look change swaps in at once; deeper changes after 5 minutes away from the computer",
               "Edit it and come back to it",
             ],
           },

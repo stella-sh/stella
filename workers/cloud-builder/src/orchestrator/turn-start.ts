@@ -23,6 +23,7 @@ import {
   type OwnerGateAdmission,
   type OwnerGateAdmissionWithLease,
   type OwnerGateAdmitInput,
+  cloudAgentModelRefusal,
   cloudTurnRefusal,
   snapshotAllowsCloudSandbox,
   snapshotAllowsExecution,
@@ -836,7 +837,9 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           false,
         );
       }
-      const refusal = cloudTurnRefusal(snapshot, execution, lane);
+      const refusal =
+        (start.piAgent?.model && !start.piAgent.ownPlan ? cloudAgentModelRefusal(snapshot, execution, start.piAgent.model) : null) ??
+        cloudTurnRefusal(snapshot, execution, lane);
       if (refusal) {
         if (refusal.code === "usage_limit") {
           log("info", "turn_refused_usage_limit", {

@@ -423,7 +423,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     questions: [
       {
         q: "Can Stella use my Gemini plan?",
-        a: "Yes. Sign in with Google in Settings, AI plans, and Gemini runs on the computer you signed in on. The steps are in [Use your Gemini plan on your computer](/ai/use-your-gemini-plan-on-your-computer).",
+        a: "Yes. Open the Account menu, choose Gemini next to “Add” and sign in with Google. Gemini runs on the computer you signed in on. The steps are in [Use your Gemini plan on your computer](/ai/use-your-gemini-plan-on-your-computer).",
       },
       {
         q: "Can Stella work with my Google account?",
@@ -536,7 +536,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
         { label: "Price", stella: "Free, with no AI plan needed. Paid Stella plans from $20 a month.", them: "Free with an unpublished limit. Power $20 a month, Maximum $100." },
         { label: "Which AI it runs on", stella: "Claude, ChatGPT, Gemini, your own API keys or local models", them: "Meta’s own models" },
         { label: "Your AI plan", stella: "Your ChatGPT, Claude or Gemini plan", them: "Not documented" },
-        { label: "Where it works", stella: "On your own computer. Paid plans add cloud tasks.", them: "In a cloud computer Meta runs for you" },
+        { label: "Where it works", stella: "On your own computer. Paid plans add cloud tasks. All plans offer cloud GPU rentals.", them: "In a cloud computer Meta runs for you" },
         { label: "Your signed-in browser", stella: "Its own browser, or your Chrome through an extension", them: "A cloud browser, or your Chrome through an extension" },
       ],
       themBetter: [
@@ -713,7 +713,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
         { label: "Price", stella: "Free, with no AI plan needed. Paid Stella plans from $20 a month.", them: "Perplexity Max, $200 a month for new individual subscribers, or Enterprise Pro or Enterprise Max" },
         { label: "Which AI it runs on", stella: "Claude, ChatGPT, Gemini, your own API keys or local models", them: "A model you pick for each teammate; Claude Opus 5.5 by default" },
         { label: "Your AI plan", stella: "Your ChatGPT, Claude or Gemini plan", them: "Not offered" },
-        { label: "Where it works", stella: "On your own computer. Paid plans add cloud tasks.", them: "Each teammate on its own cloud computer" },
+        { label: "Where it works", stella: "On your own computer. Paid plans add cloud tasks. All plans offer cloud GPU rentals.", them: "Each teammate on its own cloud computer" },
         { label: "Apps", stella: "Mac, Windows, Linux, iPhone, Android and the web", them: "Web, iPhone and Mac, with voice on Android. Windows is announced." },
       ],
       themBetter: [

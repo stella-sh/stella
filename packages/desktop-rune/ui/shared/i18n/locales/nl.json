@@ -73,8 +73,7 @@
         "add": "Toevoegen",
         "attachFiles": "Bestanden bijvoegen…",
         "capture": "Schermafbeelding",
-        "showStella": "Scherm opnemen",
-        "chooseFiles": "Bestanden kiezen"
+        "showStella": "Scherm opnemen"
       },
       "agentCompletion": {
         "openNamedThread": "Taak openen: {title}",
@@ -1592,7 +1591,9 @@
         "proUsage": "2,5x het gebruik van Plus",
         "maxUsage": "5x het gebruik van Plus",
         "manyTasks": "Veel taken tegelijk uitvoeren",
-        "pooled": "Eén budget voor alles, in elke mix. Pro en Max vermenigvuldigen het hele budget."
+        "trial": "Eenmalig proeftegoed",
+        "gpu": "Cloud-GPU’s huren",
+        "pooled": "Huur cloud-GPU’s als ze beschikbaar zijn. Elke seconde gaat tegen het tarief van de aanbieder eerst van je gedeelde abonnementsbudget af en daarna van je eventuele vooruitbetaalde tegoed."
       },
       "credit": {
         "title": "Extra tegoed",
@@ -1714,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Model kiezen",
       "upgrade": "Upgraden",
-      "openAiPlans": "AI-abonnementen openen",
+      "openAiPlans": "Accountmenu openen",
       "chatGptMissing": {
         "title": "Log op deze computer in bij ChatGPT",
-        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via Instellingen › AI-abonnementen of kies een ander model."
+        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via het accountmenu of kies een ander model."
       },
       "keyNeeded": {
         "title": "Providersleutel nodig",
@@ -1743,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Log opnieuw in bij ChatGPT",
-        "description": "ChatGPT heeft de inlog van deze computer beëindigd. Log opnieuw in via AI-abonnementen of kies een ander model."
+        "description": "ChatGPT heeft de inlog van deze computer beëindigd. Log opnieuw in via het accountmenu of kies een ander model."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT laat Stella niet toe op dit account",
@@ -1759,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini is uitgelogd op deze computer",
-        "description": "Log in met Google via Instellingen › AI-abonnementen of kies een ander model."
+        "description": "Log in met Google via het accountmenu of kies een ander model."
       },
       "providerUsageLimit": {
         "title": "De limiet van je modelprovider is bereikt",
@@ -2551,7 +2552,6 @@
       "handoffFailedBody": "Je bestaande Stella-sessie is nog actief. Je kunt opnieuw proberen in te loggen."
     },
     "integrations": {
-      "connectStellaApp": "Verbinden met Stella-app",
       "connectTitle": "Verbinden",
       "connected": "Verbonden",
       "credential": {
@@ -2570,12 +2570,12 @@
       "phoneTitle": "Je telefoon",
       "signInHeadline": "Log in om te beginnen",
       "signInSub": "Log in op je Stella-account om {provider} te verbinden.",
-      "signInToConnect": "Log in bij Stella om te verbinden",
       "getApp": {
         "appStoreQrAlt": "Scan om Stella te downloaden uit de App Store",
         "platformLabel": "Kies een mobiel platform",
         "playStoreQrAlt": "Scan om Stella te downloaden via Google Play",
-        "title": "Download de app"
+        "title": "Download de app",
+        "sameAccount": "Gebruik hetzelfde Stella-account op je telefoon en deze computer."
       }
     },
     "legal": {
@@ -3603,9 +3603,7 @@
         "deletionScheduled": "Je account staat gepland voor verwijdering. We mailen je zodra het klaar is.",
         "signInBeforeDelete": "Meld je aan voordat je je account verwijdert."
       },
-      "signedInToStellaAs": "Ingelogd bij Stella als {email}",
-      "aiManage": "Beheren",
-      "aiSummary": "Claude, ChatGPT en Gemini"
+      "signedInToStellaAs": "Ingelogd bij Stella als {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modelkiezer voor assistent",
@@ -3816,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Actief",
-      "addInCloud": "In de cloud",
-      "addOnComputer": "Op deze computer",
       "cardIntro": "Gebruik het Claude-, ChatGPT- of Gemini-abonnement waarvoor je al betaalt.",
       "chatgptBrowserWaiting": "Rond het inloggen bij ChatGPT af in je browser.",
-      "chatgptCloudSignedIn": "Je cloud is ingelogd bij ChatGPT.",
-      "chatgptComputerSignedIn": "Deze computer is ingelogd bij ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Op {place}",
         "automatic": "Standaard",
-        "automaticToast": "Elke computer gebruikt nu zijn eigen Claude Code-login.",
         "chosen": "Gekozen",
-        "chosenToast": "{email} wordt nu gebruikt op al je computers en in de cloud.",
-        "cliMissing": "Claude Code is niet geïnstalleerd",
         "cloud": "Cloud",
-        "notSignedIn": "Niet ingelogd",
         "offline": "Offline",
         "otherComputer": "Een andere computer",
-        "signedInOn": "{place} is ingelogd bij Claude.",
-        "signedInOnAs": "{place} is ingelogd bij Claude als {email}.",
         "thisComputer": "{name} (deze computer)",
-        "thisComputerUnnamed": "Deze computer",
         "unknown": "Heeft nog geen Claude Code-login gemeld",
         "ownLogin": "De eigen login van elke computer",
-        "ownLoginHint": "Het account waarmee Claude Code op elke computer is ingelogd",
-        "ownLoginHere": "De Claude Code-login van deze computer",
-        "everywhere": "Op al je computers en in de cloud",
         "usedOn": "Op {places}",
-        "noteEnded": "{place}: de login is verlopen.",
-        "noteEnding": "{place}: de login verloopt op {date}.",
-        "noteMissingChosen": "{place} is niet ingelogd bij {email}.",
         "noteSignedOut": "{place} is niet ingelogd.",
         "cloudStart": "De cloud",
         "cloudInline": "de cloud",
-        "thisComputerInline": "deze computer",
-        "rowNotChosen": "Gebruikt {email}, niet {chosen}",
-        "rowEnded": "Login verlopen",
-        "rowEnding": "Login verloopt op {date}",
-        "automaticHint": "Gebruikt het account waarmee Claude Code op elke computer al is ingelogd",
-        "chooseNote": "Het account dat je kiest, wordt gebruikt op al je computers en in de cloud.",
-        "inUseTitle": "Nu in gebruik",
-        "missingChosen": "{email} is hier niet ingelogd.",
-        "missingChosenFallback": "{email} is hier niet ingelogd, dus wordt de eigen login gebruikt.",
-        "ownLoginNote": "Eigen Claude Code-login van deze computer: {email}",
-        "reasonCloudLogin": "De login van de cloud",
-        "reasonOtherLogin": "Toegevoegd in Stella",
-        "reasonOwnLogin": "De eigen Claude Code-login van deze computer",
-        "reasonSelected": "Gekozen in Stella",
-        "noteKeychain": "{place}: de aanmelding staat er nog, maar de Sleutelhanger van de Mac vindt haar niet.",
-        "rowKeychain": "Niet gevonden in Sleutelhanger"
+        "automaticHint": "Gebruikt het account waarmee Claude Code op elke computer al is ingelogd"
       },
       "claudeLogin": {
         "approve": "Keur goed op de geopende pagina van Anthropic, dan wordt het vanzelf afgerond.",
@@ -3885,60 +3850,36 @@
       "claudeSyncNote": "Volledige Claude Code-sessies, inclusief tooluitvoer, worden gesynchroniseerd met Stella's cloud.",
       "claudeSyncNoteSelfHosted": "Volledige Claude Code-sessies, inclusief tooluitvoer, worden gesynchroniseerd met je eigen Stella-server.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Installeer Claude Code op deze computer om Claude hier te gebruiken.",
       "connecting": "Verbinden…",
       "enablePlanUsage": "Gebruik van ChatGPT-abonnement inschakelen",
-      "enablePlanUsageCloud": "Gebruik van ChatGPT-abonnement in de cloud inschakelen",
       "errorGeneric": "Dat is niet gelukt. Probeer het opnieuw.",
       "finish": "Verbinden",
       "moreLabel": "Opties voor {name}",
       "openChatgptAgain": "ChatGPT opnieuw openen",
       "pasteHintChatgpt": "Kopieer het adres van de pagina die ChatGPT opent en plak het hier.",
       "pastePlaceholderUrl": "Plak het adres hier",
-      "placeComputer": "Deze computer",
-      "placeInUse": "{place}: in gebruik",
-      "placeSignedIn": "{place}: ingelogd",
-      "placeSignedOut": "{place}: niet ingelogd",
-      "planUsageOffBody": "Kies ‘Gebruik van ChatGPT-abonnement inschakelen’ bij het account, of kies een ander model.",
+      "planUsageOffBody": "Klik op ‘Inloggen’ bij het account in het accountmenu, of kies een ander model.",
       "planUsageOffTitle": "Ingelogd, maar gebruik van het ChatGPT-abonnement staat niet aan",
       "remove": "Verwijderen",
       "removed": "Verwijderd.",
-      "revokeTitleCloud": "Uitgelogd bij ChatGPT in de cloud",
-      "revokeTitleComputer": "Uitgelogd op deze computer",
-      "revokeUnconfirmed": "ChatGPT heeft het afmelden niet bevestigd. Je kunt Stella loskoppelen in de ChatGPT-instellingen.",
       "signIn": "Inloggen",
       "signInAgain": "Opnieuw inloggen",
-      "signInCloud": "Inloggen in de cloud",
       "signInComputer": "Inloggen op deze computer",
       "signOut": "Afmelden",
       "signOutCloud": "Uitloggen uit de cloud",
       "signOutComputer": "Uitloggen op deze computer",
       "signedOut": "Uitgelogd.",
       "signedOutLogin": "Uitgelogde Claude Code-aanmelding",
-      "statusPlanUsageOff": "Gebruik van ChatGPT-abonnement is niet ingeschakeld",
-      "statusReauth": "Log opnieuw in om het te blijven gebruiken",
-      "statusReauthCloud": "Log opnieuw in om het in de cloud te gebruiken",
-      "statusReauthComputer": "Log opnieuw in om het op deze computer te gebruiken",
-      "useAccount": "Dit account gebruiken",
       "inUse": "In gebruik",
       "use": "Gebruiken",
       "notConnected": "Niet verbonden",
       "manageUsage": "Gebruik beheren",
-      "detailsLabel": "Alle accounts en computers",
-      "detailsLabelChatgpt": "Alle accounts",
-      "cloudSwitchAtLimit": "In de cloud van account wisselen bij een gebruikslimiet",
       "accountsLabel": "Accounts",
-      "computersLabel": "Computers",
       "addAccount": "Account toevoegen",
-      "whereBoth": "Op deze computer en in de cloud",
       "whereComputer": "Alleen op deze computer",
       "whereCloud": "Alleen in de cloud",
-      "whereNone": "Niet ingelogd",
-      "stellaModels": "Modellen van Stella",
-      "stellaModelsHint": "Onderdeel van je Stella-abonnement",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Inloggen met Google",
-      "antigravitySignedIn": "Deze computer is ingelogd bij Gemini.",
       "antigravityHint": "Gebruikt je Google-abonnement",
       "antigravityOpened": "De inlogpagina van Google is geopend in je browser. Log daar in en plak daarna de code die je ziet.",
       "antigravityCode": "Plak de code die Google toont",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Doorgaan met ChatGPT",
       "planWelcomeTitle": "Je gebruikt je ChatGPT-abonnement",
       "planWelcomeBody": "ChatGPT-verzoeken in Stella tellen mee voor je ChatGPT-abonnement. Bekijk je gebruik en stel de limiet voor Stella in bij de ChatGPT-instellingen.",
-      "openAiPlans": "AI-abonnementen openen"
+      "openAiPlans": "Accountmenu openen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modellen",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Wacht daar op antwoord",
-        "declined": "Daar geweigerd",
-        "enabled": "Neemt werk aan",
-        "notEnabled": "Niet ingeschakeld"
-      },
       "thisComputer": "Deze computer",
-      "title": "Je computers",
-      "unnamed": "Computer"
+      "title": "Werk vanaf je andere apparaten",
+      "unnamed": "Computer",
+      "description": "Laat Stella op je telefoon of andere computers taken starten op de computers die je inschakelt.",
+      "asking": "Wacht daar op antwoord"
     },
     "language": {
       "description": "Voor de app en de antwoorden van Stella.",
@@ -4241,7 +4178,8 @@
         "permissions": "Verleen toegang tot toegankelijkheid, schermopname en microfoon op macOS.",
         "shortcuts": "Wijzig de sneltoetsen voor dicteren en spraak.",
         "speaker": "Kies de luidspreker of koptelefoon waardoor Stella's stem klinkt.",
-        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek of dicteren."
+        "wakeWord": "Luistert naar “Hey Stella” en start een spraakgesprek of dicteren.",
+        "connectors": "Laat Stella Gmail, Google Calendar, Google Docs en Google Drive gebruiken."
       },
       "noResultsBody": "Probeer een korter of ander woord.",
       "noResultsTitle": "Geen instelling komt overeen met “{query}”",
@@ -4433,10 +4371,6 @@
       "title": "Anonieme gebruikstellingen versturen",
       "description": "Telt installaties, dagelijks gebruik en het soort AI dat antwoordt. Nooit je berichten of bestanden.",
       "error": "Deze instelling kon niet worden gewijzigd. Probeer het opnieuw."
-    },
-    "thisComputerWork": {
-      "description": "Laat Stella op je telefoon of andere computers taken starten op deze computer.",
-      "title": "Werk vanaf je andere apparaten"
     },
     "approvalRules": {
       "title": "Toegestaan zonder te vragen",
@@ -4678,6 +4612,8 @@
       "updating": "Bijwerken…",
       "afterRecording": "Na je opname",
       "afterReply": "Zodra Stella klaar is met antwoorden",
+      "whenFree": "Zodra Stella vrij is",
+      "whenIdle": "Wordt geïnstalleerd na 5 minuten zonder gebruik van de computer",
       "conflicts": {
         "title": "Deze update overlapt met je wijzigingen",
         "unsure": "Een taak voegt ze samen als je bijwerkt",
@@ -4685,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatische updates",
-        "detail": "Stella installeert nieuwe versies zelf op al je computers. Versies die Stella herstarten, wachten tot je naar een andere app overschakelt."
+        "detail": "Stella installeert nieuwe versies zelf op al je computers. Versies die Stella herstarten, wachten tot je 5 minuten niet achter de computer zit."
       },
       "autoUpdateSaveFailed": "Kon de voorkeur voor automatische updates niet opslaan."
     },
@@ -4741,29 +4677,26 @@
       "failedTitle": "Kon dat niet vastleggen"
     },
     "connectors": {
-      "desktopRequired": "Connectors zijn beschikbaar in de Stella-desktopapp.",
       "empty": "Nog geen connectors beschikbaar.",
       "loading": "Connectors laden…",
       "noMatches": "Geen connectors komen overeen met die zoekopdracht.",
       "searchLabel": "Connectors zoeken",
-      "searchPlaceholder": "Zoeken",
       "title": "Connectors",
-      "noMatchesTitle": "Geen resultaten",
-      "noMatchesBody": "Probeer een andere naam.",
       "addAccount": "Nog een account toevoegen",
       "setPrimary": "Als primair instellen",
       "primary": "Primair",
       "removeAccountBody": "Stella gebruikt dit account dan niet meer voor {connector}.",
       "removeAccountTitle": "{account} verwijderen?",
       "removeAccount": "Verwijderen",
-      "on": "Aan",
-      "off": "Uit",
-      "categoryTools": {
-        "one": "{category} · {count} tool",
-        "other": "{category} · {count} tools"
-      },
       "accountsLabel": "{connector}-accounts",
-      "genericError": "Er ging iets mis."
+      "genericError": "Er ging iets mis.",
+      "reconnect": "Opnieuw koppelen",
+      "about": {
+        "gmail": "E-mail zoeken, labelen, opstellen en versturen.",
+        "googlecalendar": "Afspraken bekijken en wijzigen, en vrije tijd vinden.",
+        "googledocs": "Documenten lezen, schrijven en van opmerkingen voorzien.",
+        "googledrive": "Bestanden vinden, downloaden en ordenen."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5267,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Abonnement en gebruik",
       "theme": "Thema",
+      "add": "Toevoegen",
+      "devices": "Apparaten",
+      "upgrade": "Upgraden",
+      "managePlan": "Beheren",
+      "back": "Terug {when}",
+      "usedUp": "Op",
+      "left": "{percent} over",
+      "starterAi": "Starter-AI",
+      "planUsage": "Abonnement en gebruik",
       "phone": "Stella op je telefoon"
     },
     "cloudStartup": {
@@ -5359,21 +5300,16 @@
         "offline": "Offline",
         "updating": "Bijwerken",
         "reconnecting": "Opnieuw verbinden",
-        "notEnabled": "Niet ingeschakeld",
         "asking": "Wacht op goedkeuring",
-        "declined": "Geweigerd",
         "notReady": "Niet gereed"
       },
-      "title": "Waar Stella werkt",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella kon niet verhuizen",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, Inloggen",
       "computer": "Computer",
       "automatic": "Automatisch",
       "thisComputer": "Deze computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Een computer inschakelen…"
+      "turnOn": "Aanzetten"
     },
     "stellaMenu": {
       "showPet": "Maatje tonen",
@@ -5417,6 +5353,15 @@
       "emptyTitle": "Nog geen bestanden",
       "emptyBody": "Bestanden van Stella verschijnen hier.",
       "recentlyDeleted": "Onlangs verwijderd",
+      "copies": {
+        "title": "Automatische kopieën",
+        "about": "Stella bewaart kopieën van bestanden waarnaar in antwoorden en weergaven wordt gelinkt, zodat je ze op andere apparaten kunt openen.",
+        "empty": "Geen automatische kopieën in Drive.",
+        "remove": "Kopie verwijderen",
+        "removeAll": "Alle kopieën verwijderen",
+        "impact": "De oorspronkelijke bestanden blijven staan. Mogelijk moet het bronapparaat online zijn om de links opnieuw te openen.",
+        "loadFailed": "Kan automatische kopieën niet laden."
+      },
       "otherFiles": "Andere bestanden",
       "otherFilesLabel": "Andere bestanden, {count}",
       "otherFilesTitle": "Code, logs, archieven en de rest",
@@ -5453,9 +5398,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "Kon afbeelding niet coderen",
-      "loadFailed": "Kon afbeelding niet laden om te kopiëren"
+    "devicesPage": {
+      "worksOn": "Stella werkt op",
+      "withPlan": "Met een abonnement",
+      "phone": "Telefoon",
+      "addPhone": "Je telefoon toevoegen",
+      "addAnotherPhone": "Nog een telefoon toevoegen"
     }
   },
   "sidebar": {
@@ -5984,6 +5932,9 @@
     "copyImage": "Afbeelding kopiëren",
     "copyImageAddress": "Afbeeldingsadres kopiëren",
     "openWithDefaultApp": "Openen met standaardapp",
+    "openWith": "Open met",
+    "openWithOther": "Andere…",
+    "rename": "Naam wijzigen",
     "showInFinder": "Toon in Finder",
     "showInExplorer": "Weergeven in Verkenner",
     "showInFolder": "Bevattende map openen",
@@ -7472,6 +7423,12 @@
     "needsDesktop": "Voor inloggen bij ChatGPT op deze computer is de Stella-desktopapp nodig."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Kan “{name}” niet verplaatsen",
+      "renameFailed": "Kan de naam van “{name}” niet wijzigen",
+      "taken": "Er staat daar al iets met de naam “{name}”.",
+      "movedTo": "Verplaatst naar {folder}"
+    },
     "keep": {
       "downloading": "Downloaden om op deze computer te bewaren",
       "kept": "Bewaard op deze computer",

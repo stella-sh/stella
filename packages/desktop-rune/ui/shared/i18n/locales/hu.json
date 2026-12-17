@@ -73,8 +73,7 @@
         "add": "Hozzáadás",
         "attachFiles": "Fájlok csatolása…",
         "capture": "Képernyőkép",
-        "showStella": "Képernyő rögzítése",
-        "chooseFiles": "Fájlok kiválasztása"
+        "showStella": "Képernyő rögzítése"
       },
       "agentCompletion": {
         "openNamedThread": "Feladat megnyitása: {title}",
@@ -1592,7 +1591,9 @@
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
         "manyTasks": "Sok feladat futtatása egyszerre",
-        "pooled": "Egy keret mindenre, bármilyen arányban. A Pro és a Max a teljes keretet sokszorozza."
+        "trial": "Egyszeri próbakeret",
+        "gpu": "Felhőalapú GPU bérlése",
+        "pooled": "Szabad kapacitás esetén GPU-t bérelhetsz a felhőben. A szolgáltató másodpercenkénti díját először a csomagod közös keretéből, majd a rendelkezésre álló előre fizetett egyenlegedből vonjuk le."
       },
       "credit": {
         "title": "Extra kredit",
@@ -1714,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Modell választása",
       "upgrade": "Csomag váltása",
-      "openAiPlans": "AI-csomagok megnyitása",
+      "openAiPlans": "Fiókmenü megnyitása",
       "chatGptMissing": {
         "title": "Jelentkezz be a ChatGPT-be ezen a számítógépen",
-        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be a Beállítások › AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "A kiválasztott ChatGPT-modellhez itt be kell jelentkezned a ChatGPT-be. Jelentkezz be a fiókmenüből, vagy válassz másik modellt."
       },
       "keyNeeded": {
         "title": "Szolgáltatói kulcs szükséges",
@@ -1743,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Jelentkezz be újra a ChatGPT-be",
-        "description": "A ChatGPT megszüntette ennek a számítógépnek a bejelentkezését. Jelentkezz be újra az AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "A ChatGPT megszüntette ennek a számítógépnek a bejelentkezését. Jelentkezz be újra a fiókmenüből, vagy válassz másik modellt."
       },
       "chatGptPlanUnavailable": {
         "title": "A ChatGPT ezzel a fiókkal nem futtatja a Stellát",
@@ -1759,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "A Gemini ki van jelentkezve ezen a számítógépen",
-        "description": "Jelentkezz be Google-lel a Beállítások › AI-csomagok alatt, vagy válassz másik modellt."
+        "description": "Jelentkezz be Google-lel a fiókmenüből, vagy válassz másik modellt."
       },
       "providerUsageLimit": {
         "title": "Elérted a modellszolgáltatód korlátját",
@@ -2551,7 +2552,6 @@
       "handoffFailedBody": "A meglévő Stella-munkameneted továbbra is aktív. Megpróbálhatsz újra bejelentkezni."
     },
     "integrations": {
-      "connectStellaApp": "Csatlakozás a Stella alkalmazáshoz",
       "connectTitle": "Csatlakozás",
       "connected": "Csatlakoztatva",
       "credential": {
@@ -2570,12 +2570,12 @@
       "phoneTitle": "A telefonod",
       "signInHeadline": "Jelentkezz be a kezdéshez",
       "signInSub": "Jelentkezz be a Stella-fiókodba a csatlakoztatáshoz: {provider}.",
-      "signInToConnect": "Jelentkezz be a Stellába a csatlakoztatáshoz",
       "getApp": {
         "appStoreQrAlt": "Olvasd be a Stella letöltéséhez az App Store-ból",
         "platformLabel": "Válassz mobilplatformot",
         "playStoreQrAlt": "Olvasd be a Stella letöltéséhez a Google Playről",
-        "title": "Töltsd le az appot"
+        "title": "Töltsd le az appot",
+        "sameAccount": "Használd ugyanazt a Stella-fiókot a telefonodon és ezen a számítógépen."
       }
     },
     "legal": {
@@ -3603,9 +3603,7 @@
         "deletionScheduled": "A fiókod törlése ütemezve van. E-mailt küldünk, ha kész.",
         "signInBeforeDelete": "Jelentkezz be a fiókod törlése előtt."
       },
-      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}",
-      "aiManage": "Kezelés",
-      "aiSummary": "Claude, ChatGPT és Gemini"
+      "signedInToStellaAs": "Bejelentkezve a Stellába: {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Asszisztensmodell-választó",
@@ -3816,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Aktív",
-      "addInCloud": "A felhőben",
-      "addOnComputer": "Ezen a számítógépen",
       "cardIntro": "Használd a már előfizetett Claude-, ChatGPT- vagy Gemini-csomagodat.",
       "chatgptBrowserWaiting": "Fejezd be a bejelentkezést a ChatGPT-be a böngésződben.",
-      "chatgptCloudSignedIn": "A felhőd be van jelentkezve a ChatGPT-be.",
-      "chatgptComputerSignedIn": "Ez a számítógép be van jelentkezve a ChatGPT-be.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Itt: {place}",
         "automatic": "Alapértelmezett",
-        "automaticToast": "Mostantól minden számítógép a saját Claude Code-bejelentkezését használja.",
         "chosen": "Kiválasztva",
-        "chosenToast": "Mostantól a(z) {email} fiókot használjuk az összes számítógépeden és a felhőben.",
-        "cliMissing": "A Claude Code nincs telepítve",
         "cloud": "Felhő",
-        "notSignedIn": "Nincs bejelentkezve",
         "offline": "Offline",
         "otherComputer": "Másik számítógép",
-        "signedInOn": "{place}: bejelentkezve a Claude-ba.",
-        "signedInOnAs": "{place}: bejelentkezve a Claude-ba ezzel: {email}.",
         "thisComputer": "{name} (ez a számítógép)",
-        "thisComputerUnnamed": "Ez a számítógép",
         "unknown": "Még nem jelzett Claude Code-bejelentkezést",
         "ownLogin": "Minden számítógép saját bejelentkezése",
-        "ownLoginHint": "Amelyik fiókkal a Claude Code be van jelentkezve az adott számítógépen",
-        "ownLoginHere": "Ennek a számítógépnek a Claude Code-bejelentkezése",
-        "everywhere": "Az összes számítógépeden és a felhőben",
         "usedOn": "Itt: {places}",
-        "noteEnded": "{place}: a bejelentkezés lejárt.",
-        "noteEnding": "{place}: a bejelentkezés lejár: {date}.",
-        "noteMissingChosen": "{place} nincs bejelentkezve ezzel: {email}.",
         "noteSignedOut": "{place} nincs bejelentkezve.",
         "cloudStart": "A felhő",
         "cloudInline": "a felhő",
-        "thisComputerInline": "ez a számítógép",
-        "rowNotChosen": "{email} fiókot használ, nem ezt: {chosen}",
-        "rowEnded": "A bejelentkezés lejárt",
-        "rowEnding": "A bejelentkezés lejár: {date}",
-        "automaticHint": "Azt a fiókot használja, amellyel a Claude Code az adott számítógépen már be van jelentkezve",
-        "chooseNote": "A kiválasztott fiókot az összes számítógépeden és a felhőben is használjuk.",
-        "inUseTitle": "Most használatban",
-        "missingChosen": "{email} itt nincs bejelentkezve.",
-        "missingChosenFallback": "{email} itt nincs bejelentkezve, ezért a saját bejelentkezés használatos.",
-        "ownLoginNote": "Ennek a számítógépnek a saját Claude Code-bejelentkezése: {email}",
-        "reasonCloudLogin": "A felhő bejelentkezése",
-        "reasonOtherLogin": "Stellában hozzáadva",
-        "reasonOwnLogin": "Ennek a számítógépnek a saját Claude Code-bejelentkezése",
-        "reasonSelected": "Kiválasztva a Stellában",
-        "noteKeychain": "{place}: a bejelentkezés még el van mentve, de a Mac Kulcskarikája nem találja.",
-        "rowKeychain": "Nem található a Kulcskarikában"
+        "automaticHint": "Azt a fiókot használja, amellyel a Claude Code az adott számítógépen már be van jelentkezve"
       },
       "claudeLogin": {
         "approve": "Hagyd jóvá a megnyílt Anthropic-oldalon, és a bejelentkezés magától befejeződik.",
@@ -3885,60 +3850,36 @@
       "claudeSyncNote": "A teljes Claude Code-munkamenetek, az eszközök kimeneteivel együtt, szinkronizálódnak a Stella felhőjébe.",
       "claudeSyncNoteSelfHosted": "A teljes Claude Code-munkamenetek, az eszközök kimeneteivel együtt, szinkronizálódnak a saját Stella-szervereddel.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Telepítsd a Claude Code-ot erre a gépre, hogy itt használhasd a Claude-ot.",
       "connecting": "Csatlakozás…",
       "enablePlanUsage": "ChatGPT-előfizetés használatának engedélyezése",
-      "enablePlanUsageCloud": "ChatGPT-előfizetés használatának engedélyezése a felhőben",
       "errorGeneric": "Ez nem sikerült. Próbáld újra.",
       "finish": "Csatlakozás",
       "moreLabel": "{name} beállításai",
       "openChatgptAgain": "ChatGPT megnyitása újra",
       "pasteHintChatgpt": "Másold ki a ChatGPT által megnyitott oldal címét, és illeszd be ide.",
       "pastePlaceholderUrl": "Illeszd be ide a címet",
-      "placeComputer": "Ez a számítógép",
-      "placeInUse": "{place}: használatban",
-      "placeSignedIn": "{place}: bejelentkezve",
-      "placeSignedOut": "{place}: nincs bejelentkezve",
-      "planUsageOffBody": "Válaszd a fióknál a „ChatGPT-előfizetés használatának engedélyezése” lehetőséget, vagy másik modellt.",
+      "planUsageOffBody": "Kattints a fiókmenüben a fiók melletti „Bejelentkezés” gombra, vagy válassz másik modellt.",
       "planUsageOffTitle": "Bejelentkezve, de a ChatGPT-csomag használata nincs engedélyezve",
       "remove": "Eltávolítás",
       "removed": "Eltávolítva.",
-      "revokeTitleCloud": "Kijelentkezve a ChatGPT-ből a felhőben",
-      "revokeTitleComputer": "Kijelentkezve ezen a számítógépen",
-      "revokeUnconfirmed": "A ChatGPT nem erősítette meg a kijelentkezést. A Stellát a ChatGPT Beállításaiban választhatod le.",
       "signIn": "Bejelentkezés",
       "signInAgain": "Újbóli bejelentkezés",
-      "signInCloud": "Bejelentkezés a felhőben",
       "signInComputer": "Bejelentkezés ezen a számítógépen",
       "signOut": "Kijelentkezés",
       "signOutCloud": "Kijelentkezés a felhőből",
       "signOutComputer": "Kijelentkezés ezen a számítógépen",
       "signedOut": "Kijelentkeztél.",
       "signedOutLogin": "Kijelentkezett Claude Code-bejelentkezés",
-      "statusPlanUsageOff": "A ChatGPT-előfizetés használata nincs engedélyezve",
-      "statusReauth": "Jelentkezz be újra a további használathoz",
-      "statusReauthCloud": "Jelentkezz be újra, hogy a felhőben használhasd",
-      "statusReauthComputer": "Jelentkezz be újra, hogy ezen a számítógépen használhasd",
-      "useAccount": "Ennek a fióknak a használata",
       "inUse": "Használatban",
       "use": "Használat",
       "notConnected": "Nincs csatlakoztatva",
       "manageUsage": "Használat kezelése",
-      "detailsLabel": "Összes fiók és számítógép",
-      "detailsLabelChatgpt": "Összes fiók",
-      "cloudSwitchAtLimit": "A felhőben váltson fiókot a használati korlát elérésekor",
       "accountsLabel": "Fiókok",
-      "computersLabel": "Számítógépek",
       "addAccount": "Fiók hozzáadása",
-      "whereBoth": "Ezen a számítógépen és a felhőben",
       "whereComputer": "Csak ezen a számítógépen",
       "whereCloud": "Csak a felhőben",
-      "whereNone": "Nincs bejelentkezve",
-      "stellaModels": "Stella modelljei",
-      "stellaModelsHint": "A Stella-csomagod része",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Bejelentkezés Google-fiókkal",
-      "antigravitySignedIn": "Ez a számítógép be van jelentkezve a Geminibe.",
       "antigravityHint": "A Google-előfizetésedet használja",
       "antigravityOpened": "Megnyílt a Google bejelentkezési oldala a böngésződben. Jelentkezz be ott, majd illeszd be a megjelenő kódot.",
       "antigravityCode": "Illeszd be a Google által mutatott kódot",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Folytatás ChatGPT-vel",
       "planWelcomeTitle": "A ChatGPT-előfizetésedet használod",
       "planWelcomeBody": "A Stellában küldött ChatGPT-kérések a ChatGPT-előfizetésed keretét terhelik. A használatot a ChatGPT Beállításaiban tekintheted át, és ott állíthatod be a Stella korlátját is.",
-      "openAiPlans": "AI-csomagok megnyitása"
+      "openAiPlans": "Fiókmenü megnyitása"
     },
     "engineModels": {
       "ariaLabel": "{engine} modellek",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Ott válaszra vár",
-        "declined": "Ott elutasítva",
-        "enabled": "Munkát fogad",
-        "notEnabled": "Nincs engedélyezve"
-      },
       "thisComputer": "Ez a számítógép",
-      "title": "A számítógépeid",
-      "unnamed": "Számítógép"
+      "title": "Munka a többi eszközödről",
+      "unnamed": "Számítógép",
+      "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat azokon a számítógépeken, amelyeket bekapcsolsz.",
+      "asking": "Ott válaszra vár"
     },
     "language": {
       "description": "Az alkalmazáshoz és a Stella válaszaihoz.",
@@ -4241,7 +4178,8 @@
         "permissions": "Adj hozzáférést a kisegítő lehetőségekhez, a képernyőrögzítéshez és a mikrofonhoz macOS-en.",
         "shortcuts": "Módosítsd a diktálás és a hang gyorsbillentyűit.",
         "speaker": "Válaszd ki azt a hangszórót vagy fejhallgatót, amelyen a Stella hangja megszólal.",
-        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést vagy diktálást indít."
+        "wakeWord": "Figyel a „Hey Stella” szóra, és hangbeszélgetést vagy diktálást indít.",
+        "connectors": "Engedd, hogy a Stella használja a Gmailt, a Google Calendart, a Google Docsot és a Google Drive-ot."
       },
       "noResultsBody": "Próbálj rövidebb vagy más szót.",
       "noResultsTitle": "Nincs „{query}” kifejezésre illő beállítás",
@@ -4433,10 +4371,6 @@
       "title": "Névtelen használati számok küldése",
       "description": "A telepítéseket, a napi használatot és a válaszoló AI fajtáját számolja. Soha nem az üzeneteid vagy fájljaid.",
       "error": "Nem sikerült módosítani ezt a beállítást. Próbáld újra."
-    },
-    "thisComputerWork": {
-      "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat ezen a számítógépen.",
-      "title": "Munka a többi eszközödről"
     },
     "approvalRules": {
       "title": "Kérdés nélkül engedélyezve",
@@ -4678,6 +4612,8 @@
       "updating": "Frissítés…",
       "afterRecording": "A felvétel után",
       "afterReply": "Miután Stella befejezte a választ",
+      "whenFree": "Amint Stella ráér",
+      "whenIdle": "Akkor települ, ha 5 percig nem használod a számítógépet",
       "conflicts": {
         "title": "Ez a frissítés átfedésben van a módosításaiddal",
         "unsure": "Frissítéskor egy feladat egyesíti őket",
@@ -4685,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatikus frissítések",
-        "detail": "A Stella minden számítógépeden magától telepíti az új verziókat. Amelyek újraindítják a Stellát, megvárják, amíg átváltasz egy másik alkalmazásra."
+        "detail": "A Stella minden számítógépeden magától telepíti az új verziókat. Amelyek újraindítják a Stellát, megvárják, amíg 5 percig nem használod a számítógépet."
       },
       "autoUpdateSaveFailed": "Nem sikerült menteni az automatikus frissítés beállítását."
     },
@@ -4741,29 +4677,26 @@
       "failedTitle": "Nem sikerült rögzíteni"
     },
     "connectors": {
-      "desktopRequired": "Az összekötők a Stella asztali alkalmazásában érhetők el.",
       "empty": "Még nincs elérhető összekötő.",
       "loading": "Összekötők betöltése…",
       "noMatches": "Egy összekötő sem felel meg a keresésnek.",
       "searchLabel": "Összekötők keresése",
-      "searchPlaceholder": "Keresés",
       "title": "Összekötők",
-      "noMatchesTitle": "Nincs találat",
-      "noMatchesBody": "Próbálj másik nevet.",
       "addAccount": "Másik fiók hozzáadása",
       "setPrimary": "Beállítás elsődlegesként",
       "primary": "Elsődleges",
       "removeAccountBody": "A Stella többé nem használja ezt a fiókot ehhez: {connector}.",
       "removeAccountTitle": "Eltávolítod: {account}?",
       "removeAccount": "Eltávolítás",
-      "on": "Be",
-      "off": "Ki",
-      "categoryTools": {
-        "one": "{category} · {count} eszköz",
-        "other": "{category} · {count} eszköz"
-      },
       "accountsLabel": "{connector} fiókok",
-      "genericError": "Valami hiba történt."
+      "genericError": "Valami hiba történt.",
+      "reconnect": "Újrakapcsolás",
+      "about": {
+        "gmail": "E-mailek keresése, címkézése, megírása és küldése.",
+        "googlecalendar": "Események megtekintése és módosítása, szabad időpontok keresése.",
+        "googledocs": "Dokumentumok olvasása, írása és megjegyzések hozzáfűzése.",
+        "googledrive": "Fájlok keresése, letöltése és rendezése."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5267,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Csomag és használat",
       "theme": "Téma",
+      "add": "Hozzáadás",
+      "devices": "Eszközök",
+      "upgrade": "Csomagváltás",
+      "managePlan": "Kezelés",
+      "back": "Visszatér: {when}",
+      "usedUp": "Elfogyott",
+      "left": "{percent} maradt",
+      "starterAi": "Alap AI",
+      "planUsage": "Csomag és használat",
       "phone": "Stella a telefonodon"
     },
     "cloudStartup": {
@@ -5359,21 +5300,16 @@
         "offline": "Offline",
         "updating": "Frissítés alatt",
         "reconnecting": "Újracsatlakozás",
-        "notEnabled": "Nincs engedélyezve",
         "asking": "Jóváhagyásra vár",
-        "declined": "Elutasítva",
         "notReady": "Nem áll készen"
       },
-      "title": "Hol dolgozik a Stella",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "A Stella nem tudott átköltözni",
       "cloud": "Felhő",
-      "cloudSignIn": "Felhő, bejelentkezés",
       "computer": "Számítógép",
       "automatic": "Automatikus",
       "thisComputer": "Ez a számítógép",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Számítógép engedélyezése…"
+      "turnOn": "Bekapcsolás"
     },
     "stellaMenu": {
       "showPet": "Társ megjelenítése",
@@ -5417,6 +5353,15 @@
       "emptyTitle": "Még nincsenek fájlok",
       "emptyBody": "Itt jelennek meg a Stellától származó fájlok.",
       "recentlyDeleted": "Nemrég töröltek",
+      "copies": {
+        "title": "Automatikus másolatok",
+        "about": "A Stella másolatot ment a válaszokban és nézetekben hivatkozott fájlokról, így más eszközökön is megnyithatod őket.",
+        "empty": "Nincsenek automatikus másolatok a Drive-on.",
+        "remove": "Másolat eltávolítása",
+        "removeAll": "Összes másolat eltávolítása",
+        "impact": "Az eredeti fájlok a helyükön maradnak. A hivatkozások újbóli megnyitásához lehet, hogy a forráseszköznek online kell lennie.",
+        "loadFailed": "Nem sikerült betölteni az automatikus másolatokat."
+      },
       "otherFiles": "Egyéb fájlok",
       "otherFilesLabel": "Egyéb fájlok, {count}",
       "otherFilesTitle": "Kód, naplók, archívumok és minden más",
@@ -5453,9 +5398,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "Nem sikerült kódolni a képet",
-      "loadFailed": "Nem sikerült betölteni a képet a másoláshoz"
+    "devicesPage": {
+      "worksOn": "A Stella itt dolgozik",
+      "withPlan": "Előfizetéssel",
+      "phone": "Telefon",
+      "addPhone": "Telefon hozzáadása",
+      "addAnotherPhone": "Másik telefon hozzáadása"
     }
   },
   "sidebar": {
@@ -5984,6 +5932,9 @@
     "copyImage": "Kép másolása",
     "copyImageAddress": "Kép címének másolása",
     "openWithDefaultApp": "Megnyitás az alapértelmezett alkalmazással",
+    "openWith": "Társítás",
+    "openWithOther": "Egyéb…",
+    "rename": "Átnevezés",
     "showInFinder": "Megjelenítés a Finderben",
     "showInExplorer": "Megjelenítés a Fájlkezelőben",
     "showInFolder": "Tartalmazó mappa megnyitása",
@@ -7472,6 +7423,12 @@
     "needsDesktop": "A ChatGPT-bejelentkezéshez ezen a számítógépen a Stella asztali alkalmazás szükséges."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "Nem sikerült áthelyezni: „{name}”",
+      "renameFailed": "Nem sikerült átnevezni: „{name}”",
+      "taken": "Már van ott „{name}” nevű elem.",
+      "movedTo": "Áthelyezve ide: {folder}"
+    },
     "keep": {
       "downloading": "Letöltés, hogy ezen a számítógépen maradjon",
       "kept": "Ezen a számítógépen tárolva",

@@ -69,6 +69,7 @@ import type {
 } from '@stella/contracts/scheduling'
 import {
   isAgentFollowUp, isSpentOneShot } from '@stella/contracts/scheduling'
+import { scheduleModelArg } from '@stella/contracts/schedule-model'
 
 const DEFAULT_HEARTBEAT_PROMPT =
   'Read the heartbeat checklist if provided. Follow it strictly. Do not infer or repeat old tasks from prior chats. If nothing needs attention, reply with just <no-reply/>: that sends nothing.'
@@ -504,11 +505,13 @@ const assertValidPayload = (
       throw new Error('payload.kind="task" requires prompt.')
     }
     const threadId = normalizeThreadId(record.threadId)
+    const model = scheduleModelArg(record.model)
     return {
       kind: 'task',
       prompt,
       ...(record.route === 'agent' ? { route: 'agent' as const } : {}),
       ...(threadId ? { threadId } : {}),
+      ...(model ? { model } : {}),
     }
   }
   if (kind === 'watch') {
@@ -519,6 +522,7 @@ const assertValidPayload = (
         : assertValidScriptPath(record.scriptPath, scriptsDir)
     const instructions = asTrimmedString(record.instructions)
     const threadId = normalizeThreadId(record.threadId)
+    const model = scheduleModelArg(record.model)
     return {
       kind: 'watch',
       ...(scriptPath ? { scriptPath } : {}),
@@ -526,6 +530,7 @@ const assertValidPayload = (
       ...(instructions ? { instructions } : {}),
       ...(record.route === 'agent' ? { route: 'agent' as const } : {}),
       ...(threadId ? { threadId } : {}),
+      ...(model ? { model } : {}),
       ...(record.once === true ? { once: true } : {}),
     }
   }
@@ -2826,6 +2831,7 @@ export class LocalSchedulerService {
     const threadId =
       payload.kind === 'task' || payload.kind === 'watch' ? payload.threadId : undefined
     if (!threadId) return { status: 'none' }
+    const model = payload.kind === 'task' || payload.kind === 'watch' ? payload.model : undefined
     if (!runner.messageAgent) {
       const reason = 'this computer cannot reach right now'
       return { status: 'fallback', note: scheduledThreadFallbackNote(threadId, reason), reason }
@@ -2834,6 +2840,7 @@ export class LocalSchedulerService {
       threadId,
       messageId: occurrenceRequestId(active.id, occurrence.key),
       text: scheduledThreadMessage({ scheduleId: active.id, name: active.name }, fire),
+      ...(model ? { model } : {}),
     })
     if (outcome === 'not_found' || outcome === 'refused') {
       const reason = outcome === 'not_found' ? 'no longer exists on this computer' : 'did not accept the message'
@@ -3000,6 +3007,7 @@ export class LocalSchedulerService {
         key: `task-${active.id}-${occurrence.key}`,
         description: active.name,
         prompt: taskPrompt,
+        ...(active.payload.model ? { model: active.payload.model } : {}),
       })
       const finishedAt = Date.now()
       active.runningAtMs = undefined
@@ -3273,6 +3281,7 @@ export class LocalSchedulerService {
               escalation.summary,
               watch.instructions!,
             ),
+            ...(watch.model ? { model: watch.model } : {}),
           }).then(() => ({ status: 'ok' as const, finalText: '' }))
         : await this.runForStella(
             active,

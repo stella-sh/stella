@@ -1,3 +1,9 @@
+import { multipleSignedInClients } from "./owner-store/domains/linked-file-copies.js";
+import { savesContent } from "./owner-store/saved-write.js";
+import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
+import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
+import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
+import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -27,6 +33,7 @@ import { ownerClient } from "./owner-store/writer-floor.js";
 import { isUnknownOperation, RpcError, toBackendError } from "./owner-store/errors.js";
 import { crewRefusal } from "./owner-store/crew-scope.js";
 import type { OwnerCrewScope } from "./owner-store/registry.js";
+import { coldReceipts } from "./owner-store/event-archive.js";
 import { applyOwnerEventsToStore } from "./owner-store/owner-events.js";
 import {
   LIVE_CLOSE,
@@ -51,16 +58,20 @@ import {
   type OwnerSnapshot,
 } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
+  accountResettingError,
   beginOwnerPurge,
   callerSessionRevoked,
   conversationsWithSockets,
   forgetConversationSocket,
+  invalidateOwnerState,
   noteCallerIdentity,
   noteConversationSocket,
   readOwnerState,
   readSessionRevocations,
   setDeletionHold,
 } from "./owner-store/domains/account.js";
+import { eraseClosedOwner } from "./owner-gate/erase-owner.js";
+import { WITHDRAWN_KEY_FINGERPRINT } from "./owner-gate/schema.js";
 import {
   sessionRevokedBy,
   type SessionRevocation,
@@ -77,6 +88,8 @@ import {
   CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
 } from "@stella/contracts/backend/billing";
 import { PLAN_CATALOG } from "@stella/contracts/billing-plans";
+import { reconcileVastCost, type VastActual } from "./gpu/actuals.js";
+import { reserveGpu, settleGpu, type GpuReservation, type GpuSettlement } from "./gpu/billing.js";
 import { TARIFF_VERSION, hostingCostMicroCents } from "@stella/contracts/billing-tariffs";
 import {
   applyGatewayUsage,
@@ -85,7 +98,7 @@ import {
   type BillingAccess,
   billingPaying,
   billingPlan,
-  closeStripeCustomer,
+  closeStripeAccount,
   stopStripeRenewal,
   cloudSandboxAccess,
   recordBillingIdentity,
@@ -138,6 +151,7 @@ import {
 import { isTestAccountOwner, testClaudeConfigured } from "./test-claude.js";
 import { snapshotTimeZone } from "./owner-store/domains/schedules.js";
 import type { StripeEvent } from "./billing/stripe.js";
+import { stripeMoneyFacts } from "./billing/stripe-money.js";
 import { BillingConfigError } from "./billing/plans.js";
 import { capabilitySigningKey } from "./capability-signer.js";
 import {
@@ -281,7 +295,6 @@ import {
 } from "./owner-gate/support.js";
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
 
-const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
 
 export type {
   OwnerGateAdmitInput,
@@ -307,6 +320,7 @@ export {
 } from "./owner-gate/constants.js";
 export {
   OwnerGateSnapshotError,
+  cloudAgentModelRefusal,
   cloudTurnRefusal,
   executionUnavailableMessage,
   snapshotAdmissionRefusal,
@@ -352,6 +366,11 @@ type AgentStartAllocation = {
 };
 
 const CLOSE_CAPABILITY_TIMEOUT_MS = 2_000;
+
+/** When account deletion's Stripe close first failed; erased with everything else once it succeeds. */
+const STRIPE_CLOSE_FAILING_SINCE_KEY = "deletionStripeCloseFailingSince";
+/** How long Stripe may keep failing before the waiting erase logs an error line instead of an info line. */
+const STRIPE_CLOSE_STUCK_MS = 60 * 60 * 1000;
 
 const STORAGE_REPORT_COUNT_CAP = 2_000;
 
@@ -412,6 +431,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       messageLocalAgent: (input) => this.messageLocalAgent(input),
       stopLocalAgent: (input) => this.stopLocalAgent(input),
       askDeviceConsent: (input) => this.askDeviceConsent(input.deviceId, input.requestedAt),
+      isDeviceOnline: (deviceId) => this.liveSocket(deviceId) !== null,
       relayDeviceRequest: (input) => this.relayCloudDeviceRequest(input),
       devices: () => this.devices(),
       waitForDeviceSettle: (deviceId, maxWaitMs) =>
@@ -456,6 +476,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async applyOwnerEvents(events: OwnerEvent[]): Promise<void> {
     const ownerId = this.ownerId();
+    if (this.ownerClosed()) {
+      log("error", "owner_events_refused", {
+        events: events.map((event) => `${event.kind}:${event.key}`).slice(0, 20),
+        reason: "owner_closed",
+      });
+      return;
+    }
     let generation: string | null = null;
     try {
       generation = (await this.snapshot()).ownerGeneration;
@@ -475,7 +502,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       });
     }
     const store = this.ownerStore();
-    const effects = applyOwnerEventsToStore(store.context(null), current);
+    const done = current.filter(event => event.kind === 'thread.completed').map(event => `owner-event:thread.completed:${event.key}`);
+    const receipts = done.length ? await coldReceipts(store.context(null), done) : undefined;
+    const effects = applyOwnerEventsToStore(store.context(null), current, receipts);
     store.flush();
     await this.flushScheduledJobs("owner_events", Date.now());
     for (const event of current) {
@@ -506,9 +535,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     capabilities?: string[];
     platform?: CostPlatform;
   }): Promise<RpcResponse> {
-    await this.ensureTestClaude();
     const store = this.ownerStore();
     const { db } = store.context(input.caller);
+    const state = savesContent(input.name) ? readOwnerState(db) : undefined;
+    await this.ensureTestClaude();
     if (callerSessionRevoked(db, input.caller)) {
       return {
         ok: false,
@@ -520,12 +550,17 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         ),
       };
     }
+    if (readOwnerState(db).closed) {
+      return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
+    }
+    if (state?.purge?.mode === "reset") return { ok: false, error: toBackendError(accountResettingError()) };
     noteCallerIdentity(db, input.caller);
     const response = await store.call(
       input.name,
       input.args,
       input.caller,
       input.capabilities ? ownerClient(input.capabilities, input.platform) : undefined,
+      state?.generation,
     );
     if (response.ok && input.name === "memory.files.write") {
       this.clearWorldMemoryEmpty();
@@ -602,6 +637,28 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   noteConversationSocket(conversationId: string): SessionRevocations {
     noteConversationSocket(this.ownerStore().context(null).db, conversationId, Date.now());
     return this.sessionRevocations();
+  }
+
+  async driveObjectReport(page: DriveObjectPage) {
+    if (!this.env.DRIVE) throw new Error("Drive storage unavailable");
+    return await driveObjects(this.ctx.storage.sql, this.env.DRIVE, page);
+  }
+
+  historyStorageReport(page: HistoryPage) {
+    return historyStorage(this.ctx.storage.sql, page);
+  }
+
+  async repairDeletedContent(): Promise<{ queued: boolean }> {
+    const ctx = this.ownerStore().context(null);
+    const state = readOwnerState(ctx.db);
+    if (state.purge || state.closed) return { queued: false };
+    ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { approvedGeneration: state.generation }, { id: REPAIR_DELETED });
+    await this.scheduleAlarm(ctx.now);
+    return { queued: true };
+  }
+
+  contentStorageReport(page: ContentPage) {
+    return contentStorage(this.ctx.storage.sql, page);
   }
 
   async storageReport(): Promise<{
@@ -721,6 +778,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return response;
   }
 
+  async linkedFileCopiesAllowed(sessions: { id: string; expiresAt: string; createdAt: string }[]): Promise<boolean> {
+    return multipleSignedInClients(this.ownerStore().context(null), sessions);
+  }
+
   async ownerInternal(input: {
     name: string;
     args: unknown;
@@ -782,6 +843,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           new RpcError("UNAVAILABLE", "Owner state is unavailable."),
         ),
       };
+    }
+    const owner = readOwnerState(this.ownerStore().context(null).db);
+    if (owner.closed && owner.purge === null) {
+      return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "This account was deleted.")) };
     }
     if (current !== ownerGeneration) {
       return {
@@ -854,16 +919,66 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async purgeOwnerData(input: {
     mode: OwnerPurgeMode;
-  }): Promise<{ pending: string[] }> {
+  }): Promise<{ pending: string[]; progressed: boolean }> {
     const pending: string[] = [];
+    let progressed = false;
     for (const [domain, purge] of this.backendRegistry().purges) {
       const result = await this.billingWrite((ctx) => purge(ctx, input.mode));
       if (result.pending) pending.push(domain);
+      if (result.pending && result.progressed) progressed = true;
     }
     this.invalidatePresenceCache();
     this.invalidateDispatchDeadlines();
     this.invalidateAlarmAndPendingCaches();
-    return { pending };
+    return { pending, progressed };
+  }
+
+  private ownerClosed(): boolean {
+    return readOwnerState(this.ownerStore().context(null).db).closed;
+  }
+
+  async eraseOwnerDatabase(): Promise<{ done: boolean; waiting?: "stripe" }> {
+    const store = this.ownerStore();
+    // The billing tables hold the only record of the Stripe customer, and with it any subscription still charging.
+    // Close it in Stripe before a single row goes; while Stripe fails, the erase waits and deletes nothing.
+    const state = readOwnerState(store.context(null).db);
+    if (!state.closed || state.purge?.mode !== "delete") {
+      throw new Error("Refusing to erase the account database: this account is not being deleted.");
+    }
+    if (!(await this.stripeClosedForErase())) return { done: false, waiting: "stripe" };
+    const progress = await eraseClosedOwner(this.ctx.storage);
+    invalidateOwnerState(store.context(null).db);
+    store.changed();
+    this.homeContextState = undefined;
+    this.memoryPolicyState = undefined;
+    this.invalidatePresenceCache();
+    this.invalidateDispatchDeadlines();
+    this.invalidateAlarmAndPendingCaches();
+    log("info", "owner_database_erase_pass", {
+      done: progress.done,
+      rows: progress.rows,
+      keys: progress.keys,
+      tables: progress.tables.slice(0, 40),
+    });
+    return { done: progress.done };
+  }
+
+  private async stripeClosedForErase(): Promise<boolean> {
+    try {
+      await this.closeBilling();
+      this.ctx.storage.kv.delete(STRIPE_CLOSE_FAILING_SINCE_KEY);
+      return true;
+    } catch (error) {
+      const now = Date.now();
+      const since = this.ctx.storage.kv.get<number>(STRIPE_CLOSE_FAILING_SINCE_KEY) ?? now;
+      if (since === now) this.ctx.storage.kv.put(STRIPE_CLOSE_FAILING_SINCE_KEY, now);
+      // Stripe's status and error code only: its message can name the customer.
+      const stripe = error instanceof Error && error.name === "StripeError" ? (error as Error & { status?: number; code?: string }) : null;
+      const fields = { failingForMs: now - since, stripeStatus: stripe?.status, stripeCode: stripe?.code };
+      if (now - since >= STRIPE_CLOSE_STUCK_MS) log("error", "owner_deletion_stripe_close_stuck", fields);
+      else log("info", "owner_deletion_stripe_close_failed", fields);
+      return false;
+    }
   }
 
   async issueSessionCapability(
@@ -896,6 +1011,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           : {}),
       })
     ) {
+      return { ok: false, status: 403, code: "sign_in_required", retryable: false };
+    }
+    if (this.ownerClosed()) {
       return { ok: false, status: 403, code: "sign_in_required", retryable: false };
     }
     const paying = billingPaying(this.ownerStore().context(null, now));
@@ -1052,6 +1170,16 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   }
 
   async applyStripeEvent(event: StripeEvent): Promise<void> {
+    // A deleted account keeps no billing state. Stripe still sends events for it (a dispute or refund on an old
+    // payment, the subscription ending when the customer is deleted); they are acknowledged and dropped.
+    if (this.ownerClosed()) {
+      const money = stripeMoneyFacts(event);
+      // Money still moving for a deleted account (a dispute with a deadline, a payment that landed while it
+      // closed) needs a person: it is logged loudly with Stripe's own ids, never the owner's or customer's.
+      if (money) log("error", "stripe_money_event_for_deleted_account", money);
+      else log("info", "stripe_event_for_deleted_account", { type: event.type, id: event.id });
+      return;
+    }
     await this.billingWrite((ctx) => applyStripeEvent(ctx, event));
   }
 
@@ -1067,6 +1195,18 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return { ok: false, revoked: true };
     }
     return { ok: true, access: billingAccess(ctx) };
+  }
+
+  async reconcileVastCost(input: VastActual): Promise<number | null> {
+    return await this.billingWrite((ctx) => reconcileVastCost(ctx, input));
+  }
+
+  async reserveGpu(input: GpuReservation): ReturnType<typeof reserveGpu> {
+    return await this.billingWrite((ctx) => reserveGpu(ctx, input));
+  }
+
+  async settleGpu(input: GpuSettlement): Promise<ReturnType<typeof settleGpu>> {
+    return await this.billingWrite((ctx) => settleGpu(ctx, input));
   }
 
   async reserveSpend(
@@ -1179,8 +1319,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return await this.billingWrite((ctx) => exportCostDaily(ctx));
   }
 
+  /**
+   * Expires every open checkout and deletes the Stripe customer, which cancels its subscriptions. Safe to repeat:
+   * once done it clears the customer id and makes no further Stripe requests.
+   */
   async closeBilling(): Promise<void> {
-    await closeStripeCustomer(this.ownerStore().context(null));
+    await closeStripeAccount(this.ownerStore().context(null));
   }
 
   async mobileRoute(
@@ -1449,7 +1593,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
       let billing: ReturnType<typeof turnAllowance>;
       try {
-        recordBillingIdentity(ctx, { identityLevel: state.identityLevel });
+        // A deleted account's billing row is gone; reading its snapshot must not create it again.
+        if (!state.closed) recordBillingIdentity(ctx, { identityLevel: state.identityLevel });
         billing = turnAllowance(ctx);
       } catch (error) {
         if (!(error instanceof BillingConfigError)) throw error;
@@ -1771,7 +1916,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return (
       this.env.AGENT_SPARES === "1" &&
       input.attempt === 1 &&
-      input.size === initialInstanceSize({}) &&
+      input.size === initialInstanceSize({ env: this.env }) &&
       !(input.conversationId && isSlackConversationId(input.conversationId))
     );
   }
@@ -2029,7 +2174,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   private async stopDisplacedSpare(sandboxId: string): Promise<void> {
     if (!this.env.Sandbox) return;
-    await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({}), workload: "world" })
+    await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({ env: this.env }), workload: "world" })
       .destroy({ keepSnapshot: true })
       .catch((error: unknown) => {
         log("error", "agent_spare_stop_failed", {
@@ -2163,7 +2308,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
             {
               purpose: "task",
               conversationId: input.originConversationId ?? input.conversationId,
-              size: initialInstanceSize({ workspace: input.workspace }),
+              size: initialInstanceSize({ workspace: input.workspace, env: this.env }),
               attempt: attemptGeneration,
             },
             now,
@@ -2417,6 +2562,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       const response = store.acceptLive(caller);
       await this.scheduleAlarm(now);
       return response;
+    }
+    if (url.pathname === "/linked-file" && (request.method === "GET" || request.method === "HEAD")) {
+      const { serveLiveFile } = await import("./linked-file.js");
+      return serveLiveFile(this.ownerStore().context(null), this.deviceRequestRelay(), request);
     }
     if (url.pathname === "/device-request") {
       return await this.handleDeviceRequest(request);
@@ -3202,6 +3351,16 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     errorMessage?: string;
   }): Promise<void> {
     this.ensureSchema();
+    if (this.ownerClosed()) return;
+    // A conversation's deleted dispatches stay only as withdrawn keys: a late completion for one is dropped.
+    const withdrawn = this.ctx.storage.sql
+      .exec(
+        `SELECT 1 AS found FROM dispatches WHERE cloud_turn_id = ? AND routing_fingerprint = ? LIMIT 1`,
+        input.turnId,
+        WITHDRAWN_KEY_FINGERPRINT,
+      )
+      .toArray();
+    if (withdrawn.length > 0) return;
     this.ctx.storage.sql.exec(
       `INSERT OR IGNORE INTO cloud_dispatch_terminals
        (turn_id, owner_generation, outcome, result_json, error_message, created_at)
@@ -3335,6 +3494,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     messageId: string;
     text: string;
     sender?: "user" | "starter" | "other";
+    model?: string;
   }): Promise<{
     outcome: AgentMessageDeviceOutcome | "unreachable" | "timeout";
   }> {
@@ -3361,6 +3521,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       ownerGeneration: input.ownerGeneration,
       text: input.text,
       ...(input.sender ? { sender: input.sender } : {}),
+      ...(input.model ? { model: input.model } : {}),
     });
     return { outcome: await acknowledged };
   }

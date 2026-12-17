@@ -1,10 +1,10 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Headless cloud-turn harness: drives one cloud conversation turn against the
 // dev cloud-builder worker as a Pro test owner without launching the Electron
 // verifier, then polls the conversation's canonical history on the worker
 // until the turn's final assistant message lands.
 //
-//   node .agents/skills/verify-stella/cloud-turn.mjs --prompt "..." [--conversation <id>] [--email <owner>] [--wait 180] [--agent-runtime pi] [--watch-pi] [--locale es] [--attach <drive path>] [--engine chatgpt|provider [--provider <id>] --model <id> [--effort <level>]] [--wait-report]
+//   bun .agents/skills/verify-stella/cloud-turn.mjs --prompt "..." [--conversation <id>] [--email <owner>] [--wait 180] [--agent-runtime pi] [--watch-pi] [--locale es] [--attach <drive path>] [--engine chatgpt|provider [--provider <id>] --model <id> [--effort <level>]] [--wait-report]
 //   (--prompt-file <path> instead of --prompt for prompts too long for one argument)
 //   (--paste-file <path> sends that file as text pasted into the composer, as the web and phone send it; run with bun for it)
 //

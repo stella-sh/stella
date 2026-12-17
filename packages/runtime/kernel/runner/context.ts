@@ -84,6 +84,7 @@ export const createRunnerContext = ({
   requestBrowserExtensionConnect,
   requestConnectorConnection,
   requestRuntimeAuthRefresh,
+  requestLinkedFileCopyPermission,
   requestChallengeToken,
   getDeviceSigner,
   scheduleApi,
@@ -121,12 +122,14 @@ export const createRunnerContext = ({
     context.state?.backendUrl ?? null;
 
   const linkedFilePublisher = createLinkedFilePublisher({
+    stellaDataDir,
     deviceId,
     deviceName: hostname().trim().slice(0, 96) || deviceId,
     getBackendUrl: () => context.state?.backendUrl ?? null,
     getAuthToken: () =>
       (context.state?.authToken ?? envAuthToken ?? "").trim() || null,
     ownerScopeOf: resolveJwtOwnerScope,
+    requestLinkedFileCopyPermission,
     driveFolder: path.join(stellaDataDir, "drive"),
     onLog: (event, fields) => {
       console.warn(`[device-files] ${event}`, fields);
@@ -386,6 +389,7 @@ export const createRunnerContext = ({
   };
 
   const toolHost = createToolHost({
+    publishViewFiles: linkedFilePublisher.publishViewFiles,
     stellaAppDir,
     stellaDataDir,
     deviceId,
@@ -483,8 +487,8 @@ export const createRunnerContext = ({
         loadDeviceExecutionContext,
         loadEmailAccess,
         loadEmoteAccess,
-        loadMediaAccess,
         loadMessagesAwareness,
+        loadPlanAccess,
       } = await import("./execution-context.js");
       const authToken = context.state.authToken;
       const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
@@ -493,8 +497,8 @@ export const createRunnerContext = ({
         baseUrl,
         authToken,
         client: authToken ? context.backend.client() : null,
-        loadMedia: () =>
-          loadMediaAccess({
+        loadPlan: () =>
+          loadPlanAccess({
             stellaDataDir,
             hasConnectedAccount: context.state.hasConnectedAccount === true,
             client: context.backend.client(),

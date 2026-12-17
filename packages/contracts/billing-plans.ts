@@ -140,11 +140,14 @@ const DRIVE_BYTES = {
 const driveLine = (plan: keyof typeof DRIVE_BYTES): string =>
   `${formatStorageSize(DRIVE_BYTES[plan])} of Drive storage`;
 
+const gpuLine = "Cloud GPUs at cost, billed per second";
+
 const PAID_PLAN_INCLUDES = [
   "Stella's models included",
   "Live voice included",
   "Image, video, music and 3D included",
   "Cloud included, so tasks keep running with your computer off",
+  gpuLine,
 ] as const;
 
 const paidBudget = (monthlyUsd: number): PlanBudget => ({
@@ -187,6 +190,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       "One-time trial of Stella's models",
       "Dictation and read-aloud",
       "Bring your own models and keys",
+      gpuLine,
       driveLine("free"),
     ],
   },
@@ -282,6 +286,7 @@ export const BUDGET_COVERS = [
   "Voice, read-aloud and dictation",
   "Web search, maps and the cloud browser",
   "Hosted sites and previews",
+  "Cloud GPUs at provider cost, billed per second",
 ] as const;
 
 export const INCLUDED_IN_EVERY_PLAN = [
@@ -290,5 +295,6 @@ export const INCLUDED_IN_EVERY_PLAN = [
   "Work with your files and apps",
   "Use your own Claude, ChatGPT or Gemini plan",
   "Bring your own models and keys",
+  "Cloud GPUs use plan usage first, then credits",
   "Top up with extra credit anytime",
 ] as const;

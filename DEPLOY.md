@@ -44,7 +44,7 @@ cannot overwrite dev or another agent's Preview.
 cd workers/cloud-builder
 env -u CLOUDFLARE_API_TOKEN bun run preview -- up --name <short-name>   # ~1 min; rerun to update
 export STELLA_BACKEND_URL=https://<short-name>-stella-v2-cloud-builder-preview.fromyou.workers.dev
-node ../../.agents/skills/verify-stella/cloud-turn.mjs --prompt "Reply with exactly: ok"
+bun ../../.agents/skills/verify-stella/cloud-turn.mjs --prompt "Reply with exactly: ok"
 (cd ../../packages/desktop-rune && bun scripts/session.ts start --account pro)
 env -u CLOUDFLARE_API_TOKEN bun run preview -- down --name <short-name>  # when finished
 ```
@@ -200,6 +200,9 @@ its patch or when workspaces link different copies of one patched package (two
 copies of `@earendil-works/pi-durable` in one bundle fail every cloud chat turn
 with "Not a Harness").
 
+Register v15/v16 only via the release-only Worker with the previous sandbox image; keep both classes on every subsequent deploy, including dev.
+Before deploying the production reader, set `STELLA_DEPLOYED_BUILDER_SHA` to the full Worker-or-later commit verified serving 100% of production. Stop on split traffic or unknown provenance.
+
 Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
@@ -230,7 +233,10 @@ cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, sites-host: bun run deploy:production
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
-# canvas-share (only when it changed): bun run deploy
+# canvas-share: redeploy with every desktop release. It bundles the Views runtime, so a stale one can't open
+#   newer Views (shared links and cloud first pictures say "This view couldn't load"), even when its own files
+#   didn't change. Set VITE_STELLA_BACKEND_URL, VITE_STELLA_APPS_AUTH_HOST, VITE_CANVAS_SHARE_BASE_URL and
+#   VITE_TURNSTILE_SITE_KEY to the production values, then: bun run deploy
 ```
 
 New bindings, vars or secrets: add them to the `env.production` block of the
@@ -264,6 +270,15 @@ retry. Self-hosters run `bun scripts/selfhost.mjs update`, which deploys
 `origin/master` (or `--ref server-…`) to their account in the same order
 as above; a release that raises the minimum server API (`MIN_SUPPORTED_SERVER_API`
 in `packages/contracts/self-host.ts`) says so in its notes.
+
+### Pi tool detail rollback floor (cloud-builder)
+
+Once a deployment can write Pi detail references, **never roll back to a
+build without their readers and erasure paths**. Revert the unrelated change
+and redeploy with chunk and hot-record support, sealed R2 detail parts,
+thread scrub, and conversation prefix cleanup intact. Older builds can lose
+track of those parts during deletion; the prefix sweep can recover orphans
+only while the conversation still has its owner and ID.
 
 ### Pi's pre-upgrade copies (cloud-builder)
 
@@ -520,6 +535,10 @@ curl -s -H "CF-Access-Client-Id: $STELLA_CF_ACCESS_CLIENT_ID" -H "CF-Access-Clie
 ```
 
 Call prod admin only through `auth.stella.sh`, never the workers.dev host.
+
+`POST /api/admin/owners/account-failover` with `{ownerId, on, note}` lets one account's cloud work on Claude or ChatGPT move
+to another login it has connected when one hits its plan limit. It is off for every account and no user setting shows or changes it.
+Keep it to the owner's own account. `owners/lookup` shows it as `accountFailover`, with the number of cloud Claude logins.
 
 ### Reading costs
 

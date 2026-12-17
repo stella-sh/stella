@@ -66,9 +66,21 @@ export const ALARM_MIN_DELAY_MS = 1_000;
 export const ALARM_HOT_REARM_MS = 2_000;
 export const ALARM_HOT_STREAK_KEY = "alarmHotStreak";
 export const ALARM_BACKOFF_KEY = "alarmBackoff";
-export type AlarmBackoff = { until: number; sources: string[] };
-export const ALARM_HOT_STREAK_LIMIT = 10;
+export const ALARM_HOT_STREAK_BY_SOURCE_KEY = "alarmHotStreakBySource";
+export const ALARM_BACKOFF_BY_SOURCE_KEY = "alarmBackoffBySource";
+export const ALARM_RECENT_FIRES_KEY = "alarmRecentFires";
+export type AlarmBackoffBySource = Record<string, number>;
+export type AlarmHotStreakBySource = Record<string, number>;
+export const ALARM_HOT_STREAK_LIMIT = 5;
+export const ALARM_URGENT_HOT_STREAK_LIMIT = 10;
+export const ALARM_WINDOW_MS = 60_000;
+export const ALARM_WINDOW_SOFT_LIMIT = 6;
+export const ALARM_WINDOW_HARD_LIMIT = 8;
 export const ALARM_MAX_BACKOFF_MS = 60_000;
+/** Pure background cleanup alarm sources that may be rate-capped by the 60s sliding-window alarm cap. */
+export const BACKGROUND_ALARM_SOURCES: ReadonlySet<string> = new Set([
+  "dispatch_payload",
+]);
 export const PRESENCE_STALE_WATCH_INTERVAL_MS = 5 * 60_000;
 export const PRESENCE_STALE_BUCKET_MS = 30_000;
 export const ALARM_PUSH_FORWARD_MIN_MS = 60_000;

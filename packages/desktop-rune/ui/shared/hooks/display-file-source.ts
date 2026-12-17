@@ -6,6 +6,7 @@ export type DisplayFileSource = {
   }>;
   mediaUrl?: () => Promise<string>;
   peekMediaUrl?: () => string | null;
+  publishedDocument?: string;
   drivePath?: string;
   driveOwner?: string;
 };

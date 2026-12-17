@@ -13,12 +13,15 @@
  * they reject the same aliases, though Node does not expose openat2 there.
  */
 
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import {
   lstat,
   mkdir,
   open,
   realpath,
+  rename,
+  unlink,
   type FileHandle,
 } from "node:fs/promises";
 import path from "node:path";
@@ -449,6 +452,41 @@ export const statWorkspaceFileNoFollow = async (
   }
 };
 
+export const writeWorkspacePrivateFile = async (
+  filePath: string,
+  workspaceRoot: string,
+  content: Uint8Array,
+  options: { owner?: WorkspaceFileOwner } = {},
+): Promise<string> => {
+  const opened = await openWorkspaceFile({
+    filePath: path.join(path.dirname(filePath), `.${randomUUID()}.part`),
+    workspaceRoot,
+    flags: fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL,
+    createParents: true,
+    mode: 0o600,
+    ...(options.owner ? { owner: options.owner, expectedFileOwner: options.owner } : {}),
+  });
+  try {
+    const destination = path.join(path.dirname(opened.entryPath), path.basename(filePath));
+    const existing = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    if (existing && (!existing.isFile() || existing.nlink !== 1 || !ownedBy(existing, options.owner))) {
+      throw new Error("Cannot replace a linked or foreign workspace file.");
+    }
+    await opened.handle.writeFile(content);
+    await assertEntryStillOpenedFile(opened);
+    await rename(opened.entryPath, destination);
+    return filePath;
+  } catch (error) {
+    await unlink(opened.entryPath).catch(() => undefined);
+    throw error;
+  } finally {
+    await closeAll([...opened.parentHandles, opened.handle]);
+  }
+};
+
 const writeWorkspaceBytesInternal = async (
   filePath: string,
   workspaceRoot: string,
@@ -601,7 +639,6 @@ export const unlinkWorkspaceFileNoFollow = async (
       throw new Error("Workspace file changed after it was authorized.");
     }
     await assertEntryStillOpenedFile(opened);
-    const { unlink } = await import("node:fs/promises");
     await unlink(opened.entryPath);
     return opened.displayPath;
   } finally {

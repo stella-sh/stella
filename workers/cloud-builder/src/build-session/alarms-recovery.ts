@@ -95,6 +95,32 @@ export type AlarmsRecoveryHost = Pick<
   | "unregisterTurnLease"
 >;
 
+const WATCHDOG_REARM_SLOW_LOG_MS = 1_000;
+const WATCHDOG_REARM_SAMPLE_RATE = 0.02;
+const WATCHDOG_REARM_TRACKED_TURNS = 64;
+const watchdogRearmCounts = new WeakMap<
+  AlarmsRecoveryHost,
+  Map<string, number>
+>();
+
+const recordWatchdogRearm = (
+  host: AlarmsRecoveryHost,
+  turnId: string,
+): number => {
+  let counts = watchdogRearmCounts.get(host);
+  if (!counts) {
+    counts = new Map<string, number>();
+    watchdogRearmCounts.set(host, counts);
+  }
+  const next = (counts.get(turnId) ?? 0) + 1;
+  counts.set(turnId, next);
+  if (counts.size > WATCHDOG_REARM_TRACKED_TURNS) {
+    const oldest = counts.keys().next().value;
+    if (oldest !== undefined) counts.delete(oldest);
+  }
+  return next;
+};
+
 export const runScheduledTurnAlarm = async (
   host: AlarmsRecoveryHost,
 ): Promise<void> => {
@@ -115,17 +141,28 @@ export const runScheduledTurnAlarm = async (
       Number.isFinite(watchdogDeadlineAt) &&
       watchdogDeadlineAt > Date.now()
     ) {
+      const rearmStartedAt = Date.now();
       await renewRunningAgentCredentials(host, turn);
       // setAlarm() can race an alarm delivery that Cloudflare has already begun.
       await host.setExactTurnAlarm(
         turn,
         Math.min(watchdogDeadlineAt, Date.now() + AGENT_TURN_HEARTBEAT_MS),
       );
-      log("info", "agent_watchdog_alarm_rearmed", {
-        turnId: turn.turnId,
-        threadId: turn.threadId,
-        watchdogDeadlineAt,
-      });
+      const rearmMs = Date.now() - rearmStartedAt;
+      const rearmCount = recordWatchdogRearm(host, turn.turnId);
+      if (
+        rearmCount === 1 ||
+        rearmMs >= WATCHDOG_REARM_SLOW_LOG_MS ||
+        Math.random() < WATCHDOG_REARM_SAMPLE_RATE
+      ) {
+        log("info", "agent_watchdog_alarm_rearmed", {
+          turnId: turn.turnId,
+          threadId: turn.threadId,
+          watchdogDeadlineAt,
+          rearmCount,
+          ms: rearmMs,
+        });
+      }
       return;
     }
     const running = host.agentTurnExecutions.get(turn.turnId);
@@ -234,8 +271,8 @@ const stalledText = (
   const stopped = `The agent made no progress for ${minutes} minutes, so Stella stopped it.`;
   return {
     message: recovered
-      ? `${stopped} Its workspace changes were saved, and ${recoveredLead(recovered)}:\n\n${recovered.text}`
-      : `${stopped} Its workspace changes were saved. Try again.`,
+      ? `${stopped} Its workspace is saved separately (you are told if it cannot be), and ${recoveredLead(recovered)}:\n\n${recovered.text}`
+      : `${stopped} Its workspace is saved separately (you are told if it cannot be). Try again.`,
     threadError: stopped,
   };
 };
@@ -434,7 +471,7 @@ export const runAlarm = async (
   if (marker) {
     const lost = stalled
       ? stalledText(turn, null).threadError
-      : "The agent stopped unexpectedly. Its workspace changes were saved, but its report could not be recovered.";
+      : "The agent stopped unexpectedly. Its workspace is saved separately (you are told if it cannot be), but its report could not be recovered.";
     try {
       await host.recoverAgentTurnAfterExecutorLoss(
         turn,
@@ -463,7 +500,7 @@ export const runAlarm = async (
           "The agent stopped unexpectedly and its workspace could not be recovered afterwards. Its report was lost.",
         threadError:
           "The agent stopped unexpectedly and its workspace could not be recovered.",
-      });
+      }, { agentLost: true });
       return;
     }
     await host.deliverExecutorLossTerminal(
@@ -473,6 +510,7 @@ export const runAlarm = async (
         : stalled
           ? stalledText(turn, recoveredAgentReport(host, turn))
           : executorLossText(recoveredAgentReport(host, turn)),
+      residentLeftover ? {} : { agentLost: true },
     );
     return;
   }
@@ -593,14 +631,14 @@ const executorLossText = (
 ): { message: string; threadError: string } =>
   recovered
     ? {
-        message: `The agent stopped unexpectedly before it could publish its report. Its workspace changes were saved, and ${recoveredLead(recovered)}:\n\n${recovered.text}`,
+        message: `The agent stopped unexpectedly before it could publish its report. Its workspace is saved separately (you are told if it cannot be), and ${recoveredLead(recovered)}:\n\n${recovered.text}`,
         threadError: recovered.finished
-          ? "The agent stopped unexpectedly after saving its workspace changes. Its finished report was recovered from its transcript."
-          : "The agent stopped unexpectedly after saving its workspace changes, before it finished; its last update was recovered from its transcript.",
+          ? "The agent stopped unexpectedly. Its finished report was recovered from its transcript."
+          : "The agent stopped unexpectedly before it finished; its last update was recovered from its transcript.",
       }
     : {
         message:
-          "The agent stopped unexpectedly. Its workspace changes were saved, but its report could not be recovered.",
+          "The agent stopped unexpectedly. Its workspace is saved separately (you are told if it cannot be), but its report could not be recovered.",
         threadError:
           "The agent stopped unexpectedly after saving its workspace changes.",
       };

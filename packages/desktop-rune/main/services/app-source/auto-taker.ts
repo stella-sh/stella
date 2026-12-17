@@ -5,8 +5,8 @@ import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js
 export type AutoCandidate = { key: string; run: (signal: AbortSignal) => Promise<void> };
 
 const KEPT_KEYS = 64;
-// A refusal isn't a broken build. After these delays, only a real quiet signal or
-// a new session may try again. Routine state refreshes must not re-arm the timer.
+// A refusal (an answer being written, a sign-in, a dialog) isn't a broken build: it tries again after these delays, then
+// keeps to the last one. Routine state refreshes must not re-arm the timer.
 const ADMISSION_DELAYS = [5_000, 10_000, 20_000, 40_000];
 
 export class AutoTaker {
@@ -46,20 +46,10 @@ export class AutoTaker {
     this.settles(key);
     const failures = this.failures(key);
     const refusals = (this.backoff.get(key)?.refusals ?? 0) + 1;
-    const inMs = ADMISSION_DELAYS[refusals - 1] ?? null;
+    const inMs = ADMISSION_DELAYS[Math.min(refusals, ADMISSION_DELAYS.length) - 1]!;
     if (this.backoff.size > KEPT_KEYS) this.backoff.clear();
-    this.backoff.set(key, { failures, refusals, at: inMs === null ? Infinity : steadyNow() + inMs });
+    this.backoff.set(key, { failures, refusals, at: steadyNow() + inMs });
     return { refusals, inMs };
-  }
-
-  workEnded() {
-    let changed = false;
-    for (const entry of this.backoff.values()) {
-      if (entry.at !== Infinity) continue;
-      entry.at = 0;
-      changed = true;
-    }
-    if (changed) this.consider();
   }
 
   wait(key: string, ms: number) {

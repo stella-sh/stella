@@ -216,11 +216,13 @@ bunx wrangler r2 bucket cors set stella-v2-media-dev --file r2-cors.json --force
 
 **R2 API token (optional):** with `R2_ACCESS_KEY_ID` and
 `R2_SECRET_ACCESS_KEY` set, drive and media files move with presigned URLs
-straight to R2, which is faster for large files. Without them the Worker
-serves the same files through its R2 bindings. To add one: Dashboard → R2 →
-Manage API tokens → create one with Object Read & Write on the drive and media
-buckets, and set both secrets on cloud-builder (1.4). Through the Worker a
-single file is limited to 100 MB.
+straight to R2, which is faster for large files, and deleting a workspace also
+cancels unfinished uploads it never recorded. Without them the Worker serves
+the same files through its R2 bindings. To add one: Dashboard → R2 → Manage
+API tokens → create one with Object Read & Write on the drive, media and
+worlds buckets, and set both secrets on cloud-builder (1.4). Without the
+worlds bucket, workspace deletion logs `world_multipart_listing_skipped`
+with `http_403`. Through the Worker a single file is limited to 100 MB.
 
 Artifacts needs nothing up front: the namespace is created when you first
 publish the app source (1.7). Containers need nothing either: the first
@@ -372,8 +374,8 @@ money is reachable without a session.
 3. Phone: Stella app → **Connect your own server** → scan. Desktop: open the
    link, or Stella → **Connect to your own server** and paste it.
 
-Models: without an OpenRouter key the owner connects their Claude or ChatGPT
-account in the app (Settings → AI plans); cloud turns use it by default
+Models: without an OpenRouter key, the owner opens the **Account menu** in Stella,
+chooses **Claude** or **ChatGPT** next to **Add** and signs in. Cloud turns use that account by default
 (Claude first, then ChatGPT, then Stella's models if a key is set). The owner
 account can't be deleted from a device; `bun scripts/selfhost.mjs destroy`
 removes the whole server.

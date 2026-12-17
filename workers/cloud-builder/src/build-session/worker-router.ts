@@ -116,11 +116,12 @@ import {
 import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
 import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
-import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
+import { readSessionObject, verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
 // Static: social-core must initialise before social-files sets its send hooks, which a lazy chunk would reorder.
 import { publicInviteResponse } from "../social/invite-public.js";
+import { LINKED_FILE_ROUTE, verifyLiveFileUrl } from "../linked-file.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
 
@@ -936,20 +937,28 @@ const SLOW_REQUEST_LOG_MS = 1_000;
 const ROUTINE_REQUEST_SAMPLE_RATE = 0.02;
 
 const isRoutineRequestLogPath = (path: string): boolean =>
+  path === "/api/gpu/heartbeat" ||
   path === "/api/rpc/agentLogs.append" ||
   path === "/api/rpc/claudeSessions.append" ||
+  path === "/api/rpc/activity.trace" ||
   path === "/api/rpc/owner.identity" ||
   path === "/api/rpc/drive.list" ||
+  path === "/api/rpc/drive.changes" ||
   path === "/api/rpc/drive.fileUrl" ||
   path === "/api/rpc/memory.files.list" ||
   path === "/api/rpc/computerThreads.running" ||
+  path === "/api/rpc/computerThreads.start" ||
+  path === "/api/rpc/computerThreads.complete" ||
+  path === "/api/stella/models" ||
   path === "/owners/me/apps" ||
   path === "/api/socket-ticket" ||
   path === "/api/auth/token" ||
   path === "/api/auth/get-session" ||
   path === "/api/user-asks" ||
   path.endsWith("/history/query") ||
-  path.endsWith("/pi-brain");
+  path.endsWith("/pi-brain") ||
+  (path.startsWith("/sessions/") && path.endsWith("/turn-broker")) ||
+  (path.startsWith("/internal/worlds/") && path.endsWith("/changes"));
 
 // Invite codes and public picture ids grant access. R2 paths contain private object keys.
 const requestLogPath = (path: string): string => {
@@ -990,6 +999,10 @@ app.use(async (c, next) => {
   }
 });
 
+app.post("/api/gpu/heartbeat", async (c) => {
+  const { gpuHeartbeat } = await import("../gpu/heartbeat.js");
+  return gpuHeartbeat(c.req.raw, c.env as unknown as Cloudflare.Env);
+});
 app.get("/healthz", () => json({ ok: true, service: "stella-v2-cloud-builder" }));
 app.get("/version", (c) => {
   const env = c.env as unknown as Record<string, unknown>;
@@ -1380,7 +1393,7 @@ app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
   if (!bucket) {
     return json({ error: "Session archive unavailable." }, 503);
   }
-  const object = await bucket.get(verified.objectKey);
+  const object = await readSessionObject(bucket, verified.objectKey);
   if (!object) {
     return json({ error: "Session chunk not found." }, 404);
   }
@@ -1391,6 +1404,18 @@ app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
       "x-stella-chunk-encoding": verified.encoding,
       "cache-control": "private, max-age=300",
     },
+  });
+});
+
+app.get(LINKED_FILE_ROUTE, async (c) => {
+  const grant = await verifyLiveFileUrl(c.env, new URL(c.req.url));
+  if (!grant) return new Response(null, { status: 403, headers: { "cache-control": "no-store" } });
+  const url = new URL("https://owner-gate/linked-file");
+  url.searchParams.set("path", grant.path);
+  url.searchParams.set("revision", String(grant.revision));
+  const range = c.req.header("range");
+  return ownerGateStub(c.env.OWNER_GATES, grant.ownerId).fetch(url.toString(), {
+    method: c.req.raw.method, headers: range === undefined ? {} : { range }, signal: c.req.raw.signal,
   });
 });
 
@@ -1461,7 +1486,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
   }
   const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string };
   const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
-  const dropObject = () => c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
   try {
     const body = c.req.raw.body;
     if (declaredLen === 0 || !body) {
@@ -1471,7 +1495,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       await bucket.put(target.r2Key, body.pipeThrough(new FixedLengthStream(declaredLen)), { httpMetadata: { contentType } });
     }
   } catch (error) {
-    dropObject();
     log("info", "drive_direct_put_body_failed", {
       ownerId: verified.caller.ownerId,
       declaredBytes: declaredLen,
@@ -1482,7 +1505,9 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       { status: 409, headers: { "cache-control": "no-store" } },
     );
   }
-  // A commit that throws leaves the object to its cleanup debt, which deletes it only if no file took it.
+  // Even an error response can follow a successful commit (lost reply or replay).
+  // Only the durable cleanup job may delete this key. It checks live files and trash;
+  // a successful commit cancels the debt atomically with installing the file.
   const response = (await gate.driveCommitDirectPut({
     direct: {
       path: target.path,
@@ -1497,7 +1522,6 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
     },
     caller: verified.caller,
   })) as RpcResponse;
-  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) dropObject();
   return Response.json(response, {
     status: response.ok ? 200 : rpcErrorStatus(response.error.code),
     headers: { "cache-control": "no-store" },

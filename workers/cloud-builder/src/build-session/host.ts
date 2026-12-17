@@ -18,7 +18,7 @@ import {
   type ExactTurnCancellationRequest,
 } from "../execution-placement-turn-cancellation.js";
 import type { SandboxHandle } from "../sandbox-client.js";
-import type { SandboxBackgroundHold } from "../sandbox-container.js";
+import type { SandboxBackgroundHold, SandboxUnsavedHold } from "../sandbox-container.js";
 import type { InstanceSize } from "../instance-size.js";
 import type { OwnerGate } from "../owner-gate.js";
 import type { SandboxTarget, SandboxWorkload } from "../sandbox-lifecycle.js";
@@ -101,6 +101,7 @@ import {
   sandboxContainerState,
   scheduleSandboxDestroyDebtAlarm,
   terminateCurrentAgentSession,
+  type AgentSessionEnding,
 } from "./session-sandbox.js";
 import {
   acknowledgeExactAgentTurnCancellation,
@@ -305,12 +306,13 @@ export interface BuildSessionInternals {
   deliverExecutorLossTerminal(
     turn: TurnRequest,
     text: { message: string; threadError: string },
+    ending?: AgentSessionEnding,
   ): Promise<void>;
   scheduleSandboxDestroyDebtAlarm(): Promise<void>;
   scheduleDurabilityAlarm(): Promise<void>;
   currentSandboxTarget(): Promise<SandboxTarget | undefined>;
   currentSandbox(): Promise<SandboxHandle | undefined>;
-  terminateCurrentAgentSession(turn: TurnRequest): Promise<void>;
+  terminateCurrentAgentSession(turn: TurnRequest, ending?: AgentSessionEnding): Promise<void>;
   releaseAgentSessionResources(target: {
     sandboxId: string;
     size: InstanceSize;
@@ -319,6 +321,10 @@ export interface BuildSessionInternals {
     daemonDirectory: string;
     warm?: boolean;
     background?: Omit<SandboxBackgroundHold, "sandboxId" | "holder">;
+    unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">;
+    saved?: boolean;
+    stopAgent?: boolean;
+    agentStartedAt?: number;
   }): Promise<void>;
   ownsExactTurn(turn: TurnRequest): Promise<boolean>;
   mutateExactTurn(

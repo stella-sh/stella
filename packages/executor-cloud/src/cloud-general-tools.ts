@@ -16,6 +16,7 @@ const CLOUD_GENERAL_TOOLS = [
   "messages",
   "code",
   "steps",
+  "gpu",
 ] as const;
 
 const CLOUD_TOOL_NAMES: readonly string[] = [...CLOUD_GENERAL_TOOLS, ...NATIVE_API_TOOL_NAMES];

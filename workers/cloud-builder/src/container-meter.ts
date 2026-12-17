@@ -126,7 +126,8 @@ export const advancedMeter = (meter: ContainerMeter, charge: MeterCharge): Conta
   };
 };
 
-export const chargeRequest = (meter: ContainerMeter, charge: MeterCharge) => ({
+export const chargeRequest = (meter: ContainerMeter, charge: MeterCharge, replay: boolean) => ({
+  ...(replay ? { replayThrough: charge.through } : {}),
   receiptId: charge.receiptId,
   chargeMicroCents: charge.chargeMicroCents,
   cost: charge.cost,

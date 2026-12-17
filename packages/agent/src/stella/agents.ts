@@ -347,6 +347,22 @@ const attemptOf = (
       .length,
   );
 
+/**
+ * What a task that will wait on one helper needs from its starter's StellaAgentsDoc. Each commit to that document makes
+ * a new version, hundreds of KB in a conversation that has started thousands of helpers, and an async function keeps
+ * what it read for as long as it waits. So the document stays in here, and only these fields leave.
+ */
+const helperFacts = async (
+  reader: Pick<ToolExecutionApi, "snapshot">,
+  conversationId: ConversationId,
+  threadId: string,
+  context: Context,
+  reporter = Number.POSITIVE_INFINITY,
+): Promise<{ record: AgentRecord | undefined; attempt: number }> => {
+  const state = await reader.snapshot(StellaAgentsDoc, conversationId, context);
+  return { record: state?.agents[threadId], attempt: attemptOf(state, threadId, reporter) };
+};
+
 export type RunsOn = { model?: ModelRef; thinkingLevel?: ModelThinkingLevel };
 
 export type AgentModelChoice = { runsOn: RunsOn } | { engine: string } | { there: true };
@@ -1274,7 +1290,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           if (move && "failed" in move) moveFailed = moveFailedText(move.failed);
           break;
         }
-        const current = (await runtime.snapshot(StellaAgentsDoc, runtime.conversationId, context))?.agents[threadId];
+        const { record: current } = await helperFacts(runtime, runtime.conversationId, threadId, context);
         if (current?.moved) {
           const remote = remoteHostOf(current);
           const text = [...carried, message].join("\n\n");
@@ -1294,7 +1310,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           return;
         }
         const self = await roleOf(runtime, runtime.conversationId, context);
-        const siblings = await runtime.snapshot(StellaAgentsDoc, runtime.conversationId, context);
+        const facts = await helperFacts(runtime, runtime.conversationId, threadId, context, Number(reporter.id));
         const run: AgentRun = {
           threadId,
           agentConversationId,
@@ -1304,8 +1320,8 @@ export function stellaAgents(host: StellaAgentsHost) {
             ? { parentThreadId: self.threadId }
             : {}),
           depth: self.depth + 1,
-          attempt: attemptOf(siblings, threadId, Number(reporter.id)),
-          description: siblings?.agents[threadId]?.description ?? threadId,
+          attempt: facts.attempt,
+          description: facts.record?.description ?? threadId,
         };
         let settled: SettledSubmissionRecord | undefined;
         let refused: string | undefined;
@@ -1322,7 +1338,7 @@ export function stellaAgents(host: StellaAgentsHost) {
             if (!agent) throw new Error(`Agent ${threadId} no longer exists.`);
             const model = host.ensureModel ? (await runtime.snapshot(AgentDoc, agentConversationId, context))?.model : undefined;
             if (model) await host.ensureModel?.(model, context);
-            if ((await runtime.snapshot(StellaAgentsDoc, runtime.conversationId, context))?.agents[threadId]?.catchUp) {
+            if ((await helperFacts(runtime, runtime.conversationId, threadId, context)).record?.catchUp) {
               await catchUpFromLog(agentConversationId, threadId, context);
               await runtime.commit(async (tx) => {
                 const current = (await tx.doc(StellaAgentsDoc, runtime.conversationId)).agents[threadId];
@@ -4061,6 +4077,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       wake?: true;
       backstop?: true;
       hostedConversationId?: number;
+      model?: string;
     },
     context: Context,
   ): Promise<void> => {
@@ -4075,6 +4092,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           threadId: args.threadId,
           message: args.message,
           ...(args.fromOrchestrator && isFramedAgentMessage(args.message) ? { framed: true } : {}),
+          ...(args.model ? { model: args.model } : {}),
         },
         context,
       );
@@ -4083,6 +4101,14 @@ export function stellaAgents(host: StellaAgentsHost) {
     }
     const home = known ? root.id : (await treeAgent(harness, args.threadId, context))?.parentConversationId;
     if (home === undefined) throw new Error(`No agent ${args.threadId} here.`);
+    if (args.model) {
+      const state = await harness.snapshot(StellaAgentsDoc, home, context);
+      const agent = state?.agents[args.threadId];
+      if (agent && !state?.calls[`user:${args.key}`]) {
+        const own = (args.hostedConversationId ?? agent.conversationId) as ConversationId;
+        await switchModel(harness, own, await switchTarget(args.model, (await harness.snapshot(AgentDoc, own, context)) ?? {}, context), context);
+      }
+    }
     await harness.commit(async (tx) => {
       const state = await tx.doc(StellaAgentsDoc, home);
       const callKey = `user:${args.key}`;

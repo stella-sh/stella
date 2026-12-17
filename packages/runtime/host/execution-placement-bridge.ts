@@ -232,6 +232,7 @@ type PlacementBridgeOptions = {
     text: string;
     ownerGeneration: string;
     sender?: AgentInputSender;
+    model?: string;
   }) => Promise<AgentMessageDeviceOutcome>;
   stopLocalAgent?: (args: {
     threadId: string;
@@ -1366,6 +1367,7 @@ export class ExecutionPlacementBridge {
           text: frame.text,
           ownerGeneration: frame.ownerGeneration,
           ...(frame.sender === "user" || frame.sender === "starter" || frame.sender === "other" ? { sender: frame.sender } : {}),
+          ...(typeof frame.model === "string" && frame.model ? { model: frame.model } : {}),
         });
       } catch (error) {
         this.log("warn", "An agent message was not delivered.", error);

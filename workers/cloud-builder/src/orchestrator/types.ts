@@ -20,6 +20,7 @@ export type Env = Pick<
   | "ORCHESTRATOR_SESSIONS"
   | "OWNER_GATES"
   | "WORLDS"
+  | "DRIVE"
   | "LOADER"
   | "BUILDER_SERVICE_SECRET"
 > &

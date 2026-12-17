@@ -628,6 +628,7 @@
           "Uji coba sekali untuk model Stella",
           "Dikte dan bacakan",
           "Pakai model dan kunci Anda sendiri",
+          "GPU cloud sesuai biaya penyedia per detik",
           "Penyimpanan Drive {drive}"
         ]
       },
@@ -639,6 +640,7 @@
           "Termasuk suara langsung",
           "Termasuk gambar, video, musik, dan 3D",
           "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
+          "GPU cloud sesuai biaya penyedia per detik",
           "Penyimpanan Drive {drive}"
         ]
       },
@@ -652,6 +654,7 @@
           "Termasuk suara langsung",
           "Termasuk gambar, video, musik, dan 3D",
           "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
+          "GPU cloud sesuai biaya penyedia per detik",
           "Penyimpanan Drive {drive}"
         ]
       },
@@ -664,6 +667,7 @@
           "Termasuk suara langsung",
           "Termasuk gambar, video, musik, dan 3D",
           "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
+          "GPU cloud sesuai biaya penyedia per detik",
           "Penyimpanan Drive {drive}"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Harga",
       "title": "Gratis dengan paket AI Anda",
-      "lede": "Belum punya paket AI? Plus, Pro, dan Max memberi Anda AI milik Stella. Sudah punya? Paket ini menambahkan gambar, video, musik, suara langsung, dan tugas di cloud."
+      "lede": "Belum punya paket AI? Plus, Pro, dan Max memberi Anda AI milik Stella. Sudah punya? Gunakan anggaran Anda untuk media, suara langsung, tugas cloud, dan GPU cloud."
     },
     "table": {
       "label": "Paket",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Satu anggaran untuk semuanya",
-      "body": "Model, suara, gambar, video, musik, 3D, dan cloud Stella semuanya memakai anggaran ini, dalam kombinasi apa pun. Pro dan Max melipatgandakan seluruh anggaran."
+      "body": "Model, suara, gambar, video, musik, 3D, tugas cloud, dan GPU cloud Stella semuanya memakai anggaran ini, dalam kombinasi apa pun. Pro dan Max melipatgandakan seluruh anggaran."
     },
     "mix": {
       "title": "Pakai sesuka Anda",
-      "body": "Obrolan, tugas, suara, gambar: satu kuota bersama."
+      "body": "Satu anggaran untuk chat, tugas, suara, gambar, dan GPU cloud."
     },
     "pace": {
       "title": "Diatur agar cukup sebulan",
@@ -702,6 +706,7 @@
         "Bekerja dengan file dan aplikasi Anda",
         "Pakai paket Claude, ChatGPT, atau Gemini Anda sendiri",
         "Pakai model dan kunci Anda sendiri",
+        "GPU cloud memakai kuota paket dulu, lalu kredit",
         "Isi ulang kredit tambahan kapan saja"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Apa saja yang ditanggung anggaran?",
-          "a": "Semua yang dijalankan Stella di servernya: AI-nya, tugas, gambar, video, musik dan 3D, suara langsung, pencarian web, cloud, serta situs dan pratinjau yang di-hosting. Satu kuota untuk semuanya. Jika hanya dipakai untuk suara langsung, cukup untuk sekitar 400 menit sebulan di Plus, 1.000 di Pro, dan 2.000 di Max."
+          "a": "Semua yang dijalankan Stella di servernya: AI-nya, tugas, gambar, video, musik dan 3D, suara langsung, pencarian web, tugas cloud, GPU cloud, serta situs dan pratinjau yang di-hosting. Satu kuota untuk semuanya. Jika hanya dipakai untuk suara langsung, cukup untuk sekitar 400 menit sebulan di Plus, 1.000 di Pro, dan 2.000 di Max."
         },
         {
           "q": "Apa yang terjadi saat mendekati batas?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Apakah model saya sendiri ikut dihitung?",
-          "a": "Tidak. Paket Claude, ChatGPT, atau Gemini Anda, kunci API, dan model lokal tidak pernah memakainya."
+          "a": "Tidak. Paket Claude, ChatGPT, atau Gemini Anda, kunci API, dan model lokal tidak pernah memakainya. Sewa GPU cloud mengurangi anggaran Stella Anda."
+        },
+        {
+          "q": "Bagaimana cara menyewa GPU cloud?",
+          "a": "Masuk dengan paket pribadi apa pun untuk menyewa GPU cloud saat tersedia. Biaya per detik sesuai tarif penyedia dipotong dari kuota paket terlebih dahulu (uji coba satu kali untuk Gratis), lalu dari kredit prabayar jika ada."
         },
         {
           "q": "Bisakah saya mengganti atau membatalkan paket?",
@@ -746,7 +755,8 @@
         "Gambar, video, musik, dan 3D",
         "Suara, bacakan, dan dikte",
         "Pencarian web, peta, dan browser cloud",
-        "Situs dan pratinjau yang di-hosting"
+        "Situs dan pratinjau yang di-hosting",
+        "GPU cloud sesuai biaya penyedia per detik"
       ],
       "windowsLabel": "Contoh: jendela pemakaian di {plan}",
       "nextHours": "{hours} jam ke depan",
@@ -1366,7 +1376,7 @@
         {
           "label": "Tempat berjalan",
           "cells": {
-            "stella": "Di komputer Anda. Paket Stella berbayar juga bisa menjalankan tugas di cloud Stella.",
+            "stella": "Di komputer Anda. Paket Stella berbayar juga bisa menjalankan tugas di cloud Stella. Semua paket mendukung sewa GPU cloud.",
             "cowork": "Di Pro, Max, dan Ultra, tugas baru berjalan di cloud Anthropic (sejak 6 Oktober 2026). Folder lokal, penggunaan browser, dan kendali komputer lewat aplikasi desktop.",
             "openclaw": "Gateway milik Anda sendiri: Mac, PC Windows, mesin Linux, atau server yang Anda kelola.",
             "hermes": "Self-hosted di mesin Anda, VPS, atau host serverless, atau di Hermes Cloud, layanan hosting dari Nous (satu agen termasuk di paket berbayar mulai $20 sebulan)."
@@ -1384,7 +1394,7 @@
         {
           "label": "Pemakaian siapa yang terpakai",
           "cells": {
-            "stella": "Batas paket Anda sendiri. Stella tidak menambahkan biaya maupun batas apa pun.",
+            "stella": "Panggilan model mengikuti batas paket AI Anda. Sewa GPU cloud mengurangi anggaran Stella Anda.",
             "cowork": "Paket Claude Anda.",
             "openclaw": "Paket Anda lewat login; tagihan API jika pakai kunci.",
             "hermes": "Self-hosted: ChatGPT tidak terdokumentasi, kredit pemakaian tambahan Claude Max, Gemini dengan kunci API Anda. Hermes Cloud: paket dan kredit Nous Anda."
@@ -1814,7 +1824,7 @@
       "questions": [
         {
           "q": "Bisakah Stella memakai paket Gemini saya?",
-          "a": "Bisa. Masuk dengan Google di Pengaturan, Paket AI, dan Gemini berjalan di komputer tempat Anda masuk. Langkahnya ada di [Pakai paket Gemini Anda di komputer](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Bisa. Buka menu akun, pilih Gemini di sebelah “Tambah”, lalu masuk dengan Google. Gemini berjalan di komputer tempat Anda masuk. Langkahnya ada di [Pakai paket Gemini Anda di komputer](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Bisakah Stella bekerja dengan akun Google saya?",
@@ -1988,7 +1998,7 @@
           },
           {
             "label": "Tempat bekerja",
-            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud.",
+            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud. Semua paket mendukung sewa GPU cloud.",
             "them": "Di komputer cloud yang dijalankan Meta untuk Anda"
           },
           {
@@ -2241,7 +2251,7 @@
           },
           {
             "label": "Tempat bekerja",
-            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud.",
+            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud. Semua paket mendukung sewa GPU cloud.",
             "them": "Tiap rekan di komputer cloud masing-masing"
           },
           {

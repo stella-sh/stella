@@ -1,6 +1,5 @@
+import { resolveSandboxIdleTimeoutMs } from "./sandbox-lifecycle.js";
 import { cloudAgentCaps } from "./selfhost/owner-mode.js";
-
-const DEFAULT_IDLE_MS = 10 * 60_000;
 export const CAP_RENEW_EVERY_MS = 60_000;
 
 export class CloudAgentCapError extends Error {
@@ -36,10 +35,7 @@ const secondsByMonth = (startedAt: number, endedAt: number): Array<{ month: stri
   return pieces;
 };
 
-const idleMs = (env: CapEnv): number => {
-  const value = Number(env.SANDBOX_IDLE_TIMEOUT_MS);
-  return Number.isSafeInteger(value) && value > 0 ? value : DEFAULT_IDLE_MS;
-};
+const idleMs = (env: CapEnv): number => resolveSandboxIdleTimeoutMs(env);
 
 const capsOf = (env: CapEnv) => {
   const caps = cloudAgentCaps(env);

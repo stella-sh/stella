@@ -866,7 +866,16 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
   }
   private purgeInFlight?: Promise<{ body: Record<string, unknown>; status: number }>;
 
-  protected async handlePurge(): Promise<Response> {
+  protected async handlePurge(request: Request): Promise<Response> {
+    // The purge erases this conversation for the account asking. One bound to a different account (its id was purged
+    // before and another account has since started a conversation under it) is not that account's to erase.
+    const asked = (await request.json().catch(() => null)) as { ownerId?: unknown } | null;
+    const askingOwner = typeof asked?.ownerId === "string" ? asked.ownerId : "";
+    const boundOwner = this.journal.meta().owner_id;
+    if (boundOwner && askingOwner && boundOwner !== askingOwner) {
+      log("error", "conversation_purge_owner_mismatch", { conversationId: this.conversationId() });
+      return json({ purged: false, error: "owner_mismatch" }, 403);
+    }
     this.purgeInFlight ??= this.purgeOnce().finally(() => {
       this.purgeInFlight = undefined;
     });
@@ -916,6 +925,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (pending === 0 && enqueueNewKeys() > 0) {
       pending = (await this.archive.drainPurge()).pending;
     }
+    if (pending === 0 && !(await this.archive.sweepPiEntries())) pending++;
     if (pending > 0) {
       log("error", "conversation_purge_incomplete", {
         conversationId: this.conversationId(),

@@ -1,12 +1,11 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, symlink, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, unlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { AntigravityPlan } from "@stella/contracts/engine-model-catalog";
 import type { PlanUsage, PlanWindow } from "@stella/contracts/plan-usage";
-import { ANTIGRAVITY_APP_DATA_DIR, antigravityCliEnv, antigravityTokenFile } from "./antigravity-cli-status.js";
+import { ANTIGRAVITY_APP_DATA_DIR, antigravityCliEnv, antigravityPlanAccount } from "./antigravity-cli-status.js";
 
 const run = promisify(execFile);
 type Bucket = { window?: string; remaining_fraction?: number; reset_time?: string };
@@ -56,10 +55,8 @@ export const sampleAntigravityPlan = (executable: string, home: string, plan?: A
   // Only sample when we can identify the active login. A keychain-only profile
   // or an older CLI without `usage` can still report its tier and token counts.
   const sample = async () => {
-    const login = JSON.parse(await readFile(antigravityTokenFile(home), "utf8")) as { id_token_email?: string };
-    const email = login.id_token_email?.trim().toLowerCase();
-    if (!email) return;
-    const account = createHash("sha256").update(`gemini:${email}`).digest("hex").slice(0, 24);
+    const account = await antigravityPlanAccount(home);
+    if (!account) return;
     receipt.account = account;
     const at = Date.now();
     if (latest?.account !== account || at - latest.at >= 30_000) {

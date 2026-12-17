@@ -1,11 +1,13 @@
 import { sha256Hex } from "./hash.js";
 import {
-  TURN_STATE_ARCHIVE_CONTENT_TYPE,
   TURN_STATE_MAX_ARCHIVE_BYTES,
+  turnStateArchiveContentType,
   turnStateArchiveMetadataMatches,
   type TurnStateArchiveTarget,
 } from "./turn-state-archive.js";
 import {
+  TURN_STATE_CHUNKED_OBJECT_FORMAT,
+  TURN_STATE_MAX_REFERENCED_KEYS,
   TURN_STATE_OBJECT_FORMAT,
   TURN_STATE_OBJECT_PREFIX,
   TURN_STATE_SCHEMA_VERSION,
@@ -23,6 +25,7 @@ import {
   type TurnStateCandidate,
   type TurnStateIdentity,
   type TurnStateNativeCheckpoint,
+  type TurnStateObjectFormat,
   type TurnStateObjectStore,
 } from "./turn-state-registry.js";
 import {
@@ -661,20 +664,29 @@ const parseNativeCheckpoint = (
 };
 
 const parseArchive = (value: unknown): TurnStateArchive => {
-  const row = exactObject(value, [
-    "schemaVersion",
-    "kind",
-    "format",
-    "key",
-    "sizeBytes",
-    "sha256",
-    "etag",
-    "complete",
-  ]);
+  const row = exactObject(
+    value,
+    [
+      "schemaVersion",
+      "kind",
+      "format",
+      "key",
+      "sizeBytes",
+      "sha256",
+      "etag",
+      "complete",
+    ],
+    ["referencedKeys", "treeDigest"],
+  );
+  const format: TurnStateObjectFormat | null =
+    row.format === TURN_STATE_OBJECT_FORMAT ||
+    row.format === TURN_STATE_CHUNKED_OBJECT_FORMAT
+      ? row.format
+      : null;
   if (
     row.schemaVersion !== TURN_STATE_SCHEMA_VERSION ||
     row.kind !== "native" ||
-    row.format !== TURN_STATE_OBJECT_FORMAT ||
+    !format ||
     row.complete !== true
   ) {
     throw new TurnStateOwnerRouteError(
@@ -691,10 +703,59 @@ const parseArchive = (value: unknown): TurnStateArchive => {
       "invalid_request",
     );
   }
+  let referencedKeys: string[] | undefined;
+  let treeDigest: string | undefined;
+  if (format === TURN_STATE_OBJECT_FORMAT) {
+    if (
+      Object.hasOwn(row, "referencedKeys") ||
+      Object.hasOwn(row, "treeDigest")
+    ) {
+      throw new TurnStateOwnerRouteError(
+        "Turn state archive is invalid.",
+        400,
+        "invalid_request",
+      );
+    }
+  } else {
+    if (Object.hasOwn(row, "treeDigest")) {
+      treeDigest = requiredHex(row, "treeDigest");
+    }
+    if (Object.hasOwn(row, "referencedKeys")) {
+      if (
+        !Array.isArray(row.referencedKeys) ||
+        row.referencedKeys.length > TURN_STATE_MAX_REFERENCED_KEYS
+      ) {
+        throw new TurnStateOwnerRouteError(
+          "Turn state archive referencedKeys is invalid.",
+          400,
+          "invalid_request",
+        );
+      }
+      const seen = new Set<string>();
+      const parsed: string[] = [];
+      for (const item of row.referencedKeys) {
+        if (
+          !exactText(item, MAX_STORAGE_KEY_BYTES) ||
+          !item.startsWith(`${TURN_STATE_OBJECT_PREFIX}/`) ||
+          item === key ||
+          seen.has(item)
+        ) {
+          throw new TurnStateOwnerRouteError(
+            "Turn state archive referencedKeys is invalid.",
+            400,
+            "invalid_request",
+          );
+        }
+        seen.add(item);
+        parsed.push(item);
+      }
+      referencedKeys = parsed;
+    }
+  }
   return {
     schemaVersion: TURN_STATE_SCHEMA_VERSION,
     kind: row.kind,
-    format: TURN_STATE_OBJECT_FORMAT,
+    format,
     key,
     sizeBytes: requiredSafeInteger(
       row,
@@ -705,6 +766,8 @@ const parseArchive = (value: unknown): TurnStateArchive => {
     sha256: requiredHex(row, "sha256"),
     etag: requiredText(row, "etag"),
     complete: true,
+    ...(referencedKeys !== undefined ? { referencedKeys } : {}),
+    ...(treeDigest !== undefined ? { treeDigest } : {}),
   };
 };
 
@@ -778,7 +841,8 @@ const assertDurableArchiveObject = async (
     stored.key !== archive.key ||
     stored.size !== archive.sizeBytes ||
     stored.etag !== archive.etag ||
-    stored.httpMetadata?.contentType !== TURN_STATE_ARCHIVE_CONTENT_TYPE ||
+    stored.httpMetadata?.contentType !==
+      turnStateArchiveContentType(archive.format) ||
     !turnStateArchiveMetadataMatches(stored.customMetadata, archive, target) ||
     sha256ArrayBufferHex(stored.checksums.sha256) !== archive.sha256
   ) {
@@ -1426,6 +1490,7 @@ export const runTurnStateOwnerOperation = async (args: {
         );
       }
       const requireNative = row.requireNative;
+      const now = routeNow(args.now);
       const resolved = await withCurrentOpenLeaseTransaction(
         args,
         lease,
@@ -1442,6 +1507,11 @@ export const runTurnStateOwnerOperation = async (args: {
               1_024,
             ),
             requireNative,
+            activePin: {
+              turnId: lease.turnId,
+              leaseId: lease.leaseId,
+              now,
+            },
           }),
       ).catch(routeConflict);
       return ok(resolved);
@@ -1487,6 +1557,10 @@ export const runTurnStateOwnerOperation = async (args: {
             ),
             threadOperationId,
             now,
+            activePin: {
+              turnId: lease.turnId,
+              leaseId: lease.leaseId,
+            },
           }),
       ).catch(routeConflict);
       return ok(confirmed);
@@ -1500,10 +1574,22 @@ export const runTurnStateOwnerOperation = async (args: {
       const limit = Object.hasOwn(row, "limit")
         ? requiredSafeInteger(row, "limit", 1, 128)
         : undefined;
+      const now = routeNow(args.now);
+      const isTurnActive = (turnId: string): boolean =>
+        args.leases
+          .activeLeases(routeNow(args.now))
+          .some(
+            (entry) =>
+              entry.ownerId === lease.ownerId &&
+              entry.ownerGeneration === lease.ownerGeneration &&
+              entry.turnId === turnId,
+          );
       try {
         const result = await drainTurnStateRetirements(storage, objectStore, {
           ownerId: lease.ownerId,
           ownerGeneration: lease.ownerGeneration,
+          now,
+          isTurnActive,
           ...(limit ? { limit } : {}),
         });
         await withCurrentOpenLeaseTransaction(

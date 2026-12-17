@@ -119,10 +119,10 @@ mod imp {
         STARTED.get_or_init(Instant::now);
         match std::env::var_os("STELLA_GPU_PIPELINE_CACHE") {
             Some(v) if v == "0" => {}
-            Some(path) if !path.is_empty() => wgpu::hal::vulkan::pipeline_store::set_file(path.into()),
+            Some(path) if !path.is_empty() => rune_gpu::vulkan::pipeline_store::set_file(path.into()),
             _ => {
                 if let Some(root) = crate::launcher_root() {
-                    wgpu::hal::vulkan::pipeline_store::set_file(root.join("cache").join("gpu-pipelines.vk"));
+                    rune_gpu::vulkan::pipeline_store::set_file(root.join("cache").join("gpu-pipelines.vk"));
                 }
             }
         }
@@ -270,7 +270,7 @@ mod imp {
             }
 
             if idle_probe || should_trim {
-                wgpu::hal::vulkan::pipeline_store::save();
+                rune_gpu::vulkan::pipeline_store::save();
             }
 
             let seen = ACTIVE_AT_MS.load(Ordering::SeqCst);
@@ -284,7 +284,7 @@ mod imp {
                 let first = COLD_RELEASED_FOR_MS.swap(at, Ordering::SeqCst) != at;
                 COLD_RELEASES.store(if first { 1 } else { COLD_RELEASES.load(Ordering::Relaxed) + 1 }, Ordering::Relaxed);
                 COLD_RELEASED_MS.store(ms_since_start(), Ordering::Relaxed);
-                let shaders = wgpu::hal::vulkan::shader_store::release();
+                let shaders = rune_gpu::vulkan::shader_store::release();
                 if shaders > 0 {
                     unsafe {
                         libc::malloc_trim(0);
@@ -293,7 +293,7 @@ mod imp {
                 let released = if super::cold_pages::enabled() { super::cold_pages::release() } else { 0 };
                 COLD_FILE_BYTES_AFTER.store(resident_file_bytes().unwrap_or(0), Ordering::Relaxed);
                 if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
-                    eprintln!("stella-engine: released {} KiB of idle code and read-only data and the IR of {shaders} shader modules", released >> 10);
+                    eprintln!("stella-engine: released {} KiB of idle code and read-only data and {shaders} cached shader modules", released >> 10);
                 }
             }
             if settled {

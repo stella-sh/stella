@@ -1,6 +1,6 @@
 export const DEVICE_FILE_COPY_LIMITS = {
   maxFileBytes: 25 * 1024 * 1024,
-  maxFilesPerMessage: 20,
+  publishBatchSize: 20,
   maxLocatePaths: 50,
 } as const;
 
@@ -34,6 +34,15 @@ const DEVICE_FILE_COPY_DIGEST_CHARS = 12;
 export const deviceFileCopyDigestInput = (deviceId: string, sourcePath: string): string =>
   `${deviceId}\0${sourcePath}`;
 
+/** Owner-store lookup key, not a file or a grant. Only the exact source registered
+ * by a publisher can satisfy one; a View never needs the local directory name. */
+export const deviceFileLinkedPath = (digest: string, sourcePath: string): string =>
+  `.linked/${digest}/${sourcePath.slice(Math.max(sourcePath.lastIndexOf("/"), sourcePath.lastIndexOf("\\")) + 1)}`;
+
+/** Decoded Drive paths only. No other private namespace is a View media source. */
+export const isLinkedFilePath = (path: string): boolean =>
+  /^\.linked\/[a-f0-9]{64}\/[^.\/\\\u0000-\u001f\u007f][^\/\\\u0000-\u001f\u007f]*$/u.test(path);
+
 export const deviceFileCopyDigestFolder = (sourceDigest: string): string =>
   driveSegment(sourceDigest.slice(0, DEVICE_FILE_COPY_DIGEST_CHARS), "file");
 
@@ -53,7 +62,7 @@ export const deviceFileCopyDrivePath = (args: {
   contentType?: string | null;
 }): string =>
   [
-    isPersonFacingFile(args.fileName, args.contentType) ? DEVICE_FILES_DRIVE_FOLDER : HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
+    HIDDEN_DEVICE_FILES_DRIVE_FOLDER,
     driveSegment(friendlyDeviceName(args.deviceName), "computer"),
     deviceFileCopyDigestFolder(args.sourceDigest),
     driveSegment(args.fileName, "file"),

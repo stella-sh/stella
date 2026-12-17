@@ -14,6 +14,7 @@ import {
   openUrlInStellaBrowser,
 } from "@/features/chat/lib/stella-web-links";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
+import { openWithMenuItem } from "@/shared/lib/open-with";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 export { revealLabel };
@@ -173,7 +174,11 @@ const presenceOf = async (path: string): Promise<Presence> => {
 export const fileMenu =
   (path: string, options: FileMenuOptions = {}) =>
   async (): Promise<MenuSection[]> => {
-    const presence = await presenceOf(path);
+    const drive = driveLinkPath(path);
+    const [presence, openWith] = await Promise.all([
+      presenceOf(path),
+      (drive ? !options.driveOwner : !isCloudWorkspacePath(path)) ? openWithMenuItem(path) : null,
+    ]);
     const here = presence === "here";
     const sections: MenuSection[] = [];
     if (options.open) {
@@ -191,8 +196,8 @@ export const fileMenu =
         { label: t("contextMenu.copyImage"), run: () => copyImage({ path }) },
       ]);
     }
-    const drive = driveLinkPath(path);
     if (drive) {
+      if (openWith) sections.push([openWith]);
       const link = driveLinkTarget(drive);
       const keep: MenuSection = options.copyLink === false ? [] : [{ label: t("contextMenu.copyLink"), run: () => copyText(link) }];
       const add =
@@ -212,6 +217,7 @@ export const fileMenu =
           label: t("contextMenu.openWithDefaultApp"),
           run: () => openWithDefaultApp(path),
         },
+        ...(openWith ? [openWith] : []),
         { label: revealLabel(), run: () => revealInFolder(path) },
         { label: t("contextMenu.copyPath"), run: () => copyText(path) },
       ]);

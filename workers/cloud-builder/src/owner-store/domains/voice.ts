@@ -1026,7 +1026,10 @@ const settleDictation = (ctx: OwnerContext, raw: unknown) => {
     chargeMicroCents: charged,
     reservationId: id,
     release: true,
-    ...(audioBytes > 0 || (finalOutcome === "failed" && (ending.endedBy === "provider" || ending.endedBy === "stella"))
+    // A successful retry with zero bytes can return a prior positive receipt.
+    ...(charged > 0 ||
+    audioBytes > 0 ||
+    (finalOutcome === "failed" && (ending.endedBy === "provider" || ending.endedBy === "stella"))
       ? {
           cost: {
             id,

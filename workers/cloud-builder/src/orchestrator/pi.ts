@@ -48,6 +48,7 @@ import {
 import {
   type LocalOwnerModelGrantExpectation,
   releaseOwnerModelGrantAfterBody,
+  renewingOwnerModelGrant,
 } from "../local-owner-model-grants.js";
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import {
@@ -246,6 +247,34 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return { grant, expected };
   }
 
+  /**
+   * A grant for a run whose fence lease may have run out since its last request (or whose receipt outlived its lease
+   * through a restart). Then the run registers again under the fence generation it started with, so a purge begun or
+   * finished in between still refuses it.
+   */
+  protected async renewOwnerModelGrant(
+    turn: OwnerFencedTurn,
+    expected: LocalOwnerModelGrantExpectation,
+  ) {
+    try {
+      return await this.acquireOwnerModelGrant(expected);
+    } catch (error) {
+      if (!errorMessage(error).includes("OWNER_FENCE_CHANGED")) throw error;
+    }
+    const fenceGeneration = expected.fenceGeneration;
+    if (!(await this.unregisterOwnerTurn(turn))) throw new OwnerPurgeFenceError();
+    delete turn.ownerPurgeLeaseId;
+    turn.ownerPurgeGeneration = fenceGeneration;
+    if ((await this.registerOwnerTurn(turn)) !== fenceGeneration || !turn.ownerPurgeLeaseId) {
+      throw new OwnerPurgeFenceError();
+    }
+    log("info", "owner_fence_lease_registered_again", {
+      turnId: turn.turnId,
+      conversationId: expected.conversationId,
+    });
+    return await this.acquireOwnerModelGrant({ ...expected, leaseId: turn.ownerPurgeLeaseId });
+  }
+
   protected async piAgentGuard(
     authority: import("../pi-runtime.js").PiAuthority,
     turnId: string,
@@ -271,20 +300,19 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         fenceGeneration,
         memoryPolicy: memory.preference,
       };
-      let grantWork = this.acquireOwnerModelGrant(expected);
-      void grantWork.catch(() => undefined);
-      const currentGrant = async () => {
-        const current = await grantWork;
-        if (
-          !this.localOwnerModelGrants.valid(current.grant, current.expected)
-        ) {
-          throw new OwnerPurgeFenceError();
-        }
-        if (current.grant.expiresAt - Date.now() > 60_000) return current;
-        grantWork = this.acquireOwnerModelGrant(expected);
-        void grantWork.catch(() => undefined);
-        return await grantWork;
-      };
+      let released = false;
+      const currentGrant = renewingOwnerModelGrant({
+        initial: this.acquireOwnerModelGrant(expected),
+        grants: this.localOwnerModelGrants,
+        renew: async () => {
+          if (released || this.purged()) throw new OwnerPurgeFenceError();
+          // Register again may have moved the run to another lease.
+          return await this.renewOwnerModelGrant(fenced, {
+            ...expected,
+            leaseId: fenced.ownerPurgeLeaseId ?? leaseId,
+          });
+        },
+      });
       const gateway = this.env.MODEL_GATEWAY;
       if (!gateway) throw new Error("Model gateway is not configured.");
       return {
@@ -313,6 +341,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           }
         },
         release: async () => {
+          released = true;
           await this.unregisterOwnerTurn(fenced);
         },
       };
@@ -419,6 +448,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 },
               },
             }),
+          agentStellaModel: (model, authority) =>
+            piModelSpec("general", { engine: "stella", provider: "stella", model, reasoningEffort: authority.execution.reasoningEffort }, authority.audience),
           wakeSources: async (threadId, authority) => {
             const listed = (await Effect.runPromise(
               Effect.tryPromise({

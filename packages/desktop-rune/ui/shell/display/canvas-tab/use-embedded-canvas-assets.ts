@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { embedRelativeHtmlAssets, relativeHtmlAssetPaths } from "@stella/contracts/html-relative-assets";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
-import { backendClient } from "@/platform/backend/backend-client";
+import { readDriveFile } from "@/features/cloud/CloudFileSource";
+import { documentAssets, type DocumentAssets } from "@/features/cloud/document-assets";
+import { createDocumentMedia, type DocumentMedia } from "./document-media";
 import { bytesToBase64 } from "@/host/base64";
 import type { DisplayFileSource } from "@/shared/hooks/display-file-source";
-import {
-  fetchWithInactivity,
-  REQUEST_BUDGET_MS,
-} from "@stella/contracts/request-deadline";
+
 
 const MAX_ASSET_BYTES = 16 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8");
@@ -65,30 +64,6 @@ const embedFromDeviceCopies = (
     signal,
   );
 
-const embedFromDrive = (
-  html: string,
-  documentPath: string,
-  signal: AbortSignal,
-) =>
-  embedRelativeHtmlAssets(
-    html,
-    documentPath,
-    async ({ path, kind }) => {
-      const { url, sizeBytes } = await backendClient.call("drive.fileUrl", {
-        path: path.replace(/^\/+/u, ""),
-      });
-      if (kind !== "text") return url;
-      if (sizeBytes > MAX_ASSET_BYTES) return null;
-      const response = await fetchWithInactivity(fetch, url, {}, {
-        label: "Drive file",
-        idleMs: REQUEST_BUDGET_MS.transferIdle,
-        signal,
-      });
-      return response.ok ? await response.text() : null;
-    },
-    signal,
-  );
-
 const embedFromReader = (
   read: DisplayFileSource["read"],
   html: string,
@@ -128,38 +103,59 @@ export const embedCanvasAssetsForShare = async (
   return { html: embedded, unread: wanted.filter((path) => !included.has(path)) };
 };
 
-export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read">;
+export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read" | "publishedDocument">;
+
+type EmbeddedPage = { html: string; media?: DocumentMedia; assets?: DocumentAssets };
+
+const embedOwnerPage = async (
+  html: string, path: string, published: boolean, media: DocumentMedia, signal: AbortSignal,
+): Promise<EmbeddedPage> => {
+  const assets = published ? await documentAssets(path, html, signal) : null;
+  if (published && !assets) return { html };
+  const embedded = await embedRelativeHtmlAssets(html, assets?.documentPath ?? path, async ({ path: source, kind }) => {
+    const target = assets ? await assets.asset(source) : source.replace(/^\/+/, "");
+    if (!target || signal.aborted) return null;
+    const font = /\.(woff2?|ttf|otf)$/iu.exec(source)?.[1]?.toLowerCase();
+    if (!font && kind !== "text") return media.url(target);
+    // Don't let e.g. a script tag read the bytes of an image (or a PDF).
+    if (!font && !/\.(?:css|m?js)$/iu.test(source)) return null;
+    const copy = await readDriveFile(target, MAX_ASSET_BYTES);
+    if (copy.truncated || signal.aborted) return null;
+    return font ? dataUrlOf(copy.bytes, `font/${font}`) : decoder.decode(copy.bytes);
+  }, signal);
+  return { html: embedded, media, ...(assets ? { assets } : {}) };
+};
 
 export const useEmbeddedCanvasAssets = (
   html: string,
   documentPath: string,
   source: EmbeddedCanvasAssetSource | null,
-): { html: string; loading: boolean } => {
-  const enabled = source !== null;
+): EmbeddedPage & { loading: boolean } => {
   const [embedded, setEmbedded] = useState<{
-    source: string;
-    html: string;
+    source: EmbeddedCanvasAssetSource;
+    documentPath: string;
+    original: string;
+    page: EmbeddedPage;
   } | null>(null);
   useEffect(() => {
-    if (!enabled || !html) return;
+    if (!source || !html) return;
     const controller = new AbortController();
-    const settle = (result: string) => {
-      if (!controller.signal.aborted) setEmbedded({ source: html, html: result });
+    const { signal } = controller;
+    const published = typeof source === "object" ? source.publishedDocument : undefined;
+    const media = published || source === "drive" ? createDocumentMedia() : null;
+    const settle = (page: EmbeddedPage) => {
+      if (!signal.aborted) setEmbedded({ source, documentPath, original: html, page });
     };
-    const embed =
-      source === "drive"
-        ? embedFromDrive
-        : source === "device"
-          ? embedFromDeviceCopies
-          : (page: string, document: string, signal: AbortSignal) => embedFromReader(source!.read, page, document, signal);
-    void embed(html, documentPath, controller.signal).then(
-      settle,
-      () => settle(html),
-    );
-    return () => controller.abort();
-  }, [html, documentPath, enabled, source]);
-  if (!enabled || !html) return { html, loading: false };
-  return embedded?.source === html
-    ? { html: embedded.html, loading: false }
+    const embed = async (): Promise<EmbeddedPage> => {
+      if (media) return embedOwnerPage(html, published ?? documentPath, !!published, media, signal);
+      if (typeof source === "object") return { html: await embedFromReader(source.read, html, documentPath, signal) };
+      return { html: await embedFromDeviceCopies(html, documentPath, signal) };
+    };
+    void embed().then(settle, () => settle({ html }));
+    return () => { controller.abort(); media?.dispose(); };
+  }, [html, documentPath, source]);
+  if (!source || !html) return { html, loading: false };
+  return embedded?.source === source && embedded.documentPath === documentPath && embedded.original === html
+    ? { ...embedded.page, loading: false }
     : { html: "", loading: true };
 };

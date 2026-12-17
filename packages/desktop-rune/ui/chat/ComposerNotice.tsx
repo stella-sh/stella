@@ -238,6 +238,8 @@ export function ConnectPlanNotice({ notice, compact, onDismiss }: { notice: Comp
         connectButtons
       )}
 
+      {plan.leadWithPaidPlans ? <text w="full" {...fine}>{t("billing.v3.includes.pooled")}</text> : null}
+
       {plan.flow === "claude-install" ? (
         <col w="full">
           <ClaudeCliInstallStatus state={plan.claudeInstall.state} onRetry={plan.installClaude} />

@@ -26,11 +26,13 @@ export type OwnerGateEnv = Pick<
   Partial<
     Pick<
       Cloudflare.Env,
+      | "DRIVE"
       | "AGENT_HOME"
       | "AGENT_SPARES"
       | "Sandbox"
       | "DB"
       | "TURN_TIMEOUT_MS"
+      | "SANDBOX_STANDARD_TIER"
       | "ORCHESTRATOR_SESSIONS"
       | "BUILD_SESSIONS"
       | "CAPABILITY_SIGNING_KEY"

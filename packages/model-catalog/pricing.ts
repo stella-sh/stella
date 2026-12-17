@@ -143,7 +143,7 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     modalitiesInput: ["text", "image", "video", "audio", "pdf"],
     modalitiesOutput: ["text"],
   },
-  // Meta list price. 1.1 is free on Meta until 2026-12-15; users pay this rate from the start.
+  // Meta list price (paid since 2026-12-16; free intro 2026-12-08..15). Same rate on Vertex.
   "meta/muse-ember-1.1": {
     sourceProvider: "meta",
     sourceModelId: "muse-ember-1.1",

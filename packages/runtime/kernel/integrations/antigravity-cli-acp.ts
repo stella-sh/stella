@@ -50,11 +50,12 @@ import {
   knownAntigravityPlan,
   noteAntigravityModels,
   noteAntigravityTier,
+  noteAntigravityVersion,
   noteAntigravitySignIn,
   refreshAntigravitySignIn,
 } from "./antigravity-cli-status.js";
 import { ANTIGRAVITY_NATIVE_TOOLS } from "./antigravity-native-tools.js";
-import { appInstructionsBlock, CLI_RESTARTED_NOTE, RETRY_NOTE } from "./antigravity-instructions.js";
+import { appInstructionsBlock, CLI_RESTARTED_NOTE } from "./antigravity-instructions.js";
 import {
   ANTIGRAVITY_MCP_SERVER_NAME,
   ANTIGRAVITY_MCP_SOCKET_ENV,
@@ -79,6 +80,8 @@ const TAKE_IN_LIMIT_MS = 2_000;
 const IDLE_CLOSE_MS = 10 * 60_000;
 const SIGN_OUT_CHECK_MS = 1_000;
 const START_TIMEOUT_MS = 60_000;
+const PROMPT_SILENCE_MS = 3 * 60_000;
+const NATIVE_TOOL_SILENCE_MS = 20 * 60_000;
 /**
  * The CLI keeps the first 192,000 bytes of each message it is sent and silently drops the rest, so a longer prompt goes
  * as several messages of at most this size, one after another, which it takes as one turn.
@@ -102,13 +105,11 @@ export const ANTIGRAVITY_TURN_FAILED = "ANTIGRAVITY_CLI_TURN_FAILED";
 const AGY_FAILURE_NOTICE = /^\n\u26a0\ufe0f? \S[\s\S]*\n$/u;
 const agyFailureText = (notice: string) => notice.replace(/^\s*\u26a0\ufe0f?\s*/u, "").trim();
 const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => (error as { code?: unknown })?.code === ANTIGRAVITY_TURN_FAILED;
-const isAntigravityTurnRetryable = (error: unknown): error is Error & { code: string } =>
-  isAgyTurnFailure(error) && !isAntigravityUsageLimit(error) && !isAntigravityAuthRequired(error) && !AGY_LASTING_FAILURE.test(error.message);
 // Failures that another try won't fix: the account, its plan or the request itself.
 // agy's ACP failure line carries only Google's sentence, without the status, e.g. "This service has been disabled in this
 // account for violation of Terms of Service. Please submit an appeal …".
 const AGY_LASTING_FAILURE =
-  /credits balance|PERMISSION_DENIED|Verify your account|disabled in this account|violation of Terms of Service|submit an appeal|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
+  /credits balance|PERMISSION[_ ]DENIED|Verify your account|disabled in this account|violation of Terms of Service|submit an appeal|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
 const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|DNS/iu;
 // Google's own words out of agy's failure line. Over ACP it is the reason itself ("This service has been disabled in
 // this account for violation of Terms of Service. Please submit an appeal to continue using this product.\n\nSubmit
@@ -124,13 +125,13 @@ const googleReason = (detail: string) => {
   return /[.!?]$|https?:\/\/\S+$/u.test(reason) ? reason : `${reason}.`;
 };
 const agyFailureForPeople = (detail: string) => {
-  if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
   // The account, its plan or the request: sending it again gets the same answer, so say what Google said.
   if (AGY_LASTING_FAILURE.test(detail)) return `Google refused this Gemini request for the signed-in account: ${googleReason(detail)}`;
-  return "Gemini stopped before finishing because of a problem on Google's side. Send your message again to pick up where it left off.";
+  if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
+  return `Gemini stopped before finishing: ${googleReason(detail)}`;
 };
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
-  "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
+  "This computer isn't signed in to Gemini. Sign in with Google in the Account menu.";
 
 export type AntigravityToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
 export type AntigravitySessionRef = {
@@ -182,6 +183,23 @@ export type AntigravityCliConfig = {
 
 const errorWith = (code: string, message: string) => Object.assign(new Error(message), { code });
 
+// A generic 403 can also mean a disabled account, a region block, or a policy decision. Only
+// identify a model restriction when Google explicitly names missing access or a plan requirement.
+const MODEL_ACCESS_REFUSALS = [
+  /(?:no|lacks?|(?:do(?:es)?n['’]t|do(?:es)? not) have) (?:permission to (?:use|access)|access to) (?:the |this |that )?(?:model|gemini)/iu,
+  /(?:model|gemini).{0,100}(?:not (?:available|enabled|included|allowed|supported)|unavailable) (?:to|on|for|in|with) (?:the |your |this )?(?:current )?(?:account|user|plan|tier|subscription|free tier)/iu,
+  /(?:plan|subscription|tier).{0,60}(?:does not|doesn['’]t) (?:include|support|allow).{0,40}(?:model|gemini)/iu,
+  /(?:requires?|upgrade to|only available (?:to|on|with)).{0,30}google ai (?:pro|ultra)/iu,
+  /(?:not eligible|not entitled) (?:for|to (?:use|access)) (?:this |the )?(?:model|gemini)/iu,
+];
+
+const providerError = (code: string, reason: string) => MODEL_ACCESS_REFUSALS.some((pattern) => pattern.test(reason))
+  ? errorWith("ANTIGRAVITY_CLI_MODEL_RESTRICTION", `Google says this account can't use the selected Gemini model: ${googleReason(reason)} Switch to Starter AI or sign in with another Google account.`)
+  : errorWith(code, reason);
+
+const modelRestricted = (error: unknown) => (error as { code?: string } | undefined)?.code === "ANTIGRAVITY_CLI_MODEL_RESTRICTION";
+const accountRefusal = (error: unknown) => isAntigravityAuthRequired(error) || modelRestricted(error) || AGY_LASTING_FAILURE.test(String(error));
+
 const stableJson = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value && typeof value === "object") {
@@ -229,6 +247,7 @@ type ToolCallState = { id: string; name: string; stella: boolean; argsKey: strin
 type TurnState = {
   request: AntigravityTurnRequest;
   worked: boolean;
+  lastUpdate: number;
   messageOpen: boolean;
   blockIndex: number;
   blockKind: "text" | "thinking" | undefined;
@@ -567,7 +586,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     void mcp.host.close().catch(() => undefined);
   };
 
-  const kill = (proc: Proc, reason: string) => {
+  const kill = (proc: Proc, reason: string | Error) => {
     if (procs.get(proc.key) === proc) procs.delete(proc.key);
     if (procs.size === 0) {
       stopNetworkWatch?.();
@@ -594,7 +613,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         });
       }
     }
-    if (proc.turn) failTurn(proc, new Error(reason));
+    if (proc.turn) failTurn(proc, typeof reason === "string" ? new Error(reason) : reason);
   };
 
   const emit = (turn: TurnState, event: Record<string, unknown>) => turn.request.onEvent({ type: "stream_event", event });
@@ -768,6 +787,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
               return result;
             } finally {
               turn.executing -= 1;
+              turn.lastUpdate = steadyNow();
               if (proc.networkLost) proc.networkLost.quietSince = steadyNow();
             }
           },
@@ -848,7 +868,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       }).child;
     } catch (error) {
       closeMcp(mcp);
-      throw error;
+      throw errorWith("ANTIGRAVITY_CLI_SPAWN_FAILED", `Gemini couldn't start: ${error instanceof Error ? error.message : String(error)}`);
     }
     let nextId = 0;
     const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
@@ -860,7 +880,21 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       request: (method, params) =>
         new Promise((resolve, reject) => {
           const id = ++nextId;
-          pending.set(id, { resolve, reject });
+          if (proc.closed || !child.stdin?.writable) {
+            reject(errorWith("ANTIGRAVITY_CLI_PROCESS_ENDED", "Gemini disconnected. Send your message again."));
+            return;
+          }
+          // Initialization has its own binary health check. Generation is bounded by progress, not wall time.
+          const cancel = method === "initialize" || method === "session/prompt" ? undefined : forkTimeoutFiber(START_TIMEOUT_MS, () => {
+            pending.delete(id);
+            const error = errorWith("ANTIGRAVITY_CLI_IDLE_TIMEOUT", `Gemini didn't finish setting up the conversation (${method}). Send your message again.`);
+            reject(error);
+            kill(proc, error);
+          });
+          pending.set(id, {
+            resolve: (value) => { cancel?.(); resolve(value); },
+            reject: (error) => { cancel?.(); reject(error); },
+          });
           write({ id, method, params });
         }),
       notify: (method, params) => write({ method, params }),
@@ -905,9 +939,13 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           if (!waiting) continue;
           pending.delete(message.id);
           if (message.error) {
+            const { code, message: summary, data } = message.error;
+            const detail = typeof data === "string" ? data : data?.message ?? data?.error?.message;
+            const reason = [summary, detail].filter((part, i) => typeof part === "string" && part.trim() && (!i || part !== summary)).join(": ");
             waiting.reject(
-              Object.assign(errorWith(String(message.error.code ?? "ACP_ERROR"), String(message.error.message ?? "Gemini failed.")), {
-                ...(message.error.data !== undefined ? { data: message.error.data } : {}),
+              Object.assign(providerError("ANTIGRAVITY_CLI_RESULT_ERROR", reason || `Gemini rejected the request (ACP ${code ?? "error"}).`), {
+                acpCode: code,
+                ...(data !== undefined ? { data } : {}),
               }),
             );
           } else waiting.resolve(message.result);
@@ -939,9 +977,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       if (!started && !startFailed) antigravityCliKeeper.noteLaunchFailed(launch.executable);
       unwatchFile(signInRecord, closeOnSignOut);
       if (proc.fork) void removeAntigravityFork(proc.fork);
-      for (const waiting of pending.values()) waiting.reject(new Error(`Gemini stopped (${detail}).`));
+      const error = errorWith(started ? "ANTIGRAVITY_CLI_PROCESS_ENDED" : "ANTIGRAVITY_CLI_SPAWN_FAILED",
+        `Gemini ${started ? "stopped" : "couldn't start"} (${detail}).${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : " Send your message again."}`);
+      for (const waiting of pending.values()) waiting.reject(error);
       pending.clear();
-      kill(proc, `Gemini stopped (${detail}).${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : ""}`);
+      kill(proc, error);
     };
     child.on("exit", (code, signal) => exited(signal ?? String(code)));
     child.on("error", (error) => exited(error.message));
@@ -950,13 +990,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         if (proc.exited) return;
         startFailed = true;
         if (!started) antigravityCliKeeper.noteLaunchFailed(launch.executable);
-        const detail = `Gemini stopped (did not start).${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : ""}`;
-        for (const waiting of pending.values()) waiting.reject(new Error(detail));
+        const detail = `Gemini didn't start within a minute. Restart Stella and try again.${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : ""}`;
+        const error = errorWith("ANTIGRAVITY_CLI_SPAWN_FAILED", detail);
+        for (const waiting of pending.values()) waiting.reject(error);
         pending.clear();
-        kill(proc, detail);
+        kill(proc, error);
       });
       try {
-        await rpc.request("initialize", ACP_INITIALIZE);
+        const initialized = await rpc.request("initialize", ACP_INITIALIZE);
+        noteAntigravityVersion(config.home(), initialized);
       } finally {
         cancelStartTimeout();
       }
@@ -998,6 +1040,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
   const onUpdate = (proc: Proc, update: Record<string, any>) => {
     const turn = proc.turn;
     if (proc.networkLost && steadyNow() - proc.networkLost.at > NETWORK_LOSS_DRAIN_MS) networkKept(proc);
+    if (turn) turn.lastUpdate = steadyNow();
     switch (update.sessionUpdate) {
       case "agent_message_chunk": {
         if (turn && update.content?.type !== "text") turn.worked = true;
@@ -1016,7 +1059,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       case "agent_thought_chunk":
         if (!turn) return endStray(proc);
         if (update.content?.type === "text" && update.content.text) releaseNotice(proc, turn);
-        if ( update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
+        if (update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
         return;
       case "tool_call":
         if (!turn) return endStray(proc);
@@ -1068,8 +1111,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       const listed = available.map((model: any) => String(model?.modelId ?? "")).filter(Boolean);
       noteAntigravityModels(config.home(), listed);
       // The CLI lists every model to Google's free plan and AI Plus but runs only Gemini 4 Hydrogen there.
-      proc.models = listed.length > 0 ? antigravityPlanModels(listed, proc.plan) : listed;
-    }
+      proc.models = antigravityPlanModels(listed, proc.plan);
+    } else if (antigravityPlanIsBaseline(proc.plan)) proc.models = antigravityPlanModels([], proc.plan);
     if (typeof result?.models?.currentModelId === "string") proc.currentModel = result.models.currentModelId;
   };
 
@@ -1089,10 +1132,10 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         proc.opened.add(wanted);
         return first ? "restarted" : "kept";
       } catch (error) {
-        if (request.fork && !isAntigravityAuthRequired(error)) {
+        if (proc.closed || accountRefusal(error) || isAntigravityUsageLimit(error)) throw error;
+        if (request.fork) {
           throw Object.assign(new Error(`The copy of the Antigravity conversation didn't open: ${String(error)}`), { forkUnavailable: true });
         }
-        if (request.fork) throw error;
         console.warn("[antigravity-cli] session did not resume; starting a new one", { sessionKey: proc.key, error: String(error) });
       }
     }
@@ -1106,14 +1149,16 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     noteModels(proc, result);
     proc.sessionId = String(result?.sessionId ?? "");
     proc.sessionShape = shape;
-    if (!proc.sessionId) throw new Error("Gemini did not open a session.");
+    if (!proc.sessionId) throw errorWith("ANTIGRAVITY_CLI_RESULT_ERROR", "Gemini did not open a session. Send your message again.");
     proc.opened.add(proc.sessionId);
   };
 
   const runTurn = async (request: AntigravityTurnRequest): Promise<{ text: string; sessionId: string }> => {
     if (request.signal.aborted) throw new Error("Stopped.");
     if (await antigravityCliProblem(config)) throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
-    const launch = await config.launch(request.signal);
+    const launch = await config.launch(request.signal).catch((error: unknown) => {
+      throw errorWith("ANTIGRAVITY_CLI_SPAWN_FAILED", `Gemini couldn't start: ${error instanceof Error ? error.message : String(error)}`);
+    });
     if (request.signal.aborted) throw new Error("Stopped.");
     const key = request.ref.sessionKey;
     const stopIfStopped = (prepared: Proc) => {
@@ -1162,15 +1207,16 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     }
     proc ??= await spawnProc(request, launch, quotaLimits);
     proc.idle?.();
-    await proc.ready;
-    stopIfStopped(proc);
     const opening = proc;
-    const opened = await ensureSession(opening, request).catch(async (error: unknown) => {
-      if (!isAntigravityAuthRequired(error)) throw error;
-      kill(opening, "Signed out.");
+    const setupFailed = async (error: unknown): Promise<never> => {
+      kill(opening, "Session setup failed.");
+      if (modelRestricted(error) || !isAntigravityAuthRequired(error)) throw error;
       await refreshAntigravitySignIn(config.home(), antigravityCliExecutable, { confirmed: true });
       throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
-    });
+    };
+    await proc.ready.catch(setupFailed);
+    stopIfStopped(proc);
+    const opened = await ensureSession(opening, request).catch(setupFailed);
     noteAntigravitySignIn(config.home(), true);
     stopIfStopped(proc);
     const originalSessionId = proc.sessionId!;
@@ -1204,10 +1250,10 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         await useModel(limited);
         wire = limited;
       } catch (error) {
-        if (request.signal.aborted || live.closed || isAntigravityAuthRequired(error)) throw error;
-        await useModel(wire);
+        if (request.signal.aborted || live.closed || accountRefusal(error)) return setupFailed(error);
+        await useModel(wire).catch(setupFailed);
       }
-    } else await useModel(wire);
+    } else await useModel(wire).catch(setupFailed);
     stopIfStopped(live);
     const text = opened !== "new" || !request.resumeSessionId ? request.prompt : request.resumeFallbackPrompt;
     // A prompt opening with `/` is one of the CLI's commands, which the note would turn into text.
@@ -1246,6 +1292,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const turn: TurnState & { reject?: (error: Error) => void } = {
       request,
       worked: false,
+      lastUpdate: steadyNow(),
       messageOpen: false,
       blockIndex: -1,
       blockKind: undefined,
@@ -1259,13 +1306,28 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       ...(live.context ? { context: live.context } : {}),
     };
     live.turn = turn;
-    const onAbort = () => live.rpc.notify("session/cancel", { sessionId });
+    const onAbort = () => {
+      live.rpc.notify("session/cancel", { sessionId });
+      kill(live, "Stopped.");
+    };
     request.signal.addEventListener("abort", onAbort, { once: true });
     let open = 0;
     let taken: (() => void) | undefined;
     let send: ((content: unknown[], onFailed?: () => void, onAccepted?: () => void) => void) | undefined;
-    const attempt = () =>
-      new Promise<any>((resolve, reject) => {
+    const attempt = () => {
+      // Only arm while waiting for generation. Stella tools have their own timeouts; an unresponsive
+      // native tool, unlike a running Stella tool, cannot be stopped separately from the CLI.
+      turn.lastUpdate = steadyNow();
+      const check = () => {
+        if (turn.executing > 0) turn.lastUpdate = steadyNow();
+        const native = [...turn.calls.values()].some((call) => !call.stella && !call.ended);
+        const remaining = turn.lastUpdate + (native ? NATIVE_TOOL_SILENCE_MS : PROMPT_SILENCE_MS) - steadyNow();
+        if (remaining > 0) cancel = forkTimeoutFiber(Math.min(remaining, PROMPT_SILENCE_MS), check);
+        else kill(live, errorWith("ANTIGRAVITY_CLI_IDLE_TIMEOUT", "Gemini stopped responding. Check the connection, then send your message again."));
+      };
+      let cancel = forkTimeoutFiber(PROMPT_SILENCE_MS, check);
+      return new Promise<any>((resolve, reject) => {
+        let failure: unknown;
         turn.reject = reject;
         // A prompt sent while one runs joins it: the CLI reads it after the calls in flight, answers the running
         // prompt at once, and the turn ends with the last one.
@@ -1277,10 +1339,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
               onAccepted?.();
               taken?.();
               if (open !== 0) return;
+              if (failure) return reject(failure);
               const notice = turn.notice;
               turn.notice = undefined;
               if (notice !== undefined && reply?.stopReason === "end_turn" && !reply?.usage) {
-                reject(errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureText(notice)));
+                reject(providerError(ANTIGRAVITY_TURN_FAILED, agyFailureText(notice)));
                 return;
               }
               if (notice !== undefined) chunk(live, turn, "text", notice);
@@ -1290,7 +1353,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
               open -= 1;
               taken?.();
               onFailed?.();
-              if (open === 0) reject(error);
+              failure ??= error;
+              if (open === 0) reject(failure);
             },
           );
         };
@@ -1300,7 +1364,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           controlled = true;
           request.onControl(control);
         }
-      });
+      }).finally(() => cancel());
+    };
     let controlled = false;
     const control = {
       inject: (message: AntigravityMessage) => {
@@ -1335,29 +1400,13 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     try {
       let result: any;
       const attempted = new Set<string>();
-      let retried = false;
       for (;;) {
         try {
           result = await attempt();
           break;
         } catch (error) {
-          // Google drops a response now and then ("unspecified provider stop reason", a lost connection). Ask once
-          // more in the same CLI session, whose history already has the message and every finished step, as long as
-          // no text was being written when it broke off, so the person never sees the hiccup.
-          if (
-            isAntigravityTurnRetryable(error) &&
-            !retried &&
-            turn.blockKind !== "text" &&
-            !text.startsWith("/") &&
-            !request.signal.aborted &&
-            live.turn === turn &&
-            !live.exited
-          ) {
-            retried = true;
-            console.warn("[antigravity-cli] the turn failed on Google's side; asking once more", { model: wire, detail: error.message });
-            prompts = outgoing(RETRY_NOTE, []);
-            continue;
-          }
+          // Never resubmit after a CLI warning, even when its wording looks transient.
+          if (isAgyTurnFailure(error) || modelRestricted(error) || isAntigravityAuthRequired(error)) throw error;
           // Google's quota is per model: when it ran out before Gemini said or did anything, the turn runs again on
           // another model the account has. Once any answer or tool call came, it fails as it is.
           if (!wire || !isAntigravityUsageLimit(error) || !isAntigravityModelQuota(error) || request.signal.aborted || live.turn !== turn || live.exited) throw error;
@@ -1401,6 +1450,20 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           if (unsafe()) throw error;
         }
       }
+      if (request.signal.aborted) throw new Error("Stopped.");
+      if (result?.stopReason === "cancelled") {
+        throw errorWith("ANTIGRAVITY_CLI_RESULT_ERROR", "Gemini cancelled the request. Send your message again.");
+      }
+      if (result?.stopReason === "max_turn_requests") {
+        throw errorWith("ANTIGRAVITY_CLI_RESULT_ERROR", "Gemini reached its step limit. Ask it to continue.");
+      }
+      // A slash command can complete silently, as can a worker that delivered its report through a tool.
+      if (!turn.finalText.trim() && result?.stopReason !== "refusal" &&
+          !text.startsWith("/") && !(request.ref.role === "worker" && turn.calls.size)) {
+        throw errorWith("ANTIGRAVITY_CLI_EMPTY_RESULT", turn.calls.size || turn.worked
+          ? "Gemini stopped after starting work. Ask it to continue and check what it already did."
+          : "Gemini finished without a reply. Send your message again.");
+      }
       const usage = result?.usage;
       const finalStop = result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn";
       if (finalStop !== "end_turn" && !request.signal.aborted) {
@@ -1419,7 +1482,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           : undefined,
         usage ? planUsage?.() : undefined,
       );
-      if (result?.stopReason === "cancelled" || request.signal.aborted) throw new Error("Stopped.");
       if (wire && fitted.wire && wire !== fitted.wire) quotaLimits.tell(request, fitted.wire, wire);
       settleGiven(turn, "onConsumed");
       request.onEvent({ type: "result", subtype: "success", result: turn.finalText, session_id: sessionId });
@@ -1429,6 +1491,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         request.onSessionId(originalSessionId);
         kill(live, "Gemini fallback did not answer.");
       }
+      if (modelRestricted(error)) throw error;
       if (isAntigravityAuthRequired(error)) {
         kill(live, "Signed out.");
         await refreshAntigravitySignIn(config.home(), antigravityCliExecutable, { confirmed: true });

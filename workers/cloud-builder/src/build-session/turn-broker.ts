@@ -1,9 +1,11 @@
+import { rememberViewPaths } from "../publish-cloud-files.js";
 import { sha256BytesHex } from "../hash.js";
 import { serveAgentMoveRequest } from "./agent-move.js";
 import { serveAgentMessageRequest } from "./agent-message.js";
 import { serveAgentHelpersRequest } from "./agent-helpers.js";
 import { CLOUD_THREAD_HISTORY, type CloudAgentHelpersResponse } from "@stella/executor-cloud/cloud-agent-helpers-protocol";
 import { serveAgentViewRequest } from "./agent-view.js";
+import { serveAgentMemoryRequest } from "./agent-memory.js";
 import { serveAgentActivityRequest } from "./agent-activity.js";
 import { serveAgentCodeConnectRequest } from "./agent-connect.js";
 import { serveAgentClaudeLoginRequest } from "./agent-claude-login.js";
@@ -31,7 +33,10 @@ import type {
   TurnBrokerRecord,
   TurnBrokerTarget,
 } from "../turn-credential-broker.js";
-import { uploadTurnStateArchive } from "../turn-state-archive.js";
+import {
+  resolveTurnStateArchiveFormat,
+  uploadTurnStateArchive,
+} from "../turn-state-archive.js";
 import {
   parseTurnStateCheckpointRequest,
   publicTurnStateCheckpointReceipt,
@@ -553,6 +558,7 @@ export const executeTurnStateCheckpoint = async (
       | Awaited<ReturnType<typeof uploadTurnStateArchive>>
       | undefined;
     if (prepared.objectKeys.native) {
+      const archiveFormat = resolveTurnStateArchiveFormat(host.env);
       nativeUpload = await uploadTurnStateArchive({
         session,
         bucket: host.env.BACKUP_BUCKET,
@@ -561,10 +567,20 @@ export const executeTurnStateCheckpoint = async (
           kind: "native",
           threadHash: await nativeStateThreadHash(turn),
         },
+        format: archiveFormat,
+        ...(archiveFormat === "chunked-v1" && prepared.baseArchive
+          ? { baseArchive: prepared.baseArchive }
+          : {}),
         onStep: (name) => {
           const [label, detail] = name.split(":");
+          if (label === "reusedBytes" || label === "newBytes") {
+            if (detail) stepsMs[label] = Number(detail);
+            return;
+          }
           step(`upload.${label}`);
-          if (detail) stepsMs.archiveBytes = Number(detail);
+          if (label === "archiveBuilt" && detail) {
+            stepsMs.archiveBytes = Number(detail);
+          }
         },
       });
       step("nativeUploaded");
@@ -1067,6 +1083,7 @@ const livenessWrite = (
 };
 
 const nativeApiTurn = (turn: TurnRequest): NativeApiTurn => ({
+  ...(turn.agentRole !== "orchestrator" && !turn.orchestratorCli && turn.threadId ? { threadId: turn.threadId } : {}),
   ownerId: turn.ownerId,
   ownerGeneration: turn.ownerGeneration,
   turnId: turn.turnId,
@@ -1139,7 +1156,11 @@ const handleBrokerLocalRequest = async (
       return await serveAgentHelpersRequest(host.env, turn, body);
     }
     if (target.kind === "view") {
-      return await serveAgentViewRequest(host.env, turn, body);
+      return await serveAgentViewRequest(host.env, turn, body, (paths) => rememberViewPaths(host.ctx.storage, turn, paths));
+    }
+    if (target.kind === "memory") {
+      await host.assertTurnWritable(turn);
+      return await serveAgentMemoryRequest(host.env, turn, body.args);
     }
     if (target.kind === "activity") {
       return await serveAgentActivityRequest(host.env, turn, body);
@@ -1398,6 +1419,7 @@ export const handleTurnBroker = async (
       claimed.target.kind === "search" ||
       claimed.target.kind === "user-ask" ||
       claimed.target.kind === "view" ||
+      claimed.target.kind === "memory" ||
       claimed.target.kind === "activity" ||
       claimed.target.kind === "agent-move" ||
       claimed.target.kind === "agent-message" ||

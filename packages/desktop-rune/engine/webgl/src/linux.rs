@@ -1,6 +1,6 @@
 //! Only the host allocates Vulkan storage. No handles or untrusted sizes are
 //! accepted from the worker. The GL worker imports dedicated RGBA8 allocations
-//! on the same physical device; the engine gets only its own wgpu textures.
+//! on the same physical device; the engine gets only its own Rune textures.
 #[cfg(feature = "desktop")]
 mod export;
 #[cfg(feature = "desktop")]

@@ -68,6 +68,7 @@ export type GateHostDependencies = {
   messageLocalAgent: OwnerHost["messageLocalAgent"];
   stopLocalAgent: OwnerHost["stopLocalAgent"];
   askDeviceConsent: OwnerHost["askDeviceConsent"];
+  isDeviceOnline: OwnerHost["isDeviceOnline"];
   relayDeviceRequest: OwnerHost["relayDeviceRequest"];
   cancelDispatch: (input: OwnerGateCancelInput) => Promise<OwnerGateStatusResult>;
   devices: () => Promise<{ devices: DeviceDestination[] }>;
@@ -106,6 +107,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   deviceDestinations: async () => (await deps.devices()).devices,
   ...(deps.waitForDeviceSettle ? { waitForDeviceSettle: deps.waitForDeviceSettle } : {}),
 
+  isDeviceOnline: deps.isDeviceOnline,
   relayDeviceRequest: (input) => deps.relayDeviceRequest(input),
 
   async dispatchDeviceAgentTurn(input) {

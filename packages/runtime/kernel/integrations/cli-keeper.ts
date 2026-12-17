@@ -11,6 +11,7 @@ export const CLI_REPAIR_TIMEOUT_MS = 15 * 60_000;
 const REPAIR_LOCK_STALE_MS = CLI_REPAIR_TIMEOUT_MS + 5 * 60_000;
 const REPAIR_LOCK_POLL_MS = 2_000;
 const TURN_REPAIR_WAIT_MS = 10 * 60_000;
+const PARTIAL_COPY_MAX_MS = 60 * 60_000;
 export const CLI_VERSION_PATTERN = /\b(\d+\.\d+\.\d+)\b/;
 
 export type CliInstall<Method extends string = string> = {
@@ -96,6 +97,24 @@ const isSeparateCopy = (saved: string, source: string): boolean => {
     return copy.size === original.size && (copy.ino !== original.ino || copy.dev !== original.dev);
   } catch {
     return false;
+  }
+};
+
+const syncToDisk = async (file: string) => {
+  const handle = await fs.promises.open(file, "r+");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+};
+
+const processAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 };
 
@@ -232,6 +251,7 @@ export const createCliKeeper = <Method extends string>(spec: CliKeeperSpec<Metho
         await fs.promises.rm(temp, { force: true });
         await fs.promises.copyFile(real, temp, fs.constants.COPYFILE_FICLONE);
         if (process.platform !== "win32") await fs.promises.chmod(temp, 0o755);
+        await syncToDisk(temp);
         // Windows won't replace a program that is running (an old hard link is
         // the installed one), but lets it be renamed; the loop below removes it
         // once it can.
@@ -252,7 +272,33 @@ export const createCliKeeper = <Method extends string>(spec: CliKeeperSpec<Metho
     return target;
   };
 
+  // A copy cut short (Stella quit or was killed during it) stays under its temp
+  // name, which only the process that made it would remove. A temp another
+  // Stella process is still writing is left alone.
+  const sweepPartialCopies = async (dir: string) => {
+    const savedDir = path.join(dir, "last-good");
+    for (const entry of await fs.promises.readdir(savedDir).catch(() => [] as string[])) {
+      if (!entry.startsWith(`.${spec.program}-`)) continue;
+      const owner = Number(/\.(\d+)\.tmp$/.exec(entry)?.[1]);
+      if (!owner) continue;
+      const file = path.join(savedDir, entry);
+      // Not mtime: a cloned copy carries its source's.
+      const changedAt = (await fs.promises.stat(file).catch(() => null))?.ctimeMs;
+      if (changedAt === undefined) continue;
+      if (processAlive(owner) && savedAgeMs(changedAt) < PARTIAL_COPY_MAX_MS) continue;
+      await fs.promises.rm(file, { force: true }).catch(() => undefined);
+    }
+  };
+
   let saving: Promise<void> = Promise.resolve();
+  const swept = new Set<string>();
+
+  const sweepOnce = (env: NodeJS.ProcessEnv) => {
+    const dir = stateDir(env);
+    if (!dir || swept.has(dir)) return;
+    swept.add(dir);
+    saving = saving.then(() => sweepPartialCopies(dir));
+  };
 
   const rememberLastGood = (env: NodeJS.ProcessEnv, executable: string, version: string) => {
     const dir = stateDir(env);
@@ -439,6 +485,7 @@ export const createCliKeeper = <Method extends string>(spec: CliKeeperSpec<Metho
     options: SelectCliOptions = {},
   ): Promise<CliLaunch> => {
     const env = options.env ?? process.env;
+    sweepOnce(env);
     const install = await spec.currentInstall(env);
     const target = install.executable;
     const check: CliCheck = target
@@ -509,6 +556,7 @@ export const createCliKeeper = <Method extends string>(spec: CliKeeperSpec<Metho
   const inspect = async (
     env: NodeJS.ProcessEnv = process.env,
   ): Promise<{ install: CliInstall<Method>; check: CliCheck } | null> => {
+    sweepOnce(env);
     let install: CliInstall<Method>;
     try {
       install = await spec.currentInstall(env);

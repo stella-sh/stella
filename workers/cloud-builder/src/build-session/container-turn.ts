@@ -1,3 +1,4 @@
+import { pendingViewPaths, publishCloudFiles } from "../publish-cloud-files.js";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
@@ -6,6 +7,7 @@ import {
   materializeAgentWorld,
   openAgentSession,
   probeAgentContainerPressure,
+  unsavedWorkspaceNote,
 } from "../agent-container.js";
 import { containerBudgetMessage } from "../container-meter.js";
 import { builderServiceSecret } from "../secret-rotation.js";
@@ -153,6 +155,8 @@ import {
 } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { Effect } from "effect";
 import { ownerGateStub } from "../rpc-release.js";
+import type { SandboxUnsavedHold } from "../sandbox-container.js";
+import { agentSaveHold, agentStartedAt } from "./agent-save-hold.js";
 import { importAgentLogIntoThread } from "./agent-log-bridge.js";
 import {
   agentDevicesSection,
@@ -531,6 +535,17 @@ const resizeAfterOutOfMemory = async (
   if (!larger || !(await host.ownsExactTurn(turn)) || (await host.ctx.storage.get<boolean>("terminal"))) {
     return null;
   }
+  // Save the old container's files (or keep a disk copy the larger one starts from) before it is destroyed, so they
+  // never depend on the new size starting, and no late save from the old container can follow the next turn's work.
+  const save = await agentSaveHold(host, turn, "The agent ran out of memory before it could save its workspace.");
+  if (save) {
+    await host
+      .sandbox(sandboxId, size, "world")
+      .destroy({ keepSnapshot: true, save: { ...save, sandboxId, holder: `replaced:${turn.turnId}:${turn.attemptGeneration}` } })
+      .catch((error: unknown) =>
+        log("error", "agent_oom_resize_save_failed", { turnId: turn.turnId, message: errorMessage(error) }),
+      );
+  }
   await host.ctx.storage.delete(agentExecutionMarkerKey(turn.turnId, turn.attemptGeneration!));
   await host.destroySandboxDurably({ sandboxId, size, workload: "world" }, "agent_oom_resize", true);
   execution.assertActive();
@@ -862,10 +877,9 @@ export const runContainerAgentTurn = async (
     }
     execution.assertActive();
 
-    const resized = attempt.oom
-      ? await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size })
-      : null;
-    if (resized) {
+    while (attempt.oom) {
+      const resized = await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size });
+      if (!resized) break;
       size = resized;
       execution.assertActive();
       sandbox = host.sandbox(sandboxId, size, "world", ownerWorld, idleTimeoutMs, turn.ownerId);
@@ -912,6 +926,72 @@ export const runContainerAgentTurn = async (
   } finally {
     await host.unregisterTurn(turn);
   }
+};
+
+/**
+ * How the container is released after a turn's end-of-turn saves: a failed save holds it and retries (the same
+ * hold pi agents get, with the same note to Stella), a successful one ends an earlier turn's hold. Executors that
+ * predate workspaceSave report nothing, and are released as before.
+ */
+const workspaceSaveRelease = async (
+  host: ContainerTurnHost,
+  turn: TurnRequest,
+  result: AgentExecutorResult,
+): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; saved?: true }> => {
+  const save = result.workspaceSave;
+  if (!save || turn.agentRole === "orchestrator") return {};
+  if (!save.world && !save.drive) return { saved: true };
+  if (!turn.threadId || !Number.isSafeInteger(turn.attemptGeneration)) return {};
+  const conversationId = turn.originConversationId ?? turn.conversationId;
+  const worldName = await turnWorldName(host.env, turn).catch((error: unknown) => {
+    log("error", "agent_turn_save_hold_failed", { turnId: turn.turnId, message: errorMessage(error) });
+    return undefined;
+  });
+  if (!worldName) return {};
+  const unsaved = {
+    ownerId: turn.ownerId,
+    ownerGeneration: turn.ownerGeneration,
+    threadId: turn.threadId,
+    worldName,
+    view: turnSaveKey(turn),
+    turnId: turn.turnId,
+    attemptGeneration: turn.attemptGeneration!,
+    ...(conversationId ? { conversationId } : {}),
+    ...(save.world ? { worldError: save.world } : {}),
+    ...(save.drive ? { driveError: save.drive } : {}),
+  };
+  log("error", "agent_turn_save_failed", {
+    turnId: turn.turnId,
+    threadId: turn.threadId,
+    ...(save.world ? { worldError: save.world.slice(0, 500) } : {}),
+    ...(save.drive ? { driveError: save.drive.slice(0, 500) } : {}),
+  });
+  await ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+    .ownerInternal({
+      name: "agentThreads.workspaceSave",
+      args: {
+        ownerGeneration: turn.ownerGeneration,
+        threadId: turn.threadId,
+        ...(conversationId ? { conversationId } : {}),
+        eventId: `workspace-save:unsaved:${turn.turnId}:${turn.attemptGeneration}`.slice(0, 256),
+        text: unsavedWorkspaceNote(turn.threadId, save),
+      },
+      ownerGeneration: turn.ownerGeneration,
+    })
+    .catch((error: unknown) =>
+      log("error", "agent_turn_save_note_failed", { turnId: turn.turnId, message: errorMessage(error) }),
+    );
+  return { unsaved };
+};
+
+const agentLostRelease = async (
+  host: ContainerTurnHost,
+  turn: TurnRequest,
+): Promise<{ unsaved?: Omit<SandboxUnsavedHold, "sandboxId" | "holder">; stopAgent?: true; agentStartedAt?: number }> => {
+  const unsaved = await agentSaveHold(host, turn, "The agent stopped before it could save its workspace.");
+  if (!unsaved) return {};
+  const startedAt = await agentStartedAt(host.ctx.storage, turn);
+  return { unsaved, stopAgent: true, ...(startedAt ? { agentStartedAt: startedAt } : {}) };
 };
 
 type AgentTurnCompletion = {
@@ -966,6 +1046,7 @@ const completeAgentTurn = async (
         workload: "world",
         sessionId,
         daemonDirectory,
+        ...(await workspaceSaveRelease(host, turn, attempt.result)),
       })
       .catch(() => undefined);
     log("info", "agent_turn_superseded", {
@@ -1125,6 +1206,7 @@ const completeAgentTurn = async (
         workload: "world",
         sessionId,
         daemonDirectory,
+        ...(await workspaceSaveRelease(host, turn, attempt.result)),
       })
       .catch(() => undefined);
     return;
@@ -1201,6 +1283,10 @@ const completeAgentTurn = async (
     };
   }
   if (result.ok && turn.agentRole !== "orchestrator") {
+    const viewPaths = await pendingViewPaths(host.ctx.storage, turn);
+    await publishCloudFiles(host.env, turn, result.finalText ?? "", viewPaths).catch(() =>
+      log("error", "agent_linked_files_failed", { turnId: turn.turnId }),
+    );
     const move = await takeAgentMove(host.ctx.storage, host.env, turn);
     if (move && "failed" in move && pending.kind === "completed") {
       const finalText = (pending.payload as { finalText?: string }).finalText ?? "";
@@ -1235,6 +1321,9 @@ const completeAgentTurn = async (
       daemonDirectory,
       ...(pressure?.resizedTo ? { warm: false } : {}),
       ...(background ? { background } : {}),
+      ...(attempt.agentLost
+        ? await agentLostRelease(host, turn)
+        : await workspaceSaveRelease(host, turn, attempt.result)),
     })
     .catch(() => undefined);
   if (delivered && (await host.ownsExactTurn(turn))) {
@@ -2326,7 +2415,7 @@ export const runAgentAttempt = async (
       ...(claudeAccount ? { claudeAccount } : {}),
       ...(handoffAtTokens !== undefined ? { handoffAtTokens } : {}),
       ...(codeWake ? { codeWake } : {}),
-      resultFields: ["finished", "wakers", "admitted", ...(codeWake ? ["backgroundWork"] : [])],
+      resultFields: ["finished", "wakers", "admitted", "workspaceSave", ...(codeWake ? ["backgroundWork"] : [])],
       ...(turn.scheduled ? { scheduled: true as const } : {}),
       history: args.history,
       ...(cloudSkills ? { skills: cloudSkills } : {}),
@@ -2436,7 +2525,7 @@ export const runAgentAttempt = async (
             teardownPending,
             Date.now() + 1_000,
           );
-          await host.terminateCurrentAgentSession(turn);
+          await host.terminateCurrentAgentSession(turn, { agentLost: true });
           await host.ctx.storage
             .transaction(async (transaction) => {
               if (
@@ -2612,6 +2701,8 @@ export const runAgentAttempt = async (
 type AgentAttemptOutcome = {
   result: AgentExecutorResult;
   oom: boolean;
+  /** The executor exited without a readable result, so it never reported its own save: save, else hold. */
+  agentLost?: true;
   coldContainerStartMs: number;
   restoreMs: number;
 };
@@ -2700,6 +2791,7 @@ const agentAttemptOutcome = (
           checkpointPolicy: "builder_fallback",
         },
         oom: false,
+        agentLost: true,
         coldContainerStartMs,
         restoreMs,
       };
@@ -2729,6 +2821,7 @@ const agentAttemptOutcome = (
       checkpointPolicy: oom ? "preserve_prior" : "builder_fallback",
     },
     oom,
+    agentLost: true,
     coldContainerStartMs,
     restoreMs,
   };
@@ -2770,8 +2863,8 @@ const resolveClaudeCloudAccountValue = (
   if ("missing" in value) {
     throw new AgentTurnError(
       value.email
-        ? `Claude isn't signed in to ${value.email} in your cloud. Sign in under Settings › AI plans (on the phone: the chat settings), or pick another model.`
-        : "No Claude account is signed in in your cloud. Sign in under Settings › AI plans (on the phone: the chat settings), or pick another model.",
+        ? `Claude isn't signed in to ${value.email} in your cloud. Sign in in the Account menu (on the phone: the chat settings), or pick another model.`
+        : "No Claude account is signed in in your cloud. Sign in in the Account menu (on the phone: the chat settings), or pick another model.",
     );
   }
   return value;

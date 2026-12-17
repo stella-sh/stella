@@ -16,6 +16,8 @@ mod dictation;
 #[cfg(target_os = "linux")]
 mod driver_env;
 mod display_watch;
+#[cfg(windows)]
+mod dxbc;
 mod engine;
 mod font_files;
 mod fx;
@@ -43,6 +45,7 @@ mod media;
 mod metrics;
 mod mic;
 mod motion;
+mod open_with;
 mod props;
 mod protocol;
 mod pump;
@@ -248,6 +251,16 @@ pub fn exit_deadline(after: std::time::Duration, code: i32) {
     }
 }
 
+/// Ends the process of an engine with a Bun host. Not through libc's exit on unix: its handlers tear the graphics
+/// driver down while the threads of painted HTML pages still free their WebGL contexts (NVIDIA on Linux crashed there,
+/// seconds into a quit).
+pub fn leave(code: i32) -> ! {
+    #[cfg(unix)]
+    end_process(code);
+    #[cfg(not(unix))]
+    std::process::exit(code)
+}
+
 /// Ends the process once output is flushed, without libc exit handlers: the VM host's threads (JSC GC and JIT workers, the window thread) are still running while static destructors would tear their state down.
 pub fn end_process(code: i32) -> ! {
     use std::io::Write;
@@ -361,7 +374,7 @@ fn end_host_on_signals() {
             }
             signal_host_group(libc::SIGKILL);
         }
-        std::process::exit(128 + sig);
+        leave(128 + sig);
     });
     if let Err(e) = spawned {
         eprintln!("stella-engine: no quit-signal thread: {e}");
@@ -748,13 +761,13 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
 /// Windows: render pipelines come from (and new ones go to) an on-disk D3D12 pipeline library
 /// under the launcher root's `cache`, one file per engine build: a launch or GPU wake makes its
 /// pipelines without converting DXBC or running the driver's compiler
-/// (`wgpu::hal::dx12::pipeline_store`; the Vulkan one is in `trim::init`). Files of other builds
+/// (`rune_gpu::dx12::pipeline_store`; the Vulkan one is in `trim::init`). Files of other builds
 /// go. `STELLA_GPU_PIPELINE_CACHE` names the file instead, `0` turns it off.
 #[cfg(windows)]
 fn dx12_pipeline_store() {
     match std::env::var_os("STELLA_GPU_PIPELINE_CACHE") {
         Some(v) if v == "0" => return,
-        Some(path) if !path.is_empty() => return wgpu::hal::dx12::pipeline_store::set_file(path.into()),
+        Some(path) if !path.is_empty() => return rune_gpu::dx12::pipeline_store::set_file(path.into()),
         _ => {}
     }
     let Some(dir) = launcher_root().map(|r| r.join("cache")) else { return };
@@ -764,7 +777,7 @@ fn dx12_pipeline_store() {
         h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
     }
     let name = format!("dx12-pipelines-{h:016x}.bin");
-    wgpu::hal::dx12::pipeline_store::set_file(dir.join(&name));
+    rune_gpu::dx12::pipeline_store::set_file(dir.join(&name));
     let _ = std::thread::Builder::new().name("dx12-pipelines-tidy".into()).spawn(move || {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let other = entry.file_name().to_string_lossy().into_owned();
@@ -806,23 +819,22 @@ fn main() {
         let root = std::env::args().nth(2).unwrap_or_else(rune_root);
         std::process::exit(js_modules::graph_status(std::path::Path::new(&root)));
     }
+    // Both warm-up paths run before App::compositor installs the WGSL compiler.
+    rune_gpu::register_wgsl_compiler();
     #[cfg(windows)]
-    dx12_pipeline_store();
+    {
+        dx12_pipeline_store();
+        // Register before either the headless cache warm-up or normal GPU startup.
+        dxbc::register();
+    }
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
     // Windows Defender's binary scan and the D3D12 per-exe shader cache DB (a window never shown);
     // on Linux the driver's per-executable shader cache (NVIDIA's), with no window or display.
     #[cfg(any(windows, target_os = "linux"))]
     if std::env::args().nth(1).as_deref() == Some("--warm-gpu-cache") {
-        #[cfg(windows)]
-        {
-            mod dxbc {
-                include!("dxbc/wgpu_dxbc_table.rs");
-            }
-            rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
-        }
         let ok = rune::warm_gpu_cache_with(fx::Comp::warm_cache).is_ok();
         #[cfg(windows)]
-        wgpu::hal::dx12::pipeline_store::save();
+        rune_gpu::dx12::pipeline_store::save();
         std::process::exit(if ok { 0 } else { 1 });
     }
     #[cfg(all(target_os = "linux", feature = "webview"))]
@@ -844,15 +856,6 @@ fn main() {
     }
     #[cfg(unix)]
     catch_quit_signals();
-    // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
-    // them with FXC on the window thread; Rune's own come with Rune.
-    #[cfg(windows)]
-    {
-        mod dxbc {
-            include!("dxbc/wgpu_dxbc_table.rs");
-        }
-        rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
-    }
     metrics::mark_process_start();
     windows::seed_appearance();
     let last_frame = (cfg!(any(windows, target_os = "linux", target_os = "macos"))
@@ -886,7 +889,7 @@ fn main() {
     let boot = spawn_ts();
     boot_probe::mark(if js_host::active() { "vm-up" } else { "host-spawned" });
     {
-        rune::render::warm_gpu(wgpu::Features::empty());
+        rune::render::warm_gpu(rune_gpu::Features::empty());
         let root = rune_root();
         for rel in ["ui/theme/fonts/manrope.ttf", "ui/theme/fonts/mona-sans.ttf"] {
             if let Ok(bytes) = font_files::load(&format!("{root}/{rel}")) {
@@ -940,6 +943,10 @@ fn main() {
     let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
+        None => app,
+    };
+    let app = match release_gpu_minimized_after() {
+        Some(after) => app.release_gpu_when_minimized(after),
         None => app,
     };
     // A visible window nobody touches lands its decorative loops, then holds its last frame
@@ -1073,13 +1080,24 @@ fn main() {
         }
     })
     .run();
+    #[cfg(unix)]
+    leave(0);
 }
 
 fn release_gpu_after() -> Option<std::time::Duration> {
-    const DEFAULT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-    match std::env::var("STELLA_RUNE_RELEASE_GPU_AFTER_S").ok().and_then(|s| s.trim().parse::<f64>().ok()) {
+    secs_from_env("STELLA_RUNE_RELEASE_GPU_AFTER_S", std::time::Duration::from_secs(5 * 60))
+}
+
+/// How long the window stays minimized before its GPU goes: long enough that minimizing for a moment costs nothing.
+fn release_gpu_minimized_after() -> Option<std::time::Duration> {
+    secs_from_env("STELLA_RUNE_RELEASE_GPU_MINIMIZED_AFTER_S", std::time::Duration::from_secs(30))
+}
+
+/// The seconds `key` sets (0 never), or `default`.
+fn secs_from_env(key: &str, default: std::time::Duration) -> Option<std::time::Duration> {
+    match std::env::var(key).ok().and_then(|s| s.trim().parse::<f64>().ok()) {
         Some(secs) if secs == 0.0 => None,
-        Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(DEFAULT)),
-        None => Some(DEFAULT),
+        Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(default)),
+        None => Some(default),
     }
 }

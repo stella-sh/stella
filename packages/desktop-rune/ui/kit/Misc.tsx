@@ -260,7 +260,7 @@ export function MotifIllustration({
     return undefined;
   }, [animate, art, motif]);
   return (
-    <box w={art} h={art} shrink={false} inert>
+    <box w={art} h={art} shrink={false} inert a11yHidden>
       <MotifArt id={`${id}-back`} motif={motif} layer="back" art={art} live={animate} />
       <box
         absolute={{ left: (art * spot[0]) / 100, top: (art * spot[1]) / 100 }}

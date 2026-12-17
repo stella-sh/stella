@@ -1,3 +1,7 @@
+import { splitFastMode } from "@stella/contracts/agent-engine";
+import type { ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
+import type { LocalCronPayload } from "@stella/contracts/scheduling";
+import { getModelPickerDisplayLabel } from "@/global/settings/lib/model-defaults";
 import type { ScheduleTiming } from "@stella/contracts/schedule-notice";
 import { isEventIdle, type ScheduleEventSource } from "@stella/contracts/schedule-triggers";
 
@@ -83,4 +87,14 @@ export const localizeTimingClocks = (timing: ScheduleTiming, locale: string): Sc
     return { ...timing, ...(timing.from ? { from: localClocks(timing.from, locale) } : {}), ...(timing.to ? { to: localClocks(timing.to, locale) } : {}) };
   }
   return timing;
+};
+
+/** The model a schedule's agent runs on, when it has one of its own. */
+export const scheduleModelText = (payload: LocalCronPayload, t: Translate): string | undefined => {
+  if ((payload.kind !== "task" && payload.kind !== "watch") || !payload.model) return undefined;
+  if (!payload.threadId && payload.route !== "agent") return undefined;
+  const [reference, effort] = splitFastMode(payload.model).reference.split(/:(?=(?:low|medium|high|xhigh|max)$)/u) as [string, ReasoningEffortLevel?];
+  const name = /^claude(-code)?$/u.test(reference) ? "Claude Code" : getModelPickerDisplayLabel(reference, new Map()).replace(/^.* · /u, "");
+  const label = name.slice(name.indexOf("/") + 1);
+  return effort ? `${label} ${t(`settings.reasoningEffort.${effort}`)}` : label;
 };

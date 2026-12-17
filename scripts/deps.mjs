@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { ensurePatchedDeps } from "./check-patched-deps.mjs";
+import { detachSharedModules } from "./lib/own-modules.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -42,6 +43,8 @@ if (!full) {
 args.push(...extra);
 
 const env = { ...process.env };
+
+if (detachSharedModules(repoRoot)) console.log("[deps] This checkout shared another one's node_modules; installing its own.");
 
 console.log(`[deps] bun ${args.join(" ")}`);
 const result = spawnSync("bun", args, { cwd: repoRoot, env, stdio: "inherit" });

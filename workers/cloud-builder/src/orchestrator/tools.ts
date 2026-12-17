@@ -1,3 +1,4 @@
+import { publishCloudFiles } from "../publish-cloud-files.js";
 import { ORCHESTRATOR_CODE_ONLY_TOOLS } from "@stella/contracts/code-nested-tools";
 import type { IntegrationConnection } from "@stella/contracts/backend/integrations";
 import { AgentHome } from "../agent-home.js";
@@ -239,6 +240,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       ...createCloudXTools(toolContext.ownerInternal),
       createCloudViewTool({
         reviews: this.viewReviews,
+        publishLinks: (paths) => publishCloudFiles(this.env, turn, "", paths).catch(() => undefined),
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,

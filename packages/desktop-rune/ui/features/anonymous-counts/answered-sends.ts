@@ -4,7 +4,8 @@ import type { JournalRecord, JournalTurnRecord } from "@stella/contracts/convers
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { isSafeguardBlock, isSafeguardBlockText } from "@stella/contracts/safeguard-block";
 import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
-import { messageErrorOutcome, type MessageOutcome } from "@stella/contracts/telemetry/anonymous-counts";
+import { engineFailureMarkOf } from "@stella/contracts/engine-failure-marks";
+import { isMessageDiagnostic, type MessageDiagnostic, messageErrorOutcome, type MessageOutcome } from "@stella/contracts/telemetry/anonymous-counts";
 import { classifyStellaProviderError, turnErrorCause } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { userMessageEventId } from "@/features/cloud/sent-message-ids";
 import { uiState } from "@/platform/ui-state";
@@ -18,6 +19,7 @@ type Send = {
   journalId?: string;
   accepted?: Promise<boolean>;
   outcome?: Outcome;
+  diagnostic?: MessageDiagnostic;
   answeredBy?: AnswerEngine;
 };
 
@@ -52,16 +54,17 @@ export const resumeLocalSends = async (conversationId: string, entries: readonly
   }
 };
 
-const settle = (send: Send, outcome: Outcome, answeredBy?: AnswerEngine): void => {
+const settle = (send: Send, outcome: Outcome, answeredBy?: AnswerEngine, diagnostic?: MessageDiagnostic): void => {
   if (!send.outcome) {
     send.outcome = outcome;
+    send.diagnostic = diagnostic;
     send.answeredBy = answeredBy;
   }
   if (!send.accepted || waiting.get(send.sendId) !== send) return;
   waiting.delete(send.sendId);
   const result = send.outcome;
   void send.accepted.then(async () => {
-    const taken = await recordAnonymousCountNow({ type: "message_result", sendId: send.origin ?? send.sendId, outcome: result, ...(send.answeredBy ? { answeredBy: send.answeredBy } : {}) });
+    const taken = await recordAnonymousCountNow({ type: "message_result", sendId: send.origin ?? send.sendId, outcome: result, ...(send.diagnostic ? { diagnostic: send.diagnostic } : {}), ...(send.answeredBy ? { answeredBy: send.answeredBy } : {}) });
     if (taken && result === "answered") uiState.setItem("stella:anonymous-counts:first-reply", "1");
   });
 };
@@ -101,13 +104,33 @@ const NETWORK_CAUSES = new Set([
   "unable_to_connect", "socket_closed", "failed_to_open_socket", "fetch_failed", "socket_hang_up", "premature_close", "unexpected_eof",
 ]);
 
+const errorDiagnostic = (error?: string): MessageDiagnostic => {
+  const mark = engineFailureMarkOf(error ?? "");
+  const diagnostic = mark?.engine === "antigravity" ? `agy-${mark.reason}` : undefined;
+  return isMessageDiagnostic(diagnostic) ? diagnostic : "model-error";
+};
+
+const sendDiagnostic = (result: PiSendResult): MessageDiagnostic | undefined => {
+  if (result.status === "no_reply") return result.reason;
+  if (result.status !== "unanswered") return;
+  switch (result.reason) {
+    case "model_error": return errorDiagnostic(result.detail);
+    case "faulted": case "interrupted": return result.reason;
+    case "restart_limit": return "restart-limit";
+  }
+};
+
 const failed = (error?: string): Outcome => {
   if (isSafeguardBlockText(error)) return "blocked:content-blocked";
   const code = turnErrorCause(error).split(":").at(-1);
   if (code === "budget_exhausted" || /spending budget is exhausted/i.test(error ?? "")) return "usage:billing";
   if (code && NETWORK_CAUSES.has(code)) return "technical:network";
   const { kind } = classifyStellaProviderError(error);
-  return kind === "unknown" ? "no_reply" : messageErrorOutcome(kind);
+  // A CLI warning can be a Google-side execution problem too. Do not infer an account wall from its shape.
+  if (kind === "provider-access" && errorDiagnostic(error) === "agy-warning" && !error?.includes("Google refused this Gemini request")) return "no_reply";
+  // Unlike an unmarked error, these identify a confirmed engine failure, not a possibly deliberate quiet turn.
+  if (kind === "unknown" && !["agy-empty-result", "agy-spawn-failed", "agy-process-ended", "agy-result-error"].includes(errorDiagnostic(error))) return "no_reply";
+  return messageErrorOutcome(kind);
 };
 
 export const localSendOutcome = (result: PiSendResult): Outcome => {
@@ -133,7 +156,7 @@ export const noteChatEvents = (conversationId: string, events: readonly PiChatEv
     const send = waiting.get(event.requestId);
     if (!send || send.conversationId !== conversationId) continue;
     if (event.type === "send_moved") send.journalId = event.userMessageId;
-    else settle(send, localSendOutcome(event.result), event.result.status === "answered" ? event.result.answeredBy : undefined);
+    else settle(send, localSendOutcome(event.result), event.result.status === "answered" ? event.result.answeredBy : undefined, sendDiagnostic(event.result));
   }
 };
 
@@ -197,6 +220,8 @@ export const noteJournalRecords = async (conversationId: string, records: readon
   }
   for (const turn of turns.values()) {
     const outcome = turn.terminal && journalOutcome(turn, turn.terminal);
-    if (outcome) for (const send of turn.sends) settle(send, outcome, outcome === "answered" ? turn.answeredBy : undefined);
+    if (!outcome) continue;
+    const diagnostic = outcome !== "no_reply" ? undefined : turn.visible ? "journal-partial" : turn.error ? errorDiagnostic(turn.error) : "journal-empty";
+    for (const send of turn.sends) settle(send, outcome, outcome === "answered" ? turn.answeredBy : undefined, diagnostic);
   }
 };

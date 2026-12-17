@@ -17,7 +17,7 @@
  * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
-import { viewDriveHrefPath, viewDrivePicturePath, viewHrefProblem } from "./links";
+import { viewDriveHrefPath, viewDriveMediaPath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -38,6 +38,10 @@ export type HtmlViewInit = {
   live?: boolean;
   /** The sandboxed Rune game player reports a startup error instead of leaving a blank canvas. */
   game?: boolean;
+  mediaDocument?: string;
+  watchPreloads?: boolean;
+  hostMedia?: boolean;
+  mediaLabels?: { offline: string; failed: string; retry: string };
 };
 
 /** What the page sends. */
@@ -45,7 +49,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string; next: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
-  | { type: "stella:view-drive-src"; id: number; src: string }
+  | { type: "stella:view-drive-src"; id: number; src: string; document?: string }
   | { type: "stella:game-error"; message: string }
   | { type: "stella:view-ready"; height?: number };
 
@@ -102,14 +106,14 @@ export function htmlViewProblems(source: string): string[] {
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b/iu.test(source)) problems.push("WebSocket doesn't work in a view; use stella.fetch.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
-  // link must name a Drive file, a picture a Drive image.
+  // link must name a Drive file, a source a Drive image, video or audio file.
   const stellaLinks = new Set<string>();
   for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
     const value = match[3]!;
     if (value.includes("{")) continue;
     const problem = match[1]!.toLowerCase() === "href"
       ? viewHrefProblem(value)
-      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+      : viewDriveMediaPath(value) ? null : `src "${value.slice(0, 80)}" needs stella://drive/<path> of a visible image, video or audio file.`;
     if (problem) stellaLinks.add(problem);
   }
   problems.push(...[...stellaLinks].slice(0, 5));
@@ -183,7 +187,8 @@ ${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><sc
  * the page opens natively: keep the tag as written and every `<` in the JSON escaped.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
-  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
+  const watchPreloads = /\bnew\s+(?:Audio|Image)\s*\(/u.test(html);
+  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript({ ...init, watchPreloads })}</script>`;
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);
@@ -298,35 +303,198 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
-  // Drive files (stella://drive/<path>): pictures get a link the host gives (only on the owner's own
-  // surfaces; elsewhere they stay unloaded), and pressed links open in Stella's file preview.
+  // Resolve media added in markup or by a script. Signed links never enter this document.
   var DRIVE = /^\s*stella:\/\/drive\//i;
-  var driveUrls = {};
-  var driveAsked = {};
-  var drivePending = {};
+  var driveUrls = Object.create(null);
+  var driveAsked = Object.create(null);
+  var drivePending = Object.create(null);
   var driveNext = 1;
-  function showDriveImage(img, src) {
-    var url = driveUrls[src];
-    if (!url || img.getAttribute("src") !== src) return;
-    img.setAttribute("src", url);
+  function clearNotice(el) {
+    if (!el || !el.__driveNote) return;
+    el.__driveNote.remove();
+    el.__driveNote = null;
+    el.style.display = el.__driveDisplay;
   }
-  function driveImage(img) {
-    var src = img && img.getAttribute ? img.getAttribute("src") : null;
-    if (!src || !DRIVE.test(src)) return;
-    if (Object.prototype.hasOwnProperty.call(driveUrls, src)) return showDriveImage(img, src);
+  function unavailable(target, src) {
+    var el = String(target.tagName).toLowerCase() === "source" ? target.parentNode : target;
+    if (!el || !el.parentNode || el.__driveNote) return;
+    var labels = init.mediaLabels || {};
+    var note = document.createElement("button");
+    note.type = "button";
+    var offline = /^\s*stella:\/\/drive\/\.linked\//i.test(src);
+    note.textContent = ((offline ? labels.offline : labels.failed) || "File offline or unavailable.") + " " + (labels.retry || "Retry");
+    note.style.cssText = "display:block;width:100%;min-height:56px;padding:12px;border:0;border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:14px system-ui;white-space:normal;cursor:pointer";
+    el.parentNode.insertBefore(note, el);
+    el.__driveDisplay = el.style.display;
+    el.style.display = "none";
+    el.__driveNote = note;
+    note.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearNotice(el);
+      if (init.hostMedia) {
+        // A fresh slot makes the parent re-resolve even an unchanged source.
+        slots.delete(slotIds.get(el));
+        slotIds.delete(el);
+        hostMedia(el);
+      } else {
+        delete driveUrls[src];
+        if (target.getAttribute("src") !== src) target.setAttribute("src", src);
+        else driveSource(target, "src");
+      }
+    });
+  }
+  // The web sandbox has an opaque origin. Only the trusted parent loads the file,
+  // painting it over a transparent layout placeholder. No URL or pixels cross back.
+  var slots = new Map(), slotIds = new WeakMap(), lastLayout = "", layoutFrame = 0;
+  // The browser chooses picture/srcset candidates (including sizes, density,
+  // media and type). Even a blocked custom-scheme request sets currentSrc.
+  var hasBackgrounds = false, scanFrame = 0;
+  function scanBackgrounds() {
+    scanFrame = 0;
+    var nodes = document.querySelectorAll("body,body *");
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!slotIds.has(node) && !/^(img|video|audio|picture|source)$/.test(node.localName) && background(node)) hostMedia(node, true);
+    }
+    relayout();
+  }
+  function background(el) {
+    var value = getComputedStyle(el).backgroundImage;
+    CSS_URL.lastIndex = 0;
+    var match = CSS_URL.exec(value);
+    return match && (match[1] || match[2] || match[3]);
+  }
+  function scanSoon() {
+    if (hasBackgrounds && !scanFrame) scanFrame = requestAnimationFrame(scanBackgrounds);
+  }
+  function layout() {
+    layoutFrame = 0;
+    var items = [];
+    slots.forEach(function (el, id) {
+      if (!el.isConnected) { observer.unobserve(el); slots.delete(id); slotIds.delete(el); return; }
+      var tag = el.localName, source = el.getAttribute("src"), poster = el.getAttribute("poster");
+      var bg = !/^(img|video|audio)$/.test(tag);
+      if (bg) { tag = "img"; source = background(el); poster = null; }
+      else if (tag === "img" && el.currentSrc && (el.srcset || el.parentNode.localName === "picture")) source = el.currentSrc;
+      else if (!source && tag !== "img") {
+        var child = el.querySelector("source[src]");
+        if (child) source = child.getAttribute("src");
+      }
+      if (!DRIVE.test(source) && !DRIVE.test(poster)) {
+        observer.unobserve(el);
+        slots.delete(id);
+        slotIds.delete(el);
+        if (!bg) el.style.opacity = "";
+        return;
+      }
+      var r = el.getBoundingClientRect(), style = getComputedStyle(el);
+      items.push({ id: id, tag: tag, src: source, poster: poster, muted: el.muted,
+        x: r.x, y: r.y, w: r.width, h: style.visibility === "hidden" ? 0 : r.height,
+        background: bg, behindText: bg && !!el.textContent.trim(),
+        fit: bg ? (style.backgroundSize === "contain" ? "contain" : "cover") : style.objectFit, radius: parseFloat(style.borderRadius) || 0 });
+    });
+    var data = JSON.stringify(items);
+    if (data !== lastLayout) {
+      lastLayout = data;
+      toHost({ type: "stella:view-media-layout", document: init.mediaDocument, items: items });
+    }
+  }
+  function relayout() { if (!layoutFrame) layoutFrame = requestAnimationFrame(layout); }
+  var observer;
+  if (init.hostMedia) {
+    observer = new ResizeObserver(relayout);
+    observer.observe(document.documentElement);
+    window.addEventListener("scroll", relayout, true);
+    window.addEventListener("resize", relayout);
+    window.addEventListener("resize", scanSoon);
+    document.addEventListener("error", function (event) {
+      var el = event.target;
+      if (el.localName === "img" && DRIVE.test(el.currentSrc)) hostMedia(el);
+    }, true);
+    window.addEventListener("load", relayout, true);
+  }
+  function hostMedia(el, bg) {
+    if (el.localName === "source") el = el.parentNode;
+    if (el && el.localName === "picture") el = el.querySelector("img");
+    if (!el || (!bg && !/^(img|video|audio)$/.test(el.localName))) return;
+    var id = slotIds.get(el);
+    if (!id) { id = driveNext++; slotIds.set(el, id); }
+    slots.set(id, el);
+    if (!bg) el.style.opacity = "0";
+    observer.observe(el);
+    relayout();
+  }
+  function showDriveMedia(el, attr, src) {
+    if (attr === "sheet" || attr === "style" || attr === "srcset") {
+      if (driveUrls[src]) driveList(el, attr, true);
+      return;
+    }
+    var url = driveUrls[src];
+    if (el.getAttribute(attr) !== src) return;
+    if (!url) { if (attr === "src") unavailable(el, src); return; }
+    if (attr === "src") el.addEventListener("error", function () {
+      if (el.getAttribute(attr) === url && (el.error || el.complete && !el.naturalWidth || el.localName === "source")) unavailable(el, src);
+    });
+    if (attr === "poster") el.removeAttribute(attr); // WebKit retains a failed poster until removed
+    el.setAttribute(attr, url);
+    if (String(el.tagName).toLowerCase() === "source" && el.parentNode && typeof el.parentNode.load === "function") el.parentNode.load();
+  }
+  function driveSource(el, attr) {
+    var src = el.getAttribute(attr);
+    if (!src || !DRIVE.test(src)) { if (init.hostMedia && slots.size) relayout(); return; }
+    if (init.hostMedia) return hostMedia(el);
+    if (driveUrls[src]) return showDriveMedia(el, attr, src);
+    askDrive(el, attr, src);
+  }
+  function askDrive(el, attr, src) {
     var id = drivePending[src];
-    if (id) { driveAsked[id].imgs.push(img); return; }
-    id = driveNext++;
-    drivePending[src] = id;
-    driveAsked[id] = { src: src, imgs: [img] };
-    try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+    if (!id) {
+      id = driveNext++;
+      drivePending[src] = id;
+      driveAsked[id] = { src: src, targets: [] };
+      try { toHost({ type: "stella:view-drive-src", id: id, src: src, document: init.mediaDocument }); } catch (e) {}
+    }
+    driveAsked[id].targets.push({ el: el, attr: attr });
+  }
+  // Only substitute inside actual media sinks. Never rewrite a script, the data it
+  // reads or a link. Re-read on reply: a script may already have changed the list.
+  var CSS_URL = /url\(\s*(?:"(stella:\/\/drive\/[^"]+)"|'(stella:\/\/drive\/[^']+)'|(stella:\/\/drive\/[^\s)]+))\s*\)/gi;
+  var CANDIDATE = /(?:^|,)\s*(stella:\/\/drive\/[^\s,]+)/gi;
+  function driveList(el, attr, apply) {
+    var text = attr === "sheet" ? el.textContent : el.getAttribute(attr);
+    if (!text || !/stella:\/\/drive\//i.test(text)) return;
+    var images = attr === "srcset";
+    if (init.hostMedia) {
+      if (images) hostMedia(el);
+      else { hasBackgrounds = true; scanSoon(); }
+      return;
+    }
+    var next = text.replace(images ? CANDIDATE : CSS_URL, function (match, a, b, c) {
+      var src = images ? a : a || b || c;
+      if (driveUrls[src]) return match.replace(src, driveUrls[src]);
+      if (!apply) askDrive(el, attr, src);
+      return match;
+    });
+    if (next === text) return;
+    if (attr === "sheet") el.textContent = next;
+    else el.setAttribute(attr, next);
+  }
+  function driveMedia(el) {
+    if (!el || !el.getAttribute) return;
+    var tag = String(el.tagName).toLowerCase();
+    if (tag === "style") driveList(el, "sheet");
+    driveList(el, "style");
+    if (tag === "img" || tag === "source") driveList(el, "srcset");
+    if (tag === "video") driveSource(el, "poster");
+    if (tag === "img" || tag === "video" || tag === "audio" || tag === "source") driveSource(el, "src");
   }
   function driveImagesIn(node) {
     if (!node || node.nodeType !== 1) return;
-    if (node.tagName && String(node.tagName).toLowerCase() === "img") driveImage(node);
+    driveMedia(node);
     if (node.querySelectorAll) {
-      var found = node.querySelectorAll("img[src]");
-      for (var i = 0; i < found.length; i++) driveImage(found[i]);
+      var found = node.querySelectorAll("img,video,audio,source,style,[style]");
+      for (var i = 0; i < found.length; i++) driveMedia(found[i]);
     }
   }
   function watchDriveImages() {
@@ -335,11 +503,44 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
-        if (r.type === "attributes") driveImage(r.target);
+        if (init.hostMedia && slots.size) relayout();
+        if (hasBackgrounds && (r.type === "childList" || r.attributeName === "class")) scanSoon();
+        if (r.attributeName === "class") continue;
+        if (r.type === "characterData") {
+          if (r.target.parentNode && r.target.parentNode.localName === "style") driveList(r.target.parentNode, "sheet");
+          continue;
+        }
+        if (r.target.localName === "style") { driveList(r.target, "sheet"); continue; }
+        if (r.type === "attributes" && r.attributeName === "style") { driveList(r.target, "style"); continue; }
+        if (r.type === "attributes") {
+          var elem = r.target.localName === "source" ? r.target.parentNode : r.target;
+          clearNotice(elem);
+          driveMedia(r.target);
+        }
         else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
-    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: init.hostMedia ? ["src", "poster", "style", "srcset", "class"] : ["src", "poster", "style", "srcset"] });
+  }
+  // A preload may never enter the document. Observe just those constructor
+  // instances, not every element created by every View. Their normal load,
+  // decode and playback still run in the platform media element.
+  function watchPreloads(name) {
+    var ctor = window[name];
+    if (typeof ctor !== "function") return;
+    window[name] = new Proxy(ctor, { construct: function (target, args, klass) {
+      var el = Reflect.construct(target, args, klass);
+      var changes = new MutationObserver(function () {
+        if (!el.isConnected) driveMedia(el);
+      });
+      changes.observe(el, { attributes: true, attributeFilter: ["src", "srcset"] });
+      if (name === "Audio" && typeof args[0] === "string" && DRIVE.test(args[0])) driveMedia(el);
+      return el;
+    }});
+  }
+  if (init.watchPreloads && !init.hostMedia && typeof Proxy === "function" && typeof MutationObserver === "function") {
+    watchPreloads("Image");
+    watchPreloads("Audio");
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
@@ -389,14 +590,24 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
           applyInsets();
         }
         return true;
+      case "stella:view-media-size": {
+        var el = slots.get(m.id);
+        if (!el || !/^(img|video|audio)$/.test(el.localName)) return true;
+        if (m.error) unavailable(el, m.src);
+        else if (m.width > 0 && m.height > 0) {
+          el.style.aspectRatio = m.width + " / " + m.height;
+          if (el.localName === "img" && !el.hasAttribute("width") && !el.hasAttribute("height")) el.setAttribute("width", m.width);
+        }
+        relayout();
+        return true;
+      }
       case "stella:view-drive-src": {
         var asked = driveAsked[m.id];
         if (!asked) return true;
         delete driveAsked[m.id];
         delete drivePending[asked.src];
-        if (typeof m.url !== "string" || !/^(?:stella-view-picture:\/\/localhost\/|https:\/\/stella-view-picture\.localhost\/)[0-9a-f]+$/i.test(m.url)) return true;
-        driveUrls[asked.src] = m.url;
-        for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
+        if (typeof m.url === "string" && /^(?:http:\/\/127\.0\.0\.1:\d+\/|stella-view-(?:picture|media):\/\/localhost\/|https:\/\/stella-view-(?:picture\.localhost|media\.invalid)\/)[0-9a-f]{48}$/i.test(m.url)) driveUrls[asked.src] = m.url;
+        for (var n = 0; n < asked.targets.length; n++) showDriveMedia(asked.targets[n].el, asked.targets[n].attr, asked.src);
         return true;
       }
     }
@@ -809,7 +1020,11 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
     record: record,
     transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
-    openDrive: function (path) { return call("drive.open", [String(path === undefined || path === null ? "" : path)]).then(function () {}); },
+    openDrive: function (path) {
+      path = String(path == null ? "" : path);
+      for (var src in driveUrls) if (driveUrls[src] === path) { path = src.trim(); break; }
+      return call("drive.open", [path]).then(function () {});
+    },
   };
   document.addEventListener("click", function (event) {
     if (event.defaultPrevented) return;

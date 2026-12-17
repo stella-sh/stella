@@ -4,6 +4,7 @@ import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
 import { takeEndedCommands, writeBackgroundExitLog } from "./runner/background-exit-wake.js";
 import { redactSecureValues } from "./shared/secure-value-redaction.js";
+import { driveOpenFolder, serveDriveOpens } from "./drive-sync/drive-open.js";
 import {
   createRunnerContext,
   getConfiguredModel,
@@ -148,10 +149,13 @@ export const createStellaHostRunner = (
   const context = createRunnerContext(options);
   context.toolHost.setToolCallHooks(context.hookEmitter);
   process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
+  // Where the code tool and agent shells ask for Drive files kept online only (drive-sync/drive-open.ts).
+  process.env.STELLA_DRIVE_OPEN_DIR = driveOpenFolder(context.stellaDataDir);
   let staged = Boolean(options.activation);
   let driveSyncStopped = false;
   let driveSyncHandle: import("./drive-sync/drive-sync.js").DriveSync | null = null;
   let driveSyncStartPromise: Promise<void> | null = null;
+  let driveOpens: { stop: () => Promise<void> } | null = null;
   const resolveDriveAuth = () => {
     const baseUrl = context.state?.backendUrl?.trim();
     const authToken = context.state?.authToken?.trim();
@@ -172,7 +176,7 @@ export const createStellaHostRunner = (
     // here open, and one kept online only is reported as needing a connection.
     if (!resolveDriveAuth() && context.state.hasConnectedAccount !== true) return;
     driveSyncStartPromise = Promise.all([import("./drive-sync/drive-sync.js"), import("./drive-sync/drive-access.js")])
-      .then(([{ startDriveSync }, { setDriveAccess }]) => {
+      .then(async ([{ startDriveSync }, { setDriveAccess }]) => {
         if (driveSyncStopped) return;
         const sync = startDriveSync({
           stellaDataDir: context.stellaDataDir,
@@ -183,7 +187,12 @@ export const createStellaHostRunner = (
           onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
         });
         driveSyncHandle = sync;
-        setDriveAccess({ folder: sync.folder, drive: sync });
+        const access = { folder: sync.folder, drive: sync };
+        setDriveAccess(access);
+        driveOpens = await serveDriveOpens(access, driveOpenFolder(context.stellaDataDir)).catch((error: unknown) => {
+          console.warn("[drive-open] not serving:", error instanceof Error ? error.message : String(error));
+          return null;
+        });
       })
       .catch((error: unknown) => {
         driveSyncStartPromise = null;
@@ -202,6 +211,7 @@ export const createStellaHostRunner = (
       driveSyncStopped = true;
       await driveSyncStartPromise?.catch(() => undefined);
       if (driveSyncHandle) (await import("./drive-sync/drive-access.js")).setDriveAccess(null);
+      await driveOpens?.stop();
       await driveSyncHandle?.stop();
     },
   };

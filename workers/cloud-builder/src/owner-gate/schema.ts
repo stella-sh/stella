@@ -4,6 +4,9 @@ const DISPATCH_STATE_LIST = DISPATCH_STATES.map((state) => `'${state}'`).join(
   ", ",
 );
 
+/** A dispatch kept only as its idempotency key: a replay of the key is answered as withdrawn, never run again. */
+export const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
+
 export const DISPATCH_STATE_CHECK = `CHECK (state IN (${DISPATCH_STATE_LIST}))`;
 
 export const dispatchesTableDdl = (name: string): string =>

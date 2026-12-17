@@ -71,6 +71,7 @@ const startOnDesktop = async (
                 ...(input.agent.topTier ? { topTier: true as const } : {}),
                 ...(input.agent.noReport ? { noReport: true as const } : {}),
                 ...(input.agent.agentType ? { agentType: input.agent.agentType } : {}),
+                ...(input.agent.model ? { model: input.agent.model } : {}),
               },
             }
           : {}),
@@ -115,7 +116,7 @@ const startInCloud = async (
             ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
             ...(input.agent.noReport ? { noReport: true as const } : {}),
             ...(input.agent.agentType ? { agentType: input.agent.agentType } : {}),
-            ...(input.agent.cloudModel && !input.agent.agentType ? { model: input.agent.cloudModel } : {}),
+            ...(!input.agent.agentType && (input.agent.cloudModel ?? input.agent.model) ? { model: input.agent.cloudModel ?? input.agent.model } : {}),
             ...(input.reservation ? { reservation: input.reservation } : {}),
           },
         }

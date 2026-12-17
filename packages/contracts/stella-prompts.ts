@@ -23,6 +23,7 @@ export type StellaPromptEnvironment = "desktop" | "cloud";
 export type StellaPromptRenderContext = Readonly<{
   env: StellaPromptEnvironment;
   tools: ReadonlySet<string>;
+  agentGpu?: boolean;
 }>;
 
 export const STELLA_PROMPT_FENCE_TOOLS = [
@@ -142,6 +143,10 @@ const conditionHolds = (
     ? condition.env === context.env
     : context.tools.has(condition.name) !== condition.negated;
 
+// Inline agent capabilities describe delegation, not tools the orchestrator can call.
+export const renderAgentGpuClause = (source: string, available: boolean): string =>
+  source.replace(/<!-- agent:gpu -->(.*?)<!-- \/agent:gpu -->/gu, available ? "$1" : "");
+
 export const renderStellaPrompt = (
   source: string,
   context: StellaPromptRenderContext,
@@ -181,5 +186,5 @@ export const renderStellaPrompt = (
     output.push(line);
     droppedSinceLastLine = false;
   }
-  return output.join("\n");
+  return renderAgentGpuClause(output.join("\n"), context.agentGpu === true);
 };

@@ -1,3 +1,4 @@
+import { crewWorldName, unplacedTeam } from "../slack/scope.js";
 import { builderServiceSecrets } from "../secret-rotation.js";
 import { CONVERSATION_IMAGES_ROOT } from "../conversation-images.js";
 import type { LegacyDirectoryBackup as DirectoryBackup } from "../sandbox-client.js";
@@ -53,6 +54,8 @@ import {
   sweepR2Prefix,
 } from "./shared/keys.js";
 import { ownerGateStub, released, releasingStub } from "../rpc-release.js";
+import { normalizeWorldPath } from "../world/path.js";
+import { storedViewPath } from "../world/view.js";
 import { busyWorldResponse } from "../world-busy.js";
 
 
@@ -206,6 +209,42 @@ export const purgeNativeStateForWorkspace = async (
   return { deleted, keys: keys.length };
 };
 
+const destroyOwnerSandboxes = async (env: Env, ownerId: string): Promise<void> => {
+  const agents = await ownerGateStub(env.OWNER_GATES, ownerId).agentContainers();
+  for (const sandboxId of [...agents, await worldSandboxId(ownerId)]) {
+    await releasingStub(env.Sandbox.getByName(sandboxId.toLowerCase())).destroy();
+  }
+};
+
+/** Do this before wiping either Slack's D1 bindings or the owner's conversation list.
+ * Those are our retry journal for crew worlds, including the fallback world assigned
+ * to a Slack conversation whose team binding could not be resolved. Saves and forks
+ * share the same SQLite database and R2 prefix as their containing world. */
+export const deleteOwnerWorlds = async (
+  env: Env,
+  ownerId: string,
+  conversations: string[],
+): Promise<boolean> => {
+  // Stop every backup producer before sweeping, including for worlds other than the primary.
+  await destroyOwnerSandboxes(env, ownerId);
+  const { results } = env.DB ? await env.DB.prepare(
+    `SELECT team_id, conversation_id FROM slack_threads WHERE owner_id = ?
+     UNION SELECT team_id, NULL FROM slack_installations WHERE owner_id = ? OR setup_owner_id = ?
+     UNION SELECT team_id, NULL FROM slack_identities WHERE owner_id = ?`,
+  ).bind(ownerId, ownerId, ownerId, ownerId).all<{ team_id: string; conversation_id: string | null }>() : { results: [] };
+  const teams = new Set(results.map((row) => row.team_id));
+  const threads = new Set(conversations);
+  for (const row of results) if (row.conversation_id) threads.add(row.conversation_id);
+  for (const id of threads) teams.add(await unplacedTeam(id));
+  const worlds = [await worldName(ownerId)];
+  for (const team of teams) worlds.push(await crewWorldName(ownerId, team));
+  for (const world of worlds) {
+    if (!(await releasingStub(env.WORLDS.getByName(world)).deleteWorkspace())) return false;
+    const swept = await sweepR2Prefix(env.BACKUP_BUCKET, dependencyBackupPrefix(world));
+    if (!swept.done) return false;
+  }
+  return true;
+};
 export const purgeOwnerStorage = async (
   env: Env,
   ownerId: string,
@@ -311,10 +350,8 @@ export const purgeOwnerStorage = async (
   await (async (): Promise<void> => {
     const store = "sandbox-dependencies";
     try {
-      const agents = await ownerGateStub(env.OWNER_GATES, ownerId).agentContainers();
-      for (const sandboxId of [...agents, await worldSandboxId(ownerId)]) {
-        await releasingStub(env.Sandbox.getByName(sandboxId.toLowerCase())).destroy();
-      }
+      if (request.mode === "delete") return; // deleteOwnerWorlds already swept every world.
+      await destroyOwnerSandboxes(env, ownerId);
       const world = await worldName(ownerId);
       await releasingStub(env.WORLDS.getByName(world)).forgetContainerState();
       const swept = await sweepR2Prefix(
@@ -442,6 +479,24 @@ const parseWorldPush = (
   };
 };
 
+// Existing sandboxes retry 503s (including step=start) nine times. At 25 MiB/s
+// each 108 s window covers ~2.6 GiB. Keep ample margin to Bun's 300 s deadline.
+const verifyUpload = async (
+  stub: ReturnType<Env["WORLDS"]["getByName"]>, sha256: string, uploadId: string, atStart = false,
+): Promise<Response> => {
+  const until = Date.now() + 108_000;
+  do {
+    const status = await stub.verifyR2Upload({ sha256, uploadId, until });
+    if (status === "stored") return json(atStart ? { exists: true } : { stored: true });
+    if (status === "gone") return json({ error: "World blob upload is gone." }, 409);
+    if (status === "invalid") return json({ error: "World blob integrity check failed; resend the file." }, 409);
+    if (status === "busy") await scheduler.wait(1_000);
+  } while (Date.now() < until);
+  const response = json({ error: "World blob verification is still in progress." }, 503);
+  response.headers.set("Retry-After", "1");
+  return response;
+};
+
 const handleWorldUpload = async (
   request: Request,
   env: Env,
@@ -454,7 +509,9 @@ const handleWorldUpload = async (
     if (step === "start" && request.method === "POST") {
       const size = Number(params.get("size"));
       const partBytes = Number(params.get("partBytes"));
-      return json(await stub.beginR2Upload({ sha256, size, partBytes }));
+      const state = await stub.beginR2Upload({ sha256, size, partBytes });
+      if ("checking" in state) return await verifyUpload(stub, sha256, state.checking, true);
+      return json(state);
     }
     if (step === "part" && request.method === "PUT") {
       const target = await stub.r2UploadTarget(sha256);
@@ -477,7 +534,8 @@ const handleWorldUpload = async (
         part = await upload.uploadPart(partNumber, request.body.pipeThrough(new FixedLengthStream(length)));
       } catch (error) {
         if (!isMissingMultipartUpload(error)) throw error;
-        if (!(await env.WORLDS_BUCKET.head(target.r2Key))) {
+        // Another completion may be checking the now-assembled object.
+        if (!await env.WORLDS_BUCKET.head(target.r2Key)) {
           await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
         }
         return json({ error: "World blob upload is gone." }, 409);
@@ -504,25 +562,18 @@ const handleWorldUpload = async (
         if (!etag) return json({ error: `World blob part ${partNumber} is missing.` }, 409);
         parts.push({ partNumber, etag });
       }
-      let completedSize: number;
+      // Completion can succeed even when its reply was lost. Only the bytes of
+      // this immutable upload key prove the requested hash, not size or ETags.
       try {
-        completedSize = (await env.WORLDS_BUCKET.resumeMultipartUpload(target.r2Key, target.uploadId).complete(parts)).size;
+        await env.WORLDS_BUCKET.resumeMultipartUpload(target.r2Key, target.uploadId).complete(parts);
       } catch (error) {
-        const head = await env.WORLDS_BUCKET.head(target.r2Key);
-        if (!head) {
+        if (!await env.WORLDS_BUCKET.head(target.r2Key)) {
           if (!isMissingMultipartUpload(error)) throw error;
           await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
           return json({ error: "World blob upload is gone." }, 409);
         }
-        completedSize = head.size;
       }
-      if (completedSize !== target.size) {
-        await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
-        return json({ error: "World blob size did not match; the file changed while it was sent." }, 422);
-      }
-      return (await stub.finishR2Upload({ sha256, uploadId: target.uploadId }))
-        ? json({ stored: true })
-        : json({ error: "World blob upload is gone." }, 409);
+      return await verifyUpload(stub, sha256, target.uploadId);
     }
     return json({ error: "Malformed world blob upload." }, 400);
   } catch (error) {
@@ -593,32 +644,73 @@ const serveWorldRoute = async (
   if (action.kind === "blob") {
     if (request.method !== "GET")
       return json({ error: "Method not allowed." }, 405);
-    const location = await stub.blobLocation(action.sha256);
-    if (!location) return json({ error: "World blob was not found." }, 404);
-    if (location.r2Key) {
-      const range = singleByteRange(request.headers.get("range"), location.size);
-      if (range === "unsatisfiable") {
-        return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    const batch = new URL(request.url).searchParams.get("batch");
+    if (batch !== null) {
+      const requested = [action.sha256, ...batch.split(",")];
+      if (requested.length > 64 || requested.some((sha) => !/^[0-9a-f]{64}$/u.test(sha)) || request.headers.has("range")) {
+        return json({ error: "Malformed world blob batch." }, 400);
       }
-      const object = await env.WORLDS_BUCKET.get(location.r2Key, range ? { range } : {});
-      if (!object || !("body" in object)) return json({ error: "World blob was not found." }, 404);
-      return new Response(object.body, {
-        status: range ? 206 : 200,
+      let download;
+      try {
+        download = await stub.download(requested);
+      } catch (error) {
+        if (errorMessage(error).includes("World download exceeds")) return json({ error: "Batch too large." }, 413);
+        throw error;
+      }
+      if (!download) return json({ error: "World blob was not found." }, 404);
+      return new Response(download.body, {
         headers: {
           "content-type": "application/octet-stream",
-          "content-length": String(range ? range.length : location.size),
-          "accept-ranges": "bytes",
-          ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
+          "x-stella-world-batch": "1",
           "cache-control": "private, no-store",
         },
       });
     }
-    const blob = await stub.exportBlob(action.sha256);
-    if (!blob) return json({ error: "World blob was not found." }, 404);
-    return new Response(blob.body, {
+    const missing = async () => {
+      const response = json({ error: "World blob was not found." }, 404);
+      // Never treat a missing current file as success. Restore clients can
+      // skip only a version confirmed superseded in their own live view.
+      const encoded = request.headers.get("x-stella-world-deferred");
+      if (encoded) {
+        let path;
+        try {
+          const local = normalizeWorldPath(decodeURIComponent(encoded));
+          path = view ? storedViewPath(view, local) : local;
+          if (path) normalizeWorldPath(path);
+        } catch {
+          return response;
+        }
+        if (path && (await stub.stat(path))?.sha256 !== action.sha256) {
+          response.headers.set("x-stella-world-superseded", "1");
+        }
+      }
+      return response;
+    };
+    const location = await stub.blobLocation(action.sha256);
+    if (!location) return missing();
+    const range = singleByteRange(request.headers.get("range"), location.size);
+    if (range === "unsatisfiable") {
+      return new Response(null, { status: 416, headers: { "content-range": `bytes */${location.size}` } });
+    }
+    // Immutable standalone keys can bypass the store, including for small
+    // files. A move may retire the key between lookup and GET. Resolve the
+    // hash again on a miss, including when it now points into a pack.
+    const get = (key?: string) => key
+      ? env.WORLDS_BUCKET.get(key, range ? { range } : {})
+      : stub.exportBlob(action.sha256, range ?? undefined);
+    let object = await get(location.r2Key);
+    if (!object && location.r2Key) {
+      const current = await stub.blobLocation(action.sha256);
+      if (current && current.size === location.size) object = await get(current.r2Key);
+    }
+    if (!object || !("body" in object)) return missing();
+    return new Response(object.body, {
+      status: range ? 206 : 200,
       headers: {
         "content-type": "application/octet-stream",
-        "content-length": String(blob.size),
+        "content-length": String(range ? range.length : location.size),
+        "accept-ranges": "bytes",
+        ...(range ? { "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${location.size}` } : {}),
         "cache-control": "private, no-store",
       },
     });

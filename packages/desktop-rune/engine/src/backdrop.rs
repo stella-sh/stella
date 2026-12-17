@@ -77,12 +77,12 @@ pub fn forget(alive: impl Fn(u32) -> bool) {
 }
 
 struct Wait {
-    device: wgpu::Device,
+    device: rune_gpu::Device,
     done: Arc<AtomicBool>,
     since: Instant,
 }
 
-pub fn await_readback(device: &wgpu::Device, done: Arc<AtomicBool>) {
+pub fn await_readback(device: &rune_gpu::Device, done: Arc<AtomicBool>) {
     static POLLER: OnceLock<Option<Mutex<Sender<Wait>>>> = OnceLock::new();
     let poller = POLLER.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Wait>();
@@ -102,7 +102,7 @@ pub fn await_readback(device: &wgpu::Device, done: Arc<AtomicBool>) {
                 }
                 waits.retain(|w| {
                     if !w.done.load(Ordering::Acquire) {
-                        let _ = w.device.poll(wgpu::PollType::Poll);
+                        let _ = w.device.poll(rune_gpu::PollType::Poll);
                     }
                     !w.done.load(Ordering::Acquire) && w.since.elapsed() < PATIENCE
                 });

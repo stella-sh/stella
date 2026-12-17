@@ -1,7 +1,7 @@
 import { memo, useCallback, useId, useState, type ReactNode } from "react";
 import { fontSize, useTokens } from "../theme";
 import { ComposerAddButton, ComposerSubmitButton, ComposerTextarea, type ComposerTextareaProps } from "./ComposerPrimitives";
-import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, composerShellLook, MIN_COMPOSER_SHELL_HEIGHT, upperBoundPrintableAsciiLineWidth } from "./Composer";
+import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, composerShellLook, INPUT_MAX_H, MIN_COMPOSER_SHELL_HEIGHT, upperBoundPrintableAsciiLineWidth } from "./Composer";
 
 const LINE = fontSize.md * 1.5;
 const PILL_INPUT_PAD_X = 4;
@@ -11,6 +11,7 @@ const SHELL_SPRING = { dur: 0.35, bounce: 0 };
 export type ComposerShellProps = {
   value: string;
   dictationPartial?: string;
+  dictating?: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder?: string;
@@ -29,7 +30,7 @@ export type ComposerShellProps = {
   lines?: number;
 };
 
-export const ComposerShell = memo(function ComposerShell({ value, dictationPartial, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, toolbar, keys, onKey, marks, lines }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, dictationPartial, dictating, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, toolbar, keys, onKey, marks, lines }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
@@ -81,9 +82,11 @@ export const ComposerShell = memo(function ComposerShell({ value, dictationParti
               id={id}
               value={value}
               dictationPartial={dictationPartial}
+              dictating={dictating}
               placeholder={placeholder}
               disabled={disabled}
               minH={expanded ? 36 : 28}
+              maxH={INPUT_MAX_H}
               {...(lines !== undefined ? { minLines: lines } : {})}
               pt={expanded ? 10 : 3.5}
               pb={expanded ? 2 : 3.5}

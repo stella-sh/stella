@@ -50,6 +50,8 @@ export type AgentTurnTerminalResult = {
   finished?: true;
   admitted?: string[];
   backgroundWork?: AgentBackgroundWork;
+  /** Only when asked for in resultFields: what the last end-of-turn saves could not save ({} = all saved). */
+  workspaceSave?: { world?: string; drive?: string };
   checkpointPolicy?: "preserve_prior" | "builder_fallback";
   usage: { inputTokens: number; outputTokens: number; llmCalls: number };
   checkpointMs?: number;

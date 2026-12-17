@@ -3,6 +3,7 @@ import type { MessagePort } from "node:worker_threads";
 import { browserWorkerApiSource } from "../browser-use/worker-api-source.js";
 import type { installBrowserWorkerApi } from "../browser-use/worker-api.js";
 import { installConnectWorkerApi } from "../connectors/connect-worker-api.js";
+import { installDriveOpenHook } from "../drive-sync/drive-open-hook.js";
 import type {
   BrowserMethod,
   ConnectMethod,
@@ -17,6 +18,7 @@ import type {
 const nodeReplWorkerMain = async (
   installBrowserApi: typeof installBrowserWorkerApi | null,
   installConnectApi: typeof installConnectWorkerApi,
+  installDriveHook: typeof installDriveOpenHook,
 ) => {
   const dynamicImport = new Function(
     "specifier",
@@ -191,6 +193,10 @@ const nodeReplWorkerMain = async (
     }
   }
   lockValue(processBuiltin, "mainModule", undefined);
+  installDriveHook(kernelRequire("node:fs") as typeof import("node:fs"), path, fileURLToPath, {
+    folder: ipcProcess.env.STELLA_DRIVE,
+    requests: ipcProcess.env.STELLA_DRIVE_OPEN_DIR,
+  });
   syncBuiltinESMExports();
 
   const isBlockedModuleSpecifier = (specifier: unknown): boolean => {
@@ -2049,6 +2055,7 @@ const nodeReplWorkerMain = async (
 
 let cachedWorkerMainSource: string | null = null;
 let cachedConnectApiSource: string | null = null;
+let cachedDriveHookSource: string | null = null;
 let cachedSourceWithoutBrowser: string | null = null;
 let cachedBrowserApiKey: string | null = null;
 let cachedSourceWithBrowser: string | null = null;
@@ -2056,8 +2063,9 @@ let cachedSourceWithBrowser: string | null = null;
 export const createNodeReplWorkerSource = (includeBrowserApi = true): string => {
   cachedWorkerMainSource ??= nodeReplWorkerMain.toString();
   cachedConnectApiSource ??= installConnectWorkerApi.toString();
+  cachedDriveHookSource ??= installDriveOpenHook.toString();
   if (!includeBrowserApi) {
-    cachedSourceWithoutBrowser ??= `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})(null, (${cachedConnectApiSource})).catch((error) => setImmediate(() => { throw error; }))`;
+    cachedSourceWithoutBrowser ??= `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})(null, (${cachedConnectApiSource}), (${cachedDriveHookSource})).catch((error) => setImmediate(() => { throw error; }))`;
     return cachedSourceWithoutBrowser;
   }
   const browserSource = browserWorkerApiSource();
@@ -2065,6 +2073,6 @@ export const createNodeReplWorkerSource = (includeBrowserApi = true): string => 
     return cachedSourceWithBrowser;
   }
   cachedBrowserApiKey = browserSource;
-  cachedSourceWithBrowser = `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})((${browserSource}), (${cachedConnectApiSource})).catch((error) => setImmediate(() => { throw error; }))`;
+  cachedSourceWithBrowser = `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})((${browserSource}), (${cachedConnectApiSource}), (${cachedDriveHookSource})).catch((error) => setImmediate(() => { throw error; }))`;
   return cachedSourceWithBrowser;
 };

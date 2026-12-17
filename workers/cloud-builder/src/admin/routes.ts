@@ -1,3 +1,4 @@
+import { historyPage } from "./history-storage.js";
 import { isBillingPlan, type BillingPlan } from "@stella/contracts/billing-plans";
 import { OWNER_ENFORCEMENT_STATUSES, type OwnerEnforcementStatus } from "@stella/contracts/gateway/usage";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
@@ -5,6 +6,8 @@ import { bearerCredential } from "../../../shared/bearer.js";
 import { fail, json } from "../http/response.js";
 import { fixedWorkSha256SecretEqual } from "../service-bearer.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { driveObjectPage } from "./drive-objects.js";
+import { contentPage } from "./content-storage.js";
 import { adminAccessDenied } from "./access.js";
 
 type AdminEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "DB" | "WORLDS" | "ORCHESTRATOR_SESSIONS" | "BUILD_SESSIONS">;
@@ -73,6 +76,9 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
   const owner = await ownerGate(env, ownerId);
   if (owner.response) return owner.response;
   const { snapshot } = owner;
+  const failover = await ownerInternal(env, ownerId, "engines.accountFailover", {});
+  if (failover instanceof Response) return failover;
+  if (!failover.ok) return failRpc(failover);
   const [billing, freeComputer, risk] = await Promise.all([
     owner.gate.billingAccess(),
     owner.gate.freeComputer(),
@@ -89,13 +95,32 @@ const lookup = async (url: URL, env: AdminEnv): Promise<Response> => {
     enforcement: snapshot.enforcement ?? { status: "ok" },
     billing,
     freeComputer,
+    accountFailover: failover.value,
     risk: risk ?? null,
   });
+};
+
+const auditDrive = async (url: URL, env: AdminEnv): Promise<Response> => {
+  const params = url.searchParams;
+  const ownerId = ownerIdOf(params.get("ownerId"));
+  const page = driveObjectPage(params);
+  if (!ownerId || params.getAll("ownerId").length !== 1 || !page) return fail(400, "Invalid owner, cursor or paths option.");
+  return json(await ownerGateStub(env.OWNER_GATES, ownerId).driveObjectReport(page));
 };
 
 const storage = async (url: URL, env: AdminEnv): Promise<Response> => {
   const ownerId = ownerIdOf(url.searchParams.get("ownerId"));
   if (!ownerId) return fail(400, "Missing ownerId.");
+  if (url.searchParams.has("history")) {
+    const page = historyPage(url.searchParams);
+    if (!page) return fail(400, "Invalid history table or row range.");
+    return json(await ownerGateStub(env.OWNER_GATES, ownerId).historyStorageReport(page));
+  }
+  if (url.searchParams.has("content")) {
+    const page = contentPage(url.searchParams);
+    if (!page) return fail(400, "Invalid content table or row range.");
+    return json(await ownerGateStub(env.OWNER_GATES, ownerId).contentStorageReport(page));
+  }
   const drive = await ownerInternal(env, ownerId, "drive.usage", {});
   if (drive instanceof Response) return drive;
   if (!drive.ok) return failRpc(drive);
@@ -251,6 +276,22 @@ const billingPlan = async (request: Request, env: AdminEnv): Promise<Response> =
   });
   console.log(JSON.stringify({ event: "admin_billing_plan", ownerId, plan: plan || null, usageMode: usageMode || null }));
   return json(await owner.gate.billingAccess());
+};
+
+/** Lets one account's cloud work move to another login it has connected at a usage limit. */
+const accountFailover = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const body = await readBody(request);
+  const ownerId = ownerIdOf(body?.ownerId);
+  if (!ownerId) return fail(400, "Missing ownerId.");
+  const on = body?.on;
+  if (typeof on !== "boolean") return fail(400, "on must be true or false.");
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
+  if (!note) return fail(400, "Missing note.");
+  const response = await ownerInternal(env, ownerId, "preferences.setAccountFailover", { on });
+  if (response instanceof Response) return response;
+  if (!response.ok) return failRpc(response);
+  console.log(JSON.stringify({ event: "admin_account_failover", ownerId, on, note }));
+  return json({ ownerId, accountFailover: response.value });
 };
 
 const billingCredit = async (request: Request, env: AdminEnv): Promise<Response> => {
@@ -607,9 +648,30 @@ const crewDriveSpaces = async (env: AdminEnv): Promise<Response> => {
 };
 
 const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, url: URL, env: AdminEnv) => Promise<Response> }> = {
+  "/api/admin/gpu/drain": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const mode = (await readBody(request))?.mode;
+      if (mode !== "status" && mode !== "all" && mode !== "vast" && mode !== "runpod" && mode !== "off") {
+        return fail(400, "Expected mode: status, all, vast, runpod or off.");
+      }
+      const { fleet } = await import("../gpu/settings.js");
+      return json(await fleet(env as Cloudflare.Env).drain(mode === "status" ? undefined : mode));
+    },
+  },
   "/api/admin/slack/crew-drive-spaces": { method: "POST", run: (_request, _url, env) => crewDriveSpaces(env) },
   "/api/admin/owners/lookup": { method: "GET", run: (_request, url, env) => lookup(url, env) },
   "/api/admin/owners/top": { method: "GET", run: (_request, url, env) => top(url, env) },
+  "/api/admin/owners/drive-objects": { method: "GET", run: (_request, url, env) => auditDrive(url, env) },
+  "/api/admin/owners/repair-deleted-content": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const body = await readBody(request);
+      const ownerId = ownerIdOf(body?.ownerId);
+      if (!ownerId || body?.confirm !== "repair-deleted-content") return fail(400, "Owner and confirmation required.");
+      return json(await ownerGateStub(env.OWNER_GATES, ownerId).repairDeletedContent());
+    },
+  },
   "/api/admin/owners/storage": { method: "GET", run: (_request, url, env) => storage(url, env) },
   "/api/admin/owners/agent-invariants": { method: "GET", run: (_request, url, env) => agentInvariantsReport(url, env) },
   "/api/admin/owners/agent-thread": { method: "GET", run: (_request, url, env) => agentThreadEvents(url, env) },
@@ -630,6 +692,7 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     run: async (_request, url, env) => (await import("./costs.js")).costsReport(url, db(env)),
   },
   "/api/admin/owners/enforcement": { method: "POST", run: (request, _url, env) => enforcement(request, env) },
+  "/api/admin/owners/account-failover": { method: "POST", run: (request, _url, env) => accountFailover(request, env) },
   "/api/admin/billing/plan": { method: "POST", run: (request, _url, env) => billingPlan(request, env) },
   "/api/admin/billing/credit": { method: "POST", run: (request, _url, env) => billingCredit(request, env) },
   "/api/admin/billing/free-computer": { method: "POST", run: (request, _url, env) => billingFreeComputer(request, env) },

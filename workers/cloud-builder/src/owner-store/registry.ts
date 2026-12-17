@@ -48,6 +48,7 @@ export type OwnerHost = {
     outcome: import("@stella/contracts/turn-plane/placement").AgentMessageDeviceOutcome | "unreachable" | "timeout";
   }>;
   askDeviceConsent(input: { deviceId: string; requestedAt: number }): void;
+  isDeviceOnline(deviceId: string): boolean;
   relayDeviceRequest(input: {
     deviceId: string;
     method: import("@stella/contracts/turn-plane/device-requests").DeviceRequestMethod;
@@ -132,7 +133,7 @@ export type OwnerHost = {
     execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
   }): Promise<void>;
   startScheduledTurn(input: ScheduledTurnStart): Promise<ScheduledTurnStarted>;
-  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[] }>;
+  purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[]; progressed?: boolean }>;
 };
 
 export type LocalAgentMessage = {
@@ -142,6 +143,7 @@ export type LocalAgentMessage = {
   messageId: string;
   text: string;
   sender?: AgentInputSender;
+  model?: string;
 };
 
 export type HarnessAgentControl = {
@@ -172,7 +174,7 @@ export type ScheduledTurnStart = {
   ownDevice?: true;
   requiredCapabilities?: import("@stella/contracts/turn-plane/placement").ExecutionCapability[];
   execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
-  agent?: { description: string; ownPlan?: true; topTier?: true; cloudModel?: string; noReport?: true; agentType?: "messages" };
+  agent?: { description: string; ownPlan?: true; topTier?: true; model?: string; cloudModel?: string; noReport?: true; agentType?: "messages" };
   reservation?: import("@stella/contracts/turn-plane/turn-start").CloudPiAgentReservation;
 };
 
@@ -258,6 +260,9 @@ export type OwnerContext = {
   jobs: OwnerJobs;
   env: Cloudflare.Env;
   storage: DurableObjectStorage;
+  /** Only set on the history object, never on the owner's gate. */
+  historyPrefix?: string;
+  waitUntil?(promise: Promise<void>): void;
   now: number;
 };
 
@@ -312,6 +317,8 @@ export type ViewDef<K extends ViewName> = {
   clock?: boolean;
   scopes?: (args: ViewArgs<K>) => readonly ViewScope[];
   read: (ctx: OwnerViewContext, args: ViewArgs<K>) => ViewResult<K>;
+  /** Return undefined to take the synchronous hot path. Deferred reads send full values. Declare every invalidating table in tables. */
+  readAsync?: (ctx: OwnerViewContext, args: ViewArgs<K>) => Promise<ViewResult<K>> | undefined;
 };
 
 export type JobDef = {
@@ -330,7 +337,10 @@ export type OwnerPurgeMode = "reset" | "delete";
 export type PurgeDef = (
   ctx: OwnerContext,
   mode: OwnerPurgeMode,
-) => { pending: boolean } | Promise<{ pending: boolean }>;
+) => PurgeResult | Promise<PurgeResult>;
+
+/** progressed: this pass got through a bounded slice and the next should follow at once, not after a backoff. */
+export type PurgeResult = { pending: boolean; progressed?: boolean };
 
 export type OwnerDomain = {
   name: string;

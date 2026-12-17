@@ -73,8 +73,7 @@
         "add": "Hinzufügen",
         "attachFiles": "Dateien anhängen…",
         "capture": "Bildschirmfoto",
-        "showStella": "Bildschirm aufnehmen",
-        "chooseFiles": "Dateien auswählen"
+        "showStella": "Bildschirm aufnehmen"
       },
       "agentCompletion": {
         "openNamedThread": "Aufgabe öffnen: {title}",
@@ -1592,7 +1591,9 @@
         "proUsage": "2,5-fache Nutzung von Plus",
         "maxUsage": "5-fache Nutzung von Plus",
         "manyTasks": "Viele Aufgaben gleichzeitig ausführen",
-        "pooled": "Ein Budget für alles, in jeder Mischung. Pro und Max vervielfachen das ganze Budget."
+        "trial": "Einmaliges Testguthaben",
+        "gpu": "Cloud-GPUs mieten",
+        "pooled": "Miete Cloud-GPUs nach Verfügbarkeit. Jede Sekunde wird zum Anbieterpreis abgerechnet, zuerst über dein gemeinsames Tarifbudget, dann über vorhandenes Prepaid-Guthaben."
       },
       "credit": {
         "title": "Zusatzguthaben",
@@ -1714,10 +1715,10 @@
     "providerError": {
       "chooseModel": "Modell auswählen",
       "upgrade": "Upgrade",
-      "openAiPlans": "KI-Abos öffnen",
+      "openAiPlans": "Kontomenü öffnen",
       "chatGptMissing": {
         "title": "Melde dich auf diesem Computer bei ChatGPT an",
-        "description": "Für dein ausgewähltes ChatGPT-Modell musst du hier bei ChatGPT angemeldet sein. Melde dich unter Einstellungen › KI-Abos an oder wähle ein anderes Modell."
+        "description": "Für dein ausgewähltes ChatGPT-Modell musst du hier bei ChatGPT angemeldet sein. Melde dich über das Kontomenü an oder wähle ein anderes Modell."
       },
       "keyNeeded": {
         "title": "Anbieterschlüssel erforderlich",
@@ -1743,7 +1744,7 @@
       },
       "chatGptAuth": {
         "title": "Melde dich erneut bei ChatGPT an",
-        "description": "ChatGPT hat die Anmeldung dieses Computers beendet. Melde dich unter KI-Abos erneut an oder wähle ein anderes Modell."
+        "description": "ChatGPT hat die Anmeldung dieses Computers beendet. Melde dich über das Kontomenü erneut an oder wähle ein anderes Modell."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT lässt Stella mit diesem Konto nicht zu",
@@ -1759,7 +1760,7 @@
       },
       "geminiLogin": {
         "title": "Gemini ist auf diesem Computer abgemeldet",
-        "description": "Melde dich unter Einstellungen › KI-Abos mit Google an oder wähle ein anderes Modell."
+        "description": "Melde dich über das Kontomenü mit Google an oder wähle ein anderes Modell."
       },
       "providerUsageLimit": {
         "title": "Das Limit deines Modellanbieters ist erreicht",
@@ -2551,7 +2552,6 @@
       "handoffFailedBody": "Deine bestehende Stella-Sitzung ist weiterhin aktiv. Du kannst die Anmeldung noch einmal versuchen."
     },
     "integrations": {
-      "connectStellaApp": "Mit der Stella-App verbinden",
       "connectTitle": "Verbinden",
       "connected": "Verbunden",
       "credential": {
@@ -2570,12 +2570,12 @@
       "phoneTitle": "Dein Telefon",
       "signInHeadline": "Melde dich an, um zu starten",
       "signInSub": "Melde dich bei deinem Stella-Konto an, um {provider} zu verbinden.",
-      "signInToConnect": "Melde dich bei Stella an, um zu verbinden",
       "getApp": {
         "appStoreQrAlt": "Scannen, um Stella aus dem App Store zu laden",
         "platformLabel": "Mobile Plattform auswählen",
         "playStoreQrAlt": "Scannen, um Stella bei Google Play herunterzuladen",
-        "title": "App holen"
+        "title": "App holen",
+        "sameAccount": "Verwende auf deinem Handy und diesem Computer dasselbe Stella-Konto."
       }
     },
     "legal": {
@@ -3603,9 +3603,7 @@
         "deletionScheduled": "Dein Konto ist zur Löschung vorgemerkt. Wir schicken dir eine E-Mail, wenn es erledigt ist.",
         "signInBeforeDelete": "Melde dich an, bevor du dein Konto löschst."
       },
-      "signedInToStellaAs": "Bei Stella angemeldet als {email}",
-      "aiManage": "Verwalten",
-      "aiSummary": "Claude, ChatGPT und Gemini"
+      "signedInToStellaAs": "Bei Stella angemeldet als {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Modellauswahl für Assistent",
@@ -3816,56 +3814,23 @@
     },
     "engineAccounts": {
       "active": "Aktiv",
-      "addInCloud": "In der Cloud",
-      "addOnComputer": "Auf diesem Computer",
       "cardIntro": "Nutze das Claude-, ChatGPT- oder Gemini-Abo, das du schon bezahlst.",
       "chatgptBrowserWaiting": "Schließe die Anmeldung bei ChatGPT in deinem Browser ab.",
-      "chatgptCloudSignedIn": "Deine Cloud ist bei ChatGPT angemeldet.",
-      "chatgptComputerSignedIn": "Dieser Computer ist bei ChatGPT angemeldet.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "Auf {place}",
         "automatic": "Standard",
-        "automaticToast": "Jeder Computer nutzt jetzt seine eigene Claude Code-Anmeldung.",
         "chosen": "Ausgewählt",
-        "chosenToast": "{email} wird jetzt auf all deinen Computern und in der Cloud verwendet.",
-        "cliMissing": "Claude Code ist nicht installiert",
         "cloud": "Cloud",
-        "notSignedIn": "Nicht angemeldet",
         "offline": "Offline",
         "otherComputer": "Anderer Computer",
-        "signedInOn": "{place} ist bei Claude angemeldet.",
-        "signedInOnAs": "{place} ist bei Claude als {email} angemeldet.",
         "thisComputer": "{name} (dieser Computer)",
-        "thisComputerUnnamed": "Dieser Computer",
         "unknown": "Hat noch keine Claude Code-Anmeldung gemeldet",
         "ownLogin": "Eigene Anmeldung jedes Computers",
-        "ownLoginHint": "Das Konto, bei dem Claude Code auf dem jeweiligen Computer angemeldet ist",
-        "ownLoginHere": "Claude Code-Anmeldung dieses Computers",
-        "everywhere": "Auf all deinen Computern und in der Cloud",
         "usedOn": "Auf: {places}",
-        "noteEnded": "{place}: Die Anmeldung ist abgelaufen.",
-        "noteEnding": "{place}: Die Anmeldung läuft am {date} ab.",
-        "noteMissingChosen": "{place} ist nicht bei {email} angemeldet.",
         "noteSignedOut": "{place} ist nicht angemeldet.",
         "cloudStart": "Die Cloud",
         "cloudInline": "die Cloud",
-        "thisComputerInline": "dieser Computer",
-        "rowNotChosen": "Nutzt {email}, nicht {chosen}",
-        "rowEnded": "Anmeldung abgelaufen",
-        "rowEnding": "Anmeldung läuft am {date} ab",
-        "automaticHint": "Nutzt das Konto, mit dem Claude Code auf dem jeweiligen Computer bereits angemeldet ist",
-        "chooseNote": "Das gewählte Konto wird auf all deinen Computern und in der Cloud verwendet.",
-        "inUseTitle": "Gerade in Verwendung",
-        "missingChosen": "{email} ist hier nicht angemeldet.",
-        "missingChosenFallback": "{email} ist hier nicht angemeldet, daher wird die eigene Anmeldung verwendet.",
-        "ownLoginNote": "Eigene Claude Code-Anmeldung dieses Computers: {email}",
-        "reasonCloudLogin": "Anmeldung der Cloud",
-        "reasonOtherLogin": "In Stella hinzugefügt",
-        "reasonOwnLogin": "Eigene Claude Code-Anmeldung dieses Computers",
-        "reasonSelected": "In Stella ausgewählt",
-        "noteKeychain": "{place}: Die Anmeldung ist noch gespeichert, aber der Schlüsselbund des Mac findet sie nicht.",
-        "rowKeychain": "Nicht im Schlüsselbund gefunden"
+        "automaticHint": "Nutzt das Konto, mit dem Claude Code auf dem jeweiligen Computer bereits angemeldet ist"
       },
       "claudeLogin": {
         "approve": "Bestätige auf der geöffneten Seite von Anthropic, dann wird die Anmeldung automatisch abgeschlossen.",
@@ -3885,60 +3850,36 @@
       "claudeSyncNote": "Vollständige Claude-Code-Sitzungen, einschließlich Tool-Ausgaben, werden mit Stellas Cloud synchronisiert.",
       "claudeSyncNoteSelfHosted": "Vollständige Claude-Code-Sitzungen, einschließlich Tool-Ausgaben, werden mit deinem Stella-Server synchronisiert.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "Installiere Claude Code auf diesem Computer, um Claude hier zu nutzen.",
       "connecting": "Wird verbunden…",
       "enablePlanUsage": "Nutzung des ChatGPT-Abos aktivieren",
-      "enablePlanUsageCloud": "Nutzung des ChatGPT-Abos in der Cloud aktivieren",
       "errorGeneric": "Das hat nicht geklappt. Versuche es erneut.",
       "finish": "Verbinden",
       "moreLabel": "Optionen für {name}",
       "openChatgptAgain": "ChatGPT erneut öffnen",
       "pasteHintChatgpt": "Kopiere die Adresse der Seite, die ChatGPT öffnet, und füge sie hier ein.",
       "pastePlaceholderUrl": "Adresse hier einfügen",
-      "placeComputer": "Dieser Computer",
-      "placeInUse": "{place}: in Verwendung",
-      "placeSignedIn": "{place}: angemeldet",
-      "placeSignedOut": "{place}: nicht angemeldet",
-      "planUsageOffBody": "Wähle beim Konto „Nutzung des ChatGPT-Abos aktivieren“ oder ein anderes Modell.",
+      "planUsageOffBody": "Klicke im Kontomenü beim jeweiligen Konto auf „Anmelden“ oder wähle ein anderes Modell.",
       "planUsageOffTitle": "Angemeldet, aber die Nutzung des ChatGPT-Abos ist nicht aktiviert",
       "remove": "Entfernen",
       "removed": "Entfernt.",
-      "revokeTitleCloud": "In der Cloud von ChatGPT abgemeldet",
-      "revokeTitleComputer": "Auf diesem Computer abgemeldet",
-      "revokeUnconfirmed": "ChatGPT hat die Abmeldung nicht bestätigt. Du kannst Stella in den ChatGPT-Einstellungen trennen.",
       "signIn": "Anmelden",
       "signInAgain": "Erneut anmelden",
-      "signInCloud": "In der Cloud anmelden",
       "signInComputer": "Auf diesem Computer anmelden",
       "signOut": "Abmelden",
       "signOutCloud": "Von der Cloud abmelden",
       "signOutComputer": "Auf diesem Computer abmelden",
       "signedOut": "Abgemeldet.",
       "signedOutLogin": "Abgemeldete Claude Code-Anmeldung",
-      "statusPlanUsageOff": "Nutzung des ChatGPT-Abos ist nicht aktiviert",
-      "statusReauth": "Melde dich erneut an, um es weiter zu verwenden",
-      "statusReauthCloud": "Melde dich erneut an, um es in der Cloud zu verwenden",
-      "statusReauthComputer": "Melde dich erneut an, um es auf diesem Computer zu verwenden",
-      "useAccount": "Dieses Konto verwenden",
       "inUse": "In Verwendung",
       "use": "Verwenden",
       "notConnected": "Nicht verbunden",
       "manageUsage": "Nutzung verwalten",
-      "detailsLabel": "Alle Konten und Computer",
-      "detailsLabelChatgpt": "Alle Konten",
-      "cloudSwitchAtLimit": "In der Cloud bei einem Nutzungslimit das Konto wechseln",
       "accountsLabel": "Konten",
-      "computersLabel": "Computer",
       "addAccount": "Konto hinzufügen",
-      "whereBoth": "Auf diesem Computer und in der Cloud",
       "whereComputer": "Nur auf diesem Computer",
       "whereCloud": "Nur in der Cloud",
-      "whereNone": "Nicht angemeldet",
-      "stellaModels": "Stellas Modelle",
-      "stellaModelsHint": "Teil deines Stella-Plans",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "Mit Google anmelden",
-      "antigravitySignedIn": "Dieser Computer ist bei Gemini angemeldet.",
       "antigravityHint": "Nutzt dein Google-Abo",
       "antigravityOpened": "Die Anmeldeseite von Google wurde in deinem Browser geöffnet. Melde dich dort an und füge dann den angezeigten Code ein.",
       "antigravityCode": "Den von Google angezeigten Code einfügen",
@@ -3959,7 +3900,7 @@
       "continueWithChatgpt": "Mit ChatGPT fortfahren",
       "planWelcomeTitle": "Du nutzt dein ChatGPT-Abo",
       "planWelcomeBody": "ChatGPT-Anfragen in Stella werden auf dein ChatGPT-Abo angerechnet. Prüfe die Nutzung und lege Stellas Limit in den ChatGPT-Einstellungen fest.",
-      "openAiPlans": "KI-Abos öffnen"
+      "openAiPlans": "Kontomenü öffnen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-Modelle",
@@ -3997,15 +3938,11 @@
       },
       "offline": "Offline",
       "online": "Online",
-      "state": {
-        "asking": "Wartet dort auf Antwort",
-        "declined": "Dort abgelehnt",
-        "enabled": "Nimmt Arbeit an",
-        "notEnabled": "Nicht aktiviert"
-      },
       "thisComputer": "Dieser Computer",
-      "title": "Deine Computer",
-      "unnamed": "Computer"
+      "title": "Arbeit von deinen anderen Geräten",
+      "unnamed": "Computer",
+      "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf den Computern starten, die du einschaltest.",
+      "asking": "Wartet dort auf Antwort"
     },
     "language": {
       "description": "Für die App und Stellas Antworten.",
@@ -4241,7 +4178,8 @@
         "permissions": "Erteile unter macOS Zugriff auf Bedienungshilfen, Bildschirmaufnahme und Mikrofon.",
         "shortcuts": "Ändere die Tastenkürzel für Diktat und Sprache.",
         "speaker": "Wähle den Lautsprecher oder Kopfhörer, über den Stellas Stimme wiedergegeben wird.",
-        "wakeWord": "Hört auf „Hey Stella“ und startet ein Sprachgespräch oder ein Diktat."
+        "wakeWord": "Hört auf „Hey Stella“ und startet ein Sprachgespräch oder ein Diktat.",
+        "connectors": "Erlaube Stella, Gmail, Google Calendar, Google Docs und Google Drive zu nutzen."
       },
       "noResultsBody": "Versuche ein kürzeres oder anderes Wort.",
       "noResultsTitle": "Keine Einstellung passt zu „{query}“",
@@ -4433,10 +4371,6 @@
       "title": "Anonyme Nutzungszahlen senden",
       "description": "Zählt Installationen, tägliche Nutzung und welche Art von KI antwortet. Niemals deine Nachrichten oder Dateien.",
       "error": "Diese Einstellung konnte nicht geändert werden. Versuch es noch einmal."
-    },
-    "thisComputerWork": {
-      "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf diesem Computer starten.",
-      "title": "Arbeit von deinen anderen Geräten"
     },
     "approvalRules": {
       "title": "Ohne Nachfrage erlaubt",
@@ -4678,6 +4612,8 @@
       "updating": "Wird aktualisiert…",
       "afterRecording": "Nach deiner Aufnahme",
       "afterReply": "Wenn Stella fertig geantwortet hat",
+      "whenFree": "Sobald Stella frei ist",
+      "whenIdle": "Wird installiert, sobald der Computer 5 Minuten unbenutzt ist",
       "conflicts": {
         "title": "Dieses Update überschneidet sich mit deinen Änderungen",
         "unsure": "Beim Aktualisieren führt eine Aufgabe sie zusammen",
@@ -4685,7 +4621,7 @@
       },
       "autoUpdate": {
         "label": "Automatische Updates",
-        "detail": "Stella installiert neue Versionen auf all deinen Computern selbst. Updates, die Stella neu starten, warten, bis du zu einer anderen App wechselst."
+        "detail": "Stella installiert neue Versionen auf all deinen Computern von selbst. Solche, die Stella neu starten, warten, bis du 5 Minuten nicht am Computer warst."
       },
       "autoUpdateSaveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden."
     },
@@ -4741,29 +4677,26 @@
       "failedTitle": "Aufnahme nicht möglich"
     },
     "connectors": {
-      "desktopRequired": "Connectors sind in der Stella-Desktop-App verfügbar.",
       "empty": "Noch keine Connectors verfügbar.",
       "loading": "Connectors werden geladen …",
       "noMatches": "Keine Connectors passen zu dieser Suche.",
       "searchLabel": "Connectors durchsuchen",
-      "searchPlaceholder": "Suchen",
       "title": "Connectors",
-      "noMatchesTitle": "Keine Treffer",
-      "noMatchesBody": "Versuche einen anderen Namen.",
       "addAccount": "Weiteres Konto hinzufügen",
       "setPrimary": "Als primär festlegen",
       "primary": "Primär",
       "removeAccountBody": "Stella nutzt dieses Konto dann nicht mehr für {connector}.",
       "removeAccountTitle": "{account} entfernen?",
       "removeAccount": "Entfernen",
-      "on": "Ein",
-      "off": "Aus",
-      "categoryTools": {
-        "one": "{category} · {count} Tool",
-        "other": "{category} · {count} Tools"
-      },
       "accountsLabel": "{connector}-Konten",
-      "genericError": "Etwas ist schiefgelaufen."
+      "genericError": "Etwas ist schiefgelaufen.",
+      "reconnect": "Neu verbinden",
+      "about": {
+        "gmail": "E-Mails suchen, mit Labels versehen, entwerfen und senden.",
+        "googlecalendar": "Termine ansehen und ändern und freie Zeiten finden.",
+        "googledocs": "Dokumente lesen, schreiben und kommentieren.",
+        "googledrive": "Dateien finden, herunterladen und ordnen."
+      }
     },
     "display": {
       "agentThread": {
@@ -5334,8 +5267,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "Tarif & Nutzung",
       "theme": "Theme",
+      "add": "Hinzufügen",
+      "devices": "Geräte",
+      "upgrade": "Upgraden",
+      "managePlan": "Verwalten",
+      "back": "Zurück {when}",
+      "usedUp": "Aufgebraucht",
+      "left": "{percent} übrig",
+      "starterAi": "Starter-KI",
+      "planUsage": "Tarif & Nutzung",
       "phone": "Stella auf deinem Handy"
     },
     "cloudStartup": {
@@ -5359,21 +5300,16 @@
         "offline": "Offline",
         "updating": "Wird aktualisiert",
         "reconnecting": "Verbindet erneut",
-        "notEnabled": "Nicht aktiviert",
         "asking": "Wartet auf Genehmigung",
-        "declined": "Abgelehnt",
         "notReady": "Nicht bereit"
       },
-      "title": "Wo Stella arbeitet",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella konnte nicht umziehen",
       "cloud": "Cloud",
-      "cloudSignIn": "Cloud, Anmelden",
       "computer": "Computer",
       "automatic": "Automatisch",
       "thisComputer": "Dieser Computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Computer aktivieren…"
+      "turnOn": "Einschalten"
     },
     "stellaMenu": {
       "showPet": "Begleiter anzeigen",
@@ -5417,6 +5353,15 @@
       "emptyTitle": "Noch keine Dateien",
       "emptyBody": "Dateien von Stella erscheinen hier.",
       "recentlyDeleted": "Zuletzt gelöscht",
+      "copies": {
+        "title": "Automatische Kopien",
+        "about": "Stella speichert Kopien der in Antworten und Ansichten verlinkten Dateien, damit du sie auf anderen Geräten öffnen kannst.",
+        "empty": "Keine automatischen Kopien in Drive.",
+        "remove": "Kopie entfernen",
+        "removeAll": "Alle Kopien entfernen",
+        "impact": "Die Originaldateien bleiben erhalten. Um die Links erneut zu öffnen, muss das Quellgerät eventuell online sein.",
+        "loadFailed": "Automatische Kopien konnten nicht geladen werden."
+      },
       "otherFiles": "Andere Dateien",
       "otherFilesLabel": "Andere Dateien, {count}",
       "otherFilesTitle": "Code, Protokolle, Archive und der Rest",
@@ -5453,9 +5398,12 @@
     "keys": {
       "shift": "Umschalt"
     },
-    "mediaClipboard": {
-      "encodeFailed": "Bild konnte nicht kodiert werden",
-      "loadFailed": "Bild konnte nicht zum Kopieren geladen werden"
+    "devicesPage": {
+      "worksOn": "Stella arbeitet auf",
+      "withPlan": "Mit einem Abo",
+      "phone": "Handy",
+      "addPhone": "Dein Handy hinzufügen",
+      "addAnotherPhone": "Weiteres Handy hinzufügen"
     }
   },
   "sidebar": {
@@ -5984,6 +5932,9 @@
     "copyImage": "Bild kopieren",
     "copyImageAddress": "Bildadresse kopieren",
     "openWithDefaultApp": "Mit Standard-App öffnen",
+    "openWith": "Öffnen mit",
+    "openWithOther": "Andere…",
+    "rename": "Umbenennen",
     "showInFinder": "Im Finder zeigen",
     "showInExplorer": "Im Datei-Explorer anzeigen",
     "showInFolder": "Übergeordneten Ordner öffnen",
@@ -7472,6 +7423,12 @@
     "needsDesktop": "Für die ChatGPT-Anmeldung auf diesem Computer wird die Stella-Desktop-App benötigt."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "„{name}“ konnte nicht verschoben werden",
+      "renameFailed": "„{name}“ konnte nicht umbenannt werden",
+      "taken": "Dort gibt es schon etwas namens „{name}“.",
+      "movedTo": "Nach {folder} verschoben"
+    },
     "keep": {
       "downloading": "Wird heruntergeladen, um auf diesem Computer zu bleiben",
       "kept": "Auf diesem Computer gespeichert",

@@ -15,6 +15,7 @@ import { showToast, type ToastOptions } from "@/kit";
 import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
 import { modelUnavailableDetailText } from '@/features/chat/turn-notice-text'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
+import { accountMenu } from '@/shell/account-menu/account-menu-store'
 import { planUsageDialog } from '@/global/billing/plan-usage-dialog-store'
 import {
   detectLlmRouteFailure,
@@ -72,12 +73,6 @@ const openModelPicker = () => {
   window.dispatchEvent(new Event(OPEN_MODEL_PICKER_EVENT))
 }
 
-const openAiSettings = () => {
-  void import('@/shell/settings-dialog-store').then(({ settingsDialog }) =>
-    settingsDialog.openAt('ai'),
-  )
-}
-
 const CHATGPT_PROVIDER = 'chatgpt'
 
 const chooseModelAction = () => ({
@@ -111,7 +106,7 @@ const signInAction = () => ({
 
 const openAiPlansAction = () => ({
   label: translateNow('chat.providerError.openAiPlans'),
-  onClick: openAiSettings,
+  onClick: () => accountMenu.open(),
 })
 
 export const isStellaLimitOrAuthReason = (
@@ -373,8 +368,10 @@ export const resolveStellaProviderErrorToast = (
       }
     case 'provider-access':
       return {
-        title: translateNow('chat.providerError.providerAccess.title'),
-        description: translateNow('chat.providerError.providerAccess.description'),
+        title: classification.detail
+          ? translateNow('chat.providerError.couldntAnswer.title')
+          : translateNow('chat.providerError.providerAccess.title'),
+        description: classification.detail ?? translateNow('chat.providerError.providerAccess.description'),
         variant: 'error',
         duration: 9000,
         action: chooseModelAction(),
@@ -392,7 +389,7 @@ export const resolveStellaProviderErrorToast = (
       }
       return {
         title: translateNow('chat.providerError.modelUnavailable.title'),
-        description: translateNow('chat.providerError.modelUnavailable.description'),
+        description: classification.detail ?? translateNow('chat.providerError.modelUnavailable.description'),
         variant: 'error',
         duration: 8000,
         action: chooseModelAction(),

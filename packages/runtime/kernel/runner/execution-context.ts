@@ -97,28 +97,21 @@ const readBillingStatus = async (client: BackendClient): Promise<BillingStatus |
   return await client.read("billing.status", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
 };
 
-const readMediaPlan = async (
-  client: BackendClient | null,
-): Promise<MediaAccess["stella"] | null> => {
-  const status = client ? await readBillingStatus(client) : null;
-  if (!status?.authenticated) return null;
-  return status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan);
-};
-
 export const loadAccountStanding = async (client: BackendClient | null): Promise<AccountStanding | undefined> => {
   const status = client ? await readBillingStatus(client) : null;
   return status?.authenticated && !status.isAnonymous ? status.standing : undefined;
 };
 
-export const loadMediaAccess = async (args: {
+export const loadPlanAccess = async (args: {
   stellaDataDir: string;
   hasConnectedAccount: boolean;
   client: BackendClient | null;
-}): Promise<MediaAccess | undefined> => {
-  const stella = args.hasConnectedAccount ? await readMediaPlan(args.client) : "sign_in";
-  if (!stella) return undefined;
+}): Promise<Pick<ExecutionContextSnapshot, "media" | "agentGpu">> => {
+  const status = args.hasConnectedAccount && args.client ? await readBillingStatus(args.client) : null;
+  if (args.hasConnectedAccount && !status?.authenticated) return {};
+  const stella = !status || status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan);
   const preference = getImageGenerationPreferences(args.stellaDataDir).provider;
-  return {
+  const media: MediaAccess = {
     stella,
     ...(preference !== "stella"
       ? {
@@ -129,6 +122,7 @@ export const loadMediaAccess = async (args: {
         }
       : {}),
   };
+  return { media, ...(status?.agentGpu && !status.isAnonymous ? { agentGpu: true as const } : {}) };
 };
 
 export const loadEmailAccess = async (client: BackendClient | null): Promise<EmailAccess | undefined> => {
@@ -229,15 +223,15 @@ export const loadDeviceExecutionContext = async (args: {
   authToken: string | null;
   client?: BackendClient | null;
   fetchImpl?: typeof fetch;
-  loadMedia?: () => Promise<MediaAccess | undefined>;
+  loadPlan?: () => ReturnType<typeof loadPlanAccess>;
   loadEmail?: () => Promise<EmailAccess | undefined>;
   loadEmotes?: () => Promise<EmoteAccess | undefined>;
   loadMessages?: () => Promise<MessagesAwareness | undefined>;
   loadAlwaysOn?: () => Promise<boolean>;
 }): Promise<ExecutionContextSnapshot> => {
-  const [snapshot, media, email, emotes, messages, alwaysOn] = await Promise.all([
+  const [snapshot, plan, email, emotes, messages, alwaysOn] = await Promise.all([
     loadDevices(args),
-    args.loadMedia?.().catch(() => undefined),
+    args.loadPlan?.().catch(() => undefined),
     args.loadEmail?.().catch(() => undefined),
     args.loadEmotes?.().catch(() => undefined),
     args.loadMessages?.().catch(() => undefined),
@@ -245,7 +239,7 @@ export const loadDeviceExecutionContext = async (args: {
   ]);
   return {
     ...snapshot,
-    ...(media ? { media } : {}),
+    ...plan,
     ...(email ? { email } : {}),
     ...(emotes ? { emotes } : {}),
     ...(messages ? { messages } : {}),

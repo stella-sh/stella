@@ -7,6 +7,7 @@ import type {
   ToolUpdateCallback,
 } from "../types.js";
 
+import { createGpuTool } from "./gpu.js";
 import { createStepsTool } from "./activity.js";
 import { applyPatchTool } from "./apply-patch.js";
 import { editTool } from "./edit.js";
@@ -105,6 +106,7 @@ export const buildBuiltinTools = (
       native,
     }),
   );
+  tools.push(createGpuTool(options));
   tools.push(...createMediaJobTools(native), ...createXTools(native));
   tools.push(
     createMultiToolUseParallelTool({
@@ -160,6 +162,7 @@ export const buildBuiltinTools = (
         ...(lookup ? { lookup } : {}),
         ...(remove ? { remove } : {}),
         ...(options.viewConversationId ? { conversationId: options.viewConversationId } : {}),
+        ...(options.publishViewFiles ? { publishViewFiles: options.publishViewFiles } : {}),
         ...(options.shootView ? { shoot: options.shootView } : {}),
         ...(ownerAuth
           ? {

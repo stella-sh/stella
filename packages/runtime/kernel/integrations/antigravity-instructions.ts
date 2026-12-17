@@ -20,4 +20,3 @@ export const APP_INSTRUCTIONS_PATTERN = new RegExp(`<${INSTRUCTIONS_TAG}>\\n([\\
  * restart…"); read alone, it tells the model the app's agents and commands died.
  */
 export const CLI_RESTARTED_NOTE = `[Note from ${APP_WORD}] The Antigravity CLI process behind this conversation restarted, so a notice after this message may say your subagents and background tasks were stopped due to a server restart. That notice is about work started with Antigravity's own tools. Agents, shells and schedules started with the tools ${APP_WORD} adds are not affected.`;
-export const RETRY_NOTE = `[Note from ${APP_WORD}: your last response attempt was dropped on Google's side before it finished. Carry on from where you were with the last message, without redoing finished steps.]`;

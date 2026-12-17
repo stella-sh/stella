@@ -23,7 +23,20 @@ import { markTurnStep } from "./turn-timing.js";
 
 export type CloudClaudeLoginPost = (route: string, body: unknown) => Promise<Response>;
 
-export type CloudClaudeLoginSync = { profile?: CloudClaudeTurnProfile; close(): Promise<void> };
+export type CloudClaudeLoginSync = {
+  profile?: CloudClaudeTurnProfile;
+  /** Counts the copies of the login this container has put in place for Claude Code. */
+  copies(): number;
+  /**
+   * Anthropic refused the access token a Claude Code run started on (`ran`: `copies()` at its start). Anthropic
+   * revokes the old access token the moment a login is renewed, so when another container renews it, the runs here
+   * are refused until they get the new copy, and Claude Code gives up within seconds. Puts the working copy in
+   * place, waiting for a renewal under way or renewing the login itself when the store has nothing newer. False:
+   * the login itself is refused.
+   */
+  recover(ran: number): Promise<boolean>;
+  close(): Promise<void>;
+};
 
 const RENEW_ROOT = path.join(CLOUD_HOST_STATE, "claude-renew");
 const CHECK_EVERY_MS = 15_000;
@@ -187,7 +200,8 @@ const stageRenewal = async (key: string, lease: string, credentials: string): Pr
   return directory;
 };
 
-const renewWithClaudeCode = async (directory: string, pending: PendingRenewal): Promise<void> => {
+/** True: Claude Code got an answer, so the login works. */
+const renewWithClaudeCode = async (directory: string, pending: PendingRenewal): Promise<boolean> => {
   await prepareCloudClaudeCli();
   const child = spawn(
     "sh",
@@ -248,6 +262,7 @@ const renewWithClaudeCode = async (directory: string, pending: PendingRenewal): 
   child.stdin?.end("go\n");
   const exitCode = await exited;
   note("renew_run", { exitCode });
+  return exitCode === 0;
 };
 
 const unavailableText =
@@ -389,7 +404,7 @@ export const openCloudClaudeLoginSync = async (options: {
     if (first.reason === "missing" || first.reason === "ended") {
       await rm(path.join(directory, ".credentials.json"), { force: true });
       markTurnStep("claudeLoginEnded");
-      return { close: async () => undefined };
+      return { copies: () => 0, recover: async () => false, close: async () => undefined };
     }
     note("use_failed", { reason: first.reason, message: first.message.slice(0, 300) });
     markTurnStep("claudeLoginUnavailable");
@@ -398,7 +413,13 @@ export const openCloudClaudeLoginSync = async (options: {
   if (!("file" in first)) throw new Error(unavailableText);
   let version = first.version;
   let expiresAt = first.expiresAt;
-  if (await writeCredentialsFile(directory, first.file)) markTurnStep("claudeLoginCopied");
+  let copies = 0;
+  const putCopy = async (file: string): Promise<void> => {
+    if (!(await writeCredentialsFile(directory, file))) return;
+    copies += 1;
+    markTurnStep("claudeLoginCopied");
+  };
+  await putCopy(first.file);
   let closed = false;
   let retryAt = 0;
   let unsettled = leftovers.left;
@@ -412,7 +433,7 @@ export const openCloudClaudeLoginSync = async (options: {
     if (answer.version < version) return;
     version = answer.version;
     expiresAt = answer.expiresAt;
-    if (await writeCredentialsFile(directory, answer.file)) markTurnStep("claudeLoginCopied");
+    await putCopy(answer.file);
   };
 
   const keepUsing = async (credentials: string) => {
@@ -420,7 +441,7 @@ export const openCloudClaudeLoginSync = async (options: {
     const renewedTo = claudeAccessExpiry(credentials);
     if (!use || renewedTo === null || (expiresAt !== null && renewedTo <= expiresAt)) return;
     expiresAt = renewedTo;
-    if (await writeCredentialsFile(directory, use)) markTurnStep("claudeLoginCopied");
+    await putCopy(use);
     markTurnStep("claudeLoginCommitPending");
   };
   if (leftovers.kept) await keepUsing(leftovers.kept);
@@ -438,29 +459,31 @@ export const openCloudClaudeLoginSync = async (options: {
     else unsettled = false;
   };
 
-  const renewHolding = async (grant: { lease: string; credentials: string }): Promise<void> => {
+  const renewHolding = async (grant: { lease: string; credentials: string }): Promise<boolean> => {
     markTurnStep("claudeLoginRenewing");
     let renewal: string | undefined;
+    let answered = false;
     try {
       renewal = await stageRenewal(key, grant.lease, grant.credentials);
       ownRenewals.add(renewal);
       const pending = (await readPending(renewal))!;
-      await renewWithClaudeCode(renewal, pending).catch((error: unknown) => {
+      answered = await renewWithClaudeCode(renewal, pending).catch((error: unknown) => {
         note("renew_run_failed", { message: error instanceof Error ? error.message : String(error) });
+        return false;
       });
       for (let attempt = 0; ; attempt += 1) {
         const settled = await settleRenewal(post, renewal, pending);
         if (settled.kind === "committed") {
           await take(settled.answer);
           markTurnStep("claudeLoginRenewed");
-          return;
+          return true;
         }
         if (settled.kind === "settled") break;
         if (attempt + 1 >= COMMIT_ATTEMPTS || closed) {
           note("commit_pending", {});
           await keepUsing(settled.credentials);
           settleLater();
-          return;
+          return answered;
         }
         await sleep(storeBackoff(attempt + 1));
       }
@@ -473,12 +496,15 @@ export const openCloudClaudeLoginSync = async (options: {
       if (renewal) ownRenewals.delete(renewal);
     }
     retryAt = Date.now() + RETRY_AFTER_FAILURE_MS;
+    return answered;
   };
 
-  const renew = async (): Promise<void> => {
+  /** True: the login works, whether or not this renewed it. */
+  const renew = async (refused = false): Promise<boolean> => {
     if (unsettled) {
+      const before = copies;
       await handIn();
-      if (!due()) return;
+      if (refused ? copies > before : !due()) return true;
     }
     const until = Date.now() + WAIT_FOR_RENEWAL_MS;
     let waited = false;
@@ -488,11 +514,10 @@ export const openCloudClaudeLoginSync = async (options: {
       if (answer.ok && "file" in answer) {
         await take(answer);
         if (waited) markTurnStep("claudeLoginRenewedElsewhere");
-        return;
+        return true;
       }
       if (answer.ok && "lease" in answer) {
-        await renewHolding(answer);
-        return;
+        return await renewHolding(answer);
       }
       if (!answer.ok && answer.reason === "busy" && !closed && Date.now() < until) {
         if (!waited) markTurnStep("claudeLoginRenewWait");
@@ -511,7 +536,7 @@ export const openCloudClaudeLoginSync = async (options: {
         markTurnStep("claudeLoginUnavailable");
       }
       retryAt = Date.now() + RETRY_AFTER_FAILURE_MS;
-      return;
+      return false;
     }
   };
 
@@ -525,9 +550,10 @@ export const openCloudClaudeLoginSync = async (options: {
         Effect.andThen(
           Effect.sync(() => {
             if (closed || inflight) return;
-            const work = unsettled && Date.now() >= settleAt ? handIn : due() ? renew : null;
+            const work: (() => Promise<unknown>) | null = unsettled && Date.now() >= settleAt ? handIn : due() ? renew : null;
             if (!work) return;
             inflight = work()
+              .then(() => undefined)
               .catch((error: unknown) => {
                 note("renew_failed", { message: error instanceof Error ? error.message : String(error) });
               })
@@ -541,6 +567,22 @@ export const openCloudClaudeLoginSync = async (options: {
   );
   return {
     ...(profile ? { profile } : {}),
+    copies: () => copies,
+    recover: async (ran) => {
+      await inflight;
+      if (copies > ran) return true;
+      markTurnStep("claudeLoginRefused");
+      const work = renew(true).catch((error: unknown) => {
+        note("recover_failed", { message: error instanceof Error ? error.message : String(error) });
+        return false;
+      });
+      inflight = work.then(() => undefined).finally(() => {
+        inflight = undefined;
+      });
+      const works = await work;
+      note("recovered", { works, newCopy: copies > ran });
+      return works || copies > ran;
+    },
     close: async () => {
       closed = true;
       watch.interruptUnsafe();

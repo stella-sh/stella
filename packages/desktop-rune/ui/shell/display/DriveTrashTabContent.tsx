@@ -5,6 +5,7 @@ import { deleteIndexedViewsForever, restoreIndexedViews } from "@/apps/view-kind
 import { iconNamed } from "@/views/ViewRenderer";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { copyDisplayName, copyDisplayPath } from "@/features/cloud/copy-display-path";
 import { kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { deleteFromDriveForever, restoreToDrive } from "@/features/cloud/drive-trash";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
@@ -62,6 +63,8 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
   const tk = useTokens();
   const t = useT();
   const tPlural = useTPlural();
+  const displayPath = copyDisplayPath(entry.path);
+  const displayName = copyDisplayName(entry);
   const l = trashLook(tk);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -77,7 +80,7 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
       setBusy(false);
     }
   }, [entry.id]);
-  const folder = folderOf(entry.path);
+  const folder = folderOf(displayPath);
   const meta = [
     entry.kind === "folder" ? tPlural("shell.display.driveTrash.folderFiles", entry.files) : null,
     formatSize(entry.sizeBytes),
@@ -90,10 +93,10 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
         {entry.kind === "folder" ? <Icon icon={Icons.stella.Folder} size={18} color={tk.c.textMuted} /> : <DisplayTabIcon kind={kindForPath(entry.path) ?? "download"} size={18} color={tk.c.textMuted} />}
       </row>
       <col grow={1} minW={0} gap={2}>
-        <text {...ROW_NAME} color={tk.c.textStrong} nowrap truncate title={entry.path}>
-          {entry.name}
+        <text {...ROW_NAME} color={tk.c.textStrong} nowrap truncate title={displayPath}>
+          {displayName}
         </text>
-        <text {...ROW_META} color={tk.c.textWeak} nowrap truncate title={entry.path}>
+        <text {...ROW_META} color={tk.c.textWeak} nowrap truncate title={displayPath}>
           {folder ? `${folder} · ${meta}` : meta}
         </text>
       </col>
@@ -101,9 +104,9 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
         <Button id={`drive-trash-restore-${entry.id}`} size="sm" disabled={busy} onPress={restore}>
           {t("shell.display.driveTrash.restore")}
         </Button>
-        <IconButton id={`drive-trash-forget-${entry.id}`} icon={Icons.stella.Trash2} label={t("shell.display.driveTrash.deleteForeverFor", { name: entry.name })} title={t("shell.display.driveTrash.deleteForever")} size="sm" disabled={busy} onPress={() => setConfirming(true)} />
+        <IconButton id={`drive-trash-forget-${entry.id}`} icon={Icons.stella.Trash2} label={t("shell.display.driveTrash.deleteForeverFor", { name: displayName })} title={t("shell.display.driveTrash.deleteForever")} size="sm" disabled={busy} onPress={() => setConfirming(true)} />
       </row>
-      <ConfirmDialog id={`drive-trash-confirm-${entry.id}`} open={confirming} onOpenChange={setConfirming} title={t("shell.display.driveTrash.deleteConfirmTitle", { name: entry.name })} body={t("shell.display.driveTrash.deleteConfirmBody")} confirmLabel={t("shell.display.driveTrash.deleteForever")} onConfirm={forget} />
+      <ConfirmDialog id={`drive-trash-confirm-${entry.id}`} open={confirming} onOpenChange={setConfirming} title={t("shell.display.driveTrash.deleteConfirmTitle", { name: displayName })} body={t("shell.display.driveTrash.deleteConfirmBody")} confirmLabel={t("shell.display.driveTrash.deleteForever")} onConfirm={forget} />
     </row>
   );
 });

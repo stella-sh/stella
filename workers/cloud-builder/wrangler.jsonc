@@ -1,6 +1,11 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "stella-v2-cloud-builder-dev",
+  // GPU launch only: Vast only after funding and release approval; leave RunPod unbound. See src/gpu/README.md.
+  "secrets_store_secrets": [
+    { "binding": "GPU_VAST_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-dev" },
+    { "binding": "GPU_VAST_BILLING_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-billing-dev" },
+  ],
   "workers_dev": true,
   "preview_urls": false,
   "routes": [{ "pattern": "auth-dev.stella.sh", "custom_domain": true }],
@@ -65,7 +70,9 @@
     "GMAIL_PUSH_TOPIC": "projects/fromyou-468223/topics/stella-gmail-dev",
     "TELEMETRY_ENVIRONMENT": "development",
     "TURN_TIMEOUT_MS": "900000",
-    "SANDBOX_IDLE_TIMEOUT_MS": "600000",
+    "SANDBOX_IDLE_TIMEOUT_MS": "300000",
+    "SANDBOX_STANDARD_TIER": "2g",
+    "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
     "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
     "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
     "SANDBOX_SNAPSHOTS": "0",
@@ -86,6 +93,7 @@
     "CLOUD_BUILDER_PUBLIC_URL": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev",
     "R2_S3_ENDPOINT": "https://f34b91c9c7dc22f0aef0ba855a9f026f.r2.cloudflarestorage.com",
     "R2_DRIVE_BUCKET": "stella-v2-drive-dev",
+    "R2_WORLDS_BUCKET": "stella-v2-worlds-dev",
     "R2_MEDIA_BUCKET": "stella-v2-media-dev",
     "R2_BACKUP_BUCKET": "stella-v2-app-builds-dev",
     "CANVAS_SHARE_BASE_URL": "https://stellashare.app",
@@ -119,6 +127,7 @@
     },
   ],
   "services": [
+    { "binding": "GPU_EXPIRY", "service": "stella-v2-gpu-expiry-dev", "entrypoint": "GpuExpiryService" },
     {
       "binding": "TELEMETRY",
       "service": "stella-v2-telemetry-dev",
@@ -216,6 +225,14 @@
         "class_name": "OrchestratorSession",
       },
       {
+        "name": "THREAD_HISTORIES",
+        "class_name": "ThreadHistory",
+      },
+      {
+        "name": "EVENT_SHELVES",
+        "class_name": "EventShelf",
+      },
+      {
         "name": "OWNER_GATES",
         "class_name": "OwnerGate",
       },
@@ -231,6 +248,10 @@
       {
         "name": "APP_RELEASES",
         "class_name": "AppReleaseChannel",
+      },
+      {
+        "name": "GPU_FLEET",
+        "class_name": "GpuFleet",
       },
       {
         "name": "SLACK_PREVIEW_DATA",
@@ -297,6 +318,18 @@
     },
     {
       "tag": "v14",
+      "new_sqlite_classes": ["GpuFleet"],
+    },
+    {
+      "tag": "v15",
+      "new_sqlite_classes": ["ThreadHistory"],
+    },
+    {
+      "tag": "v16",
+      "new_sqlite_classes": ["EventShelf"],
+    },
+    {
+      "tag": "v17",
       "new_sqlite_classes": ["SocialHub"],
     },
   ],
@@ -304,7 +337,9 @@
     "vars": {
       "TELEMETRY_ENVIRONMENT": "development",
       "TURN_TIMEOUT_MS": "900000",
-      "SANDBOX_IDLE_TIMEOUT_MS": "600000",
+      "SANDBOX_IDLE_TIMEOUT_MS": "300000",
+      "SANDBOX_STANDARD_TIER": "2g",
+      "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
       "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
       "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
       "SANDBOX_SNAPSHOTS": "0",
@@ -318,6 +353,7 @@
       "CAPABILITY_HYBRID_SIGNING_KID": "builder-preview-pq-1",
       "R2_S3_ENDPOINT": "https://f34b91c9c7dc22f0aef0ba855a9f026f.r2.cloudflarestorage.com",
       "R2_DRIVE_BUCKET": "stella-v2-drive-preview",
+      "R2_WORLDS_BUCKET": "stella-v2-worlds-preview",
       "R2_MEDIA_BUCKET": "stella-v2-media-preview",
       "R2_BACKUP_BUCKET": "stella-v2-app-builds-preview",
       "CANVAS_SHARE_BASE_URL": "https://stellashare.app",
@@ -443,6 +479,14 @@
           "class_name": "OrchestratorSession",
         },
         {
+          "name": "THREAD_HISTORIES",
+          "class_name": "ThreadHistory",
+        },
+        {
+          "name": "EVENT_SHELVES",
+          "class_name": "EventShelf",
+        },
+        {
           "name": "OWNER_GATES",
           "class_name": "OwnerGate",
         },
@@ -458,6 +502,10 @@
         {
           "name": "APP_RELEASES",
           "class_name": "AppReleaseChannel",
+        },
+        {
+          "name": "GPU_FLEET",
+          "class_name": "GpuFleet",
         },
         {
           "name": "SLACK_PREVIEW_DATA",
@@ -480,7 +528,9 @@
         "STELLA_LOCAL_DEV_ORIGINS": "1",
         "STELLA_PLAINTEXT_STORAGE": "1",
         "TURN_TIMEOUT_MS": "900000",
-        "SANDBOX_IDLE_TIMEOUT_MS": "600000",
+        "SANDBOX_IDLE_TIMEOUT_MS": "300000",
+        "SANDBOX_STANDARD_TIER": "2g",
+        "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
         "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
         "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
         "SANDBOX_SNAPSHOTS": "0",
@@ -591,6 +641,14 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
+            "name": "EVENT_SHELVES",
+            "class_name": "EventShelf",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -606,6 +664,10 @@
           {
             "name": "APP_RELEASES",
             "class_name": "AppReleaseChannel",
+          },
+          {
+            "name": "GPU_FLEET",
+            "class_name": "GpuFleet",
           },
           {
             "name": "SLACK_PREVIEW_DATA",
@@ -672,12 +734,30 @@
         },
         {
           "tag": "v14",
+          "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
+        },
+        {
+          "tag": "v16",
+          "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
           "new_sqlite_classes": ["SocialHub"],
         },
       ],
     },
     "production": {
       "name": "stella-v2-cloud-builder-prod",
+      // GPU launch only: Vast only after funding and release approval; leave RunPod unbound. See src/gpu/README.md.
+      "secrets_store_secrets": [
+        { "binding": "GPU_VAST_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-production" },
+        { "binding": "GPU_VAST_BILLING_KEY", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-vast-billing-production" },
+        { "binding": "GPU_SPEND_ALERT", "store_id": "62727f5c3da248ff861e791ad4a32f8c", "secret_name": "stella-gpu-spend-alert" },
+      ],
       "routes": [{ "pattern": "auth.stella.sh", "custom_domain": true }],
       "workers_dev": true,
       "preview_urls": false,
@@ -700,7 +780,9 @@
         "GMAIL_PUSH_TOPIC": "projects/fromyou-468223/topics/stella-gmail-prod",
         "TELEMETRY_ENVIRONMENT": "production",
         "TURN_TIMEOUT_MS": "900000",
-        "SANDBOX_IDLE_TIMEOUT_MS": "600000",
+        "SANDBOX_IDLE_TIMEOUT_MS": "300000",
+        "SANDBOX_STANDARD_TIER": "2g",
+        "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
         "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
         "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
         "SANDBOX_SNAPSHOTS": "0",
@@ -717,6 +799,7 @@
         "CLOUD_BUILDER_PUBLIC_URL": "https://stella-v2-cloud-builder-prod.fromyou.workers.dev",
         "R2_S3_ENDPOINT": "https://f34b91c9c7dc22f0aef0ba855a9f026f.r2.cloudflarestorage.com",
         "R2_DRIVE_BUCKET": "stella-v2-drive-prod",
+        "R2_WORLDS_BUCKET": "stella-v2-worlds-prod",
         "R2_MEDIA_BUCKET": "stella-v2-media-prod",
         "R2_BACKUP_BUCKET": "stella-v2-app-builds-prod",
         "CANVAS_SHARE_BASE_URL": "https://stellashare.app",
@@ -753,6 +836,7 @@
         },
       ],
       "services": [
+        { "binding": "GPU_EXPIRY", "service": "stella-v2-gpu-expiry-prod", "entrypoint": "GpuExpiryService" },
         {
           "binding": "TELEMETRY",
           "service": "stella-v2-telemetry",
@@ -849,6 +933,14 @@
             "class_name": "OrchestratorSession",
           },
           {
+            "name": "THREAD_HISTORIES",
+            "class_name": "ThreadHistory",
+          },
+          {
+            "name": "EVENT_SHELVES",
+            "class_name": "EventShelf",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -864,6 +956,10 @@
           {
             "name": "APP_RELEASES",
             "class_name": "AppReleaseChannel",
+          },
+          {
+            "name": "GPU_FLEET",
+            "class_name": "GpuFleet",
           },
           {
             "name": "SLACK_PREVIEW_DATA",
@@ -930,6 +1026,18 @@
         },
         {
           "tag": "v14",
+          "new_sqlite_classes": ["GpuFleet"],
+        },
+        {
+          "tag": "v15",
+          "new_sqlite_classes": ["ThreadHistory"],
+        },
+        {
+          "tag": "v16",
+          "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
           "new_sqlite_classes": ["SocialHub"],
         },
       ],

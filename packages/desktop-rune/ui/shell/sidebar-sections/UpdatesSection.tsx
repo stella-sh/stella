@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import type { AppSourceCommit, AppSourceWaiting } from "@stella/contracts/desktop/app-source";
 import { useLocale, useT } from "@/shared/i18n";
-import { appSourceApi, useAppSourceState, useAutoUpdate } from "@/features/app-source/app-source-store";
+import { appSourceApi, offersUpdate, useAppSourceState, useAutoUpdate } from "@/features/app-source/app-source-store";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
-import { addOffer, ago, describeChange, RELEASE_REFUSED_KEYS, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
+import { addOffer, ago, describeChange, RELEASE_REFUSED_KEYS, useWaitsForText, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
 import { Button, EmptyState, Icon, Icons, Switch } from "../../kit";
 import { useDismissLayer } from "../../kit/dismiss-layer";
 import { useTopInset } from "../top-inset";
@@ -44,11 +44,12 @@ function Item({ id, title, titleTooltip, detail, detailTooltip, bordered = false
   );
 }
 
-function WaitingItem({ offer, pending, blocked, bordered, quiet, onAdd, onSkip }: { offer: AppSourceWaiting; pending: boolean; blocked: boolean; bordered: boolean; quiet: boolean; onAdd: () => void; onSkip?: () => void }) {
+function WaitingItem({ offer, offered, pending, blocked, bordered, quiet, onAdd, onSkip }: { offer: AppSourceWaiting; offered: boolean; pending: boolean; blocked: boolean; bordered: boolean; quiet: boolean; onAdd: () => void; onSkip?: () => void }) {
   const t = useT();
   const title = offer.kind === "version" ? t("shell.appSource.updates.newVersion") : t("shell.appSource.updates.readyChange");
-  const detail = offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary);
   const adding = offer.adding || pending;
+  const waits = useWaitsForText(offer.waitsFor);
+  const detail = (adding || offer.waitsFor === "idle" ? waits : null) ?? (offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary));
   const addLabel = offer.kind === "version" ? t("shell.appSource.update") : t("shell.appSource.updates.add");
   return (
     <Item
@@ -64,7 +65,7 @@ function WaitingItem({ offer, pending, blocked, bordered, quiet, onAdd, onSkip }
         ) : (
           <>
             {onSkip ? <Button id={`updates-skip-${offer.key}`} size="sm" disabled={blocked} onPress={onSkip}>{t("shell.appSource.updates.skip")}</Button> : null}
-            <Button id={`updates-add-${offer.key}`} size="sm" variant={onSkip ? "primary" : "secondary"} disabled={blocked} onPress={onAdd}>{addLabel}</Button>
+            {offered ? <Button id={`updates-add-${offer.key}`} size="sm" variant={onSkip ? "primary" : "secondary"} disabled={blocked} onPress={onAdd}>{addLabel}</Button> : null}
           </>
         )
       }
@@ -185,7 +186,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
           ) : (
             <col id="updates-waiting" role="list" gap={2}>
               {state.waiting.filter((offer) => offer.kind !== "draft" || !offer.includedIn).map((offer) => (
-                <WaitingItem key={offer.key} offer={offer} pending={pending === offer.key} blocked={blocked} bordered quiet={false} onAdd={() => void run(offer.key, () => addOffer(offer))} onSkip={offer.kind === "draft" ? () => void run(`skip:${offer.key}`, () => api.skip(offer.key)) : undefined} />
+                <WaitingItem key={offer.key} offer={offer} offered={offersUpdate(state, offer)} pending={pending === offer.key} blocked={blocked} bordered quiet={false} onAdd={() => void run(offer.key, () => addOffer(offer))} onSkip={offer.kind === "draft" ? () => void run(`skip:${offer.key}`, () => api.skip(offer.key)) : undefined} />
               ))}
             </col>
           )}
@@ -196,7 +197,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
           <UpdatesHeading>{t("shell.appSource.updates.skipped")}</UpdatesHeading>
           <col id="updates-skipped" role="list" gap={2}>
             {state.skipped.map((offer) => (
-              <WaitingItem key={offer.key} offer={offer} pending={pending === offer.key} blocked={blocked} bordered={false} quiet onAdd={() => void run(offer.key, () => addOffer(offer))} />
+              <WaitingItem key={offer.key} offer={offer} offered pending={pending === offer.key} blocked={blocked} bordered={false} quiet onAdd={() => void run(offer.key, () => addOffer(offer))} />
             ))}
           </col>
         </>

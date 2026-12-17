@@ -1,6 +1,8 @@
 import { sleepMs } from "./effect-runtime.js";
 
 export const UPDATE_STEP_GRACE_MS = 8_000;
+/** How long a check waits out calls, syncs and offers in flight, which end within moments. */
+export const UPDATE_SETTLE_MS = 4_000;
 const UPDATE_CHECK_INTERVAL_MS = 200;
 
 export const createUpdateBoundary = (options: {

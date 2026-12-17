@@ -6,7 +6,6 @@ import { UsageNudges } from "@/features/nudges/UsageNudges";
 import { useChatComposer, useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { translateNow, useT } from "@/shared/i18n";
-import { OPEN_CONNECT_DIALOG_EVENT } from "@/global/integrations/connect-action";
 import { setNotificationAccountScope } from "@/features/notifications/notification-store";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { useShellConversationSource } from "@/global/auth/hooks/use-shell-conversation-source";
@@ -60,6 +59,7 @@ import { SettingsDialogHost } from "@/settings/SettingsDialogHost";
 import { WhatsNewDialogHost } from "../../features/whats-new/WhatsNewDialog";
 import { FeedbackDialogHost } from "../../shell/FeedbackDialogHost";
 import { PlanUsageDialogHost } from "../../shell/PlanUsageDialogHost";
+import { AiSignInHost } from "../../global/ai-accounts/AiSignInHost";
 import { ContextMenuHost } from "../../platform/context-menu/ContextMenuHost";
 import { ProviderConnectedDialog } from "@/settings/ProviderConnectedDialog";
 import { DictationKeyDialog } from "@/chat/DictationKeyDialog";
@@ -501,7 +501,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   }, []);
 
   const setDialogSearch = useCallback(
-    (next: "auth" | "connect" | undefined) => {
+    (next: "auth" | undefined) => {
       void navigate({
         to: ".",
         search: (prev) => ({ ...prev, dialog: next }),
@@ -514,20 +514,10 @@ function RootChrome({ conversationId, confirmedConversationId }: {
     noteSignInFrom("top_bar");
     setDialogSearch("auth");
   }, [setDialogSearch]);
-  const showConnectDialog = useCallback(
-    () => setDialogSearch("connect"),
-    [setDialogSearch],
-  );
   const closeDialog = useCallback(
     () => setDialogSearch(undefined),
     [setDialogSearch],
   );
-
-  useEffect(() => {
-    const handler = () => showConnectDialog();
-    window.addEventListener(OPEN_CONNECT_DIALOG_EVENT, handler);
-    return () => window.removeEventListener(OPEN_CONNECT_DIALOG_EVENT, handler);
-  }, [showConnectDialog]);
 
   const handleDialogOpenChange = useCallback(
     (open: boolean) => {
@@ -623,6 +613,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
       <FeedbackDialogHost />
       <ContextMenuHost />
       <PlanUsageDialogHost />
+      <AiSignInHost />
       <ProviderConnectedDialog />
       <DictationKeyDialog />
       <SubscriptionUpgradeDialog />

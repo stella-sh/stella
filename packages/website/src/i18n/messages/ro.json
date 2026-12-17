@@ -628,6 +628,7 @@
           "Perioadă de probă unică pentru modelele Stellei",
           "Dictare și citire cu voce tare",
           "Folosește propriile modele și chei",
+          "GPU-uri în cloud la preț de cost, pe secundă",
           "{drive} de stocare în Drive"
         ]
       },
@@ -639,6 +640,7 @@
           "Voce live inclusă",
           "Imagine, video, muzică și 3D incluse",
           "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
+          "GPU-uri în cloud la preț de cost, pe secundă",
           "{drive} de stocare în Drive"
         ]
       },
@@ -652,6 +654,7 @@
           "Voce live inclusă",
           "Imagine, video, muzică și 3D incluse",
           "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
+          "GPU-uri în cloud la preț de cost, pe secundă",
           "{drive} de stocare în Drive"
         ]
       },
@@ -664,6 +667,7 @@
           "Voce live inclusă",
           "Imagine, video, muzică și 3D incluse",
           "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
+          "GPU-uri în cloud la preț de cost, pe secundă",
           "{drive} de stocare în Drive"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Prețuri",
       "title": "Gratuit cu planul tău AI",
-      "lede": "N-ai un plan AI? Plus, Pro și Max îți dau AI-ul Stella. Ai unul? Îți adaugă imagini, video, muzică, voce live și sarcini în cloud."
+      "lede": "N-ai un plan AI? Plus, Pro și Max îți dau AI-ul Stella. Ai unul? Folosește bugetul pentru conținut media, voce live, sarcini și GPU-uri în cloud."
     },
     "table": {
       "label": "Planuri",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Un singur buget pentru tot",
-      "body": "Modelele Stella, vocea, imaginile, video, muzica, 3D și cloudul consumă toate din el, în orice combinație. Pro și Max multiplică tot bugetul."
+      "body": "Modelele Stella, vocea, imaginile, video, muzica, 3D, sarcinile și GPU-urile în cloud consumă toate din el, în orice combinație. Pro și Max multiplică tot bugetul."
     },
     "mix": {
       "title": "Folosește-l cum vrei",
-      "body": "Chat, sarcini, voce, imagini: un singur buget."
+      "body": "Un singur buget pentru chat, sarcini, voce, imagini și GPU-uri în cloud."
     },
     "pace": {
       "title": "Dozat să țină toată luna",
@@ -702,6 +706,7 @@
         "Lucrează cu fișierele și aplicațiile tale",
         "Folosește-ți planul Claude, ChatGPT sau Gemini",
         "Folosește propriile modele și chei",
+        "GPU-urile în cloud consumă întâi cota planului, apoi creditele",
         "Reîncarcă oricând cu credit suplimentar"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Ce acoperă bugetul?",
-          "a": "Tot ce rulează Stella pe serverele sale: AI-ul, sarcinile, imagine, video, muzică și 3D, voce live, căutare pe web, cloudul, plus site-urile și previzualizările găzduite. Un singur buget pentru toate. Cheltuit doar pe voce live, ajunge la circa 400 de minute pe lună pe Plus, 1.000 pe Pro și 2.000 pe Max."
+          "a": "Tot ce rulează Stella pe serverele sale: AI-ul, sarcinile, imagine, video, muzică și 3D, voce live, căutare pe web, sarcinile și GPU-urile în cloud, plus site-urile și previzualizările găzduite. Un singur buget pentru toate. Cheltuit doar pe voce live, ajunge la circa 400 de minute pe lună pe Plus, 1.000 pe Pro și 2.000 pe Max."
         },
         {
           "q": "Ce se întâmplă aproape de limită?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Modelele mele se scad din buget?",
-          "a": "Nu. Planul tău Claude, ChatGPT sau Gemini, cheile API și modelele locale nu îl ating niciodată."
+          "a": "Nu. Planul tău Claude, ChatGPT sau Gemini, cheile API și modelele locale nu îl ating niciodată. Închirierea de GPU-uri în cloud se scade din bugetul tău Stella."
+        },
+        {
+          "q": "Cum închiriez GPU-uri în cloud?",
+          "a": "Autentifică-te cu orice plan personal ca să închiriezi GPU-uri în cloud când sunt disponibile. Fiecare secundă se taxează la tariful furnizorului, întâi din cota planului (o singură perioadă de probă pe Free), apoi din creditele preplătite disponibile."
         },
         {
           "q": "Pot schimba sau anula?",
@@ -746,7 +755,8 @@
         "Imagine, video, muzică și 3D",
         "Voce, citire cu voce tare și dictare",
         "Căutare pe web, hărți și browserul din cloud",
-        "Site-uri și previzualizări găzduite"
+        "Site-uri și previzualizări găzduite",
+        "GPU-uri în cloud la preț de cost, pe secundă"
       ],
       "windowsLabel": "Exemplu: ferestre de utilizare pe {plan}",
       "nextHours": "Următoarele {hours} ore",
@@ -1373,7 +1383,7 @@
         {
           "label": "Unde rulează",
           "cells": {
-            "stella": "Pe computerul tău. Planurile Stella plătite pot rula sarcini și în cloudul Stellei.",
+            "stella": "Pe computerul tău. Planurile Stella plătite pot rula sarcini și în cloudul Stellei. Poți închiria GPU-uri în cloud cu orice plan.",
             "cowork": "Pe Pro, Max și Ultra, sarcinile noi rulează în cloudul Anthropic (din 6 octombrie 2026). Folderele locale, browserul și controlul computerului trec prin aplicația desktop.",
             "openclaw": "Propriul tău Gateway: un Mac, un PC cu Windows, o mașină Linux sau un server administrat de tine.",
             "hermes": "Găzduit de tine pe mașina ta, pe un VPS sau pe un host serverless, ori în Hermes Cloud, serviciul găzduit de Nous (un agent inclus în planurile plătite de la $20 pe lună)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Din ce utilizare consumă",
           "cells": {
-            "stella": "Din limitele propriului tău plan. Stella nu adaugă niciun cost și nicio limită în plus.",
+            "stella": "Apelurile către modele respectă limitele planului tău AI. Închirierea de GPU-uri în cloud se scade din bugetul tău Stella.",
             "cowork": "Din planul tău Claude.",
             "openclaw": "Din planul tău, prin conectare; facturare API cu o cheie.",
             "hermes": "Găzduit de tine: ChatGPT nedocumentat, credite de utilizare suplimentară Claude Max, Gemini cu cheia ta API. Hermes Cloud: planul și creditele tale Nous."
@@ -1821,7 +1831,7 @@
       "questions": [
         {
           "q": "Poate Stella să-mi folosească planul Gemini?",
-          "a": "Da. Conectează-te cu Google din Setări, Abonamente AI, iar Gemini rulează pe computerul pe care te-ai conectat. Pașii sunt în [Folosește-ți planul Gemini pe computer](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Da. Deschide meniul contului, alege Gemini lângă „Adaugă” și conectează-te cu Google. Gemini rulează pe computerul pe care te-ai conectat. Pașii sunt în [Folosește-ți planul Gemini pe computer](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Poate Stella să lucreze cu contul meu Google?",
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Unde lucrează",
-            "stella": "Pe propriul tău computer. Planurile plătite adaugă sarcini în cloud.",
+            "stella": "Pe propriul tău computer. Planurile plătite adaugă sarcini în cloud. Poți închiria GPU-uri în cloud cu orice plan.",
             "them": "Pe un computer în cloud rulat de Meta pentru tine"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Unde lucrează",
-            "stella": "Pe propriul tău computer. Planurile plătite adaugă sarcini în cloud.",
+            "stella": "Pe propriul tău computer. Planurile plătite adaugă sarcini în cloud. Poți închiria GPU-uri în cloud cu orice plan.",
             "them": "Fiecare coleg pe propriul computer în cloud"
           },
           {

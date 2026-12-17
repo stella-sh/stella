@@ -1,3 +1,4 @@
+import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../owner-store/purge.js";
 import { defaultAgentExecution } from "../cloud-spawn-model.js";
 import { releasingStub } from "../rpc-release.js";
 import { readAgentLineage, type AgentLineage } from "@stella/contracts/agent-depth";
@@ -71,7 +72,7 @@ import { OwnerGateDispatch } from "./dispatch.js";
 
 type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: string };
 
-const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
+const cloudChatHandoffModelKey = (dispatchId: string) => `${CLOUD_CHAT_HANDOFF_MODEL_PREFIX}${dispatchId}`;
 
 const promptAndContext = (
   payload: DispatchPayload,
@@ -308,6 +309,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
               description: payload.scheduledAgent.description.slice(0, 1_000),
               ...(payload.scheduledAgent.noReport ? { noReport: true as const } : {}),
               ...(payload.scheduledAgent.agentType === "messages" ? { agentType: "messages" as const } : {}),
+              ...(payload.scheduledAgent.model ? { model: payload.scheduledAgent.model } : {}),
             },
           }
         : {}),

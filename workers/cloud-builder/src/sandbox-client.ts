@@ -1,6 +1,7 @@
 import type {
   Sandbox,
   SandboxReleaseOptions,
+  SandboxUnsavedHold,
   SandboxBoot,
   SandboxEgressPolicy,
   SandboxExecResult,
@@ -99,7 +100,7 @@ export interface SandboxHandle extends Omit<ExecutionSession, "id"> {
   getSession(id: string): Promise<ExecutionSession>;
   deleteSession(id: string): Promise<void>;
   getState(): Promise<SandboxState>;
-  destroy(options?: { keepSnapshot?: boolean }): Promise<void>;
+  destroy(options?: { keepSnapshot?: boolean; save?: SandboxUnsavedHold }): Promise<void>;
   release(options?: SandboxReleaseOptions): Promise<void>;
   setEgress(policy: SandboxEgressPolicy | null): Promise<{ restarted: boolean }>;
   stopDaemonIfRunning?(request: SandboxStopDaemonRequest): Promise<boolean>;

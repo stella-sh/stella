@@ -28,7 +28,7 @@ export const GenreCover = memo(function GenreCover({ genre, size, ink, paper, pr
   const color = light ? ink : paper;
   return (
     <box shrink={false} w={size} h={size} radius={radius.sm} clip={radius.sm} fill={preview || !light ? ink : paper} center>
-      <vector w={size} h={size} viewBox={[40, 40]} cache paths={preview ? [
+      <vector a11yHidden w={size} h={size} viewBox={[40, 40]} cache paths={preview ? [
         { d: "M14 10L29 20L14 30Z", fill: paper },
       ] : [
         ...(lines ? [{ d: lines, stroke: color, strokeWidth: 1.3 }] : []),

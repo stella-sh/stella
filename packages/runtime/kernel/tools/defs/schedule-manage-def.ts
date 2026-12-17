@@ -4,6 +4,7 @@ import {
   senderMakesSecret,
   type ScheduleEventSource,
 } from "@stella/contracts/schedule-triggers";
+import { scheduleModelArg } from "@stella/contracts/schedule-model";
 
 export const SCHEDULE_TOOL_NAME = "schedule";
 
@@ -96,7 +97,7 @@ export const SCHEDULE_TOOL_DESCRIPTOR: ScheduleToolDescriptor = {
   label: "Schedule",
   workingText: "Scheduling",
   description:
-    "Reminders, tasks and watches. action 'add' creates a reminder (message, delivered as written with no AI: to the user from Stella, back to the calling agent's own thread from an agent), a task (an agent runs prompt at each fire and reports back, or an existing agent thread is messaged with it) or a watch (an AI-free check script on a repeating schedule, in the cloud or with runsOn 'computer' here; only a finding or failure wakes AI). A watch can run on events instead of a clock: give it on (a webhook, new mail, a command, a file, a stream, an MCP server) and it wakes within about a second of the event, with nothing running in between; its script, optional then, sees each event and stays silent unless it returns a finding. 'list' indexes every entry and conversation check-in, one line each: jobId | name | kind | next fire | description, then paused or failing when it is; jobId shows one in full, query keeps the entries whose name, description or id has all its words. 'update' changes an entry by jobId: pass only the fields to change (it keeps its kind; an event watch's webhook URL stays the same). A heartbeat:… check-in takes enabled, schedule { kind: 'every', everyMs } and prompt. 'remove' deletes an entry by jobId (a webhook watch's URL stops working at once); a heartbeat:… id turns that check-in off instead. Limits: repeats at least 15 minutes apart (watches 5), at most 300 schedules (one-time ones that already ran don't count), a daily budget of scheduled runs, and at most 12 wakes an hour per event watch (events past that arrive together in the next wake). On a computer signed out of Stella, or one keeping chats only on itself (cloud sync off), every schedule lives only on that computer (a watch then needs runsOn 'computer'). On a plan without cloud runs (Free), tasks and a watch's findings run only on the user's computer: if it is off or asleep when one is due, the user is told and it runs once the computer is back. An agent that schedules anything gets it on its own thread by default: at fire time it resumes with its whole context, and its report goes where its reports always go, without waking Stella first or showing the user anything.",
+    "Reminders, tasks and watches. action 'add' creates a reminder (message, delivered as written with no AI: to the user from Stella, back to the calling agent's own thread from an agent), a task (an agent runs prompt at each fire and reports back, or an existing agent thread is messaged with it) or a watch (an AI-free check script on a repeating schedule, in the cloud or with runsOn 'computer' here; only a finding or failure wakes AI). A watch can run on events instead of a clock: give it on (a webhook, new mail, a command, a file, a stream, an MCP server) and it wakes within about a second of the event, with nothing running in between; its script, optional then, sees each event and stays silent unless it returns a finding. 'list' indexes every entry and conversation check-in, one line each: jobId | name | kind | next fire | description, then paused or failing when it is; jobId shows one in full, query keeps the entries whose name, description or id has all its words. 'update' changes an entry by jobId: pass only the fields to change (it keeps its kind; an event watch's webhook URL stays the same). A heartbeat:… check-in takes enabled, schedule { kind: 'every', everyMs } and prompt. 'remove' deletes an entry by jobId (a webhook watch's URL stops working at once); a heartbeat:… id turns that check-in off instead. Limits: repeats at least 15 minutes apart (watches 5), at most 300 schedules (one-time ones that already ran don't count), a daily budget of scheduled runs, and at most 12 wakes an hour per event watch (events past that arrive together in the next wake). On a computer signed out of Stella, or one keeping chats only on itself (cloud sync off), every schedule lives only on that computer (a watch then needs runsOn 'computer'). On a plan without cloud runs (Free), tasks and a watch's findings run only on the user's computer: if it is off or asleep when one is due, the user is told and it runs once the computer is back. An agent that schedules anything gets it on its own thread by default: at fire time it resumes with its whole context, and its report goes where its reports always go, without waking Stella first or showing the user anything. A task or watch that starts an agent runs it on the user's configured model unless you pass model: for routine scheduled work, pass one that fits the work instead of leaving it on an expensive default.",
   parameters: {
     type: "object",
     properties: {
@@ -150,6 +151,11 @@ export const SCHEDULE_TOOL_DESCRIPTOR: ScheduleToolDescriptor = {
         description:
           "deliverTo 'thread': the existing agent to message at fire time, so the one already doing the work picks up its own follow-up. Defaults to the calling agent's own thread; if that thread is gone when it fires, Stella gets it, with a note.",
       },
+      model: {
+        type: "string",
+        description:
+          "kind='task' or 'watch': the model the agent it starts runs on at every fire, written as for spawn_agent ('<provider>/<model>', 'claude-code/<model>', 'antigravity/<model>', 'stella/<model>'; ':low' to ':max' for reasoning; ':fast' last). Pick one that fits the work: a routine check or merge seldom needs the model you run on. Omitted, it runs on the user's configured model. On update, 'default' goes back to that. With deliverTo 'thread' leave it out to keep that agent's own model; given, the agent switches to it when this fires, as with send_message's model. Ignored with deliverTo 'orchestrator'. Nothing stands in for a model that can't run where it fires (signed out, or an antigravity model in the cloud): that run fails and Stella is told why.",
+      },
       once: {
         type: "boolean",
         description:
@@ -201,6 +207,21 @@ export const resolveScheduleTarget = (
   }
   return mode === "add" && caller.threadId ? threadTarget(caller.threadId) : undefined;
 };
+
+export const scheduleModelFor = (kind: string, value: unknown): string | undefined => {
+  const model = scheduleModelArg(value);
+  if (model && kind === "reminder") throw new Error("A reminder is delivered as written with no AI, so it takes no model.");
+  return model;
+};
+
+export const scheduleModelNote = (model: string | undefined, deliverTo: "orchestrator" | "agent" | "thread"): string =>
+  !model
+    ? ""
+    : deliverTo === "orchestrator"
+      ? " Stella handles it at fire time on her own model, so its model isn't used."
+      : deliverTo === "thread"
+        ? ` That agent switches to ${model} when it fires.`
+        : ` Its agent runs on ${model}.`;
 
 export type ReminderTarget = { kind: "user" } | { kind: "thread"; threadId: string; implicit: boolean };
 
@@ -294,6 +315,7 @@ export type ScheduleListRow = {
   scriptPath?: string;
   deliverTo?: string;
   threadId?: string;
+  model?: string;
   once?: true;
   lastFinding?: string;
   lastError?: string;
@@ -335,6 +357,7 @@ const indexLine = (row: ScheduleListRow): string => {
   const flags = [
     ...(row.enabled ? [] : ["paused"]),
     ...(row.lastError ? ["failing"] : []),
+    ...(row.model ? [`on ${row.model}`] : []),
     ...(row.runsOn === "either" ? ["runs here or in the cloud"] : row.runsOn ? [`runs on ${row.runsOn}`] : []),
     ...(row.waitingForComputerSince ? ["waiting for the computer"] : []),
   ];

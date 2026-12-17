@@ -119,6 +119,9 @@ const WINDOWS = process.platform === "win32";
 const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
+const LIST_RETRY_MAX_MS = 5 * 60_000;
+const AUTH_RETRY_BASE_MS = 15_000;
+const AUTH_RETRY_MAX_MS = 5 * 60_000;
 // A transfer that failed is retried on its backoff; while it has failed at most this many times in a row, a worker that
 // goes to sleep is woken for the retry (later ones wait for the next wake).
 const RETRY_WAKE_MAX_FAILURES = 5;
@@ -312,7 +315,51 @@ export const startDriveSync = (deps: {
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
+  let listFailures = 0;
+  let listRetryAt = 0;
+  let listRetryTimer: (() => void) | null = null;
+  let lastAuthKey: string | null = null;
+  let authFailures = 0;
+  let authRetryAt = 0;
+  let authRetryTimer: (() => void) | null = null;
   let localTimer: (() => void) | null = null;
+
+  const isAuthError = (error: unknown): boolean =>
+    error instanceof BackendRequestError && error.code === "UNAUTHENTICATED";
+
+  const authKeyOf = (auth: DriveSyncAuth): string =>
+    createHash("sha256").update(`${auth.baseUrl}\0${auth.owner}\0${auth.authToken}`).digest("hex");
+
+  const clearListRetry = () => {
+    listFailures = 0;
+    listRetryAt = 0;
+    listRetryTimer?.();
+    listRetryTimer = null;
+  };
+
+  const clearAuthRetry = () => {
+    authFailures = 0;
+    authRetryAt = 0;
+    authRetryTimer?.();
+    authRetryTimer = null;
+  };
+
+  const noteAuthFailure = (key: string, event: string, fields: Record<string, unknown>) => {
+    const now = Date.now();
+    if (lastAuthKey === key && authRetryAt > now) return;
+    lastAuthKey = key;
+    authFailures += 1;
+    const wait = Math.min(AUTH_RETRY_MAX_MS, AUTH_RETRY_BASE_MS * 2 ** (authFailures - 1));
+    authRetryAt = now + wait;
+    clearListRetry();
+    authRetryTimer?.();
+    authRetryTimer = later(wait, () => {
+      authRetryTimer = null;
+      remoteDirty = true;
+      schedule();
+    });
+    log(event, { ...fields, retryInMs: wait, failures: authFailures });
+  };
   let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
   // Paths a download on demand, a placeholder or giving space back is working on outside a pass's own jobs. A pass
   // neither plans for nor deletes them meanwhile: such a file is briefly not at its name while it is swapped.
@@ -828,6 +875,7 @@ export const startDriveSync = (deps: {
     try {
       return (await client.call("drive.changes", { sinceUpdatedAt: 0, limit: 1 })).cursor;
     } catch (error) {
+      if (isAuthError(error)) throw error;
       if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
         changesSupported = false;
       }
@@ -895,6 +943,7 @@ export const startDriveSync = (deps: {
       remoteCursor = cursor;
       return remote;
     } catch (error) {
+      if (isAuthError(error)) throw error;
       if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
         changesSupported = false;
       }
@@ -2109,12 +2158,27 @@ export const startDriveSync = (deps: {
   const failed = (rels: string | string[], error: unknown) => {
     const group = typeof rels === "string" ? [rels] : rels;
     if (group.length === 0) return;
+    const authErr = isAuthError(error);
+    if (authErr) {
+      const currentAuth = deps.getAuth();
+      if (currentAuth) {
+        const key = authKeyOf(currentAuth);
+        if (lastAuthKey !== null && key !== lastAuthKey) {
+          remoteDirty = true;
+          schedule();
+          return;
+        }
+        noteAuthFailure(key, "sync-auth-backoff", { path: group[0], error: describe(error) });
+      }
+    }
     const failures = Math.max(...group.map((rel) => retryAt.get(rel)?.failures ?? 0)) + 1;
     const retryAfter = error instanceof BackendRequestError && error.retryAfterMs ? error.retryAfterMs : 0;
     const wait = Math.max(retryAfter, Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1)));
     for (const rel of group) retryAt.set(rel, { at: Date.now() + wait, failures });
     later(wait, schedule);
-    log("path-failed", { path: group[0], ...(group.length > 1 ? { files: group.length } : {}), error: describe(error), retryInMs: wait });
+    if (!authErr) {
+      log("path-failed", { path: group[0], ...(group.length > 1 ? { files: group.length } : {}), error: describe(error), retryInMs: wait });
+    }
   };
 
   const runAll = async (jobs: Array<() => Promise<void>>) => {
@@ -2292,6 +2356,23 @@ export const startDriveSync = (deps: {
       later(LOCK_RETRY_MS, schedule);
       return;
     }
+    const auth = deps.getAuth();
+    if (!auth) {
+      lastAuthKey = null;
+      clearAuthRetry();
+      clearListRetry();
+      return;
+    }
+    const currentAuthKey = authKeyOf(auth);
+    if (lastAuthKey === null) {
+      lastAuthKey = currentAuthKey;
+    } else if (currentAuthKey !== lastAuthKey) {
+      if (authFailures > 0) remoteDirty = true;
+      lastAuthKey = currentAuthKey;
+      clearAuthRetry();
+      clearListRetry();
+    }
+    if (authRetryAt > Date.now()) return;
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
@@ -2300,13 +2381,33 @@ export const startDriveSync = (deps: {
     await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
+      if (listRetryAt > Date.now()) return;
       remoteDirty = false;
       try {
         remote = await refreshRemote(client);
+        clearListRetry();
+        clearAuthRetry();
       } catch (error) {
         remoteDirty = true;
-        log("list-failed", { error: describe(error) });
-        later(RETRY_BASE_MS, schedule);
+        if (isAuthError(error)) {
+          const latestAuth = deps.getAuth();
+          if (latestAuth && authKeyOf(latestAuth) === currentAuthKey) {
+            noteAuthFailure(currentAuthKey, "list-auth-backoff", { error: describe(error) });
+          } else {
+            again = true;
+          }
+          return;
+        }
+        listFailures += 1;
+        const retryAfter = error instanceof BackendRequestError && error.retryAfterMs ? error.retryAfterMs : 0;
+        const wait = Math.max(retryAfter, Math.min(LIST_RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (listFailures - 1)));
+        listRetryAt = Date.now() + wait;
+        listRetryTimer?.();
+        listRetryTimer = later(wait, () => {
+          listRetryTimer = null;
+          schedule();
+        });
+        log("list-failed", { error: describe(error), retryInMs: wait, failures: listFailures });
         return;
       }
     }
@@ -2635,9 +2736,13 @@ export const startDriveSync = (deps: {
     later(ms, tick);
   };
 
-  // Retries a sleep interrupted: their backoff goes on where it was, so a file that keeps failing isn't tried afresh on
-  // every wake.
-  const carried = takeSleepCarry(SLEEP_CARRY_KEY) as { retry?: unknown } | undefined;
+  // Retries a sleep interrupted: their backoff goes on where it was, so a file or auth/list retry that keeps failing
+  // isn't tried afresh or stranded across sleep.
+  const carried = takeSleepCarry(SLEEP_CARRY_KEY) as {
+    retry?: unknown;
+    auth?: unknown;
+    list?: unknown;
+  } | undefined;
   if (Array.isArray(carried?.retry)) {
     for (const item of carried.retry) {
       if (!Array.isArray(item) || typeof item[0] !== "string" || !Number.isFinite(item[1]) || !Number.isInteger(item[2])) continue;
@@ -2646,11 +2751,52 @@ export const startDriveSync = (deps: {
     const first = Math.min(...[...retryAt.values()].map((entry) => entry.at));
     if (Number.isFinite(first)) later(Math.max(0, first - Date.now()), schedule);
   }
+  if (carried?.auth && typeof carried.auth === "object" && !Array.isArray(carried.auth)) {
+    const a = carried.auth as { at?: unknown; failures?: unknown; key?: unknown };
+    if (
+      typeof a.at === "number" && Number.isFinite(a.at) &&
+      typeof a.failures === "number" && Number.isInteger(a.failures) && a.failures > 0 &&
+      typeof a.key === "string" && a.key.length > 0
+    ) {
+      lastAuthKey = a.key;
+      authFailures = a.failures;
+      authRetryAt = a.at;
+      const delay = authRetryAt - Date.now();
+      if (delay > 0) {
+        authRetryTimer = later(delay, () => {
+          authRetryTimer = null;
+          remoteDirty = true;
+          schedule();
+        });
+      }
+    }
+  }
+  if (carried?.list && typeof carried.list === "object" && !Array.isArray(carried.list)) {
+    const l = carried.list as { at?: unknown; failures?: unknown; key?: unknown };
+    if (
+      typeof l.at === "number" && Number.isFinite(l.at) &&
+      typeof l.failures === "number" && Number.isInteger(l.failures) && l.failures > 0
+    ) {
+      if (lastAuthKey === null && typeof l.key === "string" && l.key.length > 0) {
+        lastAuthKey = l.key;
+      }
+      listFailures = l.failures;
+      listRetryAt = l.at;
+      const delay = listRetryAt - Date.now();
+      if (delay > 0) {
+        listRetryTimer = later(delay, () => {
+          listRetryTimer = null;
+          schedule();
+        });
+      }
+    }
+  }
   /**
    * The runtime worker sleeps when idle; Drive work it is doing holds that off until it is done: a pass (uploads and
    * downloads included, each bounded by its transfer inactivity deadline), giving space back, a download on demand, and
-   * a pass a change or a file still being written has just asked for. A transfer that failed and waits on its backoff
-   * doesn't hold it: the worker sleeps and is woken for the retry (for its first few failures), with the backoff carried.
+   * a pass a change or a file still being written has just asked for. A transfer, auth or list failure waiting on its
+   * backoff doesn't hold it: the worker sleeps and is woken for the retry (for its first few failures), with the backoff
+   * carried.
    */
   const releaseSleepHold = registerSleepHold({
     key: SLEEP_CARRY_KEY,
@@ -2659,18 +2805,36 @@ export const startDriveSync = (deps: {
     wakeAt: () => {
       if (stopped) return null;
       let first: number | null = null;
+      const consider = (at: number) => {
+        if (first === null || at < first) first = at;
+      };
+      const authGate = authRetryAt > Date.now() ? authRetryAt : 0;
       for (const { at, failures } of retryAt.values()) {
-        if (failures <= RETRY_WAKE_MAX_FAILURES && (first === null || at < first)) first = at;
+        if (failures <= RETRY_WAKE_MAX_FAILURES) consider(Math.max(at, authGate));
+      }
+      if (authRetryAt > 0 && authFailures > 0 && authFailures <= RETRY_WAKE_MAX_FAILURES) {
+        consider(authRetryAt);
+      }
+      if (listRetryAt > 0 && listFailures > 0 && listFailures <= RETRY_WAKE_MAX_FAILURES) {
+        consider(Math.max(listRetryAt, authGate));
       }
       return first;
     },
     carry: () => {
-      if (retryAt.size === 0) return undefined;
-      const retry = [...retryAt.entries()]
-        .sort((a, b) => a[1].at - b[1].at)
-        .slice(0, RETRY_CARRY_MAX)
-        .map(([rel, { at, failures }]) => [rel, at, failures]);
-      return { retry };
+      const out: Record<string, unknown> = {};
+      if (retryAt.size > 0) {
+        out.retry = [...retryAt.entries()]
+          .sort((a, b) => a[1].at - b[1].at)
+          .slice(0, RETRY_CARRY_MAX)
+          .map(([rel, { at, failures }]) => [rel, at, failures]);
+      }
+      if (authFailures > 0 && authRetryAt > 0 && lastAuthKey) {
+        out.auth = { at: authRetryAt, failures: authFailures, key: lastAuthKey };
+      }
+      if (listFailures > 0 && listRetryAt > 0) {
+        out.list = { at: listRetryAt, failures: listFailures, ...(lastAuthKey ? { key: lastAuthKey } : {}) };
+      }
+      return Object.keys(out).length > 0 ? out : undefined;
     },
   });
 

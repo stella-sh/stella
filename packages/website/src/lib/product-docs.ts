@@ -25,10 +25,10 @@ const driveSizes = (): string =>
 const MODELS = (): string => `Stella is the app; the thinking comes from a model you choose. Any one of these is enough, and they mix freely.
 
 ## Use an AI plan you already pay for
-Stella adds no charge and no limit of its own on these; use counts against that plan. Sign in under Settings › AI plans.
-- **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then turn on "Enable ChatGPT plan use" for the account. Works on your computers and in the cloud. Models include GPT-6.3 Astra.
+Stella adds no charge or limit to model calls on these plans. Cloud GPU rentals still use your Stella budget. Open the **Account menu** and choose your plan next to **Add** to sign in.
+- **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then select the account you want to use. Works on your computers and in the cloud. Models include GPT-6.3 Astra.
 - **Claude** (Pro, Max, Ultra, or a Team or Enterprise seat): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
-- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Free Google accounts and Google AI Plus work with Gemini 4 Hydrogen. Sign in with Google in the same tab. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.
+- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Free Google accounts and Google AI Plus work with Gemini 4 Hydrogen. Choose **Sign in with Google** in the window that opens. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.
 
 When a plan hits its own usage limit, a card in the chat shows what paused, with a Resume button.
 
@@ -82,6 +82,9 @@ With Claude Max, a paid ChatGPT plan or Google AI Ultra connected, turn on Alway
 - Settings › General › When Stella needs you sets how hard she tries when she needs an answer: chat only, desktop notification, sound and phone push, or a push that pierces focus mode. Add quiet hours and a limit on asks per hour.
 `;
 
+const gpuRental = (): string =>
+  `Sign in on any personal plan (${planNames()}) to rent a cloud GPU when available. Stella charges by the second at provider cost. Rates vary by GPU. Rentals draw from your shared plan usage first (the one-time trial on Free), then from any prepaid credits.`;
+
 const DEVICES_AND_CLOUD = (): string => `## Where Stella runs
 - **Mac** (macOS 12 or later, one app for Apple silicon and Intel), **Windows** (10 and 11), and **Linux** (x64 and arm64; Ubuntu 22.04, Debian 12, Fedora 39 or newer, Arch and Omarchy): ${abs("/download")}. Or install from a terminal: \`curl -fsSL ${abs("/install.sh")} | sh\` on Mac or Linux, \`irm ${abs("/install.ps1")} | iex\` in PowerShell on Windows.
 - **Chromebook (ChromeOS)**: use Stella in Chrome at ${abs("/chat")}, with nothing to install, and from there run work on your other computers or in the cloud.
@@ -100,6 +103,9 @@ const DEVICES_AND_CLOUD = (): string => `## Where Stella runs
 - On paid plans, tasks can run in Stella's cloud, each in its own computer with a browser, so they keep going when your computers are off. Scheduled work and apps run there too.
 - Choose where a chat runs from the top bar, or just say it: "do this on my work laptop", "run this in the cloud". A running task can move itself to another computer or the cloud and keep its history.
 - ChatGPT, Claude Code, your API keys and Stella's models all work in the cloud.
+
+## Cloud GPUs
+${gpuRental()} Cloud workspaces still require a paid plan.
 
 ## Stella Drive and files
 - Stella Drive is your file space in Stella's cloud: ${driveSizes()}. It is limited by total size, not by how many files you keep. Files Stella makes in the cloud land there, and Drive links open on every device with previews for images, audio, video, PDFs and web pages. Share any Drive file as a link (see ${docUrl("apps-files-and-media")}).
@@ -274,7 +280,7 @@ The desktop app runs from its own source code on your computer, and Stella can c
 
 ## How a change goes in
 - A task prepares the change as a draft and Stella checks it still starts.
-- With Automatic updates on, it goes in by itself, with Undo on the card under its report: a change that swaps in place after a short pause, one that restarts part of Stella (the runtime, the desktop shell) once you leave Stella alone (another app in front, or a few minutes without input). A look change that breaks something undoes itself.
+- With Automatic updates on, it goes in by itself, with Undo on the card under its report: at once, or, for one that changes Stella's runtime or restarts Stella, after 5 minutes without anyone using the computer (Update appears during that wait, to have it now). A look change that breaks something undoes itself.
 - Update on that card puts it in at once; with Automatic updates off, changes wait for it.
 
 ## On all your computers
@@ -311,7 +317,7 @@ ${PLAN_ORDER.map(planLine).join("\n")}
 
 Every plan includes: ${sentenceList(INCLUDED_IN_EVERY_PLAN)}.
 
-On your own ChatGPT, Claude or Gemini plan, Stella costs nothing on top and sets no limit of its own. Free needs no credit card. Live voice conversation comes with every paid plan; dictation, read-aloud and "Hey Stella" are on every plan.
+Stella adds no charge or limit to model calls on your own ChatGPT, Claude or Gemini plan. Free needs no credit card. Live voice conversation comes with every paid plan; dictation, read-aloud and "Hey Stella" are on every plan.
 
 ## Billing and discounts
 - Paid plans are billed monthly; there is no yearly plan. Change or cancel any time in the app (Plan & usage) or at ${abs("/billing")}. Cancelling keeps your plan to the end of the month you paid for.
@@ -319,7 +325,10 @@ On your own ChatGPT, Claude or Gemini plan, Stella costs nothing on top and sets
 - Extra credit tops up the usage budget at any time without changing plan.
 
 ## The usage budget
-One budget pays for everything Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, that use pauses until it resets; extra credit keeps it going. Work on your own plan, API keys or local models doesn't touch it. See usage and change plans in Plan & usage.
+One budget pays for everything Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, that use pauses until it resets; extra credit keeps it going. Model calls on your own AI plan, API keys or local models don't use this budget. See usage and change plans in Plan & usage.
+
+## Cloud GPU rentals
+${gpuRental()} No plan includes a separate allowance of GPU hours.
 
 ## Without an account
 Start chatting on desktop with a free trial of Starter AI, without signing in or connecting a plan. You can also use your own ChatGPT, Claude or Gemini plan, API keys or local models. Signed out, your history, memory and files stay on your computer. The model you choose receives your requests. Sign in later and choose whether to add them to your account.
@@ -358,7 +367,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "devices-and-cloud",
     title: "Devices, cloud and Stella Drive",
-    covers: "Every platform and how to install (Chromebooks included), phone and computers together, where work runs (your computers or the cloud), Stella Drive and what syncs.",
+    covers: "Every platform and how to install (Chromebooks included), phone and computers together, where work runs, cloud GPU rentals, Stella Drive and what syncs.",
     body: DEVICES_AND_CLOUD,
   },
   {
@@ -406,7 +415,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "plans-privacy-and-self-hosting",
     title: "Plans, privacy and self-hosting",
-    covers: "What each plan costs and includes, the usage budget, billing, cancelling and discounts, using Stella without an account, where your data lives, anonymous feedback, post-quantum encryption, HIPAA and health information, account controls, and running your own server.",
+    covers: "What each plan costs and includes, the usage budget, cloud GPU rates, billing, cancelling and discounts, using Stella without an account, where your data lives, anonymous feedback, post-quantum encryption, HIPAA and health information, account controls, and running your own server.",
     body: PLANS_PRIVACY_SELF_HOST,
   },
 ];
@@ -422,7 +431,9 @@ export const renderProductDocsIndex = (): string => `# Stella product docs
 
 ${PRODUCT_SUMMARY}
 
-Plans: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.
+Plans: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Start free on desktop without an account or AI plan. Your ChatGPT, Claude or Gemini plan works too.
+
+${gpuRental()}
 
 ## Topics
 ${PRODUCT_DOCS.map((doc) => `- [${doc.title}](${docUrl(doc.slug)}): ${doc.covers}`).join("\n")}

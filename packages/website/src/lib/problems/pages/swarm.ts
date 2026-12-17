@@ -52,4 +52,4 @@ export const SWARM_GUIDE = shortGuide({
   lastChecked: "2026-12-11",
 });
 
-export const SWARM_SETUP = "In Stella on your computer, open Settings → AI plans to connect Claude, Gemini or ChatGPT. Pick a prompt, open it in Stella and press Enter.";
+export const SWARM_SETUP = "In Stella on your computer, open the Account menu and choose Claude, ChatGPT or Gemini next to “Add” to sign in. Pick a prompt, open it in Stella and press Enter.";

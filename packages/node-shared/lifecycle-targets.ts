@@ -27,11 +27,13 @@ export type StellaHostRunnerTarget = {
       key: string;
       description: string;
       prompt: string;
+      model?: string;
     }) => Promise<unknown>;
     messageAgent?: (payload: {
       threadId: string;
       messageId: string;
       text: string;
+      model?: string;
     }) => Promise<"steered" | "resumed" | "queued" | "not_found" | "refused">;
     tellStella?: (payload: {
       conversationId: string;

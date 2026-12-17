@@ -17,6 +17,7 @@ export class ComputeBilling extends WorkerEntrypoint<Env> {
     ownerId: string;
     run: string;
     seq: number;
+    replayThrough?: number;
     seconds: number;
     basis: CostBasis;
     final: boolean;
@@ -37,6 +38,7 @@ export class ComputeBilling extends WorkerEntrypoint<Env> {
       ownerId: input.ownerId,
       run: input.run,
       seq: input.seq,
+      ...(input.replayThrough !== undefined ? { replayThrough: input.replayThrough } : {}),
       seconds: Math.min(input.seconds, 24 * 3_600),
       basis: input.basis,
       final: input.final === true,

@@ -399,12 +399,15 @@ export const parseDispatchPayload = (
     if (!description || kind !== "chat") {
       return fail("payload.scheduledAgent must name the agent on a chat dispatch.");
     }
+    const model = agent?.model === undefined ? undefined : bounded(agent.model, MAX_DISPATCH_MODEL_CHARS);
+    if (agent?.model !== undefined && !model) return fail("payload.scheduledAgent.model is malformed.");
     payload.scheduledAgent = {
       description,
       ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}),
       ...(agent?.ownPlan === true && agent.topTier === true ? { topTier: true as const } : {}),
       ...(agent?.noReport === true ? { noReport: true as const } : {}),
       ...(agent?.agentType === "messages" ? { agentType: "messages" as const } : {}),
+      ...(model ? { model } : {}),
     };
     if (agent?.agentType !== undefined && agent.agentType !== "messages") {
       return fail("payload.scheduledAgent.agentType is not an agent this dispatch can start.");

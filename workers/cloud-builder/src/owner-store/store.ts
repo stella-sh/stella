@@ -1,4 +1,5 @@
 import { messageFailure } from "../social/log-fields.js";
+import { fenceSavedWrite } from "./saved-write.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   LIVE_CLOSE,
@@ -86,11 +87,84 @@ const JOB_RETRY_BASE_MS = 5_000;
 const LIVE_ATTACHMENT_MAX_JSON_CHARS = 1_350;
 const LIVE_SNAPSHOTS_MAX = 256;
 const LIVE_SNAPSHOTS_PRUNE_INTERVAL = 64;
+const THREAD_CONV_CACHE_MAX = 2_048;
+
+export type FlushDelta = {
+  written: ReadonlySet<string> | null;
+  scopes: ReadonlyMap<string, ReadonlySet<string> | null>;
+  flushCache: Map<string, unknown>;
+};
+
+export type IncrementalViewImpl<A = unknown, R = unknown, S = unknown> = {
+  init: (ctx: OwnerViewContext, args: A) => { value: R; state: S };
+  apply: (
+    ctx: OwnerViewContext,
+    args: A,
+    prev: S,
+    delta: FlushDelta,
+  ) => { value: R; state: S } | null;
+};
+
+const incrementalViews = new Map<string, IncrementalViewImpl>();
+
+export const registerIncrementalView = <A, R, S>(
+  viewName: string,
+  impl: IncrementalViewImpl<A, R, S>,
+): void => {
+  incrementalViews.set(viewName, impl as IncrementalViewImpl);
+};
+
+type CachedViewState = {
+  state: unknown;
+  tables: ReadonlySet<string>;
+  clock: boolean;
+  at: number;
+  scopes: Map<string, Set<string>> | null;
+};
+
+type ThreadConvEntry = {
+  conversationId: string;
+  originConversationId: string | null;
+};
+
+const stripSqlLiteralsAndComments = (sql: string): string =>
+  sql
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/'(?:''|[^'])*'/g, "''");
+
+const countPlaceholders = (sql: string): number => {
+  let n = 0;
+  for (let i = 0; i < sql.length; i++) if (sql.charCodeAt(i) === 63) n++;
+  return n;
+};
+
+const splitTopLevelCommas = (text: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    if (ch === 40) depth++;
+    else if (ch === 41) depth--;
+    else if (ch === 44 && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const tail = text.slice(start).trim();
+  if (tail.length > 0) parts.push(tail);
+  return parts;
+};
 
 const INITIAL_NON_VIEW_TABLES = [
   "owner_rate_limits",
   "agent_log_records",
   "agent_log_holders",
+  "history_routes",
+  "history_deletions",
+  "history_copy",
+  "history_edits",
   "claude_sessions",
   "claude_session_files",
   "claude_session_chunks",
@@ -331,6 +405,8 @@ export class OwnerStore {
   private readonly staticTableSets = new Map<string, ReadonlySet<string>>();
   private readonly subScopes = new Map<string, Map<string, Set<string>> | null>();
   private readonly viewSnapshots = new Map<string, ViewSnapshot | null>();
+  private readonly viewStates = new Map<string, CachedViewState>();
+  private readonly threadConvCache = new Map<string, ThreadConvEntry>();
   private snapshotWrites = 0;
   private readonly memory = new Map<string, unknown>();
 
@@ -564,9 +640,15 @@ export class OwnerStore {
     const storage = this.ctx.storage as DurableObjectStorage & {
       transactionSync?: <R>(closure: () => R) => R;
     };
-    return typeof storage.transactionSync === "function"
-      ? storage.transactionSync(fn)
-      : fn();
+    try {
+      return typeof storage.transactionSync === "function"
+        ? storage.transactionSync(fn)
+        : fn();
+    } catch (error) {
+      this.viewStates.clear();
+      this.threadConvCache.clear();
+      throw error;
+    }
   }
 
   private readonly nearLimitLogged = new Set<string>();
@@ -598,14 +680,14 @@ export class OwnerStore {
       run: (query: string, ...params: SqlValue[]) => {
         this.checkBinds(query, params.length);
         sql.exec(query, ...params);
-        this.noteWrite(query);
+        this.noteWrite(query, params);
       },
       transaction: <T>(fn: () => T): T => this.transaction(fn),
       memory: this.memory,
     };
   }
 
-  private noteWrite(query: string): void {
+  private noteWrite(query: string, params: readonly SqlValue[] = []): void {
     let targets = this.writeTables.get(query);
     if (targets === undefined) {
       targets = writeTargets(query);
@@ -618,6 +700,8 @@ export class OwnerStore {
       this.forgetSchema();
       this.dirtyTables = null;
       this.dirtyTableScopes.clear();
+      this.viewStates.clear();
+      this.threadConvCache.clear();
       return;
     }
     if (
@@ -638,16 +722,154 @@ export class OwnerStore {
       this.forgetSchema();
       this.dirtyTables = null;
       this.dirtyTableScopes.clear();
+      this.viewStates.clear();
       return;
     }
     for (const table of targets) {
       if (this.nonViewTables.has(table)) continue;
       this.dirtyTables.add(table);
-      this.noteTableScope(table);
+      this.noteTableScope(table, query, params);
     }
   }
 
-  private noteTableScope(table: string): void {
+  private rememberThreadConv(threadId: string, entry: ThreadConvEntry): void {
+    if (this.threadConvCache.has(threadId)) this.threadConvCache.delete(threadId);
+    this.threadConvCache.set(threadId, entry);
+    while (this.threadConvCache.size > THREAD_CONV_CACHE_MAX) {
+      const oldest = this.threadConvCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.threadConvCache.delete(oldest);
+    }
+  }
+
+  private autoScopeAgentThreadsWrite(
+    query: string,
+    params: readonly SqlValue[],
+  ): readonly string[] | null {
+    const clean = stripSqlLiteralsAndComments(query);
+    if (/^\s*UPDATE\b/i.test(clean)) {
+      const whereMatch = /\bWHERE\b([\s\S]*)$/i.exec(clean);
+      if (!whereMatch) return null;
+      const whereClause = whereMatch[1]!;
+      if (/\bOR\b/i.test(whereClause)) return null;
+      const tidMatch = /\bthread_id\s*=\s*\?/i.exec(whereClause);
+      if (!tidMatch) return null;
+      const prefix = clean.slice(0, whereMatch.index + whereMatch[0].indexOf(tidMatch[0]) + tidMatch[0].indexOf("?"));
+      const bindIdx = countPlaceholders(prefix);
+      const threadId = params[bindIdx];
+      if (typeof threadId !== "string" || threadId.length === 0) return null;
+      const setClause = clean.slice(0, whereMatch.index);
+      const mutatesConv = /\b(?:conversation_id|origin_conversation_id)\s*=/i.test(setClause);
+      const cached = this.threadConvCache.get(threadId);
+      if (cached && !mutatesConv) {
+        return cached.originConversationId && cached.originConversationId !== cached.conversationId
+          ? [`thread:${threadId}`, `conv:${cached.conversationId}`, `conv:${cached.originConversationId}`]
+          : [`thread:${threadId}`, `conv:${cached.conversationId}`];
+      }
+      const row = this.sql
+        .exec<{ conversation_id: string; origin_conversation_id: string | null }>(
+          "SELECT conversation_id, origin_conversation_id FROM agent_threads WHERE thread_id = ?",
+          threadId,
+        )
+        .toArray()[0];
+      if (!row) {
+        if (!cached) return null;
+        this.threadConvCache.delete(threadId);
+        return cached.originConversationId && cached.originConversationId !== cached.conversationId
+          ? [`thread:${threadId}`, `conv:${cached.conversationId}`, `conv:${cached.originConversationId}`]
+          : [`thread:${threadId}`, `conv:${cached.conversationId}`];
+      }
+      const next: ThreadConvEntry = {
+        conversationId: row.conversation_id,
+        originConversationId: row.origin_conversation_id,
+      };
+      this.rememberThreadConv(threadId, next);
+      const keys = new Set<string>([`thread:${threadId}`, `conv:${next.conversationId}`]);
+      if (next.originConversationId) keys.add(`conv:${next.originConversationId}`);
+      if (cached) {
+        keys.add(`conv:${cached.conversationId}`);
+        if (cached.originConversationId) keys.add(`conv:${cached.originConversationId}`);
+      }
+      return [...keys];
+    }
+    if (/^\s*INSERT\b/i.test(clean)) {
+      const m = /\bINTO\s+agent_threads\s*\(([^)]+)\)\s*VALUES\s*\(([\s\S]+)\)\s*(?:ON\s+CONFLICT[\s\S]*)?$/i.exec(clean);
+      if (!m) return null;
+      const cols = m[1]!.split(",").map((c) => c.trim().replace(/^["`]|["`]$/g, "").toLowerCase());
+      // Reject multi-row VALUES (...), (...)
+      let depth = 0;
+      let valEnd = -1;
+      const rest = m[2]!;
+      for (let i = 0; i < rest.length; i++) {
+        const ch = rest.charCodeAt(i);
+        if (ch === 40) depth++;
+        else if (ch === 41) {
+          if (depth === 0) {
+            valEnd = i;
+            break;
+          }
+          depth--;
+        }
+      }
+      const valuesBody = valEnd >= 0 ? rest.slice(0, valEnd) : rest;
+      if (valEnd >= 0 && /^\s*,/.test(rest.slice(valEnd + 1))) return null;
+      const exprs = splitTopLevelCommas(valuesBody);
+      if (exprs.length !== cols.length) return null;
+      const tidIdx = cols.indexOf("thread_id");
+      const convIdx = cols.indexOf("conversation_id");
+      const originIdx = cols.indexOf("origin_conversation_id");
+      if (tidIdx < 0 || convIdx < 0) return null;
+      let bindPos = 0;
+      let threadId: string | null = null;
+      let conversationId: string | null = null;
+      let originConversationId: string | null = null;
+      for (let i = 0; i < exprs.length; i++) {
+        const expr = exprs[i]!;
+        const qCount = countPlaceholders(expr);
+        if (i === tidIdx && expr === "?") {
+          const v = params[bindPos];
+          if (typeof v === "string") threadId = v;
+        } else if (i === convIdx && expr === "?") {
+          const v = params[bindPos];
+          if (typeof v === "string") conversationId = v;
+        } else if (i === originIdx) {
+          if (expr === "?") {
+            const v = params[bindPos];
+            if (typeof v === "string") originConversationId = v;
+          } else if (!/^NULL$/i.test(expr)) {
+            return null;
+          }
+        }
+        bindPos += qCount;
+      }
+      if (!threadId || !conversationId) return null;
+      this.rememberThreadConv(threadId, { conversationId, originConversationId });
+      return originConversationId && originConversationId !== conversationId
+        ? [`thread:${threadId}`, `conv:${conversationId}`, `conv:${originConversationId}`]
+        : [`thread:${threadId}`, `conv:${conversationId}`];
+    }
+    if (/^\s*DELETE\b/i.test(clean)) {
+      const whereMatch = /\bWHERE\b([\s\S]*)$/i.exec(clean);
+      if (!whereMatch) return null;
+      const whereClause = whereMatch[1]!;
+      if (/\bOR\b/i.test(whereClause)) return null;
+      const tidMatch = /\bthread_id\s*=\s*\?/i.exec(whereClause);
+      if (!tidMatch) return null;
+      const prefix = clean.slice(0, whereMatch.index + whereMatch[0].indexOf(tidMatch[0]) + tidMatch[0].indexOf("?"));
+      const bindIdx = countPlaceholders(prefix);
+      const threadId = params[bindIdx];
+      if (typeof threadId !== "string") return null;
+      const cached = this.threadConvCache.get(threadId);
+      if (!cached) return null;
+      this.threadConvCache.delete(threadId);
+      return cached.originConversationId && cached.originConversationId !== cached.conversationId
+        ? [`thread:${threadId}`, `conv:${cached.conversationId}`, `conv:${cached.originConversationId}`]
+        : [`thread:${threadId}`, `conv:${cached.conversationId}`];
+    }
+    return null;
+  }
+
+  private noteTableScope(table: string, query?: string, params?: readonly SqlValue[]): void {
     if (this.dirtyTableScopes.get(table) === null) return;
     let matched: readonly string[] | null = null;
     for (let i = this.activeWriteScopes.length - 1; i >= 0; i--) {
@@ -657,6 +879,9 @@ export class OwnerStore {
         }
       }
       if (matched !== null) break;
+    }
+    if (matched === null && table === "agent_threads" && query && params) {
+      matched = this.autoScopeAgentThreadsWrite(query, params);
     }
     if (matched === null) {
       this.dirtyTableScopes.set(table, null);
@@ -756,7 +981,7 @@ export class OwnerStore {
       run: (query: string, ...params: SqlValue[]) => {
         this.checkBinds(query, params.length);
         sql.exec(query, ...params);
-        this.noteWrite(query);
+        this.noteWrite(query, params);
       },
       transaction: <T>(fn: () => T): T => this.transaction(fn),
       memory: this.memory,
@@ -810,6 +1035,7 @@ export class OwnerStore {
       jobs: this.jobs(),
       env: this.env,
       storage: this.ctx.storage,
+      waitUntil: (promise) => this.ctx.waitUntil(promise),
       now,
     };
   }
@@ -819,6 +1045,7 @@ export class OwnerStore {
     args: unknown,
     caller: OwnerCaller | null,
     client?: OwnerClient,
+    expectedGeneration?: string,
   ): Promise<RpcResponse> {
     const def = this.registry.calls.get(name);
     if (!def || def.scope !== "owner") {
@@ -832,7 +1059,8 @@ export class OwnerStore {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const value = await def.handler(this.context(caller, Date.now(), client), parsed as never);
+      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {
@@ -868,7 +1096,8 @@ export class OwnerStore {
       };
     }
     try {
-      const value = await def({ ...this.context(null), ...(crew ? { crew } : {}) }, args ?? {});
+      const ctx = fenceSavedWrite(this.context(null), name, args);
+      const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
       if (!(error instanceof RpcError)) {
@@ -1092,9 +1321,17 @@ export class OwnerStore {
           existing && (existing.view !== frame.view || existing.args !== argsJson)
             ? evalKeyOf(existing.view, existing.args, attachment.caller.subject)
             : null;
-        const evaluated = this.evaluateView(frame.view, argsJson, attachment.caller, now);
         const sk = subKey(attachment.connId, frame.id);
-        this.viewDeps.set(sk, {
+        this.pendingReads.delete(sk);
+        const deferred = this.deferredView(socket, {
+          conn_id: attachment.connId, sub_id: frame.id, view: frame.view, args: argsJson, hash: null,
+        }, attachment.caller, now);
+        // A sentinel forces a full refresh rather than patching an older sync
+        // snapshot if a cutover or purge takes this subscription back to hot.
+        const evaluated: EvaluatedView = deferred
+          ? { ok: true, hash: "@async", jsonText: "", rawValue: null, tables: new Set(this.registry.views.get(frame.view)?.tables), clock: false }
+          : this.evaluateView(frame.view, argsJson, attachment.caller, now);
+        if (!deferred) this.viewDeps.set(sk, {
           tables: evaluated.tables,
           clock: evaluated.clock,
           at: now,
@@ -1181,6 +1418,7 @@ export class OwnerStore {
           hash: sqlHash,
         });
         if (prevEvalKey) this.forgetUnwatchedSnapshots([prevEvalKey]);
+        if (deferred) return false;
         if (evaluated.ok) {
           this.sendValueFrame(socket, frame.id, evaluated.jsonText);
         } else {
@@ -1211,6 +1449,7 @@ export class OwnerStore {
           );
         }
         const sk = subKey(attachment.connId, subId);
+        this.pendingReads.delete(sk);
         this.viewDeps.delete(sk);
         this.subScopes.delete(sk);
         if (!attachment.hashesSpilled && attachment.hashes) {
@@ -1314,6 +1553,7 @@ export class OwnerStore {
       this.sql.exec("DELETE FROM owner_live_subs WHERE conn_id = ?", connId);
     }
     const prefix = subKey(connId, "");
+    for (const key of this.pendingReads.keys()) if (key.startsWith(prefix)) this.pendingReads.delete(key);
     for (const key of this.viewDeps.keys()) {
       if (key.startsWith(prefix)) this.viewDeps.delete(key);
     }
@@ -1572,10 +1812,18 @@ export class OwnerStore {
     this.dirtyTables = new Set();
     this.dirtyTableScopes = new Map();
     const sockets = this.liveSockets();
-    if (sockets.length === 0) return;
+    if (sockets.length === 0) {
+      this.viewStates.clear();
+      return;
+    }
     this.ensureSchema();
     const now = Date.now();
     this.lastFlushAt = now;
+    const flushDelta: FlushDelta = {
+      written,
+      scopes: writtenScopes,
+      flushCache: new Map(),
+    };
     const byConn = new Map<
       string,
       {
@@ -1617,10 +1865,17 @@ export class OwnerStore {
         const key = subKey(row.conn_id, row.sub_id);
         if (!this.isSubStale(key, row, written, writtenScopes, now)) continue;
         rerun += 1;
+        if (this.deferredView(live.socket, row, live.attachment.caller, now)) {
+          if (!live.attachment.hashesSpilled) live.hashes[row.sub_id] = "@async";
+          if ((row.hash ?? live.hashes[row.sub_id]) !== "@async" || !live.attachment.hashesSpilled) {
+            live.pendingHashUpdates.push({ row, hash: "@async" });
+          }
+          continue;
+        }
         const evalKey = evalKeyOf(row.view, row.args, live.attachment.caller.subject);
         let evaluated = evaluatedCache.get(evalKey);
         if (!evaluated) {
-          evaluated = this.evaluateView(row.view, row.args, live.attachment.caller, now, stats);
+          evaluated = this.evaluateView(row.view, row.args, live.attachment.caller, now, stats, flushDelta);
           evaluatedCache.set(evalKey, evaluated);
         }
         this.viewDeps.set(key, {
@@ -1672,6 +1927,7 @@ export class OwnerStore {
     for (const [evalKey, change] of keyedChanges) {
       if (change?.sent) this.keepViewSnapshot(evalKey, change.view, { hash: change.hash, rows: change.rows });
     }
+    this.evictStaleViewStates(evaluatedCache, written, writtenScopes);
     for (const live of byConn.values()) {
       if (live.pendingHashUpdates.length === 0) continue;
       if (live.attachment.hashesSpilled) {
@@ -1715,12 +1971,118 @@ export class OwnerStore {
     }
   }
 
+  private setCachedViewState(evalKey: string, entry: CachedViewState): void {
+    if (this.viewStates.has(evalKey)) this.viewStates.delete(evalKey);
+    this.viewStates.set(evalKey, entry);
+    while (this.viewStates.size > LIVE_SNAPSHOTS_MAX) {
+      const oldest = this.viewStates.keys().next().value;
+      if (oldest === undefined) break;
+      this.viewStates.delete(oldest);
+    }
+  }
+
+  private evictStaleViewStates(
+    evaluatedCache: ReadonlyMap<string, EvaluatedView>,
+    written: ReadonlySet<string> | null,
+    writtenScopes: ReadonlyMap<string, Set<string> | null>,
+  ): void {
+    if (this.viewStates.size === 0) return;
+    if (written === null) {
+      for (const evalKey of [...this.viewStates.keys()]) {
+        if (!evaluatedCache.has(evalKey)) this.viewStates.delete(evalKey);
+      }
+      return;
+    }
+    for (const [evalKey, entry] of [...this.viewStates]) {
+      if (evaluatedCache.has(evalKey)) continue;
+      let hit = false;
+      for (const table of written) {
+        if (!entry.tables.has(table)) continue;
+        const dirtyKeys = writtenScopes.get(table);
+        if (!dirtyKeys || !entry.scopes) {
+          hit = true;
+          break;
+        }
+        const wanted = entry.scopes.get(table);
+        if (!wanted) {
+          hit = true;
+          break;
+        }
+        for (const k of wanted) {
+          if (dirtyKeys.has(k)) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) break;
+      }
+      if (hit) this.viewStates.delete(evalKey);
+    }
+  }
+
+  // One in-flight read and one dirty bit per subscription. A busy subscription
+  // never fans out reads or publishes an obsolete generation. On hibernation
+  // its normal durable (view, args, deps) subscription still drives refresh.
+  private readonly pendingReads = new Map<string, { again: boolean }>();
+
+  private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
+    const def = this.registry.views.get(row.view);
+    if (!def?.readAsync) return false;
+    const key = subKey(row.conn_id, row.sub_id);
+    const running = this.pendingReads.get(key);
+    if (running) {
+      running.again = true;
+      return true;
+    }
+    const read = (at: number): Promise<unknown> | undefined => {
+      try {
+        const args = def.parse(JSON.parse(row.args));
+        const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
+        return def.readAsync!(ctx, args as never);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
+    const first = read(now);
+    if (!first) return false;
+    const tables = def.tables ? new Set(this.staticViewTables(row.view, def.tables)) : null;
+    this.viewDeps.set(key, { tables, clock: !!def.clock, at: now });
+    const state = { again: false };
+    this.pendingReads.set(key, state);
+    const work = async () => {
+      let result: Promise<unknown> | undefined = first;
+      try {
+        for (;;) {
+          const value = result ? await result.then(
+            (data) => ({ ok: true as const, jsonText: encodeJson(data) }),
+            (error) => ({ ok: false as const, error: toBackendError(error) }),
+          ) : this.evaluateView(row.view, row.args, caller, Date.now());
+          if (this.pendingReads.get(key) !== state) return;
+          const attachment = this.liveAttachment(socket);
+          if (!attachment || attachment.connId !== row.conn_id || attachment.caller.expiresAtMs <= Date.now()) return;
+          if (state.again) {
+            state.again = false;
+            result = read(Date.now());
+            continue;
+          }
+          if (value.ok) this.sendValueFrame(socket, row.sub_id, value.jsonText);
+          else this.send(socket, { t: 'error', id: row.sub_id, error: value.error });
+          return;
+        }
+      } finally {
+        if (this.pendingReads.get(key) === state) this.pendingReads.delete(key);
+      }
+    };
+    this.ctx.waitUntil(work());
+    return true;
+  }
   private evaluateView(
     view: string,
     argsJson: string,
     caller: OwnerCaller,
     now: number,
     stats: { rowsRead: number } = { rowsRead: 0 },
+    delta?: FlushDelta,
   ): EvaluatedView {
     const tables = new Set<string>();
     let clock = false;
@@ -1738,7 +2100,57 @@ export class OwnerStore {
           return now;
         },
       };
-      const value = def.read(viewContext, args as never);
+      const inc = incrementalViews.get(view);
+      let value: unknown;
+      if (inc) {
+        const evalKey = evalKeyOf(view, argsJson, caller.subject);
+        const cached = delta ? this.viewStates.get(evalKey) : undefined;
+        let next: { value: unknown; state: unknown } | null = null;
+        if (cached && delta) {
+          next = inc.apply(viewContext, args, cached.state, delta);
+          if (next) {
+            for (const t of cached.tables) tables.add(t);
+            if (cached.clock) clock = true;
+          }
+        }
+        if (!next) {
+          tables.clear();
+          clock = false;
+          next = inc.init(viewContext, args);
+        }
+        if (def.tables) {
+          for (const t of this.staticViewTables(view, def.tables)) tables.add(t);
+        }
+        value = next.value;
+        let scopesMap: Map<string, Set<string>> | null = null;
+        if (def.scopes) {
+          const entries = def.scopes(args as never);
+          if (entries.length > 0) {
+            scopesMap = new Map();
+            for (const entry of entries) {
+              const t = entry.table.toLowerCase();
+              let set = scopesMap.get(t);
+              if (!set) {
+                set = new Set();
+                scopesMap.set(t, set);
+              }
+              set.add(entry.key);
+            }
+          }
+        }
+        this.setCachedViewState(evalKey, {
+          state: next.state,
+          tables: new Set(tables),
+          clock,
+          at: now,
+          scopes: scopesMap,
+        });
+      } else {
+        value = def.read(viewContext, args as never);
+        if (def.tables) {
+          for (const t of this.staticViewTables(view, def.tables)) tables.add(t);
+        }
+      }
       const jsonText = encodeJson(value);
       return {
         ok: true,
@@ -1749,6 +2161,9 @@ export class OwnerStore {
         clock,
       };
     } catch (error) {
+      if (incrementalViews.has(view)) {
+        this.viewStates.delete(evalKeyOf(view, argsJson, caller.subject));
+      }
       if (!(error instanceof RpcError)) {
         this.log("error", "owner_view_failed", {
           view,
@@ -1884,6 +2299,14 @@ export class OwnerStore {
     if (!def) {
       this.log("error", "owner_job_unknown", { id: job.id, kind: job.kind });
       this.sql.exec("DELETE FROM owner_jobs WHERE id = ?", job.id);
+      return;
+    }
+    // A job deleted or rescheduled since this drain listed it (an account erase, a cancel) no longer runs.
+    if (
+      this.sql
+        .exec("SELECT 1 AS found FROM owner_jobs WHERE id = ? AND run_at = ? AND stamp IS ?", job.id, job.run_at, job.stamp)
+        .toArray().length === 0
+    ) {
       return;
     }
     try {

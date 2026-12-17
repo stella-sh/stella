@@ -293,8 +293,12 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     let grows = p.multiline && (p.max_lines.is_some() || p.min_lines.is_some() || p.max_h.is_some());
     if grows {
         let field = handlers(e, n, &Props { on: p.on.iter().filter(|h| h.as_str() != "layout").cloned().collect(), ..text_only(p) }, true);
+        let field = match &p.label {
+            Some(l) => field.label(l.clone()),
+            None => field,
+        };
         let grown = rune::auto_grow(field, p.min_lines.unwrap_or(1), p.max_lines.unwrap_or(10_000));
-        return style::apply(rune::col().key(format!("{}-box", rune_key(n, p))).child(grown), p);
+        return style::apply_unnamed(rune::col().key(format!("{}-box", rune_key(n, p))).child(grown), p);
     }
     let e = style::apply(e, p);
     handlers(e, n, p, true)

@@ -75,8 +75,7 @@
         "add": "הוסף",
         "attachFiles": "צרף קבצים…",
         "capture": "צילום מסך",
-        "showStella": "הקלטת מסך",
-        "chooseFiles": "בחירת קבצים"
+        "showStella": "הקלטת מסך"
       },
       "agentCompletion": {
         "openNamedThread": "פתיחת המשימה: {title}",
@@ -1607,7 +1606,9 @@
         "proUsage": "פי 2.5 מהשימוש ב-Plus",
         "maxUsage": "פי 5 מהשימוש ב-Plus",
         "manyTasks": "הרצת משימות רבות במקביל",
-        "pooled": "תקציב אחד לכול, בכל שילוב. ב-Pro התקציב כולו גדול פי 2.5 משל Plus, וב-Max פי 5."
+        "trial": "יתרת ניסיון חד־פעמית",
+        "gpu": "השכרת GPU בענן",
+        "pooled": "אפשר לשכור GPU בענן בכפוף לזמינות. כל שנייה מחויבת במחיר הספק, תחילה מהתקציב המשותף של התוכנית ואחר כך מהיתרה ששולמה מראש, אם יש כזו."
       },
       "credit": {
         "title": "קרדיט נוסף",
@@ -1729,10 +1730,10 @@
     "providerError": {
       "chooseModel": "בחירת מודל",
       "upgrade": "שדרוג",
-      "openAiPlans": "פתיחת מינויי AI",
+      "openAiPlans": "פתיחת תפריט החשבון",
       "chatGptMissing": {
         "title": "התחברו ל-ChatGPT במחשב הזה",
-        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו בהגדרות › מינויי AI, או בחרו מודל אחר."
+        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו מתפריט החשבון, או בחרו מודל אחר."
       },
       "keyNeeded": {
         "title": "נדרש מפתח ספק",
@@ -1758,7 +1759,7 @@
       },
       "chatGptAuth": {
         "title": "התחברו שוב ל-ChatGPT",
-        "description": "ChatGPT סיים את ההתחברות במחשב הזה. התחברו שוב במינויי AI, או בחרו מודל אחר."
+        "description": "ChatGPT סיים את ההתחברות במחשב הזה. התחברו שוב מתפריט החשבון, או בחרו מודל אחר."
       },
       "chatGptPlanUnavailable": {
         "title": "ChatGPT לא מאפשר להריץ את Stella בחשבון הזה",
@@ -1774,7 +1775,7 @@
       },
       "geminiLogin": {
         "title": "Gemini מנותק במחשב הזה",
-        "description": "התחברו עם Google בהגדרות › מינויי AI, או בחרו מודל אחר."
+        "description": "התחברו עם Google מתפריט החשבון, או בחרו מודל אחר."
       },
       "providerUsageLimit": {
         "title": "הגעתם למגבלה של ספק המודל",
@@ -2571,7 +2572,6 @@
       "handoffFailedBody": "החיבור הקיים שלכם ל-Stella עדיין פעיל. אפשר לנסות להתחבר שוב."
     },
     "integrations": {
-      "connectStellaApp": "התחבר לאפליקציית Stella",
       "connectTitle": "חיבור",
       "connected": "מחובר",
       "credential": {
@@ -2590,12 +2590,12 @@
       "phoneTitle": "הטלפון שלך",
       "signInHeadline": "התחבר כדי להתחיל",
       "signInSub": "התחבר לחשבון Stella שלך כדי לחבר את {provider}.",
-      "signInToConnect": "התחבר ל-Stella כדי לחבר",
       "getApp": {
         "appStoreQrAlt": "סרוק כדי להוריד את Stella מה-App Store",
         "platformLabel": "בחר פלטפורמה לנייד",
         "playStoreQrAlt": "סרוק כדי להוריד את Stella מ-Google Play",
-        "title": "הורדת האפליקציה"
+        "title": "הורדת האפליקציה",
+        "sameAccount": "יש להשתמש באותו חשבון Stella בטלפון ובמחשב הזה."
       }
     },
     "legal": {
@@ -3624,9 +3624,7 @@
         "deletionScheduled": "החשבון שלך מתוזמן למחיקה. נשלח לך אימייל כשזה יסתיים.",
         "signInBeforeDelete": "התחבר לפני מחיקת החשבון שלך."
       },
-      "signedInToStellaAs": "מחובר ל-Stella בתור {email}",
-      "aiManage": "ניהול",
-      "aiSummary": "Claude, ChatGPT ו-Gemini"
+      "signedInToStellaAs": "מחובר ל-Stella בתור {email}"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "בורר מודל העוזר",
@@ -3837,56 +3835,23 @@
     },
     "engineAccounts": {
       "active": "פעיל",
-      "addInCloud": "בענן",
-      "addOnComputer": "במחשב הזה",
       "cardIntro": "השתמשו במינוי Claude, ChatGPT או Gemini שאתם כבר משלמים עליו.",
       "chatgptBrowserWaiting": "סיימו את ההתחברות ל-ChatGPT בדפדפן.",
-      "chatgptCloudSignedIn": "הענן שלכם מחובר ל-ChatGPT.",
-      "chatgptComputerSignedIn": "המחשב הזה מחובר ל-ChatGPT.",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "ב-{place}",
         "automatic": "ברירת מחדל",
-        "automaticToast": "כל מחשב משתמש עכשיו בחיבור שלו ל-Claude Code.",
         "chosen": "נבחר",
-        "chosenToast": "{email} משמש עכשיו בכל המחשבים שלכם ובענן.",
-        "cliMissing": "Claude Code לא מותקן",
         "cloud": "ענן",
-        "notSignedIn": "לא מחובר",
         "offline": "לא מקוון",
         "otherComputer": "מחשב אחר",
-        "signedInOn": "{place} מחובר ל-Claude.",
-        "signedInOnAs": "{place} מחובר ל-Claude בתור {email}.",
         "thisComputer": "{name} (המחשב הזה)",
-        "thisComputerUnnamed": "המחשב הזה",
         "unknown": "עדיין לא דיווח על חיבור ל-Claude Code",
         "ownLogin": "ההתחברות של כל מחשב",
-        "ownLoginHint": "החשבון ש-Claude Code מחובר אליו בכל מחשב",
-        "ownLoginHere": "ההתחברות של Claude Code במחשב הזה",
-        "everywhere": "בכל המחשבים שלך ובענן",
         "usedOn": "ב-{places}",
-        "noteEnded": "{place}: ההתחברות הסתיימה.",
-        "noteEnding": "{place}: ההתחברות מסתיימת ב-{date}.",
-        "noteMissingChosen": "{place} לא מחובר ל-{email}.",
         "noteSignedOut": "{place} לא מחובר.",
         "cloudStart": "הענן",
         "cloudInline": "הענן",
-        "thisComputerInline": "המחשב הזה",
-        "rowNotChosen": "משתמש ב-{email}, לא ב-{chosen}",
-        "rowEnded": "ההתחברות הסתיימה",
-        "rowEnding": "ההתחברות מסתיימת ב-{date}",
-        "automaticHint": "משתמש בחשבון ש-Claude Code כבר מחובר אליו בכל מחשב",
-        "chooseNote": "החשבון שתבחרו ישמש בכל המחשבים שלכם ובענן.",
-        "inUseTitle": "בשימוש עכשיו",
-        "missingChosen": "{email} לא מחובר כאן.",
-        "missingChosenFallback": "{email} לא מחובר כאן, לכן נעשה שימוש בחיבור המקומי.",
-        "ownLoginNote": "החיבור של המחשב הזה ל-Claude Code: {email}",
-        "reasonCloudLogin": "החיבור של הענן",
-        "reasonOtherLogin": "נוסף ב‑Stella",
-        "reasonOwnLogin": "החיבור של המחשב הזה ל-Claude Code",
-        "reasonSelected": "נבחר ב-Stella",
-        "noteKeychain": "{place}: ההתחברות עדיין שמורה, אבל מחזיק המפתחות של ה-Mac לא מוצא אותה.",
-        "rowKeychain": "לא נמצא במחזיק המפתחות"
+        "automaticHint": "משתמש בחשבון ש-Claude Code כבר מחובר אליו בכל מחשב"
       },
       "claudeLogin": {
         "approve": "אשרו בדף של Anthropic שנפתח, וההתחברות תושלם מעצמה.",
@@ -3906,60 +3871,36 @@
       "claudeSyncNote": "סשנים מלאים של Claude Code, כולל פלטי כלים, מסונכרנים לענן של Stella.",
       "claudeSyncNoteSelfHosted": "סשנים מלאים של Claude Code, כולל פלטי כלים, מסונכרנים לשרת Stella שלך.",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "התקינו את Claude Code במחשב הזה כדי להשתמש כאן ב-Claude.",
       "connecting": "מתחבר…",
       "enablePlanUsage": "הפעלת השימוש במינוי ChatGPT",
-      "enablePlanUsageCloud": "הפעלת השימוש במינוי ChatGPT בענן",
       "errorGeneric": "זה לא הצליח. נסו שוב.",
       "finish": "חיבור",
       "moreLabel": "אפשרויות עבור {name}",
       "openChatgptAgain": "פתיחת ChatGPT שוב",
       "pasteHintChatgpt": "העתיקו את כתובת הדף ש-ChatGPT פותח והדביקו אותה כאן.",
       "pastePlaceholderUrl": "הדביקו את הכתובת כאן",
-      "placeComputer": "המחשב הזה",
-      "placeInUse": "{place}: בשימוש",
-      "placeSignedIn": "{place}: מחובר",
-      "placeSignedOut": "{place}: לא מחובר",
-      "planUsageOffBody": "בחרו ב“הפעלת השימוש במינוי ChatGPT” בחשבון, או במודל אחר.",
+      "planUsageOffBody": "לחצו על “התחברות” ליד החשבון בתפריט החשבון, או בחרו מודל אחר.",
       "planUsageOffTitle": "מחובר, אבל השימוש במינוי ChatGPT לא מופעל",
       "remove": "הסרה",
       "removed": "הוסר.",
-      "revokeTitleCloud": "בוצעה יציאה מ-ChatGPT בענן",
-      "revokeTitleComputer": "בוצעה יציאה במחשב הזה",
-      "revokeUnconfirmed": "ChatGPT לא אישר את היציאה. אפשר לנתק את Stella בהגדרות של ChatGPT.",
       "signIn": "התחברות",
       "signInAgain": "התחברות מחדש",
-      "signInCloud": "התחברות בענן",
       "signInComputer": "התחברות במחשב הזה",
       "signOut": "יציאה",
       "signOutCloud": "התנתקות מהענן",
       "signOutComputer": "יציאה במחשב הזה",
       "signedOut": "בוצעה יציאה.",
       "signedOutLogin": "התחברות Claude Code מנותקת",
-      "statusPlanUsageOff": "השימוש במינוי ChatGPT לא מופעל",
-      "statusReauth": "צריך להתחבר מחדש כדי להמשיך להשתמש בו",
-      "statusReauthCloud": "צריך להתחבר מחדש כדי להשתמש בו בענן",
-      "statusReauthComputer": "צריך להתחבר מחדש כדי להשתמש בו במחשב הזה",
-      "useAccount": "שימוש בחשבון הזה",
       "inUse": "בשימוש",
       "use": "שימוש",
       "notConnected": "לא מחובר",
       "manageUsage": "ניהול שימוש",
-      "detailsLabel": "כל החשבונות והמחשבים",
-      "detailsLabelChatgpt": "כל החשבונות",
-      "cloudSwitchAtLimit": "בענן, להחליף חשבון כשמגיעים למגבלת השימוש",
       "accountsLabel": "חשבונות",
-      "computersLabel": "מחשבים",
       "addAccount": "הוספת חשבון",
-      "whereBoth": "במחשב הזה ובענן",
       "whereComputer": "רק במחשב הזה",
       "whereCloud": "רק בענן",
-      "whereNone": "לא מחובר",
-      "stellaModels": "המודלים של Stella",
-      "stellaModelsHint": "חלק מהתוכנית שלך ב-Stella",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "כניסה עם Google",
-      "antigravitySignedIn": "המחשב הזה מחובר ל-Gemini.",
       "antigravityHint": "משתמש בתוכנית Google שלך",
       "antigravityOpened": "דף הכניסה של Google נפתח בדפדפן שלך. יש להיכנס שם ואז להדביק את הקוד שמוצג.",
       "antigravityCode": "הדבקת הקוד ש-Google מציגה",
@@ -3980,7 +3921,7 @@
       "continueWithChatgpt": "המשך עם ChatGPT",
       "planWelcomeTitle": "אתם משתמשים במינוי ה-ChatGPT שלכם",
       "planWelcomeBody": "בקשות ChatGPT ב-Stella נספרות במינוי ה-ChatGPT שלכם. אפשר לבדוק את השימוש ולהגדיר את המגבלה של Stella בהגדרות של ChatGPT.",
-      "openAiPlans": "פתיחת מינויי AI"
+      "openAiPlans": "פתיחת תפריט החשבון"
     },
     "engineModels": {
       "ariaLabel": "מודלים של {engine}",
@@ -4018,15 +3959,11 @@
       },
       "offline": "לא מקוון",
       "online": "מקוון",
-      "state": {
-        "asking": "ממתין לתשובה שם",
-        "declined": "נדחה שם",
-        "enabled": "מקבל עבודה",
-        "notEnabled": "לא מופעל"
-      },
       "thisComputer": "המחשב הזה",
-      "title": "המחשבים שלך",
-      "unnamed": "מחשב"
+      "title": "עבודה מהמכשירים האחרים שלך",
+      "unnamed": "מחשב",
+      "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשבים שמפעילים כאן.",
+      "asking": "ממתין לתשובה שם"
     },
     "language": {
       "description": "לאפליקציה ולתשובות של Stella.",
@@ -4262,7 +4199,8 @@
         "permissions": "הענק גישה לנגישות, צילום מסך ומיקרופון ב-macOS.",
         "shortcuts": "שנה את קיצורי הדרך להכתבה ולקול.",
         "speaker": "בחר את הרמקול או האוזניות שדרכם מושמע קולה של Stella.",
-        "wakeWord": "מאזין ל-“Hey Stella” ומתחיל שיחה קולית או הכתבה."
+        "wakeWord": "מאזין ל-“Hey Stella” ומתחיל שיחה קולית או הכתבה.",
+        "connectors": "אפשרו ל-Stella להשתמש ב-Gmail, ב-Google Calendar, ב-Google Docs וב-Google Drive."
       },
       "noResultsBody": "נסה מילה קצרה יותר או שונה.",
       "noResultsTitle": "אין הגדרות שתואמות ל-“{query}”",
@@ -4456,10 +4394,6 @@
       "title": "שליחת ספירות שימוש אנונימיות",
       "description": "סופר התקנות, שימוש יומי וסוג ה-AI שעונה. אף פעם לא ההודעות או הקבצים שלך.",
       "error": "לא ניתן היה לשנות את ההגדרה. אפשר לנסות שוב."
-    },
-    "thisComputerWork": {
-      "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשב הזה.",
-      "title": "עבודה מהמכשירים האחרים שלך"
     },
     "approvalRules": {
       "title": "מותר בלי לשאול",
@@ -4704,6 +4638,8 @@
       "updating": "מעדכן…",
       "afterRecording": "אחרי ההקלטה",
       "afterReply": "אחרי ש-Stella תסיים לענות",
+      "whenFree": "כש-Stella תתפנה",
+      "whenIdle": "יותקן אחרי 5 דקות בלי שימוש במחשב",
       "conflicts": {
         "title": "העדכון הזה חופף לשינויים שלך",
         "unsure": "משימה תמזג אותם כשתעדכן",
@@ -4711,7 +4647,7 @@
       },
       "autoUpdate": {
         "label": "עדכונים אוטומטיים",
-        "detail": "Stella מתקינה גרסאות חדשות בעצמה בכל המחשבים שלך. גרסאות שמפעילות מחדש את Stella ממתינות עד שתעבור לאפליקציה אחרת."
+        "detail": "Stella מתקינה גרסאות חדשות בעצמה בכל המחשבים שלך. גרסאות שמפעילות את Stella מחדש ממתינות עד שהמחשב לא היה בשימוש 5 דקות."
       },
       "autoUpdateSaveFailed": "לא ניתן היה לשמור את העדפת העדכון האוטומטי."
     },
@@ -4767,30 +4703,26 @@
       "failedTitle": "לא ניתן היה לצלם את זה"
     },
     "connectors": {
-      "desktopRequired": "המחברים זמינים באפליקציית Stella למחשב.",
       "empty": "אין עדיין מחברים זמינים.",
       "loading": "טוען מחברים…",
       "noMatches": "אין מחברים שתואמים לחיפוש הזה.",
       "searchLabel": "חיפוש מחברים",
-      "searchPlaceholder": "חיפוש",
       "title": "מחברים",
-      "noMatchesTitle": "אין התאמות",
-      "noMatchesBody": "נסו שם אחר.",
       "addAccount": "הוספת חשבון נוסף",
       "setPrimary": "הגדרה כראשי",
       "primary": "ראשי",
       "removeAccountBody": "Stella תפסיק להשתמש בחשבון הזה עבור {connector}.",
       "removeAccountTitle": "להסיר את {account}?",
       "removeAccount": "הסרה",
-      "on": "פעיל",
-      "off": "כבוי",
-      "categoryTools": {
-        "one": "{category} · כלי אחד",
-        "two": "{category} · שני כלים",
-        "other": "{category} · {count} כלים"
-      },
       "accountsLabel": "חשבונות {connector}",
-      "genericError": "משהו השתבש."
+      "genericError": "משהו השתבש.",
+      "reconnect": "חיבור מחדש",
+      "about": {
+        "gmail": "חיפוש, תיוג, ניסוח ושליחה של אימיילים.",
+        "googlecalendar": "צפייה באירועים ושינוי שלהם, ומציאת זמן פנוי.",
+        "googledocs": "קריאה, כתיבה והוספת הערות במסמכים.",
+        "googledrive": "חיפוש, הורדה וארגון של קבצים."
+      }
     },
     "display": {
       "agentThread": {
@@ -5381,8 +5313,16 @@
       "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
-      "planUsage": "תוכנית ושימוש",
       "theme": "ערכת נושא",
+      "add": "הוספה",
+      "devices": "מכשירים",
+      "upgrade": "שדרוג",
+      "managePlan": "ניהול",
+      "back": "חוזר {when}",
+      "usedUp": "נוצל",
+      "left": "נותרו {percent}",
+      "starterAi": "בינה מלאכותית למתחילים",
+      "planUsage": "תוכנית ושימוש",
       "phone": "Stella בטלפון שלך"
     },
     "cloudStartup": {
@@ -5406,21 +5346,16 @@
         "offline": "לא מקוון",
         "updating": "מתעדכן",
         "reconnecting": "מתחבר מחדש",
-        "notEnabled": "לא מופעל",
         "asking": "ממתין לאישור",
-        "declined": "נדחה",
         "notReady": "לא מוכן"
       },
-      "title": "איפה Stella עובדת",
-      "triggerLabel": "{title}: {target}",
       "moveFailed": "Stella לא הצליחה לעבור",
       "cloud": "ענן",
-      "cloudSignIn": "ענן, התחברות",
       "computer": "מחשב",
       "automatic": "אוטומטי",
       "thisComputer": "המחשב הזה",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "הפעלת מחשב…"
+      "turnOn": "הפעלה"
     },
     "stellaMenu": {
       "showPet": "הצגת המלווה",
@@ -5464,6 +5399,15 @@
       "emptyTitle": "אין עדיין קבצים",
       "emptyBody": "קבצים מ-Stella מופיעים כאן.",
       "recentlyDeleted": "נמחקו לאחרונה",
+      "copies": {
+        "title": "עותקים אוטומטיים",
+        "about": "Stella שומרת עותקים של קבצים שמקושרים בתשובות ובתצוגות כדי שיהיה אפשר לפתוח אותם במכשירים אחרים.",
+        "empty": "אין עותקים אוטומטיים ב-Drive.",
+        "remove": "הסרת העותק",
+        "removeAll": "הסרת כל העותקים",
+        "impact": "הקבצים המקוריים נשארים במקומם. ייתכן שהמכשיר המקורי יצטרך להיות מחובר לאינטרנט כדי לפתוח שוב את הקישורים.",
+        "loadFailed": "לא ניתן לטעון את העותקים האוטומטיים."
+      },
       "otherFiles": "קבצים אחרים",
       "otherFilesLabel": "קבצים אחרים, {count}",
       "otherFilesTitle": "קוד, יומנים, ארכיונים וכל השאר",
@@ -5500,9 +5444,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "לא ניתן היה לקודד את התמונה",
-      "loadFailed": "לא ניתן היה לטעון את התמונה להעתקה"
+    "devicesPage": {
+      "worksOn": "Stella עובדת על",
+      "withPlan": "עם מינוי",
+      "phone": "טלפון",
+      "addPhone": "הוספת הטלפון שלך",
+      "addAnotherPhone": "הוספת טלפון נוסף"
     }
   },
   "sidebar": {
@@ -6047,6 +5994,9 @@
     "copyImage": "העתק תמונה",
     "copyImageAddress": "העתק כתובת תמונה",
     "openWithDefaultApp": "פתח באפליקציית ברירת המחדל",
+    "openWith": "פתיחה באמצעות",
+    "openWithOther": "אחר…",
+    "rename": "שינוי שם",
     "showInFinder": "הצג ב-Finder",
     "showInExplorer": "הצג בסייר הקבצים",
     "showInFolder": "פתח את התיקייה המכילה",
@@ -7568,6 +7518,12 @@
     "needsDesktop": "התחברות ל-ChatGPT במחשב הזה דורשת את אפליקציית שולחן העבודה של Stella."
   },
   "cloudDrive": {
+    "move": {
+      "failed": "לא ניתן היה להעביר את “{name}”",
+      "renameFailed": "לא ניתן היה לשנות את השם של “{name}”",
+      "taken": "כבר קיים שם פריט בשם “{name}”.",
+      "movedTo": "הועבר אל {folder}"
+    },
     "keep": {
       "downloading": "מוריד כדי לשמור במחשב הזה",
       "kept": "נשמר במחשב הזה",

@@ -188,7 +188,7 @@ export const MessageAttachments = memo(function MessageAttachments({
     <col w="full" minW={0} mt={10} gap={8}>
       <row wrap align="center" gap={6} minW={0}>
         {documents.map((card) => (
-          <AttachmentPill key={card.id} card={card} />
+          <AttachmentPill key={card.id} card={card} driveOwner={driveOwner} />
         ))}
         {overflowCount > 0 ? (
           <text size={fontSize.xs} color={tokens.c.mutedForeground}>

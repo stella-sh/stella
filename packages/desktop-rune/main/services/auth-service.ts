@@ -1130,6 +1130,23 @@ export class AuthService {
     return { ok: true };
   }
 
+  async canCopyLinkedFiles(): Promise<boolean> {
+    if (this.exited || !this.hostHasConnectedAccount) return false;
+    const epoch = this.credentialEpoch;
+    try {
+      const sessions = await this.listSessions();
+      if (this.exited || epoch !== this.credentialEpoch || !this.hostHasConnectedAccount) return false;
+      const now = serverNow();
+      const active = sessions.filter((row) => row.expiresAt > now);
+      if (!active.some((row) => row.current)) return false;
+      // Two auth sessions aren't enough: browser sign-in creates a handoff session too.
+      // Only a server that has seen two active chat installs may authorize copies.
+      return active.length >= 2 && active.every((row) => row.linkedFileCopiesAllowed === true);
+    } catch {
+      return false;
+    }
+  }
+
   // `/devices` answers any valid session; Better Auth's `/list-sessions` only a
   // session under a day old (403 after that). Servers that predate `/devices`
   // answer 404 there, so fall back to the old route for them.
@@ -1161,6 +1178,7 @@ export class AuthService {
       ipAddress?: unknown;
       userAgent?: unknown;
       current?: unknown;
+      linkedFileCopiesAllowed?: unknown;
     }>;
     let currentId: string | null = null;
     if (legacy) {
@@ -1195,6 +1213,9 @@ export class AuthService {
         ipAddress: typeof row.ipAddress === "string" ? row.ipAddress : null,
         userAgent: typeof row.userAgent === "string" ? row.userAgent : null,
         current: legacy ? row.id === currentId : row.current === true,
+        linkedFileCopiesAllowed: row.linkedFileCopiesAllowed === undefined
+          ? undefined
+          : row.linkedFileCopiesAllowed === true,
       }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }

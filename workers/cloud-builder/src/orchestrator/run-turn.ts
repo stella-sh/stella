@@ -1,3 +1,4 @@
+import { gpuRentalsAvailable } from "../gpu/settings.js";
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
 import { readMessagesAwareness } from "@stella/contracts/messages-awareness";
 import {
@@ -44,6 +45,7 @@ import {
 import {
   type LocalOwnerModelGrantExpectation,
   releaseOwnerModelGrantAfterBody,
+  renewingOwnerModelGrant,
 } from "../local-owner-model-grants.js";
 import {
   GATEWAY_PREPARE_PATH,
@@ -663,7 +665,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       void measuredHomePreparation.catch(() => undefined);
       const acquireModelGrant = (expected: LocalOwnerModelGrantExpectation) =>
         this.acquireOwnerModelGrant(expected);
-      let modelGrantWork =
+      const modelGrantWork =
         executionSelection.engine === "stella"
           ? measuredHomePreparation.then(async ({ memoryPreference }) => {
               const grantPreparationStartedAt = performance.now();
@@ -706,19 +708,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             })
           : undefined;
       void modelGrantWork?.catch(() => undefined);
-      const modelGrantForPhysicalRequest = async () => {
-        if (!modelGrantWork) return undefined;
-        const current = await modelGrantWork;
-        if (
-          !this.localOwnerModelGrants.valid(current.grant, current.expected)
-        ) {
-          throw new OwnerPurgeFenceError();
-        }
-        if (current.grant.expiresAt - Date.now() > 60_000) return current;
-        modelGrantWork = acquireModelGrant(current.expected);
-        void modelGrantWork.catch(() => undefined);
-        return await modelGrantWork;
-      };
+      const currentModelGrant = modelGrantWork && renewingOwnerModelGrant({
+        initial: modelGrantWork,
+        grants: this.localOwnerModelGrants,
+        // Without a first grant there is nothing to renew: fail as that did.
+        renew: async (last) => await (last ? acquireModelGrant(last.expected) : modelGrantWork),
+      });
+      const modelGrantForPhysicalRequest = async () => await currentModelGrant?.();
       const relayFetch = async (
         input: RequestInfo | URL,
         init?: RequestInit,
@@ -1054,6 +1050,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       alwaysOn,
       messages,
     );
+    if (!slack && gpuRentalsAvailable(this.env as unknown as Cloudflare.Env)) placed.agentGpu = true;
     const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
     const placement =
       brain?.host !== "cloud"

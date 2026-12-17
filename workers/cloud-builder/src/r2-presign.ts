@@ -235,13 +235,21 @@ export const signR2Request = async (
   signer: R2S3Signer,
   args: {
     method: "PUT" | "DELETE" | "GET" | "HEAD";
-    key: string;
+    key: string | { listUploadsUnder: string };
     payloadHash: string;
     headers?: Record<string, string>;
     now?: number;
   },
 ): Promise<{ url: string; headers: Record<string, string> }> => {
-  const url = r2ObjectUrl(signer, args.key);
+  let url: URL;
+  if (typeof args.key === "string") url = r2ObjectUrl(signer, args.key);
+  else {
+    if (args.method !== "GET" || !args.key.listUploadsUnder) throw new Error("Invalid R2 upload listing.");
+    const { origin, encodedBucket } = validatedEndpointAndBucket(signer.endpoint, signer.bucket);
+    url = new URL(`/${encodedBucket}`, origin);
+    // SigV4 sorts canonical query parameters by their RFC 3986 encoded name.
+    url.search = `max-uploads=32&prefix=${encodeRfc3986(args.key.listUploadsUnder)}&uploads=`;
+  }
   const amzDate = amzDateOf(args.now ?? Date.now());
   const signed: Record<string, string> = {
     host: url.host,
@@ -258,7 +266,7 @@ export const signR2Request = async (
   const canonicalRequest = [
     args.method,
     url.pathname,
-    "",
+    url.search.slice(1),
     canonicalHeaders,
     signedHeaders,
     args.payloadHash,

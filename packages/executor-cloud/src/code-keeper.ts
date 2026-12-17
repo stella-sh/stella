@@ -160,14 +160,14 @@ const delegatingConnect: ReplConnectClient = {
 const nativeApi =
   (api: NativeApiRequest["api"]) =>
   async (operation: NativeApiRequest["operation"]): Promise<NativeApiHttpResult> => {
-    const turn = live(api === "media" ? "Media generation" : api === "x" ? "X" : "Messages");
+    const turn = live(api === "media" ? "Media generation" : api === "gpu" ? "Cloud GPU" : api === "x" ? "X" : "Messages");
     const response = await postThrough(turn)(NATIVE_API_PATH, { turnId: turn.turnId, api, operation });
     const text = await response.text();
     let body: unknown = null;
     try {
       body = text ? JSON.parse(text) : null;
     } catch {
-      body = { error: text };
+      body = { error: api === "gpu" ? "Invalid GPU response." : text };
     }
     return { status: response.status, body };
   };
@@ -195,6 +195,7 @@ const createHost = (): ToolHost => {
       return await handler(...args);
     },
     viewConversationId: conversationId!,
+    requestGpu: nativeApi("gpu"),
     requestMedia: nativeApi("media"),
     requestXApi: nativeApi("x"),
     requestMessages: nativeApi("messages"),
@@ -267,6 +268,15 @@ const createHost = (): ToolHost => {
         if (!body.ok) throw new Error(body.error);
         return { steps: body.steps };
       },
+    },
+    codeMemoryRequest: async (args) => {
+      const turn = live("memory");
+      const response = await postThrough(turn)("/api/cloud/memory", { turnId: turn.turnId, args });
+      const body = (await response.json().catch(() => null)) as { ok?: boolean; result?: unknown; error?: string } | null;
+      if (!response.ok || body?.ok !== true || !("result" in body)) {
+        throw new Error(body?.error ?? `Memory request failed (${response.status}).`);
+      }
+      return body.result;
     },
     agentHistoryQuery: async (args) => {
       const turn = live("history");

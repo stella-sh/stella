@@ -157,7 +157,7 @@ export default async function ProblemPageRoute({ params }: Params) {
             ) : null}
           </header>
 
-          {ownClip ? <Stage page={page} /> : null}
+          {ownClip && !page.fieldTest ? <Stage page={page} /> : null}
 
           <Section id="answer" title="The short answer.">
             <p className={h.answer}>
@@ -165,6 +165,19 @@ export default async function ProblemPageRoute({ params }: Params) {
             </p>
             <p className={h.text}>Stella does this on {platformList(page)}.</p>
           </Section>
+
+          {page.fieldTest && page.byHand ? (
+            <>
+              <Section id="steps" title={page.fieldTest.stepsTitle}>
+                <ol className={h.rows}>
+                  {page.byHand.map((line) => <li key={line}><LinkedText text={line} /></li>)}
+                </ol>
+              </Section>
+              <Section id="test" title="What we tested.">
+                <p className={h.answer}>{page.fieldTest.result}</p>
+              </Section>
+            </>
+          ) : null}
 
           <Section id="how" title="What you get.">
             <ol className={h.rows}>
@@ -204,7 +217,7 @@ export default async function ProblemPageRoute({ params }: Params) {
                   </div>
                 </details>
               ))}
-              {page.byHand?.length ? (
+              {!page.fieldTest && page.byHand?.length ? (
                 <details className={f.item}>
                   <summary className={f.q}>
                     <span>Can I do it without Stella?</span>

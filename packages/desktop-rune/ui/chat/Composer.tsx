@@ -1,8 +1,10 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
+import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
+import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
 import { useOptimisticStop } from "@/features/chat/hooks/use-optimistic-stop";
 import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/composer-context";
 import { attachPastedText, shouldAttachPastedText } from "@/features/chat/lib/paste-context";
@@ -22,7 +24,7 @@ import { platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
-import { APP_TRACKING, derive, fontSize, mixOklch, useTokens, radius } from "../theme";
+import { alpha, APP_TRACKING, derive, fontSize, mixOklch, useTokens, radius } from "../theme";
 import { ComposerContextRow } from "./ComposerContextRow";
 import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
@@ -59,10 +61,74 @@ const COMPOSER_PAD_X = 24;
 const COMPOSER_SHELL_INSET = 24;
 export const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
 export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - padX * 2) : max);
+// The dock row under the composer (see ComposerDock) has no surface of its own. With messages behind it, the
+// composer's glass gives it one: a pill reaches down and holds the row, a rounded rectangle lets a pill of the same width
+// out below itself. Only the glass moves; the row and what's in the composer stay where they are.
+/** From the composer's lower edge to the row's. */
+const DOCK_ROW_REACH = COMPOSER_COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP + COMPOSER_DOCK_ROW_H;
+const DOCK_HELD_REACH = DOCK_ROW_REACH + 5;
+const DOCK_PILL_PAD = 3;
+const DOCK_PILL_H = COMPOSER_DOCK_ROW_H + DOCK_PILL_PAD * 2;
+/** While the pill is drawn the glass group bridges within this: less than its gap to the composer, so the two part. */
+const DOCK_PILL_SPACING = 8;
+/** Glass under the row is denser than the composer's own: its small labels stay clear of the text passing behind. */
+const DOCK_VEIL = 0.86;
+/** How much taller dictation makes the composer: its bar, and the bar with the expanded field when it starts from the pill. */
+const DICTATION_BAR_H = 47;
+const DICTATION_PILL_GROWTH = 101;
+const DOCK_PILL_INNER_H = MIN_COMPOSER_SHELL_HEIGHT - DOCK_PILL_SPACING * 2;
+const DOCK_PILL_INSET = { left: DOCK_PILL_SPACING, right: DOCK_PILL_SPACING } as const;
+/** Where the pill is, from the composer's lower edge: around the row, or inside the composer's shape (as it holds the row, or on its own), where the joined glass shows nothing of it. */
+const DOCK_PILL_AT = {
+  out: { absolute: { left: 0, right: 0, top: COMPOSER_COLUMN_PAD_BOTTOM + COMPOSER_DOCK_GAP - DOCK_PILL_PAD }, h: DOCK_PILL_H },
+  held: { absolute: { ...DOCK_PILL_INSET, top: DOCK_HELD_REACH - DOCK_PILL_SPACING - DOCK_PILL_INNER_H }, h: DOCK_PILL_INNER_H },
+  away: { absolute: { ...DOCK_PILL_INSET, top: -DOCK_PILL_SPACING - DOCK_PILL_INNER_H }, h: DOCK_PILL_INNER_H },
+} as const;
+
+/**
+ * The row's own pill: in the composer's glass group, it flows out of the composer's shape and back. A solid one has no shape to share and fades in place.
+ * Its glass is there, unseen, from before it sets out (`near`): glass that mounts with the move has no size to grow from, so it
+ * takes its full width at once while its left edge still travels, and reaches out past the composer's right side.
+ */
+const ComposerDockPill = memo(function ComposerDockPill({ at, near, drawn }: { at: keyof typeof DOCK_PILL_AT; near: boolean; drawn: boolean }) {
+  const tokens = useTokens();
+  const out = at === "out";
+  const { solid } = tokens.material;
+  const material = chromeGlass(tokens).composer;
+  const glass = near || drawn ? composerGroupGlass(tokens, { spacing: DOCK_PILL_SPACING, veil: DOCK_VEIL }) : undefined;
+  return (
+    <box
+      id="composer-dock-pill"
+      {...DOCK_PILL_AT[solid ? "out" : at]}
+      radius={DOCK_PILL_H / 2}
+      opacity={solid && !out ? 0 : 1}
+      inert
+      fx={glass && !drawn ? { ...glass, opacity: 0 } : glass}
+      fill={material.fill}
+      border={material.border}
+      shadows={out ? material.shadows : material.shadows?.map((shadow) => ({ ...shadow, color: alpha(shadow.color, 0) }))}
+      motion={SHELL_SPRING}
+      layout={SHELL_SPRING.dur}
+    />
+  );
+});
+
+/** Whether the row's pill is drawn: while it is out, and until it is back inside the composer's glass. */
+function useDockPillDrawn(out: boolean): boolean {
+  const [drawn, setDrawn] = useState(out);
+  if (out && !drawn) setDrawn(true);
+  useEffect(() => {
+    if (out || !drawn) return;
+    const timer = setTimeout(() => setDrawn(false), SHELL_SPRING.dur * 2000);
+    return () => clearTimeout(timer);
+  }, [drawn, out]);
+  return out || drawn;
+}
+
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
 const NO_KEYS: string[] = [];
-const INPUT_MAX_H = 200;
+export const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
 const WIDE_ASCII_GLYPHS = "MWmw@%#&QGODHNU";
@@ -127,6 +193,8 @@ type ComposerProps = {
   suggestionsActive?: boolean;
   /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
   people?: { placeholder: string; accessory?: ReactNode; keys?: string[]; onKey?: (key: string) => boolean };
+  /** The chat's scroll flags, when the dock row sits under the composer: with messages behind the row, the composer's glass goes under it too. */
+  dockFlags?: ChatScrollFlagStore | null;
 };
 
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
@@ -308,6 +376,7 @@ function ComposerImpl({
   replyPeek,
   suggestionsActive: suggestionsWanted = true,
   people,
+  dockFlags = null,
 }: ComposerProps) {
   const suggestionsActive = suggestionsWanted && !people;
   const t = useT();
@@ -540,11 +609,19 @@ function ComposerImpl({
   const mentionMarks = useMentionMarks(message, tokens);
   const capped = !narrow;
   const shellMaxW = capped ? (wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W) : undefined;
-  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: 4, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
-  const radius = isExpanded || hasAttachedChips ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
+  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
+  const rounded = isExpanded || hasAttachedChips;
+  const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
+  const underDock = useChatScrollFlag(dockFlags, "isUnderDock", false);
+  // With the glass under the row, the dictation bar fades in and out where it belongs on screen, against the shell's own travel: riding
+  // the shell's moving edge it would cross the row's labels.
+  const expandedWithoutBar = useRef(isExpanded);
+  if (!dictationBelow) expandedWithoutBar.current = isExpanded;
+  const barPresence = underDock ? { opacity: 0, y: expandedWithoutBar.current ? -DICTATION_BAR_H : -DICTATION_PILL_GROWTH, ...SHELL_SPRING } : undefined;
+  const dockReach = underDock && !rounded ? DOCK_HELD_REACH : 0;
+  const dockPillDrawn = useDockPillDrawn(underDock && rounded);
   const addTitle = t("app.chat.composer.add");
   const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
-  const hiddenFileInput = <ComposerAddMenu setChatContext={setChatContext} buttonHidden />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
   const field = (
     <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize}>
@@ -554,6 +631,7 @@ function ComposerImpl({
         id={inputId}
         value={fieldValue}
         dictationPartial={dictation.partial}
+        dictating={dictationInFlight}
         placeholder={placeholder}
         disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}
@@ -603,10 +681,12 @@ function ComposerImpl({
           id={COMPOSER_GLASS_ID}
           grow={1}
           minW={0}
-          minH={MIN_COMPOSER_SHELL_HEIGHT}
+          minH={MIN_COMPOSER_SHELL_HEIGHT + dockReach}
           pad={1}
+          pb={1 + dockReach}
+          mb={-dockReach}
           radius={radius}
-          fx={composerGroupGlass(tokens)}
+          fx={composerGroupGlass(tokens, { spacing: dockPillDrawn ? DOCK_PILL_SPACING : undefined, veil: underDock ? DOCK_VEIL : undefined })}
           fill={chromeGlass(tokens).composer.fill}
           border={isDragOver ? look.dragBorder : chromeGlass(tokens).composer.border}
           shadows={isDragOver ? look.dragRing : chromeGlass(tokens).composer.shadows}
@@ -620,6 +700,7 @@ function ComposerImpl({
           ) : null}
           <BrowserAttachmentTray />
           <col w="full" gap={isExpanded ? 8 : 0} role="form" label="chat-composer">
+            {inputDisabled ? null : <box absolute={{ left: 0, right: 0, top: 0, bottom: 0 }} a11yHidden noWindowDrag cursor="text" onPress={focusInput} />}
             <row
               w="full"
               align="center"
@@ -628,13 +709,12 @@ function ComposerImpl({
               py={isExpanded ? 0 : 5}
               px={isExpanded ? 0 : 8}
             >
-              {isExpanded ? hiddenFileInput : (
+              {isExpanded ? null : (
                 <box key="add" matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
                   {addMenu}
                 </box>
               )}
               {field}
-              {isExpanded ? null : hiddenFileInput}
               {isExpanded ? null : rightControls}
             </row>
             {/* `enter="none"`: this row mounts as the composer expands, and Rune's default fade-in
@@ -652,7 +732,7 @@ function ComposerImpl({
             {/* `exit="none"`: fading out, the bar kept its room while the shell shrank, so it
                 drew below the glass and the shell snapped shut when it went. */}
             {isExpanded && dictationBelow ? (
-              <row w="full" align="center" gap={8} pt={6 + 1} px={12} pb={8} borderSides={[1, 0, 0, 0]} border={look.dictationRule} exit="none">
+              <row w="full" align="center" gap={8} pt={6 + 1} px={12} pb={8} borderSides={[1, 0, 0, 0]} border={look.dictationRule} enter={barPresence} exit={barPresence ?? "none"}>
                 <DictationRecordingBar
                   readLevel={dictation.readLevel}
                   elapsedMs={dictation.elapsedMs}
@@ -666,6 +746,12 @@ function ComposerImpl({
           </col>
         </Surface>
       </row>
+      {/* At the composer's lower edge, taking no room: the edge that stays put as the composer grows. */}
+      {dockFlags ? (
+        <box w="full" maxW={shellMaxW} h={0} mt={-COMPOSER_GAP}>
+          <ComposerDockPill at={!underDock ? "away" : rounded ? "out" : "held"} near={underDock || rounded} drawn={dockPillDrawn} />
+        </box>
+      ) : null}
       {previewScreenshot && previewScreenshotIndex !== null ? <ScreenshotPreviewOverlay screenshot={previewScreenshot} index={previewScreenshotIndex} onClose={closeScreenshotPreview} /> : null}
       {modelMentionTrigger && suggestionsActive ? (
         <ComposerModelMentionMenu ref={modelMentionMenuRef} trigger={modelMentionTrigger} anchorTo={`${inputId}-box`} onSelect={selectModelMention} onDismiss={dismissModelMention} />

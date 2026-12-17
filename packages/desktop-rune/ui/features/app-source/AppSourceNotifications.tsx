@@ -15,6 +15,7 @@ import {
   appSourceApi,
   useAppSourceState,
   usePendingAppSourceAction,
+  offersUpdate,
   useRelayedAgents,
   versionOffer,
 } from "./app-source-store";
@@ -67,8 +68,11 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
     if (
       arrived &&
       now - arrived.date < ARRIVED_SHOWN_MS &&
-      !state.recent.some(
-        (commit) => commit.sha === arrived.sha && commit.agentId && relayed.has(commit.agentId),
+      // More of the same kind goes in right behind it: only the last one is told.
+      !state.waiting.some((offer) =>
+        offer.kind === "draft"
+          ? arrived.change !== undefined && offer.byItself && !offer.taskRunning && !offer.includedIn && offer.waitsFor !== "idle"
+          : arrived.change === undefined && state.autoUpdate && offer.autoPending && offer.waitsFor !== "idle",
       )
     ) {
       const key = `arrived:${arrived.flip}`;
@@ -79,7 +83,9 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
         title:
           change === undefined
             ? t("shell.notifications.stellaUpdated")
-            : arrived.from
+            : arrived.own
+              ? t("shell.appSource.title")
+              : arrived.from
               ? t("shell.appSource.updates.fromDevice", { device: deviceLabel(arrived.from) })
               : t("shell.appSource.updates.fromOtherComputer"),
         detail: arrived.undone
@@ -99,9 +105,8 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
               },
             }
           : {}),
-        // A Stella release toasts only when taking it relaunched Stella, to say why it restarted; one that swapped in
-        // place is just here in Notifications. A change from another computer toasts as before.
-        toast: change !== undefined || arrived.relaunched,
+        // Every update that went in toasts once, however it went in; one undone or put back by hand doesn't.
+        toast: !arrived.quiet && !arrived.undone,
         createdAt: arrived.date,
         busy: pending === key,
         busyLabel: arrived.undone ? t("shell.appSource.updating") : t("shell.appSource.updates.undoing"),
@@ -128,15 +133,14 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       });
     }
 
-    // One row and one Update for everything waiting, shown only once it is ready: while a task still makes a draft,
-    // a merge runs or anything is being prepared or put in, there is nothing to press yet. Automatic updates still puts
-    // it all in by itself at the next quiet moment; the row lets someone at the keyboard have it now.
+    // One row and one Update for everything Update is offered for (offersUpdate), shown only once it is ready: while a
+    // task still makes a draft, a merge runs or anything is being prepared or put in, there is nothing to press yet.
     const version = versionOffer(state);
     const drafts = state.waiting.filter(
       (offer): offer is AppSourceDraftOffer =>
-        offer.kind === "draft" && !offer.includedIn && !(offer.agentId && relayed.has(offer.agentId)),
+        offer.kind === "draft" && offersUpdate(state, offer) && !offer.includedIn && !(offer.agentId && relayed.has(offer.agentId)),
     );
-    const shownVersion = version && !version.adding && !version.byItself ? version : null;
+    const shownVersion = version && !version.adding && offersUpdate(state, version) ? version : null;
     const updating = pending === UPDATE_ALL_KEY;
     const inProgress =
       state.busy ||
@@ -149,13 +153,13 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       const onlyVersion = count === 1 && !onlyDraft ? shownVersion : null;
       const shape = (offer: AppSourceDraftOffer) =>
         offer.problem ??
-        (offer.stale
+        (offer.waitsFor === "idle" ? t("shell.appSource.whenIdle") : offer.stale
           ? t("shell.appSource.outdated")
           : `${t("shell.appSource.title")} · ${offer.restart ? t("shell.appSource.restarts") : tPlural("shell.appSource.files", offer.files)}`);
       const versionTitle = (offer: VersionOffer) =>
         offer.conflicts ? t("shell.appSource.conflicts.title") : t("shell.appSource.updates.newVersion");
       const versionDetail = (offer: VersionOffer) =>
-        offer.conflicts ? conflictDetail(t, offer.conflicts) : t("shell.appSource.updates.newVersionDetail");
+        offer.conflicts ? conflictDetail(t, offer.conflicts) : offer.waitsFor === "idle" ? t("shell.appSource.whenIdle") : t("shell.appSource.updates.newVersionDetail");
       const manualDrafts = drafts.filter((offer) => !offer.byItself);
       const manualVersion = shownVersion && (!state.autoUpdate || !shownVersion.autoPending) ? shownVersion : null;
       const manual = manualDrafts.length > 0 || manualVersion !== null;

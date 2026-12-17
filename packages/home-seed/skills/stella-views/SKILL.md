@@ -16,6 +16,8 @@ Use **Rune** for new Views and Apps on every device. A report, comparison or exp
 
 Call `tools.view({slug, title, source, data})` with the complete source, optional JSON `data` for `stella.data`, and `kind: "app"` for an App. Fix reported errors and retry.
 
+**Files:** In a saved View, use a file on this computer directly in `src` or `href` (an absolute path, `file:///…`, or `./photo.jpg` from your task folder). Use literal paths or `src` / `href` fields in data, not computed paths. Stella links them for the signed-in owner across devices, not shared readers. For later edits, read the saved source: it now has Drive links.
+
 **New Rune only:** when the tool returns a private first picture, silently look once for clipping, overlap, unreadable or missing content. In the **next code call** finish with `await tools.view({slug, review: id, edits: [{oldString, newString}]})` using the returned review ID and fixing obvious issues. Omit `edits` if sound. If a fix fails, retry with the new ID. Disclose any remaining fault on save. Never narrate or build another preview. Edits and HTML save normally.
 
 Stella's own Views appear under her reply. A task's View stays out of chat: give Stella its slug to show it.
@@ -24,6 +26,8 @@ Stella's own Views appear under her reply. A task's View stays out of chat: give
 - **Refresh data:** `view({slug, data})` updates every open copy live without changing code or saved values. A schedule or watch can do this.
 - **Remove on request:** `view({slug, remove:true})` moves it with its data, saved values and helper to Recently deleted in Files across devices. Only the user can delete it for good. Files it worked with are untouched. Changing `kind` just moves it between lists.
 - **Local only (`STELLA_VIEWS=1`, no tool):** write `~/.stella/outputs/views/<slug>.view.tsx` atomically (write `.tmp`, then `mv`), with optional `<slug>.data.json` beside it. Run `bun "$STELLA_APP_DIR/packages/views/scripts/check.ts" <file>`, fix errors and inspect the returned picture once for new work if Stella is open. Report slug and path. This stays on this computer.
+
+**Drive media:** in saved Rune Views and Apps use `<image>`, `<video>` and `<audio>` with `src="stella://drive/…"` (see [RUNE.md](RUNE.md)); in existing kit TSX use `Image`, `Video`, `Audio` with the same links. Private media stays in the owner's copy.
 
 ## Rune report
 

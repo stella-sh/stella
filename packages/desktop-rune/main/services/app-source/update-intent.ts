@@ -25,8 +25,10 @@ export type Arrived = {
   change?: string;
   at: number;
   revert?: string;
-  /** Taking this release relaunched Stella (not a swap in place or a runtime restart); absent on older records. */
-  relaunched?: boolean;
+  /** A change made on this computer. */
+  own?: true;
+  /** Undone, or put back, by hand: no toast. */
+  quiet?: true;
 };
 
 export type Announce = { version: string; at: number; owner: string };

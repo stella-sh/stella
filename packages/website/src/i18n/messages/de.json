@@ -628,6 +628,7 @@
           "Einmaliger Test von Stellas Modellen",
           "Diktieren und Vorlesen",
           "Eigene Modelle und Schlüssel nutzen",
+          "Cloud-GPUs zum Selbstkostenpreis, sekundengenau",
           "{drive} Drive-Speicher"
         ]
       },
@@ -639,6 +640,7 @@
           "Live-Sprachgespräche inklusive",
           "Bild, Video, Musik und 3D inklusive",
           "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
+          "Cloud-GPUs zum Selbstkostenpreis, sekundengenau",
           "{drive} Drive-Speicher"
         ]
       },
@@ -652,6 +654,7 @@
           "Live-Sprachgespräche inklusive",
           "Bild, Video, Musik und 3D inklusive",
           "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
+          "Cloud-GPUs zum Selbstkostenpreis, sekundengenau",
           "{drive} Drive-Speicher"
         ]
       },
@@ -664,6 +667,7 @@
           "Live-Sprachgespräche inklusive",
           "Bild, Video, Musik und 3D inklusive",
           "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
+          "Cloud-GPUs zum Selbstkostenpreis, sekundengenau",
           "{drive} Drive-Speicher"
         ]
       }
@@ -671,7 +675,7 @@
     "hero": {
       "eyebrow": "Preise",
       "title": "Kostenlos mit deinem KI-Abo",
-      "lede": "Kein KI-Abo? Plus, Pro und Max geben dir Stellas KI. Schon eins? Dann bekommst du Bilder, Video, Musik, Live-Sprache und Cloud-Aufgaben dazu."
+      "lede": "Kein KI-Abo? Plus, Pro und Max geben dir Stellas KI. Schon eins? Nutze dein Budget für Medien, Live-Sprache, Cloud-Aufgaben und Cloud-GPUs."
     },
     "table": {
       "label": "Pläne",
@@ -684,11 +688,11 @@
     },
     "pool": {
       "title": "Ein Budget für alles",
-      "body": "Stellas Modelle, Sprache, Bilder, Video, Musik, 3D und Cloud nutzen alle dasselbe Budget, in jeder Mischung. Pro und Max vervielfachen das ganze Budget."
+      "body": "Stellas Modelle, Sprache, Bilder, Video, Musik, 3D, Cloud-Aufgaben und GPUs nutzen alle dasselbe Budget, in jeder Mischung. Pro und Max vervielfachen das ganze Budget."
     },
     "mix": {
       "title": "Nutz es, wie du willst",
-      "body": "Chat, Aufgaben, Sprache, Bilder: ein Topf."
+      "body": "Ein Budget für Chat, Aufgaben, Sprache, Bilder und Cloud-GPUs."
     },
     "pace": {
       "title": "Reicht den ganzen Monat",
@@ -702,6 +706,7 @@
         "Mit deinen Dateien und Apps arbeiten",
         "Dein eigenes Claude-, ChatGPT- oder Gemini-Abo nutzen",
         "Eigene Modelle und Schlüssel nutzen",
+        "Cloud-GPUs nutzen erst dein Plankontingent, dann dein Guthaben",
         "Jederzeit Zusatzguthaben aufladen"
       ]
     },
@@ -714,7 +719,7 @@
         },
         {
           "q": "Was deckt das Budget ab?",
-          "a": "Alles, was Stella auf ihren Servern ausführt: ihre KI, Aufgaben, Bild, Video, Musik und 3D, Live-Sprache, Websuche, die Cloud sowie gehostete Websites und Vorschauen. Ein Topf für alles. Nur für Live-Sprache genutzt, reicht es für etwa 400 Minuten im Monat mit Plus, 1.000 mit Pro und 2.000 mit Max."
+          "a": "Alles, was Stella auf ihren Servern ausführt: ihre KI, Aufgaben, Bild, Video, Musik und 3D, Live-Sprache, Websuche, Cloud-Aufgaben, GPUs sowie gehostete Websites und Vorschauen. Ein Topf für alles. Nur für Live-Sprache genutzt, reicht es für etwa 400 Minuten im Monat mit Plus, 1.000 mit Pro und 2.000 mit Max."
         },
         {
           "q": "Was passiert kurz vor einem Limit?",
@@ -722,7 +727,11 @@
         },
         {
           "q": "Zählen meine eigenen Modelle mit?",
-          "a": "Nein. Dein Claude-, ChatGPT- oder Gemini-Abo, API-Schlüssel und lokale Modelle berühren das Budget nie."
+          "a": "Nein. Dein Claude-, ChatGPT- oder Gemini-Abo, API-Schlüssel und lokale Modelle berühren das Budget nie. Die Miete für Cloud-GPUs geht von deinem Stella-Budget ab."
+        },
+        {
+          "q": "Wie miete ich Cloud-GPUs?",
+          "a": "Melde dich mit einem beliebigen persönlichen Plan an, um verfügbare Cloud-GPUs zu mieten. Jede Sekunde kostet genau den Preis des Anbieters. Zuerst zählt dein Plankontingent (bei Free ein einmaliges Testguthaben), dann dein aufgeladenes Guthaben."
         },
         {
           "q": "Kann ich wechseln oder kündigen?",
@@ -746,7 +755,8 @@
         "Bild, Video, Musik und 3D",
         "Sprache, Vorlesen und Diktieren",
         "Websuche, Karten und der Cloud-Browser",
-        "Gehostete Websites und Vorschauen"
+        "Gehostete Websites und Vorschauen",
+        "Cloud-GPUs zum Selbstkostenpreis, sekundengenau"
       ],
       "windowsLabel": "Beispiel: Nutzungsfenster mit {plan}",
       "nextHours": "Nächste {hours} Stunden",
@@ -1373,7 +1383,7 @@
         {
           "label": "Wo es läuft",
           "cells": {
-            "stella": "Auf deinem Computer. Bezahlte Stella-Pläne können Aufgaben auch in Stellas Cloud ausführen.",
+            "stella": "Auf deinem Computer. Bezahlte Stella-Pläne können Aufgaben auch in Stellas Cloud ausführen. Mit jedem Plan kannst du Cloud-GPUs mieten.",
             "cowork": "Mit Pro, Max und Ultra laufen neue Aufgaben in der Cloud von Anthropic (seit 6. Oktober 2026). Lokale Ordner, Browser- und Computersteuerung laufen über die Desktop-App.",
             "openclaw": "Dein eigenes Gateway: ein Mac, ein Windows-PC, ein Linux-Rechner oder ein Server, den du betreibst.",
             "hermes": "Selbst gehostet auf deinem Rechner, einem VPS oder einem Serverless-Host, oder in Hermes Cloud, dem gehosteten Dienst von Nous (ein Agent in bezahlten Abos ab $20 im Monat inklusive)."
@@ -1391,7 +1401,7 @@
         {
           "label": "Wessen Nutzung verbraucht wird",
           "cells": {
-            "stella": "Die Limits deines eigenen Abos. Stella berechnet nichts extra und setzt kein eigenes Limit obendrauf.",
+            "stella": "Für Modellaufrufe gelten die Limits deines KI-Plans. Die Miete für Cloud-GPUs geht von deinem Stella-Budget ab.",
             "cowork": "Dein Claude-Abo.",
             "openclaw": "Dein Abo per Anmeldung; mit Schlüssel API-Abrechnung.",
             "hermes": "Selbst gehostet: ChatGPT nicht dokumentiert, Claude Max mit Extra-Nutzungsguthaben, Gemini mit deinem API-Schlüssel. Hermes Cloud: dein Nous-Abo und Guthaben."
@@ -1821,7 +1831,7 @@
       "questions": [
         {
           "q": "Kann Stella mein Gemini-Abo nutzen?",
-          "a": "Ja. Melde dich unter Einstellungen, KI-Abos mit Google an, und Gemini läuft auf dem Computer, auf dem du dich angemeldet hast. Die Schritte stehen in [Dein Gemini-Abo auf deinem Computer nutzen](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Ja. Öffne das Kontomenü, wähle neben „Hinzufügen“ Gemini aus und melde dich mit Google an. Gemini läuft auf dem Computer, auf dem du dich angemeldet hast. Die Schritte stehen in [Dein Gemini-Abo auf deinem Computer nutzen](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Kann Stella mit meinem Google-Konto arbeiten?",
@@ -1995,7 +2005,7 @@
           },
           {
             "label": "Wo es arbeitet",
-            "stella": "Auf deinem eigenen Computer. Bezahlte Pläne bringen Cloud-Aufgaben dazu.",
+            "stella": "Auf deinem eigenen Computer. Bezahlte Pläne bringen Cloud-Aufgaben dazu. Mit jedem Plan kannst du Cloud-GPUs mieten.",
             "them": "Auf einem Cloud-Computer, den Meta für dich betreibt"
           },
           {
@@ -2248,7 +2258,7 @@
           },
           {
             "label": "Wo es arbeitet",
-            "stella": "Auf deinem eigenen Computer. Bezahlte Pläne bringen Cloud-Aufgaben dazu.",
+            "stella": "Auf deinem eigenen Computer. Bezahlte Pläne bringen Cloud-Aufgaben dazu. Mit jedem Plan kannst du Cloud-GPUs mieten.",
             "them": "Jedes Teammitglied auf seinem eigenen Cloud-Computer"
           },
           {

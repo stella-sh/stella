@@ -1,7 +1,7 @@
 //! The embedder owns the graphics device. Install a weak handle to it, not a
 //! second device or a global strong reference keeping a closed window alive.
 use std::sync::{Arc, Mutex};
-type Device = (wgpu::Device, wgpu::Queue);
+type Device = (rune_gpu::Device, rune_gpu::Queue);
 type Acquire = Arc<dyn Fn() -> Option<Device> + Send + Sync>;
 static GPU: Mutex<Option<Acquire>> = Mutex::new(None);
 
@@ -14,48 +14,33 @@ pub fn device() -> Option<Device> {
     acquire()
 }
 
-/// wgpu-core's Device equality compares IDs scoped to an instance. After
-/// idle release Rune may recreate the instance and reuse those IDs. Compare
-/// the logical HAL devices themselves, not the adapter or OS device (which
-/// can be shared by distinct wgpu devices on Metal and D3D12).
-pub(crate) fn same_device(owner: &wgpu::Device, current: &wgpu::Device) -> bool {
-    #[cfg(windows)]
-    use wgpu::hal::api::Dx12 as Backend;
-    #[cfg(target_os = "macos")]
-    use wgpu::hal::api::Metal as Backend;
-    #[cfg(target_os = "linux")]
-    use wgpu::hal::api::Vulkan as Backend;
-
-    // SAFETY: both guards keep their devices alive. Only compare addresses.
-    match unsafe { (owner.as_hal::<Backend>(), current.as_hal::<Backend>()) } {
-        (Some(a), Some(b)) => std::ptr::eq(&*a, &*b),
-        // Rune's custom Metal backend has no wgpu HAL. Custom device
-        // equality already uses the Arc's address rather than a numeric ID.
-        #[cfg(target_os = "macos")]
-        (None, None) => owner == current,
-        _ => false,
-    }
+/// Rune compares logical device keys, not adapters (which can be shared
+/// by distinct devices before and after idle release).
+pub(crate) fn same_device(owner: &rune_gpu::Device, current: &rune_gpu::Device) -> bool {
+    owner == current
 }
 
 /// A transferControlToOffscreen placeholder has no GL context on the page
 /// thread. HTMLCanvasElement.toBlob and drawImage explicitly request its last
 /// published pixels. This path is *not* used to present a frame to Rune.
 pub fn snapshot(frame: &crate::backend::Frame) -> Result<Vec<u8>, String> {
-    use wgpu::{BufferUsages, MapMode, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureFormat};
+    use rune_gpu::{
+        BufferUsages, MapMode, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureFormat,
+    };
     let (device, queue) = device().ok_or("GPU unavailable")?;
     let (w, h) = (frame.width(), frame.height());
     let len = crate::dims(w, h)?;
-    let stride = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let stride = (w * 4).next_multiple_of(rune_gpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let source = frame.texture(&device, &queue)?;
     let bgra = match source.format() {
         TextureFormat::Rgba8Unorm => false,
         TextureFormat::Bgra8Unorm => true,
         _ => return Err("unsupported WebGL frame format".into()),
     };
-    if !source.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+    if !source.usage().contains(rune_gpu::TextureUsages::COPY_SRC) {
         return Err("WebGL snapshot unavailable".into());
     }
-    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+    let staging = device.create_buffer(&rune_gpu::BufferDescriptor {
         label: Some("OffscreenCanvas explicit snapshot"),
         size: u64::from(stride) * u64::from(h),
         usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
@@ -83,7 +68,7 @@ pub fn snapshot(frame: &crate::backend::Frame) -> Result<Vec<u8>, String> {
     });
     let timeout = std::time::Duration::from_secs(3);
     device
-        .poll(wgpu::PollType::Wait {
+        .poll(rune_gpu::PollType::Wait {
             submission_index: Some(submitted),
             timeout: Some(timeout),
         })

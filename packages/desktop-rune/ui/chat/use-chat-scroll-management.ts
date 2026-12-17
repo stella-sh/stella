@@ -8,6 +8,7 @@ import {
   type HistoryScrollDirection,
 } from "@/shell/chat-history-pagination";
 import type { ScrollPos } from "../rune";
+import { COMPOSER_DOCK_REACH } from "../shell/dock/composer-dock-metrics";
 
 import { rune as engine } from "./engine";
 
@@ -65,6 +66,8 @@ export type ChatListBinding = {
   glideTo: (y: number) => void;
   restAtEnd: () => Promise<void>;
   followEnd: () => void;
+  /** Where the chat's content ends and where its viewport does, as drawn. */
+  onContentEnd: (end: number, viewportEnd: number) => void;
   onAtBottom: (atBottom: boolean) => void;
   atBottom: { get: () => boolean; subscribe: (listener: () => void) => () => void };
 };
@@ -149,6 +152,7 @@ export function useChatScrollManagement({
     [releaseListeners],
   );
   const showScrollButtonRef = useRef(false);
+  const endBelowComposerRef = useRef(false);
   const isUserScrollingRef = useRef(false);
   const manualScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const followRef = useRef(rememberedFollow(paginationKey));
@@ -214,8 +218,10 @@ export function useChatScrollManagement({
     metricsRef.current = null;
     if (followKeyRef.current === paginationKey) return;
     followKeyRef.current = paginationKey;
+    endBelowComposerRef.current = false;
+    flags.set({ isUnderDock: false });
     setFollow(true);
-  }, [paginationKey, setFollow]);
+  }, [flags, paginationKey, setFollow]);
 
   const thumbShownAtRef = useRef(0);
   const hideThumb = useCallback(() => {
@@ -452,6 +458,17 @@ export function useChatScrollManagement({
     };
   });
 
+  // A reply the view follows to the end slides up past the dock row on its way: the view counts as at the bottom
+  // all along, and the row stays bare. One too long to follow turns that off as the view comes to rest above its end.
+  const syncUnderDock = useCallback(() => flags.set({ isUnderDock: endBelowComposerRef.current && !flags.get().isAtBottom }), [flags]);
+  const handleContentEnd = useCallback(
+    (end: number, viewportEnd: number) => {
+      endBelowComposerRef.current = end > viewportEnd - COMPOSER_DOCK_REACH + 0.5;
+      syncUnderDock();
+    },
+    [syncUnderDock],
+  );
+
   const farFromBottomRef = useRef(false);
   const handleAtBottom = useCallback(
     (isAt: boolean) => {
@@ -461,8 +478,9 @@ export function useChatScrollManagement({
       const showButton = farFromBottomRef.current || (!followRef.current && !isAt);
       showScrollButtonRef.current = showButton;
       flags.set({ isAtBottom: isAt, isNearBottom: isAt || !farFromBottomRef.current, showScrollButton: showButton || hasNewerEventsRef.current });
+      syncUnderDock();
     },
-    [atBottom, flags, setFollow],
+    [atBottom, flags, setFollow, syncUnderDock],
   );
   const handleFarFromBottom = useCallback(
     (far: boolean) => {
@@ -524,10 +542,11 @@ export function useChatScrollManagement({
       glideTo,
       restAtEnd,
       followEnd,
+      onContentEnd: handleContentEnd,
       onAtBottom: handleAtBottom,
       atBottom,
     }),
-    [atBottom, dataKey, flags, followEnd, glideTo, handleAtBottom, handleFarFromBottom, handleListReady, handleScroll, handleScrollEdge, listRef, released, restAtEnd, rowsHidden, scrollId],
+    [atBottom, dataKey, flags, followEnd, glideTo, handleAtBottom, handleContentEnd, handleFarFromBottom, handleListReady, handleScroll, handleScrollEdge, listRef, released, restAtEnd, rowsHidden, scrollId],
   );
 
   const scrollToBottom = useCallback(

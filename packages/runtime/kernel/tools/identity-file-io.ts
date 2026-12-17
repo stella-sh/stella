@@ -15,6 +15,7 @@ import {
   readWorkspaceFileNoFollow,
   unlinkWorkspaceFileNoFollow,
   writeWorkspaceBytesNoFollow,
+  writeWorkspacePrivateFile,
   type ReadBudget,
   type WorkspaceFileIdentity,
 } from "./workspace-file-boundary.js";
@@ -27,6 +28,7 @@ export type FileKind = "file" | "directory" | "other";
 
 type IoRequest =
   | { op: "read"; filePath: string; workspaceRoot: string; limit: FileReadLimit; ownerCheck: boolean }
+  | { op: "writePrivate"; filePath: string; workspaceRoot: string; ownerCheck: boolean }
   | { op: "write"; filePath: string; workspaceRoot: string; exclusive: boolean; ownerCheck: boolean }
   | { op: "unlink"; filePath: string; workspaceRoot: string; ownerCheck: boolean }
   | { op: "exists"; filePath: string }
@@ -313,6 +315,7 @@ export type ScopedFileRead = { path: string; bytes: Buffer; stat: WorkspaceFileI
 export type ScopedFileAccess = Readonly<{
   root: string;
   read: (filePath: string, limit: FileReadLimit) => Promise<ScopedFileRead>;
+  writePrivate: (filePath: string, content: Uint8Array) => Promise<string>;
   write: (filePath: string, content: string | Uint8Array, options?: { exclusive?: boolean }) => Promise<string>;
   unlink: (filePath: string) => Promise<string>;
   exists: (filePath: string) => Promise<boolean>;
@@ -339,6 +342,15 @@ export const scopedFileAccess = (context: ToolContext | undefined): ScopedFileAc
             { maxBodyBytes: Math.max(limit.maxBytes, limit.imageMaxBytes ?? 0) },
           );
           return { path: answer.path ?? filePath, bytes: body, stat: answer.stat! };
+        }),
+      writePrivate: (filePath, content) =>
+        withRequestedPath(filePath, async () => {
+          const { answer } = await runAsIdentity(
+            childIdentity,
+            { op: "writePrivate", filePath, workspaceRoot: root, ownerCheck: ownerCheck(filePath) },
+            { input: content },
+          );
+          return answer.path ?? filePath;
         }),
       write: (filePath, content, options = {}) =>
         withRequestedPath(filePath, async () => {
@@ -376,6 +388,8 @@ export const scopedFileAccess = (context: ToolContext | undefined): ScopedFileAc
         const opened = await readWorkspaceFileNoFollow(filePath, root, budgetOf(limit), ownerFor(filePath));
         return { path: opened.path, bytes: opened.bytes, stat: identityOf(opened.stat) };
       }),
+    writePrivate: (filePath, content) =>
+      withRequestedPath(filePath, () => writeWorkspacePrivateFile(filePath, root, content, ownerFor(filePath))),
     write: (filePath, content, options = {}) =>
       withRequestedPath(filePath, () =>
         writeWorkspaceBytesNoFollow(filePath, root, typeof content === "string" ? Buffer.from(content, "utf8") : content, {
@@ -438,6 +452,15 @@ const answerFor = async (request: IoRequest, input: Buffer): Promise<{ answer: I
         request.ownerCheck ? { owner: self } : {},
       );
       return { answer: { ok: true, path: opened.path, stat: identityOf(opened.stat) }, body: opened.bytes };
+    }
+    case "writePrivate": {
+      const written = await writeWorkspacePrivateFile(
+        request.filePath,
+        request.workspaceRoot,
+        input,
+        request.ownerCheck ? { owner: self } : {},
+      );
+      return { answer: { ok: true, path: written } };
     }
     case "write": {
       const written = await writeWorkspaceBytesNoFollow(request.filePath, request.workspaceRoot, input, {

@@ -53,13 +53,22 @@ import {
   DISPATCH_STOP_HOLD_MS,
   DISPATCH_RENEW_WRITE_BELOW_MS,
   ALARM_BACKOFF_KEY,
+  ALARM_BACKOFF_BY_SOURCE_KEY,
   ALARM_HOT_STREAK_KEY,
-  type AlarmBackoff,
+  ALARM_HOT_STREAK_BY_SOURCE_KEY,
+  ALARM_RECENT_FIRES_KEY,
+  type AlarmBackoffBySource,
+  type AlarmHotStreakBySource,
   ALARM_HOT_REARM_MS,
   ALARM_HOT_STREAK_LIMIT,
+  ALARM_URGENT_HOT_STREAK_LIMIT,
   ALARM_MAX_BACKOFF_MS,
   ALARM_MIN_DELAY_MS,
   ALARM_PUSH_FORWARD_MIN_MS,
+  ALARM_WINDOW_HARD_LIMIT,
+  ALARM_WINDOW_MS,
+  ALARM_WINDOW_SOFT_LIMIT,
+  BACKGROUND_ALARM_SOURCES,
   CLOUD_CANCEL_TIMEOUT_MS,
   PRESENCE_STALE_BUCKET_MS,
   PRESENCE_STALE_WATCH_INTERVAL_MS,
@@ -1348,8 +1357,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     await this.scheduleAlarm(now);
   }
 
-  private alarmBackoffCache: AlarmBackoff | null | undefined = undefined;
-  private alarmHotStreakCache: number | undefined = undefined;
+  private alarmBackoffCache: AlarmBackoffBySource | undefined = undefined;
+  private alarmHotStreakCache: AlarmHotStreakBySource | undefined = undefined;
+  private alarmRecentFiresCache: number[] | undefined = undefined;
   private cachedAlarmAt: number | null | undefined = undefined;
   private dispatchDeadlinesCache: Array<[string, number]> | undefined = undefined;
   protected pendingMemoryPolicyCache: boolean | undefined = undefined;
@@ -1365,6 +1375,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
 
   protected override invalidateAlarmAndPendingCaches(): void {
     this.cachedAlarmAt = undefined;
+    this.alarmBackoffCache = undefined;
+    this.alarmHotStreakCache = undefined;
+    this.alarmRecentFiresCache = undefined;
     this.pendingMemoryPolicyCache = undefined;
     this.pendingFenceBarrierCache = undefined;
   }
@@ -1465,15 +1478,116 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     }
   }
 
+  private async loadAlarmBackoff(now: number): Promise<AlarmBackoffBySource> {
+    if (this.alarmBackoffCache === undefined) {
+      const [stored, legacy] = await Promise.all([
+        this.kvGet<unknown>(ALARM_BACKOFF_BY_SOURCE_KEY),
+        this.kvGet<unknown>(ALARM_BACKOFF_KEY),
+      ]);
+      if (legacy !== undefined) {
+        await this.kvDelete([ALARM_BACKOFF_KEY]);
+      }
+      const parsed: AlarmBackoffBySource = {};
+      if (
+        stored &&
+        typeof stored === "object" &&
+        !Array.isArray(stored) &&
+        !Array.isArray((stored as { sources?: unknown }).sources)
+      ) {
+        for (const [source, until] of Object.entries(stored)) {
+          if (typeof until === "number" && Number.isFinite(until) && until > now) {
+            parsed[source] = until;
+          }
+        }
+      }
+      this.alarmBackoffCache = parsed;
+      return parsed;
+    }
+    const active: AlarmBackoffBySource = {};
+    for (const [source, until] of Object.entries(this.alarmBackoffCache)) {
+      if (until > now) active[source] = until;
+    }
+    this.alarmBackoffCache = active;
+    return active;
+  }
+
+  private async loadAlarmHotStreak(): Promise<{
+    streaks: AlarmHotStreakBySource;
+    hadStoredValue: boolean;
+  }> {
+    if (this.alarmHotStreakCache === undefined) {
+      const [stored, legacy] = await Promise.all([
+        this.kvGet<unknown>(ALARM_HOT_STREAK_BY_SOURCE_KEY),
+        this.kvGet<unknown>(ALARM_HOT_STREAK_KEY),
+      ]);
+      if (legacy !== undefined) {
+        await this.kvDelete([ALARM_HOT_STREAK_KEY]);
+      }
+      const parsed: AlarmHotStreakBySource = {};
+      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+        for (const [source, count] of Object.entries(stored)) {
+          if (typeof count === "number" && Number.isFinite(count) && count > 0) {
+            parsed[source] = count;
+          }
+        }
+      }
+      this.alarmHotStreakCache = parsed;
+      return { streaks: parsed, hadStoredValue: stored !== undefined };
+    }
+    return {
+      streaks: this.alarmHotStreakCache,
+      hadStoredValue: Object.keys(this.alarmHotStreakCache).length > 0,
+    };
+  }
+
+  private async loadAlarmRecentFires(now: number): Promise<number[]> {
+    if (this.alarmRecentFiresCache === undefined) {
+      const stored = await this.kvGet<number[]>(ALARM_RECENT_FIRES_KEY);
+      this.alarmRecentFiresCache = Array.isArray(stored)
+        ? stored.filter((t) => typeof t === "number" && Number.isFinite(t))
+        : [];
+    }
+    const cutoff = now - ALARM_WINDOW_MS;
+    if (
+      this.alarmRecentFiresCache.length > 0 &&
+      this.alarmRecentFiresCache[0]! <= cutoff
+    ) {
+      this.alarmRecentFiresCache = this.alarmRecentFiresCache.filter(
+        (t) => t > cutoff,
+      );
+    }
+    return this.alarmRecentFiresCache;
+  }
+
+  private alarmWindowFloor(now: number, recentFires: number[]): number {
+    const count = recentFires.length;
+    if (count < ALARM_WINDOW_SOFT_LIMIT) return Number.NEGATIVE_INFINITY;
+    if (count >= ALARM_WINDOW_HARD_LIMIT) {
+      const oldest = recentFires[0] ?? now;
+      const waitForWindow = oldest + ALARM_WINDOW_MS;
+      return Math.min(
+        now + ALARM_MAX_BACKOFF_MS,
+        Math.max(waitForWindow, now + 15_000),
+      );
+    }
+    const over = count - ALARM_WINDOW_SOFT_LIMIT + 1;
+    return (
+      now +
+      Math.min(ALARM_MAX_BACKOFF_MS, ALARM_MIN_DELAY_MS * 2 ** (over + 2))
+    );
+  }
+
   protected async armSoonDrainBackstop(at: number): Promise<void> {
+    const now = Date.now();
+    const guardedAt = Math.max(now + ALARM_MIN_DELAY_MS, at);
     if (this.cachedAlarmAt === undefined) {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
     const existing = this.cachedAlarmAt;
-    if (existing !== null && existing <= at) return;
+    if (existing !== null && existing <= guardedAt) return;
     try {
-      await this.ctx.storage.setAlarm(at);
-      this.cachedAlarmAt = at;
+      await this.ctx.storage.setAlarm(guardedAt);
+      this.cachedAlarmAt = guardedAt;
     } catch {
       this.cachedAlarmAt = undefined;
     }
@@ -1555,63 +1669,131 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     for (const [source, at] of this.readDispatchDeadlines()) {
       add(source, at);
     }
-    if (this.alarmBackoffCache === undefined) {
-      this.alarmBackoffCache =
-        (await this.kvGet<AlarmBackoff>(ALARM_BACKOFF_KEY)) ?? null;
-    }
-    const backoff = this.alarmBackoffCache;
-    const heldUntil = (source: string): number =>
-      backoff && backoff.until > now && backoff.sources.includes(source)
-        ? backoff.until
-        : Number.NEGATIVE_INFINITY;
-    let next = Number.POSITIVE_INFINITY;
+    const sourceDeadlines = new Map<string, number>();
     for (const [source, at] of deadlines) {
-      next = Math.min(next, Math.max(at, heldUntil(source)));
+      const prev = sourceDeadlines.get(source);
+      if (prev === undefined || at < prev) {
+        sourceDeadlines.set(source, at);
+      }
+    }
+    const [backoff, loadedRecentFires] = await Promise.all([
+      this.loadAlarmBackoff(now),
+      this.loadAlarmRecentFires(now),
+    ]);
+    let recentFires = loadedRecentFires;
+    const effectiveDeadlines = new Map<string, number>();
+    for (const [source, rawAt] of sourceDeadlines) {
+      const held = backoff[source];
+      effectiveDeadlines.set(
+        source,
+        held !== undefined && held > now ? Math.max(rawAt, held) : rawAt,
+      );
     }
     if (this.cachedAlarmAt === undefined || options.afterAlarm) {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
     const existingAlarm = this.cachedAlarmAt;
-    if (options.preserveExisting === true && existingAlarm !== null) {
-      next = Math.min(next, existingAlarm);
-    }
     if (options.afterAlarm) {
-      if (this.alarmHotStreakCache === undefined) {
-        this.alarmHotStreakCache =
-          (await this.kvGet<number>(ALARM_HOT_STREAK_KEY)) ?? 0;
+      recentFires = [...recentFires, now];
+      this.alarmRecentFiresCache = recentFires;
+      await this.kvPut(ALARM_RECENT_FIRES_KEY, recentFires);
+      const { streaks: storedStreaks, hadStoredValue: hadStoredStreaks } =
+        await this.loadAlarmHotStreak();
+      const nextStreaks: AlarmHotStreakBySource = {};
+      const nextBackoff: AlarmBackoffBySource = {};
+      for (const [source, until] of Object.entries(backoff)) {
+        if (until > now) nextBackoff[source] = until;
       }
-      const stored = this.alarmHotStreakCache;
-      if (Number.isFinite(next) && next - now < ALARM_HOT_REARM_MS) {
-        const streak = stored + 1;
-        await this.kvPut(ALARM_HOT_STREAK_KEY, streak);
-        this.alarmHotStreakCache = streak;
-        const over = streak - ALARM_HOT_STREAK_LIMIT;
-        if (over > 0) {
-          const hot = deadlines
-            .filter(([, at]) => at - now <= ALARM_HOT_REARM_MS)
-            .map(([source]) => source);
-          const until =
-            now + Math.min(ALARM_MAX_BACKOFF_MS, ALARM_MIN_DELAY_MS * 2 ** over);
-          next = Math.max(next, until);
-          const nextBackoff: AlarmBackoff = {
-            until,
-            sources: [...new Set([...hot, ...(backoff?.sources ?? [])])],
-          };
-          await this.kvPut(ALARM_BACKOFF_KEY, nextBackoff);
-          this.alarmBackoffCache = nextBackoff;
-          if ((over & (over - 1)) === 0) {
-            log("error", "owner_alarm_hot_loop", {
-              ownerId: this.ownerId(),
-              streak,
-              sources: hot,
-            });
+      const windowFloor = this.alarmWindowFloor(now, recentFires);
+      const loggedSources: string[] = [];
+      let maxLoggedBackoffMs = 0;
+      let maxLoggedStreak = 0;
+      let shouldLogHotLoop = false;
+      for (const [source, effectiveAt] of effectiveDeadlines) {
+        const isBackground = BACKGROUND_ALARM_SOURCES.has(source);
+        const isHot = effectiveAt - now < ALARM_HOT_REARM_MS;
+        let streakOver = 0;
+        let sourceStreak = 0;
+        if (isHot) {
+          sourceStreak = (storedStreaks[source] ?? 0) + 1;
+          nextStreaks[source] = sourceStreak;
+          const limit = isBackground
+            ? ALARM_HOT_STREAK_LIMIT
+            : ALARM_URGENT_HOT_STREAK_LIMIT;
+          streakOver = Math.max(0, sourceStreak - limit);
+        }
+        const streakUntil =
+          streakOver > 0
+            ? now +
+              Math.min(
+                ALARM_MAX_BACKOFF_MS,
+                ALARM_MIN_DELAY_MS * 2 ** streakOver,
+              )
+            : Number.NEGATIVE_INFINITY;
+        const sourceWindowFloor = isBackground
+          ? windowFloor
+          : Number.NEGATIVE_INFINITY;
+        const sourceBackoffUntil = Math.max(streakUntil, sourceWindowFloor);
+        if (sourceBackoffUntil > now && effectiveAt <= sourceBackoffUntil) {
+          effectiveDeadlines.set(source, Math.max(effectiveAt, sourceBackoffUntil));
+          nextBackoff[source] = Math.max(
+            nextBackoff[source] ?? 0,
+            sourceBackoffUntil,
+          );
+          loggedSources.push(source);
+          maxLoggedBackoffMs = Math.max(
+            maxLoggedBackoffMs,
+            sourceBackoffUntil - now,
+          );
+          maxLoggedStreak = Math.max(maxLoggedStreak, sourceStreak);
+          if (
+            (streakOver > 0 && (streakOver & (streakOver - 1)) === 0) ||
+            (isBackground && recentFires.length === ALARM_WINDOW_HARD_LIMIT)
+          ) {
+            shouldLogHotLoop = true;
           }
         }
-      } else if (stored > 0 || backoff) {
-        await this.kvDelete([ALARM_HOT_STREAK_KEY, ALARM_BACKOFF_KEY]);
-        this.alarmHotStreakCache = 0;
-        this.alarmBackoffCache = null;
       }
+      if (Object.keys(nextStreaks).length > 0) {
+        await this.kvPut(ALARM_HOT_STREAK_BY_SOURCE_KEY, nextStreaks);
+      } else if (hadStoredStreaks) {
+        await this.kvDelete([ALARM_HOT_STREAK_BY_SOURCE_KEY]);
+      }
+      this.alarmHotStreakCache = nextStreaks;
+      if (Object.keys(nextBackoff).length > 0) {
+        await this.kvPut(ALARM_BACKOFF_BY_SOURCE_KEY, nextBackoff);
+      } else {
+        await this.kvDelete([ALARM_BACKOFF_BY_SOURCE_KEY]);
+      }
+      this.alarmBackoffCache = nextBackoff;
+      if (shouldLogHotLoop && loggedSources.length > 0) {
+        log("error", "owner_alarm_hot_loop", {
+          ownerId: this.ownerId(),
+          streak: maxLoggedStreak,
+          recentFires: recentFires.length,
+          backoffMs: maxLoggedBackoffMs,
+          sources: loggedSources,
+        });
+      }
+    } else {
+      const windowFloor = this.alarmWindowFloor(now, recentFires);
+      if (windowFloor > now) {
+        for (const [source, effectiveAt] of effectiveDeadlines) {
+          if (
+            BACKGROUND_ALARM_SOURCES.has(source) &&
+            windowFloor > effectiveAt
+          ) {
+            effectiveDeadlines.set(source, windowFloor);
+          }
+        }
+      }
+    }
+    let next = Number.POSITIVE_INFINITY;
+    for (const effectiveAt of effectiveDeadlines.values()) {
+      next = Math.min(next, effectiveAt);
+    }
+    if (options.preserveExisting === true && existingAlarm !== null) {
+      next = Math.min(next, existingAlarm);
     }
     if (!Number.isFinite(next)) {
       if (existingAlarm !== null) {

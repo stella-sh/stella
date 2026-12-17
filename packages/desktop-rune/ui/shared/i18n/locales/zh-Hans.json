@@ -71,8 +71,7 @@
         "add": "添加",
         "attachFiles": "附加文件…",
         "capture": "截图",
-        "showStella": "录制屏幕",
-        "chooseFiles": "选择文件"
+        "showStella": "录制屏幕"
       },
       "agentCompletion": {
         "openNamedThread": "打开任务：{title}",
@@ -1577,7 +1576,9 @@
         "proUsage": "Plus 的 2.5 倍用量",
         "maxUsage": "Plus 的 5 倍用量",
         "manyTasks": "同时运行多个任务",
-        "pooled": "一份预算涵盖一切，可任意搭配。Pro 和 Max 按倍数增加整份预算。"
+        "trial": "一次性试用额度",
+        "gpu": "租用云端 GPU",
+        "pooled": "有空闲资源时可租用云端 GPU。按供应商原价逐秒计费，先扣除套餐共享额度，再使用可用的预付余额。"
       },
       "credit": {
         "title": "额外额度",
@@ -1699,10 +1700,10 @@
     "providerError": {
       "chooseModel": "选择模型",
       "upgrade": "升级",
-      "openAiPlans": "打开 AI 套餐",
+      "openAiPlans": "打开账户菜单",
       "chatGptMissing": {
         "title": "在这台电脑上登录 ChatGPT",
-        "description": "你选择的 ChatGPT 模型需要在这台电脑上登录 ChatGPT。请在“设置 › AI 套餐”中登录，或选择其他模型。"
+        "description": "你选择的 ChatGPT 模型需要在这台电脑上登录 ChatGPT。请在账户菜单中登录，或选择其他模型。"
       },
       "keyNeeded": {
         "title": "需要提供商密钥",
@@ -1728,7 +1729,7 @@
       },
       "chatGptAuth": {
         "title": "重新登录 ChatGPT",
-        "description": "ChatGPT 已结束这台电脑的登录状态。请在“AI 套餐”中重新登录，或选择其他模型。"
+        "description": "ChatGPT 已结束这台电脑的登录状态。请在账户菜单中重新登录，或选择其他模型。"
       },
       "chatGptPlanUnavailable": {
         "title": "此账户的 ChatGPT 无法用于 Stella",
@@ -1744,7 +1745,7 @@
       },
       "geminiLogin": {
         "title": "这台电脑上的 Gemini 已退出登录",
-        "description": "请在“设置 › AI 套餐”中使用 Google 登录，或选择其他模型。"
+        "description": "请在账户菜单中使用 Google 登录，或选择其他模型。"
       },
       "providerUsageLimit": {
         "title": "已达到模型提供商的限制",
@@ -2531,7 +2532,6 @@
       "handoffFailedBody": "你现有的 Stella 会话仍然有效。你可以再次尝试登录。"
     },
     "integrations": {
-      "connectStellaApp": "连接到 Stella 应用",
       "connectTitle": "连接",
       "connected": "已连接",
       "credential": {
@@ -2550,12 +2550,12 @@
       "phoneTitle": "你的手机",
       "signInHeadline": "登录即可开始",
       "signInSub": "登录你的 Stella 账户以连接 {provider}。",
-      "signInToConnect": "登录 Stella 以连接",
       "getApp": {
         "appStoreQrAlt": "扫描以从 App Store 下载 Stella",
         "platformLabel": "选择移动平台",
         "playStoreQrAlt": "扫描以从 Google Play 下载 Stella",
-        "title": "获取 App"
+        "title": "获取 App",
+        "sameAccount": "在手机和这台电脑上使用同一个 Stella 账号。"
       }
     },
     "legal": {
@@ -3582,9 +3582,7 @@
         "deletionScheduled": "你的账户已安排删除。完成后我们会发邮件通知你。",
         "signInBeforeDelete": "请先登录，然后再删除账户。"
       },
-      "signedInToStellaAs": "已用 {email} 登录 Stella",
-      "aiManage": "管理",
-      "aiSummary": "Claude、ChatGPT 和 Gemini"
+      "signedInToStellaAs": "已用 {email} 登录 Stella"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "助手模型选择器",
@@ -3795,56 +3793,23 @@
     },
     "engineAccounts": {
       "active": "使用中",
-      "addInCloud": "在云端",
-      "addOnComputer": "在这台电脑上",
       "cardIntro": "使用你已付费的 Claude、ChatGPT 或 Gemini 套餐。",
       "chatgptBrowserWaiting": "请在浏览器中完成 ChatGPT 登录。",
-      "chatgptCloudSignedIn": "你的云端已登录 ChatGPT。",
-      "chatgptComputerSignedIn": "这台电脑已登录 ChatGPT。",
       "chatgptTitle": "ChatGPT",
       "claude": {
-        "addOn": "在{place}上",
         "automatic": "默认",
-        "automaticToast": "现在每台电脑都使用自己的 Claude Code 登录。",
         "chosen": "已选择",
-        "chosenToast": "现在 {email} 会在你的所有电脑和云端上使用。",
-        "cliMissing": "未安装 Claude Code",
         "cloud": "云端",
-        "notSignedIn": "未登录",
         "offline": "离线",
         "otherComputer": "其他电脑",
-        "signedInOn": "{place}已登录 Claude。",
-        "signedInOnAs": "{place}已以 {email} 登录 Claude。",
         "thisComputer": "{name}（这台电脑）",
-        "thisComputerUnnamed": "这台电脑",
         "unknown": "尚未报告 Claude Code 登录",
         "ownLogin": "每台电脑自己的登录",
-        "ownLoginHint": "每台电脑上 Claude Code 登录的账户",
-        "ownLoginHere": "这台电脑的 Claude Code 登录",
-        "everywhere": "在你所有的电脑和云端",
         "usedOn": "在{places}",
-        "noteEnded": "{place}：登录已过期。",
-        "noteEnding": "{place}：登录将于 {date} 过期。",
-        "noteMissingChosen": "{place} 未登录 {email}。",
         "noteSignedOut": "{place} 未登录。",
         "cloudStart": "云端",
         "cloudInline": "云端",
-        "thisComputerInline": "这台电脑",
-        "rowNotChosen": "使用 {email}，而不是 {chosen}",
-        "rowEnded": "登录已过期",
-        "rowEnding": "登录将于 {date} 过期",
-        "automaticHint": "使用每台电脑上 Claude Code 已登录的账号",
-        "chooseNote": "你选择的账号会在你的所有电脑和云端上使用。",
-        "inUseTitle": "当前使用",
-        "missingChosen": "{email} 未在此处登录。",
-        "missingChosenFallback": "{email} 未在此处登录，因此使用此处自己的登录。",
-        "ownLoginNote": "这台电脑自己的 Claude Code 登录：{email}",
-        "reasonCloudLogin": "云端的登录",
-        "reasonOtherLogin": "在 Stella 中添加",
-        "reasonOwnLogin": "这台电脑自己的 Claude Code 登录",
-        "reasonSelected": "在 Stella 中选择",
-        "noteKeychain": "{place}：登录仍已保存，但 Mac 的钥匙串找不到它。",
-        "rowKeychain": "钥匙串中找不到"
+        "automaticHint": "使用每台电脑上 Claude Code 已登录的账号"
       },
       "claudeLogin": {
         "approve": "在打开的 Anthropic 页面上批准，登录会自动完成。",
@@ -3864,60 +3829,36 @@
       "claudeSyncNote": "完整的 Claude Code 会话（包括工具输出）会同步到 Stella 的云端。",
       "claudeSyncNoteSelfHosted": "完整的 Claude Code 会话（包括工具输出）会同步到你的 Stella 服务器。",
       "claudeTitle": "Claude (Pro/Max)",
-      "cliMissing": "在这台电脑上安装 Claude Code，即可在此使用 Claude。",
       "connecting": "正在连接…",
       "enablePlanUsage": "启用 ChatGPT 套餐使用",
-      "enablePlanUsageCloud": "在云端启用 ChatGPT 套餐使用",
       "errorGeneric": "操作未成功，请重试。",
       "finish": "连接",
       "moreLabel": "{name} 的选项",
       "openChatgptAgain": "再次打开 ChatGPT",
       "pasteHintChatgpt": "复制 ChatGPT 打开的页面地址并粘贴到这里。",
       "pastePlaceholderUrl": "在此粘贴地址",
-      "placeComputer": "这台电脑",
-      "placeInUse": "{place}：使用中",
-      "placeSignedIn": "{place}：已登录",
-      "placeSignedOut": "{place}：未登录",
-      "planUsageOffBody": "请在账号上选择「启用 ChatGPT 套餐使用」，或选择其他模型。",
+      "planUsageOffBody": "请在账户菜单中点击该账户的「登录」，或选择其他模型。",
       "planUsageOffTitle": "已登录，但未启用 ChatGPT 套餐使用",
       "remove": "移除",
       "removed": "已移除。",
-      "revokeTitleCloud": "已从云端退出 ChatGPT",
-      "revokeTitleComputer": "已在这台电脑上退出登录",
-      "revokeUnconfirmed": "ChatGPT 未确认退出登录。你可以在 ChatGPT 设置中断开 Stella。",
       "signIn": "登录",
       "signInAgain": "重新登录",
-      "signInCloud": "在云端登录",
       "signInComputer": "在这台电脑上登录",
       "signOut": "退出登录",
       "signOutCloud": "从云端退出登录",
       "signOutComputer": "在这台电脑上退出登录",
       "signedOut": "已退出登录。",
       "signedOutLogin": "已退出的 Claude Code 登录",
-      "statusPlanUsageOff": "未启用 ChatGPT 套餐使用",
-      "statusReauth": "重新登录以继续使用",
-      "statusReauthCloud": "重新登录以在云端使用",
-      "statusReauthComputer": "重新登录以在这台电脑上使用",
-      "useAccount": "使用此账号",
       "inUse": "使用中",
       "use": "使用",
       "notConnected": "未连接",
       "manageUsage": "管理用量",
-      "detailsLabel": "所有账户和电脑",
-      "detailsLabelChatgpt": "所有账户",
-      "cloudSwitchAtLimit": "在云端达到用量上限时切换账户",
       "accountsLabel": "账户",
-      "computersLabel": "电脑",
       "addAccount": "添加账户",
-      "whereBoth": "在这台电脑和云端",
       "whereComputer": "仅在这台电脑",
       "whereCloud": "仅在云端",
-      "whereNone": "未登录",
-      "stellaModels": "Stella 的模型",
-      "stellaModelsHint": "包含在你的 Stella 套餐中",
       "antigravityTitle": "Gemini",
       "antigravitySignIn": "使用 Google 登录",
-      "antigravitySignedIn": "这台电脑已登录 Gemini。",
       "antigravityHint": "使用你的 Google 方案",
       "antigravityOpened": "Google 登录页面已在浏览器中打开。请在那里登录，然后粘贴显示的代码。",
       "antigravityCode": "粘贴 Google 显示的代码",
@@ -3938,7 +3879,7 @@
       "continueWithChatgpt": "使用 ChatGPT 继续",
       "planWelcomeTitle": "你正在使用 ChatGPT 套餐",
       "planWelcomeBody": "Stella 中的 ChatGPT 请求会计入你的 ChatGPT 套餐。请在 ChatGPT 设置中查看用量并设置 Stella 的上限。",
-      "openAiPlans": "打开 AI 订阅"
+      "openAiPlans": "打开账户菜单"
     },
     "engineModels": {
       "ariaLabel": "{engine} 模型",
@@ -3976,15 +3917,11 @@
       },
       "offline": "离线",
       "online": "在线",
-      "state": {
-        "asking": "正在等待那台电脑答复",
-        "declined": "已在那台电脑上拒绝",
-        "enabled": "正在接受工作",
-        "notEnabled": "未启用"
-      },
       "thisComputer": "这台电脑",
-      "title": "你的电脑",
-      "unnamed": "电脑"
+      "title": "来自其他设备的工作",
+      "unnamed": "电脑",
+      "description": "允许手机或其他电脑上的 Stella 在你开启的电脑上开始任务。",
+      "asking": "正在等待那台电脑答复"
     },
     "language": {
       "description": "用于应用界面和 Stella 的回复。",
@@ -4220,7 +4157,8 @@
         "permissions": "在 macOS 上授予辅助功能、屏幕录制和麦克风访问权限。",
         "shortcuts": "更改听写和语音快捷键。",
         "speaker": "选择播放 Stella 语音的扬声器或耳机。",
-        "wakeWord": "监听「Hey Stella」并开始语音对话或口述。"
+        "wakeWord": "监听「Hey Stella」并开始语音对话或口述。",
+        "connectors": "允许 Stella 使用 Gmail、Google Calendar、Google Docs 和 Google Drive。"
       },
       "noResultsBody": "请尝试更短或不同的词。",
       "noResultsTitle": "没有与「{query}」匹配的设置",
@@ -4410,10 +4348,6 @@
       "title": "发送匿名使用计数",
       "description": "统计安装、每日使用情况和作答的 AI 类型。绝不包含你的消息或文件。",
       "error": "无法更改此设置。请重试。"
-    },
-    "thisComputerWork": {
-      "description": "允许手机或其他电脑上的 Stella 在这台电脑上开始任务。",
-      "title": "来自其他设备的工作"
     },
     "approvalRules": {
       "title": "无需询问即可执行",
@@ -4652,6 +4586,8 @@
       "updating": "正在更新…",
       "afterRecording": "录制结束后",
       "afterReply": "等 Stella 回复完",
+      "whenFree": "等 Stella 有空时",
+      "whenIdle": "电脑 5 分钟无人使用后安装",
       "conflicts": {
         "title": "此更新与你的改动有重叠",
         "unsure": "更新时会由一个任务合并它们",
@@ -4659,7 +4595,7 @@
       },
       "autoUpdate": {
         "label": "自动更新",
-        "detail": "Stella 会在你所有的电脑上自行安装新版本。需要重启 Stella 的版本会等到你切换到其他应用时再安装。"
+        "detail": "Stella 会在你的所有电脑上自动安装新版本。需要重启 Stella 的版本会等到你离开电脑 5 分钟后再安装。"
       },
       "autoUpdateSaveFailed": "无法保存自动更新偏好设置。"
     },
@@ -4715,28 +4651,26 @@
       "failedTitle": "无法截取"
     },
     "connectors": {
-      "desktopRequired": "连接器可在 Stella 桌面应用中使用。",
       "empty": "暂无可用的连接器。",
       "loading": "正在加载连接器…",
       "noMatches": "没有符合该搜索的连接器。",
       "searchLabel": "搜索连接器",
-      "searchPlaceholder": "搜索",
       "title": "连接器",
-      "noMatchesTitle": "没有匹配项",
-      "noMatchesBody": "换个名称试试。",
       "addAccount": "添加其他账号",
       "setPrimary": "设为主账号",
       "primary": "主账号",
       "removeAccountBody": "Stella 将不再为 {connector} 使用此账号。",
       "removeAccountTitle": "移除 {account}？",
       "removeAccount": "移除",
-      "on": "开启",
-      "off": "关闭",
-      "categoryTools": {
-        "other": "{category} · {count} 个工具"
-      },
       "accountsLabel": "{connector} 账户",
-      "genericError": "出了点问题。"
+      "genericError": "出了点问题。",
+      "reconnect": "重新连接",
+      "about": {
+        "gmail": "搜索邮件、添加标签、撰写草稿和发送邮件。",
+        "googlecalendar": "查看和更改日程，并查找空闲时间。",
+        "googledocs": "阅读、撰写和评论文档。",
+        "googledrive": "查找、下载和整理文件。"
+      }
     },
     "display": {
       "agentThread": {
@@ -5287,8 +5221,16 @@
       "searchTitle": "{label}（⌘K）"
     },
     "accountMenu": {
-      "planUsage": "套餐与用量",
       "theme": "主题",
+      "add": "添加",
+      "devices": "设备",
+      "upgrade": "升级",
+      "managePlan": "管理",
+      "back": "{when} 恢复",
+      "usedUp": "已用完",
+      "left": "剩余 {percent}",
+      "starterAi": "入门 AI",
+      "planUsage": "套餐与用量",
       "phone": "手机上的 Stella"
     },
     "cloudStartup": {
@@ -5312,21 +5254,16 @@
         "offline": "离线",
         "updating": "正在更新",
         "reconnecting": "正在重新连接",
-        "notEnabled": "未启用",
         "asking": "等待批准",
-        "declined": "已拒绝",
         "notReady": "尚未就绪"
       },
-      "title": "Stella 在哪里工作",
-      "triggerLabel": "{title}：{target}",
       "moveFailed": "Stella 无法转移",
       "cloud": "云端",
-      "cloudSignIn": "云端，登录",
       "computer": "电脑",
       "automatic": "自动",
       "thisComputer": "这台电脑",
       "deviceWithNote": "{name}，{note}",
-      "enableComputer": "启用一台电脑…"
+      "turnOn": "开启"
     },
     "stellaMenu": {
       "showPet": "显示桌面伙伴",
@@ -5370,6 +5307,15 @@
       "emptyTitle": "还没有文件",
       "emptyBody": "Stella 创建或分享的文件会显示在这里。",
       "recentlyDeleted": "最近删除",
+      "copies": {
+        "title": "自动副本",
+        "about": "Stella 会为回复和视图中链接的文件保存副本，方便你在其他设备上打开。",
+        "empty": "云盘中没有自动副本。",
+        "remove": "移除副本",
+        "removeAll": "移除所有副本",
+        "impact": "原始文件会保留在原处。再次打开链接时，来源设备可能需要在线。",
+        "loadFailed": "无法加载自动副本。"
+      },
       "otherFiles": "其他文件",
       "otherFilesLabel": "其他文件，{count} 个",
       "otherFilesTitle": "代码、日志、压缩包及其他文件",
@@ -5406,9 +5352,12 @@
     "keys": {
       "shift": "Shift"
     },
-    "mediaClipboard": {
-      "encodeFailed": "无法编码图片",
-      "loadFailed": "无法加载要复制的图片"
+    "devicesPage": {
+      "worksOn": "Stella 工作的地方",
+      "withPlan": "订阅后可用",
+      "phone": "手机",
+      "addPhone": "添加你的手机",
+      "addAnotherPhone": "添加其他手机"
     }
   },
   "sidebar": {
@@ -5921,6 +5870,9 @@
     "copyImage": "复制图片",
     "copyImageAddress": "复制图片地址",
     "openWithDefaultApp": "用默认应用打开",
+    "openWith": "打开方式",
+    "openWithOther": "其他…",
+    "rename": "重命名",
     "showInFinder": "在访达中显示",
     "showInExplorer": "在文件资源管理器中显示",
     "showInFolder": "打开所在文件夹",
@@ -7376,6 +7328,12 @@
     "needsDesktop": "在这台电脑上登录 ChatGPT 需要 Stella 桌面应用。"
   },
   "cloudDrive": {
+    "move": {
+      "failed": "无法移动“{name}”",
+      "renameFailed": "无法重命名“{name}”",
+      "taken": "那里已经有名为“{name}”的项目。",
+      "movedTo": "已移到 {folder}"
+    },
     "keep": {
       "downloading": "正在下载以保留在这台电脑上",
       "kept": "已保留在这台电脑上",

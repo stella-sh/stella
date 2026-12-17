@@ -1443,7 +1443,19 @@ class NodeReplKernel {
       memory: options.memory !== undefined,
       deviceControl: options.deviceControl,
       ...(options.codeShell
-        ? { codeShell: { quoting: options.codeShell.quoting }, codeEnv: codeModeEnv() }
+        ? {
+            codeShell: { quoting: options.codeShell.quoting },
+            codeEnv: {
+              ...codeModeEnv(),
+              ...(options.processIdentity
+                ? {
+                    HOME: options.processIdentity.home,
+                    USER: options.processIdentity.user,
+                    LOGNAME: options.processIdentity.user,
+                  }
+                : {}),
+            },
+          }
         : {}),
       ...(this.cloudBrowser
         ? { cloudBrowserMethods: [...this.cloudBrowser.methods] }

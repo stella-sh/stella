@@ -1022,6 +1022,7 @@ export const piChatsFor = (
         })().catch((error) => console.warn(`[pi-chat] computer thread ${record.kind} record failed`, error));
       },      localLog: (conversationId) =>
         conversationId.startsWith("local_") ? piLocalLog(session, conversationId) : undefined,
+      planReadingsChanged: () => hostBus.notify(NOTIFICATION_NAMES.PLAN_READINGS_CHANGED),
       emit: (payload) => {
         hostBus.notify(NOTIFICATION_NAMES.PI_CHAT_EVENTS, payload);
         noteLocalChatEvents(session, hostBus, chatsBySession.get(session), payload.conversationId);
@@ -1657,9 +1658,9 @@ export const piPlacedChat = async (
 export const piDeliverAgentMessage = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other" },
+  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other"; model?: string },
 ) =>
-  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender);
+  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender, message.model);
 
 export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, stopKey?: string) =>
   await (await piChatsFor(session, hostBus)).stopAgent(threadId, stopKey);

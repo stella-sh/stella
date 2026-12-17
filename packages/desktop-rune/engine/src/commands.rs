@@ -126,10 +126,10 @@ pub fn route(v: Value) {
             reply(rid, Ok(out));
         }
         "gpuMemory" => {
-            let textures: Vec<Value> = wgpu::hal::work::textures().into_iter().map(|(what, bytes)| json!([what, bytes])).collect();
+            let textures: Vec<Value> = rune_gpu::work::textures().into_iter().map(|(what, bytes)| json!([what, bytes])).collect();
             reply(rid, Ok(json!({
-                "texture_mb": wgpu::hal::work::texture_bytes() as f64 / 1048576.0,
-                "buffer_mb": wgpu::hal::work::buffer_bytes() as f64 / 1048576.0,
+                "texture_mb": rune_gpu::work::texture_bytes() as f64 / 1048576.0,
+                "buffer_mb": rune_gpu::work::buffer_bytes() as f64 / 1048576.0,
                 "textures": textures,
             })));
         }
@@ -230,7 +230,7 @@ pub fn host_gone() {
     eprintln!("stella-engine: the TS host ended without quitting ({code}); exiting with its status");
     crate::p2p::close();
     let _ = rune::render::shutdown_gpu();
-    std::process::exit(code);
+    crate::leave(code);
 }
 
 /// The in-engine VM host gave up (it kept dying, or its thread ended): exit non-zero like a crashed Bun host, so the
@@ -273,7 +273,7 @@ pub fn quit(code: i32) {
     if crate::js_host::active() {
         crate::end_process(code);
     }
-    std::process::exit(code);
+    crate::leave(code);
 }
 
 pub(crate) fn fonts(v: &Value) -> Result<Value, String> {
@@ -734,6 +734,28 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             }
             "shell.openExternal" => tx.open_url(s(&v, "url")).map_err(|e| format!("{e:?}"))?,
             "shell.openPath" => tx.open_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
+            "shell.openPathsWith" => {
+                let paths = v.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+                // Windows: the shell's handler for the app starts it (packaged apps can't be started by path) and its
+                // answer reaches the caller, instead of a queued spawn whose failure only reaches the log.
+                #[cfg(windows)]
+                {
+                    let paths = paths.map(str::to_owned).collect();
+                    crate::open_with::open_with(s(&v, "application").to_owned(), paths, move |opened| crate::engine::reply_any_thread(rid, opened));
+                    return Err(String::from("\u{0}pending"));
+                }
+                #[cfg(not(windows))]
+                tx.open_paths_with(s(&v, "application"), paths).map_err(|e| format!("{e:?}"))?
+            }
+            "shell.appsFor" => {
+                crate::open_with::apps_for(s(&v, "path").to_owned(), move |apps| crate::engine::reply_any_thread(rid, apps));
+                return Err(String::from("\u{0}pending"));
+            }
+            #[cfg(windows)]
+            "shell.chooseAppFor" => {
+                crate::open_with::choose(s(&v, "path").to_owned(), move |chosen| crate::engine::reply_any_thread(rid, chosen));
+                return Err(String::from("\u{0}pending"));
+            }
             "shell.showItemInFolder" => tx.reveal_path(s(&v, "path")).map_err(|e| format!("{e:?}"))?,
             "media.play" | "media.pause" | "media.seek" | "media.state" => {
                 let n = target(&v).ok_or("no target")?;

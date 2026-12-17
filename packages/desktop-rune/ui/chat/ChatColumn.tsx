@@ -54,6 +54,7 @@ import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanelKind } from "../features/messages/search/panel-store";
 import { useSocialAvailable } from "../features/messages/social-source";
 import { CallBar } from "../features/calls/CallBar";
+import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
 
 export type { ChatColumnProps };
 
@@ -86,7 +87,6 @@ const reportColumn = (r: Layout) => {
 
 const COMPOSER_OVERLAP = 12;
 const COMPOSER_GROUND_RISE = 8;
-const COMPOSER_BOTTOM = 10;
 const SCROLL_BUTTON_SIZE = 32;
 const SCROLL_BUTTON_BOTTOM = 28;
 const SCROLLBAR_W = 10;
@@ -152,7 +152,7 @@ const ScrollToBottomSlot = memo(function ScrollToBottomSlot({ flags, hidden, bot
 function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: boolean; onPress: () => void; bottom: number; measure?: number }) {
   const t = useT();
   const tokens = useTokens();
-  const glass = composerGroupGlass(tokens, true);
+  const glass = composerGroupGlass(tokens, { grows: true });
   const solid = chromeGlass(tokens).controls;
   return (
     <box absolute={{ bottom: bottom + SCROLL_BUTTON_BOTTOM - COMPOSER_OVERLAP, left: 0, right: measure === undefined ? 0 : undefined }} w={measure === undefined ? undefined : "full"} maxW={measure} raise={2} h={SCROLL_BUTTON_SIZE} center inert={!shown}>
@@ -382,6 +382,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     current.requestFocus?.();
   }, []);
 
+  const ownPlaces = Boolean(lookLayout?.places);
+  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
     return (
       <StoreBackedComposer
@@ -401,13 +403,12 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         isDragOver={isDragOver}
         dropTextRef={composerDropTextRef}
         replyPeek={replyPeek}
+        dockFlags={composerDock ? flags : null}
       />
     );
   };
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
-  const ownPlaces = Boolean(lookLayout?.places);
-  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
@@ -478,6 +479,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                       hasNewerMessages={conversation.history.hasNewerMessages}
                       isLoadingOlder={conversation.history.isLoadingOlder}
                       isLoadingHistory={conversation.history.isInitialLoading}
+                      isOpeningHistory={conversation.history.isOpening}
                       onLoadOlder={conversation.history.loadOlder}
                       historyNotice={conversation.history.notice}
                       list={list}

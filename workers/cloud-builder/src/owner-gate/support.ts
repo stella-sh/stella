@@ -1,3 +1,4 @@
+import { resolveCloudSpawnExecution } from "../cloud-spawn-model.js";
 import { computerOnlyInCloudMessage, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { BILLING_UNAVAILABLE_MESSAGE } from "@stella/contracts/stella-usage-limit";
@@ -121,6 +122,24 @@ export type CloudTurnRefusal = {
     | "billing_unavailable";
   message: string;
   retryable: boolean;
+};
+
+export const cloudAgentModelRefusal = (
+  snapshot: Pick<OwnerSnapshot, "connectedEngines" | "connectedProviders">,
+  inherited: OwnerSnapshot["execution"],
+  model: string,
+): CloudTurnRefusal | null => {
+  const refused = (message: string): CloudTurnRefusal => ({
+    code: "execution_unavailable",
+    message: `"${model}" can't run in Stella's cloud: ${message}`,
+    retryable: false,
+  });
+  try {
+    const execution = resolveCloudSpawnExecution(model, inherited);
+    return snapshotAllowsExecution(snapshot, execution) ? null : refused(executionUnavailableMessage(execution));
+  } catch (error) {
+    return refused(error instanceof Error ? error.message : String(error));
+  }
 };
 
 export const cloudTurnRefusal = (

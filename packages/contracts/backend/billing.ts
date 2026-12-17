@@ -55,6 +55,7 @@ export type BillingStatus = {
   identityLevel: IdentityLevel;
   plan: BillingPlan;
   standing?: AccountStanding;
+  agentGpu?: true;
   cloudSandbox?: CloudSandboxAccess;
   usageLimit?: StellaUsageLimit;
   subscriptionStatus: string;

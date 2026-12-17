@@ -9,12 +9,12 @@ use std::io::{self, Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wgpu::hal::api::Dx12;
 use windows::Win32::{
     Foundation::{GENERIC_ALL, HANDLE, WAIT_OBJECT_0},
     Graphics::{Direct3D11::*, Direct3D12::*, Dxgi::Common::*},
     System::Threading::{CreateEventW, WaitForSingleObject},
 };
+use rune_gpu::win_com::{DxWrapper, d3d12 as rune_d3d12};
 use windows::core::Interface;
 
 const SLOTS: usize = 3;
@@ -22,16 +22,13 @@ const NEW: u8 = 0x80;
 
 pub(super) fn adapter() -> io::Result<u64> {
     let (device, _) = crate::gpu::device().ok_or_else(|| io::Error::other("missing Rune GPU"))?;
-    // SAFETY: the HAL guard keeps the device alive for this read-only query.
-    let raw =
-        unsafe { device.as_hal::<Dx12>() }.ok_or_else(|| io::Error::other("expected D3D12"))?;
-    let id = unsafe { raw.raw_device().GetAdapterLuid() };
+    let id = device.adapter_luid();
     Ok((id.HighPart as u64) << 32 | id.LowPart as u64)
 }
 
 struct Image {
-    texture: wgpu::Texture,
-    device: wgpu::Device,
+    texture: rune_gpu::Texture,
+    device: rune_gpu::Device,
     handle: OwnedHandle,
 }
 
@@ -49,7 +46,11 @@ impl Frame {
     pub fn flip_y(&self) -> bool {
         true
     }
-    pub fn texture(&self, device: &wgpu::Device, _: &wgpu::Queue) -> Result<wgpu::Texture, String> {
+    pub fn texture(
+        &self,
+        device: &rune_gpu::Device,
+        _: &rune_gpu::Queue,
+    ) -> Result<rune_gpu::Texture, String> {
         if !crate::gpu::same_device(&self.0.device, device) {
             return Err("WebGL compositor device changed".into());
         }
@@ -58,31 +59,31 @@ impl Frame {
 }
 
 impl Image {
-    fn new(device: wgpu::Device, width: u32, height: u32) -> Result<Self, String> {
+    fn new(device: rune_gpu::Device, width: u32, height: u32) -> Result<Self, String> {
         crate::dims(width, height)?;
-        let desc = wgpu::TextureDescriptor {
+        let desc = rune_gpu::TextureDescriptor {
             label: Some("WebGL drawing buffer"),
-            size: wgpu::Extent3d {
+            size: rune_gpu::Extent3d {
                 width,
                 height,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
             sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            dimension: rune_gpu::TextureDimension::D2,
+            format: rune_gpu::TextureFormat::Rgba8Unorm,
             // COPY_SRC is for an explicit script snapshot, never presentation.
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            usage: rune_gpu::TextureUsages::TEXTURE_BINDING | rune_gpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         };
-        // SAFETY: the raw device is borrowed under a HAL guard and both
+        // SAFETY: the raw device is borrowed from Rune and both
         // descriptions specify a single-sample, one-mip RGBA8 texture. Shared
         // simultaneous-access textures implicitly promote from COMMON for
         // shader reads, and decay to COMMON at the end of each submission.
-        // Register the normal shader read; snapshots use wgpu transitions.
         let (texture, handle) = unsafe {
-            let hal = device.as_hal::<Dx12>().ok_or("WebGL requires DX12")?;
-            let raw = hal.raw_device();
+            // Rune reaches D3D12 through its own COM tables; the objects are the same.
+            let pointer = DxWrapper::as_raw(device.raw_d3d12_device());
+            let raw = ID3D12Device::from_raw_borrowed(&pointer).ok_or("no D3D12 device")?;
             let mut resource: Option<ID3D12Resource> = None;
             raw.CreateCommittedResource(
                 &D3D12_HEAP_PROPERTIES {
@@ -117,19 +118,9 @@ impl Image {
                 .CreateSharedHandle(&resource, None, GENERIC_ALL.0, None)
                 .map_err(|e| format!("WebGL shared image: {e}"))?;
             let handle = OwnedHandle::from_raw_handle(handle.0);
-            drop(hal);
-            let texture = wgpu::hal::dx12::Device::texture_from_raw(
-                resource,
-                desc.format,
-                desc.dimension,
-                desc.size,
-                1,
-                1,
-            );
-            (
-                device.create_texture_from_hal::<Dx12>(texture, &desc, wgpu::TextureUses::RESOURCE),
-                handle,
-            )
+            let resource = <rune_d3d12::ID3D12Resource as DxWrapper>::from_raw(resource.into_raw());
+            let texture = device.texture_from_d3d12(resource, &desc, rune_d3d12::D3D12_RESOURCE_STATE_COMMON);
+            (texture, handle)
         };
         Ok(Self {
             texture,
@@ -168,7 +159,7 @@ impl Worker {
                 return Err("WebGL compositor held all images".into());
             }
             // A delayed completion shouldn't spin or recycle a live image.
-            let _ = device.poll(wgpu::PollType::Poll);
+            let _ = device.poll(rune_gpu::PollType::Poll);
             std::thread::sleep(Duration::from_millis(1));
         }
     }

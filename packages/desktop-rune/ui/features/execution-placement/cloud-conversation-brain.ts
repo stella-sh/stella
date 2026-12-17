@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import {
   piBrainPath,
@@ -78,11 +78,9 @@ export function useCloudConversationBrain(
   conversationId: string | null,
   httpOrigin: string | null,
 ): {
-  moving: boolean;
   refresh: () => void;
   move: (target: DesktopExecutionTarget, label?: string) => Promise<void>;
 } {
-  const [moving, setMoving] = useState(false);
   const current = useRef<string | null | undefined>(undefined);
   const generation = useRef(0);
   const httpOriginRef = useRef(httpOrigin);
@@ -122,22 +120,17 @@ export function useCloudConversationBrain(
       const origin = httpOriginRef.current;
       if (!origin) return;
       generation.current += 1;
-      setMoving(true);
-      try {
-        const moved = await brainRequest(origin, id, { method: "POST", body: JSON.stringify(body) });
-        const home = moved?.host === "device" ? moved.deviceId : null;
-        const homed = await backendClient
-          .call("devices.setBrainHome", { deviceId: home })
-          .then(() => true, () => false);
-        if (homed && devices.current) {
-          devices.current = devices.current.map(({ brainHome: _, ...device }) =>
-            device.deviceId === home ? { ...device, brainHome: true as const } : device,
-          );
-        }
-        settle(id, moved);
-      } finally {
-        setMoving(false);
+      const moved = await brainRequest(origin, id, { method: "POST", body: JSON.stringify(body) });
+      const home = moved?.host === "device" ? moved.deviceId : null;
+      const homed = await backendClient
+        .call("devices.setBrainHome", { deviceId: home })
+        .then(() => true, () => false);
+      if (homed && devices.current) {
+        devices.current = devices.current.map(({ brainHome: _, ...device }) =>
+          device.deviceId === home ? { ...device, brainHome: true as const } : device,
+        );
       }
+      settle(id, moved);
     },
     [settle],
   );
@@ -212,5 +205,5 @@ export function useCloudConversationBrain(
   );
 
   const refresh = useCallback(() => read(), [read]);
-  return { moving, refresh, move };
+  return { refresh, move };
 }

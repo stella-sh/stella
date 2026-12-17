@@ -105,6 +105,8 @@ export type DeviceFileLocation = {
   deviceId: string;
   deviceName: string;
   drivePath: string | null;
+  /** Virtual owner-only path for opening the copy or, when absent, the linked original. */
+  linkedPath?: string;
   name: string;
   sizeBytes: number;
   contentType: string;
@@ -146,7 +148,7 @@ export type DriveChangesResult = {
 
 export type DriveCalls = {
   "drive.prepareUpload": {
-    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean };
+    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean };
     result: { path: string; uploadId: string; uploadUrl: string; contentType: string; savedToDrive?: false };
   };
   "drive.finalizeUpload": {
@@ -212,7 +214,7 @@ export type DriveCalls = {
     result: { recorded: number };
   };
   "drive.locateDeviceFiles": {
-    args: { paths: string[] };
+    args: { paths: string[]; deviceId?: string };
     result: { files: DeviceFileLocation[] };
   };
 };

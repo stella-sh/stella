@@ -307,7 +307,7 @@ export function Select<T extends string = string>({ id, value, onValueChange, op
           <row
             id={trig.id}
             role="button"
-            label={label ?? selected?.label}
+            label={label && selected ? `${selected.label}, ${label}` : (label ?? selected?.label)}
             expanded={trig.open}
             disabled={disabled}
             focusable={!disabled}

@@ -505,11 +505,7 @@ export async function localLogMirror(args: {
               }
               if (relay === "none") pendingWrites.push(ended);
             }
-            if (!text.trim() && !hidden) {
-              const { clientMsgId } = piJournalUserMessage(message as PiUserMessage);
-              if (clientMsgId) await recordMessageId(harness, root.id, clientMsgId, NO_MESSAGE_ID, context);
-            }
-            if (text.trim() && !hidden) {
+            if (!hidden) {
               const { clientMsgId } = piJournalUserMessage(message as PiUserMessage);
               const continuesRun = (midRun ??= await midRunBefore(entry.id));
               const index = pendingWrites.length;

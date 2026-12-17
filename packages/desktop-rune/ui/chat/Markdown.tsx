@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { memo, useCallback, useMemo, useState } from "react";
-import { driveLinkTarget, isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { maybeHandleCanvasShareUrl } from "@/features/canvas-share/open-shared-canvas";
 import { normalizedHttpUrl, openUrlInStellaBrowser } from "@/features/chat/lib/stella-web-links";
-import { openLocalPath, showOpenPathError } from "@/features/chat/lib/open-local-path";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { useOpenConversationFile } from "@/features/cloud/use-cloud-drive-open";
 import { driveLinkEntry } from "@/features/workspace-display/derive-conversation-files";
 import { shouldUseBoundedMarkdownPlaintext } from "@/features/chat/streaming/markdown-chunks";
@@ -20,7 +20,10 @@ import type { MenuSection } from "@/platform/context-menu";
 import { plainEmoteText } from "@stella/contracts/emotes";
 import { useEmoteLookup, useEmoteSources } from "@/features/emotes/emotes-store";
 
+import type { MarkdownAssets } from "@/shell/display/use-markdown-assets";
+
 interface MarkdownProps {
+  documentAssets?: MarkdownAssets;
   text: string;
   cacheKey?: string;
   hideHorizontalRules?: boolean;
@@ -42,16 +45,6 @@ export const openChatWebLink = (url: string) => {
     return;
   }
   void openUrlInStellaBrowser(url, api).catch(() => window.desktop?.system?.openExternal(url));
-};
-
-const openLocal = (filePath: string) => {
-  if (isCloudWorkspacePath(filePath)) {
-    showOpenPathError(translateNow("app.chat.fileLink.cloudWorkspaceOnly"));
-    return;
-  }
-  void openLocalPath(filePath).then((error) => {
-    if (error) showOpenPathError(error);
-  });
 };
 
 const chatMarkdownStyle = (t: Tokens, chat: ChatText) =>
@@ -93,7 +86,7 @@ export const markdownBlockGap = (t: Tokens, chat: ChatText, above: MarkdownBlock
   return Math.max(blockMargins(style, above)[1] ?? 0, blockMargins(style, below)[0] ?? 0);
 };
 
-export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner, onAnchor }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ text, documentAssets, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner, onAnchor }: MarkdownProps) {
   const t = useTokens();
   const surface = useChatSurfaceLook();
   const chat = chatOverride ?? surface.markdown;
@@ -116,9 +109,14 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
     () => plainEmoteText(prepareChatMarkdown(text, { hideHorizontalRules, hiddenFilePaths: hiddenKey ? hiddenKey.split("\0") : [] }), emoteLookup),
     [hiddenKey, hideHorizontalRules, text, emoteLookup],
   );
-  const images = useMemo(() => fetchedImageSources(source), [source]);
+  const images = useMemo(() => documentAssets ? { ...fetchedImageSources(source), ...documentAssets.images } : fetchedImageSources(source), [source, documentAssets]);
   const onLink = useCallback(
     (href: string) => {
+      if (documentAssets && href.startsWith("blob:document-")) {
+        const target = documentAssets.links.get(href);
+        if (target) void openReplyFile(target);
+        return;
+      }
       if (href.startsWith("#")) return onAnchor?.(href);
       const filePath = stellaFilePath(href);
       if (filePath !== null) {
@@ -127,13 +125,13 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
           void openFile(driveEntry);
           return;
         }
-        return openLocal(filePath);
+        return void openReplyFile(filePath, driveOwner);
       }
       const url = normalizedHttpUrl(href);
       if (url) return openChatWebLink(url);
       void rune().shell.openExternal(href);
     },
-    [driveOwner, openFile, onAnchor],
+    [driveOwner, openFile, onAnchor, documentAssets],
   );
   const onLinkContextMenu = useCallback(
     ({ href, x, y }: { href: string; x: number; y: number }) => {
@@ -143,7 +141,7 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
           const driveEntry = driveLinkEntry(filePath, Date.now(), driveOwner);
           const cloudPath = driveEntry?.cloudDriveFile?.path;
           if (driveEntry && cloudPath) return await fileMenu(driveLinkTarget(cloudPath), { open: () => void openFile(driveEntry) })();
-          return await fileMenu(filePath, { open: () => openLocal(filePath) })();
+          return await fileMenu(filePath, { open: () => void openReplyFile(filePath, driveOwner) })();
         }
         const url = normalizedHttpUrl(href);
         return [url ? linkMenu(url) : otherLinkMenu(href)];
@@ -160,13 +158,14 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
         const url = normalizedHttpUrl(src);
         if (url) return webImageMenu(url);
         if (/^data:image\//i.test(src)) return [[{ label: translateNow("contextMenu.copyImage"), run: () => copyImage({ src }) }]];
+        if (documentAssets && src.startsWith("blob:document-")) return null;
         const local = images[src] ?? src;
         if (/^(?:blob|data):/i.test(local)) return null;
         const path = local.startsWith("file:") ? fileURLToPath(local) : local;
-        return await fileMenu(path, { open: () => openLocal(path), image: true })();
+        return await fileMenu(path, { open: () => void openReplyFile(path, driveOwner), image: true })();
       }, { claims: ["image"] });
     },
-    [images],
+    [images, driveOwner, documentAssets],
   );
   if (plainTextFrom === undefined ? shouldUseBoundedMarkdownPlaintext(text.length) : text.length >= plainTextFrom) {
     return (

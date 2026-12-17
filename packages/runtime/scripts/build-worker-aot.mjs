@@ -59,6 +59,8 @@ const EXTERNALS = [
   "typescript",
   "@stella/views/typecheck",
   "@stella/views/kit-lookup",
+  "@stella/views/file-references",
+  "@stella/contracts/stella-releases",
   "@stella/views/icons",
   "@stella/views/compile",
   "sucrase",

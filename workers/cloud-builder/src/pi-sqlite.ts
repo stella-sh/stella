@@ -11,7 +11,7 @@ const PART_BYTES = 512 * 1024;
 export const PI_CHUNK_PREFIX = '\n{"$stellaPiChunks":"';
 const encoder = new TextEncoder();
 
-type Marker = { $stellaPiChunks: string; bytes: number; parts: number; hot?: string };
+type Marker = { $stellaPiChunks: string; bytes: number; parts: number; hot?: string | object };
 type Cell = string | number | ArrayBuffer | null;
 
 export function readPiJson(sql: SqlStorage, value: string): string {
@@ -51,7 +51,23 @@ function install(sql: SqlStorage, table: string, column: string) {
 // This keeps the original chunk format readable by old readers, while current
 // readers use only `hot`. No reference is resolved from a user-supplied key:
 // it must be pending here, or belong to this same record being rewritten.
-const DETAIL = /"details":(\{"\$stellaPiDetails":"([0-9a-f-]{36})","bytes":(\d+)\})/;
+const DETAIL = /"details":(\{"\$stellaPiDetails":"([0-9a-f-]{36})","bytes":(\d+))(?=[,}])/;
+
+// Display fields can include arbitrary JSON, including nested braces and
+// escaped strings. Replace the complete projection, not just the ref prefix,
+// when joining the canonical entry around the original staged bytes.
+function endOfProjection(record: string, start: number): number {
+  let depth = 1;
+  let quoted = false;
+  for (let i = start; i < record.length; i++) {
+    const c = record[i];
+    if (quoted && c === "\\") i++;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted && c === "{") depth++;
+    else if (!quoted && c === "}" && --depth === 0) return i + 1;
+  }
+  throw new Error("Invalid tool detail projection.");
+}
 
 function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): string {
   const match = DETAIL.exec(value);
@@ -77,8 +93,12 @@ function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): 
   if (!n || bytes !== Number(size)) throw new Error("Incomplete stored tool details.");
   const at = match.index + match[0].length - token!.length;
   const head = value.slice(0, at);
-  const tail = value.slice(at + token!.length);
-  const hot = head + token!.replace(source!, id) + tail;
+  const end = endOfProjection(value, at + token!.length);
+  const tail = value.slice(end);
+  // Embed the hot record directly: quoting large View sources a second time
+  // can otherwise push a legal display record over the DO row limit.
+  const projected = head + token!.replace(source!, id) + value.slice(at + token!.length);
+  const hot = projected.length > INLINE_BYTES / 6 ? JSON.parse(projected) : projected;
   const first = encoder.encode(head);
   const last = encoder.encode(tail);
   install(sql, table, "record");
@@ -90,13 +110,38 @@ function attach(sql: SqlStorage, table: string, recordId: Cell, value: string): 
 
 export function readHotPiJson(sql: SqlStorage, value: string): string {
   if (!value.startsWith(PI_CHUNK_PREFIX)) return value;
-  return (JSON.parse(value) as Marker).hot ?? readPiJson(sql, value);
+  const { hot } = JSON.parse(value) as Marker;
+  return typeof hot === "string" ? hot : hot ? JSON.stringify(hot) : readPiJson(sql, value);
 }
 
 export function clearPendingPiDetails(sql: SqlStorage): void {
   if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stella_pi_pending'").next().value) {
     sql.exec("DELETE FROM stella_pi_pending");
   }
+}
+
+function spillValue(sql: SqlStorage, table: string, column: string, recordId: Cell, value: string): string {
+  if (value.includes("$stellaPiDetails")) {
+    const marker = attach(sql, table, recordId, value);
+    if (marker !== value) return marker;
+  }
+  if (value.length <= INLINE_BYTES / 3) return value;
+  // Bound temporary memory too: do not materialize the whole UTF-8 payload.
+  if (value.length <= INLINE_BYTES && encoder.encode(value).byteLength <= INLINE_BYTES) return value;
+  install(sql, table, column);
+  const id = crypto.randomUUID();
+  const block = new Uint8Array(PART_BYTES);
+  let bytes = 0;
+  let parts = 0;
+  for (let start = 0; start < value.length;) {
+    const { read, written } = encoder.encodeInto(value.slice(start, start + PART_BYTES + 1), block);
+    sql.exec("INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, ?, ?)",
+      id, parts++, written === block.length ? block.buffer : block.slice(0, written).buffer);
+    start += read;
+    bytes += written;
+  }
+  console.info(JSON.stringify({ event: "pi_sqlite_spill", table, column, bytes, parts }));
+  return "\n" + JSON.stringify({ $stellaPiChunks: id, bytes, parts } satisfies Marker);
 }
 
 function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
@@ -109,43 +154,30 @@ function spill(sql: SqlStorage, query: string, bindings: Cell[]): void {
   const columns = insert ? insert[2]!.split(",").map((name) => name.trim()) : ["head", "record", "id"];
   const offset = columns.indexOf(column);
   if (offset < 0) return;
-  // Pi packs small records in a bounded json_each parameter. Change only rows
-  // carrying staged details; the cold payload never enters the bound array.
-  if (insert?.[0].endsWith("SELECT ")) {
+  // Pi packs records in a json_each parameter. Attach staged details and spill
+  // any individual row whose inline payload exceeds INLINE_BYTES.
+  if (insert && /SELECT $/i.test(insert[0])) {
     const json = bindings[0];
-    if (typeof json !== "string" || !json.includes("$stellaPiDetails")) return;
+    if (typeof json !== "string") return;
+    if (json.length <= INLINE_BYTES / 3 && !json.includes("$stellaPiDetails")) return;
     const rows = JSON.parse(json) as Cell[][];
-    for (const row of rows) row[offset] = attach(sql, table, row[0]!, row[offset] as string);
-    bindings[0] = JSON.stringify(rows);
+    let changed = false;
+    for (const row of rows) {
+      const value = row[offset];
+      if (typeof value !== "string") continue;
+      const next = spillValue(sql, table, column, row[0]!, value);
+      if (next !== value) {
+        row[offset] = next;
+        changed = true;
+      }
+    }
+    if (changed) bindings[0] = JSON.stringify(rows);
     return;
   }
   for (let i = offset; i < bindings.length; i += columns.length) {
     const value = bindings[i];
     if (typeof value !== "string") continue;
-    if (value.includes("$stellaPiDetails")) {
-      const marker = attach(sql, table, bindings[scrub ? 2 : i - offset]!, value);
-      if (marker !== value) {
-        bindings[i] = marker;
-        continue;
-      }
-    }
-    if (value.length <= INLINE_BYTES / 3) continue;
-    // Bound temporary memory too: do not materialize the whole UTF-8 payload.
-    if (value.length <= INLINE_BYTES && encoder.encode(value).byteLength <= INLINE_BYTES) continue;
-    install(sql, table, column);
-    const id = crypto.randomUUID();
-    const block = new Uint8Array(PART_BYTES);
-    let bytes = 0;
-    let parts = 0;
-    for (let start = 0; start < value.length;) {
-      const { read, written } = encoder.encodeInto(value.slice(start, start + PART_BYTES + 1), block);
-      sql.exec("INSERT INTO stella_pi_chunks (id, part, data) VALUES (?, ?, ?)",
-        id, parts++, written === block.length ? block.buffer : block.slice(0, written).buffer);
-      start += read;
-      bytes += written;
-    }
-    bindings[i] = "\n" + JSON.stringify({ $stellaPiChunks: id, bytes, parts } satisfies Marker);
-    console.info(JSON.stringify({ event: "pi_sqlite_spill", table, column, bytes, parts }));
+    bindings[i] = spillValue(sql, table, column, bindings[scrub ? 2 : i - offset]!, value);
   }
 }
 
