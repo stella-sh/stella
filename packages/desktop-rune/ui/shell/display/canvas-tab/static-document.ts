@@ -19,24 +19,33 @@ const types: Record<string, string> = {
   mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg",
 };
 
-export async function staticDocument(html: string, path: string, signal: AbortSignal) {
+export async function embedOwnerDocument(html: string, path: string, signal: AbortSignal, published = false) {
   const epoch = readBackendAccountEpoch();
   const current = () => !signal.aborted && epoch === readBackendAccountEpoch();
-  const assets = await documentAssets(path, html, signal);
-  if (!assets || !current()) return html;
+  const assets = published ? await documentAssets(path, html, signal) : null;
+  if ((published && !assets) || !current()) return html;
+  let media = false;
   let remaining = 8 * 1024 * 1024;
-  const page = await embedRelativeHtmlAssets(html, assets.documentPath, async ({ path: source, kind }) => {
+  const page = await embedRelativeHtmlAssets(html, assets?.documentPath ?? path, async ({ path: source, kind }) => {
     const ext = /\.([a-z0-9]+)$/iu.exec(source)?.[1]?.toLowerCase() ?? "";
-    const css = kind === "text" && ext === "css";
+    // Ordinary Drive pages keep their own scripts and styles. A copied document
+    // may supply a registered stylesheet, but never adds an executable sibling.
+    const text = kind === "text" && (ext === "css" || (!published && /^(?:js|mjs)$/u.test(ext)));
     const mime = types[ext];
-    if ((!css && (kind === "text" || !mime)) || !current() || !remaining) return null;
-    const linked = await assets.asset(source);
+    if ((!text && (kind === "text" || !mime)) || !current() || !remaining) return null;
+    const linked = assets ? await assets.asset(source) : source.replace(/^\/+/, "");
     if (!linked || !current() || !remaining) return null;
-    const file = await readDriveFile(linked, Math.min(remaining, 4 * 1024 * 1024));
-    if (!current() || file.truncated || file.bytes.length > remaining) return null;
+    const file = await readDriveFile(linked, text && !published ? 16 * 1024 * 1024 : Math.min(remaining, 4 * 1024 * 1024));
+    if (!current() || file.truncated) return null;
+    if (text && !published) return new TextDecoder().decode(file.bytes);
+    if (file.bytes.length > remaining) return null;
     remaining -= file.bytes.length;
-    return css ? new TextDecoder().decode(file.bytes) : `data:${mime};base64,${bytesToBase64(file.bytes)}`;
+    if (text) return new TextDecoder().decode(file.bytes);
+    media = true;
+    return `data:${mime};base64,${bytesToBase64(file.bytes)}`;
   }, signal);
-  // A page with no registered media keeps its original behaviour.
-  return current() && page !== html ? sandbox(page) : html;
+  if (!current()) return html;
+  // Keep the ordinary document interactive if we didn't insert any private media.
+  if (!media) return published ? html : page;
+  return sandbox(page);
 }
