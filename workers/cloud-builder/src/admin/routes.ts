@@ -340,13 +340,17 @@ const ownerCosts = async (url: URL, env: AdminEnv): Promise<Response> => {
   const owner = await ownerGate(env, ownerId);
   if (owner.response) return owner.response;
   const cursor = url.searchParams.get("cursor")?.trim() || undefined;
-  const report = await owner.gate.billingCosts({
-    from: range.from,
-    to: range.to,
-    ...(limit !== undefined ? { limit } : {}),
-    ...(cursor ? { cursor } : {}),
-  });
-  return json({ ownerId, ...report });
+  try {
+    const report = await owner.gate.billingCosts({
+      from: range.from,
+      to: range.to,
+      ...(limit !== undefined ? { limit } : {}),
+      ...(cursor ? { cursor } : {}),
+    });
+    return json({ ownerId, ...report });
+  } catch {
+    return fail(503, "Cost detail is temporarily unavailable.", { retryable: true });
+  }
 };
 
 const ownerCostsExport = async (request: Request, env: AdminEnv): Promise<Response> => {

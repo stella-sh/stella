@@ -1,7 +1,12 @@
+import { historyProgress } from "./history-purge.js";
+import { eraseSession, type SessionEraseVerdict } from "./session-purge.js";
 import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
 import { deleteConversationHistory } from "./history-routes.js";
+import { eraseDormant } from "./dormant-threads.js";
+import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
+import { purgeDispatchArchive } from "./archive-routes.js";
 import {
   AGENT_REPORT_JOB,
   deleteConversationAgentReports,
@@ -77,7 +82,6 @@ const SESSION_ERASE_RETRY_MS = 30_000;
 
 type SessionEraseProgress = { cursor: string | null; retry: string[]; retryAt?: number; fixedDone: boolean };
 type SessionEraseBudget = { calls: number };
-type SessionEraseVerdict = "erased" | "not_ours" | "pending";
 
 const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEraseProgress =>
   ctx.storage.kv.get<SessionEraseProgress>(SESSION_ERASE_PREFIX + conversationId) ?? {
@@ -88,31 +92,6 @@ const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEr
 
 const forgetSessionEraseProgress = (ctx: OwnerContext, conversationId: string): void => {
   ctx.storage.kv.delete(SESSION_ERASE_PREFIX + conversationId);
-};
-
-const eraseSession = async (
-  ctx: OwnerContext,
-  sessionName: string,
-  requireRecordedOwner: boolean,
-): Promise<SessionEraseVerdict> => {
-  const sessions = ctx.env.BUILD_SESSIONS;
-  if (!sessions) return "erased";
-  try {
-    const response = await sessions.getByName(sessionName).fetch("https://build-session/erase-for-deletion", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ownerId: ctx.ownerId, requireRecordedOwner }),
-    });
-    const verdict = (await response.json().catch(() => null)) as { erased?: unknown; reason?: unknown } | null;
-    if (response.ok && verdict?.erased === true) return "erased";
-    if (response.status === 403) {
-      log("error", "thread_session_not_ours", { reason: String(verdict?.reason ?? "") });
-      return "not_ours";
-    }
-    return "pending";
-  } catch {
-    return "pending";
-  }
 };
 
 /** Asks these sessions to erase, at most SESSION_ERASE_CONCURRENCY at a time. */
@@ -277,8 +256,7 @@ export const eraseAgentThreadSessions = async (
     { calls: SESSION_ERASE_CALLS_PER_PASS },
     () => {},
   );
-};/** A cloud chat's model handoff outcome per dispatch (the picked model, or a note naming it and why it failed). */
-export const CLOUD_CHAT_HANDOFF_MODEL_PREFIX = "cloudChatHandoffModel:";
+};
 
 /** Drops the model handoff records of the conversation's ended dispatches, which go with their content. */
 const dropConversationHandoffModels = (ctx: OwnerContext, conversationId: string): void => {
@@ -388,7 +366,8 @@ const deleteThreadRows = (db: OwnerDb, jobs: OwnerJobs, conversationId: string):
   }
   deleteConversationAgentReports(db, jobs, conversationId);
   deleteConversationAgentEvents(db, conversationId, jobs);
-  deleteConversationHistory(db, jobs, conversationId);
+  eraseDormant(db, jobs, "conversation", conversationId);
+  // Account-wide erasure drains history independently, including disputed rows.
   const running = eraseConversationDispatches(db, conversationId, turns.map(({ turn_id }) => turn_id));
   db.run("DELETE FROM agent_threads WHERE conversation_id = ?", conversationId);
   return running;
@@ -400,13 +379,19 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
   // A reset can finish while remote erasure is in flight. Never let an old
   // cleanup job remove rows belonging to a newly reused conversation ID.
   const { generation } = readOwnerState(ctx.db);
-  const current = () => generation === readOwnerState(ctx.db).generation &&
-    !!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId);
+  const current = () => {
+    const same = generation === readOwnerState(ctx.db).generation;
+    if (same && ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", conversationId)) return true;
+    // An old job that yielded across a reset must not clear a newer purge.
+    ctx.db.run("DELETE FROM history_purges WHERE conversation_id=? AND (? OR json_extract(position,'$.generation')=?)",
+      conversationId, same ? 1 : 0, generation);
+    return false;
+  };
   if (!current()) return;
-  const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
-  if (!current()) return;
-  if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
-  {
+  if (!historyProgress(ctx.db, conversationId)) {
+    const orchestrator = await purgeOrchestrator(ctx.env, ctx.ownerId, conversationId);
+    if (!current()) return;
+    if (orchestrator === "pending") throw new Error("The conversation's storage is not purged yet.");
     // A conversation another account now holds: only sessions that record this account as their owner are erased.
     const sessions = await eraseThreadSessions(
       ctx,
@@ -421,9 +406,17 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
       return;
     }
   }
+  const finished = await deleteConversationHistory(ctx, conversationId, current);
+  if (!current()) return;
+  if (!finished) {
+    scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 20);
+    return;
+  }
   forgetSessionEraseProgress(ctx, conversationId);
   dropConversationHandoffModels(ctx, conversationId);
   const running = deleteThreadRows(ctx.db, ctx.jobs, conversationId);
+  const pending = await purgeDispatchArchive(ctx, conversationId);
+  if (!current()) return;
   deleteConversationViewStorage(ctx.db, conversationId);
   deleteConversationViewIndex(ctx.db, conversationId);
   deleteConversationActivity(ctx.db, conversationId);
@@ -433,7 +426,8 @@ const runConversationPurge = async (ctx: OwnerContext, payload: unknown): Promis
     conversationId,
   );
   // A dispatch still running (a computer's agent) keeps its row until it ends; check again then.
-  if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
+  if (pending) scheduleConversationPurge(ctx.jobs, conversationId, Date.now() + 2_000);
+  else if (running > 0) scheduleConversationPurge(ctx.jobs, conversationId, ctx.now + PURGE_DISPATCH_RECHECK_MS);
 };
 
 export const conversationPurgeJob: JobDef = {
@@ -441,7 +435,7 @@ export const conversationPurgeJob: JobDef = {
   run: runConversationPurge,
 };
 
-export const purgeConversationData: PurgeDef = async (ctx) => {
+export const purgeConversationData: PurgeDef = async (ctx, mode) => {
   const conversations = ctx.db.all<{ conversation_id: string }>(
     `SELECT conversation_id FROM conversations
      UNION SELECT conversation_id FROM agent_threads
@@ -479,6 +473,32 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
   }
   if (conversations.length === PURGE_BATCH || unfinished) {
     return { pending: true, progressed };
+  }
+  // A send may have ended before its conversation was ever materialized.
+  // Reset has no final wipe of all tables; scrub these orphans too. Keep
+  // content-free withdrawn keys, not a second chance to execute the send.
+  if (mode === "reset" && gateTables(ctx.db)) {
+    const ended = ctx.db.all<{ dispatch_id: string }>(
+      `SELECT dispatch_id FROM dispatches WHERE state IN (${TERMINAL_STATES})
+         AND routing_fingerprint <> ? LIMIT 128`,
+      WITHDRAWN_KEY_FINGERPRINT,
+    );
+    for (const { dispatch_id } of ended) {
+      ctx.storage.kv.delete(CLOUD_CHAT_HANDOFF_MODEL_PREFIX + dispatch_id);
+      ctx.db.run("DELETE FROM dispatch_offers WHERE dispatch_id = ?", dispatch_id);
+      ctx.db.run(
+        "DELETE FROM cloud_dispatch_terminals WHERE turn_id = (SELECT cloud_turn_id FROM dispatches WHERE dispatch_id = ?)",
+        dispatch_id,
+      );
+      ctx.db.run(
+        `UPDATE dispatches SET routing_fingerprint = ?, subject = 'cloud', required_capabilities = '[]', payload_hash = '',
+           payload_json = NULL, payload_expires_at = NULL, result_json = NULL, error_message = NULL, error_code = NULL,
+           cancel_reason = NULL, fallback_reason = NULL WHERE dispatch_id = ?`,
+        WITHDRAWN_KEY_FINGERPRINT,
+        dispatch_id,
+      );
+    }
+    if (ended.length === 128) return { pending: true, progressed: true };
   }
   for (const kind of [
     "agentThreads.dispatch",

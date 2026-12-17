@@ -17,18 +17,44 @@ const requireBase = () => {
   }
   const show = file => execFileSync("git", ["show", `${previous}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const base = show(manifest);
-  if (!has(candidate, "driveCatalog.1-epochs") && has(base, "driveCatalog.1-epochs")) {
-    throw new Error("Keep the v17/v18 classes and their rollback reader once registered.");
+  // Reader-only rollback is a forward deploy. It must accept every floor
+  // activated by this family, but cannot know a later content format.
+  if (!has(candidate, "content.1-reader") && has(base, "content.1-reader")) {
+    throw new Error("Use the complete content rollback reader, never a pre-content image.");
   }
   const requireReader = (migration) => {
     const signature = candidate.split("\n").find(line => has(line, migration))?.trim();
     if (!signature || !base.includes(signature)) {
-      throw new Error(`Deploy the Worker with the previous sandbox image first; the serving schema lacks ${migration}.`);
+      throw new Error(`Deploy the preceding reader first; the deployed schema lacks a compatible ${migration}.`);
     }
   };
   for (const id of ["history.1-routes", "history.1-upload-drain", "history.1-ownership", "event-shelf.1-read"]) requireReader(id);
   if (!/^\s*(?:async\s+)?download\(/m.test(show("workers/cloud-builder/src/world-store.ts"))) {
     throw new Error("The serving Worker does not implement the sandbox's batched restore API.");
+  }
+  if (has(candidate, "history.2-transfer")) {
+    for (const id of ["driveCatalog.1-epochs", "archive.1-reader", "dormant.1-read", "history.1-paged-purge"]) requireReader(id);
+    const parser = "workers/cloud-builder/src/claude-session-key.ts";
+    if (!show("workers/cloud-builder/src/owner-store/history-owner.ts").includes("sessionOwnership(") ||
+        !show("workers/cloud-builder/src/admin/history-storage.ts").includes("sessionKeys") ||
+        show(parser) !== fs.readFileSync(path.join(root, parser), "utf8")) {
+      throw new Error("Deploy the matching desktop session-key reader and run its ownership audit before transfer.");
+    }
+    const bridge = show("workers/cloud-builder/src/build-session/agent-log-bridge.ts");
+    if (!bridge.includes("AGENT_LOG_OWNERSHIP_CONFLICT_REASON")) {
+      throw new Error("Deploy the v17/v18 reader that retains disputed sandbox mirrors first.");
+    }
+  }
+  if (has(candidate, "driveCatalog.2-transfer")) {
+    for (const id of ["history.2-transfer", "event-shelf.2-enable"]) requireReader(id);
+  }
+  if (!has(candidate, "content.1-reader")) return;
+  const floors = ["history.2-transfer", "event-shelf.2-enable", "driveCatalog.2-transfer", "archive.3-enable", "dormant.2-enable"];
+  for (const migration of floors) {
+    if (!has(base, migration)) throw new Error(`Owner content requires floor 10 first; deployed base lacks ${migration}.`);
+  }
+  if (has(candidate, "content.2-enable") && !has(base, "content.4-fenced-reader")) {
+    throw new Error("Deploy the complete generation-11 reader first; the base cannot safely read activated content.");
   }
 };
 

@@ -15,6 +15,7 @@ import {
   type LiveRowsSnapshot,
 } from "@stella/contracts/backend/live-patch";
 import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import { prepareDormant, mayHaveDormant } from './dormant-threads.js';
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
 import {
@@ -69,7 +70,7 @@ const JOB_MAX_PASSES = 16;
 const FLUSH_COALESCE_MS = 250;
 const FAST_FLUSH_COALESCE_MS = 50;
 const IMMEDIATE_FLUSH_TABLES = new Set(["agent_report_outbox"]);
-const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions"]);
+const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions", "catalog_routes"]);
 const CLOCK_VIEW_REFRESH_MS = 30_000;
 const FLUSH_LOG_ROWS = 1_000;
 const QUERY_TABLES_CACHE_MAX = 4_096;
@@ -182,6 +183,11 @@ const INITIAL_NON_VIEW_TABLES = [
   "agent_message_receipts",
   "agent_teammate_waits",
   "drive_uploads",
+  "catalog_enabled",
+  "catalog_grants",
+  "catalog_copy",
+  "catalog_edits",
+  "catalog_retired",
 ] as const;
 
 const CREATED_RELATION = /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
@@ -1059,6 +1065,8 @@ export class OwnerStore {
       }
       const parsed = def.parse(args ?? {});
       const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const wake = prepareDormant(ctx, name, parsed);
+      if (wake) await wake;
       const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1096,6 +1104,8 @@ export class OwnerStore {
     }
     try {
       const ctx = fenceSavedWrite(this.context(null), name, args);
+      const wake = prepareDormant(ctx, name, args);
+      if (wake) await wake;
       const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1864,13 +1874,7 @@ export class OwnerStore {
         const key = subKey(row.conn_id, row.sub_id);
         if (!this.isSubStale(key, row, written, writtenScopes, now)) continue;
         rerun += 1;
-        if (this.deferredView(live.socket, row, live.attachment.caller, now)) {
-          if (!live.attachment.hashesSpilled) live.hashes[row.sub_id] = "@async";
-          if ((row.hash ?? live.hashes[row.sub_id]) !== "@async" || !live.attachment.hashesSpilled) {
-            live.pendingHashUpdates.push({ row, hash: "@async" });
-          }
-          continue;
-        }
+        if (this.deferredView(live.socket, row, live.attachment.caller, now)) continue;
         const evalKey = evalKeyOf(row.view, row.args, live.attachment.caller.subject);
         let evaluated = evaluatedCache.get(evalKey);
         if (!evaluated) {
@@ -2026,7 +2030,7 @@ export class OwnerStore {
 
   private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
     const def = this.registry.views.get(row.view);
-    if (!def?.readAsync) return false;
+    if (!def || (!def.readAsync && !mayHaveDormant(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
     const running = this.pendingReads.get(key);
     if (running) {
@@ -2037,7 +2041,9 @@ export class OwnerStore {
       try {
         const args = def.parse(JSON.parse(row.args));
         const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        return def.readAsync!(ctx, args as never);
+        const wake = prepareDormant(this.context(caller,at),row.view,args);
+        if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
+        return def.readAsync?.(ctx, args as never);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -2064,8 +2070,31 @@ export class OwnerStore {
             result = read(Date.now());
             continue;
           }
-          if (value.ok) this.sendValueFrame(socket, row.sub_id, value.jsonText);
-          else this.send(socket, { t: 'error', id: row.sub_id, error: value.error });
+          // The subscription can be replaced while awaiting I/O. Compare with
+          // the most recently *sent* hash (including the last hot frame),
+          // not the first invalidation's snapshot. Keep the async tag so a
+          // return to hot cannot patch against an obsolete row cache.
+          const current = this.loadLiveSubs().get(row.conn_id)?.get(row.sub_id);
+          if (!current) return;
+          const hashes = parseAttachmentHashes(attachment.hashes);
+          const previous = current.hash ?? hashes[row.sub_id];
+          const plain = value.ok ? valueHash(value.jsonText) : null;
+          const hash = plain === null ? "@async" : `@async:${plain}`;
+          if (previous !== hash) {
+            if (attachment.hashesSpilled || current.hash !== null) {
+              this.sql.exec("UPDATE owner_live_subs SET hash = ? WHERE conn_id = ? AND sub_id = ?", hash, row.conn_id, row.sub_id);
+              current.hash = hash;
+            } else {
+              hashes[row.sub_id] = hash;
+              if (!trySerializeAttachment(socket, { ...attachment, hashes: JSON.stringify(hashes) })) {
+                const { hashes: _dropped, ...base } = attachment;
+                this.spillSocketHashesToSql(socket, base, row.conn_id, hashes, new Set([row.sub_id]));
+              }
+            }
+          }
+          if (value.ok) {
+            if (previous !== hash && previous !== plain) this.sendValueFrame(socket, row.sub_id, value.jsonText);
+          } else this.send(socket, { t: "error", id: row.sub_id, error: value.error });
           return;
         }
       } finally {
@@ -2309,7 +2338,10 @@ export class OwnerStore {
       return;
     }
     try {
-      await def.run(this.context(null, now), JSON.parse(job.payload));
+      const ctx = this.context(null, now), payload = JSON.parse(job.payload);
+      const wake = prepareDormant(ctx,job.kind,payload);
+      if(wake) await wake;
+      await def.run(ctx,payload);
       this.sql.exec(
         "DELETE FROM owner_jobs WHERE id = ? AND run_at = ? AND attempts = ? AND stamp IS ?",
         job.id,

@@ -12,7 +12,10 @@ import {
   readMobilePairingProofHeaders,
   verifyMobilePairingProof,
 } from "@stella/contracts/turn-plane/pairing-proof";
-import type { DispatchSubmitRequest } from "@stella/contracts/turn-plane/placement";
+import type {
+  DispatchKeyLookupResponse,
+  DispatchSubmitRequest,
+} from "@stella/contracts/turn-plane/placement";
 import {
   DEVICES_PATH,
   DISPATCH_SUBMIT_PATH,
@@ -114,6 +117,7 @@ import {
   verifySocketTicket,
 } from "../socket-ticket.js";
 import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
+import { directUploadBody } from "../drive-direct-stream.js";
 import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { readSessionObject, verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
@@ -795,6 +799,40 @@ const handleDispatchControlRoute = async (
   }
 };
 
+// Read-only: lets an outbox holding a send cut off long ago learn whether this account ever took its key, without
+// submitting it again. Answers only for the signed-in caller's own account.
+const handleDispatchKeyLookupRoute = async (
+  request: Request,
+  env: Env,
+  key: string,
+  requestId: string,
+): Promise<Response> => {
+  const auth = await authenticateConversationCaller(request, env, false, requestId);
+  if (!auth.ok) {
+    const status = auth.response.status;
+    await auth.response.body?.cancel().catch(() => undefined);
+    return status === 503
+      ? dispatchErrorResponse("internal", "Stella couldn't check your sign-in. Try again shortly.", true)
+      : dispatchErrorResponse("unauthorized", "Sign in to continue.", false);
+  }
+  const idempotencyKey = key.trim();
+  if (!idempotencyKey || idempotencyKey.length > 128) {
+    return dispatchErrorResponse("bad_request", "idempotencyKey is required.", false);
+  }
+  try {
+    const known = await ownerGateStub(env.OWNER_GATES, auth.caller.ownerId).dispatchKnown(idempotencyKey);
+    return Response.json(
+      { protocol: PLACEMENT_PROTOCOL, known } satisfies DispatchKeyLookupResponse,
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    log("error", "dispatch_key_lookup_failed", {
+      requestId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return dispatchErrorResponse("internal", "Stella can't check that message right now. Try again shortly.", true);
+  }
+};
 
 type RouterEnv = {
   Bindings: Env;
@@ -1282,6 +1320,10 @@ app.post(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, (c) =>
   handleDispatchControlRoute(c.req.raw, c.env, c.req.param("key"), "withdraw", c.var.requestId),
 );
 app.all(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, methodNotAllowed());
+app.get(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}`, (c) =>
+  handleDispatchKeyLookupRoute(c.req.raw, c.env, c.req.param("key"), c.var.requestId),
+);
+app.all(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}/cancel`, methodNotAllowed());
 
@@ -1468,16 +1510,11 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       headers: { "cache-control": "no-store" },
     });
   }
-  const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string };
+  const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string; writeUntil?: number };
   const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
   try {
-    const body = c.req.raw.body;
-    if (declaredLen === 0 || !body) {
-      if (declaredLen !== 0) throw new Error("The upload has no body.");
-      await bucket.put(target.r2Key, new Uint8Array(0), { httpMetadata: { contentType } });
-    } else {
-      await bucket.put(target.r2Key, body.pipeThrough(new FixedLengthStream(declaredLen)), { httpMetadata: { contentType } });
-    }
+    const bytes = directUploadBody(c.req.raw.body, declaredLen, target.writeUntil);
+    await bucket.put(target.r2Key, bytes, { httpMetadata: { contentType } });
   } catch (error) {
     log("info", "drive_direct_put_body_failed", {
       ownerId: verified.caller.ownerId,

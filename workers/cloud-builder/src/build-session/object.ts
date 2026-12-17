@@ -56,7 +56,7 @@ import {
   handleOrchestratorTurnStatus,
 } from "./terminal-delivery.js";
 import { handleTurnBroker } from "./turn-broker.js";
-import { eraseThreadSessionForDeletion } from "./erase-session.js";
+import { canArchiveForDeletion, eraseThreadSessionForDeletion } from "./erase-session.js";
 
 export class BuildSessionObject extends DurableObject<Env> {
   private readonly host: BuildSessionInternals;
@@ -109,6 +109,9 @@ export class BuildSessionObject extends DurableObject<Env> {
     }
     if (request.method !== "POST") {
       return json({ error: "Method not allowed." }, 405);
+    }
+    if (url.pathname === "/can-archive-for-deletion") {
+      return await canArchiveForDeletion(this.host, request);
     }
     if (url.pathname === "/warm") {
       return json({ warmed: true });

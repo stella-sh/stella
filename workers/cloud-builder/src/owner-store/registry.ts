@@ -23,6 +23,8 @@ export type {
 } from "@stella/owner-store/core";
 
 export type OwnerHost = {
+  finishDispatch?(id: string, from?: import("@stella/contracts/turn-plane/placement").DispatchState): Promise<void>;
+  runArchive?(work: () => Promise<void>): void;
   snapshot(): Promise<OwnerSnapshot>;
   dispatchAgentTurn(input: AgentTurnDispatch): Promise<void>;
   deviceDestinations(): Promise<import("@stella/contracts/turn-plane/placement").DeviceDestination[]>;
@@ -260,6 +262,14 @@ export type OwnerContext = {
   storage: DurableObjectStorage;
   /** Only set on the history object, never on the owner's gate. */
   historyPrefix?: string;
+  driveEpoch?: string;
+  /** Per-call facts supplied by OwnerGate, never cached on a Drive catalog. */
+  drive?: {
+    linkedFileCopiesAllowed?: boolean;
+    plan: { plan: import("@stella/contracts/billing-plans").BillingPlan; unlimited: boolean };
+    devices: Map<string, string | null>;
+    endShares(targets: readonly { path: string; folder: boolean }[]): void;
+  };
   waitUntil?(promise: Promise<void>): void;
   now: number;
 };

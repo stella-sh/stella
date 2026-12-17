@@ -22,6 +22,13 @@ export type DispatchKeyWithdrawRequest = {
   protocol: typeof PLACEMENT_PROTOCOL;
   conversationId: string;
 };
+export const dispatchKeyPath = (idempotencyKey: string): string =>
+  `${DISPATCH_SUBMIT_PATH}/keys/${encodeURIComponent(idempotencyKey)}`;
+// Read-only: whether the signed-in account's dispatches ever held this key (withdrawn and retired ones count).
+export type DispatchKeyLookupResponse = {
+  protocol: typeof PLACEMENT_PROTOCOL;
+  known: boolean;
+};
 export const devicePresencePath = (deviceId: string): string =>
   `/owners/me/devices/${encodeURIComponent(deviceId)}/presence`;
 export const DEVICES_PATH = "/owners/me/devices" as const;

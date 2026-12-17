@@ -42,6 +42,7 @@ import {
   getDispatchStatus,
   PlacementClientError,
   PlacementTransportError,
+  lookupDispatchKey,
   submitDispatch,
   withdrawDispatchKey,
 } from "./placement-client";
@@ -395,6 +396,60 @@ const settlePendingStops = (
         stopsUnderWay.delete(key);
       }
     })();
+  }
+};
+
+// Sends cut off long ago wait for the server to say whether it knows their id. Without an answer they stay as they
+// are and are asked about again, each time later.
+const LANDING_ASK_AGAIN_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000];
+const landingAsks = new Set<string>();
+const landingRetries = new Map<string, { attempts: number; at: number }>();
+let landingTimer: ReturnType<typeof setTimeout> | undefined;
+let landingTimerAt = Infinity;
+let landingArgs: Parameters<typeof askWhetherSendsLanded> | null = null;
+
+const askLandingAgainAt = (at: number): void => {
+  if (at >= landingTimerAt) return;
+  clearTimeout(landingTimer);
+  landingTimerAt = at;
+  landingTimer = setTimeout(() => {
+    landingTimer = undefined;
+    landingTimerAt = Infinity;
+    if (landingArgs) askWhetherSendsLanded(...landingArgs);
+  }, Math.max(0, at - Date.now()));
+};
+
+const askWhetherSendsLanded = (
+  authority: CloudConversationOutboxAuthority,
+  httpOrigin: string,
+  isCurrent: () => boolean,
+): void => {
+  landingArgs = [authority, httpOrigin, isCurrent];
+  if (!isCurrent()) return;
+  const getToken = (options?: { forceRefresh?: boolean }) => getAuthToken(options ?? {});
+  for (const entry of pendingPrompts.awaitingLandingAnswer(authority)) {
+    const sendKey = sendKeyOf(entry);
+    const key = `${authority.accountScope}\u0000${authority.ownerGeneration}\u0000${sendKey}`;
+    const retry = landingRetries.get(key);
+    if (retry && retry.at > Date.now()) {
+      askLandingAgainAt(retry.at);
+      continue;
+    }
+    if (landingAsks.has(key)) continue;
+    landingAsks.add(key);
+    void lookupDispatchKey({ httpOrigin, idempotencyKey: sendKey, getToken }).then((known) => {
+      landingAsks.delete(key);
+      if (!isCurrent()) return;
+      if (known === null) {
+        const attempts = (landingRetries.get(key)?.attempts ?? 0) + 1;
+        const at = Date.now() + LANDING_ASK_AGAIN_MS[Math.min(attempts, LANDING_ASK_AGAIN_MS.length) - 1]!;
+        landingRetries.set(key, { attempts, at });
+        askLandingAgainAt(at);
+        return;
+      }
+      landingRetries.delete(key);
+      pendingPrompts.landingAnswered(authority, entry.clientMsgId, sendKey, known);
+    });
   }
 };
 
@@ -811,6 +866,17 @@ export const useConversation = (
     run();
     return pendingStops.subscribe(run);
   }, [authority, config.httpOrigin, paused, remote]);
+
+  useEffect(() => {
+    const httpOrigin = config.httpOrigin;
+    if (paused || remote || !authority || !httpOrigin || !pendingPrompts.isAuthorityReady(authority)) return;
+    const authorityKey = `${authority.accountScope}\u0000${authority.ownerGeneration}`;
+    askWhetherSendsLanded(
+      authority,
+      httpOrigin,
+      () => dispatchAllowedRef.current && activeAuthorityKeyRef.current === authorityKey,
+    );
+  }, [allPending, authority, config.httpOrigin, paused, remote]);
 
   useEffect(() => {
     if (paused) return;

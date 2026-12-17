@@ -61,6 +61,8 @@ export type GateHostDependencies = {
   ownerId: () => string;
   env: GateHostEnv;
   snapshot: () => Promise<OwnerSnapshot>;
+  finishDispatch: (id: string, from?: import("@stella/contracts/turn-plane/placement").DispatchState) => Promise<void>;
+  runArchive: (work: () => Promise<void>) => void;
   admit: (input: OwnerGateAdmitInput) => Promise<OwnerGateAdmission>;
   release: (input: { turnId: string }) => Promise<void>;
   submit: (input: OwnerGateSubmitInput) => Promise<OwnerGateDispatchResult>;
@@ -102,6 +104,8 @@ const startOrchestratorTurn = async (
 
 export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   snapshot: deps.snapshot,
+  finishDispatch: deps.finishDispatch,
+  runArchive: deps.runArchive,
   purgeOwner: deps.purgeOwner,
 
   deviceDestinations: async () => (await deps.devices()).devices,
