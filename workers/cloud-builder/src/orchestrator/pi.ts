@@ -357,6 +357,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 active.assertValid();
               },
             });
+            // A ready reply can otherwise release a permit, load the next
+            // transcript and send it before another helper's alarm can run.
+            // Yield once to other events, never wait for the alarm itself.
+            if (this.depthRecovery.waiting) await scheduler.wait(1).catch(() => undefined);
             return releaseOwnerModelGrantAfterBody(response, () => {
               active.release();
               answered();
@@ -1100,7 +1104,15 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     };
   }
 
+  // A burst of parallel spawn tools can otherwise keep the input gate shut for
+  // seconds: every continuation registers another thread and takes the gate
+  // again. Admit one new handoff per event-loop turn. Do not serialize the
+  // handoffs themselves or wait for any alarm or running helper here.
+  #handoffTick: Promise<void> = Promise.resolve();
+
   async startPiThread(input: PiThreadStart): Promise<void> {
+    this.#handoffTick = this.#handoffTick.then(() => scheduler.wait(1)).catch(() => undefined);
+    await this.#handoffTick;
     const { attempt } = input;
     if (this.purged()) throw new Error("This conversation was deleted.");
     const owner = this.journal.meta().owner_id;
