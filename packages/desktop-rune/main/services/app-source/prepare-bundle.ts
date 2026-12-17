@@ -33,7 +33,8 @@ const MAX_CATALOG_BYTES = 1 << 20;
 const MAX_ARCHIVE_BYTES = 1 << 30;
 const BOOT_PREFIX = "packages/desktop-rune/.cache/";
 const BOOT_PARTS = ["host", "ui"] as const;
-// source-stamps.ts UNSTAMPED_ENTRIES: names a folder stamp leaves out.
+// source-stamps.ts UNSTAMPED_ENTRIES: names a folder stamp leaves out (and, in a checkout, any name git does not track,
+// which a commit's tree has none of).
 const UNSTAMPED = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron"]);
 
 type Track = (step: PrepareStep) => void;
