@@ -76,24 +76,21 @@ export type NextMessage = {
 const terminate = { status: "terminal", outcome: { status: "completed", result: { terminate: true } } } as const;
 const carryOn = { status: "terminal", outcome: { status: "completed", result: {} } } as const;
 
+type RoundEnd = { arrival?: true } | null;
+
 export const nextMessageExtension = (next: NextMessage): Extension => {
-  const EndAfterRound = defineTask<null, { phase: "done" }, AfterToolsDecision>({
+  // One stored task kind (and version) for both, which code before the arrival wait also
+  // knows: rolled back mid-wait, it ends the round, as it would for an admitted message.
+  // A new kind would block the run there as a missing task.
+  const EndAfterRound = defineTask<RoundEnd, { phase: "done" }, AfterToolsDecision>({
     name: "stella.end-after-round",
     version: 1,
     initial: () => ({ phase: "done" }),
     phases: {
-      done: (_task, runtime, context) => runtime.commit(() => terminate, context),
-    },
-    abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
-  });
-  // Between tool rounds only, and once per round: a message still being admitted is waited for
-  // (bounded), then the round ends for it if it was admitted, or carries on as if nothing came.
-  const AwaitArrival = defineTask<null, { phase: "wait" }, AfterToolsDecision>({
-    name: "stella.await-arrival",
-    version: 1,
-    initial: () => ({ phase: "wait" }),
-    phases: {
-      wait: async (_task, runtime, context) => {
+      done: async (task, runtime, context) => {
+        if (!task.input?.arrival) return runtime.commit(() => terminate, context);
+        // Between tool rounds only, and once per round: a message still being admitted is waited
+        // for (bounded), then the round ends for it if admitted, or carries on as if nothing came.
         const conversation = runtime.conversationId;
         const outcome = await next.arriving(conversation)?.settled(ARRIVAL_WAIT_MS, runtime.signal);
         const admitted = next.waiting(conversation);
@@ -105,12 +102,12 @@ export const nextMessageExtension = (next: NextMessage): Extension => {
   });
   return defineExtension({
     name: "stella-next-message",
-    tasks: [EndAfterRound, AwaitArrival],
+    tasks: [EndAfterRound],
     hooks: [
       hook(GenerationTask, {
         afterTools: (_assistant, _results, api) => {
           if (next.waiting(api.conversationId)) return { tasks: [hookTask(EndAfterRound, null)] };
-          if (next.arriving(api.conversationId)?.size) return { tasks: [hookTask(AwaitArrival, null)] };
+          if (next.arriving(api.conversationId)?.size) return { tasks: [hookTask(EndAfterRound, { arrival: true })] };
           return undefined;
         },
       }),
