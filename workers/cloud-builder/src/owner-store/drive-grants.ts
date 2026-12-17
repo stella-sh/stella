@@ -81,6 +81,9 @@ export const finalSweepAt = (ctx: OwnerContext): number => {
 
 type Sweep = { id: string; epoch: string | null; again: number; index: number; cursor?: string };
 
+/** Above the owner alarm's 2 s hot-rearm limit: a long sweep is not a runaway loop. */
+const SWEEP_STEP_MS = 2_500;
+
 // At most one job per 15-minute window, on a 32-hour ring. If multiple
 // resets land in a window, scan all retired epochs instead of keeping a list.
 // The account never waits for an old URL. No job exists without a real reset.
@@ -137,7 +140,7 @@ export const resweepReset = async (ctx: OwnerContext, payload: unknown): Promise
     const unused = route ? await releasingStub(ctx.env.DRIVE_CATALOGS.getByName(route.incarnation))
       .unusedKeys(route.incarnation, route.ticket, keys) : unusedDriveKeys(ctx.storage.sql, keys);
     if (generation !== readOwnerState(ctx.db).generation || route?.incarnation !== catalogRoute(ctx.db)?.incarnation || stamp() !== started) {
-      if (stamp() === started) ctx.jobs.schedule(RESET_SWEEP, Date.now() + 1_000, sweep, { id: sweep.id });
+      if (stamp() === started) ctx.jobs.schedule(RESET_SWEEP, Date.now() + SWEEP_STEP_MS, sweep, { id: sweep.id });
       return;
     }
     if (unused.length) await bucket.delete(unused);
@@ -145,7 +148,7 @@ export const resweepReset = async (ctx: OwnerContext, payload: unknown): Promise
   if (stamp() !== started) return;
   sweep.cursor = page.truncated ? page.cursor : undefined;
   if (!page.truncated) sweep.index++;
-  if (sweep.index < prefixes.length) ctx.jobs.schedule(RESET_SWEEP, Date.now(), sweep, { id: sweep.id });
+  if (sweep.index < prefixes.length) ctx.jobs.schedule(RESET_SWEEP, Date.now() + SWEEP_STEP_MS, sweep, { id: sweep.id });
   else if (sweep.again) ctx.jobs.schedule(RESET_SWEEP, sweep.again, { ...sweep, index: 0, again: 0 }, { id: sweep.id });
 };
 // Ordinary object LIST cannot see unfinished multipart uploads. Abort one
