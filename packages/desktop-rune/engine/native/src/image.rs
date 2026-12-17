@@ -83,6 +83,7 @@ fn format_name(f: ImageFormat) -> &'static str {
         ImageFormat::Bmp => "bmp",
         ImageFormat::Ico => "ico",
         ImageFormat::Tiff => "tiff",
+        ImageFormat::Avif => "avif",
         _ => "unknown",
     }
 }

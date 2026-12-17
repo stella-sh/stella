@@ -5,7 +5,7 @@ export type ImageJob = { id: number; path?: string; base64?: string; longEdge: n
 export type ImageResult = { id: number; ok: true; width: number; height: number; fullWidth: number; fullHeight: number; type: string; base64: string; drawnBottom?: number } | { id: number; ok: false; error: string };
 export type ImageShrunk = Extract<ImageResult, { ok: true }>;
 
-export const ALPHA_TYPES = new Set(["image/png", "image/gif", "image/webp"]);
+export const ALPHA_TYPES = new Set(["image/png", "image/gif", "image/webp", "image/avif"]);
 export const PASS_BYTES = 320 * 1024;
 /** The last row (exclusive) that differs from the top-left background pixel: where drawn content ends. */
 export const drawnBottom = (rgba: Uint8Array, width: number, height: number): number => {
