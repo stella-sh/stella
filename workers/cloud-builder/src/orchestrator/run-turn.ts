@@ -12,6 +12,9 @@ import {
   BILLING_UNAVAILABLE_MESSAGE,
   STELLA_USAGE_LIMIT_CODE,
   STELLA_USAGE_LIMIT_MESSAGES,
+  markStellaGatewayRefusal,
+  markStellaUsageLimit,
+  type StellaUsageLimit,
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
@@ -54,6 +57,7 @@ import {
   nativeSubscriptionLimitNotice,
   byokRejectionNotice,
   GATEWAY_BYOK_REJECTION_HEADER,
+  budgetRequiredMicroCents,
 } from "@stella/contracts/gateway/api";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { getProviderDisplayName } from "@stella/contracts/provider-display";
@@ -148,6 +152,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
   protected async planRefusalNotice(
     turn: ChatTurnRequest,
     refusal: GatewayPlanRefusal,
+    callLimit?: StellaUsageLimit,
   ): Promise<PlanRefusalNotice> {
     const snapshot = await this.ownerGateSnapshot(turn.ownerId).catch(
       (error: unknown) => {
@@ -162,17 +167,18 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       turnId: turn.turnId,
       conversationId: turn.conversationId,
       refusal,
-      usageLimit: snapshot?.usageLimit?.reason ?? null,
+      usageLimit: (callLimit ?? snapshot?.usageLimit)?.reason ?? null,
       billingUnavailable: snapshot?.billingUnavailable === true,
     });
     if (snapshot?.billingUnavailable) {
       return { message: BILLING_UNAVAILABLE_MESSAGE, code: BILLING_UNAVAILABLE_CODE };
     }
-    if (snapshot?.usageLimit) {
+    const usageLimit = callLimit ?? snapshot?.usageLimit;
+    if (usageLimit) {
       return {
-        message: snapshot.usageLimit.message,
+        message: usageLimit.message,
         code: STELLA_USAGE_LIMIT_CODE,
-        reason: snapshot.usageLimit.reason,
+        reason: usageLimit.reason,
       };
     }
     if (refusal === "tier_paused") {
@@ -507,6 +513,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     let subscriptionLimitNotice: string | undefined;
     let providerRejection: string | undefined;
     let gatewayRefusal: GatewayPlanRefusal | undefined;
+    let callLimit: StellaUsageLimit | undefined;
     try {
       await assertExactTurnActive();
       this.current = {
@@ -584,7 +591,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         persistedModel.capability.expiresAt > watchdogAt + 60_000
           ? persistedModel.capability
           : undefined;
-      const turnCapability = reusedModel ?? minted;
+      let turnCapability = reusedModel ?? minted;
       if (!reusedModel) {
         await this.putTurnState({
           [CHAT_TURN_MODEL_CAPABILITY_KEY]: {
@@ -826,7 +833,67 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             throw error;
           }
         };
-        return execute(request);
+        if (executionSelection.engine !== "stella") return execute(request);
+        // A turn starts with a share of the allowance. A long conversation can need more than that
+        // for one call, so a refusal asks for a share that covers the call and sends it again.
+        const current = (value: Request): Request => {
+          const headers = new Headers(value.headers);
+          headers.set("authorization", `Bearer ${turnCapability.token}`);
+          return new Request(value, { headers });
+        };
+        const again = request.clone();
+        const response = await execute(current(request));
+        const required =
+          response.status === 402
+            ? budgetRequiredMicroCents(await response.clone().json().catch(() => null))
+            : undefined;
+        if (required === undefined) {
+          void again.body?.cancel().catch(() => undefined);
+          return markStellaGatewayRefusal(response, request.url);
+        }
+        const growth = await this.ownerGate(turn.ownerId)
+          .growTurnBudget({ turnId: turn.turnId, minimumMicroCents: required })
+          .catch((error: unknown) => {
+            log("error", "chat_turn_budget_growth_failed", { turnId: turn.turnId, message: errorMessage(error) });
+            return undefined;
+          });
+        if (!growth || growth.budgetMicroCents <= 0) {
+          void again.body?.cancel().catch(() => undefined);
+          callLimit = growth?.usageLimit;
+          if (!callLimit) return response;
+          // Clients show the saved model error, and know an allowance limit only by its mark.
+          void response.body?.cancel().catch(() => undefined);
+          return Response.json(
+            {
+              error: {
+                code: STELLA_USAGE_LIMIT_CODE,
+                message: markStellaUsageLimit(callLimit.reason, callLimit.message),
+                retryable: false,
+              },
+            },
+            { status: 402 },
+          );
+        }
+        callLimit = undefined;
+        void response.body?.cancel().catch(() => undefined);
+        turnCapability = await mintOrchestratorTurnCapability(
+          this.env,
+          { ...turn, budgetMicroCents: growth.budgetMicroCents },
+          executionSelection,
+        );
+        await this.putTurnState({
+          [CHAT_TURN_MODEL_CAPABILITY_KEY]: {
+            turnId: turn.turnId,
+            capability: turnCapability,
+          } satisfies PersistedChatTurnModelCapability,
+        });
+        gatewayRefusal = undefined;
+        log("info", "chat_turn_budget_grown", {
+          turnId: turn.turnId,
+          requiredMicroCents: required,
+          budgetMicroCents: growth.budgetMicroCents,
+        });
+        return execute(current(again));
       };
       return await this.runPiTurn({
         turn,
@@ -850,7 +917,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const contextFailure = cloudContextFailure(error);
       const planNotice =
         !contextFailure && gatewayRefusal
-          ? await this.planRefusalNotice(turn, gatewayRefusal)
+          ? await this.planRefusalNotice(turn, gatewayRefusal, callLimit)
           : undefined;
       const safeguard =
         error instanceof SafeguardBlockedError ? error.info : undefined;
