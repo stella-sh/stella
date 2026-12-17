@@ -339,6 +339,8 @@ const LAUNCH_SYNC_DELAY_MS = 5_000;
 const TIDY_PACKAGES_DELAY_MS = 90_000;
 const SYNC_RETRY_MS = 30_000;
 const SYNC_RETRY_MAX_MS = 10 * 60_000;
+/** A retry wait spread over ±50%: desktops that failed together (a release every desktop fetched at once) don't all come back at once. */
+const spreadRetry = (ms: number) => Math.round(ms * (0.5 + Math.random()));
 const UPSTREAM_STALE_MS = 60 * 60_000;
 const UPSTREAM_STALE_JITTER_MS = 15 * 60_000;
 const RECENT_COUNT = 20;
@@ -6714,7 +6716,7 @@ export class AppSourceService {
         this.upstreamSyncWanted = true;
         this.syncReason = "retry";
         this.syncNotBefore =
-          steadyNow() + Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures);
+          steadyNow() + spreadRetry(Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures));
         this.syncFailures += 1;
       }
       void this.refresh();
