@@ -1,3 +1,4 @@
+import { patientD1, SharedRead } from "../patient-d1.js";
 import type { GatewayModelPrice } from "@stella/contracts/gateway/usage";
 import { listManagedModelIds } from "@stella/model-catalog/model";
 import {
@@ -210,7 +211,7 @@ export async function syncModelPrices(env: Pick<Cloudflare.Env, "DB">): Promise<
       ),
     );
   }
-  pricesCache = null;
+  sharedPrices.forget();
   console.info(JSON.stringify({ event: "model_prices_synced", upserted: rows.length, missing }));
   if (missing.length > 0) throw new Error(`models.dev is missing prices for: ${missing.join(", ")}`);
   return { upserted: rows.length };
@@ -228,13 +229,15 @@ type StoredPrice = {
   synced_at: number;
 };
 
-let pricesCache: { at: number; value: ManagedModelPrices } | null = null;
+const sharedPrices = new SharedRead<ManagedModelPrices>(PRICES_CACHE_MS);
 
-export async function readManagedModelPrices(env: Pick<Cloudflare.Env, "DB">): Promise<ManagedModelPrices> {
-  const now = Date.now();
-  if (pricesCache && now - pricesCache.at < PRICES_CACHE_MS) return pricesCache.value;
+export const readManagedModelPrices = async (env: Pick<Cloudflare.Env, "DB">): Promise<ManagedModelPrices> =>
+  await sharedPrices.read(() => loadManagedModelPrices(env));
+
+async function loadManagedModelPrices(env: Pick<Cloudflare.Env, "DB">): Promise<ManagedModelPrices> {
+  const db = patientD1(database(env));
   const read = () =>
-    database(env).prepare(
+    db.prepare(
       `SELECT model, input_per_million_usd, output_per_million_usd, cache_read_per_million_usd,
          cache_write_per_million_usd, reasoning_per_million_usd, synced_at FROM model_prices`,
     ).all<StoredPrice>();
@@ -277,7 +280,5 @@ export async function readManagedModelPrices(env: Pick<Cloudflare.Env, "DB">): P
       ),
     });
   }
-  const value = { prices, updatedAt };
-  pricesCache = { at: now, value };
-  return value;
+  return { prices, updatedAt };
 }

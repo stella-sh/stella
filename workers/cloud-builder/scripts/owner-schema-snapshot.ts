@@ -9,7 +9,7 @@ plugin({
   setup(build) {
     build.module("cloudflare:workers", () => ({
       loader: "object",
-      exports: { DurableObject: class {}, WorkerEntrypoint: class {}, RpcTarget: class {}, env: {} },
+      exports: { DurableObject: class {}, WorkerEntrypoint: class {}, RpcTarget: class {}, env: {}, waitUntil: () => {} },
     }));
   },
 });

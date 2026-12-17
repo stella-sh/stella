@@ -1,6 +1,7 @@
 import type { IdentityLevel } from "@stella/contracts/gateway/api";
 import { CLOCK_SKEW_S, JWKS_MIN_REFETCH_MS } from "./conversation-types.js";
 import { withInfrastructureDeadline } from "./build-session/shared/keys.js";
+import { patientD1 } from "./patient-d1.js";
 import { admitSession, ownerGateRevocations, type RevocationSource } from "./session-revocation.js";
 import { HYBRID_JWS_ALGORITHM, HYBRID_JWS_LABELS, verifyHybridJwsSignature } from "@stella/contracts/hybrid-jws";
 import { hybridSessionJwk, hybridSessionJwt, hybridSessionSigner } from "./auth/session-jwt.js";
@@ -165,21 +166,22 @@ export const loadPublicJwks = async (env: Cloudflare.Env): Promise<{ keys: unkno
   return hybrid ? { keys: [...classical.keys, hybridSessionJwk(hybrid)] } : classical;
 };
 
-const loadUserKeys = async (env: Cloudflare.Env): Promise<UserKeys> => {
+const loadUserKeys = async (env: Cloudflare.Env, timeoutMs: number): Promise<UserKeys> => {
   const seq = ++userKeysLoadSeq;
-  const load = (async () => importUserKeys(await loadPublicJwks(env), seq))();
-  const loaded = await withInfrastructureDeadline(load, USER_KEYS_LOAD_TIMEOUT_MS, "jwks_load_timeout");
+  const patient = env.DB ? { ...env, DB: patientD1(env.DB, timeoutMs - 1_000) } : env;
+  const load = (async () => importUserKeys(await loadPublicJwks(patient), seq))();
+  const loaded = await withInfrastructureDeadline(load, timeoutMs, "jwks_load_timeout");
   // A slow load that started before a key change must not put the retired set back over a newer one.
   if (!userKeys || userKeys.seq < seq) userKeys = loaded;
   return userKeys;
 };
 
-const userKey = async (env: Cloudflare.Env, kid: string): Promise<CryptoKey | null> => {
+const userKey = async (env: Cloudflare.Env, kid: string, timeoutMs: number): Promise<CryptoKey | null> => {
   const cached = userKeys;
   const found = cached?.keys.get(kid);
   if (found) return found;
   if (cached && Date.now() - cached.fetchedAtMs < JWKS_MIN_REFETCH_MS) return null;
-  return (await loadUserKeys(env)).keys.get(kid) ?? null;
+  return (await loadUserKeys(env, timeoutMs)).keys.get(kid) ?? null;
 };
 
 export const verifyUserToken = async (
@@ -191,7 +193,11 @@ export const verifyUserToken = async (
   return verified.ok ? await admitSession(verified.token, revocations) : verified;
 };
 
-export const verifySignedUserToken = async (token: string, env: Cloudflare.Env): Promise<VerifyResult> => {
+export const verifySignedUserToken = async (
+  token: string,
+  env: Cloudflare.Env,
+  keysTimeoutMs = USER_KEYS_LOAD_TIMEOUT_MS,
+): Promise<VerifyResult> => {
   const issuer = (env.CLOUD_BUILDER_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
   if (!issuer) return fail("no_issuer_configured", true);
   const parts = token.split(".");
@@ -228,7 +234,7 @@ export const verifySignedUserToken = async (token: string, env: Cloudflare.Env):
   } else {
     let key: CryptoKey | null;
     try {
-      key = await userKey(env, kid);
+      key = await userKey(env, kid, keysTimeoutMs);
     } catch (error) {
       return fail(`jwks_unavailable:${error instanceof Error ? error.message : "unknown"}`, true);
     }
