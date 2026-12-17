@@ -10,6 +10,8 @@ import { saveExpiryMs, type WorldView } from "./world/view.js";
 
 const WORLD_CLOSED = "workspaceClosed";
 const WORLD_FINAL_SWEEP = "workspaceFinalSweep";
+const WORLD_READ_LANES = 16;
+const DOWNLOAD_IDLE_MS = 60_000;
 const SAVES_SWEEP_KEY = "savesSweptAt";
 const SAVES_SWEEP_EVERY_MS = 6 * 3_600_000;
 
@@ -118,14 +120,15 @@ export class WorldStore extends DurableObject<Env> {
       env.WORLDS_BUCKET,
       Date.now,
       ctx.id.toString(),
+      (run) => ctx.storage.transactionSync(run),
     );
-    void ctx.blockConcurrencyWhile(() => {
+    void ctx.blockConcurrencyWhile(async () => {
       const closed = ctx.storage.kv.get<string>(WORLD_CLOSED);
       this.closing = !!closed;
       if (closed === "done") return Promise.resolve();
       this.store.initialize();
       dropRetiredAppReleases(ctx.storage);
-      return Promise.resolve();
+      await this.scheduleGcAlarm(this.store.nextGcAlarmAt());
     });
   }
 
@@ -133,7 +136,11 @@ export class WorldStore extends DurableObject<Env> {
   // object, so a sandbox retrying saves could repeatedly interrupt the deletion.
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
     if (this.closing) throw new Error("Workspace deleted.");
-    return this.ctx.blockConcurrencyWhile(operation);
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const result = await operation();
+      await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
+      return result;
+    });
   }
 
   #legacyMoved = false;
@@ -183,11 +190,11 @@ export class WorldStore extends DurableObject<Env> {
     path: string,
     options: { offset?: number; length?: number; sha256?: string } = {},
   ) {
-    return this.world.readFile(path, options);
+    return this.reading(() => this.world.readFile(path, options));
   }
 
   async readFiles(paths: string[]): Promise<Array<Uint8Array | null>> {
-    return await Promise.all(paths.map((path) => this.world.readFile(path)));
+    return await this.reading(() => Promise.all(paths.map((path) => this.world.readFile(path))));
   }
 
   writeFile(
@@ -201,6 +208,7 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async putBlobs(stream: ReadableStream<Uint8Array>) {
+    await this.scheduleGcAlarm(Date.now() + 60_000);
     const outcomes = await this.writing((world) => world.putBlobs(stream));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcomes;
@@ -210,6 +218,7 @@ export class WorldStore extends DurableObject<Env> {
     stream: ReadableStream<Uint8Array>,
     input: { sha256: string; size: number },
   ) {
+    await this.scheduleGcAlarm(Date.now() + 60_000);
     const outcome = await this.writing((world) => world.putBlob(stream, input));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return outcome;
@@ -260,7 +269,7 @@ export class WorldStore extends DurableObject<Env> {
   async finishR2Upload(input: { sha256: string; uploadId: string; verifiedSha256: string }) {
     // Refuse a completion from a pre-verification Worker still draining.
     if (input.verifiedSha256 !== input.sha256) return false;
-    const stored = await this.world.finishR2Upload(input.sha256, input.uploadId);
+    const stored = await this.writing((world) => world.finishR2Upload(input.sha256, input.uploadId));
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     return stored;
   }
@@ -293,7 +302,7 @@ export class WorldStore extends DurableObject<Env> {
 
   tool(call: WorldToolCall) {
     return call.name === "Read" || call.name === "Grep" || call.name === "glob"
-      ? this.world.tool(call)
+      ? this.reading(() => this.world.tool(call))
       : this.exclusive(() => this.world.tool(call));
   }
 
@@ -325,7 +334,7 @@ export class WorldStore extends DurableObject<Env> {
     manifestId: string,
     options: { cursor?: string; limit?: number } = {},
   ) {
-    return this.world.manifest(manifestId, options);
+    return this.reading(() => this.world.manifest(manifestId, options));
   }
 
   head() {
@@ -463,22 +472,111 @@ export class WorldStore extends DurableObject<Env> {
     return await this.world.changesSince(revision, view);
   }
 
-  exportBlob(sha256: string) {
-    return this.world.exportBlob(sha256);
+  // A lane stays occupied until the response body has drained, not just until
+  // its headers are sent. The alarm takes all lanes in turn, so a continuous
+  // stream of new reads cannot keep postponing collection. No DO input gate:
+  // the admitted calls must be able to wake up and finish their R2 I/O.
+  private readLanes = WORLD_READ_LANES;
+  private readonly readQueue: { lanes: number; start(): void }[] = [];
+
+  private admitReads(): void {
+    while (this.readQueue.length && this.readQueue[0]!.lanes <= this.readLanes) {
+      const next = this.readQueue.shift()!;
+      this.readLanes -= next.lanes;
+      next.start();
+    }
+  }
+
+  private async reading<T>(run: () => Promise<T>, lanes = 4, continuingTar = false): Promise<T> {
+    await new Promise<void>((start) => {
+      this.readQueue.push({ lanes, start });
+      this.admitReads();
+    });
+    try {
+      // Recheck deletion on admission. Already-open tars hold a deletion
+      // lease across all pages; they may finish even after closing starts.
+      if (lanes === WORLD_READ_LANES) return await this.writing(run);
+      return await (continuingTar ? this.store : this.world).reading(run);
+    } finally {
+      this.readLanes += lanes;
+      this.admitReads();
+    }
+  }
+
+  // One shared wake-up per workspace, not a retained timer per GET or chunk.
+  // Reject the pump's wait as well as aborting the transport: a write whose
+  // peer never reads must not hold collection hostage while abort drains.
+  private readonly downloads = new Map<(error: Error) => void, number>();
+  private watchingDownloads = false;
+
+  private async watchDownloads(): Promise<void> {
+    if (this.watchingDownloads) return;
+    this.watchingDownloads = true;
+    try {
+      while (this.downloads.size) {
+        const next = Math.min(...this.downloads.values());
+        await scheduler.wait(Math.max(0, next - Date.now()));
+        for (const [expire, deadline] of this.downloads) {
+          if (deadline > Date.now()) continue;
+          this.downloads.delete(expire);
+          expire(new Error("Workspace download idle for 60 seconds. Retry the download."));
+        }
+      }
+    } finally {
+      this.watchingDownloads = false;
+    }
+  }
+
+  private sendDownload(plan: () => ReturnType<WorldSqlStore["download"]>, slots: number) {
+    return new Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>((resolve, reject) => {
+      this.ctx.waitUntil(this.reading(async () => {
+        const download = await plan();
+        if (!download) return resolve(null);
+        const { readable, writable } = new FixedLengthStream(download.size);
+        const writer = writable.getWriter();
+        let expire!: (error: Error) => void;
+        const idle = new Promise<never>((_, reject) => { expire = reject; });
+        this.downloads.set(expire, Date.now() + DOWNLOAD_IDLE_MS);
+        this.ctx.waitUntil(this.watchDownloads());
+        resolve({ size: download.size, body: readable });
+        try {
+          await Promise.race([idle, download.send(async (chunk) => {
+            if (!this.downloads.has(expire)) throw new Error("Workspace download cancelled.");
+            await writer.write(chunk);
+            if (!this.downloads.has(expire)) throw new Error("Workspace download cancelled.");
+            this.downloads.set(expire, Date.now() + DOWNLOAD_IDLE_MS);
+          }).then(() => writer.close())]);
+        } catch (error) {
+          void writer.abort(error).catch(() => undefined);
+        } finally {
+          this.downloads.delete(expire);
+        }
+      }, slots).catch(reject));
+    });
+  }
+
+  download(sha256s: string[]) {
+    // A fan-out batch uses at most 512 KiB (one slot) and benefits from
+    // overlapping R2 latency. Keep four wider lanes for single/large files.
+    return this.sendDownload(() => this.world.download(sha256s), this.world.smallStandaloneBatch(sha256s) ? 1 : 4);
+  }
+
+  exportBlob(sha256: string, range?: { offset: number; length: number }) {
+    return this.sendDownload(() => this.world.exportBlob(sha256, range), 4);
   }
 
   blobLocation(sha256: string) {
-    return this.world.blobLocation(sha256);
+    return this.world.blobLocation(sha256, (run) => this.reading(run));
   }
 
   async exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}) {
     await this.#viewReady(view);
-    return this.world.exportTar(manifestId, view, options);
+    return this.reading(() => this.world.exportTar(manifestId, view, options, (run) => this.reading(run, 4, true)));
   }
 
   async alarm(): Promise<void> {
     if (this.closing) return this.finishWorkspaceDeletion();
-    await this.writing(() => this.maintain());
+    await this.reading(() => this.maintain(), WORLD_READ_LANES);
   }
 
   private async maintain(): Promise<void> {
@@ -488,7 +586,15 @@ export class WorldStore extends DurableObject<Env> {
       this.ctx.storage.kv.put(SAVES_SWEEP_KEY, now);
       await this.#sweepSaves(now);
     }
-    await this.world.collectGarbage(100);
+    try {
+      await this.world.collectGarbage(256);
+      await this.world.maintainHistory();
+    } catch (error) {
+      // Retain durable work past the platform's limited alarm retry budget.
+      log("error", "world_storage_retry", { reason: String(error).slice(0, 200) });
+      await this.scheduleGcAlarm(Date.now() + 30_000);
+      return;
+    }
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     if (this.world.hasSaves() || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
       await this.scheduleGcAlarm(now + SAVES_SWEEP_EVERY_MS);
