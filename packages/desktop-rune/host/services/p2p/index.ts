@@ -13,8 +13,9 @@ import { serveDevices } from "./computer";
 import { addLocalOwnerRoute, localDriveFile, localOwnerApi, localOwnerBaseUrl } from "../local-owner";
 import { bulkCarried, bulkLinkReason, bulkMissed, bulkStream, bulkToFile, isBulkMiss, openBulk, type BulkTicket } from "./bulk";
 import { linkDrive } from "./link-drive";
-import { activateFastLink, computerName, disposeFastLink, engineTransport, hasPairedPeers, linkStarted, localNetworkSetting, p2pDataDir, saveLocalNetworkSetting, startLink } from "./link";
+import { activateFastLink, computerName, disposeFastLink, engineTransport, hasPairedPeers, linkRelay, linkStarted, localNetworkSetting, moveLink, p2pDataDir, saveLocalNetworkSetting, startLink } from "./link";
 import { createConfirmStore, createNearbyStore } from "./nearby";
+import { watchRelay } from "./relay";
 
 const services = () => mainContext()?.services ?? {};
 
@@ -34,6 +35,9 @@ let nearby: ReturnType<typeof createNearbyStore> | null = null;
 let confirms: ReturnType<typeof createConfirmStore> | null = null;
 let stopServeDevices: (() => void) | null = null;
 let stopTransportEvents: (() => void) | null = null;
+let relayWatch: ReturnType<typeof watchRelay> | null = null;
+let pairingShownAt = 0;
+const PAIRING_SHOWN_MS = 10 * 60_000;
 const pairedListeners = new Set<(device: P2pDevice) => void>();
 const acceptedListeners = new Set<(device: P2pDevice) => void>();
 let lastPairingOwner = 0;
@@ -372,7 +376,23 @@ export function startP2p(api: DesktopApi): void {
     owner: { ...localOwnerApi(), driveFile: localDriveFile },
   });
 
+  const connectComputers = async () => {
+    await store?.refresh();
+    for (const computer of store?.get().computers ?? []) void transport.command("computer.connect", { id: computer.id }).catch(() => undefined);
+  };
+  if (!process.env.STELLA_P2P_RELAY) {
+    relayWatch = watchRelay({
+      current: linkRelay,
+      busy: () => hasActiveWireSends() || Date.now() - pairingShownAt < PAIRING_SHOWN_MS || Boolean(store?.get().devices.some((device) => device.connected)),
+      async move(relay) {
+        await moveLink(relay);
+        await connectComputers();
+      },
+    });
+  }
+
   stopTransportEvents = transport.on((event) => {
+    if (event.kind === "device" && event.state === "disconnected") relayWatch?.check();
     if (event.kind === "device" && event.state === "paired" && event.device) {
       const device = { ...event.device, connected: false };
       for (const listener of pairedListeners) listener(device);
@@ -389,10 +409,7 @@ export function startP2p(api: DesktopApi): void {
   localNetwork = localNetworkSetting();
   if (localNetwork || hasPairedPeers()) {
     void startLink()
-      .then(() => store!.refresh())
-      .then(() => {
-        for (const computer of store!.get().computers) void transport.command("computer.connect", { id: computer.id }).catch(() => undefined);
-      })
+      .then(connectComputers)
       .catch((error: unknown) => console.error("[p2p] the device link didn't start:", error));
   } else {
     store.noneToLoad();
@@ -410,6 +427,8 @@ export function stopP2p(): void {
   try { confirms?.dispose(); } catch {}
   try { stopServeDevices?.(); } catch {}
   stopServeDevices = null;
+  relayWatch?.stop();
+  relayWatch = null;
   try { stopTransportEvents?.(); } catch {}
   stopTransportEvents = null;
   closeAllLocalReads();
@@ -458,7 +477,10 @@ export function p2pApi(): P2pApi {
     status: () => engineTransport.command<P2pStatus>("status"),
     peers: () => store?.get() ?? NO_PEERS,
     subscribe: (listener) => store?.subscribe(listener) ?? (() => {}),
-    createPairing: (owner) => engineTransport.command<P2pPairing>("pairing.create", owner === undefined ? {} : { owner }),
+    createPairing: (owner) => {
+      pairingShownAt = Date.now();
+      return engineTransport.command<P2pPairing>("pairing.create", owner === undefined ? {} : { owner });
+    },
     cancelPairing: (owner) => engineTransport.command<void>("pairing.cancel", owner === undefined ? {} : { owner }),
     pairingOwner: () => (lastPairingOwner = Math.max(Date.now(), lastPairingOwner + 1)),
     onAccepted: (listener) => listen(acceptedListeners, listener),
@@ -473,7 +495,10 @@ export function p2pApi(): P2pApi {
         await store?.refresh();
       }
     },
-    createShortCode: (owner) => engineTransport.command<P2pShortCode>("pairing.short", owner === undefined ? {} : { owner }),
+    createShortCode: (owner) => {
+      pairingShownAt = Date.now();
+      return engineTransport.command<P2pShortCode>("pairing.short", owner === undefined ? {} : { owner });
+    },
     onShortCodeEnded: (listener) => listen(shortEndedListeners, listener),
     async pair(code) {
       const short = isShortCode(code);
