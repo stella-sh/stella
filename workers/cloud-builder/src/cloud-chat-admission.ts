@@ -59,7 +59,6 @@ export const chatTurnFingerprintSource = (
     source: request.source,
     title: request.title,
     hiddenMessage: request.hiddenMessage,
-    userTurn: request.userTurn,
     locale: request.locale,
     attachments: request.attachments,
     context: request.context,
