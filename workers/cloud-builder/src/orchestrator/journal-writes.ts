@@ -883,9 +883,16 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     return json(body, status);
   }
 
+  async eraseBoundHost(): Promise<boolean> {
+    if (!this.helpers.binding || !this.helpers.closed) return false;
+    this.purgeInFlight ??= this.purgeOnce().finally(() => { this.purgeInFlight = undefined; });
+    return (await this.purgeInFlight).status === 200;
+  }
+
   private async purgeOnce(): Promise<{ body: Record<string, unknown>; status: number }> {
     const now = Date.now();
     const identity = this.indexIdentity();
+    const host = this.helpers.binding;
     this.journal.markDeleted(now);
     this.sealed = true;
     this.archive.seal();
@@ -901,6 +908,9 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
             message: errorMessage(error),
           }),
       );
+    }
+    if (!host && !(await this.helpers.erasePage())) {
+      return { body: { purged: false, pending: 1 }, status: 202 };
     }
     await this.archive.quiesce();
     await this.journal.bootstrap();
@@ -934,6 +944,13 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       return { body: { purged: false, pending }, status: 202 };
     }
     const purgedId = this.conversationId();
+    if (host) {
+      await this.ctx.blockConcurrencyWhile(async () => {
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+      });
+      return { body: { purged: true }, status: 200 };
+    }
     await this.ctx.storage.deleteAll();
     const dropped: ChatTurnRequest[] = [];
     await this.ctx.blockConcurrencyWhile(async () => {

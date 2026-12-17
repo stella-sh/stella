@@ -430,6 +430,8 @@ export type PiBrowserHandoff = {
 export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "safeMessage">;
 
 export type PiRuntimeOptions = {
+  acquireHelperPermit: (signal: AbortSignal) => Promise<() => void>;
+  helperHost?: import("./helper-host-name.js").HelperHost;
   depthRecovery: import("./orchestrator/depth-recovery.js").DepthRecovery;
   storage: DurableObjectStorage;
   bridgeScope: string;
@@ -1391,6 +1393,14 @@ export class PiConversationRuntime {
     return ownerGateStub(this.#options.env.OWNER_GATES, authority.ownerId);
   }
 
+  // Run numbers are unique only in one Pi database. Scope admissions, usage,
+  // credentials and tool leases to the host incarnation without changing their
+  // public conversation id. Keep the existing id for all legacy runs.
+  #agentTurnId(authority: PiAuthority, run: AgentRun): string {
+    const host = this.#options.helperHost;
+    return host ? `pi:h:${host.incarnation}:${host.serial}:${run.runId}` : `pi:${authority.conversationId}:${run.runId}`;
+  }
+
   #agents(): StellaAgentsHost {
     return {
       rootPlacement: { kind: "cloud" },
@@ -1460,7 +1470,7 @@ export class PiConversationRuntime {
       beginAgentRun: async (run, context) => {
         this.#idleAgents.delete(run.agentConversationId);
         const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
-        const turnId = `pi:${authority.conversationId}:${run.runId}`;
+        const turnId = this.#agentTurnId(authority, run);
         const admission = await this.#options.depthRecovery.run("admit", () => retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
           managedAgentRun: authority.execution.engine === "stella",
@@ -1556,7 +1566,7 @@ export class PiConversationRuntime {
           await this.#recordAgentRun(
             run,
             authority,
-            ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}`,
+            ended?.turnId ?? this.#agentTurnId(authority, run),
             context,
             end?.waitingFor !== undefined
               ? { ...outcome, waitingFor: end.waitingFor, ...(end.wakers ? { wakers: end.wakers } : {}) }
@@ -1571,7 +1581,7 @@ export class PiConversationRuntime {
           if (cardTurnId) this.#options.agentWaiting?.({ threadId: run.threadId, turnId: cardTurnId, ...info, waitingFor: end.waitingFor });
         }
         await this.#options.depthRecovery.run("release", () =>
-          this.#gate(authority).release({ turnId: ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}` }),
+          this.#gate(authority).release({ turnId: ended?.turnId ?? this.#agentTurnId(authority, run) }),
         )
           .catch((error: unknown) => this.#options.report(error));
         this.#options.log("pi_agent_run_ended", { threadId: run.threadId, turnId: ended?.turnId });
@@ -2685,7 +2695,7 @@ export class PiConversationRuntime {
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          settings: cloudHarnessSettings(this.#options.log),
+          settings: cloudHarnessSettings(this.#options.acquireHelperPermit),
           models: cloudPiModels(this.#models, () => {
             const authority = this.#binding?.authority ?? this.#state?.authority;
             if (authority) this.#prewarmSandbox(authority);

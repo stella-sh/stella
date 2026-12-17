@@ -404,6 +404,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ({ PiConversationRuntime }) =>
         new PiConversationRuntime({
           depthRecovery: this.depthRecovery,
+          acquireHelperPermit: (signal) => this.helperPermits.acquire(signal),
+          ...(this.helpers.binding ? { helperHost: this.helpers.binding } : {}),
           storage: this.ctx.storage,
           bridgeScope: this.ctx.id.toString(),
           env: this.env,
@@ -1102,6 +1104,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     if (owner && owner !== input.ownerId) {
       throw new Error("This conversation belongs to another account.");
     }
+    const route = this.helpers.route(attempt.threadId, input);
+    if (route) return await this.helpers.send(route, input);
     const registered = await this.ctx.blockConcurrencyWhile(async () => {
       let record =
         (await this.ctx.storage.get<PiThreadRecord>(
@@ -1394,6 +1398,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   }
 
   async steerPiThread(input: PiThreadSteer): Promise<PiThreadSteerResult> {
+    const host = this.helpers.route(input.threadId, input);
+    if (host) return await this.helpers.stub(host).steerHostedHelper(host, input);
     const record = await this.ctx.storage.get<PiThreadRecord>(
       piThreadKey(input.threadId),
     );
@@ -1433,6 +1439,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   protected async stopPiThreadHere(
     input: PiThreadStop,
   ): Promise<{ result: PiThreadStopResult; stop?: import("@stella/agent/stella/agents").AgentSubtreeStop }> {
+    const host = this.helpers.route(input.threadId, input);
+    if (host) return { result: await this.helpers.stub(host).stopHostedHelper(host, input) };
     const decided = await this.ctx.blockConcurrencyWhile(
       async (): Promise<PiThreadStopResult | "stop"> => {
         const record = await this.ctx.storage.get<PiThreadRecord>(
@@ -1484,6 +1492,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   }
 
   async piThreadAttemptState(input: CloudAgentAttemptProbe): Promise<CloudAgentAttemptState> {
+    const host = this.helpers.route(input.threadId, input);
+    if (host) return await this.helpers.stub(host).probeHostedHelper(host, input);
     const record = await this.ctx.storage.get<PiThreadRecord>(piThreadKey(input.threadId));
     if (
       !record ||

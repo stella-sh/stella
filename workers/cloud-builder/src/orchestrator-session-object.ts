@@ -1,3 +1,4 @@
+import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
 import type {
   AdmittedCloudChat,
   CloudChatPreparation,
@@ -56,7 +57,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
 
   async alarm(): Promise<void> {
     this.depthRecovery.resume();
+    if (this.helpers.closed) return;
     try {
+      await this.helpers.drain((input) => this.startPiThread(input));
       await this.conversationAlarm();
     } finally {
       await this.piHeartbeat().catch((error: unknown) => {
@@ -72,6 +75,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
         log("error", "journal_search_vocab_backfill_failed", { message: errorMessage(error) });
       });
       await this.depthRecovery.rearm();
+      await this.helperPermits.reconcile();
     }
   }
 
@@ -377,6 +381,15 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       return this.handleBackgroundTurns(request);
     }
     if (url.pathname === "/pi-turn-broker") {
+      // Routing is only a hint. The host still verifies the signed turn credential,
+      // target and live lease with the original request before executing any tool.
+      const turn = request.headers.get(TURN_BROKER_HEADERS.turnId) ?? "";
+      const hint = /^pi:h:([0-9a-f-]{36}):(\d+):/.exec(turn);
+      if (hint && !this.helpers.binding) {
+        const host = this.helpers.host(Number(hint[2]));
+        if (!host || host.incarnation !== hint[1] || this.helpers.closed) return json({ error: "Unknown turn." }, 401);
+        return await this.helpers.stub(host).hostedToolRequest(host, request);
+      }
       if (
         !this.piRuntime &&
         (await this.ctx.storage.get<string>(AGENT_RUNTIME_KEY)) !== "pi" &&

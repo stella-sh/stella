@@ -1,3 +1,5 @@
+import { helperHostName, sameHost, isHelperHostName, type HelperHost } from "./helper-host-name.js";
+import { HelperDirectory } from "./helper-directory.js";
 import { DurableObject } from "cloudflare:workers";
 import type { CloudTurnStartRequest } from "@stella/contracts/turn-plane/turn-start";
 import type {
@@ -21,6 +23,61 @@ import type { SessionRevocations } from "./session-revocation.js";
 import type { Env } from "./build-session/shared/env.js";
 
 export class OrchestratorSession extends DurableObject<Env> {
+  private readonly helpers = new HelperDirectory(this.ctx, this.env.ORCHESTRATOR_SESSIONS);
+
+  async confirmHelperHost(host: HelperHost, threadId?: string): Promise<boolean> {
+    return this.helpers.confirms(host, threadId);
+  }
+
+  async receiveHelperStart(host: HelperHost, input: PiThreadStart): Promise<void> {
+    await this.helpers.receive(host, input);
+  }
+
+  async steerHostedHelper(host: HelperHost, input: PiThreadSteer): Promise<PiThreadSteerResult> {
+    this.helpers.check(host, input, input.threadId);
+    return await (await this.loadImplementation()).steerPiThread(input);
+  }
+
+  async stopHostedHelper(host: HelperHost, input: PiThreadStop): Promise<PiThreadStopResult> {
+    this.helpers.check(host, input, input.threadId);
+    return await (await this.loadImplementation()).stopPiThread(input);
+  }
+
+  async probeHostedHelper(host: HelperHost, input: CloudAgentAttemptProbe): Promise<CloudAgentAttemptState> {
+    this.helpers.check(host, input, input.threadId);
+    return await (await this.loadImplementation()).piThreadAttemptState(input);
+  }
+
+  async claimHelperPermit(host: HelperHost, id: string): Promise<boolean> {
+    return await (await this.loadImplementation()).helperPermits.claim({ host, id });
+  }
+
+  async returnHelperPermit(host: HelperHost, id: string): Promise<void> {
+    await (await this.loadImplementation()).helperPermits.release({ host, id });
+  }
+
+  async offerHelperPermit(host: HelperHost, id: string): Promise<boolean> {
+    if (!this.implementation) return false; // the old holder died with its isolate
+    this.helpers.check(host, host);
+    return (await this.implementation).helperPermits.grant(id);
+  }
+
+  async hostedToolRequest(host: HelperHost, request: Request): Promise<Response> {
+    this.helpers.check(host, host);
+    return await (await this.loadImplementation()).fetch(request);
+  }
+
+  async eraseHelperHost(host: HelperHost): Promise<boolean> {
+    if (!this.ctx.id.equals(this.env.ORCHESTRATOR_SESSIONS.idFromName(helperHostName(host)))) return false;
+    const binding = this.helpers.binding;
+    if (!binding) return true;
+    if (!sameHost(host, binding)) return false;
+    this.helpers.seal();
+    const done = await (await this.loadImplementation()).eraseBoundHost();
+    if (done) this.implementation = undefined;
+    return done;
+  }
+
   private implementation?: Promise<
     import("./orchestrator-session-object.js").OrchestratorSessionObject
   >;
@@ -47,10 +104,14 @@ export class OrchestratorSession extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (this.helpers.binding || isHelperHostName(this.ctx.id.name ?? "")) {
+      if (new URL(request.url).pathname !== "/owner-purge-cancel" || !this.helpers.binding) return new Response(null, { status: 404 });
+    }
     return await (await this.loadImplementation()).fetch(request);
   }
 
   async alarm(): Promise<void> {
+    if (isHelperHostName(this.ctx.id.name ?? "") && !this.helpers.binding) return;
     await (await this.loadImplementation()).alarm();
   }
 

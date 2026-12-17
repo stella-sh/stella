@@ -1,3 +1,5 @@
+import { HelperPermits } from "../helper-permits.js";
+import { HelperDirectory } from "../helper-directory.js";
 import { DepthRecovery } from "./depth-recovery.js";
 import { storageKeks } from "../secret-rotation.js";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
@@ -62,6 +64,8 @@ import { ownerGateStub } from "../rpc-release.js";
 const SEARCH_VOCAB_PAUSE_MS = 250;
 
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
+  protected readonly helpers = new HelperDirectory(this.ctx, this.env.ORCHESTRATOR_SESSIONS);
+  readonly helperPermits = new HelperPermits(this.ctx, this.helpers);
   protected readonly depthRecovery = new DepthRecovery(() => this.armAlarmNoLaterThan(Date.now() + 1));
   protected firstChatInIsolate = true;
   protected gatewayPreparedInInstance = false;
@@ -245,6 +249,15 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
       if (this.journal.meta().conversation_id === "" && this.ctx.id.name) {
         this.journal.setConversationId(this.ctx.id.name);
       }
+      const host = this.helpers.binding;
+      if (host) {
+        if (!this.journal.meta().owner_id) this.journal.bindOwner({ ...host, conversationId: this.ctx.id.name ?? "", createdAt: Date.now(), title: "" });
+        if (host.ownerId !== this.journal.meta().owner_id || (this.ownerGeneration && this.ownerGeneration !== host.ownerGeneration)) {
+          throw new Error("Incorrect helper host owner.");
+        }
+        this.ownerGeneration = host.ownerGeneration;
+        return;
+      }
       const agentsView =
         await this.ctx.storage.get<AgentsView>(AGENTS_VIEW_KEY);
       this.agentsViewStored = agentsView !== undefined;
@@ -299,7 +312,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   }
 
   protected conversationId(): string {
-    return this.journal.meta().conversation_id || this.ctx.id.name || "";
+    return this.helpers.binding?.conversationId || this.journal.meta().conversation_id || this.ctx.id.name || "";
   }
 
   protected async getTurnState<T>(key: string): Promise<T | undefined> {
@@ -403,6 +416,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
     ownerId: string;
     ownerGeneration: string;
   } | null {
+    if (this.helpers.binding) return null;
     const ownerId = this.journal.meta().owner_id;
     if (!ownerId || !this.ownerGeneration) return null;
     return { ownerId, ownerGeneration: this.ownerGeneration };
