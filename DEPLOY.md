@@ -44,7 +44,7 @@ cannot overwrite dev or another agent's Preview.
 cd workers/cloud-builder
 env -u CLOUDFLARE_API_TOKEN bun run preview -- up --name <short-name>   # ~1 min; rerun to update
 export STELLA_BACKEND_URL=https://<short-name>-stella-v2-cloud-builder-preview.fromyou.workers.dev
-node ../../.agents/skills/verify-stella/cloud-turn.mjs --prompt "Reply with exactly: ok"
+bun ../../.agents/skills/verify-stella/cloud-turn.mjs --prompt "Reply with exactly: ok"
 (cd ../../packages/desktop-rune && bun scripts/session.ts start --account pro)
 env -u CLOUDFLARE_API_TOKEN bun run preview -- down --name <short-name>  # when finished
 ```

@@ -25,7 +25,7 @@ Use a private Worker Preview for backend work (`bun run preview -- up` and match
 ```sh
 bun "$V/scripts/backend-call.mjs" call conversations.bootstrap '{}'
 bun "$V/scripts/backend-call.mjs" history "$conversation"
-node "$V/cloud-turn.mjs" --email "$email" --conversation "$conversation" --prompt 'Reply with a short greeting.'
+bun "$V/cloud-turn.mjs" --email "$email" --conversation "$conversation" --prompt 'Reply with a short greeting.'
 ```
 
 `backend-call` also supports `view` and `history-query`. It reads the named run's dev identity, or set `STELLA_VERIFY_ACCOUNT_EMAIL` explicitly; use `STELLA_VERIFY_PLAN=keep` to avoid changing its plan. A follow-up needs both the same email and conversation. Cloud-turn defaults to Pro; match the intended plan. `--wait-report` waits beyond the initial answer for a delegated task's report. Check canonical history and both clients for a sync proof. A cloud turn is not proof of phone input, extension pairing or a local device action.
