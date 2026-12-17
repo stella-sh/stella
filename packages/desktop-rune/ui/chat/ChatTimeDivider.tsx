@@ -6,7 +6,8 @@ import { Surface } from "../looks/seams";
 import { fontSize, useTokens } from "../theme";
 import { onPhone } from "../shell/phone";
 
-export const ChatTimeDivider = memo(function ChatTimeDivider({ timestampMs }: { timestampMs: number }) {
+/** `underGlass` is the desktop's fade under its top bar (Messages passes it); the phone's divider has none, its taper covers the status bar. */
+export const ChatTimeDivider = memo(function ChatTimeDivider({ timestampMs }: { timestampMs: number; underGlass?: boolean }) {
   const t = useTokens();
   const locale = useLocale();
   const phone = onPhone();

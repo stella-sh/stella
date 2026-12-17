@@ -1063,7 +1063,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const items = useMemo(() => {
     if (!people) return [];
     const draw = (row: Row): React.ReactElement => {
-      if (row.kind === "day") return <ChatTimeDivider timestampMs={row.at} />;
+      if (row.kind === "day") return <ChatTimeDivider timestampMs={row.at} underGlass={false} />;
       if (row.kind === "unread")
         return (
           <row id="messages-unread-line" w="full" align="center" gap={10} py={10}>

@@ -6467,6 +6467,11 @@
     }
   },
   "messages": {
+    "seePlans": "Abonnementen bekijken",
+    "driveFull": "Niet genoeg ruimte. Verwijder bestanden uit Drive of verstuurde bijlagen, of kies een groter abonnement.",
+    "driveStorage": "Drive-opslag",
+    "storageUsed": "{used} van {total}",
+    "sentStorage": "Verstuurd in Berichten",
     "profile": {
       "title": "Je profiel",
       "save": "Opslaan",
@@ -7091,6 +7096,9 @@
     "emotes": {
       "make": "Emote maken",
       "makeFrom": "‘{prompt}’ als emote maken",
+      "planRequired": "Emotes maken zit bij een Stella-abonnement.",
+      "usesCredit": "Elke afbeelding kost tegoed.",
+      "needCredit": "Voeg tegoed toe om nog een emote te maken.",
       "describe": "Beschrijf een emote…",
       "hint": "Typ wat je wilt en druk op Enter",
       "making": "Bezig met maken…",
@@ -7106,10 +7114,7 @@
       "removeFromTeam": "{name} uit dit team verwijderen",
       "report": "{name} melden",
       "added": "{name} is nu van jou",
-      "addedToTeam": "{name} toegevoegd aan dit team",
-      "planRequired": "Maak emotes met een abonnement.",
-      "usesCredit": "Elke afbeelding kost tegoed.",
-      "needCredit": "Voeg tegoed toe voor nog een emote."
+      "addedToTeam": "{name} toegevoegd aan dit team"
     },
     "fileTooBig": "{name} is groter dan 100 MB en kan niet worden verstuurd.",
     "editFailed": "De wijziging kon niet worden opgeslagen. Je tekst staat weer in het vak.",
@@ -7136,11 +7141,6 @@
       "friendsTitle": "Vrienden",
       "missedCall": "Gemiste oproep"
     },
-    "seePlans": "Abonnementen bekijken",
-    "driveFull": "Niet genoeg ruimte. Verwijder bestanden uit Drive of verstuurde bijlagen, of kies een groter abonnement.",
-    "driveStorage": "Drive-opslag",
-    "storageUsed": "{used} van {total}",
-    "sentStorage": "Verstuurd in Berichten",
     "phone": {
       "add": "Nieuw",
       "addPeople": "Mensen toevoegen",
@@ -7323,7 +7323,7 @@
     "reconnecting": "Opnieuw verbinden…",
     "ringing": "Gaat over…",
     "waiting": "Wachten op anderen",
-    "ended": "Oproep beëindigd",
+    "ended": "Gesprek beëindigd",
     "errorTitle": "Probleem met de oproep",
     "openConversation": "{title} openen",
     "resize": "Formaat van de oproep wijzigen",
@@ -7375,16 +7375,17 @@
       "share": "Scherm delen is niet gestart."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Opnemen",
+      "stop": "Opname stoppen",
+      "recording": "Bezig met opnemen",
+      "saved": "Opname opgeslagen",
+      "savedDiskFull": "Opname opgeslagen tot de schijf vol was",
+      "diskFull": "Niet genoeg vrije ruimte om op te nemen",
+      "failed": "De opname kon niet worden opgeslagen",
+      "mark": "{name} neemt het eigen gedeelde scherm op",
+      "markMe": "Je neemt je gedeelde scherm op"
     },
-    "planRequired": "Bellen hoort bij een Stella-abonnement.",
+    "planRequired": "Bellen zit bij een Stella-abonnement.",
     "peerUnavailable": "{name} kan nog niet deelnemen aan gesprekken."
   },
   "chatgptLogin": {

@@ -6383,6 +6383,11 @@
     }
   },
   "messages": {
+    "seePlans": "Lihat paket",
+    "driveFull": "Ruang tidak cukup. Hapus file di Drive atau lampiran yang kamu kirim, atau pilih paket yang lebih besar.",
+    "driveStorage": "Penyimpanan Drive",
+    "storageUsed": "{used} dari {total}",
+    "sentStorage": "Dikirim di Pesan",
     "profile": {
       "title": "Profilmu",
       "save": "Simpan",
@@ -7001,6 +7006,9 @@
     "emotes": {
       "make": "Buat emote",
       "makeFrom": "Buat “{prompt}” sebagai emote",
+      "planRequired": "Membuat emote tersedia dengan paket Stella.",
+      "usesCredit": "Setiap gambar memakai kredit.",
+      "needCredit": "Tambah kredit untuk membuat emote lagi.",
       "describe": "Jelaskan emote…",
       "hint": "Ketik yang kamu mau lalu tekan Enter",
       "making": "Membuat…",
@@ -7016,10 +7024,7 @@
       "removeFromTeam": "Hapus {name} dari tim ini",
       "report": "Laporkan {name}",
       "added": "{name} sekarang milikmu",
-      "addedToTeam": "{name} ditambahkan ke tim ini",
-      "planRequired": "Buat emote dengan paket.",
-      "usesCredit": "Setiap gambar memakai kredit.",
-      "needCredit": "Tambah kredit untuk membuat emote lagi."
+      "addedToTeam": "{name} ditambahkan ke tim ini"
     },
     "fileTooBig": "{name} lebih dari 100 MB, jadi tidak bisa dikirim.",
     "editFailed": "Suntingan tidak bisa disimpan. Teksmu kembali ke kotak.",
@@ -7046,11 +7051,6 @@
       "friendsTitle": "Teman",
       "missedCall": "Panggilan tak terjawab"
     },
-    "seePlans": "Lihat paket",
-    "driveFull": "Ruang tidak cukup. Hapus file di Drive atau lampiran yang kamu kirim, atau pilih paket yang lebih besar.",
-    "driveStorage": "Penyimpanan Drive",
-    "storageUsed": "{used} dari {total}",
-    "sentStorage": "Dikirim di Pesan",
     "phone": {
       "add": "Baru",
       "addPeople": "Tambah orang",
@@ -7282,16 +7282,17 @@
       "share": "Berbagi layar tidak dimulai."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Rekam",
+      "stop": "Berhenti merekam",
+      "recording": "Merekam",
+      "saved": "Rekaman disimpan",
+      "savedDiskFull": "Rekaman disimpan sampai disk penuh",
+      "diskFull": "Ruang kosong tidak cukup untuk merekam",
+      "failed": "Rekaman tidak bisa disimpan",
+      "mark": "{name} sedang merekam layar yang dibagikannya",
+      "markMe": "Kamu sedang merekam layar yang kamu bagikan"
     },
-    "planRequired": "Panggilan termasuk dalam paket Stella.",
+    "planRequired": "Panggilan tersedia dengan paket Stella.",
     "peerUnavailable": "{name} belum bisa ikut panggilan."
   },
   "chatgptLogin": {

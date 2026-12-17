@@ -6528,6 +6528,11 @@
     }
   },
   "messages": {
+    "seePlans": "Ver planes",
+    "driveFull": "No hay espacio suficiente. Borra archivos de Drive o adjuntos que enviaste, o elige un plan más grande.",
+    "driveStorage": "Almacenamiento de Drive",
+    "storageUsed": "{used} de {total}",
+    "sentStorage": "Enviado en Mensajes",
     "profile": {
       "title": "Tu perfil",
       "save": "Guardar",
@@ -7158,6 +7163,9 @@
     "emotes": {
       "make": "Crear un emote",
       "makeFrom": "Crear «{prompt}» como emote",
+      "planRequired": "Crear emotes viene con un plan de Stella.",
+      "usesCredit": "Cada imagen usa crédito.",
+      "needCredit": "Añade crédito para crear otro emote.",
       "describe": "Describe un emote…",
       "hint": "Escribe lo que quieras y pulsa Intro",
       "making": "Creándolo…",
@@ -7173,10 +7181,7 @@
       "removeFromTeam": "Quitar {name} de este equipo",
       "report": "Denunciar {name}",
       "added": "{name} ya es tuyo",
-      "addedToTeam": "{name} se añadió a este equipo",
-      "planRequired": "Crea emotes con un plan.",
-      "usesCredit": "Cada imagen consume saldo.",
-      "needCredit": "Añade saldo para crear otro emote."
+      "addedToTeam": "{name} se añadió a este equipo"
     },
     "fileTooBig": "{name} pesa más de 100 MB, así que no se puede enviar.",
     "editFailed": "No se pudo guardar la edición. Tu texto ha vuelto al cuadro.",
@@ -7203,11 +7208,6 @@
       "friendsTitle": "Amigos",
       "missedCall": "Llamada perdida"
     },
-    "seePlans": "Ver planes",
-    "driveFull": "No hay espacio suficiente. Borra archivos de Drive o adjuntos que enviaste, o elige un plan con más espacio.",
-    "driveStorage": "Almacenamiento de Drive",
-    "storageUsed": "{used} de {total}",
-    "sentStorage": "Enviado en Mensajes",
     "phone": {
       "add": "Nuevo",
       "addPeople": "Añadir personas",
@@ -7442,19 +7442,20 @@
       "camera": "Tu cámara no se inició.",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "No se inició el uso compartido de pantalla."
+      "share": "No se pudo empezar a compartir la pantalla."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Grabar",
+      "stop": "Detener grabación",
+      "recording": "Grabando",
+      "saved": "Grabación guardada",
+      "savedDiskFull": "Grabación guardada hasta que se llenó el disco",
+      "diskFull": "No hay espacio libre suficiente para grabar",
+      "failed": "No se pudo guardar la grabación",
+      "mark": "{name} está grabando su pantalla compartida",
+      "markMe": "Estás grabando tu pantalla compartida"
     },
-    "planRequired": "Las llamadas están incluidas en los planes de Stella.",
+    "planRequired": "Las llamadas vienen con un plan de Stella.",
     "peerUnavailable": "{name} aún no puede unirse a llamadas."
   },
   "chatgptLogin": {
