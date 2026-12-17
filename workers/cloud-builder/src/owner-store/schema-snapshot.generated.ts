@@ -233,6 +233,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["history.1-routes","0f7c729ac4e20918"],
     ["history.1-upload-drain","8f64125f3d129022"],
     ["history.1-ownership","5b0fa95bbd2f2909"],
+    ["history.2-transfer","867d8d5bb8abd6c5"],
     ["event-shelf.1-read","3f393e55ee30ea19"],
     ["driveCatalog.1-routes","eb6a4c1fc5f99aa8"],
     ["driveCatalog.1-upload-drain","38919de3f3b6cc31"],
@@ -863,5 +864,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))",
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-teammate-waits:index', 'agentReports.indexTeammateWaits', 0, json_object('after', ''), 0)\n       ON CONFLICT (id) DO NOTHING",
     "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n       VALUES ('agent-logs:sweep-orphans', 'agentLogs.sweepOrphanSegments', 0, '{}', 0)",
+    "INSERT OR IGNORE INTO history_enabled (id) VALUES (1)",
+    "INSERT OR IGNORE INTO owner_jobs (id, kind, run_at, payload, attempts)\n          VALUES ('history.copy', 'history.copy', 0, '{}', 0)",
   ],
 };
