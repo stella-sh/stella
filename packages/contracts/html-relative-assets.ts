@@ -405,7 +405,7 @@ const markdownSlots = (markdown: string): Slot[] => {
   });
   const prose = visible
     .replace(
-      /<(script|style|textarea|title|xmp|iframe|noembed|noscript)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)|<\/?(?:img|image|a|video|source|audio|link|div|span|p|section|body|html|picture|button|input|figure)(?=[\s/>])(?:[^'"<>]|"[^"]*"|'[^']*')*>/giu,
+      /<(script|style|textarea|title|xmp|iframe|noembed|noscript)\b(?:[^'"<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|<\/?(?:img|image|a|video|source|audio|link|div|span|p|section|body|html|picture|button|input|figure)(?=[\s/>])(?:[^'"<>]|"[^"]*"|'[^']*')*>/giu,
       mask,
     )
     .replace(
