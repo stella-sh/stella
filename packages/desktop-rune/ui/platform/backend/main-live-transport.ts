@@ -44,6 +44,7 @@ export const createMainLiveTransport = (
         }
       };
     },
+    retryFailed: () => bridge.retryFailed(),
     reconnect: () => bridge.setAccount(getSubject()),
     nudge: () => bridge.nudge(),
   };

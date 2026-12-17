@@ -142,9 +142,7 @@ export const createBackendLiveApi = (options: BackendLiveApiOptions) => {
 
   const onAccount = (subject: string | null) => {
     if (disposed) return;
-    const client = held?.lease.client;
-    if (!client || (subject !== null && client.servesSubject(subject))) return;
-    client.reconnect();
+    held?.lease.client.noteSubject(subject);
   };
 
   const nudge = () => held?.lease.client.nudge();
@@ -211,6 +209,7 @@ export const createBackendLiveApi = (options: BackendLiveApiOptions) => {
         watch: fromWindow(watch),
         unwatch: notifyFromWindow(onUnwatch),
         setAccount: notify(onAccount),
+        retryFailed: notify(() => held?.lease.client.retryFailed()),
         nudge: notify(onNudge),
         onEvent: subscribe(backendLiveEvent),
       },
