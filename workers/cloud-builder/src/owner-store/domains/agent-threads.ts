@@ -6483,10 +6483,20 @@ export const applyAgentThreadEvent = (
           )
         : null;
       if (rotation?.retry) console.info(JSON.stringify({ event: "claude_cloud_limit_failover", turnId: event.turnId }));
+      // A hosted Pi run ends with an inner run id, not the outer dispatch id
+      // recorded by turn.started. Close the matching attempt as well, in the
+      // same ledger change. A separate turn.event may already have done it.
+      const dispatched = status === "waiting_for_user" ? null : db.one<{ turn_id: string }>(
+        `SELECT turn_id FROM agent_turns WHERE thread_id = ? AND attempt_generation = ?
+           AND status IN ('running', 'waiting_for_user') ORDER BY created_at DESC LIMIT 1`,
+        thread.thread_id,
+        event.attemptGeneration,
+      );
       recordAgentChange(
         db,
         {
           threadId: thread.thread_id,
+          ...(dispatched ? { turnId: dispatched.turn_id } : {}),
           kind: status === "waiting_for_user" ? "waiting_for_user" : endedKind,
           key: ownerEventKey(event),
           source: `${thread.harness ?? "cloud"}:${thread.conversation_id}`,
@@ -6494,7 +6504,15 @@ export const applyAgentThreadEvent = (
           detail: { turnId: event.turnId, ...(limit ? { claudeUsageLimit: limit.resetsAt ?? null } : {}) },
           now: event.completedAt,
         },
-        () =>
+        () => {
+          if (dispatched) {
+            db.run(
+              "UPDATE agent_turns SET status = ?, updated_at = MAX(updated_at, ?) WHERE turn_id = ?",
+              status,
+              event.completedAt,
+              dispatched.turn_id,
+            );
+          }
           db.run(
             `UPDATE agent_threads SET status = ?, attempt_generation = ?, result_json = ?, error_message = ?,
                hold_reason = ?, hold_until = ?, updated_at = MAX(updated_at + 1, ?)
@@ -6507,7 +6525,8 @@ export const applyAgentThreadEvent = (
             hold?.until ?? null,
             event.completedAt,
             thread.thread_id,
-          ),
+          );
+        },
       );
       const journalConversation =
         thread.origin_device_id !== null && thread.parent_thread_id === null && status !== "waiting_for_user"
