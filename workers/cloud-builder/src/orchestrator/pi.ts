@@ -1117,10 +1117,17 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
 
   #receiptTick: Promise<void> = Promise.resolve();
   #receipts = 0;
+  readonly #openedAt = Date.now();
   #nextHandoff = 0;
   #pumpingHandoffs = false;
   #handoffsPending: boolean | undefined;
   readonly #starting = new Map<string, Promise<void>>();
+
+  protected async restorePiHandoffs(): Promise<void> {
+    if (!this.purged() && [...this.ctx.storage.kv.list({ prefix: PI_HANDOFF_PREFIX, limit: 1 })].length) {
+      await this.armAlarmNoLaterThan(Date.now() + 1);
+    }
+  }
 
   // A spawn tool can be one of dozens in a parallel group. A user turn
   // cannot interrupt that group until all tools have returned. Acknowledge
@@ -1175,7 +1182,29 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     await task;
   }
 
-  async #deliverHandoff(key: string, input: PiThreadStart): Promise<void> {
+  async #deliverHandoff(key: string, input: PiThreadStart & { queuedAt?: number }): Promise<void> {
+    // A rollback can outlive liveness's grace period. The old worker
+    // closes an unstarted dispatch visibly but cannot delete our inbox.
+    // Never start an already settled or superseded attempt on upgrade.
+    if ((input.queuedAt ?? 0) <= this.#openedAt) {
+      const { threadId, attemptGeneration } = input.attempt;
+      const [thread] = unwrapRpc(await this.ownerGate(input.ownerId).ownerInternal({
+        name: "agentThreads.statuses",
+        args: { ownerGeneration: input.ownerGeneration, threadIds: [threadId] },
+        ownerGeneration: input.ownerGeneration,
+      })) as Array<{ status: string; attemptGeneration: number }>;
+      if (this.purged()) return;
+      if (thread && (thread.attemptGeneration > attemptGeneration ||
+        (thread.attemptGeneration === attemptGeneration && ["completed", "failed", "canceled"].includes(thread.status)))) {
+        await this.updatePiThreadRecord(threadId, (record) => ({
+          ...record,
+          attempts: record.attempts.filter((entry) => entry.attemptGeneration > attemptGeneration),
+          settledThrough: Math.max(record.settledThrough, attemptGeneration),
+        }));
+        this.ctx.storage.kv.delete(key);
+        return;
+      }
+    }
     try {
       await this.startPiThread(input, "deliver");
     } catch (error) {
