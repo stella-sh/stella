@@ -39,6 +39,7 @@ export type HtmlViewInit = {
   /** The sandboxed Rune game player reports a startup error instead of leaving a blank canvas. */
   game?: boolean;
   mediaDocument?: string;
+  watchPreloads?: boolean;
   hostMedia?: boolean;
   mediaLabels?: { offline: string; failed: string; retry: string };
 };
@@ -186,7 +187,8 @@ ${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><sc
  * the page opens natively: keep the tag as written and every `<` in the JSON escaped.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
-  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript(init)}</script>`;
+  const watchPreloads = /\bnew\s+(?:Audio|Image)\s*\(/u.test(html);
+  const tag = `${before}<script data-stella-view-bridge>${viewBridgeScript({ ...init, watchPreloads })}</script>`;
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);
@@ -519,6 +521,26 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
         else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
       }
     }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: init.hostMedia ? ["src", "poster", "style", "srcset", "class"] : ["src", "poster", "style", "srcset"] });
+  }
+  // A preload may never enter the document. Observe just those constructor
+  // instances, not every element created by every View. Their normal load,
+  // decode and playback still run in the platform media element.
+  function watchPreloads(name) {
+    var ctor = window[name];
+    if (typeof ctor !== "function") return;
+    window[name] = new Proxy(ctor, { construct: function (target, args, klass) {
+      var el = Reflect.construct(target, args, klass);
+      var changes = new MutationObserver(function () {
+        if (!el.isConnected) driveMedia(el);
+      });
+      changes.observe(el, { attributes: true, attributeFilter: ["src", "srcset"] });
+      if (name === "Audio" && typeof args[0] === "string" && DRIVE.test(args[0])) driveMedia(el);
+      return el;
+    }});
+  }
+  if (init.watchPreloads && !init.hostMedia && typeof Proxy === "function" && typeof MutationObserver === "function") {
+    watchPreloads("Image");
+    watchPreloads("Audio");
   }
   watchDriveImages();
   document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
