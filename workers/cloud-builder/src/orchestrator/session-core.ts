@@ -511,6 +511,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
     options?: { resume?: boolean; first?: boolean },
   ): void;
   protected abstract queuedTurns(): Promise<ChatTurnRequest[]>;
+  protected abstract waitingReportLabels(): string[];
   protected abstract resolveOwnerForCaller(
     caller: { ownerId: string },
     options?: { refreshGeneration?: boolean },

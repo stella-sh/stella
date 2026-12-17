@@ -942,6 +942,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         ...(start.hiddenMessage || start.piAgent
           ? { hiddenMessage: true }
           : {}),
+        ...(start.userTurn ? { userTurn: true } : {}),
         ...(start.piAgent ? { piAgent: start.piAgent } : {}),
         ...(start.locale ? { locale: start.locale } : {}),
         ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),

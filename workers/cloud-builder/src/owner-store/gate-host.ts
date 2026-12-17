@@ -341,6 +341,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
       lane: "wake",
       source: "agent-thread",
       hiddenMessage: true,
+      ...(input.userTurn ? { userTurn: true } : {}),
       ...(input.execution ? { execution: input.execution } : {}),
     });
     if (response.ok) {

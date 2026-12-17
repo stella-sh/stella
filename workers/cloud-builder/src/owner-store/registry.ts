@@ -133,6 +133,8 @@ export type OwnerHost = {
     clientMsgId: string;
     prompt: string;
     execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
+    /** Ordered as the user's turn, so it keeps its place ahead of a message typed after it. */
+    userTurn?: boolean;
   }): Promise<void>;
   startScheduledTurn(input: ScheduledTurnStart): Promise<ScheduledTurnStarted>;
   purgeOwner(mode: OwnerPurgeMode, requestId: string): Promise<{ pending: string[]; progressed?: boolean }>;

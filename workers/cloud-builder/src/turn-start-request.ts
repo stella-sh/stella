@@ -219,6 +219,10 @@ export const parseCloudTurnStartRequest = (
     }
     request.hiddenMessage = value.hiddenMessage;
   }
+  if (value.userTurn !== undefined) {
+    if (value.userTurn !== true) return fail("userTurn must be true when present.");
+    request.userTurn = true;
+  }
   if (value.agentThreadControl !== undefined) {
     const control = parseAgentThreadControl(value.agentThreadControl);
     if (!control) return fail("agentThreadControl is malformed.");
@@ -309,6 +313,7 @@ export const serviceOnlyTurnFields = (
     fields.push("source");
   }
   if (request.hiddenMessage !== undefined) fields.push("hiddenMessage");
+  if (request.userTurn !== undefined) fields.push("userTurn");
   if (request.agentThreadControl !== undefined) {
     fields.push("agentThreadControl");
   }

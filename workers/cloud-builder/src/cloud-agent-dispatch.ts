@@ -1119,3 +1119,9 @@ export const agentCompletionPromptText = (args: {
   return withAgentViews(`${label} ${description} (thread ${args.threadId})\n\n${resultText}`, args.views ?? []);
 };
 
+/** The helper's description from a report written by agentCompletionPromptText. */
+export const agentCompletionLabel = (prompt: string): string | undefined => {
+  const match = /^\[Agent (?:completed|failed|canceled)\] (.+?) \(thread [^)\n]+\)$/mu.exec(prompt.slice(0, 1_200));
+  return match?.[1]?.trim().slice(0, 80) || undefined;
+};
+

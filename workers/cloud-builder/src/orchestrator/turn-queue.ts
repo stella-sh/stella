@@ -1,3 +1,4 @@
+import { agentCompletionLabel } from "../cloud-agent-dispatch.js";
 import {
   startTurnExecution,
   type TurnRetryCancellation,
@@ -82,8 +83,10 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
     options: { resume?: boolean; first?: boolean } = {},
   ): void {
     if (this.turnExecutions.has(turn.turnId)) return;
-    const userTurn = !turn.hiddenMessage && sharesUserChat(turn);
-    if (this.turnExecutions.size > 0 && userTurn) {
+    // Hidden turns the user set off (a button, a late answer, a resume) count as theirs;
+    // only helper reports and notes, schedules, probes and Slack wait behind a later message.
+    const userTurn = sharesUserChat(turn) || turn.userTurn === true;
+    if (this.turnExecutions.size > 0 && !turn.hiddenMessage && userTurn) {
       this.waitingUserTurns.add(turn.turnId);
     }
     const enqueuedAt = performance.now();
@@ -95,7 +98,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
             at: enqueuedAt,
           }
         : undefined;
-    const slot = this.#turnSlots.take(userTurn, options.first === true);
+    const slot = this.#turnSlots.take(userTurn, options.first === true, reportLabel(turn));
     const execution = startTurnExecution({
       work: ({ cancellation, signal }) =>
         slot.granted
@@ -109,8 +112,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
               admission,
               options.resume === true,
             );
-          })
-          .finally(slot.release),
+          }),
       onInterrupt: () => {
         if (this.current?.turnId === turn.turnId) this.currentPiRun?.abort();
       },
@@ -125,11 +127,17 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
       }
     };
     void execution.settled.then(clear, clear);
+    void execution.settled.then(slot.release, slot.release);
     this.queue = execution.settled.catch(() => undefined);
     this.ctx.waitUntil(this.queue);
   }
 
   readonly #turnSlots = new TurnSlots();
+
+  /** Helper reports that arrived but wait behind the turn about to run. */
+  protected waitingReportLabels(): string[] {
+    return this.#turnSlots.waitingLabels();
+  }
 
   protected async cancelExactChatTurn(
     request: ExactTurnCancellationRequest,
@@ -820,7 +828,12 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
  */
 export const USERS_AHEAD_OF_HIDDEN = 4;
 
-type TurnSlotWaiter = { user: boolean; first: boolean; grant: () => void };
+type TurnSlotWaiter = { user: boolean; first: boolean; label?: string; grant: () => void };
+
+const reportLabel = (turn: ChatTurnRequest): string | undefined => {
+  if (turn.source !== "agent-thread" || !turn.hiddenMessage) return undefined;
+  return agentCompletionLabel(turn.prompt);
+};
 
 export class TurnSlots {
   readonly #waiting: TurnSlotWaiter[] = [];
@@ -828,10 +841,10 @@ export class TurnSlots {
   #picking = false;
   #usersAhead = 0;
 
-  take(user: boolean, first: boolean): { granted: Promise<void>; release: () => void } {
+  take(user: boolean, first: boolean, label?: string): { granted: Promise<void>; release: () => void } {
     let released = false;
     const granted = new Promise<void>((grant) => {
-      this.#waiting.push({ user, first, grant });
+      this.#waiting.push({ user, first, ...(label ? { label } : {}), grant });
     });
     this.#schedule();
     return {
@@ -843,6 +856,10 @@ export class TurnSlots {
         this.#schedule();
       },
     };
+  }
+
+  waitingLabels(): string[] {
+    return this.#waiting.flatMap((waiter) => (waiter.label ? [waiter.label] : []));
   }
 
   #schedule(): void {

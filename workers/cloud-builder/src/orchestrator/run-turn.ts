@@ -1231,6 +1231,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const { root } = await runtime.open();
       const stamp = await clockStamp(root, Date.now(), turn.timeZone, context);
       const away = presenceAwayLine(presence, Date.now());
+      const waiting = !turn.hiddenMessage && sharesUserChat(turn) ? waitingReportsLine(this.waitingReportLabels()) : undefined;
       const text = turn.hiddenMessage
         ? report.prompt
         : `${report.prompt.replace(/\s+$/u, "")}\n\n${formatMessageRefTag(promptSeq)}`;
@@ -1244,6 +1245,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             { type: "text", text, ...(turn.hiddenMessage ? hidden : {}) },
             ...(stamp ? [{ type: "text" as const, text: stamp, ...hidden }] : []),
             ...(away ? [{ type: "text" as const, text: wrapSystemReminder(away), ...hidden }] : []),
+            ...(waiting ? [{ type: "text" as const, text: wrapSystemReminder(waiting), ...hidden }] : []),
             ...(turn.context?.text
               ? [{ type: "text" as const, text: turn.context.text, ...hidden }]
               : []),
@@ -1401,3 +1403,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     }
   }
 }
+
+const WAITING_REPORT_NAMES = 8;
+/** One hidden line when helper reports arrived but are answered after this message. */
+const waitingReportsLine = (labels: readonly string[]): string | undefined => {
+  if (labels.length === 0) return undefined;
+  const named = labels.slice(0, WAITING_REPORT_NAMES).join("; ");
+  const more = labels.length > WAITING_REPORT_NAMES ? `, and ${labels.length - WAITING_REPORT_NAMES} more` : "";
+  return `${labels.length} helper report${labels.length === 1 ? " has" : "s have"} arrived and will each be answered right after this message, so their text isn't in this conversation yet: ${named}${more}.`;
+};
