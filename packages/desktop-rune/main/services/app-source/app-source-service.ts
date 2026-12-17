@@ -70,6 +70,7 @@ import { clearStaleGitLocks } from "@stella/node-shared/app-source/git-locks.js"
 import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
+import { ShareMirror, ShareUnsupported } from "./share-mirror.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { isInstalledProduct } from "../../app-identity.js";
@@ -311,7 +312,11 @@ type ForkAccess = {
   branch: string;
   token: string;
   expiresAt: number;
+  /** Set when the account shares through R2 (share-mirror.ts) instead of an Artifacts fork; remote is its mirror. */
+  share?: ShareMirror;
 };
+
+const SHARE_BRANCH = "main";
 
 type SourceAccess = {
   owner: string | null;
@@ -732,6 +737,8 @@ export class AppSourceService {
   private access: SourceAccess | null = null;
   private knownOwner: string | null | undefined = undefined;
   private remotesUnsupported: string | null = null;
+  private shareUnsupported: string | null = null;
+  private shareMirror: { baseUrl: string; mirror: ShareMirror } | null = null;
   private forkBranch: string | null = null;
   private forkUnrelated = false;
   private shares = new Map<string, Share>();
@@ -4638,8 +4645,9 @@ export class AppSourceService {
     const cwd = this.options.stellaAppDir;
     let found = false;
     try {
-      const fork = (await this.sourceAccess({ lookForFork: true }))?.fork;
+      const fork = (await this.sourceAccess({ lookForFork: true }))?.fork ?? (await this.shareAccess(cwd, false));
       if (!fork) return;
+      if (fork.share) await fork.share.sync();
       for (const tag of [updateResultObjectTag(sha), updateResultTag(version)]) {
         const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`], "update-result", FORK_NEGOTIATION_TIPS).then(
           () => null,
@@ -4822,6 +4830,7 @@ export class AppSourceService {
           ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
+        if (fork.share) await fork.share.publish(accountDeviceName());
       }
       const { update: next } = await record();
       this.noteUpdate(next);
@@ -4835,6 +4844,7 @@ export class AppSourceService {
           ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultTag(version)}`],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
+        if (fork.share) await fork.share.publish(accountDeviceName());
         this.noteUpdate((await record()).update);
       }
       this.options.log("app-source.update-shared", { version: version.slice(0, 12), merged: Boolean(to) });
@@ -6501,6 +6511,7 @@ export class AppSourceService {
   private forgetAccount() {
     this.options.log("app-source.account-changed", {});
     this.access = null;
+    this.shareMirror = null;
     this.ancestorCache.clear();
     this.forkWaits = 0;
     this.forkBranch = null;
@@ -6663,6 +6674,7 @@ export class AppSourceService {
           );
       await (async () => {
         let fork = access.fork;
+        if (!fork) fork = await this.shareAccess(cwd, false);
         if (!fork && !drafting && (await this.hasOwnChanges(cwd))) {
           try {
             fork = await this.forkAccess(1);
@@ -6677,6 +6689,7 @@ export class AppSourceService {
         this.forkWaits = 0;
         await this.syncWithFork(cwd, fork, !drafting);
         this.forkFailures = 0;
+        if (!fork.share) await this.copyForkToShare(cwd, fork);
       })().catch((error) => {
         forkFailed = forkWait === null;
         this.options.log("app-source.fork-sync-failed", {
@@ -6726,6 +6739,12 @@ export class AppSourceService {
 
   private async syncWithFork(cwd: string, fork: ForkAccess, push: boolean) {
     const ref = `${FORK_REF_PREFIX}${fork.branch}`;
+    if (fork.share) {
+      await fork.share.sync();
+      // An empty share starts at this computer's upstream version, as a new fork starts at upstream.
+      const tip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])).stdout.trim();
+      if (tip) await fork.share.seed(fork.branch, tip);
+    }
     await this.fetchArtifacts(
       cwd,
       fork,
@@ -7125,6 +7144,7 @@ export class AppSourceService {
         ],
         { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
       );
+      if (fork.share) await fork.share.publish(accountDeviceName());
       return changedByPush(said);
     } catch (error) {
       this.pushOwed = true;
@@ -7335,6 +7355,7 @@ export class AppSourceService {
       ["push", "--porcelain", fork.remote, ...tags.map(([name]) => `+${name}:${name}`)],
       { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
     );
+    if (fork.share) await fork.share.publish(accountDeviceName());
     for (const [name, object] of tags) {
       const key = name.slice(CHANGE_TAG_PREFIX.length);
       await git(cwd, ["update-ref", `${FORK_CHANGES_PREFIX}${key}`, object]);
@@ -7352,10 +7373,67 @@ export class AppSourceService {
     return this.upstreamTracked && (await isAncestor(cwd, commit, UPSTREAM_REF));
   }
 
+  /**
+   * The account's share as a fork remote, on a server that keeps shares (older ones answer 404 and the account gets an
+   * Artifacts fork as before). With `ownChanges` false it is offered only once the share holds something, so a
+   * computer with nothing of its own still takes the others' changes.
+   */
+  private async shareAccess(cwd: string, ownChanges: boolean): Promise<ForkAccess | null> {
+    const baseUrl = this.backendUrl();
+    if (!baseUrl || this.shareUnsupported === baseUrl || !this.options.hasConnectedAccount()) return null;
+    if (this.shareMirror?.baseUrl !== baseUrl) {
+      this.shareMirror = {
+        baseUrl,
+        mirror: new ShareMirror({
+          cwd,
+          commonDir: await this.commonDir(cwd),
+          baseUrl,
+          token: () => this.options.getAuthToken(),
+          upstreamRefs: [UPSTREAM_REF_PREFIX, RELEASE_NOTES_REFS, REFUSED_RELEASE_PREFIX],
+          log: this.options.log,
+        }),
+      };
+    }
+    const mirror = this.shareMirror.mirror;
+    try {
+      if (!ownChanges && !(await mirror.hasContent())) return null;
+    } catch (error) {
+      if (!(error instanceof ShareUnsupported)) throw error;
+      this.shareUnsupported = baseUrl;
+      return null;
+    }
+    return { remote: mirror.dir, branch: SHARE_BRANCH, token: "", expiresAt: Number.POSITIVE_INFINITY, share: mirror };
+  }
+
+  /**
+   * An account that still has an Artifacts fork keeps sharing through it (computers on older versions know only the
+   * fork); this keeps its share a copy of the fork as fetched here, so the fork can be retired without losing anything.
+   */
+  private async copyForkToShare(cwd: string, fork: ForkAccess) {
+    try {
+      const share = await this.shareAccess(cwd, true);
+      if (!share?.share) return;
+      const refs: Record<string, string> = {};
+      const tip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${FORK_REF_PREFIX}${fork.branch}`])).stdout.trim();
+      if (!tip) return;
+      refs[`refs/heads/${SHARE_BRANCH}`] = tip;
+      const tags = await gitRaw(cwd, ["for-each-ref", "--format=%(refname) %(objectname)", FORK_CHANGES_PREFIX]);
+      for (const line of tags.stdout.split("\n")) {
+        const [name, sha] = line.split(" ");
+        if (name && sha) refs[`${CHANGE_TAG_PREFIX}${name.slice(FORK_CHANGES_PREFIX.length)}`] = sha;
+      }
+      await share.share.copyFork(refs, accountDeviceName());
+    } catch (error) {
+      this.options.log("app-source.share-copy-failed", { message: errorMessage(error) });
+    }
+  }
+
   private async forkAccess(attempts = ACCESS_ATTEMPTS): Promise<ForkAccess | null> {
     const access = await this.sourceAccess();
     if (!access || access.owner === null) return null;
     if (access.fork) return access.fork;
+    const shared = await this.shareAccess(this.options.stellaAppDir, true);
+    if (shared) return shared;
     const baseUrl = this.backendUrl();
     if (!baseUrl) return null;
     const made = await this.callAccess(baseUrl, "appSource.access", attempts);
