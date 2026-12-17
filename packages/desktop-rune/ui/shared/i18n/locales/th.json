@@ -5224,8 +5224,7 @@
       "automatic": "อัตโนมัติ",
       "thisComputer": "คอมพิวเตอร์เครื่องนี้",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "เปิดใช้คอมพิวเตอร์…",
-      "turnOn": "เปิด"
+      "enableComputer": "เปิดใช้คอมพิวเตอร์…"
     },
     "stellaMenu": {
       "showPet": "แสดงสัตว์เลี้ยง",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "เข้ารหัสรูปภาพไม่สำเร็จ",
       "loadFailed": "โหลดรูปภาพเพื่อคัดลอกไม่สำเร็จ"
-    },
-    "devicesPage": {
-      "worksOn": "Stella ทำงานบน"
     }
   },
   "sidebar": {

@@ -1,4 +1,5 @@
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
+import { resolveThemeColors } from "../../../theme";
 import { useTheme } from "@/context/theme-context";
 import { useCloudBrowserActions } from "@/features/cloud/use-cloud-browser-interactions";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
@@ -11,10 +12,9 @@ import { openExternalUrl } from "@/platform/desktop/open-external";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
 import { useT } from "@/shared/i18n";
 import { setRealtimeVoiceVisible, useRealtimeVoiceAvailable, useRealtimeVoiceSetting } from "../../js/replace/ui/shared/lib/realtime-voice-visibility";
-import { Icon, Icons } from "../../../desktop-rune/ui/kit";
-import { AiAccountRows, MenuRow } from "./account/AccountRows";
+import { Icon } from "../../../desktop-rune/ui/kit";
+import { AiAccountRows } from "./account/AccountRows";
 import { AppearancePage } from "./account/AppearancePage";
-import { DevicesPage } from "./account/DevicesPage";
 import { ConnectStep } from "./account/engine-connect";
 import { FeedbackSheet } from "./account/FeedbackSheet";
 import { AndroidPermissionRow } from "./account/NotificationsPage";
@@ -27,23 +27,22 @@ import { forgetAccountFiles } from "../servers/account-files";
 import { diagnosticsSharing } from "../../js/diagnostics";
 import { SubscriptionPage } from "./account/SubscriptionPage";
 import { PLAN_NAME_KEYS, useAiAccounts, type AiAccounts } from "./account/use-ai-accounts";
-import { useWorkplaceLabel } from "./chat-settings/use-workplaces";
 import { phoneAlert, phoneSheet } from "./ask";
 import { glyph } from "./icons";
 import type { PhoneInsets } from "./insets";
-import { DISABLED, DrawerPage, DrawerTitle, Hairline, NavRow, PanelPageHeader, PRESS, Rise, RowAction, SettingsRow, TEXT, tapLight, Toggle, useRn } from "./kit";
+import { DISABLED, DrawerPage, DrawerTitle, Hairline, NavRow, PanelPageHeader, PRESS, Rise, RowAction, SectionLabel, SettingsRow, TEXT, tapLight, Toggle, useRn } from "./kit";
 import { useWarmMount } from "./stage";
 import { takeAccountPage, useAccountPageRequest, useDrawerBack, useDrawerSubpage } from "./nav";
 import { radius } from "../../../desktop-rune/ui/theme";
 
-// The left drawer, laid out as the desktop's account menu: who is signed in, then Stella and every AI
-// account with what's left of each plan, then Devices, Settings and Theme, then Feedback and Sign
-// out. Settings holds the rest. Each opens on its own page; a sign-in under way takes the page's place.
+// The left drawer: who is signed in, then Stella and every AI account with what's left of each
+// plan, then Appearance and Settings, and Sign out last. Each opens on its own page; a sign-in
+// under way takes the page's place. Where Stella works is in Chat settings, on the right.
 
-type Page = "root" | "subscription" | "devices" | "settings" | "appearance" | "memory" | "saved-logins" | "server";
+type Page = "root" | "subscription" | "settings" | "appearance" | "memory" | "saved-logins" | "server";
 
 /** The page a page's back control returns to. */
-const PARENT: Record<Page, Page> = { root: "root", subscription: "root", devices: "root", settings: "root", appearance: "root", memory: "settings", "saved-logins": "settings", server: "settings" };
+const PARENT: Record<Page, Page> = { root: "root", subscription: "root", settings: "root", appearance: "root", memory: "settings", "saved-logins": "settings", server: "settings" };
 
 const SITE_URL = ((import.meta.env.VITE_STELLA_WEB_URL as string | undefined)?.trim() || "https://stella.sh").replace(/\/+$/, "");
 
@@ -103,9 +102,8 @@ function AccountPages({ showing, open, insets }: { showing: boolean; open: boole
 
   const titles: Record<Exclude<Page, "root">, string> = {
     subscription: t("billing.mobile.sectionTitle"),
-    devices: t("devices.title"),
     settings: t("mobile.settings.title"),
-    appearance: t("shell.accountMenu.theme"),
+    appearance: t("mobile.settings.appearanceSection"),
     memory: t("settings.memory.title"),
     "saved-logins": t("mobile.savedLogins.section"),
     server: t("mobile.selfHost.serverSection"),
@@ -115,15 +113,14 @@ function AccountPages({ showing, open, insets }: { showing: boolean; open: boole
     <col grow={1} minH={0} w="full">
       {/* Stays mounted under a sub-page, so coming back finds it where it was scrolled to. */}
       <DrawerPage key="root" id="phone-account-root" insets={insets} hidden={sub !== null}>
-        <AccountRoot open={open} fromClosed={firstMount} ai={ai} onOpen={go} onFeedback={() => setFeedbackOpen(true)} />
+        <AccountRoot open={open} fromClosed={firstMount} ai={ai} onOpen={go} />
       </DrawerPage>
       {sub === null ? null : (
         <DrawerPage key={`sub:${sub}`} id={`phone-account-${sub}`} insets={insets} enter={forward ? "right" : "left"}>
           <PanelPageHeader backLabel={t("mobile.common.back")} onBack={back} title={connecting ? t(PLAN_NAME_KEYS[connecting]) : titles[page as Exclude<Page, "root">]} />
           {connecting ? <ConnectStep plan={connecting} connect={ai.connect} placeName={ai.connectPlace} /> : null}
           {sub === "subscription" ? <SubscriptionPage /> : null}
-          {sub === "devices" ? <DevicesPage /> : null}
-          {sub === "settings" ? <SettingsPage onOpen={go} /> : null}
+          {sub === "settings" ? <SettingsPage onOpen={go} onFeedback={() => setFeedbackOpen(true)} /> : null}
           {sub === "appearance" ? <AppearancePage /> : null}
           {sub === "memory" ? <MemoryPage signedIn={signedIn} onSignIn={signIn} /> : null}
           {sub === "saved-logins" ? <SavedLoginsPage /> : null}
@@ -157,7 +154,7 @@ function useSignOut() {
   return { signingOut, signOut };
 }
 
-function AccountRoot({ open, fromClosed, ai, onOpen, onFeedback }: { open: boolean; fromClosed: boolean; ai: AiAccounts; onOpen: (page: Page) => void; onFeedback: () => void }) {
+function AccountRoot({ open, fromClosed, ai, onOpen }: { open: boolean; fromClosed: boolean; ai: AiAccounts; onOpen: (page: Page) => void }) {
   const c = useRn();
   const t = useT();
   const { user, isLoading } = useAuthSessionState();
@@ -165,12 +162,13 @@ function AccountRoot({ open, fromClosed, ai, onOpen, onFeedback }: { open: boole
   const discovery = useServerDiscovery();
   const selfHosted = useSelfHostedServer();
   const savedLogins = useSavedValuesTrust();
-  const workplace = useWorkplaceLabel();
   const { signingOut, signOut } = useSignOut();
 
   const signedIn = Boolean(user);
   const userName = user?.name?.trim() ?? "";
   const email = selfHosted ? t("mobile.selfHost.ownerOf", { name: discovery?.name ?? "" }) : (user?.email ?? "");
+  const activeTheme = theme.themes.find((th) => th.id === theme.selectedThemeId) ?? theme.themes[0];
+  const activePrimary = activeTheme ? resolveThemeColors(activeTheme, theme.resolvedColorMode === "dark").colors.primary : null;
 
   const confirmSignOut = async () => {
     const choice = await phoneSheet({
@@ -246,51 +244,33 @@ function AccountRoot({ open, fromClosed, ai, onOpen, onFeedback }: { open: boole
 
       {signedIn ? (
         <Rise i={i++} open={open} fromClosed={fromClosed}>
-          <box h={16} />
+          <Hairline space={18} />
+          <SectionLabel>{t("settings.tabs.ai")}</SectionLabel>
           <AiAccountRows ai={ai} onPlans={() => onOpen("subscription")} />
         </Rise>
       ) : null}
 
       <Rise i={i++} open={open} fromClosed={fromClosed}>
-        <Hairline space={12} />
+        <Hairline space={18} />
         <col gap={2}>
-          <MenuRow id="phone-account-devices" icon={Icons.stella.Monitor} name={t("devices.title")} meta={workplace} chevron onPress={() => onOpen("devices")} />
-          <MenuRow id="phone-account-settings" icon={Icons.stella.Settings} name={t("mobile.settings.title")} attention={signedIn && savedValuesNeedsAnswer(savedLogins)} chevron onPress={() => onOpen("settings")} />
-          <MenuRow
+          <NavRow
             id="phone-account-appearance"
-            icon={Icons.stella.Palette}
-            name={t("shell.accountMenu.theme")}
-            meta={t(`mobile.settings.appearance.${theme.colorMode}`)}
-            chevron
+            label={t("mobile.settings.appearanceSection")}
+            trailing={t(`mobile.settings.appearance.${theme.colorMode}`)}
+            trailingDot={activePrimary ? <box w={10} h={10} radius={radius.full} fill={activePrimary} shrink={false} /> : undefined}
             onPress={() => onOpen("appearance")}
           />
+          <NavRow id="phone-account-settings" label={t("mobile.settings.title")} attention={signedIn && savedValuesNeedsAnswer(savedLogins)} onPress={() => onOpen("settings")} />
         </col>
       </Rise>
 
       {signedIn ? (
         <Rise i={i++} open={open} fromClosed={fromClosed}>
-          <row mt={14} align="center" justify="between">
-            {selfHosted ? (
-              <box />
-            ) : (
-              <RowAction
-                id="phone-account-feedback"
-                tone="muted"
-                label={t("sidebar.feedback")}
-                onPress={() => {
-                  tapLight();
-                  onFeedback();
-                }}
-              />
-            )}
-            <RowAction
-              id="phone-account-sign-out"
-              tone="muted"
-              label={signingOut ? t("mobile.settings.signingOut") : t("mobile.settings.signOut")}
-              accessibilityLabel={t("mobile.settings.signOutLabel")}
-              disabled={signingOut}
-              onPress={() => void confirmSignOut()}
-            />
+          <Hairline space={18} />
+          <row id="phone-account-sign-out" role="button" label={t("mobile.settings.signOutLabel")} focusable={!signingOut} disabled={signingOut} minH={50} align="center" opacity={signingOut ? DISABLED : 1} {...PRESS} onPress={signingOut ? undefined : () => void confirmSignOut()}>
+            <text {...TEXT.navLabel} color={c.text} grow={1} maxLines={1}>
+              {signingOut ? t("mobile.settings.signingOut") : t("mobile.settings.signOut")}
+            </text>
           </row>
         </Rise>
       ) : null}
@@ -298,7 +278,7 @@ function AccountRoot({ open, fromClosed, ai, onOpen, onFeedback }: { open: boole
   );
 }
 
-function SettingsPage({ onOpen }: { onOpen: (page: Page) => void }) {
+function SettingsPage({ onOpen, onFeedback }: { onOpen: (page: Page) => void; onFeedback: () => void }) {
   const c = useRn();
   const t = useT();
   const signedIn = Boolean(useAuthSessionState().user);
@@ -427,7 +407,18 @@ function SettingsPage({ onOpen }: { onOpen: (page: Page) => void }) {
       </col>
 
       <Hairline space={18} />
-      <col gap={2}>
+      <SectionLabel>{t("mobile.settings.aboutSection")}</SectionLabel>
+      <col gap={2} mt={2}>
+        {signedIn && !selfHosted ? (
+          <NavRow
+            id="phone-account-feedback"
+            label={t("sidebar.feedback")}
+            onPress={() => {
+              tapLight();
+              onFeedback();
+            }}
+          />
+        ) : null}
         <NavRow id="phone-account-terms" label={t("mobile.settings.termsOfService")} external onPress={() => openExternalUrl(`${SITE_URL}/terms`)} />
         <NavRow id="phone-account-privacy" label={t("mobile.settings.privacyPolicy")} external onPress={() => openExternalUrl(`${SITE_URL}/privacy`)} />
       </col>
@@ -445,7 +436,7 @@ function SettingsPage({ onOpen }: { onOpen: (page: Page) => void }) {
               {...PRESS}
               onPress={busy ? undefined : () => void confirmDelete()}
             >
-              <text {...TEXT.navLabel} color={c.danger} grow={1} maxLines={1}>
+              <text {...TEXT.navLabel} color={c.text} grow={1} maxLines={1}>
                 {deleting ? t("mobile.settings.deletingAccount") : t("mobile.settings.deleteAccount")}
               </text>
             </row>

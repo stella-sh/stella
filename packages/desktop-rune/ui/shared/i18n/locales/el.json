@@ -5268,8 +5268,7 @@
       "automatic": "Αυτόματα",
       "thisComputer": "Αυτός ο υπολογιστής",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ενεργοποίηση υπολογιστή…",
-      "turnOn": "Ενεργοποίηση"
+      "enableComputer": "Ενεργοποίηση υπολογιστή…"
     },
     "stellaMenu": {
       "showPet": "Εμφάνιση συντρόφου",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Δεν ήταν δυνατή η κωδικοποίηση της εικόνας",
       "loadFailed": "Δεν ήταν δυνατή η φόρτωση της εικόνας για αντιγραφή"
-    },
-    "devicesPage": {
-      "worksOn": "Η Stella δουλεύει σε"
     }
   },
   "sidebar": {

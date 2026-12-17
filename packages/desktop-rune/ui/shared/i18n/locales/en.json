@@ -5356,8 +5356,7 @@
       "automatic": "Automatic",
       "thisComputer": "This computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Enable a computer…",
-      "turnOn": "Turn on"
+      "enableComputer": "Enable a computer…"
     },
     "stellaMenu": {
       "showPet": "Show pet",
@@ -5447,9 +5446,6 @@
     "mediaClipboard": {
       "encodeFailed": "Could not encode image",
       "loadFailed": "Could not load image for copy"
-    },
-    "devicesPage": {
-      "worksOn": "Stella works on"
     }
   },
   "sidebar": {

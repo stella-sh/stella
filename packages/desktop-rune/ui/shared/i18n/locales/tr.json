@@ -5268,8 +5268,7 @@
       "automatic": "Otomatik",
       "thisComputer": "Bu bilgisayar",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Bir bilgisayarı etkinleştir…",
-      "turnOn": "Aç"
+      "enableComputer": "Bir bilgisayarı etkinleştir…"
     },
     "stellaMenu": {
       "showPet": "Masaüstü arkadaşını göster",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Görsel kodlanamadı",
       "loadFailed": "Kopyalanacak görsel yüklenemedi"
-    },
-    "devicesPage": {
-      "worksOn": "Stella şurada çalışıyor"
     }
   },
   "sidebar": {

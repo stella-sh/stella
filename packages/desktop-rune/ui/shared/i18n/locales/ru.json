@@ -5356,8 +5356,7 @@
       "automatic": "Автоматически",
       "thisComputer": "Этот компьютер",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Включить компьютер…",
-      "turnOn": "Включить"
+      "enableComputer": "Включить компьютер…"
     },
     "stellaMenu": {
       "showPet": "Показать компаньона",
@@ -5447,9 +5446,6 @@
     "mediaClipboard": {
       "encodeFailed": "Не удалось закодировать изображение",
       "loadFailed": "Не удалось загрузить изображение для копирования"
-    },
-    "devicesPage": {
-      "worksOn": "Stella работает на"
     }
   },
   "sidebar": {

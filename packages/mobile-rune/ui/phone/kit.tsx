@@ -181,6 +181,9 @@ export function Hairline({ space = 22 }: { space?: number }) {
   return <box w="full" h={0.5} my={space} fill={c.border} opacity={0.8} />;
 }
 
+/** A usage bar's empty part. Its filled part is the text's colour, whatever is left. */
+export const trackFill = (c: RnColors) => alpha(c.text, c.dark ? 0.14 : 0.09);
+
 export function Dot({ size = 8 }: { size?: number }) {
   const c = useRn();
   return <box w={size} h={size} radius={radius.full} fill={c.accent} shrink={false} />;

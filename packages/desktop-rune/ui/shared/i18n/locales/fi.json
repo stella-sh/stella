@@ -5268,8 +5268,7 @@
       "automatic": "Automaattinen",
       "thisComputer": "Tämä tietokone",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Ota tietokone käyttöön…",
-      "turnOn": "Ota käyttöön"
+      "enableComputer": "Ota tietokone käyttöön…"
     },
     "stellaMenu": {
       "showPet": "Näytä kumppani",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Kuvaa ei voitu koodata",
       "loadFailed": "Kuvaa ei voitu ladata kopiointia varten"
-    },
-    "devicesPage": {
-      "worksOn": "Stella työskentelee täällä"
     }
   },
   "sidebar": {

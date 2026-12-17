@@ -5224,8 +5224,7 @@
       "automatic": "자동",
       "thisComputer": "이 컴퓨터",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "컴퓨터 사용 설정…",
-      "turnOn": "켜기"
+      "enableComputer": "컴퓨터 사용 설정…"
     },
     "stellaMenu": {
       "showPet": "펫 표시",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "이미지를 인코딩할 수 없습니다",
       "loadFailed": "복사할 이미지를 불러올 수 없습니다"
-    },
-    "devicesPage": {
-      "worksOn": "Stella가 작업하는 곳"
     }
   },
   "sidebar": {

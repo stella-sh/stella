@@ -5268,8 +5268,7 @@
       "automatic": "Automatisch",
       "thisComputer": "Dieser Computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Computer aktivieren…",
-      "turnOn": "Einschalten"
+      "enableComputer": "Computer aktivieren…"
     },
     "stellaMenu": {
       "showPet": "Begleiter anzeigen",
@@ -5359,9 +5358,6 @@
     "mediaClipboard": {
       "encodeFailed": "Bild konnte nicht kodiert werden",
       "loadFailed": "Bild konnte nicht zum Kopieren geladen werden"
-    },
-    "devicesPage": {
-      "worksOn": "Stella arbeitet auf"
     }
   },
   "sidebar": {

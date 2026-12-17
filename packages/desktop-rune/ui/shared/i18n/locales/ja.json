@@ -5224,8 +5224,7 @@
       "automatic": "自動",
       "thisComputer": "このコンピュータ",
       "deviceWithNote": "{name}、{note}",
-      "enableComputer": "コンピュータを有効にする…",
-      "turnOn": "オンにする"
+      "enableComputer": "コンピュータを有効にする…"
     },
     "stellaMenu": {
       "showPet": "ペットを表示",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "画像をエンコードできませんでした",
       "loadFailed": "コピーする画像を読み込めませんでした"
-    },
-    "devicesPage": {
-      "worksOn": "Stella が作業する場所"
     }
   },
   "sidebar": {

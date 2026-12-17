@@ -5312,8 +5312,7 @@
       "automatic": "Automat",
       "thisComputer": "Acest computer",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Activează un computer…",
-      "turnOn": "Activează"
+      "enableComputer": "Activează un computer…"
     },
     "stellaMenu": {
       "showPet": "Arată însoțitorul",
@@ -5403,9 +5402,6 @@
     "mediaClipboard": {
       "encodeFailed": "Imaginea nu a putut fi codificată",
       "loadFailed": "Imaginea nu a putut fi încărcată pentru copiere"
-    },
-    "devicesPage": {
-      "worksOn": "Stella lucrează pe"
     }
   },
   "sidebar": {

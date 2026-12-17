@@ -17,7 +17,7 @@ import { Icon } from "../../../../desktop-rune/ui/kit";
 import { alpha, fontSize, radius } from "../../../../desktop-rune/ui/theme";
 import { currentStorefront, isUsStorefront, refreshStorefront, useStorefront, US_STOREFRONT } from "../../../js/replace/ui/global/billing/store-checkout";
 import { glyph } from "../icons";
-import { Dot, Hairline, PrimaryButton, RowAction, rt, SectionLabel, Spinner, TEXT, TNUM, tapLight, useRn, type RnColors } from "../kit";
+import { Dot, Hairline, PrimaryButton, RowAction, rt, SectionLabel, Spinner, TEXT, TNUM, tapLight, trackFill, useRn, type RnColors } from "../kit";
 
 // The Subscription page: current plan and usage, then every plan with its price, subscribing
 // through checkout on the web for a US App Store storefront.
@@ -128,9 +128,8 @@ function deriveUsageMetrics(status: BillingStatus | null | undefined, plan: Bill
 
 const signedInStatus = (status: BillingStatus | undefined): status is BillingStatus => Boolean(status && status.authenticated && !status.isAnonymous);
 
-const trackFill = (c: RnColors) => alpha(c.text, c.dark ? 0.14 : 0.09);
 
-function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: number; danger: boolean }) {
+function UsageTrack({ metrics, height }: { metrics: Metrics; height: number }) {
   const c = useRn();
   const r = height / 2;
   // Avoid `clip` on a rounded track (even `clip={0}` inherits `radius` in Rune and spawns an
@@ -138,7 +137,7 @@ function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: num
   return (
     <row role="progressbar" label={`${Math.round(metrics.percent)}%`} h={height} radius={r} fill={trackFill(c)}>
       {/* Any use shows: a sliver at 1 % is narrower than the bar is tall, so it never drew (the label says "1% used"). */}
-      {metrics.percent > 0 ? <box w={`${metrics.percent}%`} minW={height} h="full" radius={r} fill={danger ? c.danger : c.text} /> : null}
+      {metrics.percent > 0 ? <box w={`${metrics.percent}%`} minW={height} h="full" radius={r} fill={c.text} /> : null}
       {metrics.heldPercent > 0 ? <box w={`${metrics.heldPercent}%`} h="full" radius={r} fill={c.textMuted} opacity={0.45} /> : null}
     </row>
   );
@@ -443,7 +442,7 @@ export function SubscriptionPage() {
                 {t("billing.v3.usage.percentUsed", { percent: `${usedPercent(metrics.used, metrics.limit)}%` })}
               </text>
             </row>
-            <UsageTrack metrics={metrics} height={5} danger={metrics.percent >= 100} />
+            <UsageTrack metrics={metrics} height={5} />
             <row wrap gap={10} justify="between">
               <text {...S.usageMuted} color={c.textMuted}>
                 {metrics.oneTime ? t("billing.v3.usage.oneTimeNote") : t("billing.v3.usage.resets", { date: formatReset(metrics.usage.monthlyResetsAt, locale) })}

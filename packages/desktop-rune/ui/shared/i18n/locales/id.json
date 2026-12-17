@@ -5224,8 +5224,7 @@
       "automatic": "Otomatis",
       "thisComputer": "Komputer ini",
       "deviceWithNote": "{name}, {note}",
-      "enableComputer": "Aktifkan komputer…",
-      "turnOn": "Aktifkan"
+      "enableComputer": "Aktifkan komputer…"
     },
     "stellaMenu": {
       "showPet": "Tampilkan pendamping",
@@ -5315,9 +5314,6 @@
     "mediaClipboard": {
       "encodeFailed": "Tidak dapat mengenkode gambar",
       "loadFailed": "Tidak dapat memuat gambar untuk disalin"
-    },
-    "devicesPage": {
-      "worksOn": "Stella bekerja di"
     }
   },
   "sidebar": {
