@@ -234,6 +234,20 @@ function psPrepare() {
 }
 
 // On the checked-out fork candidate: point the fork's PsychoScript pin at the line's target. True when it committed.
+// rune-psychoscript embeds precompiled PsychoScript bytecode (src/*.psbc, upstream 0534fcaef). Upstream builds it with its own
+// PsychoScript; the fork pins Stella's, whose bytecode format can differ, and then every Rune View fails to load ("Unsupported
+// module bytecode format"). Rebuild it with the fork's pin after every merge or PsychoScript move (Dec 17 catch-up).
+function psbcRefresh() {
+  if (!existsSync(join(CLONE, "crates/rune-psychoscript/examples/regen_psbc.rs"))) return false;
+  run("cargo", ["run", "-q", "-p", "rune-psychoscript", "--no-default-features", "--features", "compiler", "--example", "regen_psbc"], { cwd: CLONE, quiet: true });
+  const files = ["prelude.psbc", "prelude_stripped.psbc", "no_compiler_smoke_init.psbc"].map((f) => `crates/rune-psychoscript/src/${f}`);
+  if (!git(CLONE, "status", "--porcelain", "--", ...files)) return false;
+  git(CLONE, "add", "--", ...files);
+  git(CLONE, "commit", "--quiet", "-m", "rune-psychoscript: prelude bytecode rebuilt with Stella's PsychoScript pin");
+  say("rebuilt rune-psychoscript's prelude bytecode for the fork's PsychoScript");
+  return true;
+}
+
 function psBump(ps) {
   const cur = forkPsRev("HEAD");
   if (!cur || cur === ps.target) return false;
@@ -394,6 +408,7 @@ function merge() {
     }
   }
   psBump(ps);
+  psbcRefresh();
   const [base, target] = readFileSync(join(DIR, "merge-target"), "utf8").trim().split(" ");
   const { problems, notes, shaderChange } = checksAfterMerge(base, target);
   for (const n of notes) say(n);
