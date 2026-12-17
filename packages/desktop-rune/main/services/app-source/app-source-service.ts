@@ -317,6 +317,7 @@ type ForkAccess = {
 };
 
 const SHARE_BRANCH = "main";
+const SHARE_RECHECK_MS = 60 * 60_000;
 
 type SourceAccess = {
   owner: string | null;
@@ -737,8 +738,10 @@ export class AppSourceService {
   private access: SourceAccess | null = null;
   private knownOwner: string | null | undefined = undefined;
   private remotesUnsupported: string | null = null;
-  private shareUnsupported: string | null = null;
-  private shareMirror: { baseUrl: string; mirror: ShareMirror } | null = null;
+  /** A server found without shares, and when: asked again after SHARE_RECHECK_MS, as servers gain them by a deploy. */
+  private shareUnsupported: { baseUrl: string; at: number } | null = null;
+  private shareSupported: string | null = null;
+  private shareMirror: { baseUrl: string; owner: string; mirror: ShareMirror } | null = null;
   private forkBranch: string | null = null;
   private forkUnrelated = false;
   private shares = new Map<string, Share>();
@@ -7380,27 +7383,42 @@ export class AppSourceService {
    */
   private async shareAccess(cwd: string, ownChanges: boolean): Promise<ForkAccess | null> {
     const baseUrl = this.backendUrl();
-    if (!baseUrl || this.shareUnsupported === baseUrl || !this.options.hasConnectedAccount()) return null;
-    if (this.shareMirror?.baseUrl !== baseUrl) {
+    if (!baseUrl || !this.options.hasConnectedAccount()) return null;
+    const unsupported = this.shareUnsupported;
+    if (unsupported?.baseUrl === baseUrl && steadyNow() - unsupported.at < SHARE_RECHECK_MS) return null;
+    const owner = await this.currentOwner().catch(() => null);
+    if (!owner) return null;
+    if (this.shareMirror?.baseUrl !== baseUrl || this.shareMirror.owner !== owner) {
       this.shareMirror = {
         baseUrl,
+        owner,
         mirror: new ShareMirror({
+          owner,
           cwd,
           commonDir: await this.commonDir(cwd),
           baseUrl,
-          token: () => this.options.getAuthToken(),
+          // Nothing reaches the share once the computer is on another account: its token would open that account's share.
+          token: async () => ((await this.currentOwner().catch(() => null)) === owner ? this.options.getAuthToken() : null),
           upstreamRefs: [UPSTREAM_REF_PREFIX, RELEASE_NOTES_REFS, REFUSED_RELEASE_PREFIX],
           log: this.options.log,
         }),
       };
     }
     const mirror = this.shareMirror.mirror;
-    try {
-      if (!ownChanges && !(await mirror.hasContent())) return null;
-    } catch (error) {
-      if (!(error instanceof ShareUnsupported)) throw error;
-      this.shareUnsupported = baseUrl;
-      return null;
+    // Always ask once whether this server keeps shares: an account still on a fork would otherwise copy it to a share
+    // that isn't there on every sync.
+    if (!ownChanges || this.shareSupported !== baseUrl) {
+      try {
+        const manifest = await mirror.manifest();
+        this.shareSupported = baseUrl;
+        this.shareUnsupported = null;
+        if (!ownChanges && Object.keys(manifest.refs).length === 0) return null;
+      } catch (error) {
+        if (!(error instanceof ShareUnsupported)) throw error;
+        this.shareUnsupported = { baseUrl, at: steadyNow() };
+        this.shareSupported = null;
+        return null;
+      }
     }
     return { remote: mirror.dir, branch: SHARE_BRANCH, token: "", expiresAt: Number.POSITIVE_INFINITY, share: mirror };
   }
@@ -7422,7 +7440,7 @@ export class AppSourceService {
         const [name, sha] = line.split(" ");
         if (name && sha) refs[`${CHANGE_TAG_PREFIX}${name.slice(FORK_CHANGES_PREFIX.length)}`] = sha;
       }
-      await share.share.copyFork(refs, accountDeviceName());
+      await share.share.copyFork(refs, ["refs/heads/", CHANGE_TAG_PREFIX], accountDeviceName());
     } catch (error) {
       this.options.log("app-source.share-copy-failed", { message: errorMessage(error) });
     }

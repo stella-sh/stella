@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   APP_SOURCE_SHARE_PATH,
-  APP_SOURCE_SHARE_REFS_HEADER,
   APP_SOURCE_SHARE_SERVED_HEADER,
   type AppSourceShareManifest,
 } from "@stella/contracts/backend/app-source";
@@ -16,7 +16,6 @@ import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
  * upstream's history into every account (87-333 MB each in production); the share holds only the person's own work
  * (79 KB for the median account, 48 MB for the largest).
  */
-export const SHARE_MIRROR_DIR = "stella-share.git";
 const STATE_FILE = "stella-share.json";
 const COMPACT_AFTER_SEGMENTS = 16;
 const SHARED_REFS = ["refs/heads/", "refs/tags/"] as const;
@@ -32,6 +31,8 @@ export class ShareMoved extends Error {
 export class ShareUnsupported extends Error {}
 
 type Options = {
+  /** The account this mirror holds: one mirror per account, so a computer that changes account never mixes the two. */
+  owner: string;
   cwd: string;
   commonDir: string;
   baseUrl: string;
@@ -46,7 +47,7 @@ export class ShareMirror {
   private readonly stateFile: string;
 
   constructor(private readonly options: Options) {
-    this.dir = path.join(options.commonDir, SHARE_MIRROR_DIR);
+    this.dir = path.join(options.commonDir, `stella-share-${createHash("sha256").update(options.owner).digest("hex").slice(0, 16)}.git`);
     this.stateFile = path.join(this.dir, STATE_FILE);
   }
 
@@ -153,11 +154,6 @@ export class ShareMirror {
     return checked.code === 0 && !checked.stdout.includes(" missing");
   }
 
-  /** Whether the share has anything yet (a computer with no changes of its own still takes the others'). */
-  async hasContent(): Promise<boolean> {
-    return Object.keys((await this.manifest()).refs).length > 0;
-  }
-
   /** Starts an empty share from this computer's upstream version, as a new fork starts from upstream. */
   async seed(branch: string, upstreamTip: string) {
     await this.ensureDir();
@@ -192,11 +188,15 @@ export class ShareMirror {
     const body = made.code === 0 ? new Uint8Array(await fs.readFile(file)) : new Uint8Array();
     await fs.rm(file, { force: true });
     if (made.code !== 0 && !/empty bundle/i.test(made.stderr)) throw new Error(made.stderr.trim() || "git bundle failed");
-    const refsHeader = Buffer.from(JSON.stringify(refs)).toString("base64");
+    // Refs go in the body (one JSON line, then the bundle): an account with thousands of change tags outgrows a header.
+    const head = new TextEncoder().encode(`${JSON.stringify(refs)}\n`);
+    const payload = new Uint8Array(head.byteLength + body.byteLength);
+    payload.set(head);
+    payload.set(body, head.byteLength);
     const response = await this.request(`?base=${state.gen}${compact ? "&replace=1" : ""}`, {
       method: "POST",
-      headers: { [APP_SOURCE_SHARE_REFS_HEADER]: refsHeader, "x-stella-device": encodeURIComponent(device) },
-      body,
+      headers: { "content-type": "application/x-stella-share", "x-stella-device": encodeURIComponent(device) },
+      body: payload,
     });
     if (response.status === 409) {
       const { gen } = (await response.json().catch(() => ({ gen: -1 }))) as { gen: number };
@@ -211,10 +211,14 @@ export class ShareMirror {
     return true;
   }
 
-  /** Makes the share a copy of the account's fork as this computer last fetched it (accounts that still have one). */
-  async copyFork(refs: Record<string, string>, device: string): Promise<boolean> {
+  /**
+   * Makes the share's refs under `replaced` exactly the account's fork as this computer last fetched it (accounts that
+   * still have one); refs elsewhere in the share (update results another computer shared) stay.
+   */
+  async copyFork(refs: Record<string, string>, replaced: readonly string[], device: string): Promise<boolean> {
     await this.sync();
-    await this.setRefs(refs);
+    const kept = Object.entries(await this.localRefs()).filter(([name]) => !replaced.some((prefix) => name.startsWith(prefix)));
+    await this.setRefs({ ...Object.fromEntries(kept), ...refs });
     try {
       return await this.publish(device);
     } catch (error) {
