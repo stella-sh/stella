@@ -5908,6 +5908,7 @@ const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown
       conversationId: payload.conversationId,
       clientMsgId: `ulr-${key}`,
       prompt: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+      userTurn: true,
     });
   } catch (error) {
     const exhausted = !payload.requestId && (
@@ -6119,6 +6120,7 @@ const resolveSafeguard = async (
       clientMsgId: `sgc-${args.requestId}`.slice(0, 64),
       prompt: SAFEGUARD_CONTINUE_PROMPT,
       execution: selectCloudModel(ctx, card.pick),
+      userTurn: true,
     });
   }
   return { card };
@@ -6149,6 +6151,7 @@ const switchOwnModel = async (ctx: OwnerContext, raw: unknown): Promise<{ label:
       clientMsgId: `swm-${(await sha256Hex(`${args.conversationId}\0${args.requestId}`)).slice(0, 48)}`,
       prompt: args.brief,
       execution: selected,
+      userTurn: true,
     });
   }
   return { label: pick, execution: selected };

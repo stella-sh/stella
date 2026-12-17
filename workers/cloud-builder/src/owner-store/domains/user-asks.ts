@@ -1592,6 +1592,7 @@ const deliverLateAnswer = async (
     conversationId: row.conversation_id,
     clientMsgId: `ask-late:${askId}`.slice(0, 64),
     prompt,
+    userTurn: true,
   });
 };
 

@@ -64,6 +64,8 @@ export type ChatTurnRequest = {
   source?: CloudTurnSource;
   title?: string;
   hiddenMessage?: boolean;
+  /** Hidden, yet ordered as the user's turn: their own action (a button, a late answer, a resume after a usage limit) or the carry-on after Stella switched model. */
+  userTurn?: boolean;
   clientMsgId: string;
   originUserMessageId?: string;
   locale?: string;
