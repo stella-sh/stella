@@ -422,11 +422,17 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           simulateSafeguardBlocks:
             (this.env as { STELLA_TEST_ACCOUNTS?: string })
               .STELLA_TEST_ACCOUNTS === "1",
+          hostedHistory: async (threadId, args) => {
+            const host = this.helpers.route(threadId);
+            const ownerId = this.journal.ownerId();
+            if (!host || !ownerId || host.ownerId !== ownerId || host.ownerGeneration !== this.ownerGeneration) return undefined;
+            return await this.helpers.stub(host).readHostedHistory(host, threadId, args);
+          },
           sessionHistory: async (conversationId, query) => {
             const ownerId = this.journal.ownerId();
             if (!ownerId) throw new Error("history is unavailable in this session.");
             const request = { ...query, forModel: true };
-            if (conversationId === this.conversationId()) return await this.runHistoryOp(request);
+            if (!this.helpers.binding && conversationId === this.conversationId()) return await this.runHistoryOp(request);
             return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId))).queryHistory(ownerId, request);
           },
           archivedEntries: {
@@ -628,7 +634,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     );
     const runtime = await this.piRuntime;
     await runtime.open();
-    if (!this.agentsView) {
+    if (!this.helpers.binding && !this.agentsView) {
       this.agentsView = { pi: [], owner: [] };
       this.refreshAgentsSoon();
     }
@@ -957,7 +963,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             .catch(() => undefined),
         sessionHistory: async (conversationId, query) => {
           const request = { ...query, forModel: true };
-          if (conversationId === this.conversationId()) return await this.runHistoryOp(request);
+          if (!this.helpers.binding && conversationId === this.conversationId()) return await this.runHistoryOp(request);
           return await releasingStub(this.env.ORCHESTRATOR_SESSIONS.getByName(conversationName(conversationId))).queryHistory(input.ownerId, request);
         },
         dispatch: {
@@ -1502,7 +1508,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     const host = this.helpers.route(input.threadId, input);
     if (host) return await this.helpers.stub(host).probeHostedRun(host, input);
     if (
-      !this.piRuntime &&
+      !this.helpers.binding && !this.piRuntime &&
       (await this.ctx.storage.get<string>(AGENT_RUNTIME_KEY)) !== "pi" &&
       !(await this.ctx.storage.get<boolean>(PI_LIVE_KEY))
     ) {
@@ -1519,7 +1525,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     const host = this.helpers.route(input.threadId, input);
     if (host) return await this.helpers.stub(host).controlHostedRun(host, input);
     if (
-      !this.piRuntime &&
+      !this.helpers.binding && !this.piRuntime &&
       (await this.ctx.storage.get<string>(AGENT_RUNTIME_KEY)) !== "pi" &&
       !(await this.ctx.storage.get<boolean>(PI_LIVE_KEY))
     ) {
@@ -1565,6 +1571,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       return Object.keys(current).length;
     });
     if (left > 0) await this.armAlarmNoLaterThan(Date.now() + PI_WAKE_RECHECK_EVERY_MS);
+  }
+
+  async readHostedHistory(threadId: string, args: Record<string, unknown>): Promise<unknown> {
+    return await (await this.openPiRuntime(this.piGatewayOrigin())).threadHistory(threadId, args);
   }
 
   protected async piHeartbeat(): Promise<void> {

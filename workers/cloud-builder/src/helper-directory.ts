@@ -110,12 +110,14 @@ export class HelperDirectory {
       !this.ctx.id.equals(this.sessions.idFromName(helperHostName(address)))) {
       throw new Error("Incorrect helper host.");
     }
-    await this.ctx.blockConcurrencyWhile(async () => {
+    // A stale envelope is an ordinary refusal, not an exception through
+    // blockConcurrencyWhile (which would reset every sibling on the host).
+    const accepted = await this.ctx.blockConcurrencyWhile(async () => {
       const storage = this.ctx.storage;
       const bound = this.binding;
-      if (this.closed || (bound && !sameHost(address, bound))) throw new Error("Helper host is closed.");
+      if (this.closed || (bound && !sameHost(address, bound))) return false;
       if (!storage.kv.get(MEMBER + threadId)) {
-        if (!(await this.root(address).confirmHelperHost(address, threadId))) throw new Error("Stale helper route.");
+        if (!(await this.root(address).confirmHelperHost(address, threadId).catch(() => false))) return false;
         if (!bound) storage.kv.put(HOST_BINDING, address);
         storage.kv.put(MEMBER + threadId, true);
       }
@@ -127,7 +129,9 @@ export class HelperDirectory {
           storage.kv.put(deliveryKey(INBOX, threadId, attemptGeneration), { address, input } satisfies Start);
         }
       });
+      return true;
     });
+    if (!accepted) throw new Error("Stale or unavailable helper route.");
   }
 
   check(address: HelperHost, identity: Identity, threadId?: string): void {
@@ -156,10 +160,13 @@ export class HelperDirectory {
     return this.ctx.storage.kv.get<Start>(deliveryKey(PENDING, thread, generation));
   }
 
-  async rearm(): Promise<void> {
-    if (this.closed) return;
+  get pendingDelivery(): boolean {
     const prefix = this.binding ? INBOX : PENDING;
-    if ([...this.ctx.storage.kv.list({ prefix, limit: 1 })].length) await this.arm(RETRY_MS);
+    return [...this.ctx.storage.kv.list({ prefix, limit: 1 })].length > 0;
+  }
+
+  async rearm(): Promise<void> {
+    if (!this.closed && this.pendingDelivery) await this.arm(RETRY_MS);
   }
 
   async drain(start: (input: PiThreadStart) => Promise<void>): Promise<void> {

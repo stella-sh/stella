@@ -437,6 +437,7 @@ export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "sa
 export type PiRuntimeOptions = {
   acquireHelperPermit: (signal: AbortSignal) => Promise<() => void>;
   helperHost?: import("./helper-host-name.js").HelperHost;
+  hostedHistory?(threadId: string, args: Record<string, unknown>): Promise<unknown>;
   depthRecovery: import("./orchestrator/depth-recovery.js").DepthRecovery;
   storage: DurableObjectStorage;
   bridgeScope: string;
@@ -2539,6 +2540,10 @@ export class PiConversationRuntime {
     args: Record<string, unknown>,
     options: { agentsOnly?: boolean } = {},
   ): Promise<unknown> {
+    if (!threadId && args.op !== "threads" && typeof args.thread === "string" && args.thread.trim()) {
+      const hosted = await this.#options.hostedHistory?.(args.thread.trim(), args);
+      if (hosted !== undefined) return hosted;
+    }
     const { harness, agents } = await this.open();
     const archive = this.#options.archivedEntries;
     return await agents.threadHistory(

@@ -109,6 +109,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
   protected async hasMaintenanceDebt(): Promise<boolean> {
     return (
       this.depthRecovery.waiting ||
+      this.helpers.pendingDelivery || this.helperPermits.pending ||
       (await this.hasOwnerFenceLeaseRetirementDebt()) ||
       (await this.hasOwnerEventDebt())
     );

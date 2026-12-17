@@ -174,6 +174,11 @@ export class HelperPermits {
     await this.directory.arm(PROBE_MS);
   }
 
+  get pending(): boolean {
+    const kv = this.ctx.storage.kv;
+    return [HELD, ORDER].some(prefix => [...kv.list({ prefix, limit: 1 })].length > 0);
+  }
+
   async reconcile(): Promise<void> {
     if (this.directory.binding || this.directory.closed || !HELPER_MODEL_PERMITS) return;
     const holders = this.holders();

@@ -95,6 +95,11 @@ export class OrchestratorSession extends DurableObject<Env> {
     return (await this.implementation).helperPermits.grant(id);
   }
 
+  async readHostedHistory(host: HelperHost, threadId: string, args: Record<string, unknown>): Promise<unknown> {
+    this.helpers.check(host, host, threadId);
+    return await (await this.loadImplementation()).readHostedHistory(threadId, { ...args, thread: threadId });
+  }
+
   async hostedToolRequest(host: HelperHost, request: Request): Promise<Response> {
     this.helpers.check(host, host);
     return await (await this.loadImplementation()).fetch(request);
