@@ -52,6 +52,8 @@ export type OwnerGateAdmitInput = {
   deferCloudSandboxCheck?: boolean;
   /** Only the Pi run mints a managed model capability, not its dispatch or thread. */
   managedAgentRun?: boolean;
+  /** Eligibility only: a Pi dispatch has no container or model reservation of its own. */
+  piPreflight?: true;
   now?: number;
 };
 
@@ -72,7 +74,7 @@ export type OwnerGateRefusal = {
 };
 
 export type OwnerGateAdmission =
-  | { ok: true; snapshot: OwnerSnapshot; replayed: boolean }
+  | { ok: true; snapshot: OwnerSnapshot; replayed: boolean; preflightOnly?: true }
   | OwnerGateRefusal;
 
 export type OwnerGateAdmissionWithLease =

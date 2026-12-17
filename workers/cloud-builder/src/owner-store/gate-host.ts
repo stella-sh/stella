@@ -363,6 +363,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
           env: deps.env,
           ownerGateAdmit: async (admit) =>
             await deps.admit({
+              ...(admit.piPreflight ? { piPreflight: true } : {}),
               lane: "agent",
               turnId: admit.turnId,
               conversationId: admit.conversationId,
