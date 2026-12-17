@@ -303,7 +303,7 @@ export const fetchClaudeCloudProfile = async (
   try {
     const response = await fetch(CLAUDE_PROFILE_URL, {
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "Cache-Control": "no-cache" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status };
