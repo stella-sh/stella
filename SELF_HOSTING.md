@@ -216,11 +216,13 @@ bunx wrangler r2 bucket cors set stella-v2-media-dev --file r2-cors.json --force
 
 **R2 API token (optional):** with `R2_ACCESS_KEY_ID` and
 `R2_SECRET_ACCESS_KEY` set, drive and media files move with presigned URLs
-straight to R2, which is faster for large files. Without them the Worker
-serves the same files through its R2 bindings. To add one: Dashboard → R2 →
-Manage API tokens → create one with Object Read & Write on the drive and media
-buckets, and set both secrets on cloud-builder (1.4). Through the Worker a
-single file is limited to 100 MB.
+straight to R2, which is faster for large files, and deleting a workspace also
+cancels unfinished uploads it never recorded. Without them the Worker serves
+the same files through its R2 bindings. To add one: Dashboard → R2 → Manage
+API tokens → create one with Object Read & Write on the drive, media and
+worlds buckets, and set both secrets on cloud-builder (1.4). Without the
+worlds bucket, workspace deletion logs `world_multipart_listing_skipped`
+with `http_403`. Through the Worker a single file is limited to 100 MB.
 
 Artifacts needs nothing up front: the namespace is created when you first
 publish the app source (1.7). Containers need nothing either: the first
