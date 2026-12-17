@@ -218,7 +218,7 @@ export const createBootstrapServices = (options) => {
         onCouldSendChanged: () => telemetryOptInChanged.broadcast(options.getAllWindows()),
         stellaDataDirPath: config.stellaDataDirPath,
         environment: config.telemetryEnvironment,
-        isSignedIn: async () => Boolean((await authService.getAuthToken())?.trim()),
+        isSignedIn: async () => await authService.getAuthToken().then(Boolean, () => true),
         hasAccount: () => authService.getHostHasConnectedAccount(),
         isSelfHosted: () => Boolean(launcherServerId()),
         getStellaAppDir: () => state.appSourceService?.runningAppDir ?? state.stellaAppDir ?? config.stellaAppDir,

@@ -952,6 +952,7 @@ export class StellaRuntimeHost {
       deviceName: hostname().trim().slice(0, 96) || undefined,
       platform: process.platform,
       getAuthToken: () => this.getConfiguredHostAuthToken(),
+      refreshAuthToken: () => this.forceHostAuthToken(),
       onRegistered: () => {
         void this.claimDeviceIdentitySuccession();
       },

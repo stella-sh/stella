@@ -738,10 +738,9 @@ export const createSystemApi = (options) => {
             },
             /** @type {(payload?: { forceRefresh?: boolean }) => string | null | Promise<string | null>} */
             getAuthToken: async (payload) => {
-                return await options.authService.getAuthToken({
-                    forceRefresh: payload?.forceRefresh === true,
-                    allowStale: false,
-                });
+                return await options.authService
+                    .getAuthToken({ forceRefresh: payload?.forceRefresh === true })
+                    .catch(() => null);
             },
             /** @type {() => OkResult | Promise<OkResult>} */
             revokeAuthSessions: async () => {

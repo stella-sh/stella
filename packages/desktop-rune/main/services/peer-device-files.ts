@@ -107,7 +107,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     signal?: AbortSignal,
   ): Promise<Response> => {
     const baseUrl = base();
-    const token = await deps.getAuthToken().catch(() => null);
+    const token = await deps.getAuthToken();
     const ownDeviceId = deps.getDeviceId();
     if (!baseUrl || !token || !ownDeviceId) {
       throw new PeerDeviceFileError(
