@@ -115,8 +115,6 @@ export type WorkingIndicatorToolPose = Exclude<
 export const WORKING_INDICATOR_TOOL_POSES: readonly WorkingIndicatorToolPose[] =
   ["working", "writing", "searching", "reading"];
 
-export const WORKING_INDICATOR_POSE_ROTATE_MS = 6000;
-
 const hashSeed = (seed: string): number => {
   let hash = 2166136261;
   for (let index = 0; index < seed.length; index += 1) {

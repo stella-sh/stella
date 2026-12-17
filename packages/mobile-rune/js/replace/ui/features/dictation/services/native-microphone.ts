@@ -4,6 +4,7 @@
 // (AudioContext and worklets don't exist in JavaScriptCore).
 
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { recordingEnded, recordingStarted } from "../../../../../audio-host";
 import { onPhoneEvent, phonePost, phoneRequest, PhoneRequestError } from "../../../../../../ui/native/app";
 
 const DRAIN_TIMEOUT_MS = 500;
@@ -35,7 +36,11 @@ const pcmOf = (b64: string): Int16Array => {
 const subscribe = () => {
   if (subscribed) return;
   subscribed = true;
-  onPhoneEvent<MicEvent>("mic", (e) => captures.get(e.gen)?.handle(e));
+  onPhoneEvent<MicEvent>("mic", (e) => {
+    // Even a discarded capture stays silent through the microphone's final buffer.
+    if (e.kind === "ended" || e.kind === "failed") recordingEnded(e.gen);
+    captures.get(e.gen)?.handle(e);
+  });
 };
 
 /**
@@ -92,8 +97,11 @@ export class NativeCapture {
     const capture = new NativeCapture(gen, handlers);
     captures.set(gen, capture);
     try {
-      await phoneRequest("mic.start", { gen });
+      const started = phoneRequest("mic.start", { gen });
+      recordingStarted(gen);
+      await started;
     } catch (error) {
+      recordingEnded(gen);
       captures.delete(gen);
       if (error instanceof PhoneRequestError && error.code === "superseded") return null;
       throw error instanceof Error ? error : new Error(String(error));

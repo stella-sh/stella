@@ -167,6 +167,9 @@ object App : Engine.Callbacks {
       "caches" to appContext.cacheDir.path,
       "tmp" to File(appContext.cacheDir, "tmp").also { it.mkdirs() }.path,
       "platform" to "android",
+      "musicOverlap" to true,
+      "subtargetAtlasUpdates" to true,
+      "runePageV1" to true,
       "osVersion" to Build.VERSION.RELEASE,
       "model" to Build.MODEL,
       "scale" to dm.density.toDouble(),
@@ -279,10 +282,10 @@ object App : Engine.Callbacks {
 
   /** Messages from the engine for the native side (main thread). */
   fun native(m: JSONObject) {
-    if (BuildConfig.STELLA_DEV && traceNative) AppLog.write("debug", "native ${m.toString().take(300)}")
+    if (BuildConfig.STELLA_DEV && traceNative && m.optString("t") != "webDriveMedia") AppLog.write("debug", "native ${m.toString().take(300)}")
     when (m.optString("t")) {
       "field", "place", "hideField", "fieldGone", "setText", "select", "focusField", "blurField" -> NativeFields.handle(m)
-      "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad" -> NativeWebViews.handle(m)
+      "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad", "webDriveMedia" -> NativeWebViews.handle(m)
       "haptic" -> haptic(m.optString("kind"))
       "a11yDirty" -> rune?.accessibility?.dirty()
       "cmd" -> command(m)

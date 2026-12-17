@@ -18,6 +18,7 @@ import android.view.inputmethod.InputConnectionWrapper
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
@@ -69,6 +70,7 @@ object NativeWebViews {
 
   /** Takes only the touches that land on the page itself: where Rune draws over it, the touch is Rune's. */
   private class PageView(context: android.content.Context, val n: Int) : WebView(context) {
+    val media = WebDriveMedia()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var downX = 0f
     private var downY = 0f
@@ -251,6 +253,7 @@ object NativeWebViews {
           RectF(v[0], v[1], v[0] + v[2], v[1] + v[3]) to floatArrayOf(v[4], v[5], v[6], v[7])
         }
       }
+      "webDriveMedia" -> pages[n]?.view?.media?.grant(m)
       "webEval" -> pages[n]?.view?.evaluateJavascript(m.optString("js"), null)
       "webLoad" -> {
         val page = pages[n] ?: return
@@ -267,6 +270,7 @@ object NativeWebViews {
   private fun gone(n: Int) {
     val page = pages.remove(n) ?: return
     page.view?.let { view ->
+      view.media.clear()
       view.stopLoading()
       view.webViewClient = WebViewClient()
       if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -383,6 +387,7 @@ object NativeWebViews {
     val html = if (m.has("html") && !m.isNull("html")) m.optString("html") else null
     if (html != null) {
       if (html != page.html) {
+        view.media.clear()
         page.html = html
         page.url = null
         // Without document-start scripts, the bridge and the preload lead the page itself.
@@ -391,7 +396,8 @@ object NativeWebViews {
       }
     } else {
       val s = m.optString("url").ifEmpty { return }
-      if (s == page.url) return
+      if (s == page.url || WebDriveMedia.owns(Uri.parse(s))) return
+      view.media.clear()
       page.url = s
       page.html = null
       view.loadUrl(s)
@@ -435,7 +441,7 @@ object NativeWebViews {
     } else {
       view.addJavascriptInterface(Host(n), "StellaWebHost")
     }
-    view.webViewClient = Client(n)
+    view.webViewClient = Client(n, view.media)
     view.webChromeClient = object : WebChromeClient() {
       override fun onReceivedTitle(v: WebView, title: String?) {
         if (!title.isNullOrEmpty() && title != "about:blank") event(n, JSONObject().put("e", "title").put("title", title))
@@ -485,8 +491,12 @@ object NativeWebViews {
     )
   }
 
-  private class Client(val n: Int) : WebViewClient() {
+  private class Client(val n: Int, val media: WebDriveMedia) : WebViewClient() {
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+      if (WebDriveMedia.owns(request.url)) media.intercept(request) else null
+
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+      media.clear()
       (view as? PageView)?.forgetInput()
       event(n, JSONObject().put("e", "load").put("phase", "started").put("url", url ?: "about:blank"))
     }
@@ -497,11 +507,13 @@ object NativeWebViews {
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+      media.clear()
       rendererGone(n, view, detail.didCrash())
       return true
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+      if (WebDriveMedia.owns(request.url)) return true
       if (!request.isForMainFrame || !request.hasGesture()) return false
       val url = request.url
       if (sameDocument(url, view.url)) return false

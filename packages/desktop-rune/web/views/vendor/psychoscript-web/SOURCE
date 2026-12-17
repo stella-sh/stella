@@ -1,0 +1,7 @@
+stella-web b2426c4a251e537671764f0d70bf5a333e831d85
+rust-tree 1ea8a48344429cef2b274499e49bbee2bcf21f7d
+web-tree 1964539809c3e872a2b890aa6c39a3ea130a3cbb
+toolchain rustc 1.99.1 (58cf8f9c3 2026-10-13)
+wasm-bindgen 0.2.130
+wasm-opt binaryen version_133
+sha256 156c50419ea89d587c2ec22dcad96b7ab7212acd3d1346923212ede45928e243

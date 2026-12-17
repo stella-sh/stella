@@ -9,6 +9,13 @@ const G = 2;
 const LEAD = 14;
 export const LAND_MS = 420;
 export const MIN_DRAW_MS = 33;
+/** A flowing trace redraws at most this often. */
+export const FLOW_DRAW_MS = 40;
+/** How fast a flowing trace's ripple runs, in radians a second (its crests travel toward now). */
+const FLOW_RATE = 1.2;
+/** How much more a flowing trace sways and swells where the task was busy; quiet stretches stay flat at any flow. */
+const FLOW_SWAY = 0.35;
+const FLOW_SWELL = 0.12;
 const LEVELS = 32;
 const PACE_SCALE = 0.4;
 
@@ -83,7 +90,10 @@ export type InkScene = {
   now: number;
 };
 
-export type InkLook = { ink: string; dim: number; seed: number; w: number; h: number };
+/** `phase` (a flowing trace): its ripple's position, from `flowPhase`; absent, the trace lies as it stopped. */
+export type InkLook = { ink: string; dim: number; seed: number; w: number; h: number; phase?: number };
+
+export const flowPhase = (nowMs: number): number => (nowMs / 1000) * FLOW_RATE;
 
 export const inkPaths = (scene: InkScene, look: InkLook): InkPath[] => {
   const { w, h, dim } = look;
@@ -133,8 +143,14 @@ export const inkPaths = (scene: InkScene, look: InkLook): InkPath[] => {
     if (k < from || off[k] !== 0) continue;
     const p = press(near[k]!);
     const sway = sat(wide[k]!, 0.12) * ease(toOff[k]! / RAMP);
-    y[k] = cy + sway * Math.sin(at[k]! * 0.7 + look.seed);
-    half[k] = (0.45 + 6 * p) * ease((x[k]! + 1) / 16);
+    const phase = look.phase;
+    if (phase === undefined) {
+      y[k] = cy + sway * Math.sin(at[k]! * 0.7 + look.seed);
+      half[k] = (0.45 + 6 * p) * ease((x[k]! + 1) / 16);
+    } else {
+      y[k] = cy + sway * (1 + FLOW_SWAY) * Math.sin(at[k]! * 0.7 + look.seed - phase);
+      half[k] = (0.45 + 6 * p) * (1 + FLOW_SWELL * sway * Math.sin(at[k]! * 1.1 + look.seed * 1.3 - phase * 1.4)) * ease((x[k]! + 1) / 16);
+    }
     level[k] = Math.round(clamp01(wet(quiet, near[k]!) * dim) * LEVELS) / LEVELS;
   }
   const byLevel = new Map<number, string>();
@@ -202,6 +218,9 @@ export const inkPaths = (scene: InkScene, look: InkLook): InkPath[] => {
 };
 
 const TIP = 1 - 1e-3;
+
+/** A flowing scene's now: the clock's own place in its slot, never behind the newest data. */
+export const liveNow = (scene: InkScene, clockMs: number): number => Math.max(clockMs / TRACE_SLOT_MS, scene.now - 1);
 
 export const sceneOf = (trace: TaskTrace, state: InkState, nowSlot: number, startedAtMs: number | null | undefined): InkScene => {
   const last = Math.floor(trace.at / TRACE_SLOT_MS);

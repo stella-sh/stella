@@ -1,4 +1,5 @@
 import tseslint from "typescript-eslint";
+import reactHooks from "eslint-plugin-react-hooks";
 import stella from "./eslint/theme-tokens.js";
 
 export default tseslint.config(
@@ -44,6 +45,13 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // A hook after an early return or under a condition is React error #310 ("Stella couldn't open"
+    // on the phone, ota-120-b). Also run over the phone's own UI by `bun run lint:hooks`.
+    files: ["ui/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: { "react-hooks/rules-of-hooks": "error" },
   },
   {
     files: ["ui/looks/**/*.{ts,tsx}"],

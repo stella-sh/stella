@@ -40,6 +40,7 @@ import { dismissLaunchSplash } from "../../shell/launch-splash";
 import { ShellTopBarFull } from "../../shell/ShellTopBarFull";
 import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
+import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
 import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
@@ -483,7 +484,9 @@ export function RootLayout() {
         {platformCapabilities.nativeBridges && platformCapabilities.onboarding ? (
           <UsageNudges />
         ) : null}
-        <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        <FileAudioHost key={accountScope}>
+          <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        </FileAudioHost>
       </ChatRuntimeProvider>
     </>
   );
@@ -656,6 +659,9 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   // chat drawn (under the viewer) so its composer paints over the viewer. Shown and hidden at once,
   // or the composer would fade in over a viewer that is already there.
   const phone = onPhone();
+  // onPhone() is fixed for the process, so the viewer hook runs on every render or on none (the
+  // desktop's root doesn't re-render on each file opened).
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const composerOverViewer = phone && Boolean(useFileViewer().fileId);
   return (
     <>

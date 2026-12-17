@@ -521,6 +521,8 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   // above the viewer, so a draft, its attachments and a dictation in progress are the same there.
   // The viewer is a window layer (`fixed`), so the composer is raised over the window's layers
   // where it rests, above the tab bar, keeping its place in the tree.
+  // onPhone() is fixed for the process, so the viewer hook runs on every render or on none.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const overViewer = onPhone() && Boolean(useFileViewer().fileId);
   // Over a viewer opened from another tab only the composer is drawn, not this chat's messages.
   // Nor are they once a viewer opened from the chat has landed and covers them: drawn under it,
@@ -553,7 +555,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
-  const scrollButtonHidden = assistantReplyPeek.visible || timelineAway || scroll.isOpeningScroll || Boolean(focus) || Boolean(people);
+  const scrollButtonHidden = assistantReplyPeek.visible || overViewer || lightboxCovers || scroll.isOpeningScroll || Boolean(focus) || Boolean(people);
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
     [dismissReplyPeek, jumpToBottom, replyPeekText, replyPeekVisible],
@@ -579,7 +581,9 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
+          {/* Pulling a viewer down reveals the chat before it closes. Let it paint, but keep
+              the timeline out of gesture targeting until dismissal, without blocking the composer. */}
+          <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} inert={overViewer} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll || Boolean(people)} inert={Boolean(focus) || Boolean(people)}>
               {/* The hidden welcome and inline Views keep their place, not their animation clocks. */}
               <CoveredSurface covered={Boolean(people)}>
@@ -596,6 +600,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
                     hasNewerMessages={conversation.history.hasNewerMessages}
                     isLoadingOlder={conversation.history.isLoadingOlder}
                     isLoadingHistory={conversation.history.isInitialLoading}
+                    isOpeningHistory={conversation.history.isOpening}
                     onLoadOlder={conversation.history.loadOlder}
                     historyNotice={conversation.history.notice}
                     list={list}

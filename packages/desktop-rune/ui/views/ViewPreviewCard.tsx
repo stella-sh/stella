@@ -9,9 +9,10 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import { HtmlViewFrame, isFramePage, nativeHtmlViews, phonePlatform, type FramePage } from "./HtmlViewFrame";
+import { RunePageFrame } from "./RunePageFrame";
 import type { ViewSnapshot } from "@stella/views/session";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDriveOpener } from "./view-drive-access";
 import { onPhone, usePhoneSafeTop } from "../shell/phone";
 import { PHONE_TOPBAR_H } from "../shell/metrics";
 import { useComposerAreaTop } from "../shell/workspace-stage/viewer-geometry";
@@ -159,8 +160,9 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // view tiles composites one quad per tile rather than every scaled node in it.
   const [settled, setSettled] = useState(() => stills.has(key));
   const [failed, setFailed] = useState(false);
-  const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
-  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
+  const [rune, setRune] = useState<ViewSnapshot | null>(null);
+  const [page, setPage] = useState<FramePage | null>(null);
+  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: phonePlatform() ?? "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const active = useRetainedSurfaceActive();
@@ -176,6 +178,8 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     setStill(next);
     setSettled(next !== null);
     setFailed(false);
+    setRune(null);
+    setPage(null);
   }, [key, version]);
   useEffect(() => {
     if (!onScreen) return;
@@ -215,14 +219,25 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       release = null;
     };
     const running = Boolean(views.snapshot(filePath)?.tree);
+    let pad = DESIGN_PAD;
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
-      if (snapshot.html && !snapshot.tree) {
-        setPage(snapshot as ViewSnapshot & { html: string });
+      setRune(snapshot.rune ? snapshot : null);
+      if (snapshot.rune) {
+        setPage(null);
+        return;
+      }
+      if (isFramePage(snapshot)) {
+        setPage(snapshot);
         return;
       }
       if (!snapshot.tree) {
         if (snapshot.problem) setFailed(true);
         return;
+      }
+      setPage(null);
+      if (!running && pad && typeof snapshot.tree === "object" && snapshot.tree.t === "Rune") {
+        pad = 0;
+        views.viewport(filePath, DESIGN_W, DESIGN_H);
       }
       last = snapshot.tree;
       lastHash = snapshot.sourceHash ?? null;
@@ -232,7 +247,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         timer = setTimeout(finish, SETTLE_MS);
       }
     }, { still: true });
-    if (!running) views.viewport(filePath, DESIGN_W - DESIGN_PAD * 2, DESIGN_H - DESIGN_PAD * 2);
+    if (!running && pad) views.viewport(filePath, DESIGN_W - pad * 2, DESIGN_H - pad * 2);
     return () => {
       if (timer) clearTimeout(timer);
       release?.();
@@ -242,6 +257,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
+  // Games use the WebView even on newer phones, with a short settle window.
   // A phone engine without `<htmlpage>` (the 1.1.9 binary) has no engine page to draw a still
   // with: its WebView shows the page, laid out at the still's width and scaled to the tile, with
   // calls refused. The WebView leaves out whatever Rune
@@ -250,7 +266,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // page, which comes only once the page has shown: the engine hides a native view whose every
   // probe point finds something else on top until it has once found the view itself there
   // (mobile native.rs check_covers); after that an element in its own layer doesn't hide it.
-  const phonePage = page && onScreen && onPhone() && !nativeHtmlViews() ? page : null;
+  const phonePage = page && onScreen && onPhone() && (page.game !== undefined || !nativeHtmlViews()) ? page : null;
   // A native view sits over everything Rune draws, and glass (the top bar, the composer) doesn't
   // cut it out: the page hides while the tile runs under either, and the tile's fill shows there.
   const safeTop = usePhoneSafeTop();
@@ -275,28 +291,33 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   useEffect(() => {
     setPageLoaded(false);
     setPageArmed(false);
-  }, [phonePage?.html, filePath, tk.dark, Boolean(phonePage)]);
+  }, [phonePage?.html, phonePage?.game, filePath, tk.dark, Boolean(phonePage)]);
   useEffect(() => {
     if (!phonePage || pageArmed || !pageLoaded || !pageClear) return;
     const timer = setTimeout(() => setPageArmed(true), PAGE_ARM_MS);
     return () => clearTimeout(timer);
   }, [phonePage, pageArmed, pageLoaded, pageClear]);
+  const inset = still && typeof still === "object" && still.t === "Rune" ? 0 : DESIGN_PAD;
   const onPageLoaded = useCallback(() => setPageLoaded(true), []);
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} {...(phonePage ? { border: tk.c.panelSurfaceBorder, onLayout: onTileLayout } : {})}>
-        {phonePage ? (
-          <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} />
-          </col>
-        ) : page && onScreen && nativeHtmlViews() ? (
+        {rune && onScreen ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still />
+            <RunePageFrame id={`${scope}-page`} filePath={filePath} snapshot={rune} theme={theme} title={title} still />
+          </col>
+        ) : phonePage ? (
+          <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} kind={phonePage.kind} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} openDrive={ownViewDriveOpener(filePath)} />
+          </col>
+        ) : page && onScreen && page.game === undefined && nativeHtmlViews() ? (
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still openDrive={ownViewDriveOpener(filePath)} />
           </col>
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
-            <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+            <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={inset} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
+              <ViewRoot mediaFile={filePath} tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - inset * 2} front={false} mode={STILL} openDrive={ownViewDriveOpener(filePath)} />
             </col>
           </box>
         ) : (

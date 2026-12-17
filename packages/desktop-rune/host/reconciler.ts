@@ -545,7 +545,7 @@ export function setElementStyler(styler: ElementStyler | null) {
   scheduleDirectFlush();
 }
 
-const KEEPS_FALSE = new Set(["visible", "activate", "resizable", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
+const KEEPS_FALSE = new Set(["runeActive", "visible", "activate", "resizable", "spellcheck", "dark", "checked", "expanded", "selected", "growth"]);
 
 /** A macOS run nobody sees (`RUNE_UNSEEN`: a test or draft copy, scripts/session.ts). Rune keeps its windows at alpha
  * zero on the floating level of every Space so they keep presenting, which is only safe while they take no clicks:
@@ -772,9 +772,10 @@ setChunkRunner((fn) => {
 });
 
 setElementDispatch(dispatchElement);
-/** A text field's focus or edit, as the engine reports it for every `<input>`. */
+/** A text field's focus or edit. A native Rune page reports its fields' focus on the page itself. */
 export type FieldWatchEvent = { n: number; id: string | undefined; focused?: boolean; edited?: boolean };
 let fieldWatch: ((e: FieldWatchEvent) => void) | null = null;
+const ownsFieldFocus = (inst: Instance) => inst.type === "input" || (inst.type === "runepage" && !inst.react.still);
 /**
  * Hears every text field's focus and edits, whether or not the element listens for them (on the
  * phone the native fields report both always): the phone keeps the focused field above its keyboard.
@@ -841,7 +842,7 @@ export function scrollsVertically(key: string): boolean | undefined {
 function dispatchElement(e: ElementEvent) {
   let inst = instances.get(e.n);
   if (!inst && (inst = heir(e))) e = { ...e, n: inst.id };
-  if (fieldWatch && inst?.type === "input" && (e.e === "focus" || e.e === "input")) {
+  if (fieldWatch && inst && ((e.e === "focus" && ownsFieldFocus(inst)) || (e.e === "input" && inst.type === "input"))) {
     const id = typeof inst.react.id === "string" ? inst.react.id : undefined;
     fieldWatch(e.e === "focus" ? { n: inst.id, id, focused: Boolean(e.focused) } : { n: inst.id, id, edited: true });
   }
@@ -951,7 +952,7 @@ const noteModal = (inst: Instance, props: any) => { if (props.modal) modals.add(
 
 function release(inst: Instance) {
   // A field removed while it has the keyboard may never report a blur.
-  if (fieldWatch && inst.type === "input") fieldWatch({ n: inst.id, id: typeof inst.react.id === "string" ? inst.react.id : undefined, focused: false });
+  if (fieldWatch && ownsFieldFocus(inst)) fieldWatch({ n: inst.id, id: typeof inst.react.id === "string" ? inst.react.id : undefined, focused: false });
   mediaHost(inst.type)?.unmount(inst.id);
   modals.delete(inst.id);
   indexReactId(inst, undefined);

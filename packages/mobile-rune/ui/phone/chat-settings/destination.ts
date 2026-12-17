@@ -20,7 +20,7 @@ import { computerMode, useComputerMode } from "../../computer/computer-mode";
 //   the account's computers by backend `deviceId`). It is the desktop's execution-target store,
 //   the value every account send hands the dispatcher (`use-conversation.ts` →
 //   `browserExecutionSubmitArgs` → `targetMode`/`targetDeviceId`);
-// - PRIVATE PAIRED mode: the phone using one computer's Stella over the direct device link, with
+// - PRIVATE PAIRED mode: the phone using one computer's Stella over the paired device link, with
 //   that computer's chats and no account (computer-mode.ts). Its ids are the link's peer ids,
 //   never backend device ids, and it never touches the account target.
 //

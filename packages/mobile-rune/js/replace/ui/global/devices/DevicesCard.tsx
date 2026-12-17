@@ -48,7 +48,7 @@ export function DevicesCard() {
     }
     switch (computer.link.state) {
       case "online":
-        return computer.link.path?.kind === "relay" ? t("devices.status.onlineRelay") : t("devices.status.online");
+        return t("devices.status.online");
       case "offline":
         return t("devices.status.offline");
       case "revoked":

@@ -1,5 +1,6 @@
 import { Surface } from "../looks/seams";
 import type { ReactNode } from "react";
+import { DictationInk, useDictationInk } from "./DictationInk";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
 import { Icon, Icons, withStroke, type IconData } from "../kit";
@@ -252,6 +253,7 @@ export function ComposerSubmitButton({ animated = false, disabled, children, id,
 }
 
 export type ComposerTextareaProps = {
+  dictationPartial?: string;
   id: string;
   value: string;
   placeholder?: string;
@@ -283,22 +285,34 @@ export type ComposerTextareaProps = {
 };
 
 /** `.chat-composer-field.chat-composer-textarea`: 14/1.5, strong text, weaker placeholder, wraps. */
-export function ComposerTextarea({ tone = "default", disabled, color, text, ...props }: ComposerTextareaProps) {
+export function ComposerTextarea({ dictationPartial = "", tone = "default", disabled, color, text, ...props }: ComposerTextareaProps) {
   const tokens = useTokens();
+  const foreground = color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong);
+  const style = text ?? { size: fontSize.md, lineHeight: fontSize.md * 1.5, tracking: APP_TRACKING };
+  const phone = onPhone();
+  const phoneInk = phone && !!dictationPartial && !!props.value;
+  const ink = useDictationInk(dictationPartial, props.value, phone);
+  const marks = !phone && ink.length
+    ? [...(props.marks ?? []), ...ink.map(({ start, end }) => ({ start, end, color: "transparent" }))]
+    : props.marks;
   return (
-    <input
-      {...props}
-      multiline
-      spellcheck
-      readOnly={disabled}
-      size={text?.size ?? fontSize.md}
-      lineHeight={text?.lineHeight ?? fontSize.md * 1.5}
-      tracking={text?.tracking ?? APP_TRACKING}
-      color={color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong)}
-      placeholderColor={onPhone() ? readablePlaceholder(tokens) : tokens.c.textWeaker}
-      caretColor={tokens.c.textStrong}
-      w="full"
-      minW={0}
-    />
+    <>
+      <input
+        {...props}
+        {...style}
+        marks={marks}
+        multiline
+        spellcheck
+        readOnly={disabled}
+        color={phoneInk ? "transparent" : foreground}
+        placeholderColor={phone ? readablePlaceholder(tokens) : tokens.c.textWeaker}
+        caretColor={tokens.c.textStrong}
+        w="full"
+        minW={0}
+      />
+      {phoneInk || ink.length > 0 ? (
+        <DictationInk value={props.value} ink={ink} color={foreground} text={style} phone={phone} pt={props.pt} pb={props.pb} px={props.px} maxH={props.maxH} />
+      ) : null}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import type { MicCaptureOptions } from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/mic-capture";
 import type { PageObject } from "../../../../../../host/media/media-page";
-import { analyserOf, pageRef, useMediaPage, type PageAnalyser } from "../../../../../host/media-client";
+import { analyserOf, pageRef, acquireMediaPage, type PageAnalyser } from "../../../../../host/media-client";
 
 export * from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/mic-capture";
 
@@ -13,7 +13,7 @@ export class MicCapture {
 
   constructor(options: MicCaptureOptions) {
     const { onChunk, ...rest } = options;
-    this.ready = useMediaPage()
+    this.ready = acquireMediaPage()
       .then(async ({ media, release }) => {
         if (this.disposed) {
           release();

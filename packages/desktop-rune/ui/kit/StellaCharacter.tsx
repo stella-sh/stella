@@ -16,6 +16,8 @@ export type StellaCharacterProps = {
   eyeColor?: string;
   glow?: boolean;
   paused?: boolean;
+  /** The chat and activity pill use display-paced motion even on the phone. */
+  workingIndicator?: boolean;
   followPointer?: boolean;
   handleRef?: MutableRefObject<StellaMarkHandle | null>;
 };
@@ -36,12 +38,11 @@ const resolveVar = (value: string, vars: Record<string, string>) =>
     ? value.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_m, name: string, fallback?: string) => vars[name] ?? fallback?.trim() ?? "#000")
     : value;
 
-/**
- * The phone draws its status marks on the beat its shimmering labels and spinners step on (20 a
- * second) rather than at the display's rate: a mark that turns over a running task is on screen
- * for as long as anything runs (hours), and each of its frames is a frame of the whole app's.
- */
-const PHONE_MARK_FPS = 1000 / STATUS_STEP_MS;
+// Sample working motion at the phone's passive display rate. Rune advances the sheets and
+// spins together on its presentation clock; no JS frame callbacks or per-mark timers.
+const PHONE_WORKING_FPS = 60;
+
+const engineFeatures = typeof process === "undefined" ? [] : (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u);
 
 const spins = new Map<string, Loop | null>();
 /** A spinner's turn in steps of `stepMs`, all on the same beat. */
@@ -76,8 +77,7 @@ function drawables(scene: MarkScene): Drawable[] {
 /** Sprite sheets and stills are rasterized by the engine, big ones off its UI thread; a spinning icon draws at once. */
 const rasterized = (node: Drawable) => node.kind !== "spinIcon";
 
-const ENGINE_TELLS_DRAWN =
-  typeof process !== "undefined" && (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u).includes("vector-drawn");
+const ENGINE_TELLS_DRAWN = engineFeatures.includes("vector-drawn");
 
 /** How long a scene change may keep the drawing before it up while its own rasters are still on their way. */
 const HOLD_MAX_MS = 400;
@@ -169,19 +169,20 @@ function useDrawnSwap(scene: MarkScene): ReactNode[] {
   return out;
 }
 
-export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, handleRef }: StellaCharacterProps) {
+export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, workingIndicator = false, handleRef }: StellaCharacterProps) {
   const t = useTokens();
   const px = size ?? 22;
   const eye = resolveVar(eyeColor ?? "var(--stella-mark-bg, #101014)", t.vars);
   const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
   const reduced = useInterfacePreferences().reduceMotion === "on";
-  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}`;
+  const maxFps = onPhone() ? (workingIndicator ? PHONE_WORKING_FPS : 1000 / STATUS_STEP_MS) : undefined;
+  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}|${maxFps}`;
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const live = useRef<{ key: string; director: MarkDirector } | null>(null);
   const wanted = useRef({ state, shape, paused });
   wanted.current = { state, shape, paused };
   if (!live.current || live.current.key !== key) {
-    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, ...(onPhone() ? { maxFps: PHONE_MARK_FPS } : {}) }, state, shape, paused, reduced) };
+    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, ...(maxFps ? { maxFps } : {}) }, state, shape, paused, reduced) };
   }
   const director = live.current.director;
 

@@ -30,8 +30,14 @@ export type MusicProblem =
   | { kind: "failed" }
   | { kind: "unavailable" };
 
+type Direction = "new" | "back" | "forward" | "repeat";
+export type Handoff = { song: MusicSong; deck: number; direction: Direction; startAt: number };
+
 export type MusicState = {
-  /** The genre chosen in the picker. Choosing one starts nothing. */
+  deck: number;
+  incoming: Handoff | null;
+  back: MusicSong[];
+  forward: MusicSong[];
   genre: MusicGenre | null;
   station: MusicGenre | null;
   steer: string;
@@ -48,6 +54,7 @@ const GENRE_KEY = "stella.music.genre";
 const STEER_KEY = "stella.music.steer";
 const LIBRARY_KEY = "stella.music.library";
 const LIBRARY_MAX = 500;
+const HISTORY_LIMIT = 30;
 const LIBRARY_SYNC_LIMIT = 100;
 const MAKE_ATTEMPTS = 3;
 const NEXT_LEAD_MIN_S = 45;
@@ -99,6 +106,10 @@ const loadLibrary = (scope: string): MusicSong[] => {
 let libraryScope = accountScope();
 
 let state: MusicState = {
+  deck: 0,
+  incoming: null,
+  back: [],
+  forward: [],
   genre: isMusicGenre(savedGenre) ? savedGenre : null,
   station: null,
   steer: uiState.getItem(STEER_KEY) ?? "",
@@ -346,30 +357,7 @@ const makeNext = (): void => {
   })();
 };
 
-const onReady = (song: MusicSong): void => {
-  set({ next: song });
-  addToLibrary([song]);
-  if (!state.current || state.advanceWhenReady) advance();
-};
-
-const advance = (): void => {
-  const next = state.next;
-  if (!next || next.state !== "ready") return;
-  openToken += 1;
-  set({ current: next, next: null, playing: true, advanceWhenReady: false, opening: null });
-};
-
 const nextLead = (): number => Math.min(NEXT_LEAD_MAX_S, Math.max(NEXT_LEAD_MIN_S, (lastMakeMs / 1000) * 2));
-
-const stationNext = (): void => {
-  if (state.next?.state === "ready") {
-    advance();
-    return;
-  }
-  openToken += 1;
-  set({ current: null, playing: false, advanceWhenReady: true, opening: null });
-  if (!state.next) makeNext();
-};
 
 const libraryAfterCurrent = (): MusicSong | null => {
   const current = state.current;
@@ -379,61 +367,154 @@ const libraryAfterCurrent = (): MusicSong | null => {
 };
 
 let openToken = 0;
+let deckSerial = 0;
+let resumeOnReady = false;
+let afterFade: (() => void) | null = null;
 
-const openSong = async (id: string, fresh = false): Promise<void> => {
-  const song = state.library.find((entry) => entry.id === id);
+// Only a deck that actually took over belongs in listening history. A prefetch, a
+// failed load and another pass through the same track must never count as Previous.
+const takeOver = ({ song, deck, direction }: Handoff, playing: boolean): void => {
+  const { current, back, forward } = state;
+  const changed = current && current.id !== song.id;
+  set({
+    deck, current: song, incoming: null, playing,
+    ...(changed ? {
+      back: direction === "back" ? back.slice(1) : [current, ...back].slice(0, HISTORY_LIMIT),
+      forward: direction === "back" ? [current, ...forward] : direction === "forward" ? forward.slice(1) : [],
+    } : {}),
+  });
+};
+
+const handOff = (song: MusicSong, direction: Direction, play: boolean, startAt = 0): void => {
+  const incoming = { song, deck: ++deckSerial, direction, startAt };
+  if (!state.current || !state.playing) takeOver(incoming, play);
+  else set({ incoming });
+};
+
+const advance = (): void => {
+  const { next } = state;
+  if (!next || next.state !== "ready" || state.incoming || state.opening || !state.advanceWhenReady) return;
+  set({ next: null, advanceWhenReady: false });
+  handOff(next, "new", state.playing || resumeOnReady);
+};
+
+const onReady = (song: MusicSong): void => {
+  set({ next: song });
+  addToLibrary([song]);
+  advance();
+};
+
+const stationNext = (replace = false): void => {
+  afterFade = null;
+  openToken += 1;
+  resumeOnReady = true;
+  set({ advanceWhenReady: true, opening: null, problem: null, forward: [] });
+  if (replace || !state.next) makeNext();
+  else advance();
+};
+
+// Queue a pick during a crossfade rather than spawning a third player.
+const openSong = async (id: string, direction: Direction = "new", fresh = false): Promise<void> => {
+  if (state.incoming && state.playing) {
+    afterFade = () => void openSong(id, direction, fresh);
+    return;
+  }
+  // A paused fade has no running clock to finish it. A new pick supersedes it.
+  if (state.incoming) {
+    afterFade = null;
+    set({ incoming: null });
+  }
+  const replay = direction === "back" ? state.back[0] : direction === "forward" ? state.forward[0] : null;
+  const song = replay ?? state.library.find((entry) => entry.id === id);
   if (!song) return;
+  const token = ++openToken;
+  resumeOnReady = true;
+  // Cancel a requested jump now, not when the link returns. A generation already
+  // underway can still fill the single next slot, but mustn't steal this pick.
+  set({ advanceWhenReady: false, opening: null, problem: null });
   if (state.current?.id === id && !fresh) {
-    openToken += 1;
-    set({ opening: null, ...(state.playing ? {} : { playing: true }) });
+    set({ playing: true });
     return;
   }
   if (state.next?.id === id && state.next.state === "ready") {
-    advance();
+    const next = state.next;
+    set({ next: null });
+    handOff(next, direction, true);
     return;
   }
-  const token = ++openToken;
-  set({ opening: id, problem: state.problem?.kind === "unavailable" ? null : state.problem });
+  // Reuse a local recording immediately. For signed links ask for a fresh
+  // address for the same job, never a new generation.
+  if (replay?.src && !/^https?:/i.test(replay.src) && !fresh) {
+    handOff(replay, direction, true);
+    return;
+  }
+  set({ opening: id });
   const link = await songLink(id).catch(() => null);
   if (token !== openToken) return;
   let found: { src: string; envelope: MusicEnvelope | null } | null = null;
   if (link) found = await keepLocally(song, link.url);
-  else if (song.src) found = { src: song.src, envelope: window.desktop?.music ? await analyzeSong(song.src).catch(() => null) : null };
+  else if (song.src) found = { src: song.src, envelope: song.envelope ?? (window.desktop?.music ? await analyzeSong(song.src).catch(() => null) : null) };
   if (token !== openToken) return;
   if (!found) {
     set({ opening: null, problem: { kind: "unavailable" } });
     return;
   }
   const opened: MusicSong = { ...song, state: "ready", src: found.src, envelope: found.envelope, ...(link?.duration ? { duration: link.duration } : {}) };
-  if (fresh && state.current?.id === id) set({ current: null });
-  set({ current: opened, playing: true, advanceWhenReady: false, opening: null, problem: null });
+  set({ opening: null });
+  handOff(opened, direction, resumeOnReady);
   addToLibrary([opened]);
+};
+
+const setSteer = (text: string): boolean => {
+  steerDraft = null;
+  const steer = text.trim().slice(0, 300);
+  if (steer === state.steer) return false;
+  uiState.setItem(STEER_KEY, steer);
+  set({ steer });
+  return true;
+};
+
+const followPlayer = (playing: boolean): void => {
+  if (!state.current || state.playing === playing) return;
+  resumeOnReady = playing;
+  set({ playing });
+};
+
+const skip = (): void => {
+  if (!state.current || state.advanceWhenReady || state.opening || (state.incoming && state.incoming.direction !== "repeat")) return;
+  const forward = state.forward[0];
+  if (forward) void openSong(forward.id, "forward");
+  else if (state.station) stationNext();
+  else {
+    const after = libraryAfterCurrent();
+    if (after) void openSong(after.id);
+  }
 };
 
 export const music = {
   choose(genre: MusicGenre): void {
     uiState.setItem(GENRE_KEY, genre);
-    set({ genre, problem: state.problem?.kind === "sign-in" ? null : state.problem });
-  },
-
-  start(): void {
-    const genre = state.genre;
-    if (!genre) return;
+    set({ genre });
     if (!signedIn()) {
       set({ problem: { kind: "sign-in" } });
       return;
     }
-    if (steerDraft !== null) {
-      const steer = steerDraft.trim().slice(0, 300);
-      steerDraft = null;
-      if (steer !== state.steer) {
-        uiState.setItem(STEER_KEY, steer);
-        set({ steer });
+    const changed = steerDraft !== null && setSteer(steerDraft);
+    if (!changed && state.station === genre && !state.problem) {
+      if (state.advanceWhenReady || state.incoming?.song.genre === genre) {
+        resumeOnReady = true;
+        if (state.incoming) followPlayer(true);
+        return;
+      }
+      if (state.current?.genre === genre && state.current.steer === state.steer) {
+        followPlayer(true);
+        return;
       }
     }
-    if (genre === state.station && state.next !== null) return;
-    set({ station: genre, problem: null, advanceWhenReady: state.current !== null });
-    makeNext();
+    if (state.incoming && !state.playing) set({ incoming: null });
+    const replace = state.station !== genre || changed;
+    set({ station: genre });
+    stationNext(replace);
   },
 
   editSteer(text: string): void {
@@ -445,77 +526,78 @@ export const music = {
   },
 
   steer(text: string): void {
-    steerDraft = null;
-    const steer = text.trim().slice(0, 300);
-    if (steer === state.steer) return;
-    uiState.setItem(STEER_KEY, steer);
-    set({ steer });
-    if (!state.station || !signedIn()) return;
-    set({ advanceWhenReady: state.current !== null });
-    makeNext();
+    if (!setSteer(text) || !state.station || !signedIn()) return;
+    stationNext(true);
   },
 
-  followPlayer(playing: boolean): void {
-    if (state.current && state.playing !== playing) set({ playing });
-  },
+  followPlayer,
 
   toggle(): void {
-    if (state.current) set({ playing: !state.playing });
+    followPlayer(!state.playing);
   },
 
   canSkip(): boolean {
-    return state.station !== null || libraryAfterCurrent() !== null;
+    return state.forward.length > 0 || state.station !== null || libraryAfterCurrent() !== null;
   },
 
-  progress(time: number, duration: number, playing: boolean): void {
-    if (!playing || !state.playing || !state.current || !state.station || state.next || making || state.problem) return;
-    if (!(duration > 0) || duration - time > nextLead() || !signedIn()) return;
-    makeNext();
+  progress(deck: number, time: number, duration: number, playing: boolean): void {
+    if (deck !== state.deck || !playing || !state.playing || !state.current || state.incoming || state.opening || state.problem || !(duration > 0)) return;
+    const left = duration - time;
+    // Keep one song ahead, only near the end and never on the first tick of a
+    // short song. Replaying history already has a next song, at no cost.
+    if (state.station && !state.forward.length && !state.next && !making && left <= Math.min(nextLead(), duration / 2) && signedIn()) makeNext();
+    if (left > Math.min(5, duration / 3)) return;
+    if (state.next?.state === "making" && !state.forward.length) {
+      // The ETA is unknowable. Crossfade back into this recording while we wait,
+      // without advancing history, charging for a second song or hitting silence.
+      set({ advanceWhenReady: true });
+      handOff(state.current, "repeat", true, Math.max(0, duration - 36));
+    } else if (!state.advanceWhenReady) skip();
   },
 
-  skip(): void {
-    if (state.station) {
-      stationNext();
-      return;
-    }
-    const after = libraryAfterCurrent();
-    if (after) void openSong(after.id);
+  skip,
+
+  previous(): void {
+    const previous = state.back[0];
+    if (previous && !state.incoming) void openSong(previous.id, "back");
   },
 
-  ended(): void {
-    if (state.station) {
-      stationNext();
-      return;
-    }
+  ended(deck: number): void {
+    if (deck !== state.deck || !state.playing || state.incoming) return;
     set({ playing: false });
-    if (state.opening) return;
-    const after = libraryAfterCurrent();
-    if (after) void openSong(after.id);
+    if (!state.problem) skip();
   },
 
   play(id: string): void {
-    void openSong(id, state.current?.id === id && state.problem?.kind === "failed");
+    void openSong(id, "new", state.current?.id === id && state.problem?.kind === "failed");
   },
 
-  playbackFailed(): void {
-    set({ playing: false, advanceWhenReady: false, problem: { kind: "failed" } });
+  crossed(incoming: Handoff): void {
+    if (incoming !== state.incoming) return;
+    takeOver(incoming, state.playing);
+    const pick = afterFade;
+    afterFade = null;
+    if (pick) pick();
+    else advance();
+  },
+
+  playbackFailed(deck: number): void {
+    if (state.incoming?.deck === deck) {
+      afterFade = null;
+      set({ incoming: null, advanceWhenReady: false, problem: { kind: "unavailable" } });
+    } else if (state.deck === deck && !state.incoming) {
+      set({ playing: false, advanceWhenReady: false, problem: { kind: "failed" } });
+    }
   },
 
   retry(): void {
     const failed = state.problem?.kind === "failed";
     set({ problem: null });
     if (failed && !state.station && state.current) {
-      void openSong(state.current.id, true);
+      void openSong(state.current.id, "new", true);
       return;
     }
-    if (state.next?.state === "ready") {
-      advance();
-      return;
-    }
-    if (state.station) {
-      set({ advanceWhenReady: state.current !== null && !state.playing });
-      makeNext();
-    }
+    if (state.station) stationNext();
   },
 
   clearProblem(): void {
@@ -533,5 +615,7 @@ subscribeAuthSession(() => {
   openToken += 1;
   libraryScope = scope;
   steerDraft = null;
-  set({ station: null, current: null, next: null, playing: false, advanceWhenReady: false, problem: null, library: loadLibrary(scope), opening: null });
+  afterFade = null;
+  lastMakeMs = 0;
+  set({ deck: 0, incoming: null, back: [], forward: [], station: null, current: null, next: null, playing: false, advanceWhenReady: false, problem: null, library: loadLibrary(scope), opening: null });
 });

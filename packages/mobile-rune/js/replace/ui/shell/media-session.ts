@@ -8,6 +8,7 @@
 // app's player (an over-the-air bundle on it) still moves on; whichever comes first counts, once.
 
 import { useEffect, useRef } from "react";
+import { phoneMedia } from "../../../../../desktop-rune/ui/shell/display/media-tab/phone-media";
 import { onPhoneEvent, phonePost } from "../../../../ui/native/app";
 
 export type NowPlaying = {
@@ -56,6 +57,11 @@ export function useMediaSession(audioId: string | null | undefined, handlers: Me
       playedSince = false;
       latest.current.onEnded?.();
     };
+    // The host pauses its other elements before native playback starts, so no external
+    // pause event comes back for them. Also pause Music's queue, even on older binaries.
+    const offMusic = audioId.startsWith("music-player-") ? phoneMedia.onStarted((target) => {
+      if (!target?.startsWith("music-player-")) latest.current.onPause?.();
+    }) : null;
     const off = onPhoneEvent<MediaEvent>("media", (e) => {
       if (stopped || e.target !== audioId) return;
       if (e.kind === "next") latest.current.onNext?.();
@@ -90,6 +96,7 @@ export function useMediaSession(audioId: string | null | undefined, handlers: Me
     return () => {
       stopped = true;
       off();
+      offMusic?.();
       if (timer) clearInterval(timer);
     };
   }, [audioId, wantsEnd]);

@@ -81,6 +81,7 @@ fn main() {
             custom: None,
             remote: false,
             clipboard: None,
+            frames: None,
         };
         let mut html = PAGE.replace("__N__", &i.to_string());
         if a.iter().any(|x| x == "--noscript") {

@@ -22,7 +22,8 @@ export const VIEW_NODE_TYPES = [
   "Button", "TextField", "Checkbox", "Switch", "Slider", "Select", "Segmented", "DatePicker",
   "Tabs", "Disclosure", "Modal", "Table", "List", "Chart", "Sparkline", "Map", "Canvas", "Progress",
 ] as const;
-export type ViewNodeType = (typeof VIEW_NODE_TYPES)[number];
+// Rune is a wire node, not a legacy kit component or auto-import.
+export type ViewNodeType = (typeof VIEW_NODE_TYPES)[number] | "Rune";
 
 export const VIEW_MODULE_EXPORTS = [
   ...VIEW_NODE_TYPES,
@@ -43,7 +44,7 @@ export type ViewHookState = Record<string, Record<string, unknown>>;
 export type ViewPost =
   | { t: "render"; rev: number; tree: ViewChild | null; keys?: string[]; drop?: number[] }
   | { t: "canvas"; rev: number; c: Array<[number, unknown]> }
-  | { t: "call"; id: number; m: ViewCallMethod; a: unknown[] }
+  | { t: "call"; id: number; m: ViewCallMethod; a: unknown[]; press?: number }
   | { t: "frame" }
   | { t: "log"; level: "log" | "info" | "warn" | "error" | "debug"; text: string }
   | { t: "error"; phase: "render" | "event" | "effect" | "timer" | "main"; message: string; stack?: string }
@@ -51,7 +52,7 @@ export type ViewPost =
   | { t: "title"; title: string };
 
 export type ViewMessage =
-  | { t: "event"; h: number; v?: unknown }
+  | { t: "event"; h: number; v?: unknown; press?: number }
   | { t: "frame"; time: number; dt: number }
   | { t: "reply"; id: number; ok: boolean; v?: unknown; e?: string }
   | { t: "progress"; id: number; v: unknown }
@@ -66,6 +67,7 @@ export type ViewTheme = { dark: boolean; accent: string; platform: "desktop" | "
 
 export type ViewInput = {
   protocol: number;
+  kind?: "app" | "view";
   viewport: { width: number; height: number };
   theme: ViewTheme;
   storage: Record<string, unknown>;

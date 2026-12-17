@@ -406,7 +406,7 @@ export const shareMenuSection = (control: ShareControl | null, t: (key: string) 
 
 // ─── All shared links ───────────────────────────────────────────────────────
 
-export function SharedLinksPanel() {
+export function SharedLinksPanel({ showTitle = true }: { showTitle?: boolean }) {
   const t = useT();
   const tk = useTokens();
   const l = shareLook(tk);
@@ -437,9 +437,11 @@ export function SharedLinksPanel() {
 
   return (
     <col gap={8}>
-      <text {...TEXT_MEDIUM} color={tk.c.textStrong}>
-        {t("shell.display.canvasShare.allSharedLinks")}
-      </text>
+      {showTitle ? (
+        <text {...TEXT_MEDIUM} color={tk.c.textStrong}>
+          {t("shell.display.canvasShare.allSharedLinks")}
+        </text>
+      ) : null}
       {error ? (
         <State error>{t("shell.display.canvasShare.loadFailed")}</State>
       ) : links === null ? (

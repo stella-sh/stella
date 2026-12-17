@@ -7,7 +7,7 @@
 // inline-view-memory.ts, with what it last drew when that is known); a block that never drew is left out of the reply
 // (never shown broken), and the rest of the reply stays as it is.
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { fitReplyView, isCompactView } from "@stella/views/layout";
+import { fitReplyView, isCompactView, isRuneViewSource } from "@stella/views/layout";
 import type { ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
@@ -84,7 +84,9 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   // An inline view that mounts already offscreen defers starting its VM until it enters view once.
   const inViewport = useChatRowVisible();
   const near = useChatRowNear();
-  const surfaceShown = useRetainedSurfaceActive() && !useSurfaceCovered();
+  const retainedActive = useRetainedSurfaceActive();
+  const covered = useSurfaceCovered();
+  const surfaceShown = retainedActive && !covered;
   const shown = surfaceShown && inViewport;
   // The newest reply starts at once: it is where the person is looking, and its row counts as on screen only after the list reports it.
   const newest = useContext(ChatRowLastContext) && surfaceShown;
@@ -94,11 +96,29 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   }, [shown, newest, activated]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  // Measure the waiting bubble while the VM starts. Rune needs positive room to
+  // run at all; its viewport height is the cap, not the height it draws into it.
+  const rune = isRuneViewSource(source);
+  const width = useRef(0);
+  // A Rune block draws nothing until it has room. Its wait for a first tree only counts from when the chat laid it out
+  // (a reply landing while the app is away or the row is off screen gets no size yet, and that isn't a failure).
+  const [room, setRoom] = useState(false);
+  const onSize = useCallback((w: number, h: number) => {
+    if (!rune) return views.viewport(filePath, Math.round(w), Math.round(h));
+    if (Math.round(w) <= 0) return;
+    width.current = Math.round(w);
+    setRoom(true);
+    views.viewport(filePath, width.current, maxHeight);
+  }, [views, filePath, rune, maxHeight]);
+  const measure = useCallback((r: { w: number; h: number }) => onSize(r.w, r.h), [onSize]);
   const hold = useRef<ViewRelease | null>(null);
   useEffect(() => {
     if (!activated) return;
     const release = views.subscribe(filePath, themeRef.current, (next) => {
-      if (next.tree) rememberTree(filePath, next.tree, themeRef.current.dark);
+      // Subscription can finish after layout (in particular on the web). Replay
+      // that width, and never overwrite a useful cached tree with a measuring pass.
+      if (rune && width.current > 0 && (!next.tree || next.measuring)) views.viewport(filePath, width.current, maxHeight);
+      if (next.tree && !next.measuring) rememberTree(filePath, next.tree, themeRef.current.dark);
       setSnapshot(next);
     }, { shown: shownRef.current || htmlSleepOff() });
     if (!shownRef.current && !htmlSleepOff()) release.setShown?.(false);
@@ -107,7 +127,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
       hold.current = null;
       release();
     };
-  }, [views, filePath, activated]);
+  }, [views, filePath, activated, rune, maxHeight]);
   useEffect(() => {
     hold.current?.setShown?.(shown || htmlSleepOff());
   }, [shown]);
@@ -128,11 +148,10 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     },
     [point],
   );
-  const live = Boolean(snapshot?.tree);
+  const live = Boolean(snapshot?.tree && !snapshot.measuring);
   const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => (live ? views.dispatch(filePath, handler, value, opts) : undefined), [views, filePath, live]);
-  const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
-  const waiting = activated && !snapshot?.tree && !snapshot?.html && !snapshot?.problem;
+  const waiting = activated && !live && !snapshot?.html && !snapshot?.problem && (!rune || room);
   const [undrawn, setUndrawn] = useState(false);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -152,7 +171,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
 
   const problem = snapshot?.problem ?? null;
   // Until its run draws (the chat just opened, the row was let go), the tree it last drew stands in, still.
-  const tree = snapshot?.tree ?? (problem ? null : rememberedTree(filePath, tk.dark));
+  const tree = live ? snapshot!.tree : problem ? null : rememberedTree(filePath, tk.dark);
   const dropped = problem && !tree ? problem : null;
   useEffect(() => {
     if (dropped) onDropped?.(dropped);
@@ -180,8 +199,9 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken.
     if (problem) return null;
-    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} />;
-    return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} />;
+    // The note keeps measuring too: the width it reports is what a Rune block that is only waiting for room needs to draw.
+    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} onSize={rune ? measure : undefined} />;
+    return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} onSize={rune ? measure : undefined} />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
   return (
@@ -241,8 +261,8 @@ function InlineHtmlView({ filePath, snapshot, theme, textColor, sleep, maxHeight
 }
 
 /** Holds an inline view's place while it streams in or starts: empty space at its size, nothing drawn. */
-function InlineViewHold({ h }: { h: number }) {
-  return <box w="full" h={h} inert />;
+function InlineViewHold({ h, onSize }: { h: number; onSize?: (r: { w: number; h: number }) => void }) {
+  return <box w="full" h={h} onSize={onSize} inert />;
 }
 
 /** A block the reply opened and never closed: its space while it grows, a note once it has stopped. */
@@ -257,11 +277,11 @@ export function InlineViewStreaming({ source }: { source: string }) {
   return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewHold h={PENDING_H} />;
 }
 
-function InlineViewNote({ text, onRetry, scope }: { text: string; onRetry?: () => void; scope?: string }) {
+function InlineViewNote({ text, onRetry, scope, onSize }: { text: string; onRetry?: () => void; scope?: string; onSize?: (r: { w: number; h: number }) => void }) {
   const t = useT();
   const tk = useTokens();
   return (
-    <row w="full" align="center" gap={8} py={4} role="note">
+    <row w="full" align="center" gap={8} py={4} role="note" onSize={onSize}>
       <Icon icon={Icons.stella.AlertCircle} size={14} color={tk.c.textMuted} />
       <text {...NOTE} color={tk.c.textWeak} grow={1} minW={0} maxLines={2} truncate>
         {text}

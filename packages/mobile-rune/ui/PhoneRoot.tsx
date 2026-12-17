@@ -58,10 +58,12 @@ export function PhoneRoot() {
   // taken the empty space under its last message (a short chat stays put, as in React Native).
   const slack = useRef(0);
   if (lastKeyboard.current < 1 && insets.keyboard >= 1) {
-    // Over a file or view the chat's composer (painted over the viewer) rises over the keyboard on
-    // its own, the chat under the viewer giving way, while the viewer, fixed to the window, stays put.
-    rides.current = chatAtEnd.current && !fileViewer.getSnapshot().fileId;
-    slack.current = chatFit.slack;
+    // A viewer stays fixed to the window. Lift the chat underneath it instead of resizing it:
+    // padding during a fling can make older engines reuse stale scroll hit ranges. The composer
+    // is always visible over the viewer, so it needs the full lift even when chat is short.
+    const overViewer = !!fileViewer.getSnapshot().fileId;
+    rides.current = overViewer || chatAtEnd.current;
+    slack.current = overViewer ? 0 : chatFit.slack;
   }
   lastKeyboard.current = insets.keyboard;
   const onboarding = usePhoneOnboardingShown();
@@ -82,7 +84,7 @@ export function PhoneRoot() {
   const zones = onboarding || calling ? undefined : swipeZones;
   const live = shown !== null;
   const tracks = useMemo(() => pageTracks(travel), [travel]);
-  const card = useMemo(() => pageCardTracks(size.w, t.dark), [size.w, t.dark]);
+  const card = useMemo(() => pageCardTracks(size.w), [size.w]);
   const stageBg = useStageBackground();
   const hostRef = useCallback((el: HostElement | null) => setDrawerHost(el), []);
 

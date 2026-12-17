@@ -30,7 +30,7 @@ const accountKey = (): string => {
   return user?.id && user.isAnonymous !== true ? `account.${user.id}` : "device";
 };
 
-/** Where the waiting content goes, for the sheet's wording: through Stella's cloud, or straight to a paired computer. */
+/** Where the waiting content goes, for the sheet's wording: through Stella's cloud, or to a paired computer. */
 export type AiConsentRoute = "cloud" | "computer";
 
 const storageKey = (route: AiConsentRoute, account = accountKey()) => `stella-ai-consent.${disclosureVersion}.${route}.${account}`;

@@ -276,6 +276,7 @@ export type MessageMetadata = {
     appSelectionLabel?: string;
     appSelectionLabels?: string[];
     activityLabel?: string;
+    viewAction?: import("./backend/views.js").ViewAction;
     pastedTexts?: { text?: string; lines: number; chars: number }[];
     quotedText?: string;
   };

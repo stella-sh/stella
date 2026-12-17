@@ -6,6 +6,7 @@ import { useUiState } from "@/context/ui-state";
 import { pickWorkingIndicatorToolPose } from "@/features/chat/working-indicator-state";
 import { useT, useTPlural } from "@/shared/i18n";
 import { StellaCharacter } from "../../../desktop-rune/ui/kit/StellaCharacter";
+import { PHONE_ATLAS_LAYER_OPACITY } from "../../../desktop-rune/ui/shell/phone";
 import { useTokens } from "../../../desktop-rune/ui/theme";
 import { APP_TEXT, TextScope } from "../../../desktop-rune/ui/kit/compat";
 import { ActivityOverview } from "../../../desktop-rune/ui/shell/sidebar-sections/HomeSection";
@@ -15,6 +16,7 @@ import { useViewport } from "../../../desktop-rune/ui/kit/viewport";
 import { Panel } from "../../../desktop-rune/ui/shell/topbar/chrome";
 import { GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { CHAT_ACTIVITY_SHIMMER_GROUP, TextShimmer } from "../../../desktop-rune/ui/chat/TextShimmer";
+import { useStatusMotion } from "../../../desktop-rune/ui/chat/use-status-motion";
 import { phoneGlass, rt } from "./kit";
 
 // packages/mobile's StellaStatusHeader: Stella's mark in a round glass pill in the middle of the
@@ -104,11 +106,17 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
   const menuMaxH = useViewport((w, h) => activityMenuSize(ACTIVITY_SCALE.phone, w, h).maxH, open);
   const markState = busy && phase === "working" ? pickWorkingIndicatorToolPose(running[0]?.id ?? "stella") : "idle";
   const m = phoneGlass(tk);
+  // Grouped chrome keeps a live backdrop when the drawer stage moves.
+  const fx = useMemo(() => m.fx && "glass" in m.fx && typeof m.fx.glass === "object"
+    ? { ...m.fx, glass: { ...m.fx.glass, group: "phone-status" } } : m.fx, [m]);
   // No network: the pill says so (what's on screen is the saved history; a message sent now waits
   // and goes out once the phone is back online). It takes the place of the task count meanwhile.
   const offline = !useOnline();
   const showLabel = !offline && busy && label !== null && maxWidth > HEIGHT * 2;
   const showOffline = offline && maxWidth > HEIGHT * 2;
+  // The mark and label animate for as long as tasks are in progress; with none, the idle mark rests after one flourish.
+  // The open list covers them, and a backgrounded app rests them.
+  const moving = useStatusMotion(count > 0 ? null : 0, paused || open || closing);
   const ariaLabel = busy && label ? t("app.chat.activityPill.openActivity", { label }) : t("app.chat.activityPill.openActivity", { label: pausedCount > 0 ? `${pausedCount} paused` : "Progress" });
 
   return (
@@ -126,19 +134,19 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
         gap={8}
         align="center"
         radius={HEIGHT / 2}
-        fx={m.fx}
+        fx={fx}
         fill={m.fill}
         border={m.border}
         layout={0.4}
         onPress={() => setOpen((o) => !o)}
       >
         <GlassSheen radius={HEIGHT / 2} />
-        <box key={`pop-${pop}`} w={MARK} h={MARK} center shrink={false} enter={pop > 0 ? { scale: 1.18, dur: 0.38, bounce: 0.35 } : undefined}>
-          <StellaCharacter size={MARK} state={markState} eyeColor={tk.c.background} paused={paused || open || closing} />
+        <box key={`pop-${pop}`} opacity={PHONE_ATLAS_LAYER_OPACITY} w={MARK} h={MARK} center shrink={false} enter={pop > 0 ? { scale: 1.18, dur: 0.38, bounce: 0.35 } : undefined}>
+          <StellaCharacter workingIndicator size={MARK} state={markState} eyeColor={tk.c.background} paused={!moving} />
         </box>
         {showLabel ? (
           <box key={label} minW={0} shrink enter={{ opacity: 0, dur: 0.18 }} exit={{ opacity: 0, dur: 0.12 }}>
-            <TextShimmer text={label!} look={LABEL} active={!paused && !open && !closing} durationMs={1900} exclusiveGroup={CHAT_ACTIVITY_SHIMMER_GROUP} exclusivePriority={30} />
+            <TextShimmer text={label!} look={LABEL} active={moving} durationMs={1900} exclusiveGroup={CHAT_ACTIVITY_SHIMMER_GROUP} exclusivePriority={30} />
           </box>
         ) : null}
         {showOffline ? (
@@ -149,7 +157,7 @@ export const StatusPill = memo(function StatusPill({ maxWidth, paused = false }:
           </box>
         ) : null}
       </row>
-      <Panel id="phone-status-pill-menu" anchor="phone-status-pill" open={open} onClose={() => setOpen(false)} align="center" gap={-HEIGHT} w={menuW} maxH={menuMaxH}>
+      <Panel replace id="phone-status-pill-menu" anchor="phone-status-pill" open={open} onClose={() => setOpen(false)} align="center" gap={-HEIGHT} w={menuW} maxH={menuMaxH}>
         <col w="full" maxH={menuMaxH} shrink minH={0}>
           <TextScope base={APP_TEXT}>
             <ActivityScaleScope scale={ACTIVITY_SCALE.phone}>

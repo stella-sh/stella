@@ -365,6 +365,8 @@ export type ImageProps = BoxProps & {
   fit?: "cover" | "contain" | "stretch";
   /** Longest displayed side, with zoom, in points. Bounds static JPEG/PNG blob decoding without changing layout or the source. */
   maxRasterPt?: number;
+  /** iOS pager: pre-upload one bounded raster shared by preview, visible page and zoom. */
+  warmImage?: boolean;
   /** For square local-file filmstrip cells only: its file identity for a device-pixel cover thumb. */
   localThumbnailRevision?: string;
   tint?: Color;
@@ -468,6 +470,21 @@ export type ListProps = BoxProps & {
   growth?: boolean | { dur?: number; bounce?: number; edge?: "feather" | "fastFeather" | "none" | "wordFade"; clip?: boolean };
   /** Visible row indices (inclusive), on first layout and whenever they change. */
   onVisibleRows?: (r: { first: number; last: number; end: number }) => void;
+};
+
+/** One isolated, untrusted Rune script. Events include a mount id so an old VM can't reach a new page. */
+export type RunePageProps = BoxProps & {
+  runeVersion: 1;
+  runeActive?: boolean;
+  runeSession: string;
+  runeSource: string;
+  runeInitial: string;
+  dark: boolean;
+  still?: boolean;
+  onRunePost: (event: { session: string; message: string }) => void;
+  onRuneError: (event: { session: string; message: string }) => void;
+  onRuneReady: (event: { session: string }) => void;
+  onRunePress: (event: { session: string }) => void;
 };
 
 /**

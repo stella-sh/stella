@@ -9,6 +9,7 @@ import {
 import { deriveComposerState } from "@/features/chat/composer-context";
 import { canSubmitDraft } from "@/features/chat/chat-column-types";
 import { newestSequence, placeInConversation } from "@/features/chat/lib/message-order";
+import { useOpeningHistory } from "@/features/cloud/use-opening-history";
 import { useConversationDisplayMessages } from "@/features/chat/hooks/use-conversation-display-messages";
 import { useLocalConversationFeeds } from "@/features/chat/hooks/use-local-conversation-feeds";
 import {
@@ -25,6 +26,7 @@ import { useThreadActivity } from "@/features/chat/hooks/use-thread-activity";
 import { buildActivityTasks } from "@/features/chat/lib/event-transforms";
 import { useCapturedChatContext } from "./use-captured-chat-context";
 import { useTurnHandoff } from "./use-turn-handoff";
+import { activeCloudUserMessageIds } from "@/features/cloud/journal-message-records";
 import { useChatScrollManagement } from "@/chat/use-chat-scroll-management";
 import { useAgentInputRouting } from "./use-agent-input-routing";
 import { useStellaSendMessageBridge } from "./use-stella-send-message-bridge";
@@ -477,12 +479,19 @@ export function useFullShellChat({
   const heldStatusText = useTurnHoldStatus(
     runningElsewhere && !piChat.isRunningHere ? cloudChat.conversation.state.live?.hold : null,
   );
+  const pendingUserMessageId = cloudChat.sendsThroughJournal
+    ? cloudChat.pendingUserMessageId
+    : localPendingUserMessageId;
+  const runningPromptIds = useMemo(() => activeCloudUserMessageIds(cloudChat.records), [cloudChat.records]);
   const awaitingTurnHandoff = useTurnHandoff({
     conversationId: activeConversationId,
+    sentMessageId: pendingUserMessageId,
     optimisticEvents,
     persistedMessages,
     awaitingAdmission: awaitingMessageAdmission,
     turnRunning: piChat.isRunningHere || runningElsewhere,
+    turnKey: piChat.runKey ?? (elsewhereTurn !== null ? `elsewhere:${elsewhereTurn}` : null),
+    runningPromptIds,
   });
   const activity = turnActivity({
     admitting: awaitingMessageAdmission,
@@ -514,9 +523,6 @@ export function useFullShellChat({
   const activeToolCallId = run?.tool?.callId ?? null;
   const isToolActive = activeToolName !== null;
   const hasToolActivity = piChat.hasToolActivity || isToolActive;
-  const pendingUserMessageId = cloudChat.sendsThroughJournal
-    ? cloudChat.pendingUserMessageId
-    : localPendingUserMessageId;
   const queueWhilePaused = useCallback(
     async (args: SendMessageArgs) => {
       if (!(await requestAiConsent({ route: remoteChat ? "computer" : "cloud" }))) return false;
@@ -826,11 +832,18 @@ export function useFullShellChat({
       if (shownElsewhere?.has(entry.id)) voiceSends.remove(entry.id);
     }
   }, [optimisticEvents, persistedMessages, voiceEntries]);
-  const displayMessages = useConversationDisplayMessages({
+  const projectedMessages = useConversationDisplayMessages({
     conversationId: activeConversationId,
     persistedMessages,
     optimisticEvents: shownOptimisticEvents,
   });
+  const displayMessages = useOpeningHistory(
+    journalState,
+    cloudChatShown && !isPrivateChat ? cloudChat.conversation.loadOlder : null,
+    projectedMessages,
+    shownOptimisticEvents.length > 0,
+  );
+  const isOpeningHistory = cloudChatShown && !isPrivateChat && (journalState.openingToSeq ?? null) !== null;
   const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
   useEffect(() => {
     if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
@@ -1146,6 +1159,7 @@ export function useFullShellChat({
         isLoadingOlder: isLoadingOlderMessages,
         isLoadingNewer: isLoadingNewerMessages,
         isInitialLoading: isInitialLoadingMessages,
+        isOpening: isOpeningHistory,
         loadOlder: loadOlderMessages,
         notice: historyNotice,
         releaseOlder: releaseOlderMessages,
@@ -1166,6 +1180,7 @@ export function useFullShellChat({
       hasOlderMessages,
       hasNewerMessages,
       isInitialLoadingMessages,
+      isOpeningHistory,
       isLoadingOlderActivity,
       isLoadingOlderFiles,
       isLoadingOlderMessages,

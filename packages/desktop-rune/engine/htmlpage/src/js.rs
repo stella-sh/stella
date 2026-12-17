@@ -56,6 +56,9 @@ struct State {
     listened: HashMap<String, u32>,
     frames: bool,
     observing: bool,
+    /// Only intersections may change on a compositor scroll. The bridge's ResizeObserver
+    /// waits for layout; otherwise every offset would rebuild an unchanged display list.
+    observing_intersections: bool,
     booting: bool,
     loaded: bool,
     /// Bits a dispatched event came back with: 1 default prevented, 2 propagation stopped.
@@ -317,10 +320,14 @@ fn module() -> Module {
         .sync("listen", |_, a| {
             let ty = a.string(0)?;
             let on = a.bool(1)?;
+            let routes_input = matches!(ty.as_str(), "wheel" | "touchstart" | "touchmove");
             ST.with_borrow_mut(|s| {
                 let n = s.listened.entry(ty).or_insert(0);
                 *n = if on { *n + 1 } else { n.saturating_sub(1) };
             });
+            if routes_input {
+                host::invalidate();
+            }
             Ok(Value::Undefined)
         })
         .sync("frames", |_, a| {
@@ -334,7 +341,11 @@ fn module() -> Module {
         })
         .sync("observing", |_, a| {
             let on = a.bool(0)?;
-            ST.with_borrow_mut(|s| s.observing = on);
+            let intersections = a.bool(1)?;
+            ST.with_borrow_mut(|s| {
+                s.observing = on;
+                s.observing_intersections = intersections;
+            });
             if on {
                 host::invalidate();
             }
@@ -1288,6 +1299,15 @@ pub(crate) fn run_inserted(id: NodeId) {
 }
 
 struct Handler;
+
+/// A page which may cancel the gesture must hear it before the default scroll.
+/// Scroll listeners themselves do not block: they observe the resulting offset.
+pub(crate) fn scroll_listeners() -> (bool, bool, bool) {
+    ST.with_borrow(|s| {
+        let has = |name: &str| s.listened.get(name).is_some_and(|n| *n > 0);
+        (has("wheel"), has("touchstart") || has("touchmove"), s.observing_intersections)
+    })
+}
 
 fn wants(name: &str) -> bool {
     let high = matches!(

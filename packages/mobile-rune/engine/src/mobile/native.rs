@@ -14,6 +14,10 @@ use crate::props::Props;
 
 pub type NativeCb = extern "C" fn(ctx: *mut c_void, json: *const u8, len: usize);
 
+/// Only the engine can mark an overlay's content area. A hit on its visible stand-in
+/// counts as a hit on the field, but no author-supplied element key can impersonate it.
+pub struct RuneField(pub u32);
+
 thread_local! {
     static CB: RefCell<Option<(NativeCb, usize)>> = const { RefCell::new(None) };
     /// Each field's look as last sent, so a frame only sends what changed.
@@ -460,6 +464,28 @@ pub fn check_covers<S: 'static>(rt: &rune::Runtime<S>, drew: bool, animating: bo
     let mut wake: Option<f64> = None;
     let layer = |p: &rune::Picked| p.path().split('/').nth(1).unwrap_or("").to_owned();
     for (n, window, key, r) in fields {
+        if crate::rune_page::is_field(n) {
+            // An OS overlay cannot inherit Rune clipping. Keep guest fields inside their
+            // own visible hit box, including on first placement and while scrolling.
+            // The stand-in draws the text when the field is clipped or covered.
+            if drew {
+                let [x, y, w, h] = r;
+                let shows = !UNSEEN.with(|u| u.borrow().contains(&n))
+                    && w > 1.0 && h > 1.0 && r.iter().all(|v| v.is_finite())
+                    && [(x + 0.5, y + 0.5), (x + w - 0.5, y + 0.5), (x + w - 0.5, y + h - 0.5), (x + 0.5, y + h - 0.5), (x + w * 0.5, y + h * 0.5)]
+                        .iter().all(|&(x, y)| rt.element_at(x, y).is_some_and(|p| p.data::<RuneField>().is_some_and(|field| field.0 == n)));
+                let changed = COVERED.with(|c| if shows { c.borrow_mut().remove(&n) } else { c.borrow_mut().insert(n) });
+                if changed {
+                    standin(n).set(if shows { 0.0 } else { 1.0 });
+                    if shows {
+                        RECTS.with(|m| m.borrow_mut().remove(&n));
+                    } else {
+                        send(json!({ "t": "hideField", "n": n }));
+                    }
+                }
+            }
+            continue;
+        }
         if !KEYS.with(|k| k.borrow().contains_key(&n)) {
             continue;
         }
@@ -529,6 +555,14 @@ pub fn check_covers<S: 'static>(rt: &rune::Runtime<S>, drew: bool, animating: bo
         wake = Some(wake.map_or(FRAME, |w: f64| w.min(FRAME)));
     }
     wake
+}
+
+/// Guests may be kept mounted behind other screens. Re-evaluate the actual hit box
+/// at the next draw rather than showing the overlay at its last (possibly stale) rect.
+pub fn set_rune_active(n: u32, active: bool) {
+    UNSEEN.with(|u| {
+        if active { u.borrow_mut().remove(&n); } else { u.borrow_mut().insert(n); }
+    });
 }
 
 pub fn webs() -> Vec<u32> {

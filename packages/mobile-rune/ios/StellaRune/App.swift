@@ -91,6 +91,9 @@ final class App {
       "platform": "ios",
       // `<video>` plays in Playback.swift (with Picture in Picture), not the engine's player.
       "appVideo": true,
+      "musicOverlap": true,
+      "subtargetAtlasUpdates": true,
+      "runePageV1": true,
       "osVersion": UIDevice.current.systemVersion,
       "model": UIDevice.current.model,
       "deviceName": UIDevice.current.name,
@@ -171,7 +174,7 @@ final class App {
     switch m["t"] as? String {
     case "field", "place", "hideField", "fieldGone", "setText", "select", "focusField", "blurField":
       NativeFields.shared.handle(m)
-    case "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad":
+    case "web", "webPlace", "webHide", "webCuts", "webGone", "webEval", "webLoad", "webDriveMedia":
       NativeWebViews.shared.handle(m)
     case "a11yDirty":
       rune?.accessibility.dirty()

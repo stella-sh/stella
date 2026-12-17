@@ -4,7 +4,7 @@
 // faster) without signing in to its account or writing anything anywhere. Everything else (sign-in,
 // views, Drive) still talks to the backend the build points at.
 //
-// Documents/replay.json: { epoch, title, records: JournalRecord[] (ascending seq) }.
+// Documents/replay.json: { epoch, title, records: JournalRecord[] (ascending seq), live?: LiveTurnSnapshot }.
 // Launch environment:
 //   STELLA_REPLAY_START   how many of the records have "already happened" when the app opens (default: half)
 //   STELLA_REPLAY_SPEED   time compression for the rest (default 20)
@@ -17,7 +17,7 @@
 // `globalThis.__stellaReplay` = { pause(), resume(), burst(n), state(), events() } for the debug driver.
 
 type Rec = { seq: number; kind: string; createdAtMs?: number; turnId?: string; role?: string; payload?: any };
-type File = { epoch: number; title: string; records: Rec[] };
+type File = { epoch: number; title: string; records: Rec[]; live?: import("@stella/contracts/conversation-protocol").LiveTurnSnapshot };
 
 const INITIAL_WINDOW = 100;
 const BACKFILL_CHUNK = 200;
@@ -136,7 +136,9 @@ export function installReplay() {
         activity: "idle",
         authExpiresAtMs: Date.now() + 3_600_000,
         serverTimeMs: Date.now(),
-        live: null,
+        // The journal alone doesn't recreate a running tool. Use the recorded live snapshot
+        // only at the head it describes, not while replaying an earlier window.
+        live: next === records.length ? file.live ?? null : null,
         agents: agents(),
       }));
       for (const r of opening) this._deliver(JSON.stringify({ type: "record", ...r }));

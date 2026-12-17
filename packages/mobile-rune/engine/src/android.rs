@@ -109,7 +109,7 @@ fn stderr_to_logcat() {
 }
 
 /// Hands ndk-context the JVM and the application Context, once. The app is an ordinary Activity
-/// with a JNI bridge, not a NativeActivity, so nothing else sets it; the direct device link's DNS
+/// with a JNI bridge, not a NativeActivity, so nothing else sets it; the relayed device link's DNS
 /// resolver (Iroh, in stella-p2p) reads Android's system DNS servers through it.
 fn init_android_context(env: &JNIEnv, vm: &JavaVM, context: &JObject) {
     static CONTEXT: OnceLock<GlobalRef> = OnceLock::new();

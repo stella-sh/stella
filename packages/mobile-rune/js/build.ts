@@ -112,7 +112,7 @@ const namespaceFix: BunPlugin = {
 };
 // The chat layer's private-chat path (chat storage "local") reaches the desktop's chats through
 // `window.desktop`. On the phone those files read `globalThis.__stellaComputerChats` instead:
-// a computer's chats over the direct device link while the phone uses that computer
+// a computer's chats over the paired device link while the phone uses that computer
 // (ui/computer/computer-mode.ts), otherwise nothing. The rest of the app never sees a desktop
 // API, so it stays the phone's. The cloud chat bridge stands aside for that path meanwhile, as it
 // does on a computer, so the composer sends through it.
@@ -284,6 +284,9 @@ if (!result.success) {
   for (const log of result.logs) console.error(log.position ? `${log.position.file}:${log.position.line}: ${log.message}` : String(log));
   throw new Error("The phone bundle failed.");
 }
+// Check phone-only callers too: a desktop merge can remove a key from every catalog.
+const translations = Bun.spawnSync([process.execPath, path.join(REPO, "scripts/check-i18n-parity.mjs"), "--calls-only"], { stderr: "inherit" });
+if (!translations.success) throw new Error("Unknown translation keys in the phone UI.");
 // The phone's catalog loader reads the selected local JSON from the same signed bundle
 // as app.js; keep other languages off JSC/V8's startup path, not off the phone.
 const assetDir = path.join(outDir, "assets");

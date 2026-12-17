@@ -53,6 +53,17 @@ final class Ota {
     var bad: [String]
     /// The OTA bundle on screen and not yet proven: still set at the next launch means that run died.
     var inFlight: String?
+    /// The newest OTA bundle that passed its trial here, and the one that passed before it: a bundle
+    /// that fails later (even after its own trial, `ui-error`) falls back to the newest of them that
+    /// isn't itself, from the next launch (none: the baked one).
+    var good: Entry?
+    var goodBefore: Entry?
+    /// The newest rollback taken (its manifest's jsVersion): no bundle at or below it runs again, so a
+    /// later failure never brings back a kept bundle the rollback pulled.
+    var rollback: Int?
+    /// The bundle that took the whole UI down once after its trial (`ui-error`): a second time sets it
+    /// aside for good, the first only runs the baked bundle for the rest of that launch.
+    var strike: String?
     var lastCheck: Double
   }
 
@@ -114,6 +125,9 @@ final class Ota {
   /// Which app.js this launch runs: the folder it is in, what the JS hears about it (`env.ota`),
   /// and (for an OTA bundle already read for SHA-256 verification) its verified `app.js` bytes so
   /// `JSRuntime` doesn't read it from disk a second time.
+  // Not optimized: Xcode 16.4's Swift 6.1 optimizer broke this function's SIL (verification crash on a
+  // load_borrow of Optional<Entry>). It runs once per launch, so the speed doesn't matter.
+  @_optimize(none)
   func launchBundle() -> (dir: URL, info: [String: Any], appJsData: Data?) {
     let baked = Bundle.main.resourceURL!
     guard let base = readBase() else {
@@ -131,7 +145,8 @@ final class Ota {
     lock.lock()
     defer { lock.unlock() }
     var (s, dirty) = loadState(base)
-    if let f = s.inFlight {
+    let inFlight0 = s.inFlight
+    if let f = inFlight0 {
       // The last run of it died on screen before its UI was up for long.
       AppLog.shared.write("error", "ota: bundle \(f.prefix(12)) didn't survive its last launch; setting it aside")
       s.bad.append(f)
@@ -139,21 +154,45 @@ final class Ota {
       if s.current?.bundleId == f { s.current = nil }
       dirty = true
     }
-    if let n = s.next {
+    let next0 = s.next
+    if let n = next0 {
       s.next = nil
       s.current = n.bundleId == nil ? nil : n
+      if n.bundleId == nil { s.rollback = max(s.rollback ?? 0, n.jsVersion) }
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId, s.bad.contains(id) || c.jsVersion <= base.jsVersion {
+    let rolledBack = s.rollback ?? 0
+    // The checks read copies of `s`'s entries, not `s`'s own fields, while they change `s` (see above).
+    let bad = s.bad
+    let current0 = s.current
+    if let c = current0, let id = c.bundleId, bad.contains(id) || c.jsVersion <= base.jsVersion || c.jsVersion <= rolledBack {
       s.current = nil
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
+    let outdated: (Entry?) -> Bool = { entry in
+      guard let entry else { return false }
+      guard let id = entry.bundleId else { return true }
+      return bad.contains(id) || entry.jsVersion <= base.jsVersion || entry.jsVersion <= rolledBack
+    }
+    let goodBefore0 = s.goodBefore
+    if outdated(goodBefore0) {
+      s.goodBefore = nil
+      dirty = true
+    }
+    let good0 = s.good
+    if outdated(good0) {
+      s.good = s.goodBefore
+      s.goodBefore = nil
+      dirty = true
+    }
+    let current1 = s.current
+    if let c = current1, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
       AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) has no hybrid signature that verifies and the \(base.channel) channel is (or may be) hybrid-signed; running the baked bundle")
       s.current = nil
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId {
+    let current2 = s.current
+    if let c = current2, let id = c.bundleId {
       let dir = bundlesURL.appendingPathComponent(id, isDirectory: true)
       let check = verifyAndReadAppJs(c.files, in: dir)
       if let problem = check.problem {
@@ -217,9 +256,12 @@ final class Ota {
     DispatchQueue.main.async { self.failed("it threw while starting: \(message)") }
   }
 
-  /// js/entry.ts saw the app fail to start or render (`bundle.failed`).
+  /// js/entry.ts saw the app fail to start or render (`bundle.failed`). A render error that takes
+  /// the whole UI down ("Stella couldn't open", `ui-error` from StartupGuard) counts even after the
+  /// trial passed: the screen is gone either way, and a crash in a long chat comes after the first frame.
   func bundleFailed(_ m: [String: Any]) {
-    failed("\(m["reason"] as? String ?? "failed"): \(m["message"] as? String ?? "")")
+    let reason = m["reason"] as? String ?? "failed"
+    failed("\(reason): \(m["message"] as? String ?? "")", afterTrial: reason == "ui-error")
   }
 
   /// The UI is drawn on screen: once it stays up for `settle`, this launch of the bundle is good.
@@ -259,29 +301,61 @@ final class Ota {
   }
 
   private func passed() {
-    guard let id = running?.bundleId, !trialOver else { return }
+    guard let r = running, let id = r.bundleId, !trialOver else { return }
     trialOver = true
     watchdog?.cancel()
-    update { if $0.inFlight == id { $0.inFlight = nil } }
+    update {
+      if $0.inFlight == id { $0.inFlight = nil }
+      // A bundle a rollback pulled (still running this launch) never becomes one to fall back to.
+      if $0.good?.bundleId != id, r.jsVersion > ($0.rollback ?? 0) {
+        $0.goodBefore = $0.good
+        $0.good = r
+      }
+    }
     AppLog.shared.write("info", "ota: bundle \(id.prefix(12)) is up and running")
     queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.check(force: true) }
   }
 
-  private func failed(_ why: String) {
-    guard let id = running?.bundleId, !trialOver else {
-      AppLog.shared.write("warn", "ota: the running bundle reported a failure (\(why.prefix(200))); it is the baked one, so it stays")
+  private func failed(_ why: String, afterTrial: Bool = false) {
+    guard let id = running?.bundleId else {
+      AppLog.shared.write("warn", "ota: the baked bundle reported a failure (\(why.prefix(200))); there is no other bundle to fall back to, so it stays")
       return
+    }
+    guard !trialOver || afterTrial else {
+      AppLog.shared.write("warn", "ota: bundle \(id.prefix(12)) reported a failure after its trial passed (\(why.prefix(200))); it keeps running")
+      return
+    }
+    if trialOver {
+      // After its trial only a UI-wide render error gets here. Once may be this phone's data or a
+      // passing fault rather than the bundle: the rest of this launch runs the baked bundle and the
+      // next one runs it again; a second time sets it aside.
+      var again = false
+      update { if $0.strike == id { again = true } else { $0.strike = id } }
+      if !again {
+        AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) took the UI down after its trial passed (\(why.prefix(300))); starting the baked bundle for this launch, and setting it aside if it happens again")
+        running = nil
+        fallBack?(why)
+        return
+      }
     }
     trialOver = true
     watchdog?.cancel()
     settleItem?.cancel()
-    AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) failed (\(why.prefix(300))); setting it aside for good and starting the baked bundle")
+    var lastGood: Entry?
     update {
       if !$0.bad.contains(id) { $0.bad.append(id) }
+      if $0.strike == id { $0.strike = nil }
       $0.inFlight = nil
-      if $0.current?.bundleId == id { $0.current = nil }
+      if $0.good?.bundleId == id { $0.good = $0.goodBefore; $0.goodBefore = nil }
+      if $0.goodBefore?.bundleId == id { $0.goodBefore = nil }
       if $0.next?.bundleId == id { $0.next = nil }
+      if $0.current?.bundleId == id {
+        // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
+        $0.current = $0.good
+        lastGood = $0.good
+      }
     }
+    AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) failed (\(why.prefix(300))); setting it aside for good and starting the baked bundle" + (lastGood.map { ", then bundle \($0.bundleId?.prefix(12) ?? "") (jsVersion \($0.jsVersion), the last one that passed here) from the next launch" } ?? ""))
     running = nil
     fallBack?(why)
   }
@@ -328,6 +402,10 @@ final class Ota {
       update {
         $0.next = Entry(bundleId: nil, jsVersion: manifest.jsVersion, files: [], commit: manifest.commit, pointer: pointer)
         $0.floor = manifest.jsVersion
+        // The bundles kept to fall back to are what a rollback pulls: none of them runs again.
+        $0.rollback = max($0.rollback ?? 0, manifest.jsVersion)
+        $0.good = nil
+        $0.goodBefore = nil
       }
       return
     }
@@ -552,7 +630,7 @@ final class Ota {
 
   /// Must be called while holding `lock` so `running` and `s` are captured atomically.
   private func keepSet(_ s: State) -> Set<String> {
-    Set([s.current?.bundleId, s.next?.bundleId, running?.bundleId].compactMap { $0 })
+    Set([s.current?.bundleId, s.next?.bundleId, s.good?.bundleId, s.goodBefore?.bundleId, running?.bundleId].compactMap { $0 })
   }
 
   /// Bundle folders nothing names any more, and staging left by a run that stopped midway (called

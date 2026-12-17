@@ -1,6 +1,7 @@
 // The phone's composer, kept whole from rune/mobile-p2p when master's desktop composer was
 // redesigned (D14 keystroke perf, looks, outer glass): the two share their primitives (ComposerPrimitives,
 // ComposerAddMenu, DictationRecordingBar, ComposerLeadRow, ComposerContextRow) and differ in layout.
+import { phoneViewerMaterial } from "../shell/phone-viewer-material";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
@@ -10,8 +11,8 @@ import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/c
 import { attachPastedText, shouldAttachPastedText } from "@/features/chat/lib/paste-context";
 import { PASTE_AS_ATTACHMENT_MIN_CHARS, PASTE_AS_ATTACHMENT_MIN_LINES } from "@stella/contracts/pasted-text";
 import { findDelegatedModelMentions } from "@stella/contracts/model-mentions";
-import { useDictation } from "@/features/dictation/hooks/use-dictation";
-import type { VoiceSendTarget } from "@/features/dictation/services/voice-sends";
+import { useDictation, useDictationInput } from "@/features/dictation/hooks/use-dictation";
+import { joinTranscriptOntoBase, type VoiceSendTarget } from "@/features/dictation/services/voice-sends";
 import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import { useDictationPaste } from "@/features/dictation/hooks/use-dictation-paste";
 import { nativeMicrophoneSupported } from "@/features/dictation/services/native-microphone";
@@ -374,8 +375,6 @@ function ComposerImpl({
   const placeholderOverride = people ? people.placeholder : placeholderGiven;
   const viewer = variant === "viewer";
   const sidebar = variant === "sidebar" || variant === "sidebar-wide";
-  // The phone's chat composer over a file or view (a window layer of its own, ChatColumn): glass
-  // on its own there, as the chat's glass group has nothing under it to read.
   const overViewer = Boolean(useFileViewer().fileId) && variant === "full" && onPhone();
   const loneGlass = viewer || sidebar || overViewer;
   const suggestionsActive = suggestionsRequested && !sidebar && !viewer && !people;
@@ -469,9 +468,10 @@ function ComposerImpl({
   const canSubmitWithDictation = canSubmit || dictationShown;
   useDictationPaste({ active: dictationInFlight, setMessage, setChatContext });
   const hasText = message.trim().length > 0;
+  const fieldValue = joinTranscriptOntoBase(message, dictation.partial);
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
   const dictationOwnsControls = dictationBelow && dictation.showControls;
-  const pill = usePillExpansion(message, dictationBelow || transcribingShown || modelPinned);
+  const pill = usePillExpansion(fieldValue, dictationBelow || transcribingShown || modelPinned);
   // Another computer's chat shows the model that computer runs, once it has said which.
   const computerChat = useComputerModelKnown(conversationId) && !sidebar;
   // Transcribing keeps the dictation's expanded shape until the text lands, so a long transcript
@@ -482,7 +482,7 @@ function ComposerImpl({
   // The phone keeps its + while dictating: beside the field, over the dictation bar.
   const dictationField = onPhone() && isExpanded && dictationBelow;
   const fieldPadX = isExpanded ? (dictationField ? DICTATION_FIELD.padX : FIELD_PAD_X) : PILL_INPUT_PAD_X;
-  const wrap = useWrapReserve(message, isExpanded, fieldPadX);
+  const wrap = useWrapReserve(fieldValue, isExpanded, fieldPadX);
 
   const focusedRequest = useRef(0);
   useEffect(() => {
@@ -542,7 +542,7 @@ function ComposerImpl({
   };
   const onPaste = useCallback((paste: { files: string[]; image: string | null; text: string }) => onPasteRef.current(paste), []);
 
-  const onInput = useCallback(
+  const onEdit = useCallback(
     (value: string) => {
       valueRef.current = value;
       setMessage(value);
@@ -550,6 +550,7 @@ function ComposerImpl({
     },
     [refreshModelMentionTrigger, setMessage],
   );
+  const onInput = useDictationInput(message, fieldValue, onEdit);
   const onSelection = useCallback(
     (sel: { start: number; end: number }) => {
       caretRef.current = sel.start;
@@ -590,6 +591,7 @@ function ComposerImpl({
   }, []);
 
   const look = composerShellLook(tokens);
+  const shell = overViewer ? phoneViewerMaterial(tokens, "composer") : chromeGlass(tokens).composer;
   const modelMentionMarks = useMentionMarks(message, tokens);
   const mentionMarks = people ? EMPTY_MARKS : modelMentionMarks;
   const capped = !(viewer || variant === "sidebar" || (variant === "full" && narrow));
@@ -623,7 +625,8 @@ function ComposerImpl({
       {inputHidden ? null : (
         <ComposerTextarea
           id={inputId}
-          value={sentFromDictation ? "" : message}
+          value={sentFromDictation ? "" : fieldValue}
+          dictationPartial={sentFromDictation ? "" : dictation.partial}
           placeholder={placeholder}
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}
@@ -690,10 +693,10 @@ function ComposerImpl({
         minH={pillH}
         pad={1}
         radius={radius}
-        fx={loneGlass ? chromeGlass(tokens).composer.fx : composerGroupGlass(tokens)}
-        fill={chromeGlass(tokens).composer.fill ?? (viewer || overViewer ? "transparent" : undefined)}
-        border={isDragOver ? look.dragBorder : chromeGlass(tokens).composer.border}
-        shadows={isDragOver ? look.dragRing : undefined}
+        fx={loneGlass ? shell.fx : composerGroupGlass(tokens)}
+        fill={shell.fill ?? (viewer || overViewer ? "transparent" : undefined)}
+        border={isDragOver ? look.dragBorder : shell.border}
+        shadows={isDragOver ? look.dragRing : overViewer ? shell.shadows : undefined}
         // The shell grows and shrinks on the chat's glide (glide.ts), the end-clearance row above
         // it on the same spring, so the messages move with its top edge. On the phone the field
         // is a native text view placed at its drawn box every frame (NativeFields), so it rides

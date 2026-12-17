@@ -283,19 +283,6 @@ pub fn admit(pinned: Option<&str>, kx_pinned: bool, conn: &Connection, checked: 
     Ok(Admitted { pin, hybrid })
 }
 
-/// What a nearby pairing's confirmations cover once both sides proved hybrid identities: this
-/// connection's exporter output and both pins, so the six digits can't be relayed between two links.
-pub fn nearby_binding(conn: &Connection, device_pin: &str, computer_pin: &str) -> Result<Vec<u8>, String> {
-    let mut out = [0u8; 32];
-    conn.export_keying_material(&mut out, b"stella-p2p nearby pq v1", b"").map_err(|_| "the connection has no keys to bind to".to_owned())?;
-    let mut bound = out.to_vec();
-    for pin in [device_pin, computer_pin] {
-        bound.push(0);
-        bound.extend_from_slice(pin.as_bytes());
-    }
-    Ok(bound)
-}
-
 /// The short-code mailbox's KEM: X-Wing (X25519 + ML-KEM-768), as in `@stella/contracts/pq-hybrid`.
 pub struct XWing {
     secret: x_wing::DecapsulationKey,

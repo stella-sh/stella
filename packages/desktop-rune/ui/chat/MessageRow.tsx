@@ -50,8 +50,7 @@ import { INLINE_VIEW_REPORT_WINDOW_MS, reportInlineViewFailure, reportsInlineVie
 import { hasInlineBlocks, hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
-import type { HostElement } from "../../host/reconciler";
-import { HUNT_MOTION, REVEAL_MOTION, STAND_IN_INK, useHeldDictationText, useVoiceMorph, VOICE_TEXT_BLUR, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
+import { dictationTextLook, useVoiceMorph, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
 import { CHAT_GLIDE } from "./glide";
 import { isBrowserUploadId, SendFailedMark, SendPendingMark, UploadFailedMark } from "./SendFailureMarks";
 import { ReplyPreview } from "./ReplyPreview";
@@ -193,9 +192,10 @@ function HoverChip({ kind, label, title, children, previewW, previewMaxH, previe
 
 function UserWindowContextChip({ label, previewImageUrl }: { label: string; previewImageUrl?: string }) {
   const t = useT();
+  const tokens = useTokens();
   return (
     <HoverChip kind="window" label={label} previewPad={[6 + 1, 6 + 1]}>
-      {previewImageUrl ? <image src={previewImageUrl} maxW={448} maxH={280} fit="contain" radius={radius.md} fill={useTokens().c.surfaceInset} label={t("app.chat.messageRow.windowPreviewAlt")} /> : null}
+      {previewImageUrl ? <image src={previewImageUrl} maxW={448} maxH={280} fit="contain" radius={radius.md} fill={tokens.c.surfaceInset} label={t("app.chat.messageRow.windowPreviewAlt")} /> : null}
     </HoverChip>
   );
 }
@@ -305,8 +305,7 @@ function AttachmentImage({ attachment, index, safeUrl }: { attachment: Attachmen
 
 const USER_POP_ORIGIN: [number, number] = [1, 1];
 const VOICE_RESIZE_MS = 320;
-const SETTLE_GRACE_MS = 200;
-const TEXT_WAITS_PX = 24;
+const SETTLE_GRACE_MS = 300;
 const REVEAL_PX = 8;
 const REVEAL_BY_MS = 900;
 const STAND_IN_GONE = { opacity: 0, dur: 0.01 } as const;
@@ -336,24 +335,25 @@ export const UserMessageRow = memo(
     const natural = fit && failed && retrySize ? { w: Math.max(fit.w, retrySize.w + surface.user.px * 2), h: Math.max(fit.h, retrySize.h + surface.user.py * 2) } : fit;
     const eased = useEasedSize(morphing && natural ? natural : undefined, reducedMotion ? 0 : VOICE_RESIZE_MS);
     const textSized = measure?.of === row.text;
-    const sized = eased !== undefined && (showsVoice || eased.moving || (wasVoice && !settled && !textSized));
-    const atRest = morphing && !showsVoice && eased !== undefined && !eased.moving;
+    // Switching to intrinsic size during the blur animation can leave Rune drawing an empty layer.
+    const sized = eased !== undefined;
+    const [revealed, setRevealed] = useState(!wasVoice);
+    const atRest = morphing && !showsVoice && revealed && !eased?.moving;
     useEffect(() => {
       if (!atRest) return undefined;
       const timer = setTimeout(() => setSettled(true), SETTLE_GRACE_MS);
       return () => clearTimeout(timer);
     }, [atRest]);
-    const growing = !showsVoice && sized && natural !== null && (natural.w - eased.w > TEXT_WAITS_PX || natural.h - eased.h > TEXT_WAITS_PX / 4);
     const nearRest = !sized || (natural !== null && Math.abs(natural.w - eased.w) <= REVEAL_PX && Math.abs(natural.h - eased.h) <= REVEAL_PX / 2);
-    const [revealed, setRevealed] = useState(!wasVoice);
-    if (wasVoice && !revealed && !showsVoice && textSized && nearRest) setRevealed(true);
+    // The transcript must mount at the stand-in's blur without Rune's default entrance fade.
+    useEffect(() => {
+      if (wasVoice && !showsVoice && textSized && nearRest) setRevealed(true);
+    }, [wasVoice, showsVoice, textSized, nearRest]);
     useEffect(() => {
       if (!wasVoice || revealed || showsVoice) return undefined;
       const timer = setTimeout(() => setRevealed(true), REVEAL_BY_MS);
       return () => clearTimeout(timer);
     }, [wasVoice, revealed, showsVoice]);
-    const textEl = useRef<HostElement | null>(null);
-    useHeldDictationText(textEl, !wasVoice || showsVoice ? null : revealed ? "shown" : growing ? "hidden" : "held");
     const reply = useMessageReply();
     const emoteLookup = useEmoteLookup();
     const guardPress = useBubblePressGuard();
@@ -471,9 +471,9 @@ export const UserMessageRow = memo(
           />
         </box>
       ) : (
-        <box key="text" ref={lifted ? undefined : textEl} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} blur={wasVoice && !lifted ? VOICE_TEXT_BLUR : undefined} opacity={wasVoice && !lifted ? STAND_IN_INK : undefined} motion={!wasVoice || lifted || reducedMotion ? undefined : revealed ? REVEAL_MOTION : HUNT_MOTION}>
+        <box key="text" enter={morphing && !lifted ? "none" : undefined} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
           <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
-            <UserMessageBody text={text} overflows={morphing ? measure?.overflows : undefined} />
+            <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
           </ChatTextColor.Provider>
         </box>
       );
@@ -508,6 +508,7 @@ export const UserMessageRow = memo(
                   maxW: surface.user.maxW,
                   minW: 0,
                   w: sized ? eased.w : "fit",
+                  align: sized && !showsVoice ? "end" : undefined,
                   h: sized ? eased.h : undefined,
                   mt: reaction ? 14 : 0,
                   py: surface.user.py,

@@ -26,6 +26,11 @@ declare const __native: {
     userAgent?: string;
     /** iOS: the app plays `<video>` itself (ios/StellaRune/Playback.swift, with Picture in Picture), as Android always does; absent on binaries before it. */
     appVideo?: boolean;
+    /** The phone player can overlap Music's two decks; older binaries play one clip at a time. */
+    musicOverlap?: boolean;
+    /** Rune aa2af4ebd: small damage patches see newly added image atlas pages. */
+    subtargetAtlasUpdates?: boolean;
+    runePageV1?: boolean;
     args: string[];
     env: Record<string, string>;
   };
@@ -75,6 +80,8 @@ declare const __native: {
   removeFile(path: string): boolean;
   /** The names in a folder, sorted. */
   listFiles?(path: string): string[];
+  /** iPhone: where a page loads its granted Drive media from (ios/StellaRune/ViewMedia.swift). */
+  viewMediaOrigin?(): string | null;
   /** A file's size in bytes, -1 when it isn't there. */
   fileSize(path: string): number;
   /**

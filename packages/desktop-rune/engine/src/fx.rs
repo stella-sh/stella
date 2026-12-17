@@ -634,21 +634,21 @@ struct Lighting {
 struct Lit {
     renderer: LightRenderer,
     size: (u32, u32),
-    view: wgpu::TextureView,
-    uniform: wgpu::Buffer,
-    bind: Option<wgpu::BindGroup>,
+    view: rune_gpu::TextureView,
+    uniform: rune_gpu::Buffer,
+    bind: Option<rune_gpu::BindGroup>,
     drew: bool,
     seen: bool,
 }
 
 struct Gpu {
     key: DeviceKey,
-    format: wgpu::TextureFormat,
+    format: rune_gpu::TextureFormat,
     fx: FxRenderer,
     lights: HashMap<u32, Lit>,
     /// Built with the window's first light: its WGSL compiles at runtime (Metal has no precompiled copy).
     blit: Option<Blit>,
-    clear: wgpu::TextureView,
+    clear: rune_gpu::TextureView,
 }
 
 /// Per-node smoothed center position from the previous frame, used for subtle Apple-style
@@ -754,9 +754,9 @@ pub struct Comp {
     swap: crate::swapfx::Swap,
     /// A renderer being built with all its pipelines on another thread (`Comp::prewarmed`,
     /// `gpu_ahead`).
-    warming: Option<std::sync::mpsc::Receiver<(wgpu::Device, wgpu::TextureFormat, FxRenderer)>>,
+    warming: Option<std::sync::mpsc::Receiver<(rune_gpu::Device, rune_gpu::TextureFormat, FxRenderer)>>,
     /// The device and target format `gpu_ahead` last started building a renderer for: once each.
-    ahead_for: Option<(DeviceKey, wgpu::TextureFormat)>,
+    ahead_for: Option<(DeviceKey, rune_gpu::TextureFormat)>,
     /// Sliding glass velocity tracker, by element key/node (for matched pill liquid inertia).
     slides: HashMap<String, SlideTrack>,
     /// Interactive pointer-press jelly ripple states, by effect node.
@@ -804,11 +804,11 @@ impl Comp {
     /// on `device` on another thread meanwhile. On a cold Metal shader cache (the first launch
     /// after an update) the first frame would otherwise compile them on the drawing thread.
     #[cfg(any(target_os = "ios", target_os = "android"))]
-    pub fn prewarmed(window: Option<u32>, device: wgpu::Device, format: wgpu::TextureFormat, effects: Vec<(Fx, FxSlot)>) -> Comp {
+    pub fn prewarmed(window: Option<u32>, device: rune_gpu::Device, format: rune_gpu::TextureFormat, effects: Vec<(Fx, FxSlot)>) -> Comp {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let built = std::thread::Builder::new().name("fx-prewarm".into()).spawn(move || {
             let mut fx = FxRenderer::new(&device, format, FxOptions { dither: true });
-            fx.add_format(&device, wgpu::TextureFormat::Rgba16Float);
+            fx.add_format(&device, rune_gpu::TextureFormat::Rgba16Float);
             fx.warm(&effects);
             tx.send((device, format, fx)).ok();
         });
@@ -827,7 +827,7 @@ impl Comp {
 
     /// The prewarmed renderer when it was built for `device` and `format`, waiting for it when
     /// `wait`; `Err` while it is still being built otherwise.
-    fn take_warmed(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, wait: bool) -> Result<Option<FxRenderer>, ()> {
+    fn take_warmed(&mut self, device: &rune_gpu::Device, format: rune_gpu::TextureFormat, wait: bool) -> Result<Option<FxRenderer>, ()> {
         let Some(rx) = self.warming.take() else { return Ok(None) };
         let built = if wait {
             rx.recv().ok()
@@ -1215,7 +1215,7 @@ struct Morph {
     t0: f64,
     /// How round a unified morph's blob was when it last turned around (see `roundness`).
     round0: f32,
-    /// When a non-unified morph's content was last posed for (`Ride`): a pose set while one frame
+    /// When a morph's content was last posed for (`Ride`): a pose set while one frame
     /// draws shows on the next, so that's when its glass is drawn there.
     posed: Option<f64>,
     /// Whether the open has visibly begun (`glass_morph` metric, measured runs only).
@@ -1275,11 +1275,18 @@ impl Morph {
     /// - Closing (`target == 0.0`): 1.00× (`283.5 ms`) momentum-arrival return with a capped
     ///   mid-flight arc (zero at p=1 and p=0) plus a size-scaled jelly landing wave on `from`
     ///   (`2.1–6.0 pt` cap, volume-preserving squash/spread, zero second-shape splitting).
-    fn pose(&self, from: Shape, to: Shape, axis: Option<usize>, now: f64) -> Pose {
+    fn pose(&self, from: Shape, to: Shape, axis: Option<usize>, in_place: bool, now: f64) -> Pose {
         let tau = (now - self.t0).max(0.0) as f32;
         let raw_p = self.at(now).0;
         let p = if self.target == 0.0 { raw_p.max(0.0) } else { raw_p };
         let mut s = mix_shape(from, to, p);
+        // An in-place phone menu shares its near edge with the pill. The free-flight
+        // arc moves that edge by up to a fifth of the entire menu height, pulling a
+        // tall panel off its button before it has grown. Keep the spring, but pin
+        // the common edge and relax the radius with the shape, in both directions.
+        if in_place {
+            return Pose { shape: s, tau };
+        }
         let (fc, tc) = (centre(from), centre(to));
         let ax = axis.unwrap_or(if (tc[1] - fc[1]).abs() >= (tc[0] - fc[0]).abs() { 1 } else { 0 });
         let travel = tc[ax] - fc[ax];
@@ -1485,7 +1492,7 @@ impl Compositor<Win> for Comp {
     /// a cold driver shader cache (a new install, the first launch after a driver or engine
     /// update, a test copy's own home) that compile held the frame 0.7–1.2 s, frozen mid fade.
     /// A window that shows glass from its first frame builds as before, in that frame.
-    fn gpu_ahead(&mut self, gpu: &GpuHandle, format: wgpu::TextureFormat) {
+    fn gpu_ahead(&mut self, gpu: &GpuHandle, format: rune_gpu::TextureFormat) {
         let ahead = (gpu.key(), format);
         if self.window.is_some() || self.engaged.get() || self.gpu.is_some() || self.ahead_for == Some(ahead) {
             return;
@@ -1495,7 +1502,7 @@ impl Compositor<Win> for Comp {
         let built = std::thread::Builder::new().name("fx-ahead".into()).spawn(move || {
             gpu.with(|device, _| {
                 let mut fx = FxRenderer::new(device, format, FxOptions { dither: true });
-                fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+                fx.add_format(device, rune_gpu::TextureFormat::Rgba16Float);
                 fx.warm(&[Comp::frosted_glass()]);
                 tx.send((device.clone(), format, fx)).ok();
             });
@@ -1513,7 +1520,7 @@ impl Compositor<Win> for Comp {
 
     /// The blur atlas goes back to what the last frame's glass took: a popover's or a wider
     /// panel's had grown it, and it only ever grows by itself.
-    fn trim(&mut self, device: &wgpu::Device) {
+    fn trim(&mut self, device: &rune_gpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
         }
@@ -1632,12 +1639,9 @@ impl Compositor<Win> for Comp {
                     }
                 }
             }
-            // On phones during a drawer stage swipe/open (`stage_live().0 > 0`), the sliding page
-            // carries a full-page `BackdropBlur` + veil (`phone-stage-blur`) while FloatingChevron
-            // floats over the solid top bar / veiled strip. Drawing glass lenses as backdrop-free
-            // translucent tinted glass (preserving exact tint, translucency, specular rim and
-            // shadows) eliminates all full-screen TBDR glass splits and `fx blur` compute pyramids
-            // from frame 0 of the swipe.
+            // A drawer's page veil sits ABOVE the chrome: it cannot frost the chat under
+            // the composer or status pill. Keep the grouped chrome lenses live as the page
+            // moves. Only independent decorative lenses can use the tint-only shortcut.
             #[cfg(any(target_os = "ios", target_os = "android"))]
             let stage_active = crate::windows::stage_live().0 > 1e-4;
             // How many isolated layers enclose the record: a glass inside one (a page or sheet mid-fade)
@@ -1807,8 +1811,19 @@ impl Compositor<Win> for Comp {
                                                     Some("left" | "right" | "start" | "end") => Some(0),
                                                     _ => None,
                                                 };
+                                                // Use the requested anchor, not the measured edge: the
+                                                // safe area can nudge a top menu inward by a few points.
+                                                let in_place = cfg!(any(target_os = "ios", target_os = "android"))
+                                                    && axis == Some(1) && p.anchor.as_ref().is_some_and(|a| a.gap < 0.0);
                                                 let from = m.from;
-                                                let pose = (!settled).then(|| m.pose(from, shape, axis, now));
+                                                // Draw exactly the pose the content and its clip received on
+                                                // the previous tick, even if this display interval was late.
+                                                #[cfg(any(target_os = "ios", target_os = "android"))]
+                                                let shown = m.posed.filter(|&t| t >= m.t0).unwrap_or(now);
+                                                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                                                let shown = now;
+                                                let pose = (!settled).then(|| m.pose(from, shape, axis, in_place, shown));
+                                                m.posed = (!settled).then_some(now + frame_dt);
                                                 // The menu's material from the start, as UIKit's.
                                                 lens = mix_lens(&m.from_lens.unwrap_or(lens), &lens, smoothstep(0.0, 0.2, at_c));
                                                 #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -1826,7 +1841,7 @@ impl Compositor<Win> for Comp {
                                                     // once the blob reaches `from` (at <= 0.03 or after
                                                     // UNIFIED_CLOSE_HIT_T) it finishes as a single
                                                     // unified pill with zero split during jelly settle.
-                                                    if closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
+                                                    if !in_place && closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
                                                         let g = smoothstep(0.3, 0.12, at);
                                                         let (c, r) = (centre(from), from.rect);
                                                         let (w, h) = (r.w * g, r.h * g);
@@ -1835,7 +1850,7 @@ impl Compositor<Win> for Comp {
                                                         lens.morph = 0.0;
                                                     }
                                                 }
-                                                let next = pose.map(|_| m.pose(from, m.to, axis, now + frame_dt));
+                                                let next = pose.map(|_| m.pose(from, m.to, axis, in_place, now + frame_dt));
                                                 let chrome = match &next {
                                                     _ if closing => 0.0,
                                                     Some(n) => chrome_shown(m.open, n.tau),
@@ -2021,7 +2036,7 @@ impl Compositor<Win> for Comp {
                                     grouped.push((g.clone(), layers.len(), shape));
                                 }
                                 #[cfg(any(target_os = "ios", target_os = "android"))]
-                                if stage_active && morph.is_none() {
+                                if stage_active && morph.is_none() && group.is_none() {
                                     // Hardware SrcOver with `veil = 1.0` and `opacity *= orig_veil`
                                     // reproduces `mix(dst, tint, orig_veil)` plus exact rim & shadow
                                     // with zero backdrop split and zero fx blur compute work.
@@ -2316,16 +2331,16 @@ impl Compositor<Win> for Comp {
                 return;
             };
             let mut fx = warmed.unwrap_or_else(|| FxRenderer::new(device, f.format, FxOptions { dither: true }));
-            fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+            fx.add_format(device, rune_gpu::TextureFormat::Rgba16Float);
             let clear = device
-                .create_texture(&wgpu::TextureDescriptor {
+                .create_texture(&rune_gpu::TextureDescriptor {
                     label: Some("fx clear"),
-                    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                    size: rune_gpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
                     mip_level_count: 1,
                     sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    dimension: rune_gpu::TextureDimension::D2,
+                    format: rune_gpu::TextureFormat::Rgba16Float,
+                    usage: rune_gpu::TextureUsages::TEXTURE_BINDING | rune_gpu::TextureUsages::COPY_DST,
                     view_formats: &[],
                 })
                 .create_view(&Default::default());
@@ -2351,7 +2366,7 @@ impl Compositor<Win> for Comp {
         let swap = &mut self.swap;
         let clear = f.rt.clear_color();
         // The phone keeps its own partial-frame bookkeeping: a morphing or pressed glass damages
-        // only its slot (plus last frame's reach when it shrank), stage glass reads no backdrop.
+        // only its slot (plus last frame's reach when it shrank), tint-only stage glass reads no backdrop.
         #[cfg(any(target_os = "ios", target_os = "android"))]
         {
             // A frame that changed only some of the scene redraws only that (Rune's kept frame), and
@@ -2699,25 +2714,25 @@ fn settings(s: &LightSpec, t: f32) -> Settings {
 }
 
 impl Lit {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32)) -> Lit {
-        let out = device.create_texture(&wgpu::TextureDescriptor {
+    fn new(device: &rune_gpu::Device, queue: &rune_gpu::Queue, size: (u32, u32)) -> Lit {
+        let out = device.create_texture(&rune_gpu::TextureDescriptor {
             label: Some("light out"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            size: rune_gpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            dimension: rune_gpu::TextureDimension::D2,
+            format: rune_gpu::TextureFormat::Rgba16Float,
+            usage: rune_gpu::TextureUsages::RENDER_ATTACHMENT | rune_gpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+        let uniform = device.create_buffer(&rune_gpu::BufferDescriptor {
             label: Some("light blit"),
             size: 64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            usage: rune_gpu::BufferUsages::UNIFORM | rune_gpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         Lit {
-            renderer: LightRenderer::new(device, queue, size.0, size.1, wgpu::TextureFormat::Rgba16Float),
+            renderer: LightRenderer::new(device, queue, size.0, size.1, rune_gpu::TextureFormat::Rgba16Float),
             size,
             view: out.create_view(&Default::default()),
             uniform,
@@ -2760,27 +2775,27 @@ fn sd(p: vec2f, half: vec2f, r: f32) -> f32 {
 
 /// Draws a light's lit frame into its element's rounded rect.
 struct Blit {
-    module: wgpu::ShaderModule,
-    layout: wgpu::BindGroupLayout,
-    pipes: std::cell::RefCell<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
+    module: rune_gpu::ShaderModule,
+    layout: rune_gpu::BindGroupLayout,
+    pipes: std::cell::RefCell<HashMap<rune_gpu::TextureFormat, rune_gpu::RenderPipeline>>,
 }
 
 impl Blit {
-    fn new(device: &wgpu::Device) -> Blit {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("light blit"), source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+    fn new(device: &rune_gpu::Device) -> Blit {
+        let module = device.create_shader_module(rune_gpu::ShaderModuleDescriptor { label: Some("light blit"), source: rune_gpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
+        let layout = device.create_bind_group_layout(&rune_gpu::BindGroupLayoutDescriptor {
             label: Some("light blit"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
+                rune_gpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    visibility: rune_gpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: rune_gpu::BindingType::Buffer { ty: rune_gpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
+                rune_gpu::BindGroupLayoutEntry {
                     binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                    visibility: rune_gpu::ShaderStages::FRAGMENT,
+                    ty: rune_gpu::BindingType::Texture { sample_type: rune_gpu::TextureSampleType::Float { filterable: false }, view_dimension: rune_gpu::TextureViewDimension::D2, multisampled: false },
                     count: None,
                 },
             ],
@@ -2788,15 +2803,15 @@ impl Blit {
         Blit { module, layout, pipes: Default::default() }
     }
 
-    fn bind(&self, device: &wgpu::Device, uniform: &wgpu::Buffer, view: &wgpu::TextureView) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+    fn bind(&self, device: &rune_gpu::Device, uniform: &rune_gpu::Buffer, view: &rune_gpu::TextureView) -> rune_gpu::BindGroup {
+        device.create_bind_group(&rune_gpu::BindGroupDescriptor {
             label: Some("light blit"),
             layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) }],
+            entries: &[rune_gpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }, rune_gpu::BindGroupEntry { binding: 1, resource: rune_gpu::BindingResource::TextureView(view) }],
         })
     }
 
-    fn write(&self, queue: &wgpu::Queue, uniform: &wgpu::Buffer, rect: [f32; 4], radii: [f32; 4], size: (u32, u32)) {
+    fn write(&self, queue: &rune_gpu::Queue, uniform: &rune_gpu::Buffer, rect: [f32; 4], radii: [f32; 4], size: (u32, u32)) {
         let v: [f32; 16] = [
             rect[0], rect[1], rect[2], rect[3],
             radii[0].abs(), radii[1].abs(), radii[2].abs(), radii[3].abs(),
@@ -2810,19 +2825,19 @@ impl Blit {
         queue.write_buffer(uniform, 0, &bytes);
     }
 
-    fn draw(&self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, bind: &wgpu::BindGroup) {
+    fn draw(&self, device: &rune_gpu::Device, pass: &mut rune_gpu::RenderPass<'_>, format: rune_gpu::TextureFormat, bind: &rune_gpu::BindGroup) {
         let mut pipes = self.pipes.borrow_mut();
         let pipe = pipes.entry(format).or_insert_with(|| {
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("light blit"), bind_group_layouts: &[Some(&self.layout)], immediate_size: 0 });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            let layout = device.create_pipeline_layout(&rune_gpu::PipelineLayoutDescriptor { label: Some("light blit"), bind_group_layouts: &[Some(&self.layout)], immediate_size: 0 });
+            device.create_render_pipeline(&rune_gpu::RenderPipelineDescriptor {
                 label: Some("light blit"),
                 layout: Some(&layout),
-                vertex: wgpu::VertexState { module: &self.module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-                fragment: Some(wgpu::FragmentState {
+                vertex: rune_gpu::VertexState { module: &self.module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+                fragment: Some(rune_gpu::FragmentState {
                     module: &self.module,
                     entry_point: Some("fs"),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(rune_gpu::ColorTargetState { format, blend: Some(rune_gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: rune_gpu::ColorWrites::ALL })],
                 }),
                 primitive: Default::default(),
                 depth_stencil: None,

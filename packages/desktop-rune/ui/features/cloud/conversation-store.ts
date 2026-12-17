@@ -45,6 +45,7 @@ import {
   type CloudConversationCachePrefetch,
   type RenderableCloudConversationCacheSnapshot,
 } from "./cloud-conversation-cache-client";
+import { historyContextStart, lastConversationIndex } from "./history-context";
 import { ConversationCachePersister } from "./conversation-cache-persister";
 import {
   cloudReadinessNow,
@@ -55,6 +56,8 @@ import { translateNow } from "@/shared/i18n";
 export type ConversationState = ConversationViewState & {
   recordsSource?: "none" | "cached-stale" | "canonical";
   catchingUp?: boolean;
+  /** Opened with nothing held: the head its first window runs to, until every record up to it is here. */
+  openingToSeq?: number | null;
 };
 
 const initialState = (conversationId: string): ConversationState => ({
@@ -64,6 +67,8 @@ const initialState = (conversationId: string): ConversationState => ({
 
 const OLDER_CONTINUE_RETRY_MS = 3_500;
 const CATCH_UP_HOLD_MS = 1_500;
+/** A first window that keeps coming in pieces stays behind the loader this long at most. */
+const OPENING_HOLD_MAX_MS = 5_000;
 const OLDER_CONTINUE_RETRIES = 20;
 
 class ConversationStore {
@@ -85,6 +90,7 @@ class ConversationStore {
   private olderRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private teardownTimer: ReturnType<typeof setTimeout> | null = null;
   private catchUpSeq: number | null = null;
+  private openingHoldUntil = 0;
   private liveAsOfSeq = -1;
   private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
   private authorityRetired = false;
@@ -120,19 +126,20 @@ class ConversationStore {
     this.cache = new ConversationCachePersister({
       authority: this.cacheAuthority,
       isCurrent: () => this.isCurrentCacheAuthority(),
-      snapshot: () =>
-        this.state.recordsSource === "canonical" && this.state.epoch !== null
-          ? {
-              epoch: this.state.epoch,
-              headSeq: this.state.headSeq,
-              floorSeq: this.state.floorSeq,
-              title: this.state.title,
-              records:
-                this.state.records.length > MAX_CLOUD_CONVERSATION_CACHE_RECORDS
-                  ? this.state.records.slice(-MAX_CLOUD_CONVERSATION_CACHE_RECORDS)
-                  : this.state.records,
-            }
-          : null,
+      snapshot: () => {
+        const { recordsSource, epoch, headSeq, floorSeq, title, records } = this.state;
+        if (recordsSource !== "canonical" || epoch === null || (records.at(-1)?.seq ?? -1) !== headSeq) return null;
+        if (records.length <= MAX_CLOUD_CONVERSATION_CACHE_RECORDS) return { epoch, headSeq, floorSeq, title, records };
+        // Keep the last screen when a suffix of silent work alone would evict it.
+        // Checkpoint at a real cursor; never splice across a hole.
+        const last = lastConversationIndex(records);
+        const context = historyContextStart(records);
+        const end = last >= context && last - context < MAX_CLOUD_CONVERSATION_CACHE_RECORDS
+          ? Math.min(records.length, context + MAX_CLOUD_CONVERSATION_CACHE_RECORDS)
+          : records.length;
+        return { epoch, headSeq: records[end - 1]!.seq, floorSeq, title,
+          records: records.slice(Math.max(0, end - MAX_CLOUD_CONVERSATION_CACHE_RECORDS), end) };
+      },
     });
     if (!this.remote) this.takePrefetch();
   }
@@ -448,9 +455,11 @@ class ConversationStore {
     }
     const keep = this.deferredKeepFromSeq;
     this.deferredKeepFromSeq = null;
-    const trimmed = trimRetainedRecords(this.state, keep);
+    const records = this.state.records;
+    const context = records.length > MAX_CLIENT_RECORDS ? records[historyContextStart(records)]?.seq : undefined;
+    const trimmed = trimRetainedRecords(this.state, context === undefined ? keep : Math.min(keep ?? context, context));
     if (!trimmed) {
-      if (this.state.olderNotice === OLDER_LIMIT_NOTICE) {
+      if (this.state.olderNotice === OLDER_LIMIT_NOTICE && !olderWouldExceedRetainedLimit(records, MAX_READ_BACK_RECORDS)) {
         this.patch({ hasOlder: true, olderNotice: null });
       }
       return;
@@ -609,6 +618,16 @@ class ConversationStore {
     this.emit();
   }
 
+  private holdCatchUp(ms: number): void {
+    if (this.catchUpTimer) clearTimeout(this.catchUpTimer);
+    this.catchUpTimer = setTimeout(() => {
+      this.catchUpTimer = null;
+      if (this.catchUpSeq === null) return;
+      this.catchUpSeq = null;
+      this.patch({ catchingUp: false });
+    }, ms);
+  }
+
   private endCatchUp(): void {
     this.catchUpSeq = null;
     if (this.catchUpTimer) clearTimeout(this.catchUpTimer);
@@ -638,6 +657,7 @@ class ConversationStore {
             ? {
                 records: EMPTY_RECORDS,
                 catchingUp: false,
+                openingToSeq: null,
                 recordsSource: "none" as const,
                 epoch: null,
                 headSeq: -1,
@@ -669,15 +689,14 @@ class ConversationStore {
         const catchingUp = (records.at(-1)?.seq ?? -1) < event.ready.headSeq;
         if (catchingUp) {
           this.catchUpSeq = event.ready.headSeq;
-          this.catchUpTimer = setTimeout(() => {
-            this.catchUpTimer = null;
-            if (this.catchUpSeq === null) return;
-            this.catchUpSeq = null;
-            this.patch({ catchingUp: false });
-          }, CATCH_UP_HOLD_MS);
+          this.openingHoldUntil = performance.now() + OPENING_HOLD_MAX_MS;
+          this.holdCatchUp(CATCH_UP_HOLD_MS);
         }
         this.patch({
           catchingUp,
+          openingToSeq: catchingUp && (records.length === 0 || (!dropCached && (this.state.openingToSeq ?? null) !== null))
+            ? event.ready.headSeq
+            : null,
           title: event.ready.title,
           epoch: event.ready.epoch,
           headSeq: event.ready.headSeq,
@@ -738,6 +757,7 @@ class ConversationStore {
         this.purgeCache();
         this.patch({
           catchingUp: false,
+          openingToSeq: null,
           records: EMPTY_RECORDS,
           recordsSource: "none",
           live: null,
@@ -761,17 +781,24 @@ class ConversationStore {
   }
 
   private appendRecords(incoming: readonly JournalRecord[]): void {
+    // A raw count is not a safe cut. Apply the same context floor as releaseReadBack
+    // after a burst, when the new messages (if any) can contribute to it.
+    const autoTrim = (this.state.records.length <= MAX_CLIENT_RECORDS ||
+      this.state.records.length + incoming.length > MAX_READ_BACK_RECORDS) &&
+      !this.readBackHolds && !this.state.loadingOlder && !this.olderPartial;
     const appended = appendJournalRecords(this.state, incoming, {
       replaceRetained: this.cacheContainsUnverifiedRecords,
-      overflow:
-        this.state.records.length > MAX_CLIENT_RECORDS ||
-        this.readBackHolds > 0 ||
-        this.state.loadingOlder ||
-        this.olderPartial
-          ? Number.POSITIVE_INFINITY
-          : 0,
+      overflow: Number.POSITIVE_INFINITY,
     });
     if (!appended) return;
+    if (autoTrim && appended.records.length > MAX_CLIENT_RECORDS) {
+      const start = Math.max(appended.records.length - MAX_READ_BACK_RECORDS,
+        Math.min(appended.records.length - MAX_CLIENT_RECORDS, historyContextStart(appended.records)));
+      if (start > 0) {
+        appended.records = appended.records.slice(start);
+        appended.hasOlder = true;
+      }
+    }
     for (const record of appended.fresh) {
       (this.remote ? remotePendingPrompts : pendingPrompts).resolve(
         this.authority,
@@ -786,8 +813,12 @@ class ConversationStore {
       live: liveTurnAfterRecords(this.state.live, appended.fresh, this.liveAsOfSeq),
       headSeq: appended.headSeq,
     };
+    const openingToSeq = this.state.openingToSeq ?? null;
+    if (openingToSeq !== null && (appended.records.at(-1)?.seq ?? -1) >= openingToSeq) next.openingToSeq = null;
     if (this.catchUpSeq !== null && (appended.records.at(-1)?.seq ?? -1) < this.catchUpSeq) {
       this.state = { ...this.state, ...next };
+      const left = this.openingHoldUntil - performance.now();
+      if (openingToSeq !== null && left > 0) this.holdCatchUp(Math.min(CATCH_UP_HOLD_MS, left));
     } else {
       if (this.catchUpSeq !== null) this.endCatchUp();
       this.patch({ ...next, catchingUp: false });

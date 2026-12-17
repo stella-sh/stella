@@ -10,6 +10,7 @@ const SHELL_SPRING = { dur: 0.35, bounce: 0 };
 
 export type ComposerShellProps = {
   value: string;
+  dictationPartial?: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder?: string;
@@ -20,7 +21,7 @@ export type ComposerShellProps = {
   trailing?: ReactNode;
   bare?: boolean;
   header?: ReactNode;
-  replace?: ReactNode;
+  toolbar?: ReactNode;
   keys?: string[];
   onKey?: ComposerTextareaProps["onKey"];
   marks?: ComposerTextareaProps["marks"];
@@ -28,7 +29,7 @@ export type ComposerShellProps = {
   lines?: number;
 };
 
-export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey, marks, lines }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, dictationPartial, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, toolbar, keys, onKey, marks, lines }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
@@ -40,9 +41,9 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
   const allowAsciiFastPath = !tokens.look?.fonts;
   const asciiUpperW = !hasNewline && allowAsciiFastPath && pillFieldW > 0 ? upperBoundPrintableAsciiLineWidth(value, fontSize.md) : null;
   const plainlyShort = asciiUpperW !== null && asciiUpperW < measureW;
-  const needsMeasure = !replace && lines === undefined && value.length > 0 && pillFieldW > 0 && !hasNewline && !plainlyShort;
+  const needsMeasure = !toolbar && lines === undefined && value.length > 0 && pillFieldW > 0 && !hasNewline && !plainlyShort;
   if ((!needsMeasure || value.length === 0) && pillTextH !== 0) setPillTextH(0);
-  const expanded = !replace && (lines !== undefined || (value.length > 0 && pillFieldW > 0 && (hasNewline || (!plainlyShort && pillTextH > LINE + 0.5))));
+  const expanded = Boolean(toolbar) || (lines !== undefined || (value.length > 0 && pillFieldW > 0 && (hasNewline || (!plainlyShort && pillTextH > LINE + 0.5))));
   const look = composerShellLook(tokens);
   const submittable = canSubmit ?? (!disabled && value.trim().length > 0);
   const lead = leading ?? <ComposerAddButton disabled />;
@@ -68,7 +69,6 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
         onFocusWithin={setFocused}
       >
         {header}
-        {replace ?? (
         <row w="full" align="center" gap={8} minH={expanded ? undefined : 44} py={expanded ? 0 : 6} px={expanded ? 0 : 8}>
           {expanded ? null : <box key="lead">{lead}</box>}
           <box key="field" grow={1} minW={0} selfAlign={expanded ? "stretch" : "center"} onSize={expanded ? undefined : handleFieldSize}>
@@ -80,6 +80,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
             <ComposerTextarea
               id={id}
               value={value}
+              dictationPartial={dictationPartial}
               placeholder={placeholder}
               disabled={disabled}
               minH={expanded ? 36 : 28}
@@ -98,8 +99,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
           </box>
           {expanded ? null : <box key="trail">{trail}</box>}
         </row>
-        )}
-        {expanded && !replace ? (
+        {toolbar ?? (expanded ? (
           <row w="full" align="center" justify="between" pt={2} px={8} pb={6}>
             <row align="center" gap={4}>
               {lead}
@@ -108,7 +108,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
               {trail}
             </row>
           </row>
-        ) : null}
+        ) : null)}
       </col>
     </col>
   );

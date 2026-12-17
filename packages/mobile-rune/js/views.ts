@@ -1,9 +1,6 @@
-// `globalThis.stella.views` on the phone: Stella Views run here as on the Rune desktop, each view's
-// program a PsychoScript run on an engine thread (replace/web/views/wasm-vm.ts → engine/src/views.rs)
-// and its trees drawn by the shared UI (desktop-rune/ui/views) through Rune. A phone has no view
-// files, so the host is the web's (web/views/views-host.ts), which runs the newest version each
-// conversation (or the Apps list's view index) carries; storage, capabilities and the VM are the
-// phone's own (js/replace/web/views/*). History, undo and share links are that host's and the UI's.
+// The phone's conversation-backed Views host (shared with web) owns storage, history and
+// capabilities. Saved Rune Views run inside <runepage> when the binary advertises it. The
+// portable player still uses replace/web/views/wasm-vm.ts → engine/src/views.rs.
 import { createWebViewsHost } from "../../desktop-rune/web/views/views-host";
 import { engine, onEngineEvent } from "../../desktop-rune/host/bridge";
 import type { ViewSnapshot } from "@stella/views/session";
@@ -20,12 +17,14 @@ const FRAME_FALLBACK_MS = 50;
 function displayFrameClock() {
   let queue: Array<(time: number) => void> = [];
   let asked = false;
+  let visible = true;
   let fallback: ReturnType<typeof setTimeout> | null = null;
   let last = -Infinity;
   const run = () => {
     asked = false;
     if (fallback) clearTimeout(fallback);
     fallback = null;
+    if (!visible) return;
     const callbacks = queue;
     queue = [];
     const time = Math.max(performance.now(), last);
@@ -35,12 +34,25 @@ function displayFrameClock() {
   onEngineEvent("views", (event) => {
     if (event.kind === "frame" && event.id === "" && asked) run();
   });
-  return (fn: (time: number) => void) => {
-    queue.push(fn);
-    if (asked) return;
+  const ask = () => {
+    if (asked || !visible || !queue.length) return;
     asked = true;
     engine.views.frame();
     fallback = setTimeout(run, FRAME_FALLBACK_MS);
+  };
+  // Backgrounding stops the display link. Do not turn that into a 20 Hz fallback
+  // animation for as long as audio, uploads or another scene keep the app alive.
+  onEngineEvent("app.visible", (event) => {
+    visible = event.visible;
+    if (!visible) {
+      if (fallback) clearTimeout(fallback);
+      fallback = null;
+      asked = false;
+    } else ask();
+  });
+  return (fn: (time: number) => void) => {
+    queue.push(fn);
+    ask();
   };
 }
 

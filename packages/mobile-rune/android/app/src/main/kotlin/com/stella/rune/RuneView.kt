@@ -464,7 +464,10 @@ class RuneView(context: Context, private val dark: () -> Boolean) : SurfaceView(
       App.js?.fireAnimationFrame((expectedPresentationNanos + periodNs) / 1e6)
     }
 
-    val keepGoing = animating || wakeInFrame || fingers.isNotEmpty() || rafWanted
+    // A stepped loop can be due on the very next presentation. Posting its wake through
+    // a timer first can miss that vsync. Keep imminent deadlines on Choreographer.
+    val imminent = wakeAfter >= 0 && wakeAfter <= 2.0 / 60.0
+    val keepGoing = animating || imminent || wakeInFrame || fingers.isNotEmpty() || rafWanted
     inFrame = false
     wakeInFrame = false
     if (keepGoing) {

@@ -10,10 +10,11 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, isFramePage, phonePlatform } from "./HtmlViewFrame";
+import { RunePageFrame } from "./RunePageFrame";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } from "../shell/phone";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDriveOpener } from "./view-drive-access";
 import { flushViewScreen, noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
@@ -35,7 +36,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;
-  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
+  const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: phonePlatform() ?? "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const [live, setLive] = useState<ViewSnapshot | null>(() => views?.snapshot(filePath) ?? null);
@@ -145,12 +146,13 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     [views, target],
   );
   // No `bindCanvas` here: the 1.2.0 phone engine has no direct Rust canvas, so views keep drawing canvases through `subscribeCanvas`.
-  const canShare = shareable && useCanvasShare() !== null;
+  const canvasShare = useCanvasShare();
+  const canShare = shareable && canvasShare !== null;
   const shareTarget = useMemo(() => (!shareable ? null : { kind: "view" as const, filePath }), [shareable, filePath]);
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   // On the phone, while one of this view's own fields has the keyboard (its ids start with the
-  // scope), the view's frame ends above the viewer's bottom chrome as that rides the keyboard up,
+  // scope followed by a dot, including a native page), the frame ends above the viewer's bottom chrome as it rides the keyboard up,
   // so the field can be scrolled into view over it. It keeps that until another field takes the
   // keyboard (the chat's composer), so the frame settles back with the keyboard as it goes down.
   // Only whether the focused field is this view's (and has the keyboard) re-renders it: focus and
@@ -158,6 +160,9 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const fieldIn = usePhoneFieldIn(scope);
   const keyboardHere = useRef(false);
   if (phone && fieldIn !== "none") keyboardHere.current = fieldIn !== "other";
+  // A WebView's page hides while anything is drawn over it (native.rs check_covers), the viewer's controls riding any
+  // keyboard up included, so its frame always ends above them: the composer's keyboard too.
+  const [webPage, setWebPage] = useState(false);
   // Over the keyboard the scroll's end is where the field sits, so the bottom feather would wash it out.
   const typingHere = fieldIn === "typing" && keyboardHere.current;
   const keyboardPad = useMemo(() => phoneViewerKeyboardPad(insets), [insets]);
@@ -179,18 +184,20 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   // controls where History was chosen, so the top stays clear like every other screen.
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} edge={phone ? "bottom" : "top"} /> : null;
   const frame = (body: ReactNode) => (
-    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current ? keyboardPad : undefined}>
+    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current || (phone && webPage) ? keyboardPad : undefined}>
       {phone ? null : (bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null))}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {body}
       {phone ? bar : null}
     </col>
   );
-  if (snapshot?.html && !snapshot.tree) {
-    const page = snapshot as ViewSnapshot & { html: string };
+  if (snapshot?.rune) {
+    return frame(<RunePageFrame key={target} id={`${scope}.page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
+  }
+  if (isFramePage(snapshot)) {
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} />
+        <HtmlViewFrame ownAudio={!preview} onWebView={setWebPage} key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} active={shown} kind={snapshot.kind} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
       </col>,
     );
   }
@@ -204,14 +211,15 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     }
     return frame(<col grow={1} />);
   }
+  const rune = typeof snapshot.tree === "object" && snapshot.tree.t === "Rune";
   const keys = snapshot.keys.length ? { focusable: true, autoFocus: true, keys: [...snapshot.keys], onKey: (e: { chord: string }) => views.key(target, e.chord) } : {};
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
-      <col grow={1} minH={0} w="full" pad={20}>
+      <col grow={1} minH={0} w="full" pad={rune ? 0 : 20}>
         {/* Solid background lets edge gradients replace scroller `scrollFade` with zero offscreen `Rgba16Float` layer passes while scrolling. */}
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={openOwnViewDriveLink} />
-        <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />
-        {typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
+        <ViewRoot mediaFile={preview ? undefined : filePath} tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={ownViewDriveOpener(filePath)} />
+        {rune ? null : <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />}
+        {rune || typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
       </col>
       {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}
     </col>,

@@ -14,10 +14,9 @@ import { useStartChatWith } from "../ask";
 import { Dot, GUTTER, TEXT, useRn } from "../kit";
 import { topBarOverride } from "../topbar-override";
 import { EmptyState } from "./EmptyState";
-import { MusicLibraryList, MusicSection } from "../../../../desktop-rune/ui/shell/sidebar-sections/MusicSection";
+import { MusicSection } from "../../../../desktop-rune/ui/shell/sidebar-sections/MusicSection";
 import { EmailPage } from "./email/EmailPage";
 import { emailTarget as emailTargetStore, useEmailTarget } from "./email/email-target";
-import { alpha, useTokens } from "../../../../desktop-rune/ui/theme";
 import { keyboardInset, usePhoneInsets } from "../insets";
 
 // packages/mobile's Apps tab (AppsPage): Email and Music at the top, then the account's apps (views kept as
@@ -137,12 +136,6 @@ function AppsList({ views, active, bottom, onEmail, onMusic }: { views: readonly
   );
 }
 
-/** Music's scroll ends above the tab bar: what continues below (the Library row) fades into the page there instead of being cut through. */
-function ScrollFoot() {
-  const bg = useTokens().c.background;
-  return <box absolute={{ left: 0, right: 0, bottom: 0 }} h={24} inert gradient={{ angle: 180, stops: [[0, alpha(bg, 0)], [1, bg]] }} />;
-}
-
 export function AppsPage({ active, bottom }: { active: boolean; bottom: number }) {
   const t = useT();
   // Music's and Email's scrolls end above the keyboard while it is up, so the field it is for
@@ -157,9 +150,6 @@ export function AppsPage({ active, bottom }: { active: boolean; bottom: number }
   const [musicOpen, setMusicOpen] = useState(false);
   const [musicSeen, setMusicSeen] = useState(false);
   const showMusic = musicOpen && !showEmail;
-  // The Music library is a page pushed over Music, as a folder is in Files; picking a song plays it and comes back.
-  const [musicLibrary, setMusicLibrary] = useState(false);
-  const showMusicLibrary = showMusic && musicLibrary;
   // A notification or the Inbox opens Email over the list (EmailView then shows the item it's about, if any).
   const emailTarget = useEmailTarget();
   useEffect(() => {
@@ -172,20 +162,17 @@ export function AppsPage({ active, bottom }: { active: boolean; bottom: number }
   useEffect(() => {
     if (showEmail) {
       topBarOverride.set("apps", { title: t("email.title"), back: { label: t("mobile.nav.apps"), onPress: () => setEmail(false) } });
-    } else if (showMusicLibrary) {
-      topBarOverride.set("apps", { title: t("music.library"), back: { label: t("music.title"), onPress: () => setMusicLibrary(false) } });
     } else if (showMusic) {
       topBarOverride.set("apps", { title: t("music.title"), back: { label: t("mobile.nav.apps"), onPress: () => setMusicOpen(false) } });
     } else {
       topBarOverride.set("apps", null);
     }
-  }, [showEmail, showMusic, showMusicLibrary, t]);
+  }, [showEmail, showMusic, t]);
   useEffect(
     () =>
       topBarOverride.onReset("apps", () => {
         setEmail(false);
         setMusicOpen(false);
-        setMusicLibrary(false);
       }),
     [],
   );
@@ -203,16 +190,7 @@ export function AppsPage({ active, bottom }: { active: boolean; bottom: number }
       </col>
       {musicSeen ? (
         <col id="phone-music-page" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={!showMusic} x={showMusic ? 0 : 40} opacity={showMusic ? 1 : 0} motion={{ dur: 0.3, bounce: 0 }} pb={bottom} keyboard={keyboardInset(bottom, keyboardUp)}>
-          <col w="full" grow={1} minH={0} hidden={showMusicLibrary}>
-            <MusicSection active={active && showMusic && !showMusicLibrary} onOpenLibrary={() => setMusicLibrary(true)} />
-            {/* Over the keyboard the scroll's end is where the field sits, not a row to fade out. */}
-            {keyboardUp ? null : <ScrollFoot />}
-          </col>
-          <col id="phone-music-library" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={!showMusicLibrary} x={showMusicLibrary ? 0 : 40} opacity={showMusicLibrary ? 1 : 0} motion={{ dur: 0.3, bounce: 0 }}>
-            <col w="full" grow={1} minH={0} scrollY px={GUTTER - 12} pt={8} pb={32}>
-              <MusicLibraryList onPicked={() => setMusicLibrary(false)} />
-            </col>
-          </col>
+          <MusicSection active={active && showMusic} phone />
         </col>
       ) : null}
       {emailSeen ? (

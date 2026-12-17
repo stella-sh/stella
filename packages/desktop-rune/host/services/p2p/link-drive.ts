@@ -15,16 +15,6 @@ type ReadDrive = (
   version: string,
 ) => Promise<P2pFileChunk>;
 
-type OpenBulk = (
-  computerId: string,
-  path: string,
-  version: string,
-  size: number,
-  start: number,
-  end: number,
-  warmOnly: boolean,
-) => Promise<{ chunks: AsyncIterable<Uint8Array>; close: () => void } | null>;
-
 const PREVIEW_MAX_BYTES = PAGE_PREVIEW_MAX_BYTES * 4;
 
 const CORS = {
@@ -35,7 +25,7 @@ const CORS = {
 
 const safeHeaderName = (name: string) => name.replace(/[^\w .()-]/g, "_").slice(0, 200) || "file";
 
-export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?: OpenBulk) {
+export function linkDrive(baseUrl: () => string, readDrive: ReadDrive) {
   const key = randomBytes(32);
   const sign = (parts: string[]) => createHmac("sha256", key).update(parts.join("\n")).digest("base64url");
   const fields = ["c", "p", "n", "t", "z", "e", "v", "b"] as const;
@@ -166,59 +156,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
     });
   };
 
-  const body = (computerId: string, path: string, version: string, size: number, start: number, end: number) => {
-    if (!openBulk) return stream(computerId, path, version, size, start, end);
-    const warmOnly = end + 1 - start <= P2P_FILE_CHUNK;
-    let offset = start;
-    let opened = false;
-    let cancelled = false;
-    let bulk: Awaited<ReturnType<OpenBulk>> = null;
-    let iterator: AsyncIterator<Uint8Array> | null = null;
-    let chunked: ReadableStreamDefaultReader<Uint8Array> | null = null;
-    return new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          if (!opened) {
-            opened = true;
-            bulk = await openBulk(computerId, path, version, size, start, end, warmOnly).catch(() => null);
-            if (cancelled) {
-              bulk?.close();
-              return;
-            }
-            iterator = bulk ? bulk.chunks[Symbol.asyncIterator]() : null;
-          }
-          if (iterator) {
-            try {
-              const next = await iterator.next();
-              if (!next.done) {
-                offset += next.value.byteLength;
-                controller.enqueue(next.value);
-                return;
-              }
-            } catch {
-              // Broke off part way: the chunked reads go on from here.
-            }
-            iterator = null;
-            bulk?.close();
-            if (offset > end) return controller.close();
-          }
-          chunked ??= stream(computerId, path, version, size, offset, end).getReader();
-          const next = await chunked.read();
-          if (next.done) return controller.close();
-          offset += next.value.byteLength;
-          controller.enqueue(next.value);
-        } catch (error) {
-          controller.error(error);
-        }
-      },
-      cancel() {
-        cancelled = true;
-        bulk?.close();
-        void chunked?.cancel().catch(() => undefined);
-      },
-    });
-  };
-
   const handle = (request: Request, at: URL): Promise<Response> | null => {
     if (at.pathname !== PATH) return null;
     if (request.method === "OPTIONS") return Promise.resolve(new Response(null, { status: 204, headers: CORS }));
@@ -278,7 +215,7 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
     }
     const extra: Record<string, string> = { "content-length": String(Math.max(0, end - start + 1)) };
     if (status === 206) extra["content-range"] = `bytes ${start}-${end}/${size}`;
-    const bytes = request.method === "HEAD" || size === 0 ? null : body(computerId, path, version, size, start, end);
+    const bytes = request.method === "HEAD" || size === 0 ? null : stream(computerId, path, version, size, start, end);
     return Promise.resolve(new Response(bytes, { status, headers: { ...headers, ...extra } }));
   };
 

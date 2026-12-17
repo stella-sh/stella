@@ -23,6 +23,7 @@ pub enum Kind {
     Vector,
     Surface,
     HtmlPage,
+    RunePage,
 }
 
 impl Kind {
@@ -43,6 +44,7 @@ impl Kind {
             "vector" => Kind::Vector,
             "surface" => Kind::Surface,
             "htmlpage" => Kind::HtmlPage,
+            "runepage" => Kind::RunePage,
             _ => Kind::Col,
         }
     }
@@ -865,6 +867,7 @@ pub struct Props {
     pub fit: Option<String>,
     pub touch: Option<String>,
     pub max_raster_pt: Option<f32>,
+    pub warm_image: Option<bool>,
     pub local_thumbnail_revision: Option<String>,
     pub tint: Option<C>,
     pub svg: Option<String>,
@@ -923,6 +926,12 @@ pub struct Props {
     // Webview
     pub url: Option<String>,
     pub html: Option<String>,
+    pub rune_version: Option<u8>,
+    pub rune_active: Option<bool>,
+    pub rune_session: Option<Box<str>>,
+    pub rune_source: Option<Box<str>>,
+    pub rune_initial: Option<Box<str>>,
+    pub still: bool,
     /// `<htmlpage>` while it isn't seen: 0 runs, 1 frozen with its picture kept, 2 frozen with its picture let go (and,
     /// for a page nobody touched, closed until it's wanted again).
     pub page_sleep: Option<u8>,

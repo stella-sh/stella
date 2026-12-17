@@ -1,3 +1,4 @@
+import { isRuneViewSource } from "./rune-source";
 import { VIEW_ICONS } from "./icons.gen";
 import { LUCIDE_ALIASES } from "./icon-aliases.gen";
 
@@ -57,6 +58,7 @@ export function nearIconNames(name: string): string[] {
 const ICON_USE_RE = /(?:<Icon\b[^>]*?\bname|\bicon(?:Right)?)\s*(?:=\s*\{?\s*|:\s*)["'`]([^"'`$]+)["'`]/gu;
 
 export function iconProblems(source: string): Array<{ message: string; line: number }> {
+  if (isRuneViewSource(source)) return [];
   const problems: Array<{ message: string; line: number }> = [];
   let at = 0;
   let line = 1;

@@ -374,7 +374,7 @@ function ConnectPlanPill({ conversationId, spacious, hidden }: { conversationId:
   if (!pill) return null;
   return (
     <QuietRow spacious={spacious} hidden={hidden}>
-      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
+      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, variant: "ghost", onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
         {pill.lead}
       </Notice>
     </QuietRow>

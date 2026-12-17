@@ -13,6 +13,7 @@
     "format:check": "bunx prettier@3.6.2 --check .",
     "typecheck": "bun run --cwd packages/desktop-rune typecheck",
     "lint": "cd packages/desktop-rune && eslint ui",
+    "lint:hooks": "eslint --config eslint.hooks.config.js packages/desktop-rune/ui packages/mobile-rune/ui packages/mobile-rune/js",
     "logs": "bun packages/desktop/scripts/open-logs.ts",
     "i18n:parity": "node scripts/check-i18n-parity.mjs",
     "reset": "node packages/desktop/scripts/reset-dev.mjs",
@@ -75,6 +76,7 @@
     "@types/ws": "^8.18.2",
     "bun-types": "1.4.4",
     "eslint": "^10.12.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "typescript": "~6.0.3",
     "typescript-7": "npm:typescript@^7.0.2",
     "typescript-eslint": "^8.71.0"

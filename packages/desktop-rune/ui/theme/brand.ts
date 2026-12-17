@@ -1,5 +1,4 @@
 export const brand = {
-  openai: "#10a37f",
   openrouter: "#6467f2",
 } as const;
 
@@ -8,4 +7,4 @@ export const stellaMark = {
   vivid: ["#4ffff7", "#00b5ff", "#3164ff", "#703cff", "#ff45c3"],
 } as const;
 
-export const BRAND_TINTS: Record<string, string> = { openai: brand.openai, openrouter: brand.openrouter };
+export const BRAND_TINTS: Record<string, string> = { openrouter: brand.openrouter };

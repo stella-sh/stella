@@ -13,7 +13,7 @@
 //!   desktop host reads, through the app's event callback.
 //!
 //! Tree, props, styles, text, markdown, media, effects (`rune-fx` Liquid Glass) and the hot-swap
-//! view, Stella Views' program runs (`views.rs`, PsychoScript) and the direct device link
+//! view, Stella Views' program runs (`views.rs`, PsychoScript) and the relayed device link
 //! (`p2p.rs`, crate stella-p2p) and native HTML pages (`html_page.rs`, `<htmlpage>`: crate stella-htmlpage, Blitz
 //! with Hermes for page scripts) are the desktop modules themselves, included by path. Only
 //! windowing, commands, native text fields and the transport live in `mobile/`.
@@ -28,6 +28,8 @@ mod engine;
 mod fx;
 #[path = "../../../desktop-rune/engine/src/html_page.rs"]
 mod html_page;
+#[path = "../../../desktop-rune/engine/src/rune_page.rs"]
+mod rune_page;
 #[path = "../../../desktop-rune/engine/src/keys.rs"]
 mod keys;
 #[path = "../../../desktop-rune/engine/src/markdown.rs"]

@@ -139,14 +139,8 @@ export function serveDevices(transport: P2pTransport, deps: ComputerDeps) {
     }
   };
 
-  const ticketed = new Set<string>();
   const evictDeviceCaches = (device?: string) => {
     bumpGrantGen(device);
-    if (device === undefined ? ticketed.size > 0 : ticketed.has(device)) {
-      void transport.command("bulk.revoke", device === undefined ? { all: true } : { device }).catch(() => undefined);
-      if (device === undefined) ticketed.clear();
-      else ticketed.delete(device);
-    }
     for (const entry of [...readHandles.values()]) {
       if (device === undefined || entry.device === device) closeReadHandle(entry);
     }
@@ -663,22 +657,6 @@ export function serveDevices(transport: P2pTransport, deps: ComputerDeps) {
         if (!reachable(body.conversationId)) throw new Error("Only this computer's private chats are reachable.");
         if (typeof body.clientMsgId !== "string" || !CLIENT_MSG_ID_PATTERN.test(body.clientMsgId)) throw new Error("Bad message id.");
         return await withdrawMessage(body.conversationId, body.clientMsgId);
-      }
-      case "file.open": {
-        const readGen = grantGenOf(device);
-        const { path, mimeType, version } = await resolveRead(device, { ...body, preview: undefined }, readGen);
-        const granted = await transport.command<{ ticket: string; size: number }>("bulk.grant", { device, path });
-        ticketed.add(device);
-        if (stopped || grantGenOf(device) !== readGen || ("drive" in body && !ownerOpen())) {
-          void transport.command("bulk.revoke", { ticket: granted.ticket }).catch(() => undefined);
-          throw new Error("That file isn't shared with this device.");
-        }
-        return {
-          ticket: granted.ticket,
-          size: granted.size,
-          mimeType: mimeType ?? attachmentContentType({ name: path }),
-          ...(version ? { version } : {}),
-        };
       }
       case "file.read": {
         const readGen = grantGenOf(device);

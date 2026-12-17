@@ -111,6 +111,8 @@ impl BaseDocument {
         self.resolve_layout();
         self.clamp_viewport_scroll();
         self.clamp_scroll_animation();
+        // Sticky boxes hold against the scroll as it now stands (layout put them where they'd be unscrolled)
+        self.apply_sticky_positions();
         self.check_resize_observers();
         timer.record_time("layout");
         self.nodes.bump_geometry_generation();
@@ -448,6 +450,8 @@ impl BaseDocument {
         };
 
         let root_element_id = crate::taffy_node_id(self.root_element().id);
+        // Refilled, in tree order, as the pass writes each box's final layout
+        self.sticky_nodes.clear();
 
         // println!("\n\nRESOLVE LAYOUT\n===========\n");
 

@@ -220,13 +220,13 @@ async function pollLink(base: string, requestId: string, claimSecret: string, aw
     const status = ((await response.json().catch(() => null)) as { status?: string } | null)?.status;
     if (status === "completed") {
       const token = await claimSessionToken(base, requestId, claimSecret);
-      if (!token) return { error: t("global.auth.googleNoSession") };
+      if (!token) return { error: t("global.auth.finishFailed") };
       await applyAndVerifyAccountSessionToken(token);
-      return signedIn() ? { ok: true } : { error: t("global.auth.googleNoSession") };
+      return signedIn() ? { ok: true } : { error: t("global.auth.finishFailed") };
     }
-    if (status === "expired") return { error: t("global.auth.googleExpired") };
+    if (status === "expired") return { error: t("global.auth.browserStale") };
   }
-  return { error: t("global.auth.googleTimedOut") };
+  return { error: t("global.auth.browserStale") };
 }
 
 const guard = (run: () => Promise<NativeSignInResult>) => async (): Promise<NativeSignInResult> => {

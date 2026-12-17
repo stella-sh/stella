@@ -2,6 +2,8 @@ package com.stella.rune
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -37,14 +39,17 @@ import java.io.File
  * - audio focus: a call or another app's sound pauses it (and a short one gives it back), unplugged
  *   headphones pause it ([ExoPlayer]'s own handling); dictation and live voice pause it first.
  *
- * One clip plays at a time. The JS hears `phone.media` events: `state` (when it changes and every
+ * One clip plays at a time except Music's two decks during a handoff. The JS hears
+ * `phone.media` events: `state` (when it changes and every
  * half second while it plays), `ended`, `next`, `previous`, and `play` / `pause` when something
  * outside the app changed it. Main thread throughout.
  */
 // The session player (a ForwardingPlayer) uses Media3 APIs marked unstable; this pins Media3's version.
 @OptIn(UnstableApi::class)
 object Playback {
-  private class Item(var n: Int, var target: String?, val src: String, val player: ExoPlayer) {
+  private var deckSerial = 0L
+  private class Item(var n: Int, var target: String?, val src: String, val player: ExoPlayer, val musicDeck: Boolean) {
+    val order = if (musicDeck) ++deckSerial else 0L
     var looping = false
     var now: JSONObject? = null
     var released = false
@@ -67,6 +72,66 @@ object Playback {
       for (item in items.values) if (item.player.isPlaying) { any = true; report(item) }
       if (any) main.postDelayed(this, 500)
     }
+  }
+
+  // One focus request for Music, not one per ExoPlayer: starting the second player must
+  // not take focus from the first. All other clips use Media3's own focus handling.
+  private val manager by lazy { App.appContext.getSystemService(AudioManager::class.java)!! }
+  private var musicFocus: AudioFocusRequest? = null
+  private var resumeMusic: Item? = null
+
+  private fun takeMusicFocus(): Boolean {
+    if (musicFocus != null) return resumeMusic == null
+    val attrs = android.media.AudioAttributes.Builder()
+      .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    lateinit var request: AudioFocusRequest
+    request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+      .setAudioAttributes(attrs)
+      .setWillPauseWhenDucked(true)
+      .setOnAudioFocusChangeListener({ change ->
+        if (musicFocus === request) musicFocusChanged(change)
+      }, main).build()
+    if (manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+    musicFocus = request
+    return true
+  }
+
+  private fun musicFocusChanged(change: Int) {
+    when (change) {
+      AudioManager.AUDIOFOCUS_GAIN -> {
+        val item = resumeMusic ?: return
+        resumeMusic = null
+        if (item === current && !item.released && !blocked()) {
+          // The shared player resumes the pair in order; only this deck owns the controls.
+          play(item)
+          if (item.player.playWhenReady) event("play", item)
+        } else releaseMusicIfIdle()
+      }
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+        if (resumeMusic == null) resumeMusic = current?.takeIf { it.musicDeck && it.player.playWhenReady }
+        pauseMusic()
+      }
+      AudioManager.AUDIOFOCUS_LOSS -> {
+        resumeMusic = null
+        pauseMusic()
+      }
+    }
+  }
+
+  private fun pauseMusic() {
+    for (item in items.values) if (item.musicDeck && item.player.playWhenReady) {
+      item.player.pause()
+      event("pause", item)
+    }
+    releaseMusicIfIdle()
+  }
+
+  private fun releaseMusicIfIdle() {
+    val request = musicFocus ?: return
+    if (resumeMusic != null || items.values.any { it.musicDeck && it.playing }) return
+    musicFocus = null
+    manager.abandonAudioFocusRequest(request)
   }
 
   /** The service's session, while it runs. */
@@ -116,10 +181,12 @@ object Playback {
 
   /** A video with sound is starting (Videos.kt): every clip here pauses. */
   fun pauseAudio() {
+    resumeMusic = null
     for (item in items.values) if (item.player.playWhenReady) {
       item.player.pause()
       event("pause", item)
     }
+    releaseMusicIfIdle()
   }
 
   /** Messages from the JS (js/audio-host.ts: `{cmd:"playback", op, n, …}`). */
@@ -140,6 +207,8 @@ object Playback {
       "release" -> {
         val item = items[n] ?: return
         if (item.released) return
+        // The Music UI retires a deck explicitly. Never let it linger or adopt it on replay.
+        if (item.musicDeck) { stop(item); return }
         item.released = true
         val gen = ++item.releaseGen
         main.postDelayed({ if (item.released && item.releaseGen == gen) stop(item) }, RELEASE_GRACE_MS)
@@ -150,8 +219,9 @@ object Playback {
   private fun load(n: Int, m: JSONObject) {
     val src = m.optString("src").ifEmpty { return }
     items[n]?.let { stop(it) }
+    val musicDeck = m.optBoolean("musicDeck")
     // The same clip's element came back (a remount): it keeps its player, and keeps playing.
-    items.values.firstOrNull { it.released && it.src == src }?.let { kept ->
+    if (!musicDeck) items.values.firstOrNull { it.released && it.src == src }?.let { kept ->
       items.remove(kept.n)
       kept.n = n
       kept.released = false
@@ -163,13 +233,13 @@ object Playback {
     }
     val ctx = App.appContext
     val player = ExoPlayer.Builder(ctx)
-      .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+      .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), !musicDeck)
       .setHandleAudioBecomingNoisy(true)
       .setWakeMode(C.WAKE_MODE_NETWORK)
       .setSeekBackIncrementMs(SKIP_MS)
       .setSeekForwardIncrementMs(SKIP_MS)
       .build()
-    val item = Item(n, null, src, player)
+    val item = Item(n, null, src, player, musicDeck)
     items[n] = item
     item.target = if (m.isNull("target")) null else m.optString("target").ifEmpty { null }
     item.now = m.optJSONObject("now")
@@ -186,6 +256,7 @@ object Playback {
       }
       override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         report(item)
+        if (musicDeck && !playWhenReady) releaseMusicIfIdle()
         // Paused or resumed by something outside the app: the UI follows.
         if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE) {
           event(if (playWhenReady) "play" else "pause", item)
@@ -196,6 +267,7 @@ object Playback {
         if (item.player.playWhenReady) event(if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) "play" else "pause", item)
       }
       override fun onPlaybackStateChanged(state: Int) {
+        if (musicDeck && (state == Player.STATE_ENDED || state == Player.STATE_IDLE)) releaseMusicIfIdle()
         if (state == Player.STATE_ENDED && item.player.repeatMode == Player.REPEAT_MODE_OFF) {
           report(item, ended = true)
           event("ended", item)
@@ -248,17 +320,27 @@ object Playback {
       event("pause", item)
       return
     }
+    if (!item.musicDeck) resumeMusic = null
     for (other in items.values) if (other !== item && other.player.playWhenReady) {
+      if (item.musicDeck && other.musicDeck && (item === current || other === current)) continue
       other.player.pause()
       event("pause", other)
     }
     Videos.pauseAudible()
+    if (item.musicDeck) {
+      if (!takeMusicFocus()) {
+        report(item)
+        event("pause", item)
+        return
+      }
+    } else releaseMusicIfIdle()
     // The session comes back from a video to this sound.
     video = null
     val p = item.player
     if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
     if (p.playbackState == Player.STATE_IDLE) p.prepare()
-    current = item
+    // Resuming the outgoing deck must not pull the controls back from its successor.
+    if (!item.musicDeck || item.order > (current?.order ?: 0L)) current = item
     attachSession()
     p.play()
     report(item)
@@ -267,6 +349,11 @@ object Playback {
   private fun stop(item: Item) {
     item.released = true
     if (items[item.n] === item) items.remove(item.n)
+    if (item.musicDeck) {
+      item.player.pause()
+      if (resumeMusic === item) resumeMusic = null
+      releaseMusicIfIdle()
+    }
     if (current === item) current = null
     // The session moves to another clip (or the service is let go) before this player is released.
     attachSession()
@@ -279,11 +366,12 @@ object Playback {
       if (session?.player !== v) PlaybackService.show(v)
       return
     }
-    val item = current ?: items.values.firstOrNull { !it.released }
+    val item = current ?: items.values.firstOrNull { !it.released && it.playing }
+      ?: items.values.firstOrNull { !it.released && !it.musicDeck }
     current = item
     if (item == null) {
       // Not at once: a clip often replaces another in the same moment (the next song).
-      main.post { if (current == null && video == null && items.values.none { !it.released }) PlaybackService.stop() }
+      main.post { if (current == null && video == null) PlaybackService.stop() }
       return
     }
     val wired = item.target?.let { actions[it] }
@@ -311,11 +399,24 @@ object Playback {
     override fun play() {
       val item = item() ?: return super.play()
       Playback.play(item)
-      Playback.event("play", item)
+      if (item.player.playWhenReady) Playback.event("play", item)
     }
     override fun pause() {
+      if (item()?.musicDeck == true) {
+        resumeMusic = null
+        pauseMusic()
+        return
+      }
       super.pause()
       item()?.let { Playback.event("pause", it) }
+    }
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+      if (item()?.musicDeck != true) return super.setPlayWhenReady(playWhenReady)
+      if (playWhenReady) play() else pause()
+    }
+    override fun stop() {
+      if (item()?.musicDeck == true) pause()
+      super.stop()
     }
     override fun seekToNext() = forward("next")
     override fun seekToNextMediaItem() = forward("next")

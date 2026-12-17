@@ -1,5 +1,5 @@
 import type { PageObject } from "../../host/media/media-page";
-import { PageMediaStream, useMediaPage } from "./media-client";
+import { PageMediaStream, acquireMediaPage } from "./media-client";
 
 type Pipeline = { object: PageObject; release: () => void };
 type PortListener = ((event: { data: unknown }) => void) | null;
@@ -28,7 +28,7 @@ class PageAudioContext {
   readonly pipeline: Promise<Pipeline>;
 
   constructor() {
-    this.pipeline = useMediaPage().then(async ({ media, release }) => {
+    this.pipeline = acquireMediaPage().then(async ({ media, release }) => {
       try {
         const object = await media.create("PcmWorkletPipeline", [], (name, args) => {
           if (name !== "frame") return;

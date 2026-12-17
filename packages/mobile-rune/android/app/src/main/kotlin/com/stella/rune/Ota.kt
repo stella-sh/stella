@@ -126,7 +126,10 @@ object Ota {
       entry(s, "next")?.let { n ->
         s.remove("next")
         when {
-          n.bundleId == null -> s.remove("current")
+          n.bundleId == null -> {
+            s.remove("current")
+            s.put("rollback", maxOf(s.optLong("rollback"), n.jsVersion))
+          }
           admitted(n, b) -> s.put("current", toJson(n))
           // A staged record that doesn't prove itself never replaces what runs.
           else -> {
@@ -135,8 +138,18 @@ object Ota {
           }
         }
       }
+      // No bundle at or below the newest rollback taken runs again: a later failure never brings back one it pulled.
+      val rolledBack = s.optLong("rollback")
       val c = entry(s, "current")
-      if (c != null && (c.bundleId == null || isBad(s, c.bundleId) || c.jsVersion <= b.jsVersion)) s.remove("current")
+      if (c != null && (c.bundleId == null || isBad(s, c.bundleId) || c.jsVersion <= b.jsVersion || c.jsVersion <= rolledBack)) s.remove("current")
+      val gb = entry(s, "goodBefore")
+      if (s.has("goodBefore") && (gb?.bundleId == null || isBad(s, gb.bundleId) || gb.jsVersion <= b.jsVersion || gb.jsVersion <= rolledBack)) s.remove("goodBefore")
+      val g = entry(s, "good")
+      if (s.has("good") && (g?.bundleId == null || isBad(s, g.bundleId) || g.jsVersion <= b.jsVersion || g.jsVersion <= rolledBack)) {
+        s.remove("good")
+        s.optJSONObject("goodBefore")?.let { s.put("good", it) }
+        s.remove("goodBefore")
+      }
       entry(s, "current")?.let { e ->
         if (e.bundleId != null && !admitted(e, b)) {
           // An older build kept no pointer for a classically signed bundle, or the record was changed: take it again from its signed pointer.
@@ -239,9 +252,12 @@ object Ota {
     main.post { failed("it threw while starting: $message") }
   }
 
-  /** js/entry.ts saw the app fail to start or render (`bundle.failed`, main thread). */
+  /** js/entry.ts saw the app fail to start or render (`bundle.failed`, main thread). A render error
+   *  that takes the whole UI down ("Stella couldn't open", `ui-error` from StartupGuard) counts even
+   *  after the trial passed: the screen is gone either way, and a crash in a long chat comes after the first frame. */
   fun bundleFailed(m: JSONObject) {
-    failed("${m.optString("reason", "failed")}: ${m.optString("message")}")
+    val reason = m.optString("reason", "failed")
+    failed("$reason: ${m.optString("message")}", afterTrial = reason == "ui-error")
   }
 
   /** A frame showing the UI's first content was drawn (RuneView.onContentDrawn, main thread): once
@@ -285,31 +301,73 @@ object Ota {
   }
 
   private fun passed() {
-    val id = running?.bundleId ?: return
+    val r = running ?: return
+    val id = r.bundleId ?: return
     if (trialOver) return
     trialOver = true
     watchdog?.let { main.removeCallbacks(it) }
-    update { if (it.optString("inFlight") == id) it.remove("inFlight") }
+    update {
+      if (it.optString("inFlight") == id) it.remove("inFlight")
+      // The newest bundle that passed here and the one before it: one that fails later (even after its
+      // own trial, `ui-error`) falls back to the newest of them that isn't itself, from the next launch.
+      // A bundle a rollback pulled (still running this launch) never becomes one to fall back to.
+      if (entry(it, "good")?.bundleId != id && r.jsVersion > it.optLong("rollback")) {
+        it.optJSONObject("good")?.let { g -> it.put("goodBefore", g) }
+        it.put("good", toJson(r))
+      }
+    }
     AppLog.write("info", "ota: bundle ${id.take(12)} is up and running")
     main.postDelayed({ check(true) }, 2000)
   }
 
-  private fun failed(why: String) {
+  private fun failed(why: String, afterTrial: Boolean = false) {
     val id = running?.bundleId
-    if (id == null || trialOver) {
-      AppLog.write("warn", "ota: the running bundle reported a failure (${why.take(200)}); it is the baked one, so it stays")
+    if (id == null) {
+      AppLog.write("warn", "ota: the baked bundle reported a failure (${why.take(200)}); there is no other bundle to fall back to, so it stays")
       return
+    }
+    if (trialOver && !afterTrial) {
+      AppLog.write("warn", "ota: bundle ${id.take(12)} reported a failure after its trial passed (${why.take(200)}); it keeps running")
+      return
+    }
+    if (trialOver) {
+      // After its trial only a UI-wide render error gets here. Once may be this phone's data or a passing
+      // fault rather than the bundle: the rest of this launch runs the baked bundle and the next one runs
+      // it again; a second time sets it aside.
+      var again = false
+      update { s ->
+        if (s.optString("strike") == id) again = true else s.put("strike", id)
+        Unit
+      }
+      if (!again) {
+        AppLog.write("error", "ota: bundle ${id.take(12)} took the UI down after its trial passed (${why.take(300)}); starting the baked bundle for this launch, and setting it aside if it happens again")
+        running = null
+        fallBack?.invoke(why)
+        return
+      }
     }
     trialOver = true
     watchdog?.let { main.removeCallbacks(it) }
     settleTask?.let { main.removeCallbacks(it) }
-    AppLog.write("error", "ota: bundle ${id.take(12)} failed (${why.take(300)}); setting it aside for good and starting the baked bundle")
+    var lastGood: Entry? = null
     update { s ->
       addBad(s, id)
+      if (s.optString("strike") == id) s.remove("strike")
       s.remove("inFlight")
-      if (entry(s, "current")?.bundleId == id) s.remove("current")
+      if (entry(s, "good")?.bundleId == id) {
+        s.remove("good")
+        s.optJSONObject("goodBefore")?.let { s.put("good", it) }
+        s.remove("goodBefore")
+      }
+      if (entry(s, "goodBefore")?.bundleId == id) s.remove("goodBefore")
       if (entry(s, "next")?.bundleId == id) s.remove("next")
+      if (entry(s, "current")?.bundleId == id) {
+        // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
+        lastGood = entry(s, "good")
+        if (lastGood != null) s.put("current", s.getJSONObject("good")) else s.remove("current")
+      }
     }
+    AppLog.write("error", "ota: bundle ${id.take(12)} failed (${why.take(300)}); setting it aside for good and starting the baked bundle" + (lastGood?.let { ", then bundle ${it.bundleId?.take(12)} (jsVersion ${it.jsVersion}, the last one that passed here) from the next launch" } ?: ""))
     running = null
     fallBack?.invoke(why)
   }
@@ -351,7 +409,13 @@ object Ota {
     val commit = m.optString("commit").ifEmpty { null }
     if (bundleId == null) {
       AppLog.write("info", "ota: rollback to the baked bundle from the next launch (manifest $jsVersion)")
-      update { it.put("next", toJson(Entry(null, jsVersion, emptyList(), commit, pointer))).put("floor", jsVersion) }
+      update {
+        it.put("next", toJson(Entry(null, jsVersion, emptyList(), commit, pointer))).put("floor", jsVersion)
+        // The bundles kept to fall back to are what a rollback pulls: none of them runs again.
+        it.put("rollback", maxOf(it.optLong("rollback"), jsVersion))
+        it.remove("good")
+        it.remove("goodBefore")
+      }
       return
     }
     if (jsVersion <= b.jsVersion) return
@@ -601,7 +665,7 @@ object Ota {
 
   /** Bundle folders nothing names any more, and staging a stopped run left (only when none is under way). */
   private fun collectGarbage(s: JSONObject) {
-    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, running?.bundleId)
+    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, entry(s, "good")?.bundleId, entry(s, "goodBefore")?.bundleId, running?.bundleId)
     bundlesDir.listFiles()?.forEach { if (it.name !in keep) it.deleteRecursively() }
     root.listFiles()?.forEach { if (it.name.startsWith("staging-")) it.deleteRecursively() }
   }

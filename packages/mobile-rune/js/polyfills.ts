@@ -1286,7 +1286,17 @@ g.process ??= {
   // STELLA_RUNE_ENGINE_FEATURES: what this bundle's engine can do, as the desktop engine tells its host. A bundle runs
   // only on the binary it was built with (an OTA needs the same native ABI, scripts/native-abi.ts), whose engine always
   // draws <htmlpage> with its bridge (engine/Cargo.toml: stella-htmlpage with page scripts).
-  env: { NODE_ENV: "production", STELLA_RUNE_BRIDGE_OUT_FD: "3", STELLA_RUNE_ENGINE_FEATURES: "html-page-bridge", ...N.env.env },
+  env: {
+    NODE_ENV: "production",
+    STELLA_RUNE_BRIDGE_OUT_FD: "3",
+    ...N.env.env,
+    // Bundles also run on earlier store binaries. Only the linked engine can opt in.
+    STELLA_RUNE_ENGINE_FEATURES: [
+      "html-page-bridge",
+      N.env.subtargetAtlasUpdates && "subtarget-atlas-updates",
+      N.env.runePageV1 && "rune-page-v1",
+    ].filter(Boolean).join(" "),
+  },
   versions: {},
   arch: "arm64",
   argv: [],

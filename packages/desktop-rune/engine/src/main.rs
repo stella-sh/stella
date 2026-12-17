@@ -333,6 +333,8 @@ fn main() {
     trim::init();
     #[cfg(unix)]
     block_quit_signals();
+    // Enable runtime WGSL translation for our custom layer effects.
+    rune_gpu::register_wgsl_compiler();
     // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
     // them with FXC on the window thread; Rune's own come with Rune.
     #[cfg(windows)]

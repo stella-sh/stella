@@ -7,7 +7,7 @@ import { useT } from "@/shared/i18n";
 import { derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { MEDIA_TILE_HEIGHT, MediaTile, PendingMediaTile, pendingTileWidth } from "./MediaTile";
 import { AttachmentPill } from "./AttachmentPill";
-import { onPhone } from "../../shell/phone";
+import { onPhone, PHONE_ATLAS_LAYER_OPACITY } from "../../shell/phone";
 
 const TILE_GAP = 10;
 const MORE_TILE_WIDTH = 76;
@@ -170,8 +170,10 @@ export const MessageAttachments = memo(function MessageAttachments({
     // A phone shows a reply's media as the RN app does: one row of cards that scrolls sideways
     // under the bubble, never wrapped into a grid that pushes the conversation down.
     if (onPhone()) {
+      // Isolate the strip once, not each thumbnail, and only for multi-card rows with pictures.
+      const hasPictures = tiles.length > 1 && media.some((card) => card.thumbnail);
       return (
-        <row w="full" minW={0} mt={6} gap={PHONE_TILE_GAP} scrollX shrink={false}>
+        <row w="full" minW={0} mt={6} gap={PHONE_TILE_GAP} scrollX shrink={false} opacity={hasPictures ? PHONE_ATLAS_LAYER_OPACITY : undefined}>
           {tiles.slice(0, lead.length + PHONE_MEDIA_CAP).map((tile) => (
             <box key={tile.key} shrink={false}>
               {tile.node}
@@ -205,7 +207,7 @@ export const MessageAttachments = memo(function MessageAttachments({
     <col w="full" minW={0} mt={10} gap={8}>
       <row wrap align="center" gap={6} minW={0}>
         {documents.map((card) => (
-          <AttachmentPill key={card.id} card={card} />
+          <AttachmentPill key={card.id} card={card} driveOwner={driveOwner} />
         ))}
         {overflowCount > 0 ? (
           <text size={fontSize.xs} color={tokens.c.mutedForeground}>

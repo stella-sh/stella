@@ -3,7 +3,7 @@ import type { MediaPage } from "../../../../host/media/media-page";
 import type { SharedMicrophoneLease } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import { isMicrophoneEnabled } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import type { HandleRef } from "../../../../host/media/protocol";
-import { PageMediaStream, useMediaPage } from "../../../host/media-client";
+import { PageMediaStream, acquireMediaPage } from "../../../host/media-client";
 
 export * from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 
@@ -16,7 +16,7 @@ export async function acquireSharedMicrophone(): Promise<SharedMicrophoneLease> 
   if (!isMicrophoneEnabled()) {
     throw new Error(translateNow("features.voice.errors.microphoneDisabled"));
   }
-  const { media, release } = await useMediaPage();
+  const { media, release } = await acquireMediaPage();
   let lease: { lease: HandleRef; stream: HandleRef };
   try {
     lease = await media.invoke<{ lease: HandleRef; stream: HandleRef }>("acquireSharedMicrophone");
@@ -43,7 +43,7 @@ export function setSharedMicrophoneKeepWarm(keepWarm: boolean): Promise<void> {
     if (epoch !== keepWarmEpoch) return;
     if (desiredKeepWarm) {
       if (warmHold) return;
-      const { media, release } = await useMediaPage();
+      const { media, release } = await acquireMediaPage();
       if (!desiredKeepWarm || epoch !== keepWarmEpoch) {
         release();
         return;

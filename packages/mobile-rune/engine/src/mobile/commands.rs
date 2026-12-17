@@ -110,6 +110,10 @@ pub fn route(v: Value) {
             let n = target(&v);
             match (c, n) {
                 (_, None) => reply(rid, Err("no target".into())),
+                // Host-only capability registration. The signed source must never enter webEval.
+                ("webview.driveMedia", Some(n)) => crate::native::send(json!({
+                    "t": "webDriveMedia", "n": n, "token": s(&v, "token"), "url": s(&v, "url"), "mime": s(&v, "mime")
+                })),
                 ("webview.load", Some(n)) => crate::native::send(json!({ "t": "webLoad", "n": n, "url": s(&v, "url") })),
                 ("webview.loadHtml", Some(n)) => crate::native::send(json!({ "t": "webLoad", "n": n, "html": s(&v, "html") })),
                 _ => {}
@@ -131,7 +135,7 @@ pub fn route(v: Value) {
         }
         // Stella Views' programs run on threads of their own (the desktop's views.rs).
         "views.start" | "views.deliver" | "views.stop" | "views.pause" | "views.resume" => crate::views::command(&cmd, rid, &v),
-        // The direct device link (crate stella-p2p, the desktop's p2p.rs): replies and events come
+        // The relayed device link (crate stella-p2p, the desktop's p2p.rs): replies and events come
         // from its own runtime's threads.
         c if c.starts_with("p2p.") => crate::p2p::command(c, rid, &v),
         "views.frame" => {
@@ -228,6 +232,9 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
     let tkey = node.and_then(key_of);
     let r: Result<Value, String> = (|| {
         match cmd.as_str() {
+            "runepage.post" => {
+                return crate::rune_page::post(st.node, node.ok_or("no target")?, s(&v, "session"), s(&v, "message"));
+            }
             "bg" => {
                 st.bg = Some(v.get("color").and_then(|c| c.as_str()).and_then(crate::props::parse_color).ok_or("bg: needs a color")?);
             }

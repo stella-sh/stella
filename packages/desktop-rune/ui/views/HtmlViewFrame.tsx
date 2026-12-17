@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHtmlViewAudio } from "./html-view-audio";
+import { useOwnMediaGrant } from "./view-media-grant";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
-import { injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { HTML_VIEW_DRIVE_OPEN, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { isLinkedFilePath } from "@stella/contracts/device-files";
+import { viewDriveHrefPath } from "@stella/views/links";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { onPhone } from "../shell/phone";
+import { htmlViewDrive, htmlViewMedia } from "./html-view-drive";
+import { ViewFailed } from "./ViewProblemNote";
+import type { OpenViewDrive } from "./ViewRenderer";
 
 type Theme = HtmlViewInit["theme"];
 
@@ -12,7 +19,7 @@ const engineFeatures = (): Set<string> =>
   new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
 
 /** The phone's platform (`__native.env.platform`), or null off the phone. */
-const phonePlatform = (): "ios" | "android" | null => {
+export const phonePlatform = (): "ios" | "android" | null => {
   if (!onPhone()) return null;
   const platform = (globalThis as { __native?: { env?: { platform?: string } } }).__native?.env?.platform;
   return platform === "android" ? "android" : "ios";
@@ -49,6 +56,14 @@ const withDeviceWidth = (html: string): string => {
 export const nativeHtmlViews = (): boolean =>
   (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
 
+/**
+ * A page someone can type in: a text input, a textarea or editable text, in its markup or made by its script. The
+ * phone's native page only hears a hardware keyboard, so these go to the WebView, whose fields raise the phone's own.
+ */
+const takesTyping = (html: string): boolean =>
+  /<textarea\b|\bcontenteditable\b|createElement\(\s*["'`](?:input|textarea)["'`]/iu.test(html) ||
+  (html.match(/<input\b[^>]*/giu) ?? []).some((tag) => !/\btype\s*=\s*\\?["']?(?:button|checkbox|color|file|hidden|image|radio|range|reset|submit)\b/iu.test(tag));
+
 const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   try {
@@ -67,10 +82,18 @@ const messageData = (raw: unknown): unknown => {
   }
 };
 
+export type FramePage = ViewSnapshot & ({ html: string } | { game: string });
+export const isFramePage = (snapshot?: ViewSnapshot | null): snapshot is FramePage =>
+  !!snapshot && !snapshot.tree && (snapshot.game !== undefined || snapshot.html !== undefined);
+
 export type HtmlViewFrameProps = {
   id: string;
   filePath: string;
-  snapshot: ViewSnapshot & { html: string };
+  /** Only an opened View or App in this account. Never a share, a still or an inline reply. */
+  ownAudio?: boolean;
+  snapshot: FramePage;
+  /** Retained games pause their frame loop while covered, without losing state. */
+  active?: boolean;
   theme: Theme;
   title?: string;
   kind?: "view" | "app";
@@ -81,6 +104,8 @@ export type HtmlViewFrameProps = {
   layoutWidth?: number;
   /** Rounds the phone's WebView (a card's tile), which Rune's clip doesn't reach. */
   radius?: number;
+  /** Whether the page is in the platform's WebView (true) or drawn by the engine; false again when it goes. */
+  onWebView?: (on: boolean) => void;
   /** The WebView finished loading the page. */
   onLoaded?: () => void;
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
@@ -92,7 +117,18 @@ export type HtmlViewFrameProps = {
    * `h` tall, reporting its document height to `onContent` and each frame painted at a new size to `onFramed`.
    */
   inline?: { textColor: string; h: number; sleep: 0 | 1 | 2; onContent: (h: number) => void; onFramed: () => void };
+  /**
+   * Opens a `stella://drive/<path>` file of this account's Drive, given only on the owner's own surfaces (as `ViewRoot`'s):
+   * the page's Drive links open and its Drive pictures load. Without it (a shared page) they do neither.
+   */
+  openDrive?: OpenViewDrive;
 };
+
+/** Run in the phone's WebView page: its box ends above the keyboard and shrinks as that rises, and the field being typed in stays in view. */
+const KEEP_FIELD_IN_VIEW = `<script>addEventListener("resize", () => {
+  const e = document.activeElement;
+  if (e && (e.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.tagName))) e.scrollIntoView({ block: "nearest" });
+});</script>`;
 
 /** The bubble's look under an inline page's own CSS (which wins: it comes after). */
 const inlineBase = (textColor: string): string =>
@@ -113,7 +149,7 @@ const withInlineBase = (html: string, textColor: string): string => {
  * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
  * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme: given, title, kind, insets, still = false, active = true, layoutWidth, radius, onWebView, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
   // A page on the phone hears its own platform, so it can lay out for touch.
@@ -121,7 +157,18 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   const theme = useMemo<Theme>(() => (platform && given.platform !== platform ? { ...given, platform } : given), [given, platform]);
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
-  const native = !refused && nativeHtmlViews();
+  // The phone's native HTML leaf isn't a game player. Use the sandboxed WebView even for stills.
+  const game = snapshot.game;
+  const phoneGame = game !== undefined && platform !== null;
+  const [failedGame, setFailedGame] = useState<string | null>(null);
+  // Drive media needs the page-local scheme handler. A dynamically added source can also request this fallback below.
+  const typing = useMemo(() => platform !== null && !still && takesTyping(snapshot.html ?? ""), [platform, still, snapshot.html]);
+  const native = game === undefined && !refused && !typing && nativeHtmlViews() && !(platform && ownAudio && /stella:\/\/drive\/|stella\.data/iu.test(snapshot.html ?? ""));
+  useLayoutEffect(() => {
+    if (!onWebView) return;
+    onWebView(!native);
+    return () => onWebView(false);
+  }, [native, onWebView]);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const inlineRef = useRef(inline);
@@ -132,28 +179,55 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
   const known = useRef<{ storage: Record<string, unknown>; data: unknown; theme: Theme; insets: HtmlViewInsets | undefined } | null>(null);
   const nonce = useRef<string | null>(null);
+  const openDriveRef = useRef(openDrive);
+  openDriveRef.current = openDrive;
+  const drive = useMemo(() => htmlViewDrive(() => openDriveRef.current), []);
 
+  const mediaDocument = useMemo(() => platform && ownAudio && !still && !inline && game === undefined
+    ? crypto.randomUUID() : undefined, [platform, ownAudio, still, !!inline, game, filePath, snapshot.html]);
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
-    const doc = inlineText === null ? snapshot.html : withInlineBase(snapshot.html, inlineText);
-    const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
-    return injectHtmlViewBridge(page, {
+    const init: HtmlViewInit = {
       storage,
+      mediaDocument,
       data: s.data ?? null,
       theme: th,
       ...(ins ? { insets: ins } : {}),
       ...(kind ? { kind } : {}),
       ...(title ? { title } : {}),
       ...(still ? { live: false } : {}),
-    });
-    // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
-  }, [snapshot.html, theme.dark, native, still, kind, title, layoutWidth, platform, inlineText]);
+    };
+    if (game !== undefined) {
+      const doc = runeGameDocument(game, init);
+      return platform && still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : doc;
+    }
+    const doc = inlineText === null ? snapshot.html! : withInlineBase(snapshot.html!, inlineText);
+    const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
+    return injectHtmlViewBridge(page, init, platform && !native && !still ? KEEP_FIELD_IN_VIEW : "");
+    // A theme flip reloads legacy documents, but a game hears it live, without a restart.
+  }, [snapshot.html, game, game === undefined && theme.dark, native, still, kind, title, layoutWidth, platform, inlineText, mediaDocument]);
+
+  // A native chat card is a picture, not another live copy of the app. Match the desktop
+  // engine's settling window, starting after paint and again for late data or Drive images.
+  // The phone's pageSleep 1 keeps the last pixels and parks the entire page (including timers).
+  const nativeStill = onPhone() && native && still;
+  const [revision, setRevision] = useState(0);
+  const [frozen, setFrozen] = useState<{ html: string; revision: number } | null>(null);
+  const refreshStill = useCallback(() => {
+    if (nativeStill) setRevision((n) => n + 1);
+  }, [nativeStill]);
+  useEffect(() => {
+    if (!nativeStill || !revision) return;
+    const timer = setTimeout(() => setFrozen({ html, revision }), 1200);
+    return () => clearTimeout(timer);
+  }, [nativeStill, html, revision]);
 
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
+      refreshStill();
       const engine = stella.engine as unknown as {
         htmlpage?: { post(id: string, data: unknown): Promise<void> };
         webview: { post(id: string, data: unknown): Promise<void> };
@@ -161,7 +235,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       const sent = native ? engine.htmlpage?.post(`${id}-native`, message) : engine.webview.post(id, message);
       void sent?.catch(() => undefined);
     },
-    [id, native],
+    [id, native, refreshStill],
   );
 
   useEffect(() => {
@@ -196,6 +270,11 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     }
   }, [theme, insets, post]);
 
+  const liveGame = phoneGame && !still;
+  useEffect(() => {
+    if (liveGame) post({ type: "stella:view-active", active });
+  }, [active, liveGame, post]);
+
   // A WebView has no paint report: for an inline page, the document height it sends (on load and as it changes) stands
   // in for the native page's `content` state, and the frame after the bubble took that height for `resized`.
   const [webH, setWebH] = useState<number | null>(null);
@@ -207,21 +286,53 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     if (webH !== null) inlineRef.current?.onFramed();
   }, [webH, inlineH]);
 
+  const grant = useOwnMediaGrant(ownAudio && !still && !inline ? filePath : null);
+  const { audio, player } = useHtmlViewAudio(html, grant.allowed, post);
+  const media = useMemo(() => htmlViewMedia(id, platform, grant), [id, platform, grant, html]);
+  useEffect(media.follow, [media]);
+  useEffect(() => { media.setVisible(active); }, [media, active]);
+
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
       if (!isHtmlViewPageMessage(m)) return;
+      if (m.type === "stella:game-error") {
+        if (game !== undefined && !still) {
+          setFailedGame(game);
+          onShownRef.current?.();
+        }
+        return;
+      }
       if (m.type === "stella:view-ready" || m.type === "stella:view-size") {
         if (fromWebview && typeof m.height === "number" && m.height > 0) setWebH(Math.ceil(m.height));
         return;
       }
+      if (m.type === "stella:view-drive-src") {
+        if (!mediaDocument || m.document !== mediaDocument) return;
+        if (!fromWebview) { setRefused("Drive media"); return; }
+        const pictureId = m.id;
+        if (typeof pictureId !== "number") return;
+        void media.resolve(m.src).catch(() => null).then((url) => {
+          const problem = !url && grant.allowed() ? (isLinkedFilePath(viewDriveHrefPath(m.src) ?? "")
+            ? translateNow("cloudDrive.file.peerOffline") : translateNow("cloudDrive.file.copyLoadFailed")) : undefined;
+          post({ type: "stella:view-drive-src", id: pictureId, url, ...(problem ? { problem, retry: translateNow("common.tryAgain") } : {}) });
+        });
+        return;
+      }
       if (still || !views) return;
+      // Phone WebViews have platform-attested activation. Do not also trust a game's own
+      // iframe handshake; only the web player needs it.
+      if (phoneGame && (m.type === "stella:view-hello" || m.type === "stella:view-press")) return;
       if (m.type === "stella:view-hello") {
         if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
         return;
       }
       if (m.type === "stella:view-press") {
-        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) views.press?.(filePath);
+        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) {
+          audio.pressed();
+          drive.pressed();
+          views.press?.(filePath);
+        }
         return;
       }
       if (m.type !== "stella:view-call") return;
@@ -233,9 +344,19 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
         else if (method === "storage.remove" && typeof args[0] === "string") delete page.storage[args[0]];
         else if (method === "storage.clear") page.storage = {};
       }
+      if (method === HTML_VIEW_DRIVE_OPEN) {
+        try {
+          drive.open(args[0]);
+          post({ type: "stella:view-reply", id: callId, ok: true, v: null });
+        } catch (e) {
+          post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) });
+        }
+        return;
+      }
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
         .then(() => {
+          if (method === "drive.audio") return audio.command(args);
           if (!views.call) throw new Error("This Stella can't answer an HTML view's calls.");
           return views.call(filePath, method, args, progress);
         })
@@ -244,41 +365,62 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still],
+    [views, filePath, post, audio, still, drive, game, phoneGame, mediaDocument, media, grant],
   );
 
+  if (game !== undefined && failedGame === game) {
+    return <col grow={1} center pad={24}><ViewFailed onRetry={() => setFailedGame(null)} /></col>;
+  }
   if (native) {
     return (
-      <htmlpage
-        id={`${id}-native`}
-        {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
-        w="full"
-        html={html}
-        dark={theme.dark}
-        {...(still ? { inert: true } : {})}
-        onPageState={(e: HtmlPageState) => {
-          if (e.state === "fallback") {
-            console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
-            onPaintedRef.current?.({ native: false, reason: e.reason });
-            setRefused(e.reason);
-          } else if (e.state === "navigate") {
-            if (!still && /^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
-          } else if (e.state === "painted") {
-            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
-            onPaintedRef.current?.({ native: true, ms: e.ms });
-            onShownRef.current?.();
-            inlineRef.current?.onFramed();
-          } else if (e.state === "resized") {
-            inlineRef.current?.onFramed();
-          } else if (e.state === "content") {
-            inlineRef.current?.onContent(e.h);
-          }
-        }}
-        onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
-        onPagePress={() => {
-          if (!still) views?.press?.(filePath);
-        }}
-      />
+      <>
+        <htmlpage
+          id={`${id}-native`}
+          {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
+          w="full"
+          html={html}
+          dark={theme.dark}
+          {...(still ? { inert: true } : {})}
+          {...(nativeStill ? { pageSleep: frozen?.html === html && frozen.revision === revision ? 1 as const : 0 as const } : {})}
+          onPageState={(e: HtmlPageState) => {
+            if (e.state === "fallback") {
+              console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
+              onPaintedRef.current?.({ native: false, reason: e.reason });
+              setRefused(e.reason);
+            } else if (e.state === "navigate") {
+              if (still) return;
+              if (/^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+              else if (viewDriveHrefPath(e.url)) {
+                // A Drive link the bridge didn't take (`location.href = …`): the same rule, one file per press.
+                try {
+                  drive.open(e.url);
+                } catch {
+                  // Not after a press, or not on the owner's own surface: the link does nothing.
+                }
+              }
+            } else if (e.state === "painted") {
+              refreshStill();
+              console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
+              onPaintedRef.current?.({ native: true, ms: e.ms });
+              onShownRef.current?.();
+              inlineRef.current?.onFramed();
+            } else if (e.state === "resized") {
+              refreshStill();
+              inlineRef.current?.onFramed();
+            } else if (e.state === "content") {
+              inlineRef.current?.onContent(e.h);
+            }
+          }}
+          onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
+          onPagePress={() => {
+            if (still) return;
+            audio.pressed();
+            drive.pressed();
+            views?.press?.(filePath);
+          }}
+        />
+        {player}
+      </>
     );
   }
   // A still in the WebView only on the phone, laid out at `layoutWidth` and scaled by the WebView (calls refused):
@@ -288,30 +430,35 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   // again when it comes near. The engine's pages do the same at this level (`pageSleep` 2).
   if (inline?.sleep === 2) return <box w="full" h={inline.h} />;
   return (
-    <webview
-      id={id}
-      {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
-      w="full"
-      {...(radius ? { radius } : {})}
-      label={title ?? translateNow("shell.display.viewKit.view")}
-      {...(onLoaded || onShown
-        ? {
-            onLoad: (e: { phase: string }) => {
-              if (e.phase !== "finished") return;
-              onLoaded?.();
-              onShownRef.current?.();
-            },
+    <>
+      <webview
+        id={id}
+        {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
+        w="full"
+        {...(radius ? { radius } : {})}
+        label={title ?? translateNow("shell.display.viewKit.view")}
+        onLoad={(e: { phase: string }) => {
+          if (e.phase === "started") { audio.reset(); media.reset(); }
+          if (e.phase !== "finished") return;
+          if (liveGame) post({ type: "stella:view-active", active });
+          onLoaded?.();
+          onShownRef.current?.();
+        }}
+        transparent
+        html={html}
+        onMessage={(m: WebviewMessage) => {
+          // The phone's WebView says whether the user's own tap or typing in the page made this
+          // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
+          // the engine's pagePress is on the desktop. The page can't set it.
+          if (m.activated && !still) {
+            audio.pressed();
+            drive.pressed();
+            views?.press?.(filePath);
           }
-        : {})}
-      transparent
-      html={html}
-      onMessage={(m: WebviewMessage) => {
-        // The phone's WebView says whether the user's own tap or typing in the page made this
-        // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
-        // the engine's pagePress is on the desktop. The page can't set it.
-        if (m.activated && !still) views?.press?.(filePath);
-        onPage(m.data, true);
-      }}
-    />
+          onPage(m.data, true);
+        }}
+      />
+      {player}
+    </>
   );
 }

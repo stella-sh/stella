@@ -278,11 +278,16 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       analyze: (path: string, hz = 30) =>
         request<{ hz: number; duration: number; level: number[]; low: number[]; high: number[] }>("media.analyze", { path, hz }),
     },
+    runepage: {
+      post: (target: string, session: string, message: string) => request("runepage.post", { target, session, message }),
+    },
     htmlpage: {
       /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
     },
     webview: {
+      /** Phone only. Register an opaque, page-local media source without posting it to the document. */
+      driveMedia: (target: string, token: string, url: string, mime: string) => request("webview.driveMedia", { target, token, url, mime }),
       post: (target: string, data: unknown, origin?: string) => request("webview.post", { target, data, origin }),
       eval: (target: string, js: string) => request("webview.eval", { target, js }),
       load: (target: string, url: string) => request("webview.load", { target, url }),

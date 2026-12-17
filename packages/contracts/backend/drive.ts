@@ -92,6 +92,8 @@ export type DeviceFileLocation = {
   deviceId: string;
   deviceName: string;
   drivePath: string | null;
+  /** Virtual owner-only path for opening the copy or, when absent, the linked original. */
+  linkedPath?: string;
   name: string;
   sizeBytes: number;
   contentType: string;
@@ -191,7 +193,7 @@ export type DriveCalls = {
     result: { recorded: number };
   };
   "drive.locateDeviceFiles": {
-    args: { paths: string[] };
+    args: { paths: string[]; deviceId?: string };
     result: { files: DeviceFileLocation[] };
   };
 };

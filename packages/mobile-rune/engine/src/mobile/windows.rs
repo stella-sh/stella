@@ -24,6 +24,7 @@ pub struct Win {
     pub node: u32,
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
+    pub rune_fields: crate::rune_page::Fields,
     /// Set by the `bg` command; wins over the `<window>`'s own `bg`.
     pub bg: Option<rune::Color>,
 }
@@ -147,10 +148,16 @@ thread_local! {
     static KEYBOARD: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     /// Where the keyboard is on the frame being built (KEYBOARD is where it is headed, for TS).
     static KEYBOARD_LIVE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    #[cfg(target_os = "ios")]
+    static KEYBOARD_STARTED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     /// Elements with a `keyboard` prop, rebuilt whenever the live keyboard moves.
     static RIDERS: std::cell::RefCell<std::collections::HashSet<u32>> = std::cell::RefCell::new(std::collections::HashSet::new());
     static A11Y: std::cell::Cell<[bool; 4]> = const { std::cell::Cell::new([false; 4]) };
     static TEXT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+pub fn reduced_motion() -> bool {
+    crate::motion::reduced(A11Y.with(|a| a.get()[3]))
 }
 
 pub fn system_dark() -> Option<bool> {
@@ -190,10 +197,20 @@ fn note_state(_node: u32, dark: bool, safe: [f32; 4], a11y: [bool; 4]) {
 /// from the app's keyboard notifications. TS hears it once per move, as it starts.
 pub fn set_keyboard(h: f32) {
     if KEYBOARD.with(|k| k.replace(h)) != h {
+        #[cfg(target_os = "ios")]
+        KEYBOARD_STARTED.with(|t| t.set(Some(std::time::Instant::now())));
         let mut ev = appearance();
         ev["t"] = json!("appearance");
         engine::send(ev);
     }
+}
+
+/// From the will-change notification until the live, device-pixel-rounded height lands.
+/// Bound the wait in case the move is interrupted without a matching final height.
+#[cfg(target_os = "ios")]
+pub fn keyboard_moving() -> bool {
+    (KEYBOARD.with(|k| k.get()) - keyboard_live()).abs() > 0.5
+        && KEYBOARD_STARTED.with(|t| t.get().is_some_and(|start| start.elapsed().as_millis() < 500))
 }
 
 /// Where the keyboard is on the frame about to be drawn, set by the app's display link just
@@ -403,6 +420,7 @@ fn drain() {
         crate::native::forget(*n);
         crate::stage::forget(*n);
         crate::html_page::forget(*n);
+        crate::rune_page::forget(*n);
         #[cfg(any(target_os = "ios", target_os = "android"))]
         crate::webview::forget(*n);
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -577,6 +595,7 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     let mut decoded = crate::media::decoded_since_built();
     decoded.extend(crate::html_page::refits());
+    decoded.extend(crate::html_page::updates(s.node, tx));
     let sized = !decoded.is_empty();
     if sized {
         engine::with(|e| decoded.into_iter().for_each(|n| e.tree.touch(n)));
@@ -636,6 +655,8 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         push_inputs(s);
     }
     crate::view_frames::poll(tx);
+    crate::html_page::poll(node, tx);
+    changed |= crate::rune_page::poll(s, tx);
     changed
 }
 

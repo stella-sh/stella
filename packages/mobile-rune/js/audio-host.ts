@@ -27,8 +27,11 @@ type Clip = {
   /** Which of the app's players has it: `playback` (sound) or `video` (Android's pictures). */
   cmd: "playback" | "video";
   target: string | null;
+  /** Only the Music player's own audio elements may overlap. */
+  musicDeck: boolean;
   src: string;
   sent: string;
+  settings: ReturnType<typeof settings>;
   time: number;
   /** When `time` was true (performance.now()). */
   at: number;
@@ -57,6 +60,38 @@ const settings = (p: any) => ({
   now: p.nowPlaying && typeof p.nowPlaying === "object" ? p.nowPlaying : null,
 });
 
+// iOS rejects audible play while recording. Silence the native video output only:
+// the controls, arbitration and any changes to the user's volume/mute stay intact.
+let recording: number | null = null;
+function output(cmd: Clip["cmd"], s: ReturnType<typeof settings>) {
+  return cmd === "video" && recording !== null ? { ...s, muted: true } : s;
+}
+
+export function recordingStarted(gen: number) {
+  if (__native.env.platform !== "ios") return;
+  recording = gen;
+  // mic.start pauses every player synchronously on the main queue. Post behind
+  // it on that same queue, before its pause reports reach JS. Only videos that
+  // were playing should continue; a later user pause always wins.
+  for (const clip of clips.values()) {
+    if (clip.cmd !== "video") continue;
+    if (!clip.muted) phonePost({ cmd: clip.cmd, op: "update", n: clip.n, ...output(clip.cmd, clip.settings) });
+    if (clip.playing) phonePost({ cmd: clip.cmd, op: "play", n: clip.n });
+  }
+}
+
+export function recordingEnded(gen: number) {
+  if (recording !== gen) return;
+  recording = null;
+  for (const clip of clips.values()) {
+    if (clip.cmd !== "video" || clip.muted) continue;
+    phonePost({ cmd: clip.cmd, op: "update", n: clip.n, ...clip.settings });
+    // Reacquire the playback session and system controls for a video that
+    // started silently. Never restart a clip paused or ended during capture.
+    if (clip.playing) phonePost({ cmd: clip.cmd, op: "play", n: clip.n });
+  }
+}
+
 function index(clip: Clip, target: string | null) {
   if (clip.target && byTarget.get(clip.target) === clip.n) byTarget.delete(clip.target);
   clip.target = target;
@@ -67,11 +102,12 @@ function mount(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   const src = typeof p.src === "string" && p.src ? p.src : null;
   if (!src) return;
   const s = settings(p);
-  const clip: Clip = { n, cmd, target: null, src, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
+  const musicDeck = __native.env.musicOverlap === true && cmd === "playback" && /^music-player-\d+$/.test(s.target ?? "");
+  const clip: Clip = { n, cmd, musicDeck, target: null, src, settings: s, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
   clips.set(n, clip);
   index(clip, s.target);
   if (clip.playing) arbitrate(clip, s.target);
-  phonePost({ cmd, op: "load", n, src, autoplay: Boolean(p.autoplay), ...s });
+  phonePost({ cmd, op: "load", n, src, musicDeck, autoplay: Boolean(p.autoplay), ...output(cmd, s) });
 }
 
 function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
@@ -86,9 +122,10 @@ function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   const sent = JSON.stringify(s);
   if (sent === clip.sent) return;
   clip.sent = sent;
+  clip.settings = s;
   clip.muted = s.muted;
   index(clip, s.target);
-  phonePost({ cmd: clip.cmd, op: "update", n, ...s });
+  phonePost({ cmd: clip.cmd, op: "update", n, ...output(clip.cmd, s) });
 }
 
 function unmount(n: number) {
@@ -108,13 +145,15 @@ function snapshot(c: Clip): State {
 
 /**
  * `starting` plays now: every other audible clip pauses, and the rest of the phone hears of it
- * (phone-media.ts). A muted one takes nothing from anyone.
+ * (phone-media.ts). A muted one takes nothing from anyone. During a Music handoff the
+ * outgoing deck keeps playing until the UI retires it; the two still yield to anything else.
  */
 function arbitrate(starting: Clip | null, target: string | null) {
   if (starting?.muted) return;
   const now = performance.now();
   for (const other of clips.values()) {
     if (other === starting || other.muted || !other.playing) continue;
+    if (starting?.musicDeck && other.musicDeck && target !== other.target) continue;
     other.time = snapshot(other).time;
     other.at = now;
     other.playing = false;
@@ -181,6 +220,7 @@ export function installAudioHost() {
     if (e.error !== undefined) clip.error = e.error ?? null;
   });
   const media = stella.engine.media;
+  Object.assign(media, { musicOverlap: __native.env.musicOverlap === true });
   const play = media.play.bind(media);
   const pause = media.pause.bind(media);
   const seek = media.seek.bind(media);

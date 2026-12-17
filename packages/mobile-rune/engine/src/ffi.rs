@@ -71,10 +71,11 @@ pub extern "C" fn sme_init(events: EventCb, native: EventCb, ctx: *mut c_void) {
         e.main_waker = waker;
     });
     crate::metrics::mark_process_start();
-    // A frame is one Metal command buffer instead of one per pass and copy group (27 on a chat
-    // frame). `STELLA_JOIN_CB=0` is the comparison.
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    wgpu_hal::metal::join_command_buffers(std::env::var_os("STELLA_JOIN_CB").is_none_or(|v| v != "0"));
+    // Before any shader is made: Stella's effects are WGSL text, which Rune's own backends compile through this.
+    rune_gpu::register_wgsl_compiler();
+    // The GPU work and time counters (`sme_gpu_busy_us`, the frame trace) are off until asked for.
+    #[cfg(target_vendor = "apple")]
+    rune_gpu::work::enable();
 }
 
 /// Hands the engine frames from the TS side: one or more `[u32 LE length][ops…]` frames, as
@@ -159,6 +160,11 @@ pub struct SmeFrame {
 #[cfg(target_vendor = "apple")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f32, dark: bool, wake: WakeCb, ctx: *mut c_void) -> *mut Host {
+    // A photo and the page sliding in beside it can exceed the mobile upload worker’s
+    // 32 MiB LRU. That cache can evict a texture the same frame needs, so the two
+    // pages keep re-uploading each other. Budget off-screen images instead: Rune
+    // protects visible heads through submission and lets iOS reclaim older textures.
+    rune::ImageCache::set_gpu_budget(Some(rune::GpuBudget { resident: 96 << 20, volatile: 48 << 20 }));
     rune::text::set_fallback_base(Some("Helvetica Neue"));
     let ctx = ctx as usize;
     let waker: Waker = Arc::new(move || wake(ctx as *mut c_void));
@@ -167,7 +173,7 @@ pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f
     // Started before the host builds its own pipelines so the two compile side by side. Metal
     // layers draw `Bgra8Unorm` (sRGB-encoded by the renderer); a different format just builds anew.
     let comp = match rune::embed::shared_device() {
-        Ok(device) => crate::fx::Comp::prewarmed(None, device, wgpu::TextureFormat::Bgra8Unorm, vec![crate::fx::Comp::frosted_glass()]),
+        Ok(device) => crate::fx::Comp::prewarmed(None, device, rune_gpu::TextureFormat::Bgra8Unorm, vec![crate::fx::Comp::frosted_glass()]),
         Err(_) => crate::fx::Comp::new(None),
     };
     // SAFETY: the app passes its view's live CAMetalLayer and calls on the main thread.
@@ -207,7 +213,7 @@ pub unsafe extern "C" fn sme_create_android(window: *mut c_void, w: f32, h: f32,
             // Compile frosted glass Vulkan pipelines on a background thread while JS finishes
             // evaluating; Android surfaces use Rgba8Unorm (a different format builds anew).
             let comp = match rune::embed::shared_device() {
-                Ok(device) => crate::fx::Comp::prewarmed(None, device, wgpu::TextureFormat::Rgba8Unorm, vec![crate::fx::Comp::frosted_glass()]),
+                Ok(device) => crate::fx::Comp::prewarmed(None, device, rune_gpu::TextureFormat::Rgba8Unorm, vec![crate::fx::Comp::frosted_glass()]),
                 Err(_) => crate::fx::Comp::new(None),
             };
             let mut host = host.with_compositor(comp);
@@ -297,6 +303,10 @@ pub extern "C" fn sme_frame(h: *mut Host) -> SmeFrame {
 #[unsafe(no_mangle)]
 pub extern "C" fn sme_frame_at(h: *mut Host, ahead: f64) -> SmeFrame {
     let Some(h) = host(h) else { return SmeFrame { drew: false, animating: false, wake_after: -1.0, cpu_us: 0, scrolling: false } };
+    // A frame means the app is on screen again (the display link runs only then): native HTML pages run on.
+    if !crate::html_page::app_visible() {
+        crate::html_page::set_app_visible(true);
+    }
     let t0 = crate::trace::begin();
     crate::stage::step();
     let t_frame = crate::trace::begin();
@@ -320,6 +330,10 @@ pub extern "C" fn sme_frame_at(h: *mut Host, ahead: f64) -> SmeFrame {
         crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).forget_pending();
     }
     crate::view_frames::after_frame();
+    // Native HTML pages step with the display link too (html_page.rs): this tick was a frame of the app's window.
+    if let Some(main) = crate::engine::read(|e| e.main_node) {
+        crate::html_page::frame_ran(main);
+    }
     if f.drew && crate::a11y::active() {
         crate::a11y::update(h.host.runtime_mut());
     }
@@ -490,6 +504,9 @@ pub unsafe extern "C" fn sme_field_event(node: u32, json: *const u8, len: usize)
 /// changes nothing either, `input::echo`), so they draw nothing; the rest draws the frame they
 /// come in, as any posted job does.
 fn field_event(s: &mut Win, tx: &mut rune::Tx, n: u32, v: serde_json::Value) {
+    if crate::rune_page::is_field(n) {
+        return crate::rune_page::field_event(s, tx, n, &v);
+    }
     let e = v.get("e").and_then(|x| x.as_str()).unwrap_or("");
     if !matches!(e, "input" | "selection") {
         windows::redraw();
@@ -622,7 +639,7 @@ pub unsafe extern "C" fn sme_last_tick(out: *mut crate::trace::SmeTick) {
 pub extern "C" fn sme_gpu_busy_us() -> u64 {
     #[cfg(target_vendor = "apple")]
     {
-        wgpu_hal::metal::gpu_busy_us()
+        rune_gpu::work::gpu_busy_us()
     }
     #[cfg(not(target_vendor = "apple"))]
     {
@@ -650,6 +667,10 @@ fn purge_native_heap() {
 /// (`LayerHost::trim_memory`). On a phone those textures are most of the app's memory.
 #[unsafe(no_mangle)]
 pub extern "C" fn sme_rest(h: *mut Host, all: bool) {
+    if all {
+        // Left the screen: native HTML pages freeze now (no window frame runs to tell them) until the next frame.
+        crate::html_page::set_app_visible(false);
+    }
     if let Some(h) = host(h) {
         h.host.trim_memory(all);
     }
@@ -700,7 +721,7 @@ pub(crate) fn account_json(h: *mut Host) -> String {
     }
     #[cfg(target_vendor = "apple")]
     {
-        let textures = wgpu_hal::metal::work::textures();
+        let textures = rune_gpu::work::textures();
         let mut by: std::collections::BTreeMap<String, (u32, u64)> = std::collections::BTreeMap::new();
         for (what, bytes) in &textures {
             let e = by.entry(what.split(|c: char| c.is_ascii_digit()).next().unwrap_or("").trim().to_owned()).or_default();
@@ -722,14 +743,14 @@ pub extern "C" fn sme_pass_log(on: bool, out: EventCb, ctx: *mut c_void) {
     #[cfg(target_vendor = "apple")]
     {
         if on {
-            wgpu_hal::metal::work::log(true);
+            rune_gpu::work::log(true);
         } else {
-            let mut lines = wgpu_hal::metal::work::take_log();
-            let textures = wgpu_hal::metal::work::textures();
+            let mut lines = rune_gpu::work::take_log();
+            let textures = rune_gpu::work::textures();
             lines.push(format!("--- textures: {} holding {:.1} MB", textures.len(), textures.iter().map(|t| t.1).sum::<u64>() as f64 / 1_048_576.0));
             lines.extend(textures.iter().map(|(what, bytes)| format!("{:8.2} MB  {what}", *bytes as f64 / 1_048_576.0)));
             let s = lines.join("\n");
-            wgpu_hal::metal::work::log(false);
+            rune_gpu::work::log(false);
             out(ctx, s.as_ptr(), s.len());
         }
     }

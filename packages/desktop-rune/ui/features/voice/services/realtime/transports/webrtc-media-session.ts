@@ -5,7 +5,7 @@ import {
   type WebRTCMediaSessionOptions,
 } from "../../../../../../host/media/page/dom/features/voice/services/realtime/transports/webrtc-media-session";
 import type { PageObject } from "../../../../../../host/media/media-page";
-import { analyserOf, pushUiState, useMediaPage, voiceMediaPage, type PageAnalyser } from "../../../../../host/media-client";
+import { analyserOf, pushUiState, acquireMediaPage, voiceMediaPage, type PageAnalyser } from "../../../../../host/media-client";
 
 export * from "../../../../../../host/media/page/dom/features/voice/services/realtime/transports/webrtc-media-session";
 
@@ -39,7 +39,7 @@ export class WebRTCMediaSession {
   async open(signal: AbortSignal): Promise<void> {
     this.throwIfCanceled(signal);
     this.openSignal = signal;
-    const { media, release } = await useMediaPage(voiceMediaPage);
+    const { media, release } = await acquireMediaPage(voiceMediaPage);
     if (this.closed || signal.aborted) {
       release();
       this.throwIfCanceled(signal);

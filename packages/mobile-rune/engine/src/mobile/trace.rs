@@ -158,13 +158,13 @@ const COLUMNS: [&str; 20] = ["at", "total", "stage", "acquire", "update", "poll"
 /// of the command buffers that completed (the frame before's, mostly).
 const WORK_COLUMNS: [&str; 11] = ["cmdbufs", "passes", "draws", "drawn", "pipelines", "load_mpx", "clear_mpx", "store_mpx", "copy_mpx", "upload_kb", "gpu_us"];
 
-/// The GPU work totals now (`wgpu_hal::metal::work`), as the columns above.
+/// The GPU work totals now (`rune_gpu::work`), as the columns above.
 fn work_now() -> [f64; 11] {
     #[cfg(target_vendor = "apple")]
     {
-        let w = wgpu_hal::metal::work::totals();
+        let w = rune_gpu::work::totals();
         let mpx = |n: u64| n as f64 / 1e6;
-        [w.command_buffers as f64, w.passes as f64, w.draws as f64, w.instances as f64, w.pipelines as f64, mpx(w.load_px), mpx(w.clear_px), mpx(w.store_px), mpx(w.copy_px), w.upload_bytes as f64 / 1024.0, wgpu_hal::metal::gpu_busy_us() as f64]
+        [w.command_buffers as f64, w.passes as f64, w.draws as f64, w.instances as f64, w.pipelines as f64, mpx(w.load_px), mpx(w.clear_px), mpx(w.store_px), mpx(w.copy_px), w.upload_bytes as f64 / 1024.0, rune_gpu::work::gpu_busy_us() as f64]
     }
     #[cfg(not(target_vendor = "apple"))]
     {
@@ -218,7 +218,7 @@ static ASKED: AtomicBool = AtomicBool::new(false);
 pub fn frame(t: Tick) {
     #[cfg(target_vendor = "apple")]
     if t.drew {
-        wgpu_hal::metal::work::mark("--- frame");
+        rune_gpu::work::mark("--- frame");
     }
     let (poll, drain, view, ops) = (POLL_US.with(|c| c.replace(0)), DRAIN_US.with(|c| c.replace(0)), VIEW_US.with(|c| c.replace(0)), OPS.with(|c| c.replace(0)));
     let r = RENDER.with(|c| c.get());

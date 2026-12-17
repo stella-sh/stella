@@ -28,8 +28,8 @@ Every type below is **linked to the user** (the app needs a signed-in account) a
 
 **Not collected:** precise or coarse location, contacts, health and fitness, financial info (card
 numbers stay with Stripe), browsing or search history, sensitive info, emails or text messages read
-from the device, advertising data, and other data types. The camera and the local network are used
-on the device only (photos the user then sends are counted above; QR codes pair a computer).
+from the device, advertising data, and other data types. The camera is used on the device
+(photos the user then sends are counted above; QR codes pair a computer or connect a server).
 
 ## Data used to track you
 

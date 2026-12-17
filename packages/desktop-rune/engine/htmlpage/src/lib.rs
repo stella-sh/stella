@@ -9,6 +9,8 @@ pub mod check;
 pub mod host;
 pub mod net;
 pub mod page;
+pub mod scroll;
+pub mod tiles;
 #[cfg(feature = "js")]
 pub mod js;
 

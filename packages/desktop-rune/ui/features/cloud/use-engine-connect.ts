@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { backendClient } from "@/platform/backend/backend-client";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { translateNow } from "@/shared/i18n";
-import { chatGptAccountForCallback, chatGptCodeRefused } from "./chatgpt-connect-retry";
+import { chatGptCodeRefused, chatGptRetryForCallback, type ChatGptRetry } from "./chatgpt-connect-retry";
 
 export type EngineConnectFlow =
   | { kind: "browser"; provider: "chatgpt" }
@@ -28,9 +28,9 @@ export function useEngineConnect() {
   const [error, setError] = useState<string | null>(null);
   const settleRef = useRef<((outcome: boolean | Error) => void) | null>(null);
   const flowRef = useRef<EngineConnectFlow | null>(null);
-  // After ChatGPT refused a pasted sign-in's code: the account its registration was saved as, which
-  // "Open ChatGPT again" signs in to (the refused attempt is spent).
-  const registeredRef = useRef<string | null>(null);
+  // After ChatGPT refused a pasted sign-in's code: the registration it issued (or the account it was
+  // saved as), which "Open ChatGPT again" signs in to (the refused attempt is spent).
+  const registeredRef = useRef<ChatGptRetry | null>(null);
   flowRef.current = flow;
 
   const settle = useCallback((outcome: boolean | Error) => {
@@ -133,13 +133,17 @@ export function useEngineConnect() {
     settleRef.current = null;
     registeredRef.current = null;
     flowRef.current = null;
-    void start({ accountId: registered }).then(
+    const failed = (caught: unknown) => {
+      flowRef.current = null;
+      setFlow(null);
+      settleCaller?.(caught instanceof Error ? caught : new Error(String(caught)));
+    };
+    void start(registered).then(
       (outcome) => settleCaller?.(outcome),
-      (caught: unknown) => {
-        flowRef.current = null;
-        setFlow(null);
-        settleCaller?.(caught instanceof Error ? caught : new Error(String(caught)));
-      },
+      // A server that doesn't know the registration (one before e7bfc1001e whose "Sign in again"
+      // account is gone) refuses it: start a new one instead.
+      (caught: unknown) =>
+        "clientId" in registered ? start().then((outcome) => settleCaller?.(outcome), failed) : failed(caught),
     );
   }, [start]);
 
@@ -157,8 +161,8 @@ export function useEngineConnect() {
         if (flowRef.current === current) settle(true);
       } catch (caught) {
         const message = messageOf(caught);
-        if (chatGptCodeRefused(message)) {
-          registeredRef.current = await chatGptAccountForCallback(pasted);
+        if (chatGptCodeRefused(message, caught)) {
+          registeredRef.current = await chatGptRetryForCallback(pasted, caught);
           setBusy(false);
           setError(translateNow("mobile.engineAccounts.chatgptNotAccepted"));
           return;

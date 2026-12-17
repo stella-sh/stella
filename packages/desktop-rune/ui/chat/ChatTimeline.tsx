@@ -56,6 +56,8 @@ type ChatTimelineProps = {
   hasOlderEvents?: boolean;
   isLoadingOlder?: boolean;
   isLoadingHistory?: boolean;
+  /** The chat's first window is still arriving: rows that join below are history, not replies to read. */
+  isOpeningHistory?: boolean;
   /** Asks for the page before the oldest record held. */
   onLoadOlder?: () => boolean | void | Promise<boolean>;
   emptyState?: ReactNode;
@@ -166,7 +168,7 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
 type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
 type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
-type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string> };
+type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
 
 const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[], following: boolean, replacing: boolean): string | null => {
   const ids = new Set(messages.map((item) => item.id));
@@ -310,7 +312,6 @@ const TimelineRow = memo(
       return <box id={`chat-row:${item.id}`} w="full" h={estimatedRowHeight(item)} />;
     }
     const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
-    const rising = useSentRowRising(item.type === "message" && item.row.kind === "user" && onPhone() ? item.row.arrivedAt : undefined);
     return (
       <col
         id={`chat-row:${rowKey}`}
@@ -318,8 +319,8 @@ const TimelineRow = memo(
         arrivesWhole={item.type === "message"}
         followStop={followStop}
         onLayout={onPlaced}
-        // The phone's sent bubble rises up over its composer (see `useSentRowRising`).
-        raise={rising || undefined}
+        // Even during a send, stay in the list's layer. A row can open directly behind the
+        // composer while the viewport is catching up (or the reader is holding it there).
         // A sent dictation with nothing to send closes its row on the growth spring as its bubble
         // fades (`voiceSends`), so the chat settles back before the row goes.
         h={leaving ? 0 : undefined}
@@ -355,28 +356,6 @@ const TimelineRow = memo(
     a.rowKey === b.rowKey &&
     sameItem(a.item, b.item),
 );
-
-/**
- * On a phone, a message the person just sent paints above the composer's activity row and glass
- * for its rise (`raise`): its row glides open while the pinned viewport follows, so the bubble
- * slides up over the composer into its place, as iMessage's does, and drops back into the list's
- * own layer once there. (The desktop keeps every row in the list's layer: its composer stack
- * always draws over the chat, see TimelineRow.)
- */
-const SENT_ROW_RISE_MS = 1_200;
-
-/** True from a sent row's arrival until its row has glided open (`SENT_ROW_RISE_MS`). */
-function useSentRowRising(arrivedAt: number | undefined): boolean {
-  const [, recheck] = useState(0);
-  const until = arrivedAt === undefined ? 0 : arrivedAt + SENT_ROW_RISE_MS;
-  const rising = performance.now() < until;
-  useEffect(() => {
-    if (!rising) return;
-    const timer = setTimeout(() => recheck((n) => n + 1), Math.max(0, until - performance.now()) + 16);
-    return () => clearTimeout(timer);
-  }, [rising, until]);
-  return rising;
-}
 
 /** True from a settled landing until its rows have laid out still (a phone's catch-up). */
 function useSettledLanding(at: number | undefined): boolean {
@@ -429,10 +408,8 @@ function useShownRows(rows: EventRowViewModel[], _conversationId: string | null 
   return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
 }
 
-/** How soon a refused request for earlier history is made again while the chat has nothing to show. */
+/** How soon a refused history request is made again while the chat is short. */
 const SEEK_HISTORY_RETRY_MS = 1_000;
-
-/** How soon a refused request for earlier history is made again while the chat has nothing to show. */
 
 export const ChatTimeline = memo(function ChatTimeline({
   rows: incomingRows,
@@ -440,6 +417,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   hasOlderEvents,
   isLoadingOlder,
   isLoadingHistory,
+  isOpeningHistory = false,
   onLoadOlder,
   emptyState,
   extraTail,
@@ -457,31 +435,6 @@ export const ChatTimeline = memo(function ChatTimeline({
   const settling = useSettledLanding(phone ? settledLandingAt : undefined);
   const tokens = useTokens();
   const { rows, pending, olderPending, newerPending, newerRevealing } = useShownRows(incomingRows, conversationId);
-  // Records held, older ones to come, and not one message to show (the newest window is a run of
-  // background turns' hidden work, or a turn too long for the window whose prompt sits before it):
-  // earlier pages come in until a message does, under the loading state. The empty chat stands for
-  // a conversation with nothing in it, never for history not read back yet.
-  const seekingVisibleHistory = incomingRows.length === 0 && Boolean(hasOlderEvents) && Boolean(onLoadOlder);
-  const [seekRetry, setSeekRetry] = useState(0);
-  useEffect(() => {
-    if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    let live = true;
-    // Refused for now (the socket's history budget, a cached window not yet confirmed): asked again shortly.
-    const again = () => {
-      if (live) retry = setTimeout(() => setSeekRetry((n) => n + 1), SEEK_HISTORY_RETRY_MS);
-    };
-    void Promise.resolve(onLoadOlder()).then(
-      (started) => {
-        if (started === false) again();
-      },
-      again,
-    );
-    return () => {
-      live = false;
-      if (retry) clearTimeout(retry);
-    };
-  }, [isLoadingOlder, onLoadOlder, seekRetry, seekingVisibleHistory]);
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (hasRows) reportCloudReadiness("cloud.transcript-shown");
@@ -591,7 +544,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     const messages = listItems.filter((item): item is TimelineMessageItem => item.type === "message");
     const state = unseenRef.current;
     if (!state || state.conversationId !== conversationId || state.known.length === 0) {
-      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set() };
+      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set(), opening: isOpeningHistory };
       return null;
     }
     // A page that replaces the window with no jump (the app came back after its journal window
@@ -601,12 +554,15 @@ export const ChatTimeline = memo(function ChatTimeline({
       const known = new Set(state.known);
       if (!messages.some((item) => known.has(item.id))) replacedRef.current = true;
     }
-    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, newerRevealing || (jumpingToLatest?.current ?? false));
-    // `seenAt` is read through `unseenRef`: the list read to its end marks everything seen.
-  }, [conversationId, jumpingToLatest, listItems, newerRevealing, phone, scrollFlags, seenAt]);
+    // The last piece of the window lands as `isOpeningHistory` turns off, so it counts until rows have joined.
+    const opening = state.opening || isOpeningHistory;
+    const joined = messages.length > 0 && messages.at(-1)!.id !== state.known.at(-1);
+    state.opening = isOpeningHistory || (opening && !joined);
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || newerRevealing || (jumpingToLatest?.current ?? false));
+  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, newerRevealing, phone, scrollFlags, seenAt]);
   // A window replaced under a phone's list that kept its place has nothing left to keep it at.
   const letGoOfPlace = list?.letGoOfPlace;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!replacedRef.current) return;
     replacedRef.current = false;
     letGoOfPlace?.();
@@ -623,6 +579,19 @@ export const ChatTimeline = memo(function ChatTimeline({
     if (showsIndicatorRoom !== had) indicatorRoom?.(showsIndicatorRoom);
   }, [indicatorRoom, showsIndicatorRoom]);
   const listRef = list?.ref;
+  // A loading viewport can lay out at offset zero before its first page
+  // arrives. Stick-to-bottom preserves a pin, but cannot create a lost one.
+  // Establish it for the opening, and again when its window is whole, never for prepends or later replies.
+  useLayoutEffect(() => {
+    if (!hasRows || !listRef || !scrollFlags) return;
+    const frame = requestAnimationFrame(() => {
+      const flags = scrollFlags.get();
+      if (flags.isFollowingLatest && !flags.isUserScrolling) {
+        void listRef.current?.scrollToEnd({ animated: false });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [conversationId, hasRows, isOpeningHistory, listRef, scrollFlags]);
   const followEnd = list?.followEnd;
   const engineAtBottom = list?.atBottom;
   useEffect(() => {
@@ -690,6 +659,34 @@ export const ChatTimeline = memo(function ChatTimeline({
   const deferRows = landingId !== null && admitted !== landingId;
   const shownRef = useRef(listItems);
   const shownItems = deferRows ? shownRef.current : listItems;
+  // Page on projected rows, not raw journal entries or a scroll gesture. A lone
+  // schedule card still needs history. Continue even across entirely silent pages.
+  // Row count is only a first estimate. On a tall display, or with compact
+  // rows, the entire list may still fit. That list can't fire a scroll edge.
+  const [visiblePrefix, setVisiblePrefix] = useState(0);
+  const allRowsInView = shownItems.length > 0 && visiblePrefix >= shownItems.length;
+  const seekingVisibleHistory = (incomingRows.length < INITIAL_HYDRATE_ROWS || allRowsInView) &&
+    Boolean(hasOlderEvents) && Boolean(onLoadOlder) && !historyNotice;
+  const [seekRetry, setSeekRetry] = useState(0);
+  useEffect(() => {
+    if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let live = true;
+    // Refused for now (the socket's history budget, a cached window not yet confirmed): asked again shortly.
+    const again = () => {
+      if (live) retry = setTimeout(() => setSeekRetry((n) => n + 1), SEEK_HISTORY_RETRY_MS);
+    };
+    void Promise.resolve(onLoadOlder()).then(
+      (started) => {
+        if (started === false) again();
+      },
+      again,
+    );
+    return () => {
+      live = false;
+      if (retry) clearTimeout(retry);
+    };
+  }, [isLoadingOlder, onLoadOlder, seekRetry, seekingVisibleHistory]);
   useLayoutEffect(() => {
     shownRef.current = shownItems;
   }, [shownItems]);
@@ -754,6 +751,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const inViewRef = useRef<{ first: number; last: number } | null>(null);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
+      setVisiblePrefix(r.first === 0 && r.end > 0 ? r.last + 1 : 0);
       if (r.end <= r.first) return;
       inViewRef.current = { first: r.first, last: r.last };
       const ids = shownIdsRef.current;

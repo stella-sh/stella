@@ -16,7 +16,7 @@ import { StatusPill } from "./StatusPill";
 import { useCallStage, useIncomingConversation } from "./calls/controller";
 import { PhoneCallLayer } from "./calls/PhoneCallLayer";
 import { PhoneVoiceScreen } from "./voice/VoiceScreen";
-import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageBlurTracks, pageTracks, PANEL_DIM, panelBlurTracks, revealTracks, sideOf, signOf, setStageBackground, blurMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
+import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageTintTracks, pageTracks, PANEL_DIM, panelTintTracks, revealTracks, sideOf, signOf, setStageBackground, drawerMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
 import { SettingsPanel } from "./SettingsPanel";
 import { ConversationsPanel } from "./messages/ConversationsPanel";
 import { ConversationSheetLayer, PeopleTitle } from "./messages/PeopleTitle";
@@ -72,8 +72,8 @@ const COMPOSER_ROOM_GAP = 8;
 
 const TITLE_KEYS: Record<Exclude<PhoneTab, "chat">, string> = { schedule: "mobile.activityHub.tabs.schedule", apps: "mobile.nav.apps", files: "mobile.activityHub.tabs.files" };
 
-/** packages/mobile's topBarFade: the bar is gone by 22 % of the drawer's progress, and back from there as it shuts. */
-const TOPBAR_FADE = held([[0, 1], [0.22, 0]]);
+/** Only the edge controls hand off to the drawer. Chat's pill rides the page all the way. */
+const TOPBAR_FADE = { opacity: held([[0, 1], [0.22, 0]]) };
 
 function TopBar({ width, insets, tab, shown, st }: { width: number; insets: PhoneInsets; tab: PhoneTab; shown: PhoneDrawer; st: Stage }) {
   const c = useRn();
@@ -82,12 +82,9 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   const live = shown !== null;
   const o = useTopBarOverride(tab);
   const h = insets.top + PHONE_TOPBAR_H;
-  const topStage = useMemo(() => {
-    const base = stageFollow(st, 0, h);
-    return { stage: { ...base.stage, opacity: TOPBAR_FADE }, origin: base.origin };
-  }, [st.travel, st.size.h, h]);
+  const topStage = useMemo(() => stageFollow(st, 0, h), [st.travel, st.size.h, h]);
   // The drawer's own button is handed off to its floating chevron (RN's `handedOff`).
-  const handed = (side: Exclude<PhoneDrawer, null>) => ({ opacity: shown === side ? 0 : 1, motion: INSTANT, fadeThrough: true });
+  const handed = (side: Exclude<PhoneDrawer, null>) => ({ stage: TOPBAR_FADE, hidden: shown === side, motion: INSTANT, fadeThrough: true });
   // Under the full-bleed viewer nothing of the bar shows, so its glass isn't drawn either.
   const covered = usePhoneViewerCovers();
   // A focus on one message or agent floats its panel over the bar; the bar's round buttons would
@@ -99,10 +96,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   const unread = useMessagesUnread();
   // People who can't use Messages (signed out, a trial, self-host) keep the phone as it was: no Messages button.
   const messagesAvailable = useSocialAvailable();
-  // RN's top bar sits in the page: it rides the page's slide and shrink and fades on the drawer's
-  // progress, every piece together. Faded through rather than as one layer, so each button's
-  // glass fades with its glyph (a layer has no scene behind it for the glass to read, and the
-  // glass came back only once the fade had landed).
+  // Keep the pill (and the name of who a conversation is with) on the scene, never inside a fading layer with an empty backdrop.
   return (
     <box id="phone-topbar" fixed absolute={{ left: 0, right: 0, top: 0 }} h={h} raise={SHEET_RAISE + 1} stage={topStage.stage} origin={topStage.origin} motion={INSTANT} fadeThrough hidden={covered || focused || !!ringing} inert={live}>
       {/* Over the chat the bar is a tap shield, from the screen's top edge to just under its
@@ -110,7 +104,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
           is a finger that missed them, so it lands on nothing instead of on a message under the
           glass, while a drag from there still scrolls the chat. The buttons take their own. */}
       {tab === "chat" ? <box id="phone-topbar-shield" absolute={{ left: 0, right: 0, top: 0, bottom: -TOPBAR_SHIELD_BELOW }} onPress={noop} wheelScrolls={chatScrollId} /> : null}
-      <row absolute={{ left: EDGE + BUTTON + 8, right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} center>
+      <row absolute={{ left: EDGE + BUTTON + 8, right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} center stage={tab === "chat" ? undefined : TOPBAR_FADE} motion={INSTANT} fadeThrough>
         {tab === "chat" && people ? (
           <PeopleTitle conversationId={people} maxWidth={lane} />
         ) : tab === "chat" ? (
@@ -132,7 +126,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
         )}
       </box>
       {tab === "files" ? (
-        <row absolute={{ right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} align="center">
+        <row absolute={{ right: EDGE + BUTTON + 8, bottom: 0 }} h={BUTTON} align="center" stage={TOPBAR_FADE} motion={INSTANT} fadeThrough>
           <FilesTopBarAccessory />
         </row>
       ) : null}
@@ -259,7 +253,7 @@ function TabPages({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st:
 }
 
 /**
- * One drawer, behind the page: it fades in, sharpens out of a blur and grows from 0.95 as the
+ * One drawer, behind the page: it fades in and grows from 0.95 as the
  * page moves aside (DrawerPanel). A finger dragging it toward the page pulls it shut.
  */
 function DrawerPanel({ side, width, insets, children }: { side: Exclude<PhoneDrawer, null>; width: number; insets: PhoneInsets; children: ReactNode }) {
@@ -270,10 +264,10 @@ function DrawerPanel({ side, width, insets, children }: { side: Exclude<PhoneDra
   const open = drawer === side;
   const sign = signOf(side);
   const t = useTokens();
-  const reveal = useMemo(() => revealTracks(sign, travel, size.w, t.dark), [sign, travel, size.w, t.dark]);
+  const reveal = useMemo(() => revealTracks(sign, travel, size.w), [sign, travel, size.w]);
   const bg = t.c.background;
-  const focus = useMemo(() => panelBlurTracks(t.dark), [t.dark]);
-  const m = blurMaterial(t.dark);
+  const focus = useMemo(() => panelTintTracks(t.dark), [t.dark]);
+  const m = drawerMaterial(t.dark);
   const at = sideOf(side) === "start" ? { left: 0, top: 0, bottom: 0 } : { right: 0, top: 0, bottom: 0 };
   return (
     // Shown and hidden at once: an eased `hidden` would fade the whole drawer in a layer of its own.
@@ -297,9 +291,8 @@ function DrawerPanel({ side, width, insets, children }: { side: Exclude<PhoneDra
         </col>
         {/* packages/mobile's SidebarTopFade: the background solid under the status bar, fading out 14 pt below it. */}
         <box absolute={{ left: 0, top: 0, right: 0 }} h={insets.top + 14} inert gradient={{ angle: 180, stops: [[0, bg], [insets.top / (insets.top + 14), bg], [1, alpha(bg, 0)]] }} />
-        {/* DrawerPanel's focus blur: the drawer starts blurred in the theme's material (BlurView at
-            intensity 34) and sharpens as it opens, gone from 97 %; then its fade in from the background. */}
-        <box id={`phone-drawer-${sideOf(side)}-blur`} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} backdropBlur={m.sigma * 0.34} fill={m.tint} stage={focus} hidden={!ours} inert />
+        {/* Fade the drawer out of the theme tint, without a second screen-wide backdrop read. */}
+        <box id={`phone-drawer-${sideOf(side)}-tint`} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={m.tint} stage={focus} hidden={!ours} inert />
         <box id={`phone-drawer-${sideOf(side)}-dim`} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={bg} stage={PANEL_DIM} hidden={!ours} inert />
       </col>
     </box>
@@ -426,9 +419,9 @@ const CORNERS = [
  */
 function PageCorners({ travel, bg, dark, hidden }: { travel: number; bg: string; dark: boolean; hidden: boolean }) {
   const ride = useMemo(() => pageTracks(travel), [travel]);
-  // What shows behind a corner is the drawer: the background under its blur's tint.
-  const tint = useMemo(() => ({ scale: CORNER_SCALE, opacity: panelBlurTracks(dark).tint }), [dark]);
-  const m = blurMaterial(dark);
+  // What shows behind a corner is the drawer: the background under its tint.
+  const tint = useMemo(() => ({ scale: CORNER_SCALE, opacity: panelTintTracks(dark).tint }), [dark]);
+  const m = drawerMaterial(dark);
   return (
     <col id="phone-stage-corners" fixed inset={0} raise={VEIL_RAISE - 1} stage={ride} motion={INSTANT} hidden={hidden} inert>
       {CORNERS.map((c) => (
@@ -446,8 +439,8 @@ function StageVeil({ st }: { st: Stage }) {
   const t = useTokens();
   const bg = t.c.background;
   const page = useMemo(() => ({ ...pageTracks(st.travel), radius: PAGE_RADIUS }), [st.travel]);
-  const blur = useMemo(() => ({ ...page, ...pageBlurTracks(t.dark) }), [page, t.dark]);
-  const m = blurMaterial(t.dark);
+  const tint = useMemo(() => ({ ...page, ...pageTintTracks(t.dark) }), [page, t.dark]);
+  const m = drawerMaterial(t.dark);
   const veil = useMemo(() => ({ ...page, opacity: veilTrack(STRIP_VEIL) }), [page]);
   // Always mounted, shown at once while a drawer is out: mounted by the tap or swipe that opens
   // one, each piece would enter on Rune's default fade (the corners in a layer of their own).
@@ -455,9 +448,9 @@ function StageVeil({ st }: { st: Stage }) {
   return (
     <>
     <PageCorners travel={st.travel} bg={bg} dark={t.dark} hidden={off} />
-    {/* packages/mobile's page blur (DrawerStage's AnimatedBlur under the veil, in the theme's
-        material): the page and its bars blurred as they move aside, deepening on drawerBlur's curve. */}
-    <box id="phone-stage-blur" fixed inset={0} raise={VEIL_RAISE} motion={INSTANT} hidden={off} stage={blur} backdropBlur={m.sigma * 0.3} fill={m.tint} inert />
+    {/* The glass already blurs what is underneath. Tint and veil the receding
+        page without blurring the pill, draft and their controls a second time. */}
+    <box id="phone-stage-tint" fixed inset={0} raise={VEIL_RAISE} motion={INSTANT} hidden={off} stage={tint} fill={m.tint} inert />
     <box
       id="phone-stage-veil"
       fixed

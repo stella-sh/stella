@@ -29,6 +29,7 @@ type Props = {
   hasNewerMessages?: boolean;
   isLoadingOlder?: boolean;
   isLoadingHistory?: boolean;
+  isOpeningHistory?: boolean;
   /** Asks for the page before the oldest record held (the chat's history pages). */
   onLoadOlder?: () => boolean | void | Promise<boolean>;
   list?: ChatListBinding;
@@ -185,6 +186,7 @@ export const ConversationEvents = memo(function ConversationEvents({
   hasNewerMessages,
   isLoadingOlder,
   isLoadingHistory,
+  isOpeningHistory,
   onLoadOlder,
   list,
   className,
@@ -260,6 +262,7 @@ export const ConversationEvents = memo(function ConversationEvents({
       hasOlderEvents={hasOlderMessages}
       isLoadingOlder={isLoadingOlder}
       isLoadingHistory={isLoadingHistory}
+      isOpeningHistory={isOpeningHistory}
       onLoadOlder={onLoadOlder}
       indicator={indicator}
       list={list}

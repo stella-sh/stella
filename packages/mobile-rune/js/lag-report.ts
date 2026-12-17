@@ -10,8 +10,8 @@
 // It also carries the recorder's file off the phone once the signed-in account shares diagnostics:
 // the recorder keeps one file per account (`Documents/lag/<owner>.jsonl`, diagnostics.ts), and when
 // the signed-in account's has new lines it goes to that account's own Drive as
-// `Diagnostics/Stella Rune/lag-log-<install>.jsonl`, at most every two minutes and when the app
-// leaves the screen. Numbers only; nothing from the chat.
+// `Diagnostics/Stella Rune/lag-log-<install>.jsonl`, at most every two minutes, including when the
+// app leaves the screen. Numbers only; nothing from the chat.
 import { stats } from "../../desktop-rune/host/bridge";
 import { liveInstances } from "../../desktop-rune/host/reconciler";
 import { diagnosticsOwner, diagnosticsSharing, installId, uploadFileToDrive } from "./diagnostics";
@@ -59,22 +59,27 @@ export function installLagReport(): { leaving(): void; setVisible(v: boolean): v
   };
 
   let uploading = false;
-  let uploadedAt = -UPLOAD_GAP_MS;
-  const upload = async (leaving: boolean) => {
+  const upload = async () => {
     const owner = diagnosticsOwner();
     if (!owner || !diagnosticsSharing.get(owner)) return;
     const path = `${N.env.documents}/lag/${owner}.jsonl`;
     const sentKey = `${UPLOADED_KEY}.${owner}`;
     const rev = N.lagRev!();
     if (uploading || rev === 0 || String(rev) === N.storageGet(sentKey) || (N.fileSize?.(path) ?? 1) <= 0) return;
-    if (!leaving && N.now() - uploadedAt < UPLOAD_GAP_MS) return;
+    // Leaving often adds a moments line. Re-sending the whole file on every app switch
+    // (or retrying a failed upload) must share the periodic check's budget, even on relaunch.
+    // Only the success below marks a revision sent; a throttled one remains on disk.
+    const attemptKey = `stella.lag.attemptAt.${owner}`;
+    const now = Date.now();
+    const elapsed = now - Number(N.storageGet(attemptKey));
+    if (elapsed >= 0 && elapsed < UPLOAD_GAP_MS) return;
+    N.storageSet(attemptKey, String(now));
     uploading = true;
     try {
       // Streamed from disk natively: the JS thread never reads the file (it read and encoded half a
       // megabyte here, a 70 ms stall, every time the log went up).
       const saved = await uploadFileToDrive(path, `Diagnostics/Stella Rune/lag-log-${installId()}.jsonl`, "application/x-ndjson", "stella-rune-lag-log", "Saving the lag log", owner, true);
       N.storageSet(sentKey, String(rev));
-      uploadedAt = N.now();
       console.info(`[lag] log saved to Drive at ${saved.path} (${saved.bytes} bytes, revision ${rev})`);
     } catch (e) {
       // Signed out, offline or a full Drive: the file stays on the phone and goes up next time.
@@ -93,7 +98,7 @@ export function installLagReport(): { leaving(): void; setVisible(v: boolean): v
     }
     const wantsUpload = visible && diagnosticsSharing.get(diagnosticsOwner());
     if (wantsUpload) {
-      if (uploadTimer === null) uploadTimer = setInterval(() => void upload(false), UPLOAD_CHECK_MS);
+      if (uploadTimer === null) uploadTimer = setInterval(() => void upload(), UPLOAD_CHECK_MS);
     } else if (uploadTimer !== null) {
       clearInterval(uploadTimer);
       uploadTimer = null;
@@ -103,9 +108,9 @@ export function installLagReport(): { leaving(): void; setVisible(v: boolean): v
   diagnosticsSharing.subscribe(syncTimers);
 
   return {
-    /** The app is leaving the screen: save what is new now. */
+    /** The app is leaving the screen: save what is new if due. */
     leaving() {
-      void upload(true);
+      void upload();
     },
     setVisible(v: boolean) {
       if (visible === v) return;

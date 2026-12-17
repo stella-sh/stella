@@ -22,6 +22,7 @@ import { Icon, Icons, RetainedSurface, withStroke, type IconData } from "../../k
 import { setViewKind, useIndexedView, viewKindOf } from "../../apps/view-kind";
 import { MENU_GLASS_RADIUS, menuGlass } from "../../kit/menu-glass";
 import { alpha, AppModeScope, derive, layer, look, mix, mixOklch, useTokens, type Tokens, fixed, fontSize, radius } from "../../theme";
+import { phoneViewerMaterial } from "../phone-viewer-material";
 import { chromeGlass, COMPOSER_GLASS_ID, GlassSheen } from "../glass";
 import { CHAT_GLIDE } from "../../chat/glide";
 import { notePhoneMoment, notePhoneViewerRowTop, PHONE_COMPOSER_ABOVE_ID, phoneBottomBarBase, phoneFileSaver, setPhoneViewerCovers, usePhoneComposerHasAbove, usePhoneComposerReach, usePhoneSafeBottom, usePhoneSafeTop, ViewerInsetsContext } from "../phone";
@@ -80,26 +81,6 @@ const ChevronUpIcon: IconData = {
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 14.75 5.5-5.5 5.5 5.5"/></g>`,
 };
-
-/** Liquid Glass material tuned for floating viewer pills over photography, PDFs, HTML and code. */
-function viewerGlass(t: Tokens) {
-  return derive(t, "phone-viewer-glass", (k) => {
-    const m = chromeGlass(k).controls;
-    const glass = m.fx && "glass" in m.fx ? m.fx.glass : undefined;
-    if (!glass) return m;
-    return {
-      ...m,
-      fx: {
-        ...m.fx,
-        glass: {
-          ...glass,
-          rim: k.dark ? 0.52 : 0.88,
-          shadow: k.dark ? 0.2 : 0.075,
-        },
-      },
-    };
-  });
-}
 
 const stripLook = (t: Tokens) =>
   derive(t, "phone-viewer-strip", (k) => ({
@@ -248,7 +229,7 @@ function FilmstripTile({ entry, current, fromId, near, corners, cut }: { entry: 
   );
 }
 
-/** Floating horizontal Liquid Glass filmstrip: 0 px when closed, smoothly revealed above the 3-element row on tap. */
+/** Floating horizontal filmstrip: 0 px when closed, smoothly revealed above the 3-element row on tap. */
 function FloatingFilmstrip({ item, items, index, sets, set, viewportWidth, onLayout }: { item: DisplayTab; items: readonly FileEntry[]; index: number; sets: readonly StripSet[]; set: StripSet | null; viewportWidth: number; onLayout: (r: { y: number }) => void }) {
   const current = items[index] ?? null;
   // Reveal the open item once: when it opens or another takes its place. Keyed by the tile id,
@@ -278,7 +259,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
   const t = useTokens();
   const locale = useLocale();
   const caption = sets.length > 1 && set ? shortWhen(set.at, locale) : null;
-  const material = viewerGlass(t);
+  const material = phoneViewerMaterial(t, "controls");
   return (
     <row
       id="phone-viewer-filmstrip"
@@ -291,7 +272,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
       px={7}
       py={4}
       fx={material.fx}
-      // Transparent fill marks the glass pill as painting over WKWebView so webCuts cuts its rounded shape cleanly.
+      shadows={material.shadows}
       fill={material.fill ?? "transparent"}
       border={material.border}
       enter={{ opacity: 0, y: 12, scale: 0.96, dur: 0.24, bounce: 0.08 }}
@@ -332,7 +313,7 @@ function FloatingFilmstripShell({ item, items, index, sets, set, maxWidth, onLay
   );
 }
 
-/** Symmetric 44 pt circular Liquid Glass button used on the left (back ‹) and right (filmstrip carousel). */
+/** Symmetric 44 pt circular button used on the left (back ‹) and right (filmstrip carousel). */
 function GlassCircleButton({
   id,
   label,
@@ -377,7 +358,7 @@ function GlassCircleButtonInner({
   onPress: () => void;
 }) {
   const t = useTokens();
-  const m = viewerGlass(t);
+  const m = phoneViewerMaterial(t, "controls");
   const color = active ? t.c.primary : disabled ? alpha(t.c.textStrong, 0.32) : t.c.textStrong;
   const r = BAR_CONTROL_H / 2;
   return (
@@ -394,6 +375,7 @@ function GlassCircleButtonInner({
       center
       shrink={false}
       fx={m.fx}
+      shadows={m.shadows}
       fill={m.fill ?? "transparent"}
       border={m.border}
       pressScale={disabled ? undefined : 0.92}
@@ -466,10 +448,10 @@ function OptionsMenuDivider() {
 }
 
 /**
- * Single 3-element floating Liquid Glass row right above the composer:
- * - Left: circular Liquid Glass back chevron (`‹`)
- * - Center: flexing Liquid Glass filename pill (`[icon] filename [detail] ⌃`) that opens a Liquid Glass options menu upwards
- * - Right: symmetric circular Liquid Glass carousel/filmstrip toggle button (no numeric count)
+ * Single 3-element floating floating row right above the composer:
+ * - Left: circular back chevron (`‹`)
+ * - Center: flexing filename pill (`[icon] filename [detail] ⌃`) that opens a Liquid Glass options menu upwards
+ * - Right: symmetric circular carousel/filmstrip toggle button (no numeric count)
  */
 function FloatingThumbBar({
   item,
@@ -502,7 +484,7 @@ function FloatingThumbBar({
   const { actions } = useViewerItem(item.id);
   const drivePath = item.payload?.cloudDrivePath ?? null;
   const driveOwner = item.payload?.cloudDriveOwner ?? null;
-  const path = drivePath ?? payloadPath(item.payload);
+  const path = item.payload?.replySourcePath ?? drivePath ?? payloadPath(item.payload);
   const filePath = drivePath ? null : localFilePath(item.payload);
   const attachment = useViewerChatAttachment(item);
   const fileShare = useFileShareControl({ kind: "file", drivePath, driveOwner, filePath });
@@ -524,14 +506,14 @@ function FloatingThumbBar({
   const viewFile = item.payload?.kind === "canvas-html" && !item.payload.driveBacked && isViewFile(item.payload.filePath) ? item.payload.filePath : null;
   // Every file saves the same way, wherever it lives: the phone hands it to the system's save or share screen.
   const canSave = Boolean(phoneFileSaver()) && !viewFile && Boolean(drivePath || filePath);
-  const canShare = !viewFile && Boolean(drivePath || filePath);
+  const canShare = !item.payload?.replySourcePath && !viewFile && Boolean(drivePath || filePath);
   // Share and Shared links live here, in the pill's menu, rather than floating over the page.
   const viewShare = Boolean(shareService && viewFile);
   const sharedLinks = Boolean(shareService && item.kind === "canvas");
   // Only a web page opens in the browser: a Drive file would need a public link, and making one (or
   // refreshing an old one with this version) is what Share link does, never Open.
   const canOpenBrowser = item.payload?.kind === "url";
-  const remove = actions?.remove;
+  const remove = item.payload?.replySourcePath ? undefined : actions?.remove;
 
   const closeMenu = useCallback(() => onSetMenuOpen(false), [onSetMenuOpen]);
 
@@ -711,7 +693,20 @@ function FilenameMenuTrigger({
   onPull: (d: DragEvent) => void;
 }) {
   const t = useTokens();
-  const m = viewerGlass(t);
+  // The compositor returns the moving lens to its trigger's effect slot, under
+  // the returning filename. Keep that slot through the landing (440 ms), never
+  // during ordinary scrolling or a keyboard lift over the viewer.
+  const [landing, setLanding] = useState(false);
+  useEffect(() => {
+    if (menuOpen) {
+      setLanding(true);
+      return;
+    }
+    if (!landing) return;
+    const timer = setTimeout(() => setLanding(false), 650);
+    return () => clearTimeout(timer);
+  }, [menuOpen, landing]);
+  const m = phoneViewerMaterial(t, "controls");
   const subtitle = status ?? (attached ? "In chat" : meta);
   return (
     <row
@@ -728,9 +723,11 @@ function FilenameMenuTrigger({
       align="center"
       justify="between"
       radius={BAR_CONTROL_H / 2}
-      fx={m.fx}
+      fx={menuOpen || landing ? chromeGlass(t).controls.fx : m.fx}
+      shadows={m.shadows}
       fill={m.fill ?? "transparent"}
       border={m.border}
+      motion={INSTANT}
       pressScale={0.97}
       onPress={onPress}
       onDrag={onPull}
@@ -754,7 +751,7 @@ function FilenameMenuTrigger({
   );
 }
 
-/** Liquid Glass options popover anchored cleanly above the center filename pill (fixed final layout, pure GPU transform, zero pill absorption or text jitter). */
+/** Pages of the menu that replaces the filename pill. */
 type MenuPage = "menu" | "share" | "links" | "history";
 
 function FilenameOptionsMenu({
@@ -828,7 +825,7 @@ function FilenameOptionsMenu({
       id="phone-viewer-options-menu"
       role="menu"
       // Grows out of the file name's pill, over its own spot, and goes back into it on close: the
-      // glass morph the top pill's menu opens with (`Panel`, `menuGlass().morph`).
+      // glass morph the top pill's menu opens with (`Panel replace`, `menuGlass().pillMorph`).
       anchor={{ to: "phone-viewer-title-pill", side: "top", align: "center", gap: -BAR_CONTROL_H }}
       raise={layer.menu}
       modal={{ clickOutside: true }}
@@ -837,26 +834,27 @@ function FilenameOptionsMenu({
       pad={7}
       radius={MENU_GLASS_RADIUS}
       border={g.border}
-      fx={g.morph ?? g.fx}
+      fx={g.morphReplace ? g.pillMorph : g.fx}
       // Transparent fill marks the menu as painting over WKWebView so webCuts cuts its rounded Liquid Glass box cleanly.
       fill={g.fill ?? "transparent"}
       shadows={g.shadows}
-      enter={g.morph ? undefined : g.enter}
+      enter={g.morphReplace ? undefined : g.enter}
     >
       {page === "share" && viewFile ? (
         <MenuSubPage title={tr("shell.display.canvasShare.share")} onBack={() => setPage("menu")}>
           <ViewSharePage filePath={viewFile} />
         </MenuSubPage>
       ) : page === "links" ? (
-        <MenuSubPage title={tr("shell.display.canvasShare.sharedLinks")} onBack={() => setPage("menu")}>
-          <SharedLinksPanel />
+        <MenuSubPage title={tr("shell.display.canvasShare.allSharedLinks")} onBack={() => setPage("menu")}>
+          <SharedLinksPanel showTitle={false} />
         </MenuSubPage>
       ) : page === "history" && viewFile ? (
         <MenuSubPage title={tr("shell.display.viewHistory.title")} onBack={() => setPage("menu")}>
           <ViewVersionsPage filePath={viewFile} versions={history.versions} preview={history.preview} onPicked={onDismiss} />
         </MenuSubPage>
       ) : (
-      <>
+      // One riding child: the rounded clip and row fade share a single pass.
+      <col w="full">
       {attachment ? (
         <OptionsMenuRow
           id="phone-viewer-menu-attach"
@@ -868,7 +866,7 @@ function FilenameOptionsMenu({
       ) : null}
       {viewFile ? <AppsMenuRow filePath={viewFile} onDone={onDismiss} /> : null}
       {viewShare ? <OptionsMenuRow id="phone-viewer-menu-share" icon={Icons.stella.Share} label={tr("shell.display.canvasShare.share")} onPress={() => setPage("share")} /> : null}
-      {sharedLinks ? <OptionsMenuRow id="phone-viewer-menu-shared-links" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.sharedLinks")} onPress={() => setPage("links")} /> : null}
+      {sharedLinks ? <OptionsMenuRow id="phone-viewer-menu-shared-links" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.allSharedLinks")} onPress={() => setPage("links")} /> : null}
       {undo && viewFile ? (
         <OptionsMenuRow
           id="phone-viewer-menu-undo"
@@ -926,7 +924,7 @@ function FilenameOptionsMenu({
           />
         </>
       ) : null}
-      </>
+      </col>
       )}
     </col>
   );
@@ -1070,7 +1068,7 @@ const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surfa
  * Full-bleed edge-to-edge Mobile Rune viewer for every file and Stella View (V4 thumb-zone layout),
  * there the frame it is opened and gone the frame it is closed:
  * - Top of viewport is completely empty (zero floating pills over the content; scroll inset clears only the status bar).
- * - Bottom floating Liquid Glass stack:
+ * - Bottom floating stack:
  *   1. On-demand horizontal Liquid Glass filmstrip (0 px by default, revealed cleanly above the thumb row)
  *   2. Single symmetric 3-element row: circular Back chevron (`‹`) · flexing filename pill (its chevron opens the options menu: Attach, Share, Shared links, Undo, History, Download…) · circular filmstrip toggle (dimmed with nothing to page to)
  * - Under that row, the chat's own composer (ChatColumn paints it above the viewer on the phone), so the
@@ -1197,12 +1195,18 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
   const nativeScrollFeather = Boolean(shown && shown.kind !== "image" && shown.kind !== "video" && shown.kind !== "canvas" && shown.kind !== "url" && safeTop > 0);
   const featherH = safeTop + 12;
 
+  // A tap on the filename also sends drag start/end. Until there is actual
+  // travel, keep the opaque viewer covering the chat: waking the timeline and
+  // its three glass controls for a zero-distance snap-back costs the whole bloom.
+  const pullMoved = useRef(false);
   const onPull = useCallback((d: DragEvent) => {
     if (d.phase === "start") {
-      setPull(0);
+      pullMoved.current = false;
       return;
     }
     if (d.phase === "end" || d.phase === "cancel") {
+      if (!pullMoved.current && d.dy <= DISMISS_PULL) return;
+      pullMoved.current = false;
       setPull(null);
       if (d.dy > DISMISS_PULL) {
         fileViewer.close();
@@ -1211,6 +1215,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       setSettling(true);
       return;
     }
+    if (!pullMoved.current && Math.abs(d.dy) < 3) return;
+    pullMoved.current = true;
     setPull(d.dy > 0 ? d.dy : d.dy * 0.14);
   }, []);
 
@@ -1251,8 +1257,7 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       enter={NO_PRESENCE}
       exit={NO_PRESENCE}
       raise={VIEWER_RAISE}
-      // The pager draws the backdrop while a page is pulled, thinning it toward the chat under it.
-      fill={pulled.uncovered ? "transparent" : t.c.background}
+      // The pager already paints the full backdrop and thins it on a pull.
       radius={corner}
       clip={corner}
       shadows={dragging ? [{ y: -4, blur: 28, color: alpha(fixed.black, 0.24) }] : undefined}
@@ -1294,6 +1299,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
       {shown && open && menuOpen ? (
         <box
           id="phone-viewer-menu-scrim"
+          enter={NO_PRESENCE}
+          exit={NO_PRESENCE}
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           raise={layer.menu - 1}
           onPress={() => setMenuOpen(false)}

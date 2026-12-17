@@ -1,3 +1,5 @@
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
+import { useFileAudio } from "./FileAudio";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { MediaAsset } from "@stella/contracts/desktop/display-payload";
 import { chatAttachmentDisplayName } from "@stella/contracts/chat-attachments";
@@ -19,11 +21,13 @@ import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-s
 import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
-import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
+import { AudioControls, AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
 import { mediaDock, type DockClip } from "./media-dock";
 import { usePhonePicture, useSwapUnderlay, type PhonePicture } from "./phone-picture";
+import { LargeImageView, useLargeImage } from "./LargeImageView";
+import { largeLayout, phoneOversize, PhoneLargeBlob, PhoneLargePicture } from "./PhoneLargePicture";
 
 const NO_PATHS: string[] = [];
 
@@ -162,12 +166,25 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const { files, error, missing, missingMessages } = useDisplayFileBlobs(picture ? NO_PATHS : filePaths, "Media preview requires the Electron host runtime.");
   // The viewer shows one image per item; a set's images are separate items it steps through.
   const active = files[0];
+  // Pictures longer than 8,192 px on a side, which the engine doesn't draw: shown in a page that scrolls.
+  const oversize = phoneOversize(picture?.src);
+  const large = useLargeImage(active);
   const stageTop = phoneViewer ? insets.safeTop + 6 : 0;
-  const stageBottom = phoneViewer ? insets.mediaBottom : 0;
+  // A page (the long picture's) stays clear of the filmstrip when it opens, as the viewer's other pages do: the strip isn't cut out of it.
+  const paged = Boolean((picture?.src && oversize) || (!picture && active && large));
+  const stageBottom = phoneViewer ? (paged ? insets.bottom : insets.mediaBottom) : 0;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={stageTop} pb={stageBottom} layout={phoneViewer ? 0.24 : undefined}>
-      {picture ? (
+      {picture?.src && oversize ? (
+        <PhoneLargePicture src={picture.src} size={oversize} label={prompt ?? filenameOf(path)} under={picture.drawn} />
+      ) : picture ? (
         <PhoneImageFrame url={picture.src ?? ""} mimeType="" path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} picture={picture} />
+      ) : active && large ? (
+        phoneViewer ? (
+          <PhoneLargeBlob file={active} image={large} label={prompt ?? filenameOf(path)} loading={<ImageArriving />} />
+        ) : (
+          <LargeImageView file={active} image={large} label={prompt ?? filenameOf(path)} />
+        )
       ) : active ? (
         phoneViewer ? (
           <PhoneImageFrame url={active.url} mimeType={active.mimeType} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
@@ -299,13 +316,6 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
   const retry = useCallback(() => setArrival((was) => ({ url, attempt: (was.url === url ? was.attempt : 0) + 1, state: "arriving" })), [url]);
   const zoomed = zoom.zoomed;
   const handleDoublePress = useCallback((at: { x: number; y: number }) => zoom.toggle(at), [zoom]);
-  // The picture is decoded at the frame's size (in 128 pt steps), and at the deepest zoom's once zoomed,
-  // rather than at its full resolution.
-  const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
-  const onFrame = (s: { w: number; h: number }) => {
-    zoom.onFrame(s);
-    if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
-  };
   return (
     <box
       id={`media-image-${path}`}
@@ -318,7 +328,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
       clip={0}
       center
       cursor={zoomed ? "grab" : "default"}
-      onSize={onFrame}
+      onSize={zoom.onFrame}
       onDoublePress={handleDoublePress}
       onMagnify={(m) => {
         if (m.phase === "start") pager?.cancel();
@@ -354,17 +364,16 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
         <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} />
       ) : (
-      // The zoom rides this box, set on the engine for each move (`useImageZoom`); the picture's own
-      // scale is the zoom it is decoded for, which changes only once a zoom has come to rest.
+      // Keep both the placeholder and the actual picture fitted inside the inverse-scaled wrapper.
       <box ref={zoom.wrap} w="full" h="full" center>
-        {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+        {under ? <image src={under} scale={ZOOM_MAX} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
         <image
           // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
           key={picture ? path : url}
-          ref={zoom.pic}
+          scale={ZOOM_MAX}
+          warmImage
           src={shown.url}
           fit="contain"
-          maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
           w="full"
           h="full"
           maxW="full"
@@ -487,6 +496,37 @@ const clipTitleOf = (filePath: string): string => {
 };
 
 function AudioView({ filePath }: { filePath: string }) {
+  const source = useContext(DisplayFileSourceContext);
+  return source?.drivePath ? (
+    <DriveAudioView filePath={filePath} path={driveLinkTarget(source.drivePath)} owner={source.driveOwner} />
+  ) : <LocalAudioView filePath={filePath} />;
+}
+
+function DriveAudioView({ filePath, path, owner }: { filePath: string; path: string; owner?: string }) {
+  const t = useT();
+  const { controls, failed, toggle, playing } = useFileAudio(path, owner, true);
+  return (
+    <col w="full" py={4} px={2}>
+      {failed ? (
+        <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={t("shell.display.media.couldntPlay", { name: filenameOf(filePath) })} />
+      ) : controls ? (
+        <DockedAudio filePath={filePath} controls={controls} toggle={toggle} playing={playing} />
+      ) : <AudioPlayerFace />}
+    </col>
+  );
+}
+
+function DockedAudio({ filePath, controls, toggle, playing }: {
+  filePath: string;
+  controls: NonNullable<ReturnType<typeof useFileAudio>["controls"]>;
+  toggle: () => void;
+  playing: boolean;
+}) {
+  usePauseWhenHidden(controls.id, "audio", filePath);
+  return <AudioControls {...controls} press={toggle} playing={playing} />;
+}
+
+function LocalAudioView({ filePath }: { filePath: string }) {
   const t = useT();
   const { url, failure: loadFailure } = useMediaStream(filePath, "audio file");
   const [playFailure, onError] = usePlaybackFailure(url);
@@ -512,6 +552,10 @@ function AudioView({ filePath }: { filePath: string }) {
 function DownloadView({ filePath, label, variant }: { filePath: string; label: string; variant: "model3d" | "download" }) {
   const tk = useTokens();
   const onComputer = !useContext(DisplayFileSourceContext)?.drivePath;
+  const t = useT();
+  if (onPhone()) {
+    return <EmptyState motif="unavailable" title={t("shell.display.preview.failedTitle")} body={chatAttachmentDisplayName(filePath)} />;
+  }
   return (
     <row gap={12} py={14} px={4} align="center">
       <box w={48} h={48} radius={radius.xl} center fill={tk.c.surfaceBase} border={tk.c.borderWeak}>
@@ -564,6 +608,11 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
   const [loaded, setLoaded] = useState<string | null>(() => (url && arrivedImages.has(url) ? url : null));
   const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
   const here = url !== null && (loaded === url || arrivedImages.has(url));
+  // Too long for the engine to draw: its small copy where the page will show it, or the spinner.
+  const oversize = phoneOversize(picture?.src);
+  const [frame, setFrame] = useState({ w: 0, h: 0 });
+  const copy = oversize && picture?.drawn && !phoneOversize(picture.drawn) ? picture.drawn : null;
+  const at = oversize && frame.w > 0 && frame.h > 0 ? largeLayout(frame, oversize) : null;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={insets.safeTop + 6} pb={insets.mediaBottom}>
       <box
@@ -574,13 +623,20 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
         center
         onSize={(s) => {
           if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
+          setFrame((was) => (was.w === s.w && was.h === s.h ? was : { w: s.w, h: s.h }));
         }}
       >
-        {picture ? (
+        {oversize ? (
+          copy && at ? (
+            <image src={copy} fit="stretch" absolute={{ left: at.x, top: at.y }} w={at.w} h={at.h} radius={0} />
+          ) : (
+            <ImageArriving />
+          )
+        ) : picture ? (
           picture.src ? (
             <>
               {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
-              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+              <image warmImage src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
             </>
           ) : picture.state === "arriving" ? (
             <ImageArriving />
@@ -598,7 +654,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
             }}
           />
         ) : null}
-        {url && here ? <image src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
+        {url && here ? <image warmImage src={url} fit="contain" maxRasterPt={frameBucket} w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} /> : null}
       </box>
     </col>
   );
@@ -612,7 +668,7 @@ export function VideoPoster({ filePath }: { filePath: string }) {
   // A paired computer's video: its poster only from that computer, never the account's file at that path.
   const drive = useDriveStripThumbnail("video", drivePath ?? "", Boolean(drivePath), source?.driveOwner ?? null);
   const poster = drivePath ? drive : local;
-  return poster ? <image src={poster} fit="contain" w="full" h="full" /> : null;
+  return poster ? <image warmImage src={poster} fit="contain" w="full" h="full" /> : null;
 }
 
 /** A video paging in: its poster where `VideoView` puts the picture, under the play button it shows when stopped. */

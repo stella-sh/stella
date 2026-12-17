@@ -1,10 +1,10 @@
-//! Screen readers (VoiceOver, TalkBack) on the phone. Rune builds an AccessKit tree of what it
+//! Screen readers (VoiceOver, TalkBack) on the phone. Rune builds a semantic tree of what it
 //! draws (roles, names, values, states, actions, bounds), but its platform adapters stop at the
 //! desktops and Rune's own Android activity; the phone engine draws through an embedded
 //! `LayerHost`, so it feeds the tree to the apps itself.
 //!
 //! While a reader listens (`sme_a11y_active`), each frame takes the tree's changes from an
-//! `AccessibilityLink` and keeps them in an AccessKit consumer tree. The app is told the tree
+//! `AccessibilityLink` and keeps them in Rune's own accessibility tree (`rune_a11y`). The app is told the tree
 //! changed (`a11yDirty`, once until it reads) and asks for the list a reader moves through
 //! (`elements`): the tree flattened into reading order, one entry per thing a reader stops on
 //! (a button with its text folded into its name, a paragraph, a heading, a link), in window
@@ -13,9 +13,8 @@
 
 use std::cell::RefCell;
 
-use accesskit::{Action, NodeId, Rect, Role, Toggled, TreeId};
-use accesskit_consumer::{NodeRef, Tree};
 use rune::AccessibilityLink;
+use rune_a11y::{A11yTree, Action, NodeId, NodeRef, NoopChangeHandler, Rect, Role, Toggled};
 use serde_json::{Value, json};
 
 use crate::windows::Win;
@@ -25,7 +24,7 @@ const NAME: &str = "Stella";
 
 struct Listening {
     link: AccessibilityLink,
-    tree: Option<Tree>,
+    tree: Option<A11yTree>,
     /// The app was told the tree changed and hasn't read it since.
     told: bool,
     /// Bumped by every update the tree takes.
@@ -50,7 +49,7 @@ pub fn set_active(rt: &mut rune::Runtime<Win>, on: bool) {
                 let link = AccessibilityLink::new();
                 link.activate();
                 // What shows now, at once: the link's own tree waits for the next frame.
-                let tree = Some(Tree::new(rt.accessibility_tree(), true));
+                let tree = Some(A11yTree::new(rt.accessibility_tree(), true));
                 *s = Some(Listening { link, tree, told: false, generation: 1 });
             }
             (false, true) => {
@@ -74,8 +73,8 @@ pub fn update(rt: &mut rune::Runtime<Win>) {
         let Some(l) = s.as_mut() else { return false };
         let Some(update) = l.link.service(rt, NAME) else { return false };
         match l.tree.as_mut() {
-            Some(tree) => tree.update_and_process_changes(update, &mut Ignore),
-            None if update.tree.is_some() => l.tree = Some(Tree::new(update, true)),
+            Some(tree) => tree.apply_update(update, &mut NoopChangeHandler),
+            None if update.tree.is_some() => l.tree = Some(A11yTree::new(update, true)),
             None => return false,
         }
         l.generation += 1;
@@ -84,14 +83,6 @@ pub fn update(rt: &mut rune::Runtime<Win>) {
     if tell {
         crate::native::send(json!({ "t": "a11yDirty" }));
     }
-}
-
-struct Ignore;
-impl accesskit_consumer::TreeChangeHandler for Ignore {
-    fn node_added(&mut self, _: &NodeRef) {}
-    fn node_updated(&mut self, _: &NodeRef, _: &NodeRef) {}
-    fn focus_moved(&mut self, _: Option<&NodeRef>, _: Option<&NodeRef>) {}
-    fn node_removed(&mut self, _: &NodeRef) {}
 }
 
 /// The list a reader moves through, as JSON: `{generation, screen, focus, items: [...]}`. Each
@@ -108,15 +99,14 @@ pub fn elements(rt: &rune::Runtime<Win>) -> Value {
         let Some(l) = s.as_mut() else { return json!({ "items": [] }) };
         l.told = false;
         let Some(tree) = l.tree.as_ref() else { return json!({ "generation": l.generation, "items": [] }) };
-        let state = tree.state();
-        let root = state.root();
+        let root = tree.root();
         let scale = root.direct_transform().as_coeffs()[0].max(0.01);
         let screen = root.bounding_box().map(|r| points(r, scale)).unwrap_or(Rect::new(0.0, 0.0, 1e5, 1e5));
         let mut flat = Flat { rt, scale, screen, items: Vec::new(), dialogs: Vec::new() };
         for child in root.children() {
             flat.walk(&child, Seen::Shown);
         }
-        let focus = state.focus().map(|f| f.locate().0.0);
+        let focus = tree.focus().map(|f| f.id().0);
         json!({ "generation": l.generation, "screen": flat.dialogs.join(","), "focus": focus, "items": flat.items })
     })
 }
@@ -230,7 +220,7 @@ fn supports(node: &NodeRef, a: Action) -> bool {
 fn is_text(role: Role) -> bool {
     matches!(
         role,
-        Role::Label | Role::Paragraph | Role::Heading | Role::Caption | Role::Code | Role::Blockquote | Role::Emphasis | Role::Strong | Role::Mark | Role::Time | Role::Abbr | Role::Math | Role::ListMarker | Role::Note | Role::Status | Role::Alert | Role::Log | Role::Marquee | Role::Timer | Role::Definition | Role::Term | Role::Figure | Role::FigureCaption | Role::Legend
+        Role::Label | Role::Paragraph | Role::Heading | Role::Code | Role::Blockquote | Role::ListMarker | Role::Note | Role::Status | Role::Alert | Role::Log | Role::Timer | Role::Definition | Role::Term | Role::Figure
     )
 }
 
@@ -241,7 +231,7 @@ impl Flat<'_> {
         }
         let role = node.role();
         if node.is_modal() || node.is_dialog() {
-            self.dialogs.push(node.locate().0.0.to_string());
+            self.dialogs.push(node.id().0.to_string());
         }
         let frame = node.bounding_box().map(|r| points(r, self.scale));
         // Out of sight and not in a list that shows: a drawer pushed aside, a page slid away.
@@ -369,7 +359,7 @@ impl Flat<'_> {
             actions.push("focus");
         }
         let o = extra.as_object_mut().expect("object");
-        o.insert("id".into(), json!(node.locate().0.0));
+        o.insert("id".into(), json!(node.id().0));
         o.insert("kind".into(), json!(kind));
         o.insert("frame".into(), json!([f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0]));
         if let Some(l) = label {
@@ -454,7 +444,7 @@ pub fn act(rt: &mut rune::Runtime<Win>, id: u64, action: u32) -> bool {
     let target: Option<(String, Action)> = STATE.with(|s| {
         let s = s.borrow();
         let tree = s.as_ref()?.tree.as_ref()?;
-        let node = tree.state().node_by_tree_local_id(NodeId(id), TreeId::ROOT)?;
+        let node = tree.node_by_id(NodeId(id))?;
         let simple = |a: Action| -> Option<(String, Action)> {
             // The item, or the control a folded-in part of it belongs to.
             let mut at = Some(node);

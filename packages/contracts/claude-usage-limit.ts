@@ -410,6 +410,11 @@ export const claudeModelFamilyOf = (model: string | undefined): ClaudeModelFamil
   return /(?:^|[-/])(fable|opus|sonnet|haiku)(?:$|[-[@:.])/.exec(id)?.[1] as ClaudeModelFamily | undefined;
 };
 
+export const supportsClaudeFastMode = (model: string): boolean => {
+  const family = claudeModelFamilyOf(model);
+  return family === "opus" || family === "fable";
+};
+
 /**
  * Claude Code's `rate_limit_event.rateLimitType` for each weekly limit that covers one model family only. Fable's
  * limit is the share of the weekly limit Fable may use on Max, Ultra and Team premium seats

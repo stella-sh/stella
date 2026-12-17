@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createChatScrollFlags, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
-import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, shouldFollowSend } from "@/shell/chat-follow-target";
+import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, SEND_FOLLOW_THRESHOLD_PX } from "@/shell/chat-follow-target";
 import {
   ChatHistoryPaginationGate,
   emitChatHistoryPaginationDebug,
@@ -379,8 +379,21 @@ export function useChatScrollManagement({
   useEffect(() => () => { if (placeTimerRef.current) clearTimeout(placeTimerRef.current); }, []);
 
   const letGoOfPlace = useCallback(() => {
-    if (keepRef.current) setFollow(true);
-  }, [setFollow]);
+    if (!keepRef.current) return;
+    // A replacement has no surviving anchor. Restoring follow alone leaves
+    // the old offset inside the new window when it already fills the screen.
+    placeRef.current = null;
+    // Old and new offsets aren't comparable. Don't count the jump between
+    // them as the reader scrolling up, even when the replacement is shorter.
+    metricsRef.current = null;
+    programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+    programmaticToEndRef.current = false;
+    setFollow(true);
+    requestAnimationFrame(() => {
+      if (!followRef.current || isUserScrollingRef.current) return;
+      void engine().scroll.to(scrollId, "end", { animate: false });
+    });
+  }, [scrollId, setFollow]);
   /**
    * The working indicator's row took room again while the list keeps its place since the app went
    * away: on a phone back from the background mid-reply, the row collapses while the reconnect
@@ -961,11 +974,11 @@ export function useChatScrollManagement({
   // Resting where a stop at what came in unseen left it is still the list's own place, not the reader's.
   const getShouldFollowSend = useCallback(() => {
     if (followRef.current || unseenHeldRef.current || restingShortRef.current) return true;
-    // A phone back from the background stopped following wherever it was: a send from at or
-    // near the end still goes down with it.
+    // An explicit phone send has more reach than passive following: just beyond NEAR_END_PX
+    // the new row can still land behind the composer. Keep a reader further up in place.
     if (!onPhone()) return false;
     const d = distanceFromBottom();
-    return d !== null && shouldFollowSend({ distanceFromBottomPx: d, isFollowingLatest: false });
+    return d !== null && d <= SEND_FOLLOW_THRESHOLD_PX;
   }, []);
   const getIsEffectivelyAtBottom = useCallback(() => {
     const d = distanceFromBottom();
