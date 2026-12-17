@@ -214,7 +214,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 60,
       readAloudCharsPerDay: 300_000,
     },
-    tagline: "Smarter Stella",
+    tagline: "More use, plus cloud tasks and live voice",
     includes: [...PAID_PLAN_INCLUDES, driveLine("plus")],
   },
   pro: {
@@ -237,7 +237,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 120,
       readAloudCharsPerDay: 1_000_000,
     },
-    tagline: "Smarter Stella, more use",
+    tagline: "A lot more use",
     includes: ["2.5x the usage of Plus", "Run many tasks at once", ...PAID_PLAN_INCLUDES, driveLine("pro")],
   },
   max: {
@@ -260,7 +260,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 240,
       readAloudCharsPerDay: 2_000_000,
     },
-    tagline: "Smarter Stella, highest use",
+    tagline: "The most use",
     includes: ["5x the usage of Plus", ...PAID_PLAN_INCLUDES, driveLine("max")],
   },
 };

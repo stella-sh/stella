@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}، {tagline}",
       "planSummaryTaglines": {
         "free": "جرّب Stella",
-        "plus": "Stella أذكى",
-        "pro": "Stella أذكى، استخدام أكثر",
-        "max": "Stella أذكى، أعلى استخدام"
+        "plus": "استخدام أكثر، مع مهام سحابية وصوت مباشر",
+        "pro": "استخدام أعلى",
+        "max": "أعلى استخدام"
       }
     },
     "pricePerMonth": "{price}/شهريًا",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella أذكى",
+        "tagline": "استخدام أكثر، مع مهام سحابية وصوت مباشر",
         "includes": [
           "نماذج Stella مشمولة",
           "المحادثة الصوتية المباشرة مشمولة",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella أذكى، استخدام أكثر",
+        "tagline": "استخدام أعلى",
         "includes": [
           "{multiple}x استخدام Plus",
           "شغّل مهام كثيرة في آن واحد",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella أذكى، أعلى استخدام",
+        "tagline": "أعلى استخدام",
         "includes": [
           "{multiple}x استخدام Plus",
           "نماذج Stella مشمولة",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة Claude؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة ChatGPT؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة Gemini؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",

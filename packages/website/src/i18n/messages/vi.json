@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "dùng thử Stella",
-        "plus": "Stella thông minh hơn",
-        "pro": "Stella thông minh hơn, dùng nhiều hơn",
-        "max": "Stella thông minh hơn, dùng nhiều nhất"
+        "plus": "dùng nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp",
+        "pro": "dùng cao hơn",
+        "max": "dùng cao nhất"
       }
     },
     "pricePerMonth": "{price}/tháng",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella thông minh hơn",
+        "tagline": "Dùng nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp",
         "includes": [
           "Đã gồm các mô hình của Stella",
           "Đã gồm giọng nói trực tiếp",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella thông minh hơn, dùng nhiều hơn",
+        "tagline": "Dùng cao hơn",
         "includes": [
           "Mức sử dụng gấp {multiple} lần Plus",
           "Chạy nhiều tác vụ cùng lúc",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella thông minh hơn, dùng nhiều nhất",
+        "tagline": "Dùng cao nhất",
         "includes": [
           "Mức sử dụng gấp {multiple} lần Plus",
           "Đã gồm các mô hình của Stella",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Nếu tôi không có gói Claude thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "Nếu tôi không có gói ChatGPT thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Nếu tôi không có gói Gemini thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",

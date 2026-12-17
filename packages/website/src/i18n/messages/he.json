@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "לנסות את Stella",
-        "plus": "Stella חכמה יותר",
-        "pro": "Stella חכמה יותר, יותר שימוש",
-        "max": "Stella חכמה יותר, הכי הרבה שימוש"
+        "plus": "יותר שימוש, וגם משימות בענן וקול חי",
+        "pro": "שימוש גבוה יותר",
+        "max": "השימוש הגבוה ביותר"
       }
     },
     "pricePerMonth": "{price}/חודש",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella חכמה יותר",
+        "tagline": "יותר שימוש, וגם משימות בענן וקול חי",
         "includes": [
           "המודלים של Stella כלולים",
           "שיחה קולית חיה כלולה",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella חכמה יותר, יותר שימוש",
+        "tagline": "שימוש גבוה יותר",
         "includes": [
           "פי {multiple} מהשימוש של Plus",
           "הרבה משימות במקביל",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella חכמה יותר, הכי הרבה שימוש",
+        "tagline": "השימוש הגבוה ביותר",
         "includes": [
           "פי {multiple} מהשימוש של Plus",
           "המודלים של Stella כלולים",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "ומה אם אין לי תוכנית Claude?",
-          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם את המודל החכם יותר של Stella בתוכנית אחת."
+          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם יותר שימוש ב-AI של Stella, וגם משימות בענן וקול חי."
         },
         {
           "q": "Stella בחינם?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "ומה אם אין לי תוכנית ChatGPT?",
-          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם את המודל החכם יותר של Stella בתוכנית אחת."
+          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם יותר שימוש ב-AI של Stella, וגם משימות בענן וקול חי."
         },
         {
           "q": "Stella בחינם?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "ומה אם אין לי תוכנית Gemini?",
-          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם את המודל החכם יותר של Stella בתוכנית אחת."
+          "a": "מתחילים על המודל של Stella עם ניסיון חינמי קטן. כדי להמשיך בלי תוכנית ChatGPT, Claude או Gemini, [Stella Plus](/pricing) נותנת לכם יותר שימוש ב-AI של Stella, וגם משימות בענן וקול חי."
         },
         {
           "q": "Stella בחינם?",

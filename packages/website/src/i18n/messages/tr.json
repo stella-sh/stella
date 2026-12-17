@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "Stella'yı dene",
-        "plus": "daha akıllı Stella",
-        "pro": "daha akıllı Stella, daha fazla kullanım",
-        "max": "daha akıllı Stella, en yüksek kullanım"
+        "plus": "daha fazla kullanım, üstelik bulut görevleri ve canlı ses",
+        "pro": "daha yüksek kullanım",
+        "max": "en yüksek kullanım"
       }
     },
     "pricePerMonth": "{price}/ay",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Daha akıllı Stella",
+        "tagline": "Daha fazla kullanım, üstelik bulut görevleri ve canlı ses",
         "includes": [
           "Stella modelleri dahil",
           "Canlı ses dahil",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Daha akıllı Stella, daha fazla kullanım",
+        "tagline": "Daha yüksek kullanım",
         "includes": [
           "Plus'ın {multiple} katı kullanım",
           "Aynı anda birçok görev çalıştır",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Daha akıllı Stella, en yüksek kullanım",
+        "tagline": "En yüksek kullanım",
         "includes": [
           "Plus'ın {multiple} katı kullanım",
           "Stella modelleri dahil",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Claude planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "ChatGPT planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Gemini planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",

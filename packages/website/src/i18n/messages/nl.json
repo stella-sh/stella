@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "probeer Stella",
-        "plus": "slimmere Stella",
-        "pro": "slimmere Stella, meer gebruik",
-        "max": "slimmere Stella, meeste gebruik"
+        "plus": "meer gebruik, plus cloudtaken en live spraak",
+        "pro": "hoger gebruik",
+        "max": "hoogste gebruik"
       }
     },
     "pricePerMonth": "{price}/mnd",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Slimmere Stella",
+        "tagline": "Meer gebruik, plus cloudtaken en live spraak",
         "includes": [
           "Stella's modellen inbegrepen",
           "Live spraak inbegrepen",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Slimmere Stella, meer gebruik",
+        "tagline": "Hoger gebruik",
         "includes": [
           "{multiple}x het gebruik van Plus",
           "Veel taken tegelijk",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Slimmere Stella, meeste gebruik",
+        "tagline": "Hoogste gebruik",
         "includes": [
           "{multiple}x het gebruik van Plus",
           "Stella's modellen inbegrepen",
@@ -2357,7 +2357,7 @@
         },
         {
           "q": "En als ik geen Claude-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",
@@ -2421,7 +2421,7 @@
         },
         {
           "q": "En als ik geen ChatGPT-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",
@@ -2485,7 +2485,7 @@
         },
         {
           "q": "En als ik geen Gemini-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",
