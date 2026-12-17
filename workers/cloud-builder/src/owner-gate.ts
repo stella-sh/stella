@@ -1420,7 +1420,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   async closeOwner(): Promise<{ pending: string[] }> {
     await this.billingWrite((ctx) => beginOwnerPurge(ctx, "delete"));
     await this.closeBilling();
-    await this.drainDueJobsSerialized(() => this.ownerStore().runDueJobs());
+    // The purge runs in this object's own drain (started by the write above, backed by the alarm), not inside the
+    // caller's request: one account whose purge is slow or stuck must not hold up the deletion sweep behind it.
     const store = this.ownerStore();
     const { purge } = readOwnerState(store.context(null).db);
     store.flush();

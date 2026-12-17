@@ -85,6 +85,20 @@ const SQL_BIND_LIMIT = 100;
 const SQL_BINDS_NEAR_LIMIT = 80;
 const sqlHead = (query: string): string => query.replace(/\s+/gu, " ").trim().slice(0, 160);
 const JOB_DEFAULT_MAX_ATTEMPTS = 20;
+/** Owner job kinds that act for the account; a closed account drops them (see dropJobsOfClosedAccount). */
+const ACTING_JOBS = [
+  ...["agentReports.", "agentThreads.", "schedules.", "email."].map((prefix) => `kind LIKE '${prefix}%'`),
+  `kind IN (${[
+    "devices.pushDigest",
+    "device-offline.check",
+    "presence.returned",
+    "alwaysOn.reflection",
+    "home.memoryUpkeep",
+    "home.repeatedAsks",
+    "conversations.welcome",
+    "media.poll",
+  ].map((kind) => `'${kind}'`).join(", ")})`,
+].join(" OR ");
 const PLATFORM_READY_MARKER = "platform.ready-v1";
 const JOB_MAX_BACKOFF_MS = 60 * 60_000;
 const JOB_RETRY_BASE_MS = 5_000;
@@ -2409,6 +2423,7 @@ export class OwnerStore {
 
   async runDueJobs(now = Date.now(), dispatchesLeft = DISPATCHES_PER_DRAIN): Promise<number> {
     this.ensureSchema();
+    this.dropJobsOfClosedAccount();
     const ran = new Set<string>();
     for (let pass = 0; pass < JOB_MAX_PASSES && dispatchesLeft > 0; pass += 1) {
       const passNow = Math.max(now, Date.now());
@@ -2435,6 +2450,21 @@ export class OwnerStore {
   }
 
   private readonly runningJobs = new Set<string>();
+
+  /** A closed (deleted) account stops acting: jobs that deliver, dispatch, wake or notify on its behalf (helper reports,
+   *  helper runs and their liveness checks, schedules, email, pushes) are dropped, since each would only be refused, again
+   *  and again. Erase and cleanup jobs keep running: the purge itself queues some of them. */
+  private dropJobsOfClosedAccount(): void {
+    const closed = this.sql.exec<{ closed: number }>("SELECT closed FROM owner_state WHERE id = 1").toArray()[0];
+    if (closed?.closed !== 1) return;
+    const kinds = this.sql
+      .exec<{ kind: string; n: number }>(`SELECT kind, count(*) AS n FROM owner_jobs WHERE ${ACTING_JOBS} GROUP BY kind`)
+      .toArray();
+    if (kinds.length === 0) return;
+    this.sql.exec(`DELETE FROM owner_jobs WHERE ${ACTING_JOBS}`);
+    this.deadlinesDirty = true;
+    this.log("info", "owner_jobs_dropped_closed", { kinds: Object.fromEntries(kinds.map(({ kind, n }) => [kind, n])) });
+  }
 
   /** Progress: rows written besides job rows, or the cursor in its own payload moved. Done: its own
    *  row is left as it was (deleted after this), and it scheduled nothing of its kind due soon. */
