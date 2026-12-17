@@ -3,6 +3,7 @@ mod host;
 pub mod pairing;
 pub mod pake;
 pub mod pq;
+mod relays;
 mod short;
 pub mod store;
 mod wire;
@@ -38,6 +39,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub name: String,
     pub platform: String,
+    /// The relay to sit on (see relays::mode).
+    pub relay: Option<String>,
     pub rendezvous: Option<String>,
 }
 
@@ -51,6 +54,7 @@ impl Config {
             data_dir: PathBuf::from(data_dir),
             name: s("name").unwrap_or_else(|| "Stella".into()),
             platform: s("platform").unwrap_or_else(|| std::env::consts::OS.into()),
+            relay: s("relay").filter(|r| !r.is_empty()),
             rendezvous: match s("rendezvous").as_deref() {
                 None | Some("") | Some("default") => Some(DEFAULT_RENDEZVOUS.to_owned()),
                 Some("off") => None,
@@ -154,11 +158,12 @@ fn transport_config() -> QuicTransportConfig {
         .build()
 }
 
-async fn bind(key: SecretKey) -> Result<Endpoint, String> {
-    // No UDP sockets, even for old peers with cached IPs. Keep n0's relay lookup for roaming pairs.
+async fn bind(key: SecretKey, relay: Option<&str>) -> Result<Endpoint, String> {
+    // No UDP sockets, even for old peers with cached IPs. Keep n0's address lookup for roaming pairs.
     let mut report = NetReportConfig::minimal();
-    report.https_probes = true; // Measure only public relay latency; no UDP or captive portal checks.
+    report.https_probes = true; // Measure only relay latency; no UDP or captive portal checks.
     Endpoint::builder(presets::N0)
+        .relay_mode(relays::mode(relay)?)
         .clear_ip_transports()
         .portmapper_config(PortmapperConfig::Disabled)
         .net_report_config(report)
@@ -180,7 +185,7 @@ impl Node {
             .map_err(|e| format!("can't start the device link: {e}"))?;
         let (store, key) = store::Store::open(&config.data_dir)?;
         let identity = pq::Identity::load(&config.data_dir, &key)?;
-        let endpoint = runtime.block_on(bind(key))?;
+        let endpoint = runtime.block_on(bind(key, config.relay.as_deref()))?;
         let inner = Arc::new(Inner {
             endpoint,
             store: Mutex::new(store),
