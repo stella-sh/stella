@@ -113,13 +113,21 @@ export const APP_SOURCE_RELEASES_PATH = "/api/app-source/releases";
  * An account's share: what its computers share of their own changes, kept as git bundles of only the objects upstream
  * doesn't have, instead of an Artifacts fork that copies all of upstream's history. GET answers the manifest, GET
  * `<path>/<gen>-<id>.bundle` a segment, POST `?base=<gen>` writes the next generation (409 when another computer got there
- * first); its body is the refs as one line of JSON, a newline, then the segment's bundle (empty when no objects are new). An account that already has a fork keeps sharing through it; its computers copy it here as well.
+ * first); its body is `{refs, base}` as one line of JSON, a newline, then the segment's bundle (empty when no objects
+ * are new), sent with its length; an account keeps at most APP_SOURCE_SHARE_MAX_BYTES in all. An account that already has a fork keeps sharing through it; its computers copy it here as well.
  */
 export const APP_SOURCE_SHARE_PATH = "/api/app-source/share";
+export const APP_SOURCE_SHARE_MAX_BYTES = 2 * 1024 ** 3;
 /** On every answer from the share route: an answer without it (older servers say 401 or 404) means no shares here. */
 export const APP_SOURCE_SHARE_SERVED_HEADER = "x-stella-share";
 /** `id` is unique per write, so a write that loses the race never touches the winner's segment. */
-export type AppSourceShareSegment = { gen: number; id: string; bytes: number };
+export type AppSourceShareSegment = {
+  gen: number;
+  id: string;
+  bytes: number;
+  /** Upstream tips the writer left out of this part: a reader needs them, and a withdrawn one means the share is repaired. */
+  base?: string[];
+};
 export type AppSourceShareManifest = {
   v: 1;
   gen: number;
