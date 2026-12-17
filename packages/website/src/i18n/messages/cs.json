@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "vyzkoušejte Stella",
-        "plus": "chytřejší Stella",
-        "pro": "chytřejší Stella, víc využití",
-        "max": "chytřejší Stella, nejvíc využití"
+        "plus": "více využití, navíc cloudové úlohy a živý hlas",
+        "pro": "vyšší využití",
+        "max": "nejvyšší využití"
       }
     },
     "pricePerMonth": "{price}/měs.",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Chytřejší Stella",
+        "tagline": "Více využití, navíc cloudové úlohy a živý hlas",
         "includes": [
           "Modely Stella v ceně",
           "Živý hlas v ceně",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Chytřejší Stella, víc využití",
+        "tagline": "Vyšší využití",
         "includes": [
           "{multiple}× víc využití než Plus",
           "Spousta úloh najednou",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Chytřejší Stella, nejvíc využití",
+        "tagline": "Nejvyšší využití",
         "includes": [
           "{multiple}× víc využití než Plus",
           "Modely Stella v ceně",
@@ -2357,7 +2357,7 @@
         },
         {
           "q": "Co když předplatné Claude nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",
@@ -2421,7 +2421,7 @@
         },
         {
           "q": "Co když předplatné ChatGPT nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",
@@ -2485,7 +2485,7 @@
         },
         {
           "q": "Co když předplatné Gemini nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",

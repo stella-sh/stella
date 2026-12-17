@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "próbáld ki a Stellát",
-        "plus": "okosabb Stella",
-        "pro": "okosabb Stella, több használat",
-        "max": "okosabb Stella, a legtöbb használat"
+        "plus": "több használat, plusz felhőfeladatok és élő hang",
+        "pro": "magasabb használat",
+        "max": "legmagasabb használat"
       }
     },
     "pricePerMonth": "{price}/hó",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Okosabb Stella",
+        "tagline": "Több használat, plusz felhőfeladatok és élő hang",
         "includes": [
           "A Stella modelljei benne vannak",
           "Élő hang benne van",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Okosabb Stella, több használat",
+        "tagline": "Magasabb használat",
         "includes": [
           "A Plus {multiple}-szeres kerete",
           "Sok feladat egyszerre",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Okosabb Stella, a legtöbb használat",
+        "tagline": "Legmagasabb használat",
         "includes": [
           "A Plus {multiple}-szeres kerete",
           "A Stella modelljei benne vannak",
@@ -2357,7 +2357,7 @@
         },
         {
           "q": "Mi van, ha nincs Claude-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",
@@ -2421,7 +2421,7 @@
         },
         {
           "q": "Mi van, ha nincs ChatGPT-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",
@@ -2485,7 +2485,7 @@
         },
         {
           "q": "Mi van, ha nincs Gemini-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",

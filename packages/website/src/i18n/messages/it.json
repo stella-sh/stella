@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "prova stella",
-        "plus": "stella più intelligente",
-        "pro": "stella più intelligente, più utilizzo",
-        "max": "stella più intelligente, utilizzo massimo"
+        "plus": "più utilizzo, con attività nel cloud e voce dal vivo",
+        "pro": "utilizzo maggiore",
+        "max": "utilizzo massimo"
       }
     },
     "pricePerMonth": "{price}/mese",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella più intelligente",
+        "tagline": "Più utilizzo, con attività nel cloud e voce dal vivo",
         "includes": [
           "Modelli di Stella inclusi",
           "Voce dal vivo inclusa",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella più intelligente, più utilizzo",
+        "tagline": "Utilizzo maggiore",
         "includes": [
           "{multiple}x l’utilizzo di Plus",
           "Più attività in parallelo",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella più intelligente, utilizzo massimo",
+        "tagline": "Utilizzo massimo",
         "includes": [
           "{multiple}x l’utilizzo di Plus",
           "Modelli di Stella inclusi",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "E se non ho un abbonamento Claude?",
-          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà il modello più intelligente di Stella in un unico piano."
+          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà più utilizzo dell’AI di Stella, con attività nel cloud e voce dal vivo."
         },
         {
           "q": "Stella è gratis?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "E se non ho un abbonamento ChatGPT?",
-          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà il modello più intelligente di Stella in un unico piano."
+          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà più utilizzo dell’AI di Stella, con attività nel cloud e voce dal vivo."
         },
         {
           "q": "Stella è gratis?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "E se non ho un abbonamento Gemini?",
-          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà il modello più intelligente di Stella in un unico piano."
+          "a": "Inizia con il modello di Stella grazie a una piccola prova gratuita. Per continuare senza un abbonamento ChatGPT, Claude o Gemini, [Stella Plus](/pricing) ti dà più utilizzo dell’AI di Stella, con attività nel cloud e voce dal vivo."
         },
         {
           "q": "Stella è gratis?",

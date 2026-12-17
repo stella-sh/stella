@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "Stella 체험",
-        "plus": "더 똑똑한 Stella",
-        "pro": "더 똑똑한 Stella, 더 넉넉한 사용량",
-        "max": "더 똑똑한 Stella, 최대 사용량"
+        "plus": "더 많은 사용량, 클라우드 작업과 실시간 음성 포함",
+        "pro": "더 높은 사용량",
+        "max": "최대 사용량"
       }
     },
     "pricePerMonth": "{price}/월",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "더 똑똑한 Stella",
+        "tagline": "더 많은 사용량, 클라우드 작업과 실시간 음성 포함",
         "includes": [
           "Stella 모델 포함",
           "실시간 음성 포함",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "더 똑똑한 Stella, 더 넉넉한 사용량",
+        "tagline": "더 높은 사용량",
         "includes": [
           "Plus의 {multiple}배 사용량",
           "여러 작업을 동시에 실행",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "더 똑똑한 Stella, 최대 사용량",
+        "tagline": "최대 사용량",
         "includes": [
           "Plus의 {multiple}배 사용량",
           "Stella 모델 포함",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Claude 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "ChatGPT 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Gemini 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",

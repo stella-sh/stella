@@ -29,7 +29,7 @@ export const pricing = {
   meta: {
     title: "Pricing",
     description: "Stella plans: {plans}. One budget pays for everything Stella runs for you.",
-    /** One plan in the description list, e.g. "Plus — $20/mo, smarter stella". */
+    /** One plan in the description list, e.g. "Plus — $20/mo, more use, plus cloud tasks and live voice". */
     planSummary: "{plan} — {price}, {tagline}",
     /** Lowercase taglines as they read mid-sentence in the description. */
     planSummaryTaglines: Object.fromEntries(

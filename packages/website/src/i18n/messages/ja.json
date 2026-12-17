@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}、{tagline}",
       "planSummaryTaglines": {
         "free": "Stella をお試し",
-        "plus": "もっと賢い Stella",
-        "pro": "もっと賢い Stella、もっと使える",
-        "max": "もっと賢い Stella、最大の利用量"
+        "plus": "より多くの利用量と、クラウドタスク、ライブ音声",
+        "pro": "さらに多くの利用",
+        "max": "最大の利用"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "もっと賢い Stella",
+        "tagline": "より多くの利用量と、クラウドタスク、ライブ音声",
         "includes": [
           "Stella のモデル込み",
           "ライブ音声込み",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "もっと賢い Stella、もっと使える",
+        "tagline": "さらに多くの利用",
         "includes": [
           "Plus の {multiple} 倍の利用量",
           "複数のタスクを同時に実行",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "もっと賢い Stella、最大の利用量",
+        "tagline": "最大の利用",
         "includes": [
           "Plus の {multiple} 倍の利用量",
           "Stella のモデル込み",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Claude のプランを持っていない場合は?",
-          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) でより賢い Stella のモデルをひとつのプランで使えます。"
+          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) なら Stella の AI をより多く使え、クラウドタスクとライブ音声も付いてきます。"
         },
         {
           "q": "Stella は無料ですか?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "ChatGPT のプランを持っていない場合は?",
-          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) でより賢い Stella のモデルをひとつのプランで使えます。"
+          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) なら Stella の AI をより多く使え、クラウドタスクとライブ音声も付いてきます。"
         },
         {
           "q": "Stella は無料ですか?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Gemini のプランを持っていない場合は?",
-          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) でより賢い Stella のモデルをひとつのプランで使えます。"
+          "a": "Stella 独自のモデルの無料トライアルから始められます。ChatGPT、Claude、Gemini のプランなしで使い続けるなら、[Stella Plus](/pricing) なら Stella の AI をより多く使え、クラウドタスクとライブ音声も付いてきます。"
         },
         {
           "q": "Stella は無料ですか?",

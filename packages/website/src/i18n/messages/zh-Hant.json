@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}，{tagline}",
       "planSummaryTaglines": {
         "free": "試用 Stella",
-        "plus": "更聰明的 Stella",
-        "pro": "更聰明的 Stella，更多用量",
-        "max": "更聰明的 Stella，最高用量"
+        "plus": "更多用量，外加雲端任務和即時語音",
+        "pro": "更高用量",
+        "max": "最高用量"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "更聰明的 Stella",
+        "tagline": "更多用量，外加雲端任務和即時語音",
         "includes": [
           "包含 Stella 的模型",
           "包含即時語音",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "更聰明的 Stella，更多用量",
+        "tagline": "更高用量",
         "includes": [
           "Plus 的 {multiple} 倍用量",
           "同時執行多個任務",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "更聰明的 Stella，最高用量",
+        "tagline": "最高用量",
         "includes": [
           "Plus 的 {multiple} 倍用量",
           "包含 Stella 的模型",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "如果我沒有 Claude 方案呢？",
-          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 一個方案就給你 Stella 更聰明的模型。"
+          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 讓你更多地使用 Stella 自己的 AI，外加雲端任務和即時語音。"
         },
         {
           "q": "Stella 免費嗎？",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "如果我沒有 ChatGPT 方案呢？",
-          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 一個方案就給你 Stella 更聰明的模型。"
+          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 讓你更多地使用 Stella 自己的 AI，外加雲端任務和即時語音。"
         },
         {
           "q": "Stella 免費嗎？",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "如果我沒有 Gemini 方案呢？",
-          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 一個方案就給你 Stella 更聰明的模型。"
+          "a": "先用 Stella 自己的模型免費小試一下。如果沒有 ChatGPT、Claude 或 Gemini 方案還想繼續用，[Stella Plus](/pricing) 讓你更多地使用 Stella 自己的 AI，外加雲端任務和即時語音。"
         },
         {
           "q": "Stella 免費嗎？",
