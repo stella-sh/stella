@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=PhotoSync
+Comment=Keep your photo library in sync
+Exec=/home/alex/.local/share/PhotoSync/photosync --background
+X-GNOME-Autostart-enabled=false
+Hidden=true

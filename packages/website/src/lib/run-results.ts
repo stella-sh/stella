@@ -72,6 +72,61 @@ export const RUN_RESULTS = {
     },
     note: "A real run in Stella on a test Mods folder (five content packs made for the test, with no game installed). Stella fixed the two mods that couldn't load, left the two working ones alone, put what it took out in a folder named Mods (removed 2026-12-03) with this README, and said it couldn't launch the game to check because the game, SMAPI and Content Patcher weren't on that computer.",
   },
+  "pc-slow": {
+    prompt: "My computer feels slow. Find what is slowing it down and fix what is safe to fix, one step at a time.",
+    file: {
+      name: "photosync.desktop",
+      href: "/proof/photosync-autostart.txt",
+      excerpt: [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=PhotoSync",
+        "Comment=Keep your photo library in sync",
+        "Exec=/home/alex/.local/share/PhotoSync/photosync --background",
+        "X-GNOME-Autostart-enabled=false",
+        "Hidden=true",
+      ],
+    },
+    note: "A real run in Stella with Claude Opus, on a Linux test computer. We set up the problem first: PhotoSync, a made-up photo-sync app, stuck re-scanning in a loop on 4 CPU cores and starting at every login. Stella found it and stopped it, then asked before touching login items. We picked its suggestion, and it added the last two lines above. To undo, delete those two lines.",
+  },
+  "decompile-exe": {
+    prompt: "Turn a program on this computer back into readable code and explain what it does. Ask me which file first.",
+    file: {
+      name: "RotaCalc/source/src/Program.cs",
+      href: "/proof/rotacalc-recovered-Program.cs.txt",
+      excerpt: [
+        "// Overtime: the part of this shift that takes the running total (over the whole",
+        "// file) past the OvertimeAfter threshold.",
+        "decimal hoursBefore = totalHours;",
+        "totalHours += hours;",
+        "decimal overtimeHours = Math.Max(0m, totalHours - Math.Max(hoursBefore, settings.OvertimeAfter));",
+        "decimal regularHours = hours - overtimeHours;",
+        "",
+        "decimal pay = regularHours * rate",
+        "            + overtimeHours * rate * OvertimeMultiplier",
+        "            + nightHours * rate * NightPremium;",
+      ],
+    },
+    note: "A real run in Stella with Claude Opus, on a Linux test computer. RotaCalc.exe is an 8 KB .NET pay calculator we wrote and built for the test; Stella never saw its source. When it asked which file, we said: “RotaCalc.exe in my Downloads. I want readable code I can build again.” It wrote the code back as a project in a new source folder beside the EXE, left the EXE untouched, and listed three quirks it kept. We compiled our original code and Stella’s side by side: the same output on all 900 test runs. To undo, delete the source folder.",
+  },
+  "qbittorrent-speed": {
+    prompt: "Check my qBittorrent settings and fix whatever is slowing my downloads.",
+    file: {
+      name: "qBittorrent.conf",
+      href: "/proof/qbittorrent-limits-removed.txt",
+      excerpt: [
+        "- Session\\GlobalDLSpeedLimit=150",
+        "+ Session\\GlobalDLSpeedLimit=0",
+        "- Session\\UseAlternativeGlobalSpeedLimit=true",
+        "+ Session\\UseAlternativeGlobalSpeedLimit=false",
+        "- Session\\BandwidthSchedulerEnabled=true",
+        "+ Session\\BandwidthSchedulerEnabled=false",
+        "",
+        "Debian torrent: download_rate_limit 49152 -> -1 (48 KiB/s -> no limit)",
+      ],
+    },
+    note: "A real run in Stella with Claude Opus, on a Linux test computer. We set up the problem first: qBittorrent 5.3.1 downloading the Debian 13.8 installer (a legal torrent), with a 150 KB/s overall cap, a 48 KB/s cap on the torrent, and slow mode scheduled on all day. qBittorrent ran in its own network sandbox that allows outgoing connections only, which Stella noticed and left alone. Stella backed up both settings files, removed the three limits and restarted qBittorrent. The download went from about 50 KB/s to about 10 MB/s and finished. qBittorrent closed when the task ended, and Stella said so. To undo, put the .bak copies back.",
+  },
 } satisfies Record<string, RunResult>;
 
 export type RunResultId = keyof typeof RUN_RESULTS;
