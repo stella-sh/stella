@@ -32,6 +32,7 @@ import { GroupIcon, Panel } from "../topbar/chrome";
 import { WorkList } from "../sidebar-sections/FilesSection";
 import { useWindowKeys } from "../window-keys";
 import { SHELL_TOPBAR_HEIGHT } from "../metrics";
+import { COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "./composer-dock-metrics";
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
 import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
@@ -804,8 +805,8 @@ const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
 const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "stella", "more"];
 
 /** Room between the composer's glass and the row (the composer's own 4 below its glass comes first). */
-const DOCK_PT = 6;
-const DOCK_ITEM_H = 32;
+const DOCK_PT = COMPOSER_DOCK_GAP;
+const DOCK_ITEM_H = COMPOSER_DOCK_ROW_H;
 /** The row's edges sit this far inside the composer's glass, so its ends line up under + and Send. */
 const DOCK_INSET = 8;
 const DOCK_ICON = 14;
@@ -1027,6 +1028,7 @@ function AllAppsPopoverBody({
  * The places and your Apps in one bare row under the composer, as wide as the composer's glass:
  * Files, then Email, Music, the App this install came with and every App you made
  * (in the order you got them). One click opens a place's menu above it, or opens an App (again minimizes it).
+ * The row draws no surface: while the chat is scrolled up the composer's glass goes under it (Composer, `dockFlags`).
  */
 export const ComposerDock = memo(function ComposerDock() {
   const tr = useT();
