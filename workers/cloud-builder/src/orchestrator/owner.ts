@@ -533,7 +533,39 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     return await this.ownerGate(ownerId).snapshot();
   }
 
+  readonly #piPreflights = new Map<string, Promise<OwnerGateAdmission>>();
+
   protected async ownerGateAdmit(
+    ownerId: string,
+    input: OwnerGateAdmitInput,
+  ): Promise<OwnerGateAdmission> {
+    if (input.lane !== "agent" || !input.piPreflight || input.managedAgentRun) {
+      return await this.#requestAdmission(ownerId, input);
+    }
+    // Only a Pi preflight has no per-turn reservation. Concurrent tools
+    // ask the same eligibility question; each actual run still admits
+    // independently. Never cache an answer after its request settles.
+    const key = JSON.stringify([
+      ownerId, input.conversationId, input.expectedGeneration,
+      input.deferCloudSandboxCheck, input.now,
+    ]);
+    const pending = this.#piPreflights.get(key);
+    if (pending) {
+      const result = await pending;
+      if (!result.ok || result.preflightOnly) return result;
+      // An older owner worker may have taken a real turn-specific lease.
+      return await this.#requestAdmission(ownerId, input);
+    }
+    const request = this.#requestAdmission(ownerId, input);
+    this.#piPreflights.set(key, request);
+    try {
+      return await request;
+    } finally {
+      this.#piPreflights.delete(key);
+    }
+  }
+
+  async #requestAdmission(
     ownerId: string,
     input: OwnerGateAdmitInput,
   ): Promise<OwnerGateAdmission> {
