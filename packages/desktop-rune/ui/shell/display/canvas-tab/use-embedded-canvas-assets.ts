@@ -1,13 +1,8 @@
-import { staticDocument } from "./static-document";
+import { embedOwnerDocument } from "./static-document";
 import { useEffect, useState } from "react";
 import { embedRelativeHtmlAssets } from "@stella/contracts/html-relative-assets";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
-import { backendClient } from "@/platform/backend/backend-client";
 import type { DisplayFileSource } from "@/shared/hooks/display-file-source";
-import {
-  fetchWithInactivity,
-  REQUEST_BUDGET_MS,
-} from "@stella/contracts/request-deadline";
 
 const MAX_ASSET_BYTES = 16 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8");
@@ -71,30 +66,6 @@ const embedFromDeviceCopies = (
     signal,
   );
 
-const embedFromDrive = (
-  html: string,
-  documentPath: string,
-  signal: AbortSignal,
-) =>
-  embedRelativeHtmlAssets(
-    html,
-    documentPath,
-    async ({ path, kind }) => {
-      const { url, sizeBytes } = await backendClient.call("drive.fileUrl", {
-        path: path.replace(/^\/+/u, ""),
-      });
-      if (kind !== "text") return url;
-      if (sizeBytes > MAX_ASSET_BYTES) return null;
-      const response = await fetchWithInactivity(fetch, url, {}, {
-        label: "Drive file",
-        idleMs: REQUEST_BUDGET_MS.transferIdle,
-        signal,
-      });
-      return response.ok ? await response.text() : null;
-    },
-    signal,
-  );
-
 const embedFromReader = (
   read: DisplayFileSource["read"],
   html: string,
@@ -136,12 +107,12 @@ export const useEmbeddedCanvasAssets = (
       if (!controller.signal.aborted) setEmbedded({ source, documentPath, original: html, html: result });
     };
     if (typeof source === "object" && source.publishedDocument) {
-      void staticDocument(html, source.publishedDocument, controller.signal).then(settle, () => settle(html));
+      void embedOwnerDocument(html, source.publishedDocument, controller.signal, true).then(settle, () => settle(html));
       return () => controller.abort();
     }
     const embed =
       source === "drive"
-        ? embedFromDrive
+        ? embedOwnerDocument
         : source === "device"
           ? embedFromDeviceCopies
           : (page: string, document: string, signal: AbortSignal) => embedFromReader(source!.read, page, document, signal);
