@@ -1,3 +1,5 @@
+import type { DocumentAssets } from "@/features/cloud/document-assets";
+import { openReplyFile } from "@/features/chat/lib/open-reply-file";
 import { useCallback, useEffect, useRef } from "react";
 import { cleanCanvasActionFields, isCanvasBridgeAction, type CanvasAction, type CanvasActionEvent } from "@stella/contracts/canvas-actions";
 import { resolveCanvasLink, type CanvasDocumentLocation, type CanvasLink } from "@stella/contracts/canvas-links";
@@ -87,6 +89,7 @@ export function useCanvasLinks(
   location: CanvasDocumentLocation | null,
   /** A page in a paired computer's own Drive: its links open that computer's files. */
   owner: string | null = null,
+  assets?: DocumentAssets | null,
 ): (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost, activated: boolean | undefined) => void {
   const viewerWindow = useViewerWindow();
   const locationRef = useRef(location);
@@ -98,6 +101,11 @@ export function useCanvasLinks(
       const href = data.type === "stella:canvas-link" && typeof data.href === "string" ? data.href : data.type === "stella:canvas-open-external" && typeof data.url === "string" ? data.url : null;
       if (href === null || activationLapsed(viewerWindow, activated)) return;
       const link = resolveCanvasLink(href, locationRef.current);
+      if (assets !== undefined) {
+        const path = assets?.link(href);
+        if (path) return void openReplyFile(path);
+        if (link.kind === "drive" || link.kind === "device") return;
+      }
       if (link.kind === "fragment") {
         host.post({ type: "stella:canvas-scroll", fragment: link.fragment });
         return;
@@ -105,6 +113,6 @@ export function useCanvasLinks(
       openCanvasLink(link, ownerRef.current);
       if (viewerWindow !== window && OPENS_IN_STELLA.has(link.kind)) window.desktop?.window?.show?.();
     },
-    [viewerWindow],
+    [viewerWindow, assets],
   );
 }

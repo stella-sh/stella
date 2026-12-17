@@ -1,3 +1,4 @@
+import { isPublishedDocument } from "./document-assets";
 import { isLinkedFilePath } from "@stella/contracts/device-files";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -24,7 +25,7 @@ const drivePathFor = (documentPath: string, filePath: string): string => {
   const document = `/${documentPath}`;
   const requested = filePath.startsWith("/") ? filePath : `/${filePath}`;
   if (requested === document) return documentPath;
-  if (isDocumentFolderAsset(document, requested)) return requested.slice(1);
+  if (!isPublishedDocument(documentPath) && isDocumentFolderAsset(document, requested)) return requested.slice(1);
   throw new Error(translateNow("cloudDrive.file.notBesideDocument"));
 };
 
@@ -254,6 +255,7 @@ export function CloudFileSource({ path, owner, children, fallback }: { path: str
   const source = useMemo(() => tag === null ? null : ({
     key: owner ? `drive:${owner}:${path}:${tag}` : `drive:${path}:${tag}`,
     drivePath: path,
+    ...(!owner && isPublishedDocument(path) ? { publishedDocument: path } : {}),
     ...(tag.startsWith("mount:") || tag === "missing" ? {} : { driveVersion: tag }),
     ...(owner ? { driveOwner: owner } : {}),
     async mediaUrl() {
