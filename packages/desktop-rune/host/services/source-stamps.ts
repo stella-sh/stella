@@ -82,7 +82,9 @@ const readCurrentGitHeadSync = (): string | null => {
 
 export type BuildManifest = { key: string; file: string; stamps: Record<string, string> };
 
-const UNSTAMPED_ENTRIES = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron"]);
+// What lies in a source folder without being source. The fingerprint is a leftover of the old desktop build that many
+// installs still hold: counted as source, it made every update that replaces the host restart Stella instead.
+const UNSTAMPED_ENTRIES = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron", ".dev-electron-bundle-fingerprint.json"]);
 
 const hashNames = (names: string[]): string => {
   const hasher = new Bun.CryptoHasher("sha256");
