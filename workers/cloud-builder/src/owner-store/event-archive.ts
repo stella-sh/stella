@@ -1,4 +1,5 @@
 import { JOB_STEP_MS, runSlice } from "./job-pace.js";
+import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
 import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
@@ -355,7 +356,7 @@ const keepFact = (db: OwnerDb, e: EventRow, now: number) => {
 export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
   const { db } = ctx,
     st = state(db);
-  if (!st || !readOwnerState(db).writable || db.one("SELECT 1 FROM event_erases LIMIT 1")) return 0;
+  if (!st || !stageMoving(db, "events") || !readOwnerState(db).writable || db.one("SELECT 1 FROM event_erases LIMIT 1")) return 0;
   const page = prepare(ctx, st);
   if (!page.length) return 0;
   const seqs = JSON.stringify(page.map((e) => e.seq));
@@ -489,6 +490,10 @@ const purgePage = async (ctx: OwnerContext) => {
 export const sealJob = (ctx: OwnerContext) => {
   const db = ctx.db;
   if (!state(db) || readOwnerState(db).purge) return;
+  if (!stageMoving(db, "events")) {
+    ctx.jobs.schedule(EVENT_COPY, Date.now() + PAUSED_MS, {}, { id: EVENT_COPY });
+    return;
+  }
   ctx.jobs.schedule(EVENT_COPY, Date.now() + 5000, {}, { id: EVENT_COPY });
   if (db.memory?.has(WORKING) || Number(db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(EVENT_COPY, Date.now() + JOB_STEP_MS, {}, { id: EVENT_COPY });
@@ -515,7 +520,7 @@ export const sealJob = (ctx: OwnerContext) => {
         if (db.memory?.has("owner.archiveReadTail")) break;
         const count = await sealEvents(ctx);
         if (!count) {
-          if (!db.one("SELECT 1 FROM event_erases LIMIT 1") && readOwnerState(db).writable) {
+          if (stageMoving(db, "events") && !db.one("SELECT 1 FROM event_erases LIMIT 1") && readOwnerState(db).writable) {
             const row = db.one<{ created_at: number }>("SELECT created_at FROM agent_events ORDER BY seq LIMIT 1");
             if (row)
               ctx.jobs.schedule(

@@ -4,7 +4,7 @@ import { releasingStub } from "../rpc-release.js";
 import { wakeHistorySource } from './dormant-threads.js';
 import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
-import { sourceHeld } from "./storage-stages.js";
+import { PAUSED_MS, sourceHeld, stageMoving } from "./storage-stages.js";
 import {
   fingerprint,
   historyKeys,
@@ -283,7 +283,7 @@ const cutover = (ctx: OwnerContext, copy: Copy): void => {
 /** One bounded slice. A corrupt read, interrupted RPC or worker reset leaves
  * the source authoritative and the old cursor in place. */
 export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy" | "cleanup" | "switched" | number> => {
-  if (!readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
+  if (!stageMoving(ctx.db, "history") || !readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
   const copy = copying(ctx.db) ?? await nextSource(ctx);
   if (!copy) return "done";
   if (typeof copy === "string") return copy;
@@ -376,6 +376,10 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
 // Schedule the next alarm *first*; it doubles as a durable crash watchdog.
 export const copyJob = (ctx: OwnerContext): void => {
   if (!ctx.db.one("SELECT 1 FROM history_enabled") || readOwnerState(ctx.db).purge) return;
+  if (!stageMoving(ctx.db, "history")) {
+    ctx.jobs.schedule(COPY_JOB, Date.now() + PAUSED_MS, {}, { id: COPY_JOB });
+    return;
+  }
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, {}, { id: COPY_JOB });
   if (ctx.db.memory?.has(COPYING) || Number(ctx.db.memory?.get("owner.archiveCooldown") ?? 0) > Date.now()) {
     ctx.jobs.schedule(COPY_JOB, Date.now() + JOB_STEP_MS, {}, { id: COPY_JOB });

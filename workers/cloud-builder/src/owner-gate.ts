@@ -4,7 +4,7 @@ import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
 import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
-import { releaseStage, startStage, storageStages, type StorageStage } from "./owner-store/storage-stages.js";
+import { pauseStage, releaseStage, startStage, storageStages, type StageAction, type StorageStage } from "./owner-store/storage-stages.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -720,10 +720,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return { queued: true };
   }
 
-  /** Moves one account to the next storage stage, or lets go of the rows a stage kept. */
-  async storageStage(stage: StorageStage, action: "start" | "release"): Promise<{ changed: boolean; stages: ReturnType<typeof storageStages> }> {
+  /** Moves one account to the next storage stage, lets go of the rows a stage kept, or pauses and resumes its mover. */
+  async storageStage(stage: StorageStage, action: StageAction): Promise<{ changed: boolean; stages: ReturnType<typeof storageStages> }> {
     const ctx = this.ownerStore().context(null);
-    const changed = action === "start" ? startStage(ctx, stage).started : releaseStage(ctx, stage).released;
+    const changed =
+      action === "start" ? startStage(ctx, stage).started
+      : action === "release" ? releaseStage(ctx, stage).released
+      : pauseStage(ctx, stage, action === "pause").changed;
     log("info", "owner_storage_stage", { ownerId: this.ownerId(), stage, action, changed, bytes: this.ctx.storage.sql.databaseSize });
     await this.scheduleAlarm(ctx.now);
     return { changed, stages: storageStages(ctx.db) };

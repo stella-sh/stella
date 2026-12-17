@@ -1,6 +1,6 @@
 import { releasingStub } from "../rpc-release.js";
 import { readOwnerState } from "./domains/account.js";
-import { sourceHeld } from "./storage-stages.js";
+import { PAUSED_MS, sourceHeld, stageMoving } from "./storage-stages.js";
 import {
   COPY_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, driveFingerprint, driveTables,
   type DriveEntry, type DriveRow, type DriveTable,
@@ -132,7 +132,7 @@ const switchRoute = (ctx: OwnerContext, copy: Copy): boolean => {
 type Progress = "done" | "busy" | "cleanup" | "switched" | number;
 export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
   const db = ctx.db;
-  if (!readOwnerState(db).writable) return "busy";
+  if (!stageMoving(db, "drive") || !readOwnerState(db).writable) return "busy";
   if (catalogRoute(db)) return !sourceHeld(db, "drive") && drainSourcePage(ctx) ? "cleanup" : "done";
   if (!db.one("SELECT 1 FROM catalog_enabled")) return "done";
   if (db.one("SELECT 1 FROM catalog_retired LIMIT 1")) {
@@ -187,6 +187,10 @@ export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
 
 export const copyDrive = (ctx: OwnerContext): void => {
   if (readOwnerState(ctx.db).purge) return;
+  if (!stageMoving(ctx.db, "drive")) {
+    ctx.jobs.schedule(COPY_JOB, Date.now() + PAUSED_MS, null, { id: COPY_JOB });
+    return;
+  }
   ctx.jobs.schedule(COPY_JOB, Date.now() + 5_000, null, { id: COPY_JOB });
   if (ctx.db.memory?.has(COPY_RUNNING)) return;
   ctx.db.memory?.set(COPY_RUNNING, true);
