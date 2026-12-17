@@ -1191,6 +1191,15 @@ app.use(
 app.use(mount(handleAppSourceReleases));
 app.use(
   mountLazy(
+    (path) => path === "/api/app-source/share" || path.startsWith("/api/app-source/share/"),
+    async () => {
+      const { handleAppSourceShare } = await import("../app-source-share.js");
+      return (request, env, ctx) => handleAppSourceShare(request, env, (promise) => ctx.waitUntil(promise));
+    },
+  ),
+);
+app.use(
+  mountLazy(
     (path) => path.startsWith("/web-renderer/") || path.startsWith(WEB_RENDERER_UPLOAD_PREFIX),
     async () => {
       const { handleWebRendererRoute } = await import("../web-renderer.js");
