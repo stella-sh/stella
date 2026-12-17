@@ -216,6 +216,264 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-17",
+    release: 115,
+    at: "2026-12-17T06:29:06.918Z",
+    title: "A new Account menu",
+    summary: "See all your AI accounts and choose where Stella works from the same menu.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Your accounts in one list", text: "The Account menu lists Stella alongside all your AI accounts. Pick a plan next to “Add” and a sign-in window opens." },
+      { title: "Devices", text: "Open Devices in the Account menu to choose where Stella works, enable a computer or add a phone." },
+    ],
+    more: ["When you scroll up in a chat, the controls under the message box now have their own background so the labels stay easy to read.", "You’ll find Connectors on its own page in Settings.", "Updates install as soon as they’re ready. If one is waiting for you to step away, “Update” shows why and lets you install it right away.", "Pages and notes Stella links to now open on your other devices with their pictures, styles and clips.", "Saved Views now show pictures from Drive even when they're used as backgrounds.", "Live pages start updating again on their own after a brief server problem.", "Cloud tasks now save their files every five minutes as they work."],
+    translations: {
+      es: {
+        title: "Un nuevo menú de la cuenta",
+        summary: "Consulta todas tus cuentas de IA y elige dónde trabaja Stella desde el mismo menú.",
+        highlights: [
+          { title: "Todas tus cuentas en una lista", text: "El menú de la cuenta muestra Stella junto a todas tus cuentas de IA. Elige un plan junto a «Añadir» para iniciar sesión en una ventana aparte." },
+          { title: "Dispositivos", text: "Abre Dispositivos en el menú de la cuenta para elegir dónde trabaja Stella, habilitar un ordenador o añadir un teléfono." },
+        ],
+        more: ["Al desplazarte hacia arriba en un chat, los controles bajo el cuadro de mensaje ahora tienen su propio fondo para que las etiquetas se lean bien.", "Conectores tiene su propia página en Ajustes.", "Las actualizaciones se instalan en cuanto están listas. Si alguna espera a que te alejes del ordenador, «Actualizar» te indica el motivo y te permite instalarla al momento.", "Las páginas y notas que enlaza Stella ahora se abren en tus otros dispositivos con sus imágenes, estilos y clips.", "Las Vistas guardadas ahora muestran las imágenes de Drive incluso cuando se usan como fondo.", "Las páginas en directo vuelven a actualizarse solas tras un fallo breve del servidor.", "Las tareas en la nube guardan sus archivos cada cinco minutos mientras trabajan."],
+      },
+      fr: {
+        title: "Un nouveau menu du compte",
+        summary: "Retrouvez tous vos comptes IA et choisissez où Stella travaille dans le même menu.",
+        highlights: [
+          { title: "Vos comptes dans une seule liste", text: "Le menu du compte affiche Stella aux côtés de tous vos comptes IA. Choisissez un forfait à côté d’« Ajouter » pour vous connecter dans une fenêtre distincte." },
+          { title: "Appareils", text: "Ouvrez Appareils dans le menu du compte pour choisir où Stella travaille, activer un ordinateur ou ajouter un téléphone." },
+        ],
+        more: ["Quand vous remontez dans une conversation, les commandes sous la zone de saisie ont désormais leur propre fond pour que les libellés restent lisibles.", "Connecteurs a désormais sa propre page dans les Paramètres.", "Les mises à jour s’installent dès qu’elles sont prêtes. Si l’une d’elles attend que vous vous éloigniez de l’ordinateur, « Mettre à jour » vous indique pourquoi et vous permet de l’installer tout de suite.", "Sur vos autres appareils, les pages et les notes auxquelles Stella renvoie s’ouvrent avec leurs images, leur mise en forme et leurs clips.", "Les Vues enregistrées affichent les images de Drive même en arrière-plan.", "Les pages en direct se remettent à jour toutes seules après une brève panne du serveur.", "Les tâches dans le cloud enregistrent leurs fichiers toutes les cinq minutes pendant leur exécution."],
+      },
+      de: {
+        title: "Ein neues Kontomenü",
+        summary: "Sieh alle deine KI-Konten und wähle im selben Menü, wo Stella arbeitet.",
+        highlights: [
+          { title: "Alle Konten in einer Liste", text: "Im Kontomenü steht Stella neben all deinen KI-Konten. Wähle neben „Hinzufügen“ ein Abo, um dich in einem eigenen Fenster anzumelden." },
+          { title: "Geräte", text: "Öffne „Geräte“ im Kontomenü, um auszuwählen, wo Stella arbeitet, einen Computer zu aktivieren oder ein Smartphone hinzuzufügen." },
+        ],
+        more: ["Wenn du im Chat nach oben scrollst, bekommen die Bedienelemente unter dem Eingabefeld einen eigenen Hintergrund, damit die Beschriftungen gut lesbar bleiben.", "„Connectors“ hat jetzt eine eigene Seite in den Einstellungen.", "Updates werden installiert, sobald sie bereit sind. Wartet ein Update darauf, dass du eine Pause machst, zeigt dir „Update“ den Grund und du kannst es sofort installieren.", "Von Stella verlinkte Seiten und Notizen öffnen sich auf deinen anderen Geräten mit Bildern, Formatierung und Clips.", "Gespeicherte Ansichten zeigen Bilder aus Drive jetzt auch als Hintergrund an.", "Live-Seiten aktualisieren sich nach einer kurzen Serverstörung wieder von selbst.", "Cloud-Aufgaben speichern ihre Dateien während der Arbeit alle fünf Minuten."],
+      },
+      it: {
+        title: "Un nuovo menu dell’account",
+        summary: "Vedi tutti i tuoi account IA e scegli dove lavora Stella dallo stesso menu.",
+        highlights: [
+          { title: "I tuoi account in un unico elenco", text: "Il menu dell’account mostra Stella insieme a tutti i tuoi account IA. Scegli un piano accanto ad «Aggiungi» per accedere in una finestra separata." },
+          { title: "Dispositivi", text: "Apri Dispositivi nel menu dell’account per scegliere dove lavora Stella, abilitare un computer o aggiungere un telefono." },
+        ],
+        more: ["Quando scorri verso l’alto in una chat, i comandi sotto la casella del messaggio hanno uno sfondo tutto loro, così le etichette restano leggibili.", "Connettori ora ha una pagina dedicata in Impostazioni.", "Gli aggiornamenti si installano appena sono pronti. Se uno aspetta che ti allontani dal computer, «Aggiorna» ti spiega perché e ti permette di installarlo subito.", "Le pagine e le note a cui Stella rimanda si aprono sugli altri dispositivi con immagini, stili e clip.", "Le Viste salvate mostrano le immagini di Drive anche quando sono usate come sfondo.", "Le pagine in tempo reale riprendono ad aggiornarsi da sole dopo un breve problema del server.", "Le attività nel cloud salvano i file ogni cinque minuti durante l’esecuzione."],
+      },
+      pt: {
+        title: "Um novo menu da conta",
+        summary: "Veja todas as suas contas de IA e escolha onde a Stella trabalha no mesmo menu.",
+        highlights: [
+          { title: "Suas contas em uma só lista", text: "O menu da conta mostra a Stella junto com todas as suas contas de IA. Escolha um plano ao lado de Adicionar para entrar em uma janela separada." },
+          { title: "Dispositivos", text: "Abra Dispositivos no menu da conta para escolher onde a Stella trabalha, habilitar um computador ou adicionar um celular." },
+        ],
+        more: ["Ao rolar a conversa para cima, os controles abaixo da caixa de mensagem ganham um fundo próprio para facilitar a leitura dos rótulos.", "Conectores agora tem uma página própria em Configurações.", "As atualizações são instaladas assim que ficam prontas. Se alguma estiver esperando você se afastar do computador, “Atualizar” mostra o motivo e permite instalá-la na hora.", "As páginas e notas que a Stella envia por link agora abrem nos seus outros dispositivos com imagens, estilos e clipes.", "As Visualizações salvas agora mostram imagens do Drive até quando são usadas como plano de fundo.", "Após uma breve falha no servidor, as páginas ao vivo voltam a se atualizar sozinhas.", "As tarefas na nuvem salvam os arquivos a cada cinco minutos durante a execução."],
+      },
+      nl: {
+        title: "Een nieuw accountmenu",
+        summary: "Bekijk al je AI-accounts en kies waar Stella werkt vanuit hetzelfde menu.",
+        highlights: [
+          { title: "Je accounts in één lijst", text: "In het accountmenu staat Stella naast al je AI-accounts. Kies naast ‘Toevoegen’ een abonnement om in een apart venster in te loggen." },
+          { title: "Apparaten", text: "Open Apparaten in het accountmenu om te kiezen waar Stella werkt, een computer in te schakelen of een telefoon toe te voegen." },
+        ],
+        more: ["Als je in een chat omhoog scrolt, krijgen de knoppen onder het berichtvak een eigen achtergrond zodat de tekst goed leesbaar blijft.", "Connectors heeft nu een eigen pagina in Instellingen.", "Updates worden geïnstalleerd zodra ze klaar zijn. Als een update wacht tot je even weg bent, zie je bij ‘Bijwerken’ waarom en kun je hem meteen installeren.", "Pagina’s en notities waar Stella naar linkt openen op je andere apparaten met hun afbeeldingen, opmaak en clips.", "Opgeslagen Weergaven tonen nu ook afbeeldingen uit Drive die als achtergrond dienen.", "Na een korte serverstoring worden livepagina’s vanzelf weer bijgewerkt.", "Cloudtaken slaan hun bestanden tijdens het werk elke vijf minuten op."],
+      },
+      ru: {
+        title: "Новое меню аккаунта",
+        summary: "Все аккаунты ИИ и выбор места работы Stella теперь в одном меню.",
+        highlights: [
+          { title: "Все аккаунты в одном списке", text: "В меню аккаунта рядом со Stella видны все ваши аккаунты ИИ. Выберите тариф рядом с «Добавить», чтобы открыть отдельное окно входа." },
+          { title: "Устройства", text: "Откройте «Устройства» в меню аккаунта, чтобы выбрать, где работает Stella, разрешить работу на компьютере или добавить телефон." },
+        ],
+        more: ["Когда вы прокручиваете чат вверх, у кнопок под полем сообщения появляется свой фон, чтобы надписи оставались разборчивыми.", "В разделе «Настройки» появилась отдельная страница «Коннекторы».", "Обновления устанавливаются сразу, как только они готовы. Если установка отложена до вашего перерыва, кнопка «Обновить» покажет причину и позволит установить обновление сразу.", "Страницы и заметки по ссылкам от Stella теперь открываются на других устройствах вместе с изображениями, оформлением и роликами.", "В сохранённых Представлениях теперь видны даже фоновые изображения из Drive.", "После краткого сбоя сервера страницы с данными в реальном времени снова обновляются сами.", "Во время работы облачные задачи сохраняют файлы каждые пять минут."],
+      },
+      ja: {
+        title: "新しいアカウントメニュー",
+        summary: "すべての AI アカウントの確認も、Stella が作業する場所の選択も、ひとつのメニューでできます。",
+        highlights: [
+          { title: "アカウントを一覧で確認", text: "アカウントメニューに Stella とすべての AI アカウントが並びます。「追加」の横でプランを選ぶと、サインイン用のウィンドウが開きます。" },
+          { title: "デバイス", text: "アカウントメニューの「デバイス」で、Stella が作業する場所を選んだり、パソコンでの作業を有効にしたり、スマートフォンを追加したりできます。" },
+        ],
+        more: ["チャットを上にスクロールすると、メッセージ入力欄の下にあるボタンに背景が付き、文字が読みやすくなります。", "「設定」に「コネクタ」専用のページができました。", "アップデートは準備ができ次第インストールされます。パソコンから離れるのを待っている場合は、「アップデート」で理由を確認し、その場でインストールできます。", "Stella がリンクしたページやメモを別のデバイスで開いても、画像や書式、クリップが表示されます。", "保存したビューで、背景に使われている Drive の画像も表示されるようになりました。", "サーバーに一時的な問題が起きても、リアルタイム表示のページは自動で更新を再開します。", "クラウドのタスクは作業中に 5 分ごとにファイルを保存します。"],
+      },
+      "zh-Hans": {
+        title: "全新的账户菜单",
+        summary: "在同一个菜单里查看所有 AI 账户，选择让 Stella 在哪里工作。",
+        highlights: [
+          { title: "所有账户一目了然", text: "账户菜单将 Stella 和你的所有 AI 账户列在一起。在“添加”旁选择套餐，就会打开单独的登录窗口。" },
+          { title: "设备", text: "打开账户菜单中的“设备”，选择让 Stella 在哪里工作、启用一台电脑或添加手机。" },
+        ],
+        more: ["向上滚动聊天时，消息输入框下方的一排控件现在有了独立背景，文字依然清晰易读。", "“设置”中现在有了单独的“连接器”页面。", "更新准备好后就会自动安装。如果需要等你离开电脑，“更新”按钮会显示原因，你也可以点它立即安装。", "在其他设备上打开 Stella 链接的页面和笔记时，图片、样式和视频片段也会一起显示。", "保存的视图现在也能显示用作背景的 Drive 图片。", "服务器短暂出错后，实时页面会自动恢复更新。", "云端任务在运行期间每五分钟保存一次文件。"],
+      },
+      "zh-Hant": {
+        title: "全新的帳戶選單",
+        summary: "在同一個選單裡查看所有 AI 帳戶，選擇讓 Stella 在哪裡工作。",
+        highlights: [
+          { title: "所有帳戶一目了然", text: "帳戶選單會列出 Stella 和你所有的 AI 帳戶。在「新增」旁選擇方案，就會開啟獨立的登入視窗。" },
+          { title: "裝置", text: "開啟帳戶選單中的「裝置」，選擇讓 Stella 在哪裡工作、啟用一台電腦或新增手機。" },
+        ],
+        more: ["向上捲動聊天內容時，訊息輸入框下方的一排控制項現在有了獨立背景，文字依然清晰易讀。", "「設定」裡現在有獨立的「連接器」頁面。", "更新準備好後就會自動安裝。如果需要等你離開電腦，「更新」按鈕會顯示原因，你也可以按一下立即安裝。", "在其他裝置上開啟 Stella 連結的頁面和筆記時，圖片、樣式和影片片段也會一起顯示。", "已儲存的檢視現在也能顯示用作背景的 Drive 圖片。", "伺服器短暫出錯後，即時頁面會自動恢復更新。", "雲端任務執行期間每五分鐘會儲存一次檔案。"],
+      },
+      ko: {
+        title: "새로운 계정 메뉴",
+        summary: "한 메뉴에서 모든 AI 계정을 확인하고 Stella가 작업할 곳을 선택하세요.",
+        highlights: [
+          { title: "모든 계정을 한 목록에서", text: "계정 메뉴에 Stella와 모든 AI 계정이 함께 표시돼요. ‘추가’ 옆에서 요금제를 선택하면 별도의 로그인 창이 열려요." },
+          { title: "기기", text: "계정 메뉴에서 ‘기기’를 열어 Stella가 작업할 곳을 선택하거나 컴퓨터를 활성화하거나 휴대폰을 추가하세요." },
+        ],
+        more: ["채팅을 위로 스크롤하면 메시지 입력창 아래의 버튼에 별도 배경이 생겨 글자가 또렷하게 보여요.", "설정에 커넥터 전용 페이지가 생겼어요.", "업데이트는 준비되는 대로 설치돼요. 자리를 비울 때까지 기다리는 경우에는 ‘업데이트’ 버튼에서 이유를 확인하고 바로 설치할 수 있어요.", "Stella가 링크한 페이지와 메모를 다른 기기에서 열어도 이미지, 스타일, 동영상 클립이 함께 표시돼요.", "저장한 뷰에서 배경으로 사용된 Drive 이미지도 볼 수 있어요.", "서버에 잠시 문제가 생겨도 실시간 페이지가 자동으로 업데이트를 재개해요.", "클라우드 작업은 진행 중에 5분마다 파일을 저장해요."],
+      },
+      pl: {
+        title: "Nowe menu konta",
+        summary: "Zobacz wszystkie konta AI i wybierz, gdzie pracuje Stella, w jednym menu.",
+        highlights: [
+          { title: "Wszystkie konta na jednej liście", text: "W menu konta obok Stelli znajdziesz wszystkie swoje konta AI. Wybierz plan obok „Dodaj”, aby otworzyć osobne okno logowania." },
+          { title: "Urządzenia", text: "Otwórz „Urządzenia” w menu konta, aby wybrać, gdzie pracuje Stella, włączyć komputer do pracy lub dodać telefon." },
+        ],
+        more: ["Gdy przewijasz czat w górę, przyciski pod polem wiadomości zyskują własne tło, dzięki czemu napisy pozostają czytelne.", "W sekcji Ustawienia jest teraz osobna strona „Łączniki”.", "Aktualizacje instalują się, gdy tylko są gotowe. Jeśli instalacja czeka, aż odejdziesz od komputera, przycisk „Aktualizuj” pokazuje powód i pozwala zainstalować aktualizację od razu.", "Strony i notatki z linków od Stelli otwierają się na innych urządzeniach wraz z obrazami, stylami i klipami.", "Zapisane Widoki wyświetlają teraz także obrazy z Drive użyte jako tło.", "Po krótkiej awarii serwera strony z danymi na żywo same wznawiają aktualizacje.", "Zadania w chmurze zapisują pliki co pięć minut podczas pracy."],
+      },
+      sv: {
+        title: "En ny kontomeny",
+        summary: "Se alla dina AI-konton och välj var Stella arbetar i samma meny.",
+        highlights: [
+          { title: "Alla konton i en lista", text: "Kontomenyn visar Stella tillsammans med alla dina AI-konton. Välj ett abonnemang bredvid Lägg till så öppnas ett separat inloggningsfönster." },
+          { title: "Enheter", text: "Öppna Enheter i kontomenyn för att välja var Stella arbetar, aktivera en dator eller lägga till en telefon." },
+        ],
+        more: ["När du rullar uppåt i en chatt får knapparna under meddelandefältet en egen bakgrund så att texten förblir lätt att läsa.", "Anslutningar har nu en egen sida i Inställningar.", "Uppdateringar installeras så snart de är klara. Om en uppdatering väntar tills du lämnar datorn visar ”Uppdatera” varför och låter dig installera den direkt.", "Sidor och anteckningar som Stella länkar till öppnas nu med bilder, formatering och klipp på dina andra enheter.", "Sparade Vyer visar nu bilder från Drive även när de används som bakgrund.", "Livesidor börjar uppdateras av sig själva igen efter ett kort serverfel.", "Molnuppgifter sparar sina filer var femte minut medan de körs."],
+      },
+      nb: {
+        title: "En ny kontomeny",
+        summary: "Se alle AI-kontoene dine og velg hvor Stella jobber i samme meny.",
+        highlights: [
+          { title: "Alle kontoene i én liste", text: "Kontomenyen viser Stella sammen med alle AI-kontoene dine. Velg et abonnement ved siden av Legg til for å åpne et eget innloggingsvindu." },
+          { title: "Enheter", text: "Åpne Enheter i kontomenyen for å velge hvor Stella jobber, aktivere en datamaskin eller legge til en telefon." },
+        ],
+        more: ["Når du ruller opp i en chat, får knappene under meldingsfeltet en egen bakgrunn slik at teksten fortsatt er lett å lese.", "Tilkoblinger har fått en egen side i Innstillinger.", "Oppdateringer installeres så snart de er klare. Hvis en oppdatering venter til du går fra datamaskinen, viser «Oppdater» hvorfor og lar deg installere den med en gang.", "Sider og notater Stella lenker til, åpnes nå med bilder, formatering og klipp på de andre enhetene dine.", "Lagrede Visninger viser nå bilder fra Drive også når de brukes som bakgrunn.", "Sider med sanntidsdata begynner å oppdatere seg selv igjen etter en kort serverfeil.", "Skyoppgaver lagrer filene sine hvert femte minutt mens de kjører."],
+      },
+      da: {
+        title: "En ny kontomenu",
+        summary: "Se alle dine AI-konti, og vælg, hvor Stella arbejder, i samme menu.",
+        highlights: [
+          { title: "Alle dine konti på én liste", text: "Kontomenuen viser Stella sammen med alle dine AI-konti. Vælg et abonnement ud for Tilføj for at åbne et separat loginvindue." },
+          { title: "Enheder", text: "Åbn Enheder i kontomenuen for at vælge, hvor Stella arbejder, aktivere en computer eller tilføje en telefon." },
+        ],
+        more: ["Når du ruller op i en chat, får knapperne under beskedfeltet deres egen baggrund, så teksten stadig er let at læse.", "Forbindelser har fået sin egen side i Indstillinger.", "Opdateringer installeres, så snart de er klar. Hvis en opdatering venter på, at du går fra computeren, viser »Opdater« hvorfor og lader dig installere den med det samme.", "Sider og noter, som Stella linker til, åbner nu med billeder, formatering og klip på dine andre enheder.", "Gemte Visninger viser nu også billeder fra Drive, når de bruges som baggrund.", "Sider med livedata begynder selv at opdatere igen efter en kort serverfejl.", "Opgaver i skyen gemmer deres filer hvert femte minut, mens de kører."],
+      },
+      fi: {
+        title: "Uusi tilivalikko",
+        summary: "Näet kaikki tekoälytilisi ja voit valita Stellan työskentelypaikan samasta valikosta.",
+        highlights: [
+          { title: "Kaikki tilit samassa luettelossa", text: "Tilivalikossa näet Stellan ja kaikki tekoälytilisi. Valitse tilaus Lisää-kohdan vierestä, niin kirjautumisikkuna avautuu." },
+          { title: "Laitteet", text: "Avaa tilivalikosta Laitteet, niin voit valita Stellan työskentelypaikan, ottaa tietokoneen käyttöön tai lisätä puhelimen." },
+        ],
+        more: ["Kun vierität keskustelua ylöspäin, viestikentän alla olevat painikkeet saavat oman taustan, jotta tekstit pysyvät helppolukuisina.", "Asetukset-osiossa on nyt oma Liitännät-sivu.", "Päivitykset asentuvat heti, kun ne ovat valmiita. Jos asennus odottaa, että poistut koneelta, näet syyn Päivitä-painikkeesta ja voit asentaa päivityksen heti.", "Stellan linkittämät sivut ja muistiinpanot avautuvat muilla laitteillasi kuvineen, tyyleineen ja videoleikkeineen.", "Tallennetut Näkymät näyttävät nyt myös taustakuvina käytetyt Driven kuvat.", "Reaaliaikaiset sivut alkavat taas päivittyä itsestään lyhyen palvelinhäiriön jälkeen.", "Pilvitehtävät tallentavat tiedostonsa viiden minuutin välein työn aikana."],
+      },
+      cs: {
+        title: "Nová nabídka účtu",
+        summary: "V jedné nabídce uvidíte všechny účty AI a vyberete, kde má Stella pracovat.",
+        highlights: [
+          { title: "Všechny účty v jednom seznamu", text: "V nabídce účtu najdete vedle Stelly všechny své účty AI. Vyberte tarif vedle položky Přidat a otevře se samostatné přihlašovací okno." },
+          { title: "Zařízení", text: "V nabídce účtu otevřete Zařízení a vyberte, kde má Stella pracovat, povolte počítač nebo přidejte telefon." },
+        ],
+        more: ["Když v chatu posouváte obsah nahoru, tlačítka pod polem pro zprávu mají vlastní pozadí, takže jejich popisky zůstávají dobře čitelné.", "V části Nastavení mají teď Konektory vlastní stránku.", "Aktualizace se nainstalují, jakmile jsou připravené. Pokud některá čeká, až odejdete od počítače, tlačítko „Aktualizovat“ ukáže důvod a umožní vám ji nainstalovat hned.", "Stránky a poznámky z odkazů od Stelly se na dalších zařízeních otevřou i s obrázky, styly a klipy.", "Uložená Zobrazení teď ukazují i obrázky z Drive použité jako pozadí.", "Po krátkém výpadku serveru se stránky s živými daty začnou samy znovu aktualizovat.", "Úkoly v cloudu během práce ukládají soubory každých pět minut."],
+      },
+      el: {
+        title: "Νέο μενού λογαριασμού",
+        summary: "Δες όλους τους λογαριασμούς AI και διάλεξε πού δουλεύει η Stella από το ίδιο μενού.",
+        highlights: [
+          { title: "Οι λογαριασμοί σου σε μία λίστα", text: "Στο μενού λογαριασμού θα βρεις τη Stella μαζί με όλους τους λογαριασμούς AI. Διάλεξε πρόγραμμα δίπλα στην «Προσθήκη» για να ανοίξει ξεχωριστό παράθυρο σύνδεσης." },
+          { title: "Συσκευές", text: "Άνοιξε τις «Συσκευές» στο μενού λογαριασμού για να διαλέξεις πού δουλεύει η Stella, να ενεργοποιήσεις έναν υπολογιστή ή να προσθέσεις ένα τηλέφωνο." },
+        ],
+        more: ["Όταν κάνεις κύλιση προς τα πάνω σε μια συνομιλία, τα κουμπιά κάτω από το πεδίο μηνύματος αποκτούν δικό τους φόντο, ώστε οι ετικέτες να παραμένουν ευανάγνωστες.", "Οι «Συνδέσεις» έχουν πλέον δική τους σελίδα στις Ρυθμίσεις.", "Οι ενημερώσεις εγκαθίστανται μόλις είναι έτοιμες. Αν κάποια περιμένει να απομακρυνθείς από τον υπολογιστή, το κουμπί «Ενημέρωση» δείχνει γιατί και σου επιτρέπει να την εγκαταστήσεις αμέσως.", "Οι σελίδες και οι σημειώσεις από συνδέσμους της Stella ανοίγουν στις άλλες συσκευές σου με τις εικόνες, τη μορφοποίηση και τα κλιπ τους.", "Οι αποθηκευμένες Προβολές εμφανίζουν τώρα και εικόνες από το Drive που χρησιμοποιούνται ως φόντο.", "Μετά από σύντομο πρόβλημα στον διακομιστή, οι σελίδες με ζωντανά δεδομένα αρχίζουν πάλι να ενημερώνονται αυτόματα.", "Οι εργασίες στο cloud αποθηκεύουν τα αρχεία τους κάθε πέντε λεπτά όσο εκτελούνται."],
+      },
+      tr: {
+        title: "Yeni hesap menüsü",
+        summary: "Tüm yapay zekâ hesaplarınızı görün ve Stella’nın nerede çalışacağını aynı menüden seçin.",
+        highlights: [
+          { title: "Tüm hesaplarınız tek listede", text: "Hesap menüsünde Stella ve tüm yapay zekâ hesaplarınız bir arada görünür. Ekle’nin yanından bir plan seçtiğinizde ayrı bir oturum açma penceresi açılır." },
+          { title: "Cihazlar", text: "Stella’nın nerede çalışacağını seçmek, bir bilgisayarı etkinleştirmek veya telefon eklemek için hesap menüsünden Cihazlar bölümünü açın." },
+        ],
+        more: ["Sohbette yukarı kaydırdığınızda mesaj kutusunun altındaki düğmelerin kendi arka planı olur, böylece yazılar kolayca okunur.", "Ayarlar içinde artık Bağlayıcılar için ayrı bir sayfa var.", "Güncellemeler hazır olur olmaz yüklenir. Bir güncelleme bilgisayarın başından ayrılmanızı bekliyorsa “Güncelle” düğmesi nedenini gösterir ve hemen yüklemenizi sağlar.", "Stella’nın bağlantı verdiği sayfalar ve notlar diğer cihazlarınızda resimleri, biçimleri ve klipleriyle birlikte açılır.", "Kayıtlı Görünümlerde artık arka plan olarak kullanılan Drive resimleri de görünür.", "Kısa bir sunucu sorununun ardından canlı sayfalar kendiliğinden güncellenmeye devam eder.", "Bulut görevleri çalışırken dosyalarını beş dakikada bir kaydeder."],
+      },
+      ro: {
+        title: "Un nou meniu al contului",
+        summary: "Vezi toate conturile AI și alege unde lucrează Stella din același meniu.",
+        highlights: [
+          { title: "Conturile tale într-o singură listă", text: "Meniul contului afișează Stella alături de toate conturile tale AI. Alege un abonament lângă „Adaugă” și se deschide o fereastră separată de conectare." },
+          { title: "Dispozitive", text: "Deschide Dispozitive din meniul contului pentru a alege unde lucrează Stella, a activa un computer sau a adăuga un telefon." },
+        ],
+        more: ["Când derulezi în sus într-o conversație, butoanele de sub caseta de mesaj au acum un fundal propriu, astfel încât textul rămâne ușor de citit.", "Conectori are acum o pagină proprie în Setări.", "Actualizările se instalează imediat ce sunt gata. Dacă o actualizare așteaptă să pleci de la computer, butonul „Actualizează” îți arată motivul și îți permite să o instalezi pe loc.", "Paginile și notițele din linkurile trimise de Stella se deschid pe celelalte dispozitive cu imagini, stiluri și clipuri.", "Vizualizările salvate afișează acum și imaginile din Drive folosite ca fundal.", "Paginile cu date în timp real reîncep să se actualizeze singure după o scurtă problemă la server.", "Sarcinile din cloud își salvează fișierele la fiecare cinci minute în timpul lucrului."],
+      },
+      hu: {
+        title: "Új fiókmenü",
+        summary: "Egy menüben láthatod az összes AI-fiókodat, és kiválaszthatod, hol dolgozzon Stella.",
+        highlights: [
+          { title: "Minden fiókod egy listán", text: "A fiókmenüben Stella mellett az összes AI-fiókod megjelenik. Válassz csomagot a Hozzáadás mellett, és külön ablakban jelentkezhetsz be." },
+          { title: "Eszközök", text: "A fiókmenü Eszközök oldalán kiválaszthatod, hol dolgozzon Stella, engedélyezhetsz egy számítógépet, vagy hozzáadhatsz egy telefont." },
+        ],
+        more: ["Ha felfelé görgetsz a beszélgetésben, az üzenetmező alatti gombok saját hátteret kapnak, így a feliratok jól olvashatók maradnak.", "Az Összekötők külön oldalt kapott a Beállítások között.", "A frissítések azonnal települnek, amint elkészülnek. Ha egy frissítés arra vár, hogy felállj a géptől, a „Frissítés” gomb megmutatja az okát, és rögtön telepítheted is.", "A Stella által linkelt oldalak és jegyzetek a többi eszközödön is a képekkel, formázással és klipekkel együtt nyílnak meg.", "A mentett Nézetek most már a háttérként használt Drive-képeket is megjelenítik.", "Rövid szerverhiba után az élő adatokkal működő oldalak maguktól újra frissülnek.", "A felhőben futó feladatok munka közben ötpercenként mentik a fájljaikat."],
+      },
+      ar: {
+        title: "قائمة حساب جديدة",
+        summary: "اطّلع على كل حسابات الذكاء الاصطناعي واختر أين تعمل Stella من القائمة نفسها.",
+        highlights: [
+          { title: "حساباتك في قائمة واحدة", text: "تعرض قائمة الحساب Stella إلى جانب كل حسابات الذكاء الاصطناعي. اختر خطة بجانب «إضافة» لتفتح نافذة منفصلة لتسجيل الدخول." },
+          { title: "الأجهزة", text: "افتح «الأجهزة» من قائمة الحساب لاختيار مكان عمل Stella أو تفعيل كمبيوتر أو إضافة هاتف." },
+        ],
+        more: ["عند التمرير لأعلى في المحادثة، تظهر خلفية خاصة للأزرار أسفل مربع الرسالة لتبقى تسمياتها واضحة وسهلة القراءة.", "أصبحت لـ«الموصلات» صفحة خاصة في «الإعدادات».", "تُثبَّت التحديثات فور جاهزيتها. إذا كان أحدها ينتظر ابتعادك عن الكمبيوتر، يعرض زر «تحديث» السبب ويتيح لك تثبيته فورًا.", "تُفتح الصفحات والملاحظات التي ترسل Stella روابطها على أجهزتك الأخرى بصورها وتنسيقاتها ومقاطعها.", "تعرض العروض المحفوظة الآن صور Drive حتى عند استخدامها كخلفيات.", "تستأنف الصفحات المباشرة تحديث محتواها تلقائيًا بعد أي عطل قصير في الخادم.", "تحفظ المهام السحابية ملفاتها كل خمس دقائق أثناء العمل."],
+      },
+      hi: {
+        title: "नया खाता मेनू",
+        summary: "एक ही मेनू में अपने सभी AI खाते देखें और चुनें कि Stella कहाँ काम करे।",
+        highlights: [
+          { title: "आपके सभी खाते एक सूची में", text: "खाता मेनू में Stella के साथ आपके सभी AI खाते दिखते हैं। “जोड़ें” के बगल में कोई प्लान चुनें और साइन इन करने के लिए अलग विंडो खुलेगी।" },
+          { title: "डिवाइस", text: "खाता मेनू में “डिवाइस” खोलकर चुनें कि Stella कहाँ काम करे, किसी कंप्यूटर को काम के लिए चालू करें या फ़ोन जोड़ें।" },
+        ],
+        more: ["चैट में ऊपर स्क्रॉल करने पर अब मैसेज बॉक्स के नीचे के बटनों की अपनी अलग बैकग्राउंड दिखती है, जिससे उन पर लिखा टेक्स्ट आसानी से पढ़ा जा सकता है।", "अब “सेटिंग्स” में “कनेक्टर” का अलग पेज है।", "अपडेट तैयार होते ही इंस्टॉल हो जाते हैं। अगर कोई अपडेट आपके कंप्यूटर से दूर जाने का इंतज़ार कर रहा है, तो “अपडेट करें” बटन पर आप वजह देख सकते हैं और उसे तुरंत इंस्टॉल कर सकते हैं।", "Stella जिन पेज और नोट के लिंक देती है, वे अब आपके दूसरे डिवाइस पर तस्वीरों, फ़ॉर्मैटिंग और क्लिप के साथ खुलते हैं।", "सेव किए गए व्यू में अब Drive की वे तस्वीरें भी दिखती हैं जो बैकग्राउंड में लगी हैं।", "सर्वर में थोड़ी देर की दिक्कत के बाद लाइव पेज अपने आप फिर से अपडेट होने लगते हैं।", "क्लाउड में चल रहे काम के दौरान हर पाँच मिनट में फ़ाइलें सेव होती हैं।"],
+      },
+      id: {
+        title: "Menu akun baru",
+        summary: "Lihat semua akun AI Anda dan pilih tempat Stella bekerja dari menu yang sama.",
+        highlights: [
+          { title: "Semua akun dalam satu daftar", text: "Menu akun menampilkan Stella bersama semua akun AI Anda. Pilih paket di sebelah Tambah untuk membuka jendela masuk terpisah." },
+          { title: "Perangkat", text: "Buka Perangkat di menu akun untuk memilih tempat Stella bekerja, mengaktifkan komputer, atau menambahkan ponsel." },
+        ],
+        more: ["Saat Anda menggulir ke atas dalam obrolan, tombol di bawah kotak pesan kini memiliki latar belakang sendiri agar teksnya tetap mudah dibaca.", "Konektor kini memiliki halaman sendiri di Pengaturan.", "Pembaruan langsung terpasang begitu siap. Jika pembaruan menunggu Anda meninggalkan komputer, tombol “Perbarui” menampilkan alasannya dan memungkinkan Anda langsung memasangnya.", "Halaman dan catatan dari tautan Stella kini terbuka di perangkat lain lengkap dengan gambar, format, dan klipnya.", "Tampilan tersimpan kini juga menampilkan gambar dari Drive yang digunakan sebagai latar belakang.", "Halaman dengan data langsung kembali diperbarui secara otomatis setelah gangguan singkat pada server.", "Tugas di cloud menyimpan file setiap lima menit selama berjalan."],
+      },
+      vi: {
+        title: "Menu tài khoản mới",
+        summary: "Xem tất cả tài khoản AI và chọn nơi Stella làm việc ngay trong cùng một menu.",
+        highlights: [
+          { title: "Các tài khoản trong một danh sách", text: "Menu tài khoản hiển thị Stella cùng tất cả tài khoản AI của bạn. Chọn một gói bên cạnh Thêm để mở cửa sổ đăng nhập riêng." },
+          { title: "Thiết bị", text: "Mở Thiết bị trong menu tài khoản để chọn nơi Stella làm việc, bật một máy tính cho Stella sử dụng hoặc thêm điện thoại." },
+        ],
+        more: ["Khi bạn cuộn lên trong cuộc trò chuyện, hàng nút bên dưới ô tin nhắn giờ có nền riêng để các nhãn luôn dễ đọc.", "Trình kết nối nay có trang riêng trong Cài đặt.", "Bản cập nhật được cài đặt ngay khi sẵn sàng. Nếu bản cập nhật đang chờ bạn rời máy tính, nút “Cập nhật” sẽ cho biết lý do và cho phép bạn cài đặt ngay.", "Các trang và ghi chú từ liên kết Stella gửi nay mở trên thiết bị khác với đầy đủ hình ảnh, định dạng và đoạn phim.", "Chế độ xem đã lưu nay hiển thị cả ảnh từ Drive dùng làm nền.", "Các trang hiển thị dữ liệu trực tiếp tự cập nhật trở lại sau khi máy chủ gặp sự cố ngắn.", "Các tác vụ trên đám mây lưu tệp năm phút một lần trong khi chạy."],
+      },
+      th: {
+        title: "เมนูบัญชีใหม่",
+        summary: "ดูบัญชี AI ทั้งหมดและเลือกให้ Stella ทำงานที่ไหนได้ในเมนูเดียว",
+        highlights: [
+          { title: "ทุกบัญชีในรายการเดียว", text: "เมนูบัญชีแสดง Stella พร้อมบัญชี AI ทั้งหมดของคุณ เลือกแพ็กเกจข้าง “เพิ่ม” เพื่อเปิดหน้าต่างลงชื่อเข้าใช้แยกต่างหาก" },
+          { title: "อุปกรณ์", text: "เปิด “อุปกรณ์” ในเมนูบัญชีเพื่อเลือกให้ Stella ทำงานที่ไหน เปิดใช้งานคอมพิวเตอร์ หรือเพิ่มโทรศัพท์" },
+        ],
+        more: ["เมื่อเลื่อนขึ้นในแชต แถวปุ่มใต้ช่องข้อความจะมีพื้นหลังของตัวเองเพื่อให้อ่านข้อความบนปุ่มได้ง่ายเหมือนเดิม", "ตอนนี้ “ตัวเชื่อมต่อ” มีหน้าเฉพาะใน “การตั้งค่า” แล้ว", "ระบบจะติดตั้งอัปเดตทันทีที่พร้อม หากต้องรอให้คุณลุกจากคอมพิวเตอร์ ปุ่ม “อัปเดต” จะแสดงเหตุผลและให้คุณติดตั้งได้ทันที", "หน้าและโน้ตจากลิงก์ที่ Stella ส่งให้จะเปิดบนอุปกรณ์อื่นของคุณพร้อมรูปภาพ รูปแบบ และคลิป", "มุมมองที่บันทึกไว้จะแสดงรูปภาพจาก Drive ที่ใช้เป็นพื้นหลังด้วย", "หน้าที่แสดงข้อมูลสดจะกลับมาอัปเดตเองหลังจากเซิร์ฟเวอร์มีปัญหาชั่วครู่", "งานบนคลาวด์จะบันทึกไฟล์ทุกห้านาทีระหว่างทำงาน"],
+      },
+      he: {
+        title: "תפריט חשבון חדש",
+        summary: "אפשר לראות את כל חשבונות ה־AI ולבחור איפה Stella תעבוד מאותו תפריט.",
+        highlights: [
+          { title: "כל החשבונות ברשימה אחת", text: "בתפריט החשבון מופיעים Stella וכל חשבונות ה־AI שלך. בחירת מינוי ליד ״הוספה״ פותחת חלון כניסה נפרד." },
+          { title: "מכשירים", text: "בתפריט החשבון, ב״מכשירים״, אפשר לבחור איפה Stella תעבוד, לאפשר עבודה במחשב או להוסיף טלפון." },
+        ],
+        more: ["כשגוללים למעלה בצ׳אט, הכפתורים שמתחת לתיבת ההודעה מקבלים רקע משלהם כדי שהכיתוב יישאר קריא.", "ל״מחברים״ יש עכשיו עמוד משלו ב״הגדרות״.", "עדכונים מותקנים ברגע שהם מוכנים. אם עדכון ממתין להפסקה שלך מהעבודה במחשב, הכפתור ״עדכן״ מציג את הסיבה ומאפשר להתקין אותו מיד.", "דפים ופתקים ש־Stella שולחת אליהם קישורים נפתחים במכשירים האחרים שלך עם התמונות, העיצוב והסרטונים.", "תצוגות שמורות מציגות עכשיו גם תמונות מ־Drive שמשמשות כרקע.", "דפים עם נתונים בזמן אמת חוזרים להתעדכן מעצמם אחרי תקלה קצרה בשרת.", "משימות בענן שומרות את הקבצים שלהן כל חמש דקות בזמן העבודה."],
+      },
+    },
+  },
+  {
     date: "2026-12-16",
     release: 114,
     at: "2026-12-16T23:37:50.000Z",
