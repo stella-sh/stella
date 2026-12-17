@@ -11,14 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074" }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074" }
 # Stella's shaders share bindings across entry points and use the full WGSL dialect.
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "a66597c38d0b01305b9dea803d545547fd7b943a", features = ["stella-wgsl"] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "e5b655045f7ed39676061d7d1c44509761032074", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
@@ -31,7 +31,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "ce0c1e64910d086ac6b8e79d6eb982f28f362f73", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "926fdfaab26b27515a950936e7187b7e33847b48", default-features = false, features = ["locale"] }
 
 
 
