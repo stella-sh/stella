@@ -31,7 +31,7 @@ const sessionHome = (db: OwnerDbReader, wireKey: string, tag: string) => {
 };
 
 // The mover checks every tagged row as it streams; purge checks all remaining
-// tags synchronously. A route published after that check retains the proof
+// tags in resumable pages. A route published after that check retains the proof
 // when the legacy rows are gone. Recheck the helper if it has since appeared.
 export const sourceHome = (db: OwnerDbReader, thread: string) => {
   const home = historyHome(db, thread);
