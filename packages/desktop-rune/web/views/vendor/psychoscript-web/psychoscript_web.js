@@ -1,5 +1,5 @@
 // wasm-bindgen 0.2.130 glue for psychoscript_web_bg.wasm, unchanged: built by PsychoScript's web/scripts/build-wasm.sh
-// at 1missthesun/psychoscript ea06017e6914a3afd575dd909fd0a30f784427ca (branch stella-web) by psychoscript-web.yml. See README.md.
+// at 1missthesun/psychoscript b2426c4a251e537671764f0d70bf5a333e831d85 (branch stella-web) by psychoscript-web.yml. See README.md.
 /* eslint-disable */
 
 /**
