@@ -65,6 +65,8 @@ import {
   type HostStallKind,
   type RouteFailureReason,
 } from "./gates/route-health.js";
+import { callStartedObject } from "./gates/object-start.js";
+import type { NetworkAdmission } from "./gates/network-gate.js";
 import {
   getManagedGatewayConfig,
   resolveManagedGatewayApiKeyFromEnv,
@@ -1276,13 +1278,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ipHash = await ipHashFrom(request);
   }
   if (ipHash && limitsAudience === "free") {
-    const networkGate = env.NETWORK_GATE.get(
-      env.NETWORK_GATE.idFromName(ipHash),
+    const networkGateId = env.NETWORK_GATE.idFromName(ipHash);
+    const admission = await callStartedObject("NetworkGate", async (): Promise<NetworkAdmission> =>
+      await env.NETWORK_GATE.get(networkGateId).admitRelay({
+        audience: claims.audience,
+        capShare: networkCapShare,
+      }),
     );
-    const admission = await networkGate.admitRelay({
-      audience: claims.audience,
-      capShare: networkCapShare,
-    });
     if (!admission.ok) {
       throw new GatewayError(
         429,
