@@ -155,17 +155,24 @@ pub struct SmeFrame {
     pub scrolling: bool,
 }
 
+/// Process-wide engine settings both phones take before their host is made; `font` is the
+/// platform's fallback text family.
+fn phone_engine_setup(font: &'static str) {
+    // A photo and the page sliding in beside it can exceed the mobile upload worker’s
+    // 32 MiB LRU. That cache can evict a texture the same frame needs, so the two
+    // pages keep re-uploading each other (the pager's incoming photo stayed blank mid-swipe).
+    // Budget off-screen images instead: Rune protects visible heads through submission and
+    // lets the system reclaim older textures.
+    rune::ImageCache::set_gpu_budget(Some(rune::GpuBudget { resident: 96 << 20, volatile: 48 << 20 }));
+    rune::text::set_fallback_base(Some(font));
+}
+
 /// Attaches the engine to `layer` (a `CAMetalLayer *`) at `w`×`h` points and `scale`.
 /// `wake` is called (any thread) whenever the engine wants a frame.
 #[cfg(target_vendor = "apple")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f32, dark: bool, wake: WakeCb, ctx: *mut c_void) -> *mut Host {
-    // A photo and the page sliding in beside it can exceed the mobile upload worker’s
-    // 32 MiB LRU. That cache can evict a texture the same frame needs, so the two
-    // pages keep re-uploading each other. Budget off-screen images instead: Rune
-    // protects visible heads through submission and lets iOS reclaim older textures.
-    rune::ImageCache::set_gpu_budget(Some(rune::GpuBudget { resident: 96 << 20, volatile: 48 << 20 }));
-    rune::text::set_fallback_base(Some("Helvetica Neue"));
+    phone_engine_setup("Helvetica Neue");
     let ctx = ctx as usize;
     let waker: Waker = Arc::new(move || wake(ctx as *mut c_void));
     let spec = windows::app_spec((w, h));
@@ -201,7 +208,7 @@ pub unsafe extern "C" fn sme_create(layer: *mut c_void, w: f32, h: f32, scale: f
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sme_create_android(window: *mut c_void, w: f32, h: f32, scale: f32, dark: bool, wake: WakeCb, ctx: *mut c_void) -> *mut Host {
-    rune::text::set_fallback_base(Some("Roboto"));
+    phone_engine_setup("Roboto");
     let ctx = ctx as usize;
     let waker: Waker = Arc::new(move || wake(ctx as *mut c_void));
     let spec = windows::app_spec((w, h));
