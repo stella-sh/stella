@@ -1,3 +1,4 @@
+import { ConversationCalls } from "../conversation-calls.js";
 import { releasingStub } from "../rpc-release.js";
 import { OwnerHomeContextCache } from "../owner-home-context.js";
 import type { ModelGatewayControl } from "../managed-request-cancellation.js";
@@ -97,8 +98,12 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected cloudChatReaderPreparationState?: Map<string, Promise<void>>;
   protected cloudChatReaderPreparedState?: Set<string>;
 
+  protected readonly conversationCalls: ConversationCalls;
+
   constructor(ctx: DurableObjectState, env: OwnerGateEnv) {
-    super(ctx, env);
+    const calls = new ConversationCalls(ctx);
+    super(ctx, calls.bind(env));
+    this.conversationCalls = calls;
     if (ctx.storage.kv.get<number>(WORLD_MEMORY_EMPTY_KEY) === undefined) {
       const hasTables =
         ctx.storage.sql
