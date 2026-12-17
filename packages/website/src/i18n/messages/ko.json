@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella에서 내 Gemini 요금제를 쓸 수 있나요?",
-          "a": "네. AI 요금제에서 Google로 로그인하면, 로그인한 컴퓨터에서 Gemini가 돌아가요. 단계는 [내 컴퓨터에서 Gemini 요금제 쓰기](/ai/use-your-gemini-plan-on-your-computer)에 있어요."
+          "a": "네. 계정 메뉴를 열고 ‘추가’ 옆에서 Gemini를 선택한 다음 Google로 로그인하세요. Gemini는 로그인한 컴퓨터에서 실행돼요. 단계는 [내 컴퓨터에서 Gemini 요금제 쓰기](/ai/use-your-gemini-plan-on-your-computer)에 있어요."
         },
         {
           "q": "Stella가 내 Google 계정과 함께 일할 수 있나요?",

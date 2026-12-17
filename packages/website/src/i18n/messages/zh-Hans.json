@@ -1824,7 +1824,7 @@
       "questions": [
         {
           "q": "Stella 能用我的 Gemini 套餐吗？",
-          "a": "可以。在“AI 套餐”中用 Google 登录，Gemini 就会在你登录的那台电脑上运行。步骤见[在电脑上使用你的 Gemini 套餐](/ai/use-your-gemini-plan-on-your-computer)。"
+          "a": "可以。打开账户菜单，在“添加”旁选择 Gemini，然后使用 Google 登录。Gemini 会在你登录的那台电脑上运行。步骤见[在电脑上使用你的 Gemini 套餐](/ai/use-your-gemini-plan-on-your-computer)。"
         },
         {
           "q": "Stella 能配合我的 Google 账号使用吗？",

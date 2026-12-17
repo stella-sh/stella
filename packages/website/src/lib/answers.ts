@@ -423,7 +423,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     questions: [
       {
         q: "Can Stella use my Gemini plan?",
-        a: "Yes. Sign in with Google in AI plans, and Gemini runs on the computer you signed in on. The steps are in [Use your Gemini plan on your computer](/ai/use-your-gemini-plan-on-your-computer).",
+        a: "Yes. Open the Account menu, choose Gemini next to “Add” and sign in with Google. Gemini runs on the computer you signed in on. The steps are in [Use your Gemini plan on your computer](/ai/use-your-gemini-plan-on-your-computer).",
       },
       {
         q: "Can Stella work with my Google account?",

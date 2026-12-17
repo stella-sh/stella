@@ -1831,7 +1831,7 @@
       "questions": [
         {
           "q": "A Stella pode usar meu plano do Gemini?",
-          "a": "Pode. Entre com o Google em Planos de IA, e o Gemini roda no computador em que você entrou. O passo a passo está em [Use seu plano do Gemini no computador](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Pode. Abra o menu da conta, escolha Gemini ao lado de “Adicionar” e entre com o Google. O Gemini roda no computador em que você entrou. O passo a passo está em [Use seu plano do Gemini no computador](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "A Stella funciona com a minha conta Google?",
