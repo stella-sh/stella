@@ -121,6 +121,7 @@ const ensureFollow = (id: string, epoch: number): Followed => {
     },
     (error) => {
       if (followed.get(id) !== entry) return;
+      if (error.retryable) return;
       dropFollowed(id, entry);
       for (const w of entry.waiters.splice(0)) w.reject(error);
     },
@@ -165,8 +166,8 @@ export async function followIndexedView(view: IndexedView): Promise<IndexedViewS
         entry.waiters.push(waiter);
       });
     } catch (error) {
-      if (!entry.settled && entry.waiters.length === 0) dropFollowed(view.id, entry);
-      else evictIdleFollowed();
+      // An optimistic open still needs the live source after the waiter times out.
+      evictIdleFollowed();
       throw error;
     }
   }

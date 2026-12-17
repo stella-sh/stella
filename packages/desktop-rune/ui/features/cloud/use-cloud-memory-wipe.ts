@@ -271,7 +271,7 @@ export function useCloudMemoryWipe(): CloudMemoryWipeView {
         issueCode: null,
       });
     }
-    backendClient.reconnect();
+    backendClient.retryFailed();
     return false;
   }, [publishStatus]);
 
