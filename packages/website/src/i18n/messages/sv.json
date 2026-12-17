@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "testa stella",
-        "plus": "smartare stella",
-        "pro": "smartare stella, mer användning",
-        "max": "smartare stella, mest användning"
+        "plus": "mer användning, plus molnuppgifter och live-röst",
+        "pro": "högre användning",
+        "max": "högsta användning"
       }
     },
     "pricePerMonth": "{price}/mån",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Smartare Stella",
+        "tagline": "Mer användning, plus molnuppgifter och live-röst",
         "includes": [
           "Stellas modeller ingår",
           "Liveröst ingår",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Smartare Stella, mer användning",
+        "tagline": "Högre användning",
         "includes": [
           "{multiple}x användningen i Plus",
           "Kör många uppgifter samtidigt",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Smartare Stella, mest användning",
+        "tagline": "Högsta användning",
         "includes": [
           "{multiple}x användningen i Plus",
           "Stellas modeller ingår",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Och om jag inte har någon Claude-plan?",
-          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig Stellas smartare modell i en plan."
+          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig mer användning av Stellas egen AI, plus molnuppgifter och live-röst."
         },
         {
           "q": "Är Stella gratis?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "Och om jag inte har någon ChatGPT-plan?",
-          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig Stellas smartare modell i en plan."
+          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig mer användning av Stellas egen AI, plus molnuppgifter och live-röst."
         },
         {
           "q": "Är Stella gratis?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Och om jag inte har någon Gemini-plan?",
-          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig Stellas smartare modell i en plan."
+          "a": "Börja med Stellas egen modell och ett litet gratis prov. För att fortsätta utan ChatGPT-, Claude- eller Gemini-plan ger [Stella Plus](/pricing) dig mer användning av Stellas egen AI, plus molnuppgifter och live-röst."
         },
         {
           "q": "Är Stella gratis?",

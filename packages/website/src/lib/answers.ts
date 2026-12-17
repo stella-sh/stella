@@ -191,7 +191,7 @@ const SETUP_CLAUDE =
 
 const NO_PLAN = (ai: string): Answer => ({
   q: `What if I don’t have a ${ai} plan?`,
-  a: "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you Stella’s smarter model in one plan.",
+  a: "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you more use of Stella’s own AI, plus cloud tasks and live voice.",
 });
 
 const SHORT_FREE: Answer = { q: "Is Stella free?", a: `Yes. ${PRICE_LINE}` };

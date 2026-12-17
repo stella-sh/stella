@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "coba stella",
-        "plus": "stella lebih cerdas",
-        "pro": "stella lebih cerdas, pemakaian lebih banyak",
-        "max": "stella lebih cerdas, pemakaian tertinggi"
+        "plus": "penggunaan lebih banyak, plus tugas cloud dan suara langsung",
+        "pro": "penggunaan lebih tinggi",
+        "max": "penggunaan tertinggi"
       }
     },
     "pricePerMonth": "{price}/bln",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella lebih cerdas",
+        "tagline": "Penggunaan lebih banyak, plus tugas cloud dan suara langsung",
         "includes": [
           "Termasuk model Stella",
           "Termasuk suara langsung",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella lebih cerdas, pemakaian lebih banyak",
+        "tagline": "Penggunaan lebih tinggi",
         "includes": [
           "{multiple}x pemakaian Plus",
           "Jalankan banyak tugas sekaligus",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella lebih cerdas, pemakaian tertinggi",
+        "tagline": "Penggunaan tertinggi",
         "includes": [
           "{multiple}x pemakaian Plus",
           "Termasuk model Stella",
@@ -2350,7 +2350,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Claude?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",
@@ -2414,7 +2414,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket ChatGPT?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",
@@ -2478,7 +2478,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Gemini?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",

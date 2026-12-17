@@ -614,9 +614,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "încearcă stella",
-        "plus": "stella mai inteligentă",
-        "pro": "stella mai inteligentă, mai multă utilizare",
-        "max": "stella mai inteligentă, utilizare maximă"
+        "plus": "mai multă utilizare, plus sarcini în cloud și voce live",
+        "pro": "utilizare mai mare",
+        "max": "cea mai mare utilizare"
       }
     },
     "pricePerMonth": "{price}/lună",
@@ -634,7 +634,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella mai inteligentă",
+        "tagline": "Mai multă utilizare, plus sarcini în cloud și voce live",
         "includes": [
           "Modelele Stella incluse",
           "Voce live inclusă",
@@ -646,7 +646,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella mai inteligentă, mai multă utilizare",
+        "tagline": "Utilizare mai mare",
         "includes": [
           "De {multiple} ori utilizarea din Plus",
           "Rulează multe sarcini deodată",
@@ -660,7 +660,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella mai inteligentă, utilizare maximă",
+        "tagline": "Cea mai mare utilizare",
         "includes": [
           "De {multiple} ori utilizarea din Plus",
           "Modelele Stella incluse",
@@ -2357,7 +2357,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan Claude?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",
@@ -2421,7 +2421,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan ChatGPT?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",
@@ -2485,7 +2485,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan Gemini?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",

@@ -183,7 +183,7 @@ const GPU_RENTALS = "Sign in on any personal plan to rent cloud GPUs when availa
 const PRICING_MD = `${header(
   "Pricing — one budget for everything",
   "/pricing",
-  "Free on your own AI plan. Paid plans give you a smarter Stella and more usage.",
+  "Free on your own AI plan. Paid plans add more use, cloud tasks, live voice, and image, video, music and 3D.",
 )}
 ## Plans
 ${PLAN_ORDER.map((id) => `- **${PLAN_CATALOG[id].label}** — ${planPriceLabel(id)}, ${id === "free" ? "free with the ChatGPT, Claude or Gemini plan you already have; new accounts get a one-time free trial of Stella's models" : PLAN_CATALOG[id].tagline.toLowerCase()}. Includes: ${PLAN_CATALOG[id].includes.join("; ")}.`).join("\n")}
