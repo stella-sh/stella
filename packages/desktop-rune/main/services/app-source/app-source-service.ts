@@ -421,6 +421,8 @@ const COMMIT_AGENTS_DIR = "stella-commits";
 const CHANGE_TAG = "stella-change/";
 const CHANGE_TAG_PREFIX = `refs/tags/${CHANGE_TAG}`;
 const FORK_CHANGES_PREFIX = "refs/stella/fork-changes/";
+/** The revision of each change tag this computer last pushed: pushed once, not again after an older app puts back its own. */
+const CHANGE_PUSHED_PREFIX = "refs/stella/change-pushed/";
 const CHANGE_BASE_TRAILER = "Stella-Base:";
 const CHANGE_BASES_DIR = "stella-change-bases";
 const FORK_CHANGE_SCAN = 500;
@@ -7333,31 +7335,78 @@ export class AppSourceService {
       });
   }
 
+  /**
+   * Which of two tags for the same change (same name: the task that made it) is the one to keep. A task that goes on
+   * changing Stella on another computer tags its newer commit with the same name, so the later revision wins: the one
+   * whose commit comes after the other's, or, when neither does, the later tag (then the larger id) so every computer
+   * picks the same one. Before this, each computer put its own revision back over the other's on every sync and told
+   * the other, which did the same, until the server refused more pushes.
+   */
+  private async laterRevision(
+    cwd: string,
+    ours: { object: string; commit: string },
+    theirs: { object: string; commit: string },
+  ): Promise<"ours" | "theirs"> {
+    if (ours.commit === theirs.commit) return "ours";
+    if (await isAncestor(cwd, ours.commit, theirs.commit)) return "theirs";
+    if (await isAncestor(cwd, theirs.commit, ours.commit)) return "ours";
+    const dated = await git(cwd, ["for-each-ref", "--format=%(objectname) %(taggerdate:unix)", CHANGE_TAG_PREFIX, FORK_CHANGES_PREFIX]);
+    const when = new Map(dated.split("\n").map((line) => line.split(" ") as [string, string]));
+    const a = Number(when.get(ours.object) ?? 0);
+    const b = Number(when.get(theirs.object) ?? 0);
+    if (a !== b) return a > b ? "ours" : "theirs";
+    return ours.object >= theirs.object ? "ours" : "theirs";
+  }
+
   private async pushChangeTags(
     cwd: string,
     fork: ForkAccess,
     forkRef: string,
   ): Promise<boolean> {
-    // A change's tag names the computer that made it, so two computers that both tagged one change hold different
-    // tags for the same commit. Compared by tag, each put its own back over the other's on every sync, and told the
-    // other, which did the same, until the server refused more pushes. Compared by the commit it names, nothing moves.
     const format = "--format=%(refname)%00%(objectname)%00%(*objectname)";
     const own = await git(cwd, ["for-each-ref", `--merged=${forkRef}`, format, CHANGE_TAG_PREFIX]);
     if (!own) return false;
     const named = (line: string, prefix: string) => {
       const [name = "", object = "", peeled = ""] = line.split("\0");
-      return { name, object, key: `${name.slice(prefix.length)}\0${peeled || object}` };
+      return { name, object, commit: peeled || object, key: name.slice(prefix.length) };
     };
     const pushed = await git(cwd, ["for-each-ref", format, FORK_CHANGES_PREFIX]);
-    const onFork = new Set(
-      pushed.split("\n").filter(Boolean).map((line) => named(line, FORK_CHANGES_PREFIX).key),
+    const onFork = new Map(
+      pushed.split("\n").filter(Boolean).map((line) => {
+        const tag = named(line, FORK_CHANGES_PREFIX);
+        return [tag.key, tag] as const;
+      }),
     );
-    const tags = own
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => named(line, CHANGE_TAG_PREFIX))
-      .filter((tag) => !onFork.has(tag.key))
-      .map((tag) => [tag.name, tag.object] as [string, string]);
+    const sent = await git(cwd, ["for-each-ref", "--format=%(refname)%00%(objectname)", CHANGE_PUSHED_PREFIX]);
+    const pushedBefore = new Map(
+      sent.split("\n").filter(Boolean).map((line) => {
+        const [name = "", object = ""] = line.split("\0");
+        return [name.slice(CHANGE_PUSHED_PREFIX.length), object] as const;
+      }),
+    );
+    const tags: [string, string][] = [];
+    for (const tag of own.split("\n").filter(Boolean).map((line) => named(line, CHANGE_TAG_PREFIX))) {
+      const there = onFork.get(tag.key);
+      if (there?.commit === tag.commit) continue;
+      if (!there || (await this.laterRevision(cwd, tag, there)) === "ours") {
+        // A computer still on an older version puts its earlier revision back over ours on every sync; pushing ours
+        // again each time is the loop. This revision goes out once; a newer one goes out again.
+        if (there && pushedBefore.get(tag.key) === tag.object) continue;
+        tags.push([tag.name, tag.object]);
+        continue;
+      }
+      // The fork holds a later revision of this change: take it once this computer has its commit, never push ours.
+      if (!(await isAncestor(cwd, there.commit, "HEAD"))) continue;
+      // When it builds on ours, the change is both revisions: undo takes it back to where ours began.
+      if (await isAncestor(cwd, tag.commit, there.commit)) {
+        const start =
+          (await this.baseOf(cwd, tag.commit)) ??
+          (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${tag.commit}^1^{commit}`])).stdout.trim();
+        if (start) await this.writeChangeBase(cwd, there.commit, start);
+      }
+      await git(cwd, ["update-ref", tag.name, there.object, tag.object]);
+      this.options.log("app-source.change-tag-adopted", { change: tag.key.slice(0, 24) });
+    }
     if (tags.length === 0) return false;
     const said = await git(
       cwd,
@@ -7368,10 +7417,10 @@ export class AppSourceService {
     for (const [name, object] of tags) {
       const key = name.slice(CHANGE_TAG_PREFIX.length);
       await git(cwd, ["update-ref", `${FORK_CHANGES_PREFIX}${key}`, object]);
+      await git(cwd, ["update-ref", `${CHANGE_PUSHED_PREFIX}${key}`, object]);
     }
     return changedByPush(said);
   }
-
   private async hasOwnChanges(cwd: string) {
     if (!this.upstreamTracked) return false;
     const ahead = await gitRaw(cwd, ["rev-list", "--count", "--max-count=1", `${UPSTREAM_REF}..HEAD`]);
