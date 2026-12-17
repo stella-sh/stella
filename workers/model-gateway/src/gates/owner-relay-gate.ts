@@ -57,6 +57,7 @@ import {
   managedCancellationKey,
   type ManagedCancellationIdentity,
 } from "../managed-cancellation.js";
+import type { EffortTrail } from "../stable-prefix.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -182,10 +183,21 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS smart_conversations_seen
     ON smart_conversations(last_seen)`,
+  `CREATE TABLE IF NOT EXISTS effort_trails (
+    key TEXT PRIMARY KEY,
+    trail TEXT NOT NULL,
+    last_seen INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS effort_trails_seen
+    ON effort_trails(last_seen)`,
 ];
 
 const SMART_CONVERSATION_TTL_MS = 24 * HOUR_MS;
 const SMART_CONVERSATIONS_MAX = 2_000;
+
+/** OpenAI drops every cached prompt within 24 hours, so a trail untouched for longer protects nothing. */
+const EFFORT_TRAIL_TTL_MS = 24 * HOUR_MS;
+const EFFORT_TRAIL_TOUCH_MS = HOUR_MS;
 
 export type ConversationModel = "plan" | "lighter";
 
@@ -1178,6 +1190,34 @@ export class OwnerRelayGate extends DurableObject<Env> {
       );
     }
     return "plan";
+  }
+
+  async effortTrail(args: { key: string; now: number }): Promise<EffortTrail | null> {
+    const sql = this.ctx.storage.sql;
+    const row = sql
+      .exec<{ trail: string; last_seen: number }>(
+        "SELECT trail, last_seen FROM effort_trails WHERE key = ? AND last_seen > ?",
+        args.key,
+        args.now - EFFORT_TRAIL_TTL_MS,
+      )
+      .toArray()[0];
+    if (!row) return null;
+    if (args.now - row.last_seen > EFFORT_TRAIL_TOUCH_MS) {
+      sql.exec("UPDATE effort_trails SET last_seen = ? WHERE key = ?", args.now, args.key);
+    }
+    return JSON.parse(row.trail) as EffortTrail;
+  }
+
+  async keepEffortTrail(args: { key: string; trail: EffortTrail; now: number }): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    sql.exec(
+      `INSERT INTO effort_trails (key, trail, last_seen) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET trail = excluded.trail, last_seen = excluded.last_seen`,
+      args.key,
+      JSON.stringify(args.trail),
+      args.now,
+    );
+    sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", args.now - EFFORT_TRAIL_TTL_MS);
   }
 
   async releaseRelay(requestId: string): Promise<void> {
