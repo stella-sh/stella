@@ -76,7 +76,7 @@ export function MenuRow({ id, leading, icon, name, children, selected, disabled,
   return (
     <col w="full" radius={radius.lg} fill={selected ? k.on : undefined} shrink={false}>
       {line}
-      <row w="full" pl={TEXT_COLUMN - ACTION_INSET} pr={10} pb={6} mt={-4} gap={2} align="center">
+      <row w="full" pl={TEXT_COLUMN - ACTION_INSET} pr={10} pb={4} gap={2} align="center">
         {below}
       </row>
     </col>

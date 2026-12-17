@@ -175,7 +175,8 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
           <MenuText w={500} tone="strong">Stella</MenuText>
           {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
           {upgrade && !out ? (
-            <row shrink={false} onHover={(inside) => inside && preloadBillingScreen()}>
+            <row shrink={false} gap={2} align="center" onHover={(inside) => inside && preloadBillingScreen()}>
+              <MenuText tone="weaker">·</MenuText>
               <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
             </row>
           ) : null}
