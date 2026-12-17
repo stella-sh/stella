@@ -217,6 +217,264 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-17",
+    release: 116,
+    at: "2026-12-17T18:59:06.000Z",
+    title: "Every voice note plays",
+    summary: "Voice notes and audio in more formats now play on every computer, and AVIF pictures show everywhere in Stella.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Voice notes and audio", text: "Voice notes and audio in Ogg, Opus, WebM, M4A and MP3 now play on Mac, Windows and Linux, and show their waveform in chat." },
+      { title: "AVIF pictures", text: "AVIF pictures now show in chat, in Files and in Views." },
+    ],
+    more: ["Stella's own AI now runs on Muse Ember on every plan.", "When you send a message, it now lifts out of the message box and settles into the chat.", "A message you type right after Stella opens is no longer lost. Press Enter and it goes out as soon as the chat is ready.", "On Mac, Views that play video or open a web page no longer stay dark.", "Email, link and code fields no longer correct or capitalize what you type.", "When you use Stella in Japanese, kanji now appear in their Japanese form.", "A change to Stella that was started on an older version now goes in by itself if it still fits.", "Stella's graphics engine is newer."],
+    translations: {
+      es: {
+        title: "Todas las notas de voz se reproducen",
+        summary: "Las notas de voz y el audio en más formatos ya se reproducen en cualquier ordenador, y las imágenes AVIF se ven en toda Stella.",
+        highlights: [
+          { title: "Notas de voz y audio", text: "Las notas de voz y el audio en Ogg, Opus, WebM, M4A y MP3 ya se reproducen en Mac, Windows y Linux, y muestran su forma de onda en el chat." },
+          { title: "Imágenes AVIF", text: "Las imágenes AVIF ya se ven en el chat, en Archivos y en las Vistas." },
+        ],
+        more: ["La IA propia de Stella ahora funciona con Muse Ember en todos los planes.", "Al enviar un mensaje, ahora sale del cuadro de mensaje y se coloca en el chat.", "Lo que escribes nada más abrir Stella ya no se pierde. Pulsa Intro y se enviará en cuanto el chat esté listo.", "En Mac, las Vistas que reproducen vídeo o abren una página web ya no se quedan a oscuras.", "Los campos de correo, enlaces y códigos ya no corrigen ni ponen mayúsculas en lo que escribes.", "Si usas Stella en japonés, los kanji ahora aparecen en su forma japonesa.", "Un cambio en Stella que se empezó en una versión anterior ahora se aplica solo si sigue encajando.", "Stella usa un motor gráfico más reciente."],
+      },
+      fr: {
+        title: "Toutes les notes vocales se lisent",
+        summary: "Les notes vocales et l’audio se lisent désormais dans davantage de formats sur tous vos ordinateurs, et les images AVIF s’affichent partout dans Stella.",
+        highlights: [
+          { title: "Notes vocales et audio", text: "Les notes vocales et l’audio en Ogg, Opus, WebM, M4A et MP3 se lisent désormais sur Mac, Windows et Linux, avec leur forme d’onde dans la conversation." },
+          { title: "Images AVIF", text: "Les images AVIF s’affichent désormais dans les conversations, dans Fichiers et dans les Vues." },
+        ],
+        more: ["L’IA de Stella fonctionne désormais avec Muse Ember dans tous les forfaits.", "Quand vous envoyez un message, il quitte la zone de saisie et vient se placer dans la conversation.", "Un message tapé juste après l’ouverture de Stella n’est plus perdu. Appuyez sur Entrée et il part dès que la conversation est prête.", "Sur Mac, les Vues qui lisent une vidéo ou ouvrent une page web ne restent plus noires.", "Les champs d’adresse e-mail, de lien et de code ne corrigent plus ce que vous tapez et n’y ajoutent plus de majuscules.", "Quand vous utilisez Stella en japonais, les kanji s’affichent désormais dans leur forme japonaise.", "Une modification de Stella commencée sur une version antérieure s’installe désormais toute seule si elle convient toujours.", "Stella utilise un moteur graphique plus récent."],
+      },
+      de: {
+        title: "Jede Sprachnachricht wird abgespielt",
+        summary: "Sprachnachrichten und Audio laufen jetzt in mehr Formaten auf jedem Computer, und AVIF-Bilder werden überall in Stella angezeigt.",
+        highlights: [
+          { title: "Sprachnachrichten und Audio", text: "Sprachnachrichten und Audio in Ogg, Opus, WebM, M4A und MP3 laufen jetzt auf Mac, Windows und Linux und zeigen im Chat ihre Wellenform." },
+          { title: "AVIF-Bilder", text: "AVIF-Bilder werden jetzt im Chat, in „Dateien“ und in Ansichten angezeigt." },
+        ],
+        more: ["Stellas eigene KI läuft jetzt in jedem Tarif mit Muse Ember.", "Wenn du eine Nachricht sendest, löst sie sich jetzt aus dem Eingabefeld und setzt sich in den Chat.", "Was du direkt nach dem Öffnen von Stella tippst, geht nicht mehr verloren. Drück die Eingabetaste, und es wird gesendet, sobald der Chat bereit ist.", "Auf dem Mac bleiben Ansichten, die ein Video abspielen oder eine Webseite öffnen, nicht mehr dunkel.", "Felder für E-Mail-Adressen, Links und Codes korrigieren deine Eingabe nicht mehr und setzen keine Großbuchstaben mehr.", "Wenn du Stella auf Japanisch nutzt, erscheinen Kanji jetzt in ihrer japanischen Form.", "Eine Änderung an Stella, die in einer älteren Version begonnen wurde, wird jetzt von selbst übernommen, wenn sie noch passt.", "Stella nutzt eine neuere Grafik-Engine."],
+      },
+      it: {
+        title: "Ogni nota vocale si sente",
+        summary: "Le note vocali e l’audio ora si riproducono in più formati su ogni computer, e le immagini AVIF si vedono ovunque in Stella.",
+        highlights: [
+          { title: "Note vocali e audio", text: "Le note vocali e l’audio in Ogg, Opus, WebM, M4A e MP3 ora si riproducono su Mac, Windows e Linux e mostrano la forma d’onda nella chat." },
+          { title: "Immagini AVIF", text: "Le immagini AVIF ora si vedono nella chat, in File e nelle Viste." },
+        ],
+        more: ["L’IA di Stella ora usa Muse Ember in tutti i piani.", "Quando invii un messaggio, ora esce dalla casella del messaggio e prende posto nella chat.", "Un messaggio scritto subito dopo l’apertura di Stella non va più perso. Premi Invio e parte appena la chat è pronta.", "Su Mac, le Viste che riproducono un video o aprono una pagina web non restano più al buio.", "I campi per email, link e codici non correggono più quello che scrivi e non aggiungono maiuscole.", "Se usi Stella in giapponese, i kanji ora appaiono nella loro forma giapponese.", "Una modifica a Stella iniziata su una versione precedente ora si applica da sola se è ancora adatta.", "Stella usa un motore grafico più recente."],
+      },
+      pt: {
+        title: "Todo recado de voz toca",
+        summary: "Recados de voz e áudios em mais formatos agora tocam em qualquer computador, e imagens AVIF aparecem em toda a Stella.",
+        highlights: [
+          { title: "Recados de voz e áudio", text: "Recados de voz e áudios em Ogg, Opus, WebM, M4A e MP3 agora tocam no Mac, no Windows e no Linux e mostram a forma de onda na conversa." },
+          { title: "Imagens AVIF", text: "Imagens AVIF agora aparecem na conversa, em Arquivos e nas Visualizações." },
+        ],
+        more: ["A IA própria da Stella agora usa o Muse Ember em todos os planos.", "Ao enviar uma mensagem, ela agora sai da caixa de mensagem e se encaixa na conversa.", "Uma mensagem digitada logo depois de abrir a Stella não se perde mais. Pressione Enter e ela é enviada assim que a conversa estiver pronta.", "No Mac, Visualizações que tocam vídeo ou abrem uma página da web não ficam mais escuras.", "Os campos de e-mail, link e código não corrigem mais o que você digita nem colocam maiúsculas.", "Quando você usa a Stella em japonês, os kanji agora aparecem na forma japonesa.", "Uma mudança na Stella iniciada em uma versão anterior agora entra sozinha se ainda servir.", "A Stella usa um motor gráfico mais novo."],
+      },
+      nl: {
+        title: "Elk spraakbericht speelt af",
+        summary: "Spraakberichten en audio in meer formaten spelen nu af op elke computer, en AVIF-afbeeldingen zijn overal in Stella te zien.",
+        highlights: [
+          { title: "Spraakberichten en audio", text: "Spraakberichten en audio in Ogg, Opus, WebM, M4A en MP3 spelen nu af op Mac, Windows en Linux, en tonen hun golfvorm in de chat." },
+          { title: "AVIF-afbeeldingen", text: "AVIF-afbeeldingen zijn nu te zien in de chat, in Bestanden en in Weergaven." },
+        ],
+        more: ["Stella's eigen AI draait nu bij elk abonnement op Muse Ember.", "Als je een bericht verstuurt, komt het nu los uit het berichtvak en neemt het zijn plek in de chat in.", "Een bericht dat je typt vlak nadat Stella opent, gaat niet meer verloren. Druk op Enter en het wordt verstuurd zodra de chat klaar is.", "Op de Mac blijven Weergaven die video afspelen of een webpagina openen niet meer donker.", "Velden voor e-mail, links en codes verbeteren niet meer wat je typt en zetten er geen hoofdletters meer in.", "Gebruik je Stella in het Japans, dan verschijnen kanji nu in hun Japanse vorm.", "Een wijziging aan Stella die in een oudere versie is begonnen, wordt nu vanzelf toegepast als die nog past.", "Stella gebruikt een nieuwere grafische engine."],
+      },
+      ru: {
+        title: "Любое голосовое сообщение воспроизводится",
+        summary: "Голосовые сообщения и аудио в большем числе форматов теперь воспроизводятся на любом компьютере, а изображения AVIF видны во всей Stella.",
+        highlights: [
+          { title: "Голосовые сообщения и аудио", text: "Голосовые сообщения и аудио в Ogg, Opus, WebM, M4A и MP3 теперь воспроизводятся на Mac, Windows и Linux и показывают в чате форму волны." },
+          { title: "Изображения AVIF", text: "Изображения AVIF теперь видны в чате, в «Файлах» и в Представлениях." },
+        ],
+        more: ["Собственный ИИ Stella теперь работает на Muse Ember во всех тарифах.", "При отправке сообщение теперь поднимается из поля ввода и занимает своё место в чате.", "Сообщение, набранное сразу после запуска Stella, больше не теряется. Нажмите Enter, и оно уйдёт, как только чат будет готов.", "На Mac Представления, которые показывают видео или открывают веб-страницу, больше не остаются тёмными.", "В полях для почты, ссылок и кодов больше не исправляется ввод и не ставятся заглавные буквы.", "Если вы пользуетесь Stella на японском, кандзи теперь выглядят по-японски.", "Изменение Stella, начатое в более старой версии, теперь применяется само, если оно по-прежнему подходит.", "В Stella обновлён графический движок."],
+      },
+      ja: {
+        title: "どのボイスメモも再生できます",
+        summary: "より多くの形式のボイスメモと音声がどのパソコンでも再生でき、AVIF 画像も Stella のどこでも表示されます。",
+        highlights: [
+          { title: "ボイスメモと音声", text: "Ogg、Opus、WebM、M4A、MP3 のボイスメモと音声が Mac、Windows、Linux で再生でき、チャットに波形が表示されます。" },
+          { title: "AVIF 画像", text: "AVIF 画像がチャット、「ファイル」、ビューで表示されるようになりました。" },
+        ],
+        more: ["Stella独自のAIは、すべてのプランでMuse Emberを使うようになりました。", "メッセージを送信すると、入力欄から浮き上がってチャットの中に収まるようになりました。", "Stella を開いた直後に入力したメッセージが消えなくなりました。Enter を押せば、チャットの準備ができ次第送信されます。", "Mac で、動画を再生したり Web ページを開いたりするビューが暗いままになる問題を解消しました。", "メールアドレス、リンク、コードの入力欄で、入力した文字が自動で修正されたり大文字になったりしなくなりました。", "Stella を日本語で使うと、漢字が日本の字形で表示されるようになりました。", "以前のバージョンで作り始めた Stella への変更も、今のバージョンに合えば自動で適用されます。", "Stella のグラフィックエンジンが新しくなりました。"],
+      },
+      "zh-Hans": {
+        title: "每条语音都能播放",
+        summary: "更多格式的语音和音频现在可在每台电脑上播放，AVIF 图片也能在 Stella 各处显示。",
+        highlights: [
+          { title: "语音和音频", text: "Ogg、Opus、WebM、M4A 和 MP3 格式的语音和音频现在可在 Mac、Windows 和 Linux 上播放，并在聊天中显示波形。" },
+          { title: "AVIF 图片", text: "AVIF 图片现在可以在聊天、“文件”和视图中显示。" },
+        ],
+        more: ["Stella 自带的 AI 现在在所有套餐中都使用 Muse Ember。", "发送消息时，消息会从输入框中升起，落到聊天里。", "刚打开 Stella 时输入的消息不会再丢失。按下回车，聊天准备好后就会发出。", "在 Mac 上，播放视频或打开网页的视图不再一片漆黑。", "邮箱、链接和代码输入框不再自动更正或改成大写。", "使用日语界面时，汉字现在会以日文字形显示。", "在旧版本上开始的 Stella 改动，只要仍然适用，现在会自动生效。", "Stella 的图形引擎已更新。"],
+      },
+      "zh-Hant": {
+        title: "每則語音都能播放",
+        summary: "更多格式的語音和音訊現在可在每台電腦上播放，AVIF 圖片也能在 Stella 各處顯示。",
+        highlights: [
+          { title: "語音和音訊", text: "Ogg、Opus、WebM、M4A 和 MP3 格式的語音和音訊現在可在 Mac、Windows 和 Linux 上播放，並在聊天中顯示波形。" },
+          { title: "AVIF 圖片", text: "AVIF 圖片現在可以在聊天、「檔案」和檢視中顯示。" },
+        ],
+        more: ["Stella 內建的 AI 現在在所有方案中都使用 Muse Ember。", "傳送訊息時，訊息會從輸入框中升起，落到聊天裡。", "剛開啟 Stella 時輸入的訊息不會再遺失。按下 Enter，聊天準備好後就會送出。", "在 Mac 上，播放影片或開啟網頁的檢視不再一片漆黑。", "電子郵件、連結和代碼輸入框不再自動更正或改成大寫。", "使用日文介面時，漢字現在會以日文字形顯示。", "在舊版本上開始的 Stella 變更，只要仍然適用，現在會自動生效。", "Stella 的圖形引擎已更新。"],
+      },
+      ko: {
+        title: "모든 음성 메모를 재생해요",
+        summary: "더 많은 형식의 음성 메모와 오디오를 모든 컴퓨터에서 재생하고, AVIF 사진도 Stella 어디서나 볼 수 있어요.",
+        highlights: [
+          { title: "음성 메모와 오디오", text: "Ogg, Opus, WebM, M4A, MP3 음성 메모와 오디오를 이제 Mac, Windows, Linux에서 재생할 수 있고, 채팅에 파형이 표시돼요." },
+          { title: "AVIF 사진", text: "이제 채팅, 파일, 뷰에서 AVIF 사진을 볼 수 있어요." },
+        ],
+        more: ["이제 모든 요금제에서 Stella의 자체 AI가 Muse Ember로 작동합니다.", "메시지를 보내면 이제 입력창에서 떠올라 채팅 속 자리로 들어가요.", "Stella를 열자마자 입력한 메시지가 더 이상 사라지지 않아요. Enter를 누르면 채팅이 준비되는 대로 전송돼요.", "Mac에서 동영상을 재생하거나 웹페이지를 여는 뷰가 더 이상 어둡게 남지 않아요.", "이메일, 링크, 코드 입력란에서 입력한 내용이 자동으로 수정되거나 대문자로 바뀌지 않아요.", "Stella를 일본어로 사용하면 한자가 일본식 글자 모양으로 표시돼요.", "이전 버전에서 시작한 Stella 변경도 아직 맞으면 이제 저절로 적용돼요.", "Stella의 그래픽 엔진이 더 새로워졌어요."],
+      },
+      pl: {
+        title: "Każda wiadomość głosowa się odtwarza",
+        summary: "Wiadomości głosowe i dźwięk w większej liczbie formatów odtwarzają się teraz na każdym komputerze, a obrazy AVIF widać w całej Stelli.",
+        highlights: [
+          { title: "Wiadomości głosowe i dźwięk", text: "Wiadomości głosowe i dźwięk w formatach Ogg, Opus, WebM, M4A i MP3 odtwarzają się teraz na Macu, w Windows i Linuksie, a w czacie widać ich przebieg." },
+          { title: "Obrazy AVIF", text: "Obrazy AVIF widać teraz w czacie, w Plikach i w Widokach." },
+        ],
+        more: ["Własna AI Stelli działa teraz na Muse Ember w każdym planie.", "Wysłana wiadomość unosi się teraz z pola wiadomości i zajmuje swoje miejsce w czacie.", "Wiadomość wpisana zaraz po otwarciu Stelli już nie ginie. Naciśnij Enter, a zostanie wysłana, gdy tylko czat będzie gotowy.", "Na Macu Widoki, które odtwarzają wideo lub otwierają stronę internetową, nie pozostają już ciemne.", "Pola na e-mail, linki i kody nie poprawiają już wpisywanego tekstu ani nie wstawiają wielkich liter.", "Gdy używasz Stelli po japońsku, znaki kanji mają teraz japońską formę.", "Zmiana w Stelli rozpoczęta w starszej wersji wchodzi teraz sama, jeśli nadal pasuje.", "Stella ma nowszy silnik graficzny."],
+      },
+      sv: {
+        title: "Alla röstmeddelanden spelas upp",
+        summary: "Röstmeddelanden och ljud i fler format spelas nu upp på alla datorer, och AVIF-bilder visas överallt i Stella.",
+        highlights: [
+          { title: "Röstmeddelanden och ljud", text: "Röstmeddelanden och ljud i Ogg, Opus, WebM, M4A och MP3 spelas nu upp på Mac, Windows och Linux och visar sin vågform i chatten." },
+          { title: "AVIF-bilder", text: "AVIF-bilder visas nu i chatten, i Filer och i Vyer." },
+        ],
+        more: ["Stellas egen AI körs nu på Muse Ember i alla planer.", "När du skickar ett meddelande lyfter det nu ur meddelandefältet och landar i chatten.", "Ett meddelande du skriver direkt när Stella öppnas försvinner inte längre. Tryck på Enter så skickas det så fort chatten är redo.", "På Mac förblir Vyer som spelar upp video eller öppnar en webbsida inte längre mörka.", "Fält för e-post, länkar och koder rättar inte längre det du skriver och lägger inte till versaler.", "När du använder Stella på japanska visas kanji nu i sin japanska form.", "En ändring i Stella som påbörjades i en äldre version går nu in av sig själv om den fortfarande passar.", "Stella har en nyare grafikmotor."],
+      },
+      nb: {
+        title: "Alle talemeldinger spilles av",
+        summary: "Talemeldinger og lyd i flere formater spilles nå av på alle datamaskiner, og AVIF-bilder vises overalt i Stella.",
+        highlights: [
+          { title: "Talemeldinger og lyd", text: "Talemeldinger og lyd i Ogg, Opus, WebM, M4A og MP3 spilles nå av på Mac, Windows og Linux og viser bølgeformen i chatten." },
+          { title: "AVIF-bilder", text: "AVIF-bilder vises nå i chatten, i Filer og i Visninger." },
+        ],
+        more: ["Stellas egen KI kjører nå på Muse Ember i alle abonnementer.", "Når du sender en melding, løfter den seg nå ut av meldingsfeltet og lander i chatten.", "En melding du skriver rett etter at Stella åpnes, går ikke lenger tapt. Trykk Enter, så sendes den så snart chatten er klar.", "På Mac forblir ikke Visninger som spiller av video eller åpner en nettside mørke lenger.", "Felt for e-post, lenker og koder retter ikke lenger det du skriver og setter ikke inn store bokstaver.", "Når du bruker Stella på japansk, vises kanji nå i japansk form.", "En endring i Stella som ble påbegynt i en eldre versjon, går nå inn av seg selv hvis den fortsatt passer.", "Stella har en nyere grafikkmotor."],
+      },
+      da: {
+        title: "Alle talebeskeder kan afspilles",
+        summary: "Talebeskeder og lyd i flere formater afspilles nu på alle computere, og AVIF-billeder vises overalt i Stella.",
+        highlights: [
+          { title: "Talebeskeder og lyd", text: "Talebeskeder og lyd i Ogg, Opus, WebM, M4A og MP3 afspilles nu på Mac, Windows og Linux og viser deres bølgeform i chatten." },
+          { title: "AVIF-billeder", text: "AVIF-billeder vises nu i chatten, i Filer og i Visninger." },
+        ],
+        more: ["Stellas egen AI kører nu på Muse Ember på alle abonnementer.", "Når du sender en besked, løfter den sig nu ud af beskedfeltet og lander i chatten.", "En besked, du skriver, lige efter Stella åbner, går ikke længere tabt. Tryk på Enter, så sendes den, så snart chatten er klar.", "På Mac forbliver Visninger, der afspiller video eller åbner en webside, ikke længere mørke.", "Felter til e-mail, links og koder retter ikke længere det, du skriver, og sætter ikke store bogstaver ind.", "Når du bruger Stella på japansk, vises kanji nu i deres japanske form.", "En ændring i Stella, der blev påbegyndt i en ældre version, går nu ind af sig selv, hvis den stadig passer.", "Stella har en nyere grafikmotor."],
+      },
+      fi: {
+        title: "Jokainen ääniviesti toistuu",
+        summary: "Ääniviestit ja äänitiedostot toistuvat nyt useammissa muodoissa jokaisella tietokoneella, ja AVIF-kuvat näkyvät kaikkialla Stellassa.",
+        highlights: [
+          { title: "Ääniviestit ja ääni", text: "Ogg-, Opus-, WebM-, M4A- ja MP3-muotoiset ääniviestit ja äänitiedostot toistuvat nyt Macissa, Windowsissa ja Linuxissa, ja keskustelussa näkyy niiden aaltomuoto." },
+          { title: "AVIF-kuvat", text: "AVIF-kuvat näkyvät nyt keskustelussa, Tiedostoissa ja Näkymissä." },
+        ],
+        more: ["Stellan oma tekoäly käyttää nyt Muse Emberiä kaikissa tilauksissa.", "Kun lähetät viestin, se nousee nyt viestikentästä ja asettuu paikalleen keskusteluun.", "Heti Stellan avaamisen jälkeen kirjoitettu viesti ei enää katoa. Paina Enter, niin se lähtee heti, kun keskustelu on valmis.", "Macissa Näkymät, jotka toistavat videota tai avaavat verkkosivun, eivät enää jää pimeiksi.", "Sähköposti-, linkki- ja koodikentät eivät enää korjaa kirjoittamaasi eivätkä lisää isoja kirjaimia.", "Kun käytät Stellaa japaniksi, kanjit näkyvät nyt japanilaisessa muodossaan.", "Vanhemmalla versiolla aloitettu muutos Stellaan otetaan nyt käyttöön itsestään, jos se sopii edelleen.", "Stellassa on uudempi grafiikkamoottori."],
+      },
+      cs: {
+        title: "Přehraje se každá hlasovka",
+        summary: "Hlasové zprávy a zvuk ve více formátech se teď přehrají na každém počítači a obrázky AVIF se zobrazují všude ve Stelle.",
+        highlights: [
+          { title: "Hlasové zprávy a zvuk", text: "Hlasové zprávy a zvuk ve formátech Ogg, Opus, WebM, M4A a MP3 se teď přehrají na Macu, ve Windows i v Linuxu a v chatu ukazují svůj průběh." },
+          { title: "Obrázky AVIF", text: "Obrázky AVIF se teď zobrazují v chatu, v Souborech i v Zobrazeních." },
+        ],
+        more: ["Vlastní AI Stelly teď ve všech plánech běží na Muse Ember.", "Odeslaná zpráva se teď zvedne z pole pro zprávu a usadí se v chatu.", "Zpráva napsaná hned po otevření Stelly se už neztratí. Stiskněte Enter a odešle se, jakmile bude chat připravený.", "Na Macu už Zobrazení, která přehrávají video nebo otevírají webovou stránku, nezůstávají tmavá.", "Pole pro e-mail, odkazy a kódy už neopravují, co píšete, ani nepřidávají velká písmena.", "Když používáte Stellu v japonštině, znaky kandži se teď zobrazují v japonské podobě.", "Změna Stelly rozpracovaná ve starší verzi se teď použije sama, pokud stále vyhovuje.", "Stella má novější grafický engine."],
+      },
+      el: {
+        title: "Κάθε ηχητικό μήνυμα παίζει",
+        summary: "Ηχητικά μηνύματα και ήχος σε περισσότερες μορφές παίζουν πλέον σε κάθε υπολογιστή, και οι εικόνες AVIF εμφανίζονται παντού στη Stella.",
+        highlights: [
+          { title: "Ηχητικά μηνύματα και ήχος", text: "Ηχητικά μηνύματα και ήχος σε Ogg, Opus, WebM, M4A και MP3 παίζουν πλέον σε Mac, Windows και Linux και δείχνουν την κυματομορφή τους στη συνομιλία." },
+          { title: "Εικόνες AVIF", text: "Οι εικόνες AVIF εμφανίζονται πλέον στη συνομιλία, στα Αρχεία και στις Προβολές." },
+        ],
+        more: ["Η τεχνητή νοημοσύνη της Stella λειτουργεί πλέον με το Muse Ember σε όλα τα προγράμματα.", "Όταν στέλνεις ένα μήνυμα, πλέον σηκώνεται από το πεδίο μηνύματος και παίρνει τη θέση του στη συνομιλία.", "Ένα μήνυμα που γράφεις αμέσως μόλις ανοίξει η Stella δεν χάνεται πια. Πάτησε Enter και φεύγει μόλις η συνομιλία είναι έτοιμη.", "Στο Mac, οι Προβολές που παίζουν βίντεο ή ανοίγουν ιστοσελίδα δεν μένουν πια σκοτεινές.", "Τα πεδία για email, συνδέσμους και κωδικούς δεν διορθώνουν πια ό,τι γράφεις ούτε βάζουν κεφαλαία.", "Όταν χρησιμοποιείς τη Stella στα ιαπωνικά, τα κάντζι εμφανίζονται πλέον στην ιαπωνική τους μορφή.", "Μια αλλαγή στη Stella που ξεκίνησε σε παλιότερη έκδοση εφαρμόζεται πλέον μόνη της, αν εξακολουθεί να ταιριάζει.", "Η Stella έχει νεότερη μηχανή γραφικών."],
+      },
+      tr: {
+        title: "Her sesli not çalıyor",
+        summary: "Daha fazla biçimdeki sesli notlar ve ses dosyaları artık her bilgisayarda çalıyor, AVIF resimler de Stella’nın her yerinde görünüyor.",
+        highlights: [
+          { title: "Sesli notlar ve ses", text: "Ogg, Opus, WebM, M4A ve MP3 biçimindeki sesli notlar ve ses dosyaları artık Mac, Windows ve Linux’ta çalıyor ve sohbette dalga biçimlerini gösteriyor." },
+          { title: "AVIF resimler", text: "AVIF resimler artık sohbette, Dosyalar’da ve Görünümler’de görünüyor." },
+        ],
+        more: ["Stella'nın kendi yapay zekâsı artık tüm planlarda Muse Ember ile çalışıyor.", "Gönderdiğiniz mesaj artık mesaj kutusundan yükselip sohbetteki yerine yerleşiyor.", "Stella açılır açılmaz yazdığınız mesaj artık kaybolmuyor. Enter’a basın, sohbet hazır olur olmaz gönderilsin.", "Mac’te video oynatan veya web sayfası açan Görünümler artık karanlık kalmıyor.", "E-posta, bağlantı ve kod alanları artık yazdıklarınızı düzeltmiyor veya büyük harfe çevirmiyor.", "Stella’yı Japonca kullandığınızda kanjiler artık Japonca biçimiyle görünüyor.", "Stella’da eski bir sürümde başlatılan bir değişiklik, hâlâ uyuyorsa artık kendiliğinden uygulanıyor.", "Stella’nın grafik motoru yenilendi."],
+      },
+      ro: {
+        title: "Orice mesaj vocal se aude",
+        summary: "Mesajele vocale și sunetul în mai multe formate se redau acum pe orice computer, iar imaginile AVIF apar peste tot în Stella.",
+        highlights: [
+          { title: "Mesaje vocale și audio", text: "Mesajele vocale și sunetul în format Ogg, Opus, WebM, M4A și MP3 se redau acum pe Mac, Windows și Linux și își arată forma de undă în conversație." },
+          { title: "Imagini AVIF", text: "Imaginile AVIF apar acum în conversație, în Fișiere și în Vizualizări." },
+        ],
+        more: ["AI-ul propriu al Stellei rulează acum pe Muse Ember în toate planurile.", "Când trimiți un mesaj, acesta se ridică acum din caseta de mesaj și își ocupă locul în conversație.", "Un mesaj scris imediat după ce se deschide Stella nu se mai pierde. Apasă Enter și pleacă imediat ce conversația este gata.", "Pe Mac, Vizualizările care redau video sau deschid o pagină web nu mai rămân întunecate.", "Câmpurile pentru e-mail, linkuri și coduri nu mai corectează ce scrii și nu mai pun majuscule.", "Când folosești Stella în japoneză, caracterele kanji apar acum în forma lor japoneză.", "O modificare a Stellei începută într-o versiune mai veche se aplică acum singură dacă încă se potrivește.", "Stella are un motor grafic mai nou."],
+      },
+      hu: {
+        title: "Minden hangüzenet lejátszható",
+        summary: "A hangüzenetek és hangfájlok mostantól több formátumban is lejátszhatók minden számítógépen, az AVIF-képek pedig mindenhol megjelennek a Stellában.",
+        highlights: [
+          { title: "Hangüzenetek és hangfájlok", text: "Az Ogg, Opus, WebM, M4A és MP3 formátumú hangüzenetek és hangfájlok mostantól Macen, Windowson és Linuxon is lejátszhatók, és a beszélgetésben látszik a hullámformájuk." },
+          { title: "AVIF-képek", text: "Az AVIF-képek mostantól megjelennek a beszélgetésben, a Fájlokban és a Nézetekben." },
+        ],
+        more: ["A Stella saját MI-je mostantól minden csomagban a Muse Emberrel működik.", "Amikor elküldesz egy üzenetet, az mostantól kiemelkedik az üzenetmezőből, és a helyére kerül a beszélgetésben.", "A Stella megnyitása után azonnal beírt üzenet többé nem vész el. Nyomd meg az Entert, és elmegy, amint a beszélgetés készen áll.", "Macen a videót lejátszó vagy weboldalt megnyitó Nézetek többé nem maradnak sötétek.", "Az e-mail-, link- és kódmezők többé nem javítják ki és nem írják nagybetűsre, amit beírsz.", "Ha japánul használod a Stellát, a kandzsik mostantól japán alakjukban jelennek meg.", "A Stella egy régebbi verzión megkezdett módosítása mostantól magától életbe lép, ha még illik hozzá.", "A Stella újabb grafikus motort kapott."],
+      },
+      ar: {
+        title: "كل ملاحظة صوتية تعمل",
+        summary: "أصبحت الملاحظات الصوتية والمقاطع الصوتية بصيغ أكثر تعمل على كل كمبيوتر، وتظهر صور AVIF في كل مكان في Stella.",
+        highlights: [
+          { title: "الملاحظات الصوتية والصوت", text: "أصبحت الملاحظات الصوتية والمقاطع الصوتية بصيغ Ogg وOpus وWebM وM4A وMP3 تعمل على Mac وWindows وLinux، ويظهر شكل موجتها في المحادثة." },
+          { title: "صور AVIF", text: "تظهر صور AVIF الآن في المحادثة وفي الملفات وفي العروض." },
+        ],
+        more: ["يعمل ذكاء Stella الاصطناعي الخاص الآن بنموذج Muse Ember في جميع الخطط.", "عند إرسال رسالة، ترتفع الآن من مربع الرسالة وتستقر في مكانها في المحادثة.", "لم تعد الرسالة التي تكتبها فور فتح Stella تضيع. اضغط Enter وستُرسل بمجرد أن تصبح المحادثة جاهزة.", "على Mac، لم تعد العروض التي تشغّل فيديو أو تفتح صفحة ويب تبقى معتمة.", "لم تعد حقول البريد الإلكتروني والروابط والرموز تصحّح ما تكتبه أو تضيف أحرفًا كبيرة.", "عند استخدام Stella باليابانية، تظهر رموز الكانجي الآن بشكلها الياباني.", "أي تغيير في Stella بدأ على إصدار أقدم يُطبَّق الآن تلقائيًا إذا كان لا يزال مناسبًا.", "حصلت Stella على محرك رسومات أحدث."],
+      },
+      hi: {
+        title: "हर वॉइस नोट अब चलता है",
+        summary: "ज़्यादा फ़ॉर्मैट के वॉइस नोट और ऑडियो अब हर कंप्यूटर पर चलते हैं, और AVIF तस्वीरें Stella में हर जगह दिखती हैं।",
+        highlights: [
+          { title: "वॉइस नोट और ऑडियो", text: "Ogg, Opus, WebM, M4A और MP3 वाले वॉइस नोट और ऑडियो अब Mac, Windows और Linux पर चलते हैं और चैट में उनका वेवफ़ॉर्म दिखता है।" },
+          { title: "AVIF तस्वीरें", text: "AVIF तस्वीरें अब चैट, फ़ाइलों और व्यू में दिखती हैं।" },
+        ],
+        more: ["Stella का अपना AI अब हर प्लान पर Muse Ember से चलता है।", "मैसेज भेजने पर अब वह मैसेज बॉक्स से उठकर चैट में अपनी जगह पर आ जाता है।", "Stella खुलते ही लिखा गया मैसेज अब नहीं खोता। Enter दबाएँ और चैट तैयार होते ही वह चला जाएगा।", "Mac पर वीडियो चलाने या वेब पेज खोलने वाले व्यू अब काले नहीं रहते।", "ईमेल, लिंक और कोड वाले बॉक्स अब आपके लिखे को अपने आप ठीक या बड़े अक्षरों में नहीं बदलते।", "Stella को जापानी में इस्तेमाल करने पर कांजी अब जापानी रूप में दिखते हैं।", "पुराने वर्शन पर शुरू किया गया Stella का बदलाव अब अपने आप लागू हो जाता है, अगर वह अब भी ठीक बैठता हो।", "Stella का ग्राफ़िक्स इंजन अब नया है।"],
+      },
+      id: {
+        title: "Semua pesan suara bisa diputar",
+        summary: "Pesan suara dan audio dalam lebih banyak format kini bisa diputar di semua komputer, dan gambar AVIF tampil di seluruh Stella.",
+        highlights: [
+          { title: "Pesan suara dan audio", text: "Pesan suara dan audio berformat Ogg, Opus, WebM, M4A, dan MP3 kini bisa diputar di Mac, Windows, dan Linux, serta menampilkan bentuk gelombangnya di obrolan." },
+          { title: "Gambar AVIF", text: "Gambar AVIF kini tampil di obrolan, di File, dan di Tampilan." },
+        ],
+        more: ["AI milik Stella kini memakai Muse Ember di semua paket.", "Saat Anda mengirim pesan, kini pesan itu terangkat dari kotak pesan dan menempati posisinya di obrolan.", "Pesan yang Anda ketik tepat setelah Stella terbuka tidak lagi hilang. Tekan Enter dan pesan terkirim begitu obrolan siap.", "Di Mac, Tampilan yang memutar video atau membuka halaman web tidak lagi tetap gelap.", "Kolom email, tautan, dan kode tidak lagi mengoreksi atau mengubah huruf yang Anda ketik menjadi kapital.", "Saat Anda memakai Stella dalam bahasa Jepang, kanji kini tampil dalam bentuk Jepangnya.", "Perubahan pada Stella yang dimulai di versi lama kini diterapkan sendiri jika masih cocok.", "Mesin grafis Stella kini lebih baru."],
+      },
+      vi: {
+        title: "Ghi âm nào cũng phát được",
+        summary: "Ghi âm và âm thanh ở nhiều định dạng hơn giờ phát được trên mọi máy tính, còn ảnh AVIF hiển thị ở mọi nơi trong Stella.",
+        highlights: [
+          { title: "Ghi âm và âm thanh", text: "Ghi âm và âm thanh định dạng Ogg, Opus, WebM, M4A và MP3 giờ phát được trên Mac, Windows và Linux, đồng thời hiện dạng sóng trong cuộc trò chuyện." },
+          { title: "Ảnh AVIF", text: "Ảnh AVIF giờ hiển thị trong cuộc trò chuyện, trong Tệp và trong Chế độ xem." },
+        ],
+        more: ["AI riêng của Stella giờ chạy bằng Muse Ember trên mọi gói.", "Khi bạn gửi tin nhắn, tin nhắn giờ nhấc lên khỏi ô tin nhắn rồi vào đúng chỗ trong cuộc trò chuyện.", "Tin nhắn bạn gõ ngay khi Stella vừa mở không còn bị mất. Nhấn Enter và tin sẽ được gửi ngay khi cuộc trò chuyện sẵn sàng.", "Trên Mac, các Chế độ xem phát video hoặc mở trang web không còn bị tối đen.", "Các ô email, liên kết và mã không còn tự sửa hay viết hoa nội dung bạn gõ.", "Khi bạn dùng Stella bằng tiếng Nhật, chữ kanji giờ hiển thị đúng dạng tiếng Nhật.", "Thay đổi với Stella được bắt đầu trên phiên bản cũ giờ tự áp dụng nếu vẫn còn phù hợp.", "Stella có công cụ đồ họa mới hơn."],
+      },
+      th: {
+        title: "เล่นข้อความเสียงได้ทุกอัน",
+        summary: "ข้อความเสียงและไฟล์เสียงหลายรูปแบบขึ้นเล่นได้บนคอมพิวเตอร์ทุกเครื่อง และรูป AVIF แสดงได้ทุกที่ใน Stella",
+        highlights: [
+          { title: "ข้อความเสียงและไฟล์เสียง", text: "ข้อความเสียงและไฟล์เสียงแบบ Ogg, Opus, WebM, M4A และ MP3 เล่นได้แล้วบน Mac, Windows และ Linux พร้อมแสดงรูปคลื่นเสียงในแชต" },
+          { title: "รูป AVIF", text: "รูป AVIF แสดงได้แล้วในแชต ในไฟล์ และในมุมมอง" },
+        ],
+        more: ["AI ของ Stella เองใช้ Muse Ember ในทุกแพ็กเกจแล้ว", "เมื่อส่งข้อความ ข้อความจะลอยขึ้นจากช่องข้อความแล้วเข้าที่ในแชต", "ข้อความที่พิมพ์ทันทีหลังเปิด Stella จะไม่หายอีกต่อไป กด Enter แล้วข้อความจะถูกส่งทันทีที่แชตพร้อม", "บน Mac มุมมองที่เล่นวิดีโอหรือเปิดหน้าเว็บจะไม่มืดค้างอีกต่อไป", "ช่องอีเมล ลิงก์ และรหัสจะไม่แก้คำหรือเปลี่ยนเป็นตัวพิมพ์ใหญ่ให้เองอีกต่อไป", "เมื่อใช้ Stella เป็นภาษาญี่ปุ่น ตัวคันจิจะแสดงในรูปแบบญี่ปุ่น", "การปรับแต่ง Stella ที่เริ่มไว้ในเวอร์ชันเก่าจะมีผลเองถ้ายังเข้ากันได้", "เอนจินกราฟิกของ Stella ใหม่ขึ้น"],
+      },
+      he: {
+        title: "כל הודעה קולית מתנגנת",
+        summary: "הודעות קוליות ושמע ביותר פורמטים מתנגנים עכשיו בכל מחשב, ותמונות AVIF מוצגות בכל מקום ב-Stella.",
+        highlights: [
+          { title: "הודעות קוליות ושמע", text: "הודעות קוליות ושמע בפורמטים Ogg, Opus, WebM, M4A ו-MP3 מתנגנים עכשיו ב-Mac, ב-Windows וב-Linux, ומציגים את צורת הגל שלהם בצ׳אט." },
+          { title: "תמונות AVIF", text: "תמונות AVIF מוצגות עכשיו בצ׳אט, בקבצים ובתצוגות." },
+        ],
+        more: ["ה-AI של Stella פועל עכשיו על Muse Ember בכל התוכניות.", "כששולחים הודעה, היא מתרוממת עכשיו מתיבת ההודעה ומתיישבת במקומה בצ׳אט.", "הודעה שמקלידים מיד אחרי ש-Stella נפתחת כבר לא הולכת לאיבוד. לחיצה על Enter תשלח אותה ברגע שהצ׳אט מוכן.", "ב-Mac, תצוגות שמנגנות וידאו או פותחות דף אינטרנט כבר לא נשארות חשוכות.", "שדות של אימייל, קישורים וקודים כבר לא מתקנים את מה שמקלידים ולא מוסיפים אותיות גדולות.", "כשמשתמשים ב-Stella ביפנית, תווי קאנג׳י מופיעים עכשיו בצורתם היפנית.", "שינוי ב-Stella שהתחיל בגרסה ישנה יותר נכנס עכשיו לבד אם הוא עדיין מתאים.", "מנוע הגרפיקה של Stella חדש יותר."],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
     release: 115,
     at: "2026-12-17T06:29:06.918Z",
     title: "A new Account menu",
