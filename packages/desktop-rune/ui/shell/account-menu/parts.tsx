@@ -50,7 +50,7 @@ export function MenuAction({ id, children, label, icon, disabled, onPress }: { i
   return (
     <row id={id} role="button" label={label ?? children} focusable focusRing={focusRingFor(k.t)} h={26} px={ACTION_INSET} gap={6} align="center" justify="center" radius={radius.md} hoverFill={k.hover} opacity={disabled ? 0.5 : 1} disabled={disabled} onPress={onPress} shrink={false}>
       {icon}
-      <MenuText w={500} tone="strong">{children}</MenuText>
+      <MenuText w={500} tone="base">{children}</MenuText>
     </row>
   );
 }
@@ -63,20 +63,22 @@ export const TEXT_COLUMN = 40;
 export function MenuRow({ id, leading, icon, name, children, selected, disabled, label, onPress, trailing, below }: { id?: string; leading?: ReactNode; icon?: IconData; name?: string; children?: ReactNode; selected?: boolean; disabled?: boolean; label?: string; onPress?: () => void; trailing?: ReactNode; below?: ReactNode }) {
   const k = useMenuInk();
   const pressable = Boolean(onPress) && !disabled;
+  const line = (
+    <row id={id} role={selected === undefined ? "button" : "menuitemradio"} checked={selected} label={label ?? name} focusable={pressable} focusRing={focusRingFor(k.t)} w="full" h={MENU_ROW_H} px={10} gap={10} align="center" radius={radius.lg} fill={selected && !below ? k.on : undefined} hoverFill={selected || !pressable ? undefined : k.hover} disabled={disabled} onPress={pressable ? onPress : undefined} shrink={false}>
+      <box w={20} h={20} center shrink={false}>
+        {leading ?? (icon ? <Icon icon={icon} size={16} color={k.t.c.textWeak} /> : null)}
+      </box>
+      {children ?? <MenuText w={500} tone={disabled ? "weak" : "strong"} grow>{name}</MenuText>}
+      {trailing}
+    </row>
+  );
+  if (!below) return line;
   return (
-    <col id={id} role={selected === undefined ? "button" : "menuitemradio"} checked={selected} label={label ?? name} focusable={pressable} focusRing={focusRingFor(k.t)} w="full" radius={radius.lg} fill={selected ? k.on : undefined} hoverFill={selected || !pressable ? undefined : k.hover} disabled={disabled} onPress={pressable ? onPress : undefined} shrink={false}>
-      <row w="full" h={MENU_ROW_H} px={10} gap={10} align="center">
-        <box w={20} h={20} center shrink={false}>
-          {leading ?? (icon ? <Icon icon={icon} size={16} color={k.t.c.textWeak} /> : null)}
-        </box>
-        {children ?? <MenuText w={500} tone={disabled ? "weak" : "strong"} grow>{name}</MenuText>}
-        {trailing}
+    <col w="full" radius={radius.lg} fill={selected ? k.on : undefined} shrink={false}>
+      {line}
+      <row w="full" pl={TEXT_COLUMN - ACTION_INSET} pr={10} pb={6} mt={-4} gap={2} align="center">
+        {below}
       </row>
-      {below ? (
-        <row w="full" pl={TEXT_COLUMN - ACTION_INSET} pr={10} pb={6} mt={-4} gap={2} align="center">
-          {below}
-        </row>
-      ) : null}
     </col>
   );
 }
