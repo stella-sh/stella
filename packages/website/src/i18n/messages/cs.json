@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Jaký je rozdíl mezi Plus, Pro a Max?",
-          "a": "Všechny tři používají v chatu GPT-6.1 Terra a v úlohách DeepSeek V4.1 Flash. Pro nabízí 2,5× víc využití než Plus a zvládne spoustu úloh najednou; Max nabízí 5×. Jde o jeden rozpočet, takže to platí při jakémkoli poměru využití."
+          "a": "Všechny tři používají v chatu i v úlohách Muse Ember. Pro nabízí 2,5× víc využití než Plus a zvládne spoustu úloh najednou; Max nabízí 5×. Jde o jeden rozpočet, takže to platí při jakémkoli poměru využití."
         },
         {
           "q": "Co rozpočet pokrývá?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Co se stane, když se blížím limitu?",
-          "a": "Nové chaty se přepnou na lehčí model, dokud se limit neobnoví. Na 100 % se Stellou do té doby pozastaví, nebo si dokupte kredit navíc a pokračujte."
+          "a": "Až do 100 % se nic nemění. Pak se Stella pozastaví, dokud se limit neobnoví, nebo si dokupte kredit navíc a pokračujte."
         },
         {
           "q": "Počítají se do něj moje vlastní modely?",

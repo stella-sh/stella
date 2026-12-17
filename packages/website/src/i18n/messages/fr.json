@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Quelle différence entre Plus, Pro et Max ?",
-          "a": "Les trois utilisent GPT-6.1 Terra dans les conversations et DeepSeek V4.1 Flash pour les tâches. Pro offre 2,5 fois l’utilisation de Plus et lance plusieurs tâches en parallèle ; Max offre 5 fois plus. C’est un budget unique, donc ça vaut quelle que soit la façon dont vous l’utilisez."
+          "a": "Les trois utilisent Muse Ember dans les conversations et pour les tâches. Pro offre 2,5 fois l’utilisation de Plus et lance plusieurs tâches en parallèle ; Max offre 5 fois plus. C’est un budget unique, donc ça vaut quelle que soit la façon dont vous l’utilisez."
         },
         {
           "q": "Que couvre le budget ?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Que se passe-t-il près d’une limite ?",
-          "a": "Les nouvelles conversations passent sur un modèle plus léger jusqu’à la réinitialisation. À 100 %, Stella se met en pause jusque-là, sauf si vous ajoutez du crédit supplémentaire pour continuer."
+          "a": "Rien ne change avant 100 %. Stella se met alors en pause jusqu’à la réinitialisation, sauf si vous ajoutez du crédit supplémentaire pour continuer."
         },
         {
           "q": "Mes propres modèles sont-ils décomptés ?",

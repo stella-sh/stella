@@ -193,7 +193,7 @@ One budget pays for everything Stella runs for you:
 
 ${BUDGET_COVERS.map((item) => `- ${item}`).join("\n")}
 
-Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, Stella pauses until the reset; extra credit keeps it going. Model calls on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
+Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace usage across the month so one busy stretch can't use it all up. If you hit 100%, Stella pauses until the reset; extra credit keeps it going. Model calls on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
 
 ${GPU_RENTALS} Cloud workspaces still require a paid plan.
 

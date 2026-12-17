@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Che differenza c’è tra Plus, Pro e Max?",
-          "a": "Tutti e tre usano GPT-6.1 Terra in chat e DeepSeek V4.1 Flash nelle attività. Pro offre 2,5 volte l’utilizzo di Plus ed esegue più attività in parallelo; Max offre 5 volte tanto. È un unico budget, quindi vale qualunque sia il mix che usi."
+          "a": "Tutti e tre usano Muse Ember in chat e nelle attività. Pro offre 2,5 volte l’utilizzo di Plus ed esegue più attività in parallelo; Max offre 5 volte tanto. È un unico budget, quindi vale qualunque sia il mix che usi."
         },
         {
           "q": "Cosa copre il budget?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Cosa succede vicino a un limite?",
-          "a": "Le nuove chat passano a un modello più leggero finché il limite non si azzera. Al 100%, Stella si mette in pausa fino ad allora, oppure aggiungi credito extra per continuare."
+          "a": "Non cambia nulla fino al 100%. A quel punto Stella si mette in pausa finché il limite non si azzera, oppure aggiungi credito extra per continuare."
         },
         {
           "q": "I miei modelli contano?",

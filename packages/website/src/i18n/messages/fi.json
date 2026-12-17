@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Mitä eroa on Plussalla, Prolla ja Maxilla?",
-          "a": "Kaikki kolme käyttävät keskusteluissa GPT-6.1 Terraa ja tehtävissä DeepSeek V4.1 Flashia. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
+          "a": "Kaikki kolme käyttävät Muse Emberiä sekä keskusteluissa että tehtävissä. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
         },
         {
           "q": "Mitä budjetti kattaa?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Mitä tapahtuu, kun raja lähestyy?",
-          "a": "Uudet keskustelut vaihtavat kevyempään malliin, kunnes raja nollautuu. 100 %:ssa Stella pitää tauon siihen asti, tai voit jatkaa lisäsaldolla."
+          "a": "Mikään ei muutu ennen kuin 100 % täyttyy. Silloin Stella pitää tauon, kunnes raja nollautuu, tai voit jatkaa lisäsaldolla."
         },
         {
           "q": "Kuluttavatko omat mallini budjettia?",

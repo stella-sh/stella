@@ -715,7 +715,7 @@
       "items": [
         {
           "q": "Apa bedanya Plus, Pro, dan Max?",
-          "a": "Ketiganya menjalankan GPT-6.1 Terra di obrolan dan DeepSeek V4.1 Flash di tugas. Pro memberi 2,5 kali pemakaian Plus dan bisa menjalankan banyak tugas sekaligus; Max memberi 5 kali. Anggarannya satu, jadi perbandingan itu berlaku untuk kombinasi pemakaian apa pun."
+          "a": "Ketiganya menjalankan Muse Ember di obrolan dan tugas. Pro memberi 2,5 kali pemakaian Plus dan bisa menjalankan banyak tugas sekaligus; Max memberi 5 kali. Anggarannya satu, jadi perbandingan itu berlaku untuk kombinasi pemakaian apa pun."
         },
         {
           "q": "Apa saja yang ditanggung anggaran?",
@@ -723,7 +723,7 @@
         },
         {
           "q": "Apa yang terjadi saat mendekati batas?",
-          "a": "Obrolan baru beralih ke model yang lebih ringan sampai batas direset. Di 100%, Stella berhenti sampai saat itu, atau tambahkan kredit tambahan untuk melanjutkan."
+          "a": "Tidak ada yang berubah sampai Anda mencapai 100%. Setelah itu Stella berhenti sampai batas direset, atau tambahkan kredit tambahan untuk melanjutkan."
         },
         {
           "q": "Apakah model saya sendiri ikut dihitung?",
