@@ -373,7 +373,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     ownerId: string,
     body: OwnerFenceRegisterRequest,
   ): Promise<{ generation: string } | null> {
-    const result = await retryAfterDeploy(() => this.ownerFence(ownerId).register(body));
+    const result = await this.depthRecovery.run("fence", () =>
+      retryAfterDeploy(() => this.ownerFence(ownerId).register(body)),
+    );
     if (result.ok) return { generation: result.generation };
     const refused = ownerFenceRefused(result);
     if (refused instanceof OwnerFenceBusyError) throw refused;

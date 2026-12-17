@@ -1,3 +1,4 @@
+import { DepthRecovery } from "./depth-recovery.js";
 import { storageKeks } from "../secret-rotation.js";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
 import { DurableObject } from "cloudflare:workers";
@@ -61,6 +62,7 @@ import { ownerGateStub } from "../rpc-release.js";
 const SEARCH_VOCAB_PAUSE_MS = 250;
 
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
+  protected readonly depthRecovery = new DepthRecovery(() => this.armAlarmNoLaterThan(Date.now() + 1));
   protected firstChatInIsolate = true;
   protected gatewayPreparedInInstance = false;
   protected readonly isolateId = crypto.randomUUID();
