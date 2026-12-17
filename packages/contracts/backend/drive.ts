@@ -193,7 +193,7 @@ export type DriveCalls = {
     result: { recorded: number };
   };
   "drive.locateDeviceFiles": {
-    args: { paths: string[] };
+    args: { paths: string[]; deviceId?: string };
     result: { files: DeviceFileLocation[] };
   };
 };
