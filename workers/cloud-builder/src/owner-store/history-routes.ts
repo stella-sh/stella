@@ -1,0 +1,415 @@
+import type { RpcResponse } from "@stella/contracts/backend/protocol";
+import type { ThreadSummary } from "./history-format.js";
+import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
+import { releasingStub } from "../rpc-release.js";
+import { sha256Hex } from "../hash.js";
+import { accountResettingError, readOwnerState } from "./domains/account.js";
+import { assertHistoryWrite, ownsHistory } from "./history-owner.js";
+import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
+import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
+import { RpcError, unwrapRpc } from "./errors.js";
+import { HISTORY_READER, COPY_JOB, abortCopy, copying, handoffKey, inflightKey, reclaimHistoryPage } from "./history-copy.js";
+import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from "./history-format.js";
+import { enforceOwnerRateLimit } from "./rate-limit.js";
+import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
+
+const DELETE_JOB = "history.retire";
+type Route = { incarnation: string; conversation_id: string; epoch: number; legacy: number };
+const routeFor = (db: OwnerDb, thread: string) =>
+  db.one<Route>("SELECT incarnation, conversation_id, epoch, legacy FROM history_routes WHERE thread_id = ?", thread);
+const legacyExists = (db: OwnerDb, id: string) =>
+  historyTables.some((table) => db.one(`SELECT 1 FROM ${table} WHERE thread_id = ? LIMIT 1`, id));
+
+/** Session revocation, per-owner rate limiting and fencing remain centralized.
+ * Neither a desktop nor an internal caller can address a shard by guessing an id. */
+const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: () => unknown): Promise<unknown> => {
+  const { threadId, conversationId, holder, cwd } = (args ?? {}) as Record<string, unknown>;
+  if (typeof threadId !== "string" || !threadId || threadId.length > 512) return local();
+  const db = ctx.db;
+  const logs = name === "agentLogs.append" || name === "agentLogs.cloudAppend";
+  const chunks = name === "claudeSessions.append" || name === "claudeSessions.commitStaged";
+  const syncing = chunks || name === "claudeSessions.tag";
+  const write = logs || syncing || name === "claudeSessions.supersede";
+  if (write) {
+    const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
+    if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
+    if (!readOwnerState(db).writable) throw accountResettingError();
+    if (typeof conversationId === "string") {
+      const device = (args as { deviceId?: unknown }).deviceId;
+      assertHistoryWrite(ctx, threadId, conversationId, typeof device === "string" ? device : undefined);
+    }
+  }
+  if (name === "agentLogs.append" && (typeof holder !== "string" || !holder.startsWith("device:"))) {
+    throw new RpcError("BAD_REQUEST", "Only a computer writes an agent’s log here.");
+  }
+  if (
+    write &&
+    typeof conversationId === "string" &&
+    db.one("SELECT 1 FROM conversations WHERE conversation_id = ? AND deleted_at IS NOT NULL", conversationId)
+  ) {
+    if (syncing) throw sessionErased();
+    throw new RpcError("NOT_FOUND", "This conversation was deleted.");
+  }
+  let route = routeFor(db, threadId);
+  const retiring = !route && db.one("SELECT 1 FROM history_deletions WHERE legacy = 1 AND thread_id = ?", threadId);
+  if (retiring && !write) throw new RpcError("NOT_FOUND", "This history was erased.");
+  // The reader release never creates a route. Once activated, even the
+  // rollback release must keep new writes out of the legacy tables.
+  const activated = write && !route && !!db.one("SELECT 1 FROM history_enabled");
+  const eligible = activated && copying(db)?.thread_id !== threadId && (retiring || !legacyExists(db, threadId));
+  const preparingUpload =
+    name === "claudeSessions.commitStaged" &&
+    (args as { prepare?: boolean }).prepare &&
+    !(args as { buffered?: Uint8Array }).buffered;
+  if ((route || eligible) && (logs || chunks) && !preparingUpload)
+    enforceOwnerRateLimit(
+      db,
+      ctx.now,
+      logs ? "agentLogs.append" : "claudeSessions.append",
+      { count: 1_200, windowMs: 60_000 },
+      "Sync is going too fast. It will retry shortly.",
+    );
+  if (eligible) {
+    const home = db.one<{ conversation_id: string }>(
+      "SELECT conversation_id FROM agent_threads WHERE thread_id = ?",
+      threadId,
+    );
+    route = {
+      incarnation: crypto.randomUUID(),
+      conversation_id: home?.conversation_id ?? (typeof conversationId === "string" ? conversationId : ""),
+      epoch: 0,
+      legacy: 0,
+    };
+    db.run(
+      "INSERT INTO history_routes(thread_id, conversation_id, incarnation) VALUES (?, ?, ?)",
+      threadId,
+      route.conversation_id,
+      route.incarnation,
+    );
+  }
+  if (!route) {
+    if (!write) {
+      const answer = await local();
+      // A multi-page search can have yielded to R2 at the exact cutover.
+      // Re-read from the authority rather than returning a truncated suffix.
+      return routeFor(db, threadId) ? dispatch(ctx, name, args, local) : answer;
+    }
+    if (retiring) {
+      if (syncing) throw sessionErased();
+      throw new RpcError("UNAVAILABLE", "Previous history is still being removed. Please retry.");
+    }
+    const key = inflightKey(threadId);
+    const memory = db.memory!;
+    memory.set(key, Number(memory.get(key) ?? 0) + 1);
+    try {
+      return await local();
+    } finally {
+      const remaining = Number(memory.get(key)) - 1;
+      if (remaining) memory.set(key, remaining);
+      else memory.delete(key);
+    }
+  }
+  if (write && !route.conversation_id && typeof conversationId === "string") {
+    db.run("UPDATE history_routes SET conversation_id = ? WHERE thread_id = ?", conversationId, threadId);
+    route.conversation_id = conversationId;
+  }
+  let held = db.one<{ holder: string; cwd: string | null }>(
+    "SELECT holder, cwd FROM agent_log_holders WHERE thread_id = ?",
+    threadId,
+  );
+  if (logs) {
+    const author = name === "agentLogs.cloudAppend" ? AGENT_LOG_CLOUD_HOLDER : String(holder);
+    if (held && held.holder !== author)
+      throw new RpcError("CONFLICT", "This agent moved.", { reason: AGENT_LOG_MOVED_REASON });
+    if (!held) {
+      setAgentLogHolder(db, { threadId, conversationId: route.conversation_id, holder: author, now: ctx.now });
+      held = { holder: author, cwd: null };
+    }
+  }
+  const id: HistoryAuthority = {
+    ownerId: ctx.ownerId,
+    threadId,
+    incarnation: route.incarnation,
+    conversationId: route.conversation_id,
+    epoch: route.epoch,
+    holder: held?.holder ?? null,
+    cwd: held?.cwd ?? null,
+  };
+  const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
+    await releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).operate(id, name, args);
+  const current = routeFor(db, threadId);
+  if (!current || current.incarnation !== route.incarnation) {
+    if (syncing) throw sessionErased();
+    throw new RpcError("NOT_FOUND", "This history was erased.");
+  }
+  const value = unwrapRpc(response);
+  if (summary && revision !== undefined) {
+    db.run(
+      `UPDATE history_routes SET entries = ?, synced_at = ?, tool = ?, since = ?, revision = ?
+      WHERE thread_id = ? AND revision < ?`,
+      summary.entries,
+      summary.syncedAt,
+      summary.tool,
+      summary.since,
+      revision,
+      threadId,
+      revision,
+    );
+    if (typeof cwd === "string" && current.epoch === route.epoch) {
+      db.run(
+        "UPDATE agent_log_holders SET cwd = ?, cwd_holder = holder WHERE thread_id = ? AND (cwd IS NOT ? OR cwd_holder IS NOT holder)",
+        cwd,
+        threadId,
+        cwd,
+      );
+    }
+  }
+  return value;
+};
+
+// PUT happens on the request Worker, between two metadata-only calls. Keep
+// the outstanding upload fenced even if the gate hibernates between them.
+// A lost Worker cannot hold up erasure permanently: it may start PUT for
+// only the first minute; the much longer drain lease also covers a slow PUT.
+const STAGED_UPLOADS = {
+  id: "history.1-upload-drain",
+  statements: [
+    "CREATE TABLE history_uploads(ticket TEXT PRIMARY KEY,thread_id TEXT NOT NULL,conversation_id TEXT NOT NULL,expires INTEGER NOT NULL)",
+    "CREATE INDEX history_uploads_thread ON history_uploads(thread_id)",
+    "CREATE INDEX history_uploads_expire ON history_uploads(expires)",
+  ],
+};
+const pruneUploads = (db: OwnerDb) => db.run("DELETE FROM history_uploads WHERE expires<?", Date.now());
+const routedCommit = async (ctx: OwnerContext, raw: unknown, invoke: (args: unknown) => unknown) => {
+  const { ticket, ...args } = (raw ?? {}) as Record<string, unknown>;
+  const { db } = ctx;
+  if (typeof ticket === "string") {
+    const pending = db.one<{ thread_id: string; conversation_id: string; expires: number }>(
+      "SELECT thread_id,conversation_id,expires FROM history_uploads WHERE ticket=?",
+      ticket,
+    );
+    if (!pending || pending.thread_id !== args.threadId || pending.conversation_id !== args.conversationId || pending.expires < Date.now())
+      throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+    try {
+      if (db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", pending.thread_id)) {
+        // A ticket for a retired incarnation is terminal. A different, live
+        // incarnation can retry after the old prefix has drained.
+        const current = routeFor(db, pending.thread_id);
+        if (!current || typeof args.planned !== "string" || !args.planned.endsWith(`/${current.incarnation}/`))
+          throw sessionErased();
+        throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+      }
+      return await invoke(args);
+    } finally {
+      db.run("DELETE FROM history_uploads WHERE ticket=?", ticket);
+    }
+  }
+  const result = (await invoke(args)) as { upload?: string };
+  if (!result.upload || args.prepare !== true || typeof args.threadId !== "string") return result;
+  const retiring = db.one("SELECT 1 FROM history_deletions WHERE thread_id=?", args.threadId);
+  if (retiring && !routeFor(db, args.threadId)) throw sessionErased();
+  if (!readOwnerState(db).writable || retiring)
+    throw new RpcError("UNAVAILABLE", "Session storage moved. Retry the upload.");
+  pruneUploads(db);
+  const token = crypto.randomUUID();
+  db.run(
+    "INSERT INTO history_uploads VALUES (?,?,?,?)",
+    token,
+    args.threadId,
+    typeof args.conversationId === "string" ? args.conversationId : "",
+    Date.now() + 10 * 60_000,
+  );
+  return { ...result, ticket: token, putBy: Date.now() + 60_000 };
+};
+const routed = (name: string) => name.startsWith("agentLogs.") || name.startsWith("claudeSessions.");
+export const routeHistory = (registry: OwnerRegistry): void => {
+  for (const [name, def] of registry.calls) {
+    if (def.scope !== "owner" || !routed(name)) continue;
+    registry.calls.set(name, {
+      ...def,
+      handler: (ctx: OwnerContext, args: Parameters<typeof def.handler>[1]) =>
+        dispatch(ctx, name, args, () => def.handler(ctx, args)) as ReturnType<typeof def.handler>,
+    });
+  }
+  for (const [name, def] of registry.internal) {
+    if (routed(name))
+      registry.internal.set(name, (ctx, raw) => {
+        const invoke = (args: unknown) => dispatch(ctx, name, args, () => def(ctx, args));
+        return name === "claudeSessions.commitStaged" ? routedCommit(ctx, raw, invoke) : invoke(raw);
+      });
+  }
+};
+
+// This is an outbox, not a job payload. It survives conversation purge, reset
+// and removal of every source row, including the route and in-progress copy.
+export const retireHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string, legacy = false): void => {
+  const route = routeFor(db, threadId);
+  const id = route?.incarnation ?? abortCopy(db, threadId);
+  if (!id && !legacy) return;
+  db.run(
+    "INSERT OR IGNORE INTO history_deletions(incarnation, thread_id, legacy) VALUES(?, ?, ?)",
+    id ?? `legacy:${crypto.randomUUID()}`,
+    threadId,
+    route?.legacy ?? 1,
+  );
+  db.run("DELETE FROM history_routes WHERE thread_id = ?", threadId);
+  jobs.schedule(DELETE_JOB, 0, {}, { id: DELETE_JOB });
+};
+
+/** Remove the authority first, before any deletion I/O. A reincarnation
+ * cannot inherit the route, the import cursor or a deleter's R2 prefix. */
+export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string): void => {
+  retireHistory(db, jobs, threadId, true);
+  // Bulk source tables are drained by the outbox. They are no longer visible
+  // and can be millions of rows even when the conversation is tiny.
+  db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
+};
+
+export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
+  // Before activation, keep the deployed conversation deletion semantics.
+  // Uploads and tags alone do not authorize deleting an entire thread.
+  if (!db.one("SELECT 1 FROM history_enabled")) return deleteConversationAgentLogs(db, jobs, conversationId);
+  const rows = db.all<{ thread_id: string }>(
+    `SELECT thread_id FROM history_routes WHERE conversation_id = ?
+     UNION SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?
+     UNION SELECT thread_id FROM claude_sessions WHERE conversation_id = ?
+     UNION SELECT thread_id FROM agent_threads WHERE conversation_id = ?`,
+    conversationId,
+    conversationId,
+    conversationId,
+    conversationId,
+  );
+  for (const { thread_id } of rows) {
+    if (ownsHistory(db, thread_id, conversationId)) deleteThreadHistory(db, jobs, thread_id);
+  }
+};
+
+const enqueuePurge = (ctx: OwnerContext): void => {
+  const partial = copying(ctx.db);
+  if (partial) retireHistory(ctx.db, ctx.jobs, partial.thread_id);
+  for (const { thread_id } of ctx.db.all<{ thread_id: string }>("SELECT thread_id FROM history_routes LIMIT 32")) {
+    retireHistory(ctx.db, ctx.jobs, thread_id);
+  }
+};
+type Progress = { progressed: boolean };
+const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) => {
+  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+  if (!bucket) throw new Error("History archive unavailable during deletion");
+  const page = await bucket.list({ prefix, limit: 1000 });
+  if (page.objects.length) {
+    await bucket.delete(page.objects.map((o) => o.key));
+    progress.progressed = true;
+  }
+  return !page.truncated;
+};
+
+const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed: false }) => {
+  pruneUploads(ctx.db);
+  const rows = ctx.db.all<{ incarnation: string; thread_id: string; legacy: number }>(
+    "SELECT * FROM history_deletions LIMIT 8",
+  );
+  await Promise.all(
+    rows.map(async ({ incarnation, thread_id: threadId, legacy }) => {
+      // The older path can stage an upload before its final SQLite transaction.
+      if (
+        ctx.db.memory?.get(inflightKey(threadId)) ||
+        ctx.db.one("SELECT 1 FROM history_uploads WHERE thread_id=?", threadId)
+      )
+        return;
+      if (!incarnation.startsWith("legacy:")) {
+        await releasingStub(ctx.env.THREAD_HISTORIES.getByName(incarnation)).retire();
+        if (!(await erasePage(ctx, await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation }), progress))) return;
+      }
+      if (legacy) {
+        for (const table of historyTables) {
+          if (reclaimHistoryPage(ctx, table, threadId)) progress.progressed = true;
+          if (ctx.db.one(`SELECT 1 FROM ${table} WHERE thread_id = ? LIMIT 1`, threadId)) return;
+        }
+      }
+      // An old request Worker can have staged v1 chunks even for a routed thread.
+      const suffix = `${await sha256Hex(threadId)}/`;
+      if (!(await erasePage(ctx, (await agentLogsPrefix(ctx.ownerId)) + suffix, progress))) return;
+      if (!(await erasePage(ctx, (await ownerPrefix(ctx.ownerId)) + suffix, progress))) return;
+      ctx.db.run("DELETE FROM history_deletions WHERE incarnation = ?", incarnation);
+      progress.progressed = true;
+    }),
+  );
+  return !!ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1");
+};
+
+// Account purge may start before a single helper was copied. A full-table
+// DELETE with millions of indexed rows can outlive every alarm retry. Use
+// the same persistent drain even for an old owner with no routes at all.
+const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<boolean> => {
+  enqueuePurge(ctx);
+  if (await retireBatch(ctx, progress)) return true;
+  if (ctx.db.one("SELECT 1 FROM history_routes LIMIT 1") || ctx.db.one("SELECT 1 FROM history_uploads LIMIT 1")) return true;
+  for (const table of [...historyTables, "agent_log_holders"] as const) {
+    if (reclaimHistoryPage(ctx, table)) progress.progressed = true;
+    if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
+  }
+  if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) {
+    ctx.db.run("DELETE FROM history_conflicts WHERE rowid IN (SELECT rowid FROM history_conflicts LIMIT 512)");
+    progress.progressed = true;
+    if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) return true;
+  }
+  if (ctx.db.memory && [...ctx.db.memory.keys()].some((key) => key.startsWith("history.writers:"))) return true;
+  if (ctx.env.CONVERSATION_ARCHIVE) {
+    for (const prefix of [historyRoot, agentLogsPrefix, ownerPrefix]) {
+      if (!(await erasePage(ctx, await prefix(ctx.ownerId), progress))) return true;
+    }
+  }
+  return false;
+};
+
+// Never make unrelated dispatches wait on a child RPC or a bucket sweep. A
+// crash just leaves the next alarm to pick up the durable retirement list.
+const retireJob = (ctx: OwnerContext) => {
+  const key = "history.retiring";
+  ctx.jobs.schedule(DELETE_JOB, Date.now() + 5000, {}, { id: DELETE_JOB });
+  if (ctx.db.memory?.has(key)) return;
+  ctx.db.memory?.set(key, true);
+  ctx.waitUntil!(
+    (async () => {
+      try {
+        const pending = await retireBatch(ctx);
+        // A deletion may have arrived while the sweep yielded. Preserve its job.
+        if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) ctx.jobs.cancel(DELETE_JOB);
+        else ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
+      } catch (error) {
+        console.error("history_retire_deferred", String(error));
+      } finally {
+        ctx.db.memory?.delete(key);
+      }
+    })(),
+  );
+};
+export const historyDomain = {
+  name: "history",
+  migrations: [HISTORY_READER, STAGED_UPLOADS, {
+    id: "history.1-ownership",
+    statements: ["CREATE TABLE history_conflicts(thread_id TEXT PRIMARY KEY)"],
+  }],
+  jobs: {
+    // Reader-only rollback: keep the interrupted cursor, but transfer no more
+    // pages until a writer is restored. Never discard the durable wakeup.
+    [COPY_JOB]: {
+      run: (ctx) => {
+        ctx.jobs.schedule(COPY_JOB, ctx.now + 60_000, {}, { id: COPY_JOB });
+      },
+      maxAttempts: Infinity,
+    },
+    [DELETE_JOB]: {
+      run: retireJob,
+      maxAttempts: Infinity,
+    },
+  },
+  purge: async (ctx) => {
+    ctx.jobs.cancel(COPY_JOB);
+    stopLegacyLogArchive(ctx);
+    if (ctx.db.memory?.has("history.retiring") || ctx.db.memory?.has("owner.archiveWorking")) return { pending: true };
+    const progress = { progressed: false };
+    const pending = await eraseAccountPage(ctx, progress);
+    return { pending, progressed: progress.progressed };
+  },
+} satisfies OwnerDomain;
