@@ -358,6 +358,7 @@ export type CloudAgentDispatchDependencies = Readonly<{
     input: OwnerGateAdmitAgentStartInput,
   ) => Promise<OwnerGateAdmitAgentStartResult>;
   ownerGateAdmit: (input: {
+    piPreflight?: true;
     ownerId: string;
     turnId: string;
     conversationId: string;
@@ -448,7 +449,7 @@ export const dispatchCloudAgentTurn = async (args: {
   let ownerSnapshot: Extract<OwnerGateAdmission, { ok: true }>["snapshot"];
   let chosenThreadId = attempt.threadId;
   let preclaimed: PreclaimedAgentStart | undefined;
-  let admissionReplayed = false;
+  let releaseNeeded = false;
   if (dependencies.admitAgentStart && !runsAsPiAgent(attempt.execution)) {
     const started = await dependencies.admitAgentStart({
       turnId: attempt.turnId,
@@ -489,9 +490,10 @@ export const dispatchCloudAgentTurn = async (args: {
     ownerSnapshot = started.snapshot;
     chosenThreadId = started.threadId;
     preclaimed = started.preclaimed;
-    admissionReplayed = started.replayed;
+    releaseNeeded = !started.replayed;
   } else {
     const admission = await dependencies.ownerGateAdmit({
+      ...(runsAsPiAgent(attempt.execution) ? { piPreflight: true } : {}),
       ownerId: caller.ownerId,
       turnId: attempt.turnId,
       conversationId: caller.conversationId,
@@ -503,7 +505,8 @@ export const dispatchCloudAgentTurn = async (args: {
         : new CloudAgentDispatchRefused(admission.message);
     }
     ownerSnapshot = admission.snapshot;
-    admissionReplayed = admission.replayed;
+    // A pre-upgrade owner may still have issued an actual reservation.
+    releaseNeeded = !admission.replayed && !admission.preflightOnly;
   }
   const admitMs = Math.round(performance.now() - t0);
   const effectiveAttempt: CloudAgentDispatchAttempt =
@@ -511,7 +514,7 @@ export const dispatchCloudAgentTurn = async (args: {
       ? attempt
       : { ...attempt, threadId: chosenThreadId };
   const release = async (options?: { rollbackPreclaimed?: boolean }) => {
-    if (admissionReplayed) return;
+    if (!releaseNeeded) return;
     if (options?.rollbackPreclaimed && preclaimed && dependencies.env.OWNER_GATES) {
       const gates = dependencies.env.OWNER_GATES;
       const tasks: Promise<unknown>[] = [];

@@ -1829,6 +1829,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         false,
       );
     }
+    // Pi dispatch used to insert a running row only to release it before starting the
+    // thread. A lost reply made the retry look like a duplicate that must not release
+    // the original reservation. Keep the same eligibility checks and zero budget,
+    // without taking a lease here. The Pi run still acquires its own below.
+    if (input.lane === "agent" && input.piPreflight && !input.managedAgentRun) {
+      return { ok: true, snapshot: this.withTurnBudget(snapshot, 0), replayed: false, preflightOnly: true };
+    }
     this.prune(now);
     const existing = this.ctx.storage.sql
       .exec<{
