@@ -769,6 +769,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               await this.ownerGate(authority.ownerId).admitAgentStart(input),
             ownerGateAdmit: async (input) =>
               await this.ownerGateAdmit(input.ownerId, {
+                ...(input.piPreflight ? { piPreflight: true } : {}),
                 lane: "agent",
                 turnId: input.turnId,
                 conversationId: input.conversationId,
@@ -951,6 +952,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           admitAgentStart: async (admit) => await this.ownerGate(input.ownerId).admitAgentStart(admit),
           ownerGateAdmit: async (admit) =>
             await this.ownerGateAdmit(admit.ownerId, {
+              ...(admit.piPreflight ? { piPreflight: true } : {}),
               lane: "agent",
               turnId: admit.turnId,
               conversationId: admit.conversationId,
