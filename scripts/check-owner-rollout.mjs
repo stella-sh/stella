@@ -27,7 +27,7 @@ const requireBase = () => {
     }
   };
   for (const id of ["history.1-routes", "history.1-upload-drain", "history.1-ownership", "event-shelf.1-read"]) requireReader(id);
-  if (!show("workers/cloud-builder/src/world-store.ts").includes("async readFiles(")) {
+  if (!/^\s*(?:async\s+)?download\(/m.test(show("workers/cloud-builder/src/world-store.ts"))) {
     throw new Error("The serving Worker does not implement the sandbox's batched restore API.");
   }
 };
