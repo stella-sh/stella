@@ -39,6 +39,8 @@ const PLANS: AiPlan[] = ["claude", "chatgpt", "gemini"];
 const FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 const LONG_NAME = 26;
 const REVEAL = { dur: 0.12 } as const;
+/** Room inside the scrolling list for a row's focus ring (2 off the row, 2 wide), which the list's clip would otherwise cut. */
+const RING_ROOM = 4;
 
 const touchOnly = () => window.matchMedia?.("(pointer: coarse)").matches === true;
 
@@ -253,7 +255,7 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
   const plans = PLANS.filter((plan) => plan !== "gemini" || geminiAvailable).filter((plan) => plan !== "claude" || platformCapabilities.nativeBridges || hasConnectedAccount);
   return (
     <Page>
-      <col w="full" minH={0} shrink scrollY role="group" label={t("settings.tabs.ai")}>
+      <col w="full" minH={0} shrink scrollY py={RING_ROOM} my={-RING_ROOM} role="group" label={t("settings.tabs.ai")}>
         <StellaRow inUse={stella.inUse} use={stella.use} hasOther={accounts.length > 0} />
         <AddRow plans={plans} />
         {accounts.map((account) => <AccountRow key={account.key} account={account} onPick={onPick} />)}
