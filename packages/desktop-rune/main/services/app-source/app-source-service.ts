@@ -7279,17 +7279,26 @@ export class AppSourceService {
     fork: ForkAccess,
     forkRef: string,
   ): Promise<boolean> {
-    const format = "--format=%(refname)%00%(objectname)";
+    // A change's tag names the computer that made it, so two computers that both tagged one change hold different
+    // tags for the same commit. Compared by tag, each put its own back over the other's on every sync, and told the
+    // other, which did the same, until the server refused more pushes. Compared by the commit it names, nothing moves.
+    const format = "--format=%(refname)%00%(objectname)%00%(*objectname)";
     const own = await git(cwd, ["for-each-ref", `--merged=${forkRef}`, format, CHANGE_TAG_PREFIX]);
     if (!own) return false;
+    const named = (line: string, prefix: string) => {
+      const [name = "", object = "", peeled = ""] = line.split("\0");
+      return { name, object, key: `${name.slice(prefix.length)}\0${peeled || object}` };
+    };
     const pushed = await git(cwd, ["for-each-ref", format, FORK_CHANGES_PREFIX]);
     const onFork = new Set(
-      pushed.split("\n").map((line) => line.slice(FORK_CHANGES_PREFIX.length)),
+      pushed.split("\n").filter(Boolean).map((line) => named(line, FORK_CHANGES_PREFIX).key),
     );
     const tags = own
       .split("\n")
-      .filter((line) => line && !onFork.has(line.slice(CHANGE_TAG_PREFIX.length)))
-      .map((line) => line.split("\0") as [string, string]);
+      .filter(Boolean)
+      .map((line) => named(line, CHANGE_TAG_PREFIX))
+      .filter((tag) => !onFork.has(tag.key))
+      .map((tag) => [tag.name, tag.object] as [string, string]);
     if (tags.length === 0) return false;
     const said = await git(
       cwd,
