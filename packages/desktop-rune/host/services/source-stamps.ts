@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isPrebuiltReleaseDir } from "../../../node-shared/shared/prebuilt-release";
+import { bundledGitRuntimeEnv } from "../../../node-shared/app-source/git-env";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
@@ -82,9 +83,53 @@ const readCurrentGitHeadSync = (): string | null => {
 
 export type BuildManifest = { key: string; file: string; stamps: Record<string, string> };
 
-// What lies in a source folder without being source. The fingerprint is a leftover of the old desktop build that many
-// installs still hold: counted as source, it made every update that replaces the host restart Stella instead.
-const UNSTAMPED_ENTRIES = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron", ".dev-electron-bundle-fingerprint.json"]);
+// Build output and packages, which lie in a source folder without being source.
+const UNSTAMPED_ENTRIES = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron"]);
+
+/**
+ * A folder's stamp is the names in it, since a name added or gone can change what an import finds. In a checkout only
+ * the names git tracks count: a file something left there (an old build's note, a tool's settings) is not part of the
+ * version, and counted it made every build look stale, so updates that could go in live restarted Stella instead.
+ * Without git (a release slot, the scratch tree an update is built in), every name counts, as there is nothing but
+ * the version there.
+ */
+let tracked: { index: string; children: Map<string, Set<string>> } | null = null;
+
+const trackedChildren = (dir: string): Set<string> | null => {
+  const relative = path.relative(REPO_ROOT, dir);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  const gitDir = resolveGitDirSync();
+  const index = gitDir ? readGitIndexStampSync(gitDir) : null;
+  if (!index) return null;
+  if (tracked?.index !== index) {
+    tracked = null;
+    try {
+      const env: Record<string, string | undefined> = { ...process.env, ...bundledGitRuntimeEnv() };
+      for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete env[key];
+      const listed = Bun.spawnSync([process.env.STELLA_GIT_BIN?.trim() || "git", "ls-files", "-z"], { cwd: REPO_ROOT, env, stdout: "pipe", stderr: "ignore", windowsHide: true });
+      if (listed.exitCode !== 0) return null;
+      const children = new Map<string, Set<string>>();
+      for (const file of listed.stdout.toString().split("\0")) {
+        const parts = file.split("/");
+        for (let i = 0, parent = ""; i < parts.length && parts[i]; parent = parent ? `${parent}/${parts[i]}` : parts[i]!, i++) {
+          const set = children.get(parent) ?? new Set<string>();
+          set.add(parts[i]!);
+          children.set(parent, set);
+        }
+      }
+      tracked = { index, children };
+    } catch {
+      return null;
+    }
+  }
+  return tracked.children.get(relative.split(path.sep).join("/")) ?? new Set();
+};
+
+/** The names in `dir` its stamp counts, sorted. */
+const stampedNames = (dir: string, names: string[]): string[] => {
+  const known = trackedChildren(dir);
+  return names.filter((name) => !UNSTAMPED_ENTRIES.has(name) && (known === null || known.has(name))).sort();
+};
 
 const hashNames = (names: string[]): string => {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -96,7 +141,7 @@ export const stampOfSync = (file: string): string | null => {
   try {
     const s = statSync(file);
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
-    const names = readdirSync(file).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    const names = stampedNames(file, readdirSync(file));
     return `dm:${s.mtimeMs}:${hashNames(names)}`;
   } catch {
     return null;
@@ -107,7 +152,7 @@ export const stampOf = async (file: string): Promise<string | null> => {
   try {
     const s = await stat(file);
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
-    const names = (await readdir(file)).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    const names = stampedNames(file, await readdir(file));
     return `dm:${s.mtimeMs}:${hashNames(names)}`;
   } catch {
     return null;
@@ -120,7 +165,7 @@ const stampMatches = async (file: string, expected: string): Promise<boolean> =>
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}` === expected;
     // Directory mtime updates on every entry create/unlink/rename; skip readdir + SHA-256 when unchanged.
     if (expected.startsWith(`dm:${s.mtimeMs}:`)) return true;
-    const names = (await readdir(file)).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    const names = stampedNames(file, await readdir(file));
     const h = hashNames(names);
     return expected === h || expected.endsWith(`:${h}`);
   } catch {
@@ -130,7 +175,7 @@ const stampMatches = async (file: string, expected: string): Promise<boolean> =>
 
 export const stampedNamesSync = (dir: string): string[] | null => {
   try {
-    return readdirSync(dir).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    return stampedNames(dir, readdirSync(dir));
   } catch {
     return null;
   }
