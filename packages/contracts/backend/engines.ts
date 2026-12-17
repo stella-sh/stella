@@ -1,3 +1,4 @@
+import type { PlanReading, SyncedPlanReading } from "../plan-usage.js";
 import type {
   CloudExecutionSelection,
   LegacyCloudExecutionSelection,
@@ -76,6 +77,8 @@ export type EngineSettings = {
   connections: EngineConnection[];
   chatGptRegistrations: ChatGptSharedRegistration[];
   claude?: ClaudeOverview;
+  /** Newest allowance reading of each Claude or Gemini login. Absent from a server that doesn't keep them. */
+  planReadings?: SyncedPlanReading[];
 };
 
 export const isEngineConnectionUsable = (connection: EngineConnection): boolean =>
@@ -140,6 +143,10 @@ export type EngineCalls = {
       logins: ClaudeLocalLogin[];
       cliInstalled?: boolean;
     };
+    result: null;
+  };
+  "engines.reportPlanReadings": {
+    args: { deviceId: string; readings: PlanReading[] };
     result: null;
   };
   "engines.chooseClaudeAccount": {

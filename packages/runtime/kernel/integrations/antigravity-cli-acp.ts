@@ -1287,7 +1287,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       };
     };
     const asked = () => outgoing(firstText, images, text.startsWith("/"));
-    const planUsage = isAntigravityStandIn() ? undefined : sampleAntigravityPlan(launch.executable, cliHome(), live.plan);
+    const planUsage = isAntigravityStandIn() ? undefined : sampleAntigravityPlan(launch.executable, config.home(), live.plan);
     let prompts = asked();
     const turn: TurnState & { reject?: (error: Error) => void } = {
       request,

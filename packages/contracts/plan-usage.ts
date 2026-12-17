@@ -20,6 +20,18 @@ export type PlanUsage = {
 /** The newest allowance reading of one login. `account` is the same hash a receipt carries. */
 export type PlanReading = PlanWindow & { provider: PlanUsage["provider"]; account: string };
 
+/** A reading as the account keeps it; `deviceId` is the computer that reported it, absent for the cloud. */
+export type SyncedPlanReading = PlanReading & { deviceId?: string };
+
+const SAME_READING_MS = 10 * 60_000;
+
+/** Whether a newer reading says nothing new. */
+export const samePlanReading = (known: PlanWindow, next: PlanWindow): boolean =>
+  known.period === next.period &&
+  known.left === next.left &&
+  Math.abs(known.resetAt - next.resetAt) < 60_000 &&
+  next.sampledAt - known.sampledAt < SAME_READING_MS;
+
 export const PLAN_READINGS_FILE = "plan-readings.json";
 
 /** Names a login without its email. */

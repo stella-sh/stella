@@ -33,6 +33,7 @@ import {
   LIVE_TOOL_LIMIT,
   LOCAL_TURN_LEASE_KEY,
 } from "./constants.js";
+import { planReadingOf, samePlanReading, type PlanReading, type PlanUsage } from "@stella/contracts/plan-usage";
 import type { ComposerPrewarmRequest } from "@stella/contracts/composer-prewarm";
 import {
   cloudTurnRefusal,
@@ -105,6 +106,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
         return next;
       },
       adoption: (turn) => this.claudeCodeAdoption(turn),
+      notePlanUsage: (turn, usage) => this.#notePlanUsage(turn, usage),
       models: {
         read: async () => await this.ctx.storage.get<CloudClaudeCodeModels>(CLAUDE_CODE_MODELS_KEY),
         write: async (models) => {
@@ -125,6 +127,18 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
       log: (event, fields) => log("info", event, fields),
     });
     return this.#claudeCode;
+  }
+
+  #planReading?: PlanReading;
+
+  #notePlanUsage(turn: CloudClaudeCodeTurn, usage: PlanUsage): void {
+    const reading = planReadingOf(usage, Date.now());
+    const last = this.#planReading;
+    if (!reading || (last?.account === reading.account && samePlanReading(last, reading))) return;
+    this.#planReading = reading;
+    void ownerGateStub(this.env.OWNER_GATES, turn.ownerId)
+      .ownerInternal({ name: "engines.notePlanReading", args: reading, ownerGeneration: turn.ownerGeneration })
+      .catch((error: unknown) => log("info", "plan_reading_not_noted", { message: String(error) }));
   }
 
   protected async claudeCodeAdoption(

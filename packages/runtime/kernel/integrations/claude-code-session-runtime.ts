@@ -3561,6 +3561,7 @@ class ClaudeCodeSessionRuntime {
     for (const name of [
       "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
       "CLAUDE_CODE_OAUTH_401_WAIT_MS",
+      "CLAUDE_CODE_OAUTH_SCOPES",
       "CLAUDE_CODE_SUBSCRIPTION_TYPE",
       "CLAUDE_CODE_RATE_LIMIT_TIER",
     ]) {
@@ -3700,6 +3701,10 @@ class ClaudeCodeSessionRuntime {
     const meter = !isStandInActive(childEnv) && claudeConfig.signedIn && (claudeConfig.email || claudeConfig.plan)
       ? createClaudePlanMeter(claudeConfig)
       : undefined;
+    const askUsage = () => meter?.ask((line) => {
+      if (!processState.closed) child.stdin.write(`${line}\n`, () => {});
+    });
+    askUsage();
     const handleLine = (parsedLine: ClaudeStreamEvent): "stop" | undefined => {
       if (
         typeof parsedLine.session_id === "string" &&
@@ -3882,6 +3887,7 @@ class ClaudeCodeSessionRuntime {
         }
         try {
           meter?.observe(parsedLine);
+          if (parsedLine.type === "stream_event" && parsedLine.event?.type === "message_start") askUsage();
           const measured = parsedLine.type === "rate_limit_event" ||
             (parsedLine.type === "stream_event" && parsedLine.event?.type === "message_delta");
           current.request.onStreamEvent?.(meter && measured ? { ...parsedLine, planUsage: meter.receipt() } : parsedLine);
@@ -3986,6 +3992,7 @@ class ClaudeCodeSessionRuntime {
         if (!parsedLine) {
           continue;
         }
+        if (meter?.answered(parsedLine)) continue;
         if (processState.hostLogin?.handle(parsedLine)) continue;
         if (processState.toolChannel?.handle(parsedLine)) continue;
         if (
