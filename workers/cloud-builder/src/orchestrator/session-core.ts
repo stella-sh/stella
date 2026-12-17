@@ -265,7 +265,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
         await this.restoreLocalLease(localLease);
       } else {
         const orphan = await this.claimOrphanedTurnResume();
-        if (orphan) this.enqueue(orphan.turn, false, { resume: orphan.resume });
+        if (orphan) this.enqueue(orphan.turn, false, { resume: orphan.resume, first: true });
         for (const turn of await this.queuedTurns()) this.enqueue(turn);
       }
       this.wakeTiming = {
@@ -508,7 +508,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected abstract enqueue(
     turn: ChatTurnRequest,
     freshAdmission?: boolean,
-    options?: { resume?: boolean },
+    options?: { resume?: boolean; first?: boolean },
   ): void;
   protected abstract queuedTurns(): Promise<ChatTurnRequest[]>;
   protected abstract resolveOwnerForCaller(
