@@ -1,7 +1,38 @@
+import { piThreadKey } from "./orchestrator/constants.js";
+import type { PiThreadRecord } from "./orchestrator/types.js";
 import type { PiThreadStart } from "./cloud-agent-dispatch.js";
 import { conversationName, helperHostName, sameHost, type HelperHost } from "./helper-host-name.js";
 import { releasingStub } from "./rpc-release.js";
 
+// Both the host inbox and the ordinary single-object path reserve the same
+// attempt. A stop between receipt and alarm execution marks this row pausing.
+export function registerPiThread(storage: DurableObjectStorage, input: PiThreadStart) {
+  const { attempt } = input;
+  const key = piThreadKey(attempt.threadId);
+  let record: PiThreadRecord = storage.kv.get<PiThreadRecord>(key) ?? {
+    ownerId: input.ownerId,
+    ownerGeneration: input.ownerGeneration,
+    threadId: attempt.threadId,
+    description: attempt.description,
+    execution: input.execution,
+    ...(attempt.originDeviceId ? { originDeviceId: attempt.originDeviceId } : {}),
+    attempts: [],
+    settledThrough: 0,
+  };
+  if (record.ownerId !== input.ownerId || record.ownerGeneration !== input.ownerGeneration) throw new Error("Stale helper owner.");
+  if (attempt.attemptGeneration <= record.settledThrough) return;
+  let open = record.attempts.find(entry => entry.attemptGeneration === attempt.attemptGeneration);
+  if (open && open.turnId !== attempt.turnId) throw new Error("Helper attempt already reserved.");
+  if (!open) {
+    open = { turnId: attempt.turnId, attemptGeneration: attempt.attemptGeneration };
+    record = { ...record, attempts: [...record.attempts, open] };
+    storage.kv.put(key, record);
+  }
+  return { record, open };
+}
+
+const deliveryKey = (prefix: string, id: string, generation: number) =>
+  prefix + id + ":" + String(generation).padStart(16, "0");
 type Sessions = Cloudflare.Env["ORCHESTRATOR_SESSIONS"];
 export const HOST_BINDING = "helpers:binding";
 export const HELPER_HOST_SIZE = 16;
@@ -73,7 +104,7 @@ export class HelperDirectory {
   // the first command for each thread against the still-live manifest, with the host
   // input gate closed. The root never waits on this call under its own input gate.
   async receive(address: HelperHost, input: PiThreadStart): Promise<void> {
-    const { threadId, turnId } = input.attempt;
+    const { threadId, attemptGeneration } = input.attempt;
     assertHostOwner(address, input);
     if (address.conversationId !== input.conversationId ||
       !this.ctx.id.equals(this.sessions.idFromName(helperHostName(address)))) {
@@ -90,7 +121,12 @@ export class HelperDirectory {
       }
       // Replays use the same turn id and the same durable threadAttempt key, never a second prompt.
       await this.arm(1);
-      storage.kv.put(INBOX + turnId, { address, input } satisfies Start);
+      storage.transactionSync(() => {
+        const reserved = registerPiThread(storage, input);
+        if (reserved && !reserved.open.handedOff) {
+          storage.kv.put(deliveryKey(INBOX, threadId, attemptGeneration), { address, input } satisfies Start);
+        }
+      });
     });
   }
 
@@ -111,9 +147,19 @@ export class HelperDirectory {
   async send(address: HelperHost, input: PiThreadStart): Promise<void> {
     assertHostOwner(address, input);
     if (!this.confirms(address, input.attempt.threadId)) throw new Error("Stale helper route.");
+    const { threadId, attemptGeneration } = input.attempt;
+    this.ctx.storage.kv.put(deliveryKey(PENDING, threadId, attemptGeneration), { address, input } satisfies Start);
     await this.arm(1);
-    if (this.closed) throw new Error("Conversation is being erased.");
-    this.ctx.storage.kv.put(PENDING + input.attempt.turnId, { address, input } satisfies Start);
+  }
+
+  pending(thread: string, generation: number): Start | undefined {
+    return this.ctx.storage.kv.get<Start>(deliveryKey(PENDING, thread, generation));
+  }
+
+  async rearm(): Promise<void> {
+    if (this.closed) return;
+    const prefix = this.binding ? INBOX : PENDING;
+    if ([...this.ctx.storage.kv.list({ prefix, limit: 1 })].length) await this.arm(RETRY_MS);
   }
 
   async drain(start: (input: PiThreadStart) => Promise<void>): Promise<void> {
@@ -123,7 +169,13 @@ export class HelperDirectory {
     const page = [...this.ctx.storage.kv.list<Start>({ prefix, limit: BATCH })];
     if (!page.length) return;
     await this.arm(RETRY_MS);
-    const results = await Promise.allSettled(page.map(async ([key, { address, input }]) => {
+    const threads = new Set<string>();
+    const unique = page.filter(([, {input}]) => {
+      if (threads.has(input.attempt.threadId)) return false;
+      threads.add(input.attempt.threadId);
+      return true;
+    });
+    const results = await Promise.allSettled(unique.map(async ([key, { address, input }]) => {
       if (this.closed) return;
       if (local) {
         this.check(address, input, input.attempt.threadId);
@@ -137,7 +189,24 @@ export class HelperDirectory {
     for (const r of results) if (r.status === "rejected") {
       console.warn(JSON.stringify({ event: "helper_start_deferred", local: !!local, error: String(r.reason).slice(0, 200) }));
     }
-    if (page.length === BATCH && results.some(r => r.status === "fulfilled")) await this.arm(1);
+    if ((page.length === BATCH || unique.length !== page.length) && results.some(r => r.status === "fulfilled")) await this.arm(1);
+  }
+
+  async scrubPage(scope: string, body: Record<string, unknown>): Promise<boolean> {
+    if (this.binding) return true;
+    const kv = this.ctx.storage.kv;
+    const cursor = "helpers:scrub:" + scope;
+    const startAfter = kv.get<string>(cursor);
+    const page = [...kv.list<HelperHost>({ prefix: MANIFEST, limit: BATCH, ...(startAfter ? { startAfter } : {}) })];
+    for (const [key, host] of page) {
+      if (!await this.stub(host).scrubHostedThreads(host, body)) return false;
+      kv.put(cursor, key);
+    }
+    return page.length < BATCH;
+  }
+
+  finishScrub(scope: string): void {
+    this.ctx.storage.kv.delete("helpers:scrub:" + scope);
   }
 
   // Keep the root and every unacknowledged manifest entry through retries. An

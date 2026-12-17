@@ -42,7 +42,9 @@ export class HelperPermits {
         // different generation, even if the object has already started again.
         while (this.waiting.has(id) && !this.directory.closed) {
           try {
+            const began = performance.now();
             const held = host ? await this.directory.root(host).claimHelperPermit(host, id) : await this.claim({ id });
+            if (host) console.info(JSON.stringify({ event: "helper_permit_claim", immediate: held, ms: performance.now() - began }));
             if (held && !this.grant(id)) this.retire(id);
             return;
           } catch {
@@ -173,7 +175,7 @@ export class HelperPermits {
   }
 
   async reconcile(): Promise<void> {
-    if (this.directory.binding || this.directory.closed) return;
+    if (this.directory.binding || this.directory.closed || !HELPER_MODEL_PERMITS) return;
     const holders = this.holders();
     const now = Date.now();
     const kv = this.ctx.storage.kv;

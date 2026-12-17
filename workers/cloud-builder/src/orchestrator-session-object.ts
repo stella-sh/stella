@@ -76,6 +76,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       });
       await this.depthRecovery.rearm();
       await this.helperPermits.reconcile();
+      await this.helpers.rearm();
     }
   }
 

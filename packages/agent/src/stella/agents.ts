@@ -254,6 +254,59 @@ export type StellaAgentRecord = {
   waitingFor?: string;
 };
 
+export type ArchivedAgent = { record: AgentRecord; calls: StellaAgents["calls"] };
+export interface AgentArchive {
+  prior(home: number, key: string): string | undefined;
+  read(home: number, thread: string): ArchivedAgent | undefined;
+  recent(home: number): string[];
+  write(home: number, thread: string, archived: ArchivedAgent): void;
+}
+
+// The hot document always wins over a page, including if the object stopped
+// between copying the page and committing its removal from the document.
+export async function restoreAgent(
+  archive: AgentArchive | undefined, store: Pick<ThreadStore, "commit">,
+  home: ConversationId, threadId: string, context: Context,
+): Promise<void> {
+  const page = archive?.read(home, threadId);
+  if (!page) return;
+  await store.commit(async tx => {
+    const state = await tx.doc(StellaAgentsDoc, home);
+    if (state.agents[threadId]) return;
+    state.agents[threadId] = page.record;
+    for (const [key, call] of Object.entries(page.calls)) state.calls[key] ??= call;
+  }, context);
+}
+
+// Run at open, before resume, never while a tool or reporter can be changing
+// a row. A waiting, unreported or mid-move thread must stay on the hot path.
+export async function parkAgents(
+  archive: AgentArchive, harness: Harness, home: ConversationId, context: Context,
+  hasChildren: (conversationId: number) => boolean,
+): Promise<void> {
+  const state = await harness.snapshot(StellaAgentsDoc, home, context);
+  if (!state || Object.keys(state.agents).length <= 40) return;
+  const busy = new Set((await harness.commit(tx => liveReporters(tx,home), context)).map(r => r.input.threadId));
+  const pages = new Map<string, ArchivedAgent>();
+  const hot: StellaAgents = { agents: {}, calls: {} };
+  for (const [thread, record] of Object.entries(state.agents)) {
+    if (busy.has(thread) || record.waiting || record.relocating || record.held?.length || record.owesStarter ||
+      record.steers?.length || record.sending || record.carried || record.away || state.stopping?.[thread] ||
+      (record.starterInput ?? 0) > (record.starterAck ?? 0) ||
+      (record.remote ? record.remoteRun?.phase !== "settled" : !record.finished || hasChildren(record.conversationId))) {
+      hot.agents[thread] = record;
+    } else pages.set(thread, { record, calls: {} });
+  }
+  if (!pages.size) return;
+  for (const [key, call] of Object.entries(state.calls)) (pages.get(call.threadId)?.calls ?? hot.calls)[key] = call;
+  for (const [thread, page] of pages) archive.write(home, thread, page);
+  await harness.commit(async tx => {
+    const doc = await tx.doc(StellaAgentsDoc, home);
+    doc.agents = hot.agents;
+    doc.calls = hot.calls;
+  }, context);
+}
+
 type StellaAgents = {
   agents: Record<string, AgentRecord>;
   calls: Record<string, { threadId: string; reporter: number }>;
@@ -544,6 +597,7 @@ export type RemoteAgentHost = {
 };
 
 export type StellaAgentsHost = {
+  archive?: AgentArchive;
   place(destination: SpawnDestination, caller: StellaPlacement): StellaPlacement | { error: string };
   remote?(placement: StellaPlacement): RemoteAgentHost | undefined;
   agentModel?(
@@ -1957,6 +2011,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     const { parentConversationId, depth, description, runsOn, placement } = args;
     const state = await tx.doc(StellaAgentsDoc, parentConversationId);
     const prior = state.calls[args.callKey];
+    const parked = !prior && host.archive?.prior(parentConversationId, args.callKey);
+    if (parked) return { threadId: parked, existing: true };
     if (prior) {
       const placedBack = args.adoptAs ? state.agents[prior.threadId] : undefined;
       if (placedBack && placedBack.conversationId >= 0 && runsElsewhere(placedBack)) {
@@ -2117,7 +2173,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       const remote = engineHost ?? placedRemote;
       if (remote) {
         const callKey = String(api.taskId);
-        const prior = (await api.snapshot(StellaAgentsDoc, api.conversationId, context))?.calls[callKey];
+        const parked = host.archive?.prior(api.conversationId, callKey);
+        const prior = (await api.snapshot(StellaAgentsDoc, api.conversationId, context))?.calls[callKey] ?? (parked ? {threadId: parked} : undefined);
         const pending: PendingSpawn = {
           request: {
             key: `spawn:${callKey}`,
@@ -2573,6 +2630,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       return;
     }
     const from = senderOf(self, stellaThread ?? STELLA_MESSAGE_TARGET);
+    if (root !== undefined) await restoreAgent(host.archive, harness, root, lead, context);
     const target = root === undefined ? undefined : (await agentTree(harness, root, context)).find((agent) => agent.threadId === lead);
     if (target && !target.record.origin && target.reports && !runsElsewhere(target.record) && target.record.conversationId >= 0) {
       await harness.commit(async (tx) => {
@@ -2709,6 +2767,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       // A report or note never carries a whole card number or security code a task handled (payment-card-redaction.ts).
       const args = { ...rawArgs, message: redactPaymentCards(rawArgs.message) };
       const threadId = args.thread_id.trim();
+      await restoreAgent(host.archive, api, api.conversationId, threadId, context);
       const model = args.model?.trim() || undefined;
       if (args.destination?.trim()) return await moveElsewhere(api, threadId, args.message, args.destination, context, model);
       const conversation = await host.directory?.conversationId(context).catch(() => undefined);
@@ -3199,6 +3258,18 @@ export function stellaAgents(host: StellaAgentsHost) {
       rows.push(await directoryRow(api, agent, conversationId, context, ledger, seen));
     }
     const known = new Set(rows.map((row) => row.threadId));
+    // The account directory supplies active and recent helpers on all hosts.
+    // Also include a bounded page of legacy, local-only records.
+    if (root !== undefined && host.archive) {
+      for (const threadId of host.archive.recent(root)) {
+        if (known.has(threadId) || elsewhere?.agents.some(a => a.threadId === threadId)) continue;
+        const record = host.archive.read(root,threadId)?.record;
+        if (!record || record.remote) continue;
+        rows.push({ threadId, conversationId, description: record.description,
+          status: record.outcome ?? (record.failed ? "failed" : "completed"),
+          where: describePlacement(host.rootPlacement), updatedAt: record.startedAt ?? 0 });
+      }
+    }
     return buildThreadListing({
       caller: {
         conversationId,
@@ -3247,7 +3318,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (caller === undefined && directory?.sessionHistory) return await directory.sessionHistory({ conversationId, query }, context);
       return await own(callerConversation, await fromEnd(harness, callerConversation, query, context));
     }
-    const local = here(wanted);
+    const parked = host.archive?.read(root, wanted)?.record;
+    const local = here(wanted) ?? (parked && !runsElsewhere(parked) && parked.conversationId >= 0 ? parked.conversationId as ConversationId : undefined);
     if (local !== undefined) return await own(local, await fromEnd(harness, local, query, context));
     const session = wanted.toLowerCase() === STELLA_MESSAGE_TARGET ? conversationId : wanted;
     if (session === conversationId) {
@@ -3320,6 +3392,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       throw new Error("That thread_id is you. Message another agent or session.");
     }
     const from = senderOf(self, conversation ?? STELLA_MESSAGE_TARGET);
+    if (root !== undefined) await restoreAgent(host.archive, api, root, threadId, context);
     const target = root === undefined ? undefined : (await agentTree(api, root, context)).find((agent) => agent.threadId === threadId);
     if (target && !target.record.origin && (target.reports || target.record.remote || target.record.away)) {
       const text = formatAgentMessage(from, message);
@@ -3668,6 +3741,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const stella = self.agentType === "orchestrator" || self.parentConversationId === undefined;
       if (!stella && threadId === self.threadId) throw new Error("That thread_id is you. To stop, end your turn.");
       const scope = stella ? root : (api.conversationId as ConversationId);
+      if (scope !== undefined) await restoreAgent(host.archive, api, scope, threadId, context);
       const target = scope === undefined ? undefined : (await agentTree(api, scope, context)).find((agent) => agent.threadId === threadId);
       if (target) {
         const { record } = target;
@@ -3793,6 +3867,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
     const callKey = `host:${args.key}`;
+    const parked = host.archive?.prior(rootId, callKey);
+    if (parked) return { threadId: parked, existing: true };
     const prior = await harness.commit(async (tx) => (await tx.doc(StellaAgentsDoc, rootId)).calls[callKey], context);
     if (prior) return { threadId: prior.threadId, existing: true };
     const engineHost = host.engine?.(args.engine);
@@ -3882,6 +3958,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     hostedConversationId: number | undefined,
     context: Context,
   ): Promise<TreeAgent | undefined> => {
+    await restoreAgent(host.archive, harness, (await harness.root(context)).id, threadId, context);
     if (hostedConversationId === undefined) return await treeAgent(harness, threadId, context);
     const root = await harness.root(context);
     const state = await harness.snapshot(StellaAgentsDoc, root.id, context);
@@ -4040,6 +4117,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     context: Context,
   ): Promise<void> => {
     const root = await harness.root(context);
+    await restoreAgent(host.archive, harness, root.id, args.threadId, context);
     const known = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[args.threadId];
     if (known?.remote && args.hostedConversationId === undefined) {
       const remote = remoteHostOf(known);

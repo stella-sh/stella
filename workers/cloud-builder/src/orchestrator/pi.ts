@@ -1,4 +1,5 @@
-import { conversationName } from "../helper-host-name.js";
+import { registerPiThread } from "../helper-directory.js";
+import { conversationName, helperHostName } from "../helper-host-name.js";
 import { retryAfterDeploy } from "../agent-failure-diagnostic.js";
 import { doneResultJson, finishedAgainResultJson } from "@stella/contracts/agent-messaging";
 import { Effect } from "effect";
@@ -295,10 +296,13 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       const { memory } = await this.depthRecovery.run("home", () => retryAfterDeploy(() =>
         this.ownerGate(authority.ownerId).homeContext(authority.ownerGeneration, fenceGeneration),
       ));
+      const host = this.helpers.binding;
       const expected: LocalOwnerModelGrantExpectation = {
         ownerId: authority.ownerId,
         ownerGeneration: authority.ownerGeneration,
-        conversationId: authority.conversationId,
+        // Grants and revocation callbacks belong to the physical lease holder;
+        // the usage ledger, logs and reports still name the user conversation.
+        conversationId: host ? helperHostName(host) : authority.conversationId,
         turnId,
         leaseId,
         fenceGeneration,
@@ -1106,37 +1110,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     }
     const route = this.helpers.route(attempt.threadId, input);
     if (route) return await this.helpers.send(route, input);
-    const registered = await this.ctx.blockConcurrencyWhile(async () => {
-      let record =
-        (await this.ctx.storage.get<PiThreadRecord>(
-          piThreadKey(attempt.threadId),
-        )) ??
-        ({
-          ownerId: input.ownerId,
-          ownerGeneration: input.ownerGeneration,
-          threadId: attempt.threadId,
-          description: attempt.description,
-          execution: input.execution,
-          ...(attempt.originDeviceId
-            ? { originDeviceId: attempt.originDeviceId }
-            : {}),
-          attempts: [],
-          settledThrough: 0,
-        } satisfies PiThreadRecord);
-      if (attempt.attemptGeneration <= record.settledThrough) return;
-      let open = record.attempts.find(
-        (entry) => entry.attemptGeneration === attempt.attemptGeneration,
-      );
-      if (!open) {
-        open = {
-          turnId: attempt.turnId,
-          attemptGeneration: attempt.attemptGeneration,
-        };
-        record = { ...record, attempts: [...record.attempts, open] };
-        await this.ctx.storage.put(piThreadKey(attempt.threadId), record);
-      }
-      return { record, open };
-    });
+    const registered = registerPiThread(this.ctx.storage, input);
     if (!registered) return;
     const { record, open } = registered;
     if (open.pausing) {
@@ -1440,7 +1414,11 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     input: PiThreadStop,
   ): Promise<{ result: PiThreadStopResult; stop?: import("@stella/agent/stella/agents").AgentSubtreeStop }> {
     const host = this.helpers.route(input.threadId, input);
-    if (host) return { result: await this.helpers.stub(host).stopHostedHelper(host, input) };
+    if (host) {
+      const pending = this.helpers.pending(input.threadId, input.attemptGeneration);
+      if (pending) await this.helpers.stub(host).receiveHelperStart(host, pending.input);
+      return { result: await this.helpers.stub(host).stopHostedHelper(host, input) };
+    }
     const decided = await this.ctx.blockConcurrencyWhile(
       async (): Promise<PiThreadStopResult | "stop"> => {
         const record = await this.ctx.storage.get<PiThreadRecord>(
@@ -1493,6 +1471,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
 
   async piThreadAttemptState(input: CloudAgentAttemptProbe): Promise<CloudAgentAttemptState> {
     const host = this.helpers.route(input.threadId, input);
+    if (this.helpers.pending(input.threadId, input.attemptGeneration)) return "finishing";
     if (host) return await this.helpers.stub(host).probeHostedHelper(host, input);
     const record = await this.ctx.storage.get<PiThreadRecord>(piThreadKey(input.threadId));
     if (
@@ -1514,6 +1493,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   }
 
   async harnessAgentAttemptState(input: CloudAgentAttemptProbe): Promise<CloudAgentAttemptState> {
+    const host = this.helpers.route(input.threadId, input);
+    if (host) return await this.helpers.stub(host).probeHostedRun(host, input);
     if (
       !this.piRuntime &&
       (await this.ctx.storage.get<string>(AGENT_RUNTIME_KEY)) !== "pi" &&
@@ -1529,6 +1510,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   async controlPiHarnessAgent(
     input: PiHarnessAgentControl,
   ): Promise<PiHarnessAgentControlResult> {
+    const host = this.helpers.route(input.threadId, input);
+    if (host) return await this.helpers.stub(host).controlHostedRun(host, input);
     if (
       !this.piRuntime &&
       (await this.ctx.storage.get<string>(AGENT_RUNTIME_KEY)) !== "pi" &&

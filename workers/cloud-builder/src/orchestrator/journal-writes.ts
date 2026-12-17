@@ -1,3 +1,4 @@
+import { HelperArchive } from "../helper-archive.js";
 import { parseCloudAgentLifecycleCard } from "@stella/contracts/cloud-agent-lifecycle";
 import {
   applySafeguardEvent,
@@ -745,6 +746,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       threadId.length > threadPrefix.length &&
       (threadIds === null || threadIds.has(threadId));
     const scope = await sha256Hex(JSON.stringify([threadPrefix, threadIds === null ? null : [...threadIds].sort()]));
+    if (body && !await this.helpers.scrubPage(scope, body)) return json({ done: false, reason: "helper_pages" });
     const saved = await this.ctx.storage.get<EraseAgentThreadsScan>(ERASE_AGENT_THREADS_SCAN_KEY);
     const scan: EraseAgentThreadsScan =
       saved?.scope === scope ? saved : { scope, phase: 1, cursor: 0, reportTurns: [], mixedTurns: [], erased: 0 };
@@ -829,6 +831,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
     await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
+    this.helpers.finishScrub(scope);
     return json({ done: true, erased, piEntries });
   }
   private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
@@ -848,6 +851,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       import("../pi-sqlite.js"),
     ]);
     clearPendingPiDetails(this.ctx.storage.sql);
+    new HelperArchive(this.ctx.storage).erase(isTarget);
     const scrub = await scrubAgentThreads(piDatabase(this.ctx.storage), isTarget, {
       prefix: PI_CHUNK_PREFIX,
       read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
@@ -893,6 +897,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     const now = Date.now();
     const identity = this.indexIdentity();
     const host = this.helpers.binding;
+    this.helpers.seal();
     this.journal.markDeleted(now);
     this.sealed = true;
     this.archive.seal();
@@ -903,10 +908,11 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (runtime) {
       await runtime.discard().then(
         (runs) => log("info", "pi_purge_discarded", { runs }),
-        (error: unknown) =>
-          log("error", "pi_purge_discard_failed", {
-            message: errorMessage(error),
-          }),
+        (error: unknown) => {
+          log("error", "pi_purge_discard_failed", { message: errorMessage(error) });
+          this.piRuntime = pi;
+          throw error;
+        },
       );
     }
     if (!host && !(await this.helpers.erasePage())) {

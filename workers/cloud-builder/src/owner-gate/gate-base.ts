@@ -1,4 +1,4 @@
-import { conversationName } from "../helper-host-name.js";
+import { conversationName, isHelperHostName } from "../helper-host-name.js";
 import { releasingStub } from "../rpc-release.js";
 import { OwnerHomeContextCache } from "../owner-home-context.js";
 import type { ModelGatewayControl } from "../managed-request-cancellation.js";
@@ -247,9 +247,11 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
         if (!sessions)
           throw new Error("Conversation execution is not configured.");
         await withTimeout(
-          releasingStub(
-            sessions.getByName(conversationName(request.conversationId)),
-          ).freezeOwnerModelGrants(request),
+          // This name comes exclusively from the durable grant ledger. Issuance
+          // validated it against the exact physical session holding the lease.
+          isHelperHostName(request.conversationId)
+            ? releasingStub(sessions.getByName(request.conversationId)).freezeHostedGrants(request)
+            : releasingStub(sessions.getByName(conversationName(request.conversationId))).freezeOwnerModelGrants(request).then(() => undefined),
           OWNER_MODEL_GRANT_FREEZE_TIMEOUT_MS,
           "Owner model grant freeze timed out.",
         );

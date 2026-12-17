@@ -1,3 +1,4 @@
+import { HelperArchive, PLACE_NEW_HELPERS } from "./helper-archive.js";
 import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
 import { publishCloudFiles } from "./publish-cloud-files.js";
 import { JsonPieces, markTakesJsonPieces } from "@stella/provider-http/json-pieces.ts";
@@ -108,6 +109,8 @@ import type { PiBrainHost } from "@stella/contracts/turn-plane/pi-brain";
 import {
   agentRunOutcome,
   StellaAgentsDoc,
+  parkAgents,
+  restoreAgent,
   type AgentNote,
   type AgentOrigin,
   type AgentReport,
@@ -809,6 +812,7 @@ const PREWARM_SANDBOX_TTL_MS = 15_000;
 
 export class PiConversationRuntime {
   readonly #options: PiRuntimeOptions;
+  readonly #archive: HelperArchive;
   readonly #models = effectiveContextModels(createModels());
   #prewarmedSandbox:
     | {
@@ -857,6 +861,7 @@ export class PiConversationRuntime {
 
   constructor(options: PiRuntimeOptions) {
     this.#options = options;
+    this.#archive = new HelperArchive(options.storage);
     const transport = options.claudeCode;
     if (transport) {
       const engine = createClaudeCodeEngine({
@@ -1403,6 +1408,7 @@ export class PiConversationRuntime {
 
   #agents(): StellaAgentsHost {
     return {
+      archive: this.#archive,
       rootPlacement: { kind: "cloud" },
       wakeSources: async (threadId: string) => [
         ...(await this.#keeperWakers(threadId)),
@@ -2547,7 +2553,7 @@ export class PiConversationRuntime {
         ),
       BACKGROUND_CONTEXT,
       {
-        hosted: (hostedThreadId) => this.#threadAgents.get(hostedThreadId)?.conversationId as ConversationId | undefined,
+        hosted: (hostedThreadId) => this.#threadAgent(hostedThreadId)?.conversationId as ConversationId | undefined,
         ...(options.agentsOnly ? { agentsOnly: true } : {}),
       },
     );
@@ -2678,9 +2684,6 @@ export class PiConversationRuntime {
     if (this.#opening) return this.#opening;
     const opening: Promise<Opened> = (async () => {
       const kept = await this.#options.storage.get<PiAgentState>(PI_AGENT_STATE_KEY);
-      for (const [key, agent] of await this.#options.storage.list<ThreadAgent>({ prefix: THREAD_AGENT_PREFIX })) {
-        this.#threadAgents.set(key.slice(THREAD_AGENT_PREFIX.length), agent);
-      }
       if (kept) this.#state = kept;
       await this.#setModels(kept);
       if (!keepPiTableSnapshots(this.#options.env)) {
@@ -2730,6 +2733,20 @@ export class PiConversationRuntime {
         this.#options.report(new Error("The conversation's pi session failed; it opens again.", { cause: end.error }));
       });
       const root = await harness.root(BACKGROUND_CONTEXT);
+      if (PLACE_NEW_HELPERS) {
+        const sql = this.#options.storage.sql;
+        await parkAgents(this.#archive, harness, root.id, BACKGROUND_CONTEXT, (id) => !!sql.exec(
+          "SELECT 1 FROM conversations WHERE owner_conversation_id=? LIMIT 1", id,
+        ).next().value);
+      }
+      // Register models for live helpers before the scheduler resumes. Historical
+      // authorities stay indexed; a direct history or resume reads just its one.
+      const active = await harness.snapshot(StellaAgentsDoc, root.id, BACKGROUND_CONTEXT);
+      for (const id of Object.keys(active?.agents ?? {})) {
+        const agent = this.#threadAgent(id);
+        if (agent) this.#threadAgents.set(id, agent);
+      }
+      if (this.#threadAgents.size) await this.#setModels(kept);
       turnLimits.bind(harness, root);
       rootId = root.id;
       const { contextStartSeq } = await this.#options.journalStart();
@@ -2850,6 +2867,10 @@ export class PiConversationRuntime {
     );
   }
 
+  #threadAgent(id: string): ThreadAgent | undefined {
+    return this.#threadAgents.get(id) ?? this.#options.storage.kv.get<ThreadAgent>(THREAD_AGENT_PREFIX + id);
+  }
+
   async threadAttempt(
     attempt: {
       threadId: string;
@@ -2873,7 +2894,10 @@ export class PiConversationRuntime {
         initialInstanceSize({ workspace: attempt.workspace, env: this.#options.env }),
       );
     }
-    if (!this.#threadAgents.has(attempt.threadId)) {
+    await restoreAgent(this.#archive, harness, root.id, attempt.threadId, context);
+    const parked = this.#threadAgent(attempt.threadId);
+    if (parked) this.#threadAgents.set(attempt.threadId, parked);
+    else {
       const agent: ThreadAgent = {
         authority: attempt.authority,
         ...(attempt.model ? { model: attempt.model } : {}),
@@ -2963,7 +2987,7 @@ export class PiConversationRuntime {
     let threadId: string | undefined = run.threadId;
     let conversationId: ConversationId | undefined = run.agentConversationId;
     while (threadId !== undefined) {
-      const owned = this.#threadAgents.get(threadId);
+      const owned = this.#threadAgent(threadId);
       if (owned) return threadId === run.threadId ? owned.authority : inherited(owned.authority);
       const parent = conversationId
         ? (await harness.snapshot(StellaAgentDoc, conversationId, context))?.parentConversationId
@@ -2987,7 +3011,7 @@ export class PiConversationRuntime {
   }
 
   async #hostedConversation(threadId: string, context: Context): Promise<number | undefined> {
-    const hosted = this.#threadAgents.get(threadId);
+    const hosted = this.#threadAgent(threadId);
     if (!hosted) return undefined;
     if (hosted.conversationId !== undefined) return hosted.conversationId;
     const { harness, root } = await this.open();

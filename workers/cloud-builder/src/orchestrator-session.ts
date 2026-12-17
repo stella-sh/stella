@@ -25,6 +25,33 @@ import type { Env } from "./build-session/shared/env.js";
 export class OrchestratorSession extends DurableObject<Env> {
   private readonly helpers = new HelperDirectory(this.ctx, this.env.ORCHESTRATOR_SESSIONS);
 
+  async freezeHostedGrants(args: OwnerModelGrantFreezeRequest): Promise<void> {
+    const host = this.helpers.binding;
+    if (!host) return; // A retired isolate cannot still have an in-memory grant.
+    if (helperHostName(host) !== args.conversationId) throw new Error("Incorrect helper host.");
+    this.helpers.check(host, args);
+    if (this.implementation) await (await this.implementation).freezeOwnerModelGrants(args);
+  }
+
+  async probeHostedRun(host: HelperHost, input: CloudAgentAttemptProbe): Promise<CloudAgentAttemptState> {
+    this.helpers.check(host, input, input.threadId);
+    return await (await this.loadImplementation()).harnessAgentAttemptState(input);
+  }
+
+  async controlHostedRun(host: HelperHost, input: PiHarnessAgentControl): Promise<PiHarnessAgentControlResult> {
+    this.helpers.check(host, input, input.threadId);
+    return await (await this.loadImplementation()).controlPiHarnessAgent(input);
+  }
+
+  async scrubHostedThreads(host: HelperHost, body: Record<string, unknown>): Promise<boolean> {
+    if (!this.helpers.binding) return true;
+    this.helpers.check(host, host);
+    const response = await (await this.loadImplementation()).fetch(
+      new Request("https://session/erase-agent-threads", { method: "POST", body: JSON.stringify(body) }),
+    );
+    return response.ok && (await response.json<{done?: boolean}>()).done === true;
+  }
+
   async confirmHelperHost(host: HelperHost, threadId?: string): Promise<boolean> {
     return this.helpers.confirms(host, threadId);
   }
@@ -70,7 +97,16 @@ export class OrchestratorSession extends DurableObject<Env> {
   async eraseHelperHost(host: HelperHost): Promise<boolean> {
     if (!this.ctx.id.equals(this.env.ORCHESTRATOR_SESSIONS.idFromName(helperHostName(host)))) return false;
     const binding = this.helpers.binding;
-    if (!binding) return true;
+    if (!binding) {
+      // A delivery may have been waiting at the enrollment gate. Never leave
+      // storage behind on an orphaned (already unbound) helper address.
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (this.helpers.binding) return;
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+      });
+      return !this.helpers.binding;
+    }
     if (!sameHost(host, binding)) return false;
     this.helpers.seal();
     const done = await (await this.loadImplementation()).eraseBoundHost();

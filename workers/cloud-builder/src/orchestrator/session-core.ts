@@ -1,3 +1,4 @@
+import { helperHostName } from "../helper-host-name.js";
 import { HelperPermits } from "../helper-permits.js";
 import { HelperDirectory } from "../helper-directory.js";
 import { DepthRecovery } from "./depth-recovery.js";
@@ -251,7 +252,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
       }
       const host = this.helpers.binding;
       if (host) {
-        if (!this.journal.meta().owner_id) this.journal.bindOwner({ ...host, conversationId: this.ctx.id.name ?? "", createdAt: Date.now(), title: "" });
+        if (!this.journal.meta().owner_id) this.journal.bindOwner({ ...host, conversationId: helperHostName(host), createdAt: Date.now(), title: "" });
         if (host.ownerId !== this.journal.meta().owner_id || (this.ownerGeneration && this.ownerGeneration !== host.ownerGeneration)) {
           throw new Error("Incorrect helper host owner.");
         }
