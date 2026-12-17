@@ -19,6 +19,7 @@ import type {
   LocalTurnFinishReceipt,
   OwedTerminal,
 } from "./types.js";
+import { settleCutOffs } from "./cut-off-asks.js";
 import {
   CHAT_WATCHDOG_MS,
   CHAT_RESUME_MAX,
@@ -341,6 +342,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
       await this.releaseClaudeUsageLimitHold(exactTurn);
       await this.journalStoppedPrompt(exactTurn);
       this.recordTerminal(exactTurn, "canceled", TERMINAL_NOTICE.canceled);
+      await settleCutOffs(this.ctx.storage, exactTurn, true);
       await this.deliverTerminal(exactTurn, owed);
       await this.finalizeTerminalTurn(exactTurn);
       if (execution) await execution.join();

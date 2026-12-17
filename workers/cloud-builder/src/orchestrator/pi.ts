@@ -104,8 +104,10 @@ import type {
   PiThreadRecord,
   BrainHandoff,
   AgentsView,
+  ChatTurnRequest,
   LocalTurnLease,
 } from "./types.js";
+import { recordCutOff } from "./cut-off-asks.js";
 import {
   BROWSER_HANDOFF_POLL_MS,
   BROWSER_HANDOFF_GRACE_MS,
@@ -425,6 +427,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           userWaiting: () =>
             this.currentPiRun?.makesRoom === true &&
             this.waitingUserTurns.size > 0,
+          userCut: async () => {
+            const turn = await this.ctx.storage.get<ChatTurnRequest>("turn");
+            if (turn) await recordCutOff(this.ctx.storage, turn);
+          },
           userArriving: () =>
             this.currentPiRun?.makesRoom === true ? this.arrivingUserChats : undefined,
           simulateSafeguardBlocks:

@@ -74,6 +74,8 @@ export type NextMessage = {
   waiting(conversation: ConversationId): boolean;
   /** A user message is being admitted; undefined when this run does not make room. */
   arriving(conversation: ConversationId): ArrivingChats | undefined;
+  /** The run ends for the waiting message; what it was answering stays owed. */
+  cut(conversation: ConversationId): Promise<void>;
   log(event: string, fields: Record<string, unknown>): void;
 };
 
@@ -92,13 +94,17 @@ export const nextMessageExtension = (next: NextMessage): Extension => {
     initial: () => ({ phase: "done" }),
     phases: {
       done: async (task, runtime, context) => {
-        if (!task.input?.arrival) return runtime.commit(() => terminate, context);
+        if (!task.input?.arrival) {
+          await next.cut(runtime.conversationId);
+          return runtime.commit(() => terminate, context);
+        }
         // Between tool rounds only, and once per round: a message still being admitted is waited
         // for (bounded), then the round ends for it if admitted, or carries on as if nothing came.
         const conversation = runtime.conversationId;
         const outcome = await next.arriving(conversation)?.settled(ARRIVAL_WAIT_MS, runtime.signal);
         const admitted = next.waiting(conversation);
         if (outcome && outcome.arriving > 0) next.log("pi_user_arrival_wait", { ...outcome, admitted });
+        if (admitted) await next.cut(conversation);
         await runtime.commit(() => (admitted ? terminate : carryOn), context);
       },
     },

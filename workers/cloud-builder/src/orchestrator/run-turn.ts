@@ -6,6 +6,7 @@ import {
 } from "@stella/contracts/gateway/model-unavailable";
 import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
+import { noteCutOffs } from "./cut-off-asks.js";
 import {
   BILLING_UNAVAILABLE_CODE,
   BILLING_UNAVAILABLE_MESSAGE,
@@ -1232,6 +1233,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const stamp = await clockStamp(root, Date.now(), turn.timeZone, context);
       const away = presenceAwayLine(presence, Date.now());
       const waiting = !turn.hiddenMessage && sharesUserChat(turn) ? waitingReportsLine(this.waitingReportLabels()) : undefined;
+      const cutOff = !turn.hiddenMessage && sharesUserChat(turn) ? await noteCutOffs(this.ctx.storage, turn.turnId) : undefined;
       const text = turn.hiddenMessage
         ? report.prompt
         : `${report.prompt.replace(/\s+$/u, "")}\n\n${formatMessageRefTag(promptSeq)}`;
@@ -1246,6 +1248,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             ...(stamp ? [{ type: "text" as const, text: stamp, ...hidden }] : []),
             ...(away ? [{ type: "text" as const, text: wrapSystemReminder(away), ...hidden }] : []),
             ...(waiting ? [{ type: "text" as const, text: wrapSystemReminder(waiting), ...hidden }] : []),
+            ...(cutOff ? [{ type: "text" as const, text: wrapSystemReminder(cutOff), ...hidden }] : []),
             ...(turn.context?.text
               ? [{ type: "text" as const, text: turn.context.text, ...hidden }]
               : []),

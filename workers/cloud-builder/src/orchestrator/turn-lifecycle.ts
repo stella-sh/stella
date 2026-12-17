@@ -28,6 +28,7 @@ import type {
   LocalTurnLease,
   OwedTerminal,
 } from "./types.js";
+import { settleCutOffs } from "./cut-off-asks.js";
 import {
   CHAT_TURN_PHASE_KEY,
   LOCAL_TURN_LEASE_KEY,
@@ -233,6 +234,7 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
       return json({ ok: false, canceled: true });
     }
     this.recordTerminal(turn, "completed", undefined, wallClockMs);
+    await settleCutOffs(this.ctx.storage, turn, false);
     await this.releaseSupersededReplyHold(turn, null);
     await this.deliverTerminal(turn, completedOwed);
     await this.afterTerminal(turn);

@@ -447,6 +447,8 @@ export type PiRuntimeOptions = {
   simulateSafeguardBlocks?: boolean;
   waitUntil(work: Promise<unknown>): void;
   userWaiting(): boolean;
+  /** The turn under way ends for the user's next message before it answered. */
+  userCut(): Promise<void>;
   /** User chats being admitted while this run could make room; see next-message.ts. */
   userArriving(): ArrivingChats | undefined;
   report(error: unknown): void;
@@ -2707,6 +2709,9 @@ export class PiConversationRuntime {
             nextMessageExtension({
               waiting: (conversation) => conversation === rootId && this.#options.userWaiting(),
               arriving: (conversation) => (conversation === rootId ? this.#options.userArriving() : undefined),
+              cut: async (conversation) => {
+                if (conversation === rootId) await this.#options.userCut();
+              },
               log: (event, fields) => this.#options.log(event, fields),
             }),
             ...(this.#options.images ? [conversationImagesExtension(this.#options.images, this.#options.storage)] : []),
