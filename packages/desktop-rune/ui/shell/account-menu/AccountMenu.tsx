@@ -23,7 +23,7 @@ import { radius } from "../../theme";
 import { Panel } from "../topbar/chrome";
 import { accountMenu, useAccountMenu } from "./account-menu-store";
 import { DevicesPage, useWorkplaceLabel } from "./DevicesPage";
-import { ACCOUNT_MENU_WIDTH, MenuLine, MenuAction, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
+import { ACCOUNT_MENU_WIDTH, ACTION_INSET, MENU_ROW_H, MenuLine, MenuAction, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
 import { useStellaAllowance } from "./use-stella-allowance";
 
 const ThemePicker = lazyScreen(() => import("@/settings/ThemePicker"), (module) => module.ThemePicker);
@@ -165,43 +165,48 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
   const upgrade = stella.plansOpen && stella.planLabel ? t(`${K}.${stella.topPlan ? "managePlan" : "upgrade"}`) : undefined;
   return (
     <>
-      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} trailing={<DotSlot on={inUse} />}>
+      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} trailing={<DotSlot on={inUse} />} below={out && stella.plansOpen ? (
+        <>
+          {upgrade ? <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction> : null}
+          <MenuAction id="account-menu-add-credit" onPress={() => { accountMenu.close(); planUsageDialog.openCredit(); }}>{t("billing.v3.credit.add")}</MenuAction>
+        </>
+      ) : undefined}>
         <row grow={1} minW={0} gap={6} align="center">
           <MenuText w={500} tone="strong">Stella</MenuText>
           {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
           {upgrade && !out ? (
-            <row pl={2} shrink={false} onHover={(inside) => inside && preloadBillingScreen()}>
+            <row shrink={false} onHover={(inside) => inside && preloadBillingScreen()}>
               <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
             </row>
           ) : null}
         </row>
         {note ? <Note>{note}</Note> : stella.left === undefined ? null : <LeftBar left={stella.left} muted={muted} />}
       </MenuRow>
-      {out && stella.plansOpen ? (
-        <row w="full" pl={40} pr={10} py={4} gap={6} shrink={false}>
-          {upgrade ? <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction> : null}
-          <MenuAction id="account-menu-add-credit" onPress={() => { accountMenu.close(); planUsageDialog.openCredit(); }}>{t("billing.v3.credit.add")}</MenuAction>
-        </row>
-      ) : null}
     </>
   );
 }
 
 function AddRow({ plans }: { plans: AiPlan[] }) {
   const t = useT();
+  const k = useMenuInk();
   return (
-    <row w="full" px={10} py={6} gap={6} align="center" shrink={false}>
-      <box pr={2}>
-        <MenuText size="sm" tone="weak">{t(`${K}.add`)}</MenuText>
+    <row w="full" h={MENU_ROW_H} px={10} gap={10} align="center" shrink={false}>
+      <box w={20} h={20} center shrink={false}>
+        <Icon icon={Icons.stella.Plus} size={16} color={k.t.c.textWeak} />
       </box>
-      {plans.map((plan) => {
-        const name = t(PLAN_NAME_KEYS[plan]);
-        return (
-          <MenuAction key={plan} id={`account-menu-add-${plan}`} h={28} label={`${t(`${K}.add`)} ${name}`} icon={<BrandIcon brand={PLAN_BRANDS[plan]} size={14} />} onPress={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
-            {name}
-          </MenuAction>
-        );
-      })}
+      <row grow={1} minW={0} gap={2} align="center">
+        <box pr={ACTION_INSET - 2}>
+          <MenuText tone="weak">{t(`${K}.add`)}</MenuText>
+        </box>
+        {plans.map((plan) => {
+          const name = t(PLAN_NAME_KEYS[plan]);
+          return (
+            <MenuAction key={plan} id={`account-menu-add-${plan}`} label={`${t(`${K}.add`)} ${name}`} onPress={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
+              {name}
+            </MenuAction>
+          );
+        })}
+      </row>
     </row>
   );
 }
