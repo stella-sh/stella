@@ -2523,27 +2523,30 @@ const pagePreview = async (
   };
 };
 
+// The live view is always newest first, under a prefix too: synced folders watch a prefix with a limit of 1, and
+// only its newest file tells them that something in it changed.
 const listFiles = (
   db: OwnerDbReader,
   space: string,
-  args: { prefix?: string; limit?: number; after?: string },
-): DriveFile[] => listPage(db, space, args, 0).files;
+  args: { prefix?: string; limit?: number },
+): DriveFile[] => listPage(db, space, { ...args, order: "newest" }, 0).files;
 
 const listPage = (
   db: OwnerDbReader,
   space: string,
-  args: { prefix?: string; limit?: number; after?: string; order?: "path" },
+  args: { prefix?: string; limit?: number; after?: string; order?: "path" | "newest" },
   extra: 0 | 1,
 ): { files: DriveFile[]; more: boolean } => {
   const prefix = normalizeDrivePrefix(args.prefix);
-  const byPath = Boolean(prefix) || args.after !== undefined || args.order === "path";
+  const ranged = Boolean(prefix) || args.after !== undefined || args.order === "path";
+  const order = args.order === "newest" ? "updated_at DESC, path" : "path";
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? DEFAULT_LIST_LIMIT)));
   const limit = pageLimit + extra;
   const range = driveListRangeSql(driveListRange(prefix, args.after?.slice(0, MAX_PATH_LENGTH * 4)));
   const hidden = listingHidesInternalFiles(prefix) ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL} AND ${NOT_UNLISTED_SQL}` : "";
-  const rows = byPath
+  const rows = ranged
     ? db.all<Pick<FileRow, "path" | "r2_key" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
-        `SELECT path, r2_key, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ? AND ${range.sql}${hidden} ORDER BY path LIMIT ?`,
+        `SELECT path, r2_key, name, size_bytes, content_type, source, created_at, updated_at FROM drive_files WHERE space = ? AND ${range.sql}${hidden} ORDER BY ${order} LIMIT ?`,
         space,
         ...range.values,
         limit,
