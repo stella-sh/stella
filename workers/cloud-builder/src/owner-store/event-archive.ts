@@ -1,3 +1,4 @@
+import { EVENT_PAGES, leaveEventPages, readWaiting } from "./archive-read.js";
 import { JOB_STEP_MS, runSlice } from "./job-pace.js";
 import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
@@ -515,7 +516,7 @@ export const sealJob = (ctx: OwnerContext) => {
     return;
   }
   if (db.one("SELECT 1 FROM event_erases LIMIT 1")) return;
-  db.memory?.set(WORKING, true);
+  db.memory?.set(WORKING, EVENT_PAGES);
   const work = async () => {
     let moved = 0;
     const start = Date.now();
@@ -531,8 +532,9 @@ export const sealJob = (ctx: OwnerContext) => {
         "DELETE FROM event_health WHERE seq IN (SELECT seq FROM event_health WHERE created_at<? LIMIT 1024)",
         start - 90 * DAY,
       );
+      // Event reads go beside this mover (archiveRead); it stops only for a read that has to wait for it.
       for (let i = 0; i < 64 && moved < 400 && Date.now() - start < 3800; i++) {
-        if (db.memory?.has("owner.archiveReadTail")) break;
+        if (db.memory && readWaiting(db.memory)) break;
         const count = await sealEvents(ctx);
         if (!count) {
           if (stageMoving(db, "events") && !db.one("SELECT 1 FROM event_erases LIMIT 1") && readOwnerState(db).writable) {
@@ -549,13 +551,13 @@ export const sealJob = (ctx: OwnerContext) => {
           break;
         }
         moved += count;
-        if (db.memory?.has("owner.archiveReadTail")) break;
+        if (db.memory && readWaiting(db.memory)) break;
         await scheduler.wait(20);
       }
     } catch (err) {
       console.warn("event_archive_deferred", String(err));
     } finally {
-      db.memory?.delete(WORKING);
+      if (db.memory) leaveEventPages(db.memory);
       db.memory?.set("owner.archiveCooldown", Date.now() + 350);
       if (moved) console.log(JSON.stringify({ event: "event_seal", moved, ms: Date.now() - start }));
     }
