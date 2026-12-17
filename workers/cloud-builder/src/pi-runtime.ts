@@ -2907,8 +2907,8 @@ export class PiConversationRuntime {
       );
       return;
     }
-    if (known) {
-      const hostedConversationId = this.#threadAgents.get(attempt.threadId)?.conversationId;
+    const hostedConversationId = this.#threadAgents.get(attempt.threadId)?.conversationId ?? known?.hostedConversationId;
+    if (known && !(attempt.attemptGeneration === 1 && known.engine === THREAD_AGENT_ENGINE && hostedConversationId === undefined)) {
       if (hostedConversationId === undefined) {
         throw new Error(`${attempt.threadId} runs in its own container, not as an agent thread here.`);
       }
@@ -2935,8 +2935,9 @@ export class PiConversationRuntime {
     );
     const started = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[attempt.threadId];
     const hosted = this.#threadAgents.get(attempt.threadId);
-    if (started && !started.remote && started.conversationId >= 0 && hosted && hosted.conversationId !== started.conversationId) {
-      const next: ThreadAgent = { ...hosted, conversationId: started.conversationId };
+    const conversationId = started?.hostedConversationId ?? started?.conversationId;
+    if (conversationId !== undefined && conversationId >= 0 && hosted && hosted.conversationId !== conversationId) {
+      const next: ThreadAgent = { ...hosted, conversationId };
       await this.#options.storage.put(`${THREAD_AGENT_PREFIX}${attempt.threadId}`, next);
       this.#threadAgents.set(attempt.threadId, next);
     }
@@ -2984,7 +2985,9 @@ export class PiConversationRuntime {
     if (!hosted) return undefined;
     if (hosted.conversationId !== undefined) return hosted.conversationId;
     const { harness, root } = await this.open();
-    if ((await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.remote) {
+    const record = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId];
+    if (record?.hostedConversationId !== undefined) return record.hostedConversationId;
+    if (record?.remote) {
       throw new Error(`${threadId} runs as an agent thread here, but its conversation here isn't known.`);
     }
     return undefined;

@@ -160,6 +160,9 @@ export const fallbackHost = (device: DeviceDestination): Extract<PiBrainHost, { 
 
 export const piBrainPlacementKey = (clientMsgId: string): string => `pi-brain:${clientMsgId}`.slice(0, 128);
 
+const PI_HANDOFF_PREFIX = "pi-handoff:";
+const PI_HANDOFF_BATCH = 4;
+
 export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   protected abstract claudeCodeTransport(): import("./claude-code-transport.js").CloudClaudeCodeTransport;
 
@@ -788,7 +791,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             releaseOwnerGate: async (input) => await this.releaseOwnerGate(input),
             deliverOwnerEvents: async (events) =>
               await this.deferOwnerEvents([...events]),
-            startPiThread: async (input) => await this.startPiThread(input),
+            startPiThread: async (input) => await this.startPiThread(input, input.attempt.attemptGeneration === 1 ? "enqueue" : "direct"),
           },
           caller: {
             ownerId: authority.ownerId,
@@ -842,6 +845,14 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               }
             : {}),
         });
+        if (this.#handoffsPending) {
+          // The caller commits its own receipt when this returns. Avoid a
+          // chain of back-to-back commits starving an arriving user turn.
+          if (++this.#receipts % PI_HANDOFF_BATCH === 0) {
+            this.#receiptTick = this.#receiptTick.then(() => scheduler.wait(15)).catch(() => undefined);
+          }
+          await this.#receiptTick;
+        }
         return { threadId: control.threadId };
       },
       message: async (args, authority, parentTurnId) => {
@@ -1104,21 +1115,105 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     };
   }
 
-  // A burst of parallel spawn tools can otherwise keep the input gate shut for
-  // seconds: every continuation registers another thread and takes the gate
-  // again. Admit one new handoff per event-loop turn. Do not serialize the
-  // handoffs themselves or wait for any alarm or running helper here.
-  #handoffTick: Promise<void> = Promise.resolve();
+  #receiptTick: Promise<void> = Promise.resolve();
+  #receipts = 0;
+  #nextHandoff = 0;
+  #pumpingHandoffs = false;
+  #handoffsPending: boolean | undefined;
+  readonly #starting = new Map<string, Promise<void>>();
 
-  async startPiThread(input: PiThreadStart): Promise<void> {
-    this.#handoffTick = this.#handoffTick.then(() => scheduler.wait(1)).catch(() => undefined);
-    await this.#handoffTick;
+  // A spawn tool can be one of dozens in a parallel group. A user turn
+  // cannot interrupt that group until all tools have returned. Acknowledge
+  // a durable inbox, not the heavyweight startup, for initial Pi spawns.
+  protected async drainPiHandoffs(): Promise<void> {
+    if (this.#pumpingHandoffs || this.#handoffsPending === false || this.purged()) return;
+    if (this.#nextHandoff > Date.now()) {
+      await this.armAlarmNoLaterThan(this.#nextHandoff);
+      return;
+    }
+    const page = [...this.ctx.storage.kv.list<PiThreadStart>({ prefix: PI_HANDOFF_PREFIX, limit: PI_HANDOFF_BATCH })];
+    if (!page.length) {
+      this.#handoffsPending = false;
+      return;
+    }
+    this.#pumpingHandoffs = true;
+    try {
+      await this.armAlarmNoLaterThan(Date.now() + 2_000);
+      if (this.waitingUserTurns.size) return;
+      const results = await Promise.allSettled(page.map(([key]) => this.#handoff(key)));
+      for (const result of results) {
+        if (result.status === "rejected") log("error", "pi_handoff_deferred", { message: errorMessage(result.reason) });
+      }
+    } finally {
+      this.#pumpingHandoffs = false;
+      // A new reporter still needs owner admission, a grant and a model
+      // slot after startup returns. Leave a gap for those and for chat.
+      this.#nextHandoff = Date.now() + 850;
+      if (!this.purged()) await this.armAlarmNoLaterThan(this.#nextHandoff);
+    }
+  }
+
+  // A steer can bring its own thread to the front. Share a single start
+  // with the alarm, including when the steer arrived during that start.
+  async #handoff(key: string): Promise<void> {
+    while (this.#starting.size >= PI_HANDOFF_BATCH && !this.#starting.has(key)) {
+      await Promise.race(this.#starting.values()).catch(() => undefined);
+    }
+    const starting = this.#starting.get(key);
+    if (starting) return await starting;
+    if (this.purged()) return;
+    const input = this.ctx.storage.kv.get<PiThreadStart>(key);
+    if (!input) return;
+    const task = this.#deliverHandoff(key, input).finally(() => this.#starting.delete(key));
+    this.#starting.set(key, task);
+    await task;
+  }
+
+  async #deliverHandoff(key: string, input: PiThreadStart): Promise<void> {
+    try {
+      await this.startPiThread(input, "deliver");
+    } catch (error) {
+      if (this.purged()) return;
+      const current = this.ctx.storage.kv.get<PiThreadRecord>(piThreadKey(input.attempt.threadId));
+      if (!current || current.attempts.some((entry) =>
+        entry.attemptGeneration === input.attempt.attemptGeneration && entry.handedOff
+      )) throw error;
+      await this.settlePiThreadAttempts(current, input.attempt.attemptGeneration, {
+        status: "failed",
+        errorMessage: errorMessage(error),
+      });
+    }
+    if (!this.purged()) this.ctx.storage.kv.delete(key);
+  }
+
+  async startPiThread(input: PiThreadStart, mode: "direct" | "enqueue" | "deliver" = "direct"): Promise<void> {
     const { attempt } = input;
     if (this.purged()) throw new Error("This conversation was deleted.");
     const owner = this.journal.meta().owner_id;
     if (owner && owner !== input.ownerId) {
       throw new Error("This conversation belongs to another account.");
     }
+    const now = Date.now();
+    const started: OwnerEvent = {
+      v: OWNER_EVENT_VERSION,
+      key: attempt.turnId,
+      ownerId: input.ownerId,
+      ownerGeneration: input.ownerGeneration,
+      emittedAt: now,
+      kind: "turn.started",
+      turnId: attempt.turnId,
+      turnKind: "agent",
+      conversationId: input.conversationId,
+      sessionId: attempt.threadId,
+      lane: "agent",
+      source: "agent-thread",
+      threadId: attempt.threadId,
+      attemptGeneration: attempt.attemptGeneration,
+      agentType: "general",
+      execution: input.execution,
+      prompt: input.prompt,
+      createdAt: now,
+    };
     const registered = await this.ctx.blockConcurrencyWhile(async () => {
       let record =
         (await this.ctx.storage.get<PiThreadRecord>(
@@ -1146,11 +1241,28 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           attemptGeneration: attempt.attemptGeneration,
         };
         record = { ...record, attempts: [...record.attempts, open] };
+        if (mode === "enqueue") {
+          // Commit the attempt, the durable startup and the owner dispatch
+          // together. A restart reuses the same Pi submission key.
+          await this.armAlarmNoLaterThan(Date.now() + 1);
+          const debt = await this.queueOwnerEvents([started], {
+            [piThreadKey(attempt.threadId)]: record,
+            [PI_HANDOFF_PREFIX + attempt.turnId]: input,
+          });
+          this.#handoffsPending = true;
+          return debt;
+        }
         await this.ctx.storage.put(piThreadKey(attempt.threadId), record);
+      } else if (mode === "enqueue" && this.ctx.storage.kv.get(PI_HANDOFF_PREFIX + attempt.turnId)) {
+        return;
       }
       return { record, open };
     });
     if (!registered) return;
+    if (typeof registered === "string") {
+      this.sendQueuedOwnerEvents(registered, [started]);
+      return;
+    }
     const { record, open } = registered;
     if (open.pausing) {
       await this.settlePiThreadAttempts(record, attempt.attemptGeneration, {
@@ -1192,7 +1304,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       input.prompt,
       contextFor(),
     );
-    const now = Date.now();
     const handed = await this.updatePiThreadRecord(
       attempt.threadId,
       (current) => ({
@@ -1205,28 +1316,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         ),
       }),
     );
-    await this.deferOwnerEvents([
-      {
-        v: OWNER_EVENT_VERSION,
-        key: attempt.turnId,
-        ownerId: input.ownerId,
-        ownerGeneration: input.ownerGeneration,
-        emittedAt: now,
-        kind: "turn.started",
-        turnId: attempt.turnId,
-        turnKind: "agent",
-        conversationId: input.conversationId,
-        sessionId: attempt.threadId,
-        lane: "agent",
-        source: "agent-thread",
-        threadId: attempt.threadId,
-        attemptGeneration: attempt.attemptGeneration,
-        agentType: "general",
-        execution: input.execution,
-        prompt: input.prompt,
-        createdAt: now,
-      },
-    ]);
+    if (mode !== "deliver") await this.deferOwnerEvents([started]);
     if (
       handed?.attempts.find(
         (entry) => entry.attemptGeneration === attempt.attemptGeneration,
@@ -1421,7 +1511,15 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     ) {
       return { accepted: false, reason: "unknown" };
     }
-    const running = record.attempts
+    const pending = record.attempts.at(-1);
+    if (pending && !pending.handedOff && !pending.pausing && !pending.terminal) {
+      await this.#handoff(PI_HANDOFF_PREFIX + pending.turnId);
+    }
+    const latest = pending?.handedOff ? record : this.ctx.storage.kv.get<PiThreadRecord>(piThreadKey(input.threadId));
+    if (latest?.ownerId !== input.ownerId || latest.ownerGeneration !== input.ownerGeneration) {
+      return { accepted: false, reason: "unknown" };
+    }
+    const running = latest.attempts
       .filter((entry) => entry.handedOff && !entry.terminal && !entry.pausing)
       .at(-1);
     if (!running) return { accepted: false, reason: "not_running" };

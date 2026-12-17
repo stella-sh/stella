@@ -56,6 +56,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
 
   async alarm(): Promise<void> {
     this.depthRecovery.resume();
+    this.ctx.waitUntil(this.drainPiHandoffs());
     try {
       await this.conversationAlarm();
     } finally {
