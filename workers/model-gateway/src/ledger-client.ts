@@ -10,6 +10,8 @@ import type {
   LedgerSettleResult,
 } from "./ledger-store.js";
 
+import { callStartedObject } from "./gates/object-start.js";
+
 export type OwnerRelayAccounting = Pick<
   OwnerRelayGate,
   | "admitRelay"
@@ -41,6 +43,36 @@ export type RelayAccounting = {
   reserve: (args: LedgerReserveArgs) => Promise<RelayReservation>;
 };
 
+/**
+ * Runs `work` on the owner gate this relay uses, and once more on a fresh stub when that fails.
+ * A relay running inside the gate keeps running after the gate's isolate is reset (out of memory,
+ * Dec 2026), but its storage throws from then on: the settlement and its repair then have to land on
+ * the gate's next instance, reached through a new stub, or the call is never recorded in the ledger.
+ */
+const onGateOrFresh = async <T>(
+  env: Env,
+  ownerId: string,
+  ownerGate: OwnerRelayAccounting,
+  label: string,
+  work: (gate: OwnerRelayAccounting) => Promise<T>,
+): Promise<T> => {
+  try {
+    return await work(ownerGate);
+  } catch (error) {
+    const fresh = await callStartedObject("OwnerRelayGate", () =>
+      work(env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(ownerId))),
+    );
+    console.warn(
+      JSON.stringify({
+        event: "gateway_ledger_fresh_gate",
+        label,
+        firstError: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+      }),
+    );
+    return fresh;
+  }
+};
+
 export const relayAccounting = (
   env: Env,
   claims: GatewayCapabilityClaims,
@@ -66,23 +98,27 @@ export const relayAccounting = (
             heldMicroCents: result.heldMicroCents,
             attemptNumber: result.attemptNumber,
             settle: async (settlement) =>
-              await ownerGate.settleCapability({
-                ...settlement,
-                requestId: args.requestId,
-                attempt: result.attempt,
-                jti: claims.jti,
-                generation: claims.gen,
-              }),
+              await onGateOrFresh(env, claims.sub, ownerGate, "settle", (gate) =>
+                gate.settleCapability({
+                  ...settlement,
+                  requestId: args.requestId,
+                  attempt: result.attempt,
+                  jti: claims.jti,
+                  generation: claims.gen,
+                }),
+              ),
             queueRepair: async (settlement) =>
-              await ownerGate.queueLedgerSettlement({
-                kind: "ledger_settle",
-                scope: "owner",
-                generation: claims.gen,
-                jti: claims.jti,
-                requestId: args.requestId,
-                attempt: result.attempt,
-                settlement,
-              }),
+              await onGateOrFresh(env, claims.sub, ownerGate, "repair", (gate) =>
+                gate.queueLedgerSettlement({
+                  kind: "ledger_settle",
+                  scope: "owner",
+                  generation: claims.gen,
+                  jti: claims.jti,
+                  requestId: args.requestId,
+                  attempt: result.attempt,
+                  settlement,
+                }),
+              ),
           },
         };
       },
@@ -109,14 +145,16 @@ export const relayAccounting = (
               attempt: result.attempt,
             }),
           queueRepair: async (settlement) =>
-            await ownerGate.queueLedgerSettlement({
-              kind: "ledger_settle",
-              scope: "capability",
-              jti: claims.jti,
-              requestId: args.requestId,
-              attempt: result.attempt,
-              settlement,
-            }),
+            await onGateOrFresh(env, claims.sub, ownerGate, "repair", (gate) =>
+              gate.queueLedgerSettlement({
+                kind: "ledger_settle",
+                scope: "capability",
+                jti: claims.jti,
+                requestId: args.requestId,
+                attempt: result.attempt,
+                settlement,
+              }),
+            ),
         },
       };
     },
