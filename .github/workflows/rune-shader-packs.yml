@@ -111,7 +111,8 @@ jobs:
           table=
           for t in crates/rune-render-core/src/uber/wgpu_dxbc_table.rs crates/rune-render/src/uber/wgpu_dxbc_table.rs crates/rune/src/render/uber/wgpu_dxbc_table.rs; do
             [ -f "$t" ] && { table=$t; break; }
-          done          old_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
+          done
+          old_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
           # It reads the HLSL wgpu-hal logs, which the direct backend doesn't go through.
           grep -q '"--dxbc"' tools/shader-precompile/src/main.rs 2>/dev/null || cargo run --release -p rune --example regen_dxbc
           cargo run --release -p rune --example regen_wgpu_dxbc -- "$RUNNER_TEMP/hlsl"
