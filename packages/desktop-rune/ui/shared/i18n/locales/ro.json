@@ -1604,7 +1604,6 @@
         "cloud": "Cloud inclus, ca sarcinile să continue cu calculatorul oprit",
         "proUsage": "De 2,5 ori utilizarea din Plus",
         "maxUsage": "De 5 ori utilizarea din Plus",
-        "manyTasks": "Rulează multe sarcini deodată",
         "trial": "Credit de probă acordat o singură dată",
         "gpu": "Închiriere de GPU în cloud",
         "pooled": "Închiriază GPU-uri în cloud în limita disponibilității. Fiecare secundă se taxează la tariful furnizorului, întâi din bugetul comun al planului, apoi din creditul preplătit disponibil."

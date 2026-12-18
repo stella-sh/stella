@@ -1589,7 +1589,6 @@
         "cloud": "Cloud included, so tasks keep running with your computer off",
         "proUsage": "2.5x the usage of Plus",
         "maxUsage": "5x the usage of Plus",
-        "manyTasks": "Run many tasks at once",
         "trial": "One-time trial usage",
         "gpu": "Cloud GPU rental",
         "pooled": "Rent cloud GPUs when available. We bill by the second at the provider’s rate, using your shared plan budget first, then any prepaid credit."

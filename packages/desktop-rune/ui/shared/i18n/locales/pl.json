@@ -1619,7 +1619,6 @@
         "cloud": "Chmura w cenie, więc zadania działają dalej przy wyłączonym komputerze",
         "proUsage": "2,5× więcej użycia niż Plus",
         "maxUsage": "5× więcej użycia niż Plus",
-        "manyTasks": "Uruchamiaj wiele zadań naraz",
         "trial": "Jednorazowy limit próbny",
         "gpu": "Wynajem GPU w chmurze",
         "pooled": "Wynajmuj GPU w chmurze w miarę dostępności. Każdą sekundę rozliczamy według stawki dostawcy, najpierw ze wspólnego budżetu planu, a potem z dostępnych środków przedpłaconych."

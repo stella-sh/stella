@@ -1589,7 +1589,6 @@
         "cloud": "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
         "proUsage": "2,5-fache Nutzung von Plus",
         "maxUsage": "5-fache Nutzung von Plus",
-        "manyTasks": "Viele Aufgaben gleichzeitig ausführen",
         "trial": "Einmaliges Testguthaben",
         "gpu": "Cloud-GPUs mieten",
         "pooled": "Miete Cloud-GPUs nach Verfügbarkeit. Jede Sekunde wird zum Anbieterpreis abgerechnet, zuerst über dein gemeinsames Tarifbudget, dann über vorhandenes Prepaid-Guthaben."

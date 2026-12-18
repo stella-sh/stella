@@ -1589,7 +1589,6 @@
         "cloud": "Cloud inkluderet, så opgaver kører videre med computeren slukket",
         "proUsage": "2,5x forbruget i Plus",
         "maxUsage": "5x forbruget i Plus",
-        "manyTasks": "Kør mange opgaver på én gang",
         "trial": "Engangsbeløb til prøvebrug",
         "gpu": "Leje af GPU i skyen",
         "pooled": "Lej en GPU i skyen, når der er en ledig. Hvert sekund afregnes til udbyderens pris, først fra dit abonnements fælles budget og derefter fra eventuel forudbetalt saldo."

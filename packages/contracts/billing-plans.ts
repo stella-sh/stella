@@ -238,7 +238,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       readAloudCharsPerDay: 1_000_000,
     },
     tagline: "A lot more use",
-    includes: ["2.5x the usage of Plus", "Run many tasks at once", ...PAID_PLAN_INCLUDES, driveLine("pro")],
+    includes: ["2.5x the usage of Plus", ...PAID_PLAN_INCLUDES, driveLine("pro")],
   },
   max: {
     id: "max",
