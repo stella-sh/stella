@@ -1464,7 +1464,6 @@
         "cloud": "Felhő benne van, így a feladatok kikapcsolt géppel is futnak tovább",
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
-        "manyTasks": "Sok feladat futtatása egyszerre",
         "pooled": "Egy keret mindenre, bármilyen arányban. A Pro és a Max a teljes keretet sokszorozza."
       },
       "credit": {

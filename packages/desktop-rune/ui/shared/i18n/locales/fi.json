@@ -1464,7 +1464,6 @@
         "cloud": "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
         "proUsage": "2,5x Plusin käyttö",
         "maxUsage": "5x Plusin käyttö",
-        "manyTasks": "Aja monta tehtävää kerralla",
         "pooled": "Yksi budjetti kaikkeen, missä tahansa suhteessa. Pro ja Max moninkertaistavat koko budjetin."
       },
       "credit": {

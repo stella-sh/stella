@@ -1464,7 +1464,6 @@
         "cloud": "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
         "proUsage": "2,5x användningen i Plus",
         "maxUsage": "5x användningen i Plus",
-        "manyTasks": "Kör många uppgifter samtidigt",
         "pooled": "En budget för allt, i vilken mix som helst. Pro och Max multiplicerar hela budgeten."
       },
       "credit": {

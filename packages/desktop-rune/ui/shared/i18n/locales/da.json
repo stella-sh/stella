@@ -1464,7 +1464,6 @@
         "cloud": "Cloud inkluderet, så opgaver kører videre med computeren slukket",
         "proUsage": "2,5x forbruget i Plus",
         "maxUsage": "5x forbruget i Plus",
-        "manyTasks": "Kør mange opgaver på én gang",
         "pooled": "Ét budget til alt, i enhver blanding. Pro og Max ganger hele budgettet."
       },
       "credit": {

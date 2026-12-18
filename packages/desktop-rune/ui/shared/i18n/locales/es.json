@@ -1470,7 +1470,6 @@
         "cloud": "Nube incluida, así las tareas siguen funcionando con el ordenador apagado",
         "proUsage": "2,5 veces el uso de Plus",
         "maxUsage": "5 veces el uso de Plus",
-        "manyTasks": "Ejecuta muchas tareas a la vez",
         "pooled": "Un solo presupuesto para todo, en cualquier combinación. Pro y Max multiplican el presupuesto entero."
       },
       "credit": {

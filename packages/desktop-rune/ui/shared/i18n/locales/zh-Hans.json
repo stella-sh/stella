@@ -1451,7 +1451,6 @@
         "cloud": "包含云端，电脑关机时任务也能继续运行",
         "proUsage": "Plus 的 2.5 倍用量",
         "maxUsage": "Plus 的 5 倍用量",
-        "manyTasks": "同时运行多个任务",
         "pooled": "一份预算涵盖一切，可任意搭配。Pro 和 Max 按倍数增加整份预算。"
       },
       "credit": {

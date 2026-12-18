@@ -1451,7 +1451,6 @@
         "cloud": "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
         "proUsage": "2,5x penggunaan Plus",
         "maxUsage": "5x penggunaan Plus",
-        "manyTasks": "Jalankan banyak tugas sekaligus",
         "pooled": "Satu anggaran untuk semuanya, dengan campuran apa pun. Pro dan Max melipatgandakan seluruh anggaran."
       },
       "credit": {

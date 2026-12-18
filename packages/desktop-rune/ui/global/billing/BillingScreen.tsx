@@ -103,7 +103,7 @@ export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => 
     return [...included, drive];
   }
   if (plan === "pro") {
-    return [t("billing.v3.includes.proUsage"), t("billing.v3.includes.manyTasks"), ...included, drive];
+    return [t("billing.v3.includes.proUsage"), ...included, drive];
   }
   return [t("billing.v3.includes.maxUsage"), ...included, drive];
 };
