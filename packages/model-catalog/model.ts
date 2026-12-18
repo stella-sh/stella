@@ -436,15 +436,9 @@ const PAID_ONLY_STELLA_MODE_IDS: ReadonlySet<string> = new Set<string>([
 
 const PRO_ALLOWED_STELLA_MODEL_IDS: ReadonlySet<string> = new Set<string>([
   "stella/light",
-  `stella/${DEEPSEEK_V4_FLASH_FIREWORKS_MODEL}`,
-  `stella/${DEEPSEEK_V4_FLASH_DIRECT_MODEL}`,
-  `stella/${DEEPSEEK_V4_1_FLASH_1017_MODEL}`,
-  `stella/${DEEPSEEK_V4_1_FLASH_MODEL}`,
   `stella/${GPT_6_LUNA_MODEL}`,
   `stella/${MUSE_EMBER_MODEL}`,
   `stella/${MUSE_EMBER_1_1_MODEL}`,
-  `stella/${MUSE_SPARK_1_3_MODEL}`,
-  `stella/${GPT_6_1_TERRA_MODEL}`,
 ]);
 
 /** A pick of "Muse Ember" (saved by desktops before 1.1) runs the current Ember. */
