@@ -131,7 +131,6 @@ import {
   agentTypeFrom,
   createUpstreamController,
   ipHashFrom,
-  readJsonObject,
   requestIdFrom,
   type GatewayDeps,
 } from "./request-util.js";
@@ -145,6 +144,7 @@ import {
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
 import { keepPrefixStable } from "./stable-prefix.js";
+import { parseBudgetState, parseRelayBody, relayBodyFromRequest, type RelayBody } from "./relay-body.js";
 import { logUnreconciled } from "./usage-outbox.js";
 import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
@@ -1154,6 +1154,49 @@ const conversationKeyFor = async (
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+/** What the relay needs from the body before shaping it for a host; the parsed body itself is let go. */
+type RequestSummary = {
+  model: unknown;
+  stream: boolean;
+  inputTokens: number;
+  /** The body without its conversation: what the output caps read. */
+  topLevel: Record<string, unknown>;
+  conversationKey: string | null;
+};
+
+const CONVERSATION_FIELDS = [
+  "messages",
+  "input",
+  "contents",
+  "system",
+  "instructions",
+  "systemInstruction",
+  "system_instruction",
+  "tools",
+] as const;
+
+const summarizeRelayBody = async (
+  body: RelayBody,
+  request: Request,
+  conversationId: string | undefined,
+): Promise<RequestSummary> => {
+  const { json, lease } = await parseRelayBody(body, request.signal);
+  try {
+    const topLevel = { ...json };
+    for (const field of CONVERSATION_FIELDS) delete topLevel[field];
+    const agentType = agentTypeFrom(request);
+    return {
+      model: json.model,
+      stream: json.stream === true,
+      inputTokens: estimateRequestTokens(json).inputTokens,
+      topLevel,
+      conversationKey: agentType ? await conversationKeyFor(json, agentType, conversationId) : null,
+    };
+  } finally {
+    lease.release();
+  }
+};
+
 type ManagedRelayArgs = {
   request: Request;
   env: Env;
@@ -1172,6 +1215,8 @@ type ManagedRelayArgs = {
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
   regionLimits?: RegionLimits;
+  /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
+  body?: RelayBody;
 };
 
 export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Response> => {
@@ -1213,12 +1258,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (value) => ({ ok: true as const, value }),
       (error) => ({ ok: false as const, error }),
     );
-  let predictedRequestJson:
-    | Awaited<ReturnType<typeof readJsonObject>>
-    | undefined;
+  const relayBody = args.body ?? relayBodyFromRequest(request);
+  let summarized: Promise<RequestSummary> | undefined;
+  const summarizeRequest = (): Promise<RequestSummary> =>
+    (summarized ??= timing.measure("bodyParseMs", () =>
+      summarizeRelayBody(relayBody, request, claims.turn?.conversationId),
+    ));
   const predictedRevision = request.headers.get(GATEWAY_MODEL_REVISION_HEADER);
   if (predictedRevision !== null) {
-    predictedRequestJson = await readJsonObject(request);
+    const predicted = await summarizeRequest();
     const agentType = agentTypeFrom(request);
     if (!agentType)
       throw new GatewayError(
@@ -1230,8 +1278,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const requestedModel =
       protocol === "google-generative-ai"
         ? (requestedModelFromGooglePath(pathname) ?? undefined)
-        : typeof predictedRequestJson.model === "string"
-          ? predictedRequestJson.model
+        : typeof predicted.model === "string"
+          ? predicted.model
           : undefined;
     const route = resolveManagedRoute({ claims, agentType, requestedModel });
     const resolution = managedModelDescriptor(route);
@@ -1341,6 +1389,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   let heldSettled = false;
   let terminalSettlement: RelaySettlement | null = null;
   let firstUpstreamByte = false;
+  let releaseShapings = (): void => undefined;
 
   try {
     const agentType = agentTypeFrom(request);
@@ -1353,8 +1402,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
     assertAgentTypeAllowed(claims, agentType);
 
-    const requestJson = predictedRequestJson ?? (await readJsonObject(request));
-    if (requestJson.stream === true) {
+    const summary = await summarizeRequest();
+    if (summary.stream) {
       throw new GatewayError(
         400,
         "stream_unsupported",
@@ -1363,7 +1412,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
 
     let requestedModel =
-      typeof requestJson.model === "string" ? requestJson.model : undefined;
+      typeof summary.model === "string" ? summary.model : undefined;
     if (protocol === "google-generative-ai") {
       const pathModel = requestedModelFromGooglePath(pathname);
       if (pathModel) requestedModel = pathModel;
@@ -1384,8 +1433,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
 
     let route = resolveManagedRoute({ claims, agentType, requestedModel });
     const lighter = probe ? null : lighterManagedRoute(route, claims);
-    if (lighter) {
-      const key = await conversationKeyFor(requestJson, agentType, claims.turn?.conversationId);
+    const key = summary.conversationKey;
+    if (lighter && key !== null) {
       const gate = env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(claims.sub));
       const now = deps.now();
       if (claims.lighterUntil !== undefined && claims.lighterUntil > now) {
@@ -1423,15 +1472,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
     const modelCeiling = route.config.maxOutputTokens;
     const stellaPicked = isStellaPickedModel(route.requestedModel);
-    const cappedRequestJson = clampOutputTokens({
-      requestJson: stellaPicked && modelCeiling !== undefined ? withoutOutputCaps(requestJson) : requestJson,
-      protocol,
-      audience: claims.audience,
-      modelCeiling,
-    });
-    const estimate = estimateRequestTokens(cappedRequestJson);
+    const capRequestJson = (requestJson: Record<string, unknown>): Record<string, unknown> =>
+      clampOutputTokens({
+        requestJson: stellaPicked && modelCeiling !== undefined ? withoutOutputCaps(requestJson) : requestJson,
+        protocol,
+        audience: claims.audience,
+        modelCeiling,
+      });
+    const estimate = { inputTokens: summary.inputTokens };
     const maxOutputTokens =
-      declaredMaxOutputTokens(cappedRequestJson) ?? ASSUMED_MAX_OUTPUT_TOKENS;
+      declaredMaxOutputTokens(capRequestJson(summary.topLevel)) ?? ASSUMED_MAX_OUTPUT_TOKENS;
     const inputEstimateMicroCents = computeUsageCostMicroCents({
       model: route.resolvedModel,
       tokens: billableTokens({ inputTokens: estimate.inputTokens, outputTokens: 0 }),
@@ -1631,43 +1681,38 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             ),
           )
         : null;
-    let imageRefsResolved: Promise<Record<string, unknown>> | undefined;
-    const withConversationImages = (): Promise<Record<string, unknown>> => {
-      if (!hasConversationImageRef(cappedRequestJson)) return Promise.resolve(cappedRequestJson);
-      imageRefsResolved ??= resolveConversationImageRefs(cappedRequestJson, {
-        bucket: env.CONVERSATION_IMAGES,
-        ownerId: claims.sub,
-      }).then((images) => {
+    // Built again for each host it is shaped for, from a fresh parse: nothing here outlives one shaping.
+    const requestJsonFor = async (
+      provider: ManagedGatewayProvider,
+      requestJson: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> => {
+      let shaped = capRequestJson(requestJson);
+      if (hasConversationImageRef(shaped)) {
+        const images = await resolveConversationImageRefs(shaped, {
+          bucket: env.CONVERSATION_IMAGES,
+          ownerId: claims.sub,
+        });
         console.log(
           `[model-gateway] trace=${traceId} conversation_image_refs resolved=${images.resolved} missing=${images.missing}`,
         );
-        return images.json;
-      });
-      return imageRefsResolved;
-    };
-    let inlinedRequestJson: Promise<Record<string, unknown>> | undefined;
-    const requestJsonFor = async (
-      provider: ManagedGatewayProvider,
-    ): Promise<Record<string, unknown>> => {
-      const requestJson = await withConversationImages();
+        shaped = images.json;
+      }
       if (
         providerFetchesImageUrls(provider) ||
-        !hasStoredImageRef(requestJson, env.STELLA_BACKEND_URL)
+        !hasStoredImageRef(shaped, env.STELLA_BACKEND_URL)
       ) {
-        return requestJson;
+        return shaped;
       }
-      inlinedRequestJson ??= inlineStoredImages(requestJson, {
+      const images = await inlineStoredImages(shaped, {
         fetch: deps.fetch,
         backendOrigin: env.STELLA_BACKEND_URL,
-      }).then((images) => {
-        if (images.inlined > 0 || images.failed > 0) {
-          console.log(
-            `[model-gateway] trace=${traceId} provider=${provider} stored_images_inlined=${images.inlined} failed=${images.failed}`,
-          );
-        }
-        return images.json;
       });
-      return inlinedRequestJson;
+      if (images.inlined > 0 || images.failed > 0) {
+        console.log(
+          `[model-gateway] trace=${traceId} provider=${provider} stored_images_inlined=${images.inlined} failed=${images.failed}`,
+        );
+      }
+      return images.json;
     };
     const sentEfforts = new Map<ManagedUpstream, string>();
     let stablePrefix: Promise<Record<string, unknown>> | undefined;
@@ -1692,6 +1737,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     };
     const shapeFor = async (
       upstream: ManagedUpstream,
+      requestJson: Record<string, unknown>,
     ): Promise<ShapedUpstreamRequest> => {
       const shapedRequest = shapeUpstreamRequest({
         request,
@@ -1701,7 +1747,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           provider: upstream.provider,
           upstreamModel: toProviderNativeModel(upstream.route.resolvedModel, upstream.provider),
         },
-        requestJson: await requestJsonFor(upstream.provider),
+        requestJson: await requestJsonFor(upstream.provider, requestJson),
         // Vertex's "key" is a service account JSON: it signs in at send time and never rides a header.
         apiKey: upstream.provider === "vertex" ? "" : upstream.apiKey,
         ownerMode: ownerModeEnabled(env),
@@ -1743,17 +1789,53 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     };
     let served = upstreams[0]!;
     let fellBackFrom: string | undefined;
-    const shapedRequests = new Map<ManagedUpstream, Promise<ShapedUpstreamRequest>>();
-    const shapedFor = (upstream: ManagedUpstream): Promise<ShapedUpstreamRequest> => {
-      let shapedRequest = shapedRequests.get(upstream);
-      if (!shapedRequest) {
-        shapedRequest = shapeFor(upstream);
-        shapedRequests.set(upstream, shapedRequest);
+    type Shaping = { shaped: ShapedUpstreamRequest; release: () => void };
+    const shapings = new Map<ManagedUpstream, Promise<Shaping>>();
+    // Parses the body again for each host: the parsed copy and shaped string live only until the
+    // request to the host is built (see relay-body.ts).
+    const shapeOnce = async (upstream: ManagedUpstream): Promise<Shaping> => {
+      const { json, lease } = await timing.measure("bodyParseMs", () => parseRelayBody(relayBody, request.signal));
+      if (lease.waitedMs >= 250) {
+        const budget = parseBudgetState();
+        console.warn(
+          JSON.stringify({ event: "gateway_parse_budget_wait", traceId, waitedMs: lease.waitedMs, bodyBytes: relayBody.byteLength, inUseBytes: budget.inUseBytes, waiting: budget.waiting }),
+        );
       }
-      return shapedRequest;
+      try {
+        return { shaped: await shapeFor(upstream, json), release: lease.release };
+      } catch (error) {
+        lease.release();
+        throw error;
+      }
     };
-    const shaped = await shapedFor(served);
-    const upstreamMaxOutputTokens = shaped.maxOutputTokens;
+    const peekShaped = (upstream: ManagedUpstream): Promise<Shaping> => {
+      let shaping = shapings.get(upstream);
+      if (!shaping) {
+        shaping = shapeOnce(upstream);
+        shapings.set(upstream, shaping);
+      }
+      return shaping;
+    };
+    /** The request for `upstream`, built from its shaping, which is let go here: a retry or a later hedge shapes it again. */
+    const outgoingRequest = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Request> => {
+      const shaping = peekShaped(candidate);
+      shapings.delete(candidate);
+      const { shaped, release } = await shaping;
+      try {
+        const headers = new Headers(shaped.headers);
+        if (candidate.provider === "vertex") {
+          headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
+        }
+        return new Request(shaped.url, { method: "POST", headers, body: shaped.body, signal });
+      } finally {
+        release();
+      }
+    };
+    releaseShapings = () => {
+      for (const shaping of shapings.values()) void shaping.then((done) => done.release(), () => undefined);
+      shapings.clear();
+    };
+    const upstreamMaxOutputTokens = (await peekShaped(served)).shaped.maxOutputTokens;
 
     const tierCeiling = config.tierCeilings.get(limitsAudience);
     if (
@@ -2128,23 +2210,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           noServingHost,
         );
       }
-      const shapedRequest = await shapedFor(candidate);
       if (candidate.provider === "vertex") {
-        const headers = new Headers(shapedRequest.headers);
-        headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
-        const response = await deps.fetch(shapedRequest.url, { method: "POST", headers, body: shapedRequest.body, signal });
+        const response = await deps.fetch(await outgoingRequest(candidate, signal));
         return withNoServingHostMark(
           await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex")),
           candidate.provider,
           noServingHost,
         );
       }
-      const response = await deps.fetch(shapedRequest.url, {
-        method: "POST",
-        headers: shapedRequest.headers,
-        body: shapedRequest.body,
-        signal,
-      });
+      const response = await deps.fetch(await outgoingRequest(candidate, signal));
       return withNoServingHostMark(response, candidate.provider, noServingHost);
     };
     const sendWithRetries = async (
@@ -2871,6 +2945,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       },
     });
   } finally {
+    releaseShapings();
     if (held && !heldSettled) {
       const reservation = held;
       const settlement: RelaySettlement = terminalSettlement ?? {

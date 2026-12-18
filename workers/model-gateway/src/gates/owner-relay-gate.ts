@@ -58,6 +58,7 @@ import {
   type ManagedCancellationIdentity,
 } from "../managed-cancellation.js";
 import type { EffortTrail } from "../stable-prefix.js";
+import { relayBodyFromBytes, relayBodyFromCaller, type RelayBody } from "../relay-body.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -276,12 +277,36 @@ export class OwnerRelayGate extends DurableObject<Env> {
       headers: input.headers,
       ...(input.body !== null ? { body: input.body } : {}),
     });
-    return this.dispatchRelayRequest(request, input.verified);
+    return this.dispatchRelayRequest(request, input.verified, relayBodyFromBytes(input.body));
+  }
+
+  /**
+   * As relayVerified, with the body left in the calling Worker: the gate reads it back each time it
+   * parses it (relay-body.ts), so a call holds no copy of a large conversation while it waits on a host.
+   */
+  relayVerifiedBody(input: {
+    url: string;
+    method: string;
+    headers: Array<[string, string]>;
+    bodyBytes: number;
+    readBody: () => Promise<ArrayBuffer>;
+    verified: VerifiedRelayContext;
+  }): Promise<Response> {
+    const request = new Request(input.url, {
+      method: input.method,
+      headers: input.headers,
+    });
+    return this.dispatchRelayRequest(
+      request,
+      input.verified,
+      relayBodyFromCaller(input.bodyBytes, () => input.readBody()),
+    );
   }
 
   private dispatchRelayRequest(
     request: Request,
     preverified?: VerifiedRelayContext,
+    body?: RelayBody,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -299,6 +324,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         instanceId: this.instanceId,
         configStorage: this.configStorage,
         ...(preverified ? { preverified } : {}),
+        ...(body ? { body } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,

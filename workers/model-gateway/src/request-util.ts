@@ -66,11 +66,29 @@ const readBoundedBytes = async (
 export const readJsonObject = async (
   request: Request,
   options: { allowEmpty?: boolean; maximumBytes?: number } = {},
-): Promise<Record<string, unknown>> => {
-  const bytes = await readBoundedBytes(
-    request,
-    options.maximumBytes ?? GATEWAY_MAX_REQUEST_BODY_BYTES,
+): Promise<Record<string, unknown>> =>
+  parseJsonObjectBytes(
+    await readBoundedBytes(
+      request,
+      options.maximumBytes ?? GATEWAY_MAX_REQUEST_BODY_BYTES,
+    ),
+    options,
   );
+
+export const readBodyBytes = (request: Request): Promise<Uint8Array> =>
+  readBoundedBytes(request, GATEWAY_MAX_REQUEST_BODY_BYTES);
+
+export const parseJsonObjectBytes = (
+  bytes: Uint8Array,
+  options: { allowEmpty?: boolean } = {},
+): Record<string, unknown> => {
+  if (bytes.byteLength > GATEWAY_MAX_REQUEST_BODY_BYTES) {
+    throw new GatewayError(
+      413,
+      "body_too_large",
+      "The request body is too large.",
+    );
+  }
   if (bytes.byteLength === 0) {
     if (options.allowEmpty) return {};
     throw new GatewayError(
@@ -100,7 +118,6 @@ export const readJsonObject = async (
   }
   return parsed as Record<string, unknown>;
 };
-
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
 
 export const isGatewayRequestId = (value: unknown): value is string =>

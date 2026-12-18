@@ -63,6 +63,7 @@ import {
   type OwnerEnforcementAdmission,
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
+import type { RelayBody } from "./relay-body.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -89,6 +90,8 @@ export type LocalOwnerRelay = {
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
   regionLimits?: RegionLimits;
+  /** The relayed request's body, read back from the Worker that received it. */
+  body?: RelayBody;
   cancellation?: {
     begin(
       identity: ManagedCancellationIdentity,
@@ -98,6 +101,12 @@ export type LocalOwnerRelay = {
     release(key: string): void;
   };
 };
+
+/** A Durable Object still running the previous version answers a method it doesn't have this way. */
+const isMissingRpcMethod = (error: unknown, method: string): boolean =>
+  error instanceof Error &&
+  error.message.includes(method) &&
+  /does not implement|is not a function|does not have|not found/iu.test(error.message);
 
 const AGENT_TYPE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/u;
 
@@ -486,15 +495,27 @@ const handleRelay = async (
         request.method === "GET" || request.method === "HEAD"
           ? null
           : await request.arrayBuffer();
-      const response = await callStartedObject("OwnerRelayGate", () =>
-        env.OWNER_RELAY_GATE.get(ownerGateId).relayVerified({
-          url: request.url,
-          method: request.method,
-          headers: [...request.headers.entries()],
-          body,
-          verified: { auth, deviceKeyHash },
-        }),
-      );
+      const relayed = {
+        url: request.url,
+        method: request.method,
+        headers: [...request.headers.entries()],
+        verified: { auth, deviceKeyHash },
+      };
+      // The gate reads the body back from here each time it shapes it, rather than holding it for
+      // the whole call (relay-body.ts); a gate still on the previous version takes it whole.
+      const response = await callStartedObject("OwnerRelayGate", async () => {
+        const gate = env.OWNER_RELAY_GATE.get(ownerGateId);
+        try {
+          return await gate.relayVerifiedBody({
+            ...relayed,
+            bodyBytes: body?.byteLength ?? 0,
+            readBody: async () => body ?? new ArrayBuffer(0),
+          });
+        } catch (error) {
+          if (!isMissingRpcMethod(error, "relayVerifiedBody")) throw error;
+          return await gate.relayVerified({ ...relayed, body });
+        }
+      });
       status = response.status;
       return response;
     }
@@ -529,6 +550,7 @@ const handleRelay = async (
       sharedConfig: sharedGatewayConfigStore(env),
       ownerEnforcement: localOwner?.ownerEnforcement,
       ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
+      ...(localOwner?.body ? { body: localOwner.body } : {}),
     });
     status = response.status;
     if (cancellationKey && localOwner?.cancellation) {
