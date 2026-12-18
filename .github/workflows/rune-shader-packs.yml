@@ -93,6 +93,33 @@ jobs:
             cargo run --manifest-path tools/shader-precompile/Cargo.toml -- --dxbc --check
           fi
 
+      # The uber shader's bytecode comes from the archive above, but the engine uses it only while these recorded WGSL
+      # hashes match the fork's shader (upstream records them with regen_dxbc, which the direct backend can't run).
+      - name: Record the WGSL the uber bytecode was built from
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib, re
+          core = pathlib.Path("crates/rune-render-core/src")
+          gen = (core / "uber_wgsl_gen.rs.inc").read_text(encoding="utf-8")
+          table = pathlib.Path("crates/rune-gpu/src/builtin_dxbc/table.rs").read_text(encoding="utf-8")
+          wgsl = re.search(r'const WINDFOIL_BLAKE3: &str = "([0-9a-f]{64})"', gen).group(1)
+          pinned = re.search(r'const PINNED_WGSL_BLAKE3: \[&str; \d+\] = (\[[^\]]+\])', gen).group(1)
+          keys = re.search(r'const PINNED_DXBC_FS_KEYS: \[&str; \d+\] = \[([^\]]+)\]', gen).group(1)
+          for key in [f"{wgsl[:32]}:vs", f"{wgsl[:32]}:fs", *re.findall(r'"([^"]+)"', keys)]:
+              if f'"{key}"' not in table:
+                  raise SystemExit(f"the DXBC archive has no {key}: regenerate it first")
+          def put(name, pattern, value):
+              path = core / "uber" / name
+              text = path.read_text(encoding="utf-8")
+              new, n = re.subn(pattern, lambda m: m.group(1) + value, text)
+              if n != 1:
+                  raise SystemExit(f"{name}: expected one match, got {n}")
+              path.write_text(new, encoding="utf-8", newline="\n")
+          put("dxbc_hash.rs", r'(UBER_DXBC_WGSL_BLAKE3: &str = )"[0-9a-f]{64}"', f'"{wgsl}"')
+          put("dxbc_pinned_hash.rs", r'(UBER_DXBC_PINNED_WGSL_BLAKE3: \[&str; \d+\] = )\[[^\]]+\]', pinned)
+          PY
       - name: Capture the HLSL every built-in pipeline compiles
         working-directory: rune
         run: |
