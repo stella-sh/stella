@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "מובנות",
         "email": "דוא״ל",
-        "music": "מוזיקה",
-        "meetings": "פגישות"
+        "music": "מוזיקה"
       },
       "sharedRun": {
         "title": "להפעיל את „{title}”?",
@@ -6683,8 +6682,6 @@
     "sourcesBoth": "מיקרופון וצליל המחשב",
     "sourcesMic": "מיקרופון בלבד",
     "sourcesSystem": "צליל המחשב בלבד",
-    "micLost": "המיקרופון התנתק",
-    "systemLost": "צליל המחשב נעצר",
     "pause": "השהיה",
     "resume": "המשך",
     "paused": "מושהה",
