@@ -5,7 +5,7 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { P2pNodeEvent, P2pStatus, P2pTransport } from "@stella/contracts/p2p";
 import { onEngineEvent, request } from "../../bridge";
-import { pickRelay, relayUrl, STELLA_RELAYS, useRelayRoom } from "./relay";
+import { relayUrl } from "./relay";
 
 export const p2pDataDir = () => join(process.env.STELLA_DATA_DIR || join(homedir(), ".stella"), "p2p");
 
@@ -35,12 +35,8 @@ export const saveLocalNetworkSetting = (on: boolean) => {
 /** This computer's room on the Cloudflare relay: made once, and kept so paired phones find it again. */
 const relayRoom = (): string => {
   const known = readJson(settingsPath())?.relayRoom;
-  if (typeof known === "string" && /^[a-z0-9]{20,64}$/.test(known)) {
-    useRelayRoom(known);
-    return known;
-  }
+  if (typeof known === "string" && /^[a-z0-9]{20,64}$/.test(known)) return known;
   const room = randomBytes(16).toString("hex");
-  useRelayRoom(room);
   mkdirSync(p2pDataDir(), { recursive: true, mode: 0o700 });
   writeFileSync(settingsPath(), `${JSON.stringify({ ...readJson(settingsPath()), relayRoom: room }, null, 2)}\n`, { mode: 0o600 });
   return room;
@@ -65,20 +61,6 @@ let linkReady = false;
 let retired = false;
 let linkEpoch = 0;
 
-let relay: string | null = null;
-
-// The engine numbers peer changes from zero each time the link starts; the peer store needs one order
-// across a relay move, so every number is raised past the last one seen before it.
-let revBase = 0;
-let revTop = 0;
-const ordered = <T>(value: T): T => {
-  const rev = (value as { rev?: unknown } | null)?.rev;
-  if (typeof rev !== "number") return value;
-  const raised = revBase + rev;
-  revTop = Math.max(revTop, raised);
-  return { ...value, rev: raised };
-};
-
 const eventListeners = new Set<Listener>();
 let stopEngineEvents: (() => void) | null = null;
 
@@ -98,7 +80,7 @@ const ensureEngineEventPump = () => {
   if (stopEngineEvents || retired) return;
   stopEngineEvents = onEngineEvent("p2p", (raw) => {
     const { t: _t, ...event } = raw;
-    dispatchNodeEvent(ordered(event as P2pNodeEvent));
+    dispatchNodeEvent(event as P2pNodeEvent);
   });
 };
 
@@ -387,8 +369,8 @@ export const engineTransport: P2pTransport = {
   command: <T>(name: string, args: Record<string, unknown> = {}) => {
     if (retired) return Promise.reject(new Error("The device link stopped."));
     const epoch = linkEpoch;
-    const sent = linkReady ? fastCommand<T>(name, args, epoch) : startLink().then(() => fastCommand<T>(name, args, epoch));
-    return name === "peers" ? sent.then(ordered) : sent;
+    if (linkReady) return fastCommand<T>(name, args, epoch);
+    return startLink().then(() => fastCommand<T>(name, args, epoch));
   },
   on: (listener) => {
     if (retired) return () => {};
@@ -428,42 +410,16 @@ const settle = (opening: Promise<P2pStatus>, epoch: number): Promise<P2pStatus> 
     });
 
 const openLink = async (epoch: number): Promise<P2pStatus> => {
-  // Offline, the link waits on a Stella relay and the relay watch settles it once something answers.
-  const room = relayRoom();
-  relay ??= process.env.STELLA_P2P_RELAY || (await pickRelay()) || STELLA_RELAYS[0]!;
+  const relay = process.env.STELLA_P2P_RELAY || relayUrl(relayRoom());
   if (retired || epoch !== linkEpoch) throw new Error("The device link stopped.");
   return await request<P2pStatus>("p2p.start", {
     dataDir: p2pDataDir(),
     name: computerName(),
     platform: process.platform,
     localNetwork: localNetworkSetting(),
-    relay: relayUrl(relay, room),
+    relay,
     rendezvous: process.env.STELLA_P2P_RENDEZVOUS || "default",
   });
-};
-
-/** The relay the running link is on, or null before it runs. */
-export const linkRelay = async (): Promise<string | null> => {
-  if (!linkReady || retired) return null;
-  return (await engineTransport.command<P2pStatus>("status")).relay ?? relay;
-};
-
-/** Restarts the link on another relay: paired devices stay paired and reconnect through the new one. */
-export const moveLink = async (next: string): Promise<void> => {
-  if (retired || !linkReady) return;
-  linkEpoch += 1;
-  const epoch = linkEpoch;
-  linkReady = false;
-  clearFastReconnect();
-  bulkSocket = null;
-  fastDownReason = "the device link is changing relays";
-  disposeFastSocket("The device link is changing relays.");
-  relay = next;
-  const moved = request("p2p.stop").then(() => {
-    revBase = revTop;
-    return openLink(epoch);
-  });
-  await (started = settle(moved, epoch));
 };
 
 export const startLink = (): Promise<P2pStatus> => {
