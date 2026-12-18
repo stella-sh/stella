@@ -52,7 +52,7 @@ import {
   managedCancellationIdentity,
   type ManagedCancellationIdentity,
 } from "./managed-cancellation.js";
-import { handleManagedRelay, type RegionLimits } from "./managed-lane.js";
+import { handleManagedRelay, summarizeRelayBody, type RegionLimits, type RequestSummary } from "./managed-lane.js";
 import { classifyNetwork } from "../../shared/network-class.js";
 import { callStartedObject } from "./gates/object-start.js";
 import { handleNativeRelay } from "./native-lane.js";
@@ -63,7 +63,7 @@ import {
   type OwnerEnforcementAdmission,
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
-import { INLINE_BODY_MAX_BYTES, type RelayBody } from "./relay-body.js";
+import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -92,6 +92,8 @@ export type LocalOwnerRelay = {
   regionLimits?: RegionLimits;
   /** The relayed request's body, read back from the Worker that received it. */
   body?: RelayBody;
+  /** Its summary, made by the Worker that received it. */
+  summary?: RequestSummary;
   cancellation?: {
     begin(
       identity: ManagedCancellationIdentity,
@@ -495,6 +497,16 @@ const handleRelay = async (
         request.method === "GET" || request.method === "HEAD"
           ? null
           : await request.arrayBuffer();
+      // A large body is summarized here, where the bytes already are (parsed within this isolate's parse
+      // budget and let go at once), so the gate reads it back and parses it once instead of twice. A small
+      // body rides along inline and is summarized by the gate as before; one that doesn't summarize goes
+      // without, and the gate answers it exactly as before.
+      const summary =
+        body && body.byteLength > INLINE_BODY_MAX_BYTES
+          ? await summarizeRelayBody(relayBodyFromBytes(body), request, auth.claims.turn?.conversationId).catch(
+              () => undefined,
+            )
+          : undefined;
       const relayed = {
         url: request.url,
         method: request.method,
@@ -511,6 +523,7 @@ const handleRelay = async (
             bodyBytes: body?.byteLength ?? 0,
             readBody: async () => body ?? new ArrayBuffer(0),
             ...(body && body.byteLength <= INLINE_BODY_MAX_BYTES ? { body } : {}),
+            ...(summary ? { summary } : {}),
           });
         } catch (error) {
           if (!isMissingRpcMethod(error, "relayVerifiedBody")) throw error;
@@ -552,6 +565,7 @@ const handleRelay = async (
       ownerEnforcement: localOwner?.ownerEnforcement,
       ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
+      ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
     });
     status = response.status;
     if (cancellationKey && localOwner?.cancellation) {
