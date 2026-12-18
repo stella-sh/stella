@@ -1,7 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
-import { CompactionEntry, LiveDoc, type ContextView, type Conversation, type Harness } from "@earendil-works/pi-durable";
+import { CompactionEntry, type ContextView, type Conversation, type Harness } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
 
 const HEADROOM = 0.8;
@@ -154,53 +154,4 @@ export async function fitForHandover(args: {
   await submission.wait(context);
   await fits();
   return { fit: "truncated", ...reached() };
-}
-
-const RESTORED_TOOL_CHARS = 1_000;
-const RESTORED_TRANSCRIPT_CHARS = 400_000;
-
-const transcriptLine = (message: Message): string => {
-  const parts: readonly { type: string; text?: string; name?: string; arguments?: unknown }[] =
-    typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
-  const text = parts.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n");
-  if (message.role === "user") return text && `[User]: ${text}`;
-  if (message.role === "toolResult") return text && `[Tool result]: ${text.slice(0, RESTORED_TOOL_CHARS)}`;
-  if (message.role !== "assistant") return "";
-  const calls = parts.flatMap((part) =>
-    part.type === "toolCall" ? [`${part.name}(${JSON.stringify(part.arguments).slice(0, RESTORED_TOOL_CHARS)})`] : [],
-  );
-  return [text && `[Assistant]: ${text}`, calls.length > 0 && `[Assistant tool calls]: ${calls.join("; ")}`].filter(Boolean).join("\n");
-};
-
-/**
- * One-time repair, to be removed once it has run: on Dec 17 2026 a cloud chat's older context was dropped without a
- * summary (see fitForHandover). Its entries are still stored, so the next turn starts a compaction that gets them too,
- * and its summary replaces the notice. Returns whether a repair was started.
- */
-export async function restoreDroppedContext(conversation: Conversation, context: Context): Promise<boolean> {
-  const found = await conversation.commit(async (tx) => {
-    const marker = await tx.latestHeadMarker(conversation.id);
-    if (!marker || (marker.data as { truncated?: unknown } | undefined)?.truncated !== true) return undefined;
-    if ((await tx.doc(LiveDoc, conversation.id)).compactions !== undefined) return undefined;
-    const before = await tx.scanEntries(
-      { conversationId: conversation.id, order: "descending", maxEntryId: (marker.id - 1) as typeof marker.id },
-      1,
-    );
-    return before.items[0] && { head: marker.head!, before: before.items[0].id };
-  }, context);
-  if (!found) return false;
-  const view = await conversation.context(context, { at: found.before });
-  const cut = view.entries.findIndex((entry, index) => index > 0 && entry.id >= found.head);
-  const [first = "", ...rest] = view.contributions
-    .slice(0, cut < 0 ? undefined : cut)
-    .flat()
-    .map(transcriptLine)
-    .filter(Boolean);
-  if (!first) return false;
-  const later = rest.join("\n\n").slice(-RESTORED_TRANSCRIPT_CHARS);
-  await conversation.compact(
-    `The conversation above starts with a notice that older context was dropped. That older part is below, so fold it into the summary as its oldest part and don't say that anything is missing.\n\n<older-conversation>\n${first}\n\n${later}\n</older-conversation>`,
-    context,
-  );
-  return true;
 }
