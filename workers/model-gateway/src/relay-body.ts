@@ -42,7 +42,9 @@ const asBytes = (bytes: ArrayBuffer | Uint8Array): Uint8Array =>
 
 /**
  * A body the owner gate reads back from the Worker that received it. A small body comes along with
- * the call (`inline`); either way the first bytes are kept until `forget`, then every read goes back
+ * the call (`inline`). For a body up to that size, the bytes of the first read are kept for the next
+ * parse (the summary's read serves the first host's shaping) only while the parse budget has room for them, counted in it,
+ * and are let go at `forget` or as soon as a parse has to wait for room; every later read goes back
  * to the Worker.
  */
 export const relayBodyFromCaller = (
@@ -50,19 +52,38 @@ export const relayBodyFromCaller = (
   read: () => Promise<ArrayBuffer | Uint8Array>,
   inline?: ArrayBuffer | Uint8Array | null,
 ): RelayBody => {
-  let kept: Promise<Uint8Array> | undefined = inline ? Promise.resolve(asBytes(inline)) : undefined;
+  let kept: Promise<Uint8Array> | undefined;
+  let keptRoom: (() => void) | null = null;
   let forgotten = false;
+  const keep = (bytes: Promise<Uint8Array>): void => {
+    // A large body is read anew for each parse: keeping it speeds a burst of large calls past what
+    // the isolate's collector keeps up with (128 parallel 1 MB calls reset the isolate when kept).
+    if (forgotten || kept || byteLength > INLINE_BODY_MAX_BYTES) return;
+    keptRoom = tryKeepBodyBytes(byteLength);
+    if (keptRoom) kept = bytes;
+  };
+  if (inline) keep(Promise.resolve(asBytes(inline)));
+  // Kept or not, an inline body is never read back when it can be read from here.
+  let unkept: Promise<Uint8Array> | undefined = kept ? undefined : inline ? Promise.resolve(asBytes(inline)) : undefined;
   return {
     byteLength,
     read: () => {
       if (kept) return kept;
+      if (unkept) {
+        const once = unkept;
+        unkept = undefined;
+        return once;
+      }
       const fresh = read().then(asBytes);
-      if (!forgotten) kept = fresh;
+      keep(fresh);
       return fresh;
     },
     forget: () => {
       forgotten = true;
       kept = undefined;
+      unkept = undefined;
+      keptRoom?.();
+      keptRoom = null;
     },
   };
 };
@@ -104,8 +125,30 @@ const startWaiters = (): void => {
 
 export type ParseLease = { waitedMs: number; release(): void };
 
+/**
+ * Room in the parse budget for a body's raw bytes kept between two parses, taken only when it is free
+ * right away (never ahead of a waiting parse); returns how to give it back, or null to not keep them.
+ */
+export const tryKeepBodyBytes = (byteLength: number): (() => void) | null => {
+  const cost = Math.max(1, byteLength);
+  if (parseWaiters.length > 0 || parseBytesInUse + cost > PARSE_BUDGET_BYTES) return null;
+  parseBytesInUse += cost;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    parseBytesInUse -= cost;
+    startWaiters();
+  };
+};
+
 /** Room to parse and shape a body of `byteLength` bytes; call `release` once the parsed copy and shaped string are let go. */
-export const leaseParseBudget = (byteLength: number, signal?: AbortSignal): Promise<ParseLease> => {
+export const leaseParseBudget = (
+  byteLength: number,
+  signal?: AbortSignal,
+  /** Called once when the lease has to wait: what the caller can let go of meanwhile. */
+  onWait?: () => void,
+): Promise<ParseLease> => {
   const cost = Math.min(PARSE_BUDGET_BYTES, Math.max(1, byteLength) * PARSED_BYTES_PER_BODY_BYTE);
   const queuedAt = Date.now();
   let released = false;
@@ -141,6 +184,7 @@ export const leaseParseBudget = (byteLength: number, signal?: AbortSignal): Prom
     }
     signal?.addEventListener("abort", onAbort, { once: true });
     parseWaiters.push(waiter);
+    onWait?.();
   });
 };
 
@@ -155,7 +199,9 @@ export const parseRelayBody = async (
   signal?: AbortSignal,
 ): Promise<{ json: Record<string, unknown>; lease: ParseLease }> => {
   const byteLength = body.byteLength ?? (await body.read()).byteLength;
-  const lease = await leaseParseBudget(byteLength, signal);
+  // Bytes kept from an earlier read give way to a parse that has to wait (the waiter is queued
+  // first, so their room goes to the parses already waiting).
+  const lease = await leaseParseBudget(byteLength, signal, () => body.forget());
   try {
     return { json: parseJsonObjectBytes(await body.read()), lease };
   } catch (error) {
