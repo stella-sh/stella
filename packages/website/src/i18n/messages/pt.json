@@ -631,7 +631,6 @@
         "tagline": "Uso maior",
         "includes": [
           "{multiple}x o uso do Plus",
-          "Rode várias tarefas ao mesmo tempo",
           "Modelos da Stella incluídos",
           "Voz ao vivo incluída",
           "Imagem, vídeo, música e 3D incluídos",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Qual a diferença entre Plus, Pro e Max?",
-          "a": "Os três rodam o Muse Ember no chat e nas tarefas. O Pro dá 2,5 vezes o uso do Plus e roda várias tarefas ao mesmo tempo; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
+          "a": "Os três rodam o Muse Ember no chat e nas tarefas. O Pro dá 2,5 vezes o uso do Plus; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
         },
         {
           "q": "O que o orçamento cobre?",
