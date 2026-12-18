@@ -432,6 +432,13 @@ thread_local! {
     static OVERLAYS: RefCell<HashMap<u32, (u32, [f32; 4])>> = RefCell::new(HashMap::new());
     static BACKERS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
     static COVERS: RefCell<HashMap<u32, rune::Pixels>> = RefCell::new(HashMap::new());
+    static STILLS: RefCell<HashMap<u32, Still>> = RefCell::new(HashMap::new());
+}
+
+/// A backed view's last snapshot and the rect and cuts its slot was last drawn for.
+struct Still {
+    image: image::RgbaImage,
+    shown: Option<([f32; 4], Option<Vec<Cut>>)>,
 }
 
 pub fn overlay(layer: El, eng: &engine::Engine, n: u32) -> El {
@@ -553,6 +560,7 @@ fn reconcile(window: u32) {
         } else if backed {
             back(n, window, || {});
         } else {
+            STILLS.with(|s| s.borrow_mut().remove(&n));
             COVERS.with(|c| c.borrow_mut().remove(&n));
             let rect = VIEWS.with(|v| v.borrow().get(&n).map(|x| x.rect));
             if let Some(r) = rect {
@@ -564,6 +572,7 @@ fn reconcile(window: u32) {
 }
 
 fn cover(n: u32, window: u32) {
+    STILLS.with(|s| s.borrow_mut().remove(&n));
     let hide = move || {
         let still = VIEWS.with(|v| v.borrow().get(&n).is_some_and(|x| x.covered));
         if !still {
@@ -595,12 +604,10 @@ fn back(n: u32, window: u32, done: impl FnOnce() + 'static) {
     let sent = with_view(n, |view| {
         let done = done.take();
         snap(&view.view, move |image| {
-            let still = VIEWS.with(|v| v.borrow().get(&n).is_some_and(|x| x.backed));
-            if let (true, Some(image)) = (still, image) {
-                let pixels = rune::Pixels::new();
-                pixels.set(image.width(), image.height(), image.into_raw());
-                COVERS.with(|c| c.borrow_mut().insert(n, pixels));
-                redraw(window);
+            let rect = VIEWS.with(|v| v.borrow().get(&n).filter(|x| x.backed).map(|x| x.rect));
+            if let (Some(r), Some(image)) = (rect, image) {
+                STILLS.with(|s| s.borrow_mut().insert(n, Still { image, shown: None }));
+                place(n, window, r);
             }
             if let Some(done) = done {
                 done();
@@ -611,6 +618,57 @@ fn back(n: u32, window: u32, done: impl FnOnce() + 'static) {
         && let Some(done) = done.take()
     {
         done();
+    }
+}
+
+/// Draws a backed view's still into its slot only where the view's shape cuts the page away (under
+/// the elements that see through to it), or all of it while the view is hidden behind one. The
+/// page stays live everywhere else, and a `transparent` page shows the slot through its own
+/// background, so a whole still there would keep its old text showing under the live text.
+fn show_still(n: u32, window: u32, r: [f32; 4], cuts: Option<Vec<Cut>>) {
+    let key = (r, cuts);
+    let pixels = STILLS.with(|s| {
+        let mut s = s.borrow_mut();
+        let still = s.get_mut(&n)?;
+        if still.shown.as_ref() == Some(&key) {
+            return None;
+        }
+        let (w, h) = still.image.dimensions();
+        let raw = match &key.1 {
+            None => still.image.as_raw().clone(),
+            Some(cuts) => {
+                let src = still.image.as_raw();
+                let mut out = vec![0u8; src.len()];
+                let (kx, ky) = (w as f32 / r[2].max(1.0), h as f32 / r[3].max(1.0));
+                let inset = |rad: f32, d: f32| if d <= 0.0 || rad <= 0.0 { 0.0 } else { rad - (rad * rad - d * d).max(0.0).sqrt() };
+                for (c, round) in cuts {
+                    let (cx, cy) = (c[0] - r[0], c[1] - r[1]);
+                    let round = round.map(|v| v.clamp(0.0, c[2].min(c[3]) / 2.0));
+                    let y0 = (cy * ky).floor().clamp(0.0, h as f32) as u32;
+                    let y1 = ((cy + c[3]) * ky).ceil().clamp(0.0, h as f32) as u32;
+                    for y in y0..y1 {
+                        let yc = (y as f32 + 0.5) / ky - cy;
+                        let left = inset(round[0], round[0] - yc).max(inset(round[3], yc - (c[3] - round[3])));
+                        let right = inset(round[1], round[1] - yc).max(inset(round[2], yc - (c[3] - round[2])));
+                        let x0 = ((cx + left) * kx).floor().clamp(0.0, w as f32) as usize;
+                        let x1 = ((cx + c[2] - right) * kx).ceil().clamp(0.0, w as f32) as usize;
+                        if x1 > x0 {
+                            let row = y as usize * w as usize * 4;
+                            out[row + x0 * 4..row + x1 * 4].copy_from_slice(&src[row + x0 * 4..row + x1 * 4]);
+                        }
+                    }
+                }
+                out
+            }
+        };
+        still.shown = Some(key);
+        let pixels = rune::Pixels::new();
+        pixels.set(w, h, raw);
+        Some(pixels)
+    });
+    if let Some(pixels) = pixels {
+        COVERS.with(|c| c.borrow_mut().insert(n, pixels));
+        redraw(window);
     }
 }
 
@@ -1604,6 +1662,7 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
         }
     }
     let shape = shape(n, window, r);
+    let cuts = shape.as_ref().map(|s| s.cuts.clone());
     let unseen = unseen(n);
     #[cfg(target_os = "linux")]
     let surface = wayland_of(window).ok().map(|(_, s)| s);
@@ -1674,6 +1733,9 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
     });
     if showed && cfg!(target_os = "linux") {
         redraw(window);
+    }
+    if VIEWS.with(|v| v.borrow().get(&n).is_some_and(|x| x.backed && !x.covered)) {
+        show_still(n, window, r, cuts);
     }
     #[cfg(target_os = "linux")]
     if hid {
@@ -2468,12 +2530,16 @@ pub fn take_over(old: u32, window: u32) {
                 if let Some(pixels) = COVERS.with(|c| c.borrow_mut().remove(&n)) {
                     COVERS.with(|c| c.borrow_mut().insert(to, pixels));
                 }
+                if let Some(still) = STILLS.with(|s| s.borrow_mut().remove(&n)) {
+                    STILLS.with(|s| s.borrow_mut().insert(to, still));
+                }
                 #[cfg(target_os = "linux")]
                 crate::webview_input::rekey(n, to);
                 adopt(to, view);
             }
             None => {
                 COVERS.with(|c| c.borrow_mut().remove(&n));
+                STILLS.with(|s| s.borrow_mut().remove(&n));
                 #[cfg(target_os = "linux")]
                 crate::webview_input::forget(n);
                 if view.visible {
@@ -2608,6 +2674,7 @@ fn fail(n: u32, why: &str) {
     keys_end(n);
     EARLY.with(|e| e.borrow_mut().remove(&n));
     COVERS.with(|c| c.borrow_mut().remove(&n));
+    STILLS.with(|s| s.borrow_mut().remove(&n));
     eprintln!("stella-engine: webview {n} stopped: {why}");
     element_event(n, "crashed", json!({ "reason": why }), None);
     redraw(window);
