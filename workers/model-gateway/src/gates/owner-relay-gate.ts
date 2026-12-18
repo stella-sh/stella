@@ -298,10 +298,12 @@ export class OwnerRelayGate extends DurableObject<Env> {
       method: input.method,
       headers: input.headers,
     });
+    const readBody = input.readBody;
     return this.dispatchRelayRequest(
       request,
       input.verified,
-      relayBodyFromCaller(input.bodyBytes, () => input.readBody(), input.body),
+      // Not a closure over `input`: that would hold an inline body for the whole call.
+      relayBodyFromCaller(input.bodyBytes, readBody, input.body),
     );
   }
 
