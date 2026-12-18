@@ -368,7 +368,7 @@ function checksAfterMerge(base, target) {
   if (changed.length) {
     notes.push(
       `upstream changed shader sources (${changed.slice(0, 6).join(", ")}${changed.length > 6 ? ", …" : ""}): regenerate before landing:\n` +
-      `  Metal (on the Mac, in the fork clone): scripts/precompile-metal-shaders.sh and scripts/precompile-wgpu-msl.sh\n` +
+      `  Metal (on the Mac, in the fork clone): scripts/precompile-metal-shaders.sh (only while vm.loadavg < ~12)\n` +
       `  DXBC (hosted Windows): gh workflow run rune-shader-packs.yml -R stella-sh/stella -f rune_ref=${CANDIDATE}, then git apply --binary the artifact's rune-dxbc.patch`,
     );
   }
