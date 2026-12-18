@@ -1154,8 +1154,12 @@ const conversationKeyFor = async (
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-/** What the relay needs from the body before shaping it for a host; the parsed body itself is let go. */
-type RequestSummary = {
+/**
+ * What the relay needs from the body before shaping it for a host; the parsed body itself is let go.
+ * The Worker that received the request makes it and sends it to the owner gate, so the gate parses a
+ * large body once (to shape it) instead of reading it back twice.
+ */
+export type RequestSummary = {
   model: unknown;
   stream: boolean;
   inputTokens: number;
@@ -1175,7 +1179,7 @@ const CONVERSATION_FIELDS = [
   "tools",
 ] as const;
 
-const summarizeRelayBody = async (
+export const summarizeRelayBody = async (
   body: RelayBody,
   request: Request,
   conversationId: string | undefined,
@@ -1217,6 +1221,8 @@ type ManagedRelayArgs = {
   regionLimits?: RegionLimits;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
+  /** The body's summary, made by the Worker that received it; without it the summary is made here. */
+  summary?: RequestSummary;
 };
 
 export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Response> => {
@@ -1259,7 +1265,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (error) => ({ ok: false as const, error }),
     );
   const relayBody = args.body ?? relayBodyFromRequest(request);
-  let summarized: Promise<RequestSummary> | undefined;
+  let summarized: Promise<RequestSummary> | undefined = args.summary ? Promise.resolve(args.summary) : undefined;
   const summarizeRequest = (): Promise<RequestSummary> =>
     (summarized ??= timing.measure("bodyParseMs", () =>
       summarizeRelayBody(relayBody, request, claims.turn?.conversationId),

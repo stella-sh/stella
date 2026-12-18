@@ -48,7 +48,7 @@ import {
   type RelayFollowup,
 } from "./relay-followups.js";
 import type { TierBudgetReserveResult } from "./tier-budget.js";
-import type { RegionLimits } from "../managed-lane.js";
+import type { RegionLimits, RequestSummary } from "../managed-lane.js";
 import type {
   GatewayCapabilityCloseRequest,
   GatewayCapabilityCloseResult,
@@ -292,6 +292,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     readBody: () => Promise<ArrayBuffer>;
     /** A small body (up to INLINE_BODY_MAX_BYTES) sent along, so it is never read back. */
     body?: ArrayBuffer | null;
+    /** The body's summary, made by the calling Worker; without it the gate makes it. */
+    summary?: RequestSummary;
     verified: VerifiedRelayContext;
   }): Promise<Response> {
     const request = new Request(input.url, {
@@ -304,6 +306,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.verified,
       // Not a closure over `input`: that would hold an inline body for the whole call.
       relayBodyFromCaller(input.bodyBytes, readBody, input.body),
+      input.summary,
     );
   }
 
@@ -311,6 +314,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     request: Request,
     preverified?: VerifiedRelayContext,
     body?: RelayBody,
+    summary?: RequestSummary,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -329,6 +333,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         configStorage: this.configStorage,
         ...(preverified ? { preverified } : {}),
         ...(body ? { body } : {}),
+        ...(summary ? { summary } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,
