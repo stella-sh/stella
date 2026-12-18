@@ -655,6 +655,7 @@ struct Gpu {
     #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
     pages: crate::gl_compositor::Pages,
     key: DeviceKey,
+    device: rune_gpu::Device,
     format: rune_gpu::TextureFormat,
     fx: FxRenderer,
     lights: HashMap<u32, Lit>,
@@ -1412,23 +1413,24 @@ impl Compositor<Win> for Comp {
         })
     }
 
-    fn trim(&mut self, device: &rune_gpu::Device) {
-        if let Some(gpu) = &mut self.gpu {
-            gpu.fx.trim(device);
+    /// Active and plain rest shrink the glass buffers; a window nobody sees, or a memory warning, also drops the caches.
+    fn trim_caches(&mut self, trim: rune::CacheTrim) -> bool {
+        let all = !matches!(trim, rune::CacheTrim::Active | rune::CacheTrim::Rest { all: false });
+        let mut dropped = false;
+        if let Some(Gpu { device, fx, lights, .. }) = &mut self.gpu {
+            fx.trim(device);
+            if all {
+                fx.give_back();
+                for lit in lights.values_mut() {
+                    lit.renderer.give_back();
+                }
+            }
+            dropped = true;
         }
         if !crate::swapfx::active() && !crate::swapfx::legacy_keep() {
             self.swap.settle();
         }
-    }
-
-    fn give_back(&mut self, device: &rune_gpu::Device) {
-        if let Some(gpu) = &mut self.gpu {
-            gpu.fx.trim(device);
-            gpu.fx.give_back();
-            for lit in gpu.lights.values_mut() {
-                lit.renderer.give_back();
-            }
-        }
+        dropped
     }
 
     fn release_gpu(&mut self) {
@@ -2092,7 +2094,7 @@ impl Compositor<Win> for Comp {
             self.gpu = Some(Gpu {
                 #[cfg(all(feature = "hermes", not(any(target_os = "ios", target_os = "android"))))]
                 pages: Default::default(),
-                key, format: f.format, fx, lights: HashMap::new(), blit: None, clear
+                key, device: device.clone(), format: f.format, fx, lights: HashMap::new(), blit: None, clear
             });
         }
         let Some(gpu) = self.gpu.as_mut() else { return };
