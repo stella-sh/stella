@@ -216,6 +216,263 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-18",
+    release: 119,
+    title: "A clearer Update button",
+    summary: "The Update button now shows only when there is something to put in, and your phone and computers connect through Stella’s relay on Cloudflare.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "The Update button", text: "Update now shows only when a new version is really waiting. Pressing it also puts in a change you made on an older version, instead of saying it isn’t available anymore." },
+      { title: "Your phone and computers", text: "Your phone and computers now connect through Stella’s relay on Cloudflare, at the location nearest to you." },
+    ],
+    more: ["If you install Stella from a page on stella.sh/ai, it now starts with the job you picked there and offers the page’s other jobs.", "On Linux, the Notifications list no longer shows stray icons behind its rows."],
+    translations: {
+      es: {
+        title: "Un botón Actualizar más claro",
+        summary: "El botón Actualizar ahora solo aparece cuando hay algo que instalar, y tu teléfono y tus ordenadores se conectan a través del relé de Stella en Cloudflare.",
+        highlights: [
+          { title: "El botón Actualizar", text: "Actualizar ahora solo aparece cuando de verdad hay una versión nueva esperando. Al pulsarlo también se instala un cambio que hiciste en una versión anterior, en lugar de decir que ya no está disponible." },
+          { title: "Tu teléfono y tus ordenadores", text: "Tu teléfono y tus ordenadores ahora se conectan a través del relé de Stella en Cloudflare, en la ubicación más cercana a ti." },
+        ],
+        more: ["Si instalas Stella desde una página de stella.sh/ai, ahora empieza con la tarea que elegiste allí y te ofrece las demás tareas de esa página.", "En Linux, la lista de notificaciones ya no muestra iconos sueltos detrás de sus filas."],
+      },
+      fr: {
+        title: "Un bouton Mettre à jour plus clair",
+        summary: "Le bouton Mettre à jour n’apparaît plus que lorsqu’il y a quelque chose à installer, et votre téléphone et vos ordinateurs se connectent via le relais de Stella sur Cloudflare.",
+        highlights: [
+          { title: "Le bouton Mettre à jour", text: "Mettre à jour n’apparaît plus que lorsqu’une nouvelle version attend vraiment. Appuyer dessus installe aussi une modification faite sur une version plus ancienne, au lieu d’indiquer qu’elle n’est plus disponible." },
+          { title: "Votre téléphone et vos ordinateurs", text: "Votre téléphone et vos ordinateurs se connectent désormais via le relais de Stella sur Cloudflare, à l’emplacement le plus proche de vous." },
+        ],
+        more: ["Si vous installez Stella depuis une page de stella.sh/ai, il commence désormais par la tâche que vous y avez choisie et propose les autres tâches de la page.", "Sous Linux, la liste des notifications n’affiche plus d’icônes parasites derrière ses lignes."],
+      },
+      de: {
+        title: "Ein klarerer Update-Button",
+        summary: "Der Update-Button erscheint jetzt nur, wenn es etwas zu übernehmen gibt, und dein Handy und deine Computer verbinden sich über Stellas Relay auf Cloudflare.",
+        highlights: [
+          { title: "Der Update-Button", text: "Update erscheint jetzt nur, wenn wirklich eine neue Version wartet. Ein Klick übernimmt auch eine Änderung, die du auf einer älteren Version gemacht hast, statt zu melden, dass sie nicht mehr verfügbar ist." },
+          { title: "Dein Handy und deine Computer", text: "Dein Handy und deine Computer verbinden sich jetzt über Stellas Relay auf Cloudflare, am Standort, der dir am nächsten ist." },
+        ],
+        more: ["Wenn du Stella über eine Seite auf stella.sh/ai installierst, beginnt es jetzt mit der Aufgabe, die du dort gewählt hast, und bietet die anderen Aufgaben der Seite an.", "Unter Linux zeigt die Liste der Mitteilungen keine verirrten Symbole mehr hinter ihren Zeilen."],
+      },
+      it: {
+        title: "Un pulsante Aggiorna più chiaro",
+        summary: "Il pulsante Aggiorna ora compare solo quando c’è qualcosa da installare, e il tuo telefono e i tuoi computer si collegano tramite il relay di Stella su Cloudflare.",
+        highlights: [
+          { title: "Il pulsante Aggiorna", text: "Aggiorna ora compare solo quando una nuova versione è davvero in attesa. Premendolo si installa anche una modifica fatta su una versione precedente, invece di dire che non è più disponibile." },
+          { title: "Il tuo telefono e i tuoi computer", text: "Il tuo telefono e i tuoi computer ora si collegano tramite il relay di Stella su Cloudflare, nella sede più vicina a te." },
+        ],
+        more: ["Se installi Stella da una pagina di stella.sh/ai, ora parte dall’attività che hai scelto lì e ti propone le altre attività della pagina.", "Su Linux, l’elenco delle notifiche non mostra più icone vaganti dietro le righe."],
+      },
+      pt: {
+        title: "Um botão Atualizar mais claro",
+        summary: "O botão Atualizar agora só aparece quando há algo para instalar, e seu telefone e seus computadores se conectam pelo relay da Stella na Cloudflare.",
+        highlights: [
+          { title: "O botão Atualizar", text: "Atualizar agora só aparece quando há de fato uma nova versão esperando. Tocar nele também instala uma mudança que você fez em uma versão anterior, em vez de dizer que ela não está mais disponível." },
+          { title: "Seu telefone e seus computadores", text: "Seu telefone e seus computadores agora se conectam pelo relay da Stella na Cloudflare, no local mais perto de você." },
+        ],
+        more: ["Se você instalar a Stella a partir de uma página em stella.sh/ai, ela agora começa com a tarefa que você escolheu lá e oferece as outras tarefas da página.", "No Linux, a lista de notificações não mostra mais ícones soltos atrás das linhas."],
+      },
+      nl: {
+        title: "Een duidelijkere knop Bijwerken",
+        summary: "De knop Bijwerken verschijnt nu alleen als er iets te installeren is, en je telefoon en computers verbinden via Stella’s relay op Cloudflare.",
+        highlights: [
+          { title: "De knop Bijwerken", text: "Bijwerken verschijnt nu alleen als er echt een nieuwe versie klaarstaat. Erop drukken installeert ook een wijziging die je op een oudere versie hebt gemaakt, in plaats van te melden dat die niet meer beschikbaar is." },
+          { title: "Je telefoon en computers", text: "Je telefoon en computers verbinden nu via Stella’s relay op Cloudflare, op de locatie die het dichtst bij je is." },
+        ],
+        more: ["Als je Stella installeert vanaf een pagina op stella.sh/ai, begint het nu met de taak die je daar koos en biedt het de andere taken van die pagina aan.", "Op Linux toont de lijst met meldingen geen losse pictogrammen meer achter de rijen."],
+      },
+      ru: {
+        title: "Более понятная кнопка «Обновить»",
+        summary: "Кнопка «Обновить» теперь появляется только тогда, когда есть что установить, а ваш телефон и компьютеры подключаются через ретранслятор Stella в Cloudflare.",
+        highlights: [
+          { title: "Кнопка «Обновить»", text: "«Обновить» теперь появляется, только когда действительно ждёт новая версия. Нажатие также устанавливает изменение, сделанное в более старой версии, вместо сообщения, что оно больше недоступно." },
+          { title: "Ваш телефон и компьютеры", text: "Ваш телефон и компьютеры теперь подключаются через ретранслятор Stella в Cloudflare, в ближайшей к вам точке." },
+        ],
+        more: ["Если вы устанавливаете Stella со страницы на stella.sh/ai, она теперь начинает с задачи, выбранной там, и предлагает остальные задачи этой страницы.", "В Linux список уведомлений больше не показывает лишние значки за строками."],
+      },
+      ja: {
+        title: "わかりやすくなった「アップデート」ボタン",
+        summary: "「アップデート」ボタンは入れるものがあるときだけ表示されるようになりました。スマホとパソコンは Cloudflare 上の Stella のリレーでつながります。",
+        highlights: [
+          { title: "「アップデート」ボタン", text: "「アップデート」は新しい版が本当に待っているときだけ表示されます。押すと、古い版で加えた変更も入るようになり、「もう利用できません」と表示されることはなくなりました。" },
+          { title: "スマホとパソコン", text: "スマホとパソコンは、Cloudflare 上の Stella のリレーを通じて、いちばん近い拠点でつながるようになりました。" },
+        ],
+        more: ["stella.sh/ai のページから Stella を入れると、そこで選んだ作業から始まり、そのページのほかの作業も提案します。", "Linux で、通知一覧の行の後ろに余計なアイコンが表示されなくなりました。"],
+      },
+      "zh-Hans": {
+        title: "更清楚的“更新”按钮",
+        summary: "“更新”按钮现在只在有内容可装时出现，你的手机和电脑也通过 Stella 在 Cloudflare 上的中继连接。",
+        highlights: [
+          { title: "“更新”按钮", text: "现在只有真的有新版本在等待时才会出现“更新”。点一下还会装上你在旧版本上做的更改，而不再提示它已不可用。" },
+          { title: "你的手机和电脑", text: "你的手机和电脑现在通过 Stella 在 Cloudflare 上的中继，从离你最近的位置连接。" },
+        ],
+        more: ["如果你从 stella.sh/ai 的某个页面安装 Stella，它现在会从你在那里选的任务开始，并提供该页面的其他任务。", "在 Linux 上，通知列表的各行后面不再出现多余的图标。"],
+      },
+      "zh-Hant": {
+        title: "更清楚的「更新」按鈕",
+        summary: "「更新」按鈕現在只在有內容可裝時出現，你的手機和電腦也透過 Stella 在 Cloudflare 上的中繼連線。",
+        highlights: [
+          { title: "「更新」按鈕", text: "現在只有真的有新版本在等待時才會出現「更新」。按一下還會裝上你在舊版本上做的變更，而不再提示它已無法使用。" },
+          { title: "你的手機和電腦", text: "你的手機和電腦現在透過 Stella 在 Cloudflare 上的中繼，從離你最近的位置連線。" },
+        ],
+        more: ["如果你從 stella.sh/ai 的某個頁面安裝 Stella，它現在會從你在那裡選的工作開始，並提供該頁面的其他工作。", "在 Linux 上，通知清單的各列後面不再出現多餘的圖示。"],
+      },
+      ko: {
+        title: "더 명확해진 업데이트 버튼",
+        summary: "이제 업데이트 버튼은 설치할 것이 있을 때만 표시되고, 휴대폰과 컴퓨터는 Cloudflare의 Stella 릴레이를 통해 연결됩니다.",
+        highlights: [
+          { title: "업데이트 버튼", text: "이제 업데이트는 새 버전이 실제로 기다리고 있을 때만 표시됩니다. 누르면 이전 버전에서 만든 변경 사항도 함께 적용되며, 더 이상 사용할 수 없다는 메시지가 나오지 않습니다." },
+          { title: "휴대폰과 컴퓨터", text: "이제 휴대폰과 컴퓨터가 Cloudflare의 Stella 릴레이를 통해 가장 가까운 위치에서 연결됩니다." },
+        ],
+        more: ["stella.sh/ai 페이지에서 Stella를 설치하면 이제 그곳에서 고른 작업으로 시작하고 그 페이지의 다른 작업도 제안합니다.", "Linux에서 알림 목록의 행 뒤에 엉뚱한 아이콘이 더 이상 표시되지 않습니다."],
+      },
+      pl: {
+        title: "Wyraźniejszy przycisk Aktualizuj",
+        summary: "Przycisk Aktualizuj pojawia się teraz tylko wtedy, gdy jest coś do zainstalowania, a Twój telefon i komputery łączą się przez przekaźnik Stelli w Cloudflare.",
+        highlights: [
+          { title: "Przycisk Aktualizuj", text: "Aktualizuj pojawia się teraz tylko wtedy, gdy naprawdę czeka nowa wersja. Kliknięcie instaluje też zmianę wprowadzoną w starszej wersji, zamiast informować, że nie jest już dostępna." },
+          { title: "Twój telefon i komputery", text: "Twój telefon i komputery łączą się teraz przez przekaźnik Stelli w Cloudflare, w lokalizacji najbliższej Tobie." },
+        ],
+        more: ["Jeśli zainstalujesz Stellę ze strony stella.sh/ai, zacznie teraz od zadania wybranego przez Ciebie na tej stronie i zaproponuje pozostałe zadania z tej strony.", "W Linuksie lista powiadomień nie pokazuje już przypadkowych ikon za wierszami."],
+      },
+      sv: {
+        title: "En tydligare Uppdatera-knapp",
+        summary: "Knappen Uppdatera visas nu bara när det finns något att installera, och din telefon och dina datorer ansluter via Stellas relä på Cloudflare.",
+        highlights: [
+          { title: "Knappen Uppdatera", text: "Uppdatera visas nu bara när en ny version verkligen väntar. Ett tryck installerar också en ändring du gjort på en äldre version, i stället för att säga att den inte längre finns." },
+          { title: "Din telefon och dina datorer", text: "Din telefon och dina datorer ansluter nu via Stellas relä på Cloudflare, på den plats som ligger närmast dig." },
+        ],
+        more: ["Om du installerar Stella från en sida på stella.sh/ai börjar den nu med uppgiften du valde där och erbjuder sidans andra uppgifter.", "På Linux visar listan med aviseringar inte längre lösa ikoner bakom raderna."],
+      },
+      nb: {
+        title: "En tydeligere Oppdater-knapp",
+        summary: "Oppdater-knappen vises nå bare når det er noe å installere, og telefonen og datamaskinene dine kobler til via Stellas relé på Cloudflare.",
+        highlights: [
+          { title: "Oppdater-knappen", text: "Oppdater vises nå bare når en ny versjon faktisk venter. Et trykk installerer også en endring du gjorde på en eldre versjon, i stedet for å si at den ikke lenger er tilgjengelig." },
+          { title: "Telefonen og datamaskinene dine", text: "Telefonen og datamaskinene dine kobler nå til via Stellas relé på Cloudflare, på stedet nærmest deg." },
+        ],
+        more: ["Hvis du installerer Stella fra en side på stella.sh/ai, starter den nå med oppgaven du valgte der og tilbyr sidens andre oppgaver.", "På Linux viser varsellisten ikke lenger løse ikoner bak radene."],
+      },
+      da: {
+        title: "En tydeligere Opdater-knap",
+        summary: "Knappen Opdater vises nu kun, når der er noget at installere, og din telefon og dine computere forbinder via Stellas relæ på Cloudflare.",
+        highlights: [
+          { title: "Knappen Opdater", text: "Opdater vises nu kun, når en ny version virkelig venter. Et tryk installerer også en ændring, du lavede på en ældre version, i stedet for at sige, at den ikke længere er tilgængelig." },
+          { title: "Din telefon og dine computere", text: "Din telefon og dine computere forbinder nu via Stellas relæ på Cloudflare, på det sted, der ligger nærmest dig." },
+        ],
+        more: ["Hvis du installerer Stella fra en side på stella.sh/ai, starter den nu med den opgave, du valgte der, og tilbyder sidens andre opgaver.", "På Linux viser notifikationslisten ikke længere løse ikoner bag rækkerne."],
+      },
+      fi: {
+        title: "Selkeämpi Päivitä-painike",
+        summary: "Päivitä-painike näkyy nyt vain, kun asennettavaa on, ja puhelimesi ja tietokoneesi yhdistävät Stellan Cloudflare-välityspalvelimen kautta.",
+        highlights: [
+          { title: "Päivitä-painike", text: "Päivitä näkyy nyt vain, kun uusi versio todella odottaa. Painallus asentaa myös vanhemmassa versiossa tekemäsi muutoksen sen sijaan, että ilmoittaisi sen olevan poissa." },
+          { title: "Puhelimesi ja tietokoneesi", text: "Puhelimesi ja tietokoneesi yhdistävät nyt Stellan Cloudflare-välityspalvelimen kautta, lähimmästä sijainnista." },
+        ],
+        more: ["Jos asennat Stellan stella.sh/ai-sivulta, se aloittaa nyt siellä valitsemastasi tehtävästä ja tarjoaa sivun muita tehtäviä.", "Linuxissa ilmoitusluettelo ei enää näytä irrallisia kuvakkeita rivien takana."],
+      },
+      cs: {
+        title: "Srozumitelnější tlačítko Aktualizovat",
+        summary: "Tlačítko Aktualizovat se teď ukáže jen tehdy, když je co nainstalovat, a váš telefon a počítače se spojují přes relay Stelly na Cloudflaru.",
+        highlights: [
+          { title: "Tlačítko Aktualizovat", text: "Aktualizovat se teď ukáže jen tehdy, když opravdu čeká nová verze. Stisknutí také nainstaluje změnu, kterou jste udělali ve starší verzi, místo hlášení, že už není k dispozici." },
+          { title: "Váš telefon a počítače", text: "Váš telefon a počítače se teď spojují přes relay Stelly na Cloudflaru, v nejbližším místě." },
+        ],
+        more: ["Pokud Stellu nainstalujete ze stránky na stella.sh/ai, začne teď úkolem, který jste tam vybrali, a nabídne další úkoly z té stránky.", "Na Linuxu už seznam oznámení neukazuje zatoulané ikony za řádky."],
+      },
+      el: {
+        title: "Ένα πιο σαφές κουμπί Ενημέρωση",
+        summary: "Το κουμπί Ενημέρωση εμφανίζεται πλέον μόνο όταν υπάρχει κάτι να εγκατασταθεί, και το τηλέφωνο και οι υπολογιστές σου συνδέονται μέσω του αναμεταδότη της Stella στο Cloudflare.",
+        highlights: [
+          { title: "Το κουμπί Ενημέρωση", text: "Η Ενημέρωση εμφανίζεται πλέον μόνο όταν περιμένει πραγματικά νέα έκδοση. Πατώντας την εγκαθίσταται και μια αλλαγή που έκανες σε παλαιότερη έκδοση, αντί να λέει ότι δεν είναι πια διαθέσιμη." },
+          { title: "Το τηλέφωνο και οι υπολογιστές σου", text: "Το τηλέφωνο και οι υπολογιστές σου συνδέονται πλέον μέσω του αναμεταδότη της Stella στο Cloudflare, στην τοποθεσία που είναι πιο κοντά σου." },
+        ],
+        more: ["Αν εγκαταστήσεις τη Stella από μια σελίδα του stella.sh/ai, ξεκινά πλέον με την εργασία που διάλεξες εκεί και προτείνει τις άλλες εργασίες της σελίδας.", "Στο Linux, η λίστα ειδοποιήσεων δεν δείχνει πλέον αδέσποτα εικονίδια πίσω από τις γραμμές."],
+      },
+      tr: {
+        title: "Daha net bir Güncelle düğmesi",
+        summary: "Güncelle düğmesi artık yalnızca yüklenecek bir şey olduğunda görünüyor; telefonunuz ve bilgisayarlarınız da Stella’nın Cloudflare’deki aktarıcısı üzerinden bağlanıyor.",
+        highlights: [
+          { title: "Güncelle düğmesi", text: "Güncelle artık yalnızca gerçekten yeni bir sürüm beklediğinde görünüyor. Basınca, eski bir sürümde yaptığınız bir değişiklik de yükleniyor; artık kullanılamadığını söylemiyor." },
+          { title: "Telefonunuz ve bilgisayarlarınız", text: "Telefonunuz ve bilgisayarlarınız artık Stella’nın Cloudflare’deki aktarıcısı üzerinden, size en yakın konumdan bağlanıyor." },
+        ],
+        more: ["Stella’yı stella.sh/ai’deki bir sayfadan yüklerseniz artık orada seçtiğiniz işle başlıyor ve sayfadaki diğer işleri de sunuyor.", "Linux’ta bildirim listesi artık satırların arkasında başıboş simgeler göstermiyor."],
+      },
+      ro: {
+        title: "Un buton Actualizează mai clar",
+        summary: "Butonul Actualizează apare acum doar când e ceva de instalat, iar telefonul și computerele tale se conectează prin releul Stella de pe Cloudflare.",
+        highlights: [
+          { title: "Butonul Actualizează", text: "Actualizează apare acum doar când chiar așteaptă o versiune nouă. Apăsarea lui instalează și o modificare făcută pe o versiune mai veche, în loc să spună că nu mai e disponibilă." },
+          { title: "Telefonul și computerele tale", text: "Telefonul și computerele tale se conectează acum prin releul Stella de pe Cloudflare, în locația cea mai apropiată de tine." },
+        ],
+        more: ["Dacă instalezi Stella de pe o pagină de pe stella.sh/ai, acum începe cu sarcina aleasă acolo și îți oferă celelalte sarcini ale paginii.", "Pe Linux, lista de notificări nu mai arată pictograme rătăcite în spatele rândurilor."],
+      },
+      hu: {
+        title: "Egyértelműbb Frissítés gomb",
+        summary: "A Frissítés gomb mostantól csak akkor jelenik meg, ha van mit telepíteni, a telefonod és a számítógépeid pedig a Stella Cloudflare-en futó továbbítóján keresztül kapcsolódnak.",
+        highlights: [
+          { title: "A Frissítés gomb", text: "A Frissítés mostantól csak akkor jelenik meg, ha tényleg új verzió vár. Megnyomásakor a régebbi verzión végzett módosításod is települ, ahelyett hogy azt írná, már nem érhető el." },
+          { title: "A telefonod és a számítógépeid", text: "A telefonod és a számítógépeid mostantól a Stella Cloudflare-en futó továbbítóján keresztül kapcsolódnak, a hozzád legközelebbi helyen." },
+        ],
+        more: ["Ha a Stellát a stella.sh/ai egyik oldaláról telepíted, mostantól az ott választott feladattal indul, és felajánlja az oldal többi feladatát.", "Linuxon az értesítések listája már nem mutat kósza ikonokat a sorok mögött."],
+      },
+      ar: {
+        title: "زر تحديث أوضح",
+        summary: "لم يعد زر «تحديث» يظهر إلا عندما يوجد ما يُثبَّت، وأصبح هاتفك وأجهزة الكمبيوتر لديك تتصل عبر مُرحِّل Stella على Cloudflare.",
+        highlights: [
+          { title: "زر «تحديث»", text: "لم يعد «تحديث» يظهر إلا عندما يكون هناك إصدار جديد ينتظر فعلًا. والضغط عليه يُثبِّت أيضًا تغييرًا أجريته على إصدار أقدم، بدلًا من القول إنه لم يعد متاحًا." },
+          { title: "هاتفك وأجهزة الكمبيوتر لديك", text: "أصبح هاتفك وأجهزة الكمبيوتر لديك تتصل الآن عبر مُرحِّل Stella على Cloudflare، من أقرب موقع إليك." },
+        ],
+        more: ["إذا ثبّتَّ Stella من صفحة على stella.sh/ai، فإنها تبدأ الآن بالمهمة التي اخترتها هناك وتعرض مهام الصفحة الأخرى.", "على Linux، لم تعد قائمة الإشعارات تعرض أيقونات شاردة خلف صفوفها."],
+      },
+      hi: {
+        title: "साफ़ “अपडेट करें” बटन",
+        summary: "“अपडेट करें” बटन अब तभी दिखता है जब कुछ इंस्टॉल करना हो, और आपका फ़ोन और कंप्यूटर Cloudflare पर Stella के रिले से जुड़ते हैं।",
+        highlights: [
+          { title: "“अपडेट करें” बटन", text: "“अपडेट करें” अब तभी दिखता है जब सच में कोई नया वर्शन इंतज़ार कर रहा हो। इसे दबाने पर पुराने वर्शन पर किया गया आपका बदलाव भी इंस्टॉल हो जाता है, यह कहने के बजाय कि वह अब उपलब्ध नहीं है।" },
+          { title: "आपका फ़ोन और कंप्यूटर", text: "आपका फ़ोन और कंप्यूटर अब Cloudflare पर Stella के रिले से, आपके सबसे पास की जगह से जुड़ते हैं।" },
+        ],
+        more: ["अगर आप stella.sh/ai के किसी पेज से Stella इंस्टॉल करते हैं, तो वह अब वहाँ चुने गए काम से शुरू होती है और उस पेज के बाकी काम भी सुझाती है।", "Linux पर सूचनाओं की सूची में अब पंक्तियों के पीछे बेतरतीब आइकन नहीं दिखते।"],
+      },
+      id: {
+        title: "Tombol Perbarui yang lebih jelas",
+        summary: "Tombol Perbarui kini hanya muncul saat ada yang perlu dipasang, dan ponsel serta komputer Anda terhubung melalui relay Stella di Cloudflare.",
+        highlights: [
+          { title: "Tombol Perbarui", text: "Perbarui kini hanya muncul saat benar-benar ada versi baru yang menunggu. Menekannya juga memasang perubahan yang Anda buat di versi lama, alih-alih mengatakan perubahan itu tidak tersedia lagi." },
+          { title: "Ponsel dan komputer Anda", text: "Ponsel dan komputer Anda kini terhubung melalui relay Stella di Cloudflare, di lokasi terdekat dengan Anda." },
+        ],
+        more: ["Jika Anda memasang Stella dari halaman di stella.sh/ai, kini Stella mulai dengan tugas yang Anda pilih di sana dan menawarkan tugas lain dari halaman itu.", "Di Linux, daftar notifikasi tidak lagi menampilkan ikon nyasar di belakang barisnya."],
+      },
+      vi: {
+        title: "Nút Cập nhật rõ ràng hơn",
+        summary: "Nút Cập nhật giờ chỉ hiện khi có thứ cần cài, và điện thoại cùng máy tính của bạn kết nối qua relay của Stella trên Cloudflare.",
+        highlights: [
+          { title: "Nút Cập nhật", text: "Cập nhật giờ chỉ hiện khi thật sự có phiên bản mới đang chờ. Bấm vào cũng cài luôn thay đổi bạn đã làm trên phiên bản cũ hơn, thay vì báo rằng nó không còn nữa." },
+          { title: "Điện thoại và máy tính của bạn", text: "Điện thoại và máy tính của bạn giờ kết nối qua relay của Stella trên Cloudflare, tại vị trí gần bạn nhất." },
+        ],
+        more: ["Nếu bạn cài Stella từ một trang trên stella.sh/ai, giờ nó bắt đầu với việc bạn đã chọn ở đó và gợi ý các việc khác của trang.", "Trên Linux, danh sách thông báo không còn hiện các biểu tượng lạc phía sau các hàng."],
+      },
+      th: {
+        title: "ปุ่ม “อัปเดต” ที่ชัดเจนขึ้น",
+        summary: "ตอนนี้ปุ่มอัปเดตจะแสดงเฉพาะเมื่อมีสิ่งที่ต้องติดตั้ง และโทรศัพท์กับคอมพิวเตอร์ของคุณเชื่อมต่อผ่านรีเลย์ของ Stella บน Cloudflare",
+        highlights: [
+          { title: "ปุ่ม “อัปเดต”", text: "ตอนนี้อัปเดตจะแสดงเฉพาะเมื่อมีเวอร์ชันใหม่รออยู่จริง การกดยังติดตั้งการเปลี่ยนแปลงที่คุณทำไว้ในเวอร์ชันเก่า แทนการแจ้งว่าไม่มีให้ใช้แล้ว" },
+          { title: "โทรศัพท์และคอมพิวเตอร์ของคุณ", text: "ตอนนี้โทรศัพท์และคอมพิวเตอร์ของคุณเชื่อมต่อผ่านรีเลย์ของ Stella บน Cloudflare จากตำแหน่งที่ใกล้คุณที่สุด" },
+        ],
+        more: ["หากคุณติดตั้ง Stella จากหน้าใน stella.sh/ai ตอนนี้จะเริ่มด้วยงานที่คุณเลือกไว้ที่นั่น และเสนองานอื่นๆ ของหน้านั้น", "บน Linux รายการการแจ้งเตือนไม่แสดงไอคอนแปลกปลอมด้านหลังแถวอีกต่อไป"],
+      },
+      he: {
+        title: "כפתור עדכן ברור יותר",
+        summary: "כפתור עדכן מופיע עכשיו רק כשיש מה להתקין, והטלפון והמחשבים שלך מתחברים דרך הממסר של Stella ב-Cloudflare.",
+        highlights: [
+          { title: "כפתור עדכן", text: "עדכן מופיע עכשיו רק כשגרסה חדשה באמת ממתינה. לחיצה עליו מתקינה גם שינוי שביצעת בגרסה ישנה יותר, במקום לומר שהוא כבר לא זמין." },
+          { title: "הטלפון והמחשבים שלך", text: "הטלפון והמחשבים שלך מתחברים עכשיו דרך הממסר של Stella ב-Cloudflare, במיקום הקרוב אליך ביותר." },
+        ],
+        more: ["אם התקנת את Stella מדף ב-stella.sh/ai, היא מתחילה עכשיו במשימה שבחרת שם ומציעה את שאר המשימות בדף.", "ב-Linux, רשימת ההתראות כבר לא מציגה סמלים תועים מאחורי השורות."],
+      },
+    },
+  },
+  {
     date: "2026-12-17",
     release: 118,
     at: "2026-12-17T22:20:09.000Z",
