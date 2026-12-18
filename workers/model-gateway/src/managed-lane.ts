@@ -39,6 +39,7 @@ import {
 } from "@stella/contracts/reasoning-effort";
 import {
   getManagedReasoningEffort,
+  GPT_6_1_TERRA_MODEL,
   MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS,
   MANAGED_MODEL_FALLBACKS,
   NAMED_PICK_MODEL_FALLBACKS,
@@ -64,6 +65,8 @@ import {
   type HostStallKind,
   type RouteFailureReason,
 } from "./gates/route-health.js";
+import { callStartedObject } from "./gates/object-start.js";
+import type { NetworkAdmission } from "./gates/network-gate.js";
 import {
   getManagedGatewayConfig,
   resolveManagedGatewayApiKeyFromEnv,
@@ -141,6 +144,7 @@ import {
   type ManagedRoute,
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
+import { keepPrefixStable } from "./stable-prefix.js";
 import { logUnreconciled } from "./usage-outbox.js";
 import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
@@ -1274,13 +1278,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ipHash = await ipHashFrom(request);
   }
   if (ipHash && limitsAudience === "free") {
-    const networkGate = env.NETWORK_GATE.get(
-      env.NETWORK_GATE.idFromName(ipHash),
+    const networkGateId = env.NETWORK_GATE.idFromName(ipHash);
+    const admission = await callStartedObject("NetworkGate", async (): Promise<NetworkAdmission> =>
+      await env.NETWORK_GATE.get(networkGateId).admitRelay({
+        audience: claims.audience,
+        capShare: networkCapShare,
+      }),
     );
-    const admission = await networkGate.admitRelay({
-      audience: claims.audience,
-      capShare: networkCapShare,
-    });
     if (!admission.ok) {
       throw new GatewayError(
         429,
@@ -1666,6 +1670,26 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       return inlinedRequestJson;
     };
     const sentEfforts = new Map<ManagedUpstream, string>();
+    let stablePrefix: Promise<Record<string, unknown>> | undefined;
+    const stablePrefixFor = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const gate = env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(claims.sub));
+      try {
+        return await timing.measure("effortTrailMs", () =>
+          keepPrefixStable({
+            body,
+            agentType,
+            conversationId: claims.turn?.conversationId,
+            read: (key) => gate.effortTrail({ key, now: deps.now() }),
+            write: (key, trail) => gate.keepEffortTrail({ key, trail, now: deps.now() }),
+          }),
+        );
+      } catch (error) {
+        console.warn(
+          `[model-gateway] trace=${traceId} stable_prefix_failed=${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
+        );
+        return {};
+      }
+    };
     const shapeFor = async (
       upstream: ManagedUpstream,
     ): Promise<ShapedUpstreamRequest> => {
@@ -1709,6 +1733,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
       if (upstream.provider === "openrouter" && upstream.route.resolvedModel.startsWith("meta/")) {
         return { ...shapedRequest, body: await shapeForOpenRouterMeta(shapedRequest.body) };
+      }
+      if (upstream.provider === "openrouter" && upstream.route.resolvedModel === GPT_6_1_TERRA_MODEL) {
+        const body = JSON.parse(shapedRequest.body) as Record<string, unknown>;
+        stablePrefix ??= stablePrefixFor(body);
+        return { ...shapedRequest, body: JSON.stringify({ ...body, ...(await stablePrefix) }) };
       }
       return shapedRequest;
     };
@@ -2831,7 +2860,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       },
     );
     console.log(
-      `[model-gateway] trace=${traceId} agent=${agentType} requested=${route.requestedModel} resolved=${route.resolvedModel} provider=${served.provider}${usage?.host ? ` host=${JSON.stringify(usage.host)}` : ""}${fellBackFrom ? ` fallback_from=${fellBackFrom}` : ""}${served.route.resolvedModel !== route.resolvedModel ? ` fallback_model=${served.route.resolvedModel}` : ""}${hedged > 0 ? ` hedged=${hedged}` : ""} protocol=${protocol} effort=${sentEfforts.get(served) ?? "-"} in=${usage?.inputTokens ?? "-"} cached=${usage?.cachedInputTokens ?? "-"} out=${usage?.outputTokens ?? "-"} status=${upstream.status} ratelimit=${upstreamRateLimit(upstream.headers)} charged=${cost.chargedMicroCents} basis=${cost.basis} attempt=${attemptNumber} max_output=${upstreamMaxOutputTokens ?? "-"} held=${heldMicroCents} reported=${usage ? 1 : 0} ledger_settled=${settlement ? (settlement.ok ? 1 : 0) : "-"} ledger_spent=${settlement?.spentMicroCents ?? "-"} ledger_reserved=${settlement?.reservedMicroCents ?? "-"} ms=${deps.now() - startedAt}`,
+      `[model-gateway] trace=${traceId} agent=${agentType} requested=${route.requestedModel} resolved=${route.resolvedModel} provider=${served.provider}${usage?.host ? ` host=${JSON.stringify(usage.host)}` : ""}${fellBackFrom ? ` fallback_from=${fellBackFrom}` : ""}${served.route.resolvedModel !== route.resolvedModel ? ` fallback_model=${served.route.resolvedModel}` : ""}${hedged > 0 ? ` hedged=${hedged}` : ""} protocol=${protocol} effort=${sentEfforts.get(served) ?? "-"} in=${usage?.inputTokens ?? "-"} cached=${usage?.cachedInputTokens ?? "-"} written=${usage?.cacheWriteInputTokens ?? "-"} out=${usage?.outputTokens ?? "-"} status=${upstream.status} ratelimit=${upstreamRateLimit(upstream.headers)} charged=${cost.chargedMicroCents} basis=${cost.basis} attempt=${attemptNumber} max_output=${upstreamMaxOutputTokens ?? "-"} held=${heldMicroCents} reported=${usage ? 1 : 0} ledger_settled=${settlement ? (settlement.ok ? 1 : 0) : "-"} ledger_spent=${settlement?.spentMicroCents ?? "-"} ledger_reserved=${settlement?.reservedMicroCents ?? "-"} ms=${deps.now() - startedAt}`,
     );
     return new Response(bodyText, {
       status: upstream.status,

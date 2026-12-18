@@ -132,6 +132,10 @@ export type InstallOptions = {
    *  backend, so its environment (VITE_STELLA_BACKEND_URL, which keys the UI boot file) is exactly a real install's. */
   bootstrapUrl?: string;
   env?: Record<string, string>;
+  /** Linux: share the user's sound server with the jail (only the PipeWire and Pulse sockets, bound back by their own
+   *  paths and linked into the install's runtime folder, as session.ts does), so a copy sent to a private null sink with
+   *  PULSE_SINK / PIPEWIRE_NODE is heard on that sink's monitor. Off by default: the jail hides /run/user entirely. */
+  sound?: boolean;
 };
 
 /**
@@ -414,6 +418,10 @@ export class Install {
       ...this.o.env, ...extra,
     };
     try { symlinkSafe(this.o.display.socket, path.join(rt, "wayland-0")); } catch {}
+    // Sound (opt-in): libpulse refuses a symlinked `pulse` folder, so a real folder with only the socket linked in.
+    const realRt = process.env.XDG_RUNTIME_DIR;
+    const sound = this.o.sound && realRt ? ["pipewire-0", "pulse/native"].map((n) => path.join(realRt, n)).filter(existsSync) : [];
+    for (const s of sound) { const link = path.join(rt, path.relative(realRt!, s)); mkdirSync(path.dirname(link), { recursive: true, mode: 0o700 }); symlinkSafe(s, link); }
     if (this.o.bootstrapUrl) bootstrapWrapper(path.join(this.run, "bin"), path.dirname(this.dir));
     rmSync(path.join(this.run, "launcher.exit"), { force: true });
     const fd = require("node:fs").openSync(path.join(this.run, `out-${this.starts}.log`), "a");
@@ -428,7 +436,7 @@ export class Install {
     // D-Bus's copy is often a symlink to /etc/machine-id (bwrap can't mount on a symlink); bind wherever it really lives.
     let dbusId = "";
     try { dbusId = require("node:fs").realpathSync("/var/lib/dbus/machine-id"); } catch {}
-    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--ro-bind", machineId, "/etc/machine-id", ...(dbusId && dbusId !== "/etc/machine-id" ? ["--ro-bind", machineId, dbusId] : []), "--die-with-parent"];
+    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", ...sound.flatMap((s) => ["--bind", s, s]), "--ro-bind", machineId, "/etc/machine-id", ...(dbusId && dbusId !== "/etc/machine-id" ? ["--ro-bind", machineId, dbusId] : []), "--die-with-parent"];
     const child = spawn("/usr/bin/bwrap", [...jail, "/usr/bin/dbus-run-session", "--", "bash", inner, this.binary, this.run], { detached: true, stdio: ["ignore", fd, fd], env });
     child.unref();
     writeFileSync(path.join(this.run, "session.pid"), String(child.pid));

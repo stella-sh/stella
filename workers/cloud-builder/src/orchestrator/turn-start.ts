@@ -38,6 +38,7 @@ import {
 import { sha256Hex } from "../hash.js";
 import { HANDED_BACK_REASON } from "../dispatch-policy.js";
 import { HEADER_OWNER } from "../conversation-types.js";
+import { HEADER_CONVERSATION_ID } from "../build-session/shared/keys.js";
 import { normalizeOwnerGeneration } from "../owner-generation.js";
 import type {
   ChatTurnRequest,
@@ -59,7 +60,9 @@ import {
   orchestratorFenceLeaseReceiptKey,
 } from "./constants.js";
 import {
+  OwnerFenceBusyError,
   OwnerPurgeFenceError,
+  ownerFenceRefused,
   OwnerFenceLeaseConflictError,
   OwnerFenceRegistrationUncertainError,
   mintOrchestratorTurnCapability,
@@ -100,6 +103,14 @@ const PI_PLACED_LEGACY_LOOKUP_MS = 7 * 24 * 60 * 60_000;
 function unplacedCancelRequestId(clientMsgId: string): string {
   return `pi-brain-unplaced:${clientMsgId}`.slice(0, 128);
 }
+
+const settleArrival = async <T>(clear: (() => void) | undefined, admit: () => Promise<T>): Promise<T> => {
+  try {
+    return await admit();
+  } finally {
+    clear?.();
+  }
+};
 
 export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
   private async followPlacedChat(placed: PiPlacedChat, fingerprint: string): Promise<void> {
@@ -367,7 +378,19 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         false,
       );
     }
-    return await this.withTurnAdmissionLock(async () => {
+    // A user's message that a running turn should make room for is noted from here, once it is
+    // authenticated for this conversation, until admitted or refused: the turn's next tool round
+    // waits briefly for it instead of starting another round the message would sit behind.
+    const arriving =
+      lane === "chat" &&
+      !start.piAgent &&
+      (handoff ? imported !== undefined : authKind === "user") &&
+      !["schedule", "agent-thread", "probe", "slack"].includes(start.source ?? "") &&
+      this.journal.meta().owner_id === ownerId &&
+      (handoff !== undefined ||
+        request.headers.get(HEADER_CONVERSATION_ID) === conversationId);
+    const clearArrival = arriving ? this.arrivingUserChats.mark() : undefined;
+    return await settleArrival(clearArrival, () => this.withTurnAdmissionLock(async () => {
       const boundOwner = this.journal.meta().owner_id;
       if (boundOwner && boundOwner !== ownerId) {
         return turnStartErrorResponse(
@@ -522,7 +545,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           .placementByKey(piBrainPlacementKey(start.clientMsgId))
           .catch((error: unknown) => {
             log("error", "pi_brain_placement_lookup_failed", { message: errorMessage(error) });
-            return null;
+            throw error;
           });
         if (earlier) {
           await this.ctx.storage.put(piPlacedReceiptKey(start.clientMsgId), {
@@ -749,9 +772,12 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
                 admittedDestinations = result.destinations;
               if (result.admission.ok && "spareThreadId" in result)
                 admittedSpareThreadId = result.spareThreadId;
-              return result.lease.status === "registered"
-                ? { generation: result.lease.generation }
-                : null;
+              if (result.lease.status === "registered") return { generation: result.lease.generation };
+              if (result.lease.status === "refused") {
+                const refused = ownerFenceRefused({ status: result.lease.httpStatus, code: result.lease.code });
+                if (refused instanceof OwnerFenceBusyError) throw refused;
+              }
+              return null;
             },
           );
           admission = observed.result?.admission;
@@ -773,6 +799,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
             admission = result.admission;
           } else {
             await this.releaseOwnerGate({ ownerId, turnId });
+            if (error instanceof OwnerFenceBusyError) return turnStartErrorResponse("internal", error.message, true);
             return turnStartErrorResponse(
               error instanceof OwnerFenceRegistrationUncertainError
                 ? "internal"
@@ -915,6 +942,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         ...(start.hiddenMessage || start.piAgent
           ? { hiddenMessage: true }
           : {}),
+        ...(start.userTurn ? { userTurn: true } : {}),
         ...(start.piAgent ? { piAgent: start.piAgent } : {}),
         ...(start.locale ? { locale: start.locale } : {}),
         ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
@@ -1055,6 +1083,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           );
         }
         await this.unregisterOwnerTurn(turn);
+        if (error instanceof OwnerFenceBusyError) return await refuse("internal", error.message, true);
         if (error instanceof OwnerPurgeFenceError) {
           return await refuse(
             "owner_purged",
@@ -1178,6 +1207,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         } satisfies CloudTurnStartResponse,
         202,
       );
-    });
+    }));
   }
 }

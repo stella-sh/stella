@@ -70,6 +70,7 @@ import { clearStaleGitLocks } from "@stella/node-shared/app-source/git-locks.js"
 import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
+import { ShareMirror, ShareUnsupported } from "./share-mirror.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { isInstalledProduct } from "../../app-identity.js";
@@ -311,7 +312,12 @@ type ForkAccess = {
   branch: string;
   token: string;
   expiresAt: number;
+  /** Set when the account shares through R2 (share-mirror.ts) instead of an Artifacts fork; remote is its mirror. */
+  share?: ShareMirror;
 };
+
+const SHARE_BRANCH = "main";
+const SHARE_RECHECK_MS = 60 * 60_000;
 
 type SourceAccess = {
   owner: string | null;
@@ -339,6 +345,8 @@ const LAUNCH_SYNC_DELAY_MS = 5_000;
 const TIDY_PACKAGES_DELAY_MS = 90_000;
 const SYNC_RETRY_MS = 30_000;
 const SYNC_RETRY_MAX_MS = 10 * 60_000;
+/** A retry wait spread over ±50%: desktops that failed together (a release every desktop fetched at once) don't all come back at once. */
+const spreadRetry = (ms: number) => Math.round(ms * (0.5 + Math.random()));
 const UPSTREAM_STALE_MS = 60 * 60_000;
 const UPSTREAM_STALE_JITTER_MS = 15 * 60_000;
 const RECENT_COUNT = 20;
@@ -377,6 +385,32 @@ const holdsRepository = async (dir: string): Promise<boolean> => {
   };
   return walk(dir, 0);
 };
+/** How much set-aside files may take before the oldest go: below it, nothing set aside is ever deleted. */
+const SET_ASIDE_ROOM = 1024 ** 3;
+const sizeOf = async (target: string): Promise<number> => {
+  const stat = await fs.lstat(target).catch(() => null);
+  if (!stat) return 0;
+  if (!stat.isDirectory()) return stat.size;
+  let total = 0;
+  for (const entry of await fs.readdir(target).catch(() => [] as string[])) total += await sizeOf(path.join(target, entry));
+  return total;
+};
+/**
+ * What an update set aside (files nobody committed in the checkout, edits the source syncer found) may be the only copy
+ * of someone's work, and nobody is told it moved. So it stays while it takes little room; only past SET_ASIDE_ROOM do
+ * the oldest folders over 30 days go, and never one that holds a repository (someone's own, or a whole .git set aside).
+ */
+const sweepSetAside = async (root: string, now: number) => {
+  const entries = await fs.readdir(root).catch(() => [] as string[]);
+  const sized = await Promise.all(entries.map(async (entry) => ({ entry, at: Number(entry), size: await sizeOf(path.join(root, entry)) })));
+  let total = sized.reduce((sum, { size }) => sum + size, 0);
+  for (const { entry, at, size } of sized.filter(({ at }) => Number.isFinite(at)).sort((a, b) => a.at - b.at)) {
+    if (total <= SET_ASIDE_ROOM || now - at <= KEPT_DRAFT_KEEP_MS) break;
+    if (await holdsRepository(path.join(root, entry))) continue;
+    await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
+    total -= size;
+  }
+};
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const CATCH_UP_SUBJECT = "Catch up with Stella on your other computers";
@@ -387,6 +421,12 @@ const COMMIT_AGENTS_DIR = "stella-commits";
 const CHANGE_TAG = "stella-change/";
 const CHANGE_TAG_PREFIX = `refs/tags/${CHANGE_TAG}`;
 const FORK_CHANGES_PREFIX = "refs/stella/fork-changes/";
+/** The revision of each change tag this computer last pushed: pushed once, not again after an older app puts back its own. */
+const CHANGE_PUSHED_PREFIX = "refs/stella/change-pushed/";
+/** Where the other side's change tags are fetched when the record of them is taken afresh, before it replaces it. */
+const FORK_CHANGES_FRESH_PREFIX = "refs/stella/fork-changes-fresh/";
+/** Which copy the record under FORK_CHANGES_PREFIX came from: "share" or "fork". */
+const FORK_CHANGES_FROM_KEY = "stella.forkChangesFrom";
 const CHANGE_BASE_TRAILER = "Stella-Base:";
 const CHANGE_BASES_DIR = "stella-change-bases";
 const FORK_CHANGE_SCAN = 500;
@@ -704,6 +744,10 @@ export class AppSourceService {
   private access: SourceAccess | null = null;
   private knownOwner: string | null | undefined = undefined;
   private remotesUnsupported: string | null = null;
+  /** A server found without shares, and when: asked again after SHARE_RECHECK_MS, as servers gain them by a deploy. */
+  private shareUnsupported: { baseUrl: string; at: number } | null = null;
+  private shareSupported: string | null = null;
+  private shareMirror: { baseUrl: string; owner: string; mirror: ShareMirror } | null = null;
   private forkBranch: string | null = null;
   private forkUnrelated = false;
   private shares = new Map<string, Share>();
@@ -1193,29 +1237,66 @@ export class AppSourceService {
 
   /** Update, pressed while updates wait for nobody to be at the computer: those go in now. */
   async applyIdle(): Promise<AppSourceActionResult> {
-    const idle = [...this.waits].filter(([, wait]) => wait.idle).map(([what]) => what);
+    // Only what is still offered: a wait whose change went in, was replaced or is gone is dropped first, not pressed.
+    this.pruneWaits();
+    const idle = [...this.waits].filter(([, wait]) => wait.idle);
     let background = false;
     // The first may relaunch Stella: a version behind it is remembered as asked for, so it goes in after that too.
     const version = this.offeredVersion;
-    if (idle.length > 1 && version && idle.some((what) => what.startsWith("version:"))) {
+    if (idle.length > 1 && version && idle.some(([what]) => what.startsWith("version:"))) {
       await this.want({ kind: "version", version, from: null, at: Date.now() }).catch(() => "unsaved" as const);
     }
-    for (const what of idle) {
+    for (const [what, wait] of idle) {
       if (this.disposed) return { ok: true, background: true };
-      const change = this.accountChange;
-      const draft = what.startsWith("draft:")
-        ? (this.state.waiting.find((offer): offer is AppSourceDraftOffer => offer.kind === "draft" && offer.key === what)?.name ??
-          what.slice("draft:".length))
-        : this.state.waiting.find((offer) => offer.kind === "version")?.draft;
-      const result = what.startsWith("account:")
-        ? await this.applyAccountNow(change)
-        : draft
-          ? await this.applyDraft(draft)
-          : await this.applyUpstream();
+      const target = this.idleTarget(what, wait.key);
+      if (!target) {
+        this.dropWait(what, "nothing-offered");
+        continue;
+      }
+      const result =
+        target.kind === "account"
+          ? await this.applyAccountNow(this.accountChange)
+          : target.kind === "draft"
+            ? await this.applyDraft(target.name)
+            : await this.applyUpstream();
+      // Gone meanwhile (taken in another way, removed, replaced): nothing is left to put in, so nothing to say.
+      if (!result.ok && result.reason === "gone") {
+        this.dropWait(what, "gone");
+        continue;
+      }
       if (!result.ok && result.reason !== "nothing") return result;
       if (result.ok && result.background) background = true;
     }
     return { ok: true, ...(background ? { background: true } : {}) };
+  }
+
+  /**
+   * What an idle wait puts in, by the candidate that waits (`key`), not by parsing its label: a draft candidate's key is
+   * its sha (with the version it waits on for one made on an older version), never a draft name. Null once nothing
+   * waiting matches it any more.
+   */
+  private idleTarget(what: string, key: string): { kind: "draft"; name: string } | { kind: "account" } | { kind: "version" } | null {
+    if (what.startsWith("account:")) return this.accountChange ? { kind: "account" } : null;
+    if (what.startsWith("draft:")) {
+      if (key.startsWith("wanted:")) {
+        const name = what.slice("draft:".length);
+        return this.intent?.wanted.some((entry) => entry.kind === "draft" && entry.name === name) ? { kind: "draft", name } : null;
+      }
+      const offer = this.state.waiting.find(
+        (entry): entry is AppSourceDraftOffer => entry.kind === "draft" && this.draftAutoKey(entry) === key,
+      );
+      return offer ? { kind: "draft", name: offer.name } : null;
+    }
+    const draft = this.state.waiting.find((offer) => offer.kind === "version")?.draft;
+    return draft ? { kind: "draft", name: draft } : { kind: "version" };
+  }
+
+  private dropWait(what: string, why: string) {
+    const wait = this.waits.get(what);
+    if (!wait) return;
+    this.waits.delete(what);
+    this.options.log("app-source.update-wait-dropped", { what, why, waitedMs: Date.now() - wait.since });
+    this.publish(this.state);
   }
 
   private async applyAccountNow(change: AppSourceService["accountChange"]): Promise<AppSourceActionResult> {
@@ -1230,6 +1311,8 @@ export class AppSourceService {
     const result = await this.exclusive((cwd) =>
       this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),
     );
+    // Gone (taken another way, removed, replaced): what still offers it is out of date, so the window catches up now.
+    if (!result.ok && result.reason === "gone") void this.refresh();
     // Update was pressed while something passing held it (a reply, a swap finishing, the draft just changed): keep
     // the wish and put it in as soon as it can go, rather than refusing a press the user can only repeat.
     if (result.ok || result.reason !== "in-progress" || !this.options.installed) return result;
@@ -1296,6 +1379,8 @@ export class AppSourceService {
       throw new PlainFailure("in-progress", `The draft "${name}" is still being worked on.`);
     }
     if (found.code !== 0) {
+      const exists = await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+      if (exists.code !== 0 && !exists.stderr.trim()) throw new PlainFailure("gone", `The draft "${name}" no longer exists.`);
       throw new Error(found.stderr.trim() || `git rev-parse ${ref} failed`);
     }
     const [now = "", subject = ""] = found.stdout.trim().split("\0");
@@ -1865,13 +1950,15 @@ export class AppSourceService {
       ...(plan.kind === "conflict" ? { conflicts: plan.conflicts.length } : {}),
     });
     if (plan.kind === "none") throw new PlainFailure("nothing", source.emptyMessage);
-    if (source.withoutTask && plan.kind !== "fast-forward") {
-      throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
+    // Taken unasked, a change made on an older version goes in as the clean merge prepared and checked for it, like any
+    // update; one that conflicts waits for the person, whose Update hands it to its task.
+    if (source.withoutTask && plan.kind === "conflict") {
+      throw new PlainFailure("nothing", "It conflicts with the current version, so it waits for Update.");
     }
     let to = plan.kind === "fast-forward" ? plan.tip : "";
     const handOff = async (merging: Extract<UpdatePlan, { kind: "clean" | "conflict" }>, gateOutput?: string) => {
       if (source.withoutTask) {
-        throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
+        throw new PlainFailure("nothing", "It doesn't merge cleanly with the current version, so it waits for Update.");
       }
       const changes =
         source.kind === "upstream"
@@ -2289,7 +2376,7 @@ export class AppSourceService {
 
   // A file nobody committed in the checkout (a task's scratch script written by a relative path, say) is part of no
   // version, yet the launcher refuses to sign while one is there, so every update and draft would be taken back on
-  // it, again and again. Move such files under <git common dir>/stella-set-aside/<time>/, kept 30 days, before a move.
+  // it, again and again. Move such files under <git common dir>/stella-set-aside/<time>/ before a move (kept: sweepSetAside).
   private async setStraysAside(cwd: string) {
     const listed = await gitRaw(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
     if (listed.code !== 0) return;
@@ -2320,13 +2407,7 @@ export class AppSourceService {
       to: target,
       ...(left.length > 0 ? { left: left.length, failed: left.slice(0, 3).join("; ") } : {}),
     });
-    for (const entry of await fs.readdir(root).catch(() => [] as string[])) {
-      const at = Number(entry);
-      // A folder holding a repository (someone's own, or a whole .git set aside) is never deleted by age.
-      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS && !(await holdsRepository(path.join(root, entry)))) {
-        await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
-      }
-    }
+    await sweepSetAside(root, now);
   }
 
   // Another ready draft that already holds this one (a draft built on top of it): putting that one in brings this
@@ -3258,15 +3339,24 @@ export class AppSourceService {
   }
 
   private autoCandidates(): AutoCandidate[] {
+    const candidates = this.pruneWaits();
     const state = this.state;
-    if (state.busy || state.merging) return [];
+    return state.busy || state.merging ? [] : candidates;
+  }
+
+  /**
+   * One that went in, was skipped or was replaced by a newer one waits for nothing any more. Pruned whenever the state
+   * is read again, busy or not and whatever the auto-taker is doing, so Update never shows for a wait with nothing behind it.
+   */
+  private pruneWaits(): AutoCandidate[] {
+    const state = this.state;
     const candidates = [...this.draftCandidates(state), this.wantedCandidate(state), this.versionCandidate(), this.accountCandidate()].filter(
       (candidate): candidate is AutoCandidate => candidate !== null,
     );
-    // One that went in, was skipped or was replaced by a newer one waits for nothing any more.
     const stale = [...this.waits].filter(([, wait]) => !candidates.some((candidate) => candidate.key === wait.key));
     if (stale.length > 0) {
       for (const [what] of stale) this.waits.delete(what);
+      this.options.log("app-source.update-waits-pruned", { what: stale.map(([what]) => what.slice(0, 32)).join(",") });
       this.publish(this.state);
     }
     return candidates;
@@ -3286,13 +3376,12 @@ export class AppSourceService {
     if (!this.autoUpdateOn()) return [];
     const offered = (entry: AppSourceWaiting): entry is AppSourceDraftOffer =>
       entry.kind === "draft" &&
-      !entry.stale &&
       !entry.adding &&
       !entry.problem &&
       !entry.userApplies &&
       !entry.includedIn;
     return state.waiting
-      .filter((entry): entry is AppSourceDraftOffer => offered(entry) && !this.auto.isDone(`draft:${entry.sha}`))
+      .filter((entry): entry is AppSourceDraftOffer => offered(entry) && !this.auto.isDone(this.draftAutoKey(entry)))
       .map((offer) => this.draftCandidate(offer, offered));
   }
 
@@ -3300,7 +3389,7 @@ export class AppSourceService {
     offer: AppSourceDraftOffer,
     offered: (entry: AppSourceWaiting) => entry is AppSourceDraftOffer,
   ): AutoCandidate {
-    const key = `draft:${offer.sha}`;
+    const key = this.draftAutoKey(offer);
     return {
       key,
       run: async () => {
@@ -3921,17 +4010,24 @@ export class AppSourceService {
   private autoOwns(draft: AppSourceDraftOffer) {
     return (
       this.autoUpdateOn() &&
-      !draft.stale &&
       !draft.problem &&
       !draft.userApplies &&
-      !this.auto.isDone(`draft:${draft.sha}`) &&
-      this.auto.failures(`draft:${draft.sha}`) < AUTO_SHOWN_AFTER_FAILURES
+      !this.auto.isDone(this.draftAutoKey(draft)) &&
+      this.auto.failures(this.draftAutoKey(draft)) < AUTO_SHOWN_AFTER_FAILURES
     );
+  }
+
+  /**
+   * A draft made on an older version is tried again on each new version: one that conflicted with this one may merge
+   * cleanly with the next.
+   */
+  private draftAutoKey(draft: { sha: string; stale?: boolean }) {
+    return draft.stale ? `draft:${draft.sha}@${(this.knownHead ?? "").slice(0, 12)}` : `draft:${draft.sha}`;
   }
 
   private waitsFor(offer: AppSourceWaiting): AppSourceWaitsFor | undefined {
     const what = offer.kind === "draft" ? `draft:${offer.name}` : offer.key.slice(0, "version:".length + 12);
-    const wait = this.waits.get(what) ?? this.waits.get(offer.kind === "draft" ? offer.key : PLAIN_WAIT);
+    const wait = this.waits.get(what) ?? this.waits.get(offer.kind === "draft" ? this.draftAutoKey(offer) : PLAIN_WAIT);
     if (wait?.idle) return "idle";
     return offer.adding ? this.refused.get(`wanted:${what}`) : undefined;
   }
@@ -3978,6 +4074,7 @@ export class AppSourceService {
             busy: this.busy,
             ...(this.heldFor ? { heldFor: this.heldFor } : {}),
           });
+          if (this.options.installed) this.pruneWaits();
           this.auto.wake();
         } catch (error) {
           this.options.log("app-source.refresh-failed", {
@@ -4608,8 +4705,9 @@ export class AppSourceService {
     const cwd = this.options.stellaAppDir;
     let found = false;
     try {
-      const fork = (await this.sourceAccess({ lookForFork: true }))?.fork;
+      const fork = (await this.sourceAccess({ lookForFork: true }))?.fork ?? (await this.shareAccess(cwd, false));
       if (!fork) return;
+      if (fork.share) await fork.share.sync();
       for (const tag of [updateResultObjectTag(sha), updateResultTag(version)]) {
         const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`], "update-result", FORK_NEGOTIATION_TIPS).then(
           () => null,
@@ -4792,6 +4890,7 @@ export class AppSourceService {
           ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
+        if (fork.share) await fork.share.publish(accountDeviceName());
       }
       const { update: next } = await record();
       this.noteUpdate(next);
@@ -4805,6 +4904,7 @@ export class AppSourceService {
           ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultTag(version)}`],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
+        if (fork.share) await fork.share.publish(accountDeviceName());
         this.noteUpdate((await record()).update);
       }
       this.options.log("app-source.update-shared", { version: version.slice(0, 12), merged: Boolean(to) });
@@ -6471,6 +6571,7 @@ export class AppSourceService {
   private forgetAccount() {
     this.options.log("app-source.account-changed", {});
     this.access = null;
+    this.shareMirror = null;
     this.ancestorCache.clear();
     this.forkWaits = 0;
     this.forkBranch = null;
@@ -6633,6 +6734,7 @@ export class AppSourceService {
           );
       await (async () => {
         let fork = access.fork;
+        if (!fork) fork = await this.shareAccess(cwd, false);
         if (!fork && !drafting && (await this.hasOwnChanges(cwd))) {
           try {
             fork = await this.forkAccess(1);
@@ -6647,6 +6749,13 @@ export class AppSourceService {
         this.forkWaits = 0;
         await this.syncWithFork(cwd, fork, !drafting);
         this.forkFailures = 0;
+        // A share whose parts build on a release upstream has since withdrawn is rewritten from here (this computer read it).
+        if (fork.share) {
+          await fork.share.heal(accountDeviceName()).catch((error: unknown) =>
+            this.options.log("app-source.share-heal-failed", { message: errorMessage(error) }),
+          );
+        }
+        if (!fork.share) await this.copyForkToShare(cwd, fork);
       })().catch((error) => {
         forkFailed = forkWait === null;
         this.options.log("app-source.fork-sync-failed", {
@@ -6686,7 +6795,7 @@ export class AppSourceService {
         this.upstreamSyncWanted = true;
         this.syncReason = "retry";
         this.syncNotBefore =
-          steadyNow() + Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures);
+          steadyNow() + spreadRetry(Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures));
         this.syncFailures += 1;
       }
       void this.refresh();
@@ -6696,13 +6805,30 @@ export class AppSourceService {
 
   private async syncWithFork(cwd: string, fork: ForkAccess, push: boolean) {
     const ref = `${FORK_REF_PREFIX}${fork.branch}`;
+    if (fork.share) {
+      await fork.share.sync();
+      // An empty share starts at this computer's upstream version, as a new fork starts at upstream.
+      const tip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])).stdout.trim();
+      if (tip) await fork.share.seed(fork.branch, tip);
+    }
+    // Which change tags the other side holds is recorded for one copy, the share or the fork. When the account moves
+    // between them (and once on the first sync that keeps this), it is taken afresh from the copy now in use and only
+    // replaced once that fetch has succeeded; kept as it was, a tag only the old copy had looks sent and never reaches
+    // the new one, so the other computers get the change without its name.
+    const from = fork.share ? "share" : "fork";
+    const moved = (await gitRaw(cwd, ["config", "--get", FORK_CHANGES_FROM_KEY])).stdout.trim() !== from;
+    if (moved) await this.dropRefs(cwd, FORK_CHANGES_FRESH_PREFIX);
     await this.fetchArtifacts(
       cwd,
       fork,
-      [`+refs/heads/${fork.branch}:${INCOMING_REF}`, `+${CHANGE_TAG_PREFIX}*:${FORK_CHANGES_PREFIX}*`],
+      [
+        `+refs/heads/${fork.branch}:${INCOMING_REF}`,
+        `+${CHANGE_TAG_PREFIX}*:${moved ? FORK_CHANGES_FRESH_PREFIX : FORK_CHANGES_PREFIX}*`,
+      ],
       "fork",
       FORK_NEGOTIATION_TIPS,
     );
+    if (moved) await this.renewForkChanges(cwd, from);
     await this.recordForkBases(cwd).catch((error: unknown) =>
       this.options.log("app-source.change-bases-failed", { message: errorMessage(error) }),
     );
@@ -7095,6 +7221,7 @@ export class AppSourceService {
         ],
         { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
       );
+      if (fork.share) await fork.share.publish(accountDeviceName());
       return changedByPush(said);
     } catch (error) {
       this.pushOwed = true;
@@ -7274,44 +7401,131 @@ export class AppSourceService {
       });
   }
 
+  /**
+   * Which of two tags for the same change (same name: the task that made it) is the one to keep. A task that goes on
+   * changing Stella on another computer tags its newer commit with the same name, so the later revision wins: the one
+   * whose commit comes after the other's, or, when neither does, the later tag (then the larger id) so every computer
+   * picks the same one. Before this, each computer put its own revision back over the other's on every sync and told
+   * the other, which did the same, until the server refused more pushes.
+   */
+  private async laterRevision(
+    cwd: string,
+    ours: { object: string; commit: string },
+    theirs: { object: string; commit: string },
+  ): Promise<"ours" | "theirs"> {
+    if (ours.commit === theirs.commit) return "ours";
+    if (await isAncestor(cwd, ours.commit, theirs.commit)) return "theirs";
+    if (await isAncestor(cwd, theirs.commit, ours.commit)) return "ours";
+    const dated = await git(cwd, ["for-each-ref", "--format=%(objectname) %(taggerdate:unix)", CHANGE_TAG_PREFIX, FORK_CHANGES_PREFIX]);
+    const when = new Map(dated.split("\n").map((line) => line.split(" ") as [string, string]));
+    const a = Number(when.get(ours.object) ?? 0);
+    const b = Number(when.get(theirs.object) ?? 0);
+    if (a !== b) return a > b ? "ours" : "theirs";
+    return ours.object >= theirs.object ? "ours" : "theirs";
+  }
+
+  private async refsUnder(cwd: string, prefix: string) {
+    const listed = await git(cwd, ["for-each-ref", "--format=%(refname)%00%(objectname)", prefix]);
+    return new Map(
+      listed.split("\n").filter(Boolean).map((line) => {
+        const [name = "", object = ""] = line.split("\0");
+        return [name.slice(prefix.length), object] as const;
+      }),
+    );
+  }
+
+  private async dropRefs(cwd: string, prefix: string) {
+    const refs = await this.refsUnder(cwd, prefix);
+    if (refs.size === 0) return;
+    const lines = [...refs].map(([key, object]) => `delete ${prefix}${key} ${object}`);
+    await git(cwd, ["update-ref", "--stdin"], { input: `${lines.join("\n")}\n` });
+  }
+
+  /** Makes the record of the other side's change tags exactly what was just fetched from the copy now in use. */
+  private async renewForkChanges(cwd: string, from: "share" | "fork") {
+    const [old, fresh] = await Promise.all([
+      this.refsUnder(cwd, FORK_CHANGES_PREFIX),
+      this.refsUnder(cwd, FORK_CHANGES_FRESH_PREFIX),
+    ]);
+    const lines: string[] = [];
+    let dropped = 0;
+    for (const [key, object] of old) {
+      if (fresh.has(key)) continue;
+      lines.push(`delete ${FORK_CHANGES_PREFIX}${key} ${object}`);
+      dropped += 1;
+    }
+    for (const [key, object] of fresh) {
+      if (old.get(key) !== object) lines.push(`update ${FORK_CHANGES_PREFIX}${key} ${object}`);
+      lines.push(`delete ${FORK_CHANGES_FRESH_PREFIX}${key} ${object}`);
+    }
+    if (lines.length > 0) await git(cwd, ["update-ref", "--stdin"], { input: `${lines.join("\n")}\n` });
+    await git(cwd, ["config", FORK_CHANGES_FROM_KEY, from]);
+    this.options.log("app-source.fork-changes-renewed", { from, held: fresh.size, dropped });
+  }
+
   private async pushChangeTags(
     cwd: string,
     fork: ForkAccess,
     forkRef: string,
   ): Promise<boolean> {
-    // A change's tag names the computer that made it, so two computers that both tagged one change hold different
-    // tags for the same commit. Compared by tag, each put its own back over the other's on every sync, and told the
-    // other, which did the same, until the server refused more pushes. Compared by the commit it names, nothing moves.
     const format = "--format=%(refname)%00%(objectname)%00%(*objectname)";
     const own = await git(cwd, ["for-each-ref", `--merged=${forkRef}`, format, CHANGE_TAG_PREFIX]);
     if (!own) return false;
     const named = (line: string, prefix: string) => {
       const [name = "", object = "", peeled = ""] = line.split("\0");
-      return { name, object, key: `${name.slice(prefix.length)}\0${peeled || object}` };
+      return { name, object, commit: peeled || object, key: name.slice(prefix.length) };
     };
     const pushed = await git(cwd, ["for-each-ref", format, FORK_CHANGES_PREFIX]);
-    const onFork = new Set(
-      pushed.split("\n").filter(Boolean).map((line) => named(line, FORK_CHANGES_PREFIX).key),
+    const onFork = new Map(
+      pushed.split("\n").filter(Boolean).map((line) => {
+        const tag = named(line, FORK_CHANGES_PREFIX);
+        return [tag.key, tag] as const;
+      }),
     );
-    const tags = own
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => named(line, CHANGE_TAG_PREFIX))
-      .filter((tag) => !onFork.has(tag.key))
-      .map((tag) => [tag.name, tag.object] as [string, string]);
+    const sent = await git(cwd, ["for-each-ref", "--format=%(refname)%00%(objectname)", CHANGE_PUSHED_PREFIX]);
+    const pushedBefore = new Map(
+      sent.split("\n").filter(Boolean).map((line) => {
+        const [name = "", object = ""] = line.split("\0");
+        return [name.slice(CHANGE_PUSHED_PREFIX.length), object] as const;
+      }),
+    );
+    const tags: [string, string][] = [];
+    for (const tag of own.split("\n").filter(Boolean).map((line) => named(line, CHANGE_TAG_PREFIX))) {
+      const there = onFork.get(tag.key);
+      if (there?.commit === tag.commit) continue;
+      if (!there || (await this.laterRevision(cwd, tag, there)) === "ours") {
+        // A computer still on an older version puts its earlier revision back over ours on every sync; pushing ours
+        // again each time is the loop. This revision goes out once; a newer one goes out again.
+        if (there && pushedBefore.get(tag.key) === tag.object) continue;
+        tags.push([tag.name, tag.object]);
+        continue;
+      }
+      // The fork holds a later revision of this change: take it once this computer has its commit, never push ours.
+      if (!(await isAncestor(cwd, there.commit, "HEAD"))) continue;
+      // When it builds on ours, the change is both revisions: undo takes it back to where ours began.
+      if (await isAncestor(cwd, tag.commit, there.commit)) {
+        const start =
+          (await this.baseOf(cwd, tag.commit)) ??
+          (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${tag.commit}^1^{commit}`])).stdout.trim();
+        if (start) await this.writeChangeBase(cwd, there.commit, start);
+      }
+      await git(cwd, ["update-ref", tag.name, there.object, tag.object]);
+      this.options.log("app-source.change-tag-adopted", { change: tag.key.slice(0, 24) });
+    }
     if (tags.length === 0) return false;
     const said = await git(
       cwd,
       ["push", "--porcelain", fork.remote, ...tags.map(([name]) => `+${name}:${name}`)],
       { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
     );
+    if (fork.share) await fork.share.publish(accountDeviceName());
     for (const [name, object] of tags) {
       const key = name.slice(CHANGE_TAG_PREFIX.length);
       await git(cwd, ["update-ref", `${FORK_CHANGES_PREFIX}${key}`, object]);
+      await git(cwd, ["update-ref", `${CHANGE_PUSHED_PREFIX}${key}`, object]);
     }
     return changedByPush(said);
   }
-
   private async hasOwnChanges(cwd: string) {
     if (!this.upstreamTracked) return false;
     const ahead = await gitRaw(cwd, ["rev-list", "--count", "--max-count=1", `${UPSTREAM_REF}..HEAD`]);
@@ -7322,10 +7536,85 @@ export class AppSourceService {
     return this.upstreamTracked && (await isAncestor(cwd, commit, UPSTREAM_REF));
   }
 
+  /**
+   * The account's share as a fork remote, on a server that keeps shares (older ones answer 404 and the account gets an
+   * Artifacts fork as before). With `ownChanges` false it is offered only once the share holds something, so a
+   * computer with nothing of its own still takes the others' changes.
+   */
+  private async shareAccess(cwd: string, ownChanges: boolean): Promise<ForkAccess | null> {
+    const baseUrl = this.backendUrl();
+    if (!baseUrl || !this.options.hasConnectedAccount()) return null;
+    const unsupported = this.shareUnsupported;
+    if (unsupported?.baseUrl === baseUrl && steadyNow() - unsupported.at < SHARE_RECHECK_MS) return null;
+    const owner = await this.currentOwner().catch(() => null);
+    if (!owner) return null;
+    if (this.shareMirror?.baseUrl !== baseUrl || this.shareMirror.owner !== owner) {
+      this.shareMirror = {
+        baseUrl,
+        owner,
+        mirror: new ShareMirror({
+          owner,
+          cwd,
+          commonDir: await this.commonDir(cwd),
+          baseUrl,
+          // Nothing reaches the share once the computer is on another account: its token would open that account's share.
+          token: async () => ((await this.currentOwner().catch(() => null)) === owner ? this.options.getAuthToken() : null),
+          upstream: async () => {
+            const access = await this.sourceAccess().catch(() => null);
+            return access ? { remote: access.upstream.remote, env: fetchEnv(access.upstream.token), branch: this.followedBranch } : null;
+          },
+          log: this.options.log,
+        }),
+      };
+    }
+    const mirror = this.shareMirror.mirror;
+    // Always ask once whether this server keeps shares: an account still on a fork would otherwise copy it to a share
+    // that isn't there on every sync.
+    if (!ownChanges || this.shareSupported !== baseUrl) {
+      try {
+        const manifest = await mirror.manifest();
+        this.shareSupported = baseUrl;
+        this.shareUnsupported = null;
+        if (!ownChanges && Object.keys(manifest.refs).length === 0) return null;
+      } catch (error) {
+        if (!(error instanceof ShareUnsupported)) throw error;
+        this.shareUnsupported = { baseUrl, at: steadyNow() };
+        this.shareSupported = null;
+        return null;
+      }
+    }
+    return { remote: mirror.dir, branch: SHARE_BRANCH, token: "", expiresAt: Number.POSITIVE_INFINITY, share: mirror };
+  }
+
+  /**
+   * An account that still has an Artifacts fork keeps sharing through it (computers on older versions know only the
+   * fork); this keeps its share a copy of the fork as fetched here, so the fork can be retired without losing anything.
+   */
+  private async copyForkToShare(cwd: string, fork: ForkAccess) {
+    try {
+      const share = await this.shareAccess(cwd, true);
+      if (!share?.share) return;
+      const refs: Record<string, string> = {};
+      const tip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${FORK_REF_PREFIX}${fork.branch}`])).stdout.trim();
+      if (!tip) return;
+      refs[`refs/heads/${SHARE_BRANCH}`] = tip;
+      const tags = await gitRaw(cwd, ["for-each-ref", "--format=%(refname) %(objectname)", FORK_CHANGES_PREFIX]);
+      for (const line of tags.stdout.split("\n")) {
+        const [name, sha] = line.split(" ");
+        if (name && sha) refs[`${CHANGE_TAG_PREFIX}${name.slice(FORK_CHANGES_PREFIX.length)}`] = sha;
+      }
+      await share.share.copyFork(refs, ["refs/heads/", CHANGE_TAG_PREFIX], accountDeviceName());
+    } catch (error) {
+      this.options.log("app-source.share-copy-failed", { message: errorMessage(error) });
+    }
+  }
+
   private async forkAccess(attempts = ACCESS_ATTEMPTS): Promise<ForkAccess | null> {
     const access = await this.sourceAccess();
     if (!access || access.owner === null) return null;
     if (access.fork) return access.fork;
+    const shared = await this.shareAccess(this.options.stellaAppDir, true);
+    if (shared) return shared;
     const baseUrl = this.backendUrl();
     if (!baseUrl) return null;
     const made = await this.callAccess(baseUrl, "appSource.access", attempts);

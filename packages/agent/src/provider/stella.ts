@@ -1,3 +1,4 @@
+import { requestRoute, restoreTranscript, type StellaRequestRoute } from "./request-route.ts";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -37,7 +38,7 @@ export type StellaModelSpec = {
   name?: string;
 };
 
-export type StellaRequestRoute = { sessionId?: string };
+export type { StellaRequestRoute } from "./request-route.ts";
 
 export type StellaGatewayAccess = {
   relayBaseUrl: string;
@@ -94,53 +95,76 @@ const protocolForPath = (pathname: string): string | undefined => {
 };
 
 export function managedRelayFetch(host: StellaGatewayAccess["fetch"]) {
-  return async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute): Promise<Response> => {
-    const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-    const protocol = protocolForPath(new URL(request.url).pathname);
-    if (request.method !== "POST" || protocol === undefined) return host(request, undefined, route);
-    const body = (await request.json()) as Record<string, unknown>;
-    const headers = new Headers(request.headers);
-    const streamed = body.stream === true;
-    if (streamed) {
-      body.stream = false;
-      delete body.stream_options;
+  return (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute): Promise<Response> => {
+    const request = input instanceof Request ? new Request(input, init) : undefined;
+    const url = request?.url ?? String(input);
+    const protocol = protocolForPath(new URL(url).pathname);
+    if ((request?.method ?? init?.method) !== "POST" || protocol === undefined) {
+      return request ? host(request, undefined, route) : host(url, init, route);
     }
-    if (typeof body.model === "string") {
-      const parsed = parseStellaModelId(body.model);
-      if (parsed) {
-        body.model = parsed.alias;
-        headers.set(GATEWAY_AGENT_TYPE_HEADER, parsed.agentType);
-      }
-    }
-    // The Anthropic adapter sends its key as `x-api-key`; the gateway reads only the bearer.
-    const apiKey = headers.get("x-api-key");
-    if (apiKey !== null) {
-      if (!headers.has("authorization")) headers.set("authorization", `Bearer ${apiKey}`);
-      headers.delete("x-api-key");
-    }
-    if (!headers.has(GATEWAY_REQUEST_ID_HEADER)) headers.set(GATEWAY_REQUEST_ID_HEADER, crypto.randomUUID());
-    headers.set("content-type", "application/json");
-    headers.delete("content-length");
-    const response = await host(
-      request.url,
-      { method: "POST", headers, body: JSON.stringify(body), signal: request.signal },
-      route,
-    );
-    if (!streamed || !response.ok) return response;
-    const convert = toSse[protocol]!;
-    const text = convert(await response.json());
-    const replayHeaders = new Headers(response.headers);
-    replayHeaders.set("content-type", "text/event-stream; charset=utf-8");
-    replayHeaders.delete("content-length");
-    replayHeaders.delete("content-encoding");
-    return new Response(text, { status: 200, statusText: "OK", headers: replayHeaders });
+    const text = !request && typeof init?.body === "string" ? init.body : undefined;
+    const prepared =
+      text === undefined
+        ? relayRequest(request ?? new Request(url, init))
+        : relayRequest({ url, headers: new Headers(init?.headers), signal: init?.signal, json: async () => JSON.parse(text) });
+    return relayed(host, protocol, prepared, route);
   };
 }
 
+// The relay answers only when the whole reply is written, so what waits for it keeps no copy of the request.
+const relayed = async (
+  host: StellaGatewayAccess["fetch"],
+  protocol: string,
+  prepared: ReturnType<typeof relayRequest>,
+  route?: StellaRequestRoute,
+): Promise<Response> => {
+  const { url, init, streamed } = await prepared;
+  const sending = host(url, { ...init }, route);
+  delete init.body;
+  const response = await sending;
+  if (!streamed || !response.ok) return response;
+  const convert = toSse[protocol]!;
+  const text = convert(await response.json());
+  const replayHeaders = new Headers(response.headers);
+  replayHeaders.set("content-type", "text/event-stream; charset=utf-8");
+  replayHeaders.delete("content-length");
+  replayHeaders.delete("content-encoding");
+  return new Response(text, { status: 200, statusText: "OK", headers: replayHeaders });
+};
+
+type RelayedRequest = { url: string; headers: Headers; signal?: AbortSignal | null; json(): Promise<unknown> };
+
+const relayRequest = async (request: RelayedRequest): Promise<{ url: string; init: RequestInit; streamed: boolean }> => {
+  const body = (await request.json()) as Record<string, unknown>;
+  const headers = new Headers(request.headers);
+  const streamed = body.stream === true;
+  if (streamed) {
+    body.stream = false;
+    delete body.stream_options;
+  }
+  if (typeof body.model === "string") {
+    const parsed = parseStellaModelId(body.model);
+    if (parsed) {
+      body.model = parsed.alias;
+      headers.set(GATEWAY_AGENT_TYPE_HEADER, parsed.agentType);
+    }
+  }
+  // The Anthropic adapter sends its key as `x-api-key`; the gateway reads only the bearer.
+  const apiKey = headers.get("x-api-key");
+  if (apiKey !== null) {
+    if (!headers.has("authorization")) headers.set("authorization", `Bearer ${apiKey}`);
+    headers.delete("x-api-key");
+  }
+  if (!headers.has(GATEWAY_REQUEST_ID_HEADER)) headers.set(GATEWAY_REQUEST_ID_HEADER, crypto.randomUUID());
+  headers.set("content-type", "application/json");
+  headers.delete("content-length");
+  return { url: request.url, init: { method: "POST", headers, body: JSON.stringify(body), signal: request.signal }, streamed };
+};
+
 type RelayFetch = ReturnType<typeof managedRelayFetch>;
 
-const routed = (relay: RelayFetch, sessionId: string | undefined): typeof fetch =>
-  ((input: string | URL | Request, init?: RequestInit) => relay(input, init, { ...(sessionId ? { sessionId } : {}) })) as typeof fetch;
+const routed = (relay: RelayFetch, options: { sessionId?: string } | undefined): typeof fetch =>
+  ((input: string | URL | Request, init?: RequestInit) => relay(input, init, requestRoute(options))) as typeof fetch;
 
 /**
  * The window a Stella model reports is what pi compacts against, which can be
@@ -183,6 +207,7 @@ const answerAfterRunningOut = (
     if (emptied === undefined) return;
     if (retryWith === undefined) return ranOut(emptied);
     try {
+      await restoreTranscript(options);
       const again = await forward(attempt(retryWith), true);
       if (again !== undefined) ranOut(again);
     } catch (error) {
@@ -194,13 +219,13 @@ const answerAfterRunningOut = (
 
 const withFetch = (streams: ProviderStreams, relay: RelayFetch): ProviderStreams => ({
   stream: (model, context, options) =>
-    streams.stream(unwindowed(model), context, { ...options, fetch: routed(relay, options?.sessionId) }),
+    streams.stream(unwindowed(model), context, { ...options, fetch: routed(relay, options) }),
   streamSimple: (model, context, options) =>
     answerAfterRunningOut(
       (attemptOptions) =>
         streams.streamSimple(unwindowed(model), context, {
           ...attemptOptions,
-          fetch: routed(relay, attemptOptions?.sessionId),
+          fetch: routed(relay, attemptOptions),
         }),
       options,
     ),

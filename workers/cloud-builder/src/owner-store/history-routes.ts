@@ -1,19 +1,31 @@
+import { HISTORY_PURGE_READER } from "./history-purge.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
+import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
-import { assertHistoryWrite, ownsHistory } from "./history-owner.js";
-import { deleteConversationAgentLogs, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
+import { assertHistoryWrite } from "./history-owner.js";
+import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
 import { RpcError, unwrapRpc } from "./errors.js";
-import { HISTORY_READER, COPY_JOB, abortCopy, copying, handoffKey, inflightKey, reclaimHistoryPage } from "./history-copy.js";
+import {
+  HISTORY_READER,
+  COPY_JOB,
+  DELETE_JOB,
+  deleteThreadHistory,
+  retireHistory,
+  copying,
+  handoffKey,
+  inflightKey,
+  reclaimHistoryPage,
+} from "./history-copy.js";
 import { historyPrefix, historyRoot, historyTables, type HistoryAuthority } from "./history-format.js";
 import { enforceOwnerRateLimit } from "./rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain, OwnerJobs, OwnerRegistry } from "./registry.js";
 
-const DELETE_JOB = "history.retire";
+export { deleteThreadHistory } from "./history-copy.js";
 type Route = { incarnation: string; conversation_id: string; epoch: number; legacy: number };
 const routeFor = (db: OwnerDb, thread: string) =>
   db.one<Route>("SELECT incarnation, conversation_id, epoch, legacy FROM history_routes WHERE thread_id = ?", thread);
@@ -30,6 +42,16 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   const chunks = name === "claudeSessions.append" || name === "claudeSessions.commitStaged";
   const syncing = chunks || name === "claudeSessions.tag";
   const write = logs || syncing || name === "claudeSessions.supersede";
+  // The public tombstone precedes the first background page. A direct
+  // history lookup must not expose rows still awaiting verification.
+  if (!write && db.one(
+    `SELECT 1 FROM conversations WHERE deleted_at IS NOT NULL AND conversation_id=coalesce(
+       (SELECT conversation_id FROM agent_threads WHERE thread_id=?),
+       (SELECT conversation_id FROM agent_log_holders WHERE thread_id=?),
+       (SELECT nullif(conversation_id,'') FROM history_routes WHERE thread_id=?),
+       (SELECT conversation_id FROM claude_sessions WHERE thread_id=? LIMIT 1))`,
+    threadId, threadId, threadId, threadId,
+  )) throw new RpcError("NOT_FOUND", "This conversation was deleted.");
   if (write) {
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
@@ -51,6 +73,10 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     throw new RpcError("NOT_FOUND", "This conversation was deleted.");
   }
   let route = routeFor(db, threadId);
+  // Released desktops send supersede only after tag. A delayed delivery
+  // must not recreate an unscoped route after the session was erased.
+  if (name === "claudeSessions.supersede" && !route && db.one("SELECT 1 FROM history_enabled") &&
+      !db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? LIMIT 1", threadId)) throw sessionErased();
   const retiring = !route && db.one("SELECT 1 FROM history_deletions WHERE legacy = 1 AND thread_id = ?", threadId);
   if (retiring && !write) throw new RpcError("NOT_FOUND", "This history was erased.");
   // The reader release never creates a route. Once activated, even the
@@ -240,49 +266,7 @@ export const routeHistory = (registry: OwnerRegistry): void => {
   }
 };
 
-// This is an outbox, not a job payload. It survives conversation purge, reset
-// and removal of every source row, including the route and in-progress copy.
-export const retireHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string, legacy = false): void => {
-  const route = routeFor(db, threadId);
-  const id = route?.incarnation ?? abortCopy(db, threadId);
-  if (!id && !legacy) return;
-  db.run(
-    "INSERT OR IGNORE INTO history_deletions(incarnation, thread_id, legacy) VALUES(?, ?, ?)",
-    id ?? `legacy:${crypto.randomUUID()}`,
-    threadId,
-    route?.legacy ?? 1,
-  );
-  db.run("DELETE FROM history_routes WHERE thread_id = ?", threadId);
-  jobs.schedule(DELETE_JOB, 0, {}, { id: DELETE_JOB });
-};
-
-/** Remove the authority first, before any deletion I/O. A reincarnation
- * cannot inherit the route, the import cursor or a deleter's R2 prefix. */
-export const deleteThreadHistory = (db: OwnerDb, jobs: OwnerJobs, threadId: string): void => {
-  retireHistory(db, jobs, threadId, true);
-  // Bulk source tables are drained by the outbox. They are no longer visible
-  // and can be millions of rows even when the conversation is tiny.
-  db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
-};
-
-export const deleteConversationHistory = (db: OwnerDb, jobs: OwnerJobs, conversationId: string): void => {
-  // Before activation, keep the deployed conversation deletion semantics.
-  // Uploads and tags alone do not authorize deleting an entire thread.
-  if (!db.one("SELECT 1 FROM history_enabled")) return deleteConversationAgentLogs(db, jobs, conversationId);
-  const rows = db.all<{ thread_id: string }>(
-    `SELECT thread_id FROM history_routes WHERE conversation_id = ?
-     UNION SELECT thread_id FROM agent_log_holders WHERE conversation_id = ?
-     UNION SELECT thread_id FROM claude_sessions WHERE conversation_id = ?
-     UNION SELECT thread_id FROM agent_threads WHERE conversation_id = ?`,
-    conversationId,
-    conversationId,
-    conversationId,
-    conversationId,
-  );
-  for (const { thread_id } of rows) {
-    if (ownsHistory(db, thread_id, conversationId)) deleteThreadHistory(db, jobs, thread_id);
-  }
-};
+export { purgeHistoryPage as deleteConversationHistory } from "./history-purge.js";
 
 const enqueuePurge = (ctx: OwnerContext): void => {
   const partial = copying(ctx.db);
@@ -292,8 +276,7 @@ const enqueuePurge = (ctx: OwnerContext): void => {
   }
 };
 type Progress = { progressed: boolean };
-const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) => {
-  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress, bucket = ctx.env.CONVERSATION_ARCHIVE) => {
   if (!bucket) throw new Error("History archive unavailable during deletion");
   const page = await bucket.list({ prefix, limit: 1000 });
   if (page.objects.length) {
@@ -302,6 +285,11 @@ const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress) 
   }
   return !page.truncated;
 };
+
+// A transcript staged for a cloud Claude turn is deleted by the turn that loads
+// it. One canceled before that leaves it here, so deletion sweeps the rest.
+export const eraseStagedTranscripts = async (ctx: OwnerContext, progress: Progress, conversation?: string) =>
+  erasePage(ctx, claudeHydratedPrefix(ctx.ownerId, conversation), progress, ctx.env.BACKUP_BUCKET);
 
 const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed: false }) => {
   pruneUploads(ctx.db);
@@ -348,6 +336,14 @@ const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<
     if (reclaimHistoryPage(ctx, table)) progress.progressed = true;
     if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
   }
+  for (const table of ["history_purges", "history_disputes"]) {
+    const column = table === "history_purges" ? "conversation_id" : "(conversation_id,thread_id)";
+    const columns = table === "history_purges" ? "conversation_id" : "conversation_id,thread_id";
+    if (!ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) continue;
+    ctx.db.run(`DELETE FROM ${table} WHERE ${column} IN (SELECT ${columns} FROM ${table} LIMIT 512)`);
+    progress.progressed = true;
+    if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
+  }
   if (ctx.db.one("SELECT 1 FROM history_conflicts LIMIT 1")) {
     ctx.db.run("DELETE FROM history_conflicts WHERE rowid IN (SELECT rowid FROM history_conflicts LIMIT 512)");
     progress.progressed = true;
@@ -359,6 +355,7 @@ const eraseAccountPage = async (ctx: OwnerContext, progress: Progress): Promise<
       if (!(await erasePage(ctx, await prefix(ctx.ownerId), progress))) return true;
     }
   }
+  if (ctx.env.BACKUP_BUCKET && !(await eraseStagedTranscripts(ctx, progress))) return true;
   return false;
 };
 
@@ -372,10 +369,20 @@ const retireJob = (ctx: OwnerContext) => {
   ctx.waitUntil!(
     (async () => {
       try {
-        const pending = await retireBatch(ctx);
-        // A deletion may have arrived while the sweep yielded. Preserve its job.
-        if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) ctx.jobs.cancel(DELETE_JOB);
-        else ctx.jobs.schedule(DELETE_JOB, Date.now() + 100, {}, { id: DELETE_JOB });
+        // Many batches per wake, then the 5 s wake armed above. Waking every
+        // 100 ms instead reads as a runaway loop and delays the whole account.
+        const until = Date.now() + 4_000;
+        for (;;) {
+          const progress = { progressed: false };
+          const pending = await retireBatch(ctx, progress);
+          // A deletion may have arrived while the sweep yielded. Preserve its job.
+          if (!pending && !ctx.db.one("SELECT 1 FROM history_deletions LIMIT 1")) {
+            ctx.jobs.cancel(DELETE_JOB);
+            break;
+          }
+          if (!progress.progressed || Date.now() >= until) break;
+          await scheduler.wait(20);
+        }
       } catch (error) {
         console.error("history_retire_deferred", String(error));
       } finally {
@@ -389,7 +396,7 @@ export const historyDomain = {
   migrations: [HISTORY_READER, STAGED_UPLOADS, {
     id: "history.1-ownership",
     statements: ["CREATE TABLE history_conflicts(thread_id TEXT PRIMARY KEY)"],
-  }],
+  }, HISTORY_PURGE_READER],
   jobs: {
     // Reader-only rollback: keep the interrupted cursor, but transfer no more
     // pages until a writer is restored. Never discard the durable wakeup.

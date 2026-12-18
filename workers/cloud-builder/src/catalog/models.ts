@@ -10,7 +10,8 @@ import { stellaModelReasoningLevels } from "@stella/model-catalog/reasoning-leve
 import { bearerCredential } from "../../../shared/bearer.js";
 import { sha256Hex } from "../hash.js";
 import { verifyCaller, verifySignedCaller } from "../http/caller.js";
-import { readManagedModelPrices } from "./prices.js";
+import { nullAfter } from "@stella/node-shared/shared/effect-timers.js";
+import { readManagedModelPrices, type ManagedModelPrices } from "./prices.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 const CORS_HEADERS = {
@@ -34,13 +35,17 @@ const reply = (status: number, body: unknown, headers: Record<string, string> = 
     },
   });
 
+/** Apps stop waiting for the model list after 15 seconds. */
+const KEYS_WAIT_MS = 13_000;
+const PRICES_WAIT_MS = 3_000;
+
 const audienceFor = async (
   request: Request,
   env: Cloudflare.Env,
 ): Promise<{ ok: true; audience: ManagedModelAudience } | { ok: false; response: Response }> => {
   const token = bearerCredential(request.headers.get("authorization"));
   if (!token) return { ok: true, audience: "free" };
-  const verified = await verifySignedCaller(env, token);
+  const verified = await verifySignedCaller(env, token, KEYS_WAIT_MS);
   if (!verified.ok) {
     return { ok: false, response: reply(rpcErrorStatus(verified.error.code), { error: verified.error.message }) };
   }
@@ -68,6 +73,12 @@ const audienceFor = async (
   }
 };
 
+const NO_PRICES: ManagedModelPrices = { prices: [], updatedAt: 0 };
+
+/** A chat needs only the list's gateway: without prices it beats no list at all. */
+const catalogPrices = async (env: Cloudflare.Env): Promise<ManagedModelPrices> =>
+  (await nullAfter(readManagedModelPrices(env), PRICES_WAIT_MS).catch(() => null)) ?? NO_PRICES;
+
 export async function handleStellaModelsRoute(request: Request, env: Cloudflare.Env): Promise<Response | null> {
   if (new URL(request.url).pathname !== STELLA_MODELS_PATH) return null;
   if (request.method === "OPTIONS") return reply(204, null);
@@ -76,7 +87,7 @@ export async function handleStellaModelsRoute(request: Request, env: Cloudflare.
   try {
     const [resolved, { prices, updatedAt: pricesUpdatedAt }] = await Promise.all([
       audienceFor(request, env),
-      readManagedModelPrices(env),
+      catalogPrices(env),
     ]);
     if (!resolved.ok) return resolved.response;
     const { audience } = resolved;

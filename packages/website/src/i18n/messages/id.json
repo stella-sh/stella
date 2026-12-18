@@ -578,24 +578,6 @@
         "ai-for-emulation": "AI terbaik untuk emulator",
         "ai-for-comfyui": "AI terbaik untuk ComfyUI dan AI lokal",
         "ai-for-fixing-your-pc": "AI terbaik untuk memperbaiki PC",
-        "free-autocropper-alternative": "Alternatif gratis untuk AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Simpan unduhan Wabbajack Anda",
-        "free-stitch-fiddle-alternative": "Alternatif gratis untuk Stitch Fiddle",
-        "free-autopod-alternative": "Alternatif gratis untuk AutoPod",
-        "free-paste-alternative": "Alternatif gratis untuk Paste",
-        "free-hazel-alternative": "Alternatif gratis untuk Hazel",
-        "free-freedom-alternative": "Alternatif gratis untuk Freedom",
-        "free-negative-lab-pro-alternative": "Alternatif gratis untuk Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Ubah ukuran stack ARK, tanpa mod",
-        "free-medal-alternative": "Alternatif gratis untuk Medal",
-        "anbernic-retroarch-save-transfer": "Pindahkan save antar-handheld Anbernic",
-        "elden-ring-region-checklist": "Checklist wilayah Elden Ring",
-        "free-displayfusion-pro-alternative": "Alternatif gratis untuk DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Alternatif gratis untuk Metadata Fixer",
-        "free-restream-alternative": "Alternatif gratis untuk Restream",
-        "candle-wick-comparison-log": "Log uji sumbu lilin",
-        "free-sirv-spin-alternative": "Alternatif gratis untuk Sirv Spin",
-        "static-qr-label-sheets": "Kode QR yang tak pernah kedaluwarsa",
         "ai-assistant-for-windows": "Asisten AI yang mengerjakan tugas di PC Anda",
         "ai-assistant-for-mac": "Asisten AI yang memakai Mac Anda",
         "ai-assistant-for-linux": "Asisten AI untuk Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "coba stella",
-        "plus": "stella lebih cerdas",
-        "pro": "stella lebih cerdas, pemakaian lebih banyak",
-        "max": "stella lebih cerdas, pemakaian tertinggi"
+        "plus": "penggunaan lebih banyak, plus tugas cloud dan suara langsung",
+        "pro": "penggunaan lebih tinggi",
+        "max": "penggunaan tertinggi"
       }
     },
     "pricePerMonth": "{price}/bln",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella lebih cerdas",
+        "tagline": "Penggunaan lebih banyak, plus tugas cloud dan suara langsung",
         "includes": [
           "Termasuk model Stella",
           "Termasuk suara langsung",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella lebih cerdas, pemakaian lebih banyak",
+        "tagline": "Penggunaan lebih tinggi",
         "includes": [
           "{multiple}x pemakaian Plus",
           "Jalankan banyak tugas sekaligus",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella lebih cerdas, pemakaian tertinggi",
+        "tagline": "Penggunaan tertinggi",
         "includes": [
           "{multiple}x pemakaian Plus",
           "Termasuk model Stella",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Apa bedanya Plus, Pro, dan Max?",
-          "a": "Ketiganya menjalankan GPT-6.1 Terra di obrolan dan DeepSeek V4.1 Flash di tugas. Pro memberi 2,5 kali pemakaian Plus dan bisa menjalankan banyak tugas sekaligus; Max memberi 5 kali. Anggarannya satu, jadi perbandingan itu berlaku untuk kombinasi pemakaian apa pun."
+          "a": "Ketiganya menjalankan Muse Ember di obrolan dan tugas. Pro memberi 2,5 kali pemakaian Plus dan bisa menjalankan banyak tugas sekaligus; Max memberi 5 kali. Anggarannya satu, jadi perbandingan itu berlaku untuk kombinasi pemakaian apa pun."
         },
         {
           "q": "Apa saja yang ditanggung anggaran?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Apa yang terjadi saat mendekati batas?",
-          "a": "Obrolan baru beralih ke model yang lebih ringan sampai batas direset. Di 100%, Stella berhenti sampai saat itu, atau tambahkan kredit tambahan untuk melanjutkan."
+          "a": "Tidak ada yang berubah sampai Anda mencapai 100%. Setelah itu Stella berhenti sampai batas direset, atau tambahkan kredit tambahan untuk melanjutkan."
         },
         {
           "q": "Apakah model saya sendiri ikut dihitung?",
@@ -832,7 +814,6 @@
       "runsOn": "Berjalan di",
       "code": "Kode",
       "onGitHub": "{name} di GitHub",
-      "board": "Setiap hasil pengukuran, milik Stella maupun yang lain, ada di <link>gomodel.ai</link>.",
       "core": "Semua kecuali stella-qwen4 dibangun di atas <link>libstella</link>, inti CUDA open source bersama kami.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Claude?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket ChatGPT?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Gemini?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda lebih banyak penggunaan AI Stella, plus tugas cloud dan suara langsung."
         },
         {
           "q": "Apakah Stella gratis?",

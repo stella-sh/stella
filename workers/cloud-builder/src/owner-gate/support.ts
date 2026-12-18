@@ -52,7 +52,7 @@ export class OwnerGateSnapshotError extends Error {
 }
 
 export const log = (
-  level: "info" | "error",
+  level: "info" | "warn" | "error",
   event: string,
   fields: Record<string, unknown> = {},
 ) => {

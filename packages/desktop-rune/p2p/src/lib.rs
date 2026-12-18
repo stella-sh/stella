@@ -151,7 +151,7 @@ async fn bind(key: SecretKey, relay: Option<&str>) -> Result<Endpoint, String> {
     let mut report = NetReportConfig::minimal();
     report.https_probes = true; // Measure only relay latency; no UDP or captive portal checks.
     Endpoint::builder(presets::N0)
-        .relay_mode(relays::mode(relay)?)
+        .relay_mode(relays::mode(relay, &key.public())?)
         .clear_ip_transports()
         .portmapper_config(PortmapperConfig::Disabled)
         .net_report_config(report)

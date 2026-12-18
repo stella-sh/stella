@@ -1,3 +1,4 @@
+import { ConversationCalls } from "../conversation-calls.js";
 import { releasingStub } from "../rpc-release.js";
 import { OwnerHomeContextCache } from "../owner-home-context.js";
 import type { ModelGatewayControl } from "../managed-request-cancellation.js";
@@ -97,8 +98,12 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected cloudChatReaderPreparationState?: Map<string, Promise<void>>;
   protected cloudChatReaderPreparedState?: Set<string>;
 
+  protected readonly conversationCalls: ConversationCalls;
+
   constructor(ctx: DurableObjectState, env: OwnerGateEnv) {
-    super(ctx, env);
+    const calls = new ConversationCalls(ctx);
+    super(ctx, calls.bind(env));
+    this.conversationCalls = calls;
     if (ctx.storage.kv.get<number>(WORLD_MEMORY_EMPTY_KEY) === undefined) {
       const hasTables =
         ctx.storage.sql
@@ -147,11 +152,29 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     }
   }
 
+  /** Purge requests with a pass running in this object right now (in memory: a restart ends every pass). */
+  private readonly runningPurges = new Map<string, number>();
+
   protected async purgeOwnerPass(
     mode: OwnerPurgeMode,
     requestId: string,
   ): Promise<{ pending: string[]; progressed?: boolean }> {
     const { runOwnerPurge } = await import("../owner-purge.js");
+    this.runningPurges.set(requestId, (this.runningPurges.get(requestId) ?? 0) + 1);
+    try {
+      return await this.runOwnerPurgePass(runOwnerPurge, mode, requestId);
+    } finally {
+      const left = (this.runningPurges.get(requestId) ?? 1) - 1;
+      if (left > 0) this.runningPurges.set(requestId, left);
+      else this.runningPurges.delete(requestId);
+    }
+  }
+
+  private async runOwnerPurgePass(
+    runOwnerPurge: typeof import("../owner-purge.js").runOwnerPurge,
+    mode: OwnerPurgeMode,
+    requestId: string,
+  ): Promise<{ pending: string[]; progressed?: boolean }> {
     return await runOwnerPurge({
       env: this.env as unknown as import("../build-session/shared/env.js").Env,
       ownerId: this.ownerId(),
@@ -625,17 +648,26 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
         const operationId = await sha256Hex(
           JSON.stringify({ path: "begin", body }),
         );
-        const result = await this.ownerFence().begin(body, async () => {
-          await this.modelGrants().beginFenceBarrier({
-            operationId,
-            path: "begin",
-            body,
-          });
-          await this.revokeModelReaders({
-            operationId,
-            reason: "owner_purge",
-          });
-        });
+        const result = await this.ownerFence().begin(
+          body,
+          async () => {
+            await this.modelGrants().beginFenceBarrier({
+              operationId,
+              path: "begin",
+              body,
+            });
+            await this.revokeModelReaders({
+              operationId,
+              reason: "owner_purge",
+            });
+          },
+          Date.now(),
+          {
+            holderRunning: async (holder) =>
+              this.runningPurges.has(holder) ||
+              ((await this.modelGrants().pendingFenceBarrier())?.body as { requestId?: unknown } | undefined)?.requestId === holder,
+          },
+        );
         await this.modelGrants().completeFenceBarrier(operationId);
         return { ok: true as const, result };
       } catch (error) {
@@ -649,6 +681,9 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   }
 
   protected invalidateAlarmAndPendingCaches(): void {}
+
+  /** Loads the alarm guard's held job kinds into the store before a drain. */
+  protected async loadJobHolds(_now: number): Promise<void> {}
 
   private dueJobsDrain: Promise<void> | null = null;
   private pendingSoonDrain: Promise<void> | null = null;
@@ -664,6 +699,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     this.dueJobsDrain = tail;
     if (prior) await prior;
     try {
+      await this.loadJobHolds(Date.now());
       return await run();
     } finally {
       release();
@@ -701,14 +737,48 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     return task;
   }
 
+  /**
+   * The alarm's drain. Requests from other objects that want jobs run while it works join it, as they join an in-turn
+   * drain, so a busy owner keeps draining from this request of its own instead of arming the alarm again for each.
+   */
+  protected async drainDueJobsFromAlarm(now: number): Promise<void> {
+    if (this.pendingSoonDrain) await this.pendingSoonDrain.catch(() => undefined);
+    let task: Promise<void> | null = null;
+    task = (async () => {
+      try {
+        this.pendingSoonRerun = false;
+        await this.drainDueJobsSerialized(() => this.ownerStore().onAlarm(now));
+        let dispatchesLeft = DISPATCHES_PER_DRAIN;
+        while (this.pendingSoonRerun && dispatchesLeft > 0) {
+          this.pendingSoonRerun = false;
+          dispatchesLeft = await this.drainDueJobsSerialized(() =>
+            this.ownerStore().runDueJobs(Date.now(), dispatchesLeft),
+          );
+        }
+      } finally {
+        if (this.pendingSoonDrain === task) this.pendingSoonDrain = null;
+      }
+    })();
+    this.pendingSoonDrain = task;
+    await task;
+  }
+
   protected async flushScheduledJobs(
     name: string,
     now = Date.now(),
-    options?: { alwaysScheduleAlarm?: boolean },
+    options?: { alwaysScheduleAlarm?: boolean; fromObject?: boolean },
   ): Promise<void> {
     const store = this.ownerStore();
     const wantedSoon = store.consumeJobsWantedSoon(now);
     const deadlinesDirty = store.consumeDeadlinesDirty();
+    // A drain inside a request from another object would run its jobs one level deeper than that request, and those
+    // jobs call objects that call back here: with many agents working the chain reached Cloudflare's subrequest depth
+    // limit and their calls and reports failed. Such a request joins a drain already running or leaves it to the
+    // alarm, a request of its own; the user's own requests still drain at once.
+    if (wantedSoon && options?.fromObject && !this.pendingSoonDrain) {
+      await this.scheduleAlarm(now);
+      return;
+    }
     if (wantedSoon) {
       // Drain immediately in-turn; runDueJobsNow's finally block calls scheduleAlarm(Date.now())
       // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff. A durable

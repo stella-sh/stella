@@ -4,12 +4,12 @@ import type { Faq, Platform } from "@/lib/problems/types";
 /**
  * The switch for everything visitors see of the free catalog Apps: the /apps hub and pages, their
  * .md twins, sitemap, footer and llms.txt entries, and the line plus `app=<id>` download on the guides
- * and /ai pages that name an App (`app` on their data). On since 2026-12-10: every published Stella
- * from #91 on opens the App a download carries on its first launch. Turning it off makes those pages 404
- * (and breaks the /how and /ai redirects to them in removed-pages.ts). The download handoff itself
- * (`?app=` on /download, /download/<platform> and install.sh) is live either way.
+ * and /ai pages that name an App (`app` on their data). Off since 2026-12-17: the pages drew one-off
+ * utility visitors (3 of 24 installs back the next day), so they answer 410 (REMOVED_APP_PAGES in
+ * removed-pages.ts) and the Sims 4 checker redirects to /ai/ai-for-game-mods. The Apps still ship in
+ * Stella, and the download handoff (`?app=` on /download, /download/<platform> and install.sh) still works.
  */
-export const CATALOG_APPS_LIVE = true;
+export const CATALOG_APPS_LIVE = false;
 
 export const APPS_INDEX_PATH = "/apps";
 export const APPS_TITLE = "Free apps that open ready to use";

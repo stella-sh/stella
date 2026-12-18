@@ -563,24 +563,6 @@
         "ai-for-emulation": "에뮬레이터에 가장 좋은 AI",
         "ai-for-comfyui": "ComfyUI와 로컬 AI에 가장 좋은 AI",
         "ai-for-fixing-your-pc": "PC 수리에 가장 좋은 AI",
-        "free-autocropper-alternative": "무료 AutoCropper 대안",
-        "skyrim-wabbajack-reuse-downloads": "Wabbajack 다운로드 재사용",
-        "free-stitch-fiddle-alternative": "무료 Stitch Fiddle 대안",
-        "free-autopod-alternative": "무료 AutoPod 대안",
-        "free-paste-alternative": "무료 Paste 대안",
-        "free-hazel-alternative": "무료 Hazel 대안",
-        "free-freedom-alternative": "무료 Freedom 대안",
-        "free-negative-lab-pro-alternative": "무료 Negative Lab Pro 대안",
-        "ark-survival-evolved-stack-size-editor": "모드 없이 ARK 스택 크기 바꾸기",
-        "free-medal-alternative": "무료 Medal 대안",
-        "anbernic-retroarch-save-transfer": "Anbernic 휴대용 기기 간 세이브 옮기기",
-        "elden-ring-region-checklist": "엘든 링 지역별 체크리스트",
-        "free-displayfusion-pro-alternative": "무료 DisplayFusion Pro 대안",
-        "free-metadata-fixer-alternative": "무료 Metadata Fixer 대안",
-        "free-restream-alternative": "무료 Restream 대안",
-        "candle-wick-comparison-log": "캔들 심지 테스트 기록",
-        "free-sirv-spin-alternative": "무료 Sirv Spin 대안",
-        "static-qr-label-sheets": "만료되지 않는 QR 코드",
         "stella-vs-chatgpt-desktop-app": "Stella vs ChatGPT 앱",
         "stella-vs-claude-desktop-app": "Stella vs Claude 앱",
         "stella-vs-microsoft-copilot": "Stella vs Microsoft Copilot",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "Stella 체험",
-        "plus": "더 똑똑한 Stella",
-        "pro": "더 똑똑한 Stella, 더 넉넉한 사용량",
-        "max": "더 똑똑한 Stella, 최대 사용량"
+        "plus": "더 많은 사용량, 클라우드 작업과 실시간 음성 포함",
+        "pro": "더 높은 사용량",
+        "max": "최대 사용량"
       }
     },
     "pricePerMonth": "{price}/월",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "더 똑똑한 Stella",
+        "tagline": "더 많은 사용량, 클라우드 작업과 실시간 음성 포함",
         "includes": [
           "Stella 모델 포함",
           "실시간 음성 포함",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "더 똑똑한 Stella, 더 넉넉한 사용량",
+        "tagline": "더 높은 사용량",
         "includes": [
           "Plus의 {multiple}배 사용량",
           "여러 작업을 동시에 실행",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "더 똑똑한 Stella, 최대 사용량",
+        "tagline": "최대 사용량",
         "includes": [
           "Plus의 {multiple}배 사용량",
           "Stella 모델 포함",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus, Pro, Max는 뭐가 다른가요?",
-          "a": "셋 다 채팅에는 GPT-6.1 Terra, 작업에는 DeepSeek V4.1 Flash를 써요. Pro는 Plus의 2.5배 사용량에 여러 작업을 동시에 실행할 수 있고, Max는 5배예요. 예산이 하나라서 어떤 조합으로 써도 이 배수는 그대로예요."
+          "a": "셋 다 채팅과 작업에 Muse Ember를 써요. Pro는 Plus의 2.5배 사용량에 여러 작업을 동시에 실행할 수 있고, Max는 5배예요. 예산이 하나라서 어떤 조합으로 써도 이 배수는 그대로예요."
         },
         {
           "q": "예산으로 무엇을 쓸 수 있나요?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "한도에 가까워지면 어떻게 되나요?",
-          "a": "한도가 초기화될 때까지 새 대화는 더 가벼운 모델로 바뀌어요. 100%가 되면 초기화될 때까지 Stella가 일시정지되고, 추가 크레딧을 넣으면 계속 쓸 수 있어요."
+          "a": "100%가 되기 전까지는 아무것도 바뀌지 않아요. 100%가 되면 한도가 초기화될 때까지 Stella가 일시정지되고, 추가 크레딧을 넣으면 계속 쓸 수 있어요."
         },
         {
           "q": "내 모델 사용량도 차감되나요?",
@@ -832,7 +814,6 @@
       "runsOn": "지원 OS",
       "code": "코드",
       "onGitHub": "GitHub의 {name}",
-      "board": "Stella와 다른 모든 엔진의 측정 결과는 <link>gomodel.ai</link>에 있어요.",
       "core": "stella-qwen4를 제외한 모든 엔진은 공유 오픈소스 CUDA 코어인 <link>libstella</link> 위에 만들어졌습니다.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Claude 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "ChatGPT 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Gemini 요금제가 없다면요?",
-          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 Stella의 AI를 더 많이 쓰고, 클라우드 작업과 실시간 음성도 쓸 수 있어요."
         },
         {
           "q": "Stella는 무료인가요?",

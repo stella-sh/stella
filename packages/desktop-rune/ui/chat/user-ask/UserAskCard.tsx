@@ -6,9 +6,10 @@ import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
 import { answerUserAsk, declineUserAsk, recordUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
-import { Button, Checkbox, Icon, Icons, Select, TextField } from "../../kit";
+import { Button, Checkbox, Icon, Icons, Select, TextField, type TextFieldProps } from "../../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
+import { useComposerFocusReturn } from "../composer-focus-return";
 
 const NARROW_W = 600;
 
@@ -42,12 +43,14 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
   const t = useTokens();
   const surface = floatingCard(t);
   const [narrow, setNarrow] = useState(false);
+  const onFocusWithin = useComposerFocusReturn();
   return (
     <row
       w="full"
       justify="center"
       px={narrow ? 8 : 48}
       mb={10}
+      onFocusWithin={onFocusWithin}
       onSize={(r) => {
         const next = r.w < NARROW_W;
         if (next !== narrow) {
@@ -109,21 +112,30 @@ export function UserAskTiming({ ask, label }: { ask: UserAsk; label?: (remaining
   );
 }
 
-type FieldInput = { type: string; maxLength?: number };
+type FieldInput = { type: string; maxLength?: number } & Pick<TextFieldProps, "inputMode" | "autofill" | "autocapitalize" | "autocorrect">;
+
+/** Logins, codes and card details are typed as is: no autocorrect or capitals, and the keyboard that fits. */
+const AS_TYPED = { autocapitalize: "none", autocorrect: false } as const;
 
 const inputPropsForField = (field: UserAskField): FieldInput => {
   const masked = field.type === "secret" ? "password" : "text";
   switch (userAskFieldInputKind(field)) {
     case "one_time_code":
-      return { type: "text", maxLength: 12 };
+      return { type: "text", maxLength: 12, autofill: "one-time-code", ...AS_TYPED };
     case "card_number":
-      return { type: masked, maxLength: 23 };
+      return { type: masked, maxLength: 23, inputMode: "numeric" };
     case "card_expiry":
-      return { type: "text", maxLength: 7 };
+      return { type: "text", maxLength: 7, ...AS_TYPED };
     case "card_cvc":
-      return { type: masked, maxLength: 4 };
+      return { type: masked, maxLength: 4, inputMode: "numeric" };
     case "postal_code":
-      return { type: masked, maxLength: 12 };
+      return { type: masked, maxLength: 12, autofill: "postal-code", autocapitalize: "characters", autocorrect: false };
+    case "email":
+      return { type: masked, inputMode: "email", autofill: "email" };
+    case "username":
+      return { type: masked, autofill: "username", ...AS_TYPED };
+    case "password":
+      return { type: masked, autofill: "current-password", ...AS_TYPED };
     default:
       return { type: masked };
   }
@@ -231,6 +243,10 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange, onSubmit 
             description={field.hint}
             secure={input.type === "password"}
             maxLength={input.maxLength}
+            inputMode={input.inputMode}
+            autofill={input.autofill}
+            autocapitalize={input.autocapitalize}
+            autocorrect={input.autocorrect}
             spellcheck={false}
             placeholder={field.placeholder}
             value={value}

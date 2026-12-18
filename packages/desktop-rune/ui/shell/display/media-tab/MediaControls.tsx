@@ -30,7 +30,8 @@ export const formatTime = (seconds: number): string => {
   return hours > 0 ? `${hours}:${mins.toString().padStart(2, "0")}:${secs}` : `${mins}:${secs}`;
 };
 
-type Clock = { playing: boolean; current: number; duration: number; buffered: [number, number][]; error: string | null };
+// `ready` is false until the engine answers for this player: before that it refuses play and seek.
+type Clock = { ready: boolean; playing: boolean; current: number; duration: number; buffered: [number, number][]; error: string | null };
 
 const sameRanges = (a: [number, number][], b: [number, number][]) => a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]);
 
@@ -45,7 +46,8 @@ function useMediaClock(
   id: string,
   options: MediaClockOptions,
 ): readonly [Clock, (next: Partial<Clock>) => void, () => Promise<number>, () => void, () => number] {
-  const [clock, setClock] = useState<Clock>({ playing: false, current: 0, duration: 0, buffered: [], error: null });
+  const [clock, setClock] = useState<Clock>({ ready: false, playing: false, current: 0, duration: 0, buffered: [], error: null });
+  const readyRef = useRef(false);
   const playingRef = useRef(false);
   const durationRef = useRef(0);
   const zeroReads = useRef(0);
@@ -68,7 +70,7 @@ function useMediaClock(
       if (!live) return;
       if (timer) clearTimeout(timer);
       const o = optsRef.current;
-      const delay = playingRef.current
+      const delay = playingRef.current || !readyRef.current
         ? o.hasControls && o.controlsVisibleWhenPlaying
           ? PLAYING_POLL_MS
           : HIDDEN_CONTROLS_POLL_MS
@@ -89,6 +91,7 @@ function useMediaClock(
         .state(id)
         .then((state) => {
           if (!live || readEpoch !== actionEpochRef.current) return;
+          readyRef.current = true;
           playingRef.current = state.playing;
           if (state.duration) durationRef.current = state.duration;
           // A player that has just paused can answer 0 for a moment while it settles (GStreamer
@@ -106,15 +109,15 @@ function useMediaClock(
             const duration = state.duration ?? prev.duration;
             const nextError = state.error ?? null;
             if (!showTimeline) {
-              if (prev.playing === state.playing && prev.error === nextError && prev.duration === duration) {
+              if (prev.ready && prev.playing === state.playing && prev.error === nextError && prev.duration === duration) {
                 return prev;
               }
-              return { ...prev, playing: state.playing, duration, error: nextError };
+              return { ...prev, ready: true, playing: state.playing, duration, error: nextError };
             }
             const buffered = sameRanges(prev.buffered, state.buffered ?? []) ? prev.buffered : (state.buffered ?? []);
             const time = state.time === 0 && !state.playing && prev.current > 0.5 && zeroReads.current < 3 ? prev.current : state.time;
-            const next = { playing: state.playing, current: time, duration, buffered, error: nextError };
-            return prev.playing === next.playing && prev.current === next.current && prev.duration === next.duration && prev.buffered === next.buffered && prev.error === next.error
+            const next = { ready: true, playing: state.playing, current: time, duration, buffered, error: nextError };
+            return prev.ready && prev.playing === next.playing && prev.current === next.current && prev.duration === next.duration && prev.buffered === next.buffered && prev.error === next.error
               ? prev
               : next;
           });

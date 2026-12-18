@@ -38,7 +38,9 @@ import {
   orchestratorFenceLeaseReceiptKey,
 } from "./constants.js";
 import {
+  OwnerFenceBusyError,
   OwnerPurgeFenceError,
+  ownerFenceRefused,
   OwnerFenceLeaseConflictError,
   OwnerFenceRegistrationUncertainError,
   measureInto,
@@ -106,6 +108,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
 
   protected async hasMaintenanceDebt(): Promise<boolean> {
     return (
+      this.depthRecovery.waiting ||
       (await this.hasOwnerFenceLeaseRetirementDebt()) ||
       (await this.hasOwnerEventDebt())
     );
@@ -322,7 +325,8 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           ? { generation: receipt.registrationGeneration }
           : {}),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof OwnerFenceBusyError) throw error;
       throw new OwnerFenceRegistrationUncertainError();
     }
     if (!body) throw new OwnerPurgeFenceError();
@@ -370,8 +374,13 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     ownerId: string,
     body: OwnerFenceRegisterRequest,
   ): Promise<{ generation: string } | null> {
-    const result = await retryAfterDeploy(() => this.ownerFence(ownerId).register(body));
-    return result.ok ? { generation: result.generation } : null;
+    const result = await this.depthRecovery.run("fence", () =>
+      retryAfterDeploy(() => this.ownerFence(ownerId).register(body)),
+    );
+    if (result.ok) return { generation: result.generation };
+    const refused = ownerFenceRefused(result);
+    if (refused instanceof OwnerFenceBusyError) throw refused;
+    return null;
   }
 
   protected async registerOwnerTurnWithSnapshot(
@@ -414,6 +423,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           }
           if (outcome.lease.status === "skipped") {
             observed.skipped = outcome.lease.reason;
+          } else {
+            const refused = ownerFenceRefused({ status: outcome.lease.httpStatus, code: outcome.lease.code });
+            if (refused instanceof OwnerFenceBusyError) throw refused;
           }
           return null;
         },
@@ -521,12 +533,46 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     return await this.ownerGate(ownerId).snapshot();
   }
 
+  readonly #piPreflights = new Map<string, Promise<OwnerGateAdmission>>();
+
   protected async ownerGateAdmit(
     ownerId: string,
     input: OwnerGateAdmitInput,
   ): Promise<OwnerGateAdmission> {
+    if (input.lane !== "agent" || !input.piPreflight || input.managedAgentRun || !input.turnId?.trim()) {
+      return await this.#requestAdmission(ownerId, input);
+    }
+    // Only a Pi preflight has no per-turn reservation. Concurrent tools
+    // ask the same eligibility question; each actual run still admits
+    // independently. Never cache an answer after its request settles.
+    const key = JSON.stringify([
+      ownerId, input.conversationId, input.expectedGeneration,
+      input.deferCloudSandboxCheck, input.now,
+    ]);
+    const pending = this.#piPreflights.get(key);
+    if (pending) {
+      const result = await pending;
+      if (!result.ok || result.preflightOnly) return result;
+      // An older owner worker may have taken a real turn-specific lease.
+      return await this.#requestAdmission(ownerId, input);
+    }
+    const request = this.#requestAdmission(ownerId, input);
+    this.#piPreflights.set(key, request);
     try {
-      return await retryAfterDeploy(async () => await this.ownerGate(ownerId).admit(input));
+      return await request;
+    } finally {
+      this.#piPreflights.delete(key);
+    }
+  }
+
+  async #requestAdmission(
+    ownerId: string,
+    input: OwnerGateAdmitInput,
+  ): Promise<OwnerGateAdmission> {
+    try {
+      return await this.depthRecovery.run("turn-admit", () =>
+        retryAfterDeploy(async () => await this.ownerGate(ownerId).admit(input)),
+      );
     } catch (error) {
       log("error", "owner_gate_admit_failed", {
         turnId: input.turnId,
@@ -546,7 +592,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     turn: Pick<ChatTurnRequest, "ownerId" | "turnId">,
   ): Promise<void> {
     try {
-      await this.ownerGate(turn.ownerId).release({ turnId: turn.turnId });
+      await this.depthRecovery.run("turn-release", () =>
+        this.ownerGate(turn.ownerId).release({ turnId: turn.turnId }),
+      );
     } catch (error) {
       log("error", "owner_gate_release_failed", {
         turnId: turn.turnId,
@@ -703,9 +751,9 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
           ]);
           return { revision: 0, memory, skills };
         }
-        return await this.ownerGate(turn.ownerId).homeContext(
-          turn.ownerGeneration,
-          turn.ownerPurgeGeneration,
+        const generation = turn.ownerPurgeGeneration;
+        return await this.depthRecovery.run("turn-home", () =>
+          this.ownerGate(turn.ownerId).homeContext(turn.ownerGeneration, generation),
         );
       }));
     timings.homeMetadataRevision = metadata.revision;

@@ -29,7 +29,7 @@ export const pricing = {
   meta: {
     title: "Pricing",
     description: "Stella plans: {plans}. One budget pays for everything Stella runs for you.",
-    /** One plan in the description list, e.g. "Plus — $20/mo, smarter stella". */
+    /** One plan in the description list, e.g. "Plus — $20/mo, more use, plus cloud tasks and live voice". */
     planSummary: "{plan} — {price}, {tagline}",
     /** Lowercase taglines as they read mid-sentence in the description. */
     planSummaryTaglines: Object.fromEntries(
@@ -79,7 +79,7 @@ export const pricing = {
     items: [
       {
         q: "What's the difference between Plus, Pro and Max?",
-        a: "All three run GPT-6.1 Terra in chat and DeepSeek V4.1 Flash in tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use.",
+        a: "All three run Muse Ember in chat and tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use.",
       },
       {
         q: "What does the budget cover?",
@@ -87,7 +87,7 @@ export const pricing = {
       },
       {
         q: "What happens near a limit?",
-        a: "New chats switch to a lighter model until the limit resets. At 100%, Stella pauses until then, or add extra credit to keep going.",
+        a: "Nothing changes until you reach 100%. Then Stella pauses until the limit resets, or add extra credit to keep going.",
       },
       {
         q: "Do my own models count against it?",

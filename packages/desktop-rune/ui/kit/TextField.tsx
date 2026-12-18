@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import type { InputProps } from "../../host/rune-jsx/props";
 import { derive, font, fontSize, look, mix, radius, useTokens, type Shadow, type Tokens } from "../theme";
 import { DISABLED_OPACITY } from "./Button";
 import { Icon, type IconData } from "./icons";
@@ -26,7 +27,13 @@ export type TextFieldProps = {
   onEscape?: () => void;
   maxLength?: number;
   spellcheck?: boolean;
+  /** A code, key or token: monospace, and typed as is (no autocorrect, capitals or spellcheck unless asked). */
   code?: boolean;
+  /** The phone keyboard and whether the text is prose: see the `<input>` props of the same names. */
+  inputMode?: InputProps["inputMode"];
+  autocapitalize?: InputProps["autocapitalize"];
+  autocorrect?: boolean;
+  autofill?: InputProps["autofill"];
 };
 
 export const FIELD_TEXT = look(fontSize.base, font.sansWeight, { lh: 1.45 });
@@ -65,7 +72,7 @@ export function fieldEdge(t: Tokens, state: { focused?: boolean; error?: boolean
   return { border: f.edge, shadows: undefined, hoverBorder: state.disabled ? undefined : f.hoverEdge };
 }
 
-export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "boxed", icon, trailing, multiline, rows, width, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit, onEscape, maxLength, spellcheck, code }: TextFieldProps) {
+export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "boxed", icon, trailing, multiline, rows, width, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit, onEscape, maxLength, spellcheck, code, inputMode, autocapitalize, autocorrect, autofill }: TextFieldProps) {
   const t = useTokens();
   const c = t.c;
   const f = fieldLook(t);
@@ -84,7 +91,11 @@ export function TextField({ id, value, placeholder, label, hideLabel, descriptio
       label={label ?? placeholder}
       {...FIELD_TEXT}
       {...(code ? CODE_TEXT : null)}
-      spellcheck={spellcheck}
+      spellcheck={spellcheck ?? (code ? false : undefined)}
+      inputMode={inputMode}
+      autocapitalize={autocapitalize ?? (code ? "none" : undefined)}
+      autocorrect={autocorrect ?? (code ? false : undefined)}
+      autofill={autofill}
       color={c.textStrong}
       w="full"
       grow={1}

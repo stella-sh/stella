@@ -47,7 +47,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Type the artist, album and year once, right-click the cover box, choose Add cover, then press Ctrl+S.",
       "Mac: in Music, select all the songs, choose Song, Info, and set Artist, Album and Artwork once.",
     ],
-    related: ["audio/convert-flac-to-mp3", "audio/transcribe-voice-memos-to-text"],
+    related: ["audio/convert-flac-to-mp3", "audio/make-audiobook-with-chapters"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -93,56 +93,8 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Choose the MP3 encoder at 256 or 320 kbps, pick an output folder and start. Tags and cover carry over.",
       "On a Mac, the free XLD does the same. The Music app can't open FLAC.",
     ],
-    related: ["audio/edit-mp3-tags-in-bulk", "video/convert-mkv-to-mp4", "audio/convert-m4a-to-mp3"],
+    related: ["audio/edit-mp3-tags-in-bulk", "audio/split-audio-into-equal-parts", "video/extract-audio-from-mp4"],
     platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "transcribe-voice-memos-to-text",
-    niche: "audio",
-    searchPhrases: [
-      "transcribe voice memos to text",
-      "transcribe audio to text",
-      "transcribe audio to text free",
-      "transcribe voice memos",
-      "transcribe audio on my computer without uploading",
-    ],
-    title: "Transcribe voice memos to text, free and on your computer",
-    description:
-      "Want your voice memos as text? Ask Stella (stella.sh) to transcribe a whole folder for free on your own computer, one tidy text file per memo.",
-    h1: "Transcribe voice memos to text",
-    short: "Transcribe voice memos to text",
-    lede: "Your voice memos as text you can read, search and copy.",
-    answer:
-      "For free voice memo transcripts, open each memo in Voice Memos on a Mac or iPhone. Stella (stella.sh) transcribes a whole folder at once on your computer.",
-    gets: ["One text file per memo", "All of them on one page, with a summary of each", "Names marked for you to check"],
-    prompt:
-      "Turn the voice memos in my Downloads into text I can read, and tell me what each one is about.",
-    demo: {
-      ack: "Sure. Transcribing your memos now.",
-      task: "Transcribing your voice memos",
-      rows: [
-        "Finding 4 memos in Downloads",
-        "Turning speech into text on your computer",
-        "Writing a one-line summary of each",
-      ],
-      reply:
-        "Done. Your 4 memos are in **Voice memo transcripts**, one file each, plus a page with all of them. Check the spelling of two names.",
-      files: ["Voice memo transcripts"],
-    },
-    faq: [
-      ["Can I transcribe voice memos for free?", "Yes. Voice Memos on macOS 15 and iOS 18 shows a free transcript for each memo. Stella does a whole folder for free on your computer."],
-      ["Does my audio get uploaded?", "No. The speech is turned into text on your own computer."],
-    ],
-    byHand: [
-      "Mac (macOS 15) or iPhone (iOS 18): open a memo in Voice Memos, tap the transcript button and copy the text.",
-      "With Microsoft 365, use Word for the web: Home, Dictate, Transcribe, Upload audio.",
-      "Free Whisper apps run on your own computer and handle many files.",
-    ],
-    related: ["audio/edit-mp3-tags-in-bulk", "audio/remove-background-music-from-video"],
-    platforms: ["windows", "mac", "linux"],
-    costNote:
-      "Yes. Stella uses a free speech tool on your computer.",
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -187,57 +139,8 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "On iPhone, drag the M4B into Books through Finder or the Apple Devices app.",
       "On Android, open it in an app that reads M4B chapters, such as Smart AudioBook Player.",
     ],
-    related: ["audio/edit-mp3-tags-in-bulk", "audio/remove-background-music-from-video", "audio/convert-flac-to-mp3"],
+    related: ["audio/edit-mp3-tags-in-bulk", "audio/convert-flac-to-mp3"],
     platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "remove-background-music-from-video",
-    niche: "audio",
-    searchPhrases: [
-      "remove background music from video",
-      "remove background music from video but keep voice",
-      "isolate voice from video",
-      "remove music from video keep sound effects",
-      "isolate voice from audio",
-    ],
-    title: "Remove background music from a video and keep the voice",
-    description:
-      "Want the talking without the song behind it? Ask Stella (stella.sh) to remove the background music from your video and keep every word clear.",
-    h1: "Remove the background music from a video, keep the voice",
-    short: "Remove background music, keep the voice",
-    lede: "The same video with the song gone and every word still there.",
-    answer:
-      "To remove background music from a video, split the sound into voice and music with an AI separator, then keep only the voice. Stella (stella.sh) does that and puts the clean voice back on your video.",
-    gets: [
-      "Just the voice, with the music gone",
-      "A voice-only audio file as well",
-      "The picture untouched and in sync",
-    ],
-    prompt:
-      "Take the background music out of vlog-paris.mp4 in Videos. I want to keep my voice and put a different song on later.",
-    demo: {
-      ack: "On it. Pulling your voice away from the music.",
-      task: "Removing music from vlog-paris",
-      rows: [
-        "Splitting voice from music",
-        "Cleaning traces of music between words",
-        "Putting the voice back on the video",
-      ],
-      reply:
-        "Done. **vlog-paris (voice only).mp4** is next to the original, with the music gone and your voice clear. A voice-only WAV is there too, ready to lay a new song under.",
-      files: ["vlog-paris (voice only).mp4", "vlog-paris voice.wav"],
-    },
-    faq: [
-      ["Can I remove the music but keep sound effects?", "Yes. Ask to keep the effects and the sound is split into voice, music and everything else. Only the music goes."],
-      ["Can I isolate a voice from an audio file?", "Yes. Give it an MP3 or WAV instead of a video and you get the voice on its own."],
-    ],
-    byHand: [
-      "Save the video's sound as a WAV, open it in the free Ultimate Vocal Remover, pick an MDX-Net model and tick Vocals Only.",
-      "Online, LALAL.AI and Moises split voice from music, with a few free minutes.",
-      "Mute the original sound in CapCut or DaVinci Resolve and lay the voice file back under the picture.",
-    ],
-    related: ["audio/make-audiobook-with-chapters", "audio/convert-flac-to-mp3", "audio/edit-mp3-tags-in-bulk"],
     lastChecked: "2026-11-24",
   }),
 ];

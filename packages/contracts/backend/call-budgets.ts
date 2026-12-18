@@ -87,6 +87,7 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "usageLimits.note",
   "schedules.reportZone",
   "engines.reportClaudeLogins",
+  "engines.reportPlanReadings",
   "drive.prepareUpload",
   "drive.recordDeviceFiles",
   "preferences.set",

@@ -578,24 +578,6 @@
         "ai-for-emulation": "AI ที่ดีที่สุดสำหรับอีมูเลเตอร์",
         "ai-for-comfyui": "AI ที่ดีที่สุดสำหรับ ComfyUI และ AI ในเครื่อง",
         "ai-for-fixing-your-pc": "AI ที่ดีที่สุดสำหรับแก้ปัญหาพีซี",
-        "free-autocropper-alternative": "ทางเลือกฟรีแทน AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "เก็บไฟล์ดาวน์โหลด Wabbajack ไว้ใช้ซ้ำ",
-        "free-stitch-fiddle-alternative": "ทางเลือกฟรีแทน Stitch Fiddle",
-        "free-autopod-alternative": "ทางเลือกฟรีแทน AutoPod",
-        "free-paste-alternative": "ทางเลือกฟรีแทน Paste",
-        "free-hazel-alternative": "ทางเลือกฟรีแทน Hazel",
-        "free-freedom-alternative": "ทางเลือกฟรีแทน Freedom",
-        "free-negative-lab-pro-alternative": "ทางเลือกฟรีแทน Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "เปลี่ยนขนาดสแตกใน ARK โดยไม่ต้องม็อด",
-        "free-medal-alternative": "ทางเลือกฟรีแทน Medal",
-        "anbernic-retroarch-save-transfer": "ย้ายเซฟระหว่างเครื่องเกมพกพา Anbernic",
-        "elden-ring-region-checklist": "เช็กลิสต์แต่ละภูมิภาคใน Elden Ring",
-        "free-displayfusion-pro-alternative": "ทางเลือกฟรีแทน DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "ทางเลือกฟรีแทน Metadata Fixer",
-        "free-restream-alternative": "ทางเลือกฟรีแทน Restream",
-        "candle-wick-comparison-log": "บันทึกการทดสอบไส้เทียน",
-        "free-sirv-spin-alternative": "ทางเลือกฟรีแทน Sirv Spin",
-        "static-qr-label-sheets": "QR โค้ดที่ไม่มีวันหมดอายุ",
         "ai-assistant-for-windows": "ผู้ช่วย AI ที่ทำงานบนพีซีของคุณ",
         "ai-assistant-for-mac": "ผู้ช่วย AI ที่ใช้ Mac ของคุณได้",
         "ai-assistant-for-linux": "ผู้ช่วย AI สำหรับ Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price} {tagline}",
       "planSummaryTaglines": {
         "free": "ลองใช้ Stella",
-        "plus": "Stella ที่ฉลาดขึ้น",
-        "pro": "Stella ที่ฉลาดขึ้น ใช้ได้มากขึ้น",
-        "max": "Stella ที่ฉลาดขึ้น ใช้ได้มากที่สุด"
+        "plus": "ใช้งานได้มากขึ้น พร้อมงานบนคลาวด์และเสียงสด",
+        "pro": "ใช้งานได้สูงขึ้น",
+        "max": "ใช้งานได้สูงสุด"
       }
     },
     "pricePerMonth": "{price}/เดือน",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella ที่ฉลาดขึ้น",
+        "tagline": "ใช้งานได้มากขึ้น พร้อมงานบนคลาวด์และเสียงสด",
         "includes": [
           "รวมโมเดลของ Stella",
           "รวมเสียงสด",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella ที่ฉลาดขึ้น ใช้ได้มากขึ้น",
+        "tagline": "ใช้งานได้สูงขึ้น",
         "includes": [
           "ใช้งานได้ {multiple} เท่าของ Plus",
           "รันหลายงานพร้อมกัน",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella ที่ฉลาดขึ้น ใช้ได้มากที่สุด",
+        "tagline": "ใช้งานได้สูงสุด",
         "includes": [
           "ใช้งานได้ {multiple} เท่าของ Plus",
           "รวมโมเดลของ Stella",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus, Pro และ Max ต่างกันอย่างไร",
-          "a": "ทั้งสามแพ็กเกจใช้ GPT-6.1 Terra ในแชท และ DeepSeek V4.1 Flash ในงาน Pro ใช้งานได้ 2.5 เท่าของ Plus และรันหลายงานพร้อมกันได้ ส่วน Max ได้ 5 เท่า เพราะเป็นงบเดียว อัตรานี้จึงเท่าเดิมไม่ว่าคุณจะใช้แบบไหน"
+          "a": "ทั้งสามแพ็กเกจใช้ Muse Ember ทั้งในแชทและในงาน Pro ใช้งานได้ 2.5 เท่าของ Plus และรันหลายงานพร้อมกันได้ ส่วน Max ได้ 5 เท่า เพราะเป็นงบเดียว อัตรานี้จึงเท่าเดิมไม่ว่าคุณจะใช้แบบไหน"
         },
         {
           "q": "งบครอบคลุมอะไรบ้าง",
@@ -723,7 +705,7 @@
         },
         {
           "q": "จะเกิดอะไรขึ้นเมื่อใกล้ถึงขีดจำกัด",
-          "a": "แชทใหม่จะเปลี่ยนไปใช้โมเดลที่เบากว่าจนกว่าขีดจำกัดจะรีเซ็ต เมื่อถึง 100% Stella จะหยุดชั่วคราวจนถึงตอนนั้น หรือเติมเครดิตเพิ่มเพื่อใช้ต่อ"
+          "a": "ไม่มีอะไรเปลี่ยนจนกว่าจะถึง 100% จากนั้น Stella จะหยุดชั่วคราวจนกว่าขีดจำกัดจะรีเซ็ต หรือเติมเครดิตเพิ่มเพื่อใช้ต่อ"
         },
         {
           "q": "โมเดลของฉันเองนับรวมด้วยไหม",
@@ -832,7 +814,6 @@
       "runsOn": "รันบน",
       "code": "โค้ด",
       "onGitHub": "{name} บน GitHub",
-      "board": "ผลการวัดทุกครั้ง ทั้งของ Stella และของทุกเจ้า อยู่ที่ <link>gomodel.ai</link>",
       "core": "ทุกตัวยกเว้น stella-qwen4 สร้างบน <link>libstella</link> ซึ่งเป็นแกน CUDA โอเพนซอร์สที่เราใช้ร่วมกัน",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "ถ้าไม่มีแพ็กเกจ Claude ล่ะ",
-          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้โมเดลที่ฉลาดกว่าของ Stella ในแพ็กเกจเดียว"
+          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้ AI ของ Stella ได้มากขึ้น พร้อมงานบนคลาวด์และเสียงสด"
         },
         {
           "q": "Stella ฟรีไหม",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "ถ้าไม่มีแพ็กเกจ ChatGPT ล่ะ",
-          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้โมเดลที่ฉลาดกว่าของ Stella ในแพ็กเกจเดียว"
+          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้ AI ของ Stella ได้มากขึ้น พร้อมงานบนคลาวด์และเสียงสด"
         },
         {
           "q": "Stella ฟรีไหม",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "ถ้าไม่มีแพ็กเกจ Gemini ล่ะ",
-          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้โมเดลที่ฉลาดกว่าของ Stella ในแพ็กเกจเดียว"
+          "a": "เริ่มด้วยโมเดลของ Stella พร้อมทดลองใช้ฟรีเล็กน้อย ถ้าจะใช้ต่อโดยไม่มีแพ็กเกจ ChatGPT, Claude หรือ Gemini [Stella Plus](/pricing) ให้คุณใช้ AI ของ Stella ได้มากขึ้น พร้อมงานบนคลาวด์และเสียงสด"
         },
         {
           "q": "Stella ฟรีไหม",

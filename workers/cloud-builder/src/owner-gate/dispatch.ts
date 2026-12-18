@@ -62,6 +62,14 @@ import {
   ALARM_HOT_REARM_MS,
   ALARM_HOT_STREAK_LIMIT,
   ALARM_URGENT_HOT_STREAK_LIMIT,
+  ALARM_OBJECT_HOT_STREAK_LIMIT,
+  LEGACY_OWNER_STORE_SOURCE,
+  OWNER_JOB_PAGING_LIMIT,
+  OWNER_JOB_PAGING_SLOW_MS,
+  OWNER_JOB_SOURCE_PREFIX,
+  OWNER_PAGING_PREFIX,
+  OWNER_LIVE_SOURCE,
+  OWNER_WAKE_SOURCE,
   ALARM_MAX_BACKOFF_MS,
   ALARM_MIN_DELAY_MS,
   ALARM_PUSH_FORWARD_MIN_MS,
@@ -88,6 +96,9 @@ const SELECTED_DEVICE_BUSY_MESSAGE =
   "The selected computer is online but didn't pick up this message for 2 minutes. It may be overloaded. Send it again.";
 
 const NEVER_STARTED_STATES: ReadonlySet<DispatchState> = new Set<DispatchState>(["offering", "computer_claimed"]);
+
+const isOwnerSource = (source: string): boolean =>
+  source === OWNER_LIVE_SOURCE || source.startsWith(OWNER_JOB_SOURCE_PREFIX);
 
 export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
   protected dispatchRow(dispatchId: string): DispatchRow | undefined {
@@ -160,13 +171,24 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return { applied: false, row: current };
     }
+    const report = !isTerminalDispatchState(from) && isTerminalDispatchState(to) &&
+      (next.ingress === "schedule" || (next.kind === "agent" && parseDeviceAgentDispatchKey(next.idempotency_key)));
+    // Persist the obligation in the same output gate as the transition, before
+    // the first await. A lost acknowledgement replays only to the idempotent
+    // attempt/fire consumers. Keep the exact previous state for `started`.
+    const receipt = `archive.report:${next.dispatch_id}`;
+    if (report) {
+      this.ownerStore().context(null).jobs.schedule("archive.report", Date.now() + 30_000,
+        { dispatchId: next.dispatch_id, from }, { id: receipt });
+    }
     this.invalidateDispatchDeadlines();
     const executorNotified = options.notifyExecutor !== false;
     if (executorNotified) this.notifyExecutor(next);
     this.notifyRequester(next, executorNotified);
-    if (!isTerminalDispatchState(from) && isTerminalDispatchState(to)) {
-      await this.reportDeviceAgentSettled(next);
-      await this.reportScheduledRunSettled(next, from);
+    if (report) {
+      if (await this.reportDeviceAgentSettled(next) && await this.reportScheduledRunSettled(next, from)) {
+        this.ownerStore().context(null).jobs.cancel(receipt);
+      } else await this.scheduleAlarm(Date.now());
     }
     return { applied: true, row: next };
   }
@@ -181,12 +203,12 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     );
   }
 
-  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<void> {
+  protected async reportDeviceAgentSettled(row: DispatchRow): Promise<boolean> {
     const key =
       row.kind === "agent"
         ? parseDeviceAgentDispatchKey(row.idempotency_key)
         : null;
-    if (!key) return;
+    if (!key) return true;
     const response = await this.ownerStore().internalCall(
       "agentThreads.deviceSettled",
       {
@@ -204,10 +226,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
-  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<void> {
-    if (row.ingress !== "schedule") return;
+  protected async reportScheduledRunSettled(row: DispatchRow, from: DispatchState): Promise<boolean> {
+    if (row.ingress !== "schedule") return true;
     const response = await this.ownerStore().internalCall("schedules.runSettled", {
       clientMsgId: row.idempotency_key,
       state: row.state,
@@ -223,6 +246,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: response.error.message,
       });
     }
+    return response.ok;
   }
 
   protected openOffers(dispatchId: string): Array<{
@@ -320,12 +344,39 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return [];
   }
 
+  // Returned offers still authorize a hand-back acknowledgement while placement
+  // is live. Even after close, allow a full desktop polling day for that ack.
+  // Walk rowids, not the status index: even one stuck dispatch mustn't strand
+  // the tail, and an account with a large backlog must stay responsive.
+  protected pruneClosedOffers(now: number): void {
+    const { sql, kv } = this.ctx.storage;
+    const key = "dispatch.offerSweep";
+    const prior = kv.get<{ after: number; next: number }>(key);
+    if (prior && prior.next > now) return;
+    const limit = 256;
+    const page = sql.exec<{ rowid: number }>(
+      "SELECT rowid FROM dispatch_offers WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      prior?.after ?? 0, limit,
+    ).toArray();
+    const end = page.at(-1)?.rowid;
+    if (end !== undefined) {
+      sql.exec(
+        `DELETE FROM dispatch_offers WHERE rowid > ? AND rowid <= ? AND EXISTS (
+           SELECT 1 FROM dispatches d WHERE d.dispatch_id = dispatch_offers.dispatch_id
+           AND d.state IN ('completed','failed','canceled','blocked') AND d.gate_held = 0 AND d.updated_at < ?
+         )`,
+        prior?.after ?? 0, end, now - 86_400_000,
+      );
+    }
+    kv.put(key, page.length === limit ? { after: end!, next: now + 5_000 } : { after: 0, next: now + 300_000 });
+  }
   protected openOffer(
     dispatchId: string,
     device: DevicePresenceState,
     expiresAt: number,
     now: number,
   ): void {
+    this.pruneClosedOffers(now);
     this.ctx.storage.sql.exec(
       `INSERT INTO dispatch_offers (
          dispatch_id, device_id, presence_session_id, status, expires_at,
@@ -840,6 +891,17 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return;
     }
     const row = this.dispatchRow(dispatchId);
+    if (!row && (frame.type === "complete" || frame.type === "return")) {
+      const ended = await this.closedDispatch(dispatchId, attachment).catch(() => null);
+      if (!ended) {
+        this.send(socket, { type: "error", code: "unavailable", message: "Try again shortly.", retryable: true });
+        return;
+      }
+      if (ended.ok) {
+        this.send(socket, { type: "dispatch", dispatch: ended.response.dispatch });
+        return;
+      }
+    }
     if (!row) {
       this.send(socket, {
         type: "error",
@@ -1559,6 +1621,40 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return this.alarmRecentFiresCache;
   }
 
+  /** A legacy `owner_store` hold longer than every owner source's own was written by the old code, and holds every kind. */
+  private legacyOwnerHold(backoff: AlarmBackoffBySource, now: number): number {
+    const legacy = backoff[LEGACY_OWNER_STORE_SOURCE];
+    if (legacy === undefined || legacy <= now) return Number.NEGATIVE_INFINITY;
+    for (const [source, until] of Object.entries(backoff)) {
+      if (isOwnerSource(source) && until >= legacy) return Number.NEGATIVE_INFINITY;
+    }
+    return legacy;
+  }
+
+  /** A legacy `owner_store` streak with no owner source streaks beside it was written by the old code. */
+  private legacyOwnerStreak(streaks: AlarmHotStreakBySource): number {
+    const legacy = streaks[LEGACY_OWNER_STORE_SOURCE];
+    if (legacy === undefined) return 0;
+    for (const source of Object.keys(streaks)) {
+      if (isOwnerSource(source)) return 0;
+    }
+    return legacy;
+  }
+
+  private syncJobHolds(backoff: AlarmBackoffBySource, now: number): void {
+    const kinds = new Map<string, number>();
+    for (const [source, until] of Object.entries(backoff)) {
+      if (until > now && source.startsWith(OWNER_JOB_SOURCE_PREFIX)) {
+        kinds.set(source.slice(OWNER_JOB_SOURCE_PREFIX.length), until);
+      }
+    }
+    this.ownerStore().holdJobKinds(kinds, this.legacyOwnerHold(backoff, now));
+  }
+
+  protected override async loadJobHolds(now: number): Promise<void> {
+    this.syncJobHolds(await this.loadAlarmBackoff(now), now);
+  }
+
   private alarmWindowFloor(now: number, recentFires: number[]): number {
     const count = recentFires.length;
     if (count < ALARM_WINDOW_SOFT_LIMIT) return Number.NEGATIVE_INFINITY;
@@ -1584,7 +1680,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
     }
     const existing = this.cachedAlarmAt;
-    if (existing !== null && existing <= guardedAt) return;
+    if (this.conversationCalls.waiting || (existing !== null && existing <= guardedAt)) return;
     try {
       await this.ctx.storage.setAlarm(guardedAt);
       this.cachedAlarmAt = guardedAt;
@@ -1624,7 +1720,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       if (handledAt !== undefined && at <= handledAt) return;
       add(source, at);
     };
-    add("owner_store", this.ownerStore().nextDeadline());
+    const ownerDeadlines = this.ownerStore().nextDeadlines();
+    add(OWNER_LIVE_SOURCE, ownerDeadlines.live);
+    for (const [kind, at] of ownerDeadlines.kinds) {
+      add(OWNER_JOB_SOURCE_PREFIX + kind, at);
+    }
     const watchers = this.devicesListWatchers();
     const watched = watchers.watched;
     for (const socket of this.sockets()) {
@@ -1681,13 +1781,17 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       this.loadAlarmRecentFires(now),
     ]);
     let recentFires = loadedRecentFires;
+    this.syncJobHolds(backoff, now);
+    const legacyHold = this.legacyOwnerHold(backoff, now);
+    const heldUntil = new Map<string, number>();
     const effectiveDeadlines = new Map<string, number>();
     for (const [source, rawAt] of sourceDeadlines) {
-      const held = backoff[source];
-      effectiveDeadlines.set(
-        source,
-        held !== undefined && held > now ? Math.max(rawAt, held) : rawAt,
+      const held = Math.max(
+        backoff[source] ?? Number.NEGATIVE_INFINITY,
+        isOwnerSource(source) ? legacyHold : Number.NEGATIVE_INFINITY,
       );
+      if (held > now) heldUntil.set(source, held);
+      effectiveDeadlines.set(source, held > now ? Math.max(rawAt, held) : rawAt);
     }
     if (this.cachedAlarmAt === undefined || options.afterAlarm) {
       this.cachedAlarmAt = await this.ctx.storage.getAlarm();
@@ -1699,6 +1803,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       await this.kvPut(ALARM_RECENT_FIRES_KEY, recentFires);
       const { streaks: storedStreaks, hadStoredValue: hadStoredStreaks } =
         await this.loadAlarmHotStreak();
+      const outcomes = this.ownerStore().takeJobOutcomes();
+      let anyWork = false;
+      for (const outcome of outcomes.values()) anyWork ||= outcome !== "loop";
+      const legacyStreak = this.legacyOwnerStreak(storedStreaks);
+      let objectLoop = false;
       const nextStreaks: AlarmHotStreakBySource = {};
       const nextBackoff: AlarmBackoffBySource = {};
       for (const [source, until] of Object.entries(backoff)) {
@@ -1712,10 +1821,60 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       for (const [source, effectiveAt] of effectiveDeadlines) {
         const isBackground = BACKGROUND_ALARM_SOURCES.has(source);
         const isHot = effectiveAt - now < ALARM_HOT_REARM_MS;
+        const kind = source.startsWith(OWNER_JOB_SOURCE_PREFIX)
+          ? source.slice(OWNER_JOB_SOURCE_PREFIX.length)
+          : null;
+        if (kind !== null && isHot && outcomes.get(kind) === "done") {
+          // Its runs finished without bringing the kind back soon: separate jobs coming due close
+          // together (one check per finished helper, say), not one job coming back.
+          continue;
+        }
+        if (kind !== null && isHot && outcomes.get(kind) === "progress") {
+          // It wrote rows or moved its payload cursor: a paging job moving on, not a loop. It keeps
+          // the alarm's 1 s minimum gap as its pace until it has paged for a long time in a row.
+          const runs = (storedStreaks[OWNER_PAGING_PREFIX + kind] ?? 0) + 1;
+          nextStreaks[OWNER_PAGING_PREFIX + kind] = runs;
+          if (runs >= OWNER_JOB_PAGING_LIMIT) {
+            const until = now + OWNER_JOB_PAGING_SLOW_MS;
+            effectiveDeadlines.set(source, Math.max(effectiveAt, until));
+            nextBackoff[source] = Math.max(nextBackoff[source] ?? 0, until);
+            if (runs % OWNER_JOB_PAGING_LIMIT === 0) {
+              log("warn", "owner_job_paging", {
+                ownerId: this.ownerId(),
+                kind,
+                runs,
+                stepMs: OWNER_JOB_PAGING_SLOW_MS,
+              });
+            }
+          }
+          continue;
+        }
+        const heldTill = heldUntil.get(source);
+        if (kind !== null && heldTill !== undefined && heldTill > now && !outcomes.has(kind)) {
+          // Held and not run on this wake: its streak and paging count stay as they are, even when
+          // the hold ends within the hot limit, so a slowed or backed-off kind is not reset.
+          const kept = storedStreaks[source];
+          if (kept !== undefined) nextStreaks[source] = kept;
+          const pages = storedStreaks[OWNER_PAGING_PREFIX + kind];
+          if (pages !== undefined) nextStreaks[OWNER_PAGING_PREFIX + kind] = pages;
+          continue;
+        }
+        if (!isHot) {
+          // Held back, not quiet: keep the streak so a looping kind that wakes again backs off
+          // further, and the paging count so a slowed paging kind stays slowed.
+          const held = heldUntil.get(source);
+          if (held !== undefined && held > now) {
+            const kept = storedStreaks[source];
+            if (kept !== undefined) nextStreaks[source] = kept;
+            const pages = kind !== null ? storedStreaks[OWNER_PAGING_PREFIX + kind] : undefined;
+            if (pages !== undefined) nextStreaks[OWNER_PAGING_PREFIX + kind!] = pages;
+          }
+        }
         let streakOver = 0;
         let sourceStreak = 0;
         if (isHot) {
-          sourceStreak = (storedStreaks[source] ?? 0) + 1;
+          sourceStreak =
+            (storedStreaks[source] ?? (isOwnerSource(source) ? legacyStreak : 0)) + 1;
           nextStreaks[source] = sourceStreak;
           const limit = isBackground
             ? ALARM_HOT_STREAK_LIMIT
@@ -1754,6 +1913,47 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           }
         }
       }
+      // The whole object: something due again within the hot limit, wake after wake, with no owner
+      // job making progress or finishing means several kinds spin together. Hold those due soon.
+      let soonest = Number.POSITIVE_INFINITY;
+      for (const at of effectiveDeadlines.values()) soonest = Math.min(soonest, at);
+      if (!anyWork && soonest - now < ALARM_HOT_REARM_MS) {
+        const objectStreak = (storedStreaks[OWNER_WAKE_SOURCE] ?? 0) + 1;
+        nextStreaks[OWNER_WAKE_SOURCE] = objectStreak;
+        const over = objectStreak - ALARM_OBJECT_HOT_STREAK_LIMIT;
+        if (over > 0) {
+          const until =
+            now + Math.min(ALARM_MAX_BACKOFF_MS, ALARM_MIN_DELAY_MS * 2 ** over);
+          let held = false;
+          for (const [source, effectiveAt] of effectiveDeadlines) {
+            if (!isOwnerSource(source) || effectiveAt - now >= ALARM_HOT_REARM_MS) continue;
+            held = true;
+            effectiveDeadlines.set(source, Math.max(effectiveAt, until));
+            nextBackoff[source] = Math.max(nextBackoff[source] ?? 0, until);
+            if (!loggedSources.includes(source)) loggedSources.push(source);
+          }
+          if (held) {
+            maxLoggedBackoffMs = Math.max(maxLoggedBackoffMs, until - now);
+            maxLoggedStreak = Math.max(maxLoggedStreak, objectStreak);
+            if ((over & (over - 1)) === 0) {
+              shouldLogHotLoop = true;
+              objectLoop = true;
+            }
+          }
+        }
+      }
+      // Mirror the owner sources under the legacy name, so a rollback keeps holding what is held.
+      let ownerHold = legacyHold;
+      let ownerStreak = 0;
+      for (const [source, until] of Object.entries(nextBackoff)) {
+        if (isOwnerSource(source)) ownerHold = Math.max(ownerHold, until);
+      }
+      for (const [source, streak] of Object.entries(nextStreaks)) {
+        if (isOwnerSource(source)) ownerStreak = Math.max(ownerStreak, streak);
+      }
+      if (ownerHold > now) nextBackoff[LEGACY_OWNER_STORE_SOURCE] = ownerHold;
+      else delete nextBackoff[LEGACY_OWNER_STORE_SOURCE];
+      if (ownerStreak > 0) nextStreaks[LEGACY_OWNER_STORE_SOURCE] = ownerStreak;
       if (Object.keys(nextStreaks).length > 0) {
         await this.kvPut(ALARM_HOT_STREAK_BY_SOURCE_KEY, nextStreaks);
       } else if (hadStoredStreaks) {
@@ -1766,6 +1966,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         await this.kvDelete([ALARM_BACKOFF_BY_SOURCE_KEY]);
       }
       this.alarmBackoffCache = nextBackoff;
+      this.syncJobHolds(nextBackoff, now);
       if (shouldLogHotLoop && loggedSources.length > 0) {
         log("error", "owner_alarm_hot_loop", {
           ownerId: this.ownerId(),
@@ -1773,6 +1974,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           recentFires: recentFires.length,
           backoffMs: maxLoggedBackoffMs,
           sources: loggedSources,
+          ...(objectLoop ? { scope: "object" } : {}),
         });
       }
     } else {
@@ -1795,6 +1997,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     if (options.preserveExisting === true && existingAlarm !== null) {
       next = Math.min(next, existingAlarm);
     }
+    // The pending conversation batch already armed the next alarm. Don't
+    // delete it or move it behind a housekeeping/backoff deadline.
+    if (this.conversationCalls.waiting) return;
     if (!Number.isFinite(next)) {
       if (existingAlarm !== null) {
         try {
@@ -1999,6 +2204,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     }
   }
 
+  protected abstract closedDispatch(id: string, executor?: PresenceAttachment): Promise<OwnerGateStatusResult>;
   abstract release(input: { turnId: string }): Promise<void>;
   abstract cancelDispatch(input: OwnerGateCancelInput): Promise<OwnerGateStatusResult>;
   protected abstract claimScheduledStart(row: DispatchRow): string | null;

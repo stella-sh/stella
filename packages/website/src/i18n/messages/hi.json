@@ -578,24 +578,6 @@
         "ai-for-emulation": "एम्युलेटर के लिए सबसे अच्छा AI",
         "ai-for-comfyui": "ComfyUI और लोकल AI के लिए सबसे अच्छा AI",
         "ai-for-fixing-your-pc": "PC ठीक करने के लिए सबसे अच्छा AI",
-        "free-autocropper-alternative": "AutoCropper का मुफ़्त विकल्प",
-        "skyrim-wabbajack-reuse-downloads": "अपने Wabbajack डाउनलोड बचाकर रखें",
-        "free-stitch-fiddle-alternative": "Stitch Fiddle का मुफ़्त विकल्प",
-        "free-autopod-alternative": "AutoPod का मुफ़्त विकल्प",
-        "free-paste-alternative": "Paste का मुफ़्त विकल्प",
-        "free-hazel-alternative": "Hazel का मुफ़्त विकल्प",
-        "free-freedom-alternative": "Freedom का मुफ़्त विकल्प",
-        "free-negative-lab-pro-alternative": "Negative Lab Pro का मुफ़्त विकल्प",
-        "ark-survival-evolved-stack-size-editor": "बिना मॉड के ARK में स्टैक साइज़ बदलें",
-        "free-medal-alternative": "Medal का मुफ़्त विकल्प",
-        "anbernic-retroarch-save-transfer": "Anbernic हैंडहेल्ड के बीच सेव ट्रांसफ़र करें",
-        "elden-ring-region-checklist": "Elden Ring के इलाकों की चेकलिस्ट",
-        "free-displayfusion-pro-alternative": "DisplayFusion Pro का मुफ़्त विकल्प",
-        "free-metadata-fixer-alternative": "Metadata Fixer का मुफ़्त विकल्प",
-        "free-restream-alternative": "Restream का मुफ़्त विकल्प",
-        "candle-wick-comparison-log": "मोमबत्ती की बाती का टेस्ट लॉग",
-        "free-sirv-spin-alternative": "Sirv Spin का मुफ़्त विकल्प",
-        "static-qr-label-sheets": "कभी एक्सपायर न होने वाले QR कोड",
         "ai-assistant-for-windows": "आपके PC पर काम करने वाली AI असिस्टेंट",
         "ai-assistant-for-mac": "आपका Mac चलाने वाली AI असिस्टेंट",
         "ai-assistant-for-linux": "Linux के लिए AI असिस्टेंट",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "stella आज़माएँ",
-        "plus": "ज़्यादा स्मार्ट stella",
-        "pro": "ज़्यादा स्मार्ट stella, ज़्यादा इस्तेमाल",
-        "max": "ज़्यादा स्मार्ट stella, सबसे ज़्यादा इस्तेमाल"
+        "plus": "ज़्यादा इस्तेमाल, साथ में क्लाउड टास्क और लाइव वॉइस",
+        "pro": "अधिक उपयोग",
+        "max": "सबसे ज़्यादा उपयोग"
       }
     },
     "pricePerMonth": "{price}/माह",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "ज़्यादा स्मार्ट Stella",
+        "tagline": "ज़्यादा इस्तेमाल, साथ में क्लाउड टास्क और लाइव वॉइस",
         "includes": [
           "Stella के मॉडल्स शामिल",
           "लाइव वॉइस शामिल",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "ज़्यादा स्मार्ट Stella, ज़्यादा इस्तेमाल",
+        "tagline": "अधिक उपयोग",
         "includes": [
           "Plus से {multiple}x इस्तेमाल",
           "एक साथ कई टास्क चलाएँ",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "ज़्यादा स्मार्ट Stella, सबसे ज़्यादा इस्तेमाल",
+        "tagline": "सबसे ज़्यादा उपयोग",
         "includes": [
           "Plus से {multiple}x इस्तेमाल",
           "Stella के मॉडल्स शामिल",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus, Pro और Max में क्या फ़र्क है?",
-          "a": "तीनों चैट में GPT-6.1 Terra और टास्क में DeepSeek V4.1 Flash चलाते हैं। Pro में Plus से 2.5 गुना इस्तेमाल मिलता है और एक साथ कई टास्क चलते हैं; Max में 5 गुना। बजट एक ही है, इसलिए आप चाहे जैसे इस्तेमाल करें, यह अनुपात वही रहता है।"
+          "a": "तीनों चैट और टास्क, दोनों में Muse Ember चलाते हैं। Pro में Plus से 2.5 गुना इस्तेमाल मिलता है और एक साथ कई टास्क चलते हैं; Max में 5 गुना। बजट एक ही है, इसलिए आप चाहे जैसे इस्तेमाल करें, यह अनुपात वही रहता है।"
         },
         {
           "q": "बजट में क्या-क्या आता है?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "लिमिट के पास पहुँचने पर क्या होता है?",
-          "a": "लिमिट रीसेट होने तक नई चैट हल्के मॉडल पर चली जाती हैं। 100% पर Stella तब तक रुक जाती है, या जारी रखने के लिए एक्स्ट्रा क्रेडिट जोड़ें।"
+          "a": "100% तक पहुँचने से पहले कुछ नहीं बदलता। उसके बाद लिमिट रीसेट होने तक Stella रुक जाती है, या जारी रखने के लिए एक्स्ट्रा क्रेडिट जोड़ें।"
         },
         {
           "q": "क्या मेरे अपने मॉडल्स इसमें गिने जाते हैं?",
@@ -832,7 +814,6 @@
       "runsOn": "इस पर चलता है",
       "code": "कोड",
       "onGitHub": "GitHub पर {name}",
-      "board": "हर मापा गया रन, Stella का और बाकी सबका, <link>gomodel.ai</link> पर है।",
       "core": "stella-qwen4 को छोड़कर सभी <link>libstella</link> पर बने हैं, जो हमारा साझा ओपन-सोर्स CUDA कोर है।",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "अगर मेरे पास Claude प्लान नहीं है तो?",
-          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) एक ही प्लान में Stella का ज़्यादा स्मार्ट मॉडल देता है।"
+          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) Stella के अपने AI का ज़्यादा इस्तेमाल देता है, साथ में क्लाउड टास्क और लाइव वॉइस।"
         },
         {
           "q": "क्या Stella मुफ़्त है?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "अगर मेरे पास ChatGPT प्लान नहीं है तो?",
-          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) एक ही प्लान में Stella का ज़्यादा स्मार्ट मॉडल देता है।"
+          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) Stella के अपने AI का ज़्यादा इस्तेमाल देता है, साथ में क्लाउड टास्क और लाइव वॉइस।"
         },
         {
           "q": "क्या Stella मुफ़्त है?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "अगर मेरे पास Gemini प्लान नहीं है तो?",
-          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) एक ही प्लान में Stella का ज़्यादा स्मार्ट मॉडल देता है।"
+          "a": "Stella के अपने मॉडल पर एक छोटे मुफ़्त ट्रायल से शुरू करें। ChatGPT, Claude या Gemini प्लान के बिना आगे बढ़ने के लिए, [Stella Plus](/pricing) Stella के अपने AI का ज़्यादा इस्तेमाल देता है, साथ में क्लाउड टास्क और लाइव वॉइस।"
         },
         {
           "q": "क्या Stella मुफ़्त है?",

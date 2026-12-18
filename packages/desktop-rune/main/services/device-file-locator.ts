@@ -59,7 +59,7 @@ export const createDeviceFileLocator = (deps: Deps): DeviceFileLocator => {
 
   const call = async <T>(name: string, args: unknown): Promise<T> => {
     const baseUrl = deps.getBackendUrl()?.trim().replace(/\/+$/, "");
-    const token = await deps.getAuthToken().catch(() => null);
+    const token = await deps.getAuthToken();
     if (!baseUrl || !token) throw new Error(t("desktop.deviceFiles.signedOut"));
     const response = await fetchImpl(`${baseUrl}${rpcPath(name)}`, {
       method: "POST",

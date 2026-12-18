@@ -6,6 +6,7 @@ import {
 } from "@stella/contracts/backend/shared-client";
 import type {
   ClaudeLocalLogin,
+  EngineCalls,
   EngineSettings,
 } from "@stella/contracts/backend/engines";
 import { callRuntimeAppService } from "./runtime-app-services.js";
@@ -71,6 +72,12 @@ export class EngineAccountAccess {
     const client = this.ensureClient();
     if (!client || !this.subject) throw new Error("Sign in to Stella first.");
     await client.call("engines.reportClaudeLogins", args);
+  }
+
+  async reportPlanReadings(args: EngineCalls["engines.reportPlanReadings"]["args"]): Promise<void> {
+    const client = this.ensureClient();
+    if (!client || !this.subject) return;
+    await client.call("engines.reportPlanReadings", args);
   }
 
   chatGptRegistration(clientId: string): { email?: string; name?: string } | null {

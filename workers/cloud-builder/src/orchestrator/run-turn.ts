@@ -1,16 +1,22 @@
 import { gpuRentalsAvailable } from "../gpu/settings.js";
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
 import {
+  MODEL_UNAVAILABLE_CODE,
+  STELLA_COULDNT_ANSWER_MESSAGE,
   executionMismatchText,
   modelUnavailableNotice,
 } from "@stella/contracts/gateway/model-unavailable";
 import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
+import { noteCutOffs } from "./cut-off-asks.js";
 import {
   BILLING_UNAVAILABLE_CODE,
   BILLING_UNAVAILABLE_MESSAGE,
   STELLA_USAGE_LIMIT_CODE,
   STELLA_USAGE_LIMIT_MESSAGES,
+  markStellaGatewayRefusal,
+  markStellaUsageLimit,
+  type StellaUsageLimit,
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
@@ -53,6 +59,7 @@ import {
   nativeSubscriptionLimitNotice,
   byokRejectionNotice,
   GATEWAY_BYOK_REJECTION_HEADER,
+  budgetRequiredMicroCents,
 } from "@stella/contracts/gateway/api";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { getProviderDisplayName } from "@stella/contracts/provider-display";
@@ -142,11 +149,45 @@ const TIER_PAUSED_NOTICE =
   "Stella's models are paused for your plan right now. Upgrade to keep going, or try again later.";
 const TURN_BUDGET_SPENT_NOTICE =
   "This reply reached its spending limit before it finished. Send a message to continue.";
+const ALLOWANCE_IN_USE_NOTICE =
+  "Other work you have running is using what's left of your allowance. Try again when it finishes.";
+
+const TOO_MUCH_AT_ONCE_NOTICE =
+  "Your account has too much running at once. Wait a minute, then send your message again.";
+
+// Clients show the saved model error: an allowance limit by its mark, and any other plain sentence
+// under the code below. Every other refusal body would reach the person as raw JSON.
+const refusalResponse = (code: string, message: string): Response =>
+  Response.json({ error: { code, message, retryable: false } }, { status: 402 });
+
+// Keeps the 429, which the engine retries by itself before the person sees anything.
+const plainBusy = async (response: Response): Promise<Response> => {
+  const body = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+  const code = body?.error?.code;
+  const message =
+    code === "rate_limited" || code === "concurrency_limit" ? TOO_MUCH_AT_ONCE_NOTICE : STELLA_COULDNT_ANSWER_MESSAGE;
+  const retryAfter = response.headers.get("retry-after");
+  return Response.json(
+    { error: { code: MODEL_UNAVAILABLE_CODE, message, retryable: true } },
+    { status: 429, ...(retryAfter ? { headers: { "retry-after": retryAfter } } : {}) },
+  );
+};
+
+const plainRefusal = async (response: Response, requestUrl: string, notice: string): Promise<Response> => {
+  const marked = await markStellaGatewayRefusal(response, requestUrl);
+  if (marked !== response) return marked;
+  if (response.status === 429) return plainBusy(response);
+  if (response.status !== 402) return response;
+  void response.body?.cancel().catch(() => undefined);
+  return refusalResponse(MODEL_UNAVAILABLE_CODE, notice);
+};
 
 export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
   protected async planRefusalNotice(
     turn: ChatTurnRequest,
     refusal: GatewayPlanRefusal,
+    callLimit?: StellaUsageLimit,
+    callNotice = TURN_BUDGET_SPENT_NOTICE,
   ): Promise<PlanRefusalNotice> {
     const snapshot = await this.ownerGateSnapshot(turn.ownerId).catch(
       (error: unknown) => {
@@ -161,17 +202,18 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       turnId: turn.turnId,
       conversationId: turn.conversationId,
       refusal,
-      usageLimit: snapshot?.usageLimit?.reason ?? null,
+      usageLimit: (callLimit ?? snapshot?.usageLimit)?.reason ?? null,
       billingUnavailable: snapshot?.billingUnavailable === true,
     });
     if (snapshot?.billingUnavailable) {
       return { message: BILLING_UNAVAILABLE_MESSAGE, code: BILLING_UNAVAILABLE_CODE };
     }
-    if (snapshot?.usageLimit) {
+    const usageLimit = callLimit ?? snapshot?.usageLimit;
+    if (usageLimit) {
       return {
-        message: snapshot.usageLimit.message,
+        message: usageLimit.message,
         code: STELLA_USAGE_LIMIT_CODE,
-        reason: snapshot.usageLimit.reason,
+        reason: usageLimit.reason,
       };
     }
     if (refusal === "tier_paused") {
@@ -188,7 +230,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         reason: "plan_limit",
       };
     }
-    return { message: TURN_BUDGET_SPENT_NOTICE };
+    return { message: callNotice };
   }
 
   protected async journalStoppedPrompt(turn: ChatTurnRequest): Promise<void> {
@@ -506,6 +548,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     let subscriptionLimitNotice: string | undefined;
     let providerRejection: string | undefined;
     let gatewayRefusal: GatewayPlanRefusal | undefined;
+    let callLimit: StellaUsageLimit | undefined;
+    let callNotice: string | undefined;
     try {
       await assertExactTurnActive();
       this.current = {
@@ -583,7 +627,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         persistedModel.capability.expiresAt > watchdogAt + 60_000
           ? persistedModel.capability
           : undefined;
-      const turnCapability = reusedModel ?? minted;
+      let turnCapability = reusedModel ?? minted;
       if (!reusedModel) {
         await this.putTurnState({
           [CHAT_TURN_MODEL_CAPABILITY_KEY]: {
@@ -764,13 +808,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
                   if (activeGrant) activeGrant.assertValid();
                   else {
                     const policyStartedAt = performance.now();
+                    const generation = turn.ownerPurgeGeneration;
+                    const leaseId = turn.ownerPurgeLeaseId;
                     await requireCloudContext(
                       "agent_home_memory",
-                      this.ownerGate(turn.ownerId).assertMemoryPolicy(
-                        memoryPreference,
-                        turn.ownerPurgeGeneration,
-                        turn.ownerPurgeLeaseId,
-                        turn.turnId,
+                      this.depthRecovery.run("turn-policy", () =>
+                        this.ownerGate(turn.ownerId).assertMemoryPolicy(memoryPreference, generation, leaseId, turn.turnId),
                       ),
                     );
                     log("info", "chat_model_dispatch_prepared", {
@@ -826,7 +869,59 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             throw error;
           }
         };
-        return execute(request);
+        if (executionSelection.engine !== "stella") return execute(request);
+        // A turn starts with a share of the allowance. A long conversation can need more than that
+        // for one call, so a refusal asks for a share that covers the call and sends it again.
+        const current = (value: Request): Request => {
+          const headers = new Headers(value.headers);
+          headers.set("authorization", `Bearer ${turnCapability.token}`);
+          return new Request(value, { headers });
+        };
+        const again = request.clone();
+        const response = await execute(current(request));
+        const required =
+          response.status === 402
+            ? budgetRequiredMicroCents(await response.clone().json().catch(() => null))
+            : undefined;
+        if (required === undefined) {
+          void again.body?.cancel().catch(() => undefined);
+          return plainRefusal(response, request.url, TURN_BUDGET_SPENT_NOTICE);
+        }
+        const growth = await this.ownerGate(turn.ownerId)
+          .growTurnBudget({ turnId: turn.turnId, minimumMicroCents: required })
+          .catch((error: unknown) => {
+            log("error", "chat_turn_budget_growth_failed", { turnId: turn.turnId, message: errorMessage(error) });
+            return undefined;
+          });
+        if (!growth || growth.budgetMicroCents <= 0) {
+          void again.body?.cancel().catch(() => undefined);
+          callLimit = growth?.usageLimit;
+          callNotice = growth?.heldByOthers ? ALLOWANCE_IN_USE_NOTICE : STELLA_COULDNT_ANSWER_MESSAGE;
+          if (!callLimit) return plainRefusal(response, request.url, callNotice);
+          void response.body?.cancel().catch(() => undefined);
+          return refusalResponse(STELLA_USAGE_LIMIT_CODE, markStellaUsageLimit(callLimit.reason, callLimit.message));
+        }
+        callLimit = undefined;
+        callNotice = undefined;
+        void response.body?.cancel().catch(() => undefined);
+        turnCapability = await mintOrchestratorTurnCapability(
+          this.env,
+          { ...turn, budgetMicroCents: growth.budgetMicroCents },
+          executionSelection,
+        );
+        await this.putTurnState({
+          [CHAT_TURN_MODEL_CAPABILITY_KEY]: {
+            turnId: turn.turnId,
+            capability: turnCapability,
+          } satisfies PersistedChatTurnModelCapability,
+        });
+        gatewayRefusal = undefined;
+        log("info", "chat_turn_budget_grown", {
+          turnId: turn.turnId,
+          requiredMicroCents: required,
+          budgetMicroCents: growth.budgetMicroCents,
+        });
+        return plainRefusal(await execute(current(again)), request.url, TURN_BUDGET_SPENT_NOTICE);
       };
       return await this.runPiTurn({
         turn,
@@ -850,7 +945,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const contextFailure = cloudContextFailure(error);
       const planNotice =
         !contextFailure && gatewayRefusal
-          ? await this.planRefusalNotice(turn, gatewayRefusal)
+          ? await this.planRefusalNotice(turn, gatewayRefusal, callLimit, callNotice)
           : undefined;
       const safeguard =
         error instanceof SafeguardBlockedError ? error.info : undefined;
@@ -1232,6 +1327,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       const { root } = await runtime.open();
       const stamp = await clockStamp(root, Date.now(), turn.timeZone, context);
       const away = presenceAwayLine(presence, Date.now());
+      const waiting = !turn.hiddenMessage && sharesUserChat(turn) ? waitingReportsLine(this.waitingReportLabels()) : undefined;
+      const cutOff = !turn.hiddenMessage && sharesUserChat(turn) ? await noteCutOffs(this.ctx.storage, turn.turnId) : undefined;
       const text = turn.hiddenMessage
         ? report.prompt
         : `${report.prompt.replace(/\s+$/u, "")}\n\n${formatMessageRefTag(promptSeq)}`;
@@ -1245,6 +1342,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             { type: "text", text, ...(turn.hiddenMessage ? hidden : {}) },
             ...(stamp ? [{ type: "text" as const, text: stamp, ...hidden }] : []),
             ...(away ? [{ type: "text" as const, text: wrapSystemReminder(away), ...hidden }] : []),
+            ...(waiting ? [{ type: "text" as const, text: wrapSystemReminder(waiting), ...hidden }] : []),
+            ...(cutOff ? [{ type: "text" as const, text: wrapSystemReminder(cutOff), ...hidden }] : []),
             ...(turn.context?.text
               ? [{ type: "text" as const, text: turn.context.text, ...hidden }]
               : []),
@@ -1402,3 +1501,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     }
   }
 }
+
+const WAITING_REPORT_NAMES = 8;
+/** One hidden line when helper reports arrived but are answered after this message. */
+const waitingReportsLine = (labels: readonly string[]): string | undefined => {
+  if (labels.length === 0) return undefined;
+  const named = labels.slice(0, WAITING_REPORT_NAMES).join("; ");
+  const more = labels.length > WAITING_REPORT_NAMES ? `, and ${labels.length - WAITING_REPORT_NAMES} more` : "";
+  return `${labels.length} helper report${labels.length === 1 ? " has" : "s have"} arrived and will each be answered right after this message, so their text isn't in this conversation yet: ${named}${more}.`;
+};

@@ -626,7 +626,7 @@ function PlanSection({
   };
 
   return (
-    <Section id="plan" title="Choose your plan" lede="Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.">
+    <Section id="plan" title="Choose your plan" lede="Every paid plan includes cloud tasks, live voice, and image, video, music and 3D. Pro and Max give you more use.">
       <div className="billing-plans" role="list">
         {PLAN_ORDER.map((id) => {
           const def = PLAN_CATALOG[id];

@@ -1,3 +1,4 @@
+import { ConversationCalls } from "../conversation-calls.js";
 import { AGENT_STOPPED_REASON, isAgentStopReason } from "@stella/contracts/agent-status";
 import { isManagedModelAudience } from "@stella/contracts/gateway/capability";
 import { DurableObject } from "cloudflare:workers";
@@ -56,16 +57,17 @@ import {
   handleOrchestratorTurnStatus,
 } from "./terminal-delivery.js";
 import { handleTurnBroker } from "./turn-broker.js";
-import { eraseThreadSessionForDeletion } from "./erase-session.js";
+import { canArchiveForDeletion, eraseThreadSessionForDeletion } from "./erase-session.js";
 
 export class BuildSessionObject extends DurableObject<Env> {
+  private readonly conversationCalls = new ConversationCalls(this.ctx);
   private readonly host: BuildSessionInternals;
   private readonly adoption: Promise<void>;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     configureThreadTranscriptCrypto(ctx.storage.sql, storageKeks(env));
-    this.host = createBuildSessionHost(ctx, env);
+    this.host = createBuildSessionHost(ctx, this.conversationCalls.bind(env));
     this.adoption = adoptRunningAgentTurn(this.host).catch((error) => {
       log("error", "agent_turn_adoption_check_failed", {
         message: errorMessage(error),
@@ -80,6 +82,13 @@ export class BuildSessionObject extends DurableObject<Env> {
   private alarmsRunning = 0;
 
   async alarm(): Promise<void> {
+    await this.conversationCalls.alarm(
+      () => this.runDurabilityAlarm(),
+      () => this.host.scheduleDurabilityAlarm(),
+    );
+  }
+
+  private async runDurabilityAlarm(): Promise<void> {
     this.alarmsRunning += 1;
     try {
       await this.runAlarm();
@@ -109,6 +118,9 @@ export class BuildSessionObject extends DurableObject<Env> {
     }
     if (request.method !== "POST") {
       return json({ error: "Method not allowed." }, 405);
+    }
+    if (url.pathname === "/can-archive-for-deletion") {
+      return await canArchiveForDeletion(this.host, request);
     }
     if (url.pathname === "/warm") {
       return json({ warmed: true });

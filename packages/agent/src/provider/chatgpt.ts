@@ -1,3 +1,5 @@
+import { markTakesJsonPieces, takesJsonPieces } from "@stella/provider-http/json-pieces.ts";
+import { requestRoute, type StellaRequestRoute } from "./request-route.ts";
 import { splitFastMode } from "@stella/contracts/agent-engine";
 import { raceAbort } from "./credential-abort.ts";
 import {
@@ -24,7 +26,7 @@ const TRANSPORT_PLACEHOLDER_KEY = "stella-chatgpt-plan";
 
 export type ChatGptTransport = {
   baseUrl: string;
-  fetch(request: Request, route: { sessionId?: string }): Promise<Response>;
+  fetch(input: string | Request, init: RequestInit | undefined, route: StellaRequestRoute): Promise<Response>;
 };
 
 export const chatGptModel = (key: string): Model<"openai-responses"> | undefined => {
@@ -225,24 +227,28 @@ export function chatGptProvider(options: {
     return out;
   };
   const asOpenAI = <M extends Model<Api>>(model: M): M => ({ ...model, id: splitFastMode(model.id).reference, provider: "openai", baseUrl: OPENAI_BASE_URL });
-  const routed = (sessionId: string | undefined): typeof fetch | undefined =>
-    transport
-      ? (((input: string | URL | Request, init?: RequestInit) => {
-          const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-          const url = transport.baseUrl.replace(/\/+$/, "") + request.url.slice(OPENAI_BASE_URL.length);
-          return transport.fetch(new Request(url, request), sessionId ? { sessionId } : {});
-        }) as typeof fetch)
-      : undefined;
+  const routed = (route: StellaRequestRoute): typeof fetch | undefined => {
+    if (!transport) return undefined;
+    const send = ((input: string | URL | Request, init?: RequestInit) => {
+      const request = input instanceof Request ? new Request(input, init) : undefined;
+      const url = transport.baseUrl.replace(/\/+$/, "") + (request?.url ?? String(input)).slice(OPENAI_BASE_URL.length);
+      // The body stays what the SDK wrote, one string or pieces still to be written: a Request would hold a second copy of it.
+      return request ? transport.fetch(new Request(url, request), undefined, route) : transport.fetch(url, init, route);
+    }) as typeof fetch;
+    return takesJsonPieces(transport.fetch) ? markTakesJsonPieces(send) : send;
+  };
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
     options: O | undefined,
     key: string,
   ): O => {
-    const fetch = routed(options?.sessionId);
+    let sentBody: unknown;
+    const fetch = routed(requestRoute(options, () => sentBody));
     const given = options?.onPayload;
     const onPayload: PayloadHook = async (payload, model) => {
       const next = given ? ((await given(payload, model)) ?? payload) : payload;
       const body = withPlanWebSearch(next);
-      return splitFastMode(key).fastMode && body && typeof body === "object" ? { ...body, service_tier: "priority" } : body;
+      sentBody = splitFastMode(key).fastMode && body && typeof body === "object" ? { ...body, service_tier: "priority" } : body;
+      return sentBody;
     };
     return { ...options, ...(fetch ? { fetch } : {}), onPayload } as O;
   };

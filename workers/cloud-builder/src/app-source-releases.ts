@@ -22,6 +22,14 @@ const RELEASES_CACHE_CONTROL_FULL = "public, max-age=60";
 const RELEASES_CACHED_AT_HEADER = "x-stella-cached-at";
 const RELEASE_TIMES_KEPT = 60;
 const RELEASE_TRAILER = /^Stella-Release:\s*(\S+)\s*$/mu;
+// A new version is told to connected desktops a few at a time. Each one fetches from the one upstream repo as soon as
+// it hears, and an Artifacts repo shares its work across the fetches in flight and fails every request still running
+// at 60 s: on a copy of production upstream, 16 desktops fetching #115 at once all finished in 30 s, 40 at once had 35
+// fail with HTTP 500 at 61 s. Production told 60-84 desktops at once, so from Dec 15 every release failed 188-484
+// fetches for 5-26 minutes, each failure retried by every desktop at once. 6 every 15 s keeps about a dozen in flight.
+const ROLLOUT_WAVE = 6;
+const ROLLOUT_INTERVAL_MS = 15_000;
+const ROLLOUT_KEY = "rollout";
 
 type Versions = { main: string | null; rune: string | null };
 type Upstream = Versions & { release: Versions };
@@ -29,7 +37,10 @@ type PublishedRecord = { version: string | null; versions?: Versions; checkedAt:
 
 type ReleasesSnapshot = { body: string; etag: string };
 type TimedReleasesSnapshot = ReleasesSnapshot & { expiresAt: number };
-type SocketAttachment = { closed?: boolean };
+// `told`: the rollout this desktop has been told (absent = connected before rollouts were tracked).
+type SocketAttachment = { closed?: boolean; told?: number };
+// `seq` counts version changes; `held` is the frame desktops that haven't been told yet still see, until `done`.
+type Rollout = { seq: number; held: string | null; done: boolean };
 
 const encoder = new TextEncoder();
 
@@ -87,13 +98,28 @@ const isSocketClosed = (socket: WebSocket): boolean => {
   }
 };
 
-const markSocketClosed = (socket: WebSocket): void => {
+const attachmentOf = (socket: WebSocket): SocketAttachment => {
+  try {
+    const value = (
+      socket as WebSocket & { deserializeAttachment?: () => unknown }
+    ).deserializeAttachment?.() as SocketAttachment | null | undefined;
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+};
+
+const attach = (socket: WebSocket, value: SocketAttachment): void => {
   try {
     (
       socket as WebSocket & { serializeAttachment?: (value: unknown) => void }
-    ).serializeAttachment?.({ closed: true } satisfies SocketAttachment);
+    ).serializeAttachment?.(value);
   } catch {
   }
+};
+
+const markSocketClosed = (socket: WebSocket): void => {
+  attach(socket, { ...attachmentOf(socket), closed: true });
 };
 
 export class AppReleaseChannel extends DurableObject<Env> {
@@ -105,6 +131,8 @@ export class AppReleaseChannel extends DurableObject<Env> {
   private lastCheckFailedAt = 0;
   private cachedFrame: string | null = null;
   private cachedReleases: ReleasesSnapshot | null = null;
+  private rolloutRead = false;
+  private rollout: Rollout | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -134,7 +162,15 @@ export class AppReleaseChannel extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
-    if (record) server.send(this.cachedFrame ?? frame(record));
+    const rollout = this.rolloutState();
+    if (rollout && !rollout.done && rollout.held) {
+      // Mid-rollout (a reconnect after a deploy, a desktop starting): what it already had, and its turn in a wave.
+      server.send(rollout.held);
+      attach(server, { told: rollout.seq - 1 });
+    } else {
+      if (record) server.send(this.cachedFrame ?? frame(record));
+      attach(server, { told: rollout?.seq ?? 0 });
+    }
     const now = Date.now();
     if (
       !this.checking &&
@@ -196,6 +232,7 @@ export class AppReleaseChannel extends DurableObject<Env> {
       const versions: Versions = { main: upstream.main, rune: upstream.rune };
       const version = versions.main;
       const before = previous ? versionsOf(previous) : { main: null, rune: null };
+      const previousFrame = previous ? (this.cachedFrame ?? frame(previous)) : null;
       let releases = previous?.releases ?? {};
       let releasesChanged = false;
       if (previous) {
@@ -226,21 +263,14 @@ export class AppReleaseChannel extends DurableObject<Env> {
       }
 
       if (versionsChanged) {
-        const payload = this.cachedFrame ?? frame(next);
-        const sockets = this.ctx.getWebSockets();
-        let sent = 0;
-        for (const socket of sockets) {
-          if (isSocketClosed(socket)) continue;
-          try {
-            socket.send(payload);
-            sent += 1;
-          } catch {
-          }
-        }
+        const rollout: Rollout = { seq: (this.rolloutState()?.seq ?? 0) + 1, held: previousFrame, done: false };
+        this.saveRollout(rollout);
+        const { told, waiting } = await this.tellWave();
         log("info", "app_source_release_published", {
           version,
           previous: previous?.version ?? null,
-          sockets: sent,
+          sockets: told + waiting,
+          told,
         });
       }
       return next;
@@ -279,6 +309,58 @@ export class AppReleaseChannel extends DurableObject<Env> {
     } finally {
       (repo as unknown as { [Symbol.dispose]?: () => void })[Symbol.dispose]?.();
     }
+  }
+
+  private rolloutState(): Rollout | null {
+    if (!this.rolloutRead) {
+      this.rollout = this.ctx.storage.kv.get<Rollout>(ROLLOUT_KEY) ?? null;
+      this.rolloutRead = true;
+    }
+    return this.rollout;
+  }
+
+  private saveRollout(rollout: Rollout) {
+    this.rollout = rollout;
+    this.rolloutRead = true;
+    this.ctx.storage.kv.put(ROLLOUT_KEY, rollout);
+  }
+
+  /** Tells the next few desktops that haven't heard of the current version yet, and books the next wave. */
+  private async tellWave(): Promise<{ told: number; waiting: number }> {
+    const rollout = this.rolloutState();
+    const record = this.record();
+    if (!rollout || rollout.done || !record) return { told: 0, waiting: 0 };
+    const payload = this.cachedFrame ?? frame(record);
+    const waiting = this.ctx
+      .getWebSockets()
+      .filter((socket) => !isSocketClosed(socket) && (attachmentOf(socket).told ?? -1) < rollout.seq);
+    // A different few first each time, so no desktop is always the last to hear.
+    for (let i = waiting.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [waiting[i], waiting[j]] = [waiting[j]!, waiting[i]!];
+    }
+    const wave = waiting.slice(0, ROLLOUT_WAVE);
+    let told = 0;
+    for (const socket of wave) {
+      attach(socket, { ...attachmentOf(socket), told: rollout.seq });
+      try {
+        socket.send(payload);
+        told += 1;
+      } catch {
+      }
+    }
+    const left = waiting.length - wave.length;
+    if (left > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + ROLLOUT_INTERVAL_MS);
+    } else {
+      this.saveRollout({ ...rollout, held: null, done: true });
+      log("info", "app_source_release_rolled_out", { seq: rollout.seq });
+    }
+    return { told, waiting: left };
+  }
+
+  async alarm(): Promise<void> {
+    await this.tellWave();
   }
 
   webSocketMessage(): void {

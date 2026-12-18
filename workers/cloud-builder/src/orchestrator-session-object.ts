@@ -44,6 +44,7 @@ export type { ChatTurnRequest } from "./orchestrator/types.js";
 export class OrchestratorSessionObject extends OrchestratorTurnStart {
   async ready(): Promise<void> {
     await this.readerReady;
+    await this.restorePiHandoffs();
   }
 
   async prepareCloudChatReader(): Promise<string> {
@@ -55,6 +56,8 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
   }
 
   async alarm(): Promise<void> {
+    this.depthRecovery.resume();
+    this.ctx.waitUntil(this.drainPiHandoffs());
     try {
       await this.conversationAlarm();
     } finally {
@@ -70,6 +73,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       await this.searchVocabBackfill().catch((error: unknown) => {
         log("error", "journal_search_vocab_backfill_failed", { message: errorMessage(error) });
       });
+      await this.depthRecovery.rearm();
     }
   }
 
@@ -369,7 +373,7 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       return json({ ok: true }, 202);
     }
     if (url.pathname === AGENT_REPORT_TARGET_PATH) {
-      return this.handleAgentReportTarget(request);
+      return await this.handleAgentReportTarget(request);
     }
     if (url.pathname === CONVERSATION_BACKGROUND_TURNS_PATH) {
       return this.handleBackgroundTurns(request);

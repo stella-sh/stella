@@ -15,6 +15,7 @@ import {
   type LiveRowsSnapshot,
 } from "@stella/contracts/backend/live-patch";
 import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import { prepareDormant, mayHaveDormant } from './dormant-threads.js';
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
 import {
@@ -60,6 +61,12 @@ const LIVE_REAUTH_LEAD_MS = 2 * 60_000;
 const LIVE_REAUTH_RETRY_BASE_MS = 5_000;
 const LIVE_REAUTH_RETRY_MAX_MS = 60_000;
 const JOB_BATCH = 32;
+/** The gate's ALARM_HOT_REARM_MS: a job that brings its own kind back sooner keeps that kind hot. */
+const JOB_SOON_MS = 2_000;
+export type JobOutcome = "progress" | "loop" | "done";
+const JOB_OUTCOME_RANK: Record<JobOutcome, number> = { done: 0, loop: 1, progress: 2 };
+/** What one job run did, watched through its own context. */
+type JobRunWatch = { kind: string; id: string; now: number; rows: number; jobs: boolean; soon: boolean };
 // A dispatch can re-enter this gate through a session and its sandbox. A long
 // serial drain can inherit that nested Workers request chain, even in waitUntil.
 // Leave burst overflow in owner_jobs for a fresh invocation (normally the alarm).
@@ -69,7 +76,7 @@ const JOB_MAX_PASSES = 16;
 const FLUSH_COALESCE_MS = 250;
 const FAST_FLUSH_COALESCE_MS = 50;
 const IMMEDIATE_FLUSH_TABLES = new Set(["agent_report_outbox"]);
-const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions"]);
+const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions", "catalog_routes"]);
 const CLOCK_VIEW_REFRESH_MS = 30_000;
 const FLUSH_LOG_ROWS = 1_000;
 const QUERY_TABLES_CACHE_MAX = 4_096;
@@ -78,6 +85,20 @@ const SQL_BIND_LIMIT = 100;
 const SQL_BINDS_NEAR_LIMIT = 80;
 const sqlHead = (query: string): string => query.replace(/\s+/gu, " ").trim().slice(0, 160);
 const JOB_DEFAULT_MAX_ATTEMPTS = 20;
+/** Owner job kinds that act for the account; a closed account drops them (see dropJobsOfClosedAccount). */
+const ACTING_JOBS = [
+  ...["agentReports.", "agentThreads.", "schedules.", "email."].map((prefix) => `kind LIKE '${prefix}%'`),
+  `kind IN (${[
+    "devices.pushDigest",
+    "device-offline.check",
+    "presence.returned",
+    "alwaysOn.reflection",
+    "home.memoryUpkeep",
+    "home.repeatedAsks",
+    "conversations.welcome",
+    "media.poll",
+  ].map((kind) => `'${kind}'`).join(", ")})`,
+].join(" OR ");
 const PLATFORM_READY_MARKER = "platform.ready-v1";
 const JOB_MAX_BACKOFF_MS = 60 * 60_000;
 const JOB_RETRY_BASE_MS = 5_000;
@@ -182,6 +203,11 @@ const INITIAL_NON_VIEW_TABLES = [
   "agent_message_receipts",
   "agent_teammate_waits",
   "drive_uploads",
+  "catalog_enabled",
+  "catalog_grants",
+  "catalog_copy",
+  "catalog_edits",
+  "catalog_retired",
 ] as const;
 
 const CREATED_RELATION = /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
@@ -665,7 +691,7 @@ export class OwnerStore {
     this.log("info", "sql_binds_near_limit", { count, limit: SQL_BIND_LIMIT, statement });
   }
 
-  private reader(): OwnerDb {
+  private reader(written?: JobRunWatch): OwnerDb {
     const sql = this.sql;
     return {
       all: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => {
@@ -678,12 +704,23 @@ export class OwnerStore {
       },
       run: (query: string, ...params: SqlValue[]) => {
         this.checkBinds(query, params.length);
-        sql.exec(query, ...params);
+        const rows = sql.exec(query, ...params).rowsWritten;
         this.noteWrite(query, params);
+        if (written) {
+          if (rows > 0 && !this.writesOnlyJobs(query)) written.rows += rows;
+          const targets = this.writeTables.get(query);
+          if (targets === null || targets?.includes("owner_jobs")) written.jobs = true;
+        }
       },
       transaction: <T>(fn: () => T): T => this.transaction(fn),
       memory: this.memory,
     };
+  }
+
+  /** A job rescheduling itself is not progress by itself; anything else it writes is. */
+  private writesOnlyJobs(query: string): boolean {
+    const targets = this.writeTables.get(query);
+    return Array.isArray(targets) && targets.length > 0 && targets.every((table) => table === "owner_jobs");
   }
 
   private noteWrite(query: string, params: readonly SqlValue[] = []): void {
@@ -896,6 +933,14 @@ export class OwnerStore {
 
   hasDueJob(now = Date.now()): boolean {
     this.ensureSchema();
+    const held = this.heldJobKinds(now);
+    if (held === null) return false;
+    if (held.size > 0) {
+      for (const [kind, at] of this.kindDeadlines()) {
+        if (at <= now && !held.has(kind)) return true;
+      }
+      return false;
+    }
     const first = this.sql
       .exec<{ id: string }>(
         "SELECT id FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?",
@@ -987,11 +1032,19 @@ export class OwnerStore {
     };
   }
 
-  private jobs(): OwnerJobs {
+  private jobs(watch?: JobRunWatch): OwnerJobs {
     return {
       schedule: (kind, runAt, payload, options) => {
         if (!this.registry.jobs.has(kind)) {
           throw new Error(`Unknown owner job kind ${kind}.`);
+        }
+        if (
+          watch &&
+          kind === watch.kind &&
+          options?.id !== watch.id &&
+          Math.floor(runAt) < watch.now + JOB_SOON_MS
+        ) {
+          watch.soon = true;
         }
         const id = options?.id ?? crypto.randomUUID();
         const scheduledAt = Math.max(0, Math.floor(runAt));
@@ -1023,15 +1076,20 @@ export class OwnerStore {
     };
   }
 
-  context(caller: OwnerCaller | null, now = Date.now(), client?: OwnerClient): OwnerContext {
+  context(
+    caller: OwnerCaller | null,
+    now = Date.now(),
+    client?: OwnerClient,
+    written?: JobRunWatch,
+  ): OwnerContext {
     this.ensureSchema();
     return {
       ...(client ? { client } : {}),
       ownerId: this.ownerIdOf(),
       host: this.host,
       caller,
-      db: this.reader(),
-      jobs: this.jobs(),
+      db: this.reader(written),
+      jobs: this.jobs(written),
       env: this.env,
       storage: this.ctx.storage,
       waitUntil: (promise) => this.ctx.waitUntil(promise),
@@ -1059,6 +1117,8 @@ export class OwnerStore {
       }
       const parsed = def.parse(args ?? {});
       const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const wake = prepareDormant(ctx, name, parsed);
+      if (wake) await wake;
       const value = await def.handler(ctx, parsed as never);
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1096,6 +1156,8 @@ export class OwnerStore {
     }
     try {
       const ctx = fenceSavedWrite(this.context(null), name, args);
+      const wake = prepareDormant(ctx, name, args);
+      if (wake) await wake;
       const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
       return { ok: true, value: value ?? null };
     } catch (error) {
@@ -1864,13 +1926,7 @@ export class OwnerStore {
         const key = subKey(row.conn_id, row.sub_id);
         if (!this.isSubStale(key, row, written, writtenScopes, now)) continue;
         rerun += 1;
-        if (this.deferredView(live.socket, row, live.attachment.caller, now)) {
-          if (!live.attachment.hashesSpilled) live.hashes[row.sub_id] = "@async";
-          if ((row.hash ?? live.hashes[row.sub_id]) !== "@async" || !live.attachment.hashesSpilled) {
-            live.pendingHashUpdates.push({ row, hash: "@async" });
-          }
-          continue;
-        }
+        if (this.deferredView(live.socket, row, live.attachment.caller, now)) continue;
         const evalKey = evalKeyOf(row.view, row.args, live.attachment.caller.subject);
         let evaluated = evaluatedCache.get(evalKey);
         if (!evaluated) {
@@ -2026,7 +2082,7 @@ export class OwnerStore {
 
   private deferredView(socket: WebSocket, row: LiveSubRow, caller: OwnerCaller, now: number): boolean {
     const def = this.registry.views.get(row.view);
-    if (!def?.readAsync) return false;
+    if (!def || (!def.readAsync && !mayHaveDormant(row.view))) return false;
     const key = subKey(row.conn_id, row.sub_id);
     const running = this.pendingReads.get(key);
     if (running) {
@@ -2037,7 +2093,9 @@ export class OwnerStore {
       try {
         const args = def.parse(JSON.parse(row.args));
         const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        return def.readAsync!(ctx, args as never);
+        const wake = prepareDormant(this.context(caller,at),row.view,args);
+        if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
+        return def.readAsync?.(ctx, args as never);
       } catch (error) {
         return Promise.reject(error);
       }
@@ -2064,8 +2122,31 @@ export class OwnerStore {
             result = read(Date.now());
             continue;
           }
-          if (value.ok) this.sendValueFrame(socket, row.sub_id, value.jsonText);
-          else this.send(socket, { t: 'error', id: row.sub_id, error: value.error });
+          // The subscription can be replaced while awaiting I/O. Compare with
+          // the most recently *sent* hash (including the last hot frame),
+          // not the first invalidation's snapshot. Keep the async tag so a
+          // return to hot cannot patch against an obsolete row cache.
+          const current = this.loadLiveSubs().get(row.conn_id)?.get(row.sub_id);
+          if (!current) return;
+          const hashes = parseAttachmentHashes(attachment.hashes);
+          const previous = current.hash ?? hashes[row.sub_id];
+          const plain = value.ok ? valueHash(value.jsonText) : null;
+          const hash = plain === null ? "@async" : `@async:${plain}`;
+          if (previous !== hash) {
+            if (attachment.hashesSpilled || current.hash !== null) {
+              this.sql.exec("UPDATE owner_live_subs SET hash = ? WHERE conn_id = ? AND sub_id = ?", hash, row.conn_id, row.sub_id);
+              current.hash = hash;
+            } else {
+              hashes[row.sub_id] = hash;
+              if (!trySerializeAttachment(socket, { ...attachment, hashes: JSON.stringify(hashes) })) {
+                const { hashes: _dropped, ...base } = attachment;
+                this.spillSocketHashesToSql(socket, base, row.conn_id, hashes, new Set([row.sub_id]));
+              }
+            }
+          }
+          if (value.ok) {
+            if (previous !== hash && previous !== plain) this.sendValueFrame(socket, row.sub_id, value.jsonText);
+          } else this.send(socket, { t: "error", id: row.sub_id, error: value.error });
           return;
         }
       } finally {
@@ -2220,21 +2301,101 @@ export class OwnerStore {
     );
   }
 
-  nextDeadline(): number {
+  /**
+   * The earliest run time of each job kind (the gate's alarm guard judges each kind by itself),
+   * and `live`: the running-job recheck and live socket auth deadlines.
+   */
+  nextDeadlines(): { live: number; kinds: Map<string, number> } {
     this.ensureSchema();
-    let next = Number.POSITIVE_INFINITY;
-    const first = this.sql
-      .exec<{ id: string; run_at: number }>("SELECT id, run_at FROM owner_jobs ORDER BY run_at LIMIT ?", this.runningJobs.size + 1)
-      .toArray()
-      .find((job) => !this.runningJobs.has(job.id));
-    if (first) next = Math.min(next, first.run_at);
-    if (this.runningJobs.size > 0) next = Math.min(next, Date.now() + RUNNING_JOB_RECHECK_MS);
+    const kinds = this.kindDeadlines();
+    let live = Number.POSITIVE_INFINITY;
+    if (this.runningJobs.size > 0) live = Date.now() + RUNNING_JOB_RECHECK_MS;
     for (const socket of this.liveSockets()) {
       const attachment = this.liveAttachment(socket);
-      if (attachment) next = Math.min(next, liveAuthDeadline(attachment));
+      if (attachment) live = Math.min(live, liveAuthDeadline(attachment));
     }
-    return next;
+    return { live, kinds };
   }
+
+  /** Kinds the gate's alarm guard has backed off. They wait while every other kind keeps running. */
+  holdJobKinds(kinds: ReadonlyMap<string, number>, all: number): void {
+    this.jobHolds = kinds;
+    this.jobHoldAll = all;
+  }
+
+  /**
+   * How each kind's runs since the last call ended: `progress` (wrote rows or moved its payload
+   * cursor), `done` (finished without bringing its kind back within JOB_SOON_MS), or `loop` (anything
+   * else). One run of a kind that progressed or looped outweighs its runs that were done.
+   */
+  takeJobOutcomes(): Map<string, JobOutcome> {
+    const outcomes = this.jobOutcomes;
+    this.jobOutcomes = new Map();
+    return outcomes;
+  }
+
+  /**
+   * Each kind's earliest job that is not running, one step per kind along owner_jobs_kind_run_at:
+   * the cost follows the number of kinds, not the number of jobs.
+   */
+  private kindDeadlines(): Map<string, number> {
+    const kinds = new Map<string, number>();
+    const running = JSON.stringify([...this.runningJobs]);
+    let after = "";
+    for (;;) {
+      const row = this.sql
+        .exec<{ kind: string; at: number | null }>(
+          `SELECT o.kind AS kind,
+                  (SELECT j.run_at FROM owner_jobs AS j
+                    WHERE j.kind = o.kind AND j.id NOT IN (SELECT value FROM json_each(?))
+                    ORDER BY j.run_at LIMIT 1) AS at
+             FROM owner_jobs AS o WHERE o.kind > ? ORDER BY o.kind LIMIT 1`,
+          running,
+          after,
+        )
+        .toArray()[0];
+      if (!row) break;
+      if (row.at !== null) kinds.set(row.kind, row.at);
+      after = row.kind;
+    }
+    return kinds;
+  }
+
+  /** Kinds held now, or null while every kind is held. */
+  private heldJobKinds(now: number): Set<string> | null {
+    if (this.jobHoldAll > now) return null;
+    const held = new Set<string>();
+    for (const [kind, until] of this.jobHolds) if (until > now) held.add(kind);
+    return held;
+  }
+
+  /** Due jobs in run order. With kinds held, read each other due kind by index instead of skipping held rows. */
+  private dueJobs(now: number, held: Set<string>, limit: number): JobRow[] {
+    if (held.size === 0) {
+      return this.sql
+        .exec<JobRow>("SELECT * FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?", now, limit)
+        .toArray();
+    }
+    const due: JobRow[] = [];
+    for (const [kind, at] of this.kindDeadlines()) {
+      if (at > now || held.has(kind)) continue;
+      due.push(
+        ...this.sql
+          .exec<JobRow>(
+            "SELECT * FROM owner_jobs WHERE kind = ? AND run_at <= ? ORDER BY run_at LIMIT ?",
+            kind,
+            now,
+            limit,
+          )
+          .toArray(),
+      );
+    }
+    return due.sort((a, b) => a.run_at - b.run_at).slice(0, limit);
+  }
+
+  private jobHolds: ReadonlyMap<string, number> = new Map();
+  private jobHoldAll = 0;
+  private jobOutcomes = new Map<string, JobOutcome>();
 
   async onAlarm(now = Date.now()): Promise<void> {
     this.ensureSchema();
@@ -2262,16 +2423,13 @@ export class OwnerStore {
 
   async runDueJobs(now = Date.now(), dispatchesLeft = DISPATCHES_PER_DRAIN): Promise<number> {
     this.ensureSchema();
+    this.dropJobsOfClosedAccount();
     const ran = new Set<string>();
     for (let pass = 0; pass < JOB_MAX_PASSES && dispatchesLeft > 0; pass += 1) {
       const passNow = Math.max(now, Date.now());
-      const due = this.sql
-        .exec<JobRow>(
-          "SELECT * FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?",
-          passNow,
-          JOB_BATCH + ran.size,
-        )
-        .toArray()
+      const held = this.heldJobKinds(passNow);
+      if (held === null) break;
+      const due = this.dueJobs(passNow, held, JOB_BATCH + ran.size)
         .filter((job) => !ran.has(job.id) && !this.runningJobs.has(job.id))
         .slice(0, JOB_BATCH);
       if (due.length === 0) break;
@@ -2293,6 +2451,42 @@ export class OwnerStore {
 
   private readonly runningJobs = new Set<string>();
 
+  /** A closed (deleted) account stops acting: jobs that deliver, dispatch, wake or notify on its behalf (helper reports,
+   *  helper runs and their liveness checks, schedules, email, pushes) are dropped, since each would only be refused, again
+   *  and again. Erase and cleanup jobs keep running: the purge itself queues some of them. */
+  private dropJobsOfClosedAccount(): void {
+    const closed = this.sql.exec<{ closed: number }>("SELECT closed FROM owner_state WHERE id = 1").toArray()[0];
+    if (closed?.closed !== 1) return;
+    const kinds = this.sql
+      .exec<{ kind: string; n: number }>(`SELECT kind, count(*) AS n FROM owner_jobs WHERE ${ACTING_JOBS} GROUP BY kind`)
+      .toArray();
+    if (kinds.length === 0) return;
+    this.sql.exec(`DELETE FROM owner_jobs WHERE ${ACTING_JOBS}`);
+    this.deadlinesDirty = true;
+    this.log("info", "owner_jobs_dropped_closed", { kinds: Object.fromEntries(kinds.map(({ kind, n }) => [kind, n])) });
+  }
+
+  /** Progress: rows written besides job rows, or the cursor in its own payload moved. Done: its own
+   *  row is left as it was (deleted after this), and it scheduled nothing of its kind due soon. */
+  private noteJobOutcome(job: JobRow, watch: JobRunWatch, now: number): void {
+    const after = this.sql
+      .exec<{ payload: string; run_at: number; stamp: string | null }>(
+        "SELECT payload, run_at, stamp FROM owner_jobs WHERE id = ?",
+        job.id,
+      )
+      .toArray()[0];
+    const moved = watch.rows > 0 || (after !== undefined && after.payload !== job.payload);
+    const rearmedSoon =
+      after !== undefined &&
+      (after.run_at !== job.run_at || after.stamp !== job.stamp) &&
+      after.run_at < now + JOB_SOON_MS;
+    const outcome: JobOutcome = moved ? "progress" : rearmedSoon || watch.soon || watch.jobs ? "loop" : "done";
+    const prior = this.jobOutcomes.get(job.kind);
+    if (prior === undefined || JOB_OUTCOME_RANK[outcome] > JOB_OUTCOME_RANK[prior]) {
+      this.jobOutcomes.set(job.kind, outcome);
+    }
+  }
+
   private async runJob(job: JobRow, now: number): Promise<void> {
     const def = this.registry.jobs.get(job.kind);
     if (!def) {
@@ -2309,7 +2503,12 @@ export class OwnerStore {
       return;
     }
     try {
-      await def.run(this.context(null, now), JSON.parse(job.payload));
+      const watch: JobRunWatch = { kind: job.kind, id: job.id, now, rows: 0, jobs: false, soon: false };
+      const ctx = this.context(null, now, undefined, watch), payload = JSON.parse(job.payload);
+      const wake = prepareDormant(ctx,job.kind,payload);
+      if(wake) await wake;
+      await def.run(ctx,payload);
+      this.noteJobOutcome(job, watch, now);
       this.sql.exec(
         "DELETE FROM owner_jobs WHERE id = ? AND run_at = ? AND attempts = ? AND stamp IS ?",
         job.id,

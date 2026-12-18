@@ -314,7 +314,10 @@ const recordOf = (row: FileRow): DriveFileRecord => ({
   updatedAt: row.updated_at,
 });
 
-const listFiles = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string }, now: number): DriveFile[] => listPage(db, args, 0, now).files;
+// The live view is always newest first, under a prefix too (as in the cloud store): a watch on a prefix with a limit
+// of 1 then sees every file that arrives or changes there.
+const listFiles = (db: OwnerDbReader, args: { prefix?: string; limit?: number }, now: number): DriveFile[] =>
+  listPage(db, { ...args, order: "newest" }, 0, now).files;
 
 const TRANSFERS_RANGE = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
 // Every row isDriveTransferPath() counts as a transfer, the bare ".transfers" path included.
@@ -324,12 +327,13 @@ const TRANSFER_ROWS = { sql: `(path = ? OR (${TRANSFERS_RANGE.sql}))`, values: [
 // transfers past their 14 days itself: a synced folder then removes its copy on the next pass.
 const listPage = (
   db: OwnerDbReader,
-  args: { prefix?: string; limit?: number; after?: string; order?: "path" },
+  args: { prefix?: string; limit?: number; after?: string; order?: "path" | "newest" },
   extra: 0 | 1,
   now: number,
 ): { files: DriveFile[]; more: boolean } => {
   const prefix = normalizePrefix(args.prefix);
-  const byPath = Boolean(prefix) || args.after !== undefined || args.order === "path";
+  const ranged = Boolean(prefix) || args.after !== undefined || args.order === "path";
+  const order = args.order === "newest" ? "updated_at DESC, path" : "path";
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? DEFAULT_LIST_LIMIT)));
   const limit = pageLimit + extra;
   const range = driveListRangeSql(driveListRange(prefix, args.after));
@@ -337,9 +341,9 @@ const listPage = (
   const hidden = hideInternal ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL}` : "";
   const live = `NOT (${TRANSFER_ROWS.sql} AND updated_at <= ?)`;
   const cutoff = now - DRIVE_TRANSFER_RETENTION_MS;
-  const rows = byPath
+  const rows = ranged
     ? db.all<FileRow>(
-        `SELECT * FROM local_drive_files WHERE ${range.sql}${hidden} AND ${live} ORDER BY path LIMIT ?`,
+        `SELECT * FROM local_drive_files WHERE ${range.sql}${hidden} AND ${live} ORDER BY ${order} LIMIT ?`,
         ...range.values,
         ...TRANSFER_ROWS.values,
         cutoff,

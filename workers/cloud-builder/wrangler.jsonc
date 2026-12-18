@@ -233,6 +233,18 @@
         "class_name": "EventShelf",
       },
       {
+        "name": "DRIVE_CATALOGS",
+        "class_name": "DriveCatalog",
+      },
+      {
+        "name": "ARCHIVE_CATALOGS",
+        "class_name": "ArchiveCatalog",
+      },
+      {
+        "name": "D1_REPLICA_READERS",
+        "class_name": "D1ReplicaReader",
+      },
+      {
         "name": "OWNER_GATES",
         "class_name": "OwnerGate",
       },
@@ -323,6 +335,18 @@
     {
       "tag": "v16",
       "new_sqlite_classes": ["EventShelf"],
+    },
+    {
+      "tag": "v17",
+      "new_sqlite_classes": ["DriveCatalog"],
+    },
+    {
+      "tag": "v18",
+      "new_sqlite_classes": ["ArchiveCatalog"],
+    },
+    {
+      "tag": "v19",
+      "new_sqlite_classes": ["D1ReplicaReader"],
     },
   ],
   "previews": {
@@ -477,6 +501,18 @@
         {
           "name": "EVENT_SHELVES",
           "class_name": "EventShelf",
+        },
+        {
+          "name": "DRIVE_CATALOGS",
+          "class_name": "DriveCatalog",
+        },
+        {
+          "name": "ARCHIVE_CATALOGS",
+          "class_name": "ArchiveCatalog",
+        },
+        {
+          "name": "D1_REPLICA_READERS",
+          "class_name": "D1ReplicaReader",
         },
         {
           "name": "OWNER_GATES",
@@ -637,6 +673,18 @@
             "class_name": "EventShelf",
           },
           {
+            "name": "DRIVE_CATALOGS",
+            "class_name": "DriveCatalog",
+          },
+          {
+            "name": "ARCHIVE_CATALOGS",
+            "class_name": "ArchiveCatalog",
+          },
+          {
+            "name": "D1_REPLICA_READERS",
+            "class_name": "D1ReplicaReader",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -727,6 +775,18 @@
         {
           "tag": "v16",
           "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
+          "new_sqlite_classes": ["DriveCatalog"],
+        },
+        {
+          "tag": "v18",
+          "new_sqlite_classes": ["ArchiveCatalog"],
+        },
+        {
+          "tag": "v19",
+          "new_sqlite_classes": ["D1ReplicaReader"],
         },
       ],
     },
@@ -921,6 +981,18 @@
             "class_name": "EventShelf",
           },
           {
+            "name": "DRIVE_CATALOGS",
+            "class_name": "DriveCatalog",
+          },
+          {
+            "name": "ARCHIVE_CATALOGS",
+            "class_name": "ArchiveCatalog",
+          },
+          {
+            "name": "D1_REPLICA_READERS",
+            "class_name": "D1ReplicaReader",
+          },
+          {
             "name": "OWNER_GATES",
             "class_name": "OwnerGate",
           },
@@ -1011,6 +1083,18 @@
         {
           "tag": "v16",
           "new_sqlite_classes": ["EventShelf"],
+        },
+        {
+          "tag": "v17",
+          "new_sqlite_classes": ["DriveCatalog"],
+        },
+        {
+          "tag": "v18",
+          "new_sqlite_classes": ["ArchiveCatalog"],
+        },
+        {
+          "tag": "v19",
+          "new_sqlite_classes": ["D1ReplicaReader"],
         },
       ],
     },

@@ -98,6 +98,12 @@ export const readSessionRevocations = (db: OwnerDb): SessionRevocations => {
   };
 };
 
+/** Null when an empty list wouldn't mean "still signed in": the account is closed, being deleted or reset, or has no state. */
+export const readLiveAccountRevocations = (db: OwnerDb): SessionRevocations | null =>
+  db.one("SELECT 1 AS found FROM owner_state WHERE id = 1") && readOwnerState(db).writable
+    ? readSessionRevocations(db)
+    : null;
+
 export const callerSessionRevoked = (db: OwnerDb, caller: SessionHolder): boolean =>
   sessionRevokedBy(readSessionRevocations(db), caller);
 

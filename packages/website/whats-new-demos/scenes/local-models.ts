@@ -45,7 +45,7 @@ demo({
       div({ flex: "1", height: 24, borderRadius: 12, background: v("hover"), display: "flex", alignItems: "center", gap: 8, padding: "0 11px", position: "relative" }, icon("Search", 12, v("text-weak")), typed, caret, placeholder),
       icon("Refresh", 13, v("text-weak")),
     );
-    const all = div({ paddingTop: "10px" }, section("stellaMark", "Stella", true), item("GPT-6.1 Terra"), item("Muse Ember"), section("claude", "Claude Code", false), section("openai", "ChatGPT", false), section("gemini", "Gemini", false), section("Box", "Local", false));
+    const all = div({ paddingTop: "10px" }, section("stellaMark", "Stella", true), item("Muse Ember"), item("DeepSeek V4.1 Flash"), section("claude", "Claude Code", false), section("openai", "ChatGPT", false), section("gemini", "Gemini", false), section("Box", "Local", false));
     const pick = item("llama3.2:3b");
     const check = icon("Check", 14, v("text-strong"));
     check.style.opacity = "0";

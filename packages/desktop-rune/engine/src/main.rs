@@ -2,6 +2,8 @@
 
 mod analyze;
 mod audio;
+mod audio_file;
+mod avif;
 mod backdrop;
 mod boot_probe;
 mod retained_host;
@@ -848,6 +850,7 @@ fn main() {
     // SAFETY: no other thread has started yet.
     unsafe { windows::take_quiet_launch() };
     trim::init();
+    avif::register();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
     #[cfg(feature = "js-vm")]

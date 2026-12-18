@@ -11,6 +11,7 @@ import {
   threadSummary,
   type ThreadSummary,
   historyPrefix,
+  historyTables,
   matchKey,
   type HistoryAuthority,
   type HistoryEntry,
@@ -289,6 +290,15 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
         });
       }
       await ctx.storage.setAlarm(Date.now() + 1_000);
+    });
+  }
+
+  // This object holds exactly one thread. Count table B-trees, not a scan of
+  // owner rows, and return only a number for the deletion audit.
+  retainedRows(): Promise<number> {
+    return this.serial(async () => {
+      if (!this.ctx.storage.kv.get("identity") || this.ctx.storage.kv.get("retired")) throw unavailable();
+      return historyTables.reduce((n, table) => n + this.db.one<{ n: number }>(`SELECT count(*) n FROM ${table}`)!.n, 0);
     });
   }
 

@@ -578,24 +578,6 @@
         "ai-for-emulation": "A melhor IA para emuladores",
         "ai-for-comfyui": "A melhor IA para ComfyUI e IA local",
         "ai-for-fixing-your-pc": "A melhor IA para consertar seu PC",
-        "free-autocropper-alternative": "Uma alternativa grátis ao AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Reaproveite seus downloads do Wabbajack",
-        "free-stitch-fiddle-alternative": "Uma alternativa grátis ao Stitch Fiddle",
-        "free-autopod-alternative": "Uma alternativa grátis ao AutoPod",
-        "free-paste-alternative": "Uma alternativa grátis ao Paste",
-        "free-hazel-alternative": "Uma alternativa grátis ao Hazel",
-        "free-freedom-alternative": "Uma alternativa grátis ao Freedom",
-        "free-negative-lab-pro-alternative": "Uma alternativa grátis ao Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Mude o tamanho das pilhas no ARK, sem mods",
-        "free-medal-alternative": "Uma alternativa grátis ao Medal",
-        "anbernic-retroarch-save-transfer": "Passe saves entre portáteis Anbernic",
-        "elden-ring-region-checklist": "Um checklist de regiões de Elden Ring",
-        "free-displayfusion-pro-alternative": "Uma alternativa grátis ao DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Uma alternativa grátis ao Metadata Fixer",
-        "free-restream-alternative": "Uma alternativa grátis ao Restream",
-        "candle-wick-comparison-log": "Um registro de testes de pavio de vela",
-        "free-sirv-spin-alternative": "Uma alternativa grátis ao Sirv Spin",
-        "static-qr-label-sheets": "QR codes que nunca expiram",
         "ai-assistant-for-windows": "Uma assistente de IA que faz tarefas no seu PC",
         "ai-assistant-for-mac": "Uma assistente de IA que usa o seu Mac",
         "ai-assistant-for-linux": "Uma assistente de IA para Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "experimente a stella",
-        "plus": "stella mais inteligente",
-        "pro": "stella mais inteligente, mais uso",
-        "max": "stella mais inteligente, uso máximo"
+        "plus": "mais uso, além de tarefas na nuvem e voz ao vivo",
+        "pro": "uso maior",
+        "max": "uso máximo"
       }
     },
     "pricePerMonth": "{price}/mês",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella mais inteligente",
+        "tagline": "Mais uso, além de tarefas na nuvem e voz ao vivo",
         "includes": [
           "Modelos da Stella incluídos",
           "Voz ao vivo incluída",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella mais inteligente, mais uso",
+        "tagline": "Uso maior",
         "includes": [
           "{multiple}x o uso do Plus",
           "Rode várias tarefas ao mesmo tempo",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella mais inteligente, uso máximo",
+        "tagline": "Uso máximo",
         "includes": [
           "{multiple}x o uso do Plus",
           "Modelos da Stella incluídos",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Qual a diferença entre Plus, Pro e Max?",
-          "a": "Os três rodam o GPT-6.1 Terra no chat e o DeepSeek V4.1 Flash nas tarefas. O Pro dá 2,5 vezes o uso do Plus e roda várias tarefas ao mesmo tempo; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
+          "a": "Os três rodam o Muse Ember no chat e nas tarefas. O Pro dá 2,5 vezes o uso do Plus e roda várias tarefas ao mesmo tempo; o Max dá 5 vezes. É um único orçamento, então vale para qualquer combinação de uso."
         },
         {
           "q": "O que o orçamento cobre?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "O que acontece perto do limite?",
-          "a": "Chats novos passam para um modelo mais leve até o limite renovar. Em 100%, a Stella pausa até lá — ou adicione crédito extra para continuar."
+          "a": "Nada muda até você chegar a 100%. Aí a Stella pausa até o limite renovar — ou adicione crédito extra para continuar."
         },
         {
           "q": "Meus próprios modelos contam no orçamento?",
@@ -832,7 +814,6 @@
       "runsOn": "Roda em",
       "code": "Código",
       "onGitHub": "{name} no GitHub",
-      "board": "Todas as execuções medidas, da Stella e de todo mundo, estão no <link>gomodel.ai</link>.",
       "core": "Todos, exceto o stella-qwen4, são construídos sobre a <link>libstella</link>, nosso núcleo CUDA compartilhado e de código aberto.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "E se eu não tiver um plano do Claude?",
-          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você o modelo mais inteligente da Stella num só plano."
+          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você mais uso da IA da Stella, além de tarefas na nuvem e voz ao vivo."
         },
         {
           "q": "A Stella é grátis?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "E se eu não tiver um plano do ChatGPT?",
-          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você o modelo mais inteligente da Stella num só plano."
+          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você mais uso da IA da Stella, além de tarefas na nuvem e voz ao vivo."
         },
         {
           "q": "A Stella é grátis?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "E se eu não tiver um plano do Gemini?",
-          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você o modelo mais inteligente da Stella num só plano."
+          "a": "Comece com o modelo da própria Stella e um pequeno teste grátis. Para continuar sem um plano do ChatGPT, Claude ou Gemini, o [Stella Plus](/pricing) dá a você mais uso da IA da Stella, além de tarefas na nuvem e voz ao vivo."
         },
         {
           "q": "A Stella é grátis?",

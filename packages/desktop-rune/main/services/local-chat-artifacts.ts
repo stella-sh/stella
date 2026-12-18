@@ -128,7 +128,7 @@ const IMAGE_EXTS = new Set([
   "tiff",
 ]);
 const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "m4v"]);
-const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "m4a", "flac"]);
+const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "opus", "weba", "m4a", "aac", "flac", "aiff", "aif", "caf"]);
 const MODEL3D_EXTS = new Set(["glb", "gltf", "obj", "stl"]);
 const MARKDOWN_EXTS = new Set(["md", "mdx"]);
 const PDF_EXTS = new Set(["pdf"]);

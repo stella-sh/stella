@@ -247,6 +247,25 @@ const acknowledged = (requestId: string, holder: SendHolder) => {
   reconcileSoon();
 };
 
+// A send cut off long ago never goes out again by itself. One the runtime may have taken is asked about without
+// submitting (reconcile: known → cleared, unknown once caught up → "couldn't confirm" with a fenced Retry, no answer
+// → asked again later); one that never reached the runtime shows as not sent.
+const retriedByUser = new Set<string>();
+const interruptedLongAgo = (entry: QueuedSend): boolean =>
+  !retriedByUser.has(entry.requestId) && Date.now() - entry.createdAtMs > UNCONFIRMED_MS;
+
+const holdForAnswer = (requestId: string) => {
+  const entry = entries.find((queued) => queued.requestId === requestId);
+  if (!entry || entry.taken) return;
+  disarmDeadline(requestId);
+  overdue.delete(requestId);
+  const { failed: _failed, ...rest } = entry;
+  const held: QueuedSend = { ...rest, offered: true, taken: { at: entry.createdAtMs } };
+  write(held);
+  emit(entries.map((queued) => (queued.requestId === requestId ? held : queued)));
+  reconcileSoon();
+};
+
 const awaitingAnswer = () => entries.filter((entry) => entry.taken && (!entry.failed || entry.unconfirmed));
 
 const unfail = (requestId: string) =>
@@ -449,6 +468,7 @@ export const desktopSendOutbox = {
     const { failed: _failed, lateFailure, taken: _taken, ...rest } = entry;
     disarmDeadline(id);
     if (!lateFailure) {
+      retriedByUser.add(id);
       write(rest);
       emit(entries.map((queued) => (queued.requestId === id ? rest : queued)));
     } else {
@@ -459,6 +479,7 @@ export const desktopSendOutbox = {
         offered: true,
       };
       if (!write(fresh)) return;
+      retriedByUser.add(fresh.requestId);
       try {
         storage()?.removeItem(PREFIX + id);
       } catch {}
@@ -483,6 +504,11 @@ export const desktopSendOutbox = {
         rerun.delete(conversationId);
         const entry = waiting(conversationId)[0];
         if (!entry || delivering.has(entry.requestId)) break;
+        if (interruptedLongAgo(entry)) {
+          if (entry.offered) holdForAnswer(entry.requestId);
+          else markFailed(entry.requestId, SEND_NOT_SENT);
+          continue;
+        }
         offering(entry.requestId);
         try {
           if (entry.offered && recheck && (await recheck(entry))) {

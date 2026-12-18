@@ -44,7 +44,8 @@ export type FoundViaChoice = FoundViaAnswer | "skipped";
 
 export const SETUP_STEPS = ["signin", "extras", "chat"] as const;
 
-export const STARTER_TAPS = ["ideas", "computer", "downloads", "look", "guide", "app", "meet"] as const;
+/** `ai_job`: a starter chip offering one of an /ai topic page's jobs (contracts/ai-page-jobs.ts) to an install from that page. */
+export const STARTER_TAPS = ["ideas", "computer", "downloads", "look", "guide", "app", "meet", "ai_job"] as const;
 export type StarterTap = (typeof STARTER_TAPS)[number];
 
 export const NEXT_STEP_ACTIONS = ["shown", "tapped"] as const;

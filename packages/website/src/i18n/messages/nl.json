@@ -578,24 +578,6 @@
         "ai-for-emulation": "De beste AI voor emulators",
         "ai-for-comfyui": "De beste AI voor ComfyUI en lokale AI",
         "ai-for-fixing-your-pc": "De beste AI om je pc te repareren",
-        "free-autocropper-alternative": "Gratis alternatief voor AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Je Wabbajack-downloads bewaren",
-        "free-stitch-fiddle-alternative": "Gratis alternatief voor Stitch Fiddle",
-        "free-autopod-alternative": "Gratis alternatief voor AutoPod",
-        "free-paste-alternative": "Gratis alternatief voor Paste",
-        "free-hazel-alternative": "Gratis alternatief voor Hazel",
-        "free-freedom-alternative": "Gratis alternatief voor Freedom",
-        "free-negative-lab-pro-alternative": "Gratis alternatief voor Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Stapelgroottes in ARK aanpassen, zonder mods",
-        "free-medal-alternative": "Gratis alternatief voor Medal",
-        "anbernic-retroarch-save-transfer": "Saves verplaatsen tussen Anbernic-handhelds",
-        "elden-ring-region-checklist": "Een checklist voor de regio's in Elden Ring",
-        "free-displayfusion-pro-alternative": "Gratis alternatief voor DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Gratis alternatief voor Metadata Fixer",
-        "free-restream-alternative": "Gratis alternatief voor Restream",
-        "candle-wick-comparison-log": "Een testlogboek voor kaarsenlonten",
-        "free-sirv-spin-alternative": "Gratis alternatief voor Sirv Spin",
-        "static-qr-label-sheets": "QR-codes die nooit verlopen",
         "ai-assistant-for-windows": "Een AI-assistent die taken doet op je pc",
         "ai-assistant-for-mac": "Een AI-assistent die je Mac bedient",
         "ai-assistant-for-linux": "Een AI-assistent voor Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "probeer Stella",
-        "plus": "slimmere Stella",
-        "pro": "slimmere Stella, meer gebruik",
-        "max": "slimmere Stella, meeste gebruik"
+        "plus": "meer gebruik, plus cloudtaken en live spraak",
+        "pro": "hoger gebruik",
+        "max": "hoogste gebruik"
       }
     },
     "pricePerMonth": "{price}/mnd",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Slimmere Stella",
+        "tagline": "Meer gebruik, plus cloudtaken en live spraak",
         "includes": [
           "Stella's modellen inbegrepen",
           "Live spraak inbegrepen",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Slimmere Stella, meer gebruik",
+        "tagline": "Hoger gebruik",
         "includes": [
           "{multiple}x het gebruik van Plus",
           "Veel taken tegelijk",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Slimmere Stella, meeste gebruik",
+        "tagline": "Hoogste gebruik",
         "includes": [
           "{multiple}x het gebruik van Plus",
           "Stella's modellen inbegrepen",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Wat is het verschil tussen Plus, Pro en Max?",
-          "a": "Alle drie gebruiken GPT-6.1 Terra in de chat en DeepSeek V4.1 Flash voor taken. Pro geeft 2,5 keer het gebruik van Plus en voert veel taken tegelijk uit; Max geeft 5 keer zoveel. Het is één budget, dus dat geldt voor elke mix."
+          "a": "Alle drie gebruiken Muse Ember in de chat en voor taken. Pro geeft 2,5 keer het gebruik van Plus en voert veel taken tegelijk uit; Max geeft 5 keer zoveel. Het is één budget, dus dat geldt voor elke mix."
         },
         {
           "q": "Wat valt er onder het budget?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Wat gebeurt er vlak voor een limiet?",
-          "a": "Nieuwe chats schakelen over op een lichter model tot de limiet wordt gereset. Bij 100% pauzeert Stella tot dan, of je koopt extra tegoed om door te gaan."
+          "a": "Tot 100% verandert er niets. Daarna pauzeert Stella tot de limiet wordt gereset, of je koopt extra tegoed om door te gaan."
         },
         {
           "q": "Tellen mijn eigen modellen mee?",
@@ -832,7 +814,6 @@
       "runsOn": "Draait op",
       "code": "Code",
       "onGitHub": "{name} op GitHub",
-      "board": "Elke gemeten run, van Stella en van alle anderen, staat op <link>gomodel.ai</link>.",
       "core": "Alle behalve stella-qwen4 bouwen op <link>libstella</link>, onze gedeelde opensource-CUDA-kern.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "En als ik geen Claude-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "En als ik geen ChatGPT-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "En als ik geen Gemini-abonnement heb?",
-          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je het slimmere model van Stella in één abonnement."
+          "a": "Begin met Stella's eigen model en een kleine gratis proef. Wil je doorgaan zonder ChatGPT-, Claude- of Gemini-abonnement, dan geeft [Stella Plus](/pricing) je meer gebruik van Stella's eigen AI, plus cloudtaken en live spraak."
         },
         {
           "q": "Is Stella gratis?",

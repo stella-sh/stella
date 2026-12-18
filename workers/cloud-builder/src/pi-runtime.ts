@@ -1,5 +1,7 @@
 import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
 import { publishCloudFiles } from "./publish-cloud-files.js";
+import { JsonPieces, markTakesJsonPieces } from "@stella/provider-http/json-pieces.ts";
+import { Buffer } from "node:buffer";
 import { cloudHarnessSettings } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
@@ -81,7 +83,7 @@ import {
   type StellaRequestRoute,
 } from "@stella/agent/provider/stella";
 import { StellaAgentDoc } from "@stella/agent/stella/agent-doc";
-import { nextMessageExtension } from "./next-message.js";
+import { type ArrivingChats, nextMessageExtension } from "./next-message.js";
 import { conversationHistoryQuery } from "@stella/agent/stella/own-history";
 import {
   AGENT_MOVE_CLOUD,
@@ -142,7 +144,7 @@ import {
   type JournalMessage,
   type JournalStart,
 } from "@stella/agent/stella/journal-sync";
-import { fitForHandover } from "@stella/agent/stella/handover";
+import { fitForHandover, restoreDroppedContext } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import { sameBaseModel } from "@stella/agent/engine/selection";
@@ -428,6 +430,7 @@ export type PiBrowserHandoff = {
 export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "safeMessage">;
 
 export type PiRuntimeOptions = {
+  depthRecovery: import("./orchestrator/depth-recovery.js").DepthRecovery;
   storage: DurableObjectStorage;
   bridgeScope: string;
   env: PiRuntimeEnv;
@@ -444,6 +447,10 @@ export type PiRuntimeOptions = {
   simulateSafeguardBlocks?: boolean;
   waitUntil(work: Promise<unknown>): void;
   userWaiting(): boolean;
+  /** The turn under way ends for the user's next message before it answered. */
+  userCut(): Promise<void>;
+  /** User chats being admitted while this run could make room; see next-message.ts. */
+  userArriving(): ArrivingChats | undefined;
   report(error: unknown): void;
   log(event: string, fields: Record<string, unknown>): void;
   deliverNote(note: AgentNote, authority: PiAuthority): Promise<void>;
@@ -518,6 +525,8 @@ export type PiAgentGuard = {
   memoryEnabled?: boolean;
   fetch(request: Request): Promise<Response>;
   release(): Promise<void>;
+  /** Releases once the requests it carries are answered. */
+  retire(): Promise<void>;
 };
 
 export const contextFor = (signal?: AbortSignal): Context =>
@@ -550,6 +559,105 @@ export const assistantText = (entry: EntryRecord | undefined): string => {
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 };
 
+/**
+ * `body` is the request's JSON in pieces, sent in order: images are filled in without joining a new copy of it.
+ * Pieces still to be written come one at a time as the upload asks, so the whole request is never text at once.
+ */
+type Outgoing = {
+  url: string;
+  method: string;
+  headers: Headers;
+  signal?: AbortSignal | null;
+  body: string[] | AsyncIterable<string>;
+};
+
+const UPLOAD_CHARS = 64 * 1024;
+
+/** The text as UTF-8, a piece at a time: encoding it whole would be one more copy of a large request. */
+const utf8 = (pieces: string[] | AsyncIterable<string>): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  const written = Array.isArray(pieces) ? undefined : pieces[Symbol.asyncIterator]();
+  let left = "";
+  let at = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        while (at >= left.length) {
+          if (written) {
+            const next = await written.next();
+            if (next.done) break;
+            left = next.value;
+          } else if (Array.isArray(pieces) && pieces.length) left = pieces.shift()!;
+          else break;
+          at = 0;
+        }
+        if (at >= left.length) {
+          left = "";
+          controller.close();
+          return;
+        }
+        let end = Math.min(at + UPLOAD_CHARS, left.length);
+        const last = left.charCodeAt(end - 1);
+        // Never between the halves of one character.
+        if (end < left.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+        controller.enqueue(encoder.encode(left.slice(at, end)));
+        at = end;
+      },
+      cancel() {
+        left = "";
+        if (Array.isArray(pieces)) pieces.length = 0;
+        else void written?.return?.();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+};
+
+const joined = async (body: string[] | AsyncIterable<string>): Promise<string> => {
+  if (Array.isArray(body)) return body.join("");
+  let text = "";
+  for await (const piece of body) text += piece;
+  return text;
+};
+
+/**
+ * The request with a body that is freed as it leaves, and word when all of it
+ * has. A Request keeps the text it was made from for as long as it is
+ * reachable, which for a waiting agent is the whole reply.
+ */
+const uploading = (
+  { url, body, ...request }: Outgoing,
+  onSent: ((bytes?: number) => void) | undefined,
+): { upload: Request; answered: () => void } => {
+  // Pieces still to be written have no length yet: those go without one, counted as they leave.
+  let bytes = Array.isArray(body) ? body.reduce((sum, piece) => sum + Buffer.byteLength(piece), 0) : 0;
+  const counted = Array.isArray(body)
+    ? undefined
+    : new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          bytes += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      });
+  const { readable, writable } = counted ?? new FixedLengthStream(bytes);
+  let waiting = true;
+  void utf8(body)
+    .pipeTo(writable)
+    .then(
+      () => {
+        if (waiting) onSent?.(bytes);
+      },
+      // Refused before all of it was read: the response or the failed fetch says so.
+      () => undefined,
+    );
+  return {
+    upload: new Request(url, { ...request, body: readable, ...(counted ? { duplex: "half" } : {}) } as RequestInit),
+    answered: () => {
+      waiting = false;
+    },
+  };
+};
+
 const withBearer = (request: Request, capability: string): Request => {
   const headers = new Headers(request.headers);
   headers.set("authorization", `Bearer ${capability}`);
@@ -568,9 +676,19 @@ type ActiveRun = {
   turnId: string;
   sessionId: string;
   capability: { token: string; expiresAt: number };
-  guard?: PiAgentGuard;
   browser?: CloudBrowserClient;
   startedAt: number;
+};
+
+/**
+ * An agent's runs share one owner fence lease: every message to a busy agent is another run, and the fence holds only
+ * so many. The newest run opens it afresh, so it carries the memory choice of that moment.
+ */
+type AgentGuard = {
+  /** From before a run opens it until the run has ended. */
+  runs: Set<string>;
+  guard?: PiAgentGuard;
+  opening?: { ownerGeneration: string; guard: Promise<PiAgentGuard> };
 };
 
 type AgentLease = {
@@ -712,6 +830,13 @@ export class PiConversationRuntime {
   readonly #agentModels = new Map<string, StellaModelSpec>();
   #modelKey: string | undefined;
   readonly #runs = new Map<string, ActiveRun[]>();
+  /**
+   * Agents found with no run since this runtime opened. Listing the running agents reads each other agent's live
+   * document; a conversation keeps every helper it ever had, so without this a list read thousands, and a start or
+   * finish of many helpers at once asks for the list again with each.
+   */
+  readonly #idleAgents = new Set<number>();
+  readonly #guards = new Map<AgentRun["agentConversationId"], AgentGuard>();
   readonly #traceAuthority = new Map<string, PiAuthority>();
   readonly #leases = new Map<number, Promise<AgentLease>>();
   readonly #driveMissing = new Map<number, string>();
@@ -843,6 +968,42 @@ export class PiConversationRuntime {
     );
   }
 
+  async #openGuard(run: AgentRun, authority: PiAuthority, turnId: string): Promise<PiAgentGuard | undefined> {
+    const { agentGuard } = this.#options;
+    if (!agentGuard) return undefined;
+    const held: AgentGuard = this.#guards.get(run.agentConversationId) ?? { runs: new Set() };
+    this.#guards.set(run.agentConversationId, held);
+    held.runs.add(run.runId);
+    // Every unfinished run resumes at once after a restart: they open one lease together.
+    while (held.opening && held.opening.ownerGeneration !== authority.ownerGeneration) {
+      await held.opening.guard.catch(() => undefined);
+    }
+    held.opening ??= {
+      ownerGeneration: authority.ownerGeneration,
+      guard: agentGuard(authority, turnId)
+        .then((guard) => {
+          void held.guard?.retire().catch((error: unknown) => this.#options.report(error));
+          held.guard = guard;
+          return guard;
+        })
+        .finally(() => {
+          held.opening = undefined;
+        }),
+    };
+    return await held.opening.guard;
+  }
+
+  /** Called for every run that tried to begin, also one that failed to. */
+  async #endGuard(run: AgentRun): Promise<void> {
+    const held = this.#guards.get(run.agentConversationId);
+    if (!held) return;
+    held.runs.delete(run.runId);
+    if (held.runs.size > 0) return;
+    this.#guards.delete(run.agentConversationId);
+    await held.opening?.guard.catch(() => undefined);
+    await held.guard?.release();
+  }
+
   async #runCapability(active: ActiveRun): Promise<string> {
     if (active.capability.expiresAt - Date.now() > CAPABILITY_RENEW_MS) return active.capability.token;
     active.capability = await this.#mint(active.authority, active.turnId);
@@ -875,7 +1036,9 @@ export class PiConversationRuntime {
       throw new Error("A Claude Code agent sends no model request through the gateway.");
     }
     const capability = await this.#runCapability(active);
-    const send = (value: Request) => (active.guard ? active.guard.fetch(value) : gateway.fetch(value));
+    const guard = this.#guards.get(active.run.agentConversationId)?.guard;
+    if (this.#options.agentGuard && !guard) throw new Error("This agent has no owner lease to carry its model request.");
+    const send = (value: Request) => (guard ? guard.fetch(value) : gateway.fetch(value));
     if (active.authority.execution.engine !== "stella") return await send(withBearer(request, capability));
     return await fetchWithManagedCancellation({
       request: withBearer(request, capability),
@@ -886,20 +1049,59 @@ export class PiConversationRuntime {
     });
   }
 
+  /** Undefined for a request without a JSON body. */
+  async #outgoing(input: string | URL | Request, init: RequestInit | undefined): Promise<Outgoing | undefined> {
+    const given: unknown = init?.body;
+    const pieces = given instanceof JsonPieces ? given : undefined;
+    const request =
+      !(input instanceof Request) && (typeof init?.body === "string" || pieces) ? undefined : new Request(input, init);
+    if (request && (request.method !== "POST" || !request.body)) return undefined;
+    const headers = new Headers(request?.headers ?? init?.headers);
+    const type = headers.get("content-type") ?? "";
+    if (type && !type.includes("json")) return undefined;
+    headers.delete("content-length");
+    const sent = {
+      url: request?.url ?? String(input),
+      method: request?.method ?? init?.method ?? "POST",
+      headers,
+      signal: request?.signal ?? init?.signal,
+    };
+    if (pieces) {
+      const images = this.#options.images;
+      return { ...sent, body: images ? images.rewritePieces(pieces) : (async function* () { yield* pieces; })() };
+    }
+    const text = request ? await request.clone().text() : (init!.body as string);
+    return { ...sent, body: this.#options.images ? await this.#options.images.rewriteBody(text) : [text] };
+  }
+
   #access(): StellaGatewayAccess {
     return {
       relayBaseUrl: gatewayRelayBaseUrl(this.#options.gatewayOrigin),
       capability: async () => "stella-routed",
-      fetch: async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
-        const built = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-        const request = this.#options.images ? await this.#options.images.rewriteRequest(built) : built;
+      fetch: markTakesJsonPieces(async (input: string | URL | Request, init?: RequestInit, route?: StellaRequestRoute) => {
+        let outgoing = await this.#outgoing(input, init);
+        const plain = outgoing ? undefined : new Request(input, init);
+        const signal = outgoing?.signal ?? plain?.signal;
+        input = "";
+        init = undefined;
         const { rootSession } = await this.open();
         if (!route?.sessionId || route.sessionId === rootSession) {
-          const turn = await this.#turn(request.signal);
-          return await turn.fetch(withBearer(request, turn.capability));
+          const turn = await this.#turn(signal);
+          const { url, body, ...request } = outgoing ?? { url: "" };
+          // The conversation's own turn, one at a time: it goes as one string, as before.
+          if (body) Object.assign(request, { body: await joined(body) });
+          return await turn.fetch(withBearer(plain ?? new Request(url, request), turn.capability));
         }
-        return await this.#agentFetch(await this.#agentRun(route.sessionId, request.signal), request);
-      },
+        const run = await this.#agentRun(route.sessionId, signal);
+        if (!outgoing) return await this.#agentFetch(run, plain!);
+        const { upload, answered } = uploading(outgoing, route.onRequestSent);
+        outgoing = undefined;
+        try {
+          return await this.#agentFetch(run, upload);
+        } finally {
+          answered();
+        }
+      }),
     };
   }
 
@@ -935,7 +1137,7 @@ export class PiConversationRuntime {
       this.#models.setProvider(
         chatGptProvider({
           models: plans,
-          transport: { baseUrl: access.relayBaseUrl, fetch: (request, route) => access.fetch(request, undefined, route) },
+          transport: { baseUrl: access.relayBaseUrl, fetch: access.fetch },
         }),
       );
     }
@@ -1016,7 +1218,9 @@ export class PiConversationRuntime {
         void this.#ownerCall(authority, "activity.trace", { conversationId: authority.conversationId, agentId: threadId, ...update }).catch(() => undefined);
       },
       run: async (call, context) => {
-        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) return await this.#workerCode(call, context);
+        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) {
+          return await this.#options.depthRecovery.start(() => this.#workerCode(call, context), context.abortSignal);
+        }
         const signal = context.abortSignal;
         const active = call.role === "orchestrator" ? undefined : this.#runOf(call.threadId);
         const tools =
@@ -1035,7 +1239,8 @@ export class PiConversationRuntime {
         const started = Date.now();
         const fields = { role: call.role, tool: call.name, callId: call.callId };
         try {
-          const result = await tool.execute(call.callId, call.args, signal);
+          const execute = async () => await tool.execute(call.callId, call.args, signal);
+          const result = call.role === "orchestrator" ? await execute() : await this.#options.depthRecovery.start(execute, signal);
           this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started, ...toolResultErrorFields(result) });
           return {
             content: result.content as StellaToolOutcome["content"],
@@ -1259,22 +1464,23 @@ export class PiConversationRuntime {
           return await importAgentLog(harness, conversation, transport, threadId, context);
         },
       },
-      beginAgentRun: async (run, context) => {
+      beginAgentRun: (run, context) => this.#options.depthRecovery.start(async () => {
+        this.#idleAgents.delete(run.agentConversationId);
         const authority = await this.#onAgentModel(await this.#runAuthority(run, context), run, context);
         const turnId = `pi:${authority.conversationId}:${run.runId}`;
-        const admission = await retryAfterDeploy(async () => await this.#gate(authority).admit({
+        const admission = await this.#options.depthRecovery.run("admit", () => retryAfterDeploy(async () => await this.#gate(authority).admit({
           lane: "agent",
           managedAgentRun: authority.execution.engine === "stella",
           turnId,
           conversationId: authority.conversationId,
           expectedGeneration: authority.ownerGeneration,
-        }));
+        })));
         if (!admission.ok) throw new Error(admission.message);
         // Bind the signed capability to this run's actual hold, never a parent
         // or dispatch allowance shared by several parallel agents.
         authority.budgetMicroCents = admission.snapshot.allowance.budgetMicroCents;
         const { harness, root } = await this.open();
-        const guard = await this.#options.agentGuard?.(authority, turnId).catch(async (error: unknown) => {
+        const guard = await this.#openGuard(run, authority, turnId).catch(async (error: unknown) => {
           await this.#gate(authority).release({ turnId }).catch(() => undefined);
           throw error;
         });
@@ -1285,7 +1491,6 @@ export class PiConversationRuntime {
           turnId,
           sessionId: await this.#providerSession(harness, run.agentConversationId, context),
           capability: await this.#mint(authority, turnId),
-          ...(guard ? { guard } : {}),
           startedAt: Date.now(),
         };
         const runs = this.#runs.get(active.sessionId) ?? [];
@@ -1309,7 +1514,7 @@ export class PiConversationRuntime {
         const cardTurnId = this.#cardTurnId(run.threadId, info);
         if (cardTurnId) this.#options.agentStarted?.({ threadId: run.threadId, turnId: cardTurnId, ...info });
         this.#options.agentsChanged?.();
-      },
+      }, context.abortSignal),
       agentStopped: async ({ threadId }, context) => {
         const info = await this.#agentInfo(threadId, context);
         const turnId = this.#cardTurnId(threadId, info);
@@ -1350,7 +1555,7 @@ export class PiConversationRuntime {
         } finally {
           if (ended) this.#runEnded(ended.run.threadId);
         }
-        await ended?.guard?.release().catch((error: unknown) => this.#options.report(error));
+        await this.#endGuard(run).catch((error: unknown) => this.#options.report(error));
         const authority = ended?.authority ?? this.#state?.authority;
         if (!authority) return;
         const outcome = agentRunOutcome(end);
@@ -1372,8 +1577,9 @@ export class PiConversationRuntime {
           const cardTurnId = this.#cardTurnId(run.threadId, info);
           if (cardTurnId) this.#options.agentWaiting?.({ threadId: run.threadId, turnId: cardTurnId, ...info, waitingFor: end.waitingFor });
         }
-        await this.#gate(authority)
-          .release({ turnId: ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}` })
+        await this.#options.depthRecovery.run("release", () =>
+          this.#gate(authority).release({ turnId: ended?.turnId ?? `pi:${authority.conversationId}:${run.runId}` }),
+        )
           .catch((error: unknown) => this.#options.report(error));
         this.#options.log("pi_agent_run_ended", { threadId: run.threadId, turnId: ended?.turnId });
       },
@@ -2500,7 +2706,14 @@ export class PiConversationRuntime {
             piAttachedCoding((call, context) => this.#attachedTool(call, context)),
             ...(this.#claudeCode ? [this.#claudeCode.extension(CLAUDE_CODE_SCOPE)] : []),
             this.#agentLog.extension(),
-            nextMessageExtension((conversation) => conversation === rootId && this.#options.userWaiting()),
+            nextMessageExtension({
+              waiting: (conversation) => conversation === rootId && this.#options.userWaiting(),
+              arriving: (conversation) => (conversation === rootId ? this.#options.userArriving() : undefined),
+              cut: async (conversation) => {
+                if (conversation === rootId) await this.#options.userCut();
+              },
+              log: (event, fields) => this.#options.log(event, fields),
+            }),
             ...(this.#options.images ? [conversationImagesExtension(this.#options.images, this.#options.storage)] : []),
           ],
           turnLimits: {
@@ -2581,6 +2794,7 @@ export class PiConversationRuntime {
     const { harness, root } = await this.open();
     const agent = await root.agent(context);
     const model = this.#rootModel(binding.authority.execution);
+    const adopt = () => root.configure({ ...orchestratorAgent(model), thinkingLevel: binding.thinkingLevel }, context);
     if (agent.model && !sameBaseModel(agent.model, model)) {
       const window =
         model.provider === CLAUDE_CODE_PROVIDER_ID
@@ -2592,6 +2806,7 @@ export class PiConversationRuntime {
         conversation: root,
         window,
         context,
+        adopt,
         report: (error) => this.#options.report(error),
         compacting: (state) => this.#options.log("pi_handover", { ...handover, fit: "compacting", ...state }),
       }).catch((error: unknown) => this.#options.report(error));
@@ -2603,7 +2818,10 @@ export class PiConversationRuntime {
       agent.model?.modelId !== model.modelId ||
       agent.thinkingLevel !== binding.thinkingLevel
     ) {
-      await root.configure({ ...orchestratorAgent(model), thinkingLevel: binding.thinkingLevel }, context);
+      await adopt();
+    }
+    if (await restoreDroppedContext(root, context).catch((error: unknown) => this.#options.report(error))) {
+      this.#options.log("pi_dropped_context_restoring", {});
     }
   }
 
@@ -2705,8 +2923,8 @@ export class PiConversationRuntime {
       );
       return;
     }
-    if (known) {
-      const hostedConversationId = this.#threadAgents.get(attempt.threadId)?.conversationId;
+    const hostedConversationId = this.#threadAgents.get(attempt.threadId)?.conversationId ?? known?.hostedConversationId;
+    if (known && !(attempt.attemptGeneration === 1 && known.engine === THREAD_AGENT_ENGINE && hostedConversationId === undefined)) {
       if (hostedConversationId === undefined) {
         throw new Error(`${attempt.threadId} runs in its own container, not as an agent thread here.`);
       }
@@ -2733,8 +2951,9 @@ export class PiConversationRuntime {
     );
     const started = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[attempt.threadId];
     const hosted = this.#threadAgents.get(attempt.threadId);
-    if (started && !started.remote && started.conversationId >= 0 && hosted && hosted.conversationId !== started.conversationId) {
-      const next: ThreadAgent = { ...hosted, conversationId: started.conversationId };
+    const conversationId = started?.hostedConversationId ?? started?.conversationId;
+    if (conversationId !== undefined && conversationId >= 0 && hosted && hosted.conversationId !== conversationId) {
+      const next: ThreadAgent = { ...hosted, conversationId };
       await this.#options.storage.put(`${THREAD_AGENT_PREFIX}${attempt.threadId}`, next);
       this.#threadAgents.set(attempt.threadId, next);
     }
@@ -2782,7 +3001,9 @@ export class PiConversationRuntime {
     if (!hosted) return undefined;
     if (hosted.conversationId !== undefined) return hosted.conversationId;
     const { harness, root } = await this.open();
-    if ((await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.remote) {
+    const record = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId];
+    if (record?.hostedConversationId !== undefined) return record.hostedConversationId;
+    if (record?.remote) {
       throw new Error(`${threadId} runs as an agent thread here, but its conversation here isn't known.`);
     }
     return undefined;
@@ -2815,7 +3036,8 @@ export class PiConversationRuntime {
   async runningAgents(context: Context): Promise<AgentActivityEntry[]> {
     const { harness, root } = await this.open();
     const state = await harness.snapshot(StellaAgentsDoc, root.id, context);
-    const calls = Object.values(state?.calls ?? {});
+    const attempts = new Map<string, number>();
+    for (const call of Object.values(state?.calls ?? {})) attempts.set(call.threadId, (attempts.get(call.threadId) ?? 0) + 1);
     const admitted = new Map<number, ActiveRun>();
     for (const runs of this.#runs.values()) {
       for (const active of runs) admitted.set(active.run.agentConversationId, active);
@@ -2825,7 +3047,12 @@ export class PiConversationRuntime {
       if (agent.remote || agent.origin) continue;
       const conversationId = agent.conversationId as ConversationId;
       const active = admitted.get(conversationId);
-      if (!active && (await harness.snapshot(LiveDoc, conversationId, context))?.run === undefined) continue;
+      if (!active && this.#idleAgents.has(conversationId)) continue;
+      if (!active && (await harness.snapshot(LiveDoc, conversationId, context))?.run === undefined) {
+        // A run that begins later takes it off again (beginAgentRun).
+        this.#idleAgents.add(conversationId);
+        continue;
+      }
       const first = active
         ? undefined
         : await harness.commit(async (tx) => (await tx.scanEntries({ conversationId, order: "ascending" }, 1)).items[0], context);
@@ -2837,7 +3064,7 @@ export class PiConversationRuntime {
         status: "running",
         createdAtMs: startedAt,
         updatedAtMs: startedAt,
-        attemptGeneration: Math.max(1, calls.filter((call) => call.threadId === threadId).length),
+        attemptGeneration: Math.max(1, attempts.get(threadId) ?? 0),
       });
     }
     return running;
@@ -3280,6 +3507,8 @@ export class PiConversationRuntime {
     for (const ending of this.#ending.values()) ending.resolve();
     this.#ending.clear();
     const leases = [...this.#leases.keys()];
+    const guards = [...this.#guards.values()];
+    this.#guards.clear();
     await this.close();
     const authority = this.#state?.authority;
     await Promise.all(
@@ -3288,8 +3517,15 @@ export class PiConversationRuntime {
       ),
     );
     await Promise.all(
+      guards.map(async (held) => {
+        const opened = await held.opening?.guard.catch(() => undefined);
+        for (const guard of new Set([held.guard, opened])) {
+          await guard?.release().catch((error: unknown) => this.#options.report(error));
+        }
+      }),
+    );
+    await Promise.all(
       runs.map(async (active) => {
-        await active.guard?.release().catch((error: unknown) => this.#options.report(error));
         if (authority) {
           await this.#gate(authority)
             .release({ turnId: active.turnId })

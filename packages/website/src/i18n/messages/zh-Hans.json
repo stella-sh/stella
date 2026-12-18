@@ -578,24 +578,6 @@
         "ai-for-emulation": "最适合模拟器的 AI",
         "ai-for-comfyui": "最适合 ComfyUI 和本地 AI 的 AI",
         "ai-for-fixing-your-pc": "最适合修电脑的 AI",
-        "free-autocropper-alternative": "免费的 AutoCropper 替代品",
-        "skyrim-wabbajack-reuse-downloads": "保留你的 Wabbajack 下载",
-        "free-stitch-fiddle-alternative": "免费的 Stitch Fiddle 替代品",
-        "free-autopod-alternative": "免费的 AutoPod 替代品",
-        "free-paste-alternative": "免费的 Paste 替代品",
-        "free-hazel-alternative": "免费的 Hazel 替代品",
-        "free-freedom-alternative": "免费的 Freedom 替代品",
-        "free-negative-lab-pro-alternative": "免费的 Negative Lab Pro 替代品",
-        "ark-survival-evolved-stack-size-editor": "不装 mod 修改 ARK 堆叠上限",
-        "free-medal-alternative": "免费的 Medal 替代品",
-        "anbernic-retroarch-save-transfer": "在 Anbernic 掌机之间迁移存档",
-        "elden-ring-region-checklist": "艾尔登法环区域清单",
-        "free-displayfusion-pro-alternative": "免费的 DisplayFusion Pro 替代品",
-        "free-metadata-fixer-alternative": "免费的 Metadata Fixer 替代品",
-        "free-restream-alternative": "免费的 Restream 替代品",
-        "candle-wick-comparison-log": "蜡烛烛芯测试记录",
-        "free-sirv-spin-alternative": "免费的 Sirv Spin 替代品",
-        "static-qr-label-sheets": "永不过期的二维码",
         "ai-assistant-for-windows": "一个在你电脑上完成任务的 AI 助手",
         "ai-assistant-for-mac": "一个会操作你 Mac 的 AI 助手",
         "ai-assistant-for-linux": "一个适用于 Linux 的 AI 助手",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}，{tagline}",
       "planSummaryTaglines": {
         "free": "试用 Stella",
-        "plus": "更聪明的 Stella",
-        "pro": "更聪明的 Stella，更多用量",
-        "max": "更聪明的 Stella，最高用量"
+        "plus": "更多用量，外加云端任务和实时语音",
+        "pro": "更高用量",
+        "max": "最高用量"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "更聪明的 Stella",
+        "tagline": "更多用量，外加云端任务和实时语音",
         "includes": [
           "包含 Stella 的模型",
           "包含实时语音",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "更聪明的 Stella，更多用量",
+        "tagline": "更高用量",
         "includes": [
           "Plus 的 {multiple} 倍用量",
           "同时运行多个任务",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "更聪明的 Stella，最高用量",
+        "tagline": "最高用量",
         "includes": [
           "Plus 的 {multiple} 倍用量",
           "包含 Stella 的模型",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus、Pro 和 Max 有什么区别？",
-          "a": "三者在聊天中都使用 GPT-6.1 Terra，在任务中都使用 DeepSeek V4.1 Flash。Pro 的用量是 Plus 的 2.5 倍，并且能同时运行多个任务；Max 是 5 倍。这是同一份预算，所以无论你怎么组合使用都适用。"
+          "a": "三者在聊天和任务中都使用 Muse Ember。Pro 的用量是 Plus 的 2.5 倍，并且能同时运行多个任务；Max 是 5 倍。这是同一份预算，所以无论你怎么组合使用都适用。"
         },
         {
           "q": "预算包括哪些？",
@@ -723,7 +705,7 @@
         },
         {
           "q": "快到限额时会怎样？",
-          "a": "新对话会切换到更轻量的模型，直到限额重置。用到 100% 时，Stella 会暂停到重置为止，你也可以充值额外额度继续使用。"
+          "a": "用到 100% 之前，一切照常。用完后，Stella 会暂停到限额重置为止，你也可以充值额外额度继续使用。"
         },
         {
           "q": "我自己的模型会占用预算吗？",
@@ -832,7 +814,6 @@
       "runsOn": "运行平台",
       "code": "代码",
       "onGitHub": "GitHub 上的 {name}",
-      "board": "每一次实测，无论是 Stella 的还是其他所有人的，都在 <link>gomodel.ai</link> 上。",
       "core": "除 stella-qwen4 外，其余都构建在 <link>libstella</link> 之上，这是我们共享的开源 CUDA 核心。",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "如果我没有 Claude 套餐呢？",
-          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 一个套餐就给你 Stella 更聪明的模型。"
+          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 让你更多地使用 Stella 自己的 AI，外加云端任务和实时语音。"
         },
         {
           "q": "Stella 免费吗？",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "如果我没有 ChatGPT 套餐呢？",
-          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 一个套餐就给你 Stella 更聪明的模型。"
+          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 让你更多地使用 Stella 自己的 AI，外加云端任务和实时语音。"
         },
         {
           "q": "Stella 免费吗？",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "如果我没有 Gemini 套餐呢？",
-          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 一个套餐就给你 Stella 更聪明的模型。"
+          "a": "先用 Stella 自己的模型免费小试一下。如果没有 ChatGPT、Claude 或 Gemini 套餐还想继续用，[Stella Plus](/pricing) 让你更多地使用 Stella 自己的 AI，外加云端任务和实时语音。"
         },
         {
           "q": "Stella 免费吗？",

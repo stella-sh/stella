@@ -1,5 +1,6 @@
 import type { VerifiedToken, VerifyResult } from "./auth-jwt.js";
 import { log, withInfrastructureDeadline } from "./build-session/shared/keys.js";
+import { skipReplicasFor } from "./d1-replica.js";
 import { ownerGateStub } from "./rpc-release.js";
 
 export type SessionRevocations = {
@@ -111,5 +112,36 @@ export const revokeOwnerSessions = async (
     await ownerGateStub(env.OWNER_GATES, ownerId).revokeSessions(revocation);
   } finally {
     forgetSessionRevocations(ownerId);
+  }
+};
+
+/** An ended session's row can outlive it on a D1 replica for this long at most; an older replica isn't believed. */
+export const REPLICA_MAX_LAG_MS = 15 * 60_000;
+
+/** The owner gate's own list, never a remembered one, and null unless the account is open. A failure throws. */
+export const liveAccountRevocations = async (
+  env: Pick<Cloudflare.Env, "OWNER_GATES">,
+  ownerId: string,
+): Promise<SessionRevocations | null> =>
+  await withInfrastructureDeadline(
+    ownerGateStub(env.OWNER_GATES, ownerId).liveAccountRevocations(),
+    REVOCATION_LOOKUP_TIMEOUT_MS,
+    "session revocation lookup timed out",
+  );
+
+/**
+ * Ends one session. When the owner gate can't record it, the account's sign-ins are read from the primary only
+ * until no believed replica still has the session. Throws when neither could be recorded.
+ */
+export const revokeSessionOrSkipReplicas = async (
+  env: Pick<Cloudflare.Env, "OWNER_GATES" | "D1_REPLICA_READERS">,
+  ownerId: string,
+  sessionId: string,
+): Promise<void> => {
+  try {
+    await revokeOwnerSessions(env, ownerId, { sessionId });
+  } catch (error) {
+    log("error", "session_revoke_failed", { message: error instanceof Error ? error.message : String(error) });
+    await skipReplicasFor(env, ownerId, REPLICA_MAX_LAG_MS + 5 * 60_000);
   }
 };

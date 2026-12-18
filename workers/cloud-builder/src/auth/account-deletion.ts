@@ -3,6 +3,7 @@ import { EmailOutcomeUnknownError, emailTransports, sendAccountEmailVia, type Em
 import { forgetFeedbackSender } from "../owner-store/domains/feedback.js";
 import { buildAccountDeletionEmail, type AccountDeletionEmailKind } from "./email-templates.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { revokeOwnerSessions } from "../session-revocation.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
 
@@ -15,6 +16,8 @@ const NOTICE_RETRY_MS = 30 * 60_000;
 /** Resend keeps an idempotency key for 24 h; a retry after an unknown outcome stays well inside it. */
 const NOTICE_IDEMPOTENT_RETRY_MS = 22 * 60 * 60_000;
 const SWEEP_LEASE_MS = 20 * 60_000;
+/** One account's step may not hold up the rest of the sweep longer than this; it is retried on the next run. */
+const ROW_STEP_MS = 60_000;
 const STUCK_AFTER_MS = 3 * 24 * 60 * 60_000;
 
 type DeletionRow = {
@@ -249,6 +252,8 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
 const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: number): Promise<void> => {
   const gate = ownerGateStub(env.OWNER_GATES, row.user_id);
   if (row.owner_closed_at === null) {
+    // Before the rows go: a D1 replica can still hold them, and only the gate can refuse what it finds there.
+    await revokeOwnerSessions(env, row.user_id, { minIatMs: Date.now(), sessionIds: [] });
     const db = d1(env);
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db
@@ -457,6 +462,14 @@ const nextPage = async (env: Cloudflare.Env, cursor: SweepCursor): Promise<Delet
   return [...after, ...wrapped];
 };
 
+/** Waits for one account's step until the deadline; past it the step may still finish on its own, but the sweep moves on. */
+const withDeadline = async (step: Promise<void>, ms: number): Promise<void> => {
+  const late = scheduler.wait(ms).then(() => "late" as const);
+  if ((await Promise.race([step.then(() => "done" as const), late])) === "late") {
+    throw new Error(`The deletion step took longer than ${ms / 1000} s; it is retried on the next run.`);
+  }
+};
+
 export const runAccountDeletions = async (env: Cloudflare.Env, now = Date.now()): Promise<boolean> => {
   const owner = crypto.randomUUID();
   const claimed = await claimSweep(env, owner);
@@ -468,8 +481,9 @@ export const runAccountDeletions = async (env: Cloudflare.Env, now = Date.now())
     for (const row of await nextPage(env, claimed.cursor)) {
       if (!(await advanceCursor(env, owner, row))) return false;
       try {
-        if (row.status === "pending") await advancePending(env, row, now);
-        else await advanceDeleting(env, row, now);
+        const step = row.status === "pending" ? advancePending(env, row, now) : advanceDeleting(env, row, now);
+        step.catch(() => undefined);
+        await withDeadline(step, ROW_STEP_MS);
       } catch (error) {
         log("error", "account_deletion_step_failed", { status: row.status, message: messageOf(error) });
         await recordFailure(env, row, error).catch(() => undefined);

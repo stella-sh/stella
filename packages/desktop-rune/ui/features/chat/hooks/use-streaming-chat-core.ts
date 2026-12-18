@@ -26,7 +26,9 @@ import { showToast } from "@/kit";
 import {
   clearHeldSend,
   dismissHeldSendNotice,
+  heldSendSettling,
   holdSend,
+  presentHeldSendNotice,
   retryHeldSend,
 } from "@/features/chat/held-send";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -275,7 +277,7 @@ export function useStreamingChatCore({
       );
       setOptimisticEvents((current) => [...current, optimisticEvent]);
       setPendingUserMessageId(optimisticUserMessageId);
-      options.onClear();
+      options.onClear({ id: optimisticUserMessageId, text: optimisticText });
       options.onOptimisticStart?.();
 
       let needsEngine = false;
@@ -301,6 +303,7 @@ export function useStreamingChatCore({
         });
         if (!accepted && needsEngine) {
           const heldSignedIn = signedInRef.current;
+          if (!heldSignedIn || !heldSendSettling()) presentHeldSendNotice(resolvedConversationId);
           holdSend({
             conversationId: null,
             draft: sent.text,

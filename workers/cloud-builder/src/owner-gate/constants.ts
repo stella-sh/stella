@@ -73,6 +73,35 @@ export type AlarmBackoffBySource = Record<string, number>;
 export type AlarmHotStreakBySource = Record<string, number>;
 export const ALARM_HOT_STREAK_LIMIT = 5;
 export const ALARM_URGENT_HOT_STREAK_LIMIT = 10;
+/**
+ * Owner jobs are guarded kind by kind (`owner_store:<kind>`), so one kind that keeps re-arming
+ * backs off alone while reports, reminders and every other kind stay on time. `owner_live` covers
+ * the store's live-socket and running-job deadlines.
+ */
+export const OWNER_JOB_SOURCE_PREFIX = "owner_store:";
+export const OWNER_LIVE_SOURCE = "owner_live";
+/**
+ * d0b0d52cd6 and earlier guarded all owner jobs as this one source. It is still written as the
+ * longest hold and streak over the owner sources, so a rollback keeps holding a looping kind; a
+ * hold found longer than every owner source's was written by the old code and holds every kind.
+ */
+export const LEGACY_OWNER_STORE_SOURCE = "owner_store";
+/**
+ * The whole object: consecutive wakes with something due within ALARM_HOT_REARM_MS while no owner
+ * job made progress or finished. Catches several kinds spinning together; above the per-kind limit.
+ */
+export const OWNER_WAKE_SOURCE = "owner_wake";
+export const ALARM_OBJECT_HOT_STREAK_LIMIT = 20;
+/**
+ * A kind that makes progress (writes rows besides job rows, or moves the cursor in its payload)
+ * pages at the alarm's 1 s minimum gap instead of backing off. After this many paging runs in a
+ * row (about 10 minutes) it is slowed to one run per OWNER_JOB_PAGING_SLOW_MS and warned about: a
+ * long real sweep still finishes, and a job that only rewrites a timestamp costs a fifth and shows.
+ * The run count is kept with the streaks under OWNER_PAGING_PREFIX, so it survives an eviction.
+ */
+export const OWNER_JOB_PAGING_LIMIT = 600;
+export const OWNER_JOB_PAGING_SLOW_MS = 5_000;
+export const OWNER_PAGING_PREFIX = "owner_paging:";
 export const ALARM_WINDOW_MS = 60_000;
 export const ALARM_WINDOW_SOFT_LIMIT = 6;
 export const ALARM_WINDOW_HARD_LIMIT = 8;

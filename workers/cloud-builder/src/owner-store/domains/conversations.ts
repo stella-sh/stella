@@ -111,6 +111,9 @@ export const CONVERSATIONS_DROP_CATCH_UPS_MIGRATION = {
 
 export const REPAIR_DELETED = "conversations.repairDeletedContent";
 const REPAIR_PAGE = 32;
+const REPAIR_SESSIONS = 2048;
+/** Above the owner alarm's 2 s hot-rearm limit: a long repair is not a runaway loop. */
+const REPAIR_STEP_MS = 5_000;
 
 // Old deletion events could arrive before conversation.created and leave a
 // tombstone with no purge job. Walk the old rows once, without re-purging
@@ -118,9 +121,29 @@ const REPAIR_PAGE = 32;
 const repairDeleted: JobDef = {
   maxAttempts: Infinity,
   run: (ctx, payload) => {
-    const { after = 0, approvedGeneration } = payload as { after?: number; approvedGeneration?: string };
+    const { after = 0, sessions, approvedGeneration } = payload as {
+      after?: number; sessions?: number; approvedGeneration?: string;
+    };
     const state = readOwnerState(ctx.db);
     if (state.purge || state.generation !== approvedGeneration) return;
+    if (sessions !== undefined) {
+      // Up to d0b0d52cd6 a conversation's purge left its Claude sessions behind. Purge those conversations again.
+      const page = ctx.db.all<{ cursor: number; conversation_id: string }>(
+        "SELECT rowid AS cursor, conversation_id FROM claude_sessions WHERE rowid > ? ORDER BY rowid LIMIT ?",
+        sessions, REPAIR_SESSIONS,
+      );
+      let queued = 0;
+      for (const id of new Set(page.map((row) => row.conversation_id))) {
+        if (!ctx.db.one("SELECT 1 FROM conversations WHERE conversation_id=? AND deleted_at IS NOT NULL", id) ||
+            ctx.db.one("SELECT 1 FROM owner_jobs WHERE id=?", `purge:${id}`)) continue;
+        scheduleConversationPurge(ctx.jobs, id, ctx.now + REPAIR_STEP_MS * queued++);
+      }
+      if (page.length === REPAIR_SESSIONS) {
+        ctx.jobs.schedule(REPAIR_DELETED, ctx.now + REPAIR_STEP_MS * Math.max(1, queued),
+          { sessions: page.at(-1)!.cursor, approvedGeneration }, { id: REPAIR_DELETED });
+      }
+      return;
+    }
     const rows = ctx.db.all<{ cursor: number; conversation_id: string; deleted_at: number | null }>(
       "SELECT rowid AS cursor, conversation_id, deleted_at FROM conversations WHERE rowid > ? ORDER BY rowid LIMIT ?",
       after, REPAIR_PAGE,
@@ -135,9 +158,8 @@ const repairDeleted: JobDef = {
         scheduleConversationPurge(ctx.jobs, id, ctx.now);
       }
     }
-    if (rows.length === REPAIR_PAGE) {
-      ctx.jobs.schedule(REPAIR_DELETED, ctx.now, { after: rows.at(-1)!.cursor, approvedGeneration }, { id: REPAIR_DELETED });
-    }
+    ctx.jobs.schedule(REPAIR_DELETED, ctx.now + REPAIR_STEP_MS,
+      { ...(rows.length === REPAIR_PAGE ? { after: rows.at(-1)!.cursor } : { sessions: 0 }), approvedGeneration }, { id: REPAIR_DELETED });
   },
 };
 

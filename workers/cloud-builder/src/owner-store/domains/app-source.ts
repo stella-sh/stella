@@ -167,7 +167,8 @@ const artifactsCode = (error: unknown): string | null =>
     ? String((error as { code?: unknown }).code ?? "")
     : null;
 
-const forkName = async (ownerId: string): Promise<string> => {
+/** The account's name for its app-source copy: its Artifacts fork (`u-…`), or its share in R2 under the same name. */
+export const forkName = async (ownerId: string): Promise<string> => {
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`stella-app-fork-v1\0${ownerId}`)),
   );
@@ -487,23 +488,21 @@ const remotes = async (ctx: OwnerContext): Promise<AppSourceCalls["appSource.rem
 
 const forkNameOf = (db: OwnerDbReader) => readFork(db)?.name ?? null;
 
-const webRenderer = (ctx: OwnerContext): AppSourceCalls["appSource.webRenderer"]["result"] => {
-  const fork = forkNameOf(ctx.db);
-  if (!fork) return null;
+const webRenderer = async (ctx: OwnerContext): Promise<AppSourceCalls["appSource.webRenderer"]["result"]> => {
   const row = readWebRendererRow(ctx.db);
-  return row ? { path: `u/${fork}/${row.tree_sha}/` } : null;
+  if (!row) return null;
+  const fork = forkNameOf(ctx.db) ?? (await forkName(ctx.ownerId));
+  return { path: `u/${fork}/${row.tree_sha}/` };
 };
 
 const webRendererForkArgs = object({
   uploadingTreeSha: optional(string({ pattern: TREE_SHA_PATTERN })),
 });
 
-const webRendererFork = (ctx: OwnerContext, args: unknown) => {
+const webRendererFork = async (ctx: OwnerContext, args: unknown) => {
   const { uploadingTreeSha } = webRendererForkArgs(args ?? {});
-  const fork = forkNameOf(ctx.db);
-  if (!fork) {
-    return { forkName: null, treeSha: null, previousTreeSha: null, uploadingTreeShas: [] as string[] };
-  }
+  // An account that shares through R2 has no fork; its renderers go under the name its fork would have had.
+  const fork = forkNameOf(ctx.db) ?? (await forkName(ctx.ownerId));
   const uploads = activeRendererUploads(ctx.db, ctx.now);
   if (uploadingTreeSha) {
     uploads.set(uploadingTreeSha, ctx.now + RENDERER_UPLOAD_PIN_MS);
@@ -527,9 +526,6 @@ const recordWebRenderer = (
   args: unknown,
 ): { retired: string | null; retiredAt: number; reuploadRequired: boolean } => {
   const { treeSha, requireReferenced } = recordWebRendererArgs(args);
-  if (!forkNameOf(ctx.db)) {
-    throw new RpcError("CONFLICT", "You have no copy of Stella's source yet.");
-  }
   const row = readWebRendererRow(ctx.db);
   if (requireReferenced && row?.tree_sha !== treeSha && row?.previous_tree_sha !== treeSha) {
     return { retired: null, retiredAt: ctx.now, reuploadRequired: true };
@@ -910,6 +906,10 @@ export const appSourceDomain = {
     const listing = await bucket.list({ prefix: webRendererPrefix(fork), limit: 1000 });
     if (listing.objects.length > 0) await bucket.delete(listing.objects.map((entry) => entry.key));
     if (listing.truncated) return { pending: true };
+    // The account's share (app-source-share.ts) sits under the same name.
+    const shared = await bucket.list({ prefix: `app-share/${fork}/`, limit: 1000 });
+    if (shared.objects.length > 0) await bucket.delete(shared.objects.map((entry) => entry.key));
+    if (shared.truncated) return { pending: true };
     try {
       await ctx.env.ARTIFACTS.delete(fork);
     } catch (error) {

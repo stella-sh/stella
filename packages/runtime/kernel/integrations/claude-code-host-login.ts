@@ -298,6 +298,8 @@ export const prepareClaudeHostLogin = async (configDir: string | null): Promise<
     env: {
       CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: String(CLAUDE_HOST_LOGIN_FD),
       CLAUDE_CODE_OAUTH_401_WAIT_MS: String(REFUSED_WAIT_MS),
+      // Claude Code takes a handed-over token as inference-only, and then won't read the plan's usage.
+      ...(first.oauth.scopes?.includes("user:profile") ? { CLAUDE_CODE_OAUTH_SCOPES: "user:inference user:profile" } : {}),
       ...(typeof first.oauth.subscriptionType === "string" && first.oauth.subscriptionType
         ? { CLAUDE_CODE_SUBSCRIPTION_TYPE: first.oauth.subscriptionType }
         : {}),

@@ -48,7 +48,7 @@ export const SWARM_GUIDE = shortGuide({
     ["Which Claude model does xQc use?", "In the December 11 video, his main chat shows Fable 5.2 on Claude Ultra. He says Fable hands tasks to Opus. You can see separate chats for game mechanics and Blender models."],
     ["Is “swarm it” a Claude command?", "It’s his own shortcut. He tells Claude what to do when he says it. You can give Stella the same instruction with the “Any project” prompt."],
   ],
-  related: ["make-games/make-a-jackbox-style-party-game", "make-games/make-a-fortnite-map"],
+  related: ["make-games/make-a-fortnite-map", "game-mods/install-sodium-iris-minecraft-1-21-fabric"],
   lastChecked: "2026-12-11",
 });
 

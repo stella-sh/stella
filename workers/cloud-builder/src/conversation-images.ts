@@ -351,22 +351,75 @@ export class ConversationImages {
     );
   }
 
-  async rewriteRequest(request: Request): Promise<Request> {
-    if (request.method !== "POST" || !request.body) return request;
-    const type = request.headers.get("content-type") ?? "";
-    if (type && !type.includes("json")) return request;
-    const text = await request.text();
-    const rebuilt = (body: string) => {
-      const headers = new Headers(request.headers);
-      headers.delete("content-length");
-      return new Request(request.url, { method: request.method, headers, body, signal: request.signal });
-    };
-    if (!text.includes(IMAGE_REF_PREFIX)) return rebuilt(text);
+  /**
+   * A model request's JSON with its image references filled in. The text is searched, not parsed: nearly every agent's
+   * transcript has references, and parsing and writing a megabyte again costs several times its size in memory at once.
+   */
+  async rewriteBody(text: string): Promise<string[]> {
+    if (!text.includes(IMAGE_REF_PREFIX)) return [text];
+    // Anthropic's form changes the object around the reference, not only the string.
+    if (text.includes('"type":"base64"')) return [await this.#rewriteParsedBody(text)];
+    const counts = { urls: 0, inlined: 0, missing: 0 };
+    const parts = await this.#rewriteText(text, counts);
+    this.#report(counts);
+    return parts;
+  }
+
+  /**
+   * The same for a request written a piece at a time, each piece whole JSON values (no string is cut), filled in as
+   * the upload asks for them. Only the OpenAI form comes this way.
+   */
+  async *rewritePieces(pieces: Iterable<string>): AsyncGenerator<string> {
+    const counts = { urls: 0, inlined: 0, missing: 0 };
+    for (const piece of pieces) {
+      if (!piece.includes(IMAGE_REF_PREFIX)) yield piece;
+      else yield* await this.#rewriteText(piece, counts);
+    }
+    this.#report(counts);
+  }
+
+  #report(counts: { urls: number; inlined: number; missing: number }): void {
+    if (counts.inlined > 0 || counts.missing > 0) this.#log("conversation_image_request_fallback", counts);
+  }
+
+  async #rewriteText(text: string, counts: { urls: number; inlined: number; missing: number }): Promise<string[]> {
+    const found: Array<{ start: number; end: number; value: string }> = [];
+    const bareRefs = new Set<string>();
+    const urlRefs = new Set<string>();
+    for (let at = text.indexOf(IMAGE_REF_PREFIX); at >= 0; ) {
+      const start = quoteBefore(text, at);
+      const end = quoteAfter(text, at);
+      if (start < 0 || end < 0) return [text];
+      const whole = text.startsWith(IMAGE_REF_PREFIX, start + 1) || text.startsWith("data:", start + 1);
+      if (whole && text[end + 1] !== ":") {
+        const value = JSON.parse(text.slice(start, end + 1)) as string;
+        const match = DATA_URL_REF.exec(value);
+        if (isImageRef(value)) bareRefs.add(value);
+        else if (match) urlRefs.add(match[2]!);
+        if (isImageRef(value) || match) found.push({ start, end, value });
+      }
+      at = text.indexOf(IMAGE_REF_PREFIX, end + 1);
+    }
+    if (found.length === 0) return [text];
+    const images = await this.#resolveRefs(bareRefs, urlRefs);
+    const parts: string[] = [];
+    let done = 0;
+    for (const { start, end, value } of found) {
+      parts.push(text.slice(done, start), JSON.stringify(images.fill(value)));
+      done = end + 1;
+    }
+    parts.push(text.slice(done));
+    images.add(counts);
+    // In pieces: the upload sends them in order, so the filled-in request is never one more whole copy.
+    return parts;
+  }
+
+  async #rewriteParsedBody(text: string): Promise<string> {
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch {
-      return rebuilt(text);
+      return text;
     }
     const bareRefs = new Set<string>();
     const urlRefs = new Set<string>();
@@ -397,8 +450,45 @@ export class ConversationImages {
       }
     };
     collect(json);
-    if (bareRefs.size === 0 && urlRefs.size === 0) return rebuilt(text);
+    if (bareRefs.size === 0 && urlRefs.size === 0) return text;
+    const images = await this.#resolveRefs(bareRefs, urlRefs);
+    const apply = (value: unknown): unknown => {
+      if (typeof value === "string") return images.fill(value);
+      if (Array.isArray(value)) {
+        let changed = false;
+        const out = new Array<unknown>(value.length);
+        for (let i = 0; i < value.length; i += 1) {
+          const item = value[i];
+          const next = apply(item);
+          if (next !== item) changed = true;
+          out[i] = next;
+        }
+        return changed ? out : value;
+      }
+      if (value && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (record.type === "base64" && isImageRef(record.data)) {
+          const resolved = images.source(record.data);
+          if (!resolved) return { type: "base64", media_type: "image/gif", data: BLANK_GIF };
+          return "url" in resolved ? { type: "url", url: resolved.url } : { ...record, data: resolved.base64 };
+        }
+        let changed = false;
+        const out: Record<string, unknown> = {};
+        for (const [key, item] of Object.entries(record)) {
+          const next = apply(item);
+          if (next !== item) changed = true;
+          out[key] = next;
+        }
+        return changed ? out : value;
+      }
+      return value;
+    };
+    const body = JSON.stringify(apply(json));
+    images.report();
+    return body;
+  }
 
+  async #resolveRefs(bareRefs: ReadonlySet<string>, urlRefs: ReadonlySet<string>) {
     const now = Date.now();
     const resolvedUrlOrBase64 = new Map<string, { url: string } | { base64: string } | null>();
     const resolvedBare = new Map<string, string | null>();
@@ -430,71 +520,55 @@ export class ConversationImages {
     let urls = 0;
     let inlined = 0;
     let missing = 0;
-    const apply = (value: unknown): unknown => {
-      if (typeof value === "string") {
-        const str = value;
+    const source = (ref: string) => {
+      const resolved = resolvedUrlOrBase64.get(ref);
+      if (!resolved) missing += 1;
+      else if ("url" in resolved) urls += 1;
+      else inlined += 1;
+      return resolved;
+    };
+    return {
+      source,
+      /** What a whole string becomes; one that is no reference stays as it is. */
+      fill: (value: string): string => {
         if (isImageRef(value)) {
           inlined += 1;
           return resolvedBare.get(value) ?? BLANK_GIF;
         }
-        if (!str.includes(IMAGE_REF_PREFIX)) return str;
-        const match = DATA_URL_REF.exec(str);
-        if (!match) return str;
-        const resolved = resolvedUrlOrBase64.get(match[2]!);
-        if (!resolved) {
-          missing += 1;
-          return `data:image/gif;base64,${BLANK_GIF}`;
-        }
-        if ("url" in resolved) {
-          urls += 1;
-          return resolved.url;
-        }
-        inlined += 1;
-        return `data:${match[1]};base64,${resolved.base64}`;
-      }
-      if (Array.isArray(value)) {
-        let changed = false;
-        const out = new Array<unknown>(value.length);
-        for (let i = 0; i < value.length; i += 1) {
-          const item = value[i];
-          const next = apply(item);
-          if (next !== item) changed = true;
-          out[i] = next;
-        }
-        return changed ? out : value;
-      }
-      if (value && typeof value === "object") {
-        const record = value as Record<string, unknown>;
-        if (record.type === "base64" && isImageRef(record.data)) {
-          const resolved = resolvedUrlOrBase64.get(record.data);
-          if (!resolved) {
-            missing += 1;
-            return { type: "base64", media_type: "image/gif", data: BLANK_GIF };
-          }
-          if ("url" in resolved) {
-            urls += 1;
-            return { type: "url", url: resolved.url };
-          }
-          inlined += 1;
-          return { ...record, data: resolved.base64 };
-        }
-        let changed = false;
-        const out: Record<string, unknown> = {};
-        for (const [key, item] of Object.entries(record)) {
-          const next = apply(item);
-          if (next !== item) changed = true;
-          out[key] = next;
-        }
-        return changed ? out : value;
-      }
-      return value;
+        const match = DATA_URL_REF.exec(String(value));
+        if (!match) return value;
+        const resolved = source(match[2]!);
+        if (!resolved) return `data:image/gif;base64,${BLANK_GIF}`;
+        return "url" in resolved ? resolved.url : `data:${match[1]};base64,${resolved.base64}`;
+      },
+      report: () => {
+        if (inlined > 0 || missing > 0) this.#log("conversation_image_request_fallback", { urls, inlined, missing });
+      },
+      add: (counts: { urls: number; inlined: number; missing: number }) => {
+        counts.urls += urls;
+        counts.inlined += inlined;
+        counts.missing += missing;
+      },
     };
-    const body = JSON.stringify(apply(json));
-    if (inlined > 0 || missing > 0) {
-      this.#log("conversation_image_request_fallback", { urls, inlined, missing });
-    }
-    return rebuilt(body);
   }
 }
+
+const escaped = (text: string, at: number): boolean => {
+  let slashes = 0;
+  while (text[at - 1 - slashes] === "\\") slashes += 1;
+  return slashes % 2 === 1;
+};
+
+/** The quotes of the JSON string that `at` is inside of. */
+const quoteBefore = (text: string, at: number): number => {
+  let quote = at > 0 ? text.lastIndexOf('"', at - 1) : -1;
+  while (quote > 0 && escaped(text, quote)) quote = text.lastIndexOf('"', quote - 1);
+  return quote;
+};
+const quoteAfter = (text: string, at: number): number => {
+  let quote = text.indexOf('"', at);
+  while (quote >= 0 && escaped(text, quote)) quote = text.indexOf('"', quote + 1);
+  return quote;
+};
 
 const BLANK_GIF = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";

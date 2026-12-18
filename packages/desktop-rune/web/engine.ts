@@ -246,6 +246,7 @@ export const webEngine: Engine = {
     meta.content = color;
   },
   reduceMotion: async () => {},
+  locale: async () => {},
   colorMotion: async (dur) => {
     const root = document.documentElement;
     if (colorMotionTimer) clearTimeout(colorMotionTimer);
@@ -341,6 +342,7 @@ export const webEngine: Engine = {
     },
     probe: () => unsupported("media.probe"),
     analyze: () => unsupported("media.analyze"),
+    audio: () => unsupported("media.audio"),
   },
   views: (() => {
     let loaded: ReturnType<typeof createEngineViews> | null = null;

@@ -54,6 +54,7 @@ import {
 } from "./managed-cancellation.js";
 import { handleManagedRelay, type RegionLimits } from "./managed-lane.js";
 import { classifyNetwork } from "../../shared/network-class.js";
+import { callStartedObject } from "./gates/object-start.js";
 import { handleNativeRelay } from "./native-lane.js";
 import { handleDecisions } from "./decisions.js";
 import { handleByokRelay, isByokRelayPath } from "./byok-lane.js";
@@ -480,20 +481,20 @@ const handleRelay = async (
         now: deps.now(),
       });
       forwarded = true;
-      const stub = env.OWNER_RELAY_GATE.get(
-        env.OWNER_RELAY_GATE.idFromName(auth.claims.sub),
-      );
+      const ownerGateId = env.OWNER_RELAY_GATE.idFromName(auth.claims.sub);
       const body =
         request.method === "GET" || request.method === "HEAD"
           ? null
           : await request.arrayBuffer();
-      const response = await stub.relayVerified({
-        url: request.url,
-        method: request.method,
-        headers: [...request.headers.entries()],
-        body,
-        verified: { auth, deviceKeyHash },
-      });
+      const response = await callStartedObject("OwnerRelayGate", () =>
+        env.OWNER_RELAY_GATE.get(ownerGateId).relayVerified({
+          url: request.url,
+          method: request.method,
+          headers: [...request.headers.entries()],
+          body,
+          verified: { auth, deviceKeyHash },
+        }),
+      );
       status = response.status;
       return response;
     }

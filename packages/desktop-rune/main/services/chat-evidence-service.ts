@@ -55,8 +55,10 @@ import {
 } from "@stella/contracts/page-preview";
 import { snapshotPageDataUrl } from "./page-snapshot.js";
 
+const MATROSKA = /\.(webm|mkv)$/i;
 const CACHE_DIRNAME = "chat-evidence";
-const CACHE_SCHEMA = "v3";
+// v4: recordings the engine's decoders now read (Ogg, Opus, picture-less WebM) were kept as plain pills.
+const CACHE_SCHEMA = "v4";
 const FULL_HASH_CAP_BYTES = 48 * 1024 * 1024;
 const SAMPLE_BYTES = 1024 * 1024;
 const STACK_FRAME_CAP = 8;
@@ -318,12 +320,29 @@ const buildSingleCard = async (
     };
   }
 
+  const audioCard = async (): Promise<EvidenceCard | null> => {
+    const extracted = await extractAudioPeaks(entry.filePath);
+    if (!extracted) return null;
+    const durationMs = extracted.durationMs ?? (await probeDurationMs(entry.filePath));
+    return {
+      ...base,
+      title: humanTitleText(entry.filePath, "audio", t),
+      kind: "audio",
+      peaks: extracted.peaks,
+      ...(durationMs ? { durationMs, subtitle: formatDuration(durationMs) } : {}),
+      ...(playbackMimeTypeFor(entry.filePath)
+        ? { playbackMimeType: playbackMimeTypeFor(entry.filePath) }
+        : {}),
+    };
+  };
+
   if (entry.kind === "video") {
     const [thumbnail, durationMs] = await Promise.all([
       videoPosterRaster(entry.filePath, box.width, box.height),
       probeDurationMs(entry.filePath),
     ]);
-    if (!thumbnail) return plainCard(id, entry);
+    // A WebM or Matroska file with no picture is a recording (a browser's voice note): its waveform.
+    if (!thumbnail) return (MATROSKA.test(entry.filePath) ? await audioCard() : null) ?? plainCard(id, entry);
     return {
       ...base,
       kind: "video",
@@ -335,20 +354,7 @@ const buildSingleCard = async (
     };
   }
 
-  if (entry.kind === "audio") {
-    const extracted = await extractAudioPeaks(entry.filePath);
-    if (!extracted) return plainCard(id, entry);
-    const durationMs = extracted.durationMs ?? (await probeDurationMs(entry.filePath));
-    return {
-      ...base,
-      kind: "audio",
-      peaks: extracted.peaks,
-      ...(durationMs ? { durationMs, subtitle: formatDuration(durationMs) } : {}),
-      ...(playbackMimeTypeFor(entry.filePath)
-        ? { playbackMimeType: playbackMimeTypeFor(entry.filePath) }
-        : {}),
-    };
-  }
+  if (entry.kind === "audio") return (await audioCard()) ?? plainCard(id, entry);
 
   if (entry.kind === "page") {
     const thumbnail =
@@ -522,19 +528,20 @@ const buildDriveCard = async (
     sourcePaths: [driveLinkTarget(file.drivePath)],
     byteSize: file.sizeBytes,
   };
-  if (kind === "audio") {
-    return withDriveMedia(file, DRIVE_AUDIO_MAX_BYTES, async (local): Promise<EvidenceCard | null> => {
+  const audioCard = () =>
+    withDriveMedia(file, DRIVE_AUDIO_MAX_BYTES, async (local): Promise<EvidenceCard | null> => {
       const extracted = await extractAudioPeaks(local);
       if (!extracted?.peaks.length) return null;
       const durationMs = extracted.durationMs ?? (await probeDurationMs(local));
       return {
         ...base,
+        title: humanTitleText(file.drivePath, "audio", t),
         kind: "audio",
         peaks: extracted.peaks,
         ...(durationMs ? { durationMs, subtitle: formatDuration(durationMs) } : {}),
       };
     });
-  }
+  if (kind === "audio") return audioCard();
   if (kind === "image") {
     if (file.sizeBytes > DRIVE_IMAGE_MAX_BYTES) return null;
     const bytes = await fetchDriveBytes(file.url, DRIVE_IMAGE_MAX_BYTES);
@@ -570,7 +577,8 @@ const buildDriveCard = async (
   }
   if (kind === "video") {
     const poster = await driveVideoPoster(file, boxFor("video"));
-    if (!poster) return null;
+    // A WebM or Matroska file with no picture is a recording (a browser's voice note): its waveform.
+    if (!poster) return MATROSKA.test(file.drivePath) && file.sizeBytes <= DRIVE_AUDIO_MAX_BYTES ? audioCard() : null;
     return {
       ...base,
       kind: "video",

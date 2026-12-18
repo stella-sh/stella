@@ -578,24 +578,6 @@
         "ai-for-emulation": "AI tốt nhất cho trình giả lập",
         "ai-for-comfyui": "AI tốt nhất cho ComfyUI và AI cục bộ",
         "ai-for-fixing-your-pc": "AI tốt nhất để sửa PC",
-        "free-autocropper-alternative": "Lựa chọn miễn phí thay AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Giữ lại các bản tải Wabbajack",
-        "free-stitch-fiddle-alternative": "Lựa chọn miễn phí thay Stitch Fiddle",
-        "free-autopod-alternative": "Lựa chọn miễn phí thay AutoPod",
-        "free-paste-alternative": "Lựa chọn miễn phí thay Paste",
-        "free-hazel-alternative": "Lựa chọn miễn phí thay Hazel",
-        "free-freedom-alternative": "Lựa chọn miễn phí thay Freedom",
-        "free-negative-lab-pro-alternative": "Lựa chọn miễn phí thay Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Đổi số lượng xếp chồng trong ARK, không cần mod",
-        "free-medal-alternative": "Lựa chọn miễn phí thay Medal",
-        "anbernic-retroarch-save-transfer": "Chuyển file lưu giữa các máy Anbernic",
-        "elden-ring-region-checklist": "Danh sách khu vực Elden Ring",
-        "free-displayfusion-pro-alternative": "Lựa chọn miễn phí thay DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Lựa chọn miễn phí thay Metadata Fixer",
-        "free-restream-alternative": "Lựa chọn miễn phí thay Restream",
-        "candle-wick-comparison-log": "Nhật ký thử bấc nến",
-        "free-sirv-spin-alternative": "Lựa chọn miễn phí thay Sirv Spin",
-        "static-qr-label-sheets": "Mã QR không bao giờ hết hạn",
         "ai-assistant-for-windows": "Trợ lý AI làm việc ngay trên PC của bạn",
         "ai-assistant-for-mac": "Trợ lý AI biết dùng máy Mac của bạn",
         "ai-assistant-for-linux": "Trợ lý AI cho Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "dùng thử Stella",
-        "plus": "Stella thông minh hơn",
-        "pro": "Stella thông minh hơn, dùng nhiều hơn",
-        "max": "Stella thông minh hơn, dùng nhiều nhất"
+        "plus": "dùng nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp",
+        "pro": "dùng cao hơn",
+        "max": "dùng cao nhất"
       }
     },
     "pricePerMonth": "{price}/tháng",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella thông minh hơn",
+        "tagline": "Dùng nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp",
         "includes": [
           "Đã gồm các mô hình của Stella",
           "Đã gồm giọng nói trực tiếp",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella thông minh hơn, dùng nhiều hơn",
+        "tagline": "Dùng cao hơn",
         "includes": [
           "Mức sử dụng gấp {multiple} lần Plus",
           "Chạy nhiều tác vụ cùng lúc",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella thông minh hơn, dùng nhiều nhất",
+        "tagline": "Dùng cao nhất",
         "includes": [
           "Mức sử dụng gấp {multiple} lần Plus",
           "Đã gồm các mô hình của Stella",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus, Pro và Max khác nhau thế nào?",
-          "a": "Cả ba đều chạy GPT-6.1 Terra khi trò chuyện và DeepSeek V4.1 Flash cho tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
+          "a": "Cả ba đều chạy Muse Ember cho cả trò chuyện lẫn tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
         },
         {
           "q": "Ngân sách chi trả cho những gì?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Chuyện gì xảy ra khi sắp chạm giới hạn?",
-          "a": "Các cuộc trò chuyện mới chuyển sang một mô hình nhẹ hơn cho đến khi giới hạn được đặt lại. Khi đạt 100%, Stella tạm dừng đến lúc đó, hoặc bạn có thể nạp tín dụng bổ sung để dùng tiếp."
+          "a": "Không có gì thay đổi cho đến khi bạn đạt 100%. Khi đó Stella tạm dừng đến khi giới hạn được đặt lại, hoặc bạn có thể nạp tín dụng bổ sung để dùng tiếp."
         },
         {
           "q": "Mô hình của riêng tôi có bị tính vào ngân sách không?",
@@ -832,7 +814,6 @@
       "runsOn": "Chạy trên",
       "code": "Mã nguồn",
       "onGitHub": "{name} trên GitHub",
-      "board": "Mọi lần đo, của Stella lẫn của tất cả những bên khác, đều có trên <link>gomodel.ai</link>.",
       "core": "Tất cả, trừ stella-qwen4, đều xây dựng trên <link>libstella</link>, lõi CUDA mã nguồn mở dùng chung của chúng tôi.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Nếu tôi không có gói Claude thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "Nếu tôi không có gói ChatGPT thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Nếu tôi không có gói Gemini thì sao?",
-          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn dùng AI của Stella nhiều hơn, kèm tác vụ trên đám mây và giọng nói trực tiếp."
         },
         {
           "q": "Stella có miễn phí không?",

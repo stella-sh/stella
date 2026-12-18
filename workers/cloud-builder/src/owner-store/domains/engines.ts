@@ -15,6 +15,7 @@ import {
   REASONING_EFFORT_LEVELS,
   normalizeReasoningEffortLevel,
 } from "@stella/contracts/reasoning-effort";
+import { isRetiredStellaModel, STELLA_DEFAULT_MODEL } from "@stella/contracts/stella-api";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { cloudSandboxAccess } from "./billing.js";
 import {
@@ -78,6 +79,7 @@ import {
   storeClaudeCloudSignIn,
   takeClaudeCloudSignOut,
 } from "./claude-cloud-logins.js";
+import { currentPlanReadings, samePlanReading, type PlanReading, type SyncedPlanReading } from "@stella/contracts/plan-usage";
 import { TEST_CLAUDE_EMAIL } from "../../test-claude.js";
 import { parseCloudModelSwitch, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import { array, boolean, empty, literal, number, object, optional, string } from "../args.js";
@@ -510,7 +512,7 @@ const parseExecution = (value: unknown, path?: string): CloudExecutionSelection 
   }
   return {
     ...input,
-    model,
+    model: isRetiredStellaModel(model) ? STELLA_DEFAULT_MODEL : model,
     reasoningEffort: normalizeExecutionEffort(input.reasoningEffort),
   } as CloudExecutionSelection;
 };
@@ -663,6 +665,64 @@ const readConnections = (db: OwnerDbReader): EngineConnection[] => {
   });
 };
 
+const MAX_PLAN_READINGS = 40;
+
+const PLAN_READING_COLUMNS =
+  "provider, account, period, percent_left AS left, reset_at AS resetAt, sampled_at AS sampledAt, device_id AS deviceId";
+
+const readPlanReadings = (db: OwnerDbReader): SyncedPlanReading[] =>
+  db
+    .all<PlanReading & { deviceId: string | null }>(
+      `SELECT ${PLAN_READING_COLUMNS} FROM engine_plan_readings WHERE reset_at > ? ORDER BY sampled_at DESC`,
+      Date.now(),
+    )
+    .map(({ deviceId, ...reading }) => ({ ...reading, ...(deviceId ? { deviceId } : {}) }));
+
+const notePlanReadings = (ctx: OwnerContext, value: unknown, deviceId: string | null): void => {
+  for (const reading of currentPlanReadings(value, ctx.now)) {
+    const sampledAt = Math.min(reading.sampledAt, ctx.now);
+    const known = ctx.db.one<PlanReading>(
+      `SELECT ${PLAN_READING_COLUMNS} FROM engine_plan_readings WHERE provider = ? AND account = ?`,
+      reading.provider,
+      reading.account,
+    );
+    if (known && (sampledAt <= known.sampledAt || samePlanReading(known, reading))) continue;
+    ctx.db.run(
+      `INSERT OR REPLACE INTO engine_plan_readings
+         (provider, account, period, percent_left, reset_at, sampled_at, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      reading.provider,
+      reading.account,
+      reading.period,
+      reading.left,
+      reading.resetAt,
+      sampledAt,
+      deviceId,
+    );
+    if (known) continue;
+    ctx.db.run("DELETE FROM engine_plan_readings WHERE reset_at <= ?", ctx.now);
+    ctx.db.run(
+      `DELETE FROM engine_plan_readings WHERE rowid NOT IN (
+         SELECT rowid FROM engine_plan_readings ORDER BY sampled_at DESC LIMIT ?)`,
+      MAX_PLAN_READINGS,
+    );
+  }
+};
+
+const reportPlanReadings = (
+  ctx: OwnerContext,
+  args: EngineCalls["engines.reportPlanReadings"]["args"],
+): null => {
+  enforceOwnerRateLimit(
+    ctx.db,
+    ctx.now,
+    "engines.reportPlanReadings",
+    { count: 60, windowMs: 10 * 60_000 },
+    "Too many plan readings. Please wait a moment.",
+  );
+  notePlanReadings(ctx, args.readings, args.deviceId);
+  return null;
+};
+
 const readSettings = (db: OwnerDbReader): EngineSettings => {
   const claude = readClaudeOverview(db);
   return {
@@ -670,6 +730,7 @@ const readSettings = (db: OwnerDbReader): EngineSettings => {
     connections: readConnections(db),
     chatGptRegistrations: readRegistrations(db),
     ...(claude ? { claude } : {}),
+    planReadings: readPlanReadings(db),
   };
 };
 
@@ -2220,6 +2281,21 @@ export const enginesDomain = {
       id: "engines.17-chatgpt-cloud-limit",
       statements: ["ALTER TABLE engine_accounts ADD COLUMN limited_until INTEGER"],
     },
+    {
+      id: "engines.18-plan-readings",
+      statements: [
+        `CREATE TABLE engine_plan_readings (
+           provider TEXT NOT NULL,
+           account TEXT NOT NULL,
+           period TEXT NOT NULL,
+           percent_left REAL NOT NULL,
+           reset_at INTEGER NOT NULL,
+           sampled_at INTEGER NOT NULL,
+           device_id TEXT,
+           PRIMARY KEY (provider, account)
+         )`,
+      ],
+    },
   ],
   views: {
     "engines.get": {
@@ -2234,6 +2310,7 @@ export const enginesDomain = {
         "engine_claude_logins",
         "engine_chatgpt_registrations",
         "engine_plan_picks",
+        "engine_plan_readings",
       ],
       read: (ctx) => readSettings(ctx.db),
     },
@@ -2291,6 +2368,24 @@ export const enginesDomain = {
         cliInstalled: optional(boolean()),
       }),
       handler: reportClaudeLogins,
+    },
+    "engines.reportPlanReadings": {
+      scope: "owner",
+      parse: object({
+        deviceId: string({ min: 1, max: 128 }),
+        readings: array(
+          object({
+            provider: literal("claude", "gemini", "chatgpt"),
+            account: string({ min: 24, max: 24 }),
+            period: literal("week", "5h", "day", "session"),
+            left: number({ min: 0, max: 100 }),
+            resetAt: number({ min: 0 }),
+            sampledAt: number({ min: 0 }),
+          }),
+          { max: 20 },
+        ),
+      }),
+      handler: reportPlanReadings,
     },
     "engines.chooseClaudeAccount": {
       scope: "owner",
@@ -2420,6 +2515,10 @@ export const enginesDomain = {
       const model = (raw as { model?: unknown } | undefined)?.model;
       return claudeCloudAccount(ctx, typeof model === "string" ? model : undefined);
     },
+    "engines.notePlanReading": (ctx, raw) => {
+      notePlanReadings(ctx, [raw], null);
+      return null;
+    },
     "engines.claudeCloudLoginsDebug": async (ctx, raw) => {
       const args = (raw && typeof raw === "object" ? raw : {}) as {
         action?: unknown;
@@ -2483,6 +2582,7 @@ export const enginesDomain = {
     ctx.db.run("DELETE FROM engine_connects");
     ctx.db.run("DELETE FROM engine_settings");
     ctx.db.run("DELETE FROM engine_plan_picks");
+    ctx.db.run("DELETE FROM engine_plan_readings");
     return { pending: false };
   },
 } satisfies OwnerDomain;

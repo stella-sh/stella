@@ -16,7 +16,6 @@ import { desktopSendOutbox } from "@/features/chat/pi/desktop-send-outbox";
 import {
   isRetryingHeldSend,
   needsEngineToSend,
-  presentHeldSendNotice,
 } from "@/features/chat/held-send";
 import { chatSendContext } from "@stella/contracts/pi-chat";
 import type { ChatContext } from "@/shared/types/desktop";
@@ -165,7 +164,6 @@ export function useLocalAgentStream({
         }
         if (needsEngineToSend(reason)) {
           desktopSendOutbox.discard(requestId);
-          presentHeldSendNotice(activeConversationId);
           args.onNeedsEngine?.();
         } else if (isStellaLimitOrAuthReason(reason)) {
           showToast(resolveStellaProviderErrorToast(reason));

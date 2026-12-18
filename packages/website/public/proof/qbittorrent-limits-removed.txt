@@ -1,0 +1,17 @@
+qBittorrent settings changed by Stella in a real run (before -> after).
+Stella backed up both files first, next to the originals (.bak-20261217-1559).
+
+~/.config/qBittorrent/qBittorrent.conf
+- Session\GlobalDLSpeedLimit=150
++ Session\GlobalDLSpeedLimit=0
+- Session\UseAlternativeGlobalSpeedLimit=true
++ Session\UseAlternativeGlobalSpeedLimit=false
+- Session\BandwidthSchedulerEnabled=true
++ Session\BandwidthSchedulerEnabled=false
+  Session\AlternativeGlobalDLSpeedLimit=50   (kept, so slow mode still works if switched on by hand)
+
+~/.local/share/qBittorrent/BT_backup/<Debian torrent>.fastresume
+- download_rate_limit = 49152   (48 KiB/s)
++ download_rate_limit = -1      (no limit)
+
+The other lines that changed in qBittorrent.conf are qBittorrent's own window state, saved when it closed.

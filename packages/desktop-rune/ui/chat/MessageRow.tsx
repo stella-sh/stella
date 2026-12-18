@@ -47,6 +47,7 @@ import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import { dictationTextLook, useVoiceMorph, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
 import { CHAT_GLIDE } from "./glide";
+import { SEND_LIFT_MOTION, sendLift, sendLiftKey, useSendLiftPhase } from "./send-lift";
 import { isBrowserUploadId, SendFailedMark, UploadFailedMark } from "./SendFailureMarks";
 import { ReplyPreview } from "./ReplyPreview";
 import { UserAskRecordCard } from "./UserAskRecordCard";
@@ -297,7 +298,9 @@ export const UserMessageRow = memo(
     const tokens = useTokens();
     const surface = useChatSurfaceLook();
     const last = useContext(ChatRowLastContext);
-    const pop = useBubblePop(row.arrivedAt, USER_POP_ORIGIN, false);
+    // A message sent from this window's composer lifts out of it instead of popping in (send-lift.tsx).
+    const lift = useSendLiftPhase(row.id);
+    const pop = useBubblePop(lift ? undefined : row.arrivedAt, USER_POP_ORIGIN, false);
     const voice = row.voice;
     const voiceShape = useLastDefined(row.voiceShape) ?? "";
     const { wasVoice, showsVoice } = useVoiceMorph(voice);
@@ -414,6 +417,11 @@ export const UserMessageRow = memo(
             {showsVoice ? null : <MessageActions text={text} messageKey={row.id} align="end" timestampMs={row.timestampMs} copyAttachment={copyAttachment ?? undefined} onReply={reply ?? undefined} />}
             {text.trim() || voice ? (
               <Surface slot="bubble.user" as="col" about={{ id: row.id, at: row.timestampMs, last }}
+                key={lift === "hold" ? "held" : "bubble"}
+                hidden={lift === "hold" ? true : undefined}
+                exit={lift === "hold" ? "none" : undefined}
+                matched={lift === "fly" ? sendLiftKey(row.id) : undefined}
+                onLayout={lift === "hold" ? () => sendLift.fly(row.id) : undefined}
                 maxW={surface.user.maxW}
                 minW={0}
                 mt={reaction ? 14 : 0}
@@ -425,7 +433,7 @@ export const UserMessageRow = memo(
                 opacity={voice === "leaving" || (voice && !sized) ? 0 : 1}
                 scale={voice === "leaving" ? 0.84 : 1}
                 origin={USER_POP_ORIGIN}
-                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : undefined}
+                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : lift === "fly" ? SEND_LIFT_MOTION : undefined}
                 w={sized ? eased.w : "fit"}
                 align={sized && !showsVoice ? "end" : undefined}
                 h={sized ? eased.h : undefined}

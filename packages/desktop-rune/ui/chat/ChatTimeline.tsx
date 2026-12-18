@@ -20,6 +20,7 @@ import { fontSize, radius, useTokens } from "../theme";
 import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
+import { SendLiftGhosts } from "./send-lift";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
@@ -812,6 +813,7 @@ export const ChatTimeline = memo(function ChatTimeline({
               </list>
             </>,
           )}
+          <SendLiftGhosts />
           </ChatColumnWidthContext.Provider>
         </ChatRowVisibilityContext.Provider>
       </ChatRowHydrationContext.Provider>

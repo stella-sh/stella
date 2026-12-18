@@ -216,6 +216,1010 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-17",
+    release: 118,
+    at: "2026-12-17T22:20:09.000Z",
+    title: "Up-to-date usage for your AI plans",
+    summary: "The Account menu now shows current usage for your Claude and Gemini plans, and your computers agree on the newest version of each change you make to Stella.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Usage for Claude and Gemini", text: "Stella now asks Claude and Gemini directly how much of your plan is left, so the Account menu shows current numbers. For ChatGPT, “Manage usage” opens your usage page." },
+      { title: "Your changes to Stella", text: "If two of your computers have different versions of the same change to Stella, both now keep the newer one." },
+    ],
+    translations: {
+      es: {
+        title: "El uso al día de tus planes de IA",
+        summary: "El menú de la cuenta ahora muestra el uso actual de tus planes de Claude y Gemini, y tus ordenadores se ponen de acuerdo en la última versión de cada cambio que haces en Stella.",
+        highlights: [
+          { title: "Uso de Claude y Gemini", text: "Stella ahora pregunta directamente a Claude y Gemini cuánto queda de tu plan, así que el menú de la cuenta muestra cifras actuales. En ChatGPT, «Gestionar uso» abre tu página de uso." },
+          { title: "Tus cambios en Stella", text: "Si dos de tus ordenadores tienen versiones distintas del mismo cambio en Stella, ahora ambos conservan la más reciente." },
+        ],
+      },
+      fr: {
+        title: "L’utilisation à jour de vos forfaits d’IA",
+        summary: "Le menu du compte affiche désormais l’utilisation actuelle de vos forfaits Claude et Gemini, et vos ordinateurs s’accordent sur la dernière version de chaque modification que vous apportez à Stella.",
+        highlights: [
+          { title: "Utilisation de Claude et Gemini", text: "Stella demande désormais directement à Claude et à Gemini ce qu’il reste de votre forfait, et le menu du compte affiche donc des chiffres actuels. Pour ChatGPT, « Gérer l’utilisation » ouvre votre page d’utilisation." },
+          { title: "Vos modifications de Stella", text: "Si deux de vos ordinateurs ont des versions différentes d’une même modification de Stella, les deux gardent désormais la plus récente." },
+        ],
+      },
+      de: {
+        title: "Aktuelle Nutzung deiner KI-Tarife",
+        summary: "Das Kontomenü zeigt jetzt die aktuelle Nutzung deiner Claude- und Gemini-Tarife, und deine Computer einigen sich auf die neueste Version jeder Änderung, die du an Stella machst.",
+        highlights: [
+          { title: "Nutzung von Claude und Gemini", text: "Stella fragt Claude und Gemini jetzt direkt, wie viel von deinem Tarif übrig ist. So zeigt das Kontomenü aktuelle Zahlen. Bei ChatGPT öffnet „Nutzung verwalten“ deine Nutzungsseite." },
+          { title: "Deine Änderungen an Stella", text: "Haben zwei deiner Computer verschiedene Versionen derselben Änderung an Stella, behalten jetzt beide die neuere." },
+        ],
+      },
+      it: {
+        title: "Utilizzo aggiornato dei tuoi piani IA",
+        summary: "Il menu dell’account ora mostra l’utilizzo attuale dei tuoi piani Claude e Gemini, e i tuoi computer si accordano sull’ultima versione di ogni modifica che fai a Stella.",
+        highlights: [
+          { title: "Utilizzo di Claude e Gemini", text: "Stella ora chiede direttamente a Claude e Gemini quanto resta del tuo piano, così il menu dell’account mostra numeri attuali. Per ChatGPT, “Gestisci utilizzo” apre la tua pagina di utilizzo." },
+          { title: "Le tue modifiche a Stella", text: "Se due tuoi computer hanno versioni diverse della stessa modifica a Stella, ora entrambi tengono la più recente." },
+        ],
+      },
+      pt: {
+        title: "Uso atualizado dos seus planos de IA",
+        summary: "O menu da conta agora mostra o uso atual dos seus planos do Claude e do Gemini, e seus computadores ficam com a versão mais nova de cada mudança que você faz na Stella.",
+        highlights: [
+          { title: "Uso do Claude e do Gemini", text: "A Stella agora pergunta diretamente ao Claude e ao Gemini quanto resta do seu plano, então o menu da conta mostra números atuais. No ChatGPT, “Gerenciar uso” abre sua página de uso." },
+          { title: "Suas mudanças na Stella", text: "Se dois dos seus computadores tiverem versões diferentes da mesma mudança na Stella, agora os dois ficam com a mais nova." },
+        ],
+      },
+      nl: {
+        title: "Actueel gebruik van je AI-abonnementen",
+        summary: "Het accountmenu toont nu het actuele gebruik van je Claude- en Gemini-abonnementen, en je computers houden allemaal de nieuwste versie aan van elke wijziging die je in Stella maakt.",
+        highlights: [
+          { title: "Gebruik van Claude en Gemini", text: "Stella vraagt nu rechtstreeks aan Claude en Gemini hoeveel er van je abonnement over is, zodat het accountmenu actuele cijfers toont. Bij ChatGPT opent “Gebruik beheren” je gebruikspagina." },
+          { title: "Jouw wijzigingen in Stella", text: "Als twee van je computers verschillende versies van dezelfde wijziging in Stella hebben, houden ze nu allebei de nieuwste." },
+        ],
+      },
+      ru: {
+        title: "Актуальный расход ваших тарифов ИИ",
+        summary: "Меню аккаунта теперь показывает текущий расход тарифов Claude и Gemini, а ваши компьютеры хранят самую новую версию каждого изменения, которое вы вносите в Stella.",
+        highlights: [
+          { title: "Расход Claude и Gemini", text: "Stella теперь напрямую спрашивает у Claude и Gemini, сколько осталось по вашему тарифу, поэтому в меню аккаунта видны текущие цифры. Для ChatGPT «Управление использованием» открывает вашу страницу расхода." },
+          { title: "Ваши изменения в Stella", text: "Если на двух ваших компьютерах разные версии одного изменения Stella, теперь на обоих остаётся более новая." },
+        ],
+      },
+      ja: {
+        title: "AI プランの使用量が最新に",
+        summary: "アカウントメニューに Claude と Gemini のプランの現在の使用量が表示されるようになりました。Stella に加えた変更は、どのパソコンでも最新の版にそろいます。",
+        highlights: [
+          { title: "Claude と Gemini の使用量", text: "Stella がプランの残りを Claude と Gemini に直接確認するようになり、アカウントメニューに現在の数値が表示されます。ChatGPT では「使用量を管理」から使用量のページを開けます。" },
+          { title: "Stella に加えた変更", text: "2 台のパソコンに同じ変更の異なる版がある場合、どちらも新しいほうを残すようになりました。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "AI 套餐用量保持最新",
+        summary: "账户菜单现在会显示 Claude 和 Gemini 套餐的当前用量，你对 Stella 做的每项更改，在各台电脑上都会保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 现在会直接向 Claude 和 Gemini 查询套餐余量，账户菜单因此显示当前数字。对于 ChatGPT，“管理用量”会打开你的用量页面。" },
+          { title: "你对 Stella 的更改", text: "如果你的两台电脑上有同一项更改的不同版本，现在两台都会保留较新的版本。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "AI 方案用量保持最新",
+        summary: "帳戶選單現在會顯示 Claude 和 Gemini 方案的目前用量，你對 Stella 做的每項變更，在各台電腦上都會保留最新版本。",
+        highlights: [
+          { title: "Claude 和 Gemini 用量", text: "Stella 現在會直接向 Claude 和 Gemini 查詢方案餘量，帳戶選單因此顯示目前數字。至於 ChatGPT，「管理用量」會開啟你的用量頁面。" },
+          { title: "你對 Stella 的變更", text: "如果你的兩台電腦上有同一項變更的不同版本，現在兩台都會保留較新的版本。" },
+        ],
+      },
+      ko: {
+        title: "AI 요금제의 최신 사용량",
+        summary: "이제 계정 메뉴에 Claude와 Gemini 요금제의 현재 사용량이 표시되고, Stella에 적용한 변경 사항은 모든 컴퓨터에서 최신 버전으로 맞춰집니다.",
+        highlights: [
+          { title: "Claude 및 Gemini 사용량", text: "이제 Stella가 요금제가 얼마나 남았는지 Claude와 Gemini에 직접 확인하므로 계정 메뉴에 현재 수치가 표시됩니다. ChatGPT는 ‘사용량 관리’를 누르면 사용량 페이지가 열립니다." },
+          { title: "Stella에 적용한 변경 사항", text: "두 컴퓨터에 같은 변경 사항의 서로 다른 버전이 있으면 이제 둘 다 더 새로운 버전을 유지합니다." },
+        ],
+      },
+      pl: {
+        title: "Aktualne użycie Twoich planów AI",
+        summary: "Menu konta pokazuje teraz bieżące użycie planów Claude i Gemini, a Twoje komputery trzymają się najnowszej wersji każdej zmiany, którą wprowadzasz w Stelli.",
+        highlights: [
+          { title: "Użycie Claude i Gemini", text: "Stella pyta teraz Claude i Gemini bezpośrednio, ile zostało z Twojego planu, więc menu konta pokazuje bieżące liczby. W przypadku ChatGPT „Zarządzaj użyciem” otwiera Twoją stronę użycia." },
+          { title: "Twoje zmiany w Stelli", text: "Jeśli dwa Twoje komputery mają różne wersje tej samej zmiany w Stelli, oba zachowują teraz nowszą." },
+        ],
+      },
+      sv: {
+        title: "Aktuell användning för dina AI-planer",
+        summary: "Kontomenyn visar nu aktuell användning för dina Claude- och Gemini-planer, och dina datorer håller sig till den senaste versionen av varje ändring du gör i Stella.",
+        highlights: [
+          { title: "Användning för Claude och Gemini", text: "Stella frågar nu Claude och Gemini direkt hur mycket av din plan som är kvar, så kontomenyn visar aktuella siffror. För ChatGPT öppnar ”Hantera användning” din användningssida." },
+          { title: "Dina ändringar i Stella", text: "Om två av dina datorer har olika versioner av samma ändring i Stella behåller nu båda den nyaste." },
+        ],
+      },
+      nb: {
+        title: "Oppdatert bruk for KI-abonnementene dine",
+        summary: "Kontomenyen viser nå gjeldende bruk for Claude- og Gemini-abonnementene dine, og datamaskinene dine holder seg til den nyeste versjonen av hver endring du gjør i Stella.",
+        highlights: [
+          { title: "Bruk for Claude og Gemini", text: "Stella spør nå Claude og Gemini direkte hvor mye som er igjen av abonnementet, så kontomenyen viser gjeldende tall. For ChatGPT åpner «Administrer bruk» brukssiden din." },
+          { title: "Endringene dine i Stella", text: "Hvis to av datamaskinene dine har ulike versjoner av den samme endringen i Stella, beholder nå begge den nyeste." },
+        ],
+      },
+      da: {
+        title: "Aktuelt forbrug for dine AI-abonnementer",
+        summary: "Kontomenuen viser nu det aktuelle forbrug for dine Claude- og Gemini-abonnementer, og dine computere holder sig til den nyeste version af hver ændring, du laver i Stella.",
+        highlights: [
+          { title: "Forbrug for Claude og Gemini", text: "Stella spørger nu Claude og Gemini direkte, hvor meget der er tilbage af dit abonnement, så kontomenuen viser aktuelle tal. For ChatGPT åbner “Administrer forbrug” din forbrugsside." },
+          { title: "Dine ændringer i Stella", text: "Hvis to af dine computere har forskellige versioner af den samme ændring i Stella, beholder begge nu den nyeste." },
+        ],
+      },
+      fi: {
+        title: "Tekoälytilaustesi ajantasainen käyttö",
+        summary: "Tilivalikko näyttää nyt Claude- ja Gemini-tilaustesi ajantasaisen käytön, ja tietokoneesi pitävät käytössä uusimman version jokaisesta Stellaan tekemästäsi muutoksesta.",
+        highlights: [
+          { title: "Claude- ja Gemini-käyttö", text: "Stella kysyy nyt suoraan Claudelta ja Geminiltä, paljonko tilauksestasi on jäljellä, joten tilivalikon luvut ovat ajan tasalla. ChatGPT:ssä ”Hallitse käyttöä” avaa käyttösivusi." },
+          { title: "Omat muutoksesi Stellaan", text: "Jos kahdella tietokoneellasi on eri versio samasta Stellan muutoksesta, molemmat säilyttävät nyt uudemman." },
+        ],
+      },
+      cs: {
+        title: "Aktuální využití vašich tarifů AI",
+        summary: "Nabídka účtu teď ukazuje aktuální využití vašich tarifů Claude a Gemini a vaše počítače se drží nejnovější verze každé změny, kterou ve Stelle uděláte.",
+        highlights: [
+          { title: "Využití Claude a Gemini", text: "Stella se teď ptá přímo Claude a Gemini, kolik z vašeho tarifu zbývá, takže nabídka účtu ukazuje aktuální čísla. U ChatGPT otevře „Spravovat využití“ vaši stránku s využitím." },
+          { title: "Vaše změny ve Stelle", text: "Pokud mají dva vaše počítače různé verze stejné změny ve Stelle, oba si teď nechají tu novější." },
+        ],
+      },
+      el: {
+        title: "Ενημερωμένη χρήση για τα πλάνα AI σου",
+        summary: "Το μενού λογαριασμού δείχνει πλέον την τρέχουσα χρήση για τα πλάνα σου στο Claude και στο Gemini, και οι υπολογιστές σου κρατούν τη νεότερη έκδοση κάθε αλλαγής που κάνεις στη Stella.",
+        highlights: [
+          { title: "Χρήση Claude και Gemini", text: "Η Stella ρωτά πλέον απευθείας το Claude και το Gemini πόσο απομένει από το πλάνο σου, οπότε το μενού λογαριασμού δείχνει τρέχοντα νούμερα. Για το ChatGPT, η «Διαχείριση χρήσης» ανοίγει τη σελίδα χρήσης σου." },
+          { title: "Οι αλλαγές σου στη Stella", text: "Αν δύο υπολογιστές σου έχουν διαφορετικές εκδόσεις της ίδιας αλλαγής στη Stella, πλέον κρατούν και οι δύο τη νεότερη." },
+        ],
+      },
+      tr: {
+        title: "Yapay zekâ planlarınızın güncel kullanımı",
+        summary: "Hesap menüsü artık Claude ve Gemini planlarınızın güncel kullanımını gösteriyor ve bilgisayarlarınız Stella’da yaptığınız her değişikliğin en yeni sürümünde buluşuyor.",
+        highlights: [
+          { title: "Claude ve Gemini kullanımı", text: "Stella artık planınızdan ne kadar kaldığını doğrudan Claude ve Gemini’a soruyor, böylece hesap menüsü güncel rakamları gösteriyor. ChatGPT için “Kullanımı yönet” kullanım sayfanızı açar." },
+          { title: "Stella’daki değişiklikleriniz", text: "İki bilgisayarınızda Stella’daki aynı değişikliğin farklı sürümleri varsa artık ikisi de yeni olanı tutuyor." },
+        ],
+      },
+      ro: {
+        title: "Utilizarea la zi a planurilor tale AI",
+        summary: "Meniul contului arată acum utilizarea curentă a planurilor tale Claude și Gemini, iar computerele tale păstrează cea mai nouă versiune a fiecărei modificări pe care o faci în Stella.",
+        highlights: [
+          { title: "Utilizare Claude și Gemini", text: "Stella întreabă acum direct Claude și Gemini cât a mai rămas din planul tău, așa că meniul contului arată cifre curente. Pentru ChatGPT, „Gestionează utilizarea” îți deschide pagina de utilizare." },
+          { title: "Modificările tale în Stella", text: "Dacă două dintre computerele tale au versiuni diferite ale aceleiași modificări în Stella, acum ambele o păstrează pe cea mai nouă." },
+        ],
+      },
+      hu: {
+        title: "Az AI-csomagjaid naprakész használata",
+        summary: "A fiókmenü mostantól a Claude- és Gemini-csomagod aktuális használatát mutatja, a számítógépeid pedig a Stellán végzett minden módosításod legújabb változatát tartják meg.",
+        highlights: [
+          { title: "Claude- és Gemini-használat", text: "Stella mostantól közvetlenül a Claude-tól és a Geminitől kérdezi meg, mennyi maradt a csomagodból, így a fiókmenü aktuális számokat mutat. ChatGPT esetén a „Használat kezelése” megnyitja a használati oldaladat." },
+          { title: "A Stellán végzett módosításaid", text: "Ha két számítógépeden ugyanannak a módosításnak más-más változata van, mostantól mindkettő az újabbat tartja meg." },
+        ],
+      },
+      ar: {
+        title: "استخدام محدَّث لخطط الذكاء الاصطناعي لديك",
+        summary: "تعرض قائمة الحساب الآن الاستخدام الحالي لخطتي Claude وGemini، وتحتفظ أجهزة الكمبيوتر لديك بأحدث نسخة من كل تغيير تجريه على Stella.",
+        highlights: [
+          { title: "استخدام Claude وGemini", text: "تسأل Stella الآن Claude وGemini مباشرةً عن المتبقي من خطتك، فتعرض قائمة الحساب أرقامًا حالية. بالنسبة إلى ChatGPT، يفتح «إدارة الاستخدام» صفحة استخدامك." },
+          { title: "تغييراتك على Stella", text: "إذا كان لدى جهازي كمبيوتر لديك نسختان مختلفتان من التغيير نفسه على Stella، فسيحتفظ كلاهما الآن بالأحدث." },
+        ],
+      },
+      hi: {
+        title: "आपके AI प्लान का ताज़ा उपयोग",
+        summary: "खाता मेनू अब आपके Claude और Gemini प्लान का मौजूदा उपयोग दिखाता है, और आपके कंप्यूटर Stella में किए गए हर बदलाव का सबसे नया वर्शन रखते हैं।",
+        highlights: [
+          { title: "Claude और Gemini का उपयोग", text: "Stella अब सीधे Claude और Gemini से पूछती है कि आपके प्लान में कितना बचा है, इसलिए खाता मेनू मौजूदा आँकड़े दिखाता है। ChatGPT के लिए “उपयोग प्रबंधित करें” आपका उपयोग पेज खोलता है।" },
+          { title: "Stella में आपके बदलाव", text: "अगर आपके दो कंप्यूटरों पर Stella के एक ही बदलाव के अलग-अलग वर्शन हैं, तो अब दोनों नया वाला रखते हैं।" },
+        ],
+      },
+      id: {
+        title: "Penggunaan terkini untuk paket AI Anda",
+        summary: "Menu akun kini menampilkan penggunaan terkini paket Claude dan Gemini Anda, dan komputer Anda menyimpan versi terbaru dari setiap perubahan yang Anda buat pada Stella.",
+        highlights: [
+          { title: "Penggunaan Claude dan Gemini", text: "Stella kini bertanya langsung kepada Claude dan Gemini berapa sisa paket Anda, sehingga menu akun menampilkan angka terkini. Untuk ChatGPT, “Kelola penggunaan” membuka halaman penggunaan Anda." },
+          { title: "Perubahan Anda pada Stella", text: "Jika dua komputer Anda memiliki versi berbeda dari perubahan yang sama pada Stella, kini keduanya menyimpan yang lebih baru." },
+        ],
+      },
+      vi: {
+        title: "Mức dùng mới nhất của các gói AI",
+        summary: "Menu tài khoản giờ hiển thị mức dùng hiện tại của gói Claude và Gemini, và các máy tính của bạn cùng giữ phiên bản mới nhất của mỗi thay đổi bạn thực hiện với Stella.",
+        highlights: [
+          { title: "Mức dùng Claude và Gemini", text: "Stella giờ hỏi trực tiếp Claude và Gemini xem gói của bạn còn lại bao nhiêu, nên menu tài khoản hiển thị số liệu hiện tại. Với ChatGPT, “Quản lý mức dùng” mở trang mức dùng của bạn." },
+          { title: "Thay đổi của bạn với Stella", text: "Nếu hai máy tính của bạn có các phiên bản khác nhau của cùng một thay đổi với Stella, giờ cả hai giữ bản mới hơn." },
+        ],
+      },
+      th: {
+        title: "ข้อมูลการใช้งานแพ็กเกจ AI ที่เป็นปัจจุบัน",
+        summary: "เมนูบัญชีแสดงการใช้งานปัจจุบันของแพ็กเกจ Claude และ Gemini ของคุณแล้ว และคอมพิวเตอร์ของคุณจะใช้เวอร์ชันล่าสุดของทุกการเปลี่ยนแปลงที่คุณทำกับ Stella",
+        highlights: [
+          { title: "การใช้งาน Claude และ Gemini", text: "ตอนนี้ Stella ถาม Claude และ Gemini โดยตรงว่าแพ็กเกจของคุณเหลือเท่าไร เมนูบัญชีจึงแสดงตัวเลขปัจจุบัน สำหรับ ChatGPT “จัดการการใช้งาน” จะเปิดหน้าการใช้งานของคุณ" },
+          { title: "การเปลี่ยนแปลงที่คุณทำกับ Stella", text: "หากคอมพิวเตอร์สองเครื่องของคุณมีการเปลี่ยนแปลงเดียวกันใน Stella คนละเวอร์ชัน ตอนนี้ทั้งสองเครื่องจะเก็บเวอร์ชันที่ใหม่กว่า" },
+        ],
+      },
+      he: {
+        title: "שימוש עדכני בתוכניות ה-AI שלך",
+        summary: "תפריט החשבון מציג עכשיו את השימוש הנוכחי בתוכניות Claude ו-Gemini שלך, והמחשבים שלך שומרים על הגרסה החדשה ביותר של כל שינוי שביצעת ב-Stella.",
+        highlights: [
+          { title: "שימוש ב-Claude וב-Gemini", text: "Stella שואלת עכשיו את Claude ואת Gemini ישירות כמה נשאר בתוכנית שלך, ולכן תפריט החשבון מציג מספרים עדכניים. ב-ChatGPT, ״ניהול שימוש״ פותח את דף השימוש שלך." },
+          { title: "השינויים שלך ב-Stella", text: "אם בשני מחשבים שלך יש גרסאות שונות של אותו שינוי ב-Stella, שניהם שומרים עכשיו את החדשה יותר." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
+    release: 117,
+    at: "2026-12-17T22:02:27.000Z",
+    title: "Steadier links between your devices",
+    summary: "Your phone and computers now connect through Stella's own servers, and a long chat keeps its context when you switch models.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Your phone and computers", text: "Your phone and paired computers now connect through Stella's own servers in the US and Europe. If one stops answering, Stella moves to the other." },
+      { title: "Switching models in a long chat", text: "When a long chat moves to another model, Stella now keeps a summary of the earlier part even if the old model can't write one." },
+    ],
+    more: ["You now stay signed in if refreshing your sign-in fails for a moment."],
+    translations: {
+      es: {
+        title: "Conexiones más estables entre tus dispositivos",
+        summary: "Tu teléfono y tus ordenadores ahora se conectan a través de los servidores de Stella, y un chat largo conserva su contexto al cambiar de modelo.",
+        highlights: [
+          { title: "Tu teléfono y tus ordenadores", text: "Tu teléfono y los ordenadores vinculados ahora se conectan a través de los servidores de Stella en EE. UU. y Europa. Si uno deja de responder, Stella pasa al otro." },
+          { title: "Cambiar de modelo en un chat largo", text: "Cuando un chat largo pasa a otro modelo, Stella ahora conserva un resumen de la parte anterior aunque el modelo antiguo no pueda escribirlo." },
+        ],
+        more: ["Ahora tu sesión sigue abierta si su renovación falla por un momento."],
+      },
+      fr: {
+        title: "Des liaisons plus stables entre vos appareils",
+        summary: "Votre téléphone et vos ordinateurs passent désormais par les serveurs de Stella, et une longue conversation garde son contexte quand vous changez de modèle.",
+        highlights: [
+          { title: "Votre téléphone et vos ordinateurs", text: "Votre téléphone et les ordinateurs associés se connectent désormais par les serveurs de Stella aux États-Unis et en Europe. Si l’un ne répond plus, Stella passe à l’autre." },
+          { title: "Changer de modèle dans une longue conversation", text: "Quand une longue conversation passe à un autre modèle, Stella garde désormais un résumé du début, même si l’ancien modèle ne peut pas l’écrire." },
+        ],
+        more: ["Vous restez maintenant connecté si le renouvellement de votre session échoue un instant."],
+      },
+      de: {
+        title: "Stabilere Verbindungen zwischen deinen Geräten",
+        summary: "Dein Smartphone und deine Computer verbinden sich jetzt über Stellas eigene Server, und ein langer Chat behält beim Modellwechsel seinen Kontext.",
+        highlights: [
+          { title: "Dein Smartphone und deine Computer", text: "Dein Smartphone und gekoppelte Computer verbinden sich jetzt über Stellas eigene Server in den USA und Europa. Antwortet einer nicht mehr, wechselt Stella zum anderen." },
+          { title: "Modellwechsel in einem langen Chat", text: "Wechselt ein langer Chat zu einem anderen Modell, behält Stella jetzt eine Zusammenfassung des früheren Teils, auch wenn das alte Modell keine schreiben kann." },
+        ],
+        more: ["Du bleibst jetzt angemeldet, wenn die Erneuerung deiner Anmeldung kurz fehlschlägt."],
+      },
+      it: {
+        title: "Collegamenti più stabili tra i tuoi dispositivi",
+        summary: "Il telefono e i computer ora si collegano tramite i server di Stella, e una chat lunga mantiene il contesto quando cambi modello.",
+        highlights: [
+          { title: "Il tuo telefono e i tuoi computer", text: "Il telefono e i computer associati ora si collegano tramite i server di Stella negli Stati Uniti e in Europa. Se uno smette di rispondere, Stella passa all’altro." },
+          { title: "Cambiare modello in una chat lunga", text: "Quando una chat lunga passa a un altro modello, Stella ora conserva un riassunto della parte precedente anche se il vecchio modello non riesce a scriverlo." },
+        ],
+        more: ["Ora resti connesso se il rinnovo dell’accesso non riesce per un momento."],
+      },
+      pt: {
+        title: "Conexões mais estáveis entre seus dispositivos",
+        summary: "Seu celular e seus computadores agora se conectam pelos servidores da Stella, e uma conversa longa mantém o contexto quando você troca de modelo.",
+        highlights: [
+          { title: "Seu celular e seus computadores", text: "Seu celular e os computadores pareados agora se conectam pelos servidores da Stella nos EUA e na Europa. Se um parar de responder, a Stella passa para o outro." },
+          { title: "Trocar de modelo em uma conversa longa", text: "Quando uma conversa longa passa para outro modelo, a Stella agora guarda um resumo da parte anterior mesmo que o modelo antigo não consiga escrevê-lo." },
+        ],
+        more: ["Agora você continua conectado se a renovação do seu login falhar por um momento."],
+      },
+      nl: {
+        title: "Stabielere verbindingen tussen je apparaten",
+        summary: "Je telefoon en computers maken nu verbinding via Stella’s eigen servers, en een lange chat houdt zijn context als je van model wisselt.",
+        highlights: [
+          { title: "Je telefoon en computers", text: "Je telefoon en gekoppelde computers maken nu verbinding via Stella’s eigen servers in de VS en Europa. Reageert de ene niet meer, dan gaat Stella over op de andere." },
+          { title: "Van model wisselen in een lange chat", text: "Als een lange chat naar een ander model gaat, bewaart Stella nu een samenvatting van het eerdere deel, ook als het oude model die niet kan schrijven." },
+        ],
+        more: ["Je blijft nu ingelogd als het vernieuwen van je aanmelding even mislukt."],
+      },
+      ru: {
+        title: "Более надёжная связь между вашими устройствами",
+        summary: "Телефон и компьютеры теперь соединяются через собственные серверы Stella, а длинный чат сохраняет контекст при смене модели.",
+        highlights: [
+          { title: "Ваш телефон и компьютеры", text: "Телефон и связанные с ним компьютеры теперь соединяются через собственные серверы Stella в США и Европе. Если один перестаёт отвечать, Stella переходит на другой." },
+          { title: "Смена модели в длинном чате", text: "Когда длинный чат переходит на другую модель, Stella теперь сохраняет краткое содержание предыдущей части, даже если старая модель не может его написать." },
+        ],
+        more: ["Теперь вы остаётесь в аккаунте, если обновить вход на мгновение не удалось."],
+      },
+      ja: {
+        title: "デバイス間の接続がより安定しました",
+        summary: "スマートフォンとパソコンがStella独自のサーバー経由でつながるようになり、長いチャットはモデルを切り替えても文脈を保ちます。",
+        highlights: [
+          { title: "スマートフォンとパソコン", text: "スマートフォンとペアリング済みのパソコンが、米国とヨーロッパにあるStella独自のサーバー経由でつながるようになりました。一方が応答しなくなると、Stellaはもう一方に切り替えます。" },
+          { title: "長いチャットでのモデルの切り替え", text: "長いチャットが別のモデルに移るとき、元のモデルが要約を書けない場合でも、Stellaがそれまでの内容の要約を残すようになりました。" },
+        ],
+        more: ["サインインの更新が一時的に失敗しても、サインインしたままになります。"],
+      },
+      "zh-Hans": {
+        title: "设备之间的连接更稳定",
+        summary: "你的手机和电脑现在通过 Stella 自己的服务器连接，切换模型时，长聊天也会保留上下文。",
+        highlights: [
+          { title: "你的手机和电脑", text: "手机和已配对的电脑现在通过 Stella 位于美国和欧洲的自有服务器连接。如果其中一台停止响应，Stella 会切换到另一台。" },
+          { title: "在长聊天中切换模型", text: "长聊天切换到其他模型时，即使旧模型无法写出摘要，Stella 现在也会保留前面内容的摘要。" },
+        ],
+        more: ["现在，登录状态刷新短暂失败时，你仍会保持登录。"],
+      },
+      "zh-Hant": {
+        title: "裝置之間的連線更穩定",
+        summary: "你的手機和電腦現在透過 Stella 自己的伺服器連線，切換模型時，長對話也會保留脈絡。",
+        highlights: [
+          { title: "你的手機和電腦", text: "手機和已配對的電腦現在透過 Stella 位於美國和歐洲的自有伺服器連線。如果其中一台停止回應，Stella 會切換到另一台。" },
+          { title: "在長對話中切換模型", text: "長對話切換到其他模型時，即使舊模型無法寫出摘要，Stella 現在也會保留前面內容的摘要。" },
+        ],
+        more: ["現在，登入狀態更新短暫失敗時，你仍會保持登入。"],
+      },
+      ko: {
+        title: "기기 간 연결이 더 안정적으로",
+        summary: "이제 휴대폰과 컴퓨터가 Stella 자체 서버를 통해 연결되고, 긴 채팅은 모델을 바꿔도 맥락을 유지합니다.",
+        highlights: [
+          { title: "휴대폰과 컴퓨터", text: "이제 휴대폰과 페어링된 컴퓨터가 미국과 유럽에 있는 Stella 자체 서버를 통해 연결됩니다. 한쪽이 응답하지 않으면 Stella가 다른 쪽으로 옮깁니다." },
+          { title: "긴 채팅에서 모델 바꾸기", text: "긴 채팅이 다른 모델로 옮겨 갈 때, 이전 모델이 요약을 쓸 수 없더라도 이제 Stella가 앞부분의 요약을 남겨 둡니다." },
+        ],
+        more: ["이제 로그인 갱신이 잠시 실패해도 로그인 상태가 유지됩니다."],
+      },
+      pl: {
+        title: "Stabilniejsze połączenia między urządzeniami",
+        summary: "Telefon i komputery łączą się teraz przez własne serwery Stelli, a długi czat zachowuje kontekst po zmianie modelu.",
+        highlights: [
+          { title: "Telefon i komputery", text: "Telefon i sparowane komputery łączą się teraz przez własne serwery Stelli w USA i Europie. Gdy jeden przestanie odpowiadać, Stella przechodzi na drugi." },
+          { title: "Zmiana modelu w długim czacie", text: "Gdy długi czat przechodzi na inny model, Stella zachowuje teraz podsumowanie wcześniejszej części, nawet jeśli stary model nie może go napisać." },
+        ],
+        more: ["Pozostajesz teraz zalogowany, jeśli odnowienie logowania na chwilę się nie powiedzie."],
+      },
+      sv: {
+        title: "Stabilare anslutning mellan dina enheter",
+        summary: "Din telefon och dina datorer ansluter nu via Stellas egna servrar, och en lång chatt behåller sitt sammanhang när du byter modell.",
+        highlights: [
+          { title: "Din telefon och dina datorer", text: "Din telefon och parkopplade datorer ansluter nu via Stellas egna servrar i USA och Europa. Om en slutar svara går Stella över till den andra." },
+          { title: "Byta modell i en lång chatt", text: "När en lång chatt går över till en annan modell behåller Stella nu en sammanfattning av den tidigare delen, även om den gamla modellen inte kan skriva någon." },
+        ],
+        more: ["Du förblir nu inloggad om förnyelsen av din inloggning misslyckas tillfälligt."],
+      },
+      nb: {
+        title: "Mer stabil forbindelse mellan enhetene dine",
+        summary: "Telefonen og datamaskinene dine kobler seg nå til via Stellas egne servere, og en lang chat beholder konteksten når du bytter modell.",
+        highlights: [
+          { title: "Telefonen og datamaskinene dine", text: "Telefonen og sammenkoblede datamaskiner kobler seg nå til via Stellas egne servere i USA og Europa. Hvis den ene slutter å svare, går Stella over til den andre." },
+          { title: "Bytte modell i en lang chat", text: "Når en lang chat går over til en annen modell, beholder Stella nå et sammendrag av den tidligere delen, selv om den gamle modellen ikke kan skrive det." },
+        ],
+        more: ["Du forblir nå pålogget hvis fornyelsen av påloggingen svikter et øyeblikk."],
+      },
+      da: {
+        title: "Mere stabil forbindelse mellem dine enheder",
+        summary: "Din telefon og dine computere forbinder nu via Stellas egne servere, og en lang chat beholder sin kontekst, når du skifter model.",
+        highlights: [
+          { title: "Din telefon og dine computere", text: "Din telefon og parrede computere forbinder nu via Stellas egne servere i USA og Europa. Hvis den ene holder op med at svare, skifter Stella til den anden." },
+          { title: "Skift model i en lang chat", text: "Når en lang chat går over til en anden model, beholder Stella nu et resumé af den tidligere del, selv om den gamle model ikke kan skrive det." },
+        ],
+        more: ["Du forbliver nu logget ind, hvis fornyelsen af dit login svigter et øjeblik."],
+      },
+      fi: {
+        title: "Vakaammat yhteydet laitteidesi välillä",
+        summary: "Puhelimesi ja tietokoneesi yhdistyvät nyt Stellan omien palvelinten kautta, ja pitkä keskustelu säilyttää yhteytensä aiempaan, kun vaihdat mallia.",
+        highlights: [
+          { title: "Puhelimesi ja tietokoneesi", text: "Puhelimesi ja siihen liitetyt tietokoneet yhdistyvät nyt Stellan omien palvelinten kautta Yhdysvalloissa ja Euroopassa. Jos toinen lakkaa vastaamasta, Stella siirtyy toiseen." },
+          { title: "Mallin vaihtaminen pitkässä keskustelussa", text: "Kun pitkä keskustelu siirtyy toiseen malliin, Stella säilyttää nyt yhteenvedon aiemmasta osasta, vaikka vanha malli ei pystyisi kirjoittamaan sitä." },
+        ],
+        more: ["Pysyt nyt kirjautuneena, jos kirjautumisen uusiminen epäonnistuu hetkellisesti."],
+      },
+      cs: {
+        title: "Stabilnější spojení mezi vašimi zařízeními",
+        summary: "Telefon a počítače se teď připojují přes vlastní servery Stelly a dlouhý chat si při změně modelu zachová kontext.",
+        highlights: [
+          { title: "Váš telefon a počítače", text: "Telefon a spárované počítače se teď připojují přes vlastní servery Stelly v USA a Evropě. Když jeden přestane odpovídat, Stella přejde na druhý." },
+          { title: "Změna modelu v dlouhém chatu", text: "Když dlouhý chat přejde na jiný model, Stella si teď ponechá souhrn předchozí části, i když ho starý model nedokáže napsat." },
+        ],
+        more: ["Teď zůstanete přihlášeni, i když se obnovení přihlášení na chvíli nepodaří."],
+      },
+      el: {
+        title: "Πιο σταθερή σύνδεση ανάμεσα στις συσκευές σας",
+        summary: "Το τηλέφωνο και οι υπολογιστές σας συνδέονται πλέον μέσω των διακομιστών της Stella, και μια μεγάλη συνομιλία διατηρεί το πλαίσιό της όταν αλλάζετε μοντέλο.",
+        highlights: [
+          { title: "Το τηλέφωνο και οι υπολογιστές σας", text: "Το τηλέφωνο και οι συζευγμένοι υπολογιστές συνδέονται πλέον μέσω των διακομιστών της Stella στις ΗΠΑ και την Ευρώπη. Αν ο ένας πάψει να απαντά, η Stella περνά στον άλλο." },
+          { title: "Αλλαγή μοντέλου σε μεγάλη συνομιλία", text: "Όταν μια μεγάλη συνομιλία περνά σε άλλο μοντέλο, η Stella κρατά πλέον μια περίληψη του προηγούμενου μέρους, ακόμη κι αν το παλιό μοντέλο δεν μπορεί να τη γράψει." },
+        ],
+        more: ["Παραμένετε πλέον συνδεδεμένοι αν η ανανέωση της σύνδεσής σας αποτύχει για λίγο."],
+      },
+      tr: {
+        title: "Cihazların arasında daha sağlam bağlantı",
+        summary: "Telefonun ve bilgisayarların artık Stella’nın kendi sunucuları üzerinden bağlanıyor ve uzun bir sohbet, modeli değiştirdiğinde bağlamını koruyor.",
+        highlights: [
+          { title: "Telefonun ve bilgisayarların", text: "Telefonun ve eşleştirilmiş bilgisayarların artık Stella’nın ABD ve Avrupa’daki kendi sunucuları üzerinden bağlanıyor. Biri yanıt vermezse Stella diğerine geçiyor." },
+          { title: "Uzun bir sohbette model değiştirme", text: "Uzun bir sohbet başka bir modele geçtiğinde, eski model yazamasa bile Stella artık önceki bölümün özetini saklıyor." },
+        ],
+        more: ["Oturumunun yenilenmesi bir anlığına başarısız olursa artık oturumun açık kalıyor."],
+      },
+      ro: {
+        title: "Conexiuni mai stabile între dispozitivele tale",
+        summary: "Telefonul și computerele tale se conectează acum prin serverele proprii ale Stellei, iar o conversație lungă își păstrează contextul când schimbi modelul.",
+        highlights: [
+          { title: "Telefonul și computerele tale", text: "Telefonul și computerele asociate se conectează acum prin serverele proprii ale Stellei din SUA și Europa. Dacă unul nu mai răspunde, Stella trece la celălalt." },
+          { title: "Schimbarea modelului într-o conversație lungă", text: "Când o conversație lungă trece la alt model, Stella păstrează acum un rezumat al părții anterioare, chiar dacă modelul vechi nu îl poate scrie." },
+        ],
+        more: ["Acum rămâi conectat dacă reînnoirea autentificării eșuează pentru un moment."],
+      },
+      hu: {
+        title: "Stabilabb kapcsolat az eszközeid között",
+        summary: "A telefonod és a számítógépeid mostantól Stella saját szerverein át kapcsolódnak, és a hosszú csevegés modellváltáskor is megőrzi a kontextusát.",
+        highlights: [
+          { title: "A telefonod és a számítógépeid", text: "A telefonod és a párosított számítógépek mostantól Stella saját amerikai és európai szerverein át kapcsolódnak. Ha az egyik nem válaszol, Stella átvált a másikra." },
+          { title: "Modellváltás hosszú csevegésben", text: "Amikor egy hosszú csevegés másik modellre vált, Stella mostantól megőrzi a korábbi rész összefoglalóját, akkor is, ha a régi modell nem tudja megírni." },
+        ],
+        more: ["Mostantól bejelentkezve maradsz, ha a bejelentkezésed megújítása egy pillanatra nem sikerül."],
+      },
+      ar: {
+        title: "اتصال أكثر ثباتًا بين أجهزتك",
+        summary: "يتصل هاتفك وأجهزة الكمبيوتر لديك الآن عبر خوادم Stella الخاصة، وتحتفظ المحادثة الطويلة بسياقها عند تغيير النموذج.",
+        highlights: [
+          { title: "هاتفك وأجهزة الكمبيوتر لديك", text: "يتصل هاتفك وأجهزة الكمبيوتر المقترنة الآن عبر خوادم Stella الخاصة في الولايات المتحدة وأوروبا. إذا توقف أحدها عن الاستجابة، تنتقل Stella إلى الآخر." },
+          { title: "تغيير النموذج في محادثة طويلة", text: "عندما تنتقل محادثة طويلة إلى نموذج آخر، تحتفظ Stella الآن بملخص للجزء السابق حتى إن لم يتمكن النموذج القديم من كتابته." },
+        ],
+        more: ["يبقى تسجيل دخولك الآن قائمًا إذا تعذّر تجديده للحظة."],
+      },
+      hi: {
+        title: "आपके डिवाइसों के बीच ज़्यादा स्थिर कनेक्शन",
+        summary: "आपका फ़ोन और कंप्यूटर अब Stella के अपने सर्वर से जुड़ते हैं, और मॉडल बदलने पर लंबी चैट अपना संदर्भ बनाए रखती है।",
+        highlights: [
+          { title: "आपका फ़ोन और कंप्यूटर", text: "आपका फ़ोन और पेयर किए गए कंप्यूटर अब अमेरिका और यूरोप में Stella के अपने सर्वर से जुड़ते हैं। एक जवाब देना बंद कर दे, तो Stella दूसरे पर चली जाती है।" },
+          { title: "लंबी चैट में मॉडल बदलना", text: "जब कोई लंबी चैट दूसरे मॉडल पर जाती है, तो Stella अब पिछले हिस्से का सारांश रखती है, भले ही पुराना मॉडल उसे न लिख पाए।" },
+        ],
+        more: ["साइन-इन रीफ़्रेश होने में पल भर की दिक्कत आने पर भी अब आप साइन इन रहते हैं।"],
+      },
+      id: {
+        title: "Koneksi antarperangkat yang lebih stabil",
+        summary: "Ponsel dan komputer Anda kini terhubung lewat server milik Stella sendiri, dan obrolan panjang tetap menyimpan konteksnya saat Anda mengganti model.",
+        highlights: [
+          { title: "Ponsel dan komputer Anda", text: "Ponsel dan komputer yang dipasangkan kini terhubung lewat server milik Stella sendiri di AS dan Eropa. Jika salah satunya berhenti merespons, Stella beralih ke yang lain." },
+          { title: "Mengganti model dalam obrolan panjang", text: "Saat obrolan panjang beralih ke model lain, Stella kini menyimpan ringkasan bagian sebelumnya meskipun model lama tidak dapat menulisnya." },
+        ],
+        more: ["Kini Anda tetap masuk jika pembaruan login gagal sesaat."],
+      },
+      vi: {
+        title: "Kết nối ổn định hơn giữa các thiết bị của bạn",
+        summary: "Điện thoại và máy tính của bạn giờ kết nối qua máy chủ riêng của Stella, và cuộc trò chuyện dài giữ được ngữ cảnh khi bạn đổi mô hình.",
+        highlights: [
+          { title: "Điện thoại và máy tính của bạn", text: "Điện thoại và các máy tính đã ghép nối giờ kết nối qua máy chủ riêng của Stella tại Mỹ và châu Âu. Nếu một máy chủ ngừng phản hồi, Stella chuyển sang máy chủ kia." },
+          { title: "Đổi mô hình trong cuộc trò chuyện dài", text: "Khi một cuộc trò chuyện dài chuyển sang mô hình khác, Stella giờ giữ lại bản tóm tắt phần trước đó, kể cả khi mô hình cũ không viết được." },
+        ],
+        more: ["Giờ bạn vẫn được đăng nhập nếu việc làm mới đăng nhập bị lỗi trong chốc lát."],
+      },
+      th: {
+        title: "การเชื่อมต่อระหว่างอุปกรณ์ของคุณเสถียรขึ้น",
+        summary: "โทรศัพท์และคอมพิวเตอร์ของคุณเชื่อมต่อผ่านเซิร์ฟเวอร์ของ Stella เองแล้ว และแชทยาวยังคงบริบทไว้เมื่อคุณเปลี่ยนโมเดล",
+        highlights: [
+          { title: "โทรศัพท์และคอมพิวเตอร์ของคุณ", text: "โทรศัพท์และคอมพิวเตอร์ที่จับคู่ไว้เชื่อมต่อผ่านเซิร์ฟเวอร์ของ Stella เองในสหรัฐอเมริกาและยุโรปแล้ว หากเครื่องหนึ่งไม่ตอบสนอง Stella จะย้ายไปอีกเครื่อง" },
+          { title: "การเปลี่ยนโมเดลในแชทยาว", text: "เมื่อแชทยาวย้ายไปใช้โมเดลอื่น ตอนนี้ Stella จะเก็บสรุปของส่วนก่อนหน้าไว้ แม้โมเดลเดิมจะเขียนสรุปไม่ได้" },
+        ],
+        more: ["ตอนนี้คุณยังคงลงชื่อเข้าใช้อยู่ แม้การต่ออายุการลงชื่อเข้าใช้จะล้มเหลวชั่วครู่"],
+      },
+      he: {
+        title: "חיבור יציב יותר בין המכשירים שלך",
+        summary: "הטלפון והמחשבים שלך מתחברים עכשיו דרך השרתים של Stella, ושיחה ארוכה שומרת על ההקשר שלה כשמחליפים מודל.",
+        highlights: [
+          { title: "הטלפון והמחשבים שלך", text: "הטלפון והמחשבים המשויכים מתחברים עכשיו דרך השרתים של Stella בארה״ב ובאירופה. אם אחד מפסיק להגיב, Stella עוברת לאחר." },
+          { title: "החלפת מודל בשיחה ארוכה", text: "כששיחה ארוכה עוברת למודל אחר, Stella שומרת עכשיו סיכום של החלק הקודם גם אם המודל הישן לא יכול לכתוב אותו." },
+        ],
+        more: ["החיבור לחשבון שלך נשמר עכשיו גם אם החידוש שלו נכשל לרגע."],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
+    release: 116,
+    at: "2026-12-17T18:59:06.000Z",
+    title: "Every voice note plays",
+    summary: "Voice notes and audio in more formats now play on every computer, and AVIF pictures show everywhere in Stella.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Voice notes and audio", text: "Voice notes and audio in Ogg, Opus, WebM, M4A and MP3 now play on Mac, Windows and Linux, and show their waveform in chat." },
+      { title: "AVIF pictures", text: "AVIF pictures now show in chat, in Files and in Views." },
+    ],
+    more: ["Stella's own AI now runs on Muse Ember on every plan.", "When you send a message, it now lifts out of the message box and settles into the chat.", "A message you type right after Stella opens is no longer lost. Press Enter and it goes out as soon as the chat is ready.", "On Mac, Views that play video or open a web page no longer stay dark.", "Email, link and code fields no longer correct or capitalize what you type.", "When you use Stella in Japanese, kanji now appear in their Japanese form.", "A change to Stella that was started on an older version now goes in by itself if it still fits.", "Stella's graphics engine is newer."],
+    translations: {
+      es: {
+        title: "Todas las notas de voz se reproducen",
+        summary: "Las notas de voz y el audio en más formatos ya se reproducen en cualquier ordenador, y las imágenes AVIF se ven en toda Stella.",
+        highlights: [
+          { title: "Notas de voz y audio", text: "Las notas de voz y el audio en Ogg, Opus, WebM, M4A y MP3 ya se reproducen en Mac, Windows y Linux, y muestran su forma de onda en el chat." },
+          { title: "Imágenes AVIF", text: "Las imágenes AVIF ya se ven en el chat, en Archivos y en las Vistas." },
+        ],
+        more: ["La IA propia de Stella ahora funciona con Muse Ember en todos los planes.", "Al enviar un mensaje, ahora sale del cuadro de mensaje y se coloca en el chat.", "Lo que escribes nada más abrir Stella ya no se pierde. Pulsa Intro y se enviará en cuanto el chat esté listo.", "En Mac, las Vistas que reproducen vídeo o abren una página web ya no se quedan a oscuras.", "Los campos de correo, enlaces y códigos ya no corrigen ni ponen mayúsculas en lo que escribes.", "Si usas Stella en japonés, los kanji ahora aparecen en su forma japonesa.", "Un cambio en Stella que se empezó en una versión anterior ahora se aplica solo si sigue encajando.", "Stella usa un motor gráfico más reciente."],
+      },
+      fr: {
+        title: "Toutes les notes vocales se lisent",
+        summary: "Les notes vocales et l’audio se lisent désormais dans davantage de formats sur tous vos ordinateurs, et les images AVIF s’affichent partout dans Stella.",
+        highlights: [
+          { title: "Notes vocales et audio", text: "Les notes vocales et l’audio en Ogg, Opus, WebM, M4A et MP3 se lisent désormais sur Mac, Windows et Linux, avec leur forme d’onde dans la conversation." },
+          { title: "Images AVIF", text: "Les images AVIF s’affichent désormais dans les conversations, dans Fichiers et dans les Vues." },
+        ],
+        more: ["L’IA de Stella fonctionne désormais avec Muse Ember dans tous les forfaits.", "Quand vous envoyez un message, il quitte la zone de saisie et vient se placer dans la conversation.", "Un message tapé juste après l’ouverture de Stella n’est plus perdu. Appuyez sur Entrée et il part dès que la conversation est prête.", "Sur Mac, les Vues qui lisent une vidéo ou ouvrent une page web ne restent plus noires.", "Les champs d’adresse e-mail, de lien et de code ne corrigent plus ce que vous tapez et n’y ajoutent plus de majuscules.", "Quand vous utilisez Stella en japonais, les kanji s’affichent désormais dans leur forme japonaise.", "Une modification de Stella commencée sur une version antérieure s’installe désormais toute seule si elle convient toujours.", "Stella utilise un moteur graphique plus récent."],
+      },
+      de: {
+        title: "Jede Sprachnachricht wird abgespielt",
+        summary: "Sprachnachrichten und Audio laufen jetzt in mehr Formaten auf jedem Computer, und AVIF-Bilder werden überall in Stella angezeigt.",
+        highlights: [
+          { title: "Sprachnachrichten und Audio", text: "Sprachnachrichten und Audio in Ogg, Opus, WebM, M4A und MP3 laufen jetzt auf Mac, Windows und Linux und zeigen im Chat ihre Wellenform." },
+          { title: "AVIF-Bilder", text: "AVIF-Bilder werden jetzt im Chat, in „Dateien“ und in Ansichten angezeigt." },
+        ],
+        more: ["Stellas eigene KI läuft jetzt in jedem Tarif mit Muse Ember.", "Wenn du eine Nachricht sendest, löst sie sich jetzt aus dem Eingabefeld und setzt sich in den Chat.", "Was du direkt nach dem Öffnen von Stella tippst, geht nicht mehr verloren. Drück die Eingabetaste, und es wird gesendet, sobald der Chat bereit ist.", "Auf dem Mac bleiben Ansichten, die ein Video abspielen oder eine Webseite öffnen, nicht mehr dunkel.", "Felder für E-Mail-Adressen, Links und Codes korrigieren deine Eingabe nicht mehr und setzen keine Großbuchstaben mehr.", "Wenn du Stella auf Japanisch nutzt, erscheinen Kanji jetzt in ihrer japanischen Form.", "Eine Änderung an Stella, die in einer älteren Version begonnen wurde, wird jetzt von selbst übernommen, wenn sie noch passt.", "Stella nutzt eine neuere Grafik-Engine."],
+      },
+      it: {
+        title: "Ogni nota vocale si sente",
+        summary: "Le note vocali e l’audio ora si riproducono in più formati su ogni computer, e le immagini AVIF si vedono ovunque in Stella.",
+        highlights: [
+          { title: "Note vocali e audio", text: "Le note vocali e l’audio in Ogg, Opus, WebM, M4A e MP3 ora si riproducono su Mac, Windows e Linux e mostrano la forma d’onda nella chat." },
+          { title: "Immagini AVIF", text: "Le immagini AVIF ora si vedono nella chat, in File e nelle Viste." },
+        ],
+        more: ["L’IA di Stella ora usa Muse Ember in tutti i piani.", "Quando invii un messaggio, ora esce dalla casella del messaggio e prende posto nella chat.", "Un messaggio scritto subito dopo l’apertura di Stella non va più perso. Premi Invio e parte appena la chat è pronta.", "Su Mac, le Viste che riproducono un video o aprono una pagina web non restano più al buio.", "I campi per email, link e codici non correggono più quello che scrivi e non aggiungono maiuscole.", "Se usi Stella in giapponese, i kanji ora appaiono nella loro forma giapponese.", "Una modifica a Stella iniziata su una versione precedente ora si applica da sola se è ancora adatta.", "Stella usa un motore grafico più recente."],
+      },
+      pt: {
+        title: "Todo recado de voz toca",
+        summary: "Recados de voz e áudios em mais formatos agora tocam em qualquer computador, e imagens AVIF aparecem em toda a Stella.",
+        highlights: [
+          { title: "Recados de voz e áudio", text: "Recados de voz e áudios em Ogg, Opus, WebM, M4A e MP3 agora tocam no Mac, no Windows e no Linux e mostram a forma de onda na conversa." },
+          { title: "Imagens AVIF", text: "Imagens AVIF agora aparecem na conversa, em Arquivos e nas Visualizações." },
+        ],
+        more: ["A IA própria da Stella agora usa o Muse Ember em todos os planos.", "Ao enviar uma mensagem, ela agora sai da caixa de mensagem e se encaixa na conversa.", "Uma mensagem digitada logo depois de abrir a Stella não se perde mais. Pressione Enter e ela é enviada assim que a conversa estiver pronta.", "No Mac, Visualizações que tocam vídeo ou abrem uma página da web não ficam mais escuras.", "Os campos de e-mail, link e código não corrigem mais o que você digita nem colocam maiúsculas.", "Quando você usa a Stella em japonês, os kanji agora aparecem na forma japonesa.", "Uma mudança na Stella iniciada em uma versão anterior agora entra sozinha se ainda servir.", "A Stella usa um motor gráfico mais novo."],
+      },
+      nl: {
+        title: "Elk spraakbericht speelt af",
+        summary: "Spraakberichten en audio in meer formaten spelen nu af op elke computer, en AVIF-afbeeldingen zijn overal in Stella te zien.",
+        highlights: [
+          { title: "Spraakberichten en audio", text: "Spraakberichten en audio in Ogg, Opus, WebM, M4A en MP3 spelen nu af op Mac, Windows en Linux, en tonen hun golfvorm in de chat." },
+          { title: "AVIF-afbeeldingen", text: "AVIF-afbeeldingen zijn nu te zien in de chat, in Bestanden en in Weergaven." },
+        ],
+        more: ["Stella's eigen AI draait nu bij elk abonnement op Muse Ember.", "Als je een bericht verstuurt, komt het nu los uit het berichtvak en neemt het zijn plek in de chat in.", "Een bericht dat je typt vlak nadat Stella opent, gaat niet meer verloren. Druk op Enter en het wordt verstuurd zodra de chat klaar is.", "Op de Mac blijven Weergaven die video afspelen of een webpagina openen niet meer donker.", "Velden voor e-mail, links en codes verbeteren niet meer wat je typt en zetten er geen hoofdletters meer in.", "Gebruik je Stella in het Japans, dan verschijnen kanji nu in hun Japanse vorm.", "Een wijziging aan Stella die in een oudere versie is begonnen, wordt nu vanzelf toegepast als die nog past.", "Stella gebruikt een nieuwere grafische engine."],
+      },
+      ru: {
+        title: "Любое голосовое сообщение воспроизводится",
+        summary: "Голосовые сообщения и аудио в большем числе форматов теперь воспроизводятся на любом компьютере, а изображения AVIF видны во всей Stella.",
+        highlights: [
+          { title: "Голосовые сообщения и аудио", text: "Голосовые сообщения и аудио в Ogg, Opus, WebM, M4A и MP3 теперь воспроизводятся на Mac, Windows и Linux и показывают в чате форму волны." },
+          { title: "Изображения AVIF", text: "Изображения AVIF теперь видны в чате, в «Файлах» и в Представлениях." },
+        ],
+        more: ["Собственный ИИ Stella теперь работает на Muse Ember во всех тарифах.", "При отправке сообщение теперь поднимается из поля ввода и занимает своё место в чате.", "Сообщение, набранное сразу после запуска Stella, больше не теряется. Нажмите Enter, и оно уйдёт, как только чат будет готов.", "На Mac Представления, которые показывают видео или открывают веб-страницу, больше не остаются тёмными.", "В полях для почты, ссылок и кодов больше не исправляется ввод и не ставятся заглавные буквы.", "Если вы пользуетесь Stella на японском, кандзи теперь выглядят по-японски.", "Изменение Stella, начатое в более старой версии, теперь применяется само, если оно по-прежнему подходит.", "В Stella обновлён графический движок."],
+      },
+      ja: {
+        title: "どのボイスメモも再生できます",
+        summary: "より多くの形式のボイスメモと音声がどのパソコンでも再生でき、AVIF 画像も Stella のどこでも表示されます。",
+        highlights: [
+          { title: "ボイスメモと音声", text: "Ogg、Opus、WebM、M4A、MP3 のボイスメモと音声が Mac、Windows、Linux で再生でき、チャットに波形が表示されます。" },
+          { title: "AVIF 画像", text: "AVIF 画像がチャット、「ファイル」、ビューで表示されるようになりました。" },
+        ],
+        more: ["Stella独自のAIは、すべてのプランでMuse Emberを使うようになりました。", "メッセージを送信すると、入力欄から浮き上がってチャットの中に収まるようになりました。", "Stella を開いた直後に入力したメッセージが消えなくなりました。Enter を押せば、チャットの準備ができ次第送信されます。", "Mac で、動画を再生したり Web ページを開いたりするビューが暗いままになる問題を解消しました。", "メールアドレス、リンク、コードの入力欄で、入力した文字が自動で修正されたり大文字になったりしなくなりました。", "Stella を日本語で使うと、漢字が日本の字形で表示されるようになりました。", "以前のバージョンで作り始めた Stella への変更も、今のバージョンに合えば自動で適用されます。", "Stella のグラフィックエンジンが新しくなりました。"],
+      },
+      "zh-Hans": {
+        title: "每条语音都能播放",
+        summary: "更多格式的语音和音频现在可在每台电脑上播放，AVIF 图片也能在 Stella 各处显示。",
+        highlights: [
+          { title: "语音和音频", text: "Ogg、Opus、WebM、M4A 和 MP3 格式的语音和音频现在可在 Mac、Windows 和 Linux 上播放，并在聊天中显示波形。" },
+          { title: "AVIF 图片", text: "AVIF 图片现在可以在聊天、“文件”和视图中显示。" },
+        ],
+        more: ["Stella 自带的 AI 现在在所有套餐中都使用 Muse Ember。", "发送消息时，消息会从输入框中升起，落到聊天里。", "刚打开 Stella 时输入的消息不会再丢失。按下回车，聊天准备好后就会发出。", "在 Mac 上，播放视频或打开网页的视图不再一片漆黑。", "邮箱、链接和代码输入框不再自动更正或改成大写。", "使用日语界面时，汉字现在会以日文字形显示。", "在旧版本上开始的 Stella 改动，只要仍然适用，现在会自动生效。", "Stella 的图形引擎已更新。"],
+      },
+      "zh-Hant": {
+        title: "每則語音都能播放",
+        summary: "更多格式的語音和音訊現在可在每台電腦上播放，AVIF 圖片也能在 Stella 各處顯示。",
+        highlights: [
+          { title: "語音和音訊", text: "Ogg、Opus、WebM、M4A 和 MP3 格式的語音和音訊現在可在 Mac、Windows 和 Linux 上播放，並在聊天中顯示波形。" },
+          { title: "AVIF 圖片", text: "AVIF 圖片現在可以在聊天、「檔案」和檢視中顯示。" },
+        ],
+        more: ["Stella 內建的 AI 現在在所有方案中都使用 Muse Ember。", "傳送訊息時，訊息會從輸入框中升起，落到聊天裡。", "剛開啟 Stella 時輸入的訊息不會再遺失。按下 Enter，聊天準備好後就會送出。", "在 Mac 上，播放影片或開啟網頁的檢視不再一片漆黑。", "電子郵件、連結和代碼輸入框不再自動更正或改成大寫。", "使用日文介面時，漢字現在會以日文字形顯示。", "在舊版本上開始的 Stella 變更，只要仍然適用，現在會自動生效。", "Stella 的圖形引擎已更新。"],
+      },
+      ko: {
+        title: "모든 음성 메모를 재생해요",
+        summary: "더 많은 형식의 음성 메모와 오디오를 모든 컴퓨터에서 재생하고, AVIF 사진도 Stella 어디서나 볼 수 있어요.",
+        highlights: [
+          { title: "음성 메모와 오디오", text: "Ogg, Opus, WebM, M4A, MP3 음성 메모와 오디오를 이제 Mac, Windows, Linux에서 재생할 수 있고, 채팅에 파형이 표시돼요." },
+          { title: "AVIF 사진", text: "이제 채팅, 파일, 뷰에서 AVIF 사진을 볼 수 있어요." },
+        ],
+        more: ["이제 모든 요금제에서 Stella의 자체 AI가 Muse Ember로 작동합니다.", "메시지를 보내면 이제 입력창에서 떠올라 채팅 속 자리로 들어가요.", "Stella를 열자마자 입력한 메시지가 더 이상 사라지지 않아요. Enter를 누르면 채팅이 준비되는 대로 전송돼요.", "Mac에서 동영상을 재생하거나 웹페이지를 여는 뷰가 더 이상 어둡게 남지 않아요.", "이메일, 링크, 코드 입력란에서 입력한 내용이 자동으로 수정되거나 대문자로 바뀌지 않아요.", "Stella를 일본어로 사용하면 한자가 일본식 글자 모양으로 표시돼요.", "이전 버전에서 시작한 Stella 변경도 아직 맞으면 이제 저절로 적용돼요.", "Stella의 그래픽 엔진이 더 새로워졌어요."],
+      },
+      pl: {
+        title: "Każda wiadomość głosowa się odtwarza",
+        summary: "Wiadomości głosowe i dźwięk w większej liczbie formatów odtwarzają się teraz na każdym komputerze, a obrazy AVIF widać w całej Stelli.",
+        highlights: [
+          { title: "Wiadomości głosowe i dźwięk", text: "Wiadomości głosowe i dźwięk w formatach Ogg, Opus, WebM, M4A i MP3 odtwarzają się teraz na Macu, w Windows i Linuksie, a w czacie widać ich przebieg." },
+          { title: "Obrazy AVIF", text: "Obrazy AVIF widać teraz w czacie, w Plikach i w Widokach." },
+        ],
+        more: ["Własna AI Stelli działa teraz na Muse Ember w każdym planie.", "Wysłana wiadomość unosi się teraz z pola wiadomości i zajmuje swoje miejsce w czacie.", "Wiadomość wpisana zaraz po otwarciu Stelli już nie ginie. Naciśnij Enter, a zostanie wysłana, gdy tylko czat będzie gotowy.", "Na Macu Widoki, które odtwarzają wideo lub otwierają stronę internetową, nie pozostają już ciemne.", "Pola na e-mail, linki i kody nie poprawiają już wpisywanego tekstu ani nie wstawiają wielkich liter.", "Gdy używasz Stelli po japońsku, znaki kanji mają teraz japońską formę.", "Zmiana w Stelli rozpoczęta w starszej wersji wchodzi teraz sama, jeśli nadal pasuje.", "Stella ma nowszy silnik graficzny."],
+      },
+      sv: {
+        title: "Alla röstmeddelanden spelas upp",
+        summary: "Röstmeddelanden och ljud i fler format spelas nu upp på alla datorer, och AVIF-bilder visas överallt i Stella.",
+        highlights: [
+          { title: "Röstmeddelanden och ljud", text: "Röstmeddelanden och ljud i Ogg, Opus, WebM, M4A och MP3 spelas nu upp på Mac, Windows och Linux och visar sin vågform i chatten." },
+          { title: "AVIF-bilder", text: "AVIF-bilder visas nu i chatten, i Filer och i Vyer." },
+        ],
+        more: ["Stellas egen AI körs nu på Muse Ember i alla planer.", "När du skickar ett meddelande lyfter det nu ur meddelandefältet och landar i chatten.", "Ett meddelande du skriver direkt när Stella öppnas försvinner inte längre. Tryck på Enter så skickas det så fort chatten är redo.", "På Mac förblir Vyer som spelar upp video eller öppnar en webbsida inte längre mörka.", "Fält för e-post, länkar och koder rättar inte längre det du skriver och lägger inte till versaler.", "När du använder Stella på japanska visas kanji nu i sin japanska form.", "En ändring i Stella som påbörjades i en äldre version går nu in av sig själv om den fortfarande passar.", "Stella har en nyare grafikmotor."],
+      },
+      nb: {
+        title: "Alle talemeldinger spilles av",
+        summary: "Talemeldinger og lyd i flere formater spilles nå av på alle datamaskiner, og AVIF-bilder vises overalt i Stella.",
+        highlights: [
+          { title: "Talemeldinger og lyd", text: "Talemeldinger og lyd i Ogg, Opus, WebM, M4A og MP3 spilles nå av på Mac, Windows og Linux og viser bølgeformen i chatten." },
+          { title: "AVIF-bilder", text: "AVIF-bilder vises nå i chatten, i Filer og i Visninger." },
+        ],
+        more: ["Stellas egen KI kjører nå på Muse Ember i alle abonnementer.", "Når du sender en melding, løfter den seg nå ut av meldingsfeltet og lander i chatten.", "En melding du skriver rett etter at Stella åpnes, går ikke lenger tapt. Trykk Enter, så sendes den så snart chatten er klar.", "På Mac forblir ikke Visninger som spiller av video eller åpner en nettside mørke lenger.", "Felt for e-post, lenker og koder retter ikke lenger det du skriver og setter ikke inn store bokstaver.", "Når du bruker Stella på japansk, vises kanji nå i japansk form.", "En endring i Stella som ble påbegynt i en eldre versjon, går nå inn av seg selv hvis den fortsatt passer.", "Stella har en nyere grafikkmotor."],
+      },
+      da: {
+        title: "Alle talebeskeder kan afspilles",
+        summary: "Talebeskeder og lyd i flere formater afspilles nu på alle computere, og AVIF-billeder vises overalt i Stella.",
+        highlights: [
+          { title: "Talebeskeder og lyd", text: "Talebeskeder og lyd i Ogg, Opus, WebM, M4A og MP3 afspilles nu på Mac, Windows og Linux og viser deres bølgeform i chatten." },
+          { title: "AVIF-billeder", text: "AVIF-billeder vises nu i chatten, i Filer og i Visninger." },
+        ],
+        more: ["Stellas egen AI kører nu på Muse Ember på alle abonnementer.", "Når du sender en besked, løfter den sig nu ud af beskedfeltet og lander i chatten.", "En besked, du skriver, lige efter Stella åbner, går ikke længere tabt. Tryk på Enter, så sendes den, så snart chatten er klar.", "På Mac forbliver Visninger, der afspiller video eller åbner en webside, ikke længere mørke.", "Felter til e-mail, links og koder retter ikke længere det, du skriver, og sætter ikke store bogstaver ind.", "Når du bruger Stella på japansk, vises kanji nu i deres japanske form.", "En ændring i Stella, der blev påbegyndt i en ældre version, går nu ind af sig selv, hvis den stadig passer.", "Stella har en nyere grafikmotor."],
+      },
+      fi: {
+        title: "Jokainen ääniviesti toistuu",
+        summary: "Ääniviestit ja äänitiedostot toistuvat nyt useammissa muodoissa jokaisella tietokoneella, ja AVIF-kuvat näkyvät kaikkialla Stellassa.",
+        highlights: [
+          { title: "Ääniviestit ja ääni", text: "Ogg-, Opus-, WebM-, M4A- ja MP3-muotoiset ääniviestit ja äänitiedostot toistuvat nyt Macissa, Windowsissa ja Linuxissa, ja keskustelussa näkyy niiden aaltomuoto." },
+          { title: "AVIF-kuvat", text: "AVIF-kuvat näkyvät nyt keskustelussa, Tiedostoissa ja Näkymissä." },
+        ],
+        more: ["Stellan oma tekoäly käyttää nyt Muse Emberiä kaikissa tilauksissa.", "Kun lähetät viestin, se nousee nyt viestikentästä ja asettuu paikalleen keskusteluun.", "Heti Stellan avaamisen jälkeen kirjoitettu viesti ei enää katoa. Paina Enter, niin se lähtee heti, kun keskustelu on valmis.", "Macissa Näkymät, jotka toistavat videota tai avaavat verkkosivun, eivät enää jää pimeiksi.", "Sähköposti-, linkki- ja koodikentät eivät enää korjaa kirjoittamaasi eivätkä lisää isoja kirjaimia.", "Kun käytät Stellaa japaniksi, kanjit näkyvät nyt japanilaisessa muodossaan.", "Vanhemmalla versiolla aloitettu muutos Stellaan otetaan nyt käyttöön itsestään, jos se sopii edelleen.", "Stellassa on uudempi grafiikkamoottori."],
+      },
+      cs: {
+        title: "Přehraje se každá hlasovka",
+        summary: "Hlasové zprávy a zvuk ve více formátech se teď přehrají na každém počítači a obrázky AVIF se zobrazují všude ve Stelle.",
+        highlights: [
+          { title: "Hlasové zprávy a zvuk", text: "Hlasové zprávy a zvuk ve formátech Ogg, Opus, WebM, M4A a MP3 se teď přehrají na Macu, ve Windows i v Linuxu a v chatu ukazují svůj průběh." },
+          { title: "Obrázky AVIF", text: "Obrázky AVIF se teď zobrazují v chatu, v Souborech i v Zobrazeních." },
+        ],
+        more: ["Vlastní AI Stelly teď ve všech plánech běží na Muse Ember.", "Odeslaná zpráva se teď zvedne z pole pro zprávu a usadí se v chatu.", "Zpráva napsaná hned po otevření Stelly se už neztratí. Stiskněte Enter a odešle se, jakmile bude chat připravený.", "Na Macu už Zobrazení, která přehrávají video nebo otevírají webovou stránku, nezůstávají tmavá.", "Pole pro e-mail, odkazy a kódy už neopravují, co píšete, ani nepřidávají velká písmena.", "Když používáte Stellu v japonštině, znaky kandži se teď zobrazují v japonské podobě.", "Změna Stelly rozpracovaná ve starší verzi se teď použije sama, pokud stále vyhovuje.", "Stella má novější grafický engine."],
+      },
+      el: {
+        title: "Κάθε ηχητικό μήνυμα παίζει",
+        summary: "Ηχητικά μηνύματα και ήχος σε περισσότερες μορφές παίζουν πλέον σε κάθε υπολογιστή, και οι εικόνες AVIF εμφανίζονται παντού στη Stella.",
+        highlights: [
+          { title: "Ηχητικά μηνύματα και ήχος", text: "Ηχητικά μηνύματα και ήχος σε Ogg, Opus, WebM, M4A και MP3 παίζουν πλέον σε Mac, Windows και Linux και δείχνουν την κυματομορφή τους στη συνομιλία." },
+          { title: "Εικόνες AVIF", text: "Οι εικόνες AVIF εμφανίζονται πλέον στη συνομιλία, στα Αρχεία και στις Προβολές." },
+        ],
+        more: ["Η τεχνητή νοημοσύνη της Stella λειτουργεί πλέον με το Muse Ember σε όλα τα προγράμματα.", "Όταν στέλνεις ένα μήνυμα, πλέον σηκώνεται από το πεδίο μηνύματος και παίρνει τη θέση του στη συνομιλία.", "Ένα μήνυμα που γράφεις αμέσως μόλις ανοίξει η Stella δεν χάνεται πια. Πάτησε Enter και φεύγει μόλις η συνομιλία είναι έτοιμη.", "Στο Mac, οι Προβολές που παίζουν βίντεο ή ανοίγουν ιστοσελίδα δεν μένουν πια σκοτεινές.", "Τα πεδία για email, συνδέσμους και κωδικούς δεν διορθώνουν πια ό,τι γράφεις ούτε βάζουν κεφαλαία.", "Όταν χρησιμοποιείς τη Stella στα ιαπωνικά, τα κάντζι εμφανίζονται πλέον στην ιαπωνική τους μορφή.", "Μια αλλαγή στη Stella που ξεκίνησε σε παλιότερη έκδοση εφαρμόζεται πλέον μόνη της, αν εξακολουθεί να ταιριάζει.", "Η Stella έχει νεότερη μηχανή γραφικών."],
+      },
+      tr: {
+        title: "Her sesli not çalıyor",
+        summary: "Daha fazla biçimdeki sesli notlar ve ses dosyaları artık her bilgisayarda çalıyor, AVIF resimler de Stella’nın her yerinde görünüyor.",
+        highlights: [
+          { title: "Sesli notlar ve ses", text: "Ogg, Opus, WebM, M4A ve MP3 biçimindeki sesli notlar ve ses dosyaları artık Mac, Windows ve Linux’ta çalıyor ve sohbette dalga biçimlerini gösteriyor." },
+          { title: "AVIF resimler", text: "AVIF resimler artık sohbette, Dosyalar’da ve Görünümler’de görünüyor." },
+        ],
+        more: ["Stella'nın kendi yapay zekâsı artık tüm planlarda Muse Ember ile çalışıyor.", "Gönderdiğiniz mesaj artık mesaj kutusundan yükselip sohbetteki yerine yerleşiyor.", "Stella açılır açılmaz yazdığınız mesaj artık kaybolmuyor. Enter’a basın, sohbet hazır olur olmaz gönderilsin.", "Mac’te video oynatan veya web sayfası açan Görünümler artık karanlık kalmıyor.", "E-posta, bağlantı ve kod alanları artık yazdıklarınızı düzeltmiyor veya büyük harfe çevirmiyor.", "Stella’yı Japonca kullandığınızda kanjiler artık Japonca biçimiyle görünüyor.", "Stella’da eski bir sürümde başlatılan bir değişiklik, hâlâ uyuyorsa artık kendiliğinden uygulanıyor.", "Stella’nın grafik motoru yenilendi."],
+      },
+      ro: {
+        title: "Orice mesaj vocal se aude",
+        summary: "Mesajele vocale și sunetul în mai multe formate se redau acum pe orice computer, iar imaginile AVIF apar peste tot în Stella.",
+        highlights: [
+          { title: "Mesaje vocale și audio", text: "Mesajele vocale și sunetul în format Ogg, Opus, WebM, M4A și MP3 se redau acum pe Mac, Windows și Linux și își arată forma de undă în conversație." },
+          { title: "Imagini AVIF", text: "Imaginile AVIF apar acum în conversație, în Fișiere și în Vizualizări." },
+        ],
+        more: ["AI-ul propriu al Stellei rulează acum pe Muse Ember în toate planurile.", "Când trimiți un mesaj, acesta se ridică acum din caseta de mesaj și își ocupă locul în conversație.", "Un mesaj scris imediat după ce se deschide Stella nu se mai pierde. Apasă Enter și pleacă imediat ce conversația este gata.", "Pe Mac, Vizualizările care redau video sau deschid o pagină web nu mai rămân întunecate.", "Câmpurile pentru e-mail, linkuri și coduri nu mai corectează ce scrii și nu mai pun majuscule.", "Când folosești Stella în japoneză, caracterele kanji apar acum în forma lor japoneză.", "O modificare a Stellei începută într-o versiune mai veche se aplică acum singură dacă încă se potrivește.", "Stella are un motor grafic mai nou."],
+      },
+      hu: {
+        title: "Minden hangüzenet lejátszható",
+        summary: "A hangüzenetek és hangfájlok mostantól több formátumban is lejátszhatók minden számítógépen, az AVIF-képek pedig mindenhol megjelennek a Stellában.",
+        highlights: [
+          { title: "Hangüzenetek és hangfájlok", text: "Az Ogg, Opus, WebM, M4A és MP3 formátumú hangüzenetek és hangfájlok mostantól Macen, Windowson és Linuxon is lejátszhatók, és a beszélgetésben látszik a hullámformájuk." },
+          { title: "AVIF-képek", text: "Az AVIF-képek mostantól megjelennek a beszélgetésben, a Fájlokban és a Nézetekben." },
+        ],
+        more: ["A Stella saját MI-je mostantól minden csomagban a Muse Emberrel működik.", "Amikor elküldesz egy üzenetet, az mostantól kiemelkedik az üzenetmezőből, és a helyére kerül a beszélgetésben.", "A Stella megnyitása után azonnal beírt üzenet többé nem vész el. Nyomd meg az Entert, és elmegy, amint a beszélgetés készen áll.", "Macen a videót lejátszó vagy weboldalt megnyitó Nézetek többé nem maradnak sötétek.", "Az e-mail-, link- és kódmezők többé nem javítják ki és nem írják nagybetűsre, amit beírsz.", "Ha japánul használod a Stellát, a kandzsik mostantól japán alakjukban jelennek meg.", "A Stella egy régebbi verzión megkezdett módosítása mostantól magától életbe lép, ha még illik hozzá.", "A Stella újabb grafikus motort kapott."],
+      },
+      ar: {
+        title: "كل ملاحظة صوتية تعمل",
+        summary: "أصبحت الملاحظات الصوتية والمقاطع الصوتية بصيغ أكثر تعمل على كل كمبيوتر، وتظهر صور AVIF في كل مكان في Stella.",
+        highlights: [
+          { title: "الملاحظات الصوتية والصوت", text: "أصبحت الملاحظات الصوتية والمقاطع الصوتية بصيغ Ogg وOpus وWebM وM4A وMP3 تعمل على Mac وWindows وLinux، ويظهر شكل موجتها في المحادثة." },
+          { title: "صور AVIF", text: "تظهر صور AVIF الآن في المحادثة وفي الملفات وفي العروض." },
+        ],
+        more: ["يعمل ذكاء Stella الاصطناعي الخاص الآن بنموذج Muse Ember في جميع الخطط.", "عند إرسال رسالة، ترتفع الآن من مربع الرسالة وتستقر في مكانها في المحادثة.", "لم تعد الرسالة التي تكتبها فور فتح Stella تضيع. اضغط Enter وستُرسل بمجرد أن تصبح المحادثة جاهزة.", "على Mac، لم تعد العروض التي تشغّل فيديو أو تفتح صفحة ويب تبقى معتمة.", "لم تعد حقول البريد الإلكتروني والروابط والرموز تصحّح ما تكتبه أو تضيف أحرفًا كبيرة.", "عند استخدام Stella باليابانية، تظهر رموز الكانجي الآن بشكلها الياباني.", "أي تغيير في Stella بدأ على إصدار أقدم يُطبَّق الآن تلقائيًا إذا كان لا يزال مناسبًا.", "حصلت Stella على محرك رسومات أحدث."],
+      },
+      hi: {
+        title: "हर वॉइस नोट अब चलता है",
+        summary: "ज़्यादा फ़ॉर्मैट के वॉइस नोट और ऑडियो अब हर कंप्यूटर पर चलते हैं, और AVIF तस्वीरें Stella में हर जगह दिखती हैं।",
+        highlights: [
+          { title: "वॉइस नोट और ऑडियो", text: "Ogg, Opus, WebM, M4A और MP3 वाले वॉइस नोट और ऑडियो अब Mac, Windows और Linux पर चलते हैं और चैट में उनका वेवफ़ॉर्म दिखता है।" },
+          { title: "AVIF तस्वीरें", text: "AVIF तस्वीरें अब चैट, फ़ाइलों और व्यू में दिखती हैं।" },
+        ],
+        more: ["Stella का अपना AI अब हर प्लान पर Muse Ember से चलता है।", "मैसेज भेजने पर अब वह मैसेज बॉक्स से उठकर चैट में अपनी जगह पर आ जाता है।", "Stella खुलते ही लिखा गया मैसेज अब नहीं खोता। Enter दबाएँ और चैट तैयार होते ही वह चला जाएगा।", "Mac पर वीडियो चलाने या वेब पेज खोलने वाले व्यू अब काले नहीं रहते।", "ईमेल, लिंक और कोड वाले बॉक्स अब आपके लिखे को अपने आप ठीक या बड़े अक्षरों में नहीं बदलते।", "Stella को जापानी में इस्तेमाल करने पर कांजी अब जापानी रूप में दिखते हैं।", "पुराने वर्शन पर शुरू किया गया Stella का बदलाव अब अपने आप लागू हो जाता है, अगर वह अब भी ठीक बैठता हो।", "Stella का ग्राफ़िक्स इंजन अब नया है।"],
+      },
+      id: {
+        title: "Semua pesan suara bisa diputar",
+        summary: "Pesan suara dan audio dalam lebih banyak format kini bisa diputar di semua komputer, dan gambar AVIF tampil di seluruh Stella.",
+        highlights: [
+          { title: "Pesan suara dan audio", text: "Pesan suara dan audio berformat Ogg, Opus, WebM, M4A, dan MP3 kini bisa diputar di Mac, Windows, dan Linux, serta menampilkan bentuk gelombangnya di obrolan." },
+          { title: "Gambar AVIF", text: "Gambar AVIF kini tampil di obrolan, di File, dan di Tampilan." },
+        ],
+        more: ["AI milik Stella kini memakai Muse Ember di semua paket.", "Saat Anda mengirim pesan, kini pesan itu terangkat dari kotak pesan dan menempati posisinya di obrolan.", "Pesan yang Anda ketik tepat setelah Stella terbuka tidak lagi hilang. Tekan Enter dan pesan terkirim begitu obrolan siap.", "Di Mac, Tampilan yang memutar video atau membuka halaman web tidak lagi tetap gelap.", "Kolom email, tautan, dan kode tidak lagi mengoreksi atau mengubah huruf yang Anda ketik menjadi kapital.", "Saat Anda memakai Stella dalam bahasa Jepang, kanji kini tampil dalam bentuk Jepangnya.", "Perubahan pada Stella yang dimulai di versi lama kini diterapkan sendiri jika masih cocok.", "Mesin grafis Stella kini lebih baru."],
+      },
+      vi: {
+        title: "Ghi âm nào cũng phát được",
+        summary: "Ghi âm và âm thanh ở nhiều định dạng hơn giờ phát được trên mọi máy tính, còn ảnh AVIF hiển thị ở mọi nơi trong Stella.",
+        highlights: [
+          { title: "Ghi âm và âm thanh", text: "Ghi âm và âm thanh định dạng Ogg, Opus, WebM, M4A và MP3 giờ phát được trên Mac, Windows và Linux, đồng thời hiện dạng sóng trong cuộc trò chuyện." },
+          { title: "Ảnh AVIF", text: "Ảnh AVIF giờ hiển thị trong cuộc trò chuyện, trong Tệp và trong Chế độ xem." },
+        ],
+        more: ["AI riêng của Stella giờ chạy bằng Muse Ember trên mọi gói.", "Khi bạn gửi tin nhắn, tin nhắn giờ nhấc lên khỏi ô tin nhắn rồi vào đúng chỗ trong cuộc trò chuyện.", "Tin nhắn bạn gõ ngay khi Stella vừa mở không còn bị mất. Nhấn Enter và tin sẽ được gửi ngay khi cuộc trò chuyện sẵn sàng.", "Trên Mac, các Chế độ xem phát video hoặc mở trang web không còn bị tối đen.", "Các ô email, liên kết và mã không còn tự sửa hay viết hoa nội dung bạn gõ.", "Khi bạn dùng Stella bằng tiếng Nhật, chữ kanji giờ hiển thị đúng dạng tiếng Nhật.", "Thay đổi với Stella được bắt đầu trên phiên bản cũ giờ tự áp dụng nếu vẫn còn phù hợp.", "Stella có công cụ đồ họa mới hơn."],
+      },
+      th: {
+        title: "เล่นข้อความเสียงได้ทุกอัน",
+        summary: "ข้อความเสียงและไฟล์เสียงหลายรูปแบบขึ้นเล่นได้บนคอมพิวเตอร์ทุกเครื่อง และรูป AVIF แสดงได้ทุกที่ใน Stella",
+        highlights: [
+          { title: "ข้อความเสียงและไฟล์เสียง", text: "ข้อความเสียงและไฟล์เสียงแบบ Ogg, Opus, WebM, M4A และ MP3 เล่นได้แล้วบน Mac, Windows และ Linux พร้อมแสดงรูปคลื่นเสียงในแชต" },
+          { title: "รูป AVIF", text: "รูป AVIF แสดงได้แล้วในแชต ในไฟล์ และในมุมมอง" },
+        ],
+        more: ["AI ของ Stella เองใช้ Muse Ember ในทุกแพ็กเกจแล้ว", "เมื่อส่งข้อความ ข้อความจะลอยขึ้นจากช่องข้อความแล้วเข้าที่ในแชต", "ข้อความที่พิมพ์ทันทีหลังเปิด Stella จะไม่หายอีกต่อไป กด Enter แล้วข้อความจะถูกส่งทันทีที่แชตพร้อม", "บน Mac มุมมองที่เล่นวิดีโอหรือเปิดหน้าเว็บจะไม่มืดค้างอีกต่อไป", "ช่องอีเมล ลิงก์ และรหัสจะไม่แก้คำหรือเปลี่ยนเป็นตัวพิมพ์ใหญ่ให้เองอีกต่อไป", "เมื่อใช้ Stella เป็นภาษาญี่ปุ่น ตัวคันจิจะแสดงในรูปแบบญี่ปุ่น", "การปรับแต่ง Stella ที่เริ่มไว้ในเวอร์ชันเก่าจะมีผลเองถ้ายังเข้ากันได้", "เอนจินกราฟิกของ Stella ใหม่ขึ้น"],
+      },
+      he: {
+        title: "כל הודעה קולית מתנגנת",
+        summary: "הודעות קוליות ושמע ביותר פורמטים מתנגנים עכשיו בכל מחשב, ותמונות AVIF מוצגות בכל מקום ב-Stella.",
+        highlights: [
+          { title: "הודעות קוליות ושמע", text: "הודעות קוליות ושמע בפורמטים Ogg, Opus, WebM, M4A ו-MP3 מתנגנים עכשיו ב-Mac, ב-Windows וב-Linux, ומציגים את צורת הגל שלהם בצ׳אט." },
+          { title: "תמונות AVIF", text: "תמונות AVIF מוצגות עכשיו בצ׳אט, בקבצים ובתצוגות." },
+        ],
+        more: ["ה-AI של Stella פועל עכשיו על Muse Ember בכל התוכניות.", "כששולחים הודעה, היא מתרוממת עכשיו מתיבת ההודעה ומתיישבת במקומה בצ׳אט.", "הודעה שמקלידים מיד אחרי ש-Stella נפתחת כבר לא הולכת לאיבוד. לחיצה על Enter תשלח אותה ברגע שהצ׳אט מוכן.", "ב-Mac, תצוגות שמנגנות וידאו או פותחות דף אינטרנט כבר לא נשארות חשוכות.", "שדות של אימייל, קישורים וקודים כבר לא מתקנים את מה שמקלידים ולא מוסיפים אותיות גדולות.", "כשמשתמשים ב-Stella ביפנית, תווי קאנג׳י מופיעים עכשיו בצורתם היפנית.", "שינוי ב-Stella שהתחיל בגרסה ישנה יותר נכנס עכשיו לבד אם הוא עדיין מתאים.", "מנוע הגרפיקה של Stella חדש יותר."],
+      },
+    },
+  },
+  {
+    date: "2026-12-17",
+    release: 115,
+    at: "2026-12-17T06:29:06.918Z",
+    title: "A new Account menu",
+    summary: "See all your AI accounts and choose where Stella works from the same menu.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Your accounts in one list", text: "The Account menu lists Stella alongside all your AI accounts. Pick a plan next to “Add” and a sign-in window opens." },
+      { title: "Devices", text: "Open Devices in the Account menu to choose where Stella works, enable a computer or add a phone." },
+    ],
+    more: ["When you scroll up in a chat, the controls under the message box now have their own background so the labels stay easy to read.", "You’ll find Connectors on its own page in Settings.", "Updates install as soon as they’re ready. If one is waiting for you to step away, “Update” shows why and lets you install it right away.", "Pages and notes Stella links to now open on your other devices with their pictures, styles and clips.", "Saved Views now show pictures from Drive even when they're used as backgrounds.", "Live pages start updating again on their own after a brief server problem.", "Cloud tasks now save their files every five minutes as they work."],
+    translations: {
+      es: {
+        title: "Un nuevo menú de la cuenta",
+        summary: "Consulta todas tus cuentas de IA y elige dónde trabaja Stella desde el mismo menú.",
+        highlights: [
+          { title: "Todas tus cuentas en una lista", text: "El menú de la cuenta muestra Stella junto a todas tus cuentas de IA. Elige un plan junto a «Añadir» para iniciar sesión en una ventana aparte." },
+          { title: "Dispositivos", text: "Abre Dispositivos en el menú de la cuenta para elegir dónde trabaja Stella, habilitar un ordenador o añadir un teléfono." },
+        ],
+        more: ["Al desplazarte hacia arriba en un chat, los controles bajo el cuadro de mensaje ahora tienen su propio fondo para que las etiquetas se lean bien.", "Conectores tiene su propia página en Ajustes.", "Las actualizaciones se instalan en cuanto están listas. Si alguna espera a que te alejes del ordenador, «Actualizar» te indica el motivo y te permite instalarla al momento.", "Las páginas y notas que enlaza Stella ahora se abren en tus otros dispositivos con sus imágenes, estilos y clips.", "Las Vistas guardadas ahora muestran las imágenes de Drive incluso cuando se usan como fondo.", "Las páginas en directo vuelven a actualizarse solas tras un fallo breve del servidor.", "Las tareas en la nube guardan sus archivos cada cinco minutos mientras trabajan."],
+      },
+      fr: {
+        title: "Un nouveau menu du compte",
+        summary: "Retrouvez tous vos comptes IA et choisissez où Stella travaille dans le même menu.",
+        highlights: [
+          { title: "Vos comptes dans une seule liste", text: "Le menu du compte affiche Stella aux côtés de tous vos comptes IA. Choisissez un forfait à côté d’« Ajouter » pour vous connecter dans une fenêtre distincte." },
+          { title: "Appareils", text: "Ouvrez Appareils dans le menu du compte pour choisir où Stella travaille, activer un ordinateur ou ajouter un téléphone." },
+        ],
+        more: ["Quand vous remontez dans une conversation, les commandes sous la zone de saisie ont désormais leur propre fond pour que les libellés restent lisibles.", "Connecteurs a désormais sa propre page dans les Paramètres.", "Les mises à jour s’installent dès qu’elles sont prêtes. Si l’une d’elles attend que vous vous éloigniez de l’ordinateur, « Mettre à jour » vous indique pourquoi et vous permet de l’installer tout de suite.", "Sur vos autres appareils, les pages et les notes auxquelles Stella renvoie s’ouvrent avec leurs images, leur mise en forme et leurs clips.", "Les Vues enregistrées affichent les images de Drive même en arrière-plan.", "Les pages en direct se remettent à jour toutes seules après une brève panne du serveur.", "Les tâches dans le cloud enregistrent leurs fichiers toutes les cinq minutes pendant leur exécution."],
+      },
+      de: {
+        title: "Ein neues Kontomenü",
+        summary: "Sieh alle deine KI-Konten und wähle im selben Menü, wo Stella arbeitet.",
+        highlights: [
+          { title: "Alle Konten in einer Liste", text: "Im Kontomenü steht Stella neben all deinen KI-Konten. Wähle neben „Hinzufügen“ ein Abo, um dich in einem eigenen Fenster anzumelden." },
+          { title: "Geräte", text: "Öffne „Geräte“ im Kontomenü, um auszuwählen, wo Stella arbeitet, einen Computer zu aktivieren oder ein Smartphone hinzuzufügen." },
+        ],
+        more: ["Wenn du im Chat nach oben scrollst, bekommen die Bedienelemente unter dem Eingabefeld einen eigenen Hintergrund, damit die Beschriftungen gut lesbar bleiben.", "„Connectors“ hat jetzt eine eigene Seite in den Einstellungen.", "Updates werden installiert, sobald sie bereit sind. Wartet ein Update darauf, dass du eine Pause machst, zeigt dir „Update“ den Grund und du kannst es sofort installieren.", "Von Stella verlinkte Seiten und Notizen öffnen sich auf deinen anderen Geräten mit Bildern, Formatierung und Clips.", "Gespeicherte Ansichten zeigen Bilder aus Drive jetzt auch als Hintergrund an.", "Live-Seiten aktualisieren sich nach einer kurzen Serverstörung wieder von selbst.", "Cloud-Aufgaben speichern ihre Dateien während der Arbeit alle fünf Minuten."],
+      },
+      it: {
+        title: "Un nuovo menu dell’account",
+        summary: "Vedi tutti i tuoi account IA e scegli dove lavora Stella dallo stesso menu.",
+        highlights: [
+          { title: "I tuoi account in un unico elenco", text: "Il menu dell’account mostra Stella insieme a tutti i tuoi account IA. Scegli un piano accanto ad «Aggiungi» per accedere in una finestra separata." },
+          { title: "Dispositivi", text: "Apri Dispositivi nel menu dell’account per scegliere dove lavora Stella, abilitare un computer o aggiungere un telefono." },
+        ],
+        more: ["Quando scorri verso l’alto in una chat, i comandi sotto la casella del messaggio hanno uno sfondo tutto loro, così le etichette restano leggibili.", "Connettori ora ha una pagina dedicata in Impostazioni.", "Gli aggiornamenti si installano appena sono pronti. Se uno aspetta che ti allontani dal computer, «Aggiorna» ti spiega perché e ti permette di installarlo subito.", "Le pagine e le note a cui Stella rimanda si aprono sugli altri dispositivi con immagini, stili e clip.", "Le Viste salvate mostrano le immagini di Drive anche quando sono usate come sfondo.", "Le pagine in tempo reale riprendono ad aggiornarsi da sole dopo un breve problema del server.", "Le attività nel cloud salvano i file ogni cinque minuti durante l’esecuzione."],
+      },
+      pt: {
+        title: "Um novo menu da conta",
+        summary: "Veja todas as suas contas de IA e escolha onde a Stella trabalha no mesmo menu.",
+        highlights: [
+          { title: "Suas contas em uma só lista", text: "O menu da conta mostra a Stella junto com todas as suas contas de IA. Escolha um plano ao lado de Adicionar para entrar em uma janela separada." },
+          { title: "Dispositivos", text: "Abra Dispositivos no menu da conta para escolher onde a Stella trabalha, habilitar um computador ou adicionar um celular." },
+        ],
+        more: ["Ao rolar a conversa para cima, os controles abaixo da caixa de mensagem ganham um fundo próprio para facilitar a leitura dos rótulos.", "Conectores agora tem uma página própria em Configurações.", "As atualizações são instaladas assim que ficam prontas. Se alguma estiver esperando você se afastar do computador, “Atualizar” mostra o motivo e permite instalá-la na hora.", "As páginas e notas que a Stella envia por link agora abrem nos seus outros dispositivos com imagens, estilos e clipes.", "As Visualizações salvas agora mostram imagens do Drive até quando são usadas como plano de fundo.", "Após uma breve falha no servidor, as páginas ao vivo voltam a se atualizar sozinhas.", "As tarefas na nuvem salvam os arquivos a cada cinco minutos durante a execução."],
+      },
+      nl: {
+        title: "Een nieuw accountmenu",
+        summary: "Bekijk al je AI-accounts en kies waar Stella werkt vanuit hetzelfde menu.",
+        highlights: [
+          { title: "Je accounts in één lijst", text: "In het accountmenu staat Stella naast al je AI-accounts. Kies naast ‘Toevoegen’ een abonnement om in een apart venster in te loggen." },
+          { title: "Apparaten", text: "Open Apparaten in het accountmenu om te kiezen waar Stella werkt, een computer in te schakelen of een telefoon toe te voegen." },
+        ],
+        more: ["Als je in een chat omhoog scrolt, krijgen de knoppen onder het berichtvak een eigen achtergrond zodat de tekst goed leesbaar blijft.", "Connectors heeft nu een eigen pagina in Instellingen.", "Updates worden geïnstalleerd zodra ze klaar zijn. Als een update wacht tot je even weg bent, zie je bij ‘Bijwerken’ waarom en kun je hem meteen installeren.", "Pagina’s en notities waar Stella naar linkt openen op je andere apparaten met hun afbeeldingen, opmaak en clips.", "Opgeslagen Weergaven tonen nu ook afbeeldingen uit Drive die als achtergrond dienen.", "Na een korte serverstoring worden livepagina’s vanzelf weer bijgewerkt.", "Cloudtaken slaan hun bestanden tijdens het werk elke vijf minuten op."],
+      },
+      ru: {
+        title: "Новое меню аккаунта",
+        summary: "Все аккаунты ИИ и выбор места работы Stella теперь в одном меню.",
+        highlights: [
+          { title: "Все аккаунты в одном списке", text: "В меню аккаунта рядом со Stella видны все ваши аккаунты ИИ. Выберите тариф рядом с «Добавить», чтобы открыть отдельное окно входа." },
+          { title: "Устройства", text: "Откройте «Устройства» в меню аккаунта, чтобы выбрать, где работает Stella, разрешить работу на компьютере или добавить телефон." },
+        ],
+        more: ["Когда вы прокручиваете чат вверх, у кнопок под полем сообщения появляется свой фон, чтобы надписи оставались разборчивыми.", "В разделе «Настройки» появилась отдельная страница «Коннекторы».", "Обновления устанавливаются сразу, как только они готовы. Если установка отложена до вашего перерыва, кнопка «Обновить» покажет причину и позволит установить обновление сразу.", "Страницы и заметки по ссылкам от Stella теперь открываются на других устройствах вместе с изображениями, оформлением и роликами.", "В сохранённых Представлениях теперь видны даже фоновые изображения из Drive.", "После краткого сбоя сервера страницы с данными в реальном времени снова обновляются сами.", "Во время работы облачные задачи сохраняют файлы каждые пять минут."],
+      },
+      ja: {
+        title: "新しいアカウントメニュー",
+        summary: "すべての AI アカウントの確認も、Stella が作業する場所の選択も、ひとつのメニューでできます。",
+        highlights: [
+          { title: "アカウントを一覧で確認", text: "アカウントメニューに Stella とすべての AI アカウントが並びます。「追加」の横でプランを選ぶと、サインイン用のウィンドウが開きます。" },
+          { title: "デバイス", text: "アカウントメニューの「デバイス」で、Stella が作業する場所を選んだり、パソコンでの作業を有効にしたり、スマートフォンを追加したりできます。" },
+        ],
+        more: ["チャットを上にスクロールすると、メッセージ入力欄の下にあるボタンに背景が付き、文字が読みやすくなります。", "「設定」に「コネクタ」専用のページができました。", "アップデートは準備ができ次第インストールされます。パソコンから離れるのを待っている場合は、「アップデート」で理由を確認し、その場でインストールできます。", "Stella がリンクしたページやメモを別のデバイスで開いても、画像や書式、クリップが表示されます。", "保存したビューで、背景に使われている Drive の画像も表示されるようになりました。", "サーバーに一時的な問題が起きても、リアルタイム表示のページは自動で更新を再開します。", "クラウドのタスクは作業中に 5 分ごとにファイルを保存します。"],
+      },
+      "zh-Hans": {
+        title: "全新的账户菜单",
+        summary: "在同一个菜单里查看所有 AI 账户，选择让 Stella 在哪里工作。",
+        highlights: [
+          { title: "所有账户一目了然", text: "账户菜单将 Stella 和你的所有 AI 账户列在一起。在“添加”旁选择套餐，就会打开单独的登录窗口。" },
+          { title: "设备", text: "打开账户菜单中的“设备”，选择让 Stella 在哪里工作、启用一台电脑或添加手机。" },
+        ],
+        more: ["向上滚动聊天时，消息输入框下方的一排控件现在有了独立背景，文字依然清晰易读。", "“设置”中现在有了单独的“连接器”页面。", "更新准备好后就会自动安装。如果需要等你离开电脑，“更新”按钮会显示原因，你也可以点它立即安装。", "在其他设备上打开 Stella 链接的页面和笔记时，图片、样式和视频片段也会一起显示。", "保存的视图现在也能显示用作背景的 Drive 图片。", "服务器短暂出错后，实时页面会自动恢复更新。", "云端任务在运行期间每五分钟保存一次文件。"],
+      },
+      "zh-Hant": {
+        title: "全新的帳戶選單",
+        summary: "在同一個選單裡查看所有 AI 帳戶，選擇讓 Stella 在哪裡工作。",
+        highlights: [
+          { title: "所有帳戶一目了然", text: "帳戶選單會列出 Stella 和你所有的 AI 帳戶。在「新增」旁選擇方案，就會開啟獨立的登入視窗。" },
+          { title: "裝置", text: "開啟帳戶選單中的「裝置」，選擇讓 Stella 在哪裡工作、啟用一台電腦或新增手機。" },
+        ],
+        more: ["向上捲動聊天內容時，訊息輸入框下方的一排控制項現在有了獨立背景，文字依然清晰易讀。", "「設定」裡現在有獨立的「連接器」頁面。", "更新準備好後就會自動安裝。如果需要等你離開電腦，「更新」按鈕會顯示原因，你也可以按一下立即安裝。", "在其他裝置上開啟 Stella 連結的頁面和筆記時，圖片、樣式和影片片段也會一起顯示。", "已儲存的檢視現在也能顯示用作背景的 Drive 圖片。", "伺服器短暫出錯後，即時頁面會自動恢復更新。", "雲端任務執行期間每五分鐘會儲存一次檔案。"],
+      },
+      ko: {
+        title: "새로운 계정 메뉴",
+        summary: "한 메뉴에서 모든 AI 계정을 확인하고 Stella가 작업할 곳을 선택하세요.",
+        highlights: [
+          { title: "모든 계정을 한 목록에서", text: "계정 메뉴에 Stella와 모든 AI 계정이 함께 표시돼요. ‘추가’ 옆에서 요금제를 선택하면 별도의 로그인 창이 열려요." },
+          { title: "기기", text: "계정 메뉴에서 ‘기기’를 열어 Stella가 작업할 곳을 선택하거나 컴퓨터를 활성화하거나 휴대폰을 추가하세요." },
+        ],
+        more: ["채팅을 위로 스크롤하면 메시지 입력창 아래의 버튼에 별도 배경이 생겨 글자가 또렷하게 보여요.", "설정에 커넥터 전용 페이지가 생겼어요.", "업데이트는 준비되는 대로 설치돼요. 자리를 비울 때까지 기다리는 경우에는 ‘업데이트’ 버튼에서 이유를 확인하고 바로 설치할 수 있어요.", "Stella가 링크한 페이지와 메모를 다른 기기에서 열어도 이미지, 스타일, 동영상 클립이 함께 표시돼요.", "저장한 뷰에서 배경으로 사용된 Drive 이미지도 볼 수 있어요.", "서버에 잠시 문제가 생겨도 실시간 페이지가 자동으로 업데이트를 재개해요.", "클라우드 작업은 진행 중에 5분마다 파일을 저장해요."],
+      },
+      pl: {
+        title: "Nowe menu konta",
+        summary: "Zobacz wszystkie konta AI i wybierz, gdzie pracuje Stella, w jednym menu.",
+        highlights: [
+          { title: "Wszystkie konta na jednej liście", text: "W menu konta obok Stelli znajdziesz wszystkie swoje konta AI. Wybierz plan obok „Dodaj”, aby otworzyć osobne okno logowania." },
+          { title: "Urządzenia", text: "Otwórz „Urządzenia” w menu konta, aby wybrać, gdzie pracuje Stella, włączyć komputer do pracy lub dodać telefon." },
+        ],
+        more: ["Gdy przewijasz czat w górę, przyciski pod polem wiadomości zyskują własne tło, dzięki czemu napisy pozostają czytelne.", "W sekcji Ustawienia jest teraz osobna strona „Łączniki”.", "Aktualizacje instalują się, gdy tylko są gotowe. Jeśli instalacja czeka, aż odejdziesz od komputera, przycisk „Aktualizuj” pokazuje powód i pozwala zainstalować aktualizację od razu.", "Strony i notatki z linków od Stelli otwierają się na innych urządzeniach wraz z obrazami, stylami i klipami.", "Zapisane Widoki wyświetlają teraz także obrazy z Drive użyte jako tło.", "Po krótkiej awarii serwera strony z danymi na żywo same wznawiają aktualizacje.", "Zadania w chmurze zapisują pliki co pięć minut podczas pracy."],
+      },
+      sv: {
+        title: "En ny kontomeny",
+        summary: "Se alla dina AI-konton och välj var Stella arbetar i samma meny.",
+        highlights: [
+          { title: "Alla konton i en lista", text: "Kontomenyn visar Stella tillsammans med alla dina AI-konton. Välj ett abonnemang bredvid Lägg till så öppnas ett separat inloggningsfönster." },
+          { title: "Enheter", text: "Öppna Enheter i kontomenyn för att välja var Stella arbetar, aktivera en dator eller lägga till en telefon." },
+        ],
+        more: ["När du rullar uppåt i en chatt får knapparna under meddelandefältet en egen bakgrund så att texten förblir lätt att läsa.", "Anslutningar har nu en egen sida i Inställningar.", "Uppdateringar installeras så snart de är klara. Om en uppdatering väntar tills du lämnar datorn visar ”Uppdatera” varför och låter dig installera den direkt.", "Sidor och anteckningar som Stella länkar till öppnas nu med bilder, formatering och klipp på dina andra enheter.", "Sparade Vyer visar nu bilder från Drive även när de används som bakgrund.", "Livesidor börjar uppdateras av sig själva igen efter ett kort serverfel.", "Molnuppgifter sparar sina filer var femte minut medan de körs."],
+      },
+      nb: {
+        title: "En ny kontomeny",
+        summary: "Se alle AI-kontoene dine og velg hvor Stella jobber i samme meny.",
+        highlights: [
+          { title: "Alle kontoene i én liste", text: "Kontomenyen viser Stella sammen med alle AI-kontoene dine. Velg et abonnement ved siden av Legg til for å åpne et eget innloggingsvindu." },
+          { title: "Enheter", text: "Åpne Enheter i kontomenyen for å velge hvor Stella jobber, aktivere en datamaskin eller legge til en telefon." },
+        ],
+        more: ["Når du ruller opp i en chat, får knappene under meldingsfeltet en egen bakgrunn slik at teksten fortsatt er lett å lese.", "Tilkoblinger har fått en egen side i Innstillinger.", "Oppdateringer installeres så snart de er klare. Hvis en oppdatering venter til du går fra datamaskinen, viser «Oppdater» hvorfor og lar deg installere den med en gang.", "Sider og notater Stella lenker til, åpnes nå med bilder, formatering og klipp på de andre enhetene dine.", "Lagrede Visninger viser nå bilder fra Drive også når de brukes som bakgrunn.", "Sider med sanntidsdata begynner å oppdatere seg selv igjen etter en kort serverfeil.", "Skyoppgaver lagrer filene sine hvert femte minutt mens de kjører."],
+      },
+      da: {
+        title: "En ny kontomenu",
+        summary: "Se alle dine AI-konti, og vælg, hvor Stella arbejder, i samme menu.",
+        highlights: [
+          { title: "Alle dine konti på én liste", text: "Kontomenuen viser Stella sammen med alle dine AI-konti. Vælg et abonnement ud for Tilføj for at åbne et separat loginvindue." },
+          { title: "Enheder", text: "Åbn Enheder i kontomenuen for at vælge, hvor Stella arbejder, aktivere en computer eller tilføje en telefon." },
+        ],
+        more: ["Når du ruller op i en chat, får knapperne under beskedfeltet deres egen baggrund, så teksten stadig er let at læse.", "Forbindelser har fået sin egen side i Indstillinger.", "Opdateringer installeres, så snart de er klar. Hvis en opdatering venter på, at du går fra computeren, viser »Opdater« hvorfor og lader dig installere den med det samme.", "Sider og noter, som Stella linker til, åbner nu med billeder, formatering og klip på dine andre enheder.", "Gemte Visninger viser nu også billeder fra Drive, når de bruges som baggrund.", "Sider med livedata begynder selv at opdatere igen efter en kort serverfejl.", "Opgaver i skyen gemmer deres filer hvert femte minut, mens de kører."],
+      },
+      fi: {
+        title: "Uusi tilivalikko",
+        summary: "Näet kaikki tekoälytilisi ja voit valita Stellan työskentelypaikan samasta valikosta.",
+        highlights: [
+          { title: "Kaikki tilit samassa luettelossa", text: "Tilivalikossa näet Stellan ja kaikki tekoälytilisi. Valitse tilaus Lisää-kohdan vierestä, niin kirjautumisikkuna avautuu." },
+          { title: "Laitteet", text: "Avaa tilivalikosta Laitteet, niin voit valita Stellan työskentelypaikan, ottaa tietokoneen käyttöön tai lisätä puhelimen." },
+        ],
+        more: ["Kun vierität keskustelua ylöspäin, viestikentän alla olevat painikkeet saavat oman taustan, jotta tekstit pysyvät helppolukuisina.", "Asetukset-osiossa on nyt oma Liitännät-sivu.", "Päivitykset asentuvat heti, kun ne ovat valmiita. Jos asennus odottaa, että poistut koneelta, näet syyn Päivitä-painikkeesta ja voit asentaa päivityksen heti.", "Stellan linkittämät sivut ja muistiinpanot avautuvat muilla laitteillasi kuvineen, tyyleineen ja videoleikkeineen.", "Tallennetut Näkymät näyttävät nyt myös taustakuvina käytetyt Driven kuvat.", "Reaaliaikaiset sivut alkavat taas päivittyä itsestään lyhyen palvelinhäiriön jälkeen.", "Pilvitehtävät tallentavat tiedostonsa viiden minuutin välein työn aikana."],
+      },
+      cs: {
+        title: "Nová nabídka účtu",
+        summary: "V jedné nabídce uvidíte všechny účty AI a vyberete, kde má Stella pracovat.",
+        highlights: [
+          { title: "Všechny účty v jednom seznamu", text: "V nabídce účtu najdete vedle Stelly všechny své účty AI. Vyberte tarif vedle položky Přidat a otevře se samostatné přihlašovací okno." },
+          { title: "Zařízení", text: "V nabídce účtu otevřete Zařízení a vyberte, kde má Stella pracovat, povolte počítač nebo přidejte telefon." },
+        ],
+        more: ["Když v chatu posouváte obsah nahoru, tlačítka pod polem pro zprávu mají vlastní pozadí, takže jejich popisky zůstávají dobře čitelné.", "V části Nastavení mají teď Konektory vlastní stránku.", "Aktualizace se nainstalují, jakmile jsou připravené. Pokud některá čeká, až odejdete od počítače, tlačítko „Aktualizovat“ ukáže důvod a umožní vám ji nainstalovat hned.", "Stránky a poznámky z odkazů od Stelly se na dalších zařízeních otevřou i s obrázky, styly a klipy.", "Uložená Zobrazení teď ukazují i obrázky z Drive použité jako pozadí.", "Po krátkém výpadku serveru se stránky s živými daty začnou samy znovu aktualizovat.", "Úkoly v cloudu během práce ukládají soubory každých pět minut."],
+      },
+      el: {
+        title: "Νέο μενού λογαριασμού",
+        summary: "Δες όλους τους λογαριασμούς AI και διάλεξε πού δουλεύει η Stella από το ίδιο μενού.",
+        highlights: [
+          { title: "Οι λογαριασμοί σου σε μία λίστα", text: "Στο μενού λογαριασμού θα βρεις τη Stella μαζί με όλους τους λογαριασμούς AI. Διάλεξε πρόγραμμα δίπλα στην «Προσθήκη» για να ανοίξει ξεχωριστό παράθυρο σύνδεσης." },
+          { title: "Συσκευές", text: "Άνοιξε τις «Συσκευές» στο μενού λογαριασμού για να διαλέξεις πού δουλεύει η Stella, να ενεργοποιήσεις έναν υπολογιστή ή να προσθέσεις ένα τηλέφωνο." },
+        ],
+        more: ["Όταν κάνεις κύλιση προς τα πάνω σε μια συνομιλία, τα κουμπιά κάτω από το πεδίο μηνύματος αποκτούν δικό τους φόντο, ώστε οι ετικέτες να παραμένουν ευανάγνωστες.", "Οι «Συνδέσεις» έχουν πλέον δική τους σελίδα στις Ρυθμίσεις.", "Οι ενημερώσεις εγκαθίστανται μόλις είναι έτοιμες. Αν κάποια περιμένει να απομακρυνθείς από τον υπολογιστή, το κουμπί «Ενημέρωση» δείχνει γιατί και σου επιτρέπει να την εγκαταστήσεις αμέσως.", "Οι σελίδες και οι σημειώσεις από συνδέσμους της Stella ανοίγουν στις άλλες συσκευές σου με τις εικόνες, τη μορφοποίηση και τα κλιπ τους.", "Οι αποθηκευμένες Προβολές εμφανίζουν τώρα και εικόνες από το Drive που χρησιμοποιούνται ως φόντο.", "Μετά από σύντομο πρόβλημα στον διακομιστή, οι σελίδες με ζωντανά δεδομένα αρχίζουν πάλι να ενημερώνονται αυτόματα.", "Οι εργασίες στο cloud αποθηκεύουν τα αρχεία τους κάθε πέντε λεπτά όσο εκτελούνται."],
+      },
+      tr: {
+        title: "Yeni hesap menüsü",
+        summary: "Tüm yapay zekâ hesaplarınızı görün ve Stella’nın nerede çalışacağını aynı menüden seçin.",
+        highlights: [
+          { title: "Tüm hesaplarınız tek listede", text: "Hesap menüsünde Stella ve tüm yapay zekâ hesaplarınız bir arada görünür. Ekle’nin yanından bir plan seçtiğinizde ayrı bir oturum açma penceresi açılır." },
+          { title: "Cihazlar", text: "Stella’nın nerede çalışacağını seçmek, bir bilgisayarı etkinleştirmek veya telefon eklemek için hesap menüsünden Cihazlar bölümünü açın." },
+        ],
+        more: ["Sohbette yukarı kaydırdığınızda mesaj kutusunun altındaki düğmelerin kendi arka planı olur, böylece yazılar kolayca okunur.", "Ayarlar içinde artık Bağlayıcılar için ayrı bir sayfa var.", "Güncellemeler hazır olur olmaz yüklenir. Bir güncelleme bilgisayarın başından ayrılmanızı bekliyorsa “Güncelle” düğmesi nedenini gösterir ve hemen yüklemenizi sağlar.", "Stella’nın bağlantı verdiği sayfalar ve notlar diğer cihazlarınızda resimleri, biçimleri ve klipleriyle birlikte açılır.", "Kayıtlı Görünümlerde artık arka plan olarak kullanılan Drive resimleri de görünür.", "Kısa bir sunucu sorununun ardından canlı sayfalar kendiliğinden güncellenmeye devam eder.", "Bulut görevleri çalışırken dosyalarını beş dakikada bir kaydeder."],
+      },
+      ro: {
+        title: "Un nou meniu al contului",
+        summary: "Vezi toate conturile AI și alege unde lucrează Stella din același meniu.",
+        highlights: [
+          { title: "Conturile tale într-o singură listă", text: "Meniul contului afișează Stella alături de toate conturile tale AI. Alege un abonament lângă „Adaugă” și se deschide o fereastră separată de conectare." },
+          { title: "Dispozitive", text: "Deschide Dispozitive din meniul contului pentru a alege unde lucrează Stella, a activa un computer sau a adăuga un telefon." },
+        ],
+        more: ["Când derulezi în sus într-o conversație, butoanele de sub caseta de mesaj au acum un fundal propriu, astfel încât textul rămâne ușor de citit.", "Conectori are acum o pagină proprie în Setări.", "Actualizările se instalează imediat ce sunt gata. Dacă o actualizare așteaptă să pleci de la computer, butonul „Actualizează” îți arată motivul și îți permite să o instalezi pe loc.", "Paginile și notițele din linkurile trimise de Stella se deschid pe celelalte dispozitive cu imagini, stiluri și clipuri.", "Vizualizările salvate afișează acum și imaginile din Drive folosite ca fundal.", "Paginile cu date în timp real reîncep să se actualizeze singure după o scurtă problemă la server.", "Sarcinile din cloud își salvează fișierele la fiecare cinci minute în timpul lucrului."],
+      },
+      hu: {
+        title: "Új fiókmenü",
+        summary: "Egy menüben láthatod az összes AI-fiókodat, és kiválaszthatod, hol dolgozzon Stella.",
+        highlights: [
+          { title: "Minden fiókod egy listán", text: "A fiókmenüben Stella mellett az összes AI-fiókod megjelenik. Válassz csomagot a Hozzáadás mellett, és külön ablakban jelentkezhetsz be." },
+          { title: "Eszközök", text: "A fiókmenü Eszközök oldalán kiválaszthatod, hol dolgozzon Stella, engedélyezhetsz egy számítógépet, vagy hozzáadhatsz egy telefont." },
+        ],
+        more: ["Ha felfelé görgetsz a beszélgetésben, az üzenetmező alatti gombok saját hátteret kapnak, így a feliratok jól olvashatók maradnak.", "Az Összekötők külön oldalt kapott a Beállítások között.", "A frissítések azonnal települnek, amint elkészülnek. Ha egy frissítés arra vár, hogy felállj a géptől, a „Frissítés” gomb megmutatja az okát, és rögtön telepítheted is.", "A Stella által linkelt oldalak és jegyzetek a többi eszközödön is a képekkel, formázással és klipekkel együtt nyílnak meg.", "A mentett Nézetek most már a háttérként használt Drive-képeket is megjelenítik.", "Rövid szerverhiba után az élő adatokkal működő oldalak maguktól újra frissülnek.", "A felhőben futó feladatok munka közben ötpercenként mentik a fájljaikat."],
+      },
+      ar: {
+        title: "قائمة حساب جديدة",
+        summary: "اطّلع على كل حسابات الذكاء الاصطناعي واختر أين تعمل Stella من القائمة نفسها.",
+        highlights: [
+          { title: "حساباتك في قائمة واحدة", text: "تعرض قائمة الحساب Stella إلى جانب كل حسابات الذكاء الاصطناعي. اختر خطة بجانب «إضافة» لتفتح نافذة منفصلة لتسجيل الدخول." },
+          { title: "الأجهزة", text: "افتح «الأجهزة» من قائمة الحساب لاختيار مكان عمل Stella أو تفعيل كمبيوتر أو إضافة هاتف." },
+        ],
+        more: ["عند التمرير لأعلى في المحادثة، تظهر خلفية خاصة للأزرار أسفل مربع الرسالة لتبقى تسمياتها واضحة وسهلة القراءة.", "أصبحت لـ«الموصلات» صفحة خاصة في «الإعدادات».", "تُثبَّت التحديثات فور جاهزيتها. إذا كان أحدها ينتظر ابتعادك عن الكمبيوتر، يعرض زر «تحديث» السبب ويتيح لك تثبيته فورًا.", "تُفتح الصفحات والملاحظات التي ترسل Stella روابطها على أجهزتك الأخرى بصورها وتنسيقاتها ومقاطعها.", "تعرض العروض المحفوظة الآن صور Drive حتى عند استخدامها كخلفيات.", "تستأنف الصفحات المباشرة تحديث محتواها تلقائيًا بعد أي عطل قصير في الخادم.", "تحفظ المهام السحابية ملفاتها كل خمس دقائق أثناء العمل."],
+      },
+      hi: {
+        title: "नया खाता मेनू",
+        summary: "एक ही मेनू में अपने सभी AI खाते देखें और चुनें कि Stella कहाँ काम करे।",
+        highlights: [
+          { title: "आपके सभी खाते एक सूची में", text: "खाता मेनू में Stella के साथ आपके सभी AI खाते दिखते हैं। “जोड़ें” के बगल में कोई प्लान चुनें और साइन इन करने के लिए अलग विंडो खुलेगी।" },
+          { title: "डिवाइस", text: "खाता मेनू में “डिवाइस” खोलकर चुनें कि Stella कहाँ काम करे, किसी कंप्यूटर को काम के लिए चालू करें या फ़ोन जोड़ें।" },
+        ],
+        more: ["चैट में ऊपर स्क्रॉल करने पर अब मैसेज बॉक्स के नीचे के बटनों की अपनी अलग बैकग्राउंड दिखती है, जिससे उन पर लिखा टेक्स्ट आसानी से पढ़ा जा सकता है।", "अब “सेटिंग्स” में “कनेक्टर” का अलग पेज है।", "अपडेट तैयार होते ही इंस्टॉल हो जाते हैं। अगर कोई अपडेट आपके कंप्यूटर से दूर जाने का इंतज़ार कर रहा है, तो “अपडेट करें” बटन पर आप वजह देख सकते हैं और उसे तुरंत इंस्टॉल कर सकते हैं।", "Stella जिन पेज और नोट के लिंक देती है, वे अब आपके दूसरे डिवाइस पर तस्वीरों, फ़ॉर्मैटिंग और क्लिप के साथ खुलते हैं।", "सेव किए गए व्यू में अब Drive की वे तस्वीरें भी दिखती हैं जो बैकग्राउंड में लगी हैं।", "सर्वर में थोड़ी देर की दिक्कत के बाद लाइव पेज अपने आप फिर से अपडेट होने लगते हैं।", "क्लाउड में चल रहे काम के दौरान हर पाँच मिनट में फ़ाइलें सेव होती हैं।"],
+      },
+      id: {
+        title: "Menu akun baru",
+        summary: "Lihat semua akun AI Anda dan pilih tempat Stella bekerja dari menu yang sama.",
+        highlights: [
+          { title: "Semua akun dalam satu daftar", text: "Menu akun menampilkan Stella bersama semua akun AI Anda. Pilih paket di sebelah Tambah untuk membuka jendela masuk terpisah." },
+          { title: "Perangkat", text: "Buka Perangkat di menu akun untuk memilih tempat Stella bekerja, mengaktifkan komputer, atau menambahkan ponsel." },
+        ],
+        more: ["Saat Anda menggulir ke atas dalam obrolan, tombol di bawah kotak pesan kini memiliki latar belakang sendiri agar teksnya tetap mudah dibaca.", "Konektor kini memiliki halaman sendiri di Pengaturan.", "Pembaruan langsung terpasang begitu siap. Jika pembaruan menunggu Anda meninggalkan komputer, tombol “Perbarui” menampilkan alasannya dan memungkinkan Anda langsung memasangnya.", "Halaman dan catatan dari tautan Stella kini terbuka di perangkat lain lengkap dengan gambar, format, dan klipnya.", "Tampilan tersimpan kini juga menampilkan gambar dari Drive yang digunakan sebagai latar belakang.", "Halaman dengan data langsung kembali diperbarui secara otomatis setelah gangguan singkat pada server.", "Tugas di cloud menyimpan file setiap lima menit selama berjalan."],
+      },
+      vi: {
+        title: "Menu tài khoản mới",
+        summary: "Xem tất cả tài khoản AI và chọn nơi Stella làm việc ngay trong cùng một menu.",
+        highlights: [
+          { title: "Các tài khoản trong một danh sách", text: "Menu tài khoản hiển thị Stella cùng tất cả tài khoản AI của bạn. Chọn một gói bên cạnh Thêm để mở cửa sổ đăng nhập riêng." },
+          { title: "Thiết bị", text: "Mở Thiết bị trong menu tài khoản để chọn nơi Stella làm việc, bật một máy tính cho Stella sử dụng hoặc thêm điện thoại." },
+        ],
+        more: ["Khi bạn cuộn lên trong cuộc trò chuyện, hàng nút bên dưới ô tin nhắn giờ có nền riêng để các nhãn luôn dễ đọc.", "Trình kết nối nay có trang riêng trong Cài đặt.", "Bản cập nhật được cài đặt ngay khi sẵn sàng. Nếu bản cập nhật đang chờ bạn rời máy tính, nút “Cập nhật” sẽ cho biết lý do và cho phép bạn cài đặt ngay.", "Các trang và ghi chú từ liên kết Stella gửi nay mở trên thiết bị khác với đầy đủ hình ảnh, định dạng và đoạn phim.", "Chế độ xem đã lưu nay hiển thị cả ảnh từ Drive dùng làm nền.", "Các trang hiển thị dữ liệu trực tiếp tự cập nhật trở lại sau khi máy chủ gặp sự cố ngắn.", "Các tác vụ trên đám mây lưu tệp năm phút một lần trong khi chạy."],
+      },
+      th: {
+        title: "เมนูบัญชีใหม่",
+        summary: "ดูบัญชี AI ทั้งหมดและเลือกให้ Stella ทำงานที่ไหนได้ในเมนูเดียว",
+        highlights: [
+          { title: "ทุกบัญชีในรายการเดียว", text: "เมนูบัญชีแสดง Stella พร้อมบัญชี AI ทั้งหมดของคุณ เลือกแพ็กเกจข้าง “เพิ่ม” เพื่อเปิดหน้าต่างลงชื่อเข้าใช้แยกต่างหาก" },
+          { title: "อุปกรณ์", text: "เปิด “อุปกรณ์” ในเมนูบัญชีเพื่อเลือกให้ Stella ทำงานที่ไหน เปิดใช้งานคอมพิวเตอร์ หรือเพิ่มโทรศัพท์" },
+        ],
+        more: ["เมื่อเลื่อนขึ้นในแชต แถวปุ่มใต้ช่องข้อความจะมีพื้นหลังของตัวเองเพื่อให้อ่านข้อความบนปุ่มได้ง่ายเหมือนเดิม", "ตอนนี้ “ตัวเชื่อมต่อ” มีหน้าเฉพาะใน “การตั้งค่า” แล้ว", "ระบบจะติดตั้งอัปเดตทันทีที่พร้อม หากต้องรอให้คุณลุกจากคอมพิวเตอร์ ปุ่ม “อัปเดต” จะแสดงเหตุผลและให้คุณติดตั้งได้ทันที", "หน้าและโน้ตจากลิงก์ที่ Stella ส่งให้จะเปิดบนอุปกรณ์อื่นของคุณพร้อมรูปภาพ รูปแบบ และคลิป", "มุมมองที่บันทึกไว้จะแสดงรูปภาพจาก Drive ที่ใช้เป็นพื้นหลังด้วย", "หน้าที่แสดงข้อมูลสดจะกลับมาอัปเดตเองหลังจากเซิร์ฟเวอร์มีปัญหาชั่วครู่", "งานบนคลาวด์จะบันทึกไฟล์ทุกห้านาทีระหว่างทำงาน"],
+      },
+      he: {
+        title: "תפריט חשבון חדש",
+        summary: "אפשר לראות את כל חשבונות ה־AI ולבחור איפה Stella תעבוד מאותו תפריט.",
+        highlights: [
+          { title: "כל החשבונות ברשימה אחת", text: "בתפריט החשבון מופיעים Stella וכל חשבונות ה־AI שלך. בחירת מינוי ליד ״הוספה״ פותחת חלון כניסה נפרד." },
+          { title: "מכשירים", text: "בתפריט החשבון, ב״מכשירים״, אפשר לבחור איפה Stella תעבוד, לאפשר עבודה במחשב או להוסיף טלפון." },
+        ],
+        more: ["כשגוללים למעלה בצ׳אט, הכפתורים שמתחת לתיבת ההודעה מקבלים רקע משלהם כדי שהכיתוב יישאר קריא.", "ל״מחברים״ יש עכשיו עמוד משלו ב״הגדרות״.", "עדכונים מותקנים ברגע שהם מוכנים. אם עדכון ממתין להפסקה שלך מהעבודה במחשב, הכפתור ״עדכן״ מציג את הסיבה ומאפשר להתקין אותו מיד.", "דפים ופתקים ש־Stella שולחת אליהם קישורים נפתחים במכשירים האחרים שלך עם התמונות, העיצוב והסרטונים.", "תצוגות שמורות מציגות עכשיו גם תמונות מ־Drive שמשמשות כרקע.", "דפים עם נתונים בזמן אמת חוזרים להתעדכן מעצמם אחרי תקלה קצרה בשרת.", "משימות בענן שומרות את הקבצים שלהן כל חמש דקות בזמן העבודה."],
+      },
+    },
+  },
+  {
     date: "2026-12-16",
     release: 114,
     at: "2026-12-16T23:37:50.000Z",

@@ -578,24 +578,6 @@
         "ai-for-emulation": "Paras tekoäly emulaattoreihin",
         "ai-for-comfyui": "Paras tekoäly ComfyUI:hin ja paikalliseen tekoälyyn",
         "ai-for-fixing-your-pc": "Paras tekoäly PC:n korjaamiseen",
-        "free-autocropper-alternative": "Ilmainen vaihtoehto AutoCropperille",
-        "skyrim-wabbajack-reuse-downloads": "Säilytä Wabbajack-latauksesi",
-        "free-stitch-fiddle-alternative": "Ilmainen vaihtoehto Stitch Fiddlelle",
-        "free-autopod-alternative": "Ilmainen vaihtoehto AutoPodille",
-        "free-paste-alternative": "Ilmainen vaihtoehto Pastelle",
-        "free-hazel-alternative": "Ilmainen vaihtoehto Hazelille",
-        "free-freedom-alternative": "Ilmainen vaihtoehto Freedomille",
-        "free-negative-lab-pro-alternative": "Ilmainen vaihtoehto Negative Lab Prolle",
-        "ark-survival-evolved-stack-size-editor": "Muuta ARKin pinokokoja ilman modeja",
-        "free-medal-alternative": "Ilmainen vaihtoehto Medalille",
-        "anbernic-retroarch-save-transfer": "Siirrä tallennukset Anbernic-käsikonsolien välillä",
-        "elden-ring-region-checklist": "Elden Ringin aluetarkistuslista",
-        "free-displayfusion-pro-alternative": "Ilmainen vaihtoehto DisplayFusion Prolle",
-        "free-metadata-fixer-alternative": "Ilmainen vaihtoehto Metadata Fixerille",
-        "free-restream-alternative": "Ilmainen vaihtoehto Restreamille",
-        "candle-wick-comparison-log": "Kynttilänsydänten testiloki",
-        "free-sirv-spin-alternative": "Ilmainen vaihtoehto Sirv Spinille",
-        "static-qr-label-sheets": "QR-koodit, jotka eivät vanhene koskaan",
         "ai-assistant-for-windows": "Tekoälyavustaja, joka hoitaa tehtäviä PC:lläsi",
         "ai-assistant-for-mac": "Tekoälyavustaja, joka käyttää Maciasi",
         "ai-assistant-for-linux": "Tekoälyavustaja Linuxille",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "kokeile stellaa",
-        "plus": "fiksumpi stella",
-        "pro": "fiksumpi stella, enemmän käyttöä",
-        "max": "fiksumpi stella, eniten käyttöä"
+        "plus": "enemmän käyttöä sekä pilvitehtävät ja reaaliaikainen puhe",
+        "pro": "suurempi käyttö",
+        "max": "suurin käyttö"
       }
     },
     "pricePerMonth": "{price}/kk",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Fiksumpi Stella",
+        "tagline": "Enemmän käyttöä sekä pilvitehtävät ja reaaliaikainen puhe",
         "includes": [
           "Stellan mallit sisältyvät",
           "Reaaliaikainen ääni sisältyy",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Fiksumpi Stella, enemmän käyttöä",
+        "tagline": "Suurempi käyttö",
         "includes": [
           "{multiple}x Plussan käyttömäärä",
           "Useita tehtäviä yhtä aikaa",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Fiksumpi Stella, eniten käyttöä",
+        "tagline": "Suurin käyttö",
         "includes": [
           "{multiple}x Plussan käyttömäärä",
           "Stellan mallit sisältyvät",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Mitä eroa on Plussalla, Prolla ja Maxilla?",
-          "a": "Kaikki kolme käyttävät keskusteluissa GPT-6.1 Terraa ja tehtävissä DeepSeek V4.1 Flashia. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
+          "a": "Kaikki kolme käyttävät Muse Emberiä sekä keskusteluissa että tehtävissä. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
         },
         {
           "q": "Mitä budjetti kattaa?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Mitä tapahtuu, kun raja lähestyy?",
-          "a": "Uudet keskustelut vaihtavat kevyempään malliin, kunnes raja nollautuu. 100 %:ssa Stella pitää tauon siihen asti, tai voit jatkaa lisäsaldolla."
+          "a": "Mikään ei muutu ennen kuin 100 % täyttyy. Silloin Stella pitää tauon, kunnes raja nollautuu, tai voit jatkaa lisäsaldolla."
         },
         {
           "q": "Kuluttavatko omat mallini budjettia?",
@@ -832,7 +814,6 @@
       "runsOn": "Alustat",
       "code": "Koodi",
       "onGitHub": "{name} GitHubissa",
-      "board": "Jokainen mitattu ajo, Stellan ja kaikkien muiden, löytyy osoitteesta <link>gomodel.ai</link>.",
       "core": "Kaikki paitsi stella-qwen4 rakentuvat <link>libstellan</link> varaan, joka on yhteinen avoimen lähdekoodin CUDA-ytimemme.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Entä jos minulla ei ole Claude-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa enemmän Stellan oman tekoälyn käyttöä sekä pilvitehtävät ja reaaliaikaisen puheen."
         },
         {
           "q": "Onko Stella ilmainen?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "Entä jos minulla ei ole ChatGPT-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa enemmän Stellan oman tekoälyn käyttöä sekä pilvitehtävät ja reaaliaikaisen puheen."
         },
         {
           "q": "Onko Stella ilmainen?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Entä jos minulla ei ole Gemini-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa enemmän Stellan oman tekoälyn käyttöä sekä pilvitehtävät ja reaaliaikaisen puheen."
         },
         {
           "q": "Onko Stella ilmainen?",

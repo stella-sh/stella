@@ -1,7 +1,9 @@
 // The offscreen media probe. main/services/offscreen-media-probe.ts plays the clip
 // in a hidden page from `stella-media:`; WebKitGTK's media player takes no custom scheme,
 // so the engine reads the clip with Rune's own decoder (the one its `<video>` plays with) and
-// that page stays the fallback for what that decoder doesn't open.
+// that page stays the fallback for what that decoder doesn't open. Audio the player can't read (Ogg and WebM
+// on macOS; whatever codecs Media Foundation or GStreamer lack) is measured by Rune's audio decoders
+// (`media.audio`, rune-audio) before the page is asked.
 
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -31,6 +33,21 @@ export const offscreenVideoPoster = async (
 
 export const offscreenMediaDurationMs = async (filePath: string): Promise<number | null> => {
   const probed = await engine.media.probe(filePath).catch(() => null);
-  const ms = probed && Number.isFinite(probed.duration) ? Math.round(probed.duration * 1000) : 0;
+  let ms = probed && Number.isFinite(probed.duration) ? Math.round(probed.duration * 1000) : 0;
+  if (ms <= 0 && !probed?.size) {
+    const decoded = await engine.media.audio(filePath).catch(() => null);
+    ms = decoded && Number.isFinite(decoded.duration) ? Math.round(decoded.duration * 1000) : 0;
+  }
   return ms > 0 ? ms : await pageMediaDurationMs(filePath);
+};
+
+/** A clip's loudness in `count` slices and its length, read by Rune's audio decoders; null for what they can't decode. */
+export const engineAudioPeaks = async (
+  filePath: string,
+  count: number,
+): Promise<{ peaks: number[]; durationMs: number | null } | null> => {
+  const decoded = await engine.media.audio(filePath, { peaks: count }).catch(() => null);
+  if (!decoded?.peaks?.length) return null;
+  const ms = Math.round(decoded.duration * 1000);
+  return { peaks: decoded.peaks, durationMs: ms > 0 ? ms : null };
 };

@@ -578,24 +578,6 @@
         "ai-for-emulation": "Cel mai bun AI pentru emulatoare",
         "ai-for-comfyui": "Cel mai bun AI pentru ComfyUI și AI local",
         "ai-for-fixing-your-pc": "Cel mai bun AI pentru repararea PC-ului",
-        "free-autocropper-alternative": "O alternativă gratuită la AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Păstrează-ți descărcările Wabbajack",
-        "free-stitch-fiddle-alternative": "O alternativă gratuită la Stitch Fiddle",
-        "free-autopod-alternative": "O alternativă gratuită la AutoPod",
-        "free-paste-alternative": "O alternativă gratuită la Paste",
-        "free-hazel-alternative": "O alternativă gratuită la Hazel",
-        "free-freedom-alternative": "O alternativă gratuită la Freedom",
-        "free-negative-lab-pro-alternative": "O alternativă gratuită la Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Schimbă mărimea stivelor în ARK, fără moduri",
-        "free-medal-alternative": "O alternativă gratuită la Medal",
-        "anbernic-retroarch-save-transfer": "Mută salvările între consolele portabile Anbernic",
-        "elden-ring-region-checklist": "O listă de verificare a regiunilor din Elden Ring",
-        "free-displayfusion-pro-alternative": "O alternativă gratuită la DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "O alternativă gratuită la Metadata Fixer",
-        "free-restream-alternative": "O alternativă gratuită la Restream",
-        "candle-wick-comparison-log": "Un jurnal de teste pentru fitiluri de lumânări",
-        "free-sirv-spin-alternative": "O alternativă gratuită la Sirv Spin",
-        "static-qr-label-sheets": "Coduri QR care nu expiră niciodată",
         "ai-assistant-for-windows": "O asistentă AI care face treaba pe PC-ul tău",
         "ai-assistant-for-mac": "O asistentă AI care îți folosește Mac-ul",
         "ai-assistant-for-linux": "O asistentă AI pentru Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "încearcă stella",
-        "plus": "stella mai inteligentă",
-        "pro": "stella mai inteligentă, mai multă utilizare",
-        "max": "stella mai inteligentă, utilizare maximă"
+        "plus": "mai multă utilizare, plus sarcini în cloud și voce live",
+        "pro": "utilizare mai mare",
+        "max": "cea mai mare utilizare"
       }
     },
     "pricePerMonth": "{price}/lună",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella mai inteligentă",
+        "tagline": "Mai multă utilizare, plus sarcini în cloud și voce live",
         "includes": [
           "Modelele Stella incluse",
           "Voce live inclusă",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella mai inteligentă, mai multă utilizare",
+        "tagline": "Utilizare mai mare",
         "includes": [
           "De {multiple} ori utilizarea din Plus",
           "Rulează multe sarcini deodată",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella mai inteligentă, utilizare maximă",
+        "tagline": "Cea mai mare utilizare",
         "includes": [
           "De {multiple} ori utilizarea din Plus",
           "Modelele Stella incluse",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Care e diferența dintre Plus, Pro și Max?",
-          "a": "Toate trei rulează GPT-6.1 Terra în chat și DeepSeek V4.1 Flash în sarcini. Pro îți dă de 2,5 ori utilizarea din Plus și rulează multe sarcini deodată; Max îți dă de 5 ori. E un singur buget, deci asta e valabil oricum l-ai folosi."
+          "a": "Toate trei rulează Muse Ember în chat și în sarcini. Pro îți dă de 2,5 ori utilizarea din Plus și rulează multe sarcini deodată; Max îți dă de 5 ori. E un singur buget, deci asta e valabil oricum l-ai folosi."
         },
         {
           "q": "Ce acoperă bugetul?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Ce se întâmplă aproape de limită?",
-          "a": "Chaturile noi trec pe un model mai ușor până se resetează limita. La 100%, Stella face pauză până atunci sau adaugi credit suplimentar ca să continui."
+          "a": "Nu se schimbă nimic până la 100%. Apoi Stella face pauză până se resetează limita sau adaugi credit suplimentar ca să continui."
         },
         {
           "q": "Modelele mele se scad din buget?",
@@ -832,7 +814,6 @@
       "runsOn": "Rulează pe",
       "code": "Cod",
       "onGitHub": "{name} pe GitHub",
-      "board": "Toate rulările măsurate, ale Stellei și ale tuturor celorlalți, sunt pe <link>gomodel.ai</link>.",
       "core": "Toate, în afară de stella-qwen4, se bazează pe <link>libstella</link>, nucleul nostru CUDA comun, open source.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan Claude?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan ChatGPT?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "Ce fac dacă n-am un plan Gemini?",
-          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă modelul mai inteligent al Stellei într-un singur plan."
+          "a": "Începe cu modelul propriu al Stellei și o mică perioadă de probă gratuită. Ca să continui fără un plan ChatGPT, Claude sau Gemini, [Stella Plus](/pricing) îți dă mai multă utilizare a AI-ului Stellei, plus sarcini în cloud și voce live."
         },
         {
           "q": "Stella e gratuită?",

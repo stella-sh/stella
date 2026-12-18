@@ -13,6 +13,7 @@ import {
   parseInstallGuide,
   type InstallGuide,
 } from "@stella/contracts/install-source";
+import { AI_PAGE_TOPICS, aiPageJob, parseAiPageSource, type AiJobTopic } from "@stella/contracts/ai-page-jobs";
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
 import type { RecoveredDownload } from "./download-carry.js";
@@ -290,28 +291,29 @@ const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => 
   };
 };
 
+/** What an /ai topic page's welcome names (“Here for **game mods**?”) and the request it offers when no job was picked. */
+const AI_TOPIC_STARTERS: Record<AiJobTopic, { title: string; prompt: string }> = {
+  "game-mods": { title: "game mods", prompt: "Help me pick mods for a game. Ask me which game and what I want to change before installing anything." },
+  emulation: { title: "emulation", prompt: "Help me choose an emulator for this computer. Ask me what I want to play first." },
+  "pc-fixes": { title: "a computer problem", prompt: "Help me troubleshoot my computer. Ask me what went wrong, then walk me through one safe check at a time." },
+  comfyui: { title: "ComfyUI", prompt: "Help me plan a ComfyUI workflow. Ask me what I want to make and what hardware I have first." },
+  torrenting: { title: "BitTorrent", prompt: "Explain how to download a Linux distribution via BitTorrent and check its integrity. Don't install anything." },
+  "reverse-engineering": { title: "understanding software", prompt: "Help me understand how a program I wrote works. Ask what I'm trying to learn before looking at any files." },
+};
+
+/** An /ai topic page's welcome (contracts/ai-page-jobs.ts): the job picked on the page (`ai/<page>--<job>`), else the page's own request. */
+const aiTopicStarter = (id: string | null): InstallGuide | null => {
+  const source = parseAiPageSource(id);
+  const topic = source ? AI_PAGE_TOPICS[source.page] : undefined;
+  if (!id || !source || !topic) return null;
+  const job = aiPageJob(source.page, source.job);
+  return { id, title: AI_TOPIC_STARTERS[topic].title, prompt: job?.prompt ?? AI_TOPIC_STARTERS[topic].prompt, needsTopModel: false };
+};
+
 const pageStarter = (id: string | null): InstallGuide | null => {
+  const topic = aiTopicStarter(id);
+  if (topic) return topic;
   switch (id) {
-    case "ai/ai-for-game-mods":
-    case "ai/claude-for-game-modding":
-      return { id, title: "game mods", prompt: "Help me pick mods for a game. Ask me which game and what I want to change before installing anything.", needsTopModel: false };
-    case "ai/ai-for-emulation":
-    case "ai/claude-for-emulation":
-    case "ai/gemini-for-emulation":
-      return { id, title: "emulation", prompt: "Help me choose an emulator for this computer. Ask me what I want to play first.", needsTopModel: false };
-    case "ai/ai-for-fixing-your-pc":
-    case "ai/claude-for-pc-fixes":
-      return { id, title: "a computer problem", prompt: "Help me troubleshoot my computer. Ask me what went wrong, then walk me through one safe check at a time.", needsTopModel: false };
-    case "ai/ai-for-comfyui":
-    case "ai/claude-for-comfyui":
-      return { id, title: "ComfyUI", prompt: "Help me plan a ComfyUI workflow. Ask me what I want to make and what hardware I have first.", needsTopModel: false };
-    case "ai/ai-for-torrenting":
-    case "ai/gemini-for-torrenting":
-      return { id, title: "BitTorrent", prompt: "Explain how to download a Linux distribution via BitTorrent and check its integrity. Don't install anything.", needsTopModel: false };
-    case "ai/ai-for-reverse-engineering":
-    case "ai/claude-for-reverse-engineering":
-    case "ai/gemini-for-reverse-engineering":
-      return { id, title: "understanding software", prompt: "Help me understand how a program I wrote works. Ask what I'm trying to learn before looking at any files.", needsTopModel: false };
     case "ai/chatgpt-and-claude-in-one-app":
     case "ai/use-your-chatgpt-plan-on-your-computer":
     case "ai/use-your-claude-plan-on-your-computer":
@@ -368,7 +370,9 @@ export class InstallSource {
     const found = await findInstallSource(this.options.downloadsFolder(), recovered?.urls);
     const launched = this.options.catalogApp?.();
     const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
-    const ask = !appGuide && found.ask ? askInstallGuide(found.ask) : null;
+    // An ask from an /ai topic page keeps that page's id, so the starters beside it can offer the page's other jobs.
+    const askGuide = !appGuide && found.ask ? askInstallGuide(found.ask) : null;
+    const ask = askGuide && aiTopicStarter(found.guideId) ? { ...askGuide, id: found.guideId! } : askGuide;
     const source = found.guideId ?? appGuide?.id ?? (ask ? ASK_GUIDE_ID : null);
     this.source = source;
     if (source) this.options.onGuideFound?.(source);

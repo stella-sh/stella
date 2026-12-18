@@ -1,5 +1,6 @@
 import { Surface } from "../../looks/seams";
-import { memo, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useState } from "react";
+import { ComposerFocusContext } from "@/chat/composer-focus-return";
 import { useComposerNotice } from "@/features/chat/composer-notice-store";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
@@ -11,6 +12,7 @@ import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
 import { sendStarter } from "./send-starter";
+import { useAiPageStarters } from "./ai-page-starters";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
@@ -38,26 +40,33 @@ function useStarterLook() {
 }
 
 /** `onHeight`: the room the chips take above the composer (0 while they show nothing). */
-export const StarterChips = memo(function StarterChips({ conversationId, menuOpen, setMenuOpen, onHeight }: { conversationId: string | null; onHeight?: (height: number) => void } & TryOnMenu) {
+/** `welcomeGuideId`: the install guide this chat's welcome offers (its /ai topic page's job is left out of the chips). */
+export const StarterChips = memo(function StarterChips({ conversationId, welcomeGuideId = null, menuOpen, setMenuOpen, onHeight }: { conversationId: string | null; welcomeGuideId?: string | null; onHeight?: (height: number) => void } & TryOnMenu) {
   const t = useT();
   const { worn } = useLookState();
   const tokens = useTokens();
   const look = useStarterLook();
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
+  const focusComposer = useContext(ComposerFocusContext);
   const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    if (notice) onHeight?.(0);
-  }, [notice, onHeight]);
-  useEffect(() => () => onHeight?.(0), [onHeight]);
-  if (notice) return null;
-
-  const lookLabel = t("app.chat.starters.look.label");
   // Beside a catalog App this install came with, the first starters are ways to make that App the person's own.
   const appStarters = catalogApp(catalog?.id)?.starters ?? [];
+  // From an /ai topic page, they are that page's other jobs.
+  const aiJobs = useAiPageStarters(welcomeGuideId, appStarters.length === 0);
+  const waiting = aiJobs === undefined;
+  useEffect(() => {
+    if (notice || waiting) onHeight?.(0);
+  }, [notice, waiting, onHeight]);
+  useEffect(() => () => onHeight?.(0), [onHeight]);
+  if (notice || waiting) return null;
+
+  const lookLabel = t("app.chat.starters.look.label");
   const starters: { id: string; icon: IconData; label: string; prompt: string; tap: StarterTap }[] = appStarters.length
     ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt, tap: "app" }))
-    : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
+    : aiJobs.length
+      ? aiJobs.map((job) => ({ id: `ai-${job.id}`, icon: Icons.stella.Sparkles, label: job.label, prompt: job.prompt, tap: "ai_job" }))
+      : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
     <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 20} mb={CHIPS_MB} onSize={(r) => {
@@ -89,7 +98,10 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
-              onPress={() => sendStarter(starter.prompt, starter.tap)}
+              onPress={() => {
+                sendStarter(starter.prompt, starter.tap);
+                focusComposer?.();
+              }}
             >
               <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={ideas ? tokens.c.primary : tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
               <text size={fontSize.base} lineHeight={17} weight={ideas ? 600 : 500} color={ideas ? tokens.c.textStrong : tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>

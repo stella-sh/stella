@@ -578,24 +578,6 @@
         "ai-for-emulation": "A legjobb AI emulátorokhoz",
         "ai-for-comfyui": "A legjobb AI a ComfyUI-hoz és a helyi AI-hoz",
         "ai-for-fixing-your-pc": "A legjobb AI a PC javításához",
-        "free-autocropper-alternative": "Ingyenes AutoCropper-alternatíva",
-        "skyrim-wabbajack-reuse-downloads": "Tartsd meg a Wabbajack-letöltéseidet",
-        "free-stitch-fiddle-alternative": "Ingyenes Stitch Fiddle-alternatíva",
-        "free-autopod-alternative": "Ingyenes AutoPod-alternatíva",
-        "free-paste-alternative": "Ingyenes Paste-alternatíva",
-        "free-hazel-alternative": "Ingyenes Hazel-alternatíva",
-        "free-freedom-alternative": "Ingyenes Freedom-alternatíva",
-        "free-negative-lab-pro-alternative": "Ingyenes Negative Lab Pro-alternatíva",
-        "ark-survival-evolved-stack-size-editor": "ARK stackméretek módosítása modok nélkül",
-        "free-medal-alternative": "Ingyenes Medal-alternatíva",
-        "anbernic-retroarch-save-transfer": "Mentések átvitele Anbernic kézikonzolok között",
-        "elden-ring-region-checklist": "Elden Ring régió-ellenőrzőlista",
-        "free-displayfusion-pro-alternative": "Ingyenes DisplayFusion Pro-alternatíva",
-        "free-metadata-fixer-alternative": "Ingyenes Metadata Fixer-alternatíva",
-        "free-restream-alternative": "Ingyenes Restream-alternatíva",
-        "candle-wick-comparison-log": "Gyertyabél-tesztnapló",
-        "free-sirv-spin-alternative": "Ingyenes Sirv Spin-alternatíva",
-        "static-qr-label-sheets": "Soha le nem járó QR-kódok",
         "ai-assistant-for-windows": "AI-asszisztens, amely elvégzi a feladatokat a gépeden",
         "ai-assistant-for-mac": "AI-asszisztens, amely kezeli a Macedet",
         "ai-assistant-for-linux": "AI-asszisztens Linuxra",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "próbáld ki a Stellát",
-        "plus": "okosabb Stella",
-        "pro": "okosabb Stella, több használat",
-        "max": "okosabb Stella, a legtöbb használat"
+        "plus": "több használat, plusz felhőfeladatok és élő hang",
+        "pro": "magasabb használat",
+        "max": "legmagasabb használat"
       }
     },
     "pricePerMonth": "{price}/hó",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Okosabb Stella",
+        "tagline": "Több használat, plusz felhőfeladatok és élő hang",
         "includes": [
           "A Stella modelljei benne vannak",
           "Élő hang benne van",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Okosabb Stella, több használat",
+        "tagline": "Magasabb használat",
         "includes": [
           "A Plus {multiple}-szeres kerete",
           "Sok feladat egyszerre",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Okosabb Stella, a legtöbb használat",
+        "tagline": "Legmagasabb használat",
         "includes": [
           "A Plus {multiple}-szeres kerete",
           "A Stella modelljei benne vannak",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Mi a különbség a Plus, a Pro és a Max között?",
-          "a": "Mindhárom a GPT-6.1 Terrát használja a chatben és a DeepSeek V4.1 Flasht a feladatokban. A Pro a Plus keretének 2,5-szeresét adja, és sok feladatot futtat egyszerre; a Max az 5-szörösét. Egyetlen keretről van szó, így ez bármilyen felhasználási arányra igaz."
+          "a": "Mindhárom a Muse Embert használja a beszélgetésekben és a feladatokban is. A Pro a Plus keretének 2,5-szeresét adja, és sok feladatot futtat egyszerre; a Max az 5-szörösét. Egyetlen keretről van szó, így ez bármilyen felhasználási arányra igaz."
         },
         {
           "q": "Mit fedez a keret?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Mi történik, ha közel a limit?",
-          "a": "Az új beszélgetések egy könnyebb modellre váltanak, amíg a limit meg nem újul. 100%-nál a Stella addig szünetel, vagy vegyél extra kreditet, és folytasd."
+          "a": "100%-ig semmi sem változik. Akkor a Stella szünetel, amíg a limit meg nem újul, vagy vegyél extra kreditet, és folytasd."
         },
         {
           "q": "A saját modelljeim is fogyasztják?",
@@ -832,7 +814,6 @@
       "runsOn": "Platform",
       "code": "Kód",
       "onGitHub": "{name} a GitHubon",
-      "board": "Minden mért futás, a Stella sajátja és mindenki másé is, megtalálható a <link>gomodel.ai</link> oldalon.",
       "core": "A stella-qwen4 kivételével mind a <link>libstella</link>-ra épül, a közös, nyílt forráskódú CUDA-magunkra.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "Mi van, ha nincs Claude-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "Mi van, ha nincs ChatGPT-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "Mi van, ha nincs Gemini-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) több használatot ad a Stella saját AI-jából, plusz felhőfeladatokat és élő hangot."
         },
         {
           "q": "Ingyenes a Stella?",

@@ -171,7 +171,8 @@ a git checkout run from source by the native launchers.
 | Desktop | Source checkout / verify harness; dev-backend launchers read `stella-app-dev` | `stella-app-prod` upstream via launchers from R2 `launcher/stable/` |
 
 Other workers: `telemetry`, `browser-gateway`, `sites-host` (dev and prod envs),
-`canvas-share` (one deployment, `stellashare.app`). Which app-source namespace a
+`canvas-share` (one deployment, `stellashare.app`), `device-relay` (paired devices' relay,
+`relay.stella.sh`; `bun run deploy:production`; a deploy drops live device links, which reconnect). Which app-source namespace a
 launcher reads is set by the backend it talks to (`ARTIFACTS` binding in
 cloud-builder's `wrangler.jsonc`).
 
@@ -195,13 +196,24 @@ Install before deploying with `bun run deps backend` or a full
 `bun install --frozen-lockfile`; every `deps` kind installs peers, so kinds
 installed one after another in a checkout link the same copies a full install
 does. Every cloud-builder deploy script runs
-`scripts/check-patched-deps.mjs` first: it refuses when an installed copy lacks
+`scripts/check-patched-deps.mjs` before publishing: it refuses when an installed copy lacks
 its patch or when workspaces link different copies of one patched package (two
 copies of `@earendil-works/pi-durable` in one bundle fail every cloud chat turn
 with "Not a Harness").
 
 Register v15/v16 only via the release-only Worker with the previous sandbox image; keep both classes on every subsequent deploy, including dev.
 Before deploying the production reader, set `STELLA_DEPLOYED_BUILDER_SHA` to the full Worker-or-later commit verified serving 100% of production. Stop on split traffic or unknown provenance.
+
+From the v17/v18 owner reader onward, verify which cloud-builder source revision is
+serving **100% of this environment**. Set `STELLA_DEPLOYED_BUILDER_SHA` for
+this invocation to that full 40-hex Git commit (not the next build's SHA).
+If traffic is split or provenance is unknown, stop. The rollout guard checks
+its activated schema, not just the advertised writer generation. See
+[owner storage](workers/cloud-builder/src/owner-store/HISTORY.md) for the
+required floor, reader-first sequence, drain and rollback boundary. This is
+a source compatibility gate, not live attestation. Before any manual fallback
+or non-strict deploy run `node scripts/check-owner-rollout.mjs` from the root
+with the same variable and `bun run schema:check` in cloud-builder.
 
 Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
@@ -233,6 +245,9 @@ cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, sites-host: bun run deploy:production
 #   telemetry's counts ledger first, from workers/telemetry:
 #   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
+# D1 read replication (dash: the database > Settings) stays on for stella-v2-dev and stella-v2-prod: sign-in
+#   reads fall back to a replica while the primary is stuck. Logs: `d1_replica_answered` each time one answers,
+#   `d1_replica_unavailable` when none could (replication off, or too new to have seen traffic).
 # canvas-share: redeploy with every desktop release. It bundles the Views runtime, so a stale one can't open
 #   newer Views (shared links and cloud first pictures say "This view couldn't load"), even when its own files
 #   didn't change. Set VITE_STELLA_BACKEND_URL, VITE_STELLA_APPS_AUTH_HOST, VITE_CANVAS_SHARE_BASE_URL and

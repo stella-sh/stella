@@ -204,6 +204,8 @@ type PlacementBridgeOptions = {
   deviceName?: string;
   platform?: string;
   getAuthToken?: () => string | null;
+  /** A newer token than the one getAuthToken gives. Throws when none can be had yet. */
+  refreshAuthToken?: () => Promise<string>;
   getAvailability: () =>
     | ExecutionPlacementAvailability
     | Promise<ExecutionPlacementAvailability>;
@@ -420,6 +422,7 @@ export class ExecutionPlacementBridge {
   private readonly inbox: ExecutionPlacementInbox;
   private readonly fetchImpl: typeof fetch;
   private openingSocket = false;
+  private refusedToken: string | null = null;
   private readonly leases: ExecutionPlacementLeases;
   private ownerId: string | null = null;
   private ownerGeneration: string | null = null;
@@ -919,7 +922,7 @@ export class ExecutionPlacementBridge {
     this.leases.scheduleReconnect(() => this.openSocket());
   }
 
-  private openSocket() {
+  private openSocket(freshToken?: string) {
     if (
       this.stopped ||
       !this.started ||
@@ -930,9 +933,15 @@ export class ExecutionPlacementBridge {
     ) {
       return;
     }
-    const token = this.options.getAuthToken?.()?.trim();
+    const token = freshToken ?? this.options.getAuthToken?.()?.trim();
     if (!token) {
       this.scheduleReconnect();
+      return;
+    }
+    const expiresAt = jwtExpiryMs(token);
+    const expired = expiresAt !== null && expiresAt <= (this.options.now ?? serverNow)();
+    if (!freshToken && (expired || token === this.refusedToken)) {
+      this.redialWithFreshToken();
       return;
     }
     const session = this.requireSession();
@@ -946,10 +955,18 @@ export class ExecutionPlacementBridge {
       token,
       purpose: "presence",
       resource: deviceId,
-      fetchImpl: (input, init) => this.fetchImpl(input, init),
+      fetchImpl: async (input, init) => {
+        const response = await this.fetchImpl(input, init);
+        if (response.status === 401) this.refusedToken = token;
+        return response;
+      },
     }).then(
       (credential) => {
         this.openingSocket = false;
+        if (token === this.refusedToken) {
+          this.scheduleReconnect();
+          return;
+        }
         if (
           this.stopped ||
           !this.started ||
@@ -963,6 +980,26 @@ export class ExecutionPlacementBridge {
       (error: unknown) => {
         this.openingSocket = false;
         this.log("warn", "The device presence socket ticket failed.", error);
+        this.scheduleReconnect();
+      },
+    );
+  }
+
+  private redialWithFreshToken() {
+    const refresh = this.options.refreshAuthToken;
+    if (!refresh) {
+      this.scheduleReconnect();
+      return;
+    }
+    this.openingSocket = true;
+    void refresh().then(
+      (token) => {
+        this.openingSocket = false;
+        this.openSocket(token);
+      },
+      (error: unknown) => {
+        this.openingSocket = false;
+        this.log("warn", "The device presence sign-in could not be refreshed yet.", error);
         this.scheduleReconnect();
       },
     );

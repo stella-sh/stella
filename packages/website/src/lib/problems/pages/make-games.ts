@@ -44,52 +44,8 @@ export const MAKE_GAMES_PAGES: ProblemPage[] = [
       "Install UEFN from the [Epic Games Launcher](https://store.epicgames.com) and start from an island template.",
       "Place devices from the Content Browser and set their options in Details.",
     ],
-    related: ["video/make-gaming-montage", "make-games/make-a-jackbox-style-party-game", "game-mods/ai-mod-maker"],
+    related: ["game-mods/ai-mod-maker", "make-games/xqc-claude-swarm-it"],
     platforms: ["windows"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "make-a-jackbox-style-party-game",
-    niche: "make-games",
-    searchPhrases: [
-      "how to make a jackbox style game",
-      "make a jackbox game",
-      "jackbox style games free",
-      "party games to play on phone and tv",
-      "games to play on your phone at a party",
-    ],
-    title: "How to make a Jackbox style party game for phones and TV",
-    description:
-      "Make your own Jackbox style party game: the TV shows the game, friends join on their phones. Stella (stella.sh) builds it and runs it from your computer.",
-    h1: "How to make a Jackbox style party game",
-    short: "Make a Jackbox style game",
-    lede: "Everyone plays from their phone. The TV runs the show.",
-    answer:
-      "Describe the party game you want. Stella (stella.sh) builds it and runs it from your computer: the TV shows a code, everyone on your Wi-Fi joins from their phone browser, and nobody installs an app.",
-    gets: [
-      "Friends join by scanning a code on the TV",
-      "Prompts, drawing, voting or bluffing rounds",
-      "No app downloads for anyone",
-    ],
-    prompt:
-      "Make a party game for 8 friends where everyone answers a silly prompt on their phone, then we vote for the funniest answer.",
-    demo: {
-      ack: "Sounds like chaos. Building your party game now.",
-      task: "Building your phone party game",
-      rows: ["Making the TV screen and join code", "Making the phone answer and vote screens", "Writing 60 silly prompts", "Starting it on your computer"],
-      reply:
-        "**Funniest Answer** is running. Open the game screen on the TV and friends scan the code on your Wi-Fi. Each round shows a prompt, then answers to vote on, and the best answer gets the points.",
-      files: ["Funniest Answer/start game"],
-    },
-    faq: [
-      ["Can friends play from another house?", "Yes, if you ask Stella to put the game online under a free account you sign in to. Then anyone joins from a link."],
-      ["Can I add my own prompts?", "Yes. Give Stella a list or ask for prompts about your group, and they're in the next game."],
-    ],
-    byHand: [
-      "Phone party games need a small server that phones and the TV page connect to.",
-      "Tools like [Node.js](https://nodejs.org) with Socket.IO, or Godot with its network features, can build one.",
-    ],
-    related: ["make-games/make-a-fortnite-map", "game-mods/ai-mod-maker"],
     lastChecked: "2026-11-24",
   }),
 ];

@@ -1,7 +1,7 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — Use ChatGPT, Claude or Gemini on your computer. Free.",
+      "titleDefault": "Stella AI — Use ChatGPT, Claude or Gemini on your computer. Free.",
       "description": "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free, with no account or AI plan needed, and your own plan works too. Open source.",
       "shareImageAlt": "Stella — your personal AI assistant in your browser, on desktop, and on mobile."
     },
@@ -578,24 +578,6 @@
         "ai-for-emulation": "The best AI for emulators",
         "ai-for-comfyui": "The best AI for ComfyUI and local AI",
         "ai-for-fixing-your-pc": "The best AI for fixing your PC",
-        "free-autocropper-alternative": "A free AutoCropper alternative",
-        "skyrim-wabbajack-reuse-downloads": "Keep your Wabbajack downloads",
-        "free-stitch-fiddle-alternative": "A free Stitch Fiddle alternative",
-        "free-autopod-alternative": "A free AutoPod alternative",
-        "free-paste-alternative": "A free Paste alternative",
-        "free-hazel-alternative": "A free Hazel alternative",
-        "free-freedom-alternative": "A free Freedom alternative",
-        "free-negative-lab-pro-alternative": "A free Negative Lab Pro alternative",
-        "ark-survival-evolved-stack-size-editor": "Change ARK stack sizes, no mods",
-        "free-medal-alternative": "A free Medal alternative",
-        "anbernic-retroarch-save-transfer": "Move saves between Anbernic handhelds",
-        "elden-ring-region-checklist": "An Elden Ring region checklist",
-        "free-displayfusion-pro-alternative": "A free DisplayFusion Pro alternative",
-        "free-metadata-fixer-alternative": "A free Metadata Fixer alternative",
-        "free-restream-alternative": "A free Restream alternative",
-        "candle-wick-comparison-log": "A candle wick test log",
-        "free-sirv-spin-alternative": "A free Sirv Spin alternative",
-        "static-qr-label-sheets": "QR codes that never expire",
         "ai-assistant-for-windows": "An AI assistant that does tasks on your PC",
         "ai-assistant-for-mac": "An AI assistant that uses your Mac",
         "ai-assistant-for-linux": "An AI assistant for Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "try stella",
-        "plus": "smarter stella",
-        "pro": "smarter stella, more use",
-        "max": "smarter stella, highest use"
+        "plus": "more use, plus cloud tasks and live voice",
+        "pro": "a lot more use",
+        "max": "the most use"
       }
     },
     "pricePerMonth": "{price}/mo",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Smarter Stella",
+        "tagline": "More use, plus cloud tasks and live voice",
         "includes": [
           "Stella's models included",
           "Live voice included",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Smarter Stella, more use",
+        "tagline": "A lot more use",
         "includes": [
           "{multiple}x the usage of Plus",
           "Run many tasks at once",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Smarter Stella, highest use",
+        "tagline": "The most use",
         "includes": [
           "{multiple}x the usage of Plus",
           "Stella's models included",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "What's the difference between Plus, Pro and Max?",
-          "a": "All three run GPT-6.1 Terra in chat and DeepSeek V4.1 Flash in tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use."
+          "a": "All three run Muse Ember in chat and tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use."
         },
         {
           "q": "What does the budget cover?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "What happens near a limit?",
-          "a": "New chats switch to a lighter model until the limit resets. At 100%, Stella pauses until then, or add extra credit to keep going."
+          "a": "Nothing changes until you reach 100%. Then Stella pauses until the limit resets, or add extra credit to keep going."
         },
         {
           "q": "Do my own models count against it?",
@@ -832,7 +814,6 @@
       "runsOn": "Runs on",
       "code": "Code",
       "onGitHub": "{name} on GitHub",
-      "board": "Every measured run, Stella’s and everyone else’s, is on <link>gomodel.ai</link>.",
       "core": "All but stella-qwen4 build on <link>libstella</link>, our shared open-source CUDA core.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "What if I don’t have a Claude plan?",
-          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you Stella’s smarter model in one plan."
+          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you more use of Stella’s own AI, plus cloud tasks and live voice."
         },
         {
           "q": "Is Stella free?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "What if I don’t have a ChatGPT plan?",
-          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you Stella’s smarter model in one plan."
+          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you more use of Stella’s own AI, plus cloud tasks and live voice."
         },
         {
           "q": "Is Stella free?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "What if I don’t have a Gemini plan?",
-          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you Stella’s smarter model in one plan."
+          "a": "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you more use of Stella’s own AI, plus cloud tasks and live voice."
         },
         {
           "q": "Is Stella free?",
@@ -3380,7 +3361,7 @@
               "label": "Editing it",
               "cells": [
                 "Open copies switch to the new version in milliseconds and keep their state",
-                "A look change swaps in after a short pause; deeper changes when you step away from Stella",
+                "A look change swaps in at once; deeper changes after 5 minutes away from the computer",
                 "Edit it and come back to it"
               ]
             },

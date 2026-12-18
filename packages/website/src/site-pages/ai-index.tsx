@@ -49,7 +49,7 @@ export async function AiIndexPage({ locale }: { locale: Locale }) {
   const pages = ANSWER_PAGES.filter((page) => en || isLocalizedAnswerKind(page.kind)).map((page) =>
     localizeAnswerPage(page, messages.aiPages, locale),
   );
-  const groups = ANSWER_GROUPS.filter((group) => en || isLocalizedAnswerKind(group.kind)).map((group) => ({
+  const groups = ANSWER_GROUPS.filter((group) => (en || isLocalizedAnswerKind(group.kind)) && pages.some((page) => page.kind === group.kind)).map((group) => ({
     kind: group.kind,
     title: en ? group.title : (m.groups[group.kind as keyof typeof m.groups] ?? group.title),
   }));

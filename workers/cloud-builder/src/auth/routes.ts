@@ -1,10 +1,14 @@
+import { waitUntil } from "cloudflare:workers";
 import { APP_INTEGRITY_HEADER } from "@stella/contracts/app-integrity";
 import { AUTH_CAPTCHA_HEADER } from "@stella/contracts/auth-challenge";
 import { createAuth, trustedOrigins } from "./auth.js";
 import { tryFastAuthToken } from "./fast-token.js";
+import { replicaGetSession } from "./replica-session.js";
+import { primaryOrReplica } from "../d1-replica.js";
 import { resignLegacySessionCredentials, withMigratedBearer } from "./legacy-session-signature.js";
 import { betterAuthKeys } from "../secret-rotation.js";
 import { loadPublicJwks } from "../auth-jwt.js";
+import { patientD1 } from "../patient-d1.js";
 import { hybridSessionJwt } from "./session-jwt.js";
 
 const ALLOWED_HEADERS = ["authorization", "content-type", AUTH_CAPTCHA_HEADER, APP_INTEGRITY_HEADER].join(", ");
@@ -16,6 +20,23 @@ const corsHeaders = (origin: string): Record<string, string> => ({
   "access-control-expose-headers": EXPOSED_HEADERS,
   vary: "Origin",
 });
+
+/** Better Auth's own answer takes about five trips to D1, which far from the primary is over a second. */
+const GET_SESSION_WAIT_MS = 2_000;
+
+const betterAuthHandled = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
+  const handled = createAuth(env, { request }).handler(request);
+  if (request.method !== "GET" || new URL(request.url).pathname !== "/api/auth/get-session" || !env.DB) return await handled;
+  // It also extends the session once a day, so it runs to its end whichever copy answers.
+  waitUntil(handled.catch(() => undefined));
+  return await primaryOrReplica(
+    "get-session",
+    env,
+    handled,
+    (db) => replicaGetSession(request, env, db),
+    GET_SESSION_WAIT_MS,
+  );
+};
 
 const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
   const keys = betterAuthKeys(env);
@@ -31,12 +52,16 @@ const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promis
     fastToken ??
       (deleting
         ? await (await import("./account-deletion.js")).requestAccountDeletion(resigned.request, env)
-        : await createAuth(env, { request: resigned.request }).handler(resigned.request)),
+        : await betterAuthHandled(resigned.request, env)),
     resigned.bearer,
   );
 };
 
-export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
+export const handleAuthRoute = async (request: Request, workerEnv: Cloudflare.Env): Promise<Response> => {
+  let failed = false;
+  const env = workerEnv.DB
+    ? { ...workerEnv, DB: patientD1(workerEnv.DB, undefined, () => (failed = true)) }
+    : workerEnv;
   if (
     (request.method === "GET" || request.method === "POST") &&
     new URL(request.url).pathname === "/api/auth/link/check"
@@ -63,6 +88,10 @@ export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Pr
       request.method === "GET" && new URL(request.url).pathname === "/api/auth/jwks" && hybridSessionJwt(env)
         ? Response.json(await loadPublicJwks(env))
         : await betterAuthResponse(request, env);
+    // Better Auth takes a session it couldn't look up or extend for no session, and apps sign out on a 401.
+    if (failed && response.status === 401) {
+      response = Response.json({ error: "Sign-in is unavailable right now. Try again shortly." }, { status: 503 });
+    }
   } catch (error) {
     console.error(
       JSON.stringify({ event: "auth_request_failed", message: error instanceof Error ? error.message : String(error) }),

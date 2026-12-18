@@ -191,7 +191,7 @@ const SETUP_CLAUDE =
 
 const NO_PLAN = (ai: string): Answer => ({
   q: `What if I don’t have a ${ai} plan?`,
-  a: "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you Stella’s smarter model in one plan.",
+  a: "Start on Stella’s own model with a small free trial. To keep going without a ChatGPT, Claude or Gemini plan, [Stella Plus](/pricing) gives you more use of Stella’s own AI, plus cloud tasks and live voice.",
 });
 
 const SHORT_FREE: Answer = { q: "Is Stella free?", a: `Yes. ${PRICE_LINE}` };
@@ -777,8 +777,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     guides: [
       "game-mods/mod-skyrim",
       "reverse-engineering/decompile-exe-to-source-code",
-      "pc-cleanup/find-large-files-taking-up-space",
-      "game-mods/skse-dll-plugin-failed-to-load",
+      "photos-files/find-duplicate-photos"
     ],
     questions: [
       { q: "Which Claude plan do I need?", a: "Pro, Max or Ultra, or a Team or Enterprise seat: any plan with Claude Code. Stella uses it through Claude Code, Anthropic’s own tool, and sets that up for you." },
@@ -823,9 +822,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     guides: [
       "photos-files/rename-pdf-files-based-on-content",
-      "game-mods/install-minecraft-mods",
-      "photos-files/sort-photos-into-folders-by-date",
-      "game-mods/skse-dll-plugin-failed-to-load",
+      "game-mods/install-minecraft-mods"
     ],
     questions: [
       { q: "Which ChatGPT plan do I need?", a: "Sign in with the ChatGPT account you already use. Stella signs in the way OpenAI lets [open-source tools](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) do, and works within the allowance your account shows." },
@@ -868,10 +865,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       { title: "Your whole Gemini plan.", body: "Stella runs on the Google AI plan you already pay for, so you get Gemini at full strength, not a capped copy or a weaker stand-in." },
     ],
     guides: [
-      "reverse-engineering/edit-save-file",
-      "game-mods/gta-5-mods-not-working",
-      "emulation/patch-rom-hacks-and-fan-translations",
-      "reverse-engineering/decompile-exe-to-source-code",
+      "reverse-engineering/decompile-exe-to-source-code"
     ],
     questions: [
       { q: "Which Google plan do I need?", a: "Sign in with a personal Google account. Google AI Pro and Ultra give the most use; sign in with the account that has your plan." },

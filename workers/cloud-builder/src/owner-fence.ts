@@ -9,14 +9,18 @@ import {
   type OwnerFenceLeaseNamespace,
   type OwnerFenceLeaseRole,
 } from "./owner-fence-store.js";
+import { log } from "./build-session/shared/keys.js";
 
 export const OWNER_FENCE_KEY = "ownerPurgeFence";
 export const OWNER_FENCE_LEASE_TTL_MS = 30 * 60_000;
 /** With this much or less left, asserting a lease extends it. */
 export const OWNER_FENCE_LEASE_RENEW_BEFORE_MS = OWNER_FENCE_LEASE_TTL_MS / 2;
-/** Far above one lease per open agent run: a full fence also refuses the owner's own turns. */
+/** Far above one lease per running agent: a full fence also refuses the owner's own turns. */
 const OWNER_FENCE_MAX_ACTIVE_LEASES = 4096;
 const OWNER_FENCE_RECORD_VERSION = 3;
+/** A live purge rejoins its fence on every pass, and its passes are at most an hour apart (the owner job backoff); a
+ *  fence untouched for this long belongs to a request that is gone. */
+export const OWNER_FENCE_ABANDONED_MS = 2 * 60 * 60_000;
 
 export type OwnerPurgeMode = "temporary" | "permanent";
 
@@ -24,6 +28,8 @@ export type OwnerPurgeFence = {
   ownerId?: string;
   generation: string;
   beginRequestId?: string;
+  /** When the request holding the blocked fence last began or rejoined it (each purge pass does). */
+  heldAt?: number;
   lastReleasedGeneration?: string;
   state: "open" | "blocked";
   mode?: OwnerPurgeMode;
@@ -101,6 +107,10 @@ const refuse = (
   error: string,
   code?: string,
 ): OwnerFenceRefusal => ({ ok: false, status, error, ...(code ? { code } : {}) });
+
+/** The shape of a purge request id, for logs (never the id itself). */
+const requestKind = (requestId: string | undefined): string =>
+  requestId === undefined ? "none" : requestId.startsWith("reset:") ? "reset" : requestId.startsWith("close:") ? "close" : "other";
 
 const FENCE_CHANGED = (): OwnerFenceRefusal =>
   refuse(409, "Owner purge fence changed.");
@@ -335,6 +345,7 @@ export class OwnerFence {
     input: OwnerFenceBeginInput,
     beforeAuthorityChange?: () => Promise<void>,
     now = Date.now(),
+    options: { holderRunning?: (requestId: string) => Promise<boolean> } = {},
   ): Promise<OwnerFenceBeginResult> {
     if (!this.scoped(input.ownerId))
       return refuse(409, "Owner fence identity does not match.");
@@ -342,12 +353,15 @@ export class OwnerFence {
     const mode: OwnerPurgeMode =
       input.mode === "permanent" ? "permanent" : "temporary";
     const current = await this.record(now);
-    const start = current.state === "open";
+    const held = current.state === "blocked" && !!requestId && requestId !== current.beginRequestId;
+    const abandoned = held && (await this.abandoned(current, now, options.holderRunning));
+    const start = current.state === "open" || abandoned;
     if (!requestId || (!start && requestId !== current.beginRequestId))
       return refuse(409, "Owner purge generation cannot be joined.");
     const upgrade = !start && mode === "permanent";
     if (start || upgrade) await beforeAuthorityChange?.();
-    const next: OwnerPurgeFence = { ...current };
+    if (abandoned) log("error", "owner_fence_taken_over", { mode, holder: requestKind(current.beginRequestId) });
+    const next: OwnerPurgeFence = { ...current, heldAt: now };
     if (start) {
       next.generation = crypto.randomUUID();
       next.beginRequestId = requestId;
@@ -364,6 +378,37 @@ export class OwnerFence {
       mode: next.mode ?? mode,
       active: this.leases(now).activeLeases(now),
     };
+  }
+
+  /**
+   * A fence blocked by another request passes to a new purge only when that request is provably gone: it has not
+   * rejoined for OWNER_FENCE_ABANDONED_MS, no turn holds a lease under it, and nothing of it is running or half-written
+   * here. Otherwise the new purge waits, loudly. A fence from before heldAt existed starts its clock now.
+   */
+  private async abandoned(
+    current: OwnerPurgeFence,
+    now: number,
+    holderRunning: ((requestId: string) => Promise<boolean>) | undefined,
+  ): Promise<boolean> {
+    if (current.heldAt === undefined) {
+      const stamped = { ...current, heldAt: now };
+      await this.ctx.storage.put(OWNER_FENCE_KEY, stamped);
+      this.cachedRecord = stamped;
+    }
+    const heldFor = now - (current.heldAt ?? now);
+    const leases = this.leases(now).activeLeaseCount(now);
+    const running = holderRunning ? await holderRunning(current.beginRequestId ?? "") : true;
+    const gone = heldFor >= OWNER_FENCE_ABANDONED_MS && leases === 0 && !running;
+    if (!gone) {
+      log("error", "owner_purge_fence_held", {
+        holder: requestKind(current.beginRequestId),
+        heldForMs: heldFor,
+        leases,
+        running,
+        takeOverInMs: Math.max(0, OWNER_FENCE_ABANDONED_MS - heldFor),
+      });
+    }
+    return gone;
   }
 
   async release(

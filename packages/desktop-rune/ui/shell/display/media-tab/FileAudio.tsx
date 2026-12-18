@@ -39,7 +39,7 @@ class Session {
       transport.seekRatio(this.pendingSeek);
       this.pendingSeek = null;
     }
-    if (this.pendingPlay && this.pendingSeek === null) {
+    if (this.pendingPlay && this.pendingSeek === null && transport.clock.ready) {
       this.pendingPlay = false;
       if (!transport.clock.playing) transport.toggle();
     }

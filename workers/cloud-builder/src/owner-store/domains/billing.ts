@@ -1,3 +1,4 @@
+import { hasLighterModel } from "@stella/model-catalog/model";
 import { gpuRentalsAvailable } from "../../gpu/settings.js";
 import type {
   BillingCalls,
@@ -49,6 +50,15 @@ const isStripeError = (error: unknown): error is Error & { status: number } =>
   error instanceof Error &&
   error.name === "StripeError" &&
   typeof (error as { status?: unknown }).status === "number";
+import {
+  COST_LEDGER_RETENTION_MS,
+  hasLedgerId,
+  ledgerArchiveJobs,
+  LEDGER_ARCHIVE_MIGRATION,
+  pruneExpiredLedger,
+  scheduleLedgerArchive,
+  VOICE_HANGUP_ROWS,
+} from "../ledger-archive.js";
 import { COST_EXPORT_MEMORY_KEY, costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
 import { freeAllowanceWithheld, type FreeComputerStanding } from "./free-computer.js";
 import { accountUsageLevel, type AccountStanding } from "@stella/contracts/account-standing";
@@ -71,7 +81,6 @@ const CREDIT_MAX_CENTS = 50_000;
 const CREDIT_TAX_CODE = "txcd_10103000";
 const CREDIT_PRESET_CENTS = [500, 1_000, 2_500, 5_000];
 const STRIPE_RATE_LIMIT = { count: 10, windowMs: 60_000 };
-const COST_LEDGER_RETENTION_MS = 120 * 24 * 60 * 60 * 1000;
 const MIN_MODEL_REQUEST_MICRO_CENTS = 2_000_000;
 
 export const BILLING_MIGRATION = {
@@ -493,6 +502,7 @@ const lighterModelUntil = (
   row: AccountRow,
 ): number | null => {
   if (current === "free" || row.usage_mode === "unlimited" || row.credit_balance > 0) return null;
+  if (!hasLighterModel(limitsAudienceFor(current))) return null;
   const near = [snapshot.rolling, snapshot.weekly, snapshot.monthly].filter(
     (window) => window.limit > 0 && window.used >= window.limit * LIGHTER_MODEL_AT_USED_SHARE,
   );
@@ -820,6 +830,45 @@ export const reservationHeld = (ctx: { db: OwnerDbReader }, id: string): number 
   return row ? Math.max(0, row.budget - row.settled) : 0;
 };
 
+export type GrownTurnGrant = {
+  budgetMicroCents: number;
+  /** The allowance itself is too small for the call. */
+  usageLimit?: StellaUsageLimit;
+  /** The allowance would cover the call, but other running work is holding it. */
+  heldByOthers?: true;
+};
+
+/**
+ * Widens a running turn's grant to cover a call that needs more than the turn was given. The plan's
+ * usual share per grant gives way to what the call needs, as it could never run otherwise.
+ */
+export const growTurnGrant = (
+  ctx: OwnerContext,
+  input: { id: string; expiresAt: number; minimumMicroCents: number },
+): GrownTurnGrant => {
+  const others = Math.max(0, reservedGrants(ctx.db, ctx.now) - reservationHeld(ctx, input.id));
+  const access = accessFor(
+    billingConfig(ctx.env),
+    readAccount(ctx.db, ctx.now),
+    ctx.now,
+    others,
+    input.minimumMicroCents,
+    freeAllowanceWithheld(ctx.db),
+  );
+  if (!access.allowed) {
+    return { budgetMicroCents: 0, ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}) };
+  }
+  const grown = reserveSpend(ctx, {
+    id: input.id,
+    microCents: Math.max(capabilityBudget(access, others, input.minimumMicroCents), input.minimumMicroCents),
+    expiresAt: input.expiresAt,
+    category: "model",
+    minimumMicroCents: input.minimumMicroCents,
+  });
+  if (grown.reserved) return { budgetMicroCents: grown.reservedMicroCents };
+  return { budgetMicroCents: 0, ...(others > 0 ? { heldByOthers: true as const } : {}) };
+};
+
 export const releaseSpend = (ctx: OwnerContext, id: string): void => {
   ctx.db.run("DELETE FROM billing_grants WHERE jti = ?", id);
 };
@@ -934,9 +983,6 @@ const allocateFixedInfra = (ctx: OwnerContext, currentPlan: string, level: numbe
 
 // Receipts expire before cost detail. Check the ledger in the same transaction
 // as the receipt, grant, debit and rollups, never only after charging.
-const hasLedgerId = (ctx: OwnerContext, id: string): boolean =>
-  !!ctx.db.one("SELECT 1 AS seen FROM billing_cost_ledger WHERE id = ?", id);
-
 export const recordCost = (
   ctx: OwnerContext,
   entry: CostEntry,
@@ -1001,9 +1047,8 @@ const appendCost = (
   rollUpOutcome(ctx, entry, charged);
   allocateFixedInfra(ctx, currentPlan, level);
   scheduleCostExport(ctx);
-  if (Math.random() < 0.01) {
-    ctx.db.run("DELETE FROM billing_cost_ledger WHERE at < ?", ctx.now - COST_LEDGER_RETENTION_MS);
-  }
+  scheduleLedgerArchive(ctx);
+  if (Math.random() < 0.01) pruneExpiredLedger(ctx);
 };
 
 const settleAtomically = <T>(ctx: OwnerContext, apply: () => T): T => {
@@ -1252,7 +1297,6 @@ export const grantAdminCredit = (
 export const VOICE_HANGUP_REFUND_JOB = "billing.voiceHangupRefund";
 const VOICE_HANGUP_REFUND_RECEIPT = "refund:voice-hangup-overcharge";
 const VOICE_HANGUP_CREDIT_ID = "admin:voice-hangup-overcharge";
-const VOICE_HANGUP_ROWS = "category = 'voice' AND id LIKE 'voice:%:hangup' AND charged > 0";
 
 export const BILLING_COST_OUTCOME_MIGRATION = {
   id: "billing.10-cost-outcome",
@@ -2556,6 +2600,7 @@ export const billingDomain = {
     BILLING_PAYMENT_ADJUSTMENT_MIGRATION,
     BILLING_VOICE_HANGUP_REFUND_MIGRATION,
     BILLING_COST_OUTCOME_MIGRATION,
+    LEDGER_ARCHIVE_MIGRATION,
   ],
   calls: {
     "billing.checkout": {
@@ -2595,6 +2640,7 @@ export const billingDomain = {
   },
   jobs: {
     ...costExportJobs,
+    ...ledgerArchiveJobs,
     [SUBSCRIPTION_REFRESH_JOB]: { run: (ctx: OwnerContext) => refreshSubscription(ctx), maxAttempts: 8 },
     [CHECKOUT_REPAIR_JOB]: { run: (ctx: OwnerContext) => repairCheckouts(ctx), maxAttempts: 12 },
     [VOICE_HANGUP_REFUND_JOB]: { run: (ctx: OwnerContext) => restoreVoiceHangupOvercharge(ctx), maxAttempts: 5 },

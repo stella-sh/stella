@@ -138,6 +138,8 @@ type AgentRecord = {
   failed?: true;
   engine?: string;
   startedAt?: number;
+  /** Local Pi child backing the remote engine receipt, if attached. */
+  hostedConversationId?: number;
   origin?: AgentOrigin;
   held?: string[];
   relocating?: {
@@ -557,7 +559,8 @@ export type StellaAgentsHost = {
   rootPlacement: StellaPlacement;
   beginAgentRun?(run: AgentRun, context: Context): Promise<void>;
   ensureModel?(model: ModelRef, context: Context): Promise<void>;
-  fitModel?(agentConversationId: ConversationId, model: ModelRef, context: Context): Promise<void>;
+  /** `adopt` moves the agent to `model` at once, for when its previous model can't write the summary. */
+  fitModel?(agentConversationId: ConversationId, model: ModelRef, adopt: () => Promise<unknown>, context: Context): Promise<void>;
   endAgentRun?(run: AgentRun, context: Context, end?: AgentRunEnd): Promise<void>;
   runNote?(run: AgentRun, context: Context): Promise<string | undefined>;
   deliverReport?(report: AgentReport, context: Context): Promise<void>;
@@ -672,7 +675,12 @@ const admitSpawned = async (
   const known = state.calls[callKey];
   if (known) return wasStoppedRecord(state.agents[known.threadId]);
   const stopped = fence === "stopped" || (await stopLandedOn(tx, fence));
+  // Either the local thread or its remote receipt can commit first. Keep
+  // the same child on both paths, even if the runtime restarts in between.
+  const child = state.agents[threadId];
+  const hosted = pending.engine === "agent-thread" && child?.origin?.agentThread && child.conversationId >= 0;
   state.agents[threadId] = {
+    ...(hosted ? { hostedConversationId: child.conversationId } : {}),
     conversationId: -1,
     description: pending.request.description,
     placement: pending.placement,
@@ -822,6 +830,8 @@ type ReporterState =
   | {
       phase: "deliver";
       carried?: string[];
+      /** How many times it has taken up waiting on its input, which a restart makes it do again. */
+      joined?: number;
     }
   | {
       phase: "report";
@@ -1365,7 +1375,10 @@ export function stellaAgents(host: StellaAgentsHost) {
               });
               await answerQueued(tx, agent, agentConversationId);
               dropOutdated();
-              return undefined;
+              // From here it only waits, for hours at times. Waiting again after a restart is progress: without a new state
+              // the fifth restart would end the task (`settings.restartLimit`), and the agent's result would go unreported.
+              const { checkpoint } = reporter.state;
+              return { status: "running", checkpoint: { ...checkpoint, joined: (checkpoint.joined ?? 0) + 1 } };
             }, context);
             if (placementChanged) return;
             if (heldByStop) {
@@ -1838,19 +1851,21 @@ export function stellaAgents(host: StellaAgentsHost) {
           }, context);
           await (await store.conversation(agentConversationId, context))?.abort(context);
         }
+        const adopt = () =>
+          store.commit(async (tx) => {
+            await configure(tx, agentConversationId, {
+              model: runsOn.model,
+              thinkingLevel: runsOn.thinkingLevel ?? null,
+              ...(moved ? { extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) } } : {}),
+            });
+            return undefined;
+          }, context);
         if (moved) {
-          await host.fitModel?.(agentConversationId, runsOn.model, context).catch((error: unknown) =>
+          await host.fitModel?.(agentConversationId, runsOn.model, adopt, context).catch((error: unknown) =>
             console.warn("[stella-agents] fitting a task to its new model failed", { agentConversationId, error }),
           );
         }
-        await store.commit(async (tx) => {
-          await configure(tx, agentConversationId, {
-            model: runsOn.model,
-            thinkingLevel: runsOn.thinkingLevel ?? null,
-            ...(moved ? { extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) } } : {}),
-          });
-          return undefined;
-        }, context);
+        await adopt();
         return { interrupted };
       });
     switchesInFlight.set(agentConversationId, work);
@@ -1973,8 +1988,10 @@ export function stellaAgents(host: StellaAgentsHost) {
     });
     const child = await tx.createConversation({ ownership: { kind: "task", taskId: anchor } });
     const arriving = known && args.adoptAs ? known : undefined;
+    const claim = args.threadId && args.origin?.agentThread ? state.agents[args.threadId] : undefined;
+    const hosted = claim?.remote && claim.engine === "agent-thread" && claim.hostedConversationId === undefined;
     const threadId =
-      arriving || (args.threadId && !state.agents[args.threadId]) ? args.threadId! : mintAgentId(description, state.agents);
+      hosted || arriving || (args.threadId && !state.agents[args.threadId]) ? args.threadId! : mintAgentId(description, state.agents);
     const cwd = args.cwd ?? (placement.kind === "local" ? host.agentDirectory?.(threadId) : undefined);
     await configure(tx, child.id, {
       ...(cwd ? { cwd } : {}),
@@ -2006,7 +2023,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       state.calls[args.callKey] = { threadId, reporter: -1 };
       return { threadId, existing: false };
     }
-    state.agents[threadId] = {
+    if (hosted) claim.hostedConversationId = child.id;
+    else state.agents[threadId] = {
       conversationId: child.id,
       description,
       placement: { kind: placement.kind, ...(placement.kind === "device" ? { deviceId: placement.deviceId } : {}) },

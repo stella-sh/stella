@@ -1,4 +1,6 @@
+import { dormantDomain } from './dormant-threads.js';
 import { eventArchiveDomain } from "./event-archive.js";
+import { catalogDomain, routeDrive } from "./drive-routes.js";
 import { historyDomain, routeHistory } from "./history-routes.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
@@ -43,12 +45,15 @@ import { alwaysOnDomain } from "./domains/always-on.js";
 import { repeatedAsksDomain } from "./domains/repeated-asks.js";
 import { answerDaysDomain } from "./domains/answer-days.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
+import { OWNER_JOBS_KIND_INDEX_MIGRATION } from "./owner-schema.js";
 import type { ViewName } from "@stella/contracts/backend/api";
 import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
 
+import { archiveDomain } from "./archive-routes.js";
+
 const systemDomain: OwnerDomain = {
   name: "system",
-  migrations: [RATE_LIMIT_MIGRATION],
+  migrations: [RATE_LIMIT_MIGRATION, OWNER_JOBS_KIND_INDEX_MIGRATION],
   calls: {
     "system.ping": {
       scope: "owner",
@@ -103,6 +108,9 @@ export const ownerDomains: OwnerDomain[] = [
   gpuReminderDomain,
   historyDomain,
   eventArchiveDomain,
+  catalogDomain,
+  archiveDomain,
+  dormantDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
@@ -148,8 +156,8 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   "memory.preference": { tables: ["home_state"] },
   "memory.wipeStatus": { tables: ["memory_wipe", "home_state"] },
   "skills.heads": { key: "skillId", tables: ["skills", "skill_versions", "skill_files", "home_state"] },
-  "media.job": { tables: ["media_jobs"] },
-  "media.jobs": { key: "jobId", tables: ["media_jobs"] },
+  "media.job": { tables: ["media_jobs", "archive_media"] },
+  "media.jobs": { key: "jobId", tables: ["media_jobs", "archive_media"] },
   "projects.list": { key: "projectId", tables: ["projects"] },
   "projects.github": { tables: ["github_installations"] },
   "providers.get": { tables: ["provider_credentials", "provider_oauth_flows"] },
@@ -178,4 +186,5 @@ for (const [name, meta] of Object.entries(DEFAULT_VIEW_META) as Array<[ViewName,
   });
 }
 
+routeDrive(registry);
 export const ownerRegistry = registry;

@@ -578,24 +578,6 @@
         "ai-for-emulation": "Emülatörler için en iyi yapay zekâ",
         "ai-for-comfyui": "ComfyUI ve yerel yapay zekâ için en iyisi",
         "ai-for-fixing-your-pc": "PC onarımı için en iyi yapay zekâ",
-        "free-autocropper-alternative": "Ücretsiz AutoCropper alternatifi",
-        "skyrim-wabbajack-reuse-downloads": "Wabbajack indirmelerini koru",
-        "free-stitch-fiddle-alternative": "Ücretsiz Stitch Fiddle alternatifi",
-        "free-autopod-alternative": "Ücretsiz AutoPod alternatifi",
-        "free-paste-alternative": "Ücretsiz Paste alternatifi",
-        "free-hazel-alternative": "Ücretsiz Hazel alternatifi",
-        "free-freedom-alternative": "Ücretsiz Freedom alternatifi",
-        "free-negative-lab-pro-alternative": "Ücretsiz Negative Lab Pro alternatifi",
-        "ark-survival-evolved-stack-size-editor": "ARK yığın boyutlarını modsuz değiştir",
-        "free-medal-alternative": "Ücretsiz Medal alternatifi",
-        "anbernic-retroarch-save-transfer": "Anbernic el konsolları arasında kayıt taşı",
-        "elden-ring-region-checklist": "Elden Ring bölge kontrol listesi",
-        "free-displayfusion-pro-alternative": "Ücretsiz DisplayFusion Pro alternatifi",
-        "free-metadata-fixer-alternative": "Ücretsiz Metadata Fixer alternatifi",
-        "free-restream-alternative": "Ücretsiz Restream alternatifi",
-        "candle-wick-comparison-log": "Mum fitili test günlüğü",
-        "free-sirv-spin-alternative": "Ücretsiz Sirv Spin alternatifi",
-        "static-qr-label-sheets": "Süresi hiç dolmayan QR kodları",
         "ai-assistant-for-windows": "PC'nde görev yapan bir yapay zekâ asistanı",
         "ai-assistant-for-mac": "Mac'ini kullanan bir yapay zekâ asistanı",
         "ai-assistant-for-linux": "Linux için bir yapay zekâ asistanı",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "Stella'yı dene",
-        "plus": "daha akıllı Stella",
-        "pro": "daha akıllı Stella, daha fazla kullanım",
-        "max": "daha akıllı Stella, en yüksek kullanım"
+        "plus": "daha fazla kullanım, üstelik bulut görevleri ve canlı ses",
+        "pro": "daha yüksek kullanım",
+        "max": "en yüksek kullanım"
       }
     },
     "pricePerMonth": "{price}/ay",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Daha akıllı Stella",
+        "tagline": "Daha fazla kullanım, üstelik bulut görevleri ve canlı ses",
         "includes": [
           "Stella modelleri dahil",
           "Canlı ses dahil",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Daha akıllı Stella, daha fazla kullanım",
+        "tagline": "Daha yüksek kullanım",
         "includes": [
           "Plus'ın {multiple} katı kullanım",
           "Aynı anda birçok görev çalıştır",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Daha akıllı Stella, en yüksek kullanım",
+        "tagline": "En yüksek kullanım",
         "includes": [
           "Plus'ın {multiple} katı kullanım",
           "Stella modelleri dahil",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Plus, Pro ve Max arasındaki fark ne?",
-          "a": "Üçü de sohbette GPT-6.1 Terra, görevlerde DeepSeek V4.1 Flash çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar ve aynı anda birçok görev çalıştırır; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
+          "a": "Üçü de hem sohbette hem görevlerde Muse Ember çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar ve aynı anda birçok görev çalıştırır; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
         },
         {
           "q": "Bütçe neleri kapsar?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Limite yaklaşınca ne olur?",
-          "a": "Yeni sohbetler, limit sıfırlanana kadar daha hafif bir modele geçer. %100'de Stella o zamana kadar durur; ya da devam etmek için ek kredi ekle."
+          "a": "%100'e ulaşana kadar hiçbir şey değişmez. Sonra Stella limit sıfırlanana kadar durur; ya da devam etmek için ek kredi ekle."
         },
         {
           "q": "Kendi modellerim bundan düşer mi?",
@@ -832,7 +814,6 @@
       "runsOn": "Çalıştığı yer",
       "code": "Kod",
       "onGitHub": "GitHub'da {name}",
-      "board": "Stella'nın ve diğer herkesin ölçülen tüm çalıştırmaları <link>gomodel.ai</link> üzerinde.",
       "core": "stella-qwen4 dışındakilerin hepsi, ortak açık kaynak CUDA çekirdeğimiz <link>libstella</link> üzerine kurulu.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Claude planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "ChatGPT planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Gemini planım yoksa?",
-          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın daha akıllı modelini tek bir planda sunar."
+          "a": "Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. ChatGPT, Claude veya Gemini planı olmadan devam etmek için [Stella Plus](/pricing), Stella'nın kendi yapay zekâsını daha fazla kullanmanı sağlar, üstelik bulut görevleri ve canlı ses sunar."
         },
         {
           "q": "Stella ücretsiz mi?",

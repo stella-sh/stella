@@ -33,6 +33,7 @@ import { ownerClient } from "./owner-store/writer-floor.js";
 import { isUnknownOperation, RpcError, toBackendError } from "./owner-store/errors.js";
 import { crewRefusal } from "./owner-store/crew-scope.js";
 import type { OwnerCrewScope } from "./owner-store/registry.js";
+import { prepareDormant } from './owner-store/dormant-threads.js';
 import { coldReceipts } from "./owner-store/event-archive.js";
 import { applyOwnerEventsToStore } from "./owner-store/owner-events.js";
 import {
@@ -67,6 +68,7 @@ import {
   noteCallerIdentity,
   noteConversationSocket,
   readOwnerState,
+  readLiveAccountRevocations,
   readSessionRevocations,
   setDeletionHold,
 } from "./owner-store/domains/account.js";
@@ -107,7 +109,9 @@ import {
   openHolderGrants,
   reserveSessionGrant,
   type ReplacedGrant,
+  growTurnGrant,
   reserveSpend,
+  type GrownTurnGrant,
   reservationHeld,
   setAdminPlan,
   grantAdminCredit,
@@ -174,6 +178,7 @@ import {
   DEVICE_PRESENCE_RESTART_CLOSE_CODE,
   DISPATCH_PAYLOAD_TTL_MS,
   type DispatchError,
+  type DispatchSummary,
   type DispatchState,
   PLACEMENT_PROTOCOL,
 } from "@stella/contracts/turn-plane/placement";
@@ -294,7 +299,15 @@ import {
   trustedOwnerCaller,
 } from "./owner-gate/support.js";
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
+import { armArchive, readArchivedDispatch } from "./owner-store/archive-routes.js";
 
+// Existing clients treat completed as final. A failure, cancellation or 404
+// can cause the runtime or Pi to offer the work to a different executor.
+const retiredSummary = (dispatchId: string, key = "", conversationId = ""): DispatchSummary => ({
+  dispatchId, idempotencyKey: key, conversationId, state: "completed",
+  kind: "chat", subject: "cloud", ingress: "browser", revision: 1,
+  fallbackReason: "dispatch-retired", createdAt: 0, updatedAt: 0,
+});
 
 export type {
   OwnerGateAdmitInput,
@@ -418,6 +431,33 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
   }
 
+  // The caller has armed a durable retry before passing work here. Each
+  // mover acquires the shared per-owner memory slot before its first await.
+  private runArchive(work: () => Promise<void>): void {
+    this.ctx.waitUntil((async () => {
+      try {
+        await work();
+      } catch (error) {
+        log("error", "owner_archive_retry", { message: String(error) });
+      } finally {
+        this.ownerStore().flush();
+        await this.scheduleAlarm(Date.now());
+      }
+    })());
+  }
+
+  private async finishDispatch(id: string, from?: DispatchState): Promise<void> {
+    const row = this.dispatchRow(id);
+    if (!row) return;
+    if (!isTerminalDispatchState(row.state)) {
+      await this.dispatchStatus(id);
+    } else {
+      if (from && (!await this.reportDeviceAgentSettled(row) || !await this.reportScheduledRunSettled(row, from))) {
+        throw new Error("Placement settlement not yet acknowledged");
+      }
+      if (row.gate_held) await this.releaseGate(row);
+    }
+  }
   private ownerHost(): OwnerHost {
     return (this.ownerHostState ??= createGateHost({
       ownerId: () => this.ownerId(),
@@ -426,6 +466,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       admit: (input) => this.admit(input),
       release: (input) => this.release(input),
       submit: (input) => this.submit(input),
+      runArchive: (work) => this.runArchive(work),
+      finishDispatch: (id, from) => this.finishDispatch(id, from),
       cancelDispatch: (input) => this.cancelDispatch(input),
       steerDispatch: (input) => this.steerDispatch(input),
       messageLocalAgent: (input) => this.messageLocalAgent(input),
@@ -502,11 +544,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       });
     }
     const store = this.ownerStore();
+    const wake = prepareDormant(store.context(null),'ownerEvents.apply',current);
+    if(wake) await wake;
     const done = current.filter(event => event.kind === 'thread.completed').map(event => `owner-event:thread.completed:${event.key}`);
     const receipts = done.length ? await coldReceipts(store.context(null), done) : undefined;
     const effects = applyOwnerEventsToStore(store.context(null), current, receipts);
     store.flush();
-    await this.flushScheduledJobs("owner_events", Date.now());
+    await this.flushScheduledJobs("owner_events", Date.now(), { fromObject: true });
     for (const event of current) {
       if (event.kind !== "turn.event" || !event.terminal) continue;
       const outcome = event.terminalStatus;
@@ -571,6 +615,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   sessionRevocations(): SessionRevocations {
     return readSessionRevocations(this.ownerStore().context(null).db);
+  }
+
+  liveAccountRevocations(): SessionRevocations | null {
+    return readLiveAccountRevocations(this.ownerStore().context(null).db);
   }
 
   async revokeSessions(revocation: SessionRevocation): Promise<void> {
@@ -641,7 +689,17 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async driveObjectReport(page: DriveObjectPage) {
     if (!this.env.DRIVE) throw new Error("Drive storage unavailable");
-    return await driveObjects(this.ctx.storage.sql, this.env.DRIVE, page);
+    const { sql } = this.ctx.storage;
+    const route = () => sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_routes'").toArray().length
+      ? sql.exec<{ incarnation: string; ticket: number }>("SELECT incarnation, ticket FROM catalog_routes WHERE scope = '*'").toArray()[0]
+      : undefined;
+    const active = route();
+    if (active && !this.env.DRIVE_CATALOGS) throw new Error("Drive catalog unavailable");
+    const result = active
+      ? await releasingStub(this.env.DRIVE_CATALOGS!.getByName(active.incarnation)).driveObjectReport(active.incarnation, active.ticket, page)
+      : await driveObjects(sql, this.env.DRIVE, page);
+    if (route()?.incarnation !== active?.incarnation) throw new Error("Drive moved during report; retry this page.");
+    return result;
   }
 
   historyStorageReport(page: HistoryPage) {
@@ -855,7 +913,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const response = await run();
     if (!response.ok && isUnknownOperation(response.error)) await this.#restartOnNewerCode(name);
-    await this.flushScheduledJobs(name, Date.now());
+    await this.flushScheduledJobs(name, Date.now(), { fromObject: true });
     return response;
   }
 
@@ -1362,7 +1420,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   async closeOwner(): Promise<{ pending: string[] }> {
     await this.billingWrite((ctx) => beginOwnerPurge(ctx, "delete"));
     await this.closeBilling();
-    await this.drainDueJobsSerialized(() => this.ownerStore().runDueJobs());
+    // The purge runs in this object's own drain (started by the write above, backed by the alarm), not inside the
+    // caller's request: one account whose purge is slow or stuck must not hold up the deletion sweep behind it.
     const store = this.ownerStore();
     const { purge } = readOwnerState(store.context(null).db);
     store.flush();
@@ -1778,6 +1837,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         false,
       );
     }
+    // Pi dispatch used to insert a running row only to release it before starting the
+    // thread. A lost reply made the retry look like a duplicate that must not release
+    // the original reservation. Keep the same eligibility checks and zero budget,
+    // without taking a lease here. The Pi run still acquires its own below.
+    if (input.lane === "agent" && input.piPreflight && !input.managedAgentRun) {
+      return { ok: true, snapshot: this.withTurnBudget(snapshot, 0), replayed: false, preflightOnly: true };
+    }
     this.prune(now);
     const existing = this.ctx.storage.sql
       .exec<{
@@ -1818,6 +1884,21 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }),
     );
     return this.withTurnBudget(snapshot, reservation.reserved ? reservation.reservedMicroCents : 0);
+  }
+
+  async growTurnBudget(input: { turnId: string; minimumMicroCents: number }): Promise<GrownTurnGrant> {
+    this.ensureSchema();
+    const running = this.ctx.storage.sql
+      .exec("SELECT 1 FROM running WHERE turn_id = ?", input.turnId)
+      .toArray();
+    if (running.length === 0) return { budgetMicroCents: 0 };
+    return await this.billingWrite((ctx) =>
+      growTurnGrant(ctx, {
+        id: turnGrantId(input.turnId),
+        expiresAt: Date.now() + GATEWAY_TURN_CAPABILITY_TTL_MS,
+        minimumMicroCents: input.minimumMicroCents,
+      }),
+    );
   }
 
   private withTurnBudget(snapshot: OwnerSnapshot, budgetMicroCents: number): OwnerSnapshot {
@@ -2858,12 +2939,14 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         hash,
       ]);
     const fingerprint = fingerprintOf(payloadHash);
-    const existing = this.ctx.storage.sql
-      .exec<DispatchRow>(
-        `SELECT * FROM dispatches WHERE idempotency_key = ?`,
-        request.idempotencyKey,
-      )
-      .toArray()[0];
+    const existing = await this.placementRecord(request.idempotencyKey);
+    if (existing && "retired" in existing) {
+      return { ok: true, response: {
+        protocol: PLACEMENT_PROTOCOL, replayed: true,
+        dispatch: { ...retiredSummary(existing.retired, request.idempotencyKey, request.conversationId),
+          kind: request.kind, ingress: request.ingress, subject: request.subject },
+      } };
+    }
     if (existing?.routing_fingerprint === WITHDRAWN_KEY_FINGERPRINT) {
       return {
         ok: true,
@@ -3263,6 +3346,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         now,
       )
       .one();
+    armArchive(this.ownerStore().context(null));
     this.invalidateDispatchDeadlines();
     if (terminal) {
       if (gateHeld) await this.release({ turnId: dispatchId });
@@ -3352,6 +3436,25 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       )
       .toArray();
     if (withdrawn.length > 0) return;
+    const dispatch = this.ctx.storage.sql
+      .exec<{ dispatch_id: string; state: DispatchState }>(
+        `SELECT dispatch_id, state FROM dispatches
+       WHERE cloud_turn_id = ? AND owner_generation = ? AND placement = 'cloud'`,
+        input.turnId,
+        input.ownerGeneration,
+      )
+      .toArray()[0];
+    // A start RPC can finish after its terminal. A closed dispatch cannot
+    // become runnable again; a late, different result must never replace it.
+    if (dispatch && isTerminalDispatchState(dispatch.state)) return;
+    // Today agents use the dispatch ID; chat binds its ID before start.
+    // Legacy, retried chat handoffs alone can return a new ID after start.
+    if (!dispatch && !this.ctx.storage.sql.exec(
+      `SELECT 1 FROM dispatches WHERE owner_generation = ? AND cloud_turn_id IS NULL
+        AND state IN ('cloud_committed','cancel_pending','reconciliation_required')
+        AND (dispatch_id = ? OR (kind = 'chat' AND cloud_attempts > 1)) LIMIT 1`,
+      input.ownerGeneration, input.turnId,
+    ).toArray().length) return;
     this.ctx.storage.sql.exec(
       `INSERT OR IGNORE INTO cloud_dispatch_terminals
        (turn_id, owner_generation, outcome, result_json, error_message, created_at)
@@ -3363,34 +3466,47 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       input.errorMessage ?? null,
       Date.now(),
     );
-    const dispatch = this.ctx.storage.sql
-      .exec<{ dispatch_id: string }>(
-        `SELECT dispatch_id FROM dispatches
-       WHERE cloud_turn_id = ? AND owner_generation = ? AND placement = 'cloud'`,
-        input.turnId,
-        input.ownerGeneration,
-      )
-      .toArray()[0];
+    armArchive(this.ownerStore().context(null));
     if (dispatch) await this.dispatchStatus(dispatch.dispatch_id);
+    else await this.scheduleAlarm(Date.now());
   }
 
-  async placementByKey(idempotencyKey: string): Promise<ReturnType<typeof dispatchSummary> | null> {
+  // Hot hits stay local. On an archive miss, a concurrent placement still
+  // wins: submit and withdrawal re-read SQL before their synchronous insert.
+  private async placementRecord(key: string): ReturnType<typeof readArchivedDispatch> {
+    return this.ctx.storage.sql.exec<DispatchRow>(
+      "SELECT * FROM dispatches WHERE idempotency_key = ?", key,
+    ).toArray()[0] ?? await readArchivedDispatch(this.ownerStore().context(null), key, false);
+  }
+
+  async dispatchKnown(idempotencyKey: string): Promise<boolean> {
     this.ensureSchema();
-    const row = this.ctx.storage.sql
-      .exec<DispatchRow>(
-        `SELECT * FROM dispatches WHERE idempotency_key = ?`,
-        idempotencyKey,
-      )
-      .toArray()[0];
-    return row && row.routing_fingerprint !== WITHDRAWN_KEY_FINGERPRINT
-      ? dispatchSummary(row)
-      : null;
+    return !!await this.placementRecord(idempotencyKey);
   }
 
+  async placementByKey(idempotencyKey: string): Promise<DispatchSummary | null> {
+    this.ensureSchema();
+    const row = await this.placementRecord(idempotencyKey);
+    if (row && "retired" in row) return retiredSummary(row.retired, idempotencyKey);
+    return row && row.routing_fingerprint !== WITHDRAWN_KEY_FINGERPRINT ? dispatchSummary(row) : null;
+  }
+
+  protected async closedDispatch(
+    dispatchId: string, executor?: { deviceId: string; presenceSessionId?: string },
+  ): Promise<OwnerGateStatusResult> {
+    const row = await readArchivedDispatch(this.ownerStore().context(null), dispatchId, true);
+    if (!row) return fail("not_found", "Dispatch not found.", false);
+    if (executor && !("retired" in row) && (row.executor_device_id !== executor.deviceId ||
+        row.executor_presence_session_id !== executor.presenceSessionId)) {
+      return fail("forbidden", "This runtime session does not own the dispatch.", false);
+    }
+    const dispatch = "retired" in row ? retiredSummary(row.retired) : dispatchSummary(row);
+    return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch } };
+  }
   async dispatchStatus(dispatchId: string): Promise<OwnerGateStatusResult> {
     this.ensureSchema();
     let row = this.dispatchRow(dispatchId.trim());
-    if (!row) return fail("not_found", "Dispatch not found.", false);
+    if (!row) return await this.closedDispatch(dispatchId.trim());
     const receipt =
       row.placement === "cloud" && row.cloud_turn_id
         ? this.ctx.storage.sql
@@ -3565,7 +3681,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       this.ctx.storage.sql
         .exec<DispatchRow>(`SELECT * FROM dispatches WHERE idempotency_key = ?`, idempotencyKey)
         .toArray()[0];
-    const found = stored();
+    const found = await this.placementRecord(idempotencyKey);
+    if (found && "retired" in found) {
+      return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: retiredSummary(found.retired, idempotencyKey, conversationId) } };
+    }
     if (found) {
       return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(found) } };
     }
@@ -3597,7 +3716,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         now,
       )
       .one();
+    armArchive(this.ownerStore().context(null));
     this.invalidateDispatchDeadlines();
+    await this.scheduleAlarm(now);
     return {
       ok: true,
       response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(inserted) },
@@ -3610,7 +3731,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     this.ensureSchema();
     const now = input.now ?? Date.now();
     const row = this.dispatchRow(input.dispatchId.trim());
-    if (!row) return fail("not_found", "Dispatch not found.", false);
+    if (!row) return await this.closedDispatch(input.dispatchId.trim());
     const cancelRequestId = input.cancelRequestId.trim().slice(0, 128);
     if (!cancelRequestId) {
       return fail("bad_request", "cancelRequestId is required.", false);
@@ -3702,8 +3823,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   }
 
   async alarm(): Promise<void> {
-    this.ensureSchema();
     this.invalidateCachedAlarm();
+    await this.conversationCalls.alarm(
+      () => this.runOwnerAlarm(),
+      () => this.scheduleAlarm(Date.now(), { preserveExisting: true }),
+    );
+  }
+
+  private async runOwnerAlarm(): Promise<void> {
+    this.ensureSchema();
     const now = Date.now();
     try {
       const pendingFence = await this.modelGrants().pendingFenceBarrier();
@@ -3722,7 +3850,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }
       await this.expirePresence(now);
       await this.expireDispatches(now);
-      await this.drainDueJobsSerialized(() => this.ownerStore().onAlarm(now));
+      this.pruneClosedOffers(now);
+      await this.drainDueJobsFromAlarm(now);
       const pendingPolicy = await this.memoryPolicy().pending();
       this.pendingMemoryPolicyCache = pendingPolicy;
       if (pendingPolicy) {

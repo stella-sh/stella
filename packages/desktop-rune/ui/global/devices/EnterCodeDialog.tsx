@@ -34,7 +34,7 @@ export function EnterCodeDialog({ onClose, onPaired }: { onClose: () => void; on
       </DialogHeader>
       <col {...s.selfHostDialogBody}>
         <text w="full" {...s.selfHostDialogDescription}>{t("devices.enter.intro")}</text>
-        <TextField id="enter-code-text" code value={text} spellcheck={false} autoFocus placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} hideLabel onValueChange={setText} onSubmit={() => void pairWithCode()} disabled={busy} />
+        <TextField id="enter-code-text" code autocapitalize="characters" value={text} spellcheck={false} autoFocus placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} hideLabel onValueChange={setText} onSubmit={() => void pairWithCode()} disabled={busy} />
         {error ? <text w="full" {...s.selfHostDialogError} role="alert">{error}</text> : null}
         <row {...s.selfHostDialogActions}>
           <Button size="lg" onPress={onClose} disabled={busy}>{t("common.cancel")}</Button>

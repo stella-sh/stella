@@ -578,24 +578,6 @@
         "ai-for-emulation": "Nejlepší AI na emulátory",
         "ai-for-comfyui": "Nejlepší AI pro ComfyUI a lokální AI",
         "ai-for-fixing-your-pc": "Nejlepší AI na opravu PC",
-        "free-autocropper-alternative": "Bezplatná alternativa k AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Zachovejte si stažené soubory z Wabbajacku",
-        "free-stitch-fiddle-alternative": "Bezplatná alternativa k Stitch Fiddle",
-        "free-autopod-alternative": "Bezplatná alternativa k AutoPod",
-        "free-paste-alternative": "Bezplatná alternativa k Paste",
-        "free-hazel-alternative": "Bezplatná alternativa k Hazel",
-        "free-freedom-alternative": "Bezplatná alternativa k Freedom",
-        "free-negative-lab-pro-alternative": "Bezplatná alternativa k Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Velikost stacků v ARK bez módů",
-        "free-medal-alternative": "Bezplatná alternativa k Medal",
-        "anbernic-retroarch-save-transfer": "Přesun uložených her mezi handheldy Anbernic",
-        "elden-ring-region-checklist": "Checklist oblastí Elden Ring",
-        "free-displayfusion-pro-alternative": "Bezplatná alternativa k DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Bezplatná alternativa k Metadata Fixer",
-        "free-restream-alternative": "Bezplatná alternativa k Restream",
-        "candle-wick-comparison-log": "Deník testů knotů do svíček",
-        "free-sirv-spin-alternative": "Bezplatná alternativa k Sirv Spin",
-        "static-qr-label-sheets": "QR kódy, které nikdy nevyprší",
         "ai-assistant-for-windows": "AI asistent, který plní úkoly na vašem PC",
         "ai-assistant-for-mac": "AI asistent, který ovládá váš Mac",
         "ai-assistant-for-linux": "AI asistent pro Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "vyzkoušejte Stella",
-        "plus": "chytřejší Stella",
-        "pro": "chytřejší Stella, víc využití",
-        "max": "chytřejší Stella, nejvíc využití"
+        "plus": "více využití, navíc cloudové úlohy a živý hlas",
+        "pro": "vyšší využití",
+        "max": "nejvyšší využití"
       }
     },
     "pricePerMonth": "{price}/měs.",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Chytřejší Stella",
+        "tagline": "Více využití, navíc cloudové úlohy a živý hlas",
         "includes": [
           "Modely Stella v ceně",
           "Živý hlas v ceně",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Chytřejší Stella, víc využití",
+        "tagline": "Vyšší využití",
         "includes": [
           "{multiple}× víc využití než Plus",
           "Spousta úloh najednou",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Chytřejší Stella, nejvíc využití",
+        "tagline": "Nejvyšší využití",
         "includes": [
           "{multiple}× víc využití než Plus",
           "Modely Stella v ceně",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Jaký je rozdíl mezi Plus, Pro a Max?",
-          "a": "Všechny tři používají v chatu GPT-6.1 Terra a v úlohách DeepSeek V4.1 Flash. Pro nabízí 2,5× víc využití než Plus a zvládne spoustu úloh najednou; Max nabízí 5×. Jde o jeden rozpočet, takže to platí při jakémkoli poměru využití."
+          "a": "Všechny tři používají v chatu i v úlohách Muse Ember. Pro nabízí 2,5× víc využití než Plus a zvládne spoustu úloh najednou; Max nabízí 5×. Jde o jeden rozpočet, takže to platí při jakémkoli poměru využití."
         },
         {
           "q": "Co rozpočet pokrývá?",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Co se stane, když se blížím limitu?",
-          "a": "Nové chaty se přepnou na lehčí model, dokud se limit neobnoví. Na 100 % se Stellou do té doby pozastaví, nebo si dokupte kredit navíc a pokračujte."
+          "a": "Až do 100 % se nic nemění. Pak se Stella pozastaví, dokud se limit neobnoví, nebo si dokupte kredit navíc a pokračujte."
         },
         {
           "q": "Počítají se do něj moje vlastní modely?",
@@ -832,7 +814,6 @@
       "runsOn": "Platformy",
       "code": "Kód",
       "onGitHub": "{name} na GitHubu",
-      "board": "Všechna měření, od Stelly i od všech ostatních, najdete na <link>gomodel.ai</link>.",
       "core": "Všechny kromě stella-qwen4 stojí na <link>libstella</link>, našem sdíleném open-source jádru CUDA.",
       "rows": {
         "imagesr2": {
@@ -2358,7 +2339,7 @@
         },
         {
           "q": "Co když předplatné Claude nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",
@@ -2422,7 +2403,7 @@
         },
         {
           "q": "Co když předplatné ChatGPT nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",
@@ -2486,7 +2467,7 @@
         },
         {
           "q": "Co když předplatné Gemini nemám?",
-          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá chytřejší model Stella v jednom plánu."
+          "a": "Začněte na vlastním modelu Stella s malou zkušební verzí zdarma. Chcete-li pokračovat bez předplatného ChatGPT, Claude nebo Gemini, [Stella Plus](/pricing) vám dá více využití vlastní AI Stelly, navíc cloudové úlohy a živý hlas."
         },
         {
           "q": "Je Stella zdarma?",

@@ -6,8 +6,7 @@ import { stellaHarnessSettings } from "@stella/agent/harness";
 // a queued request must not pin its messages, model payload or image buffers.
 // The user's own turn never waits for an agent; sandbox calls, reports, waits
 // and steering do not take a slot. None of the queue is durable work itself.
-const AGENT_CONTEXTS = 8;
-const noop = () => {};
+export const HELPER_MODEL_PERMITS = 8;
 
 export function cloudHarnessSettings(log: (event: string, fields: Record<string, unknown>) => void) {
   let active = 0;
@@ -19,8 +18,8 @@ export function cloudHarnessSettings(log: (event: string, fields: Record<string,
   };
   const acquireContext = async (id: ConversationId, signal: AbortSignal) => {
     signal.throwIfAborted();
-    if (id === ROOT_CONVERSATION_ID) return noop;
-    if (active < AGENT_CONTEXTS) {
+    if (id === ROOT_CONVERSATION_ID) return undefined;
+    if (active < HELPER_MODEL_PERMITS) {
       active++;
       return release;
     }
@@ -44,7 +43,7 @@ export function cloudHarnessSettings(log: (event: string, fields: Record<string,
   };
   return stellaHarnessSettings({
     acquireContext,
-    contextCacheLimit: AGENT_CONTEXTS + 1,
+    contextCacheLimit: 9,
     contextRetentionMs: 0,
     documentRetentionMs: 15_000,
   });

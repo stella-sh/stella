@@ -75,13 +75,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
     h: 960,
     phone: true,
   },
-  "sideloading/install-apk-from-pc-to-android": {
-    id: "guide-sideloading-install-apk-from-pc-to-android",
-    caption: "Three APKs from this PC, installed on Android (an emulator here) and opened.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
   "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram": {
     id: "guide-chats-data-exports-see-who-doesnt-follow-you-back-on-instagram",
     caption: "An Instagram data download in, a file of the 27 accounts that don't follow back out, in under a minute.",
@@ -105,6 +98,30 @@ export const RUN_CLIPS = {
     w: 1280,
     h: 960,
     phone: true,
+  },
+  "pc-slow": {
+    id: "run-pc-slow",
+    caption: "A test PC slowed by an app stuck in a rescan loop: found, stopped and kept from starting at login. Recorded in Stella; 2½ minutes of work cut, plus two side notes about the test computer itself.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
+  },
+  "decompile-exe": {
+    id: "run-decompile-exe",
+    caption: "An 8 KB .NET program with no source, turned back into C# that builds. Recorded in Stella; a few minutes of work cut.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
+  },
+  "qbittorrent-speed": {
+    id: "run-qbittorrent-speed",
+    caption: "qBittorrent capped at 50 KB/s by three limits we set: found, removed, and the Debian download finished at about 10 MB/s. Recorded in Stella; about 1½ minutes of work cut and the download sped up 12×.",
+    w: 1280,
+    h: 800,
+    phone: true,
+    poster: "result.jpg",
   },
 } satisfies Record<string, TaskClip>;
 

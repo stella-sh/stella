@@ -34,6 +34,8 @@ import { InstallSource } from "../services/install-source.js";
 import { recoverWindowsDownloadCarry } from "../services/download-carry.js";
 import { getMainLogger } from "../observability/main-logger.js";
 import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, sharedViewPending, } from "../api/events.js";
+import { readPlanReadings } from "../api/plan-readings.js";
+import { PlanReadingsSync } from "../services/plan-readings-sync.js";
 import { AskLinkInbox } from "../services/ask-link.js";
 import { CatalogLaunch } from "../services/catalog-launch.js";
 import { SharedViewTake } from "../services/shared-view-take.js";
@@ -218,7 +220,7 @@ export const createBootstrapServices = (options) => {
         onCouldSendChanged: () => telemetryOptInChanged.broadcast(options.getAllWindows()),
         stellaDataDirPath: config.stellaDataDirPath,
         environment: config.telemetryEnvironment,
-        isSignedIn: async () => Boolean((await authService.getAuthToken())?.trim()),
+        isSignedIn: async () => await authService.getAuthToken().then(Boolean, () => true),
         hasAccount: () => authService.getHostHasConnectedAccount(),
         isSelfHosted: () => Boolean(launcherServerId()),
         getStellaAppDir: () => state.appSourceService?.runningAppDir ?? state.stellaAppDir ?? config.stellaAppDir,
@@ -266,6 +268,11 @@ export const createBootstrapServices = (options) => {
         onCliFound: () => claudeCliUpdater.noteCliFound(),
         backgroundChecks: () => authService.hasStoredAccount() ||
             loadLocalPreferences(config.stellaDataDirPath).agentRuntimeEngine === "claude_code_local",
+    });
+    const planReadingsSync = new PlanReadingsSync({
+        engineAccounts: engineAccountAccess,
+        loadDeviceId: async () => (await options.loadDeviceId?.()) ?? null,
+        read: () => readPlanReadings(config.stellaDataDirPath),
     });
     const memorySync = new MemorySyncService({
         stellaDataDir: config.stellaDataDirPath,
@@ -372,6 +379,7 @@ export const createBootstrapServices = (options) => {
         connectorConnectService,
         engineAccountAccess,
         claudeLocalAccounts,
+        planReadingsSync,
         claudeCliUpdater,
         antigravityCliUpdater,
         memorySync,

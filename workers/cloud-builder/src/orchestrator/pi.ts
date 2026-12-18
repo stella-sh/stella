@@ -104,8 +104,10 @@ import type {
   PiThreadRecord,
   BrainHandoff,
   AgentsView,
+  ChatTurnRequest,
   LocalTurnLease,
 } from "./types.js";
+import { recordCutOff } from "./cut-off-asks.js";
 import {
   BROWSER_HANDOFF_POLL_MS,
   BROWSER_HANDOFF_GRACE_MS,
@@ -122,6 +124,7 @@ import {
   JOURNAL_CHECKPOINT_KEY,
   BRAIN_HANDOFF_KEY,
   AGENT_RECONCILE_INTERVAL_MS,
+  AGENTS_REFRESH_MIN_MS,
   AGENTS_VIEW_KEY,
   AGENTS_UNOWNED_SETTLED_KEY,
   AGENT_OWNER_RECORD_LAG_MS,
@@ -158,6 +161,9 @@ export const fallbackHost = (device: DeviceDestination): Extract<PiBrainHost, { 
 };
 
 export const piBrainPlacementKey = (clientMsgId: string): string => `pi-brain:${clientMsgId}`.slice(0, 128);
+
+const PI_HANDOFF_PREFIX = "pi-handoff:";
+const PI_HANDOFF_BATCH = 4;
 
 export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   protected abstract claudeCodeTransport(): import("./claude-code-transport.js").CloudClaudeCodeTransport;
@@ -227,7 +233,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     expected: LocalOwnerModelGrantExpectation,
   ) {
     const freezeEpoch = this.localOwnerModelGrants.freezeEpoch(expected);
-    const issued = await retryAfterDeploy(() => this.ownerGate(expected.ownerId).acquireModelGrant({
+    const issued = await this.depthRecovery.run("grant", () => retryAfterDeploy(() => this.ownerGate(expected.ownerId).acquireModelGrant({
       ownerId: expected.ownerId,
       ownerGeneration: expected.ownerGeneration,
       conversationId: expected.conversationId,
@@ -236,7 +242,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       leaseId: expected.leaseId,
       fenceGeneration: expected.fenceGeneration,
       policy: expected.memoryPolicy,
-    }));
+    })));
     const grant = this.localOwnerModelGrants.validAfter(
       issued,
       expected,
@@ -283,13 +289,16 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ownerGeneration: authority.ownerGeneration,
       turnId,
     };
-    const fenceGeneration = await this.registerOwnerTurn(fenced);
+    const fenceGeneration = await this.registerOwnerTurn(fenced).catch(async (error: unknown) => {
+      await this.unregisterOwnerTurn(fenced).catch(() => undefined);
+      throw error;
+    });
     const leaseId = fenced.ownerPurgeLeaseId;
     try {
       if (!leaseId) throw new OwnerPurgeFenceError();
-      const { memory } = await retryAfterDeploy(() =>
+      const { memory } = await this.depthRecovery.run("home", () => retryAfterDeploy(() =>
         this.ownerGate(authority.ownerId).homeContext(authority.ownerGeneration, fenceGeneration),
-      );
+      ));
       const expected: LocalOwnerModelGrantExpectation = {
         ownerId: authority.ownerId,
         ownerGeneration: authority.ownerGeneration,
@@ -314,34 +323,63 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       });
       const gateway = this.env.MODEL_GATEWAY;
       if (!gateway) throw new Error("Model gateway is not configured.");
+      const release = async () => {
+        if (released) return;
+        released = true;
+        await this.unregisterOwnerTurn(fenced);
+      };
+      let requests = 0;
+      let retired = false;
+      const answered = () => {
+        requests -= 1;
+        if (retired && requests === 0) this.ctx.waitUntil(release().catch(() => undefined));
+      };
       return {
         memoryEnabled: memory.preference.memoryEnabled,
         fetch: async (request) => {
-          const current = await currentGrant();
-          const active = this.localOwnerModelGrants.begin(
-            current.grant,
-            current.expected,
-            request.signal,
-          );
+          requests += 1;
+          let active: ReturnType<typeof this.localOwnerModelGrants.begin>;
+          try {
+            const current = await currentGrant();
+            active = this.localOwnerModelGrants.begin(current.grant, current.expected, request.signal);
+          } catch (error) {
+            answered();
+            throw error;
+          }
           try {
             const response = await guardedModelFetch({
               request: new Request(request, { signal: active.requestSignal }),
-              fetch: (value) => gateway.fetch(value),
+              fetch: (value) => this.depthRecovery.start(() => {
+                // A permit or long upload can outlive the grant. Recheck at
+                // the physical send, after waiting for the alarm.
+                if (this.purged()) throw new OwnerPurgeFenceError();
+                active.assertValid();
+                return gateway.fetch(value);
+              }, value.signal),
               mode: "authorize-before-fetch",
               authorize: async () => {
                 if (this.purged()) throw new OwnerPurgeFenceError();
                 active.assertValid();
               },
             });
-            return releaseOwnerModelGrantAfterBody(response, active.release);
+            // A ready reply can otherwise release a permit, load the next
+            // transcript and send it before another helper's alarm can run.
+            // Yield once to other events, never wait for the alarm itself.
+            if (this.depthRecovery.waiting) await scheduler.wait(1).catch(() => undefined);
+            return releaseOwnerModelGrantAfterBody(response, () => {
+              active.release();
+              answered();
+            });
           } catch (error) {
             active.release();
+            answered();
             throw error;
           }
         },
-        release: async () => {
-          released = true;
-          await this.unregisterOwnerTurn(fenced);
+        release,
+        retire: async () => {
+          retired = true;
+          if (requests === 0) await release();
         },
       };
     } catch (error) {
@@ -379,6 +417,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     this.piRuntime ??= import("../pi-runtime.js").then(
       ({ PiConversationRuntime }) =>
         new PiConversationRuntime({
+          depthRecovery: this.depthRecovery,
           storage: this.ctx.storage,
           bridgeScope: this.ctx.id.toString(),
           env: this.env,
@@ -388,6 +427,12 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           userWaiting: () =>
             this.currentPiRun?.makesRoom === true &&
             this.waitingUserTurns.size > 0,
+          userCut: async () => {
+            const turn = await this.ctx.storage.get<ChatTurnRequest>("turn");
+            if (turn) await recordCutOff(this.ctx.storage, turn);
+          },
+          userArriving: () =>
+            this.currentPiRun?.makesRoom === true ? this.arrivingUserChats : undefined,
           simulateSafeguardBlocks:
             (this.env as { STELLA_TEST_ACCOUNTS?: string })
               .STELLA_TEST_ACCOUNTS === "1",
@@ -540,7 +585,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                 taskMemory: async (authority: { ownerId: string }) =>
                   this.worldMemoryKnownEmpty
                     ? null
-                    : await readTaskMemory(await ownerMemoryWorld(this.env.WORLDS, authority.ownerId)),
+                    : await this.depthRecovery.run("task-memory", async () =>
+                        await readTaskMemory(await ownerMemoryWorld(this.env.WORLDS, authority.ownerId)),
+                      ),
               }),
           moveBrain: slack ? undefined : async (authority, host, brief, model) => {
             const handoff: BrainHandoff = {
@@ -743,6 +790,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               await this.ownerGate(authority.ownerId).admitAgentStart(input),
             ownerGateAdmit: async (input) =>
               await this.ownerGateAdmit(input.ownerId, {
+                ...(input.piPreflight ? { piPreflight: true } : {}),
                 lane: "agent",
                 turnId: input.turnId,
                 conversationId: input.conversationId,
@@ -751,7 +799,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             releaseOwnerGate: async (input) => await this.releaseOwnerGate(input),
             deliverOwnerEvents: async (events) =>
               await this.deferOwnerEvents([...events]),
-            startPiThread: async (input) => await this.startPiThread(input),
+            startPiThread: async (input) => await this.startPiThread(input, input.attempt.attemptGeneration === 1 ? "enqueue" : "direct"),
           },
           caller: {
             ownerId: authority.ownerId,
@@ -805,6 +853,14 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               }
             : {}),
         });
+        if (this.#handoffsPending) {
+          // The caller commits its own receipt when this returns. Avoid a
+          // chain of back-to-back commits starving an arriving user turn.
+          if (++this.#receipts % PI_HANDOFF_BATCH === 0) {
+            this.#receiptTick = this.#receiptTick.then(() => scheduler.wait(15)).catch(() => undefined);
+          }
+          await this.#receiptTick;
+        }
         return { threadId: control.threadId };
       },
       message: async (args, authority, parentTurnId) => {
@@ -925,6 +981,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           admitAgentStart: async (admit) => await this.ownerGate(input.ownerId).admitAgentStart(admit),
           ownerGateAdmit: async (admit) =>
             await this.ownerGateAdmit(admit.ownerId, {
+              ...(admit.piPreflight ? { piPreflight: true } : {}),
               lane: "agent",
               turnId: admit.turnId,
               conversationId: admit.conversationId,
@@ -1066,13 +1123,140 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     };
   }
 
-  async startPiThread(input: PiThreadStart): Promise<void> {
+  #receiptTick: Promise<void> = Promise.resolve();
+  #receipts = 0;
+  readonly #openedAt = Date.now();
+  #nextHandoff = 0;
+  #pumpingHandoffs = false;
+  #handoffsPending: boolean | undefined;
+  readonly #starting = new Map<string, Promise<void>>();
+
+  protected async restorePiHandoffs(): Promise<void> {
+    if (!this.purged() && [...this.ctx.storage.kv.list({ prefix: PI_HANDOFF_PREFIX, limit: 1 })].length) {
+      await this.armAlarmNoLaterThan(Date.now() + 1);
+    }
+  }
+
+  // A spawn tool can be one of dozens in a parallel group. A user turn
+  // cannot interrupt that group until all tools have returned. Acknowledge
+  // a durable inbox, not the heavyweight startup, for initial Pi spawns.
+  protected async drainPiHandoffs(): Promise<void> {
+    if (this.#pumpingHandoffs || this.#handoffsPending === false || this.purged()) return;
+    if (this.#nextHandoff > Date.now()) {
+      await this.armAlarmNoLaterThan(this.#nextHandoff);
+      return;
+    }
+    const page = [...this.ctx.storage.kv.list<PiThreadStart & { queuedAt?: number }>({
+      prefix: PI_HANDOFF_PREFIX, limit: PI_HANDOFF_BATCH,
+    })];
+    if (!page.length) {
+      this.#handoffsPending = false;
+      return;
+    }
+    this.#pumpingHandoffs = true;
+    try {
+      await this.armAlarmNoLaterThan(Date.now() + 2_000);
+      // A root tool might itself be waiting for this helper. Give an
+      // arriving chat one short head start, never wait for it to run.
+      // Charge time from durable enqueue, including restarts and changes
+      // to the page. Older entries with no timestamp are already due.
+      if (this.waitingUserTurns.size && page.every(([, item]) => Date.now() < (item.queuedAt ?? 0) + 500)) return;
+      const results = await Promise.allSettled(page.map(([key]) => this.#handoff(key)));
+      for (const result of results) {
+        if (result.status === "rejected") log("error", "pi_handoff_deferred", { message: errorMessage(result.reason) });
+      }
+    } finally {
+      this.#pumpingHandoffs = false;
+      // A new reporter still needs owner admission, a grant and a model
+      // slot after startup returns. Leave a gap for those and for chat.
+      this.#nextHandoff = Date.now() + 850;
+      if (!this.purged()) await this.armAlarmNoLaterThan(this.#nextHandoff);
+    }
+  }
+
+  // A steer can bring its own thread to the front. Share a single start
+  // with the alarm, including when the steer arrived during that start.
+  async #handoff(key: string): Promise<void> {
+    while (this.#starting.size >= PI_HANDOFF_BATCH && !this.#starting.has(key)) {
+      await Promise.race(this.#starting.values()).catch(() => undefined);
+    }
+    const starting = this.#starting.get(key);
+    if (starting) return await starting;
+    if (this.purged()) return;
+    const input = this.ctx.storage.kv.get<PiThreadStart>(key);
+    if (!input) return;
+    const task = this.#deliverHandoff(key, input).finally(() => this.#starting.delete(key));
+    this.#starting.set(key, task);
+    await task;
+  }
+
+  async #deliverHandoff(key: string, input: PiThreadStart & { queuedAt?: number }): Promise<void> {
+    // A rollback can outlive liveness's grace period. The old worker
+    // closes an unstarted dispatch visibly but cannot delete our inbox.
+    // Never start an already settled or superseded attempt on upgrade.
+    if ((input.queuedAt ?? 0) <= this.#openedAt) {
+      const { threadId, attemptGeneration } = input.attempt;
+      const [thread] = unwrapRpc(await this.ownerGate(input.ownerId).ownerInternal({
+        name: "agentThreads.statuses",
+        args: { ownerGeneration: input.ownerGeneration, threadIds: [threadId] },
+        ownerGeneration: input.ownerGeneration,
+      })) as Array<{ status: string; attemptGeneration: number }>;
+      if (this.purged()) return;
+      if (thread && (thread.attemptGeneration > attemptGeneration ||
+        (thread.attemptGeneration === attemptGeneration && ["completed", "failed", "canceled"].includes(thread.status)))) {
+        await this.updatePiThreadRecord(threadId, (record) => ({
+          ...record,
+          attempts: record.attempts.filter((entry) => entry.attemptGeneration > attemptGeneration),
+          settledThrough: Math.max(record.settledThrough, attemptGeneration),
+        }));
+        this.ctx.storage.kv.delete(key);
+        return;
+      }
+    }
+    try {
+      await this.startPiThread(input, "deliver");
+    } catch (error) {
+      if (this.purged()) return;
+      const current = this.ctx.storage.kv.get<PiThreadRecord>(piThreadKey(input.attempt.threadId));
+      if (!current || current.attempts.some((entry) =>
+        entry.attemptGeneration === input.attempt.attemptGeneration && entry.handedOff
+      )) throw error;
+      await this.settlePiThreadAttempts(current, input.attempt.attemptGeneration, {
+        status: "failed",
+        errorMessage: errorMessage(error),
+      });
+    }
+    if (!this.purged()) this.ctx.storage.kv.delete(key);
+  }
+
+  async startPiThread(input: PiThreadStart, mode: "direct" | "enqueue" | "deliver" = "direct"): Promise<void> {
     const { attempt } = input;
     if (this.purged()) throw new Error("This conversation was deleted.");
     const owner = this.journal.meta().owner_id;
     if (owner && owner !== input.ownerId) {
       throw new Error("This conversation belongs to another account.");
     }
+    const now = Date.now();
+    const started: OwnerEvent = {
+      v: OWNER_EVENT_VERSION,
+      key: attempt.turnId,
+      ownerId: input.ownerId,
+      ownerGeneration: input.ownerGeneration,
+      emittedAt: now,
+      kind: "turn.started",
+      turnId: attempt.turnId,
+      turnKind: "agent",
+      conversationId: input.conversationId,
+      sessionId: attempt.threadId,
+      lane: "agent",
+      source: "agent-thread",
+      threadId: attempt.threadId,
+      attemptGeneration: attempt.attemptGeneration,
+      agentType: "general",
+      execution: input.execution,
+      prompt: input.prompt,
+      createdAt: now,
+    };
     const registered = await this.ctx.blockConcurrencyWhile(async () => {
       let record =
         (await this.ctx.storage.get<PiThreadRecord>(
@@ -1100,11 +1284,28 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           attemptGeneration: attempt.attemptGeneration,
         };
         record = { ...record, attempts: [...record.attempts, open] };
+        if (mode === "enqueue") {
+          // Commit the attempt, the durable startup and the owner dispatch
+          // together. A restart reuses the same Pi submission key.
+          await this.armAlarmNoLaterThan(Date.now() + 1);
+          const debt = await this.queueOwnerEvents([started], {
+            [piThreadKey(attempt.threadId)]: record,
+            [PI_HANDOFF_PREFIX + attempt.turnId]: { ...input, queuedAt: now },
+          });
+          this.#handoffsPending = true;
+          return debt;
+        }
         await this.ctx.storage.put(piThreadKey(attempt.threadId), record);
+      } else if (mode === "enqueue" && this.ctx.storage.kv.get(PI_HANDOFF_PREFIX + attempt.turnId)) {
+        return;
       }
       return { record, open };
     });
     if (!registered) return;
+    if (typeof registered === "string") {
+      this.sendQueuedOwnerEvents(registered, [started]);
+      return;
+    }
     const { record, open } = registered;
     if (open.pausing) {
       await this.settlePiThreadAttempts(record, attempt.attemptGeneration, {
@@ -1146,7 +1347,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       input.prompt,
       contextFor(),
     );
-    const now = Date.now();
     const handed = await this.updatePiThreadRecord(
       attempt.threadId,
       (current) => ({
@@ -1159,28 +1359,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         ),
       }),
     );
-    await this.deferOwnerEvents([
-      {
-        v: OWNER_EVENT_VERSION,
-        key: attempt.turnId,
-        ownerId: input.ownerId,
-        ownerGeneration: input.ownerGeneration,
-        emittedAt: now,
-        kind: "turn.started",
-        turnId: attempt.turnId,
-        turnKind: "agent",
-        conversationId: input.conversationId,
-        sessionId: attempt.threadId,
-        lane: "agent",
-        source: "agent-thread",
-        threadId: attempt.threadId,
-        attemptGeneration: attempt.attemptGeneration,
-        agentType: "general",
-        execution: input.execution,
-        prompt: input.prompt,
-        createdAt: now,
-      },
-    ]);
+    if (mode !== "deliver") await this.deferOwnerEvents([started]);
     if (
       handed?.attempts.find(
         (entry) => entry.attemptGeneration === attempt.attemptGeneration,
@@ -1375,7 +1554,15 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     ) {
       return { accepted: false, reason: "unknown" };
     }
-    const running = record.attempts
+    const pending = record.attempts.at(-1);
+    if (pending && !pending.handedOff && !pending.pausing && !pending.terminal) {
+      await this.#handoff(PI_HANDOFF_PREFIX + pending.turnId);
+    }
+    const latest = pending?.handedOff ? record : this.ctx.storage.kv.get<PiThreadRecord>(piThreadKey(input.threadId));
+    if (latest?.ownerId !== input.ownerId || latest.ownerGeneration !== input.ownerGeneration) {
+      return { accepted: false, reason: "unknown" };
+    }
+    const running = latest.attempts
       .filter((entry) => entry.handedOff && !entry.terminal && !entry.pausing)
       .at(-1);
     if (!running) return { accepted: false, reason: "not_running" };
@@ -2209,7 +2396,11 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     }
     const refresh = (async () => {
       do {
+        // Many helpers starting or finishing together ask once each: the list is read at most once a second.
+        const wait = this.agentsRefreshedAt + AGENTS_REFRESH_MIN_MS - Date.now();
+        if (wait > 0) await scheduler.wait(wait);
         this.agentsRefreshAgain = false;
+        this.agentsRefreshedAt = Date.now();
         await this.refreshAgents();
       } while (this.agentsRefreshAgain);
     })()

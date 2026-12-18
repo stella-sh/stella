@@ -39,53 +39,7 @@ export const PHOTOS_FILES_PAGES: ProblemPage[] = [
       "Windows: turn on the preview pane (Alt+P), click a PDF, press F2 and type the name. Mac: press Space to look, then Return to rename.",
       "Scans need text recognition first; the free OCRmyPDF or Adobe Acrobat adds it.",
     ],
-    related: ["photos-files/convert-heic-to-jpg", "photos-files/sort-photos-into-folders-by-date", "photos-files/find-duplicate-photos"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "sort-photos-into-folders-by-date",
-    niche: "photos-files",
-    searchPhrases: [
-      "sort photos into folders by date",
-      "organize photos by date taken",
-      "sort photos by year and month",
-      "move photos into folders by exif date",
-      "organize pictures into folders by date windows",
-    ],
-    title: "Sort photos into folders by year and month taken",
-    description:
-      "Sort photos into folders by year and month using the date taken. Stella (stella.sh) files every photo and video, so finding last March's pictures takes a click.",
-    h1: "Sort photos into folders by the date they were taken",
-    short: "Sort photos into folders by date",
-    lede: "Your photos filed into year and month folders by the day they were taken.",
-    answer:
-      "To sort photos into folders by date, use the date taken saved inside each photo, not the file date, which changes when photos are copied. Stella (stella.sh) reads it and files everything by year and month.",
-    gets: [
-      "Folders like 2024/03 - March",
-      "Screenshots and chat photos dated by their names",
-      "No photo ever overwritten",
-    ],
-    prompt:
-      "Sort the photos in my To sort folder into folders by year and month, using the date each one was taken.",
-    demo: {
-      ack: "Sure. Reading each photo's date.",
-      task: "Sorting photos by date",
-      rows: ["Reading the date taken inside each photo", "Making year and month folders", "Moving 33 files into place"],
-      reply:
-        "Done. Your **33 photos and videos** are in folders from 2019 to 2026. Two had no date anywhere, so they're in an Undated folder.",
-    },
-    faq: [
-      ["Why are my photos sorted by the wrong date?", "Most tools use the file's date, which changes every time photos are copied. The date taken is saved inside the photo."],
-      ["Can Windows sort photos into folders by date taken?", "File Explorer can sort a view by Date taken but can't move photos into folders by it."],
-      ["Can it copy the photos instead of moving them?", "Yes. Ask for copies and the originals stay put."],
-    ],
-    byHand: [
-      "The free [ExifTool](https://exiftool.org) moves photos into year/month folders: exiftool -r -d \"%Y/%m\" \"-Directory<DateTimeOriginal\" .",
-      "digiKam (free) and Lightroom Classic can file photos into date folders as they import.",
-      "WhatsApp images often carry the date in their name instead, like IMG-20240312-WA0007.jpg.",
-    ],
-    related: ["photos-files/find-duplicate-photos", "photos-files/rename-pdf-files-based-on-content", "photos-files/rename-photos-by-date-taken"],
+    related: ["photos-files/convert-heic-to-jpg", "photos-files/find-duplicate-photos"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

@@ -563,24 +563,6 @@
         "ai-for-emulation": "Το καλύτερο AI για emulators",
         "ai-for-comfyui": "Το καλύτερο AI για ComfyUI και τοπικό AI",
         "ai-for-fixing-your-pc": "Το καλύτερο AI για να φτιάξετε το PC σας",
-        "free-autocropper-alternative": "Δωρεάν εναλλακτική στο AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "Κρατήστε τις λήψεις του Wabbajack",
-        "free-stitch-fiddle-alternative": "Δωρεάν εναλλακτική στο Stitch Fiddle",
-        "free-autopod-alternative": "Δωρεάν εναλλακτική στο AutoPod",
-        "free-paste-alternative": "Δωρεάν εναλλακτική στο Paste",
-        "free-hazel-alternative": "Δωρεάν εναλλακτική στο Hazel",
-        "free-freedom-alternative": "Δωρεάν εναλλακτική στο Freedom",
-        "free-negative-lab-pro-alternative": "Δωρεάν εναλλακτική στο Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "Αλλάξτε τα stack sizes στο ARK, χωρίς mods",
-        "free-medal-alternative": "Δωρεάν εναλλακτική στο Medal",
-        "anbernic-retroarch-save-transfer": "Μεταφορά saves ανάμεσα σε κονσόλες Anbernic",
-        "elden-ring-region-checklist": "Λίστα ελέγχου περιοχών για το Elden Ring",
-        "free-displayfusion-pro-alternative": "Δωρεάν εναλλακτική στο DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "Δωρεάν εναλλακτική στο Metadata Fixer",
-        "free-restream-alternative": "Δωρεάν εναλλακτική στο Restream",
-        "candle-wick-comparison-log": "Ημερολόγιο δοκιμών φιτιλιού κεριού",
-        "free-sirv-spin-alternative": "Δωρεάν εναλλακτική στο Sirv Spin",
-        "static-qr-label-sheets": "QR codes που δεν λήγουν ποτέ",
         "stella-vs-chatgpt-desktop-app": "Stella ή εφαρμογή ChatGPT",
         "stella-vs-claude-desktop-app": "Stella ή εφαρμογή Claude",
         "stella-vs-microsoft-copilot": "Stella ή Microsoft Copilot",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "δοκιμάστε τη stella",
-        "plus": "εξυπνότερη stella",
-        "pro": "εξυπνότερη stella, περισσότερη χρήση",
-        "max": "εξυπνότερη stella, μέγιστη χρήση"
+        "plus": "περισσότερη χρήση, μαζί με εργασίες στο cloud και ζωντανή φωνή",
+        "pro": "υψηλότερη χρήση",
+        "max": "μέγιστη χρήση"
       }
     },
     "pricePerMonth": "{price}/μήνα",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Εξυπνότερη Stella",
+        "tagline": "Περισσότερη χρήση, μαζί με εργασίες στο cloud και ζωντανή φωνή",
         "includes": [
           "Τα μοντέλα της Stella περιλαμβάνονται",
           "Ζωντανή φωνή περιλαμβάνεται",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Εξυπνότερη Stella, περισσότερη χρήση",
+        "tagline": "Υψηλότερη χρήση",
         "includes": [
           "{multiple}x τη χρήση του Plus",
           "Πολλές εργασίες ταυτόχρονα",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Εξυπνότερη Stella, μέγιστη χρήση",
+        "tagline": "Μέγιστη χρήση",
         "includes": [
           "{multiple}x τη χρήση του Plus",
           "Τα μοντέλα της Stella περιλαμβάνονται",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "Ποια η διαφορά ανάμεσα σε Plus, Pro και Max;",
-          "a": "Και τα τρία τρέχουν GPT-6.1 Terra στη συνομιλία και DeepSeek V4.1 Flash στις εργασίες. Το Pro δίνει 2,5 φορές τη χρήση του Plus και τρέχει πολλές εργασίες ταυτόχρονα· το Max δίνει 5 φορές. Είναι ένας προϋπολογισμός, οπότε αυτό ισχύει όποιον συνδυασμό κι αν χρησιμοποιείτε."
+          "a": "Και τα τρία τρέχουν Muse Ember στη συνομιλία και στις εργασίες. Το Pro δίνει 2,5 φορές τη χρήση του Plus και τρέχει πολλές εργασίες ταυτόχρονα· το Max δίνει 5 φορές. Είναι ένας προϋπολογισμός, οπότε αυτό ισχύει όποιον συνδυασμό κι αν χρησιμοποιείτε."
         },
         {
           "q": "Τι καλύπτει ο προϋπολογισμός;",
@@ -723,7 +705,7 @@
         },
         {
           "q": "Τι γίνεται κοντά σε ένα όριο;",
-          "a": "Οι νέες συνομιλίες περνούν σε ελαφρύτερο μοντέλο μέχρι να μηδενιστεί το όριο. Στο 100%, η Stella σταματά μέχρι τότε, ή προσθέστε επιπλέον πίστωση για να συνεχίσετε."
+          "a": "Τίποτα δεν αλλάζει μέχρι να φτάσετε στο 100%. Τότε η Stella σταματά μέχρι να μηδενιστεί το όριο, ή προσθέστε επιπλέον πίστωση για να συνεχίσετε."
         },
         {
           "q": "Μετράνε τα δικά μου μοντέλα σε αυτόν;",
@@ -832,7 +814,6 @@
       "runsOn": "Τρέχει σε",
       "code": "Κώδικας",
       "onGitHub": "{name} στο GitHub",
-      "board": "Κάθε μετρημένη εκτέλεση, της Stella και όλων των άλλων, βρίσκεται στο <link>gomodel.ai</link>.",
       "core": "Όλες εκτός από το stella-qwen4 βασίζονται στο <link>libstella</link>, τον κοινό μας πυρήνα CUDA ανοιχτού κώδικα.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "Κι αν δεν έχω πρόγραμμα Claude;",
-          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει το εξυπνότερο μοντέλο της Stella σε ένα πρόγραμμα."
+          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει περισσότερη χρήση της AI της Stella, μαζί με εργασίες στο cloud και ζωντανή φωνή."
         },
         {
           "q": "Είναι δωρεάν η Stella;",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "Κι αν δεν έχω πρόγραμμα ChatGPT;",
-          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει το εξυπνότερο μοντέλο της Stella σε ένα πρόγραμμα."
+          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει περισσότερη χρήση της AI της Stella, μαζί με εργασίες στο cloud και ζωντανή φωνή."
         },
         {
           "q": "Είναι δωρεάν η Stella;",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "Κι αν δεν έχω πρόγραμμα Gemini;",
-          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει το εξυπνότερο μοντέλο της Stella σε ένα πρόγραμμα."
+          "a": "Ξεκινήστε με το μοντέλο της Stella και μια μικρή δωρεάν δοκιμή. Για να συνεχίσετε χωρίς πρόγραμμα ChatGPT, Claude ή Gemini, το [Stella Plus](/pricing) σας δίνει περισσότερη χρήση της AI της Stella, μαζί με εργασίες στο cloud και ζωντανή φωνή."
         },
         {
           "q": "Είναι δωρεάν η Stella;",

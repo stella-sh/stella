@@ -578,24 +578,6 @@
         "ai-for-emulation": "أفضل ذكاء اصطناعي للمحاكيات",
         "ai-for-comfyui": "أفضل ذكاء اصطناعي لـ ComfyUI والذكاء الاصطناعي المحلي",
         "ai-for-fixing-your-pc": "أفضل ذكاء اصطناعي لإصلاح كمبيوترك",
-        "free-autocropper-alternative": "بديل مجاني لـ AutoCropper",
-        "skyrim-wabbajack-reuse-downloads": "احتفظ بتنزيلات Wabbajack",
-        "free-stitch-fiddle-alternative": "بديل مجاني لـ Stitch Fiddle",
-        "free-autopod-alternative": "بديل مجاني لـ AutoPod",
-        "free-paste-alternative": "بديل مجاني لـ Paste",
-        "free-hazel-alternative": "بديل مجاني لـ Hazel",
-        "free-freedom-alternative": "بديل مجاني لـ Freedom",
-        "free-negative-lab-pro-alternative": "بديل مجاني لـ Negative Lab Pro",
-        "ark-survival-evolved-stack-size-editor": "غيّر أحجام التكديس في ARK، دون تعديلات",
-        "free-medal-alternative": "بديل مجاني لـ Medal",
-        "anbernic-retroarch-save-transfer": "انقل ملفات الحفظ بين أجهزة Anbernic المحمولة",
-        "elden-ring-region-checklist": "قائمة مراجعة لمناطق Elden Ring",
-        "free-displayfusion-pro-alternative": "بديل مجاني لـ DisplayFusion Pro",
-        "free-metadata-fixer-alternative": "بديل مجاني لـ Metadata Fixer",
-        "free-restream-alternative": "بديل مجاني لـ Restream",
-        "candle-wick-comparison-log": "سجل اختبار فتائل الشموع",
-        "free-sirv-spin-alternative": "بديل مجاني لـ Sirv Spin",
-        "static-qr-label-sheets": "رموز QR لا تنتهي صلاحيتها",
         "ai-assistant-for-windows": "مساعد ذكاء اصطناعي ينجز المهام على كمبيوترك",
         "ai-assistant-for-mac": "مساعد ذكاء اصطناعي يستخدم جهاز Mac",
         "ai-assistant-for-linux": "مساعد ذكاء اصطناعي لـ Linux",
@@ -614,9 +596,9 @@
       "planSummary": "{plan} — {price}، {tagline}",
       "planSummaryTaglines": {
         "free": "جرّب Stella",
-        "plus": "Stella أذكى",
-        "pro": "Stella أذكى، استخدام أكثر",
-        "max": "Stella أذكى، أعلى استخدام"
+        "plus": "استخدام أكثر، مع مهام سحابية وصوت مباشر",
+        "pro": "استخدام أعلى",
+        "max": "أعلى استخدام"
       }
     },
     "pricePerMonth": "{price}/شهريًا",
@@ -634,7 +616,7 @@
       },
       "plus": {
         "label": "Plus",
-        "tagline": "Stella أذكى",
+        "tagline": "استخدام أكثر، مع مهام سحابية وصوت مباشر",
         "includes": [
           "نماذج Stella مشمولة",
           "المحادثة الصوتية المباشرة مشمولة",
@@ -646,7 +628,7 @@
       },
       "pro": {
         "label": "Pro",
-        "tagline": "Stella أذكى، استخدام أكثر",
+        "tagline": "استخدام أعلى",
         "includes": [
           "{multiple}x استخدام Plus",
           "شغّل مهام كثيرة في آن واحد",
@@ -660,7 +642,7 @@
       },
       "max": {
         "label": "Max",
-        "tagline": "Stella أذكى، أعلى استخدام",
+        "tagline": "أعلى استخدام",
         "includes": [
           "{multiple}x استخدام Plus",
           "نماذج Stella مشمولة",
@@ -715,7 +697,7 @@
       "items": [
         {
           "q": "ما الفرق بين Plus وPro وMax؟",
-          "a": "الثلاث تشغّل GPT-6.1 Terra في الدردشة وDeepSeek V4.1 Flash في المهام. تمنح Pro استخدامًا يعادل 2.5 ضعف Plus وتشغّل مهام كثيرة في آن واحد؛ وتمنح Max خمسة أضعاف. إنها ميزانية واحدة، فيسري ذلك على أي مزيج تستخدمه."
+          "a": "الثلاث تشغّل Muse Ember في الدردشة والمهام. تمنح Pro استخدامًا يعادل 2.5 ضعف Plus وتشغّل مهام كثيرة في آن واحد؛ وتمنح Max خمسة أضعاف. إنها ميزانية واحدة، فيسري ذلك على أي مزيج تستخدمه."
         },
         {
           "q": "ماذا تغطي الميزانية؟",
@@ -723,7 +705,7 @@
         },
         {
           "q": "ماذا يحدث عند الاقتراب من الحد؟",
-          "a": "تنتقل المحادثات الجديدة إلى نموذج أخف حتى يتجدد الحد. وعند 100%، تتوقف Stella مؤقتًا حتى ذلك الحين، أو أضف رصيدًا إضافيًا لتواصل."
+          "a": "لا يتغير شيء حتى تصل إلى 100%. عندها تتوقف Stella مؤقتًا حتى يتجدد الحد، أو أضف رصيدًا إضافيًا لتواصل."
         },
         {
           "q": "هل تُحتسب نماذجي الخاصة منها؟",
@@ -832,7 +814,6 @@
       "runsOn": "يعمل على",
       "code": "الكود",
       "onGitHub": "{name} على GitHub",
-      "board": "كل تشغيل مقيس، لـ Stella ولغيرها، موجود على <link>gomodel.ai</link>.",
       "core": "كلها باستثناء stella-qwen4 مبنية على <link>libstella</link>، نواة CUDA المشتركة مفتوحة المصدر لدينا.",
       "rows": {
         "imagesr2": {
@@ -2351,7 +2332,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة Claude؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",
@@ -2415,7 +2396,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة ChatGPT؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",
@@ -2479,7 +2460,7 @@
         },
         {
           "q": "ماذا لو لم تكن لديّ خطة Gemini؟",
-          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) نموذج Stella الأذكى في خطة واحدة."
+          "a": "ابدأ على نموذج Stella نفسه بتجربة مجانية صغيرة. ولتواصل دون خطة ChatGPT أو Claude أو Gemini، تمنحك [Stella Plus](/pricing) استخدامًا أكثر لذكاء Stella، مع مهام سحابية وصوت مباشر."
         },
         {
           "q": "هل Stella مجانية؟",

@@ -1,3 +1,5 @@
+import { DepthRecovery } from "./depth-recovery.js";
+import { ArrivingChats } from "../next-message.js";
 import { storageKeks } from "../secret-rotation.js";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
 import { DurableObject } from "cloudflare:workers";
@@ -61,6 +63,7 @@ import { ownerGateStub } from "../rpc-release.js";
 const SEARCH_VOCAB_PAUSE_MS = 250;
 
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
+  protected readonly depthRecovery = new DepthRecovery(() => this.armAlarmNoLaterThan(Date.now() + 1));
   protected firstChatInIsolate = true;
   protected gatewayPreparedInInstance = false;
   protected readonly isolateId = crypto.randomUUID();
@@ -79,6 +82,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   };
   protected queue: Promise<unknown> = Promise.resolve();
   protected readonly waitingUserTurns = new Set<string>();
+  protected readonly arrivingUserChats = new ArrivingChats();
   protected readonly turnExecutions = new Map<
     string,
     TurnExecution<Response>
@@ -136,6 +140,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected agentsView: AgentsView | null = null;
   protected agentsRefresh: Promise<void> | null = null;
   protected agentsRefreshAgain = false;
+  protected agentsRefreshedAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -260,7 +265,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
         await this.restoreLocalLease(localLease);
       } else {
         const orphan = await this.claimOrphanedTurnResume();
-        if (orphan) this.enqueue(orphan.turn, false, { resume: orphan.resume });
+        if (orphan) this.enqueue(orphan.turn, false, { resume: orphan.resume, first: true });
         for (const turn of await this.queuedTurns()) this.enqueue(turn);
       }
       this.wakeTiming = {
@@ -503,9 +508,10 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected abstract enqueue(
     turn: ChatTurnRequest,
     freshAdmission?: boolean,
-    options?: { resume?: boolean },
+    options?: { resume?: boolean; first?: boolean },
   ): void;
   protected abstract queuedTurns(): Promise<ChatTurnRequest[]>;
+  protected abstract waitingReportLabels(): string[];
   protected abstract resolveOwnerForCaller(
     caller: { ownerId: string },
     options?: { refreshGeneration?: boolean },

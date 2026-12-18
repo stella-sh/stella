@@ -5,6 +5,9 @@
 // formats can't look ahead for it. So a remote clip plays from a local copy (opened in pull mode), and an MP3 with no
 // length frame, remote or local, from a copy that has one (mp3-length.ts). macOS (AVPlayer) and Windows (Media
 // Foundation) find these lengths themselves, so they open the source as it is.
+// Ogg (Vorbis, Opus) and WebM audio, which Media Foundation and GStreamer read only with codecs the system may
+// not have, play on Windows and Linux from a WAV copy the engine decodes with Rune's own decoders (`media.audio`,
+// rune-audio). Rune's player on macOS (and the phone's) decodes these itself.
 // `promises` from node:fs, not node:fs/promises: the web build's fs stand-in has no rename or utimes to import by name.
 import { promises as fsp } from "node:fs";
 import { homedir } from "node:os";
@@ -20,8 +23,40 @@ const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const remote = (src: string) => /^https?:\/\//i.test(src);
 const localPath = (src: string) => (src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src);
 
+const FOREIGN = /\.(ogg|oga|opus|webm|weba|mka)$/i;
+const foreignName = (src: string): boolean => {
+  try {
+    return FOREIGN.test(remote(src) ? new URL(src).pathname : src);
+  } catch {
+    return false;
+  }
+};
+const decodesForeign = () => process.platform === "win32" || process.platform === "linux";
+
 export const needsPlayableCopy = (src: string): boolean =>
-  platformCapabilities.localFiles && process.platform === "linux" && (remote(src) || /\.mp3$/i.test(src));
+  platformCapabilities.localFiles &&
+  ((process.platform === "linux" && (remote(src) || /\.mp3$/i.test(src))) || (decodesForeign() && foreignName(src)));
+
+type EngineAudio = (path: string, options: { wav?: string }) => Promise<{ wav?: string }>;
+const engineAudio = (): EngineAudio | undefined =>
+  (globalThis as { stella?: { engine?: { media?: { audio?: EngineAudio } } } }).stella?.engine?.media?.audio;
+
+const looksForeign = (bytes: Uint8Array): boolean =>
+  (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) ||
+  (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3);
+
+/** A WAV of `path` decoded by the engine, kept beside the other copies; `path` when it can't be made. */
+async function decodedCopy(path: string, key: string): Promise<string> {
+  const decode = engineAudio();
+  if (!decode) return path;
+  const wav = join(cacheDir(), `${hash(key)}.decoded.wav`);
+  if (await kept(wav)) return wav;
+  await fsp.mkdir(cacheDir(), { recursive: true, mode: 0o700 });
+  const made = (await decode(path, { wav })).wav;
+  if (!made) return path;
+  void evict(cacheDir(), made);
+  return made;
+}
 
 function cacheDir(): string {
   const userData = process.env.STELLA_RUNE_USER_DATA_DIR?.trim();
@@ -90,6 +125,7 @@ async function kept(path: string): Promise<boolean> {
 async function localCopy(path: string): Promise<string> {
   const st = await fsp.stat(path);
   if (!st.isFile() || st.size > FILE_MAX_BYTES) return path;
+  if (decodesForeign() && foreignName(path)) return decodedCopy(path, `${path}\0${st.size}\0${st.mtimeMs}`);
   const copy = join(cacheDir(), `${hash(`${path}\0${st.size}\0${st.mtimeMs}`)}.mp3`);
   if (await kept(copy)) return copy;
   const fixed = withMp3Length(new Uint8Array(await fsp.readFile(path)));
@@ -147,6 +183,7 @@ async function remoteCopy(src: string): Promise<string> {
     if (fixed) await fsp.writeFile(part, fixed);
     await fsp.rename(part, path);
     void evict(dir, path);
+    if (decodesForeign() && (foreignName(path) || looksForeign(bytes))) return await decodedCopy(path, `${path}\0decoded`).catch(() => path);
     return path;
   } catch {
     return src;

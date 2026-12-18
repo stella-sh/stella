@@ -43,7 +43,7 @@ export const STUDY_PAGES: ProblemPage[] = [
       "On the next page, put each meaning in the same row but the opposite column.",
       "No two-sided printer? Print the odd pages, put the stack back in the tray, then print the even pages.",
     ],
-    related: ["audio/transcribe-voice-memos-to-text", "photos-files/rename-pdf-files-based-on-content"],
+    related: ["photos-files/rename-pdf-files-based-on-content", "ebooks/ao3-to-kindle"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

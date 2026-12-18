@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -131,17 +132,42 @@ const parseJwks = (parts) => {
   return { kids, hybridKids, enforced, problems };
 };
 
+// Cloudflare never lets an applied storage tag change or be reused, so a wrong v19 in any environment can't be repaired.
+const D1_REPLICA_READER_MIGRATION = { tag: "v19", new_sqlite_classes: ["D1ReplicaReader"] };
+
+const d1ReplicaReaderProblems = (config) => {
+  const { tag, new_sqlite_classes: [klass] } = D1_REPLICA_READER_MIGRATION;
+  const exported = fs.readFileSync(path.join(root, "workers/cloud-builder/src/index.ts"), "utf8").includes(klass);
+  return Object.entries({ dev: config, preview: config.previews, ...config.env }).flatMap(([name, target]) => {
+    const migrations = target?.migrations ?? config.migrations ?? [];
+    const tagged = migrations.filter((migration) => migration.tag === tag);
+    const bound = target?.durable_objects?.bindings?.some((b) => b.name === "D1_REPLICA_READERS" && b.class_name === klass && !b.script_name);
+    return [
+      ...(tagged.length === 1 && isDeepStrictEqual(tagged[0], D1_REPLICA_READER_MIGRATION)
+        ? []
+        : [`${name}: migration ${tag} must appear once and be exactly ${JSON.stringify(D1_REPLICA_READER_MIGRATION)}; found ${JSON.stringify(tagged)}. Give any other class the next free tag.`]),
+      ...(migrations.some((migration) => migration.tag !== tag && JSON.stringify(migration).includes(`"${klass}"`))
+        ? [`${name}: only migration ${tag} may name ${klass}.`]
+        : []),
+      ...(bound && exported ? [] : [`${name}: keep the D1_REPLICA_READERS binding to ${klass}, and its export.`]),
+    ];
+  });
+};
+
 const check = (worker, env) => {
   const problems = [];
   const config = readConfig(worker);
   const target = envConfig(config, env);
   if (worker === "cloud-builder") {
+    problems.push(...d1ReplicaReaderProblems(config));
     const migrations = target.migrations ?? config.migrations ?? [];
     const bindings = target.durable_objects?.bindings ?? [];
     const exports = fs.readFileSync(path.join(root, "workers/cloud-builder/src/index.ts"), "utf8");
     for (const [tag, klass, binding] of [
       ["v15", "ThreadHistory", "THREAD_HISTORIES"],
       ["v16", "EventShelf", "EVENT_SHELVES"],
+      ["v17", "DriveCatalog", "DRIVE_CATALOGS"],
+      ["v18", "ArchiveCatalog", "ARCHIVE_CATALOGS"],
     ]) {
       if (!migrations.some(m => m.tag === tag && m.new_sqlite_classes?.includes(klass)) ||
           migrations.some(m => m.deleted_classes?.includes(klass)) ||

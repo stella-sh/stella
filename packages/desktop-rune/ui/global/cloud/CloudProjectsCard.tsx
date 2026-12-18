@@ -151,8 +151,8 @@ function CloudProjectsCardImpl() {
           <text w="full" {...s.settingsRowSublabel}>
             {t("settings.cloudProjects.newProject")}
           </text>
-          <TextField id="cloud-projects-name" value={name} onValueChange={setName} placeholder={t("settings.cloudProjects.projectName")} label={t("settings.cloudProjects.projectName")} hideLabel spellcheck={false} />
-          <TextField id="cloud-projects-remote" value={remoteUrl} onValueChange={setRemoteUrl} onSubmit={() => { if (name.trim() && !busy) void handleCreate(); }} placeholder={t("settings.cloudProjects.repoUrlPlaceholder")} label={t("settings.cloudProjects.repoUrl")} hideLabel spellcheck={false} />
+          <TextField id="cloud-projects-name" value={name} onValueChange={setName} placeholder={t("settings.cloudProjects.projectName")} label={t("settings.cloudProjects.projectName")} hideLabel spellcheck={false} autocorrect={false} />
+          <TextField id="cloud-projects-remote" value={remoteUrl} onValueChange={setRemoteUrl} onSubmit={() => { if (name.trim() && !busy) void handleCreate(); }} placeholder={t("settings.cloudProjects.repoUrlPlaceholder")} label={t("settings.cloudProjects.repoUrl")} hideLabel inputMode="url" spellcheck={false} />
         </col>
         <row {...s.settingsRowControl}>
           <Button size="sm" onPress={() => void handleCreate()} disabled={busy || !name.trim()}>{t("settings.cloudProjects.add")}

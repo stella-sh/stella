@@ -1,3 +1,4 @@
+import { JsonPieces, takesJsonPieces } from "./json-pieces.ts";
 import { buildHeaders, type HeadersLike, type NullableHeaders } from "./headers.ts";
 import { stainlessPlatformHeaders } from "./platform.ts";
 
@@ -275,6 +276,10 @@ export abstract class StainlessClient {
         body = raw as NonNullable<RequestInit["body"]>;
       } else if (typeof raw === "string" && buildHeaders([options.headers]).values.has("content-type")) {
         body = raw;
+      } else if (takesJsonPieces(this.fetch)) {
+        // Written while it is sent, so a large request is never also one string.
+        body = new JsonPieces(raw) as unknown as NonNullable<RequestInit["body"]>;
+        bodyHeaders = { "content-type": "application/json" };
       } else {
         body = JSON.stringify(raw);
         bodyHeaders = { "content-type": "application/json" };
@@ -331,7 +336,8 @@ export abstract class StainlessClient {
   protected async makeRequest(options: FinalRequestOptions, retriesRemaining: number | null): Promise<RawResponse> {
     const maxRetries = options.maxRetries ?? this.maxRetries;
     const remaining = retriesRemaining ?? maxRetries;
-    const { url, init, timeout } = await this.buildRequest(options, maxRetries - remaining);
+    const { url, timeout, ...built } = await this.buildRequest(options, maxRetries - remaining);
+    let init: RequestInit | undefined = built.init;
     if (options.signal?.aborted) throw this.errors.userAbort(options.signal);
 
     const controller = new AbortController();
@@ -340,7 +346,11 @@ export abstract class StainlessClient {
     const timer = setTimeout(abort, timeout);
     let response: Response | Error;
     try {
-      response = await this.fetch.call(undefined, url, { ...init, signal: controller.signal });
+      const sending = this.fetch.call(undefined, url, { ...init, signal: controller.signal });
+      // Nothing here needs the serialized body while the response is on its way, which can take minutes.
+      init = undefined;
+      delete (built as { init?: RequestInit }).init;
+      response = await sending;
     } catch (error) {
       response = castToError(error);
     } finally {

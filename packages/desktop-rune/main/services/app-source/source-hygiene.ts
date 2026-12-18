@@ -103,7 +103,7 @@ export const sweepDeadGitLocks = async (sourceAppDir: string, log?: SyncLog): Pr
   return { removed, held };
 };
 
-/** A new <common git dir>/stella-set-aside/<time>/ (kept 30 days by the app-source service's sweep). */
+/** A new <common git dir>/stella-set-aside/<time>/ (kept: the app-source service's sweepSetAside deletes only old ones, and only once they take much room). */
 export const setAsideRoot = async (sourceAppDir: string): Promise<string> => {
   const dirs = await gitDirsOf(sourceAppDir);
   const base = dirs ? dirs.commonDir : path.join(sourceAppDir, ".git");

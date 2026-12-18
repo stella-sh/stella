@@ -48,7 +48,6 @@ export const engines = {
     runsOn: "Runs on",
     code: "Code",
     onGitHub: "{name} on GitHub",
-    board: "Every measured run, Stella’s and everyone else’s, is on <link>gomodel.ai</link>.",
     core: "All but stella-qwen4 build on <link>libstella</link>, our shared open-source CUDA core.",
     rows: Object.fromEntries(ENGINE_INDEX.map((row) => [row.id, { kind: row.kind, platforms: row.platforms }])),
   },
