@@ -1835,7 +1835,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       for (const shaping of shapings.values()) void shaping.then((done) => done.release(), () => undefined);
       shapings.clear();
     };
-    const upstreamMaxOutputTokens = (await peekShaped(served)).shaped.maxOutputTokens;
+    const firstShaping = peekShaped(served);
+    // The summary's read served the first host's shaping too; hedges and fallbacks read the body anew.
+    void firstShaping.finally(() => relayBody.forget()).catch(() => undefined);
+    const upstreamMaxOutputTokens = (await firstShaping).shaped.maxOutputTokens;
 
     const tierCeiling = config.tierCeilings.get(limitsAudience);
     if (
@@ -2946,6 +2949,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     });
   } finally {
     releaseShapings();
+    relayBody.forget();
     if (held && !heldSettled) {
       const reservation = held;
       const settlement: RelaySettlement = terminalSettlement ?? {

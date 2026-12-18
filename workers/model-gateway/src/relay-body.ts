@@ -15,7 +15,15 @@ export type RelayBody = {
   /** Byte length when it is known before reading. */
   readonly byteLength: number | null;
   read(): Promise<Uint8Array>;
+  /**
+   * Lets go of the bytes kept from the first read. Until then reads reuse them, so the summary and the
+   * first host's shaping cost one read between them; later reads (hedges, fallbacks, retries) read anew.
+   */
+  forget(): void;
 };
+
+/** Bodies up to this size ride along with the call instead of being read back: no round trip at all. */
+export const INLINE_BODY_MAX_BYTES = 256 * 1024;
 
 /** A body read from the request itself (a relay run by the Worker that received it): read once and kept. */
 export const relayBodyFromRequest = (request: Request): RelayBody => {
@@ -24,25 +32,45 @@ export const relayBodyFromRequest = (request: Request): RelayBody => {
   return {
     byteLength: Number.isFinite(declared) && declared > 0 ? declared : null,
     read: () => (bytes ??= readBodyBytes(request)),
+    // The Worker that received the request holds it anyway.
+    forget: () => undefined,
   };
 };
 
-/** A body the owner gate reads back from the Worker that received it, each time it parses it. */
+const asBytes = (bytes: ArrayBuffer | Uint8Array): Uint8Array =>
+  bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+
+/**
+ * A body the owner gate reads back from the Worker that received it. A small body comes along with
+ * the call (`inline`); either way the first bytes are kept until `forget`, then every read goes back
+ * to the Worker.
+ */
 export const relayBodyFromCaller = (
   byteLength: number,
   read: () => Promise<ArrayBuffer | Uint8Array>,
-): RelayBody => ({
-  byteLength,
-  read: async () => {
-    const bytes = await read();
-    return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  },
-});
+  inline?: ArrayBuffer | Uint8Array | null,
+): RelayBody => {
+  let kept: Promise<Uint8Array> | undefined = inline ? Promise.resolve(asBytes(inline)) : undefined;
+  let forgotten = false;
+  return {
+    byteLength,
+    read: () => {
+      if (kept) return kept;
+      const fresh = read().then(asBytes);
+      if (!forgotten) kept = fresh;
+      return fresh;
+    },
+    forget: () => {
+      forgotten = true;
+      kept = undefined;
+    },
+  };
+};
 
 /** A body that arrived whole (an older Worker): held for the call, as before. */
 export const relayBodyFromBytes = (bytes: ArrayBuffer | Uint8Array | null): RelayBody => {
   const view = bytes === null ? new Uint8Array(0) : bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  return { byteLength: view.byteLength, read: async () => view };
+  return { byteLength: view.byteLength, read: async () => view, forget: () => undefined };
 };
 
 /**

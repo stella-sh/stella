@@ -290,6 +290,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     headers: Array<[string, string]>;
     bodyBytes: number;
     readBody: () => Promise<ArrayBuffer>;
+    /** A small body (up to INLINE_BODY_MAX_BYTES) sent along, so it is never read back. */
+    body?: ArrayBuffer | null;
     verified: VerifiedRelayContext;
   }): Promise<Response> {
     const request = new Request(input.url, {
@@ -299,7 +301,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return this.dispatchRelayRequest(
       request,
       input.verified,
-      relayBodyFromCaller(input.bodyBytes, () => input.readBody()),
+      relayBodyFromCaller(input.bodyBytes, () => input.readBody(), input.body),
     );
   }
 
