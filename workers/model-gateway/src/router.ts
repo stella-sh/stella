@@ -63,7 +63,7 @@ import {
   type OwnerEnforcementAdmission,
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
-import type { RelayBody } from "./relay-body.js";
+import { INLINE_BODY_MAX_BYTES, type RelayBody } from "./relay-body.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -510,6 +510,7 @@ const handleRelay = async (
             ...relayed,
             bodyBytes: body?.byteLength ?? 0,
             readBody: async () => body ?? new ArrayBuffer(0),
+            ...(body && body.byteLength <= INLINE_BODY_MAX_BYTES ? { body } : {}),
           });
         } catch (error) {
           if (!isMissingRpcMethod(error, "relayVerifiedBody")) throw error;
