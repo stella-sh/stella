@@ -631,7 +631,6 @@
         "tagline": "Wyższe użycie",
         "includes": [
           "{multiple}× więcej użycia niż Plus",
-          "Wiele zadań naraz",
           "Modele Stelli w cenie",
           "Głos na żywo w cenie",
           "Obrazy, wideo, muzyka i 3D w cenie",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Czym różnią się Plus, Pro i Max?",
-          "a": "Wszystkie trzy używają Muse Ember w czacie i w zadaniach. Pro daje 2,5 raza więcej użycia niż Plus i uruchamia wiele zadań naraz; Max daje 5 razy więcej. To jeden budżet, więc działa to przy każdym sposobie korzystania."
+          "a": "Wszystkie trzy używają Muse Ember w czacie i w zadaniach. Pro daje 2,5 raza więcej użycia niż Plus; Max daje 5 razy więcej. To jeden budżet, więc działa to przy każdym sposobie korzystania."
         },
         {
           "q": "Co obejmuje budżet?",

@@ -631,7 +631,6 @@
         "tagline": "Suurempi käyttö",
         "includes": [
           "{multiple}x Plussan käyttömäärä",
-          "Useita tehtäviä yhtä aikaa",
           "Stellan mallit sisältyvät",
           "Reaaliaikainen ääni sisältyy",
           "Kuvat, video, musiikki ja 3D sisältyvät",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Mitä eroa on Plussalla, Prolla ja Maxilla?",
-          "a": "Kaikki kolme käyttävät Muse Emberiä sekä keskusteluissa että tehtävissä. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
+          "a": "Kaikki kolme käyttävät Muse Emberiä sekä keskusteluissa että tehtävissä. Pro antaa 2,5 kertaa Plussan käyttömäärän; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
         },
         {
           "q": "Mitä budjetti kattaa?",

@@ -631,7 +631,6 @@
         "tagline": "Højere forbrug",
         "includes": [
           "{multiple}x forbruget i Plus",
-          "Kør mange opgaver på én gang",
           "Stellas modeller inkluderet",
           "Live-stemme inkluderet",
           "Billeder, video, musik og 3D inkluderet",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Hvad er forskellen på Plus, Pro og Max?",
-          "a": "Alle tre kører Muse Ember i både chatten og opgaver. Pro giver 2,5 gange forbruget i Plus og kører mange opgaver på én gang; Max giver 5 gange. Det er ét budget, så det gælder uanset hvordan du blander."
+          "a": "Alle tre kører Muse Ember i både chatten og opgaver. Pro giver 2,5 gange forbruget i Plus; Max giver 5 gange. Det er ét budget, så det gælder uanset hvordan du blander."
         },
         {
           "q": "Hvad dækker budgettet?",

@@ -631,7 +631,6 @@
         "tagline": "Høyere bruk",
         "includes": [
           "{multiple}x bruken i Plus",
-          "Kjør mange oppgaver samtidig",
           "Stellas modeller inkludert",
           "Direktestemme inkludert",
           "Bilde, video, musikk og 3D inkludert",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Hva er forskjellen på Plus, Pro og Max?",
-          "a": "Alle tre kjører Muse Ember i både samtaler og oppgaver. Pro gir 2,5 ganger bruken i Plus og kjører mange oppgaver samtidig; Max gir 5 ganger. Det er ett budsjett, så det gjelder uansett hvordan du fordeler det."
+          "a": "Alle tre kjører Muse Ember i både samtaler og oppgaver. Pro gir 2,5 ganger bruken i Plus; Max gir 5 ganger. Det er ett budsjett, så det gjelder uansett hvordan du fordeler det."
         },
         {
           "q": "Hva dekker budsjettet?",

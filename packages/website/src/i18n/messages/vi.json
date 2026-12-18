@@ -631,7 +631,6 @@
         "tagline": "Dùng cao hơn",
         "includes": [
           "Mức sử dụng gấp {multiple} lần Plus",
-          "Chạy nhiều tác vụ cùng lúc",
           "Đã gồm các mô hình của Stella",
           "Đã gồm giọng nói trực tiếp",
           "Đã gồm hình ảnh, video, nhạc và 3D",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Plus, Pro và Max khác nhau thế nào?",
-          "a": "Cả ba đều chạy Muse Ember cho cả trò chuyện lẫn tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
+          "a": "Cả ba đều chạy Muse Ember cho cả trò chuyện lẫn tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
         },
         {
           "q": "Ngân sách chi trả cho những gì?",

@@ -79,7 +79,7 @@ export const pricing = {
     items: [
       {
         q: "What's the difference between Plus, Pro and Max?",
-        a: "All three run Muse Ember in chat and tasks. Pro gives 2.5 times Plus's usage and runs many tasks at once; Max gives 5 times. It's one budget, so that holds whatever mix you use.",
+        a: "All three run Muse Ember in chat and tasks. Pro gives 2.5 times Plus's usage; Max gives 5 times. It's one budget, so that holds whatever mix you use.",
       },
       {
         q: "What does the budget cover?",

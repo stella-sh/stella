@@ -631,7 +631,6 @@
         "tagline": "Daha yüksek kullanım",
         "includes": [
           "Plus'ın {multiple} katı kullanım",
-          "Aynı anda birçok görev çalıştır",
           "Stella modelleri dahil",
           "Canlı ses dahil",
           "Görsel, video, müzik ve 3D dahil",
@@ -697,7 +696,7 @@
       "items": [
         {
           "q": "Plus, Pro ve Max arasındaki fark ne?",
-          "a": "Üçü de hem sohbette hem görevlerde Muse Ember çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar ve aynı anda birçok görev çalıştırır; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
+          "a": "Üçü de hem sohbette hem görevlerde Muse Ember çalıştırır. Pro, Plus'ın 2,5 katı kullanım sunar; Max 5 katını sunar. Tek bütçe olduğu için bu, hangi karışımı kullanırsan kullan geçerlidir."
         },
         {
           "q": "Bütçe neleri kapsar?",
