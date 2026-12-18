@@ -643,6 +643,7 @@ struct Lit {
 
 struct Gpu {
     key: DeviceKey,
+    device: rune_gpu::Device,
     format: rune_gpu::TextureFormat,
     fx: FxRenderer,
     lights: HashMap<u32, Lit>,
@@ -1519,11 +1520,19 @@ impl Compositor<Win> for Comp {
     }
 
     /// The blur atlas goes back to what the last frame's glass took: a popover's or a wider
-    /// panel's had grown it, and it only ever grows by itself.
-    fn trim(&mut self, device: &rune_gpu::Device) {
-        if let Some(gpu) = &mut self.gpu {
-            gpu.fx.trim(device);
+    /// panel's had grown it, and it only ever grows by itself. A window nobody sees, or a memory
+    /// warning, also drops the caches.
+    fn trim_caches(&mut self, trim: rune::CacheTrim) -> bool {
+        let all = !matches!(trim, rune::CacheTrim::Active | rune::CacheTrim::Rest { all: false });
+        let Some(Gpu { device, fx, lights, .. }) = &mut self.gpu else { return false };
+        fx.trim(device);
+        if all {
+            fx.give_back();
+            for lit in lights.values_mut() {
+                lit.renderer.give_back();
+            }
         }
+        true
     }
 
     fn release_gpu(&mut self) {
@@ -2344,7 +2353,7 @@ impl Compositor<Win> for Comp {
                     view_formats: &[],
                 })
                 .create_view(&Default::default());
-            self.gpu = Some(Gpu { key, format: f.format, fx, lights: HashMap::new(), blit: None, clear });
+            self.gpu = Some(Gpu { key, device: device.clone(), format: f.format, fx, lights: HashMap::new(), blit: None, clear });
         }
         let Some(gpu) = self.gpu.as_mut() else { return };
         gpu.fx.set_srgb_blend(f.srgb_blend());
