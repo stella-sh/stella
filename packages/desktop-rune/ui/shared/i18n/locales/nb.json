@@ -1590,7 +1590,6 @@
         "cloud": "Sky inkludert, så oppgaver fortsetter med datamaskinen av",
         "proUsage": "2,5x bruken i Plus",
         "maxUsage": "5x bruken i Plus",
-        "manyTasks": "Kjør mange oppgaver samtidig",
         "trial": "Engangsbeløp til utprøving",
         "gpu": "Leie av GPU i skyen",
         "pooled": "Lei en GPU i skyen når det er ledig kapasitet. Hvert sekund belastes til leverandørens pris, først fra abonnementets felles budsjett og deretter fra eventuell forhåndsbetalt saldo."

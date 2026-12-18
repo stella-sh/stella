@@ -1590,7 +1590,6 @@
         "cloud": "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
         "proUsage": "2,5x användningen i Plus",
         "maxUsage": "5x användningen i Plus",
-        "manyTasks": "Kör många uppgifter samtidigt",
         "trial": "Engångsbelopp för provanvändning",
         "gpu": "Hyra av GPU i molnet",
         "pooled": "Hyr en GPU i molnet när det finns ledig kapacitet. Varje sekund debiteras till leverantörens pris, först från abonnemangets gemensamma budget och sedan från eventuellt förbetalt saldo."

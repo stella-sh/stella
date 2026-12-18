@@ -1598,7 +1598,6 @@
         "cloud": "Cloud inclus, pour que les tâches continuent ordinateur éteint",
         "proUsage": "2,5 fois l'utilisation de Plus",
         "maxUsage": "5 fois l'utilisation de Plus",
-        "manyTasks": "Lancez de nombreuses tâches à la fois",
         "trial": "Crédit d’essai unique",
         "gpu": "Location de GPU dans le cloud",
         "pooled": "Louez des GPU dans le cloud selon les disponibilités. Chaque seconde est facturée au tarif du fournisseur, d’abord sur le budget commun du forfait, puis sur le crédit prépayé disponible."

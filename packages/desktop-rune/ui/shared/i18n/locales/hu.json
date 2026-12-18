@@ -1590,7 +1590,6 @@
         "cloud": "Felhő benne van, így a feladatok kikapcsolt géppel is futnak tovább",
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
-        "manyTasks": "Sok feladat futtatása egyszerre",
         "trial": "Egyszeri próbakeret",
         "gpu": "Felhőalapú GPU bérlése",
         "pooled": "Szabad kapacitás esetén GPU-t bérelhetsz a felhőben. A szolgáltató másodpercenkénti díját először a csomagod közös keretéből, majd a rendelkezésre álló előre fizetett egyenlegedből vonjuk le."
