@@ -192,7 +192,11 @@ export async function deliver(
   if (!body.ok) return empty(body.status);
   const { platform } = body.value;
   if (platform !== "desktop" && platform !== "phone") return empty(400);
-  const session = await resolve(new Headers({ authorization: auth }));
+  // The caller's own address, as on every other auth route, so session lookups keep per-client rate limits.
+  const forwarded = new Headers({ authorization: auth });
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) forwarded.set("cf-connecting-ip", ip);
+  const session = await resolve(forwarded);
   if (!session.ok) return empty(session.status === 401 ? 401 : 503);
   const record = await session.json<{
     user?: {
