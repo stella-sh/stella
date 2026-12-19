@@ -11,6 +11,8 @@ export type StellaMemory = {
   enabled: boolean;
   main?: string;
   rules?: string;
+  /** When the user last erased Memory (ms); conversations from before it stay. */
+  erasedAt?: number;
 };
 
 export type StellaAccount = { signedIn: false } | { signedIn: true; standing?: AccountStanding };

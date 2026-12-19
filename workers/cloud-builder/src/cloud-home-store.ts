@@ -475,6 +475,7 @@ export class CloudHomeStore {
   async getMemoryContext(): Promise<{
     preference: CloudMemoryPreference;
     legacyMemoryPending?: boolean;
+    erasedAt?: number;
   }> {
     const raw = await this.control("memory.context", {});
     const preference = parseMemoryPreference(raw);
@@ -485,9 +486,14 @@ export class CloudHomeStore {
       raw && typeof raw === "object" && "legacyMemoryPending" in raw && typeof (raw as { legacyMemoryPending?: unknown }).legacyMemoryPending === "boolean"
         ? (raw as { legacyMemoryPending: boolean }).legacyMemoryPending
         : undefined;
+    const erasedAt =
+      raw && typeof raw === "object" && "erasedAt" in raw && Number.isSafeInteger((raw as { erasedAt?: unknown }).erasedAt)
+        ? (raw as { erasedAt: number }).erasedAt
+        : undefined;
     return {
       preference,
       ...(legacyMemoryPending !== undefined ? { legacyMemoryPending } : {}),
+      ...(erasedAt !== undefined ? { erasedAt } : {}),
     };
   }
 
