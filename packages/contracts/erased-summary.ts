@@ -8,6 +8,9 @@ export const ERASED_SUMMARY_NOTICE = `${CONTEXT_HANDOFF_PREFIX}\n\n<handoff_note
 
 export const isErasedSummaryNotice = (text: string): boolean => text.startsWith(ERASED_SUMMARY_NOTICE);
 
+/** The same for a conversation nothing was erased from, when the computer that carried it on never sent its summary. */
+export const CATCH_UP_NOTICE = `${CONTEXT_HANDOFF_PREFIX}\n\n<handoff_notes>\nThere are no notes about the earlier part of this conversation: it went on at a computer, and what was said there is too long to bring over.\n</handoff_notes>`;
+
 const SUMMARY_GAP = "\n\nMore was said after these notes, up to message #";
 
 /**

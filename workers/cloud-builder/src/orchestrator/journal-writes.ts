@@ -938,11 +938,13 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
   }
 
-  /** One attempt at writing an erased conversation's notes up to a message again; each such place allows two. */
+  /** One attempt at writing the notes up to a message again; each such place allows two. */
   protected async claimSummaryRebuild(through: string): Promise<boolean> {
     return await this.ctx.storage.transaction(async (txn) => {
-      const saved = await txn.get<ErasedRecord>(ERASED_SPAN_KEY);
-      if (!saved?.span || !saved.checked || saved.epoch !== this.journal.meta().epoch) return false;
+      const { epoch } = this.journal.meta();
+      const found = await txn.get<ErasedRecord>(ERASED_SPAN_KEY);
+      const saved = epoch > 1 ? found : (found ?? { epoch, span: null, checked: true, cleanedAt: 0 });
+      if (!saved?.checked || saved.epoch !== epoch) return false;
       const used = (saved.through ?? "") === through ? (saved.rebuilds ?? 0) : 0;
       if (used >= SUMMARY_REBUILD_ATTEMPTS) return false;
       await txn.put(ERASED_SPAN_KEY, { ...saved, rebuilds: used + 1, through });

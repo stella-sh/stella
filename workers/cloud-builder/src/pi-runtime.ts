@@ -146,7 +146,7 @@ import {
   type JournalMessage,
   type JournalStart,
 } from "@stella/agent/stella/journal-sync";
-import { capErasedCatchUp, fitForHandover } from "@stella/agent/stella/handover";
+import { capCatchUp, fitForHandover } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import { sameBaseModel } from "@stella/agent/engine/selection";
@@ -3200,6 +3200,7 @@ export class PiConversationRuntime {
     const state = await harness.snapshot(JournalSyncDoc, root.id, context);
     const start = await journalImportAfter(state, () => this.#options.journalStart());
     let after = start.after;
+    let written = 0;
     const ran = new Map<string, boolean>();
     for (;;) {
       const page = await read(after);
@@ -3207,7 +3208,7 @@ export class PiConversationRuntime {
       for (const record of page.records) {
         const safeguard = record.kind === "card" ? parseSafeguardCard(record.card) : null;
         if (safeguard) {
-          await importJournal(harness, root, messages, record.seq - 1, context, start.seed);
+          written += await importJournal(harness, root, messages, record.seq - 1, context, start.seed);
           messages = [];
           await this.#applySafeguardCard(harness, root, safeguard, record.seq, context);
           continue;
@@ -3259,10 +3260,10 @@ export class PiConversationRuntime {
         messages.push({ seq: record.seq, turnId: record.turnId, role: record.role, hidden: record.hidden === true, message });
       }
       const through: number = page.records.at(-1)?.seq ?? after;
-      await importJournal(harness, root, messages, through, context, start.seed);
+      written += await importJournal(harness, root, messages, through, context, start.seed);
       if (page.complete || through <= after) {
         await this.#adoptCheckpoint(harness, root, context);
-        if (through > start.after) await this.#capErasedCatchUp(root, start.after, context);
+        if (written > 0) await this.#capCatchUp(root, start.after, context);
         return through;
       }
       after = through;
@@ -3331,12 +3332,12 @@ export class PiConversationRuntime {
     return { ...(model ? { model } : {}), ...(switchTo ? { switchTo } : {}) };
   }
 
-  async #capErasedCatchUp(root: Conversation, after: number, context: Context): Promise<void> {
+  async #capCatchUp(root: Conversation, after: number, context: Context): Promise<void> {
     try {
-      if (!(await this.#options.erased?.())) return;
+      const erased = (await this.#options.erased?.()) === true;
       const model = (await root.agent(context)).model;
-      const capped = await capErasedCatchUp({ conversation: root, after, window: model ? this.#windowOf(model) : 0, context });
-      if (capped) this.#options.log("erased_catch_up_capped", capped);
+      const capped = await capCatchUp({ conversation: root, erased, after, window: model ? this.#windowOf(model) : 0, context });
+      if (capped) this.#options.log("catch_up_capped", { ...capped, erased });
     } catch (error) {
       this.#options.report(error);
     }
