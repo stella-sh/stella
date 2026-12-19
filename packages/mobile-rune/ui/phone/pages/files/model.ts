@@ -4,6 +4,7 @@ import { conversationViewRelPath, viewDataPath } from "@stella/views/paths";
 import type { FileEntry } from "@/features/workspace-display/files-index";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { chatAttachmentDisplayName } from "@stella/contracts/chat-attachments";
+import type { DriveLocalOnlyEntry } from "@/features/cloud/drive-local-only";
 import { FILE_CATEGORIES, fileKinds, folderOfPath, type FileCategory } from "@stella/contracts/file-categories";
 
 // packages/mobile's FilesPage model: what a file is called and what type it is, where it came
@@ -64,6 +65,11 @@ export type FileRow = {
   local: FileEntry | null;
   /** The view it is, when it is one (it opens from the view index, not as a file). */
   view: IndexedView | null;
+  /**
+   * A Drive file over the plan's per-file limit: it never uploaded and stays on the computer named, which streams it
+   * while it's on (it opens as a Drive file; the server answers why when it can't).
+   */
+  held: DriveLocalOnlyEntry | null;
 };
 
 const payloadType = (payload: DisplayTabPayload): FileCategory => {
@@ -121,6 +127,7 @@ const row = (
     payload,
     local,
     view: null,
+    held: null,
   };
 };
 
@@ -141,6 +148,7 @@ const viewRow = (view: IndexedView): FileRow => ({
   payload: null,
   local: null,
   view,
+  held: null,
 });
 
 const samePath = (path: string): string => path.replace(/\\/gu, "/");
@@ -176,8 +184,10 @@ export function fileRows(
   views: readonly IndexedView[] = [],
   indexed: readonly IndexedView[] = [],
   liveDriveReady = false,
+  held: readonly DriveLocalOnlyEntry[] = [],
 ): FileRow[] {
   const inDrive = new Set(drive.map((file) => file.path));
+  const heldPaths = new Set(held.map((file) => file.path));
   const rows: FileRow[] = views.map(viewRow);
   const viewFiles = viewFilePaths(indexed);
   const isIndexedCopy = (path: string | null | undefined): boolean => Boolean(path) && viewFiles.has(samePath(path!));
@@ -185,7 +195,7 @@ export function fileRows(
     const cloud = entry.payload?.cloudDrivePath;
     const owner = entry.payload?.cloudDriveOwner ?? null;
     // Account Drive files come authoritatively from `drive.files`; never resurface deleted Drive artifacts as ghosts.
-    if (cloud && !owner && (inDrive.has(cloud) || liveDriveReady)) continue;
+    if (cloud && !owner && (inDrive.has(cloud) || heldPaths.has(cloud) || liveDriveReady)) continue;
     if (isIndexedCopy(entry.filePath) || isIndexedCopy(cloud)) continue;
     rows.push(row(`local:${entry.id}`, entry.title, entry.filePath ?? "", cloud ?? null, owner, false, null, entry.createdAt, entry.payload, entry));
   }
@@ -196,7 +206,18 @@ export function fileRows(
     // A chat upload by the name it was attached with, not its stored one ("1f0f19f4-photo.png").
     rows.push(row(`drive:${file.path}`, chatAttachmentDisplayName(file.path, file.name), file.path, file.path, null, true, file.updatedAt, file.updatedAt, payload, null));
   }
-  const contentTypes = new Map(drive.map((file) => [file.path, file.contentType]));
+  for (const file of held) {
+    // Listed in the Drive after all (the limit was raised and it uploaded): the Drive's row stands.
+    if (inDrive.has(file.path) || isIndexedCopy(file.path)) continue;
+    const entry = cloudDriveEntry({ path: file.path, name: file.name, sizeBytes: file.sizeBytes, contentType: file.contentType }, file.modifiedAt);
+    const payload = { ...entry.payload, cloudDrivePath: file.path } as DisplayTabPayload;
+    const heldRow = row(`held:${file.path}`, file.name, file.path, file.path, null, false, null, file.modifiedAt, payload, null);
+    // It is on that computer, not in the cloud.
+    heldRow.bucket = "computer";
+    heldRow.held = file;
+    rows.push(heldRow);
+  }
+  const contentTypes = new Map([...held, ...drive].map((file) => [file.path, file.contentType]));
   const files = rows.filter((r) => !r.view);
   const kinds = fileKinds(
     files.map((r) => {

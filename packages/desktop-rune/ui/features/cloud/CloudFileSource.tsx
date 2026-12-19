@@ -179,7 +179,8 @@ export const readDriveFile = async (path: string, maxBytes: number, owner?: Driv
     reads.set(key, kept);
     return await kept.value;
   }
-  const value = download(link.url, maxBytes, isLinkedFilePath(path));
+  // A live link (a file linked from a computer, or one too large for the plan) streams from that computer.
+  const value = download(link.url, maxBytes, isLinkedFilePath(path) || link.version.startsWith("live:"));
   keepRead(key, value);
   return await value;
 };

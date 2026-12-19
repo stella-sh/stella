@@ -7,6 +7,17 @@ import { useLocalMediaFailure, type LocalMediaNoun } from "./use-local-media-fai
 const filenameOf = (filePath: string): string =>
   filePath.split(/[\\/]/).pop() ?? filePath;
 
+/**
+ * The server's own sentence when a Drive file opens only from the computer holding it (a linked file, or one over the
+ * plan's per-file limit) and that computer is offline or can't stream it: it names the file, the computer and why.
+ */
+const SAYS_WHY = new Set(["linked_file_offline", "drive_file_too_large"]);
+const serverReason = (error: unknown): string | null => {
+  if (!error || typeof error !== "object") return null;
+  const { reason, message } = error as { reason?: unknown; message?: unknown };
+  return typeof reason === "string" && SAYS_WHY.has(reason) && typeof message === "string" && message.trim() ? message.trim() : null;
+};
+
 export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
   const source = useContext(DisplayFileSourceContext);
   const remote = source?.mediaUrl ?? null;
@@ -34,9 +45,9 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
       (url) => {
         if (live) setResolved({ key, url, failure: null });
       },
-      () => {
+      (error: unknown) => {
         if (live) {
-          setResolved({ key, url: null, failure: translateNow("shell.display.media.couldntLoad", { name: filenameOf(filePath) }) });
+          setResolved({ key, url: null, failure: serverReason(error) ?? translateNow("shell.display.media.couldntLoad", { name: filenameOf(filePath) }) });
         }
       },
     );

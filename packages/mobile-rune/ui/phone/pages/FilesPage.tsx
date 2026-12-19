@@ -10,6 +10,8 @@ import { useSearchDriveFiles } from "@/features/workspace-display/work-files";
 import { openInList } from "@/shell/workspace-stage/viewer-siblings";
 import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
 import { deleteFromDrive, driveFilePath, driveFolderPath } from "@/features/cloud/drive-trash";
+import { useDriveLocalOnlyFiles, type DriveLocalOnlyEntry } from "@/features/cloud/drive-local-only";
+import { formatDriveFileLimit } from "@stella/contracts/drive-local-only";
 import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
@@ -94,6 +96,18 @@ function useNearScreen(index: number): boolean {
   return near || seen;
 }
 
+type Translate = ReturnType<typeof useT>;
+/** Where a Drive file too large for the plan is: "On Studio PC only" (desktop Files' wording). */
+const heldLabel = (t: Translate, held: DriveLocalOnlyEntry): string =>
+  held.here ? t("shell.files.localOnlyHereMeta") : t("shell.files.localOnlyMeta", { device: held.deviceName || t("shell.files.localOnlyDevice") });
+/** Why it is only there (desktop Files' hover text). */
+const heldReason = (t: Translate, held: DriveLocalOnlyEntry): string => {
+  const device = held.deviceName || t("shell.files.localOnlyDevice");
+  const limit = held.limitBytes ? formatDriveFileLimit(held.limitBytes) : null;
+  if (held.here) return limit ? t("shell.files.localOnlyHereTitle", { limit }) : t("shell.files.localOnlyHereTitleNoLimit");
+  return limit ? t("shell.files.localOnlyTitle", { limit, device }) : t("shell.files.localOnlyTitleNoLimit", { device });
+};
+
 const canDeleteDriveRow = (row: FileRow, driveWritable: boolean): boolean =>
   driveWritable && row.liveDrive && Boolean(row.drivePath) && !row.driveOwner;
 
@@ -167,7 +181,7 @@ const FileTile = memo(function FileTile({
 }) {
   const c = useRn();
   const t = useT();
-  const hasActions = Boolean(row.view || canDeleteDriveRow(row, driveWritable) || row.local);
+  const hasActions = Boolean(row.view || canDeleteDriveRow(row, driveWritable) || row.local || row.held);
   const menu = useMemo(() => fileMenuFor(row, driveWritable, onDeleteDrive), [driveWritable, onDeleteDrive, row]);
   const thumbDrivePath = row.liveDrive && !row.driveOwner ? row.drivePath : null;
   return (
@@ -227,7 +241,7 @@ const FileListRow = memo(function FileListRow({
 }) {
   const c = useRn();
   const t = useT();
-  const hasActions = Boolean(row.view || canDeleteDriveRow(row, driveWritable) || row.local);
+  const hasActions = Boolean(row.view || canDeleteDriveRow(row, driveWritable) || row.local || row.held);
   const menu = useMemo(() => fileMenuFor(row, driveWritable, onDeleteDrive), [driveWritable, onDeleteDrive, row]);
   const thumbDrivePath = row.liveDrive && !row.driveOwner ? row.drivePath : null;
   return (
@@ -384,9 +398,11 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   const trashCount = trashState.value?.files ?? 0;
   const viewsState = useIndexedViews();
   const indexedViews = viewsState.value ?? NO_VIEWS;
+  // Drive files over the plan's per-file limit, listed by the computers holding them.
+  const held = useDriveLocalOnlyFiles(session.isCloudConversationReady);
   const rows = useMemo(
-    () => fileRows(local, drive, indexedViews.filter((view) => viewKindOf(view) !== "app"), indexedViews, driveReady),
-    [drive, driveReady, indexedViews, local],
+    () => fileRows(local, drive, indexedViews.filter((view) => viewKindOf(view) !== "app"), indexedViews, driveReady, held),
+    [drive, driveReady, held, indexedViews, local],
   );
   const mode = useFilesViewMode();
   const windowWidth = useWindowSize().w;
@@ -455,6 +471,13 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
       const expectedEpoch = accountEpoch;
       const expectedSubject = readBackendAccountSubject();
       const deletable = canDeleteDriveRow(row, driveWritable);
+      if (row.held) {
+        // Nothing to delete from here: the sheet says where it is and why, and opens it.
+        void phoneSheet({ title: row.title, message: heldReason(t, row.held), actions: [{ id: "open", label: t("contextMenu.open") }], cancel: t("mobile.common.cancel") }).then((picked) => {
+          if (picked === "open" && readBackendAccountEpoch() === expectedEpoch && readBackendAccountSubject() === expectedSubject) open(row);
+        });
+        return;
+      }
       const actions: SheetAction[] = [{ id: "open", label: t("contextMenu.open") }];
       if (row.view) actions.push({ id: "add-to-apps", label: t("app.apps.addToApps") });
       if (deletable) actions.push({ id: "delete", label: t("mobile.common.delete") });
@@ -585,13 +608,13 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     const add = (group: FileRow[]) => {
       if (mode === "list") {
         for (const row of group) {
-          out.push({ kind: "row", key: row.key, row, detail: [row.extension.toUpperCase(), folder ? null : row.inFolder, fileTime(row.createdAt, at)].filter(Boolean).join(" · ") });
+          out.push({ kind: "row", key: row.key, row, detail: [row.extension.toUpperCase(), folder ? null : row.inFolder, row.held ? heldLabel(t, row.held) : fileTime(row.createdAt, at)].filter(Boolean).join(" · ") });
         }
         return;
       }
       for (let index = 0; index < group.length; index += columns) {
         const cells = group.slice(index, index + columns);
-        out.push({ kind: "tiles", key: `tiles:${cells[0]!.key}`, rows: cells, details: cells.map((row) => [row.extension.toUpperCase(), fileTime(row.createdAt, at)].filter(Boolean).join(" · ")) });
+        out.push({ kind: "tiles", key: `tiles:${cells[0]!.key}`, rows: cells, details: cells.map((row) => (row.held ? heldLabel(t, row.held) : [row.extension.toUpperCase(), fileTime(row.createdAt, at)].filter(Boolean).join(" · "))) });
       }
     };
     if (searching) {

@@ -5384,6 +5384,13 @@
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "File",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "On {device} only",
+      "localOnlyHereMeta": "On this computer only",
+      "localOnlyDevice": "another computer",
+      "localOnlyTitle": "Over your plan's {limit} per-file Drive limit, so it never uploads. Your other devices stream it from {device} while it's on.",
+      "localOnlyTitleNoLimit": "Over your plan's per-file Drive limit, so it never uploads. Your other devices stream it from {device} while it's on.",
+      "localOnlyHereTitle": "Over your plan's {limit} per-file Drive limit, so it never uploads. Your other devices stream it from here while this computer is on.",
+      "localOnlyHereTitleNoLimit": "Over your plan's per-file Drive limit, so it never uploads. Your other devices stream it from here while this computer is on.",
       "deleteItem": "Delete {title}",
       "removeItem": "Remove {title}",
       "dropMediaOnly": "Drop an image, video, or audio file.",
@@ -6594,6 +6601,11 @@
         "one": "{count} file was put back under a new name, beside the file that took its place.",
         "other": "{count} files were put back under a new name, beside the file that took its place."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Too large for your Drive",
+      "notice": "{name} is over your plan's {limit} per-file limit, so it stays on this computer. Your other devices can stream it from here while this computer is on.",
+      "noticeNoLimit": "{name} is over your plan's per-file limit, so it stays on this computer. Your other devices can stream it from here while this computer is on."
     },
     "file": {
       "notBesideDocument": "This file isn’t beside the Drive document.",
