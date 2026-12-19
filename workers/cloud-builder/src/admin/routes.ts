@@ -682,12 +682,16 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     run: async (request, _url, env) => {
       const body = await readBody(request);
       const ownerId = ownerIdOf(body?.ownerId);
-      const { stage, action } = body ?? {};
+      const { stage, action, minutes } = body ?? {};
       if (!ownerId || !isStorageStage(stage) || !isStageAction(action) || body?.confirm !== `${action} ${stage}`) {
-        return fail(400, "Pass one ownerId, a stage, an action (start, release, pause or resume), and confirm as \"<action> <stage>\".");
+        return fail(400, "Pass one ownerId, a stage, an action (start, release, pause, resume or extend), and confirm as \"<action> <stage>\".");
+      }
+      // A deadline: the stage pauses itself then unless it is extended first.
+      if (minutes !== undefined && !(typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) {
+        return fail(400, "minutes is a whole number from 1 to 1440.");
       }
       try {
-        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storageStage(stage, action));
+        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storageStage(stage, action, minutes));
       } catch (error) {
         return fail(409, message(error));
       }

@@ -14,10 +14,14 @@ import { writerFloorLedgerId } from "./writer-floor.js";
  *
  * A stage can be paused and resumed. Every mover looks before each page, so a pause takes effect within one page and
  * the mover later carries on from where it was. Reading, waking a helper and erasing take no notice of it.
+ *
+ * Start and resume can carry a deadline: the stage pauses itself then unless extended first. Whoever watches an
+ * account's move (its spend, its read times) keeps extending it, so the move stops by itself if the watcher dies.
+ * Extending never restarts a paused stage.
  */
-export type StageAction = "start" | "release" | "pause" | "resume";
+export type StageAction = "start" | "release" | "pause" | "resume" | "extend";
 export const isStageAction = (value: unknown): value is StageAction =>
-  value === "start" || value === "release" || value === "pause" || value === "resume";
+  value === "start" || value === "release" || value === "pause" || value === "resume" || value === "extend";
 export type StorageStage = "history" | "events" | "drive" | "archive" | "dormant";
 
 const job = (id: string, payload = "{}") =>
@@ -64,8 +68,11 @@ export const stageStarted = (db: OwnerDbReader, stage: StorageStage): boolean =>
 /** The stage still keeps the rows it copied. */
 export const sourceHeld = (db: OwnerDbReader, stage: "history" | "drive"): boolean => row(db, stage)?.released_at === null;
 
-/** The stage's mover may take its next page. */
-export const stageMoving = (db: OwnerDbReader, stage: StorageStage): boolean => row(db, stage)?.paused_at === null;
+/** The stage's mover may take its next page. `paused_at` in the future is the stage's deadline. */
+export const stageMoving = (db: OwnerDbReader, stage: StorageStage): boolean => {
+  const found = row(db, stage);
+  return !!found && (found.paused_at === null || found.paused_at > Date.now());
+};
 /** How often a paused mover looks again. Resuming wakes it at once. */
 export const PAUSED_MS = 60_000;
 
@@ -84,7 +91,7 @@ const wake = ({ db, now }: OwnerContext, stage: StorageStage): void => {
 
 const refuse = (message: string) => new RpcError("CONFLICT", message);
 
-export const startStage = (ctx: OwnerContext, stage: StorageStage): { started: boolean } => {
+export const startStage = (ctx: OwnerContext, stage: StorageStage, until: number | null = null): { started: boolean } => {
   const { db } = ctx;
   if (stageStarted(db, stage)) return { started: false };
   if (!readOwnerState(db).writable) throw refuse("This account is being reset or deleted.");
@@ -99,7 +106,7 @@ export const startStage = (ctx: OwnerContext, stage: StorageStage): { started: b
       );
     }
     for (const statement of statements) db.run(statement);
-    db.run("INSERT INTO storage_stages(stage,started_at,released_at) VALUES(?,?,?)", stage, ctx.now, held ? null : ctx.now);
+    db.run("INSERT INTO storage_stages(stage,started_at,released_at,paused_at) VALUES(?,?,?,?)", stage, ctx.now, held ? null : ctx.now, until);
     wake(ctx, stage);
   });
   return { started: true };
@@ -122,14 +129,24 @@ export const releaseStage = (ctx: OwnerContext, stage: StorageStage): { released
   return { released: true };
 };
 
-export const pauseStage = (ctx: OwnerContext, stage: StorageStage, paused: boolean): { changed: boolean } => {
+export const pauseStage = (
+  ctx: OwnerContext, stage: StorageStage, paused: boolean, until: number | null = null,
+): { changed: boolean } => {
   const { db } = ctx;
   if (!stageStarted(db, stage)) throw refuse(`${stage} has not started.`);
   if (stageMoving(db, stage) !== paused) return { changed: false };
   ctx.storage.transactionSync(() => {
-    db.run("UPDATE storage_stages SET paused_at=? WHERE stage=?", paused ? ctx.now : null, stage);
+    db.run("UPDATE storage_stages SET paused_at=? WHERE stage=?", paused ? ctx.now : until, stage);
     if (!paused) wake(ctx, stage);
   });
+  return { changed: true };
+};
+
+/** Moves a running stage's deadline. A paused stage, or one past its deadline, stays paused. */
+export const extendStage = ({ db }: OwnerContext, stage: StorageStage, until: number | null): { changed: boolean } => {
+  if (until === null) throw refuse("Extending a stage needs a deadline.");
+  if (!stageMoving(db, stage)) return { changed: false };
+  db.run("UPDATE storage_stages SET paused_at=? WHERE stage=?", until, stage);
   return { changed: true };
 };
 
