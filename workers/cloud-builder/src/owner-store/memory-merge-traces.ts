@@ -1,7 +1,7 @@
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import { eraseDormant } from './dormant-threads.js';
 import { eraseEvents } from './event-archive.js';
-import { deleteThreadHistory } from "./history-routes.js";
+import { eraseSyncedHistory } from "./history-routes.js";
 import { eraseAgentThreadSessions, freshThreadSessionErase, type ThreadSessionEraseProgress } from "./purge.js";
 import type { OwnerContext } from "./registry.js";
 
@@ -118,7 +118,6 @@ export const purgeAgentThreadTraces = async (
       conversations: conversations.length,
     };
   }
-  const bucket = ctx.env.CONVERSATION_ARCHIVE;
   for (const threadId of threads) {
     for (const { turn_id } of ctx.db.all<{ turn_id: string }>("SELECT turn_id FROM agent_turns WHERE thread_id = ?", threadId)) {
       ctx.jobs.cancel(`dispatch:${turn_id}`);
@@ -154,29 +153,7 @@ export const purgeAgentThreadTraces = async (
     eraseDormant(ctx.db, ctx.jobs, 'thread', threadId);
     eraseEvents(ctx.db, ctx.jobs, 'thread', threadId);
     ctx.db.run("DELETE FROM agent_events WHERE thread_id = ?", threadId);
-    if (ctx.db.one("SELECT 1 FROM history_enabled")) deleteThreadHistory(ctx.db, ctx.jobs, threadId);
-    else {
-      const segments = ctx.db
-        .all<{ segment: string }>(
-          "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
-          threadId,
-        )
-        .map((row) => row.segment);
-      if (segments.length > 0) ctx.jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments });
-      ctx.db.run("DELETE FROM agent_log_records WHERE thread_id = ?", threadId);
-      ctx.db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
-      const chunks = ctx.db
-        .all<{ object_key: string }>("SELECT object_key FROM claude_session_chunks WHERE thread_id = ?", threadId)
-        .map((row) => row.object_key);
-      if (chunks.length > 0) {
-        if (!bucket) throw new Error("Session sync storage isn't available.");
-        for (let index = 0; index < chunks.length; index += 500) await bucket.delete(chunks.slice(index, index + 500));
-      }
-      ctx.db.run("DELETE FROM claude_session_chunks WHERE thread_id = ?", threadId);
-      ctx.db.run("DELETE FROM claude_session_files WHERE thread_id = ?", threadId);
-      ctx.db.run("DELETE FROM claude_session_supersessions WHERE thread_id = ?", threadId);
-      ctx.db.run("DELETE FROM claude_sessions WHERE thread_id = ?", threadId);
-    }
+    await eraseSyncedHistory(ctx, threadId);
     ctx.db.run("DELETE FROM agent_threads WHERE thread_id = ?", threadId);
   }
   return {

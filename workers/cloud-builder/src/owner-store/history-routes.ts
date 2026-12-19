@@ -7,8 +7,11 @@ import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
-import { agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
-import { ownerPrefix, sessionErased } from "./domains/claude-sessions.js";
+import { AGENT_LOG_SEGMENT_DELETE_JOB, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
+import { ownerPrefix, sessionErased, sessionIds } from "./domains/claude-sessions.js";
+import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
+import { eraseSession } from "./session-purge.js";
+import { object, string } from "./args.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import {
   HISTORY_READER,
@@ -72,6 +75,9 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   ) {
     if (syncing) throw sessionErased();
     throw new RpcError("NOT_FOUND", "This conversation was deleted.");
+  }
+  if (syncing && ctx.storage.kv.get<string[]>(ERASED_SESSIONS_PREFIX + threadId)?.includes(String((args as { sessionId?: unknown }).sessionId))) {
+    throw sessionErased();
   }
   let route = routeFor(db, threadId);
   // Released desktops send supersede only after tag. A delayed delivery
@@ -292,6 +298,79 @@ const erasePage = async (ctx: OwnerContext, prefix: string, progress: Progress, 
 export const eraseStagedTranscripts = async (ctx: OwnerContext, progress: Progress, conversation?: string) =>
   erasePage(ctx, claudeHydratedPrefix(ctx.ownerId, conversation), progress, ctx.env.BACKUP_BUCKET);
 
+const ERASED_SESSIONS_PREFIX = "claudeSessionsErased:";
+const CLI_SESSION_JOB = "history.forgetCliSession";
+const CLI_SESSION_RETRY_MS = 60_000;
+
+/** Drops the note of a conversation's forgotten sessions, once the conversation itself is gone. */
+export const dropForgottenSessions = (ctx: OwnerContext, conversationId: string): void => {
+  ctx.storage.kv.delete(ERASED_SESSIONS_PREFIX + conversationId);
+};
+
+/** Removes everything synced for a thread: its log, and its Claude Code sessions with their stored parts. */
+export const eraseSyncedHistory = async (ctx: OwnerContext, threadId: string): Promise<void> => {
+  if (ctx.db.one("SELECT 1 FROM history_enabled")) return deleteThreadHistory(ctx.db, ctx.jobs, threadId);
+  const segments = ctx.db
+    .all<{ segment: string }>(
+      "SELECT DISTINCT segment FROM agent_log_records WHERE thread_id = ? AND segment IS NOT NULL",
+      threadId,
+    )
+    .map((row) => row.segment);
+  if (segments.length > 0) ctx.jobs.schedule(AGENT_LOG_SEGMENT_DELETE_JOB, 0, { keys: segments });
+  ctx.db.run("DELETE FROM agent_log_records WHERE thread_id = ?", threadId);
+  ctx.db.run("DELETE FROM agent_log_holders WHERE thread_id = ?", threadId);
+  const chunks = ctx.db
+    .all<{ object_key: string }>("SELECT object_key FROM claude_session_chunks WHERE thread_id = ?", threadId)
+    .map((row) => row.object_key);
+  if (chunks.length > 0) {
+    const bucket = ctx.env.CONVERSATION_ARCHIVE;
+    if (!bucket) throw new Error("Session sync storage isn't available.");
+    for (let index = 0; index < chunks.length; index += 500) await bucket.delete(chunks.slice(index, index + 500));
+  }
+  ctx.db.run("DELETE FROM claude_session_chunks WHERE thread_id = ?", threadId);
+  ctx.db.run("DELETE FROM claude_session_files WHERE thread_id = ?", threadId);
+  ctx.db.run("DELETE FROM claude_session_supersessions WHERE thread_id = ?", threadId);
+  ctx.db.run("DELETE FROM claude_sessions WHERE thread_id = ?", threadId);
+};
+
+/** The sandbox session the cloud runs this chat's Claude Code in, with its transcript; the next turn starts a new one. */
+const forgetCliSession = async (ctx: OwnerContext, conversationId: string): Promise<boolean> => {
+  if (!ctx.env.BUILD_SESSIONS) return true;
+  const verdicts = await Promise.all(
+    [orchestratorCliThreadId(conversationId), orchestratorCliCompactThreadId(conversationId)].map((name) =>
+      eraseSession(ctx, name, false),
+    ),
+  );
+  return !verdicts.includes("pending");
+};
+
+/**
+ * Forgets the Claude Code sessions of a chat whose messages were erased: the copy a computer synced, the transcript
+ * staged for a cloud turn and the cloud's own session. The computer keeps its file; the session it belongs to is
+ * remembered here, so that computer's next upload is told the session was erased and no other computer picks it up.
+ */
+const forgetSession = async (ctx: OwnerContext, raw: unknown): Promise<null> => {
+  const { threadId } = object({ threadId: string({ min: 1, max: 512 }) })(raw);
+  // A thread that moved to its own store may still have rows here.
+  const moved = (await Promise.resolve(
+    dispatch(ctx, "claudeSessions.ids", { threadId }, () => []),
+  ).catch((error: unknown) => {
+    if (error instanceof RpcError && error.code === "NOT_FOUND") return [];
+    throw error;
+  })) as string[];
+  const synced = [...sessionIds(ctx, { threadId }), ...moved];
+  if (synced.length > 0) {
+    // Remembered before they go, every one of them: a computer may still hold an older session than the latest.
+    const known = ctx.storage.kv.get<string[]>(ERASED_SESSIONS_PREFIX + threadId) ?? [];
+    ctx.storage.kv.put(ERASED_SESSIONS_PREFIX + threadId, [...new Set([...known, ...synced])]);
+    await eraseSyncedHistory(ctx, threadId);
+  }
+  await eraseStagedTranscripts(ctx, { progressed: false }, threadId);
+  if (!(await forgetCliSession(ctx, threadId))) {
+    ctx.jobs.schedule(CLI_SESSION_JOB, ctx.now + CLI_SESSION_RETRY_MS, { conversationId: threadId }, { id: `${CLI_SESSION_JOB}:${threadId}` });
+  }
+  return null;
+};
 const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed: false }) => {
   pruneUploads(ctx.db);
   const rows = ctx.db.all<{ incarnation: string; thread_id: string; legacy: number }>(
@@ -404,6 +483,17 @@ export const historyDomain = {
       run: retireJob,
       maxAttempts: Infinity,
     },
+    [CLI_SESSION_JOB]: {
+      maxAttempts: 30,
+      run: async (ctx, payload) => {
+        if (!(await forgetCliSession(ctx, (payload as { conversationId: string }).conversationId))) {
+          throw new Error("The chat's cloud Claude session is still busy.");
+        }
+      },
+    },
+  },
+  internal: {
+    "history.forgetSession": forgetSession,
   },
   purge: async (ctx) => {
     ctx.jobs.cancel(COPY_JOB);

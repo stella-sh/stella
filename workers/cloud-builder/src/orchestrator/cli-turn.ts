@@ -144,6 +144,8 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
   protected async claudeCodeAdoption(
     turn: CloudClaudeCodeTurn,
   ): Promise<CloudOrchestratorCliAdoptedSession | null> {
+    // A computer's session may still hold what was erased here; a new one starts from Stella's own history instead.
+    if (await this.erasedSpan()) return null;
     const promptSeq = this.journal.selectTurnMessages(turn.turnId).rows[0]?.seq;
     if (typeof promptSeq !== "number") return null;
     const prior = this.ctx.storage.sql

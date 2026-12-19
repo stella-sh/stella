@@ -800,7 +800,18 @@ const supersedeSessions = (
   return null;
 };
 
-const latestSession = async (
+/** Every session this thread ever synced here, superseded ones too. */
+export const sessionIds = (ctx: OwnerContext, args: { threadId: string }): string[] =>
+  ctx.db
+    .all<{ session_id: string }>(
+      `SELECT session_id FROM claude_sessions WHERE thread_id = ?
+       UNION SELECT session_id FROM claude_session_supersessions WHERE thread_id = ?`,
+      args.threadId,
+      args.threadId,
+    )
+    .map((row) => row.session_id);
+
+export const latestSession = async (
   ctx: OwnerContext,
   args: { threadId: string; includeChunkUrls?: boolean },
 ): Promise<ClaudeSessionManifest | null> => {
@@ -1016,6 +1027,7 @@ export const claudeSessionsDomain = {
     "claudeSessions.commitStaged": commitPrepared,
     "claudeSessions.latestForRestore": (ctx: OwnerContext, raw: unknown) =>
       latestSession(ctx, object({ threadId: threadIdArg })(raw)),
+    "claudeSessions.ids": (ctx: OwnerContext, raw: unknown) => sessionIds(ctx, object({ threadId: threadIdArg })(raw)),
     "claudeSessions.readChunkForRestore": async (ctx: OwnerContext, raw: unknown) =>
       await readChunk(
         ctx,

@@ -115,6 +115,20 @@ export const contextHandoffNotesRequest = (args: { tokens: number; threshold: nu
   ].join("\n");
 };
 
+/** Asks for notes on the earlier part of a conversation whose notes were removed because something in them was erased. */
+export const erasedSummaryRequest = (transcript: string): string =>
+  [
+    "<earlier_messages>",
+    transcript,
+    "</earlier_messages>",
+    "",
+    "<system-reminder>",
+    `${NOTES_REQUEST_MARK}; this request only writes your notes on the earlier messages above, and nobody sees this reply.`,
+    "Reply with only those notes as plain text, and call no tools.",
+    `Write them as the brief you'd give yourself to continue: ${NUDGE_NOTES_CONTENT} Keep word for word what the user told you that they may come back to. Use only the earlier messages above; everything after them stays in your context word for word.`,
+    "</system-reminder>",
+  ].join("\n");
+
 export const contextHandoffNudge = (args: { tokens: number; threshold: number; agent: boolean; blocked?: string }): string => {
   const step = Math.max(1, Math.floor(args.threshold * NUDGE_STEP_FRACTION));
   const shown = Math.floor(args.tokens / step) * step;

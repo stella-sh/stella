@@ -414,6 +414,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     gatewayOrigin: string,
   ): Promise<import("../pi-runtime.js").PiConversationRuntime> {
     const slack = isSlackConversationId(this.conversationId());
+    // Before the store opens: a conversation whose messages were erased drops the summaries that may repeat them.
+    if (!this.piRuntime) await this.erasedSpan();
     this.piRuntime ??= import("../pi-runtime.js").then(
       ({ PiConversationRuntime }) =>
         new PiConversationRuntime({
@@ -448,6 +450,12 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               this.archive.readPiEntries(piConversationId, options),
             has: (piConversationId, beforeId) =>
               this.archive.hasArchivedPiEntries(piConversationId, beforeId),
+          },
+          erasedSummary: {
+            claim: () => this.claimSummaryRebuild(),
+            earlier: async (at, maxChars) =>
+              (await this.messagesBefore(at, maxChars)) as import("@earendil-works/pi-ai").Message[],
+            rebuilt: async () => log("info", "erased_summary_rebuilt", { conversationId: this.conversationId() }),
           },
           waitUntil: (work) => this.ctx.waitUntil(work),
           report: (error) => log("error", "pi_runtime_report", errorFields(error)),
@@ -1828,6 +1836,14 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     if (keptSeq === undefined || keptSeq < 1 || keptSeq >= meta.next_seq)
       return undefined;
     const throughSeq = keptSeq - 1;
+    if (deviceId) {
+      // A computer may still hold a summary from before an erase. Taking it as delivered keeps it from sending it again.
+      const erased = await this.erasedSpan();
+      if (erased && throughSeq >= erased.seq) {
+        log("info", "journal_checkpoint_left_out", { conversationId: this.conversationId(), throughSeq, erasedSeq: erased.seq });
+        return throughSeq;
+      }
+    }
     const current = await this.journalCheckpoint();
     if (current && current.throughSeq >= throughSeq) return current.throughSeq;
     await this.ctx.storage.put(JOURNAL_CHECKPOINT_KEY, {
