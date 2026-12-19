@@ -102,6 +102,11 @@ export class EraseJob {
     return this.quoted.unsigned;
   }
 
+  /** Helpers that quote a report: an engine's own session of theirs has it too. */
+  get helpers(): number[] {
+    return this.quoted.helpers;
+  }
+
   get rows(): number {
     const count = (rows: Rows) => rows.entries.length + rows.tasks.length + rows.submissions.length + rows.documents.length;
     return this.registries.length + this.heads.length + this.quoted.entries.length + this.quoted.records.length + count(this.loose) + this.whole.reduce((sum, rows) => sum + count(rows) + 1, 0);
@@ -390,7 +395,7 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
 }
 
 /** Entries that stay and quote an erased report: a tool's result, or lines of a reply or of what an agent was sent. */
-export type Quoted = { marks: ErasedMarks; /** Whether an agent wrote what stands as the user's; undefined where the text itself shows it. */ byAgent(db: Database, row: Pick<EntryRow, "id" | "kind" | "conversation_id">): boolean | undefined; /** Messages to a helper that quote one, left because nothing says who wrote them. */ unsigned: number; /** Others that repeat one: what a helper was started with, or ended with. */ records: RecordAt[]; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
+export type Quoted = { marks: ErasedMarks; /** Whether an agent wrote what stands as the user's; undefined where the text itself shows it. */ byAgent(db: Database, row: Pick<EntryRow, "id" | "kind" | "conversation_id">): boolean | undefined; /** Messages to a helper that quote one, left because nothing says who wrote them. */ unsigned: number; /** Helpers whose messages quote one, by store conversation id. */ helpers: number[]; /** Others that repeat one: what a helper was started with, or ended with. */ records: RecordAt[]; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
 
 type RecordAt = { task: number } | { document: number };
 
@@ -532,7 +537,7 @@ const findQuotes = (
   if (found.length + records.length > 0) {
     marks.runs = unexcused(runs, [...found, ...records], earlier.map(({ id }) => ({ id, record: () => read.get(id)!.record })), first, said);
   }
-  const quoted: Quoted = { marks, byAgent, unsigned, records: records.filter(({ at, record }) => ("task" in at ? withoutQuotedLines(parse(record), marks) : documentQuotes(revisionsOf(db, at.document), (text) => marks.runs.quotes(text)))).map(({ at }) => at), entries: [], after: new Set(), results: 0, passages: 0 };
+  const quoted: Quoted = { marks, byAgent, unsigned, helpers: [], records: records.filter(({ at, record }) => ("task" in at ? withoutQuotedLines(parse(record), marks) : documentQuotes(revisionsOf(db, at.document), (text) => marks.runs.quotes(text)))).map(({ at }) => at), entries: [], after: new Set(), results: 0, passages: 0 };
   for (const { id, conversation, record } of found) {
     const message = parse(record)?.model?.[0];
     const without = withoutErasedQuotes(message, marks, false, message?.role === "user" ? byAgent(db, { id, kind: UserEntry.kind, conversation_id: conversation }) : undefined);
@@ -542,6 +547,7 @@ const findQuotes = (
     if (message.role === "toolResult") quoted.results += 1;
     else quoted.passages += without.taken.length;
   }
+  quoted.helpers = [...from.keys()].filter((conversation) => !roots.has(conversation));
   const changed = new Set(quoted.entries);
   for (const { id, conversation_id: conversation } of sealed) {
     if (id <= (from.get(conversation) ?? Infinity) || changed.has(id)) continue;

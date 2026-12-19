@@ -303,7 +303,7 @@ class ClaudeSessionSyncRepo {
                 last_error = NULL,
                 next_attempt_at = ?,
                 updated_at = ?
-          WHERE thread_id = ? AND session_id = ?`,
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(row.dirty, row.tagDirty, now, now, row.threadId, row.sessionId);
   }
@@ -316,7 +316,7 @@ class ClaudeSessionSyncRepo {
                 next_attempt_at = ?,
                 state = CASE WHEN attempts + 1 >= ? THEN 'parked' ELSE state END,
                 updated_at = ?
-          WHERE thread_id = ? AND session_id = ?`,
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(
         error.slice(0, 2_000),
@@ -336,7 +336,7 @@ class ClaudeSessionSyncRepo {
                 attempts = 0,
                 last_error = ?,
                 updated_at = ?
-          WHERE thread_id = ? AND session_id = ?`,
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(row.dirty, row.tagDirty, error.slice(0, 2_000), now, row.threadId, row.sessionId);
   }
@@ -345,7 +345,7 @@ class ClaudeSessionSyncRepo {
     this.statement(
         `UPDATE claude_session_sync_sessions
             SET state = 'parked', last_error = ?, updated_at = ?
-          WHERE thread_id = ? AND session_id = ?`,
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(error.slice(0, 2_000), now, row.threadId, row.sessionId);
   }
@@ -354,7 +354,7 @@ class ClaudeSessionSyncRepo {
     this.statement(
         `UPDATE claude_session_sync_sessions
             SET state = 'diverged', last_error = ?, updated_at = ?
-          WHERE thread_id = ? AND session_id = ?`,
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(error.slice(0, 2_000), now, row.threadId, row.sessionId);
   }
@@ -520,6 +520,15 @@ class ClaudeSessionSyncRepo {
       | { sessionId: string; configDir: string | null; cwd: string }
       | undefined;
     return row ?? null;
+  }
+
+  /** Marked by `forgetThread`; nothing an upload under way still writes here takes the mark off. */
+  isErased(threadId: string, sessionId: string): boolean {
+    return !!this.statement(
+        `SELECT 1 FROM claude_session_sync_sessions
+          WHERE thread_id = ? AND session_id = ? AND last_error = 'erased'`,
+      )
+      .get(threadId, sessionId);
   }
 
   localJournalSeq(threadId: string, sessionId: string): number | null {
@@ -1043,6 +1052,7 @@ export const createClaudeSessionSync = (options: {
     if (!isClaudeSessionId(manifest.sessionId)) {
       throw new Error("The synced session id is malformed.");
     }
+    if (repo.isErased(manifest.threadId, manifest.sessionId)) return null;
     const mainPath = `${manifest.sessionId}.jsonl`;
     const files = manifest.files.filter((file) =>
       isClaudeSessionFilePath(manifest.sessionId, file.path),
