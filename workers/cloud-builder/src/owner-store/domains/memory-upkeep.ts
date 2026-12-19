@@ -14,6 +14,8 @@ import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, ScheduledTurnStar
 import { ScheduledTurnError, scheduledAgentThreadId } from "../scheduled-turn.js";
 import { agentChangeHooks } from "./agent-events.js";
 import { readMainConversationId } from "./conversations.js";
+import { memoryErasedAt } from "./memory-erased.js";
+import { memoryErasedNote } from "@stella/contracts/memory-erased";
 import { resolveCurrentDeviceId } from "./devices.js";
 import { chatGptPlanModels } from "./engines.js";
 import { accountBackgroundUpkeep, backgroundUpkeepTurnedOnHooks } from "./preferences.js";
@@ -318,7 +320,7 @@ export const runMemoryUpkeepCheck = async (
       ownerGeneration: snapshot.ownerGeneration,
       conversationId,
       clientMsgId,
-      prompt: memoryUpkeepBrief(changed),
+      prompt: memoryUpkeepBrief(changed, memoryErasedAt(ctx.db)),
       title: MEMORY_UPKEEP_DESCRIPTION,
       ...upkeepTarget(place),
       agent: {
@@ -344,9 +346,9 @@ export const runMemoryUpkeepCheck = async (
   log("memory_upkeep_started", { owner, changed, place: place.kind });
 };
 
-const memoryUpkeepBrief = (changed: number): string => `Routine upkeep of Stella's memory, started by Stella on her own because about ${Math.round(changed / 1000)} KB of it changed since it was last tidied. Nobody is waiting on it and the user isn't watching.
+const memoryUpkeepBrief = (changed: number, erasedAt: number | undefined): string => `Routine upkeep of Stella's memory, started by Stella on her own because about ${Math.round(changed / 1000)} KB of it changed since it was last tidied. Nobody is waiting on it and the user isn't watching.
 
-Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn; its part above ## Areas, who the user is and how they want things done, reaches every task) and the area files in ~/.stella/memories/areas (areas/<area>.md per area of the user's work or life; its ## Sub-topics lists the area's areas/<area>-<topic>.md files). A rules.md there is generated from main.md for older Stella versions: never edit it. In code, \`history.search(text, { thread: "stella" })\` and \`history.read(from, to, { thread: "stella" })\` read the user's conversation with Stella. Tidy them:
+Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn; its part above ## Areas, who the user is and how they want things done, reaches every task) and the area files in ~/.stella/memories/areas (areas/<area>.md per area of the user's work or life; its ## Sub-topics lists the area's areas/<area>-<topic>.md files). A rules.md there is generated from main.md for older Stella versions: never edit it. In code, \`history.search(text, { thread: "stella" })\` and \`history.read(from, to, { thread: "stella" })\` read the user's conversation with Stella.${erasedAt === undefined ? "" : ` ${memoryErasedNote(erasedAt)}`} Tidy them:
 
 1. First copy ~/.stella/memories to ~/.stella/backups/memory-upkeep/<YYYY-MM-DD-HHMM>/, and delete all but the newest 4 copies there.
 2. Every turn pays for main.md, so keep it to who the user is, how they want things done, ## Areas (one line per area, matching the files) and ## Open; move other detail down to the area file it belongs in, never a preference or boundary of the user's. Every \`## Areas\` and \`## Sub-topics\` line says what its file holds now; rewrite any that is only a title, out of date, or marked <!-- draft -->. Split a file near its limit by topic into named sub-topic files listed in its area file, never by number.

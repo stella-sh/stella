@@ -11,6 +11,7 @@ import {
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
 import { RESULTS_PROMPT_GUIDANCE } from "@stella/contracts/result-cards";
+import { memoryErasedNote } from "@stella/contracts/memory-erased";
 import { workerCodeMode } from "@stella/contracts/worker-code-mode";
 import {
   MAIN_MEMORY_DISPLAY_PATH,
@@ -48,9 +49,6 @@ export const promptBody = (source: string): string => {
 const memoryDoc = (path: string, raw: string | undefined, maxChars: number): string | undefined =>
   startupDoc(path, raw === undefined ? undefined : shapeResidentMemoryDoc(raw, maxChars));
 
-/** Placed as a resident change at the first turn after an erase, so it sits between the earlier messages and the new ones. */
-export const memoryErasedNote = (erasedAt: number): string =>
-  `Memory was erased at ${new Date(erasedAt).toISOString().slice(0, 16).replace("T", " ")} UTC: what it held before is gone. Conversations from before then stay; save something said in them only if the user asks for that thing.`;
 
 type RenderPassCache = {
   role?: Promise<StellaAgentRole>;
@@ -233,6 +231,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
         const docs = await memory(input, context);
         if (!docs.enabled) return undefined;
         const doc = memoryDoc(MAIN_MEMORY_DISPLAY_PATH, docs.main, MAIN_MEMORY_INJECTED_MAX_CHARS);
+        // Placed as a resident change at an old chat's first turn after the erase: between its earlier messages and the new ones.
         if (docs.erasedAt === undefined) return doc;
         return [doc, memoryErasedNote(docs.erasedAt)].filter(Boolean).join("\n");
       }),

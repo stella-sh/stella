@@ -8,7 +8,9 @@ export type OwnerHomeContext = {
   memory: Awaited<ReturnType<CloudHomeStore["getMemoryContext"]>>;
   skills: Awaited<ReturnType<CloudHomeStore["loadSkillCatalog"]>>;
 };
-const CACHE = "homeContext:cache:v1";
+// v2: entries carry memory.erasedAt. v1 entries are dropped as v2 ones are written.
+const CACHE = "homeContext:cache:v2";
+const PREVIOUS_CACHE = "homeContext:cache:v1";
 const VERSION = "homeContext:revision:v1:";
 
 export class OwnerHomeContextCache {
@@ -74,6 +76,7 @@ export class OwnerHomeContextCache {
       ) {
         await this.storage.put(CACHE, loaded);
       } else await this.storage.delete(CACHE);
+      await this.storage.delete(PREVIOUS_CACHE);
       this.resident = loaded;
       return loaded;
     }
