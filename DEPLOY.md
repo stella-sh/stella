@@ -909,7 +909,9 @@ node scripts/desktop-release.mjs prepare --base "$BASE" --incoming "$INPUT" --di
 
 `cut` replays the net Meetings and Catalog wave 2 holds and restores the
 shipped engine **source, p2p and asset pin** without undoing other launcher
-changes. Resolve any conflicts on that private line; recheck all current holds,
+changes. It keeps the input's `session.ts` (test harness) and regenerates the cloud
+prompt defaults from the held prompts; never keep the input's copy of those, the
+gate rejects it. Resolve any conflicts on that private line; recheck all current holds,
 including release-specific exclusions and notes for unshipped features. A
 missing hold, stale source or wrong engine stops the release. For a release
 **explicitly authorized to change engines**, pass `--engine-go` to cut, plan

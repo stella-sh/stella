@@ -29,6 +29,20 @@ const launch = (cmd, args, options = {}) => new Promise((ok, fail) => {
   proc.on("close", (code, signal) => code === 0 ? ok() : fail(new Error(`${cmd} ${args[0]} failed: ${signal || code}`)));
 });
 
+const HARNESS = "packages/desktop-rune/scripts/session.ts";
+const PROMPT_DEFAULTS = "workers/cloud-builder/src/prompts/defaults.generated.ts";
+
+// A new cut has no node_modules yet. The generator needs only @stella/contracts,
+// so link that one package for the run.
+function syncPromptDefaults(dir) {
+  const modules = path.join(dir, "node_modules");
+  fs.mkdirSync(path.join(modules, "@stella"), { recursive: true });
+  try {
+    fs.symlinkSync(path.join(dir, "packages/contracts"), path.join(modules, "@stella/contracts"), "junction");
+    execFileSync(bun, ["workers/cloud-builder/scripts/sync-stella-prompt-defaults.ts"], { cwd: dir, env, stdio: ["ignore", "ignore", "inherit"] });
+  } finally { fs.rmSync(modules, { recursive: true, force: true }); }
+}
+
 function cut(base, incoming, dir) {
   if (fs.existsSync(dir)) throw new Error("--dir must be new; a cut never edits a caller's checkout.");
   git("worktree", "add", "--detach", dir, incoming);
@@ -37,7 +51,12 @@ function cut(base, incoming, dir) {
     // Net subtractive patch only: the last clean holds from #107, before any
     // pin, notes or feature picks. Conflicts stop in this private worktree.
     const patch = execFileSync("git", ["diff", "--binary", "e704afbe5adbd704225135c0cce0e0bc72ba8ef9", "b2e69bbaa1026209a8f4d4488d1ce15d05f1d0a7"], { cwd: root, maxBuffer: 32 << 20 });
-    run(["apply", "--3way", "--index", "--quiet"], { input: patch });
+    // Two held files always conflict, so neither is patched. session.ts is the
+    // test harness; its hold only dropped two Meetings test variables. The
+    // prompt defaults are generated, so write them from the held prompts.
+    run(["apply", "--3way", "--index", "--quiet", `--exclude=${HARNESS}`, `--exclude=${PROMPT_DEFAULTS}`], { input: patch });
+    syncPromptDefaults(dir);
+    run(["add", "--", PROMPT_DEFAULTS]);
   }
   if (!opt["engine-go"]) {
     run(["restore", "--source", base, "--staged", "--worktree", "--", ...ENGINE_SOURCE_DIRS]);
