@@ -3,7 +3,7 @@ import type { Message } from "@earendil-works/pi-ai";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { CompactionEntry, type ContextView, type Conversation, type Harness } from "@earendil-works/pi-durable";
 import { contextHandoffThreshold, isContextHandoffText } from "@stella/contracts/context-handoff";
-import { standInSummary } from "@stella/contracts/erased-summary";
+import { CATCH_UP_NOTICE, standInSummary } from "@stella/contracts/erased-summary";
 import { journalSeqOf } from "./journal-sync.ts";
 
 const HEADROOM = 0.8;
@@ -60,7 +60,7 @@ export const handoverBudget = (window: number): number => Math.max(0, Math.floor
 const compactionInstructions = (budget: number) =>
   `The conversation is moving to a model whose context window is smaller. Keep the summary well under ${Math.floor(budget / 2)} tokens, and keep every fact, decision, name, path, number and open task the work still needs.`;
 
-const truncationHead = (view: ContextView, budget: number, size = contextTokens): number | undefined => {
+const truncationHead = (view: ContextView, budget: number): number | undefined => {
   const start = view.head === undefined ? 0 : 1;
   const opensTurn = (index: number) => view.contributions[index]?.[0]?.role === "user";
   let kept = 0;
@@ -68,7 +68,7 @@ const truncationHead = (view: ContextView, budget: number, size = contextTokens)
   let last: number | undefined;
   for (let index = view.entries.length - 1; index >= start; index -= 1) {
     if (last === undefined && opensTurn(index)) last = index;
-    kept += size(view.contributions[index] ?? []);
+    kept += contextTokens(view.contributions[index] ?? []);
     if (kept > budget) break;
     if (opensTurn(index)) head = index;
   }
@@ -163,40 +163,59 @@ const DENSEST = 2.5;
 const densestTokens = (messages: readonly Message[]): number => contextTokens(messages) * DENSEST;
 const SMALLEST_WINDOW = 128_000;
 
+/** Where the newest messages that fit start: at a user's message, or inside a turn that is too long by itself. */
+const newestThatFit = (view: ContextView, budget: number): number | undefined => {
+  let kept = 0;
+  let turn: number | undefined;
+  let reply: number | undefined;
+  for (let index = view.entries.length - 1; index >= (view.head === undefined ? 0 : 1); index -= 1) {
+    kept += densestTokens(view.contributions[index] ?? []);
+    if (kept > budget) break;
+    const role = view.contributions[index]?.[0]?.role;
+    if (role === "user") turn = index;
+    if (role === "assistant") reply = index;
+  }
+  return turn ?? reply;
+};
+
 /**
- * An erased conversation has no computer's summary to start from, so what computers said since the last turn here can
- * be any size. When that could pass the point where the conversation hands off, it starts from the newest messages
- * that surely fit; the stand-in before them is then written up as notes like any other.
+ * What computers said since the last turn here can be any size: an erased conversation never takes their summaries, and
+ * another one's may not have arrived. An erased one starts from the newest messages that surely fit as soon as it could
+ * pass the point where it hands off; any other only when it can't fit the window. The stand-in before those messages is
+ * then written up as notes.
  */
-export async function capErasedCatchUp(args: {
+export async function capCatchUp(args: {
   conversation: Conversation;
+  erased: boolean;
   /** The last message that was here before this catch-up. */
   after: number;
   window: number;
   context: Context;
 }): Promise<{ through: number; tokens: number } | undefined> {
-  const { conversation, after, context } = args;
+  const { conversation, after, context, erased } = args;
   const view = await conversation.context(context);
   const caughtUp = (index: number) => (journalSeqOf(view.entries[index]) ?? -1) > after;
   const sizeOf = (pick: (index: number) => boolean, size: typeof contextTokens) =>
     view.entries.reduce((sum, _, index) => sum + (pick(index) ? size(view.contributions[index] ?? []) : 0), 0);
   const threshold = contextHandoffThreshold(args.window) ?? contextHandoffThreshold(SMALLEST_WINDOW)!;
-  const added = sizeOf(caughtUp, densestTokens);
+  const added = sizeOf(caughtUp, erased ? densestTokens : contextTokens);
   const tokens = added + sizeOf((index) => !caughtUp(index), contextTokens);
-  if (added <= threshold / 4 || tokens <= threshold) return undefined;
-  const head = truncationHead(view, threshold / 2, densestTokens);
+  if (erased ? added <= threshold / 4 || tokens <= threshold : added === 0 || !(args.window > 0) || tokens <= args.window - REPLY_RESERVE_TOKENS) {
+    return undefined;
+  }
+  const head = newestThatFit(view, threshold / 2);
   const entry = head === undefined ? undefined : view.entries[head];
   const through = view.entries.slice(0, head).reduce((last, dropped) => Math.max(last, journalSeqOf(dropped) ?? -1), after);
-  if (entry === undefined || entry.id === view.head?.id || through < 0) return undefined;
+  if (through < 0) return undefined;
   const standing = view.head?.model?.[0];
-  const current = standing && isPiCompactionBoundary(standing) ? leadingText(standing) : undefined;
+  const current = standing && isPiCompactionBoundary(standing) ? leadingText(standing) : erased ? undefined : CATCH_UP_NOTICE;
   const submission = await conversation.submit(
     {
       type: "write",
-      requestId: `erased-catch-up:${entry.id}`,
+      requestId: `catch-up-start:${through}`,
       entry: {
         kind: CompactionEntry.kind,
-        head: entry.id,
+        head: entry?.id ?? "self",
         model: [{ role: "user", content: [{ type: "text", text: standInSummary(current, through) }], timestamp: Date.now() }],
         data: { reason: "threshold", truncated: true },
       },
