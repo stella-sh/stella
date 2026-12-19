@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { readJsonObject } from "../http/body.js";
 
 export type Device = "phone" | "desktop";
@@ -9,12 +10,123 @@ export type VerifiedIdentity = {
 export type DeliveryBinding = {
   issue(identity: VerifiedIdentity, platform: Device): Promise<Response>;
 };
-export const empty = (status: number) =>
-  new Response(null, {
-    status,
-    headers: { "cache-control": "private, no-store" },
-  });
 
+const SECURITY_HEADERS = {
+  "cache-control": "private, no-store",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+export const empty = (status: number) => new Response(null, { status, headers: SECURITY_HEADERS });
+
+/** The handoff carries two inline images (about 0.5 MB together today); 1 MiB leaves room, nothing more. */
+export const DELIVERY_MAX_BYTES = 1_048_576;
+export const DELIVERY_TIMEOUT_MS = 10_000;
+const PASSED_STATUSES = new Set([204, 400, 403, 503]);
+const KEYS = ["backendUrl", "edition", "ott", "version"];
+const EDITION_KEYS = ["accent", "art", "black", "crest", "ground", "ink", "name"];
+
+const sameKeys = (value: object, keys: readonly string[]) => {
+  const own = Object.keys(value).sort();
+  return own.length === keys.length && own.every((key, index) => key === keys[index]);
+};
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const color = (value: unknown) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+const image = (value: unknown) =>
+  typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+const httpsOrigin = (value: unknown) => {
+  if (typeof value !== "string" || value.length > 512) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && value === url.origin;
+  } catch {
+    return false;
+  }
+};
+
+/** Only a handoff of exactly the expected shape is passed on, rebuilt from its fields. */
+const handoff = (value: unknown) => {
+  if (!isObject(value) || !sameKeys(value, KEYS)) return null;
+  const { version, backendUrl, ott, edition } = value;
+  if (version !== 1 || !httpsOrigin(backendUrl)) return null;
+  if (typeof ott !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(ott)) return null;
+  if (!isObject(edition) || !sameKeys(edition, EDITION_KEYS)) return null;
+  const { name, crest, art, accent, ground, ink, black } = edition;
+  if (typeof name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 -]{0,47}$/.test(name)) return null;
+  if (!image(crest) || !image(art) || ![accent, ground, ink, black].every(color)) return null;
+  return { version: 1, backendUrl, ott, edition: { name, crest, art, accent, ground, ink, black } };
+};
+
+class Refusal extends Error {
+  constructor(readonly kind: string) {
+    super(kind);
+  }
+}
+
+const readCapped = async (response: Response, signal: AbortSignal): Promise<string> => {
+  const declared = Number(response.headers.get("content-length"));
+  if (declared > DELIVERY_MAX_BYTES) throw new Refusal("oversized");
+  if (!response.body) throw new Refusal("no-body");
+  const reader = response.body.getReader();
+  const abort = () => void reader.cancel().catch(() => {});
+  signal.addEventListener("abort", abort, { once: true });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (signal.aborted) throw new Refusal("timeout");
+      if (done) break;
+      size += value.byteLength;
+      if (size > DELIVERY_MAX_BYTES) {
+        abort();
+        throw new Refusal("oversized");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+};
+
+const refusal = (error: unknown) =>
+  error instanceof Refusal ? error : new Refusal(error instanceof Error ? error.name : "unknown");
+
+/** Calls the account's service and builds this route's own answer from it: nothing of its headers or other fields. */
+export async function relay(issue: () => Promise<Response>, timeoutMs = DELIVERY_TIMEOUT_MS): Promise<Response> {
+  const answer = Effect.gen(function* () {
+    const upstream = yield* Effect.tryPromise({ try: () => issue(), catch: refusal });
+    if (upstream.status !== 200) {
+      void upstream.body?.cancel().catch(() => {});
+      if (PASSED_STATUSES.has(upstream.status)) return empty(upstream.status);
+      return yield* Effect.fail(new Refusal(`status ${upstream.status}`));
+    }
+    const text = yield* Effect.tryPromise({ try: (signal) => readCapped(upstream, signal), catch: refusal });
+    const parsed = yield* Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new Refusal("invalid-json") });
+    const value = handoff(parsed);
+    if (!value) return yield* Effect.fail(new Refusal("unexpected-shape"));
+    return new Response(JSON.stringify(value), {
+      status: 200,
+      headers: { ...SECURITY_HEADERS, "content-type": "application/json; charset=utf-8" },
+    });
+  }).pipe(
+    Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.fail(new Refusal("timeout")) }),
+    Effect.catchCause((cause) => {
+      const failure = cause.reasons.find((reason) => reason._tag === "Fail");
+      const kind = failure && failure._tag === "Fail" ? refusal(failure.error).kind : "defect";
+      console.warn(`[account-delivery] refused upstream answer: ${kind}`);
+      return Effect.succeed(empty(503));
+    }),
+  );
+  return Effect.runPromise(answer);
+}
 // Hands an enrolled account over to its own service. No routing decision rests on
 // text a client supplies: only identities from our own active, verified sessions
 // may match the server-held digest list (ACCOUNT_DELIVERY_DIGESTS, SHA-256 of the
@@ -63,5 +175,6 @@ export async function deliver(
   ).join("");
   if (!enrolled.split(/[,\s]+/u).includes(key)) return empty(204);
   if (!binding) return empty(503);
-  return binding.issue({ id: user.id, email, emailVerified: true }, platform);
+  const identity: VerifiedIdentity = { id: user.id, email, emailVerified: true };
+  return relay(() => binding.issue(identity, platform));
 }
