@@ -953,6 +953,8 @@ type OwnModelFailure = {
 };
 
 const REFUSAL_EXCERPT_WAIT_MS = 1_000;
+/** An aborted call's charge waits at most this long for the conversation's cached input count. */
+const CACHED_INPUT_READ_WAIT_MS = 1_000;
 const REFUSAL_EXCERPT_MAX_CHARS = 240;
 
 /**
@@ -986,6 +988,12 @@ const refusalExcerpt = async (response: Response, secrets: readonly string[]): P
   }
 };
 
+/**
+ * An aborted call's input, from the conversation's previous call on the same host and model: what that
+ * host counted then (and now has cached), plus the new part by the gateway's estimate.
+ */
+type AbortedInput = { inputTokens: number; cachedInputTokens: number };
+
 export const attemptCost = (args: {
   model: string;
   price: TokenPriceConfig;
@@ -993,9 +1001,17 @@ export const attemptCost = (args: {
   inputTokens: number;
   streamedOutputTokens: number;
   complete: boolean;
+  /** The input of a call its host reported no usage for (an aborted call), from its previous call. */
+  abortedInput?: AbortedInput | null;
 }): AttemptCost => {
-  const seen = { inputTokens: args.inputTokens, outputTokens: Math.max(0, args.streamedOutputTokens) };
-  const tokens = usageTokens(args.usage, seen, args.complete);
+  const aborted = hasReportedTokens(args.usage) ? null : (args.abortedInput ?? null);
+  const seen = {
+    inputTokens: aborted ? Math.min(args.inputTokens, aborted.inputTokens) : args.inputTokens,
+    outputTokens: Math.max(0, args.streamedOutputTokens),
+  };
+  const credited = aborted ? Math.min(aborted.cachedInputTokens, seen.inputTokens) : 0;
+  const usedTokens = usageTokens(args.usage, seen, args.complete);
+  const tokens = credited > 0 ? { ...usedTokens, cachedInputTokens: credited } : usedTokens;
   const reported =
     args.usage?.costMicroCents !== undefined && hasReportedTokens(args.usage)
       ? Math.max(0, Math.round(args.usage.costMicroCents))
@@ -1010,7 +1026,7 @@ export const attemptCost = (args: {
     tokens: billableTokens({
       inputTokens: tokens.inputTokens,
       outputTokens: tokens.outputTokens,
-      cachedInputTokens: usage?.cachedInputTokens,
+      cachedInputTokens: credited > 0 ? credited : usage?.cachedInputTokens,
       cacheWriteInputTokens: usage?.cacheWriteInputTokens,
       cacheWrite1hInputTokens: usage?.cacheWrite1hInputTokens,
       reasoningTokens: usage?.reasoningTokens,
@@ -1455,6 +1471,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     let route = resolveManagedRoute({ claims, agentType, requestedModel });
     const lighter = probe ? null : lighterManagedRoute(route, claims);
     const key = summary.conversationKey;
+    const ownerRelayGate = () => env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(claims.sub));
+    const cachedInputKey = key !== null && !probe ? `${claims.gen}:${key}` : null;
     if (lighter && key !== null) {
       const gate = env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(claims.sub));
       const now = deps.now();
@@ -1980,7 +1998,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     });
     let usageParser = createRelayUsageParser(served.provider);
     let streamedOutputChars = 0;
-    const providerCostOf = (candidate: ManagedUpstream, usage: RelayUsage | null, complete: boolean): number => {
+    const providerCostOf = (
+      candidate: ManagedUpstream,
+      usage: RelayUsage | null,
+      complete: boolean,
+      abortedInput: AbortedInput | null = null,
+    ): number => {
       const ownModel = candidate.route.resolvedModel === route.resolvedModel;
       const cost = attemptCost({
         model: candidate.route.resolvedModel,
@@ -1989,6 +2012,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         inputTokens: estimate.inputTokens,
         streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
         complete,
+        abortedInput,
       });
       const tier = candidate.longContext;
       return cost.basis === "estimated" && tier && cost.tokens.inputTokens > tier.aboveInputTokens
@@ -1996,7 +2020,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         : cost.chargedMicroCents;
     };
     let discardedProviderMicroCents = 0;
-    const costOf = (usage: RelayUsage | null, complete: boolean): LaneCost => {
+    const costOf = (usage: RelayUsage | null, complete: boolean, abortedInput: AbortedInput | null = null): LaneCost => {
       const crossModel = served.route.resolvedModel !== route.resolvedModel;
       const tariffUsage = crossModel && usage ? { ...usage, costMicroCents: undefined } : usage;
       const tariffCost = (model: string, modelPrice: typeof price): AttemptCost =>
@@ -2007,6 +2031,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           inputTokens: estimate.inputTokens,
           streamedOutputTokens: Math.ceil(streamedOutputChars / 4),
           complete,
+          abortedInput,
         });
       // A reply from a fallback model is charged at the lower of the two models' prices: never more
       // than the model asked for, and never more than the model that answered.
@@ -2022,7 +2047,41 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         cost.basis === "estimated" && tier && cost.tokens.inputTokens > tier.aboveInputTokens
           ? { ...cost, chargedMicroCents: Math.round(cost.chargedMicroCents * tier.multiplier) }
           : cost;
-      return crossModel ? { ...charged, providerMicroCents: providerCostOf(served, usage, complete) } : charged;
+      return crossModel
+        ? { ...charged, providerMicroCents: providerCostOf(served, usage, complete, abortedInput) }
+        : charged;
+    };
+    /**
+     * A call aborted before its host reported usage (a Stop, a timeout, a broken stream) is charged on
+     * an estimate. Its input repeats the conversation's previous call on the same host and model, which
+     * that host counted and has cached if it showed it caches this conversation: so that much is counted
+     * as cached, and only the new part is estimated. A stop then never costs more than the same call
+     * finished. Unknown, elsewhere or cold, the estimate is as before.
+     */
+    const abortedInputFor = async (usage: RelayUsage | null): Promise<AbortedInput | null> => {
+      if (cachedInputKey === null || hasReportedTokens(usage)) return null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const previous = await Promise.race([
+          ownerRelayGate().cachedInput({
+            key: cachedInputKey,
+            host: served.provider,
+            model: served.route.resolvedModel,
+            now: deps.now(),
+          }),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), CACHED_INPUT_READ_WAIT_MS);
+          }),
+        ]);
+        if (!previous) return null;
+        const added = Math.max(0, estimate.inputTokens - previous.estimatedInputTokens);
+        const inputTokens = Math.min(estimate.inputTokens, previous.inputTokens + added);
+        return { inputTokens, cachedInputTokens: Math.min(previous.inputTokens, inputTokens) };
+      } catch {
+        return null;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
     };
     const nothingBilled: AttemptCost = {
       chargedMicroCents: 0,
@@ -2849,7 +2908,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           );
           await finish(
             failure.code === "canceled" ? "aborted" : "failed",
-            firstUpstreamByte ? costOf(partialUsage, false) : nothingBilled,
+            firstUpstreamByte ? costOf(partialUsage, false, await abortedInputFor(partialUsage)) : nothingBilled,
             upstream.status,
             !firstUpstreamByte,
           );
@@ -2894,7 +2953,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
         await finish(
           "failed",
-          firstUpstreamByte ? costOf(usage, assemblyFailure?.final === true) : nothingBilled,
+          firstUpstreamByte
+            ? costOf(usage, assemblyFailure?.final === true, await abortedInputFor(usage))
+            : nothingBilled,
           upstream.status,
           !firstUpstreamByte,
         );
@@ -2968,6 +3029,24 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         body: bodyText,
       },
     );
+    if (cachedInputKey !== null && hasReportedTokens(usage) && usage.inputTokens !== undefined) {
+      deps.waitUntil(
+        ownerRelayGate()
+          .keepCachedInput({
+            key: cachedInputKey,
+            host: served.provider,
+            model: served.route.resolvedModel,
+            inputTokens: usage.inputTokens,
+            cachedInputTokens: usage.cachedInputTokens ?? 0,
+            estimatedInputTokens: estimate.inputTokens,
+            now: deps.now(),
+          })
+          .then(
+            () => undefined,
+            () => undefined,
+          ),
+      );
+    }
     console.log(
       `[model-gateway] trace=${traceId} agent=${agentType} requested=${route.requestedModel} resolved=${route.resolvedModel} provider=${served.provider}${usage?.host ? ` host=${JSON.stringify(usage.host)}` : ""}${fellBackFrom ? ` fallback_from=${fellBackFrom}` : ""}${served.route.resolvedModel !== route.resolvedModel ? ` fallback_model=${served.route.resolvedModel}` : ""}${hedged > 0 ? ` hedged=${hedged}` : ""} protocol=${protocol} effort=${sentEfforts.get(served) ?? "-"} in=${usage?.inputTokens ?? "-"} cached=${usage?.cachedInputTokens ?? "-"} written=${usage?.cacheWriteInputTokens ?? "-"} out=${usage?.outputTokens ?? "-"} status=${upstream.status} ratelimit=${upstreamRateLimit(upstream.headers)} charged=${cost.chargedMicroCents} basis=${cost.basis} attempt=${attemptNumber} max_output=${upstreamMaxOutputTokens ?? "-"} held=${heldMicroCents} reported=${usage ? 1 : 0} ledger_settled=${settlement ? (settlement.ok ? 1 : 0) : "-"} ledger_spent=${settlement?.spentMicroCents ?? "-"} ledger_reserved=${settlement?.reservedMicroCents ?? "-"} ms=${deps.now() - startedAt}`,
     );
