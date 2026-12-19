@@ -1312,6 +1312,8 @@ type ManagedRelayArgs = {
   regionLimits?: RegionLimits;
   /** The caller's country as Cloudflare saw it at the receiving Worker (for region lines only). */
   callerCountry?: string;
+  /** The receiving Worker's data centre (Cloudflare's `colo`), for the region lines. */
+  callerColo?: string;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
@@ -1994,6 +1996,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     // A cloud turn reaches the gateway from our own cloud, whose country isn't the person's.
     const cloudTurn = claims.kind === "turn";
     const callerCountry = cloudTurn ? null : (args.callerCountry ?? null);
+    // Where the receiving Worker runs: the caller's for a desktop call, our cloud's for a cloud turn.
+    const callerColo = args.callerColo ?? null;
     const finish = async (
       outcome: GatewayUsageOutcome,
       cost: LaneCost,
@@ -2012,6 +2016,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               traceId,
               model: route.resolvedModel,
               callerCountry,
+              callerColo,
               ...(cloudTurn ? { cloudTurn } : {}),
               refusedBy: regionRefusedBy,
               ...(regionSkipped.length > 0 ? { skippedForRegion: regionSkipped } : {}),
@@ -2765,6 +2770,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             until: new Date(until).toISOString(),
             refusedBy,
             callerCountry,
+            callerColo,
             ...(cloudTurn ? { cloudTurn } : {}),
           };
           // Country and data centre only: no address, city or owner.

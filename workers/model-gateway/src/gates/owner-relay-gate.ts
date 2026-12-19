@@ -340,6 +340,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     routeTraceId?: string;
     /** The caller's country as the calling Worker saw it (region lines only). */
     callerCountry?: string;
+    /** The calling Worker's data centre (region lines only). */
+    callerColo?: string;
     /** The received body held no inline data marker prefix (inline-data.ts). */
     markerFree?: boolean;
     /**
@@ -377,6 +379,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.summary,
       input.routeTraceId,
       typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
+      typeof input.callerColo === "string" && /^[A-Z]{3}$/u.test(input.callerColo) ? input.callerColo : undefined,
     ).finally(() => {
       for (const stub of [outerReadBody, readBody, readData]) disposeRpcStub(stub);
     });
@@ -389,6 +392,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     summary?: RequestSummary,
     routeTraceId?: string,
     callerCountry?: string,
+    callerColo?: string,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -411,6 +415,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(summary ? { summary } : {}),
         ...(routeTraceId ? { routeTraceId } : {}),
         ...(callerCountry ? { callerCountry } : {}),
+        ...(callerColo ? { callerColo } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,
