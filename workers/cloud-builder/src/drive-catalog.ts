@@ -240,11 +240,11 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   }
 
   /** One page of this Drive for the Worker it moves to. See store-move.ts. */
-  depart(cursor: Parameters<Departing["depart"]>[0], made = false, live = false) {
-    return this.serial(() => depart(this.ctx.storage, cursor, made, live));
+  depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
+    return this.serial(() => depart(this.ctx.storage, cursor, made));
   }
-  stay() {
-    return this.serial(() => stay(this.ctx.storage));
+  stay(copy: string) {
+    return this.serial(() => stay(this.ctx.storage, copy));
   }
   arrive(made = false): Promise<{ done: boolean }> {
     return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.DRIVE_STORES as DurableObjectNamespace<DriveCatalog>).getByName(this.ctx.id.name!)), made, true));
