@@ -32,6 +32,7 @@ import {
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import {
   CAPABILITY_RETRY_DELAYS_MS,
+  untilAborted,
   capabilityRefusalRetryable,
   createGatewaySessionClient,
   dpopHeadersForSessionCapability,
@@ -473,7 +474,10 @@ const sessionCapabilityFetch = (
         return response;
       }
       capability = (
-        await session.refreshCapability(firstCapability, mintFor(await requiredMicroCentsOf(response)))
+        await untilAborted(
+          session.refreshCapability(firstCapability, mintFor(await requiredMicroCentsOf(response))),
+          callerSignal,
+        )
       )?.trim();
       if (!capability) return response;
     }
@@ -501,7 +505,7 @@ const sessionCapabilityFetch = (
       if (!(await capabilityRefusalRetryable(retried))) break;
       await waitFor(delayMs, callerSignal);
       const next: string | undefined = (
-        await session.refreshCapability(current, mintFor(await requiredMicroCentsOf(retried)))
+        await untilAborted(session.refreshCapability(current, mintFor(await requiredMicroCentsOf(retried))), callerSignal)
       )?.trim();
       if (!next) break;
       current = next;
@@ -592,8 +596,8 @@ export const createStellaRoute = (args: {
     get relayBaseUrl() {
       return relayBaseUrlFor(siteBaseUrl, gatewayOrigin);
     },
-    capability: async () => {
-      const capability = (await session.getCapability())?.trim();
+    capability: async (signal) => {
+      const capability = (await untilAborted(session.getCapability(), signal))?.trim();
       if (!capability) throw new Error("Stella is not signed in.");
       return capability;
     },

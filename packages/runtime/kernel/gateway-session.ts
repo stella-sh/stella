@@ -155,6 +155,11 @@ type CapabilityCacheEntry = {
 const capabilityCache = new Map<string, CapabilityCacheEntry>();
 const inFlightExchanges = new Map<string, Promise<CapabilityCacheEntry>>();
 const refreshDemand = new Map<string, Map<symbol, number>>();
+/**
+ * When a session start last spent its whole wait on a busy gateway. A start soon after (the chat's own retry of the
+ * same turn) tries once instead of waiting the window out again, so a long outage doesn't stack one wait per retry.
+ */
+const busyWindowSpentAt = new Map<string, number>();
 
 const REFRESH_JOIN_ROUNDS = 3;
 
@@ -392,12 +397,53 @@ const ACCOUNT_RESET_WAIT_MS = 120_000;
 /** The backend's database can stop answering for ~30 s; a session start keeps asking that long before it fails. */
 const UNAVAILABLE_RETRY_WINDOW_MS = 45_000;
 const UNAVAILABLE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 6_000] as const;
+/** A computer that can't reach the gateway at all (offline, no DNS, refused) gets one quick second try. */
+const UNREACHABLE_RETRY_MS = 1_000;
 
-/** A refusal that says nothing about the request: the gateway or backend was briefly unable to answer. */
-const exchangeUnavailable = (error: unknown): boolean =>
-  error instanceof GatewaySessionExchangeError
-    ? error.status === 502 || error.status === 503 || error.status === 504
-    : error instanceof Error && (error.name === "TimeoutError" || error instanceof TypeError);
+/** A connection that was made and then dropped, rather than one that never opened. */
+const DROPPED_CONNECTION_CODES = new Set(["ECONNRESET", "EPIPE", "ECONNABORTED", "UND_ERR_SOCKET"]);
+
+const errorCode = (error: Error): string => {
+  const own = (error as { code?: unknown }).code;
+  const cause = (error.cause as { code?: unknown } | undefined)?.code;
+  return typeof own === "string" ? own : typeof cause === "string" ? cause : "";
+};
+
+/**
+ * "busy": the gateway or backend answered that it couldn't right now, took too long, or dropped the connection,
+ * which a database pause on the backend looks like. "unreachable": no connection could be made at all.
+ */
+const exchangeFailure = (error: unknown): "busy" | "unreachable" | null => {
+  if (error instanceof GatewaySessionExchangeError) {
+    return error.code !== "account_resetting" && (error.status === 502 || error.status === 503 || error.status === 504)
+      ? "busy"
+      : null;
+  }
+  if (!(error instanceof Error)) return null;
+  if (error.name === "TimeoutError") return "busy";
+  if (!(error instanceof TypeError)) return null;
+  return DROPPED_CONNECTION_CODES.has(errorCode(error)) ? "busy" : "unreachable";
+};
+
+/** Settles with `promise`, or rejects as soon as `signal` aborts (the work itself carries on for other callers). */
+export const untilAborted = <T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> => {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+};
 
 class GatewayDeviceProofRefused extends Error {
   constructor(
@@ -661,8 +707,13 @@ export const createGatewaySessionClient = (
       let hybridFallenBack = false;
       let turnstileToken: string | undefined;
       const resetWaitUntil = steadyNow() + ACCOUNT_RESET_WAIT_MS;
-      const unavailableUntil = steadyNow() + UNAVAILABLE_RETRY_WINDOW_MS;
+      const spentAt = busyWindowSpentAt.get(key);
+      const unavailableUntil =
+        spentAt !== undefined && steadyNow() - spentAt < UNAVAILABLE_RETRY_WINDOW_MS
+          ? steadyNow()
+          : steadyNow() + UNAVAILABLE_RETRY_WINDOW_MS;
       let unavailable = 0;
+      let unreachableRetried = false;
       while (true) {
         try {
           if (credential.kind === "trial") {
@@ -695,13 +746,20 @@ export const createGatewaySessionClient = (
             }
             throw gatewayDeviceVerificationError(gatewayOrigin);
           }
-          if (exchangeUnavailable(error) && !(error instanceof GatewaySessionExchangeError && error.code === "account_resetting")) {
+          const failure = exchangeFailure(error);
+          if (failure === "unreachable" && !unreachableRetried) {
+            unreachableRetried = true;
+            await sleep(UNREACHABLE_RETRY_MS);
+            continue;
+          }
+          if (failure === "busy") {
             const delay = UNAVAILABLE_RETRY_DELAYS_MS[Math.min(unavailable, UNAVAILABLE_RETRY_DELAYS_MS.length - 1)]!;
             if (steadyNow() + delay < unavailableUntil) {
               unavailable += 1;
               await sleep(delay);
               continue;
             }
+            busyWindowSpentAt.set(key, steadyNow());
           }
           if (credential.kind === "trial") throw error;
           if (
@@ -756,6 +814,7 @@ export const createGatewaySessionClient = (
     inFlightExchanges.set(key, work);
     try {
       const entry = await work;
+      busyWindowSpentAt.delete(key);
       capabilityCache.set(key, entry);
       return entry;
     } finally {
