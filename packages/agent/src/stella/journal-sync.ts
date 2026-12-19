@@ -165,8 +165,11 @@ export type JournalStart = {
   checkpoint?: JournalCheckpoint;
 };
 
+/** Raised when an erase looks for more in the stored files than it did, so that each is looked through again. */
+export const SCRUB_PASS = 2;
+
 /** How far that erase is out of the stored files as well: `store` is when the chat's own file was done, `copies` the saved ones that are. */
-export type JournalScrub = { epoch: number; store?: number; copies?: string[]; done?: boolean; failures?: number; retryAt?: number };
+export type JournalScrub = { epoch: number; pass?: number; store?: number; copies?: string[]; done?: boolean; failures?: number; retryAt?: number };
 
 /** A turn in the journal: where its first message is, and its last one so far. */
 export type JournalTurnSpan = { turnId: string; seq: number; end: number };
