@@ -240,9 +240,10 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
   const started = await d1(env)
     .prepare(
       `UPDATE account_deletions SET status = 'deleting', started_at = ?
-       WHERE ${SAME_REQUEST} AND status = 'pending' AND due_at <= ?`,
+       WHERE ${SAME_REQUEST} AND status = 'pending' AND due_at <= ?
+         AND NOT EXISTS (SELECT 1 FROM session WHERE userId = account_deletions.user_id AND createdAt > ?)`,
     )
-    .bind(now, ...sameRequest(row), now)
+    .bind(now, ...sameRequest(row), now, new Date(row.requested_at).toISOString())
     .run();
   if ((started.meta.changes ?? 0) === 0) return;
   log("info", "account_deletion_started", { requestedAt: row.requested_at });
@@ -256,7 +257,13 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     await revokeOwnerSessions(env, row.user_id, { minIatMs: Date.now(), sessionIds: [] });
     const db = d1(env);
     const { eraseDeliveredAccount } = await import("./account-delivery.js");
-    await eraseDeliveredAccount(env, db, row.user_id);
+    if (await eraseDeliveredAccount(env, db, row.user_id) === "waiting") {
+      log("info", "account_deletion_waiting_erasure");
+      if (row.started_at !== null && now - row.started_at > STUCK_AFTER_MS) {
+        log("error", "account_deletion_stuck", { startedAt: row.started_at, closed: false });
+      }
+      return;
+    }
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db
       .prepare(`UPDATE account_deletions SET started_at = started_at WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL`)
@@ -264,6 +271,7 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     const [held] = await db.batch([
       anchor,
       db.prepare(`DELETE FROM "session" WHERE "userId" = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
+      db.prepare(`DELETE FROM account_deliveries WHERE user_id = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
       db.prepare(`DELETE FROM "user" WHERE "id" = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
     ]);
     if ((held?.meta.changes ?? 0) === 0) return;

@@ -146,12 +146,15 @@ async function listed(email: string, enrolled: string): Promise<boolean> {
 }
 
 /** Keep the local identity until the account's service has confirmed erasure. */
-export async function eraseDeliveredAccount(env: Cloudflare.Env, db: D1Database, id: string): Promise<void> {
+export async function eraseDeliveredAccount(env: Cloudflare.Env, db: D1Database, id: string): Promise<"ready" | "waiting"> {
   const { ACCOUNT_DELIVERY_DIGESTS: enrolled, ACCOUNT_DELIVERY: binding } = env as unknown as DeliveryConfig;
-  if (!enrolled?.trim() || !binding) return;
-  const row = await db.prepare("SELECT email FROM user WHERE id = ?").bind(id).first<{ email: string }>();
-  const email = row?.email?.trim().toLowerCase();
-  if (!email || !(await listed(email, enrolled))) return;
+  const row = await db.prepare(`SELECT email, EXISTS (
+    SELECT 1 FROM account_deliveries WHERE user_id = user.id
+  ) AS delivered FROM user WHERE id = ?`).bind(id).first<{ email: string; delivered: number }>();
+  if (!row) return "ready"; // A prior attempt already committed the local deletion batch.
+  const email = row.email.trim().toLowerCase();
+  if (!row.delivered && (!enrolled?.trim() || !(await listed(email, enrolled)))) return "ready";
+  if (!binding || !email) throw new Error("Account erasure unavailable.");
   const status = await Effect.runPromise(
     Effect.tryPromise({
       try: async () => {
@@ -165,8 +168,9 @@ export async function eraseDeliveredAccount(env: Cloudflare.Env, db: D1Database,
       Effect.catchCause(() => Effect.succeed(503)),
     ),
   );
-  if (status === 202) throw new Error("Account erasure in progress.");
+  if (status === 202) return "waiting";
   if (status !== 204) throw new Error("Account erasure unavailable.");
+  return "ready";
 }
 
 // Hands an enrolled account over to its own service. No routing decision rests on
@@ -178,6 +182,7 @@ export async function deliver(
   request: Request,
   enrolled: string | undefined,
   resolve: (headers: Headers) => Promise<Response>,
+  db: D1Database | undefined,
   binding?: DeliveryBinding,
 ): Promise<Response> {
   if (!enrolled?.trim()) return empty(204);
@@ -209,7 +214,15 @@ export async function deliver(
     return empty(204);
   const email = user.email.trim().toLowerCase();
   if (!(await listed(email, enrolled))) return empty(204);
-  if (!binding) return empty(503);
+  if (!binding || !db) return empty(503);
+  // Record before RPC: even a lost reply can mean the other service created an
+  // account. The primary checks deletion in this same write, not via a replica.
+  const recorded = await db.prepare(`INSERT INTO account_deliveries (user_id)
+    SELECT id FROM user WHERE id = ? AND NOT EXISTS (
+      SELECT 1 FROM account_deletions WHERE user_id = user.id AND status = 'deleting'
+    ) ON CONFLICT(user_id) DO UPDATE SET user_id = excluded.user_id RETURNING user_id`)
+    .bind(user.id).first();
+  if (!recorded) return empty(403);
   const identity: VerifiedIdentity = { id: user.id, email, emailVerified: true };
   return relay(() => binding.issue(identity, platform));
 }

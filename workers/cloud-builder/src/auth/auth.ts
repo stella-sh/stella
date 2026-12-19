@@ -466,6 +466,7 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
   const hybridSigner = hybridSessionSigner(env);
   if (!backend) throw new Error("CLOUD_BUILDER_PUBLIC_URL is required for auth.");
   if (!env.DB) throw new Error("D1 is not bound.");
+  const db = env.DB;
   const authKeys = betterAuthKeys(env);
   if (!authKeys) throw new Error("Missing required auth secret: BETTER_AUTH_SECRET");
   const googleClientSecret = configured(env, "GOOGLE_CLIENT_SECRET");
@@ -560,6 +561,11 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
       },
       session: {
         create: {
+          before: async (session) => {
+            const deleting = await db.prepare("SELECT 1 FROM account_deletions WHERE user_id = ? AND status = 'deleting'")
+              .bind(session.userId).first();
+            if (deleting) throw new APIError("FORBIDDEN", { message: "This account is being deleted." });
+          },
           after: async (session, ctx) => {
             try {
               const { cancelAccountDeletion } = await import("./account-deletion.js");
