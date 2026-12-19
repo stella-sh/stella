@@ -4,7 +4,7 @@ import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
 import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
-import { newStoreName, retireStore, shelfStore } from "./store-home.js";
+import { isMade, newStoreName, noteMade, retireStore, shelfStore } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs, OwnerViewContext } from "./registry.js";
 import type { EventRow } from "./domains/agent-events.js";
@@ -63,7 +63,8 @@ export const EVENT_READER = {
 type State = { root: string; fence: number; hot: number; bytes: number };
 type Read = Pick<OwnerViewContext, "db" | "env" | "ownerId">;
 const state = (db: OwnerDbReader) => db.one<State>("SELECT root,fence,hot,bytes FROM event_archive WHERE id=1");
-const identity = (st: State): ShelfId => ({ prefix: `event-pages/v1/${st.root}/`, fence: st.fence });
+const prefixOf = (st: State) => `event-pages/v1/${st.root}/`;
+const shelfId = (db: OwnerDbReader, st: State, name: string): ShelfId => ({ prefix: prefixOf(st), fence: st.fence, made: isMade(db, name) });
 // Partitioning is only for load distribution. Collisions cannot determine
 // equality. 256 sectors for a billion exact receipts at the 5-year target.
 export const eventSlot = (key: string): number => {
@@ -129,7 +130,7 @@ const lookup = async (ctx: Read, st: State, keys: string[]) => {
   await parallel(groups(keys, eventSlot), async ([slot, items]) => {
     const name = sector(ctx.db, slot);
     if (!name) return;
-    const seqs = await stub(ctx, name).find(identity(st), items);
+    const seqs = await stub(ctx, name).find(shelfId(ctx.db, st, name), items);
     for (const [i, seq] of seqs.entries()) if (seq !== null) result.set(items[i]!, seq);
   }, KEY_SHELVES);
   return result;
@@ -139,7 +140,7 @@ const lookup = async (ctx: Read, st: State, keys: string[]) => {
 const repeats = async (ctx: Read, st: State, shelf: string, threadId: string, keys: string[]) => {
   if (!keys.length) return new Map<string, number>();
   // While a release rolls out, a shelf may not know this question yet.
-  const maybe = await stub(ctx, shelf).mayHold(identity(st), threadId, keys).catch(() => null);
+  const maybe = await stub(ctx, shelf).mayHold(shelfId(ctx.db, st, shelf), threadId, keys).catch(() => null);
   return lookup(ctx, st, maybe ?? keys);
 };
 export const coldReceipts = async (ctx: Read, keys: string[]): Promise<ReadonlyMap<string, number>> => {
@@ -159,7 +160,7 @@ export const coldReceipts = async (ctx: Read, keys: string[]): Promise<ReadonlyM
     for (const [key, seq] of result) {
       const name = sector(ctx.db, eventSlot(key));
       if (!name || live.some((row) => row.seq === seq)) continue;
-      const owner = await stub(ctx, name).subject(identity(st), seq);
+      const owner = await stub(ctx, name).subject(shelfId(ctx.db, st, name), seq);
       if (
         !owner ||
         ctx.db.one(
@@ -229,7 +230,7 @@ const readEventPage = async (
   let coldMore = false;
   try {
     if (after < through) {
-      const page = await stub(ctx, name).read(identity(st), threadId, after, through, limit);
+      const page = await stub(ctx, name).read(shelfId(db, st, name), threadId, after, through, limit);
       cold = page.rows;
       coldMore = page.more;
     }
@@ -432,7 +433,10 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
     groups(page.map(asKey), (e) => eventSlot(e.event_key)),
     async ([slot, keys]) => {
       if (!same(db, st)) return;
-      const seen = await stub(ctx, register(db, slot)).claim(identity(st), keys);
+      const name = register(db, slot);
+      const seen = await stub(ctx, name).claim(shelfId(db, st, name), keys);
+      if (!same(db, st)) return;
+      noteMade(db, name);
       for (const [i, key] of keys.entries()) {
         const previous = seen[i];
         if (!previous || previous > key.seq) throw Error("Event receipt order mismatch");
@@ -444,12 +448,13 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
   if (!same(db, st)) return 0;
   const canonical = page.filter((e) => keep.has(e.seq));
   if (canonical.length) {
-    const shelf = stub(ctx, register(db, timeline(canonical[0]!)));
-    const [wanted, actual] = await Promise.all([sha256Hex(JSON.stringify(canonical)), shelf.seal(identity(st), canonical)]);
+    const name = register(db, timeline(canonical[0]!));
+    const [wanted, actual] = await Promise.all([sha256Hex(JSON.stringify(canonical)), stub(ctx, name).seal(shelfId(db, st, name), canonical)]);
     if (actual !== wanted) throw Error("Event timeline readback mismatch");
   }
   if (!same(db, st) || !readOwnerState(db).writable) return 0;
   ctx.storage.transactionSync(() => {
+    if (canonical.length) noteMade(db, sector(db, timeline(canonical[0]!))!);
     const first = page[0]!;
     if (first.thread_id !== null)
       db.run(
@@ -507,7 +512,7 @@ const erasePage = async (ctx: OwnerContext) => {
   const specs = batch.map((e) => ({ type: e.type, id: e.target, through: e.through }));
   let complete = true;
   await parallel(slots, async ({ name }) => {
-    const result = await stub(ctx, name).erase(identity(st), specs);
+    const result = await stub(ctx, name).erase(shelfId(db, st, name), specs);
     if (!result.complete) complete = false;
     if (same(db, st))
       for (const [thread, through] of result.removed)
@@ -538,7 +543,7 @@ const purgePage = async (ctx: OwnerContext): Promise<{ pending: boolean; progres
   if (db.one("SELECT 1 FROM event_sectors LIMIT 1")) return { pending: true, progressed: true };
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw Error("Event storage unavailable for purge");
-  const page = await bucket.list({ prefix: identity(st).prefix, limit: 1000 });
+  const page = await bucket.list({ prefix: prefixOf(st), limit: 1000 });
   if (page.objects.length) await bucket.delete(page.objects.map((o) => o.key));
   if (page.truncated) return { pending: true, progressed: sectors.length > 0 || page.objects.length > 0 };
   for (const table of ["agent_events", "event_facts", "event_health", "event_erases", "event_seal"]) {

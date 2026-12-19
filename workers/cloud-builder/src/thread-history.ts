@@ -4,7 +4,7 @@ import { AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { agentLogsDomain, gzip, gunzip, inlineMs, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
 import { claudeSessionsDomain, packSessionTail } from "./owner-store/domains/claude-sessions.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
-import { arrive, depart, isArriving, isLeaving, type Departing } from "./store-move.js";
+import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
@@ -125,6 +125,8 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
     const current = storage.kv.get<HistoryIdentity>("identity");
     if (current && storage.kv.get("schema") !== 1) throw unavailable();
     if (!current) {
+      // Reached through a wrong binding. Answering would show a full history as empty.
+      if (id.made) throw unavailable();
       storage.transactionSync(() => {
         for (const statement of HISTORY_DDL) this.db.run(statement);
         storage.kv.put("schema", 1);
@@ -335,20 +337,23 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
   }
 
   /** One page of this store for the Worker it moves to. See store-move.ts. */
-  depart(cursor: Parameters<Departing["depart"]>[0]) {
-    return this.serial(() => depart(this.ctx.storage, cursor));
+  depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
+    return this.serial(() => depart(this.ctx.storage, cursor, made));
   }
-  arrive(): Promise<{ done: boolean }> {
-    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.HISTORY_STORES as DurableObjectNamespace<ThreadHistory>).getByName(this.ctx.id.name!))));
+  arrive(made = false): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.HISTORY_STORES as DurableObjectNamespace<ThreadHistory>).getByName(this.ctx.id.name!)), made));
   }
 
-  retire(): Promise<void> {
+  retire(made = false): Promise<void> {
     return this.serial(async () => {
+      if (made && isBlank(this.ctx.storage)) throw unavailable();
       await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.deleteAll();
+      const erased = this.ctx.storage.deleteAll();
       // No user data, just a fence against a delayed import or append. A new
       // thread with the same name always gets a different random object id.
+      // Not after a wait: a store cut off in between would look brand new.
       this.ctx.storage.kv.put("retired", true);
+      await erased;
     });
   }
 }

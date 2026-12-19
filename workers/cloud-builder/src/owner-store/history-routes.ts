@@ -5,7 +5,7 @@ import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contract
 import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
 import { purgeSlice } from "./job-pace.js";
 import { heldRead } from "./archive-read.js";
-import { historyStore, newStoreName, reach, retireStore, storeUnavailable } from "./store-home.js";
+import { historyStore, isMade, newStoreName, noteMade, reach, retireStore, storeUnavailable } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
@@ -176,6 +176,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     epoch: route.epoch,
     holder: held?.holder ?? null,
     cwd: held?.cwd ?? null,
+    made: isMade(db, route.incarnation),
   };
   const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
     await reach(historyStore(ctx, route.incarnation).operate(id, name, args));
@@ -186,6 +187,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     if (syncing) throw sessionErased();
     throw new RpcError("NOT_FOUND", "This history was erased.");
   }
+  if (write && response.ok) noteMade(db, route.incarnation);
   const value = await signChunks(ctx, name, unwrapRpc(response));
   if (summary && revision !== undefined) {
     db.run(

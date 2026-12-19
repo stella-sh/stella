@@ -17,7 +17,7 @@ export type DepartPage = {
   /** On the last page. */
   end?: { counts: Record<string, number>; indexes: string[]; kv: Array<[string, unknown]>; alarm: number | null };
 };
-export type Departing = { depart(cursor: Cursor): Promise<DepartPage> };
+export type Departing = { depart(cursor: Cursor, made?: boolean): Promise<DepartPage> };
 
 const FIRST = Number.MIN_SAFE_INTEGER;
 const ROWS = 512;
@@ -41,12 +41,17 @@ const tables = (sql: SqlStorage) =>
   sql.exec<Schema>("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").toArray();
 const count = (sql: SqlStorage, table: string) => sql.exec<{ n: number }>(`SELECT count(*) n FROM ${name(table)}`).one().n;
 
+/** Never written to, in this Worker. */
+export const isBlank = (storage: DurableObjectStorage): boolean =>
+  ![...storage.kv.list({ limit: 1 })].length && !tables(storage.sql).length;
 export const isLeaving = (storage: DurableObjectStorage): boolean => !!storage.kv.get(LEAVING);
 /** A half-copied store must not answer for the whole one. */
 export const isArriving = (storage: DurableObjectStorage): boolean => !!storage.kv.get(ARRIVING);
 
-export const depart = async (storage: DurableObjectStorage, cursor: Cursor): Promise<DepartPage> => {
+/** `made`: the account knows the store holds something, so a blank one is not the store it means. */
+export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made = false): Promise<DepartPage> => {
   const { sql, kv } = storage;
+  if (made && isBlank(storage)) throw Error("This store is not here");
   if (kv.get("retired") || isArriving(storage)) throw Error("This store cannot be moved");
   if (!isLeaving(storage)) {
     kv.put(ALARM, (await storage.getAlarm()) ?? 0);
@@ -96,18 +101,18 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor): Pro
 };
 
 /** Pulls for a few seconds at most. `false` means call again. */
-export const arrive = async (storage: DurableObjectStorage, from: () => Departing): Promise<{ done: boolean }> => {
+export const arrive = async (storage: DurableObjectStorage, from: () => Departing, made = false): Promise<{ done: boolean }> => {
   const { sql, kv } = storage;
   if (kv.get(ARRIVED)) return { done: true };
   if (kv.get("retired")) throw Error("This store was erased");
   let cursor = kv.get<Cursor>(ARRIVING);
   if (!cursor) {
-    if (tables(sql).length || [...kv.list({ limit: 1 })].length) throw Error("This store already holds something here");
+    if (!isBlank(storage)) throw Error("This store already holds something here");
     kv.put(ARRIVING, (cursor = { table: 0, after: FIRST }));
   }
   const until = Date.now() + 2_500;
   do {
-    const page = await from().depart(cursor);
+    const page = await from().depart(cursor, made);
     const { table, columns, rows } = page;
     if (table) {
       const read = storage.transactionSync(() => {
@@ -125,6 +130,7 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
       continue;
     }
     const { counts, indexes, kv: kept, alarm } = page.end!;
+    if (made && !Object.keys(counts).length) throw Error("This store came back with nothing in it");
     for (const [each, n] of Object.entries(counts)) if (count(sql, each) !== n) throw Error("A moved table differs");
     storage.transactionSync(() => {
       for (const index of indexes) sql.exec(index);

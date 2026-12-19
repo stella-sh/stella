@@ -8,13 +8,14 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
-import { arrive, depart, isArriving, isLeaving, type Departing } from "./store-move.js";
+import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import type { EventRow } from "./owner-store/domains/agent-events.js";
 
 export type EventKey = Pick<EventRow, "seq" | "event_key" | "conversation_id" | "thread_id">;
 export type EventErase = { type: "conversation" | "thread"; id: string; through: number };
-export type ShelfId = { prefix: string; fence: number };
+/** `made`: the account knows this shelf holds something. A release behind neither sends nor reads it. */
+export type ShelfId = { prefix: string; fence: number; made?: boolean };
 
 type Pack = {
   key: string;
@@ -81,11 +82,11 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     return run;
   }
   /** One page of this store for the Worker it moves to. See store-move.ts. */
-  depart(cursor: Parameters<Departing["depart"]>[0]) {
-    return this.serial(() => depart(this.ctx.storage, cursor));
+  depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
+    return this.serial(() => depart(this.ctx.storage, cursor, made));
   }
-  arrive(): Promise<{ done: boolean }> {
-    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.SHELF_STORES as DurableObjectNamespace<EventShelf>).getByName(this.ctx.id.name!))));
+  arrive(made = false): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.SHELF_STORES as DurableObjectNamespace<EventShelf>).getByName(this.ctx.id.name!)), made));
   }
   private openToWrite(id: ShelfId) {
     if (isLeaving(this.ctx.storage)) throw Error("Event shelf is moving");
@@ -97,6 +98,8 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     if (kv.get("retired") || isArriving(this.ctx.storage) || id.fence < (kv.get<number>("fence") ?? 0)) throw Error("Event shelf has been retired");
     const prefix = kv.get<string>("prefix");
     if (prefix && prefix !== id.prefix) throw Error("Event shelf identity mismatch");
+    // Reached through a wrong binding. Answering would show archived events as gone.
+    if (!prefix && id.made) throw Error("Event shelf is not here");
     if (!prefix)
       this.ctx.storage.transactionSync(() => {
         sql.exec(
@@ -282,10 +285,13 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
       return { complete: true, removed };
     });
   }
-  retire(): Promise<void> {
+  retire(made = false): Promise<void> {
     return this.serial(async () => {
-      await this.ctx.storage.deleteAll();
+      if (made && isBlank(this.ctx.storage)) throw Error("Event shelf is not here");
+      const erased = this.ctx.storage.deleteAll();
+      // Not after a wait: a shelf cut off in between would look brand new.
       this.ctx.storage.kv.put("retired", true);
+      await erased;
     });
   }
 }

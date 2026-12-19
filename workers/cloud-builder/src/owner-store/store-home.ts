@@ -23,7 +23,10 @@ type Read = Pick<OwnerContext, "env"> & { db: OwnerDbReader };
 
 const READER: Migration = {
   id: "stores.1-back",
-  statements: ["CREATE TABLE stores_back(name TEXT PRIMARY KEY, erased INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"],
+  statements: [
+    "CREATE TABLE stores_back(name TEXT PRIMARY KEY, erased INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
+    "CREATE TABLE stores_made(name TEXT PRIMARY KEY) WITHOUT ROWID",
+  ],
 };
 
 export const storeUnavailable = () =>
@@ -35,6 +38,12 @@ export const newStoreName = (db: OwnerDbReader): string => {
   const id = crypto.randomUUID();
   const small = db.one("SELECT 1 FROM _owner_migrations WHERE id=?", writerFloorLedgerId(SMALL_STORES_FLOOR));
   return small && !movingBack(db) ? MARK + id : id;
+};
+/** Stores known to hold something. Reached through a wrong binding, such a store looks brand new; told that it is not, it
+ * asks for a retry instead of answering "empty" and taking new writes in the wrong place. */
+export const isMade = (db: OwnerDbReader, name: string): boolean => !!db.one("SELECT 1 FROM stores_made WHERE name=?", name);
+export const noteMade = (db: OwnerDb, name: string): void => {
+  if (!isMade(db, name)) db.run("INSERT INTO stores_made VALUES(?)", name);
 };
 const isSmall = (db: OwnerDbReader, name: string) =>
   name.startsWith(MARK) && !db.one("SELECT 1 FROM stores_back WHERE name=?", name);
@@ -64,21 +73,17 @@ export const reach = async <T>(work: Promise<T>): Promise<T> => {
   }
 };
 
-/** Erases a store for good. One on its way back may have a part in each Worker. */
-export const retireStore = async (ctx: Read, kind: Kind, name: string): Promise<void> => {
+/** Erases a store for good. One on its way back may have a part in each Worker; `stores_back` says which must have it. */
+export const retireStore = async (ctx: OwnerContext, kind: Kind, name: string): Promise<void> => {
   const open = kind === "history" ? histories : shelves;
-  const back = name.startsWith(MARK) && (movingBack(ctx.db) || !isSmall(ctx.db, name));
-  await Promise.all((back ? [true, false] : [isSmall(ctx.db, name)]).map((small) => open(ctx, name, small).retire()));
-};
-
-const next = (db: OwnerDb): { kind: Kind; name: string } | undefined => {
-  for (const [kind, table, column] of [["history", "history_routes", "incarnation"], ["shelf", "event_sectors", "name"]] as const) {
-    const row = db.one<{ name: string }>(
-      `SELECT t.${column} name FROM ${table} t WHERE t.${column} GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.${column}) LIMIT 1`,
-    );
-    if (row) return { kind, name: row.name };
-  }
-  return undefined;
+  const made = isMade(ctx.db, name);
+  const back = ctx.db.one<{ erased: number }>("SELECT erased FROM stores_back WHERE name=?", name);
+  const small = name.startsWith(MARK);
+  await Promise.all([
+    ...(small ? [open(ctx, name, true).retire(made && !back?.erased)] : []),
+    ...(!small || back || movingBack(ctx.db) ? [open(ctx, name, false).retire(made && (!small || !!back))] : []),
+  ]);
+  ctx.db.run("DELETE FROM stores_made WHERE name=?", name);
 };
 
 /** Takes an account out of the small Worker, so that an older release can open it again. */
@@ -106,27 +111,52 @@ export const storesHome = (db: OwnerDbReader) => {
   };
 };
 
-const backPage = async (ctx: OwnerContext): Promise<"more" | "done"> => {
+/** Stores moving at once. An account may have twenty thousand, at over a second each. */
+const BACK_LANES = 32;
+const BACK_LIST = 256;
+type Going = { name: string; kind: Kind; copied: number };
+const going = (db: OwnerDb): Going[] => [
+  // Copied, but its first Worker still has its rows.
+  ...db.all<Going>(
+    `SELECT name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf' ELSE 'history' END kind, 1 copied
+     FROM stores_back b WHERE erased=0 LIMIT ${BACK_LIST}`,
+  ),
+  ...db.all<Going>(
+    `SELECT name, kind, 0 copied FROM (
+       SELECT incarnation name, 'history' kind FROM history_routes UNION ALL SELECT name, 'shelf' FROM event_sectors
+     ) t WHERE name GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.name) LIMIT ${BACK_LIST}`,
+  ),
+];
+const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going): Promise<void> => {
   const { db } = ctx;
-  // Its first Worker still has the copy until this says otherwise.
-  const left = db.one<{ name: string; kind: Kind | null }>(
-    `SELECT b.name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf' ELSE 'history' END kind
-     FROM stores_back b WHERE erased=0 LIMIT 1`,
-  );
-  if (left) {
-    await (left.kind === "shelf" ? shelves(ctx, left.name, true) : histories(ctx, left.name, true)).retire();
-    db.run("UPDATE stores_back SET erased=1 WHERE name=?", left.name);
-    return "more";
-  }
-  const store = next(db);
-  if (store) {
-    const target = store.kind === "history" ? histories(ctx, store.name, false) : shelves(ctx, store.name, false);
-    if (!(await target.arrive()).done) return "more";
+  const open = kind === "history" ? histories : shelves;
+  const made = isMade(db, name);
+  if (!copied) {
+    if (!(await open(ctx, name, false).arrive(made)).done) return;
     // Erased meanwhile: its own erasure has both Workers to clear.
-    ctx.storage.transactionSync(() => {
-      const now = next(db);
-      if (now?.name === store.name) db.run("INSERT INTO stores_back(name) VALUES(?)", store.name);
-    });
+    const kept = db.one("SELECT 1 FROM history_routes WHERE incarnation=? UNION ALL SELECT 1 FROM event_sectors WHERE name=?", name, name);
+    if (!kept) return;
+    db.run("INSERT OR IGNORE INTO stores_back(name) VALUES(?)", name);
+  }
+  await open(ctx, name, true).retire(made);
+  db.run("UPDATE stores_back SET erased=1 WHERE name=?", name);
+};
+
+/** A few seconds of moves. One store that fails leaves the others moving, and is tried again on the next pass. */
+const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "done"> => {
+  const { db } = ctx;
+  const stores = going(db);
+  if (stores.length) {
+    let failed: unknown;
+    const lane = async () => {
+      for (let store = stores.shift(); store; store = Date.now() < until ? stores.shift() : undefined) {
+        await moveBack(ctx, store).catch((error) => {
+          failed = error;
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: BACK_LANES }, lane));
+    if (failed) throw failed;
     return "more";
   }
   // An older release would look for these in the wrong Worker.
@@ -152,7 +182,7 @@ const backJob = (ctx: OwnerContext): void => {
   ctx.waitUntil!(
     (async () => {
       try {
-        while ((await backPage(ctx)) === "more") {
+        while ((await backPass(ctx, until)) === "more") {
           if (Date.now() < until) continue;
           ctx.jobs.schedule(STORES_BACK_JOB, Date.now() + JOB_STEP_MS, {}, { id: STORES_BACK_JOB });
           break;
@@ -177,7 +207,10 @@ export const storeHomeDomain = {
     for (const table of ["history_routes", "history_deletions", "event_sectors"]) {
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true };
     }
-    ctx.db.run("DELETE FROM stores_back WHERE name IN (SELECT name FROM stores_back LIMIT 2000)");
-    return { pending: !!ctx.db.one("SELECT 1 FROM stores_back LIMIT 1"), progressed: true };
+    for (const table of ["stores_back", "stores_made"]) {
+      ctx.db.run(`DELETE FROM ${table} WHERE name IN (SELECT name FROM ${table} LIMIT 2000)`);
+      if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };
+    }
+    return { pending: false, progressed: true };
   },
 } satisfies OwnerDomain;

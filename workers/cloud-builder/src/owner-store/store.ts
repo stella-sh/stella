@@ -205,6 +205,7 @@ const INITIAL_NON_VIEW_TABLES = [
   "drive_uploads",
   "storage_stages",
   "stores_back",
+  "stores_made",
   "catalog_enabled",
   "catalog_grants",
   "catalog_copy",

@@ -1,6 +1,6 @@
 import { JOB_STEP_MS } from "./job-pace.js";
 import { parseSessionKey } from "../claude-session-key.js";
-import { historyStore, newStoreName, retireStore } from "./store-home.js";
+import { historyStore, isMade, newStoreName, noteMade, retireStore } from "./store-home.js";
 import { wakeHistorySource } from './dormant-threads.js';
 import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
@@ -344,12 +344,13 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
     const stub = historyStore(ctx, copy.incarnation);
     const [expected, actual] = await Promise.all([
       fingerprint(page),
-      stub.importPage({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation }, ticket, page),
+      stub.importPage({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation, made: isMade(ctx.db, copy.incarnation) }, ticket, page),
     ]);
     const current = copying(ctx.db);
     if (current?.incarnation !== copy.incarnation || current.ticket !== ticket || current.position === "overflow") return "busy";
     if (actual !== expected) throw new Error("History readback mismatch; original retained");
     ctx.storage.transactionSync(() => {
+      noteMade(ctx.db, copy.incarnation);
       ctx.db.run("UPDATE history_copy SET position = ? WHERE id = 1", JSON.stringify(cursor));
       if (through) ctx.db.run("DELETE FROM history_edits WHERE id <= ?", through);
     });

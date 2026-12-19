@@ -14,7 +14,8 @@ export type HistoryTable = keyof typeof historyKeys;
 export const historyTables = Object.keys(historyKeys) as HistoryTable[];
 export type HistoryRow = Record<string, SqlValue>;
 export type HistoryEntry = { table: HistoryTable; key: SqlValue[]; row: HistoryRow | null };
-export type HistoryIdentity = { ownerId: string; threadId: string; incarnation: string };
+/** `made`: the account knows this store holds something. A release behind neither sends nor reads it. */
+export type HistoryIdentity = { ownerId: string; threadId: string; incarnation: string; made?: boolean };
 export type HistoryAuthority = HistoryIdentity & {
   conversationId: string;
   holder: string | null;
