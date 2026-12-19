@@ -29,7 +29,6 @@ import {
   PAGE_PREVIEW_SOURCE_MAX_BYTES,
   type PagePreviewShape,
 } from "@stella/contracts/page-preview";
-import { renderDrivePagePreview } from "../../drive-page-preview.js";
 import {
   DEVICE_FILE_COPY_LIMITS,
   DEVICE_FILES_DRIVE_FOLDER,
@@ -41,8 +40,7 @@ import {
   isLinkedFilePath,
   isPersonFacingFile,
 } from "@stella/contracts/device-files";
-import { allowLinkedFileCopies } from "./linked-file-copies.js";
-import { linkedFile, liveFileUrl, type LinkedFile } from "../../linked-file.js";
+import { linkedFile, type LinkedFile } from "../../linked-file-row.js";
 import {
   DRIVE_LOCAL_ONLY_MAX_BYTES,
   DRIVE_LOCAL_ONLY_ROOT,
@@ -70,18 +68,14 @@ import {
   listingHidesInternalFiles,
   NOT_HIDDEN_DRIVE_PATH_SQL,
 } from "@stella/contracts/drive-hidden-paths";
-import { copyR2Object, presignR2Url, R2CopyPreconditionError, r2Signer, type R2Signer } from "../../r2-presign.js";
 import { DIRECT_STREAM_MS } from "../../drive-direct-stream.js";
-import { R2_PROXY_MAX_PUT_BYTES } from "../../r2-proxy.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
-import { prepareAttachmentImage } from "../../attachment-images.js";
-import { ownerConversationImagesPrefix } from "../../conversation-images.js";
+import { ownerConversationImagesPrefix } from "../../conversation-images-prefix.js";
 import { array, boolean, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
-import { billingPlan } from "./billing.js";
-import { endDriveFileShares, removeEndedShareCopies } from "./shares.js";
+import type { DriveOutside, DriveSigner } from "../drive-outside.js";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -608,8 +602,14 @@ const bucketOf = (ctx: Pick<OwnerContext, "env">): R2Bucket => {
   return bucket;
 };
 
-const signerOf = (ctx: Pick<OwnerContext, "env">): R2Signer => {
-  const signer = r2Signer(ctx.env, ctx.env.R2_DRIVE_BUCKET);
+const outside = (ctx: Pick<OwnerContext, "driveOutside">): DriveOutside => {
+  if (!ctx.driveOutside) throw unavailable();
+  return ctx.driveOutside(ctx as OwnerContext);
+};
+const planOf = (ctx: Pick<OwnerContext, "drive" | "driveOutside">) => ctx.drive?.plan ?? outside(ctx).plan();
+
+const signerOf = (ctx: Pick<OwnerContext, "driveOutside">): DriveSigner => {
+  const { signer } = outside(ctx);
   if (!signer) throw unavailable();
   return signer;
 };
@@ -706,13 +706,13 @@ const attachmentDisposition = (name: string): string => {
 };
 
 const signGet = async (
-  signer: R2Signer,
+  signer: DriveSigner,
   key: string,
   expiresInSeconds: number,
   name: string,
   now?: number,
 ): Promise<string> =>
-  await presignR2Url(signer, {
+  await signer.presign({
     method: "GET",
     key,
     expiresInSeconds,
@@ -1097,7 +1097,7 @@ const armTrashPurge = (ctx: OwnerContext): void => {
 };
 
 const capTrash = (ctx: OwnerContext, now: number): void => {
-  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
+  const { plan, unlimited } = planOf(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
   for (;;) {
     const held = ctx.db.one<{ entries: number; files: number | null; bytes: number | null }>(
@@ -1285,7 +1285,7 @@ const moveToTrash = async (
           ...entries.filter((entry) => !folderHasFiles(ctx.db, space, entry.path)).map((entry) => ({ path: entry.path, folder: true })),
         ]
       : entries.map((entry) => ({ path: entry.path, folder: entry.kind === "folder" }));
-    await removeEndedShareCopies(ctx, endDriveFileShares(ctx, targets));
+    await outside(ctx).endShares(targets);
   }
   return { entries, missing };
 };
@@ -1355,7 +1355,7 @@ const restoreRoot = (db: OwnerDbReader, space: string, entry: TrashEntryRow): st
 const restoreEntries = (ctx: OwnerContext, ids: readonly string[]): DriveRestoreResult => {
   const space = spaceOf(ctx);
   const result: DriveRestoreResult = { restored: [], failed: [] };
-  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
+  const { plan, unlimited } = planOf(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
   for (const id of new Set(ids)) {
     const entry = ctx.db.one<TrashEntryRow>("SELECT * FROM drive_trash_entries WHERE id = ? AND space = ?", id, space);
@@ -1592,13 +1592,13 @@ const cachedGetFile = (
 };
 
 const partitionWrite = (
-  ctx: Pick<OwnerContext, "db" | "env" | "now" | "crew" | "drive">,
+  ctx: Pick<OwnerContext, "db" | "env" | "now" | "crew" | "drive" | "driveOutside">,
   files: WriteCandidate[],
   fileCache?: Map<string, FileRow | null>,
 ): WriteVerdict => {
-  const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
+  const { plan, unlimited } = planOf(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
-  const proxied = !ctx.env.R2_ACCESS_KEY_ID?.trim() || !ctx.env.R2_SECRET_ACCESS_KEY?.trim();
+  const { maxPutBytes } = outside(ctx);
   const label = planLabel(plan);
   let { fileCount, totalBytes } = usage(ctx.db);
   const occurrences = new Map<string, number>();
@@ -1633,10 +1633,10 @@ const partitionWrite = (
       });
       continue;
     }
-    if (proxied && file.sizeBytes > R2_PROXY_MAX_PUT_BYTES) {
+    if (maxPutBytes !== null && file.sizeBytes > maxPutBytes) {
       skipped.push({
         path: file.path,
-        reason: `${file.path} is larger than ${formatMb(R2_PROXY_MAX_PUT_BYTES)}, the largest file this server takes without an R2 API token.`,
+        reason: `${file.path} is larger than ${formatMb(maxPutBytes)}, the largest file this server takes without an R2 API token.`,
       });
       continue;
     }
@@ -1695,7 +1695,7 @@ const prepareUpload = async (
     if (parts[0] === EVIDENCE_THUMBNAIL_DRIVE_ROOT) parts.shift();
     if (parts.length === 4 && (parts[0] === HIDDEN_DEVICE_FILES_DRIVE_FOLDER || parts[0] === DEVICE_FILES_DRIVE_FOLDER) &&
         /^[a-f0-9]{12}$/.test(parts[2]!)) {
-      if (args.automaticLinkedFile && !(await allowLinkedFileCopies(ctx))) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
+      if (args.automaticLinkedFile && !(await outside(ctx).allowLinkedFileCopies())) throw new RpcError("FORBIDDEN", "Automatic copies require another signed-in device.");
     }
   }
   enforceOwnerRateLimit(
@@ -1718,7 +1718,7 @@ const prepareUpload = async (
   const signer = signerOf(ctx);
   const uploadId = crypto.randomUUID();
   const r2Key = `${await epochPrefix(ctx)}uploads/${uploadId}/${path}`;
-  const uploadUrl = await presignR2Url(signer, {
+  const uploadUrl = await signer.presign({
     method: "PUT",
     key: r2Key,
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
@@ -1755,7 +1755,7 @@ const prepareUnsavedUpload = async (
   const uploadId = crypto.randomUUID();
   const path = normalizeDrivePath(unsavedAttachmentPath(uploadId, input.name));
   const r2Key = `${await epochPrefix(ctx)}unsaved/${uploadId}`;
-  const uploadUrl = await presignR2Url(signerOf(ctx), {
+  const uploadUrl = await signerOf(ctx).presign({
     method: "PUT",
     key: r2Key,
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
@@ -1836,18 +1836,15 @@ const finalizeUnsavedUpload = async (
     armJob(ctx, DRIVE_CLEANUP_JOB, at);
   };
   const sourceEtag = staged.httpEtag;
-  try {
-    await copyR2Object(signerOf(ctx), {
-      from: row.r2_key,
-      to: sealedKey,
-      contentType,
-      ...(sourceEtag ? { ifSourceEtagMatches: sourceEtag } : {}),
-    });
-  } catch (error) {
+  const sealed = await (async () => signerOf(ctx).copy({
+    from: row.r2_key,
+    to: sealedKey,
+    contentType,
+    ...(sourceEtag ? { ifSourceEtagMatches: sourceEtag } : {}),
+  }))().catch(() => null);
+  if (sealed !== "copied") {
     releaseSealed(Date.now());
-    if (error instanceof R2CopyPreconditionError) {
-      throw new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.");
-    }
+    if (sealed === "changed") throw new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.");
     throw unavailable();
   }
   if (!sourceEtag) {
@@ -1857,13 +1854,12 @@ const finalizeUnsavedUpload = async (
       throw new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.");
     }
   }
-  const prepared = await prepareAttachmentImage(ctx.env, {
-    ownerId: ctx.ownerId,
-    driveKey: sealedKey,
+  const prepared = await outside(ctx).prepareImage({
+    r2Key: sealedKey,
     contentType,
     sizeBytes: staged.size,
     assumeMissing: true,
-  }).catch(() => null);
+  }).catch(() => false);
   if (!prepared) {
     releaseSealed(Date.now());
     refuse(quotaExceeded(
@@ -2067,18 +2063,13 @@ const finalizeUpload = async (
   admitNewKeys(ctx);
   const debtId = queueCleanup(ctx, { path, r2Key: finalKey, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
   const sourceEtag = staged.httpEtag;
-  try {
-    await copyR2Object(signer, {
-      from: pending.r2_key,
-      to: finalKey,
-      ...(sourceEtag ? { ifSourceEtagMatches: sourceEtag } : {}),
-    });
-  } catch (error) {
-    if (error instanceof R2CopyPreconditionError) {
-      throw new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.");
-    }
-    throw unavailable();
-  }
+  const placed = await signer.copy({
+    from: pending.r2_key,
+    to: finalKey,
+    ...(sourceEtag ? { ifSourceEtagMatches: sourceEtag } : {}),
+  }).catch(() => null);
+  if (placed === "changed") throw new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.");
+  if (placed !== "copied") throw unavailable();
   let copiedContentType = staged.httpMetadata?.contentType;
   if (!sourceEtag) {
     const copied = await bucket.head(finalKey);
@@ -2118,7 +2109,7 @@ const finalizeUpload = async (
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
-    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive }, [{ path, sizeBytes: stagedBytes }], fileCache);
+    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive, driveOutside: ctx.driveOutside }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
       releaseCopy();
       retirePendingUpload(ctx, current, finishedAt);
@@ -2168,7 +2159,7 @@ const finalizeUpload = async (
   });
   if ("refused" in outcome) throw outcome.refused;
   if (outcome.installed && contentType.toLowerCase().startsWith("image/") && CHAT_UPLOAD_SOURCES.has(args.source ?? "")) {
-    void prepareChatImage(ctx, { r2Key: finalKey, contentType, sizeBytes: stagedBytes, assumeMissing: true });
+    outside(ctx).prepareImageSoon({ r2Key: finalKey, contentType, sizeBytes: stagedBytes, assumeMissing: true });
   }
   return outcome.result;
 };
@@ -2245,7 +2236,7 @@ const commitDirectPut = (
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
-    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive }, [{ path, sizeBytes: stagedBytes }], fileCache);
+    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive, driveOutside: ctx.driveOutside }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
       releaseDebt();
       return { refused: writeRefused(verdict.skipped[0]) };
@@ -2293,7 +2284,7 @@ const commitDirectPut = (
   });
   if ("refused" in outcome) throw outcome.refused;
   if (outcome.installed && contentType.toLowerCase().startsWith("image/") && CHAT_UPLOAD_SOURCES.has(args.source ?? "")) {
-    void prepareChatImage(ctx, { r2Key: args.r2Key, contentType, sizeBytes: stagedBytes, assumeMissing: true });
+    outside(ctx).prepareImageSoon({ r2Key: args.r2Key, contentType, sizeBytes: stagedBytes, assumeMissing: true });
   }
   return outcome.result;
 };
@@ -2349,7 +2340,7 @@ const driveChanges = async (
   const pageDels = delRows.slice(0, pageLimit).filter((row) => row.deleted_at <= cut);
 
   const canSign = args.includeDownloadUrls === true && pageRows.length > 0 && pageRows.length <= CHANGES_MAX_SIGNED_URLS;
-  const signer = canSign ? r2Signer(ctx.env, ctx.env.R2_DRIVE_BUCKET) : null;
+  const signer = canSign ? outside(ctx).signer : null;
   const signedAt = Math.floor(now / URL_SIGN_WINDOW_MS) * URL_SIGN_WINDOW_MS;
   const upserts = await Promise.all(
     pageRows.map(async (row) => {
@@ -2428,14 +2419,14 @@ const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<Drive
   const path = normalizeDrivePath(args.path);
   const link = !ctx.crew && linkedFile(ctx.db, path);
   if (path.startsWith(".linked/") && !link) throw new RpcError("NOT_FOUND", "This file link is not available.");
-  if (link && !link.drive_path) return liveFileUrl(ctx, link);
+  if (link && !link.drive_path) return outside(ctx).liveFileUrl(link);
   const resolved = (link && link.drive_path) || path;
   if (isDriveTransferPath(resolved)) {
     const row = getFile(ctx.db, spaceOf(ctx), resolved);
     if (row && isExpiredTransfer(row, Date.now())) throw new RpcError("NOT_FOUND", "That transfer expired and was deleted.");
   }
   const file = await readableFile(ctx, resolved);
-  if (link && !file) return liveFileUrl(ctx, link);
+  if (link && !file) return outside(ctx).liveFileUrl(link);
   if (!file) {
     // Over the plan's per-file limit: it never came up, and streams from the computer holding it.
     const held = link ? null : await localOnlyFileUrl(ctx, resolved);
@@ -2499,7 +2490,7 @@ const localOnlyFileUrl = async (ctx: OwnerContext, path: string): Promise<DriveF
   }
   if (held.length === 0) return null;
   const online = held.find((item) => item.link && ctx.host.isDeviceOnline(item.link.device_id));
-  if (online) return await liveFileUrl(ctx, online.link!);
+  if (online) return await outside(ctx).liveFileUrl(online.link!);
   const { record, link } = held[0]!;
   const name = fileNameFromPath(path);
   const deviceName =
@@ -2555,7 +2546,7 @@ const renderPagePreviewOnce = (
     "Too many page previews at once. Try again in a few minutes.",
   );
   const work = (async () => {
-    const rendered = await renderDrivePagePreview(ctx.env, ctx.ownerId, row.r2_key, shape);
+    const rendered = await outside(ctx).renderPage(row.r2_key, shape);
     if (!rendered.ok) {
       throw rendered.reason === "budget"
         ? new RpcError("FORBIDDEN", rendered.message, { reason: "budget" })
@@ -3208,7 +3199,7 @@ const commitTurnWritesIn = (
 
   const fileCache = new Map<string, FileRow | null>();
   const verdict = partitionWrite(
-    { db: ctx.db, env: ctx.env, now: finishedAt, crew: ctx.crew, drive: ctx.drive },
+    { db: ctx.db, env: ctx.env, now: finishedAt, crew: ctx.crew, drive: ctx.drive, driveOutside: ctx.driveOutside },
     placed.map(({ entry }) => ({ path: entry.path, sizeBytes: entry.sizeBytes })),
     fileCache,
   );
@@ -3394,11 +3385,12 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
           return;
         }
         const stagedEntry = staged.get(entry.uploadId!)!;
-        await copyR2Object(signer!, {
+        const copy = await signer!.copy({
           from: stagedEntry.row.r2_key,
           to: entry.r2Key,
           ...(stagedEntry.httpEtag ? { ifSourceEtagMatches: stagedEntry.httpEtag } : {}),
         });
+        if (copy !== "copied") throw unavailable();
         if (!stagedEntry.httpEtag) {
           const copied = await bucket.head(entry.r2Key);
           if (!copied || copied.size !== entry.sizeBytes) throw unavailable();
@@ -3458,7 +3450,7 @@ const turnStage = async (
     verdict.accepted.map(async (claim) => {
       const uploadId = crypto.randomUUID();
       const r2Key = `${prefix}uploads/${uploadId}/${claim.path}`;
-      const url = await presignR2Url(signer!, {
+      const url = await signer!.presign({
         method: "PUT",
         key: r2Key,
         expiresInSeconds: STAGE_URL_EXPIRES_SECONDS,
@@ -3910,37 +3902,6 @@ const signImages = async (ctx: OwnerContext, raw: unknown): Promise<{ urls: stri
   return { urls };
 };
 
-const prepareChatImage = async (
-  ctx: Pick<OwnerContext, "env" | "ownerId">,
-  input: { r2Key: string; contentType: string; sizeBytes: number; assumeMissing?: boolean },
-): Promise<void> => {
-  const started = Date.now();
-  try {
-    const prepared = await prepareAttachmentImage(ctx.env, {
-      ownerId: ctx.ownerId,
-      driveKey: input.r2Key,
-      contentType: input.contentType,
-      sizeBytes: input.sizeBytes,
-      ...(input.assumeMissing ? { assumeMissing: true } : {}),
-    });
-    console.info(
-      JSON.stringify({
-        event: "drive_chat_image_prepared",
-        via: prepared?.via ?? "unusable",
-        sizeBytes: input.sizeBytes,
-        ms: Date.now() - started,
-      }),
-    );
-  } catch (error) {
-    console.warn(
-      JSON.stringify({
-        event: "drive_chat_image_prepare_failed",
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  }
-};
-
 const runCleanup = async (ctx: OwnerContext): Promise<void> => {
   const now = ctx.now;
   for (let batch = 0; batch < CLEANUP_MAX_BATCHES_PER_RUN; batch += 1) {
@@ -4307,7 +4268,7 @@ export const driveDomain = {
     },
   },
   internal: {
-    "drive.allowLinkedFileCopies": allowLinkedFileCopies,
+    "drive.allowLinkedFileCopies": (ctx: OwnerContext) => outside(ctx).allowLinkedFileCopies(),
     // Only a trusted publisher can compare a task's saved content hash. An
     // overwritten or cleared copy must be refreshed rather than trusted.
     "drive.cloudFileVersions": (ctx: OwnerContext, raw: unknown) => {
@@ -4340,7 +4301,7 @@ export const driveDomain = {
       return recordDeviceFiles(ctx, { ...input, deviceName: "Cloud" }, true);
     },
     "drive.usage": (ctx: OwnerContext) => {
-      const { plan, unlimited } = ctx.drive?.plan ?? billingPlan(ctx);
+      const { plan, unlimited } = planOf(ctx);
       return { ...usage(ctx.db), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };
     },
     "drive.fileUrl": (ctx: OwnerContext, raw: unknown) => {

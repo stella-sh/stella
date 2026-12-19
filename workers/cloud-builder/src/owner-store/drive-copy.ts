@@ -1,10 +1,10 @@
-import { releasingStub } from "../rpc-release.js";
 import { readOwnerState } from "./domains/account.js";
 import { PAUSED_MS, sourceHeld, stageMoving } from "./storage-stages.js";
 import {
   COPY_JOB, HANDOFF, LEGACY_WRITERS, TICK_JOB, catalogRoute, driveFingerprint, driveTables,
   type DriveEntry, type DriveRow, type DriveTable,
 } from "./drive-format.js";
+import { SMALL_DRIVE_FLOOR, driveStore, isMade, newStoreName, noteMade, retireStore } from "./store-home.js";
 import type { Migration, OwnerContext, OwnerDb } from "./registry.js";
 
 // Capture the SQLite identity, not the path (a rename changes both a name
@@ -78,7 +78,7 @@ export const retireCatalog = (db: OwnerDb): void => {
 export const eraseRetired = async (ctx: OwnerContext): Promise<boolean> => {
   const old = ctx.db.one<{ incarnation: string }>("SELECT incarnation FROM catalog_retired LIMIT 1");
   if (!old) return false;
-  await releasingStub(ctx.env.DRIVE_CATALOGS.getByName(old.incarnation)).erase({ ownerId: ctx.ownerId, incarnation: old.incarnation });
+  await retireStore(ctx, "drive", old.incarnation);
   ctx.db.run("DELETE FROM catalog_retired WHERE incarnation = ?", old.incarnation);
   return true;
 };
@@ -142,7 +142,7 @@ export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
   let copy = copying(db);
   if (!copy) {
     if (removePage(db, "catalog_edits")) return "cleanup";
-    db.run("INSERT INTO catalog_copy (id, incarnation) VALUES (1, ?)", crypto.randomUUID());
+    db.run("INSERT INTO catalog_copy (id, incarnation) VALUES (1, ?)", newStoreName(db, SMALL_DRIVE_FLOOR));
     copy = copying(db)!;
   }
   if (copy.edits > MAX_EDITS) {
@@ -162,14 +162,15 @@ export const moveDrivePage = async (ctx: OwnerContext): Promise<Progress> => {
     const { incarnation } = copy;
     const ticket = ++copy.ticket;
     db.run("UPDATE catalog_copy SET ticket = ? WHERE id = 1", ticket);
-    const stub = releasingStub(ctx.env.DRIVE_CATALOGS.getByName(incarnation));
+    const stub = driveStore(ctx, incarnation);
     const [expected, actual] = await Promise.all([
-      driveFingerprint(page), stub.importPage({ ownerId: ctx.ownerId, incarnation }, ticket, page),
+      driveFingerprint(page), stub.importPage({ ownerId: ctx.ownerId, incarnation, made: isMade(db, incarnation) }, ticket, page),
     ]);
     const current = copying(db);
     if (!current || current.ticket !== ticket || current.incarnation !== incarnation) return "busy";
     if (actual !== expected) throw new Error("Drive catalog verification failed; source retained");
     ctx.storage.transactionSync(() => {
+      noteMade(db, incarnation);
       db.run("UPDATE catalog_copy SET verified = ticket, idx = ?, rid = ? WHERE id = 1", copy.idx, copy.rid);
       for (let i = 0; i < stamps.length; i++) {
         db.run("DELETE FROM catalog_edits WHERE kind = ? AND rid = ? AND stamp = ?", page[i]!.table, page[i]!.rid, stamps[i]!);

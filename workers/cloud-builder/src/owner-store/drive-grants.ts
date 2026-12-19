@@ -1,5 +1,5 @@
-import { releasingStub } from "../rpc-release.js";
-import { catalogRoute } from "./drive-format.js";
+import { driveStore } from "./store-home.js";
+import { catalogRoute, unusedDriveKeys } from "./drive-format.js";
 import { r2Signer, signR2MultipartList } from "../r2-presign.js";
 import { readOwnerState } from "./domains/account.js";
 import { driveOwnerPrefix, STAGE_TTL_MS, STAGE_URL_EXPIRES_SECONDS, UPLOAD_URL_EXPIRES_SECONDS } from "./domains/drive.js";
@@ -107,19 +107,6 @@ export const finishReset = (ctx: OwnerContext, after: number): void => {
   );
 };
 
-// Validate *every* page just before deletion. A rollback writer may still
-// publish into a legacy prefix. Upload reservations (including cleanup leases)
-// are installed before writes; their transition into a live row is atomic.
-export const unusedDriveKeys = (sql: SqlStorage, keys: string[]): string[] => {
-  const keep = new Set<string>();
-  for (const table of ["drive_files", "drive_trash", "drive_uploads"]) {
-    for (const { r2_key } of sql.exec<{ r2_key: string }>(
-      `SELECT DISTINCT r2_key FROM ${table} WHERE r2_key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys),
-    )) keep.add(r2_key);
-  }
-  return keys.filter((key) => !keep.has(key));
-};
-
 export const resweepReset = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const sweep = payload as Sweep;
   const stamp = () => ctx.db.one<{ stamp: string }>("SELECT stamp FROM owner_jobs WHERE id = ?", sweep.id)?.stamp;
@@ -137,7 +124,7 @@ export const resweepReset = async (ctx: OwnerContext, payload: unknown): Promise
   const keys = page.objects.map((row) => row.key).filter((key) => key.startsWith(prefix) && !key.startsWith(active));
   if (keys.length) {
     const route = catalogRoute(ctx.db);
-    const unused = route ? await releasingStub(ctx.env.DRIVE_CATALOGS.getByName(route.incarnation))
+    const unused = route ? await driveStore(ctx, route.incarnation)
       .unusedKeys(route.incarnation, route.ticket, keys) : unusedDriveKeys(ctx.storage.sql, keys);
     if (generation !== readOwnerState(ctx.db).generation || route?.incarnation !== catalogRoute(ctx.db)?.incarnation || stamp() !== started) {
       if (stamp() === started) ctx.jobs.schedule(RESET_SWEEP, Date.now() + SWEEP_STEP_MS, sweep, { id: sweep.id });

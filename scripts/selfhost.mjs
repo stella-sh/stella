@@ -584,7 +584,7 @@ const buildConfigs = (state, { bindBuilder }) => {
     bindings: (cb.durable_objects?.bindings ?? []).map((binding) => {
       if (!binding.script_name) return binding;
       if (binding.name === "MODEL_GATEWAY_OWNERS") return { ...binding, script_name: N.workers.modelGateway };
-      if (binding.name === "HISTORY_STORES" || binding.name === "SHELF_STORES") return { ...binding, script_name: N.workers.ownerStores };
+      if (["HISTORY_STORES", "SHELF_STORES", "DRIVE_STORES"].includes(binding.name)) return { ...binding, script_name: N.workers.ownerStores };
       throw new Fatal(`cloud-builder has a Durable Object binding this script doesn't know: ${binding.name}. Update scripts/selfhost.mjs.`);
     }),
   };
@@ -604,8 +604,9 @@ const buildConfigs = (state, { bindBuilder }) => {
   const os = commonWorker(absolutize("owner-stores", readWorkerConfig("owner-stores")), N.workers.ownerStores);
   os.workers_dev = false;
   os.r2_buckets = (os.r2_buckets ?? []).map((bucket) => {
-    if (bucket.binding !== "CONVERSATION_ARCHIVE") throw new Fatal(`owner-stores has an R2 binding this script doesn't know: ${bucket.binding}.`);
-    return { binding: bucket.binding, bucket_name: N.r2.conversationArchive };
+    const name = { CONVERSATION_ARCHIVE: N.r2.conversationArchive, DRIVE: N.r2.drive }[bucket.binding];
+    if (!name) throw new Fatal(`owner-stores has an R2 binding this script doesn't know: ${bucket.binding}.`);
+    return { binding: bucket.binding, bucket_name: name };
   });
   configs["owner-stores"] = os;
 

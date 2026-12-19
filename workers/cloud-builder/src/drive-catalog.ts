@@ -1,28 +1,30 @@
 import { driveObjects, type DriveObjectPage } from "./admin/drive-objects.js";
-import { abortDriveUploads, SLOW_WRITE_MS, unusedDriveKeys } from "./owner-store/drive-grants.js";
 import { DurableObject } from "cloudflare:workers";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
-import { linkedFile } from "./linked-file.js";
+import { linkedFile } from "./linked-file-row.js";
 import { driveDomain, getFile, PERSONAL_DRIVE_SPACE } from "./owner-store/domains/drive.js";
 import {
-  driveFingerprint, driveTables, unavailable,
+  driveFingerprint, driveTables, unavailable, unusedDriveKeys,
   type CatalogId, type CatalogRequest, type CatalogResult, type DriveEntry, type DriveRow, type ShareNotice,
 } from "./owner-store/drive-format.js";
+import { outsideThrough, type DriveHostCalls } from "./owner-store/drive-outside.js";
+import { DRIVE_DDL } from "./owner-store/drive-schema.generated.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
-import { OWNER_SCHEMA_SNAPSHOT } from "./owner-store/schema-snapshot.generated.js";
+import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
+import { releasingStub } from "./rpc-release.js";
 
 // Only Drive handlers, not the Gate registry. Billing, physical device
 // presence and crew scope come from the authenticated request. One SQL
 // transaction still owns quotas, write receipts, versions, trash and files.
 const registry = createOwnerRegistry([driveDomain]);
-const triggers = OWNER_SCHEMA_SNAPSHOT.ddl.filter((q) => /^CREATE TRIGGER drive_/.test(q));
+const triggers = DRIVE_DDL.filter((q) => q.startsWith("CREATE TRIGGER"));
 const schema = [
   ...RATE_LIMIT_MIGRATION.statements,
   "CREATE TABLE owner_jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, run_at INTEGER NOT NULL, payload TEXT NOT NULL, stamp TEXT NOT NULL)",
   "CREATE TABLE notices (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, path TEXT NOT NULL, folder INTEGER NOT NULL)",
-  ...OWNER_SCHEMA_SNAPSHOT.ddl.filter((q) => /^CREATE (TABLE|(?:UNIQUE )?INDEX) "?drive_/.test(q)),
+  ...DRIVE_DDL.filter((q) => !q.startsWith("CREATE TRIGGER")),
 ];
 // Leave over 3 GB for retirement, transient index churn and long paths. The
 // file cap and plan quota are checked separately, including at commit time.
@@ -33,7 +35,7 @@ const growth = new Set([
   "drive.recordCloudFiles", "drive.adoptCrewSpace",
 ]);
 const changed = /^\s*(?:INSERT(?: OR \w+)? INTO|UPDATE|DELETE FROM) drive_(?:files|deletions|trash_entries|device_files|unlisted)\b/i;
-const RETRY = 30_000;
+export const RETRY = 30_000;
 
 export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   private readonly memory = new Map<string, unknown>();
@@ -52,7 +54,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   // Erasure, maintenance and mutations are ordered. No R2 wait holds the
   // owner's input gate, and metadata-only reads need not queue behind PUTs.
   private tail = Promise.resolve();
-  private serial<T>(fn: () => Promise<T>): Promise<T> {
+  protected serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.tail.then(fn);
     this.tail = run.then(() => {}, () => {});
     return run;
@@ -61,12 +63,12 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   private check(id: CatalogId, create: boolean): void {
     const storage = this.ctx.storage;
     const current = storage.kv.get<CatalogId>("identity");
-    if (storage.kv.get("retired") || storage.kv.get("sweep")) throw unavailable();
+    if (storage.kv.get("retired") || storage.kv.get("sweep") || isArriving(storage)) throw unavailable();
     if (current) {
       if (current.ownerId !== id.ownerId || current.incarnation !== id.incarnation || storage.kv.get("schema") !== 1) throw unavailable();
       return;
     }
-    if (!create) throw unavailable();
+    if (!create || id.made) throw unavailable();
     storage.transactionSync(() => {
       for (const statement of schema) this.db.run(statement);
       storage.kv.put("identity", { ownerId: id.ownerId, incarnation: id.incarnation });
@@ -116,7 +118,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  private context(req: CatalogRequest): OwnerContext {
+  private context(req: CatalogRequest, account?: DriveHostCalls): OwnerContext {
     this.check(req, false);
     const storage = this.ctx.storage;
     const kv = storage.kv;
@@ -144,6 +146,10 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     const host = { isDeviceOnline: (id: string) => devices.some((d) => d.device_id === id && d.online) } as OwnerHost;
     return {
       ownerId: req.ownerId, caller: null, crew: req.crew, driveEpoch: req.driveEpoch, env: this.env, db, jobs, storage, host, now: Date.now(),
+      ...(account ? { driveOutside: () => outsideThrough(account, {
+        canSign: req.canSign === true, maxPutBytes: req.maxPutBytes ?? null,
+        linkedFileCopiesAllowed: req.linkedFileCopiesAllowed === true, plan: req.plan,
+      }) } : {}),
       drive: {
         linkedFileCopiesAllowed: req.linkedFileCopiesAllowed,
         get plan() {
@@ -175,9 +181,12 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     }
   }
 
-  operate(req: CatalogRequest, name: string, args: unknown): Promise<CatalogResult> {
+  operate(req: CatalogRequest, name: string, args: unknown, account?: DriveHostCalls): Promise<CatalogResult> {
+    const read = registry.views.has(name) || ["drive.list", "drive.changes", "drive.usage", "catalog.files", "catalog.link"].includes(name);
     const run = async (): Promise<CatalogResult> => {
-      const ctx = this.context(req);
+      // On its way to another Worker it only answers reads, and nothing about it may change.
+      if (isLeaving(this.ctx.storage) && !read) throw unavailable();
+      const ctx = this.context(req, account);
       const view = registry.views.get(name);
       let response: RpcResponse;
       try {
@@ -198,7 +207,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
       } catch (error) {
         response = { ok: false, error: toBackendError(error) };
       }
-      if (req.ack > (ctx.storage.kv.get<number>("ack") ?? 0)) {
+      if (!isLeaving(ctx.storage) && req.ack > (ctx.storage.kv.get<number>("ack") ?? 0)) {
         this.db.run("DELETE FROM notices WHERE seq <= ?", req.ack);
         ctx.storage.kv.put("ack", req.ack);
       }
@@ -206,8 +215,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
       const next = notices.length ? 0 : this.db.one<{ at: number | null }>("SELECT MIN(run_at) AS at FROM owner_jobs")!.at;
       return { response, revision: ctx.storage.kv.get<number>("revision") ?? 0, notices, next };
     };
-    if (registry.views.has(name) || ["drive.list", "drive.changes", "drive.usage", "catalog.files", "catalog.link"].includes(name)) return run();
-    return this.serial(run);
+    return read ? run() : this.serial(run);
   }
 
   private validateActive(incarnation: string, ticket: number) {
@@ -230,48 +238,23 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     return result;
   }
 
-  // This named instance is a deletion tombstone, not a file catalog. No
-  // cleartext owner, path, capability or Gate job survives the final erase.
-  // A lost scheduling reply can be replayed before the Gate is erased.
-  async watchDeleted(prefix: string): Promise<void> {
-    await this.serial(async () => {
-      const { storage } = this.ctx;
-      if (!/^drive\/[0-9a-f]{64}\/$/.test(prefix) || this.ctx.id.name !== `deleted:${prefix}` || storage.kv.get("identity")) throw unavailable();
-      const prior = storage.kv.get<{ prefix: string; due: number }>("sweep");
-      const sweep = prior ?? { prefix, due: Date.now() + SLOW_WRITE_MS };
-      storage.kv.put("sweep", sweep);
-      await storage.setAlarm(sweep.due);
-    });
+  /** One page of this Drive for the Worker it moves to. See store-move.ts. */
+  depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
+    return this.serial(() => depart(this.ctx.storage, cursor, made));
+  }
+  arrive(made = false): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.DRIVE_STORES as DurableObjectNamespace<DriveCatalog>).getByName(this.ctx.id.name!)), made));
   }
 
-  async alarm(): Promise<void> {
-    await this.serial(async () => {
-      const { storage } = this.ctx;
-      const sweep = storage.kv.get<{ prefix: string; due: number }>("sweep");
-      if (!sweep) return;
-      const { prefix, due } = sweep;
-      if (Date.now() < due) return await storage.setAlarm(due);
-      // Re-arm before any R2 I/O, including the multipart check. Keep the
-      // marker until a subsequent empty listing proves every page drained.
-      await storage.setAlarm(Date.now() + RETRY);
-      if (await abortDriveUploads({ env: this.env }, prefix)) return;
-      const bucket = this.env.DRIVE;
-      if (!bucket) throw unavailable();
-      const listed = await bucket.list({ prefix, limit: 1_000 });
-      if (listed.objects.length) await bucket.delete(listed.objects.map((row) => row.key));
-      if (listed.truncated || listed.objects.length) return await storage.setAlarm(Date.now() + 1_000);
-      storage.kv.delete("sweep");
-      await storage.deleteAlarm();
-    });
-  }
-
-  erase(id: CatalogId): Promise<void> {
+  retire(made = false): Promise<void> {
     return this.serial(async () => {
-      const current = this.ctx.storage.kv.get<CatalogId>("identity");
-      if (current && (current.ownerId !== id.ownerId || current.incarnation !== id.incarnation)) throw unavailable();
-      await this.ctx.storage.deleteAll();
-      this.ctx.storage.kv.put("retired", true);
+      const { storage } = this.ctx;
+      if (made && isBlank(storage)) throw unavailable();
+      const erased = storage.deleteAll();
+      // Not after a wait: a Drive cut off in between would look brand new.
+      storage.kv.put("retired", true);
       this.memory.clear();
+      await erased;
     });
   }
 }

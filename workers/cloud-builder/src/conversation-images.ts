@@ -23,7 +23,9 @@ import { sha256BytesHex, sha256Hex } from "./hash.js";
 import { copyR2Object, presignR2Url, r2Signer, type R2Signer } from "./r2-presign.js";
 import { sweepR2Prefix } from "./build-session/shared/keys.js";
 
-export { CONVERSATION_IMAGES_ROOT };
+import { ownerConversationImagesPrefix } from "./conversation-images-prefix.js";
+
+export { CONVERSATION_IMAGES_ROOT, ownerConversationImagesPrefix };
 
 const URL_WINDOW_MS = 6 * 60 * 60_000;
 const URL_LIFETIME_SECONDS = 12 * 60 * 60;
@@ -46,25 +48,9 @@ export type ConversationImagesEnv = Pick<
   "DRIVE" | "R2_DRIVE_BUCKET" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_S3_ENDPOINT"
 > & { IMAGES?: Cloudflare.Env["IMAGES"] };
 
-const MAX_OWNER_PREFIX_CACHE = 256;
-const ownerPrefixCache = new Map<string, Promise<string>>();
 
-export const ownerConversationImagesPrefix = (ownerId: string): Promise<string> => {
-  const hit = ownerPrefixCache.get(ownerId);
-  if (hit) return hit;
-  const promise = sha256Hex(ownerId)
-    .then((hash) => `${CONVERSATION_IMAGES_ROOT}${hash}/`)
-    .catch((error) => {
-      ownerPrefixCache.delete(ownerId);
-      throw error;
-    });
-  if (ownerPrefixCache.size >= MAX_OWNER_PREFIX_CACHE) {
-    const oldest = ownerPrefixCache.keys().next().value;
-    if (oldest !== undefined) ownerPrefixCache.delete(oldest);
-  }
-  ownerPrefixCache.set(ownerId, promise);
-  return promise;
-};
+
+
 
 const DATA_URL_REF = IMAGE_REF_DATA_URL;
 const MAX_KNOWN_KEYS = 512;

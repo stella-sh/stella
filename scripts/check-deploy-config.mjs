@@ -156,11 +156,11 @@ const d1ReplicaReaderProblems = (config) => {
 
 /** Helper histories and event shelves live in the small owner-stores Worker. Each environment's cloud builder must reach
  * its own one, and both must read and write the same bucket. */
-const OWNER_STORES = [["HISTORY_STORES", "ThreadHistory"], ["SHELF_STORES", "EventShelf"]];
+const OWNER_STORES = [["HISTORY_STORES", "ThreadHistory"], ["SHELF_STORES", "EventShelf"], ["DRIVE_STORES", "DriveCatalog"]];
 const ownerStoresProblems = () => {
   const builder = readConfig("cloud-builder");
   const stores = readConfig("owner-stores");
-  const bucket = (target) => target?.r2_buckets?.find((b) => b.binding === "CONVERSATION_ARCHIVE")?.bucket_name;
+  const bucket = (target, name) => target?.r2_buckets?.find((b) => b.binding === name)?.bucket_name;
   return [["dev", builder, stores], ["preview", builder.previews, stores.env.preview], ...Object.keys(builder.env).map((name) => [name, builder.env[name], stores.env[name]])]
     .flatMap(([name, from, to]) => [
       ...OWNER_STORES.flatMap(([binding, klass]) => [
@@ -169,12 +169,13 @@ const ownerStoresProblems = () => {
         ...(to?.durable_objects?.bindings?.some((b) => b.name === binding && b.class_name === klass && !b.script_name)
           ? [] : [`${name}: owner-stores must keep ${binding} and its class ${klass}. It holds user data.`]),
       ]),
-      ...(to && bucket(from) === bucket(to) ? [] : [`${name}: owner-stores and cloud-builder must share one CONVERSATION_ARCHIVE bucket.`]),
+      ...["CONVERSATION_ARCHIVE", "DRIVE"].flatMap((each) =>
+        to && bucket(from, each) === bucket(to, each) ? [] : [`${name}: owner-stores and cloud-builder must share one ${each} bucket.`]),
       ...(to?.workers_dev === false && !to.routes ? [] : [`${name}: owner-stores must have no public address.`]),
     ])
     .concat(
-      isDeepStrictEqual(stores.migrations, [{ tag: "v1", new_sqlite_classes: ["ThreadHistory", "EventShelf"] }])
-        ? [] : ["owner-stores: its v1 migration must stay exactly as it is. Give a new class the next free tag, and never delete one."],
+      isDeepStrictEqual(stores.migrations, [{ tag: "v1", new_sqlite_classes: ["ThreadHistory", "EventShelf"] }, { tag: "v2", new_sqlite_classes: ["DriveCatalog"] }])
+        ? [] : ["owner-stores: its migrations must stay exactly as they are. Give a new class the next free tag, and never delete one."],
     );
 };
 

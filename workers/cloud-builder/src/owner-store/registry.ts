@@ -272,6 +272,8 @@ export type OwnerContext = {
     devices: Map<string, string | null>;
     endShares(targets: readonly { path: string; folder: boolean }[]): void;
   };
+  /** What Drive needs from outside its tables: the account's own, or the far end of a moved Drive's call. */
+  driveOutside?(ctx: OwnerContext): import("./drive-outside.js").DriveOutside;
   waitUntil?(promise: Promise<void>): void;
   now: number;
 };

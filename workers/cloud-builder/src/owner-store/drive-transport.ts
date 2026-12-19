@@ -1,8 +1,9 @@
 import { Effect } from "effect";
-import { releasingStub } from "../rpc-release.js";
 import { sessionRevokedBy } from "../session-revocation.js";
 import { catalogRoute, type CatalogRequest, type CatalogResult, type CatalogRoute } from "./drive-format.js";
 import { RpcError, unwrapRpc } from "./errors.js";
+import type { DriveHost } from "./drive-host.js";
+import { driveStore } from "./store-home.js";
 import type { OwnerViewContext } from "./registry.js";
 
 const retry = () => new RpcError("UNAVAILABLE", "Drive storage is not responding. Retry shortly.", { retryAfterMs: 2_000 });
@@ -27,17 +28,18 @@ export const checkDriveAccess = (ctx: OwnerViewContext): void => {
 export const callCatalog = async (
   ctx: OwnerViewContext, route: CatalogRoute, name: string, args: unknown,
   facts: Pick<CatalogRequest, "plan" | "devices" | "crew" | "driveEpoch" | "linkedFileCopiesAllowed"> = {},
+  host?: DriveHost,
 ): Promise<CatalogResult> => {
   checkDriveAccess(ctx);
   const ms = /^(?:drive\.(?:list|changes|files|versions|trash|usage)|catalog\.(?:files|link))$/.test(name) ? 10_000 : 90_000;
   let result: CatalogResult;
   try {
-    const stub = releasingStub(ctx.env.DRIVE_CATALOGS.getByName(route.incarnation));
+    const stub = driveStore(ctx, route.incarnation);
     result = await Effect.runPromise(
       Effect.tryPromise(async (): Promise<CatalogResult> => await stub.operate({
         ownerId: ctx.ownerId, incarnation: route.incarnation, ticket: route.ticket,
-        ack: route.ack, deadline: Date.now() + ms, ...facts,
-      }, name, args)).pipe(Effect.timeout(ms)),
+        ack: route.ack, deadline: Date.now() + ms, ...facts, ...host?.facts(),
+      }, name, args, host)).pipe(Effect.timeout(ms)),
     );
   } catch {
     throw retry();

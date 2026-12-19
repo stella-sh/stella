@@ -12,6 +12,7 @@ import {
   abortDriveUploads, finalSweepAt, finishReset, grantsUpload, recordDriveGrant,
   RESET_SWEEP, resweepReset, UPLOAD_DRAIN, UPLOAD_EPOCHS,
 } from "./drive-grants.js";
+import { DriveHost } from "./drive-host.js";
 import { callCatalog, checkDriveAccess, readCatalog } from "./drive-transport.js";
 import { unwrapRpc } from "./errors.js";
 import type { OwnerContext, OwnerDomain, OwnerRegistry } from "./registry.js";
@@ -61,7 +62,7 @@ const tick = async (ctx: OwnerContext) => {
   // Keep the watchdog even if this call fails, is canceled, or races a
   // newer command's response. The newer write owns its own job stamp.
   const prior = ctx.db.one<{ stamp: string }>("SELECT stamp FROM owner_jobs WHERE id = ?", TICK_JOB);
-  const result = await callCatalog(ctx, route, "catalog.tick", null, { plan: billingPlan(ctx) });
+  const result = await callCatalog(ctx, route, "catalog.tick", null, { plan: billingPlan(ctx) }, new DriveHost(ctx));
   if (result.next !== null) {
     const due = Math.max(Date.now() + 100, result.next);
     const current = ctx.db.one<{ stamp: string; run_at: number }>("SELECT stamp, run_at FROM owner_jobs WHERE id = ?", TICK_JOB);
@@ -109,7 +110,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original
     ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", TICK_JOB)?.run_at ?? Infinity), null, { id: TICK_JOB });
   const result = await callCatalog(ctx, route, name, args, {
     plan: billingPlan(ctx), devices, crew: ctx.crew, driveEpoch: ctx.driveEpoch, linkedFileCopiesAllowed,
-  });
+  }, new DriveHost(ctx));
   if (result.next !== null) schedule(ctx, TICK_JOB, result.next);
   await observe(ctx, route, result);
   return recordDriveGrant(ctx, name, unwrapRpc(result.response));

@@ -5,7 +5,7 @@ import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import { extendStage, pauseStage, releaseStage, startStage, storageStages, type StageAction, type StorageStage } from "./owner-store/storage-stages.js";
-import { startMovingBack, storesHome } from "./owner-store/store-home.js";
+import { driveStore, startMovingBack, storesHome } from "./owner-store/store-home.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -34,7 +34,7 @@ import { createGateHost } from "./owner-store/gate-host.js";
 import { ownerClient } from "./owner-store/writer-floor.js";
 import { isUnknownOperation, RpcError, toBackendError } from "./owner-store/errors.js";
 import { crewRefusal } from "./owner-store/crew-scope.js";
-import type { OwnerCrewScope } from "./owner-store/registry.js";
+import type { OwnerCrewScope, OwnerDbReader } from "./owner-store/registry.js";
 import { prepareDormant } from './owner-store/dormant-threads.js';
 import { coldReceipts } from "./owner-store/event-archive.js";
 import { applyOwnerEventsToStore } from "./owner-store/owner-events.js";
@@ -693,6 +693,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return this.sessionRevocations();
   }
 
+  /** For reports that must not open the store or apply a migration. */
+  private plainReader(): OwnerDbReader {
+    const { sql } = this.ctx.storage;
+    return {
+      all: (query, ...params) => sql.exec(query, ...params).toArray() as never,
+      one: (query, ...params) => (sql.exec(query, ...params).toArray()[0] ?? null) as never,
+    };
+  }
+
   async driveObjectReport(page: DriveObjectPage) {
     if (!this.env.DRIVE) throw new Error("Drive storage unavailable");
     const { sql } = this.ctx.storage;
@@ -700,9 +709,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       ? sql.exec<{ incarnation: string; ticket: number }>("SELECT incarnation, ticket FROM catalog_routes WHERE scope = '*'").toArray()[0]
       : undefined;
     const active = route();
-    if (active && !this.env.DRIVE_CATALOGS) throw new Error("Drive catalog unavailable");
     const result = active
-      ? await releasingStub(this.env.DRIVE_CATALOGS!.getByName(active.incarnation)).driveObjectReport(active.incarnation, active.ticket, page)
+      ? await driveStore({ env: this.env as Cloudflare.Env, db: this.plainReader() }, active.incarnation).driveObjectReport(active.incarnation, active.ticket, page)
       : await driveObjects(sql, this.env.DRIVE, page);
     if (route()?.incarnation !== active?.incarnation) throw new Error("Drive moved during report; retry this page.");
     return result;

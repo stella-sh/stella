@@ -16,6 +16,7 @@ import {
 } from "@stella/contracts/backend/live-patch";
 import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { prepareDormant, mayHaveDormant } from './dormant-threads.js';
+import { driveOutside } from "./drive-host.js";
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
 import {
@@ -1096,6 +1097,7 @@ export class OwnerStore {
       env: this.env,
       storage: this.ctx.storage,
       waitUntil: (promise) => this.ctx.waitUntil(promise),
+      driveOutside,
       now,
     };
   }

@@ -7,7 +7,7 @@ import {
 import { RpcError } from "./errors.js";
 import type { Migration } from "./registry.js";
 
-export const OWNER_WRITER_GENERATION = 11;
+export const OWNER_WRITER_GENERATION = 12;
 
 export const BASELINE_WRITER_FLOOR = 5;
 

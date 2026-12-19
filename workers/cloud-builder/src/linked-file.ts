@@ -9,7 +9,8 @@ import {
 } from "@stella/contracts/turn-plane/device-requests";
 import { builderServiceSecret, builderServiceSecrets } from "./secret-rotation.js";
 import type { DeviceRequestRelay } from "./device-request-relay.js";
-import type { OwnerContext, OwnerDbReader } from "./owner-store/registry.js";
+import type { OwnerContext } from "./owner-store/registry.js";
+import { linkedFile, type LinkedFile } from "./linked-file-row.js";
 import { catalogRoute } from "./owner-store/drive-format.js";
 import { checkDriveAccess, readCatalog } from "./owner-store/drive-transport.js";
 import { RpcError } from "./owner-store/errors.js";
@@ -17,21 +18,6 @@ import { readCloudFileRange } from "./linked-cloud-file.js";
 
 export const LINKED_FILE_ROUTE = "/api/drive/linked";
 const TTL_MS = 10 * 60_000;
-
-export type LinkedFile = {
-  device_id: string;
-  source_path: string;
-  linked_path: string;
-  drive_path: string | null;
-  cloud_sha256: string | null;
-  name: string;
-  size_bytes: number;
-  content_type: string;
-  updated_at: number;
-};
-
-export const linkedFile = (db: OwnerDbReader, path: string): LinkedFile | null =>
-  isLinkedFilePath(path) ? db.one<LinkedFile>("SELECT * FROM drive_device_files WHERE linked_path = ?", path) : null;
 
 // Bind the short-lived URL to this deployment, owner and exact registration. Keep
 // account identifiers and paths out of the public address, including its query.

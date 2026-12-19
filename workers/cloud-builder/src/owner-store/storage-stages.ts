@@ -1,7 +1,7 @@
 import { RpcError } from "./errors.js";
 import { readOwnerState } from "./owner-state.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "./registry.js";
-import { SMALL_STORES_FLOOR } from "./store-home.js";
+import { SMALL_DRIVE_FLOOR, SMALL_STORES_FLOOR } from "./store-home.js";
 import { writerFloorLedgerId } from "./writer-floor.js";
 
 /**
@@ -101,7 +101,8 @@ export const startStage = (ctx: OwnerContext, stage: StorageStage, until: number
   const { floor, statements, held } = STORAGE_STAGES[stage];
   ctx.storage.transactionSync(() => {
     // New stores go to the small Worker, which older releases know nothing of. An account moved back stays in this one.
-    const newest = db.one("SELECT 1 FROM stores_back LIMIT 1") ? floor : SMALL_STORES_FLOOR;
+    const newest = db.one("SELECT 1 FROM stores_back LIMIT 1") ? floor
+      : stage === "history" || stage === "events" ? SMALL_STORES_FLOOR : SMALL_DRIVE_FLOOR;
     for (let generation = 1; generation <= newest; generation++) {
       db.run(
         "INSERT OR IGNORE INTO _owner_migrations(id,applied_at,contracts) VALUES(?,?,1)",

@@ -14,7 +14,8 @@ export const driveTables = [
 export type DriveTable = (typeof driveTables)[number];
 export type DriveRow = Record<string, SqlValue>;
 export type DriveEntry = { table: DriveTable; rid: number; row: DriveRow | null };
-export type CatalogId = { ownerId: string; incarnation: string };
+/** `made`: the account knows this store holds something. */
+export type CatalogId = { ownerId: string; incarnation: string; made?: boolean };
 export type CatalogRoute = { incarnation: string; ticket: number; ack: number; revision: number };
 export type CatalogRequest = CatalogId & {
   ticket: number;
@@ -22,6 +23,8 @@ export type CatalogRequest = CatalogId & {
   crew?: OwnerCrewScope;
   driveEpoch?: string;
   linkedFileCopiesAllowed?: boolean;
+  canSign?: boolean;
+  maxPutBytes?: number | null;
   plan?: { plan: BillingPlan; unlimited: boolean };
   devices?: { device_id: string; name: string | null; online: boolean }[];
   deadline: number;
@@ -49,3 +52,16 @@ export const ERASE_JOB = "driveCatalog.erase";
 export const LEGACY_WRITERS = "driveCatalog.writers";
 export const HANDOFF = "driveCatalog.handoff";
 export const unavailable = () => new Error("Drive catalog unavailable");
+
+// Validate *every* page just before deletion. A rollback writer may still
+// publish into a legacy prefix. Upload reservations (including cleanup leases)
+// are installed before writes; their transition into a live row is atomic.
+export const unusedDriveKeys = (sql: SqlStorage, keys: string[]): string[] => {
+  const keep = new Set<string>();
+  for (const table of ["drive_files", "drive_trash", "drive_uploads"]) {
+    for (const { r2_key } of sql.exec<{ r2_key: string }>(
+      `SELECT DISTINCT r2_key FROM ${table} WHERE r2_key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys),
+    )) keep.add(r2_key);
+  }
+  return keys.filter((key) => !keep.has(key));
+};

@@ -3,11 +3,11 @@
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-const LIMIT = 192 * 1024;
+const LIMIT = 256 * 1024;
 const dir = path.join(import.meta.dirname, "..", ".wrangler", "dry-run");
 const bytes = readdirSync(dir).filter((file) => file.endsWith(".js")).reduce((sum, file) => sum + statSync(path.join(dir, file)).size, 0);
 if (!bytes || bytes > LIMIT) {
-  console.error(`owner-stores bundle is ${Math.round(bytes / 1024)} KB; the limit is ${LIMIT / 1024} KB. Something large is being imported by ThreadHistory or EventShelf.`);
+  console.error(`owner-stores bundle is ${Math.round(bytes / 1024)} KB; the limit is ${LIMIT / 1024} KB. Something large is being imported by one of its classes.`);
   process.exit(1);
 }
 console.log(`owner-stores bundle: ${Math.round(bytes / 1024)} KB of ${LIMIT / 1024} KB.`);

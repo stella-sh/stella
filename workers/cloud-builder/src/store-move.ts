@@ -15,7 +15,7 @@ export type DepartPage = {
   digest: string;
   next: Cursor | null;
   /** On the last page. */
-  end?: { counts: Record<string, number>; indexes: string[]; kv: Array<[string, unknown]>; alarm: number | null };
+  end?: { counts: Record<string, number>; sequences?: Array<[string, number]>; indexes: string[]; kv: Array<[string, unknown]>; alarm: number | null };
 };
 export type Departing = { depart(cursor: Cursor, made?: boolean): Promise<DepartPage> };
 
@@ -39,6 +39,10 @@ const name = (text: string) => {
 type Schema = { name: string; sql: string };
 const tables = (sql: SqlStorage) =>
   sql.exec<Schema>("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").toArray();
+const sequences = (sql: SqlStorage): Array<[string, number]> =>
+  sql.exec("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").toArray().length
+    ? sql.exec<{ name: string; seq: number }>("SELECT name,seq FROM sqlite_sequence").toArray().map((r) => [r.name, r.seq])
+    : [];
 const count = (sql: SqlStorage, table: string) => sql.exec<{ n: number }>(`SELECT count(*) n FROM ${name(table)}`).one().n;
 
 /** Never written to, in this Worker. */
@@ -92,6 +96,8 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made
       : {
           end: {
             counts: Object.fromEntries(all.map((t) => [t.name, count(sql, t.name)])),
+            // A table that never reuses a number must go on from its highest, even one whose row is gone.
+            sequences: sequences(sql),
             indexes: sql.exec<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type IN ('index','trigger') AND sql IS NOT NULL ORDER BY type,name").toArray().map((r) => r.sql),
             kv: [...kv.list()].filter(([key]) => !key.startsWith("move.")),
             alarm: kv.get<number>(ALARM) || null,
@@ -129,10 +135,14 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
       kv.put(ARRIVING, (cursor = page.next));
       continue;
     }
-    const { counts, indexes, kv: kept, alarm } = page.end!;
+    const { counts, sequences = [], indexes, kv: kept, alarm } = page.end!;
     if (made && !Object.keys(counts).length) throw Error("This store came back with nothing in it");
     for (const [each, n] of Object.entries(counts)) if (count(sql, each) !== n) throw Error("A moved table differs");
     storage.transactionSync(() => {
+      for (const [table, seq] of sequences) {
+        sql.exec("DELETE FROM sqlite_sequence WHERE name=?", table);
+        sql.exec("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", table, seq);
+      }
       for (const index of indexes) sql.exec(index);
       for (const [key, value] of kept) kv.put(key, value);
       kv.put(ARRIVED, true);

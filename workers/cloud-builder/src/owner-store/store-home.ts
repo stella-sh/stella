@@ -1,3 +1,4 @@
+import type { DriveCatalog } from "../drive-catalog.js";
 import type { EventShelf } from "../event-shelf.js";
 import { releasingStub } from "../rpc-release.js";
 import type { ThreadHistory } from "../thread-history.js";
@@ -7,18 +8,20 @@ import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } fro
 import { writerFloorLedgerId } from "./writer-floor.js";
 
 /**
- * Where a helper's history and an account's event shelves live. A sleeping store wakes in the time its Worker's code
+ * Where a helper's history, an account's event shelves and its moved Drive live. A sleeping store wakes in the time its Worker's code
  * takes to load, so new ones live in a small Worker of their own (workers/owner-stores) and wake in about 0.1 s rather
- * than a second. Both Workers run the same two classes.
+ * than a second. Both Workers run the same three classes.
  *
  * A store in the small Worker has the mark in its name, so which Worker holds it never depends on a lookup that could
  * come back empty. The one exception is a store moved back: it keeps its name, so its files stay where they are, and is
  * listed in `stores_back`. An older release looks for every name in its own Worker, which is right once all are back.
  */
 export const SMALL_STORES_FLOOR = 11;
+/** The release before this one knows the small Worker but not that a Drive can be there. */
+export const SMALL_DRIVE_FLOOR = 12;
 const MARK = "s1-";
 export const STORES_BACK_JOB = "stores.back";
-type Kind = "history" | "shelf";
+type Kind = "history" | "shelf" | "drive";
 type Read = Pick<OwnerContext, "env"> & { db: OwnerDbReader };
 
 const READER: Migration = {
@@ -34,9 +37,9 @@ export const storeUnavailable = () =>
 const movingBack = (db: OwnerDbReader) => !!db.one("SELECT 1 FROM owner_jobs WHERE id=?", STORES_BACK_JOB);
 
 /** Only an account whose floor keeps older releases away may have a store they cannot find. */
-export const newStoreName = (db: OwnerDbReader): string => {
+export const newStoreName = (db: OwnerDbReader, floor = SMALL_STORES_FLOOR): string => {
   const id = crypto.randomUUID();
-  const small = db.one("SELECT 1 FROM _owner_migrations WHERE id=?", writerFloorLedgerId(SMALL_STORES_FLOOR));
+  const small = db.one("SELECT 1 FROM _owner_migrations WHERE id=?", writerFloorLedgerId(floor));
   return small && !movingBack(db) ? MARK + id : id;
 };
 /** Stores known to hold something. Reached through a wrong binding, such a store looks brand new; told that it is not, it
@@ -58,6 +61,13 @@ const shelves = (ctx: Read, name: string, small: boolean) => {
   if (!stores) throw storeUnavailable();
   return releasingStub(stores.getByName(name));
 };
+const drives = (ctx: Read, name: string, small: boolean) => {
+  const stores = (small ? ctx.env.DRIVE_STORES : ctx.env.DRIVE_CATALOGS) as DurableObjectNamespace<DriveCatalog> | undefined;
+  if (!stores) throw storeUnavailable();
+  return releasingStub(stores.getByName(name));
+};
+const OPEN = { history: histories, shelf: shelves, drive: drives };
+export const driveStore = (ctx: Read, name: string) => drives(ctx, name, isSmall(ctx.db, name));
 export const historyStore = (ctx: Read, name: string) => histories(ctx, name, isSmall(ctx.db, name));
 export const shelfStore = (ctx: Read, name: string) => shelves(ctx, name, isSmall(ctx.db, name));
 
@@ -75,7 +85,7 @@ export const reach = async <T>(work: Promise<T>): Promise<T> => {
 
 /** Erases a store for good. One on its way back may have a part in each Worker; `stores_back` says which must have it. */
 export const retireStore = async (ctx: OwnerContext, kind: Kind, name: string): Promise<void> => {
-  const open = kind === "history" ? histories : shelves;
+  const open = OPEN[kind];
   const made = isMade(ctx.db, name);
   const back = ctx.db.one<{ erased: number }>("SELECT erased FROM stores_back WHERE name=?", name);
   const small = name.startsWith(MARK);
@@ -94,10 +104,11 @@ export const startMovingBack = (ctx: OwnerContext): { changed: boolean } => {
   if (movingBack(db)) return { changed: false };
   // A sleeping helper's history is named inside its card, where an older release would look in the wrong Worker.
   if (db.one("SELECT 1 FROM storage_stages WHERE stage='dormant'")) throw refuse("This account has sleeping helpers. It cannot be moved back.");
-  if (db.one("SELECT 1 FROM storage_stages WHERE stage IN ('history','events') AND (paused_at IS NULL OR paused_at>?)", ctx.now)) {
-    throw refuse("Pause the history and events stages first.");
+  if (db.one("SELECT 1 FROM storage_stages WHERE stage IN ('history','events','drive') AND (paused_at IS NULL OR paused_at>?)", ctx.now)) {
+    throw refuse("Pause the history, events and Drive stages first.");
   }
   if (db.one("SELECT 1 FROM history_copy")) throw refuse("A helper is still being copied. Resume history until it is done.");
+  if (db.one("SELECT 1 FROM catalog_copy")) throw refuse("Drive is still being copied. Resume it until it is done.");
   ctx.jobs.schedule(STORES_BACK_JOB, ctx.now, {}, { id: STORES_BACK_JOB });
   return { changed: true };
 };
@@ -105,7 +116,8 @@ export const startMovingBack = (ctx: OwnerContext): { changed: boolean } => {
 export const storesHome = (db: OwnerDbReader) => {
   const n = (query: string) => db.one<{ n: number }>(query)!.n;
   return {
-    small: n(`SELECT count(*) n FROM history_routes WHERE incarnation GLOB '${MARK}*'`) + n(`SELECT count(*) n FROM event_sectors WHERE name GLOB '${MARK}*'`),
+    small: n(`SELECT count(*) n FROM history_routes WHERE incarnation GLOB '${MARK}*'`) + n(`SELECT count(*) n FROM event_sectors WHERE name GLOB '${MARK}*'`)
+      + n(`SELECT count(*) n FROM catalog_routes WHERE incarnation GLOB '${MARK}*'`),
     back: n("SELECT count(*) n FROM stores_back"),
     moving: movingBack(db),
   };
@@ -118,23 +130,25 @@ type Going = { name: string; kind: Kind; copied: number };
 const going = (db: OwnerDb): Going[] => [
   // Copied, but its first Worker still has its rows.
   ...db.all<Going>(
-    `SELECT name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf' ELSE 'history' END kind, 1 copied
+    `SELECT name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf'
+       WHEN EXISTS(SELECT 1 FROM catalog_routes r WHERE r.incarnation=b.name) THEN 'drive' ELSE 'history' END kind, 1 copied
      FROM stores_back b WHERE erased=0 LIMIT ${BACK_LIST}`,
   ),
   ...db.all<Going>(
     `SELECT name, kind, 0 copied FROM (
        SELECT incarnation name, 'history' kind FROM history_routes UNION ALL SELECT name, 'shelf' FROM event_sectors
+       UNION ALL SELECT incarnation, 'drive' FROM catalog_routes
      ) t WHERE name GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.name) LIMIT ${BACK_LIST}`,
   ),
 ];
 const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going): Promise<void> => {
   const { db } = ctx;
-  const open = kind === "history" ? histories : shelves;
+  const open = OPEN[kind];
   const made = isMade(db, name);
   if (!copied) {
     if (!(await open(ctx, name, false).arrive(made)).done) return;
     // Erased meanwhile: its own erasure has both Workers to clear.
-    const kept = db.one("SELECT 1 FROM history_routes WHERE incarnation=? UNION ALL SELECT 1 FROM event_sectors WHERE name=?", name, name);
+    const kept = db.one("SELECT 1 FROM history_routes WHERE incarnation=?1 UNION ALL SELECT 1 FROM event_sectors WHERE name=?1 UNION ALL SELECT 1 FROM catalog_routes WHERE incarnation=?1", name);
     if (!kept) return;
     db.run("INSERT OR IGNORE INTO stores_back(name) VALUES(?)", name);
   }
@@ -160,13 +174,13 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
     return "more";
   }
   // An older release would look for these in the wrong Worker.
-  if (db.one(`SELECT 1 FROM history_deletions WHERE incarnation GLOB '${MARK}*' LIMIT 1`)) return "done";
+  if (db.one(`SELECT 1 FROM history_deletions WHERE incarnation GLOB '${MARK}*' UNION ALL SELECT 1 FROM catalog_retired WHERE incarnation GLOB '${MARK}*' LIMIT 1`)) return "done";
   // An older release would show a store left behind as empty, so ask for each one by name before letting it in.
-  for (const { name } of db.all<{ name: string }>("SELECT incarnation name FROM history_routes UNION ALL SELECT name FROM event_sectors UNION ALL SELECT name FROM dormant_slots")) {
+  for (const { name } of db.all<{ name: string }>("SELECT incarnation name FROM history_routes UNION ALL SELECT name FROM event_sectors UNION ALL SELECT name FROM dormant_slots UNION ALL SELECT incarnation FROM catalog_routes")) {
     if (isSmall(db, name)) throw Error("A store is still in the small Worker");
   }
   ctx.storage.transactionSync(() => {
-    db.run("DELETE FROM _owner_migrations WHERE id=?", writerFloorLedgerId(SMALL_STORES_FLOOR));
+    for (const floor of [SMALL_STORES_FLOOR, SMALL_DRIVE_FLOOR]) db.run("DELETE FROM _owner_migrations WHERE id=?", writerFloorLedgerId(floor));
     ctx.jobs.cancel(STORES_BACK_JOB);
   });
   console.log(JSON.stringify({ event: "stores_back_done" }));
@@ -204,7 +218,7 @@ export const storeHomeDomain = {
     ctx.jobs.cancel(STORES_BACK_JOB);
     if (ctx.db.memory?.has(WORKING)) return { pending: true };
     // The list says where each store is, so it goes last.
-    for (const table of ["history_routes", "history_deletions", "event_sectors"]) {
+    for (const table of ["history_routes", "history_deletions", "event_sectors", "catalog_routes", "catalog_copy", "catalog_retired"]) {
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true };
     }
     for (const table of ["stores_back", "stores_made"]) {
