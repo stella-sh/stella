@@ -2227,7 +2227,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (storeDone === undefined) {
         const job = startErase(options.eraseCommand(), { file, scope, copy: false });
         try {
-          if ((await job.look()).rows > 0 && !(await eraseFromChat(conversationId, job))) {
+          const { rows, unsigned } = await job.look();
+          if (unsigned) console.info("[pi-chat] an erase left messages to helpers that nobody signed", { conversationId, unsigned });
+          if (rows > 0 && !(await eraseFromChat(conversationId, job))) {
             scrubs.set(conversationId, Date.now() + SCRUB_RETRY_MS);
             return;
           }
