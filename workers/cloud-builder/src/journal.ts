@@ -4,6 +4,7 @@ import {
 } from "@stella/contracts/stella-usage-limit";
 import type { OwnerKeks } from "./secret-rotation.js";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
+import { erasedMessage, readableMessage } from "@stella/contracts/erased-message";
 import { formatMessageRefTag, splitReplyRefs } from "@stella/contracts/reply-refs";
 import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import {
@@ -2309,7 +2310,7 @@ export class Journal {
       hidden: row.hidden === 1,
       ...(row.stream_id ? { streamId: row.stream_id } : {}),
       ...(row.client_msg_id ? { clientMsgId: row.client_msg_id } : {}),
-      payload: parse(),
+      payload: readableMessage(parse()),
     };
   }
 
@@ -3086,13 +3087,7 @@ export class Journal {
         client_msg_id: null,
       };
     }
-    const payload =
-      row.role === "toolResult"
-        ? { role: "toolResult", toolCallId: row.tool_call_id ?? "erased", toolName: "erased", content: [], isError: false, timestamp: row.created_at }
-        : row.role === "assistant"
-          ? { role: "assistant", content: [], stopReason: "stop", timestamp: row.created_at }
-          : { role: row.role ?? "user", content: [], timestamp: row.created_at };
-    const encoded = this.encodePayload(JSON.stringify(payload));
+    const encoded = this.encodePayload(JSON.stringify(erasedMessage(row.role, row.created_at, row.tool_call_id)));
     return { ...row, payload_json: encoded, bytes: utf8Length(encoded), tokens: 0, hidden: 1, model_skip: 1, open_calls: 0, spill_key: null, client_msg_id: null };
   }
 

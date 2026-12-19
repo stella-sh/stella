@@ -16,6 +16,7 @@ import {
   ResetEntry,
 } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
+import { isErasedMessage } from "@stella/contracts/erased-message";
 import { REACTION_ENTRY_KIND, reactionOfReply, type ReactionEntryData } from "@stella/contracts/reply-refs";
 import type { JournalCheckpoint, JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { boundedReplay } from "./doc-checkpoint.ts";
@@ -480,15 +481,43 @@ export const withImageBytes = async (
   });
 };
 
+const ERASED_OMITTED_ENTRY_KIND = "stella.erased-omitted";
+
+/**
+ * Takes erased messages that an earlier import brought in out of the model's context; `importJournal` leaves them out
+ * now. Nothing stored changes: one entry that omits them is added, and only to a chat that has any.
+ */
+export async function omitErasedMessages(root: Conversation, context: Context): Promise<number> {
+  const view = await root.context(context);
+  const targets = view.entries
+    .filter((entry, index) => journalSeqOf(entry) !== undefined && view.contributions[index]?.some(isErasedMessage))
+    .map((entry) => entry.id);
+  if (targets.length === 0) return 0;
+  await root.submit(
+    {
+      type: "write",
+      requestId: `erased-omitted:${targets[0]}:${targets.at(-1)}:${targets.length}`,
+      entry: { kind: ERASED_OMITTED_ENTRY_KIND, edits: targets.map((target) => ({ target, action: "omit" as const })) },
+    },
+    context,
+  );
+  return targets.length;
+}
+
+/**
+ * Writes the journal's messages this store doesn't have yet. Erased ones stay out: the erase also takes away the
+ * submission that shows a turn ran here, so its emptied messages come back as if another computer had written them.
+ */
 export async function importJournal(
   harness: Harness,
   root: Conversation,
-  messages: readonly JournalMessage[],
+  journalMessages: readonly JournalMessage[],
   throughSeq: number,
   context: Context,
   seed?: JournalSeed,
   extraMessageIds?: ReadonlyArray<readonly [clientMsgId: string, seq: number]>,
 ): Promise<number> {
+  const messages = journalMessages.filter((record) => !isErasedMessage(record.message));
   const initial = await harness.snapshot(JournalSyncDoc, root.id, context);
   const checkpoint = seed?.checkpoint;
   const hasMessageIds = Boolean(extraMessageIds && extraMessageIds.length > 0);
