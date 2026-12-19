@@ -139,7 +139,7 @@ const segmentKey = async (prefix: string, threadId: string, first: number, last:
 const databasePressed = (ctx: OwnerContext): boolean =>
   ctx.storage.sql.databaseSize > OWNER_DATABASE_PRESSED_BYTES;
 
-const inlineMs = (ctx: OwnerContext): number => {
+export const inlineMs = (ctx: OwnerContext): number => {
   const override = Number((ctx.env as { AGENT_LOG_INLINE_MS?: string }).AGENT_LOG_INLINE_MS);
   if (Number.isFinite(override) && override > 0) return override;
   return databasePressed(ctx) ? AGENT_LOG_PRESSED_INLINE_MS : AGENT_LOG_INLINE_MS;
