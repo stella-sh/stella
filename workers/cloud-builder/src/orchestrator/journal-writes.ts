@@ -765,7 +765,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     const mixedTurns = new Set(scan.mixedTurns);
     const isReport = (row: JournalRow) =>
       row.kind === "message" && row.role === "user" && isTarget(reportedThreadOf(this.journal.rowMessage(row), row.client_msg_id) ?? "");
-    const quotes = new ErasedQuotesStore(this.ctx.storage.sql);
+    const quotes = new ErasedQuotesStore(this.ctx.storage.sql, this.journal.ensureCrypto());
     const marks: ErasedMarks = { runs: quotes.runs, threads: { prefix: threadPrefix, erased: isTarget }, places: quotes.places };
     const noteReport = (row: JournalRow) => {
       if (!isReport(row)) return;
@@ -890,6 +890,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
     quotes.keep({ prefix: threadPrefix, ids: threadIds === null ? null : [...threadIds] }, now);
+    await this.dropOldQuotes();
     await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
     return json({ done: true, erased, piEntries });
   }

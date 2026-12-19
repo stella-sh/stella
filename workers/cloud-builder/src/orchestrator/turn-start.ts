@@ -1135,7 +1135,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         if (localLease) {
           const retirementAt = localTurnRetirementDeadline(localLease);
           await this.armAlarmNoLaterThan(retirementAt);
-        } else if ((await this.ctx.storage.getAlarm()) === null) {
+        } else if ((await this.workAlarm()) === null) {
           await this.ctx.storage.setAlarm(
             Date.now() + Math.max(1_000, turn.watchdogMs ?? CHAT_WATCHDOG_MS),
           );

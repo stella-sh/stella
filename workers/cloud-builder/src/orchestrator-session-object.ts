@@ -73,6 +73,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       await this.searchVocabBackfill().catch((error: unknown) => {
         log("error", "journal_search_vocab_backfill_failed", { message: errorMessage(error) });
       });
+      await this.dropOldQuotes().catch((error: unknown) => {
+        log("error", "erased_quotes_expiry_failed", { message: errorMessage(error) });
+      });
       await this.depthRecovery.rearm();
     }
   }

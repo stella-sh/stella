@@ -637,7 +637,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
             const retryAt = Date.now() + 30_000;
             await this.armAlarmNoLaterThan(retryAt);
           } else {
-            await this.ctx.storage.deleteAlarm().catch(() => undefined);
+            await this.restAlarm().catch(() => undefined);
           }
         }
       }
@@ -649,7 +649,7 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
   /** Cloudflare consumes an alarm when it delivers it and never re-arms it. */
   protected async ensureQueueAlarm(): Promise<void> {
     await this.ctx.blockConcurrencyWhile(async () => {
-      if ((await this.ctx.storage.getAlarm()) !== null) return;
+      if ((await this.workAlarm()) !== null) return;
       const queued = await this.ctx.storage.list<ChatTurnRequest>({
         prefix: "queued:",
         limit: 1,

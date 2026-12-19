@@ -252,7 +252,7 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
           const retryAt = Date.now() + 30_000;
           await this.armAlarmNoLaterThan(retryAt);
         } else {
-          await this.ctx.storage.deleteAlarm();
+          await this.restAlarm();
         }
       }
     });

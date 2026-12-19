@@ -55,6 +55,7 @@ import {
   log,
   terminalNotice,
 } from "./support.js";
+import { dropOldKeptQuotes, keptQuotesUntil } from "./erased-quotes-store.js";
 import type { OrchestratorOwner } from "./owner.js";
 import { SlackRelay } from "../slack/relay.js";
 import { ownerGateStub } from "../rpc-release.js";
@@ -399,6 +400,26 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected async armAlarmNoLaterThan(at: number): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  /** The alarm set for work to do: the one for the day a finished erase's list goes is not. */
+  protected async workAlarm(): Promise<number | null> {
+    const at = await this.ctx.storage.getAlarm();
+    return at !== null && at === keptQuotesUntil(this.ctx.storage.sql) ? null : at;
+  }
+
+  /** With no work left, only the day a finished erase's list goes still needs the alarm. */
+  protected async restAlarm(): Promise<void> {
+    const at = keptQuotesUntil(this.ctx.storage.sql);
+    if (at === undefined) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(at);
+  }
+
+  /** Drops finished erases' lists that are old enough, and has the alarm come back for the next one. */
+  protected async dropOldQuotes(): Promise<void> {
+    dropOldKeptQuotes(this.ctx.storage.sql, Date.now());
+    const at = keptQuotesUntil(this.ctx.storage.sql);
+    if (at !== undefined) await this.armAlarmNoLaterThan(at);
   }
 
   protected indexIdentity(): {
