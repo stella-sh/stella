@@ -230,6 +230,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       body.summary,
       firstKept,
       deviceId,
+      typeof body.erasedEpoch === "number" ? body.erasedEpoch : undefined,
     );
     if (throughSeq === undefined) {
       return json(
@@ -325,6 +326,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       text?: unknown;
       options?: unknown;
       forModel?: unknown;
+      withErased?: unknown;
     } | null;
     const forModel = body?.forModel === true;
     if (body?.op === "search") {
@@ -373,6 +375,10 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
         at(body.toSeq as number),
         BACKFILL_BATCH_RECORDS,
       );
+      if (body.withErased === true && !forModel) {
+        const erased = await this.erasedForComputers();
+        return erased ? { ...range, erased } : range;
+      }
       return forModel ? this.journal.withoutRemoved(range) : range;
     }
     if (body?.op === "usageLimitHolds") return { holds: this.usageLimitHolds() };

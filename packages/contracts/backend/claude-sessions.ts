@@ -25,6 +25,8 @@ export type ClaudeSessionSyncTag = {
   journalCursor?: string;
   journalSeq?: number;
   leaseEpoch?: number;
+  /** The erase its conversation had been cleaned for here when this session began. */
+  erasedEpoch?: number;
 };
 
 export type ClaudeSessionFileHead = {

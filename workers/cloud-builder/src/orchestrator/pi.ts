@@ -1825,6 +1825,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     summary: string,
     firstKept: JournalCheckpointFirstKept,
     deviceId?: string,
+    erasedEpoch?: number,
   ): Promise<number | undefined> {
     const keptSeq =
       "seq" in firstKept
@@ -1838,7 +1839,8 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     if (keptSeq === undefined || keptSeq < 1 || keptSeq >= meta.next_seq)
       return undefined;
     const throughSeq = keptSeq - 1;
-    if (deviceId) {
+    // One written after that computer cleaned its copy for this erase is as good as the cloud's own.
+    if (deviceId && erasedEpoch !== meta.epoch) {
       // A computer may still hold a summary from before an erase. Taking it as delivered keeps it from sending it again.
       const erased = await this.erasedSpan();
       if (erased && throughSeq >= erased.seq) {

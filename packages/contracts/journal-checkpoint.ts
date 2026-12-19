@@ -10,6 +10,18 @@ export type JournalCheckpointPublish = {
   deviceId?: string;
   summary: string;
   firstKept: JournalCheckpointFirstKept;
+  /** The erase this computer has cleaned its copy of the conversation for: its summary was written without what that erased. */
+  erasedEpoch?: number;
+};
+
+/** The last erase that took messages out of a conversation: its epoch, and when (the cloud's clock). */
+export type JournalErased = { epoch: number; at: number };
+
+export const parseJournalErased = (value: unknown): JournalErased | undefined => {
+  const candidate = value as Partial<JournalErased> | null | undefined;
+  return typeof candidate?.epoch === "number" && Number.isSafeInteger(candidate.epoch) && candidate.epoch > 1 && typeof candidate.at === "number"
+    ? { epoch: candidate.epoch, at: candidate.at }
+    : undefined;
 };
 
 export const JOURNAL_CHECKPOINT_PATH = "/checkpoint";

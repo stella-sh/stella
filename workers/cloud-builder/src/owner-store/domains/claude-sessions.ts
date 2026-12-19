@@ -225,6 +225,7 @@ const tagShapeOf = () => ({
   journalCursor: optional(string({ min: 1, max: 512 })),
   journalSeq: optional(number({ int: true, min: -1 })),
   leaseEpoch: optional(number({ int: true, min: 0 })),
+  erasedEpoch: optional(number({ int: true, min: 0 })),
 });
 const tagShape = tagShapeOf();
 

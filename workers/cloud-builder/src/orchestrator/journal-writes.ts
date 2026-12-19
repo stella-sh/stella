@@ -36,7 +36,7 @@ import { ConversationDeletedError, type JournalRow } from "../journal.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { isErasedMessage } from "@stella/contracts/erased-message";
 import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
-import type { JournalCheckpoint } from "@stella/contracts/journal-checkpoint";
+import type { JournalCheckpoint, JournalErased } from "@stella/contracts/journal-checkpoint";
 import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
@@ -858,6 +858,14 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     return this.erasedSummariesInFlight;
   }
 
+  /** What computers are told, so that each cleans its own copy before it answers here again. */
+  protected async erasedForComputers(): Promise<JournalErased | undefined> {
+    if (!(await this.erasedSpan())) return undefined;
+    const { epoch } = this.journal.meta();
+    const saved = await this.ctx.storage.get<ErasedRecord>(ERASED_SPAN_KEY);
+    return saved?.epoch === epoch ? { epoch, at: saved.cleanedAt } : undefined;
+  }
+
   private async findErasedSpan(): Promise<ErasedSpan | null> {
     const { epoch, owner_id: owner } = this.journal.meta();
     if (!owner || epoch <= 1 || this.purged()) return null;
@@ -927,7 +935,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       if (!identity) throw new Error("The conversation's owner isn't known yet.");
       const response = (await this.ownerGate(identity.ownerId).ownerInternal({
         name: "history.forgetSession",
-        args: { threadId: this.conversationId() },
+        args: { threadId: this.conversationId(), epoch: this.journal.meta().epoch },
         ownerGeneration: identity.ownerGeneration,
       })) as RpcResponse;
       if (!response.ok) throw new Error(response.error.message);
