@@ -2227,7 +2227,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
       // Desktop calls a host served to someone in a place on its own restricted list (Meta's Restricted
-      // Territories), counted by country and data centre only: no owner, trace or address.
+      // Territories), counted by country, data centre and plan level only: no owner, trace or address.
       if (outcome === "succeeded" && served.provider === "meta" && callerCountry !== null && META_RESTRICTED.has(callerCountry)) {
         console.warn(
           JSON.stringify({
@@ -2235,6 +2235,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             host: served.provider,
             model: served.route.resolvedModel,
             callerCountry,
+            audience: claims.audience,
             callerColo,
           }),
         );
