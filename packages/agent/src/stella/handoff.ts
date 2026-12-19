@@ -21,6 +21,7 @@ import {
   contextHandoffNotesRequest,
   contextHandoffText,
   contextHandoffThreshold,
+  EARLIER_TOOL_RESULT_CHARS,
   erasedSummaryRequest,
   isContextHandoffNotesRequest,
 } from "@stella/contracts/context-handoff";
@@ -55,7 +56,6 @@ export type ErasedSummaryHost = {
 };
 
 const REBUILD_FRACTION = 0.5;
-const TOOL_RESULT_MAX_CHARS = 2_000;
 
 const serializeEarlier = (messages: readonly Message[]): string =>
   messages
@@ -64,13 +64,13 @@ const serializeEarlier = (messages: readonly Message[]): string =>
       if (message.role === "assistant") {
         const text = replyText(message).trim();
         const calls = message.content.flatMap((part) =>
-          part.type === "toolCall" ? [`${part.name}(${JSON.stringify(part.arguments).slice(0, TOOL_RESULT_MAX_CHARS)})`] : [],
+          part.type === "toolCall" ? [`${part.name}(${JSON.stringify(part.arguments).slice(0, EARLIER_TOOL_RESULT_CHARS)})`] : [],
         );
         return [...(text ? [`[You]: ${text}`] : []), ...(calls.length > 0 ? [`[Your tool calls]: ${calls.join("; ")}`] : [])];
       }
       const text = textOf(message).trim();
       if (!text) return [];
-      return [message.role === "user" ? `[User]: ${text}` : `[Tool result]: ${text.slice(0, TOOL_RESULT_MAX_CHARS)}`];
+      return [message.role === "user" ? `[User]: ${text}` : `[Tool result]: ${text.slice(0, EARLIER_TOOL_RESULT_CHARS)}`];
     })
     .join("\n\n");
 

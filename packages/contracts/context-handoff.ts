@@ -115,6 +115,9 @@ export const contextHandoffNotesRequest = (args: { tokens: number; threshold: nu
   ].join("\n");
 };
 
+/** How much of a tool's result, and of a call's arguments, the request below gets. */
+export const EARLIER_TOOL_RESULT_CHARS = 2_000;
+
 /** Asks for notes on the earlier part of a conversation whose notes were removed because something in them was erased. */
 export const erasedSummaryRequest = (transcript: string): string =>
   [
