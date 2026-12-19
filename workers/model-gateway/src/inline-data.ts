@@ -133,6 +133,8 @@ export type LiftedBody = {
   items: Array<[marker: string, byteLength: number]>;
   /** The payload of a marker, read from the original body in small chunks. */
   open(marker: string): ReadableStream<Uint8Array> | null;
+  /** A copy of bytes [start, end) of a marker's payload, or null for an unknown marker or a range outside it. */
+  slice(marker: string, start: number, end: number): Uint8Array | null;
 };
 
 export const liftInlineData = async (body: Uint8Array): Promise<LiftedBody | null> => {
@@ -175,10 +177,26 @@ export const liftInlineData = async (body: Uint8Array): Promise<LiftedBody | nul
       const span = byMarker.get(marker);
       return span ? chunked(body, span.start, span.end) : null;
     },
+    slice: (marker, start, end) => {
+      const span = byMarker.get(marker);
+      if (!span || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null;
+      if (start < 0 || end > span.end - span.start || end - start > INLINE_DATA_SLICE_BYTES || end <= start) return null;
+      return body.slice(span.start + start, span.start + end);
+    },
   };
 };
 
 const CHUNK_BYTES = 64 * 1024;
+/**
+ * The gate fetches lifted payloads from the receiving Worker in slices of this size, a few at a time
+ * (`SLICES_AHEAD`), each one RPC call carrying the bytes whole. A stream per payload, read in 64 KB
+ * chunks one payload after another, paid the trip between the two for every payload and every
+ * flow-control window: 12.6 MB of images took about 2.7 s longer to reach Meta through a gate across the
+ * Atlantic than through one beside the Worker (dev, 2026-12-19). Slices keep the gate's share bounded
+ * (at most SLICES_AHEAD slices per outgoing request) while the transfer runs at the link's speed.
+ */
+export const INLINE_DATA_SLICE_BYTES = 1024 * 1024;
+const SLICES_AHEAD = 3;
 
 /** Copies of small slices, so the stream never detaches or pins more than a chunk of the source. */
 const chunked = (bytes: Uint8Array, start: number, end: number): ReadableStream<Uint8Array> => {
@@ -217,9 +235,15 @@ export type InlineDataSource = {
   markerFree: boolean;
   items: ReadonlyArray<readonly [string, number]>;
   read?: (marker: string) => Promise<ReadableStream<Uint8Array>>;
+  /** Bytes [start, end) of a marker's payload, at most INLINE_DATA_SLICE_BYTES (absent from a Worker on an older version). */
+  readSlice?: (marker: string, start: number, end: number) => Promise<Uint8Array>;
 };
 
-type Item = { byteLength: number; open: () => Promise<ReadableStream<Uint8Array>> };
+type Item = {
+  byteLength: number;
+  open: () => Promise<ReadableStream<Uint8Array>>;
+  slice?: (start: number, end: number) => Promise<Uint8Array>;
+};
 
 /**
  * One call's inline data on the gate: the Worker's lifted payloads and the stored images the gate loads
@@ -241,8 +265,13 @@ export class InlineDataTable {
     this.ownCheck = ownCheck;
     const read = source?.read;
     if (!this.allowed || !read) return;
+    const readSlice = source.readSlice;
     for (const [marker, byteLength] of source.items) {
-      this.items.set(marker, { byteLength, open: () => read(marker) });
+      this.items.set(marker, {
+        byteLength,
+        open: () => read(marker),
+        ...(readSlice ? { slice: (start: number, end: number) => readSlice(marker, start, end) } : {}),
+      });
     }
   }
 
@@ -311,13 +340,55 @@ const disposeRpcResult = (value: unknown): void => {
   }
 };
 
+type SliceStep = {
+  kind: "slice";
+  item: Item & { slice: NonNullable<Item["slice"]> };
+  start: number;
+  end: number;
+  bytes?: Promise<Uint8Array>;
+};
+
 const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<Uint8Array>): Promise<void> => {
   const writer = writable.getWriter();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  // A payload the Worker can slice goes as its slices, fetched up to SLICES_AHEAD ahead of the one being written.
+  const steps: Array<Uint8Array | Item | SliceStep> = [];
+  for (const piece of pieces) {
+    const slice = piece instanceof Uint8Array ? undefined : piece.slice;
+    if (piece instanceof Uint8Array || !slice) {
+      steps.push(piece);
+      continue;
+    }
+    for (let at = 0; at < piece.byteLength; at += INLINE_DATA_SLICE_BYTES) {
+      steps.push({ kind: "slice", item: { ...piece, slice }, start: at, end: Math.min(piece.byteLength, at + INLINE_DATA_SLICE_BYTES) });
+    }
+  }
+  let ahead = 0;
+  let inFlight = 0;
+  const fetchAhead = (): void => {
+    while (ahead < steps.length && inFlight < SLICES_AHEAD) {
+      const step = steps[ahead++]!;
+      if (step instanceof Uint8Array || !("kind" in step)) continue;
+      step.bytes = step.item.slice(step.start, step.end);
+      // Read in order below; one left behind when the request ends is let go without a report.
+      step.bytes.catch(() => undefined);
+      inFlight++;
+    }
+  };
   try {
-    for (const piece of pieces) {
+    fetchAhead();
+    for (const piece of steps) {
       if (piece instanceof Uint8Array) {
         if (piece.byteLength > 0) await writer.write(piece);
+        continue;
+      }
+      if ("kind" in piece) {
+        const bytes = await piece.bytes!;
+        piece.bytes = undefined;
+        inFlight--;
+        if (bytes.byteLength !== piece.end - piece.start) throw new Error("Inline data ended at the wrong length.");
+        fetchAhead();
+        await writer.write(bytes);
         continue;
       }
       const source = await piece.open();

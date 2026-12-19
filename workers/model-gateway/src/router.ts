@@ -565,6 +565,7 @@ const handleRelay = async (
       const markerFree = summary?.markerPrefixInText === false;
       const lifted = bytes && markerFree ? await timing.measure("inlineLiftMs", () => liftInlineData(bytes)) : null;
       const openLifted = lifted?.open;
+      const sliceLifted = lifted?.slice;
       const liftedText = lifted?.text;
       const relayed = {
         url: request.url,
@@ -587,6 +588,15 @@ const handleRelay = async (
                   if (!stream) throw new Error("Unknown inline data marker.");
                   return stream;
                 },
+                ...(sliceLifted
+                  ? {
+                      readDataSlice: async (marker: string, start: number, end: number) => {
+                        const bytes = sliceLifted(marker, start, end);
+                        if (!bytes) throw new Error("Unknown inline data slice.");
+                        return bytes;
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),
