@@ -286,6 +286,12 @@ export const personText = (message: unknown): string => {
   return /^\s*(?:\[(?:Agent|Task|Subagent) [^\]\n]{1,60}\]|<agent-message\b|\[Context handoff\])/u.test(text) ? "" : text;
 };
 
+/** Whether a message that stands as the user's is an agent's: another agent's report. One a helper was sent doesn't show it. */
+export const isWrittenByAgent = (message: unknown): boolean => {
+  const stored = message as StoredMessage | null;
+  return stored?.role === "user" && textOf(stored).trim() !== "" && personText(stored) === "";
+};
+
 const THREAD_ID = /[\w-]{1,255}/uy;
 const WRITTEN_AT = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/gu;
 
@@ -317,6 +323,13 @@ const withoutIn = (value: unknown, runs: ErasedRuns, taken: string[]): unknown =
   return value;
 };
 
+/** Any other stored record without the lines that quote something erased, or undefined when it has none. */
+export const withoutQuotedLines = <T>(value: T, marks: Pick<ErasedMarks, "runs">): T | undefined => {
+  const taken: string[] = [];
+  const kept = withoutIn(value, marks.runs, taken);
+  return taken.length > 0 ? (kept as T) : undefined;
+};
+
 /** A signature that only names where plain reasoning came from, or an OpenAI message's id. */
 const PLAIN_SIGNATURE = /^(?:[a-z_]{1,40}$|msg_|\{"v":1,)/u;
 const isSealed = (signature: unknown): boolean => typeof signature === "string" && signature.trim() !== "" && !PLAIN_SIGNATURE.test(signature);
@@ -342,10 +355,19 @@ const withoutThinking = (stored: StoredMessage, content: Part[]): StoredMessage 
  * A stored message without what it quotes of something erased, and the passages that went; undefined when nothing has to
  * go. A tool's result goes whole. In a reply only the lines that quote go, with the thinking behind it. One `after` the
  * erased message was written with it in view, so thinking in it that can't be read goes as well. What the person wrote is
- * never changed.
+ * never changed: `byAgent` says who wrote a message that stands as the user's, where the caller knows better than its text.
  */
-export const withoutErasedQuotes = <T>(message: T, marks: ErasedMarks, after = false): { message: T; taken: string[] } | undefined => {
+export const withoutErasedQuotes = <T>(message: T, marks: ErasedMarks, after = false, byAgent?: boolean): { message: T; taken: string[] } | undefined => {
   const stored = message as StoredMessage | null;
+  if (stored?.role === "user") {
+    if (!(byAgent ?? isWrittenByAgent(stored))) return undefined;
+    const taken: string[] = [];
+    const content =
+      typeof stored.content === "string"
+        ? withoutIn(stored.content, marks.runs, taken)
+        : partsOf(stored.content).map((part) => (part.type === "text" ? { ...part, text: withoutIn(part.text, marks.runs, taken) } : part));
+    return taken.length > 0 ? { message: { ...stored, content } as T, taken } : undefined;
+  }
   if (stored?.role === "toolResult") {
     const { details, ...rest } = stored;
     const text = partsOf(stored.content).map((part) => (typeof part.text === "string" ? part.text : "")).join("\n");
@@ -370,12 +392,12 @@ export const withoutErasedQuotes = <T>(message: T, marks: ErasedMarks, after = f
   return { message: withoutThinking(stored, content) as T, taken };
 };
 /** The same for a stored pi entry, which holds its message in `model`. */
-export const withoutQuotes = (record: unknown, marks: ErasedMarks, after = false): unknown => {
+export const withoutQuotes = (record: unknown, marks: ErasedMarks, after = false, byAgent?: boolean): unknown => {
   const entry = record as { kind?: unknown; model?: unknown[] } | null;
-  if ((entry?.kind !== "pi.assistant" && entry?.kind !== "pi.tool-result") || !Array.isArray(entry.model)) return undefined;
+  if ((entry?.kind !== "pi.assistant" && entry?.kind !== "pi.tool-result" && entry?.kind !== "pi.user") || !Array.isArray(entry.model)) return undefined;
   let found = false;
   const model = entry.model.map((message) => {
-    const kept = withoutErasedQuotes(message, marks, after);
+    const kept = withoutErasedQuotes(message, marks, after, byAgent);
     found ||= kept !== undefined;
     return kept ? kept.message : message;
   });

@@ -85,7 +85,7 @@ export async function runEraseRows(): Promise<void> {
   };
 
   let job = look();
-  answer({ rows: job.rows, threads: [...job.threads] });
+  answer({ rows: job.rows, threads: [...job.threads], unsigned: job.unsigned });
   if (copy) {
     // Nothing has a saved copy open.
     if (job.rows > 0) round(Infinity);
@@ -94,7 +94,7 @@ export async function runEraseRows(): Promise<void> {
     for (let line = await lines.next(); !line.done; line = await lines.next()) {
       if (line.value === "look") {
         job = look();
-        answer({ rows: job.rows, threads: [...job.threads] });
+        answer({ rows: job.rows, threads: [...job.threads], unsigned: job.unsigned });
       } else if (line.value === "apply") answer({ round: round(ERASE_ROUND_MS) });
     }
   }

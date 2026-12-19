@@ -12,7 +12,7 @@ import {
   type Harness,
 } from "@earendil-works/pi-durable";
 import { isErasedMessage } from "@stella/contracts/erased-message";
-import { ERASED_PASSAGE_NOTICE, ERASED_RESULT_NOTICE } from "@stella/contracts/erased-quotes";
+import { ERASED_PASSAGE_NOTICE, ERASED_RESULT_NOTICE, isWrittenByAgent } from "@stella/contracts/erased-quotes";
 import { ERASED_SUMMARY_NOTICE, isErasedSummaryNotice, standInSummary } from "@stella/contracts/erased-summary";
 import type { JournalErased } from "@stella/contracts/journal-checkpoint";
 import { serverNow } from "@stella/contracts/server-clock";
@@ -47,7 +47,7 @@ export type QuotesHeld = (held: HeldEntry[], erased: Pick<ErasedHere, "at" | "sk
 
 /** The person's messages are never changed, so they aren't asked about. */
 const unquoted = async (held: readonly HeldEntry[], erased: Pick<ErasedHere, "at" | "skew">, quotesHeld: QuotesHeld): Promise<Map<number, Message[]> | undefined> => {
-  const asked = held.filter(({ messages }) => messages.some((message) => (message as Message).role !== "user"));
+  const asked = held.filter(({ messages }) => messages.some((message) => (message as Message).role !== "user" || isWrittenByAgent(message)));
   if (!erased.at || asked.length === 0) return new Map();
   const changed = await quotesHeld(asked, erased);
   return changed && new Map(changed.map(({ id, messages }) => [id, messages as Message[]]));
@@ -67,6 +67,7 @@ const heldBack = (entries: readonly HeldEntry[]): ContextEdit[] => {
       const { details: _, ...rest } = message;
       return [{ target, action: "replace", messages: [{ ...rest, content: [{ type: "text", text: ERASED_RESULT_NOTICE }] }] }];
     }
+    if (isWrittenByAgent(message)) return [{ target, action: "replace", messages: [{ ...message!, content: ERASED_PASSAGE_NOTICE } as Message] }];
     if (message?.role !== "assistant") return [];
     const calls = message.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : []));
     for (const call of calls) goneCalls.add(call);
@@ -201,6 +202,6 @@ export async function messagesBefore(
   const drop = reportTurns(entries, erased);
   const kept = entries.filter((entry) => !drop.has(entry.id) && !omitted.has(entry.id)).map((entry) => ({ id: entry.id as number, messages: [entry.model![0]!] }));
   const changed = await unquoted(kept, erased, quotesHeld);
-  if (!changed) return kept.flatMap(({ messages }) => messages.filter(({ role }) => role === "user"));
+  if (!changed) return kept.flatMap(({ messages }) => messages.filter((message) => message.role === "user" && !isWrittenByAgent(message)));
   return kept.flatMap(({ id, messages }) => changed.get(id) ?? messages);
 }

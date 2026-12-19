@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { applyImmutable } from "@earendil-works/chord/delta";
 import { AssistantEntry, CompactionEntry, ResetEntry, ToolResultEntry, UserEntry, type EntryRecord } from "@earendil-works/pi-durable";
 import { isStandingSummary, summaryWrittenAt, withoutSummary } from "@stella/contracts/erased-summary";
-import { ErasedRuns, erasedReportText, namesErased, personText, withoutErasedQuotes, withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
+import { ErasedRuns, erasedReportText, isWrittenByAgent, namesErased, personText, withoutErasedQuotes, withoutQuotedLines, withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
 import { MEMORY_MERGE_THREAD_PREFIX, reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { erasedThreads, type ErasedHere } from "../stella/erased-threads.ts";
 import { journalSeqOf } from "../stella/journal-sync.ts";
@@ -76,6 +77,8 @@ const withoutThreads = (registry: Registry, goes: (threadId: string, conversatio
 };
 
 export class EraseJob {
+  private readonly summariesLeft: number[];
+
   constructor(
     readonly threads: readonly string[],
     private readonly goes: (threadId: string, conversationId?: unknown) => boolean,
@@ -90,11 +93,18 @@ export class EraseJob {
     private through: number,
     /** What stays and quotes a report; its marks are held here and nowhere else. */
     readonly quoted: Quoted,
-  ) {}
+  ) {
+    this.summariesLeft = heads.filter(({ standIn }) => standIn).map(({ id }) => id);
+  }
+
+  /** Messages to a helper that quote a report and stay, because nothing says who wrote them. */
+  get unsigned(): number {
+    return this.quoted.unsigned;
+  }
 
   get rows(): number {
     const count = (rows: Rows) => rows.entries.length + rows.tasks.length + rows.submissions.length + rows.documents.length;
-    return this.registries.length + this.heads.length + this.quoted.entries.length + count(this.loose) + this.whole.reduce((sum, rows) => sum + count(rows) + 1, 0);
+    return this.registries.length + this.heads.length + this.quoted.entries.length + this.quoted.records.length + count(this.loose) + this.whole.reduce((sum, rows) => sum + count(rows) + 1, 0);
   }
 
   /** Changes rows for about `budgetMs`. Run while nothing has the store open. */
@@ -105,17 +115,45 @@ export class EraseJob {
     if (this.wentOn(db)) return "stale";
     this.through = maxId(db);
     const until = started + budgetMs;
-    // First, while the reports are still there: a job that stops halfway reads from them again what to look for.
+    // A helper's summary goes by the quotes before it, so it goes before they do.
+    const summaries = this.summariesLeft.splice(0);
+    if (summaries.length > 0) {
+      db.transaction(() => {
+        for (const id of summaries) {
+          const stored = recordOf(db, id);
+          if (isStandingSummary(stored)) db.query("UPDATE entries SET record = ? WHERE id = ?").run(JSON.stringify(withoutSummary(stored)), id);
+        }
+      }).immediate();
+    }
+    // Then, while the reports are still there: a job that stops halfway reads from them again what to look for.
     while (this.quoted.entries.length > 0 && performance.now() < until) {
       db.transaction(() => {
         for (let id = this.quoted.entries.pop(); id !== undefined; id = this.quoted.entries.pop()) {
-          const record = withoutQuotes(recordOf(db, id), this.quoted.marks, this.quoted.after.has(id));
+          const stored = recordOf(db, id);
+          // The person's own were left out when it was found.
+          const record = withoutQuotes(stored, this.quoted.marks, this.quoted.after.has(id), true);
           if (record) db.query("UPDATE entries SET record = ? WHERE id = ?").run(JSON.stringify(record), id);
           if (performance.now() >= until) return;
         }
       }).immediate();
     }
-    if (this.quoted.entries.length > 0) {
+    while (this.quoted.entries.length === 0 && this.quoted.records.length > 0 && performance.now() < until) {
+      db.transaction(() => {
+        for (let at = this.quoted.records.pop(); at !== undefined; at = this.quoted.records.pop()) {
+          if ("task" in at) {
+            const kept = withoutQuotedLines(parse(db.query<{ record: string }, [number]>("SELECT record FROM tasks WHERE id = ?").get(at.task)?.record ?? ""), this.quoted.marks);
+            if (kept !== undefined) db.query("UPDATE tasks SET record = ? WHERE id = ?").run(JSON.stringify(kept), at.task);
+          } else {
+            // As it is now: it may have been saved since the look. Its changes go, since they say it as well.
+            const revisions = revisionsOf(db, at.document);
+            const value = materialize(revisions);
+            if (value !== undefined) writeWhole(db, at.document, revisions[revisions.length - 1]!, withoutQuotedLines(value, this.quoted.marks) ?? value);
+          }
+          if (performance.now() >= until) return;
+        }
+      }).immediate();
+    }
+    if (this.quoted.entries.length + this.quoted.records.length > 0) {
       db.run("PRAGMA wal_checkpoint(TRUNCATE)");
       return "more";
     }
@@ -146,7 +184,7 @@ export class EraseJob {
       if (row.head !== null && this.dropped.has(row.head)) return true;
       if (row.report && reportTurnEntries([{ id: row.id, kind: row.kind!, record: row.report }], this.goes).size > 0) return true;
       if (isSummaryKind(row.kind) && this.covers(row.id, row.conversation_id, recordOf(db, row.id))) return true;
-      if (!this.dropped.has(row.id) && withoutQuotes(recordOf(db, row.id), this.quoted.marks)) return true;
+      if (!this.dropped.has(row.id) && withoutQuotes(recordOf(db, row.id), this.quoted.marks, false, this.quoted.byAgent(db, row))) return true;
     }
     return false;
   }
@@ -157,13 +195,7 @@ export class EraseJob {
       const changed = withoutThreads((materialize(revisions) ?? {}) as Registry, this.goes);
       if (!changed) continue;
       const latest = revisions[revisions.length - 1]!;
-      db.query("DELETE FROM document_revisions WHERE document_id = ?").run(id);
-      db.query("INSERT INTO document_revisions (document_id, seq, kind, version, content) VALUES (?, ?, 'base', ?, ?)").run(
-        id,
-        latest.seq,
-        latest.version,
-        JSON.stringify(changed.value),
-      );
+      writeWhole(db, id, latest, changed.value);
     }
     for (const { id, head, standIn } of this.heads) {
       const stored = recordOf(db, id);
@@ -277,12 +309,29 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
     }));
     for (const id of reportTurnEntries(light, isTarget)) dropEntries.add(id);
   }
-  // A summary written with a report in view may repeat it, and so may every later one, which was built on it.
+  // Where each conversation first had a report in view; a helper, where it first had a quote of one.
+  const inView = new Map<number, number>();
+  for (const report of reports) {
+    const conversation = conversationOf.get(report.id)!;
+    if (reportedTarget(report, isTarget) && !inView.has(conversation)) inView.set(conversation, report.id);
+  }
+  // A summary written with one in view may repeat it, and so may every later one, which was built on it.
   const covers = (id: number, conversationId: number, record: unknown): boolean =>
     isStandingSummary(record) &&
     ("threadPrefix" in scope
       ? id > (firstReport.get(conversationId) ?? Infinity)
-      : roots.has(conversationId) && (summaryWrittenAt(record) ?? 0) < scope.erased.here);
+      : (roots.has(conversationId) || id > (inView.get(conversationId) ?? Infinity)) && (summaryWrittenAt(record) ?? 0) < scope.erased.here);
+
+  const quoted = findQuotes(
+    db,
+    reports.filter((report) => !dropped.has(conversationOf.get(report.id)!) && reportedTarget(report, isTarget)),
+    { prefix, erased: isTarget },
+    byConversation,
+    (row) => !dropped.has(row.conversation_id) && !dropEntries.has(row.id),
+    roots,
+    inView,
+    "erased" in scope ? scope.erased.here : Infinity,
+  );
 
   const heads: HeadChange[] = [];
   for (const [conversationId, rows] of byConversation) {
@@ -296,20 +345,6 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
       heads.push({ id: row.id, head, standIn });
     }
   }
-
-  const quoted = findQuotes(
-    db,
-    reports.filter((report) => !dropped.has(conversationOf.get(report.id)!) && reportedTarget(report, isTarget)),
-    { prefix, erased: isTarget },
-    byConversation,
-    (row) => !dropped.has(row.conversation_id) && !dropEntries.has(row.id),
-    roots,
-    reports.reduce((from, report) => {
-      const conversation = conversationOf.get(report.id)!;
-      return reportedTarget(report, isTarget) && !from.has(conversation) ? from.set(conversation, report.id) : from;
-    }, new Map<number, number>()),
-    "erased" in scope ? scope.erased.here : Infinity,
-  );
 
   const loose: Rows = { entries: [...dropEntries], tasks: [], submissions: [], documents: [] };
   const whole = new Map(order.map((id) => [id, { id, entries: (byConversation.get(id) ?? []).map((row) => row.id), tasks: [], submissions: [], documents: [] } as Rows & { id: number }]));
@@ -354,8 +389,50 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
   return new EraseJob([...threads].sort(), goes, covers, registries, heads, loose, [...whole.values()], dropEntries, through, quoted);
 }
 
-/** Entries that stay and quote an erased report: a tool's result, or lines of a reply. */
-export type Quoted = { marks: ErasedMarks; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
+/** Entries that stay and quote an erased report: a tool's result, or lines of a reply or of what an agent was sent. */
+export type Quoted = { marks: ErasedMarks; /** Whether an agent wrote what stands as the user's; undefined where the text itself shows it. */ byAgent(db: Database, row: Pick<EntryRow, "id" | "kind" | "conversation_id">): boolean | undefined; /** Messages to a helper that quote one, left because nothing says who wrote them. */ unsigned: number; /** Others that repeat one: what a helper was started with, or ended with. */ records: RecordAt[]; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
+
+type RecordAt = { task: number } | { document: number };
+
+/** A document as one whole, in place of the changes it was made of. */
+const writeWhole = (db: Database, id: number, { seq, version }: Pick<Revision, "seq" | "version">, value: unknown): void => {
+  db.query("DELETE FROM document_revisions WHERE document_id = ?").run(id);
+  db.query("INSERT INTO document_revisions (document_id, seq, kind, version, content) VALUES (?, ?, 'base', ?, ?)").run(id, seq, version, JSON.stringify(value));
+};
+
+/** Whether a document says it, now or at any time its stored changes still show: each change may hold only a piece of it. */
+const documentQuotes = (revisions: readonly Revision[], quotes: (text: string) => boolean): boolean => {
+  let value: unknown;
+  return revisions.some(({ kind, content }) => {
+    value = kind === "base" ? parse(content) : value === undefined ? undefined : applyImmutable(value, parse(content));
+    return quotes(content) || (kind !== "base" && quotes(JSON.stringify(value) ?? ""));
+  });
+};
+
+const REPORTER_TASK = "stella.agent-reporter";
+const REPORTER_REQUEST = "agent-msg:";
+/** Who wrote what a helper was sent: the task that brought it there knows. Undefined when none is left to ask. */
+const sentBy = (db: Database) => {
+  const request = db.query<{ request: string | null }, [number, number]>(
+    `SELECT request_id AS request FROM submissions WHERE conversation_id = ? AND json_extract(record, '$.entry') = ? AND request_id LIKE '${REPORTER_REQUEST}%'`,
+  );
+  const task = db.query<{ record: string }, [number]>(`SELECT record FROM tasks WHERE id = ? AND json_extract(record, '$.kind') = '${REPORTER_TASK}'`);
+  return (conversationId: number, entry: number): "person" | "agent" | undefined => {
+    const id = request.get(conversationId, entry)?.request;
+    const input = id?.startsWith(REPORTER_REQUEST) ? parse(task.get(Number(id.slice(REPORTER_REQUEST.length)))?.record ?? "")?.input : undefined;
+    return input && (isFromPerson(input) ? "person" : "agent");
+  };
+};
+/** What the person wrote to helpers directly. */
+const saidToHelpers = (db: Database): string[] =>
+  db.query<{ record: string }, []>(`SELECT record FROM tasks WHERE kind = '${REPORTER_TASK}' AND json_extract(record, '$.input.fromUser') = 1`)
+    .all()
+    .map(({ record }) => parse(record)?.input)
+    .filter(isFromPerson)
+    .map((input) => String(input.message ?? ""));
+type Sent = { fromUser?: unknown; report?: unknown; note?: unknown; wake?: unknown };
+/** Only a message: a report, a note or a wake-up on its way to a helper can be marked as the person's too. */
+const isFromPerson = (input: Sent | undefined): boolean => input?.fromUser === true && !input.report && !input.note && !input.wake;
 
 const marksOf = (reports: readonly ReturnType<typeof reportOf>[], threads: ErasedMarks["threads"]): ErasedMarks => {
   const runs = new ErasedRuns();
@@ -370,10 +447,11 @@ const marksOf = (reports: readonly ReturnType<typeof reportOf>[], threads: Erase
 };
 
 /** What of `runs` the records in `found` have, less what the person wrote and what was there before the report at `first`. */
-const unexcused = (runs: ErasedRuns, found: readonly { id: number; record: string }[], earlier: Iterable<{ id: number; record(): string }>, first: number): ErasedRuns => {
+const unexcused = (runs: ErasedRuns, found: readonly { id: number; record: string }[], earlier: Iterable<{ id: number; record(): string }>, first: number, said: readonly string[] = []): ErasedRuns => {
   const some = runs.within(found.map(({ record }) => record));
   // One from between two reports is no quote of the later one.
   for (const { id, record } of found) some.excuse(record, id);
+  for (const text of said) some.excuse(text);
   for (const { id, record } of earlier) {
     if (some.size === 0) break;
     if (id < first) some.excuse(record(), id);
@@ -402,6 +480,15 @@ const findQuotes = (
 ): Quoted => {
   const marks = marksOf(reports, threads);
   const { runs } = marks;
+  // The main chat's messages show it themselves. A helper's may not, so its person's, and those nobody can tell, stay.
+  const senders = new Map<number, "person" | "agent" | undefined>();
+  const byAgent: Quoted["byAgent"] = (at, { id, kind, conversation_id: conversation }) => {
+    if (kind !== UserEntry.kind || roots.has(conversation)) return undefined;
+    if (!senders.has(id)) senders.set(id, sentBy(at)(conversation, id));
+    const sender = senders.get(id);
+    return sender && sender === "agent";
+  };
+  let unsigned = 0;
   const first = Math.min(Infinity, ...reports.map((report) => report.id));
   const read = db.query<{ record: string }, [number]>("SELECT record FROM entries WHERE id = ?");
   const found: Array<{ id: number; conversation: number; record: string }> = [];
@@ -410,24 +497,45 @@ const findQuotes = (
   for (const rows of byConversation.values()) {
     for (const row of rows) {
       if (!stays(row)) continue;
-      if (row.id < first || (row.kind === UserEntry.kind && roots.has(row.conversation_id))) earlier.push(row);
-      if (row.id < first || (row.kind !== AssistantEntry.kind && row.kind !== ToolResultEntry.kind)) continue;
+      const fromAgent = row.id < first ? undefined : byAgent(db, row);
+      const fromPerson = row.kind === UserEntry.kind && (roots.has(row.conversation_id) || fromAgent === false);
+      if (row.id < first || fromPerson) earlier.push(row);
+      if (row.id < first || (row.kind !== AssistantEntry.kind && row.kind !== ToolResultEntry.kind && row.kind !== UserEntry.kind)) continue;
       const { record } = read.get(row.id)!;
+      const inLines = () => withoutErasedQuotes(parse(record)?.model?.[0], marks, false, fromAgent) !== undefined;
+      if (row.kind === UserEntry.kind && !roots.has(row.conversation_id) && fromAgent === undefined && !isWrittenByAgent(parse(record)?.model?.[0]) && runs.quotes(record)) unsigned += 1;
       const quotes =
-        runs.quotes(record) ||
-        // A short line counts only as a line of the reply, which the stored JSON doesn't show.
-        (row.kind === ToolResultEntry.kind ? namesErased(record, marks) : withoutErasedQuotes(parse(record)?.model?.[0], marks) !== undefined);
+        row.kind === UserEntry.kind
+          ? inLines()
+          : runs.quotes(record) ||
+            // A short line counts only as a line of the reply, which the stored JSON doesn't show.
+            (row.kind === ToolResultEntry.kind ? namesErased(record, marks) : inLines());
       if (quotes) found.push({ id: row.id, conversation: row.conversation_id, record });
       if (row.kind === AssistantEntry.kind && MAY_HOLD_SEALED_THINKING.test(record)) sealed.push(row);
     }
   }
-  if (found.length > 0) {
-    marks.runs = unexcused(runs, found, earlier.map(({ id }) => ({ id, record: () => read.get(id)!.record })), first);
+  const records: Array<{ at: RecordAt; id: number; record: string }> = [];
+  const said: string[] = [];
+  for (const { id, record } of rowsOf<{ id: number; record: string }>(db, "id, record", "tasks", [], first)) {
+    if (!runs.quotes(record)) continue;
+    const task = parse(record) as { kind?: unknown; input?: Sent & { message?: unknown } };
+    if (task.kind !== REPORTER_TASK || !isFromPerson(task.input)) records.push({ at: { task: id }, id, record });
+    else said.push(String(task.input?.message ?? ""));
   }
-  const quoted: Quoted = { marks, entries: [], after: new Set(), results: 0, passages: 0 };
+  if (first < Infinity) {
+    for (const { id } of db.query<{ id: number }, []>("SELECT id FROM documents").all()) {
+      const revisions = revisionsOf(db, id);
+      // A document can be older than the report it repeats.
+      if (documentQuotes(revisions, (text) => runs.quotes(text))) records.push({ at: { document: id }, id: Infinity, record: JSON.stringify([materialize(revisions), ...revisions.map(({ content }) => parse(content))]) });
+    }
+  }
+  if (found.length + records.length > 0) {
+    marks.runs = unexcused(runs, [...found, ...records], earlier.map(({ id }) => ({ id, record: () => read.get(id)!.record })), first, said);
+  }
+  const quoted: Quoted = { marks, byAgent, unsigned, records: records.filter(({ at, record }) => ("task" in at ? withoutQuotedLines(parse(record), marks) : documentQuotes(revisionsOf(db, at.document), (text) => marks.runs.quotes(text)))).map(({ at }) => at), entries: [], after: new Set(), results: 0, passages: 0 };
   for (const { id, conversation, record } of found) {
     const message = parse(record)?.model?.[0];
-    const without = withoutErasedQuotes(message, marks);
+    const without = withoutErasedQuotes(message, marks, false, message?.role === "user" ? byAgent(db, { id, kind: UserEntry.kind, conversation_id: conversation }) : undefined);
     if (!without) continue;
     quoted.entries.push(id);
     from.set(conversation, Math.min(id, from.get(conversation) ?? Infinity));
@@ -477,7 +585,7 @@ export function withoutHeldQuotes(db: Database, conversationId: number, erased: 
         if (rows.length < HELD_PAGE_ROWS) return;
         last = rows[rows.length - 1]!.id;
       }
-    })(), first);
+    })(), first, saidToHelpers(db));
   }
   return held.flatMap((entry) => {
     let changed = false;

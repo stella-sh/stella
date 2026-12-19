@@ -6,7 +6,7 @@ import type { EraseRound, EraseScope, HeldEntry } from "./erase-rows.ts";
 export type EraseRequest = { file: string; scope: EraseScope; copy: boolean };
 /** What the model would read of a conversation, to go on without quotes of its erased reports. */
 export type HeldRequest = { file: string; conversationId: number; erased: Pick<ErasedHere, "at" | "skew"> & { here?: number }; held: HeldEntry[] };
-export type EraseAnswer = { rows: number; threads: string[] } | { round: EraseRound } | { changed: HeldEntry[] };
+export type EraseAnswer = { rows: number; threads: string[]; unsigned?: number } | { round: EraseRound } | { changed: HeldEntry[] };
 
 /** How long one round changes rows with the chat closed. */
 export const ERASE_ROUND_MS = 800;
@@ -26,7 +26,7 @@ export type EraseCommand = { command: string; args: string[]; env: NodeJS.Proces
 /** One store's clean-up in its own process. `stop` ends it, whatever it is doing; SQLite rolls back an unfinished round. */
 export type EraseProcess = {
   /** What was found; asking again looks through the store again. */
-  look(): Promise<{ rows: number; threads: string[] }>;
+  look(): Promise<{ rows: number; threads: string[]; unsigned?: number }>;
   round(): Promise<EraseRound>;
   stop(): void;
 };
