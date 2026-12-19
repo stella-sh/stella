@@ -26,6 +26,10 @@ const DAY = 86400000;
 const AGE = 3 * DAY;
 const MAX_HOT = 120000;
 const MAX_BYTES = 96 * 1024 * 1024;
+/** The counts start as a high guess (one event per sequence, 1 KB each) that only the old events' real sizes are taken off,
+ * so they can still say "over the limit" when little is left. Few enough to count exactly in one go, once per start. */
+const COUNTABLE = 60000;
+const COUNTED = "events.counted";
 const PAGE = 96;
 const BODY = 96 * 1024;
 const WORKING = "owner.archiveWorking";
@@ -300,8 +304,25 @@ const prepare = (ctx: OwnerContext, st: State): EventRow[] => {
     if (st.hot || st.bytes) db.run("UPDATE event_archive SET hot=0,bytes=0 WHERE id=1");
     return [];
   }
-  const pressed = st.hot >= MAX_HOT || st.bytes >= MAX_BYTES;
-  if (!pressed && first.created_at > ctx.now - AGE) return [];
+  const recent = (row: EventRow) => row.created_at > ctx.now - AGE;
+  let { hot, bytes: size } = st;
+  if (
+    (hot >= MAX_HOT || size >= MAX_BYTES) &&
+    recent(first) &&
+    db.memory &&
+    !db.memory.has(COUNTED) &&
+    !db.one("SELECT 1 FROM agent_events LIMIT 1 OFFSET ?", COUNTABLE)
+  ) {
+    ({ hot, size } = db.one<{ hot: number; size: number }>(
+      `SELECT count(*) hot,COALESCE(SUM(${cost("agent_events")}),0) size FROM agent_events`,
+    )!);
+    db.run("UPDATE event_archive SET hot=?,bytes=? WHERE id=1", hot, size);
+    db.memory.set(COUNTED, true);
+  }
+  const pressed = hot >= MAX_HOT || size >= MAX_BYTES;
+  // Over the limit, recent events go too, but only once no older ones are left.
+  const all = pressed && recent(first);
+  if (!all && recent(first)) return [];
   const page: EventRow[] = [];
   let bytes = 0;
   const byThread = first.thread_id !== null;
@@ -314,7 +335,7 @@ const prepare = (ctx: OwnerContext, st: State): EventRow[] => {
     first.thread_id ?? first.conversation_id ?? first.seq,
     PAGE,
   )) {
-    if (row.conversation_id !== first.conversation_id || (!pressed && row.created_at > ctx.now - AGE)) break;
+    if (row.conversation_id !== first.conversation_id || (!all && recent(row))) break;
     page.push(row);
     bytes += JSON.stringify(row).length;
     if (bytes >= BODY) break;
