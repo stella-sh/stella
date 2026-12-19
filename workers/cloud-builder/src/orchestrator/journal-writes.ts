@@ -35,6 +35,7 @@ import {
 import { ConversationDeletedError, type JournalRow } from "../journal.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { isErasedMessage } from "@stella/contracts/erased-message";
+import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
 import type { JournalCheckpoint } from "@stella/contracts/journal-checkpoint";
 import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
@@ -55,6 +56,7 @@ const SAFEGUARD_FOLD_RECORDS = 400;
 /** Archived segments one /erase-agent-threads request reads (each is an R2 read and a decode of up to 1000 rows). */
 const ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST = 6;
 const SUMMARY_REBUILD_ATTEMPTS = 2;
+const EARLIER_HELD_BYTES = 8 * 1024 * 1024;
 /** What was found and cleaned for one erase (one epoch); `checked` once everything could be looked through. */
 type ErasedRecord = { epoch: number; span: ErasedSpan | null; checked: boolean; cleanedAt: number; forgotten?: boolean; rebuilds?: number; through?: string };
 const ERASE_AGENT_THREADS_SCAN_KEY = "erase-agent-threads-scan";
@@ -952,6 +954,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
   protected async messagesBefore({ seq, at }: { seq?: number; at: number }, maxChars: number): Promise<AgentMessage[]> {
     const pages: AgentMessage[][] = [];
     let room = maxChars;
+    let held = 0;
     const take = (rows: readonly JournalRow[]) => {
       const page: AgentMessage[] = [];
       for (let index = rows.length - 1; index >= 0 && room > 0; index -= 1) {
@@ -959,7 +962,10 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         if (row.kind !== "message" || row.model_skip === 1 || (seq === undefined ? row.created_at >= at : row.seq >= seq)) continue;
         const message = this.journal.rowMessage(row) as AgentMessage | null;
         if (!message) continue;
-        room -= row.bytes;
+        // The notes get only the start of a tool's result, so a long one takes no more room than that.
+        room -= row.role === "toolResult" ? Math.min(row.bytes, EARLIER_TOOL_RESULT_CHARS) : row.bytes;
+        held += row.bytes;
+        if (held > EARLIER_HELD_BYTES) room = 0;
         page.unshift(message);
       }
       pages.unshift(page);
