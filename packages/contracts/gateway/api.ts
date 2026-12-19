@@ -262,6 +262,11 @@ export const limitsAudienceFor = (audience: string): ManagedModelAudienceForLimi
 export const GATEWAY_MAX_REQUEST_BODY_BYTES = 24 * 1024 * 1024;
 export const GATEWAY_MAX_RESULT_CACHE_BYTES = 8 * 1024 * 1024;
 export const GATEWAY_RESULT_CACHE_TTL_MS = 10 * 60 * 1000;
+/**
+ * On a 409 for a request id still in flight: "1" when the call is running now, so its reply will come and
+ * a retry under the same id can wait for it. Without it, nothing is known to run the call.
+ */
+export const GATEWAY_CALL_ALIVE_HEADER = "x-stella-gateway-call-alive";
 export const GATEWAY_UPSTREAM_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 export const GATEWAY_UPSTREAM_MAX_DURATION_MS = 45 * 60 * 1000;
 

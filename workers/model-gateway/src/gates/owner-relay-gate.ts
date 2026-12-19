@@ -292,6 +292,9 @@ export class OwnerRelayGate extends DurableObject<Env> {
       if (!inFlightColumns.some((column) => column.name === "attempt")) {
         this.ctx.storage.sql.exec("ALTER TABLE in_flight ADD COLUMN attempt TEXT");
       }
+      if (!inFlightColumns.some((column) => column.name === "instance")) {
+        this.ctx.storage.sql.exec("ALTER TABLE in_flight ADD COLUMN instance TEXT");
+      }
     });
   }
 
@@ -398,6 +401,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         accounting: this,
         instanceId: this.instanceId,
         configStorage: this.configStorage,
+        ...(this.env.STELLA_TEST_ACCOUNTS === "1" ? { testReset: () => this.ctx.abort("test reset") } : {}),
         ...(preverified ? { preverified } : {}),
         ...(body ? { body } : {}),
         ...(summary ? { summary } : {}),
@@ -664,7 +668,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       return { ok: false, refused: check.refused, resetAt: check.resetAt };
     }
     if (check.kind === "held") return { ok: true, duplicate: true };
-    this.holdRelay(args.requestId, now, null);
+    this.holdRelay(args.requestId, now, null, null);
     return { ok: true };
   }
 
@@ -679,6 +683,12 @@ export class OwnerRelayGate extends DurableObject<Env> {
     this.ctx.storage.sql.exec(
       "DELETE FROM in_flight WHERE started_at <= ?",
       now - RESERVATION_LEASE_MS,
+    );
+    // A call held by an earlier instance of this object died with it (a reset or a deploy), so it no
+    // longer takes one of the owner's places.
+    this.ctx.storage.sql.exec(
+      "DELETE FROM in_flight WHERE instance IS NOT NULL AND instance <> ?",
+      this.instanceId,
     );
     this.ctx.storage.sql.exec(
       "DELETE FROM relay_admissions WHERE admitted_at <= ?",
@@ -732,13 +742,16 @@ export class OwnerRelayGate extends DurableObject<Env> {
     requestId: string,
     now: number,
     attempt: string | null,
+    instance: string | null,
   ): void {
     this.ctx.storage.sql.exec(
-      `INSERT INTO in_flight (request_id, started_at, attempt) VALUES (?, ?, ?)
-       ON CONFLICT(request_id) DO UPDATE SET started_at = excluded.started_at, attempt = excluded.attempt`,
+      `INSERT INTO in_flight (request_id, started_at, attempt, instance) VALUES (?, ?, ?, ?)
+       ON CONFLICT(request_id) DO UPDATE SET started_at = excluded.started_at, attempt = excluded.attempt,
+         instance = excluded.instance`,
       requestId,
       now,
       attempt,
+      instance,
     );
   }
 
@@ -773,7 +786,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         jti: ownerLedgerJti(args.generation, args.reservation.jti),
       });
       if (reservation.kind === "reserved") {
-        this.holdRelay(admissionId, now, reservation.attempt);
+        this.holdRelay(admissionId, now, reservation.attempt, args.reservation.instance ?? null);
       }
       return reservation;
     });

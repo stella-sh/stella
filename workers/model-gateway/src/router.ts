@@ -53,7 +53,13 @@ import {
   managedCancellationIdentity,
   type ManagedCancellationIdentity,
 } from "./managed-cancellation.js";
-import { handleManagedRelay, summarizeRelayBody, type RegionLimits, type RequestSummary } from "./managed-lane.js";
+import {
+  TEST_UPSTREAMS_HEADER,
+  handleManagedRelay,
+  summarizeRelayBody,
+  type RegionLimits,
+  type RequestSummary,
+} from "./managed-lane.js";
 import { classifyNetwork } from "../../shared/network-class.js";
 import { callStartedObject } from "./gates/object-start.js";
 import { handleNativeRelay } from "./native-lane.js";
@@ -98,6 +104,8 @@ export type LocalOwnerRelay = {
   summary?: RequestSummary;
   /** The trace id of the receiving Worker's route line, so the two timing lines match exactly. */
   routeTraceId?: string;
+  /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
+  testReset?: () => void;
   cancellation?: {
     begin(
       identity: ManagedCancellationIdentity,
@@ -464,6 +472,9 @@ const handleRelay = async (
         "This request does not belong to this owner executor.",
       );
     }
+    if (localOwner?.testReset && request.headers.get(TEST_UPSTREAMS_HEADER)?.trim() === "reset-gate") {
+      localOwner.testReset();
+    }
     if (localOwner?.cancellation) {
       const presentedRequestId = request.headers
         .get(GATEWAY_REQUEST_ID_HEADER)
@@ -606,6 +617,7 @@ const handleRelay = async (
       protocol,
       timing,
       ownerAccounting: localOwner?.accounting,
+      ...(localOwner?.instanceId ? { ownerInstanceId: localOwner.instanceId } : {}),
       configStorage: localOwner?.configStorage,
       sharedConfig: sharedGatewayConfigStore(env),
       ownerEnforcement: localOwner?.ownerEnforcement,
