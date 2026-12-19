@@ -1161,9 +1161,14 @@ export class OwnerRelayGate extends DurableObject<Env> {
     }
   }
 
+  /** At most this many desktop cancels per owner per minute, and this many waiting for calls that haven't arrived. */
+  private static readonly SESSION_CANCELS_PER_MINUTE = 120;
+  private static readonly SESSION_TOMBSTONES_MAX = 256;
+  private sessionCancelWindow = { startedAt: 0, count: 0 };
+
   async cancelManagedRequest(
     identity: ManagedCancellationIdentity,
-  ): Promise<{ canceled: boolean }> {
+  ): Promise<{ canceled: boolean; limited?: true }> {
     if (
       this.env.OWNER_RELAY_GATE.idFromName(identity.ownerId).toString() !==
       this.ctx.id.toString()
@@ -1172,11 +1177,45 @@ export class OwnerRelayGate extends DurableObject<Env> {
     }
     const now = Date.now();
     if (identity.expiresAt <= now) return { canceled: false };
+    const key = managedCancellationKey(identity);
+    if (identity.kind === "session") {
+      const window = this.sessionCancelWindow;
+      if (now - window.startedAt >= 60_000) this.sessionCancelWindow = { startedAt: now, count: 0 };
+      if (++this.sessionCancelWindow.count > OwnerRelayGate.SESSION_CANCELS_PER_MINUTE) {
+        return { canceled: false, limited: true };
+      }
+      // A live call stops at once; its lane charges what it used and settles once, as for any abort.
+      const active = this.managedControllers.get(key);
+      if (active) {
+        active.controller.abort("managed_request_canceled");
+        return { canceled: true };
+      }
+      // A call that already ran keeps its charge and its stored result, so a retry still collects it.
+      const known = this.ctx.storage.sql
+        .exec("SELECT 1 FROM results WHERE request_id = ? LIMIT 1", identity.requestId)
+        .toArray().length > 0;
+      if (known) return { canceled: false };
+      // Not arrived yet: refuse that one request id when it comes, until the tombstone expires by itself.
+      this.ctx.storage.sql.exec("DELETE FROM managed_cancellations WHERE expires_at <= ?", now);
+      const waiting = this.ctx.storage.sql
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM managed_cancellations WHERE identity LIKE '["session",%'`,
+        )
+        .one().count;
+      if (waiting >= OwnerRelayGate.SESSION_TOMBSTONES_MAX) return { canceled: false, limited: true };
+      this.ctx.storage.sql.exec(
+        `INSERT INTO managed_cancellations (identity, expires_at) VALUES (?, ?)
+         ON CONFLICT(identity) DO NOTHING`,
+        key,
+        identity.expiresAt,
+      );
+      await this.armCancellationAlarm();
+      return { canceled: true };
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM managed_cancellations WHERE expires_at <= ?",
       now,
     );
-    const key = managedCancellationKey(identity);
     this.ctx.storage.sql.exec(
       `INSERT INTO managed_cancellations (identity, expires_at) VALUES (?, ?)
        ON CONFLICT(identity) DO UPDATE SET expires_at = MIN(expires_at, excluded.expires_at)`,
@@ -1189,7 +1228,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     await this.armCancellationAlarm();
     return { canceled: true };
   }
-
   beginManagedRequest(
     identity: ManagedCancellationIdentity,
   ):

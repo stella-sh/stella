@@ -110,8 +110,10 @@ export class ModelGatewayControl extends WorkerEntrypoint<Env> {
     const identity = managedCancellationIdentity({
       claims: auth.claims,
       requestId: args.requestId,
+      now: Date.now(),
     });
-    if (!identity) {
+    // Desktop calls cancel over HTTP with their device proof (router), never through this binding.
+    if (identity?.kind !== "turn") {
       throw new GatewayError(
         403,
         "capability_invalid",
