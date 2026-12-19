@@ -35,7 +35,8 @@ import {
 import { ConversationDeletedError, type JournalRow } from "../journal.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { isErasedMessage } from "@stella/contracts/erased-message";
-import { isStandingSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
+import type { JournalCheckpoint } from "@stella/contracts/journal-checkpoint";
+import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
 import {
@@ -55,7 +56,7 @@ const SAFEGUARD_FOLD_RECORDS = 400;
 const ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST = 6;
 const SUMMARY_REBUILD_ATTEMPTS = 2;
 /** What was found and cleaned for one erase (one epoch); `checked` once everything could be looked through. */
-type ErasedRecord = { epoch: number; span: ErasedSpan | null; checked: boolean; cleanedAt: number; forgotten?: boolean; rebuilds?: number };
+type ErasedRecord = { epoch: number; span: ErasedSpan | null; checked: boolean; cleanedAt: number; forgotten?: boolean; rebuilds?: number; through?: string };
 const ERASE_AGENT_THREADS_SCAN_KEY = "erase-agent-threads-scan";
 type EraseAgentThreadsScan = {
   scope: string;
@@ -886,7 +887,13 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         const sessions = await this.ctx.storage.list({ prefix: CLAUDE_CODE_SESSION_KEY });
         const sessionKeys = [...sessions.keys()];
         for (let index = 0; index < sessionKeys.length; index += 128) await this.ctx.storage.delete(sessionKeys.slice(index, index + 128));
-        await this.ctx.storage.delete(JOURNAL_CHECKPOINT_KEY);
+        // Its place stays, so the next turn here doesn't catch up on everything a computer said since the last one.
+        const checkpoint = await this.ctx.storage.get<JournalCheckpoint>(JOURNAL_CHECKPOINT_KEY);
+        if (checkpoint) {
+          const { throughSeq } = checkpoint;
+          const summary = throughSeq < span.seq ? checkpoint.summary : standInSummary(undefined, throughSeq);
+          await this.ctx.storage.put(JOURNAL_CHECKPOINT_KEY, { summary, throughSeq, epoch });
+        }
       }
       forgotten ||= await this.forgetClaudeSession();
       checked &&= forgotten;
@@ -929,26 +936,27 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
   }
 
-  /** One attempt at writing an erased conversation's notes again; each erase allows two. */
-  protected async claimSummaryRebuild(): Promise<boolean> {
+  /** One attempt at writing an erased conversation's notes up to a message again; each such place allows two. */
+  protected async claimSummaryRebuild(through: string): Promise<boolean> {
     return await this.ctx.storage.transaction(async (txn) => {
       const saved = await txn.get<ErasedRecord>(ERASED_SPAN_KEY);
       if (!saved?.span || !saved.checked || saved.epoch !== this.journal.meta().epoch) return false;
-      if ((saved.rebuilds ?? 0) >= SUMMARY_REBUILD_ATTEMPTS) return false;
-      await txn.put(ERASED_SPAN_KEY, { ...saved, rebuilds: (saved.rebuilds ?? 0) + 1 });
+      const used = (saved.through ?? "") === through ? (saved.rebuilds ?? 0) : 0;
+      if (used >= SUMMARY_REBUILD_ATTEMPTS) return false;
+      await txn.put(ERASED_SPAN_KEY, { ...saved, rebuilds: used + 1, through });
       return true;
     });
   }
 
-  /** The conversation's messages from before `at` that the model may read, the newest `maxChars` of them in order. */
-  protected async messagesBefore(at: number, maxChars: number): Promise<AgentMessage[]> {
+  /** The conversation's messages from before that one that the model may read, the newest `maxChars` of them in order. */
+  protected async messagesBefore({ seq, at }: { seq?: number; at: number }, maxChars: number): Promise<AgentMessage[]> {
     const pages: AgentMessage[][] = [];
     let room = maxChars;
     const take = (rows: readonly JournalRow[]) => {
       const page: AgentMessage[] = [];
       for (let index = rows.length - 1; index >= 0 && room > 0; index -= 1) {
         const row = rows[index]!;
-        if (row.kind !== "message" || row.model_skip === 1 || row.created_at >= at) continue;
+        if (row.kind !== "message" || row.model_skip === 1 || (seq === undefined ? row.created_at >= at : row.seq >= seq)) continue;
         const message = this.journal.rowMessage(row) as AgentMessage | null;
         if (!message) continue;
         room -= row.bytes;

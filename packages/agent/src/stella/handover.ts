@@ -2,7 +2,9 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { CompactionEntry, type ContextView, type Conversation, type Harness } from "@earendil-works/pi-durable";
-import { isContextHandoffText } from "@stella/contracts/context-handoff";
+import { contextHandoffThreshold, isContextHandoffText } from "@stella/contracts/context-handoff";
+import { standInSummary } from "@stella/contracts/erased-summary";
+import { journalSeqOf } from "./journal-sync.ts";
 
 const HEADROOM = 0.8;
 const REPLY_RESERVE_TOKENS = 16_384;
@@ -58,7 +60,7 @@ export const handoverBudget = (window: number): number => Math.max(0, Math.floor
 const compactionInstructions = (budget: number) =>
   `The conversation is moving to a model whose context window is smaller. Keep the summary well under ${Math.floor(budget / 2)} tokens, and keep every fact, decision, name, path, number and open task the work still needs.`;
 
-const truncationHead = (view: ContextView, budget: number): number | undefined => {
+const truncationHead = (view: ContextView, budget: number, size = contextTokens): number | undefined => {
   const start = view.head === undefined ? 0 : 1;
   const opensTurn = (index: number) => view.contributions[index]?.[0]?.role === "user";
   let kept = 0;
@@ -66,7 +68,7 @@ const truncationHead = (view: ContextView, budget: number): number | undefined =
   let last: number | undefined;
   for (let index = view.entries.length - 1; index >= start; index -= 1) {
     if (last === undefined && opensTurn(index)) last = index;
-    kept += contextTokens(view.contributions[index] ?? []);
+    kept += size(view.contributions[index] ?? []);
     if (kept > budget) break;
     if (opensTurn(index)) head = index;
   }
@@ -155,3 +157,55 @@ export async function fitForHandover(args: {
   await fits();
   return { fit: "truncated", ...reached() };
 }
+
+/** Hex, ids and logs take about 1.6 characters a token, where the estimate counts 4. */
+const DENSEST = 2.5;
+const densestTokens = (messages: readonly Message[]): number => contextTokens(messages) * DENSEST;
+const SMALLEST_WINDOW = 128_000;
+
+/**
+ * An erased conversation has no computer's summary to start from, so what computers said since the last turn here can
+ * be any size. When that could pass the point where the conversation hands off, it starts from the newest messages
+ * that surely fit; the stand-in before them is then written up as notes like any other.
+ */
+export async function capErasedCatchUp(args: {
+  conversation: Conversation;
+  /** The last message that was here before this catch-up. */
+  after: number;
+  window: number;
+  context: Context;
+}): Promise<{ through: number; tokens: number } | undefined> {
+  const { conversation, after, context } = args;
+  const view = await conversation.context(context);
+  const caughtUp = (index: number) => (journalSeqOf(view.entries[index]) ?? -1) > after;
+  const sizeOf = (pick: (index: number) => boolean, size: typeof contextTokens) =>
+    view.entries.reduce((sum, _, index) => sum + (pick(index) ? size(view.contributions[index] ?? []) : 0), 0);
+  const threshold = contextHandoffThreshold(args.window) ?? contextHandoffThreshold(SMALLEST_WINDOW)!;
+  const added = sizeOf(caughtUp, densestTokens);
+  const tokens = added + sizeOf((index) => !caughtUp(index), contextTokens);
+  if (added <= threshold / 4 || tokens <= threshold) return undefined;
+  const head = truncationHead(view, threshold / 2, densestTokens);
+  const entry = head === undefined ? undefined : view.entries[head];
+  const through = view.entries.slice(0, head).reduce((last, dropped) => Math.max(last, journalSeqOf(dropped) ?? -1), after);
+  if (entry === undefined || entry.id === view.head?.id || through < 0) return undefined;
+  const standing = view.head?.model?.[0];
+  const current = standing && isPiCompactionBoundary(standing) ? leadingText(standing) : undefined;
+  const submission = await conversation.submit(
+    {
+      type: "write",
+      requestId: `erased-catch-up:${entry.id}`,
+      entry: {
+        kind: CompactionEntry.kind,
+        head: entry.id,
+        model: [{ role: "user", content: [{ type: "text", text: standInSummary(current, through) }], timestamp: Date.now() }],
+        data: { reason: "threshold", truncated: true },
+      },
+    },
+    context,
+  );
+  await submission.wait(context);
+  return { through, tokens: Math.round(tokens) };
+}
+
+const leadingText = (message: Message): string =>
+  typeof message.content === "string" ? message.content : message.content.map((part) => (part.type === "text" ? part.text : "")).join("\n");

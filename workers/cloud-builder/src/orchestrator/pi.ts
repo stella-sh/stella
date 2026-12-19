@@ -60,6 +60,7 @@ import {
   type JournalCheckpointFirstKept,
   parseJournalCheckpoint,
 } from "@stella/contracts/journal-checkpoint";
+import { isStandInSummary, standInSummary } from "@stella/contracts/erased-summary";
 import type { JournalStart } from "@stella/agent/stella/journal-sync";
 import {
   cancelDeviceAgent,
@@ -452,11 +453,12 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               this.archive.hasArchivedPiEntries(piConversationId, beforeId),
           },
           erasedSummary: {
-            claim: () => this.claimSummaryRebuild(),
-            earlier: async (at, maxChars) =>
-              (await this.messagesBefore(at, maxChars)) as import("@earendil-works/pi-ai").Message[],
+            claim: (through) => this.claimSummaryRebuild(through),
+            earlier: async (kept, maxChars) =>
+              (await this.messagesBefore(kept, maxChars)) as import("@earendil-works/pi-ai").Message[],
             rebuilt: async () => log("info", "erased_summary_rebuilt", { conversationId: this.conversationId() }),
           },
+          erased: async () => (await this.erasedSpan()) !== null,
           waitUntil: (work) => this.ctx.waitUntil(work),
           report: (error) => log("error", "pi_runtime_report", errorFields(error)),
           log: (event, fields) => log("info", event, fields),
@@ -1840,12 +1842,23 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       // A computer may still hold a summary from before an erase. Taking it as delivered keeps it from sending it again.
       const erased = await this.erasedSpan();
       if (erased && throughSeq >= erased.seq) {
+        // Its place is kept, or the next turn here would catch up on everything that computer said.
+        const current = await this.journalCheckpoint();
+        if (!current || current.throughSeq < throughSeq) {
+          await this.ctx.storage.put(JOURNAL_CHECKPOINT_KEY, {
+            summary: standInSummary(current?.summary, throughSeq),
+            throughSeq,
+            epoch: meta.epoch,
+          });
+        }
         log("info", "journal_checkpoint_left_out", { conversationId: this.conversationId(), throughSeq, erasedSeq: erased.seq });
         return throughSeq;
       }
     }
     const current = await this.journalCheckpoint();
-    if (current && current.throughSeq >= throughSeq) return current.throughSeq;
+    if (current && (current.throughSeq > throughSeq || (current.throughSeq === throughSeq && !isStandInSummary(current.summary)))) {
+      return current.throughSeq;
+    }
     await this.ctx.storage.put(JOURNAL_CHECKPOINT_KEY, {
       summary,
       throughSeq,

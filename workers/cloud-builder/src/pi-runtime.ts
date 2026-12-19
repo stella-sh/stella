@@ -146,7 +146,7 @@ import {
   type JournalMessage,
   type JournalStart,
 } from "@stella/agent/stella/journal-sync";
-import { fitForHandover } from "@stella/agent/stella/handover";
+import { capErasedCatchUp, fitForHandover } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import { sameBaseModel } from "@stella/agent/engine/selection";
@@ -446,6 +446,8 @@ export type PiRuntimeOptions = {
     has(piConversationId: number, beforeId?: number): boolean;
   };
   erasedSummary?: import("@stella/agent/stella/handoff").ErasedSummaryHost;
+  /** Whether messages of this conversation were erased, so computers' summaries can't be taken. */
+  erased?(): Promise<boolean>;
   simulateSafeguardBlocks?: boolean;
   waitUntil(work: Promise<unknown>): void;
   userWaiting(): boolean;
@@ -2802,10 +2804,7 @@ export class PiConversationRuntime {
     const model = this.#rootModel(binding.authority.execution);
     const adopt = () => root.configure({ ...orchestratorAgent(model), thinkingLevel: binding.thinkingLevel }, context);
     if (agent.model && !sameBaseModel(agent.model, model)) {
-      const window =
-        model.provider === CLAUDE_CODE_PROVIDER_ID
-          ? (this.#claudeCode?.handoverWindow(model.modelId, "orchestrator") ?? 0)
-          : (this.#models.getModel(model.provider, model.modelId)?.contextWindow ?? 0);
+      const window = this.#windowOf(model);
       const handover = { from: `${agent.model.provider}/${agent.model.modelId}`, to: `${model.provider}/${model.modelId}` };
       const fit = await fitForHandover({
         harness,
@@ -3263,6 +3262,7 @@ export class PiConversationRuntime {
       await importJournal(harness, root, messages, through, context, start.seed);
       if (page.complete || through <= after) {
         await this.#adoptCheckpoint(harness, root, context);
+        if (through > start.after) await this.#capErasedCatchUp(root, start.after, context);
         return through;
       }
       after = through;
@@ -3329,6 +3329,23 @@ export class PiConversationRuntime {
           ? { pick: `anthropic/${anthropicOpus()}`, label: safeguardModelLabel(anthropicOpus()) ?? "Opus" }
           : undefined;
     return { ...(model ? { model } : {}), ...(switchTo ? { switchTo } : {}) };
+  }
+
+  async #capErasedCatchUp(root: Conversation, after: number, context: Context): Promise<void> {
+    try {
+      if (!(await this.#options.erased?.())) return;
+      const model = (await root.agent(context)).model;
+      const capped = await capErasedCatchUp({ conversation: root, after, window: model ? this.#windowOf(model) : 0, context });
+      if (capped) this.#options.log("erased_catch_up_capped", capped);
+    } catch (error) {
+      this.#options.report(error);
+    }
+  }
+
+  #windowOf(model: { provider: string; modelId: string }): number {
+    return model.provider === CLAUDE_CODE_PROVIDER_ID
+      ? (this.#claudeCode?.handoverWindow(model.modelId, "orchestrator") ?? 0)
+      : (this.#models.getModel(model.provider, model.modelId)?.contextWindow ?? 0);
   }
 
   async #adoptCheckpoint(harness: Harness, root: Conversation, context: Context): Promise<void> {
