@@ -5,24 +5,28 @@ import { deleteThreadHistory } from "./history-routes.js";
 import { eraseAgentThreadSessions, freshThreadSessionErase, type ThreadSessionEraseProgress } from "./purge.js";
 import type { OwnerContext } from "./registry.js";
 
+/** Every table that can name an agent thread. Asked one at a time: Durable Object SQLite refuses a UNION of more than 5 SELECTs. */
+const THREAD_TABLES = [
+  "agent_threads",
+  "history_routes",
+  "agent_log_holders",
+  "agent_report_outbox",
+  "agent_events",
+  "claude_sessions",
+] as const;
+
 /** The agent threads under `threadPrefix` that left anything with this owner. */
 export const agentThreadsWithPrefix = (ctx: OwnerContext, threadPrefix: string): string[] => {
-  const named = `substr(thread_id, 1, ${threadPrefix.length}) = ?`;
-  const rows = ctx.db.all<{ thread_id: string }>(
-    `SELECT thread_id FROM agent_threads WHERE ${named}
-     UNION SELECT thread_id FROM history_routes WHERE ${named}
-     UNION SELECT thread_id FROM agent_log_holders WHERE ${named}
-     UNION SELECT thread_id FROM agent_report_outbox WHERE ${named}
-     UNION SELECT thread_id FROM agent_events WHERE ${named}
-     UNION SELECT thread_id FROM claude_sessions WHERE ${named}`,
-    threadPrefix,
-    threadPrefix,
-    threadPrefix,
-    threadPrefix,
-    threadPrefix,
-    threadPrefix,
-  );
-  return rows.map((row) => row.thread_id).filter((id) => id.length > threadPrefix.length);
+  const ids = new Set<string>();
+  for (const table of THREAD_TABLES) {
+    for (const { thread_id } of ctx.db.all<{ thread_id: string }>(
+      `SELECT DISTINCT thread_id FROM ${table} WHERE substr(thread_id, 1, ${threadPrefix.length}) = ?`,
+      threadPrefix,
+    )) {
+      if (thread_id.length > threadPrefix.length) ids.add(thread_id);
+    }
+  }
+  return [...ids].sort();
 };
 
 /** Requests to conversations one purge run makes before it stops and lets its job continue. */
@@ -60,23 +64,14 @@ export const purgeAgentThreadTraces = async (
     return { done: true, progressed: false, cleanedConversations: [], sessionErase, threads: 0, conversations: 0 };
   }
   const conversationIds = new Set<string>();
-  const named = "thread_id IN (SELECT value FROM json_each(?))";
   const list = JSON.stringify(threads);
-  for (const row of ctx.db.all<{ conversation_id: string | null }>(
-    `SELECT conversation_id FROM agent_threads WHERE ${named}
-     UNION SELECT conversation_id FROM history_routes WHERE ${named}
-     UNION SELECT conversation_id FROM agent_log_holders WHERE ${named}
-     UNION SELECT conversation_id FROM agent_report_outbox WHERE ${named}
-     UNION SELECT conversation_id FROM agent_events WHERE ${named}
-     UNION SELECT conversation_id FROM claude_sessions WHERE ${named}`,
-    list,
-    list,
-    list,
-    list,
-    list,
-    list,
-  )) {
-    if (row.conversation_id) conversationIds.add(row.conversation_id);
+  for (const table of THREAD_TABLES) {
+    for (const { conversation_id } of ctx.db.all<{ conversation_id: string | null }>(
+      `SELECT DISTINCT conversation_id FROM ${table} WHERE thread_id IN (SELECT value FROM json_each(?))`,
+      list,
+    )) {
+      if (conversation_id) conversationIds.add(conversation_id);
+    }
   }
   const conversations = [...conversationIds].sort();
   const cleaned = new Set(cleanedConversations);
