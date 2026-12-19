@@ -1592,7 +1592,12 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return { ok: true, admissionId };
   }
 
-  async settleMint(args: { admissionId: number; issuedAudience?: string }): Promise<void> {
+  /** `unavailable`: the exchange failed on our side, so it neither counts as a mint nor as a refused attempt. */
+  async settleMint(args: { admissionId: number; issuedAudience?: string; unavailable?: boolean }): Promise<void> {
+    if (args.issuedAudience === undefined && args.unavailable) {
+      this.ctx.storage.sql.exec("DELETE FROM mint_admissions WHERE id = ?", args.admissionId);
+      return;
+    }
     if (args.issuedAudience === undefined) {
       this.ctx.storage.sql.exec("DELETE FROM mint_admissions WHERE id = ?", args.admissionId);
       this.ctx.storage.sql.exec("INSERT INTO mint_refusals (refused_at) VALUES (?)", Date.now());
