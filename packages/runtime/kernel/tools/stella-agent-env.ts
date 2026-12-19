@@ -40,3 +40,17 @@ export const stellaAgentShellEnvironment = (context: {
   Object.assign(env, agentGitConfigEnvironment({ ...process.env, ...env }));
   return env;
 };
+
+const CODE_PATHS = ["STELLA_APP_DIR", RUNNING_APP_DIR_ENV, "STELLA_DRAFTS_DIR", "STELLA_AGENT_ID"] as const;
+
+/**
+ * Stella's own folders for `process.env` in `code`, the same ones its shell has: instructions name them as
+ * `$STELLA_DRAFTS_DIR`, and a cell that read nothing there made folders called "undefined".
+ */
+export const stellaAgentCodeEnvironment = (
+  context: Parameters<typeof stellaAgentShellEnvironment>[0] & { executionHost?: string },
+): Record<string, string> => {
+  if (context.executionHost === "sandbox") return {};
+  const shell = stellaAgentShellEnvironment(context);
+  return Object.fromEntries(CODE_PATHS.flatMap((key) => (shell[key] ? [[key, shell[key]]] : [])));
+};

@@ -98,10 +98,14 @@ import {
   MERGE_START_GRACE_MS,
   MERGE_WAIT_MS,
   classifyMerge,
+  combinedStatus,
+  holdsDraft,
   isMerging,
+  mergeMembers,
   readMergeRecord,
   writeMergeRecord,
   type DispatchedAgent,
+  type MergeMember,
   type MergeRecord,
   type MergeStatus,
 } from "./merge-record.js";
@@ -158,12 +162,15 @@ import {
   unstartedDraftNote,
   remoteMergeBrief,
   remoteMergeDraftName,
-  staleDraftBrief,
+  moreStaleDraftsNote,
+  staleDraftsBrief,
   undoBrief,
   upstreamMergeBrief,
   type AgentBrief,
   type OwnChange,
+  type StaleDraft,
 } from "./app-source-briefs.js";
+import { alreadyInVersion } from "./draft-contained.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { reloadMainCatalogs, t } from "../i18n-service.js";
@@ -246,12 +253,15 @@ type TakeSource = {
   emptyMessage: string;
   subject: string;
   trustIdenticalTree: boolean;
-  brief: (
+  /** None for a draft made on an older version: every one waiting goes to one task (dispatchStale). */
+  brief?: (
     plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>,
     head: string,
     gateOutput?: string,
     changes?: OwnChange[],
   ) => AgentBrief;
+  /** Where a draft that needs a task is left, for whoever puts in several to hand over together. */
+  collect?: StaleDraft[];
   pendingDraft: string;
   pendingDraftExists: boolean;
   settle?: (to: string) => Promise<void>;
@@ -263,6 +273,8 @@ type TakeSource = {
   receipt?: Receipt;
   automatic?: Wanted;
 };
+
+type DraftState = { state: "worktree"; path: string } | { state: "ready" | "stale"; tip: string } | { state: "none" };
 
 type MergedChange = { named: string; summary: string; device: string; tip: string; base?: string };
 
@@ -767,7 +779,7 @@ export class AppSourceService {
   private merge: MergeRecord | null | undefined;
   private mergeSettledNoted: MergeRecord | null = null;
   private mergeWrites: Promise<unknown> = Promise.resolve();
-  private mergeDoneSeen: { record: MergeRecord; at: number } | null = null;
+  private mergeDoneSeen: { record: MergeRecord; at: Map<string, number> } | null = null;
   private offers = new Map<string, Offer>();
   private accountChange: {
     head: string;
@@ -835,6 +847,7 @@ export class AppSourceService {
   private offeredVersion: string | null = null;
   private offeredPhase: "preparing" | "merge" | "ready" | "other" = "other";
   private readonly ancestorCache = new Map<string, boolean>();
+  private readonly inVersionCache = new Map<string, { version: string | null } | "looking">();
   private readonly draftShapeCache = new Map<string, { files: number; restart: boolean; interfaceOnly: boolean }>();
   private readonly compareRefCache = new Map<string, { status: "ahead" | "diverged"; count: number; subject: string }>();
   private publishedSetCache: { tip: string; set: Set<string> } | null = null;
@@ -1221,12 +1234,19 @@ export class AppSourceService {
     );
     if (drafts.length === 0 && !version) return { ok: false, error: "Nothing is waiting.", reason: "nothing" };
     let background = false;
+    let failed: AppSourceActionResult | null = null;
+    const stale: StaleDraft[] = [];
     for (const draft of drafts) {
       if (this.disposed) return { ok: true, background: true };
-      const result = await this.applyDraft(draft.name);
-      if (!result.ok && result.reason !== "nothing") return result;
+      const result = await this.applyDraft(draft.name, stale);
+      if (!result.ok && result.reason !== "nothing") {
+        failed = result;
+        break;
+      }
       if (result.ok && result.background) background = true;
     }
+    failed = (await this.handOverStale(stale)) ?? failed;
+    if (failed) return failed;
     if (version && !this.disposed) {
       const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream();
       if (!result.ok && result.reason !== "nothing") return result;
@@ -1239,15 +1259,26 @@ export class AppSourceService {
   async applyIdle(): Promise<AppSourceActionResult> {
     // Only what is still offered: a wait whose change went in, was replaced or is gone is dropped first, not pressed.
     this.pruneWaits();
-    const idle = [...this.waits].filter(([, wait]) => wait.idle);
+    const isVersion = (what: string) => !what.startsWith("draft:") && !what.startsWith("account:");
+    const waits = [...this.waits].filter(([, wait]) => wait.idle);
+    const changes = waits.filter(([what]) => !isVersion(what));
+    // The user's own changes first: the drafts among them that need a task are handed over together before a version,
+    // which may relaunch Stella.
+    const idle = [...changes, ...waits.filter(([what]) => isVersion(what))];
+    const stale: StaleDraft[] = [];
     let background = false;
     // The first may relaunch Stella: a version behind it is remembered as asked for, so it goes in after that too.
     const version = this.offeredVersion;
     if (idle.length > 1 && version && idle.some(([what]) => what.startsWith("version:"))) {
       await this.want({ kind: "version", version, from: null, at: Date.now() }).catch(() => "unsaved" as const);
     }
-    for (const [what, wait] of idle) {
+    let failed: AppSourceActionResult | null = null;
+    for (const [index, [what, wait]] of idle.entries()) {
       if (this.disposed) return { ok: true, background: true };
+      if (index === changes.length) {
+        failed = await this.handOverStale(stale);
+        if (failed) return failed;
+      }
       const target = this.idleTarget(what, wait.key);
       if (!target) {
         this.dropWait(what, "nothing-offered");
@@ -1257,16 +1288,21 @@ export class AppSourceService {
         target.kind === "account"
           ? await this.applyAccountNow(this.accountChange)
           : target.kind === "draft"
-            ? await this.applyDraft(target.name)
+            ? await this.applyDraft(target.name, stale)
             : await this.applyUpstream();
       // Gone meanwhile (taken in another way, removed, replaced): nothing is left to put in, so nothing to say.
       if (!result.ok && result.reason === "gone") {
         this.dropWait(what, "gone");
         continue;
       }
-      if (!result.ok && result.reason !== "nothing") return result;
+      if (!result.ok && result.reason !== "nothing") {
+        failed = result;
+        break;
+      }
       if (result.ok && result.background) background = true;
     }
+    failed = (await this.handOverStale(stale)) ?? failed;
+    if (failed) return failed;
     return { ok: true, ...(background ? { background: true } : {}) };
   }
 
@@ -1305,11 +1341,27 @@ export class AppSourceService {
     return await this.exclusive((cwd) => this.takeAccount(cwd, change, record.to, true));
   }
 
-  async applyDraft(name: string): Promise<AppSourceActionResult> {
+  /** Hands the drafts a press left for a task to one task, all together. What went wrong, or null. */
+  private async handOverStale(stale: StaleDraft[]): Promise<AppSourceActionResult | null> {
+    const drafts = stale.splice(0);
+    if (drafts.length === 0 || this.disposed) return null;
+    const result = await this.exclusive((cwd) => this.dispatchStale(cwd, drafts));
+    return result.ok ? null : result;
+  }
+
+  async applyDraft(name: string, collect?: StaleDraft[]): Promise<AppSourceActionResult> {
     // From a release slot the checkout first catches up with the running release, so the draft goes onto it.
     if (this.plainUpdater?.runsFromSlot) await this.plainUpdater.syncedSource();
     const result = await this.exclusive((cwd) =>
-      this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),
+      this.takeDraft(
+        cwd,
+        name,
+        isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined,
+        undefined,
+        undefined,
+        undefined,
+        collect,
+      ),
     );
     // Gone (taken another way, removed, replaced): what still offers it is out of date, so the window catches up now.
     if (!result.ok && result.reason === "gone") void this.refresh();
@@ -1362,6 +1414,7 @@ export class AppSourceService {
     checked?: string,
     recheck?: Recheck,
     automatic?: Wanted,
+    collect?: StaleDraft[],
   ) {
     if (!isDraftName(name)) throw new PlainFailure("gone", "Unknown draft.");
     // From a release slot, a draft goes only onto the checkout of the release running (or one built on it): on an older
@@ -1408,8 +1461,7 @@ export class AppSourceService {
       emptyMessage: "That change is already in this version.",
       subject,
       trustIdenticalTree: false,
-      brief: (plan, head, gateOutput) =>
-        staleDraftBrief(plan, head, name, gateOutput),
+      ...(collect ? { collect } : {}),
       pendingDraft: name,
       pendingDraftExists: true,
       ...(recheck ? { recheck } : {}),
@@ -1598,15 +1650,51 @@ export class AppSourceService {
     );
     for (const { name, sha } of found) {
       if (name === merging || wanted.has(name)) continue;
-      // Kept under refs/stella/kept-drafts for a month first: its only unique content can be how a merge was resolved.
-      const kept = await this.keepDraftTip(cwd, name, sha).then(
-        () => true,
-        () => false,
-      );
-      if (kept && (await this.dropDraftBranch(cwd, name, sha))) {
+      if (await this.retireDraft(cwd, name, sha)) {
         this.options.log("app-source.draft-superseded", { draft: name, tip: sha.slice(0, 12) });
       }
     }
+  }
+
+  /** Kept under refs/stella/kept-drafts for a month first: its only unique content can be how a merge was resolved. */
+  private async retireDraft(cwd: string, name: string, sha: string) {
+    const kept = await this.keepDraftTip(cwd, name, sha).then(
+      () => true,
+      () => false,
+    );
+    return kept && (await this.dropDraftBranch(cwd, name, sha));
+  }
+
+  /**
+   * Where the whole change of a draft made on an older version already is (alreadyInVersion), undefined while that is
+   * being looked up. The lookup runs beside the refresh, which comes again once it is known.
+   */
+  private inVersion(cwd: string, head: string, sha: string): { version: string | null } | undefined {
+    const key = `${head}:${sha}`;
+    const known = this.inVersionCache.get(key);
+    if (known) return known === "looking" ? undefined : known;
+    if (this.inVersionCache.size >= 64) this.inVersionCache.clear();
+    this.inVersionCache.set(key, "looking");
+    void alreadyInVersion(cwd, head, sha)
+      .catch((error: unknown) => {
+        this.options.log("app-source.draft-in-version-failed", { tip: sha.slice(0, 12), message: errorMessage(error) });
+        return null;
+      })
+      .then((version) => {
+        this.inVersionCache.set(key, { version });
+        if (!this.disposed) void this.refresh();
+      });
+    return undefined;
+  }
+
+  /** A draft whose change is already in this version has nothing to put in: retired quietly, no task and no offer. */
+  private async retireInVersion(cwd: string, name: string, sha: string, version: string) {
+    const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, name);
+    if (agentId && (await this.agentRunning({ conversationId: "", threadId: agentId })) === true) return false;
+    if (holdsDraft(await this.mergeRecord(cwd), name)) return false;
+    if (!(await this.retireDraft(cwd, name, sha))) return false;
+    this.options.log("app-source.draft-already-in", { draft: name, tip: sha.slice(0, 12), version: version.slice(0, 12) });
+    return true;
   }
 
   private async pruneRejections(cwd: string, tips: Set<string>) {
@@ -1960,6 +2048,13 @@ export class AppSourceService {
       if (source.withoutTask) {
         throw new PlainFailure("nothing", "It doesn't merge cleanly with the current version, so it waits for Update.");
       }
+      if (!source.brief) {
+        if (!this.automaticAllowed(source.automatic ?? source.wanted)) throw new AutomaticOff();
+        const draft: StaleDraft = { name: source.pendingDraft, plan: merging, ...(gateOutput !== undefined ? { gateOutput } : {}) };
+        if (!source.collect) return await this.dispatchStale(cwd, [draft]);
+        source.collect.push(draft);
+        return { background: true as const };
+      }
       const changes =
         source.kind === "upstream"
           ? await this.ownChanges(cwd, merging, head).catch((error: unknown) => {
@@ -2104,19 +2199,10 @@ export class AppSourceService {
     return owner;
   }
 
-  private async dispatchMerge(
-    cwd: string,
-    source: TakeSource,
-    brief: AgentBrief,
-  ): Promise<{ background: true }> {
-    const dispatch = this.options.dispatchAgentBrief;
-    if (!dispatch) {
-      throw new PlainFailure("not-ready", "Stella isn't ready to make that change yet.");
-    }
-    const name = source.pendingDraft;
+  /** The draft's state once no task holds it any more, or null while one does (or may). */
+  private async freeDraft(cwd: string, name: string, current: MergeRecord | null, exists: boolean): Promise<DraftState | null> {
     let draft = await this.draftOf(cwd, name);
-    const current = await this.mergeRecord(cwd);
-    const ownedByRecord = current?.draft === name && current.agent !== null;
+    const ownedByRecord = holdsDraft(current, name) && current?.agent != null;
     if (draft.state === "worktree") {
       const owner = await this.draftOwner(cwd, name, current);
       const running = owner ? await this.agentRunning(owner) : null;
@@ -2127,7 +2213,7 @@ export class AppSourceService {
           reason: running === true ? "working" : ownedByRecord ? "task-unreachable" : owner ? "task-unknown" : "owner-unknown",
           ...(idleMs !== null ? { idleMs: Math.round(idleMs) } : {}),
         });
-        return { background: true };
+        return null;
       }
       const kept = await this.setDraftFolderAside(cwd, name, draft.path);
       this.options.log("app-source.orphaned-draft-dropped", {
@@ -2136,18 +2222,97 @@ export class AppSourceService {
         kept,
       });
       draft = await this.draftOf(cwd, name);
-      if (draft.state === "ready" && !source.pendingDraftExists && draft.tip === (await git(cwd, ["rev-parse", "HEAD"]))) {
+      if (draft.state === "ready" && !exists && draft.tip === (await git(cwd, ["rev-parse", "HEAD"]))) {
         if (await this.dropDraftBranch(cwd, name, draft.tip)) draft = { state: "none" };
       }
     } else if (ownedByRecord && draft.state === "none" && current) {
       if ((await this.agentRunning(current.agent!)) !== false) {
         this.options.log("app-source.merge-draft-kept", { draft: name, reason: "starting" });
-        return { background: true };
+        return null;
       }
-    } else if (current?.draft === name && current.agent === null && Date.now() - current.since < MERGE_START_GRACE_MS) {
+    } else if (holdsDraft(current, name) && current?.agent === null && Date.now() - current.since < MERGE_START_GRACE_MS) {
       this.options.log("app-source.merge-draft-kept", { draft: name, reason: "dispatching" });
-      return { background: true };
+      return null;
     }
+    return draft;
+  }
+
+  /**
+   * Brings drafts made on older versions up to date, all in one task: they meet the same version, and each other. One
+   * already busy with others gets these too. A draft whose change turns out to be in this version already needs none.
+   */
+  private async dispatchStale(cwd: string, drafts: StaleDraft[]): Promise<{ background: true }> {
+    const dispatch = this.options.dispatchAgentBrief;
+    if (!dispatch) {
+      throw new PlainFailure("not-ready", "Stella isn't ready to make that change yet.");
+    }
+    const head = await git(cwd, ["rev-parse", "HEAD"]);
+    const before = await this.mergeRecord(cwd);
+    const busy = before?.from === "draft" && before.agent && (await this.agentRunning(before.agent)) === true ? before.agent : null;
+    const handed: StaleDraft[] = [];
+    for (const entry of drafts) {
+      const { name } = entry;
+      if (busy && holdsDraft(before, name)) continue;
+      const draft = await this.freeDraft(cwd, name, before, true);
+      if (!draft || !("tip" in draft)) continue;
+      // Another draft of the same press may have moved the checkout since this one was looked at.
+      const plan = await classifyUpdate(cwd, head, draft.tip);
+      // It fits again by itself: nothing for a task to do, and it goes in like any other change.
+      if (plan.kind === "none" || plan.kind === "fast-forward" || (plan.kind === "clean" && entry.gateOutput === undefined)) continue;
+      if (!isStellaDraft(name) && !(await this.userApplies(cwd, name))) {
+        const version = await alreadyInVersion(cwd, head, draft.tip).catch(() => null);
+        if (version && (await this.retireInVersion(cwd, name, draft.tip, version))) continue;
+      }
+      handed.push({ name, plan, ...(entry.gateOutput !== undefined && plan.kind === "clean" ? { gateOutput: entry.gateOutput } : {}) });
+    }
+    const members = handed.map(({ name, plan }): MergeMember => ({ draft: name, tip: plan.tip }));
+    const [first, ...others] = members;
+    if (!first) return { background: true };
+    let agent: DispatchedAgent | null = null;
+    let joined = false;
+    if (before && busy) {
+      joined =
+        (await this.options
+          .tellAgent?.(busy.threadId, `stale-drafts:${members.map((member) => member.tip.slice(0, 12)).join(",")}`, moreStaleDraftsNote(handed, head))
+          .catch(() => false)) === true;
+    }
+    if (before && joined) {
+      await this.setMerge(cwd, { ...before, since: Date.now(), others: [...(before.others ?? []), ...members] });
+    } else {
+      const record: MergeRecord = { ...first, from: "draft", since: Date.now(), agent, ...(others.length > 0 ? { others } : {}) };
+      if (!(await this.setMerge(cwd, record))) {
+        throw new PlainFailure("not-ready", "Couldn't record the merge on this computer.");
+      }
+      try {
+        agent = await dispatch(staleDraftsBrief(handed, head));
+      } catch (error) {
+        await this.setMerge(cwd, before ?? null);
+        throw error;
+      }
+      await this.setMerge(cwd, { ...record, since: Date.now(), agent });
+    }
+    this.options.log("app-source.brief-dispatched", {
+      from: "draft",
+      draft: members.map((member) => member.draft).join(","),
+      ...(joined ? { joined: true } : {}),
+    });
+    for (const { draft } of members) await this.want({ kind: "draft", name: draft, at: Date.now() });
+    return { background: true };
+  }
+
+  private async dispatchMerge(
+    cwd: string,
+    source: TakeSource,
+    brief: AgentBrief,
+  ): Promise<{ background: true }> {
+    const dispatch = this.options.dispatchAgentBrief;
+    if (!dispatch) {
+      throw new PlainFailure("not-ready", "Stella isn't ready to make that change yet.");
+    }
+    const name = source.pendingDraft;
+    const current = await this.mergeRecord(cwd);
+    let draft = await this.freeDraft(cwd, name, current, source.pendingDraftExists);
+    if (!draft) return { background: true };
     if (draft.state === "stale" && !source.pendingDraftExists) {
       await this.keepDraftTip(cwd, name, draft.tip);
       if (!(await this.dropDraftBranch(cwd, name, draft.tip))) {
@@ -2209,14 +2374,7 @@ export class AppSourceService {
     return { background: true };
   }
 
-  private async draftOf(
-    cwd: string,
-    name: string,
-  ): Promise<
-    | { state: "worktree"; path: string }
-    | { state: "ready" | "stale"; tip: string }
-    | { state: "none" }
-  > {
+  private async draftOf(cwd: string, name: string): Promise<DraftState> {
     const ref = `${DRAFT_REF_PREFIX}${name}`;
     const tree = (await listWorktrees(cwd)).find((entry) => entry.branch === ref);
     if (tree) return { state: "worktree", path: tree.path };
@@ -2308,7 +2466,7 @@ export class AppSourceService {
   }
 
   private async draftOwner(cwd: string, name: string, record: MergeRecord | null): Promise<DispatchedAgent | null> {
-    if (record?.draft === name && record.agent) return record.agent;
+    if (record?.agent && holdsDraft(record, name)) return record.agent;
     const threadId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, name);
     return threadId ? { conversationId: "", threadId } : null;
   }
@@ -2444,7 +2602,7 @@ export class AppSourceService {
     worktreeBranches: Set<string | null>,
     offered: (name: string) => boolean,
     knownRefs?: Map<string, KnownRef>,
-  ): Promise<{ record: MergeRecord; status: MergeStatus } | null> {
+  ): Promise<{ record: MergeRecord; status: MergeStatus; open: Set<string> } | null> {
     const saved = await this.mergeRecord(cwd);
     if (!saved) {
       await this.releaseOrphanTasks(cwd, worktreeBranches, knownRefs);
@@ -2453,32 +2611,51 @@ export class AppSourceService {
     const now = Date.now();
     const record = saved.since > now ? { ...saved, since: now } : saved;
     if (record !== saved) await this.setMerge(cwd, record);
-    const ref = `${DRAFT_REF_PREFIX}${record.draft}`;
-    const tip =
-      knownRefs
-        ? (knownRefs.get(ref)?.sha ?? null)
-        : (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).stdout.trim() || null;
-    const worktree = worktreeBranches.has(ref);
-    const descendsFromHead = tip !== null && (await this.isAncestorCached(cwd, head, tip));
-    const settledByGit = !worktree && tip !== null && (descendsFromHead || record.from !== "draft" || tip !== record.tip);
-    if (!worktree && tip !== null && descendsFromHead) {
-      if (this.mergeDoneSeen?.record !== record) this.mergeDoneSeen = { record, at: now };
-    } else if (this.mergeDoneSeen?.record === record) {
-      this.mergeDoneSeen = null;
-    }
-    const status = classifyMerge(record, {
-      worktree,
-      tip,
-      descendsFromHead,
-      offered: offered(record.draft),
-      agentRunning: record.agent && !settledByGit ? await this.agentRunning(record.agent) : null,
-      doneFor: this.mergeDoneSeen?.record === record ? now - this.mergeDoneSeen.at : 0,
-      now,
-    });
+    if (this.mergeDoneSeen?.record !== record) this.mergeDoneSeen = { record, at: new Map() };
+    const doneAt = this.mergeDoneSeen.at;
+    let running: Promise<boolean | null> | undefined;
+    const agent = record.agent;
+    const members = await Promise.all(
+      mergeMembers(record).map(async (member) => {
+        const ref = `${DRAFT_REF_PREFIX}${member.draft}`;
+        const tip =
+          knownRefs
+            ? (knownRefs.get(ref)?.sha ?? null)
+            : (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).stdout.trim() || null;
+        const worktree = worktreeBranches.has(ref);
+        // A draft whose task found nothing this version lacks ends on this version itself: done, with nothing to put in.
+        if (record.from === "draft" && !worktree && tip !== null && (await this.isAncestorCached(cwd, tip, head))) {
+          return { draft: member.draft, worktree, status: "ready" as const, emptied: tip };
+        }
+        const descendsFromHead = tip !== null && (await this.isAncestorCached(cwd, head, tip));
+        const settledByGit = !worktree && tip !== null && (descendsFromHead || record.from !== "draft" || tip !== member.tip);
+        if (!worktree && tip !== null && descendsFromHead) {
+          if (!doneAt.has(member.draft)) doneAt.set(member.draft, now);
+        } else {
+          doneAt.delete(member.draft);
+        }
+        const status = classifyMerge(
+          { ...member, from: record.from, since: record.since, agent },
+          {
+            worktree,
+            tip,
+            descendsFromHead,
+            offered: offered(member.draft),
+            agentRunning: agent && !settledByGit ? await (running ??= this.agentRunning(agent)) : null,
+            doneFor: now - (doneAt.get(member.draft) ?? now),
+            now,
+          },
+        );
+        return { draft: member.draft, worktree, status, emptied: null };
+      }),
+    );
+    const status = combinedStatus(members.map((member) => member.status));
+    const worktree = members.some((member) => member.worktree);
+    const open = new Set(members.filter((member) => isMerging(member.status)).map((member) => member.draft));
     if (isMerging(status) && this.mergeSettledNoted === record) this.mergeSettledNoted = null;
     if (!isMerging(status) && this.merge === record && this.mergeSettledNoted !== record) {
       this.options.log("app-source.merge-settled", {
-        draft: record.draft,
+        draft: members.map((member) => member.draft).join(","),
         status,
         ms: Date.now() - record.since,
         ...(worktree ? { folderKept: true } : {}),
@@ -2490,10 +2667,12 @@ export class AppSourceService {
           this.mergeSettledNoted = record;
         } else {
           await this.setMerge(cwd, null);
+          // Only now: a later draft of the same task may have been rebased onto one of these.
+          for (const member of members) if (member.emptied) await this.dropDraftBranch(cwd, member.draft, member.emptied);
         }
       }
     }
-    return { record, status };
+    return { record, status, open };
   }
 
   private async dispatchUndo(
@@ -4147,6 +4326,7 @@ export class AppSourceService {
     const inProgress = new Set(worktrees.map((tree) => tree.branch));
     const tips = new Set<string>(draftLines.map((entry) => entry.sha));
     const superseded: Array<{ name: string; sha: string }> = [];
+    const alreadyIn: Array<{ name: string; sha: string; version: string }> = [];
     const [draftCandidates, recentRows, upstreamOffer] = await Promise.all([
       Promise.all(
         draftLines.map(async ({ refname, sha, subject, date }): Promise<FoundDraft | null> => {
@@ -4163,6 +4343,14 @@ export class AppSourceService {
             this.draftShape(cwd, head, sha),
           ]);
           const userApplies = await this.userApplies(cwd, name, agentId ?? undefined);
+          if (!ahead && !userApplies && !isStellaDraft(name)) {
+            const found = this.inVersion(cwd, head, sha);
+            if (!found) return null;
+            if (found.version) {
+              alreadyIn.push({ name, sha, version: found.version });
+              return null;
+            }
+          }
           return {
             name,
             subject,
@@ -4182,6 +4370,7 @@ export class AppSourceService {
     const drafts = draftCandidates.filter((draft): draft is FoundDraft => draft !== null);
     await this.pruneRejections(cwd, tips);
     if (superseded.length > 0) await this.dropSupersededDrafts(cwd, superseded);
+    for (const draft of alreadyIn) await this.retireInVersion(cwd, draft.name, draft.sha, draft.version);
     const recent = recentRows.map((row) => row.commit);
     const forkOffer = forkRef
       ? await this.offerFrom(
@@ -4391,7 +4580,7 @@ export class AppSourceService {
         kind: "draft",
         key: `draft:${draft.sha}`,
         adding:
-          (merging === "draft" && pending?.draft === draft.name) ||
+          (merging === "draft" && holdsDraft(pending, draft.name)) ||
           (!draft.stale &&
             intent.wanted.some((entry) => entry.kind === "draft" && entry.name === draft.name)),
         summary: subject || draft.name,
@@ -4400,23 +4589,21 @@ export class AppSourceService {
         ...(taskRunning ? { taskRunning: true as const } : {}),
       });
     }
-    if (
-      pending?.from === "draft" &&
-      !offered.some((offer) => offer.kind === "draft" && offer.name === pending.draft)
-    ) {
+    for (const member of pending?.from === "draft" ? mergeMembers(pending) : []) {
+      if (!merge?.open.has(member.draft) || offered.some((offer) => offer.kind === "draft" && offer.name === member.draft)) continue;
       const [seconds = "", subject = ""] = (
-        await gitRaw(cwd, ["log", "-1", "--format=%ct%x00%s", `${DRAFT_REF_PREFIX}${pending.draft}`])
+        await gitRaw(cwd, ["log", "-1", "--format=%ct%x00%s", `${DRAFT_REF_PREFIX}${member.draft}`])
       ).stdout
         .trim()
         .split("\0");
-      const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, pending.draft);
+      const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, member.draft);
       offered.push({
         kind: "draft",
-        key: `draft:${pending.tip}`,
+        key: `draft:${member.tip}`,
         adding: true,
-        name: pending.draft,
-        summary: subject || pending.draft,
-        sha: pending.tip,
+        name: member.draft,
+        summary: subject || member.draft,
+        sha: member.tip,
         date: (Number(seconds) || 0) * 1000,
         stale: true,
         files: 0,
@@ -4639,7 +4826,7 @@ export class AppSourceService {
         const ref = `${DRAFT_REF_PREFIX}${entry.name}`;
         const exists = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).code === 0;
         const drafting = worktrees.some((tree) => tree.branch === ref);
-        const merging = this.merge?.draft === entry.name;
+        const merging = holdsDraft(this.merge, entry.name);
         if (
           (!exists && !drafting && !merging) ||
           (!drafting && !merging && ready.some((draft) => draft.name === entry.name && draft.stale))
@@ -5212,11 +5399,14 @@ export class AppSourceService {
         label = `version:${entry.version.slice(0, 12)}`;
       } else {
         const merge = this.readyMergeDrafts.has(entry.name);
-        const ready =
-          merge ||
-          state.waiting.some(
-            (offer) => offer.kind === "draft" && offer.name === entry.name && !offer.stale,
-          );
+        const offer = state.waiting.find(
+          (candidate): candidate is AppSourceDraftOffer =>
+            candidate.kind === "draft" && candidate.name === entry.name && !candidate.stale,
+        );
+        const above = offer?.includedIn;
+        // Built on by another that was asked for too: that one brings both, in one go.
+        if (above && intent.wanted.some((other) => other.kind === "draft" && other.name === above)) continue;
+        const ready = merge || offer !== undefined;
         if (ready) {
           const name = entry.name;
           action = (approved) => this.applyDraftFor(name, entry, approved);
@@ -5799,9 +5989,17 @@ export class AppSourceService {
       if (draft && draftTip) {
         if (isRemoteMergeDraft(draft)) await fs.rm(await this.mergeChangeFile(cwd, draft), { force: true });
         const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, draft);
+        const below = isStellaDraft(draft) || to !== draftTip ? [] : await this.draftsBelow(cwd, draft, from, to);
+        let base = from;
+        for (const other of below) {
+          if (other.tip === base || other.tip === to) continue;
+          await this.rememberAgent(cwd, other.name, other.tip, false, base);
+          base = other.tip;
+        }
         const dropped = await this.dropDraftBranch(cwd, draft, draftTip);
         if (!isStellaDraft(draft)) {
-          await this.rememberAgent(cwd, draft, to, dropped, from);
+          await this.rememberAgent(cwd, draft, to, dropped, base);
+          for (const other of below) await this.dropDraftBranch(cwd, other.name, other.tip);
           const summary = await git(cwd, ["log", "-1", "--format=%s", draftTip]);
           await this.saveIntent((intent) => {
             intent.arrived = { sha: to, from: null, change: summary, own: true, at: Date.now() };
@@ -5814,6 +6012,26 @@ export class AppSourceService {
       this.options.log("app-source.receipt-failed", { to: to.slice(0, 12), message: errorMessage(error) });
       return false;
     }
+  }
+
+  /** The other finished drafts `draft` was built on, oldest first: it brought them in, each stays a change of its own. */
+  private async draftsBelow(cwd: string, draft: string, from: string, to: string) {
+    const [line, refs, worktrees] = await Promise.all([
+      git(cwd, ["rev-list", "--reverse", "--first-parent", `${from}..${to}`]),
+      git(cwd, ["for-each-ref", "--format=%(refname)%00%(objectname)", DRAFT_REF_PREFIX]),
+      this.listWorktreesFast(cwd),
+    ]);
+    const order = line.split("\n").filter(Boolean);
+    const found: Array<{ name: string; tip: string; at: number }> = [];
+    for (const entry of refs.split("\n").filter(Boolean)) {
+      const [ref = "", tip = ""] = entry.split("\0");
+      const name = ref.slice(DRAFT_REF_PREFIX.length);
+      const at = order.indexOf(tip);
+      if (at < 0 || name === draft || !isDraftName(name) || isStellaDraft(name)) continue;
+      if (worktrees.some((tree) => tree.branch === ref)) continue;
+      found.push({ name, tip, at });
+    }
+    return found.sort((a, b) => a.at - b.at);
   }
 
   private async draftTip(name: string) {

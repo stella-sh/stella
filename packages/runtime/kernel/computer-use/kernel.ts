@@ -157,6 +157,7 @@ import {
   workerCodeMode,
 } from "@stella/contracts/worker-code-mode";
 import { sanitizeToolError, sanitizeToolVisibleText } from "../tools/safety.js";
+import { stellaAgentCodeEnvironment } from "../tools/stella-agent-env.js";
 import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
 import { resolveDefaultShell } from "../tools/shell/launch.js";
 import { existsSync, realpathSync } from "node:fs";
@@ -1355,6 +1356,7 @@ class NodeReplKernel {
       authorizeApp?: AuthorizeApp;
       browser: OwnerBrowser;
       codeShell?: CodeShell;
+      codeEnv?: Record<string, string>;
       nativeShellChannels?: boolean;
       requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
       executeTool?: NodeReplKernelManagerOptions["executeTool"];
@@ -1447,6 +1449,7 @@ class NodeReplKernel {
             codeShell: { quoting: options.codeShell.quoting },
             codeEnv: {
               ...codeModeEnv(),
+              ...options.codeEnv,
               ...(options.processIdentity
                 ? {
                     HOME: options.processIdentity.home,
@@ -4787,7 +4790,7 @@ export class NodeReplKernelRegistry {
         authorizeApp: this.options.authorizeApp,
         browser,
         ...(workerCodeMode(context.agentType)
-          ? { codeShell: resolveCodeShell() }
+          ? { codeShell: resolveCodeShell(), codeEnv: stellaAgentCodeEnvironment(context) }
           : {}),
         requestBrowserExtensionConnect:
           this.options.requestBrowserExtensionConnect,

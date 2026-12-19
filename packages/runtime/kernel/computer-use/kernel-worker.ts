@@ -1329,6 +1329,9 @@ const nodeReplWorkerMain = async (
 
   const shQuote = (value: unknown): string => {
     if (Array.isArray(value)) return value.map(shQuote).join(" ");
+    if (value === undefined) {
+      throw new TypeError("sh: a value put into the command is undefined, so nothing was run. Check the variable (or environment variable) it comes from.");
+    }
     const text = String(value);
     switch (workerData.codeShell?.quoting) {
       case "powershell":
@@ -1395,11 +1398,13 @@ const nodeReplWorkerMain = async (
   const sh = (first: unknown, ...rest: unknown[]) => {
     if (Array.isArray(first) && "raw" in (first as object)) {
       const parts = first as unknown as string[];
-      const command = parts.reduce(
-        (acc, part, index) => acc + part + (index < rest.length ? shQuote(rest[index]) : ""),
-        "",
-      );
-      return runSh(command);
+      try {
+        return runSh(
+          parts.reduce((acc, part, index) => acc + part + (index < rest.length ? shQuote(rest[index]) : ""), ""),
+        );
+      } catch (error) {
+        return Promise.reject(error);
+      }
     }
     if (Array.isArray(first)) {
       try {

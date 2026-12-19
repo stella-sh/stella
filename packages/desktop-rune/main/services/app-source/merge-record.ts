@@ -5,13 +5,23 @@ export type MergeFrom = "upstream" | "remote" | "draft";
 
 export type DispatchedAgent = { conversationId: string; threadId: string };
 
-export type MergeRecord = {
-  draft: string;
+export type MergeMember = { draft: string; tip: string };
+
+export type MergeRecord = MergeMember & {
   from: MergeFrom;
-  tip: string;
   since: number;
   agent: DispatchedAgent | null;
+  /** The other drafts the same task brings up to date. */
+  others?: MergeMember[];
 };
+
+export const mergeMembers = (record: MergeRecord): MergeMember[] => [
+  { draft: record.draft, tip: record.tip },
+  ...(record.others ?? []),
+];
+
+export const holdsDraft = (record: MergeRecord | null | undefined, name: string) =>
+  Boolean(record && mergeMembers(record).some((member) => member.draft === name));
 
 export type MergeStatus = "dispatched" | "drafting" | "ready" | "stale" | "abandoned";
 
@@ -28,7 +38,7 @@ export type MergeFacts = {
 export const MERGE_START_GRACE_MS = 2 * 60_000;
 export const MERGE_WAIT_MS = 60 * 60_000;
 
-export const classifyMerge = (record: MergeRecord, facts: MergeFacts): MergeStatus => {
+export const classifyMerge = (record: Omit<MergeRecord, "others">, facts: MergeFacts): MergeStatus => {
   const age = facts.now - record.since;
   const finished = facts.tip !== null && facts.descendsFromHead && !facts.worktree;
   if (
@@ -50,6 +60,12 @@ export const classifyMerge = (record: MergeRecord, facts: MergeFacts): MergeStat
 export const isMerging = (status: MergeStatus) =>
   status === "dispatched" || status === "drafting";
 
+const PRECEDENCE: MergeStatus[] = ["drafting", "dispatched", "abandoned", "stale", "ready"];
+
+/** One task's drafts are done when all of them are. */
+export const combinedStatus = (statuses: MergeStatus[]): MergeStatus =>
+  PRECEDENCE.find((status) => statuses.includes(status)) ?? "ready";
+
 const FILE = "stella-merge.json";
 
 const parse = (text: string): MergeRecord | null => {
@@ -64,6 +80,9 @@ const parse = (text: string): MergeRecord | null => {
     return null;
   }
   const agent = value.agent;
+  const others = (Array.isArray(value.others) ? value.others : []).filter(
+    (member): member is MergeMember => typeof member?.draft === "string" && typeof member.tip === "string",
+  );
   return {
     draft: value.draft,
     from: value.from,
@@ -73,6 +92,7 @@ const parse = (text: string): MergeRecord | null => {
       agent && typeof agent.conversationId === "string" && typeof agent.threadId === "string"
         ? { conversationId: agent.conversationId, threadId: agent.threadId }
         : null,
+    ...(others.length > 0 ? { others } : {}),
   };
 };
 

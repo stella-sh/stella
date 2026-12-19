@@ -110,27 +110,64 @@ ${state(plan, head, {
 Both sides are the user's own work, so neither wins by default: keep what each one was for. ${KEEP_MERGE}`,
 });
 
-export const staleDraftBrief = (
-  plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>,
-  head: string,
-  name: string,
-  gateOutput?: string,
-): AgentBrief => ({
-  description: `Bring the draft "${name}" up to date`,
-  prompt: `A finished change of the user's was made against an older version of Stella and no longer fits the current one. They pressed Update on it, so they want it — bring it up to date and leave it finished on its own branch, \`draft/${name}\`. Stella applies it by itself as soon as you finish.
+export type StaleDraft = {
+  name: string;
+  plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>;
+  gateOutput?: string;
+};
 
-Follow the "Rebase, merge, or undo for the user" section of the modify-stella skill, the "stale draft" case: \`git worktree add "$STELLA_DRAFTS_DIR/${name}" draft/${name}\` (no \`-b\`), rebase onto the checkout's current branch, resolve, check, finish.
-
-${reason(plan, gateOutput, "a change")}
+const staleDraftFacts = ({ name, plan, gateOutput }: StaleDraft, head: string) => `${reason(plan, gateOutput, "a change")}
 
 ${state(plan, head, {
   label: `The draft's tip (draft/${name})`,
   ref: `refs/heads/draft/${name}`,
-})}
+})}`;
 
-Keep what the change was for: take the current version's code, then carry the change onto it so it still does what it set out to do.`,
-});
+const STALE_KEEP =
+  "Keep what the change was for: take the current version's code, then carry the change onto it so it still does what it set out to do.";
 
+const staleDraftSections = (drafts: StaleDraft[], head: string) =>
+  drafts.map((draft, index) => `### ${index + 1}. \`draft/${draft.name}\`\n\n${staleDraftFacts(draft, head)}`).join("\n\n");
+
+const STALE_STACK = `Do them one after another, in this order, each on its own branch, and stack them: rebase the first onto the checkout's current branch, and every next one onto the finished branch of the one before it (\`git rebase draft/<the one before>\`), so they fit together and Stella puts them in together. Check each as you go; once the last one is done, check it builds and starts with all of them in it.`;
+
+/** Every draft waiting for this at once goes to one task: they meet the same version, and each other. */
+export const staleDraftsBrief = (drafts: StaleDraft[], head: string): AgentBrief => {
+  const [first] = drafts;
+  if (drafts.length === 1 && first) {
+    const { name } = first;
+    return {
+      description: `Bring the draft "${name}" up to date`,
+      prompt: `A finished change of the user's was made against an older version of Stella and no longer fits the current one. They pressed Update on it, so they want it — bring it up to date and leave it finished on its own branch, \`draft/${name}\`. Stella applies it by itself as soon as you finish.
+
+Follow the "Rebase, merge, or undo for the user" section of the modify-stella skill, the "stale draft" case: \`git worktree add "$STELLA_DRAFTS_DIR/${name}" draft/${name}\` (no \`-b\`), rebase onto the checkout's current branch, resolve, check, finish.
+
+${staleDraftFacts(first, head)}
+
+${STALE_KEEP}`,
+    };
+  }
+  return {
+    description: `Bring ${drafts.length} drafts up to date`,
+    prompt: `${drafts.length} finished changes of the user's were made against older versions of Stella and no longer fit the current one. They pressed Update, so they want them — bring all of them up to date in this one task, and leave each finished on its own branch. Stella applies them by itself as soon as you finish.
+
+Follow the "Rebase, merge, or undo for the user" section of the modify-stella skill, the "stale draft" case, for each: \`git worktree add "$STELLA_DRAFTS_DIR/<name>" draft/<name>\` (no \`-b\`), rebase, resolve, check, finish.
+
+${STALE_STACK}
+
+${staleDraftSections(drafts, head)}
+
+${STALE_KEEP} Your report covers all of them in a sentence or two.`,
+  };
+};
+
+/** More drafts for a task that is already bringing others up to date. */
+export const moreStaleDraftsNote = (drafts: StaleDraft[], head: string): string =>
+  `The user pressed Update on ${drafts.length === 1 ? "one more finished change" : `${drafts.length} more finished changes`} that no longer fit${drafts.length === 1 ? "s" : ""} the current version. Bring ${drafts.length === 1 ? "it" : "them"} up to date in this same task, the way your brief says, after the ones you have, stacked on its finished branch (\`git rebase draft/<the one before>\`) so they go in together.
+
+${staleDraftSections(drafts, head)}
+
+${STALE_KEEP}`;
 const REJECTED_ERROR_CHARS = 4_000;
 
 export const rejectedDraftNote = (name: string, error: string): string =>
