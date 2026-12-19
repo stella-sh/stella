@@ -30,7 +30,7 @@ import {
 import { STELLA_CODING_EXTENSION, StellaCoding, StellaCodingFiles } from "./stella/coding.ts";
 import type { StellaContextSources } from "./stella/context.ts";
 import { STELLA_AGENT_TOOLS, stellaToolExtensions, type StellaToolHost, type StellaToolSpec } from "./stella/host-tools.ts";
-import { stellaHandoffExtension } from "./stella/handoff.ts";
+import { stellaHandoffExtension, type ErasedSummaryHost } from "./stella/handoff.ts";
 import { createImageBudget } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
 import { simulateSafeguardBlocks } from "./stella/safeguard-simulation.ts";
@@ -87,6 +87,7 @@ export type StellaHarnessOptions = {
   hostShell?: boolean;
   turnLimits?: TurnLimitsOptions;
   handoffAtTokens?: number;
+  erasedSummary?: ErasedSummaryHost;
   onReport?: (error: unknown) => void;
 };
 
@@ -170,6 +171,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   const report = options.onReport ?? ((error: unknown) => console.error("[stella-agent]", error));
   const handoff = stellaHandoffExtension({
     ...(options.handoffAtTokens !== undefined ? { atTokens: options.handoffAtTokens } : {}),
+    ...(options.erasedSummary ? { erasedSummary: options.erasedSummary } : {}),
     report,
   });
   registry.install(handoff.extension);

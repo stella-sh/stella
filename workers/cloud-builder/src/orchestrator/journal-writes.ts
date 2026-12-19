@@ -33,6 +33,9 @@ import {
   utf8Length,
 } from "../conversation-types.js";
 import { ConversationDeletedError, type JournalRow } from "../journal.js";
+import type { RpcResponse } from "@stella/contracts/backend/protocol";
+import { isErasedMessage } from "@stella/contracts/erased-message";
+import { isStandingSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
 import {
@@ -45,11 +48,14 @@ import { parseVoiceJournalRecords } from "../journal-append-protocol.js";
 import type { ChatTurnRequest, OwnerFencedTurn } from "./types.js";
 import { json, errorMessage, log, truncateMessage } from "./support.js";
 import { OrchestratorRunTurn } from "./run-turn.js";
-import { JOURNAL_CHECKPOINT_KEY } from "./constants.js";
+import { CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
 
 const SAFEGUARD_FOLD_RECORDS = 400;
 /** Archived segments one /erase-agent-threads request reads (each is an R2 read and a decode of up to 1000 rows). */
 const ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST = 6;
+const SUMMARY_REBUILD_ATTEMPTS = 2;
+/** What was found and cleaned for one erase (one epoch); `checked` once everything could be looked through. */
+type ErasedRecord = { epoch: number; span: ErasedSpan | null; checked: boolean; cleanedAt: number; forgotten?: boolean; rebuilds?: number };
 const ERASE_AGENT_THREADS_SCAN_KEY = "erase-agent-threads-scan";
 type EraseAgentThreadsScan = {
   scope: string;
@@ -820,16 +826,179 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
     const hot = this.journal.hotMessageRows();
     const erased = scan.erased + this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
+    // Kept first: a stop between here and the new epoch must not make the retry look like nothing was erased.
+    if (erased > scan.erased) await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, { ...scan, erased } satisfies EraseAgentThreadsScan);
     const piEntries = await this.erasePiAgentThreads(isTarget);
     if (erased + piEntries > 0) {
       await this.archive.drainPurge();
       const epoch = await this.journal.renewEpoch();
+      await this.erasedSpan();
       this.hub.closeAll(CLOSE_INTERNAL);
       void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
     await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
     return json({ done: true, erased, piEntries });
+  }
+  private erasedSummariesInFlight?: Promise<ErasedSpan | null>;
+
+  /**
+   * Where this conversation's erased messages begin, or null without any. The first time after an erase it also takes
+   * away what may still repeat them: context summaries, the stored checkpoint and the cloud's Claude Code sessions. Only
+   * an erase raises the epoch, so each one is looked at once. A conversation that can't be looked through opens without
+   * its summaries and is tried again the next time.
+   */
+  protected erasedSpan(): Promise<ErasedSpan | null> {
+    this.erasedSummariesInFlight ??= this.findErasedSpan().finally(() => {
+      this.erasedSummariesInFlight = undefined;
+    });
+    return this.erasedSummariesInFlight;
+  }
+
+  private async findErasedSpan(): Promise<ErasedSpan | null> {
+    const { epoch, owner_id: owner } = this.journal.meta();
+    if (!owner || epoch <= 1 || this.purged()) return null;
+    const saved = await this.ctx.storage.get<ErasedRecord>(ERASED_SPAN_KEY);
+    const seen = saved?.epoch === epoch ? saved : undefined;
+    if (seen?.checked) return seen.span;
+    // Nothing may change an open store under it. It opened without its old summaries; the next opening tries again.
+    if (this.piRuntime) return { seq: 0, at: 0 };
+    // Summaries written after the first look were written without the old ones, so they stay.
+    const cleanedAt = seen?.cleanedAt ?? Date.now();
+    let span: ErasedSpan | null = null;
+    let checked = true;
+    let forgotten = seen?.forgotten === true;
+    try {
+      span = await this.firstErased();
+    } catch (error) {
+      checked = false;
+      span = { seq: 0, at: 0 };
+      log("error", "erased_summaries_unreadable", { conversationId: this.conversationId(), message: errorMessage(error) });
+    }
+    if (span) {
+      const { at } = span;
+      const covers = (record: unknown) => {
+        const written = summaryWrittenAt(record) ?? at;
+        return isStandingSummary(record) && written >= at && written < cleanedAt;
+      };
+      const summaries = await this.dropPiSummaries(covers);
+      if (!seen) {
+        const sessions = await this.ctx.storage.list({ prefix: CLAUDE_CODE_SESSION_KEY });
+        const sessionKeys = [...sessions.keys()];
+        for (let index = 0; index < sessionKeys.length; index += 128) await this.ctx.storage.delete(sessionKeys.slice(index, index + 128));
+        await this.ctx.storage.delete(JOURNAL_CHECKPOINT_KEY);
+      }
+      forgotten ||= await this.forgetClaudeSession();
+      checked &&= forgotten;
+      let archived = 0;
+      try {
+        archived = await this.archive.rewritePiEntries(
+          (entries) => new Set(entries.filter(({ record }) => covers(record)).map(({ id }) => id)),
+        );
+      } catch (error) {
+        checked = false;
+        log("error", "erased_summaries_archive_failed", { conversationId: this.conversationId(), message: errorMessage(error) });
+      }
+      log("info", "erased_summaries_dropped", {
+        conversationId: this.conversationId(),
+        epoch,
+        summaries,
+        archived,
+        checked,
+      });
+    }
+    await this.ctx.storage.put(ERASED_SPAN_KEY, { epoch, span, checked, cleanedAt, ...(forgotten ? { forgotten } : {}) } satisfies ErasedRecord);
+    return span;
+  }
+
+  /** Deletes the copy a computer synced of this conversation's Claude session, which may hold what was erased. */
+  private async forgetClaudeSession(): Promise<boolean> {
+    try {
+      const identity = this.indexIdentity();
+      if (!identity) throw new Error("The conversation's owner isn't known yet.");
+      const response = (await this.ownerGate(identity.ownerId).ownerInternal({
+        name: "history.forgetSession",
+        args: { threadId: this.conversationId() },
+        ownerGeneration: identity.ownerGeneration,
+      })) as RpcResponse;
+      if (!response.ok) throw new Error(response.error.message);
+      return true;
+    } catch (error) {
+      log("error", "erased_session_copy_kept", { conversationId: this.conversationId(), message: errorMessage(error) });
+      return false;
+    }
+  }
+
+  /** One attempt at writing an erased conversation's notes again; each erase allows two. */
+  protected async claimSummaryRebuild(): Promise<boolean> {
+    return await this.ctx.storage.transaction(async (txn) => {
+      const saved = await txn.get<ErasedRecord>(ERASED_SPAN_KEY);
+      if (!saved?.span || !saved.checked || saved.epoch !== this.journal.meta().epoch) return false;
+      if ((saved.rebuilds ?? 0) >= SUMMARY_REBUILD_ATTEMPTS) return false;
+      await txn.put(ERASED_SPAN_KEY, { ...saved, rebuilds: (saved.rebuilds ?? 0) + 1 });
+      return true;
+    });
+  }
+
+  /** The conversation's messages from before `at` that the model may read, the newest `maxChars` of them in order. */
+  protected async messagesBefore(at: number, maxChars: number): Promise<AgentMessage[]> {
+    const pages: AgentMessage[][] = [];
+    let room = maxChars;
+    const take = (rows: readonly JournalRow[]) => {
+      const page: AgentMessage[] = [];
+      for (let index = rows.length - 1; index >= 0 && room > 0; index -= 1) {
+        const row = rows[index]!;
+        if (row.kind !== "message" || row.model_skip === 1 || row.created_at >= at) continue;
+        const message = this.journal.rowMessage(row) as AgentMessage | null;
+        if (!message) continue;
+        room -= row.bytes;
+        page.unshift(message);
+      }
+      pages.unshift(page);
+    };
+    take(this.journal.hotMessageRows());
+    for (const segment of [...this.journal.committedSegments()].sort((a, b) => b.first_seq - a.first_seq)) {
+      if (room <= 0) break;
+      take(await this.archive.segmentRows(segment));
+    }
+    return pages.flat();
+  }
+
+  private async firstErased(): Promise<ErasedSpan | null> {
+    const found = (rows: readonly JournalRow[]): ErasedSpan | null => {
+      const row = rows.find((candidate) => candidate.kind === "message" && candidate.model_skip === 1 && isErasedMessage(this.journal.rowMessage(candidate)));
+      return row ? { seq: row.seq, at: row.created_at } : null;
+    };
+    for (const segment of this.journal.committedSegments()) {
+      const rows = await this.archive.segmentRows(segment);
+      if (rows.length === 0) throw new Error(`The archived messages from ${segment.first_seq} could not be read.`);
+      const span = found(rows);
+      if (span) return span;
+    }
+    return found(this.journal.hotMessageRows());
+  }
+
+  private hasPiStore(): boolean {
+    return (
+      this.ctx.storage.sql
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'
+            AND name IN ('conversations', 'entries', 'tasks', 'submissions', 'documents', 'document_revisions', 'record_ids')`,
+        )
+        .one().count >= 7
+    );
+  }
+
+  private async dropPiSummaries(covers: (record: unknown) => boolean): Promise<number> {
+    if (!this.hasPiStore()) return 0;
+    const [{ dropErasedSummaries }, { piDatabase, PI_CHUNK_PREFIX, readHotPiJson }] = await Promise.all([
+      import("@stella/agent/storage/agent-thread-scrub"),
+      import("../pi-sqlite.js"),
+    ]);
+    return await dropErasedSummaries(piDatabase(this.ctx.storage), covers, {
+      prefix: PI_CHUNK_PREFIX,
+      read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
+    });
   }
   private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
     const tables = this.ctx.storage.sql
@@ -848,10 +1017,12 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       import("../pi-sqlite.js"),
     ]);
     clearPendingPiDetails(this.ctx.storage.sql);
-    const scrub = await scrubAgentThreads(piDatabase(this.ctx.storage), isTarget, {
-      prefix: PI_CHUNK_PREFIX,
-      read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
-    });
+    const scrub = await scrubAgentThreads(
+      piDatabase(this.ctx.storage),
+      isTarget,
+      { prefix: PI_CHUNK_PREFIX, read: (stored) => readHotPiJson(this.ctx.storage.sql, stored) },
+      { dropSummaries: true },
+    );
     const archived = await this.archive.rewritePiEntries((entries) =>
       reportTurnEntries(
         entries.map((entry) => ({

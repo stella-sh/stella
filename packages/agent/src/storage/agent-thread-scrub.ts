@@ -1,6 +1,7 @@
 import { applyImmutable } from "@earendil-works/chord/delta";
 import { AssistantEntry, CompactionEntry, ResetEntry, SystemEntry, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/chord/sqlite";
+import { isStandingSummary, withoutSummary } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 
 /**
@@ -27,6 +28,8 @@ export type AgentThreadScrub = {
   tasks: number;
   submissions: number;
   documents: number;
+  /** Context summaries that covered a report, replaced by a notice. */
+  summaries: number;
   /** Conversations of the store whose entries changed, by store conversation id. */
   touched: number[];
 };
@@ -122,6 +125,8 @@ export async function scrubAgentThreads(
   db: SqliteDatabase,
   isTarget: (threadId: string) => boolean,
   chunks?: { prefix: string; read(stored: string): string },
+  /** For a host that can write a removed summary again: replaces the ones written after a report by a notice. */
+  { dropSummaries = false }: { dropSummaries?: boolean } = {},
 ): Promise<AgentThreadScrub> {
   // Durable Object SQL allows 100 parameters; the task query binds each ID twice.
   const batch = chunks ? 50 : 400;
@@ -129,7 +134,7 @@ export async function scrubAgentThreads(
     for (let index = 0; index < ids.length; index += batch) await run(ids.slice(index, index + batch));
   };
   return await db.transaction(async (tx) => {
-    const result: AgentThreadScrub = { threads: [], conversations: 0, entries: 0, tasks: 0, submissions: 0, documents: 0, touched: [] };
+    const result: AgentThreadScrub = { threads: [], conversations: 0, entries: 0, tasks: 0, submissions: 0, documents: 0, summaries: 0, touched: [] };
     const conversations = await tx.all<ConversationRow>("SELECT id, owner_conversation_id, owner_task_id FROM conversations");
     const childrenOf = new Map<number, number[]>();
     for (const row of conversations) {
@@ -245,12 +250,21 @@ export async function scrubAgentThreads(
       }));
       const index = new Map(entries.map((entry, position) => [entry.id, position]));
       for (const id of reportTurnEntries(entries, isTarget)) dropEntries.add(id);
+      const firstReport = Math.min(...reportsByConversation.get(conversationId)!);
       for (const entry of entries) {
-        if (entry.head === null || !dropEntries.has(entry.head) || dropEntries.has(entry.id)) continue;
-        const survivor = entries.slice(index.get(entry.head)!).find((candidate) => !dropEntries.has(candidate.id));
-        const head = survivor?.id ?? entry.id;
-        const record = parse(entry.record);
+        if (entry.head === null || dropEntries.has(entry.id)) continue;
+        const moved = dropEntries.has(entry.head);
+        // A summary written after a report may repeat it, and so may every later one, which was built on it.
+        const covers = dropSummaries && entry.id > firstReport && (entry.kind === CompactionEntry.kind || entry.kind === ResetEntry.kind);
+        if (!moved && !covers) continue;
+        const stored = parse(entry.record);
+        const stale = covers && isStandingSummary(stored);
+        if (!moved && !stale) continue;
+        const survivor = moved ? entries.slice(index.get(entry.head)!).find((candidate) => !dropEntries.has(candidate.id)) : undefined;
+        const head = moved ? (survivor?.id ?? entry.id) : entry.head;
+        const record = stale ? withoutSummary(stored) : stored;
         if (record && typeof record === "object") record.head = head;
+        if (stale) result.summaries += 1;
         await tx.run("UPDATE entries SET head = ?, record = ? WHERE id = ?", head, JSON.stringify(record ?? {}), entry.id);
       }
     }
@@ -329,3 +343,31 @@ export async function scrubAgentThreads(
 
 export const scrubFound = (scrub: AgentThreadScrub): boolean =>
   scrub.conversations + scrub.entries + scrub.tasks + scrub.submissions + scrub.documents > 0;
+
+/**
+ * Replaces the chat's own context summaries that `covers` names (they may repeat something erased, or be built on one
+ * that does). Run while nothing has the store open; running it again does nothing.
+ */
+export async function dropErasedSummaries(
+  db: SqliteDatabase,
+  covers: (record: unknown) => boolean,
+  chunks?: { prefix: string; read(stored: string): string },
+): Promise<number> {
+  return await db.transaction(async (tx) => {
+    let dropped = 0;
+    for (const entry of await tx.all<{ id: number; stored: string }>(
+      `SELECT id, record AS stored FROM entries
+       WHERE conversation_id IN (SELECT id FROM conversations WHERE owner_conversation_id IS NULL AND owner_task_id IS NULL)
+         AND (json_extract(record, '$.kind') IN (?, ?) ${chunks ? "OR substr(record, 1, ?) = ?" : ""}) ORDER BY id`,
+      CompactionEntry.kind,
+      ResetEntry.kind,
+      ...(chunks ? [chunks.prefix.length, chunks.prefix] : []),
+    )) {
+      const record = parse(chunks ? chunks.read(entry.stored) : entry.stored);
+      if (!covers(record)) continue;
+      await tx.run("UPDATE entries SET record = ? WHERE id = ?", JSON.stringify(withoutSummary(record)), entry.id);
+      dropped += 1;
+    }
+    return dropped;
+  });
+}

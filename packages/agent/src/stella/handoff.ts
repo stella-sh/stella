@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
-import type { AssistantMessage, Message, Models, TextContent } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Models, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import {
   AgentDoc,
@@ -21,8 +21,10 @@ import {
   contextHandoffNotesRequest,
   contextHandoffText,
   contextHandoffThreshold,
+  erasedSummaryRequest,
   isContextHandoffNotesRequest,
 } from "@stella/contracts/context-handoff";
+import { ERASED_SUMMARY_NOTICE } from "@stella/contracts/erased-summary";
 import { StellaAgentDoc } from "./agent-doc.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
 import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
@@ -38,8 +40,38 @@ const NOTES_TIMEOUT_MS = 15 * 60_000;
 
 export type StellaHandoffHost = {
   atTokens?: number;
+  /** For a host whose conversations can lose their notes to an erase: how they are written again. */
+  erasedSummary?: ErasedSummaryHost;
   report?(error: unknown): void;
 };
+
+export type ErasedSummaryHost = {
+  /** Takes one of the attempts an erase allows; false once they are used up. */
+  claim(): Promise<boolean>;
+  /** Messages from before `at`, without the erased ones: the newest `maxChars` or so, in order. */
+  earlier(at: number, maxChars: number): Promise<Message[]>;
+  rebuilt(): Promise<void>;
+};
+
+const REBUILD_FRACTION = 0.5;
+const TOOL_RESULT_MAX_CHARS = 2_000;
+
+const serializeEarlier = (messages: readonly Message[]): string =>
+  messages
+    .flatMap((message) => {
+      if (message.role === "system") return [];
+      if (message.role === "assistant") {
+        const text = replyText(message).trim();
+        const calls = message.content.flatMap((part) =>
+          part.type === "toolCall" ? [`${part.name}(${JSON.stringify(part.arguments).slice(0, TOOL_RESULT_MAX_CHARS)})`] : [],
+        );
+        return [...(text ? [`[You]: ${text}`] : []), ...(calls.length > 0 ? [`[Your tool calls]: ${calls.join("; ")}`] : [])];
+      }
+      const text = textOf(message).trim();
+      if (!text) return [];
+      return [message.role === "user" ? `[User]: ${text}` : `[Tool result]: ${text.slice(0, TOOL_RESULT_MAX_CHARS)}`];
+    })
+    .join("\n\n");
 
 export { contextSizeOf };
 
@@ -107,6 +139,9 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
   let bound: { harness: Harness; settings: Pick<HarnessSettings, "stream"> } | undefined;
   const running = new Map<ConversationId, Promise<void>>();
   const failedAt = new Map<ConversationId, number>();
+  const rebuildFailedAt = new Map<ConversationId, number>();
+  /** Conversations whose removed notes won't be written again while this store is open. */
+  const rebuildOver = new Set<ConversationId>();
 
   const sizing = async (api: Pick<HookApi, "snapshot" | "models" | "conversationId">, messages: readonly Message[], context: Context) => {
     const ref = (await api.snapshot(AgentDoc, api.conversationId, context))?.model;
@@ -161,7 +196,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
   };
 
   const writeNotes = async (pending: Pending, context: Context): Promise<string> => {
-    const { harness, settings } = bound!;
+    const { harness } = bound!;
     const agent = await (await harness.conversation(pending.conversationId, context))?.agent(context);
     const ref = agent?.model;
     const model = ref ? pending.models.getModel(ref.provider, ref.modelId) : undefined;
@@ -172,12 +207,25 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       text: contextHandoffNotesRequest({ tokens: pending.tokens, threshold: pending.threshold, agent: pending.agent }),
       stella: { hidden: true },
     };
-    const messages: Message[] = [...pending.prefix, { role: "user", content: [ask], timestamp: pending.cutoff.timestamp }];
+    return await askForNotes(
+      pending.models,
+      model,
+      [...pending.prefix, { role: "user", content: [ask], timestamp: pending.cutoff.timestamp }],
+      { sessionId, thinking: agent.thinkingLevel },
+    );
+  };
+
+  const askForNotes = async (
+    models: Models,
+    model: NonNullable<ReturnType<Models["getModel"]>>,
+    messages: Message[],
+    { sessionId, thinking }: { sessionId: string | undefined; thinking: ModelThinkingLevel },
+  ): Promise<string> => {
+    const { settings } = bound!;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error("Writing handoff notes timed out.")), NOTES_TIMEOUT_MS);
     try {
-      const thinking = agent.thinkingLevel;
-      const reply = await pending.models.completeSimple(
+      const reply = await models.completeSimple(
         model,
         { messages },
         {
@@ -233,32 +281,103 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
     }
   };
 
-  const start = (pending: Pending) => {
-    const job = handOff(pending, BACKGROUND_CONTEXT)
+  /** Writes new notes for a conversation whose notes were removed by an erase, from the messages that remain. */
+  const rebuild = async (conversationId: ConversationId, models: Models, threshold: number, context: Context): Promise<void> => {
+    const { harness } = bound!;
+    const standing = async () => {
+      const conversation = await harness.conversation(conversationId, context);
+      const view = await conversation?.context(context);
+      const kept = view?.entries.find((entry) => entry.id !== view.head?.id);
+      return conversation && view?.head && kept && entryText(view.head) === ERASED_SUMMARY_NOTICE
+        ? { conversation, marker: view.head.id, kept }
+        : undefined;
+    };
+    const before = await standing();
+    if (!before) return;
+    if (!(await host.erasedSummary!.claim())) {
+      rebuildOver.add(conversationId);
+      return;
+    }
+    const maxChars = Math.floor(threshold * REBUILD_FRACTION) * 3;
+    const earlier = await host.erasedSummary!.earlier(before.kept.model?.[0]?.timestamp ?? Date.now(), maxChars);
+    const transcript = serializeEarlier(earlier);
+    if (!transcript) {
+      rebuildOver.add(conversationId);
+      return;
+    }
+    const agent = await before.conversation.agent(context);
+    const ref = agent.model;
+    const model = ref ? models.getModel(ref.provider, ref.modelId) : undefined;
+    if (!model) throw new Error("The conversation has no model to write its notes again with.");
+    const sessionId = (await harness.snapshot(ProviderDoc, conversationId, context))?.sessionId;
+    const notes = await askForNotes(
+      models,
+      model,
+      [{ role: "user", content: [{ type: "text", text: erasedSummaryRequest(transcript.slice(-maxChars)) }], timestamp: Date.now() }],
+      { sessionId, thinking: agent.thinkingLevel },
+    );
+    const now = await standing();
+    if (now?.marker !== before.marker) return;
+    const submission = await now.conversation.submit(
+      {
+        type: "write",
+        requestId: `stella-erased-summary:${before.marker}`,
+        entry: {
+          kind: CompactionEntry.kind,
+          head: now.kept.id,
+          model: [{ role: "user", content: [{ type: "text", text: contextHandoffText({ notes, turn: [], kept: true }) }], timestamp: Date.now() }],
+          data: { reason: "threshold" },
+        },
+      },
+      context,
+    );
+    const settled = await submission.wait(context);
+    if (settled.status !== "done") {
+      throw new Error(`The rewritten notes were not placed (${String((settled as { reason?: unknown }).reason ?? "stale")}).`);
+    }
+    await host.erasedSummary!.rebuilt();
+  };
+  const start = (conversationId: ConversationId, work: Promise<void>, failures = failedAt) => {
+    const job = work
       .then(() => {
-        failedAt.delete(pending.conversationId);
+        failures.delete(conversationId);
       })
       .catch((error: unknown) => {
-        failedAt.set(pending.conversationId, Date.now());
+        failures.set(conversationId, Date.now());
         report(error);
       })
       .finally(() => {
-        running.delete(pending.conversationId);
+        running.delete(conversationId);
       });
-    running.set(pending.conversationId, job);
+    running.set(conversationId, job);
   };
+
+  const failedRecently = (failures: ReadonlyMap<ConversationId, number>, conversationId: ConversationId): boolean =>
+    Date.now() - (failures.get(conversationId) ?? -Infinity) < RETRY_AFTER_FAILURE_MS;
 
   const trigger = hook(GenerationTask, {
     beforeRequest: async (request, api, context) => {
       if (!bound) return undefined;
       const conversationId = api.conversationId;
       if (running.has(conversationId)) return undefined;
-      const failed = failedAt.get(conversationId);
-      if (failed !== undefined && Date.now() - failed < RETRY_AFTER_FAILURE_MS) return undefined;
       const messages = request.messages;
       if (isContextHandoffNotesRequest(textOf(messages.at(-1)))) return undefined;
       const sized = await sizing(api, messages, context);
-      if (!sized || sized.tokens < sized.threshold) return undefined;
+      if (!sized) return undefined;
+      // Over the threshold the conversation hands off as always, whatever became of its removed notes.
+      if (sized.tokens < sized.threshold) {
+        if (
+          host.erasedSummary &&
+          sized.boundary >= 0 &&
+          textOf(messages[sized.boundary]).startsWith(ERASED_SUMMARY_NOTICE) &&
+          !rebuildOver.has(conversationId) &&
+          !failedRecently(rebuildFailedAt, conversationId)
+        ) {
+          start(conversationId, rebuild(conversationId, api.models, sized.threshold, BACKGROUND_CONTEXT), rebuildFailedAt);
+        }
+        return undefined;
+      }
+      if (failedRecently(failedAt, conversationId)) return undefined;
       const cutoffAt = messages.findLastIndex((message) => message.role === "assistant");
       const since = sized.boundary + 1;
       if (cutoffAt < since) return undefined;
@@ -273,7 +392,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       const role = await api.snapshot(StellaAgentDoc, conversationId, context);
       const runFirst = (await api.snapshot(LiveDoc, conversationId, context))?.run?.first;
       const agent = role !== undefined && role.agentType !== "orchestrator";
-      start({
+      const pending: Pending = {
         conversationId,
         cutoff: messages[cutoffAt] as AssistantMessage,
         prefix: messages.slice(0, cutoffAt),
@@ -282,7 +401,8 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
         agent,
         ...(runFirst !== undefined ? { runFirst } : {}),
         models: api.models,
-      });
+      };
+      start(conversationId, handOff(pending, BACKGROUND_CONTEXT));
       return undefined;
     },
   });

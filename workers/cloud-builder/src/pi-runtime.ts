@@ -63,6 +63,7 @@ import {
   stellaModelRef,
   type OpenStellaHarness,
 } from "@stella/agent/harness";
+import { CLAUDE_CODE_SESSION_KEY } from "./orchestrator/constants.js";
 import { CHATGPT_PROVIDER_ID, chatGptModel, chatGptProvider } from "@stella/agent/provider/chatgpt";
 import {
   CLAUDE_CODE_PROVIDER_ID,
@@ -268,7 +269,6 @@ const CLIENT_FRAME_BYTES = 512 * 1024;
 export type PiExecution = CloudExecutionSelection;
 
 const CLAUDE_CODE_SCOPE = "cloud";
-const CLAUDE_CODE_SESSION_KEY = "claudeCodeSession:";
 
 export type PiAuthority = {
   ownerId: string;
@@ -445,6 +445,7 @@ export type PiRuntimeOptions = {
     ): Promise<{ entries: ReadonlyArray<{ id: number; record: unknown }>; hasOlder: boolean }>;
     has(piConversationId: number, beforeId?: number): boolean;
   };
+  erasedSummary?: import("@stella/agent/stella/handoff").ErasedSummaryHost;
   simulateSafeguardBlocks?: boolean;
   waitUntil(work: Promise<unknown>): void;
   userWaiting(): boolean;
@@ -2703,6 +2704,7 @@ export class PiConversationRuntime {
           }),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
+          ...(this.#options.erasedSummary ? { erasedSummary: this.#options.erasedSummary } : {}),
           sources: this.#sources(),
           agents: this.#agents(),
           tools: this.#tools(),

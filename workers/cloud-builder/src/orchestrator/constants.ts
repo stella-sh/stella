@@ -25,6 +25,10 @@ export const PI_WAKE_RECHECK_FOR_MS = 24 * 60 * 60_000;
 export const PI_BRAIN_KEY = "piBrain";
 export const PI_BRAIN_CLEARED_EPOCH_KEY = "piBrainClearedEpoch";
 export const JOURNAL_CHECKPOINT_KEY = "journalCheckpoint";
+export const ERASED_SPAN_KEY = "erasedSpan";
+/** Where a conversation's erased messages begin: the first one's place, and when it was written. */
+export type ErasedSpan = { seq: number; at: number };
+export const CLAUDE_CODE_SESSION_KEY = "claudeCodeSession:";
 export const CHECKPOINT_TURN_SCAN = 64;
 export const BRAIN_HANDOFF_KEY = "brainHandoff";
 

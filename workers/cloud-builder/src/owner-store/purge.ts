@@ -3,7 +3,7 @@ import { eraseSession, type SessionEraseVerdict } from "./session-purge.js";
 import { readOwnerState } from "./owner-state.js";
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
-import { deleteConversationHistory, eraseStagedTranscripts } from "./history-routes.js";
+import { deleteConversationHistory, dropForgottenSessions, eraseStagedTranscripts } from "./history-routes.js";
 import { eraseDormant } from "./dormant-threads.js";
 import { CLOUD_CHAT_HANDOFF_MODEL_PREFIX } from "../cloud-chat-admission.js";
 import { purgeDispatchArchive } from "./archive-routes.js";
@@ -97,6 +97,7 @@ const readEraseProgress = (ctx: OwnerContext, conversationId: string): SessionEr
 
 const forgetSessionEraseProgress = (ctx: OwnerContext, conversationId: string): void => {
   ctx.storage.kv.delete(SESSION_ERASE_PREFIX + conversationId);
+  dropForgottenSessions(ctx, conversationId);
 };
 
 /** Asks these sessions to erase, at most SESSION_ERASE_CONCURRENCY at a time. */
