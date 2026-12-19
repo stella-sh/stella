@@ -476,6 +476,21 @@ with no id is a bug; read the deployed id and pin it rather than deploying
 past it. Prod was repaired and pinned on 2026-10-08.
 
 
+### Account delivery binding (cloud-builder prod)
+
+Prod cloud-builder binds `ACCOUNT_DELIVERY` to the Worker
+`delivery-2c6c90a1f7f85574` (entrypoint `AccountDelivery`). **Never delete or
+rename that Worker**: Cloudflare refuses a deploy whose service binding names a
+missing Worker, so every cloud-builder deploy and rollback would fail without it.
+`POST /api/account/delivery` answers an empty 204 to everyone unless the
+`ACCOUNT_DELIVERY_DIGESTS` secret (SHA-256 hex of trimmed lowercase emails)
+lists the signed-in, verified account. Only a listed account's call reaches the
+binding, and the route rebuilds the answer itself: exact fields, https origin,
+1 MiB cap, 10 s limit, no upstream headers. Setting or deleting that secret
+restarts cloud-builder, so it goes through the release line like a deploy.
+Deleting the secret makes the route inert at once. Deleting a Stella account
+doesn't touch the other service; remove that account there separately.
+
 ### Test accounts' cloud Claude login (dev only)
 
 `STELLA_TEST_CLAUDE_OAUTH_TOKEN` on `stella-v2-cloud-builder-dev` is a
