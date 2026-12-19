@@ -117,7 +117,8 @@ import { normalizeDrivePath } from "./drive.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
 import { coldReceipts } from '../event-archive.js';
 import { agentInvariants } from "./agent-invariants.js";
-import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
+import { DEVICE_WAIT_JOB, deviceWaitDelay, deviceWaitJobId, deviceWaitScheduled, moveDeviceWait, waitForDevice } from "../device-wait.js";
+import { boundReportText, checkWaitingReports, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resumeWaitingReports, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
   WAITING_FOR_MAX_CHARS,
   helperStoppedText,
@@ -275,11 +276,7 @@ const CONTROL_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 const OUTPUT_FILE_CARD_MAX = 20;
 const DISPATCH_MAX_ATTEMPTS = 3;
 const DISPATCH_RETRY_MS = 15_000;
-const DEVICE_AVAILABILITY_RETRY_MS = 10_000;
 const DEVICE_AVAILABILITY_WAIT_MS = 7 * 24 * 60 * 60_000;
-const DEVICE_AVAILABILITY_RECHECK_MAX_MS = 10 * 60_000;
-const deviceWaitDelay = (retries: number): number =>
-  Math.min(DEVICE_AVAILABILITY_RECHECK_MAX_MS, DEVICE_AVAILABILITY_RETRY_MS * 2 ** Math.min(Math.max(0, retries), 10));
 const DISPATCH_JOB = "agentThreads.dispatch";
 const DEVICE_AVAILABILITY_CODES = new Set<string>([
   "SELECTED_DEVICE_OFFLINE",
@@ -2991,7 +2988,7 @@ const controlAgent = async (
       routed = { outcome: (standing.outcome as AgentControlOutcome | null) ?? "steered" };
     } else if (
       standing?.state === "pending" &&
-      (outboxRetries(ctx.db, input.commandId) ||
+      (outboxRetries(ctx.db, input.commandId, deviceId) ||
         (executor.kind === "cloud" &&
           (RETRY_REASONS.has(errorReason(error)) || (error instanceof RpcError && error.code === "UNAVAILABLE"))))
     ) {
@@ -3004,8 +3001,9 @@ const controlAgent = async (
   return await finishRouting(ctx, input, executor, deviceId, prior, routed);
 };
 
-const outboxRetries = (db: OwnerDbReader, commandId: string): boolean =>
-  db.one<{ id: string }>("SELECT id FROM owner_jobs WHERE id = ?", commandJobId(commandId)) !== null;
+const outboxRetries = (db: OwnerDbReader, commandId: string, deviceId: string | null): boolean =>
+  db.one<{ id: string }>("SELECT id FROM owner_jobs WHERE id = ?", commandJobId(commandId)) !== null ||
+  (deviceId !== null && deviceWaitScheduled(db, deviceId));
 
 const failRouting = (
   ctx: OwnerContext,
@@ -3337,20 +3335,29 @@ const errorReason = (error: unknown): string =>
       ? error.message.slice(0, 200)
       : String(error).slice(0, 200);
 
+/** A command for a computer that is offline joins that computer's shared wait; any other hold keeps its own retry. */
+const retryCommand = (
+  ctx: OwnerContext,
+  commandId: string,
+  deviceId: string | null,
+  hold: Exclude<CommandHold, "stopped">,
+  delay: number,
+): void => {
+  if (hold === "unreachable" && deviceId && !ctx.host.isDeviceOnline(deviceId)) {
+    ctx.jobs.cancel(commandJobId(commandId));
+    waitForDevice(ctx, deviceId);
+    return;
+  }
+  ctx.jobs.schedule(COMMAND_JOB, ctx.now + delay, { messageId: commandId }, { id: commandJobId(commandId) });
+};
+
 const holdCommand = (
   ctx: OwnerContext,
   input: ControlInput,
   deviceId: string | null,
   reason: CommandHold,
 ): void => {
-  if (reason !== "stopped") {
-    ctx.jobs.schedule(
-      COMMAND_JOB,
-      ctx.now + COMMAND_RETRY_MS,
-      { messageId: input.commandId },
-      { id: commandJobId(input.commandId) },
-    );
-  }
+  if (reason !== "stopped") retryCommand(ctx, input.commandId, deviceId, reason, COMMAND_RETRY_MS);
   if (input.kind === "stop") {
     recordAgentChange(
       ctx.db,
@@ -3981,6 +3988,9 @@ const failureOutdated = (db: OwnerDbReader, row: Pick<CommandRow, "command_id" |
     row.command_id,
   ) !== null;
 
+const neverExpires = (row: Pick<CommandRow, "kind" | "command_id" | "source">): boolean =>
+  row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
+
 const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): Promise<void> => {
   if (typeof payload?.messageId !== "string") return;
   const row = ctx.db.one<CommandRow>(
@@ -3992,8 +4002,7 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     dropCommand(ctx, row, SUPERSEDED_REPORT);
     return;
   }
-  const neverExpires = row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
-  if (!neverExpires && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
+  if (!neverExpires(row) && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
     dropCommand(ctx, row, "expired");
     return;
   }
@@ -4025,12 +4034,8 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
   } catch (error) {
     const reason = errorReason(error);
     if (RETRY_REASONS.has(reason) || (error instanceof RpcError && error.code === "UNAVAILABLE")) {
-      ctx.jobs.schedule(
-        COMMAND_JOB,
-        ctx.now + (overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(reason === "device_unreachable" ? "unreachable" : "between_runs", row.attempts)),
-        { messageId: row.command_id },
-        { id: commandJobId(row.command_id) },
-      );
+      const hold = reason === "device_unreachable" ? "unreachable" : "between_runs";
+      retryCommand(ctx, row.command_id, deviceId, hold, overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(hold, row.attempts));
       return;
     }
     dropCommand(ctx, { ...row, attempts: row.attempts + 1 }, reason);
@@ -4041,12 +4046,7 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
       ctx.db.run("UPDATE agent_commands SET outcome = ?, updated_at = ? WHERE command_id = ?", HELD_WHILE_STOPPED, ctx.now, row.command_id);
       return;
     }
-    ctx.jobs.schedule(
-      COMMAND_JOB,
-      ctx.now + (overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(routed.hold, row.attempts)),
-      { messageId: row.command_id },
-      { id: commandJobId(row.command_id) },
-    );
+    retryCommand(ctx, row.command_id, deviceId, routed.hold, overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(routed.hold, row.attempts));
     return;
   }
   if (routed.offeredAttempt !== undefined) {
@@ -4091,7 +4091,59 @@ const flushDeviceCommands = (ctx: OwnerContext, raw: unknown): { scheduled: numb
     ctx.jobs.schedule(COMMAND_JOB, ctx.now + scheduled, { messageId: row.command_id }, { id: commandJobId(row.command_id) });
     scheduled += 1;
   }
+  resumeWaitingReports(ctx, deviceId);
+  ctx.jobs.cancel(deviceWaitJobId(deviceId));
   return { scheduled };
+};
+
+/** The shared check for a computer that is still offline: lets go what expired, changed or moved meanwhile, keeps the rest. */
+const runDeviceWait = (ctx: OwnerContext, payload: { deviceId?: unknown; waits?: unknown }): void => {
+  const deviceId = payload?.deviceId;
+  if (typeof deviceId !== "string") return;
+  if (ctx.host.isDeviceOnline(deviceId)) {
+    flushDeviceCommands(ctx, { deviceId });
+    return;
+  }
+  const current = resolveCurrentDeviceId(ctx.db, deviceId);
+  if (current !== deviceId) {
+    moveDeviceWait(ctx, deviceId, current);
+    return;
+  }
+  let waiting = 0;
+  let released = 0;
+  let newest = 0;
+  for (const row of ctx.db.all<CommandRow>(
+    `SELECT * FROM agent_commands c WHERE state = 'pending' AND COALESCE(outcome, '') <> ?
+        AND NOT EXISTS (SELECT 1 FROM owner_jobs j WHERE j.id = 'devmsg:' || c.command_id)
+      ORDER BY created_at ASC`,
+    HELD_WHILE_STOPPED,
+  )) {
+    const thread = readThread(ctx.db, row.thread_id);
+    const there = thread ? executorDevice(ctx, threadExecutor(thread)) : null;
+    if (there !== deviceId && (there !== null || (row.device_id && resolveCurrentDeviceId(ctx.db, row.device_id) !== deviceId))) continue;
+    const ended =
+      there === null ||
+      (thread!.owner_generation !== null && thread!.owner_generation !== row.owner_generation) ||
+      (!neverExpires(row) && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) ||
+      failureOutdated(ctx.db, row);
+    if (ended) {
+      ctx.jobs.schedule(COMMAND_JOB, ctx.now + released, { messageId: row.command_id }, { id: commandJobId(row.command_id) });
+      released += 1;
+      continue;
+    }
+    waiting += 1;
+    newest = Math.max(newest, row.created_at);
+  }
+  const reports = checkWaitingReports(ctx, deviceId);
+  if (waiting + reports.waiting === 0) return;
+  newest = Math.max(newest, reports.newest);
+  const waits = (typeof payload.waits === "number" ? payload.waits : 0) + 1;
+  ctx.jobs.schedule(
+    DEVICE_WAIT_JOB,
+    ctx.now + (ctx.now - newest >= DEVICE_AVAILABILITY_WAIT_MS ? OVERDUE_REPORT_RETRY_MS : deviceWaitDelay(waits)),
+    { deviceId, waits },
+    { id: deviceWaitJobId(deviceId) },
+  );
 };
 
 type ControlArgs = AgentThreadCalls["agentThreads.control"]["args"];
@@ -7486,6 +7538,10 @@ export const agentThreadsDomain = {
     [COMMAND_JOB]: {
       maxAttempts: 3,
       run: async (ctx, payload) => await runCommand(ctx, payload as { messageId?: unknown }),
+    },
+    [DEVICE_WAIT_JOB]: {
+      maxAttempts: 20,
+      run: async (ctx, payload) => runDeviceWait(ctx, payload as { deviceId?: unknown; waits?: unknown }),
     },
     [MOVED_TURN_CANCEL_JOB]: {
       maxAttempts: 20,

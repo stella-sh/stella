@@ -25,6 +25,7 @@ import { runsAsPiAgent } from "../../cloud-agent-dispatch.js";
 import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent } from "./agent-events.js";
 import { deliverReportToAgent, reportCommandState, SUPERSEDED_REPORT } from "./agent-threads.js";
+import { DEVICE_WAIT_JOB, deviceWaitScheduled, waitForDevice } from "../device-wait.js";
 import { resolveCurrentDeviceId } from "./devices.js";
 import { ackStarter, attemptCredit } from "./starter-debt.js";
 import { object, optional, string } from "../args.js";
@@ -243,6 +244,9 @@ const scheduleDelivery = (
 const auditJobId = (threadId: string, attemptGeneration: number): string =>
   `agent-report-audit:${threadId}:${attemptGeneration}`;
 
+/** Checks fall on whole minutes, so many reports that ended together are checked by one alarm. */
+const auditAt = (at: number): number => Math.ceil(at / 60_000) * 60_000;
+
 const scheduleAudit = (
   db: OwnerDb,
   thread: Pick<ThreadRow, "thread_id" | "attempt_generation">,
@@ -317,7 +321,7 @@ export const deriveAgentReport = (
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
   if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId) ||
       (db.one("SELECT 1 FROM event_archive") && db.one("SELECT 1 FROM agent_report_outbox WHERE report_id = ?", reportId))) return;
-  scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
+  scheduleAudit(db, thread, auditAt(now + REPORT_AUDIT_FIRST_MS), 0, false);
   const outcome = thread.status as AgentReportOutcome;
   fileReport(db, thread, reportId, outcome, reportText(thread, outcome), now);
 };
@@ -809,6 +813,11 @@ const offerToDevice = (
 ): void => {
   const current = readOutbox(ctx.db, row.report_id);
   if (!current || current.attempts !== row.attempts || (current.state !== "pending" && current.state !== "offered")) return;
+  const online = ctx.host.isDeviceOnline(deviceId);
+  // Offered already and not answered: it keeps waiting there, and trying again is not a change to record.
+  const again = current.state === "offered" && current.target_device_id === deviceId;
+  if (!online) waitForDevice(ctx, deviceId);
+  if (again && !online) return;
   ctx.db.run(
     `UPDATE agent_report_outbox SET state = 'offered', target_device_id = ?,
        attempts = attempts + 1, updated_at = ? WHERE report_id = ?`,
@@ -816,7 +825,7 @@ const offerToDevice = (
     ctx.now,
     row.report_id,
   );
-  appendAgentEvent(ctx.db, {
+  if (!again) appendAgentEvent(ctx.db, {
     key: `report_offered:${row.report_id}:${row.attempts + 1}`,
     kind: "report_offered",
     source: "owner:report-outbox",
@@ -831,12 +840,69 @@ const offerToDevice = (
     },
     createdAt: ctx.now,
   });
+  if (!online) return;
   ctx.jobs.schedule(
     AGENT_REPORT_JOB,
     ctx.now + AGENT_REPORT_OFFER_MS,
     { reportId: row.report_id },
     { id: deliveryJobId(row.report_id) },
   );
+};
+
+type WaitingReport = { report_id: string; requester_id: string; created_at: number };
+
+/** Chat reports that wait on a computer's shared wait instead of a retry of their own, oldest first. */
+const waitingReports = (db: OwnerDbReader, where: { deviceId: string } | { conversationId: string }): WaitingReport[] =>
+  db.all<WaitingReport>(
+    `SELECT report_id, requester_id, created_at FROM agent_report_outbox o
+      WHERE ${"deviceId" in where ? "target_device_id = ?" : "target_device_id IS NOT NULL AND requester_id = ?"}
+        AND state = 'offered' AND requester_kind = 'conversation'
+        AND NOT EXISTS (SELECT 1 FROM owner_jobs j WHERE j.id = 'agent-report:' || o.report_id)
+      ORDER BY created_at ASC, report_id ASC`,
+    "deviceId" in where ? where.deviceId : where.conversationId,
+  );
+
+const deliverInOrder = (ctx: Pick<OwnerContext, "jobs" | "now">, reports: readonly { report_id: string }[], from: number): void =>
+  reports.forEach(({ report_id }, index) =>
+    ctx.jobs.schedule(AGENT_REPORT_JOB, from + index, { reportId: report_id }, { id: deliveryJobId(report_id) }),
+  );
+
+/** Reports still waiting under an id this computer had before: all are offered again, to its current one. */
+const reofferReplaced = (ctx: OwnerContext, deviceId: string): WaitingReport[] => {
+  const replaced = ctx.db
+    .all<{ id: string }>(
+      `WITH RECURSIVE replaced(id) AS (
+         SELECT previous_device_id FROM device_successors WHERE device_id = ?
+         UNION SELECT s.previous_device_id FROM device_successors s JOIN replaced r ON s.device_id = r.id
+       ) SELECT id FROM replaced`,
+      deviceId,
+    )
+    .flatMap(({ id }) => waitingReports(ctx.db, { deviceId: id }))
+    .sort((a, b) => a.created_at - b.created_at || (a.report_id < b.report_id ? -1 : 1));
+  deliverInOrder(ctx, replaced, ctx.now);
+  return replaced;
+};
+
+/** While the computer is away its chats may have moved, so each chat's oldest waiting report asks where it goes now. */
+export const checkWaitingReports = (ctx: OwnerContext, deviceId: string): { waiting: number; newest: number } => {
+  const replaced = reofferReplaced(ctx, deviceId);
+  const waiting = waitingReports(ctx.db, { deviceId });
+  const oldest = new Map<string, WaitingReport>();
+  for (const report of waiting) if (!oldest.has(report.requester_id)) oldest.set(report.requester_id, report);
+  deliverInOrder(ctx, [...oldest.values()], ctx.now);
+  return { waiting: waiting.length + replaced.length, newest: Math.max(waiting.at(-1)?.created_at ?? 0, replaced.at(-1)?.created_at ?? 0) };
+};
+
+/** The computer is back and reads its waiting reports itself; unanswered ones are offered again as usual. */
+export const resumeWaitingReports = (ctx: OwnerContext, deviceId: string): void => {
+  reofferReplaced(ctx, deviceId);
+  deliverInOrder(ctx, waitingReports(ctx.db, { deviceId }), ctx.now + AGENT_REPORT_OFFER_MS);
+};
+
+/** A chat that starts a turn may have moved off the computer its reports wait for. */
+export const checkConversationReports = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, conversationId: string): void => {
+  if (!ctx.db.one("SELECT 1 AS found FROM owner_jobs WHERE kind = ? LIMIT 1", DEVICE_WAIT_JOB)) return;
+  deliverInOrder(ctx, waitingReports(ctx.db, { conversationId }).slice(0, 1), ctx.now);
 };
 
 const brainDevice = async (
@@ -907,8 +973,17 @@ const deliverToConversation = async (
       : (readThread(ctx.db, row.thread_id)?.origin_device_id ?? null);
   const device = await brainDevice(ctx, row, sender);
   if (holdFailure(ctx, row)) return;
+  // Once this chat can be reached, what waited for it goes in order: older reports before this one, newer ones after.
+  const reachable = !device || ctx.host.isDeviceOnline(device.deviceId);
+  const others = reachable ? waitingReports(ctx.db, { conversationId: row.requester_id }).filter((report) => report.report_id !== row.report_id) : [];
+  const older = others.filter((report) => report.created_at < row.created_at || (report.created_at === row.created_at && report.report_id < row.report_id));
+  if (older.length > 0) {
+    deliverInOrder(ctx, [...older, row], ctx.now);
+    return;
+  }
   if (device) {
     offerToDevice(ctx, row, device.deviceId, device.epoch);
+    deliverInOrder(ctx, others, ctx.now);
     return;
   }
   const ownerGeneration =
@@ -937,6 +1012,7 @@ const deliverToConversation = async (
     });
   }
   settle(ctx, row, "delivered", "cloud");
+  deliverInOrder(ctx, others, ctx.now);
 };
 
 export const reportCommandSettled = (
@@ -1097,6 +1173,16 @@ const missingReportNote = (
   });
 };
 
+/** Handed over already: an agent's report travels as a command, a chat's waits for its offline computer. Both retry there. */
+const waitsElsewhere = (db: OwnerDbReader, row: OutboxRow): boolean => {
+  if (row.state !== "offered") return false;
+  if (row.requester_kind === "agent") {
+    const command = reportCommandState(db, row.report_id);
+    return command?.state === "pending" || command?.state === "offered";
+  }
+  return row.target_device_id !== null && deviceWaitScheduled(db, row.target_device_id);
+};
+
 const auditReport = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const args = payload as { threadId?: unknown; attemptGeneration?: unknown; checks?: unknown } | null;
   if (typeof args?.threadId !== "string" || typeof args.attemptGeneration !== "number") return;
@@ -1123,14 +1209,14 @@ const auditReport = async (ctx: OwnerContext, payload: unknown): Promise<void> =
     if (reason !== "conversation_gone" && reason !== "superseded") missingReportNote(ctx, thread, row, reason);
     return;
   }
-  if (!ctx.db.one("SELECT 1 AS found FROM owner_jobs WHERE id = ?", deliveryJobId(reportId))) {
+  if (!ctx.db.one("SELECT 1 AS found FROM owner_jobs WHERE id = ?", deliveryJobId(reportId)) && !waitsElsewhere(ctx.db, row)) {
     scheduleDelivery(ctx.db, reportId, ctx.now);
   }
   if (checks + 1 >= REPORT_AUDIT_CHECKS_MAX) return;
   scheduleAudit(
     ctx.db,
     thread,
-    ctx.now + Math.min(REPORT_AUDIT_MAX_MS, REPORT_AUDIT_FIRST_MS * 2 ** (checks + 1)),
+    auditAt(ctx.now + Math.min(REPORT_AUDIT_MAX_MS, REPORT_AUDIT_FIRST_MS * 2 ** (checks + 1))),
     checks + 1,
     true,
   );
