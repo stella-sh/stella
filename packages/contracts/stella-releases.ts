@@ -217,7 +217,153 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-19",
+    release: 121,
+    title: "Quieter test copies on Windows",
+    summary: "On Windows, black console windows no longer flash while Stella tries out a change to herself in a test copy.",
+    tags: ["Fixes"],
+    highlights: ["On Windows, black console windows no longer flash while Stella tries out a change to herself in a test copy.", "A test copy now closes when the task that opened it ends."],
+    translations: {
+      es: {
+        title: "Copias de prueba más discretas en Windows",
+        summary: "En Windows, ya no parpadean ventanas negras de consola mientras Stella prueba un cambio en sí misma en una copia de prueba.",
+        highlights: ["En Windows, ya no parpadean ventanas negras de consola mientras Stella prueba un cambio en sí misma en una copia de prueba.", "Una copia de prueba ahora se cierra cuando termina la tarea que la abrió."],
+      },
+      fr: {
+        title: "Des copies de test plus discrètes sous Windows",
+        summary: "Sous Windows, des fenêtres de console noires n’apparaissent plus par à-coups pendant que Stella essaie une modification d’elle-même dans une copie de test.",
+        highlights: ["Sous Windows, des fenêtres de console noires n’apparaissent plus par à-coups pendant que Stella essaie une modification d’elle-même dans une copie de test.", "Une copie de test se ferme désormais quand la tâche qui l’a ouverte se termine."],
+      },
+      de: {
+        title: "Ruhigere Testkopien unter Windows",
+        summary: "Unter Windows blitzen keine schwarzen Konsolenfenster mehr auf, während Stella eine Änderung an sich selbst in einer Testkopie ausprobiert.",
+        highlights: ["Unter Windows blitzen keine schwarzen Konsolenfenster mehr auf, während Stella eine Änderung an sich selbst in einer Testkopie ausprobiert.", "Eine Testkopie schließt sich jetzt, wenn die Aufgabe endet, die sie geöffnet hat."],
+      },
+      it: {
+        title: "Copie di prova più discrete su Windows",
+        summary: "Su Windows non lampeggiano più finestre nere della console mentre Stella prova una modifica a sé stessa in una copia di prova.",
+        highlights: ["Su Windows non lampeggiano più finestre nere della console mentre Stella prova una modifica a sé stessa in una copia di prova.", "Una copia di prova ora si chiude quando termina l’attività che l’ha aperta."],
+      },
+      pt: {
+        title: "Cópias de teste mais discretas no Windows",
+        summary: "No Windows, janelas pretas do console não piscam mais enquanto a Stella testa uma mudança nela mesma em uma cópia de teste.",
+        highlights: ["No Windows, janelas pretas do console não piscam mais enquanto a Stella testa uma mudança nela mesma em uma cópia de teste.", "Uma cópia de teste agora se fecha quando a tarefa que a abriu termina."],
+      },
+      nl: {
+        title: "Rustigere testkopieën op Windows",
+        summary: "Op Windows flitsen er geen zwarte consolevensters meer voorbij terwijl Stella een wijziging aan zichzelf uitprobeert in een testkopie.",
+        highlights: ["Op Windows flitsen er geen zwarte consolevensters meer voorbij terwijl Stella een wijziging aan zichzelf uitprobeert in een testkopie.", "Een testkopie sluit nu wanneer de taak eindigt die hem heeft geopend."],
+      },
+      ru: {
+        title: "Более незаметные тестовые копии в Windows",
+        summary: "В Windows больше не мелькают чёрные окна консоли, пока Stella пробует изменение самой себя в тестовой копии.",
+        highlights: ["В Windows больше не мелькают чёрные окна консоли, пока Stella пробует изменение самой себя в тестовой копии.", "Тестовая копия теперь закрывается, когда завершается открывшая её задача."],
+      },
+      ja: {
+        title: "Windows のテスト用コピーが静かに",
+        summary: "Windows で、Stella が自分自身への変更をテスト用コピーで試しているときに、黒いコンソール画面がちらつかなくなりました。",
+        highlights: ["Windows で、Stella が自分自身への変更をテスト用コピーで試しているときに、黒いコンソール画面がちらつかなくなりました。", "テスト用コピーは、それを開いたタスクが終わると閉じるようになりました。"],
+      },
+      "zh-Hans": {
+        title: "Windows 上的测试副本更安静",
+        summary: "在 Windows 上，Stella 在测试副本中试用对自身的更改时，不再闪现黑色控制台窗口。",
+        highlights: ["在 Windows 上，Stella 在测试副本中试用对自身的更改时，不再闪现黑色控制台窗口。", "测试副本现在会在打开它的任务结束时关闭。"],
+      },
+      "zh-Hant": {
+        title: "Windows 上的測試副本更安靜",
+        summary: "在 Windows 上，Stella 在測試副本中試用對自身的變更時，不再閃現黑色主控台視窗。",
+        highlights: ["在 Windows 上，Stella 在測試副本中試用對自身的變更時，不再閃現黑色主控台視窗。", "測試副本現在會在開啟它的工作結束時關閉。"],
+      },
+      ko: {
+        title: "Windows에서 더 조용해진 테스트 사본",
+        summary: "Windows에서 Stella가 자신에 대한 변경 사항을 테스트 사본에서 시험하는 동안 검은 콘솔 창이 더 이상 깜박이지 않습니다.",
+        highlights: ["Windows에서 Stella가 자신에 대한 변경 사항을 테스트 사본에서 시험하는 동안 검은 콘솔 창이 더 이상 깜박이지 않습니다.", "이제 테스트 사본은 그것을 연 작업이 끝나면 닫힙니다."],
+      },
+      pl: {
+        title: "Spokojniejsze kopie testowe w systemie Windows",
+        summary: "W systemie Windows nie migają już czarne okna konsoli, gdy Stella wypróbowuje zmianę w samej sobie w kopii testowej.",
+        highlights: ["W systemie Windows nie migają już czarne okna konsoli, gdy Stella wypróbowuje zmianę w samej sobie w kopii testowej.", "Kopia testowa zamyka się teraz, gdy kończy się zadanie, które ją otworzyło."],
+      },
+      sv: {
+        title: "Lugnare testkopior på Windows",
+        summary: "På Windows blinkar det inte längre förbi svarta konsolfönster medan Stella provar en ändring av sig själv i en testkopia.",
+        highlights: ["På Windows blinkar det inte längre förbi svarta konsolfönster medan Stella provar en ändring av sig själv i en testkopia.", "En testkopia stängs nu när uppgiften som öppnade den är klar."],
+      },
+      nb: {
+        title: "Roligere testkopier på Windows",
+        summary: "På Windows blinker det ikke lenger svarte konsollvinduer mens Stella prøver ut en endring av seg selv i en testkopi.",
+        highlights: ["På Windows blinker det ikke lenger svarte konsollvinduer mens Stella prøver ut en endring av seg selv i en testkopi.", "En testkopi lukkes nå når oppgaven som åpnet den, er ferdig."],
+      },
+      da: {
+        title: "Roligere testkopier på Windows",
+        summary: "På Windows blinker der ikke længere sorte konsolvinduer, mens Stella afprøver en ændring af sig selv i en testkopi.",
+        highlights: ["På Windows blinker der ikke længere sorte konsolvinduer, mens Stella afprøver en ændring af sig selv i en testkopi.", "En testkopi lukker nu, når den opgave, der åbnede den, slutter."],
+      },
+      fi: {
+        title: "Huomaamattomammat testikopiot Windowsissa",
+        summary: "Windowsissa mustat konsoli-ikkunat eivät enää välähtele, kun Stella kokeilee itseensä tehtävää muutosta testikopiossa.",
+        highlights: ["Windowsissa mustat konsoli-ikkunat eivät enää välähtele, kun Stella kokeilee itseensä tehtävää muutosta testikopiossa.", "Testikopio sulkeutuu nyt, kun sen avannut tehtävä päättyy."],
+      },
+      cs: {
+        title: "Klidnější testovací kopie ve Windows",
+        summary: "Ve Windows už neproblikávají černá okna konzole, když Stella zkouší změnu sebe sama v testovací kopii.",
+        highlights: ["Ve Windows už neproblikávají černá okna konzole, když Stella zkouší změnu sebe sama v testovací kopii.", "Testovací kopie se teď zavře, když skončí úkol, který ji otevřel."],
+      },
+      el: {
+        title: "Πιο διακριτικά δοκιμαστικά αντίγραφα στα Windows",
+        summary: "Στα Windows δεν αναβοσβήνουν πλέον μαύρα παράθυρα κονσόλας όσο η Stella δοκιμάζει μια αλλαγή στον εαυτό της σε δοκιμαστικό αντίγραφο.",
+        highlights: ["Στα Windows δεν αναβοσβήνουν πλέον μαύρα παράθυρα κονσόλας όσο η Stella δοκιμάζει μια αλλαγή στον εαυτό της σε δοκιμαστικό αντίγραφο.", "Ένα δοκιμαστικό αντίγραφο κλείνει πλέον όταν τελειώνει η εργασία που το άνοιξε."],
+      },
+      tr: {
+        title: "Windows’ta daha sessiz test kopyaları",
+        summary: "Windows’ta Stella kendisiyle ilgili bir değişikliği test kopyasında denerken artık siyah konsol pencereleri yanıp sönmüyor.",
+        highlights: ["Windows’ta Stella kendisiyle ilgili bir değişikliği test kopyasında denerken artık siyah konsol pencereleri yanıp sönmüyor.", "Test kopyası artık onu açan görev bitince kapanıyor."],
+      },
+      ro: {
+        title: "Copii de test mai discrete pe Windows",
+        summary: "Pe Windows nu mai clipesc ferestre negre de consolă în timp ce Stella încearcă o modificare a ei într-o copie de test.",
+        highlights: ["Pe Windows nu mai clipesc ferestre negre de consolă în timp ce Stella încearcă o modificare a ei într-o copie de test.", "O copie de test se închide acum când se termină sarcina care a deschis-o."],
+      },
+      hu: {
+        title: "Csendesebb tesztpéldányok Windowson",
+        summary: "Windowson már nem villannak fel fekete konzolablakok, miközben a Stella egy saját magán végzett módosítást próbál ki egy tesztpéldányban.",
+        highlights: ["Windowson már nem villannak fel fekete konzolablakok, miközben a Stella egy saját magán végzett módosítást próbál ki egy tesztpéldányban.", "A tesztpéldány mostantól bezárul, amikor az azt megnyitó feladat véget ér."],
+      },
+      ar: {
+        title: "نسخ تجريبية أهدأ على Windows",
+        summary: "على Windows، لم تعد نوافذ وحدة التحكم السوداء تومض أثناء تجربة Stella لتغيير على نفسها في نسخة تجريبية.",
+        highlights: ["على Windows، لم تعد نوافذ وحدة التحكم السوداء تومض أثناء تجربة Stella لتغيير على نفسها في نسخة تجريبية.", "تُغلق النسخة التجريبية الآن عند انتهاء المهمة التي فتحتها."],
+      },
+      he: {
+        title: "עותקי בדיקה שקטים יותר ב-Windows",
+        summary: "ב-Windows, חלונות מסוף שחורים כבר לא מהבהבים בזמן ש-Stella מנסה שינוי בעצמה בעותק בדיקה.",
+        highlights: ["ב-Windows, חלונות מסוף שחורים כבר לא מהבהבים בזמן ש-Stella מנסה שינוי בעצמה בעותק בדיקה.", "עותק בדיקה נסגר עכשיו כשהמשימה שפתחה אותו מסתיימת."],
+      },
+      hi: {
+        title: "Windows पर टेस्ट कॉपी अब ज़्यादा शांत",
+        summary: "Windows पर, जब Stella टेस्ट कॉपी में खुद में किया गया कोई बदलाव आज़माती है, तब काली कंसोल विंडो अब बार-बार नहीं चमकतीं।",
+        highlights: ["Windows पर, जब Stella टेस्ट कॉपी में खुद में किया गया कोई बदलाव आज़माती है, तब काली कंसोल विंडो अब बार-बार नहीं चमकतीं।", "टेस्ट कॉपी अब उसे खोलने वाला टास्क खत्म होने पर बंद हो जाती है।"],
+      },
+      id: {
+        title: "Salinan uji yang lebih tenang di Windows",
+        summary: "Di Windows, jendela konsol hitam tidak lagi berkedip saat Stella mencoba perubahan pada dirinya sendiri di salinan uji.",
+        highlights: ["Di Windows, jendela konsol hitam tidak lagi berkedip saat Stella mencoba perubahan pada dirinya sendiri di salinan uji.", "Salinan uji kini tertutup saat tugas yang membukanya selesai."],
+      },
+      th: {
+        title: "สำเนาทดสอบบน Windows ที่ไม่รบกวน",
+        summary: "บน Windows หน้าต่างคอนโซลสีดำจะไม่กะพริบขึ้นมาอีกขณะที่ Stella ลองการเปลี่ยนแปลงของตัวเองในสำเนาทดสอบ",
+        highlights: ["บน Windows หน้าต่างคอนโซลสีดำจะไม่กะพริบขึ้นมาอีกขณะที่ Stella ลองการเปลี่ยนแปลงของตัวเองในสำเนาทดสอบ", "ตอนนี้สำเนาทดสอบจะปิดเมื่องานที่เปิดมันสิ้นสุดลง"],
+      },
+      vi: {
+        title: "Bản thử nghiệm yên tĩnh hơn trên Windows",
+        summary: "Trên Windows, các cửa sổ dòng lệnh màu đen không còn nhấp nháy khi Stella thử một thay đổi của chính mình trong bản thử nghiệm.",
+        highlights: ["Trên Windows, các cửa sổ dòng lệnh màu đen không còn nhấp nháy khi Stella thử một thay đổi của chính mình trong bản thử nghiệm.", "Bản thử nghiệm giờ sẽ đóng khi tác vụ đã mở nó kết thúc."],
+      },
+    },
+  },
+  {
+    date: "2026-12-19",
     release: 120,
+    at: "2026-12-19T03:42:02.636Z",
     title: "A simpler account menu",
     summary: "Your Stella plan now sits right next to its name in the account menu, and adding another AI account is one clear row.",
     tags: ["Improvements", "Fixes"],
