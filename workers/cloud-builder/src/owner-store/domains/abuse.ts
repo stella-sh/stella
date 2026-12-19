@@ -20,7 +20,7 @@ import { ownerModeEnabled } from "../../selfhost/owner-mode.js";
 import { dollarsToMicroCents } from "@stella/model-catalog/pricing";
 import { waitUntil } from "cloudflare:workers";
 import { log } from "../../build-session/shared/keys.js";
-import { readPrimaryOrReplica, type D1Reader } from "../../d1-replica.js";
+import { readFreshPrimaryOrReplica, type D1Reader } from "../../d1-replica.js";
 import { retryIdempotentD1 } from "../../patient-d1.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerPurgeMode } from "../registry.js";
@@ -457,7 +457,10 @@ type SybilPressure =
 
 type SybilKind = "device" | "hosting_ip";
 
-/** Counts only, so a read replica answers when the primary is stuck; a copy seconds behind can miss a sighting or two. */
+/** A replica's counts can miss sightings newer than its copy, so only a copy this fresh answers for the primary. */
+const SYBIL_REPLICA_MAX_LAG_MS = 2 * 60_000;
+
+/** Counts only, so a fresh read replica answers when the primary is stuck; it can miss a sighting or two from its lag. */
 const evaluateSybilPressure = async (
   database: D1Database,
   readers: Cloudflare.Env["D1_REPLICA_READERS"] | undefined,
@@ -490,11 +493,18 @@ const evaluateSybilPressure = async (
       statement: (db) => query(db, "hosting_ip", ipHash, DAY_MS, SYBIL_HOSTING_CHALLENGE_COUNT),
     });
   }
-  const read = async (db: D1Reader) =>
-    await db.batch<{ n: number }>(checks.map((entry) => entry.statement(db)));
-  const results = readers
-    ? await readPrimaryOrReplica("sybil-pressure", { DB: database, D1_REPLICA_READERS: readers }, read)
-    : await read(database);
+  const statements = (db: D1Reader) => checks.map((entry) => entry.statement(db));
+  const primary = retryIdempotentD1(async () => await database.batch<{ n: number }>(statements(database)));
+  const results: D1Result<{ n: number }>[] = readers
+    ? await readFreshPrimaryOrReplica(
+        "sybil-pressure",
+        { DB: database, D1_REPLICA_READERS: readers },
+        SYBIL_REPLICA_MAX_LAG_MS,
+        primary,
+        statements,
+        (replica) => replica as D1Result<{ n: number }>[],
+      )
+    : await primary;
   const owners = new Map(
     checks.map((entry, index) => [entry.check, Number(results[index]?.results[0]?.n ?? 0) + 1]),
   );

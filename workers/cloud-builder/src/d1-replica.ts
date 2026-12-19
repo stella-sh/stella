@@ -143,6 +143,27 @@ export const primaryOrReplica = async <T>(
   return answer.value;
 };
 
+/** The newest sign-in write a copy holds. Production signs people in all the time, so a copy whose newest one is old is behind. */
+export const REPLICA_NEWEST_WRITE_SQL = 'SELECT max("lastRequest") AS at FROM "rateLimit"';
+
+/**
+ * `query` on the primary (retried by `primary`), or on a replica that is at most `maxLagMs` behind once the primary
+ * has failed or been silent for a second. A staler copy leaves the answer to the primary.
+ */
+export const readFreshPrimaryOrReplica = async <T>(
+  read: string,
+  env: ReplicaEnv,
+  maxLagMs: number,
+  primary: Promise<T>,
+  query: (db: D1Reader) => D1PreparedStatement[],
+  answer: (results: D1Result[]) => T,
+): Promise<T> =>
+  await primaryOrReplica(read, env, primary, async (db) => {
+    const [newest, ...results] = await db.batch([db.prepare(REPLICA_NEWEST_WRITE_SQL), ...query(db)]);
+    const at = (newest?.results?.[0] as { at?: unknown } | undefined)?.at;
+    return typeof at === "number" && Date.now() - at <= maxLagMs ? answer(results) : null;
+  });
+
 export const readPrimaryOrReplica = async <T>(
   read: string,
   env: ReplicaEnv & { DB: D1Database },

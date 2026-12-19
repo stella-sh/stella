@@ -1,7 +1,7 @@
 import { makeSignature, symmetricDecrypt, type SecretConfig } from "better-auth/crypto";
 import { importJWK, SignJWT } from "jose";
 import { bearerCredential } from "../../../shared/bearer.js";
-import { primaryOrReplica, type D1Reader } from "../d1-replica.js";
+import { primaryOrReplica, REPLICA_NEWEST_WRITE_SQL, type D1Reader } from "../d1-replica.js";
 import type { BetterAuthKeys } from "../secret-rotation.js";
 import { ownerModeRefusesAuthPath } from "../selfhost/owner-mode.js";
 import {
@@ -12,7 +12,7 @@ import {
   STELLA_JWT_TTL_SECONDS,
   stellaJwtClaims,
 } from "./config.js";
-import { REPLICA_NEWEST_WRITE_SQL, replicaSessionLive } from "./replica-session.js";
+import { replicaSessionLive } from "./replica-session.js";
 import { hybridSessionSigner, signHybridSessionJwt } from "./session-jwt.js";
 
 const SESSION_EXPIRES_IN_MS = SESSION_EXPIRES_IN_SECONDS * 1000;
