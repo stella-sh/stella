@@ -961,6 +961,16 @@ export type RegionLimits = {
   note(hosts: readonly string[], until: number): void;
 };
 const REGION_LIMIT_HOLD_MS = 6 * 60 * 60_000;
+/**
+ * Meta's Restricted Territories (Meta Model API Model Designation and Geographic Use Policy, last updated
+ * 2026-12-17, https://dev.meta.ai/legal/geographic-use-policy, read 2026-12-19): Afghanistan, Belarus,
+ * Cambodia, China with Hong Kong and Macau, Cuba, Eritrea, Ethiopia, Haiti, Iran, Iraq, Libya, Myanmar,
+ * Nicaragua, North Korea, Pakistan, Russia, Somalia, Syria, Venezuela, Western Sahara, and all of Ukraine
+ * (its restricted Crimea, Donetsk and Luhansk can't be told apart by country).
+ */
+const META_RESTRICTED = new Set(
+  "AF BY KH CN HK MO CU ER ET HT IR IQ LY MM NI KP PK RU SO SY UA VE EH".split(" "),
+);
 const isRegionRefusal = (status: number | null, detail: string | undefined): boolean =>
   status === 403 && /not available in your region/iu.test(detail ?? "");
 
@@ -2018,6 +2028,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<LedgerSettleResult | null> => {
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
+      // Desktop calls a host served to someone in a place on its own restricted list (Meta's Restricted
+      // Territories), counted by country and data centre only: no owner, trace or address.
+      if (outcome === "succeeded" && served.provider === "meta" && callerCountry !== null && META_RESTRICTED.has(callerCountry)) {
+        console.warn(
+          JSON.stringify({
+            event: "managed_restricted_country_served",
+            host: served.provider,
+            model: served.route.resolvedModel,
+            callerCountry,
+            callerColo,
+          }),
+        );
+      }
       if (regionRefusedBy.length > 0 || regionSkipped.length > 0) {
         try {
           const answered = outcome === "succeeded";
