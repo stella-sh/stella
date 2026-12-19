@@ -1,3 +1,4 @@
+import { readPrimaryOrReplica, type D1Reader } from "../d1-replica.js";
 import { patientD1, SharedRead } from "../patient-d1.js";
 import type { GatewayModelPrice } from "@stella/contracts/gateway/usage";
 import { listManagedModelIds } from "@stella/model-catalog/model";
@@ -231,16 +232,24 @@ type StoredPrice = {
 
 const sharedPrices = new SharedRead<ManagedModelPrices>(PRICES_CACHE_MS);
 
-export const readManagedModelPrices = async (env: Pick<Cloudflare.Env, "DB">): Promise<ManagedModelPrices> =>
+type PricesEnv = Pick<Cloudflare.Env, "DB"> & Partial<Pick<Cloudflare.Env, "D1_REPLICA_READERS">>;
+
+export const readManagedModelPrices = async (env: PricesEnv): Promise<ManagedModelPrices> =>
   await sharedPrices.read(() => loadManagedModelPrices(env));
 
-async function loadManagedModelPrices(env: Pick<Cloudflare.Env, "DB">): Promise<ManagedModelPrices> {
+async function loadManagedModelPrices(env: PricesEnv): Promise<ManagedModelPrices> {
   const db = patientD1(database(env));
-  const read = () =>
-    db.prepare(
-      `SELECT model, input_per_million_usd, output_per_million_usd, cache_read_per_million_usd,
-         cache_write_per_million_usd, reasoning_per_million_usd, synced_at FROM model_prices`,
-    ).all<StoredPrice>();
+  const query = async (reader: D1Reader) =>
+    await reader
+      .prepare(
+        `SELECT model, input_per_million_usd, output_per_million_usd, cache_read_per_million_usd,
+           cache_write_per_million_usd, reasoning_per_million_usd, synced_at FROM model_prices`,
+      )
+      .all<StoredPrice>();
+  // Prices change a few times a day, so a replica's copy serves while D1 holds the primary.
+  const readers = env.D1_REPLICA_READERS;
+  const read = async () =>
+    readers ? await readPrimaryOrReplica("model-prices", { DB: db, D1_REPLICA_READERS: readers }, query) : await query(db);
   let { results } = await read();
   if (results.length === 0) {
     await syncModelPrices(env).catch((error: unknown) => console.error("[prices] first sync failed", error));

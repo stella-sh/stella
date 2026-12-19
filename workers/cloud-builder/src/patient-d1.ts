@@ -77,6 +77,26 @@ class PatientDatabase {
 }
 
 /**
+ * Runs D1 work that gives the same result however often it runs (reads, upserts, guarded updates) again while D1
+ * says it is overloaded, for up to `giveUpAfterMs`. Whether a refused statement ran doesn't matter for such work.
+ */
+export const retryIdempotentD1 = async <T>(run: () => Promise<T>, giveUpAfterMs = GIVE_UP_AFTER_MS): Promise<T> => {
+  const startedAt = Date.now();
+  for (let refused = 0; ; refused += 1) {
+    try {
+      const result = await run();
+      if (refused > 0) log("info", "d1_overload_outlasted", { refused, ms: Date.now() - startedAt, idempotent: true });
+      return result;
+    } catch (error) {
+      const left = giveUpAfterMs - (Date.now() - startedAt);
+      const base = RETRY_WAITS_MS[Math.min(refused, RETRY_WAITS_MS.length - 1)]!;
+      if (!(error instanceof Error && error.message.includes("D1 DB is overloaded")) || left <= 0) throw error;
+      await sleep(Math.min(left, base * (0.75 + Math.random() / 2)));
+    }
+  }
+};
+
+/**
  * D1 for one request, whose SELECTs are asked again while D1 refuses them for having queued too long: once an
  * hour Cloudflare has held every query to a database for tens of seconds, then refused new ones until it let go.
  */

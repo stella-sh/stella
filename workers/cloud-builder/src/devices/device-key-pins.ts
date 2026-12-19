@@ -10,6 +10,10 @@ import {
   type VerifiedDeviceKey,
 } from "@stella/contracts/gateway/dpop";
 import { log } from "../build-session/shared/keys.js";
+import { REPLICA_NEWEST_WRITE_SQL } from "../auth/replica-session.js";
+import { primaryOrReplica, type D1Reader } from "../d1-replica.js";
+import { retryIdempotentD1 } from "../patient-d1.js";
+import { waitUntil } from "cloudflare:workers";
 
 export type DeviceKeyAdmission =
   | { ok: true; pqKeyHash?: string }
@@ -56,10 +60,9 @@ export const clearConfirmedPinCache = (): void => {
   confirmedPinCache.clear();
 };
 
-const pinOf = (db: D1Database, hash: string) =>
-  db
-    .prepare("SELECT alg, public_key, bound_at, confirmed_at FROM device_pq_keys WHERE device_key_hash = ?")
-    .bind(hash);
+const PIN_SQL = "SELECT alg, public_key, bound_at, confirmed_at FROM device_pq_keys WHERE device_key_hash = ?";
+
+const pinOf = (db: D1Database, hash: string) => db.prepare(PIN_SQL).bind(hash);
 
 const hybridKeyOf = async (
   key: VerifiedDeviceKey,
@@ -77,16 +80,23 @@ const hybridKeyOf = async (
   return { publicKey: base64UrlEncode(raw), pqKeyHash: devicePqKeyHash(raw) };
 };
 
+export type DeviceKeyReplicas = Partial<Pick<Cloudflare.Env, "D1_REPLICA_READERS">>;
+
 /**
  * The per-device ratchet: the first hybrid key a device proves with is pinned to its classical
  * identity. The pin is tentative until the same key proves again `DEVICE_PQ_PIN_CONFIRM_AFTER_MS`
  * later; a classical proof while it is tentative is a rollback to a build without hybrid keys and
  * releases it. Once confirmed, only hybrid proofs with that exact key are admitted.
+ *
+ * With `replicas`, a D1 read replica answers when the primary has failed or been silent for a second
+ * (D1 can hold every query to a database for tens of seconds), but only what a lagging copy can't get
+ * wrong; the primary's own work carries on and still pins or confirms the key when it gets through.
  */
 export const admitDeviceKey = async (
   db: D1Database | undefined,
   key: VerifiedDeviceKey,
   now: number,
+  replicas?: DeviceKeyReplicas,
 ): Promise<DeviceKeyAdmission> => {
   const hybrid = key.hybrid ? await hybridKeyOf(key) : null;
   if (key.hybrid && !hybrid) return { ok: false, reason: "key_mismatch" };
@@ -99,28 +109,97 @@ export const admitDeviceKey = async (
     }
     return { ok: true, pqKeyHash: cachedConfirmed.pqKeyHash };
   }
+  const primary = admitOnPrimary(db, key, hybrid, now);
+  const readers = replicas?.D1_REPLICA_READERS;
+  if (!readers) return await primary;
+  // If a replica answers, the primary still pins or confirms the key once it gets through; nobody waits on that.
+  waitUntil(
+    primary
+      .catch(async () => {
+        await retryIdempotentD1(
+          async () =>
+            key.hybrid && hybrid ? await pinHybrid(db, key, hybrid, now) : await releaseTentativePin(db, key.deviceKeyHash),
+          PIN_WRITE_GIVE_UP_AFTER_MS,
+        );
+      })
+      .catch((error: unknown) =>
+        log("info", "device_key_pin_write_failed", { message: error instanceof Error ? error.message : String(error) }),
+      ),
+  );
+  return await primaryOrReplica("device-key-pin", { DB: db, D1_REPLICA_READERS: readers }, primary, (reader) => admitOnReplica(reader, key, hybrid));
+};
+
+const cacheIfConfirmed = (hash: string, pinned: PinRow): void => {
+  if (pinned.confirmed_at === null) return;
+  try {
+    cacheConfirmedPin(hash, {
+      alg: pinned.alg,
+      publicKey: pinned.public_key,
+      pqKeyHash: devicePqKeyHash(base64UrlDecode(pinned.public_key)),
+    });
+  } catch {
+    // Ignore malformed legacy row; still refuse downgrade.
+  }
+};
+
+/** How long a pin or release a replica admitted keeps trying to reach the primary once the first try gave up. */
+const PIN_WRITE_GIVE_UP_AFTER_MS = 60_000;
+
+/** Pins are stamped by other isolates' clocks. */
+const PIN_CLOCK_MARGIN_MS = 60_000;
+
+/** A pin confirmed after the copy's newest write could be missed, so only a copy this fresh may admit a device. */
+const PIN_REPLICA_MAX_LAG_MS = 2 * 60_000;
+
+/**
+ * What a replica may decide. A confirmed pin never changes, so it decides alone. A device with no pin, or
+ * one proving the key it is pinned to, is admitted; pinning and confirming wait for the primary. A classical
+ * proof releases a tentative pin too young to have been confirmed anywhere yet. Refusing a key that differs
+ * from a tentative pin is left to the primary, since the copy may be behind.
+ */
+const admitOnReplica = async (
+  reader: D1Reader,
+  key: VerifiedDeviceKey,
+  hybrid: { publicKey: string; pqKeyHash: string } | null,
+): Promise<DeviceKeyAdmission | null> => {
+  const [pin, newest] = await reader.batch([
+    reader.prepare(PIN_SQL).bind(key.deviceKeyHash),
+    reader.prepare(REPLICA_NEWEST_WRITE_SQL),
+  ]);
+  const newestWriteAt = (newest?.results?.[0] as { at?: unknown } | undefined)?.at;
+  if (typeof newestWriteAt !== "number" || Date.now() - newestWriteAt > PIN_REPLICA_MAX_LAG_MS) return null;
+  const pinned = (pin?.results?.[0] ?? null) as PinRow | null;
+  if (pinned) cacheIfConfirmed(key.deviceKeyHash, pinned);
   if (!key.hybrid || !hybrid) {
-    const pinned = await pinOf(db, key.deviceKeyHash).first<PinRow>();
+    if (!pinned) return { ok: true };
+    if (pinned.confirmed_at !== null) return { ok: false, reason: "downgrade" };
+    return Date.now() - pinned.bound_at < DEVICE_PQ_PIN_CONFIRM_AFTER_MS - PIN_CLOCK_MARGIN_MS ? { ok: true } : null;
+  }
+  if (!pinned || (pinned.alg === key.hybrid.alg && pinned.public_key === hybrid.publicKey)) {
+    return { ok: true, pqKeyHash: hybrid.pqKeyHash };
+  }
+  return pinned.confirmed_at !== null ? { ok: false, reason: "key_mismatch" } : null;
+};
+
+/** Every statement here can run twice with the same outcome, so a refusal is asked again. */
+const admitOnPrimary = async (
+  db: D1Database,
+  key: VerifiedDeviceKey,
+  hybrid: { publicKey: string; pqKeyHash: string } | null,
+  now: number,
+): Promise<DeviceKeyAdmission> => {
+  if (!key.hybrid || !hybrid) {
+    const pinned = await retryIdempotentD1(() => pinOf(db, key.deviceKeyHash).first<PinRow>());
     if (!pinned) return { ok: true };
     if (pinned.confirmed_at !== null) {
-      try {
-        cacheConfirmedPin(key.deviceKeyHash, {
-          alg: pinned.alg,
-          publicKey: pinned.public_key,
-          pqKeyHash: devicePqKeyHash(base64UrlDecode(pinned.public_key)),
-        });
-      } catch {
-        // Ignore malformed legacy row; still refuse downgrade.
-      }
+      cacheIfConfirmed(key.deviceKeyHash, pinned);
       return { ok: false, reason: "downgrade" };
     }
-    const released = await db
-      .prepare("DELETE FROM device_pq_keys WHERE device_key_hash = ? AND confirmed_at IS NULL")
-      .bind(key.deviceKeyHash)
-      .run();
+    const released = await retryIdempotentD1(() => releaseTentativePin(db, key.deviceKeyHash));
     if ((released.meta?.changes ?? 0) === 0) {
-      // Confirmed by a hybrid proof in the meantime.
-      return { ok: false, reason: "downgrade" };
+      // Confirmed by a hybrid proof in the meantime, or released by an earlier try of this one.
+      const still = await retryIdempotentD1(() => pinOf(db, key.deviceKeyHash).first<PinRow>());
+      if (still) return { ok: false, reason: "downgrade" };
     }
     log("info", "device_key_pin_released", {
       deviceKeyHash: key.deviceKeyHash.slice(0, 12),
@@ -128,32 +207,10 @@ export const admitDeviceKey = async (
     });
     return { ok: true };
   }
-  const [, , read] = await db.batch<PinRow>([
-    db
-      .prepare(
-        `INSERT INTO device_pq_keys (device_key_hash, alg, public_key, bound_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (device_key_hash) DO NOTHING`,
-      )
-      .bind(key.deviceKeyHash, key.hybrid.alg, hybrid.publicKey, now),
-    db
-      .prepare(
-        `UPDATE device_pq_keys SET confirmed_at = ?
-         WHERE device_key_hash = ? AND alg = ? AND public_key = ? AND confirmed_at IS NULL AND bound_at <= ?`,
-      )
-      .bind(now, key.deviceKeyHash, key.hybrid.alg, hybrid.publicKey, now - DEVICE_PQ_PIN_CONFIRM_AFTER_MS),
-    pinOf(db, key.deviceKeyHash),
-  ]);
+  const [, , read] = await retryIdempotentD1(() => pinHybrid(db, key, hybrid, now));
   const pinned = read?.results?.[0];
   if (!pinned || pinned.alg !== key.hybrid.alg || pinned.public_key !== hybrid.publicKey) {
-    if (pinned && pinned.confirmed_at !== null) {
-      try {
-        cacheConfirmedPin(key.deviceKeyHash, {
-          alg: pinned.alg,
-          publicKey: pinned.public_key,
-          pqKeyHash: devicePqKeyHash(base64UrlDecode(pinned.public_key)),
-        });
-      } catch {}
-    }
+    if (pinned) cacheIfConfirmed(key.deviceKeyHash, pinned);
     return { ok: false, reason: "key_mismatch" };
   }
   if (pinned.confirmed_at !== null) {
@@ -164,4 +221,33 @@ export const admitDeviceKey = async (
     });
   }
   return { ok: true, pqKeyHash: hybrid.pqKeyHash };
+};
+
+const releaseTentativePin = async (db: D1Database, hash: string) =>
+  await db.prepare("DELETE FROM device_pq_keys WHERE device_key_hash = ? AND confirmed_at IS NULL").bind(hash).run();
+
+/** Pins the device's first hybrid key, confirms it once proven again later, and reads the pin back. */
+const pinHybrid = async (
+  db: D1Database,
+  key: VerifiedDeviceKey,
+  hybrid: { publicKey: string; pqKeyHash: string },
+  now: number,
+) => {
+  const alg = key.hybrid?.alg;
+  if (!alg) throw new Error("Only a hybrid proof pins a key.");
+  return await db.batch<PinRow>([
+    db
+      .prepare(
+        `INSERT INTO device_pq_keys (device_key_hash, alg, public_key, bound_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (device_key_hash) DO NOTHING`,
+      )
+      .bind(key.deviceKeyHash, alg, hybrid.publicKey, now),
+    db
+      .prepare(
+        `UPDATE device_pq_keys SET confirmed_at = ?
+         WHERE device_key_hash = ? AND alg = ? AND public_key = ? AND confirmed_at IS NULL AND bound_at <= ?`,
+      )
+      .bind(now, key.deviceKeyHash, alg, hybrid.publicKey, now - DEVICE_PQ_PIN_CONFIRM_AFTER_MS),
+    pinOf(db, key.deviceKeyHash),
+  ]);
 };
