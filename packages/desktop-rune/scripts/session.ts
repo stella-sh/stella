@@ -129,7 +129,7 @@ import { LENT_AI_CREDENTIALS_PATH, LENT_AI_FILE_ENV, LENT_AI_TOKEN_HEADER, parse
 import { DRAFT_AI_ENV, DRAFT_COPY_ENV, parseStandInScript, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
 import { launcherRoot, pinnedBunVersion, stellaBun } from "../host/services/stella-bun";
 import { borrowClaudeLogin, ensureSway, installedAppSharingGit, isolatedXdgEnv, realUserHome, removeBorrowedClaudeLogin } from "./isolation.mjs";
-import { TASK_ENDED_MARK, TASK_PROCESS_LEDGER_ENV, TASK_PROCESS_OWNER_ENV, taskProcessLedgerDir } from "@stella/runtime/kernel/shared/task-processes";
+import { TASK_ENDED_MARK, TASK_PROCESS_LEDGER_ENV, TASK_PROCESS_OWNER_ENV, taskProcessLedgerDir } from "@stella/node-shared/shared/task-process-ledger";
 import { carrying, descendants, holdingFilesUnder, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
 import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths";
 import { createSecureCliBridgeEndpoint, resolveRuntimePaths, runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths";

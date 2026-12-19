@@ -34,19 +34,25 @@ import {
 import path from "node:path";
 import * as Effect from "effect/Effect";
 import { readProcessIdentity, type RecordedProcess, signalRecordedProcess } from "@stella/node-shared/shared/process-identity.js";
+import {
+  LEDGER_DIRECTORY,
+  TASK_ENDED_MARK,
+  TASK_PROCESS_LEDGER_ENV,
+  TASK_PROCESS_OWNER_ENV,
+  taskProcessLedgerDir,
+  taskProcessOwnerName as ownerName,
+} from "@stella/node-shared/shared/task-process-ledger.js";
 
-export const TASK_PROCESS_OWNER_ENV = "STELLA_TASK_PROCESS_OWNER";
-export const TASK_PROCESS_LEDGER_ENV = "STELLA_TASK_PROCESS_LEDGER";
+export { TASK_ENDED_MARK, TASK_PROCESS_LEDGER_ENV, TASK_PROCESS_OWNER_ENV, taskProcessLedgerDir };
+export const taskProcessOwnerName = ownerName;
+
 const USER_BASH_ENV = "STELLA_USER_BASH_ENV";
 const USER_CLAUDE_ENV_FILE = "STELLA_USER_CLAUDE_ENV_FILE";
 
-const LEDGER_DIRECTORY = "task-processes";
 const BASH_HOOK_FILE = "bash-env.sh";
 const CLAUDE_HOOK_FILE = "claude-env.sh";
 /** Stella's git guard for agent shells (tools/shell/git-guard.ts), kept beside the hooks that source it. */
 const GIT_GUARD_FILE = "git-guard.sh";
-/** In a task's ledger: written when the task finishes, fails or is stopped, so other tasks' shells can tell it ended. */
-export const TASK_ENDED_MARK = "ended";
 const END_SUFFIX = ".end";
 const TIME_SLACK_MS = 1_000;
 const WINDOWS_TIME_SLACK_MS = 20;
@@ -56,11 +62,6 @@ const POLL_MS = 50;
 const LIST_TIMEOUT_MS = 4_000;
 const EMPTY_LEDGER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-const ownerName = (owner: string) => owner.replace(/[^A-Za-z0-9_.-]/g, "_");
-export const taskProcessOwnerName = ownerName;
-
-export const taskProcessLedgerDir = (stellaDataDir: string, owner: string) =>
-  path.join(path.resolve(stellaDataDir), LEDGER_DIRECTORY, ownerName(owner));
 
 // Redirections apply left to right, so `2>/dev/null` comes first to keep a
 // failed write quiet.
