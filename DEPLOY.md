@@ -488,7 +488,7 @@ binding, and the route rebuilds the answer itself: exact fields, https origin,
 1 MiB cap, 10 s limit, no upstream headers. Setting or deleting that secret
 restarts cloud-builder, so it goes through the release line like a deploy.
 Deleting the secret makes the route inert at once.
-Apply D1 migration 0052 first. After the grace period, deletion waits for erasure (204) for listed or previously delivered accounts, even if routing has stopped.
+Apply D1 migration 0058 first. After the grace period, deletion waits for erasure (204) for listed or previously delivered accounts, even if routing has stopped.
 Migration `0058_account_deliveries` adds the handover record and a trigger that refuses a new session while that account's deletion is in status 'deleting'. Way back: rolling cloud-builder back needs no schema change (the old code never reads the table, and the trigger only refuses sessions for accounts being deleted, which the old code removes in one step anyway). To remove it entirely: `DROP TRIGGER IF EXISTS account_deleting_no_session; DROP TABLE IF EXISTS account_deliveries; DELETE FROM d1_migrations WHERE name = '0058_account_deliveries.sql';`. An account handed over before the table existed has no record: add it once after the migration with `INSERT OR IGNORE INTO account_deliveries (user_id) SELECT id FROM user WHERE email = '<address>';` (from a file, not the command line).
 
 ### Test accounts' cloud Claude login (dev only)
