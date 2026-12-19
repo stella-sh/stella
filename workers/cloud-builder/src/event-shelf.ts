@@ -23,6 +23,20 @@ type Pack = {
   conversation_id: string | null;
 };
 
+/** A name's 53-bit fingerprint. Two names may share one, so a match is only a reason to look the name up. */
+const fingerprint = (text: string): number => {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+};
+
 /** A fixed number of *occupied* partitions per owner, not an actor per event.
  * The two index orders are independent: receipt by the entire globally unique
  * event key, timeline by helper. Both store the exact strings, never hashes.
@@ -64,6 +78,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     );
     return run;
   }
+  private named = false;
   private open(id: ShelfId) {
     const { kv, sql } = this.ctx.storage;
     if (kv.get("retired") || id.fence < (kv.get<number>("fence") ?? 0)) throw Error("Event shelf has been retired");
@@ -83,6 +98,14 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
         sql.exec("CREATE INDEX packs_conversation ON packs(conversation_id)");
         kv.put("prefix", id.prefix);
       });
+    if (!this.named) {
+      // The trigger also cleans up after a release that does not know this table.
+      sql.exec("CREATE TABLE IF NOT EXISTS pack_names(lo INTEGER PRIMARY KEY, names BLOB NOT NULL)");
+      sql.exec(
+        "CREATE TRIGGER IF NOT EXISTS pack_names_gone AFTER DELETE ON packs BEGIN DELETE FROM pack_names WHERE lo=OLD.lo; END",
+      );
+      this.named = true;
+    }
     return sql;
   }
 
@@ -122,6 +145,25 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     );
   }
 
+  /** Which of these names this helper's pages may already hold, from this shelf alone. Null: a page here has no list. */
+  mayHold(id: ShelfId, threadId: string, keys: string[]): string[] | null {
+    const sql = this.open(id);
+    const wanted = new Map(keys.map((key) => [fingerprint(key), key]));
+    if (wanted.size !== new Set(keys).size) return null;
+    const held = new Set<string>();
+    for (const { names } of sql.exec<{ names: ArrayBuffer | null }>(
+      "SELECT n.names FROM packs p LEFT JOIN pack_names n ON n.lo=p.lo WHERE p.thread_id=?",
+      threadId,
+    )) {
+      if (!names) return null;
+      for (const name of new Float64Array(names)) {
+        const key = wanted.get(name);
+        if (key !== undefined) held.add(key);
+      }
+    }
+    return [...held];
+  }
+
   seal(id: ShelfId, rows: EventRow[]): Promise<string> {
     return this.serial(async () => {
       const sql = this.open(id);
@@ -145,6 +187,12 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
       );
       const pack = sql.exec<Pack>("SELECT * FROM packs WHERE lo=?", first.seq).one();
       if (pack.digest !== digest || pack.hi !== hi || pack.key !== key) throw Error("Event seal changed during retry");
+      if (first.thread_id !== null)
+        sql.exec(
+          "INSERT OR IGNORE INTO pack_names VALUES(?,?)",
+          first.seq,
+          Float64Array.from(rows, (row) => fingerprint(row.event_key)).buffer,
+        );
       await bucket.put(key, await gzip(text));
       const object = await bucket.get(key);
       if (!object || (await gunzip(object.body)) !== text) throw Error("Event archive readback mismatch");
