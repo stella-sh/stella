@@ -140,6 +140,7 @@ import {
   journalImportAfter,
   JournalSyncDoc,
   noteCheckpointPublished,
+  omitErasedMessages,
   recordEngineCompaction,
   type JournalMessage,
   type JournalStart,
@@ -812,6 +813,7 @@ const PREWARM_SANDBOX_TTL_MS = 15_000;
 export class PiConversationRuntime {
   readonly #options: PiRuntimeOptions;
   readonly #models = effectiveContextModels(createModels());
+  #erasedOmitted = false;
   #prewarmedSandbox:
     | {
         ownerId: string;
@@ -3187,6 +3189,11 @@ export class PiConversationRuntime {
     context: Context,
   ): Promise<number> {
     const { harness, root } = await this.open();
+    if (!this.#erasedOmitted) {
+      const omitted = await omitErasedMessages(root, context);
+      this.#erasedOmitted = true;
+      if (omitted > 0) this.#options.log("pi_erased_messages_omitted", { entries: omitted });
+    }
     const state = await harness.snapshot(JournalSyncDoc, root.id, context);
     const start = await journalImportAfter(state, () => this.#options.journalStart());
     let after = start.after;

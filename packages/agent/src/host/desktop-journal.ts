@@ -57,6 +57,7 @@ import {
   isSummaryMarker,
   journalImportAfter,
   noteCheckpointPublished,
+  omitErasedMessages,
   journalSeqOf,
   JournalSyncDoc,
   applyMirrorEvents,
@@ -555,8 +556,14 @@ export async function journalMirror(args: {
   let importing: Promise<void> | undefined;
   let importAgain = false;
 
+  let erasedOmitted = false;
+
   const importOnce = async () => {
     await rebuildHolds();
+    if (!erasedOmitted) {
+      await omitErasedMessages(root, context);
+      erasedOmitted = true;
+    }
     const synced = await doc();
     remember(mirrorTurnsOf(synced));
     for (const id of synced.relayed ?? []) relayed.add(id);
