@@ -64,7 +64,7 @@ import {
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
 import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
-import { findInlineDataSpans } from "./inline-data.js";
+import { containsMarkerPrefix, findInlineDataSpans, liftInlineData } from "./inline-data.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -95,6 +95,8 @@ export type LocalOwnerRelay = {
   body?: RelayBody;
   /** Its summary, made by the Worker that received it. */
   summary?: RequestSummary;
+  /** The trace id of the receiving Worker's route line, so the two timing lines match exactly. */
+  routeTraceId?: string;
   cancellation?: {
     begin(
       identity: ManagedCancellationIdentity,
@@ -521,11 +523,36 @@ const handleRelay = async (
               () => undefined,
             )
           : undefined;
+      // Large inline data (screenshots, attachments) stays here: the gate gets the text with a marker in
+      // place of each payload and streams the bytes from here into each request it sends (inline-data.ts).
+      // Lifted only after the summary, which reads the whole body as before, so token estimates and keys
+      // don't change; a gate still on the previous version reads the whole body back with readBody.
+      const bytes = body ? new Uint8Array(body) : null;
+      const lifted = bytes && summary ? await timing.measure("inlineLiftMs", () => liftInlineData(bytes)) : null;
+      const openLifted = lifted?.open;
+      const liftedText = lifted?.text;
       const relayed = {
         url: request.url,
         method: request.method,
         headers: [...request.headers.entries()],
         verified: { auth, deviceKeyHash },
+        routeTraceId: traceId,
+        markerFree: bytes !== null && (lifted !== null || !containsMarkerPrefix(bytes)),
+        ...(lifted && liftedText && openLifted
+          ? {
+              lifted: {
+                bodyBytes: lifted.textBytes,
+                readBody: async () => liftedText(),
+                ...(lifted.textBytes <= INLINE_BODY_MAX_BYTES ? { body: liftedText() } : {}),
+                items: lifted.items,
+                readData: async (marker: string) => {
+                  const stream = openLifted(marker);
+                  if (!stream) throw new Error("Unknown inline data marker.");
+                  return stream;
+                },
+              },
+            }
+          : {}),
       };
       // The gate reads the body back from here each time it shapes it, rather than holding it for
       // the whole call (relay-body.ts); a gate still on the previous version takes it whole.
@@ -541,7 +568,7 @@ const handleRelay = async (
           });
         } catch (error) {
           if (!isMissingRpcMethod(error, "relayVerifiedBody")) throw error;
-          return await gate.relayVerified({ ...relayed, body });
+          return await gate.relayVerified({ url: relayed.url, method: relayed.method, headers: relayed.headers, verified: relayed.verified, body });
         }
       });
       status = response.status;
@@ -622,6 +649,7 @@ const handleRelay = async (
         execution: localOwner ? "owner" : "worker",
         executorInstanceId: localOwner?.instanceId,
         traceId,
+        ...(localOwner?.routeTraceId ? { routeTraceId: localOwner.routeTraceId } : {}),
         lane,
         ledgerScope,
         status,

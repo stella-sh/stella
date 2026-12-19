@@ -295,18 +295,42 @@ export class OwnerRelayGate extends DurableObject<Env> {
     /** The body's summary, made by the calling Worker; without it the gate makes it. */
     summary?: RequestSummary;
     verified: VerifiedRelayContext;
+    /** The calling Worker's trace id, logged with this call's timing line. */
+    routeTraceId?: string;
+    /** The received body held no inline data marker prefix (inline-data.ts). */
+    markerFree?: boolean;
+    /**
+     * The body with its large inline data lifted out (inline-data.ts): used in place of readBody/body,
+     * with each payload streamed from the calling Worker by `readData` when a request is sent.
+     */
+    lifted?: {
+      bodyBytes: number;
+      readBody: () => Promise<ArrayBuffer | Uint8Array>;
+      body?: ArrayBuffer | Uint8Array;
+      items: Array<[string, number]>;
+      readData: (marker: string) => Promise<ReadableStream<Uint8Array>>;
+    };
   }): Promise<Response> {
     const request = new Request(input.url, {
       method: input.method,
       headers: input.headers,
     });
-    const readBody = input.readBody;
+    const lifted = input.lifted;
+    const readBody = lifted ? lifted.readBody : input.readBody;
+    const readData = lifted?.readData;
+    const inlineData = {
+      markerFree: input.markerFree === true,
+      items: lifted?.items ?? [],
+      ...(readData ? { read: (marker: string) => readData(marker) } : {}),
+    };
+    // Not a closure over `input`: that would hold an inline body for the whole call.
+    const body = relayBodyFromCaller(lifted ? lifted.bodyBytes : input.bodyBytes, readBody, lifted ? lifted.body : input.body);
     return this.dispatchRelayRequest(
       request,
       input.verified,
-      // Not a closure over `input`: that would hold an inline body for the whole call.
-      relayBodyFromCaller(input.bodyBytes, readBody, input.body),
+      { ...body, inlineData },
       input.summary,
+      input.routeTraceId,
     );
   }
 
@@ -315,6 +339,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     preverified?: VerifiedRelayContext,
     body?: RelayBody,
     summary?: RequestSummary,
+    routeTraceId?: string,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -334,6 +359,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(preverified ? { preverified } : {}),
         ...(body ? { body } : {}),
         ...(summary ? { summary } : {}),
+        ...(routeTraceId ? { routeTraceId } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,

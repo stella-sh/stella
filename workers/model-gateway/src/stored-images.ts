@@ -147,7 +147,12 @@ export const hasStoredImageRef = (
 
 export const inlineStoredImages = async <T>(
   json: T,
-  options: { fetch: typeof fetch; backendOrigin?: string },
+  options: {
+    fetch: typeof fetch;
+    backendOrigin?: string;
+    /** Keeps an image's base64 out of the body: returns the marker that stands for it (inline-data.ts), or null. */
+    register?: (key: string, base64: string) => Promise<string | null>;
+  },
 ): Promise<{ json: T; inlined: number; failed: number }> => {
   const stored = (value: unknown): value is string =>
     typeof value === "string" && isStoredImageUrl(value, options.backendOrigin);
@@ -177,6 +182,11 @@ export const inlineStoredImages = async <T>(
   collect(json);
   if (urls.size === 0) return { json, inlined: 0, failed: 0 };
 
+  const standIn = async (key: string, image: Inlined): Promise<Inlined> => {
+    const marker = await options.register?.(key, image.data);
+    return marker ? { mimeType: image.mimeType, data: marker } : image;
+  };
+
   // Phase 2: resolve unique URLs in parallel (with isolate-level LRU cache for immutable R2 keys).
   let inlined = 0;
   let failed = 0;
@@ -188,7 +198,7 @@ export const inlineStoredImages = async <T>(
     const cached = cacheKey === null ? null : getCachedImage(cacheKey);
     if (cached) {
       inlined += 1;
-      resolved.set(url, cached);
+      resolved.set(url, await standIn(url, cached));
       return;
     }
     try {
@@ -202,7 +212,7 @@ export const inlineStoredImages = async <T>(
       const image = { mimeType, data: toBase64(bytes) };
       if (cacheKey !== null) putCachedImage(cacheKey, image);
       inlined += 1;
-      resolved.set(url, image);
+      resolved.set(url, await standIn(url, image));
     } catch {
       failed += 1;
       resolved.set(url, { mimeType: "image/gif", data: BLANK_GIF });
@@ -308,7 +318,12 @@ const MIME_KEYS = ["media_type", "mimeType", "mime_type"] as const;
 
 export const resolveConversationImageRefs = async <T>(
   json: T,
-  options: { bucket: R2Bucket | undefined; ownerId: string },
+  options: {
+    bucket: R2Bucket | undefined;
+    ownerId: string;
+    /** Keeps an image's base64 out of the body: returns the marker that stands for it (inline-data.ts), or null. */
+    register?: (key: string, base64: string) => Promise<string | null>;
+  },
 ): Promise<{ json: T; resolved: number; missing: number }> => {
   const refs = new Set<string>();
   const collect = (value: unknown): void => {
@@ -353,7 +368,8 @@ export const resolveConversationImageRefs = async <T>(
       }
       const bytes = new Uint8Array(await object.arrayBuffer());
       const mimeType = object.httpMetadata?.contentType?.split(";")[0]?.trim() || "";
-      loaded.set(ref, { mimeType, data: toBase64(bytes) });
+      const data = toBase64(bytes);
+      loaded.set(ref, { mimeType, data: (await options.register?.(ref, data)) ?? data });
     } catch {
       loaded.set(ref, null);
     }
