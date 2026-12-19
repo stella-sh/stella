@@ -216,6 +216,263 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-19",
+    release: 120,
+    title: "A simpler account menu",
+    summary: "Your Stella plan now sits right next to its name in the account menu, and adding another AI account is one clear row.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "The account menu", text: "Your Stella plan now sits in small text right after Stella’s name, and you can press it to see your plan. Add account lets you pick Claude, ChatGPT or Gemini, and a used-up plan says when it resets." },
+      { title: "Your own changes", text: "When several changes you made on older versions need work to fit the new one, Stella now handles them together in one task and skips any that are already in." },
+    ],
+    more: ["On Windows, text in Views with video no longer leaves a faint copy behind."],
+    translations: {
+      es: {
+        title: "Un menú de cuenta más sencillo",
+        summary: "Tu plan de Stella ahora aparece justo al lado de su nombre en el menú de cuenta, y añadir otra cuenta de IA es una sola fila clara.",
+        highlights: [
+          { title: "El menú de cuenta", text: "Tu plan de Stella ahora aparece en texto pequeño justo después del nombre de Stella, y puedes pulsarlo para ver tu plan. Añadir cuenta te deja elegir Claude, ChatGPT o Gemini, y un plan agotado indica cuándo se restablece." },
+          { title: "Tus propios cambios", text: "Cuando varios cambios que hiciste en versiones anteriores necesitan ajustes para encajar en la nueva, Stella ahora los resuelve juntos en una sola tarea y omite los que ya están incluidos." },
+        ],
+        more: ["En Windows, el texto de las Vistas con vídeo ya no deja una copia tenue detrás."],
+      },
+      fr: {
+        title: "Un menu de compte plus simple",
+        summary: "Votre forfait Stella s’affiche maintenant juste à côté de son nom dans le menu de compte, et ajouter un autre compte d’IA tient en une seule ligne claire.",
+        highlights: [
+          { title: "Le menu de compte", text: "Votre forfait Stella s’affiche maintenant en petit juste après le nom de Stella, et vous pouvez appuyer dessus pour voir votre forfait. Ajouter un compte vous laisse choisir Claude, ChatGPT ou Gemini, et un forfait épuisé indique quand il se réinitialise." },
+          { title: "Vos propres modifications", text: "Quand plusieurs modifications faites sur d’anciennes versions doivent être adaptées à la nouvelle, Stella les traite désormais ensemble dans une seule tâche et ignore celles qui y sont déjà." },
+        ],
+        more: ["Sous Windows, le texte des Vues avec vidéo ne laisse plus de copie pâle derrière lui."],
+      },
+      de: {
+        title: "Ein einfacheres Kontomenü",
+        summary: "Dein Stella-Tarif steht jetzt im Kontomenü direkt neben dem Namen, und ein weiteres KI-Konto fügst du über eine einzige klare Zeile hinzu.",
+        highlights: [
+          { title: "Das Kontomenü", text: "Dein Stella-Tarif steht jetzt klein direkt hinter Stellas Namen, und mit einem Klick darauf siehst du deinen Tarif. Über „Konto hinzufügen“ wählst du Claude, ChatGPT oder Gemini, und ein aufgebrauchter Tarif zeigt, wann er zurückgesetzt wird." },
+          { title: "Deine eigenen Änderungen", text: "Wenn mehrere Änderungen, die du auf älteren Versionen gemacht hast, an die neue angepasst werden müssen, erledigt Stella sie jetzt zusammen in einer Aufgabe und überspringt alle, die schon enthalten sind." },
+        ],
+        more: ["Unter Windows hinterlässt Text in Views mit Video keine blasse Kopie mehr."],
+      },
+      it: {
+        title: "Un menu account più semplice",
+        summary: "Il tuo piano Stella ora è proprio accanto al nome nel menu account, e aggiungere un altro account IA richiede una sola riga chiara.",
+        highlights: [
+          { title: "Il menu account", text: "Il tuo piano Stella ora è scritto in piccolo subito dopo il nome di Stella, e puoi premerlo per vedere il piano. Aggiungi account ti fa scegliere Claude, ChatGPT o Gemini, e un piano esaurito indica quando si azzera." },
+          { title: "Le tue modifiche", text: "Quando più modifiche fatte su versioni precedenti vanno adattate a quella nuova, Stella ora le gestisce insieme in un’unica attività e salta quelle già incluse." },
+        ],
+        more: ["Su Windows, il testo nelle Viste con video non lascia più una copia sbiadita."],
+      },
+      pt: {
+        title: "Um menu da conta mais simples",
+        summary: "Seu plano da Stella agora fica bem ao lado do nome dela no menu da conta, e adicionar outra conta de IA é uma única linha clara.",
+        highlights: [
+          { title: "O menu da conta", text: "Seu plano da Stella agora aparece em texto pequeno logo depois do nome dela, e você pode tocar nele para ver seu plano. Adicionar conta permite escolher Claude, ChatGPT ou Gemini, e um plano esgotado mostra quando é renovado." },
+          { title: "Suas próprias mudanças", text: "Quando várias mudanças que você fez em versões anteriores precisam de ajustes para caber na nova, a Stella agora cuida delas juntas em uma única tarefa e pula as que já estão incluídas." },
+        ],
+        more: ["No Windows, o texto em Views com vídeo não deixa mais uma cópia apagada para trás."],
+      },
+      nl: {
+        title: "Een eenvoudiger accountmenu",
+        summary: "Je Stella-abonnement staat nu direct naast de naam in het accountmenu, en een ander AI-account toevoegen gaat via één duidelijke rij.",
+        highlights: [
+          { title: "Het accountmenu", text: "Je Stella-abonnement staat nu in kleine tekst direct achter de naam van Stella, en je kunt erop drukken om je abonnement te bekijken. Met Account toevoegen kies je Claude, ChatGPT of Gemini, en bij een opgebruikt abonnement staat wanneer het wordt vernieuwd." },
+          { title: "Je eigen wijzigingen", text: "Als meerdere wijzigingen die je op oudere versies hebt gemaakt, aangepast moeten worden aan de nieuwe, doet Stella dat nu samen in één taak en slaat ze over wat er al in zit." },
+        ],
+        more: ["Op Windows laat tekst in Views met video geen vage kopie meer achter."],
+      },
+      ru: {
+        title: "Более простое меню аккаунта",
+        summary: "Ваш тариф Stella теперь указан прямо рядом с её именем в меню аккаунта, а добавить ещё один аккаунт ИИ можно одной понятной строкой.",
+        highlights: [
+          { title: "Меню аккаунта", text: "Ваш тариф Stella теперь указан мелким текстом сразу после её имени; нажмите на него, чтобы посмотреть тариф. «Добавить аккаунт» позволяет выбрать Claude, ChatGPT или Gemini, а у исчерпанного тарифа показано, когда он обновится." },
+          { title: "Ваши собственные изменения", text: "Если несколько изменений, сделанных в старых версиях, нужно подогнать под новую, Stella теперь выполняет это вместе в одной задаче и пропускает те, что уже включены." },
+        ],
+        more: ["В Windows текст в представлениях с видео больше не оставляет бледную копию."],
+      },
+      ja: {
+        title: "シンプルになったアカウントメニュー",
+        summary: "アカウントメニューで Stella のプランが名前のすぐ横に表示され、ほかの AI アカウントの追加もわかりやすい 1 行になりました。",
+        highlights: [
+          { title: "アカウントメニュー", text: "Stella のプランが名前のすぐ後に小さく表示され、押すとプランを確認できます。「アカウントを追加」では Claude、ChatGPT、Gemini から選べ、使い切ったプランにはリセットされる時刻が表示されます。" },
+          { title: "自分で加えた変更", text: "古い版で加えた複数の変更を新しい版に合わせる必要があるとき、Stella は 1 つのタスクでまとめて処理し、すでに入っているものは飛ばすようになりました。" },
+        ],
+        more: ["Windows で、動画のあるビューの文字が薄く残って二重に見えることがなくなりました。"],
+      },
+      "zh-Hans": {
+        title: "更简洁的账户菜单",
+        summary: "在账户菜单中，你的 Stella 套餐现在就显示在名称旁边，添加其他 AI 账户也只需一行。",
+        highlights: [
+          { title: "账户菜单", text: "你的 Stella 套餐现在以小字显示在 Stella 名称之后，点一下即可查看套餐。“添加账户”可让你选择 Claude、ChatGPT 或 Gemini，用完的套餐会显示何时重置。" },
+          { title: "你自己的更改", text: "如果你在旧版本上做的多项更改需要调整才能适配新版本，Stella 现在会在一个任务中一起处理，并跳过已经包含的更改。" },
+        ],
+        more: ["在 Windows 上，带视频的视图中的文字不再留下淡淡的重影。"],
+      },
+      "zh-Hant": {
+        title: "更簡潔的帳戶選單",
+        summary: "在帳戶選單中，你的 Stella 方案現在就顯示在名稱旁邊，新增其他 AI 帳戶也只需一列。",
+        highlights: [
+          { title: "帳戶選單", text: "你的 Stella 方案現在以小字顯示在 Stella 名稱之後，按一下即可查看方案。「新增帳戶」可讓你選擇 Claude、ChatGPT 或 Gemini，用完的方案會顯示何時重設。" },
+          { title: "你自己的變更", text: "如果你在舊版本上做的多項變更需要調整才能配合新版本，Stella 現在會在一個工作中一起處理，並略過已經包含的變更。" },
+        ],
+        more: ["在 Windows 上，含影片的檢視中的文字不再留下淡淡的殘影。"],
+      },
+      ko: {
+        title: "더 간단해진 계정 메뉴",
+        summary: "이제 계정 메뉴에서 Stella 요금제가 이름 바로 옆에 표시되고, 다른 AI 계정 추가도 알아보기 쉬운 한 줄로 정리되었습니다.",
+        highlights: [
+          { title: "계정 메뉴", text: "이제 Stella 요금제가 이름 바로 뒤에 작은 글씨로 표시되며, 누르면 요금제를 볼 수 있습니다. 계정 추가에서 Claude, ChatGPT, Gemini 중에서 고를 수 있고, 다 쓴 요금제에는 언제 초기화되는지 표시됩니다." },
+          { title: "직접 만든 변경 사항", text: "이전 버전에서 만든 여러 변경 사항을 새 버전에 맞게 조정해야 할 때, 이제 Stella가 하나의 작업에서 함께 처리하고 이미 포함된 것은 건너뜁니다." },
+        ],
+        more: ["Windows에서 동영상이 있는 뷰의 글자가 더 이상 흐릿한 잔상을 남기지 않습니다."],
+      },
+      pl: {
+        title: "Prostsze menu konta",
+        summary: "Twój plan Stelli jest teraz tuż obok jej nazwy w menu konta, a dodanie kolejnego konta AI to jeden czytelny wiersz.",
+        highlights: [
+          { title: "Menu konta", text: "Twój plan Stelli jest teraz widoczny małym tekstem zaraz za jej nazwą i można go kliknąć, aby zobaczyć plan. „Dodaj konto” pozwala wybrać Claude, ChatGPT lub Gemini, a wyczerpany plan pokazuje, kiedy się odnowi." },
+          { title: "Twoje własne zmiany", text: "Gdy kilka zmian wprowadzonych w starszych wersjach wymaga dopasowania do nowej, Stella zajmuje się nimi teraz razem w jednym zadaniu i pomija te, które już w niej są." },
+        ],
+        more: ["W systemie Windows tekst w widokach z wideo nie zostawia już bladej kopii."],
+      },
+      sv: {
+        title: "En enklare kontomeny",
+        summary: "Din Stella-plan står nu precis bredvid namnet i kontomenyn, och att lägga till ett annat AI-konto är en enda tydlig rad.",
+        highlights: [
+          { title: "Kontomenyn", text: "Din Stella-plan står nu med liten text direkt efter Stellas namn, och du kan trycka på den för att se din plan. Med Lägg till konto väljer du Claude, ChatGPT eller Gemini, och en förbrukad plan visar när den återställs." },
+          { title: "Dina egna ändringar", text: "När flera ändringar du gjort på äldre versioner behöver anpassas till den nya tar Stella nu hand om dem tillsammans i en uppgift och hoppar över dem som redan finns med." },
+        ],
+        more: ["På Windows lämnar text i vyer med video inte längre en blek kopia efter sig."],
+      },
+      nb: {
+        title: "En enklere kontomeny",
+        summary: "Stella-planen din står nå rett ved siden av navnet i kontomenyen, og å legge til en annen KI-konto er én tydelig rad.",
+        highlights: [
+          { title: "Kontomenyen", text: "Stella-planen din står nå med liten tekst rett etter Stellas navn, og du kan trykke på den for å se planen. Med Legg til konto velger du Claude, ChatGPT eller Gemini, og en oppbrukt plan viser når den nullstilles." },
+          { title: "Dine egne endringer", text: "Når flere endringer du har gjort på eldre versjoner må tilpasses den nye, tar Stella dem nå sammen i én oppgave og hopper over dem som allerede er med." },
+        ],
+        more: ["På Windows etterlater tekst i visninger med video ikke lenger en blek kopi."],
+      },
+      da: {
+        title: "En enklere kontomenu",
+        summary: "Dit Stella-abonnement står nu lige ved siden af navnet i kontomenuen, og at tilføje en anden AI-konto er én tydelig række.",
+        highlights: [
+          { title: "Kontomenuen", text: "Dit Stella-abonnement står nu med lille tekst lige efter Stellas navn, og du kan trykke på det for at se dit abonnement. Med Tilføj konto vælger du Claude, ChatGPT eller Gemini, og et opbrugt abonnement viser, hvornår det nulstilles." },
+          { title: "Dine egne ændringer", text: "Når flere ændringer, du har lavet på ældre versioner, skal tilpasses den nye, klarer Stella dem nu samlet i én opgave og springer dem over, der allerede er med." },
+        ],
+        more: ["På Windows efterlader tekst i visninger med video ikke længere en svag kopi."],
+      },
+      fi: {
+        title: "Yksinkertaisempi tilivalikko",
+        summary: "Stella-tilauksesi näkyy nyt tilivalikossa aivan nimen vieressä, ja toisen tekoälytilin lisääminen on yksi selkeä rivi.",
+        highlights: [
+          { title: "Tilivalikko", text: "Stella-tilauksesi näkyy nyt pienellä tekstillä heti Stellan nimen jälkeen, ja voit painaa sitä nähdäksesi tilauksesi. Lisää tili antaa valita Clauden, ChatGPT:n tai Geminin, ja loppuun käytetty tilaus kertoo, milloin se nollautuu." },
+          { title: "Omat muutoksesi", text: "Kun useita vanhemmissa versioissa tekemiäsi muutoksia pitää sovittaa uuteen, Stella hoitaa ne nyt yhdessä tehtävässä ja ohittaa jo mukana olevat." },
+        ],
+        more: ["Windowsissa videota sisältävien näkymien teksti ei enää jätä haaleaa kopiota taakseen."],
+      },
+      cs: {
+        title: "Jednodušší nabídka účtu",
+        summary: "Váš tarif Stelly je teď v nabídce účtu hned vedle jejího jména a přidání dalšího účtu AI je jeden jasný řádek.",
+        highlights: [
+          { title: "Nabídka účtu", text: "Váš tarif Stelly je teď uvedený malým textem hned za jejím jménem a stisknutím ho zobrazíte. Přidat účet vám nabídne Claude, ChatGPT nebo Gemini a u vyčerpaného tarifu vidíte, kdy se obnoví." },
+          { title: "Vaše vlastní změny", text: "Když je potřeba víc změn ze starších verzí přizpůsobit té nové, Stella je teď vyřeší společně v jednom úkolu a přeskočí ty, které už obsahuje." },
+        ],
+        more: ["Ve Windows už text v zobrazeních s videem nezanechává slabou kopii."],
+      },
+      el: {
+        title: "Ένα πιο απλό μενού λογαριασμού",
+        summary: "Το πρόγραμμά σου στη Stella βρίσκεται πλέον ακριβώς δίπλα στο όνομά της στο μενού λογαριασμού, και η προσθήκη άλλου λογαριασμού AI είναι μία καθαρή γραμμή.",
+        highlights: [
+          { title: "Το μενού λογαριασμού", text: "Το πρόγραμμά σου στη Stella εμφανίζεται πλέον με μικρά γράμματα αμέσως μετά το όνομά της, και μπορείς να το πατήσεις για να το δεις. Η Προσθήκη λογαριασμού σου επιτρέπει να διαλέξεις Claude, ChatGPT ή Gemini, και ένα εξαντλημένο πρόγραμμα δείχνει πότε ανανεώνεται." },
+          { title: "Οι δικές σου αλλαγές", text: "Όταν αρκετές αλλαγές που έκανες σε παλαιότερες εκδόσεις χρειάζονται προσαρμογή στη νέα, η Stella τις χειρίζεται πλέον μαζί σε μία εργασία και παραλείπει όσες υπάρχουν ήδη." },
+        ],
+        more: ["Στα Windows, το κείμενο σε προβολές με βίντεο δεν αφήνει πλέον αχνό αντίγραφο."],
+      },
+      tr: {
+        title: "Daha sade bir hesap menüsü",
+        summary: "Stella planınız artık hesap menüsünde adının hemen yanında duruyor; başka bir yapay zekâ hesabı eklemek de tek ve net bir satır.",
+        highlights: [
+          { title: "Hesap menüsü", text: "Stella planınız artık adının hemen ardından küçük yazıyla görünüyor; planınızı görmek için üzerine basabilirsiniz. Hesap ekle ile Claude, ChatGPT veya Gemini’yi seçebilirsiniz ve tükenen bir plan ne zaman sıfırlanacağını gösterir." },
+          { title: "Kendi değişiklikleriniz", text: "Eski sürümlerde yaptığınız birkaç değişikliğin yeni sürüme uyarlanması gerektiğinde Stella artık bunları tek bir görevde birlikte ele alıyor ve zaten içinde olanları atlıyor." },
+        ],
+        more: ["Windows’ta video içeren görünümlerdeki metinler artık arkada soluk bir kopya bırakmıyor."],
+      },
+      ro: {
+        title: "Un meniu de cont mai simplu",
+        summary: "Planul tău Stella apare acum chiar lângă numele ei în meniul contului, iar adăugarea altui cont AI este un singur rând clar.",
+        highlights: [
+          { title: "Meniul contului", text: "Planul tău Stella apare acum cu text mic imediat după numele ei și îl poți apăsa ca să-ți vezi planul. Adaugă cont te lasă să alegi Claude, ChatGPT sau Gemini, iar un plan epuizat arată când se resetează." },
+          { title: "Modificările tale", text: "Când mai multe modificări făcute pe versiuni mai vechi trebuie adaptate la cea nouă, Stella le rezolvă acum împreună într-o singură sarcină și le sare pe cele deja incluse." },
+        ],
+        more: ["Pe Windows, textul din vizualizările cu video nu mai lasă în urmă o copie ștearsă."],
+      },
+      hu: {
+        title: "Egyszerűbb fiókmenü",
+        summary: "A Stella-csomagod mostantól közvetlenül a neve mellett látható a fiókmenüben, és egy másik MI-fiók hozzáadása egyetlen világos sor.",
+        highlights: [
+          { title: "A fiókmenü", text: "A Stella-csomagod mostantól kis betűkkel, közvetlenül Stella neve után látható, és megnyomva megnézheted. A Fiók hozzáadása sorban a Claude, a ChatGPT vagy a Gemini közül választhatsz, a kimerült csomagnál pedig látszik, mikor áll vissza." },
+          { title: "A saját módosításaid", text: "Ha több, régebbi verzión végzett módosításodat kell az újhoz igazítani, a Stella ezeket mostantól együtt, egyetlen feladatban intézi el, és kihagyja azokat, amelyek már benne vannak." },
+        ],
+        more: ["Windowson a videót tartalmazó nézetek szövege már nem hagy maga után halvány másolatot."],
+      },
+      ar: {
+        title: "قائمة حساب أبسط",
+        summary: "أصبحت خطتك في Stella تظهر بجانب اسمها مباشرةً في قائمة الحساب، وإضافة حساب ذكاء اصطناعي آخر صارت في سطر واحد واضح.",
+        highlights: [
+          { title: "قائمة الحساب", text: "أصبحت خطتك في Stella تظهر بنص صغير بعد اسمها مباشرةً، ويمكنك الضغط عليها لعرض خطتك. يتيح لك خيار إضافة حساب اختيار Claude أو ChatGPT أو Gemini، وتعرض الخطة المستنفدة موعد إعادة تعيينها." },
+          { title: "تغييراتك الخاصة", text: "عندما تحتاج عدة تغييرات أجريتها على إصدارات أقدم إلى تعديل لتناسب الإصدار الجديد، تعالجها Stella الآن معًا في مهمة واحدة وتتخطى ما هو موجود بالفعل." },
+        ],
+        more: ["على Windows، لم يعد النص في العروض التي تحتوي على فيديو يترك نسخة باهتة خلفه."],
+      },
+      he: {
+        title: "תפריט חשבון פשוט יותר",
+        summary: "התוכנית שלך ב-Stella מופיעה עכשיו ממש ליד השם בתפריט החשבון, והוספת חשבון AI נוסף היא שורה אחת ברורה.",
+        highlights: [
+          { title: "תפריט החשבון", text: "התוכנית שלך ב-Stella מופיעה עכשיו בטקסט קטן מיד אחרי השם, ואפשר ללחוץ עליה כדי לראות את התוכנית. האפשרות הוספת חשבון מאפשרת לבחור ב-Claude, ב-ChatGPT או ב-Gemini, ותוכנית שנוצלה במלואה מציגה מתי היא מתאפסת." },
+          { title: "השינויים שלך", text: "כשצריך להתאים לגרסה החדשה כמה שינויים שעשית בגרסאות ישנות יותר, Stella מטפלת בהם עכשיו יחד במשימה אחת ומדלגת על אלה שכבר נמצאים בה." },
+        ],
+        more: ["ב-Windows, טקסט בתצוגות עם וידאו כבר לא משאיר אחריו עותק דהוי."],
+      },
+      hi: {
+        title: "ज़्यादा आसान अकाउंट मेन्यू",
+        summary: "अब अकाउंट मेन्यू में आपका Stella प्लान उसके नाम के ठीक बगल में दिखता है, और दूसरा AI अकाउंट जोड़ना एक ही साफ़ पंक्ति में हो जाता है।",
+        highlights: [
+          { title: "अकाउंट मेन्यू", text: "आपका Stella प्लान अब नाम के ठीक बाद छोटे अक्षरों में दिखता है, और उसे दबाकर आप अपना प्लान देख सकते हैं। “खाता जोड़ें” से Claude, ChatGPT या Gemini चुन सकते हैं, और पूरा इस्तेमाल हो चुका प्लान बताता है कि वह कब रीसेट होगा।" },
+          { title: "आपके अपने बदलाव", text: "जब पुराने वर्शन पर किए गए आपके कई बदलावों को नए वर्शन के हिसाब से ढालना हो, तो Stella अब उन्हें एक ही टास्क में साथ संभालती है और जो पहले से शामिल हैं उन्हें छोड़ देती है।" },
+        ],
+        more: ["Windows पर, वीडियो वाले व्यू का टेक्स्ट अब पीछे धुंधली छाया नहीं छोड़ता।"],
+      },
+      id: {
+        title: "Menu akun yang lebih sederhana",
+        summary: "Paket Stella Anda kini tampil tepat di samping namanya di menu akun, dan menambahkan akun AI lain cukup lewat satu baris yang jelas.",
+        highlights: [
+          { title: "Menu akun", text: "Paket Stella Anda kini tampil dalam teks kecil tepat setelah nama Stella, dan Anda bisa menekannya untuk melihat paket. Tambah akun memungkinkan Anda memilih Claude, ChatGPT, atau Gemini, dan paket yang habis menampilkan kapan akan direset." },
+          { title: "Perubahan Anda sendiri", text: "Saat beberapa perubahan yang Anda buat di versi lama perlu disesuaikan dengan versi baru, Stella kini menanganinya bersama dalam satu tugas dan melewati yang sudah ada." },
+        ],
+        more: ["Di Windows, teks pada Tampilan dengan video tidak lagi meninggalkan salinan samar."],
+      },
+      th: {
+        title: "เมนูบัญชีที่เรียบง่ายขึ้น",
+        summary: "ตอนนี้แพ็กเกจ Stella ของคุณแสดงอยู่ข้างชื่อในเมนูบัญชี และการเพิ่มบัญชี AI อื่นก็เหลือเพียงแถวเดียวที่ชัดเจน",
+        highlights: [
+          { title: "เมนูบัญชี", text: "แพ็กเกจ Stella ของคุณแสดงเป็นตัวอักษรเล็กต่อจากชื่อ Stella และกดเพื่อดูแพ็กเกจได้ “เพิ่มบัญชี” ให้คุณเลือก Claude, ChatGPT หรือ Gemini และแพ็กเกจที่ใช้หมดแล้วจะบอกว่าจะรีเซ็ตเมื่อไร" },
+          { title: "การเปลี่ยนแปลงของคุณเอง", text: "เมื่อการเปลี่ยนแปลงหลายอย่างที่คุณทำไว้ในเวอร์ชันเก่าต้องปรับให้เข้ากับเวอร์ชันใหม่ ตอนนี้ Stella จะจัดการรวมกันในงานเดียวและข้ามรายการที่มีอยู่แล้ว" },
+        ],
+        more: ["บน Windows ข้อความในมุมมองที่มีวิดีโอจะไม่ทิ้งเงาจาง ๆ ไว้อีกต่อไป"],
+      },
+      vi: {
+        title: "Menu tài khoản đơn giản hơn",
+        summary: "Gói Stella của bạn giờ nằm ngay cạnh tên trong menu tài khoản, và việc thêm tài khoản AI khác chỉ còn một dòng rõ ràng.",
+        highlights: [
+          { title: "Menu tài khoản", text: "Gói Stella của bạn giờ hiện bằng chữ nhỏ ngay sau tên Stella, và bạn có thể nhấn vào để xem gói. Thêm tài khoản cho phép bạn chọn Claude, ChatGPT hoặc Gemini, và gói đã dùng hết sẽ cho biết khi nào được đặt lại." },
+          { title: "Các thay đổi của riêng bạn", text: "Khi nhiều thay đổi bạn làm trên các phiên bản cũ cần chỉnh để hợp với phiên bản mới, Stella giờ xử lý chúng cùng nhau trong một tác vụ và bỏ qua những thay đổi đã có sẵn." },
+        ],
+        more: ["Trên Windows, chữ trong các Chế độ xem có video không còn để lại bản mờ phía sau."],
+      },
+    },
+  },
+  {
     date: "2026-12-18",
     release: 119,
     at: "2026-12-18T00:59:45.000Z",
