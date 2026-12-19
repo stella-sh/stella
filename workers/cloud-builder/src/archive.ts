@@ -16,7 +16,7 @@ import {
   type JournalRecord,
 } from "./conversation-types.js";
 import { sha256Hex } from "./hash.js";
-import { PiEntryArchive, type ArchivedPiEntry } from "./pi-entry-archive.js";
+import { PiEntryArchive, type ArchivedPiEntry, type PiEntryRewrite } from "./pi-entry-archive.js";
 import { piTableSnapshotBytes } from "./pi-table-snapshot.js";
 import type {
   Journal,
@@ -554,11 +554,11 @@ export class ConversationArchive {
     this.segmentCache.delete(segment.r2_key);
   }
 
-  /** Each archived pi entry object, rewritten without the entries `drop` names (given that object's entries in order). */
-  async rewritePiEntries(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
+  /** Each archived pi entry object, rewritten as `look` says (given that object's entries in order). */
+  async rewritePiEntries(look: (entries: ArchivedPiEntry[]) => PiEntryRewrite): Promise<number> {
     return this.writePi(async () => {
       if (this.sealed || this.journal.isDeleted() || !this.piEntries) return 0;
-      const count = await this.piEntries.rewrite(drop);
+      const count = await this.piEntries.rewrite(look);
       if (this.journal.purgePending()) await this.drainPurge();
       return count;
     });

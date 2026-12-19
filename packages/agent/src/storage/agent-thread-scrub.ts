@@ -2,6 +2,7 @@ import { applyImmutable } from "@earendil-works/chord/delta";
 import { AssistantEntry, CompactionEntry, ResetEntry, SystemEntry, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/chord/sqlite";
 import { isStandingSummary, withoutSummary } from "@stella/contracts/erased-summary";
+import { withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 
 /**
@@ -343,6 +344,38 @@ export async function scrubAgentThreads(
 
 export const scrubFound = (scrub: AgentThreadScrub): boolean =>
   scrub.conversations + scrub.entries + scrub.tasks + scrub.submissions + scrub.documents > 0;
+
+/** The entries that are reports of the given threads. */
+export async function reportEntries(db: SqliteDatabase, isTarget: (threadId: string) => boolean, threadPrefix: string, chunks: { prefix: string; read(stored: string): string }): Promise<number[]> {
+  return await db.transaction(async (tx) => {
+    const rows = await tx.all<{ id: number; stored: string }>("SELECT id, record AS stored FROM entries WHERE instr(record, ?) > 0 OR substr(record, 1, ?) = ?", threadPrefix, chunks.prefix.length, chunks.prefix);
+    return rows.flatMap(({ id, stored }) => {
+      const record = parse(stored.startsWith(chunks.prefix) ? chunks.read(stored) : stored);
+      const threadId = record?.kind === USER ? reportedThreadOf(record.model?.[0]) : undefined;
+      return threadId && isTarget(threadId) ? [id] : [];
+    });
+  });
+}
+
+/** Takes the quotes of erased reports out of the entries that stay. Run while nothing has the store open; running it again does nothing. */
+export async function changeQuotes(db: SqliteDatabase, marks: ErasedMarks, chunks: { prefix: string; read(stored: string): string }, firstReport = Infinity): Promise<number> {
+  if (marks.runs.size === 0 && marks.places.size === 0) return 0;
+  return await db.transaction(async (tx) => {
+    let changed = 0;
+    let after = 0;
+    for (;;) {
+      const rows = await tx.all<{ id: number; stored: string }>("SELECT id, record AS stored FROM entries WHERE id > ? ORDER BY id LIMIT 20", after);
+      for (const { id, stored } of rows) {
+        const record = withoutQuotes(parse(stored.startsWith(chunks.prefix) ? chunks.read(stored) : stored), marks, id > firstReport);
+        if (!record) continue;
+        await tx.run("UPDATE entries SET record = ? WHERE id = ?", JSON.stringify(record), id);
+        changed += 1;
+      }
+      if (rows.length < 20) return changed;
+      after = rows[rows.length - 1]!.id;
+    }
+  });
+}
 
 /**
  * Replaces the chat's own context summaries that `covers` names (they may repeat something erased, or be built on one

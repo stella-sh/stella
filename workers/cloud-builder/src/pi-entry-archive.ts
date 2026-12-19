@@ -51,6 +51,8 @@ type StoredRow = {
 type EntryRow = StoredRow & { cold?: Cold };
 
 export type ArchivedPiEntry = { id: number; record: unknown };
+/** What becomes of an archived object's entries: those that go, and those that read differently. */
+export type PiEntryRewrite = { gone: ReadonlySet<number>; changed?: ReadonlyMap<number, unknown> };
 
 export type PiEntrySealer = {
   sealBytes(plain: Uint8Array): Uint8Array;
@@ -389,8 +391,8 @@ export class PiEntryArchive {
     return rows.length;
   }
 
-  /** Writes each committed object again without the entries `drop` picks from it; returns how many went. */
-  async rewrite(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
+  /** Writes each committed object again as `look` says; returns how many entries went or changed. */
+  async rewrite(look: (entries: ArchivedPiEntry[]) => PiEntryRewrite): Promise<number> {
     if (!this.hasTable("pi_entry_archives")) return 0;
     this.sql.exec(COLD_DDL);
     let dropped = 0;
@@ -412,12 +414,18 @@ export class PiEntryArchive {
         this.discard(object);
         continue;
       }
-      const gone = drop(rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown })));
-      if (gone.size === 0) {
+      const { gone, changed } = look(rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown })));
+      if (gone.size === 0 && !changed?.size) {
         dropped += this.storage.transactionSync(() => this.retire(object, rows));
         continue;
       }
-      const kept = rows.filter((row) => !gone.has(row.id));
+      const kept = rows.flatMap((row) => {
+        if (gone.has(row.id)) return [];
+        if (!changed?.has(row.id)) return [row];
+        // Its tool details, stored apart, go with what it said.
+        const { cold: _, ...rest } = row;
+        return [{ ...rest, record: JSON.stringify(changed.get(row.id)) }];
+      });
       let text = "";
       for (const row of kept) text += `${JSON.stringify(row)}\n`;
       const packed = await streamThrough(new TextEncoder().encode(text), new CompressionStream("gzip"));
@@ -430,7 +438,7 @@ export class PiEntryArchive {
         this.retire(object, kept);
         this.sql.exec(`UPDATE pi_entry_archives SET rows = ? WHERE first_id = ?`, kept.length, object.first_id);
       });
-      dropped += gone.size;
+      dropped += gone.size + (changed?.size ?? 0);
     }
     return dropped;
   }

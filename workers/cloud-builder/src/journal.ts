@@ -3121,6 +3121,44 @@ export class Journal {
     return erased;
   }
 
+  /** The row holding `message` instead, in the same place; a body stored on its own is no longer part of it. */
+  changedRow(row: JournalRow, message: unknown): JournalRow {
+    const encoded = this.encodePayload(JSON.stringify(message));
+    return { ...row, payload_json: encoded, bytes: utf8Length(encoded), tokens: estimateTokens(message as Parameters<typeof estimateTokens>[0]), spill_key: null };
+  }
+
+  /** Puts `message` in a hot row's place, in search too. */
+  changeHotMessage(row: JournalRow, message: unknown, now: number): void {
+    const next = this.changedRow(row, message);
+    this.sql.exec(
+      `UPDATE journal SET payload_json = ?, bytes = ?, tokens = ?, spill_key = NULL WHERE seq = ?`,
+      next.payload_json,
+      next.bytes,
+      next.tokens,
+      row.seq,
+    );
+    this.sql.exec(
+      `UPDATE meta SET hot_bytes = MAX(0, hot_bytes + ?), hot_tokens = MAX(0, hot_tokens + ?) WHERE id = 0`,
+      next.bytes - row.bytes,
+      next.tokens - row.tokens,
+    );
+    if (row.spill_key) this.queueErasedSpill(row.spill_key, now);
+    this.searchAgain(row, message);
+  }
+
+  /** Files a changed message in search as it now reads. */
+  searchAgain(row: JournalRow, message: unknown): void {
+    this.transcriptSearch.index({
+      seq: row.seq,
+      turnId: row.turn_id,
+      role: row.role!,
+      createdAt: row.created_at,
+      hidden: row.hidden === 1,
+      spillKey: null,
+      payload: message,
+    });
+  }
+
   queueErasedSpill(key: string, now: number): void {
     this.sql.exec(`DELETE FROM spills WHERE r2_key = ?`, key);
     this.sql.exec(`INSERT OR IGNORE INTO purge_queue (r2_key, queued_at) VALUES (?, ?)`, key, now);

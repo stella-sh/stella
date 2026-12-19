@@ -38,6 +38,7 @@ import { isErasedMessage } from "@stella/contracts/erased-message";
 import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
 import type { JournalCheckpoint, JournalErased } from "@stella/contracts/journal-checkpoint";
 import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
+import { erasedReportText, personText, withoutErasedQuotes, withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
 import {
@@ -50,6 +51,7 @@ import { parseVoiceJournalRecords } from "../journal-append-protocol.js";
 import type { ChatTurnRequest, OwnerFencedTurn } from "./types.js";
 import { json, errorMessage, log, truncateMessage } from "./support.js";
 import { OrchestratorRunTurn } from "./run-turn.js";
+import { ErasedQuotesStore } from "./erased-quotes-store.js";
 import { CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
 
 const SAFEGUARD_FOLD_RECORDS = 400;
@@ -730,7 +732,9 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
    * can't be read in one request, so the work goes a few archived segments per request and its progress is kept here:
    * the caller repeats the request until it answers `done: true`. Three passes over the segments, each resumable:
    * 1. the turns that hold a report, 2. which of those also hold a user's own message (then only the reports go),
-   * 3. rewriting the segments. Each pass also takes the rows still hot when it reaches the end. Segments committed
+   * 3. rewriting the segments. A search result or a reply that stays may quote a report: the first pass notes what the
+   * reports say, the second what of it others said too, and the third takes the quotes out (`ErasedQuotesStore`).
+   * Each pass also takes the rows still hot when it reaches the end. Segments committed
    * meanwhile come after the cursor, and the passes only add to sets, so rows that move from hot to a segment count
    * the same either way.
    */
@@ -761,10 +765,20 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     const mixedTurns = new Set(scan.mixedTurns);
     const isReport = (row: JournalRow) =>
       row.kind === "message" && row.role === "user" && isTarget(reportedThreadOf(this.journal.rowMessage(row), row.client_msg_id) ?? "");
+    const quotes = new ErasedQuotesStore(this.ctx.storage.sql);
+    const marks: ErasedMarks = { runs: quotes.runs, threads: { prefix: threadPrefix, erased: isTarget }, places: quotes.places };
     const noteReport = (row: JournalRow) => {
-      if (isReport(row)) reportTurns.add(row.turn_id);
+      if (!isReport(row)) return;
+      reportTurns.add(row.turn_id);
+      quotes.runs.add(erasedReportText(this.journal.rowMessage(row)), row.seq);
+      quotes.places.set(new Date(row.created_at).toISOString(), row.seq);
     };
     const noteMixed = (row: JournalRow) => {
+      if (quotes.runs.size > 0 && row.kind === "message" && row.model_skip !== 1) {
+        const message = this.journal.rowMessage(row) as { role?: unknown } | null;
+        if (message?.role === "user") quotes.runs.excuse(personText(message));
+        if (!reportTurns.has(row.turn_id)) quotes.runs.excuse(JSON.stringify(message), row.seq);
+      }
       if (row.kind === "message" && row.role === "user" && reportTurns.has(row.turn_id) && !isReport(row)) {
         mixedTurns.add(row.turn_id);
       }
@@ -782,6 +796,30 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       if (row.kind !== "message" || !reportTurns.has(row.turn_id)) return false;
       return !mixedTurns.has(row.turn_id) || isReport(row);
     };
+    const firstReport = () => Math.min(Infinity, ...quotes.places.values());
+    /** The row's message without its quotes of a report, when it has any. */
+    const unquoted = async (row: JournalRow): Promise<unknown> => {
+      if (row.kind !== "message" || (row.role !== "assistant" && row.role !== "toolResult") || erases(row)) return undefined;
+      const message = (row.spill_key ? await this.archive.readSpill(row.spill_key) : null) ?? this.journal.rowMessage(row);
+      return withoutErasedQuotes(message, marks, row.seq > firstReport())?.message;
+    };
+    const unquotedOf = async (rows: readonly JournalRow[]): Promise<Map<number, unknown>> => {
+      const found = new Map<number, unknown>();
+      if (quotes.places.size === 0) return found;
+      for (const row of rows) {
+        const message = await unquoted(row);
+        if (message) found.set(row.seq, message);
+      }
+      return found;
+    };
+    const saveScan = async () => {
+      quotes.save();
+      await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, {
+        ...scan,
+        reportTurns: [...reportTurns],
+        mixedTurns: [...mixedTurns],
+      } satisfies EraseAgentThreadsScan);
+    };
     const now = Date.now();
     const segments = this.journal.committedSegments();
     let budget = ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST;
@@ -793,6 +831,8 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         if (scan.phase === 3) break;
         scan.phase += 1;
         scan.cursor = 0;
+        // From here the reports empty: a retry has to know already what they said and which turns were theirs.
+        if (scan.phase === 3 && reportTurns.size > 0) await saveScan();
         continue;
       }
       if (budget === 0) break;
@@ -800,8 +840,16 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       const rows = await this.archive.segmentRows(segment);
       if (scan.phase === 1) for (const row of rows) noteReport(row);
       else if (scan.phase === 2) for (const row of rows) noteMixed(row);
-      else if (rows.some(erases)) {
-        await this.archive.rewriteSegment(segment, (row) => {
+      else {
+        const changed = await unquotedOf(rows);
+        if (changed.size > 0 || rows.some(erases)) await this.archive.rewriteSegment(segment, (row) => {
+          const message = changed.get(row.seq);
+          if (message) {
+            scan.erased += 1;
+            if (row.spill_key) this.journal.queueErasedSpill(row.spill_key, now);
+            this.journal.searchAgain(row, message);
+            return this.journal.changedRow(row, message);
+          }
           if (!erases(row)) return row;
           scan.erased += 1;
           if (row.spill_key) this.journal.queueErasedSpill(row.spill_key, now);
@@ -813,11 +861,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
     const finished = scan.phase === 3 && !segments.some((candidate) => candidate.first_seq >= scan.cursor);
     if (!finished) {
-      await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, {
-        ...scan,
-        reportTurns: [...reportTurns],
-        mixedTurns: [...mixedTurns],
-      } satisfies EraseAgentThreadsScan);
+      await saveScan();
       log("info", "agent_threads_erase_progress", {
         conversationId: this.conversationId(),
         phase: scan.phase,
@@ -828,10 +872,15 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       return json({ done: false, phase: scan.phase, cursor: scan.cursor });
     }
     const hot = this.journal.hotMessageRows();
-    const erased = scan.erased + this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
+    const changed = await unquotedOf(hot);
+    for (const row of hot) if (changed.has(row.seq)) this.journal.changeHotMessage(row, changed.get(row.seq), now);
+    const erased = scan.erased + changed.size + this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
     // Kept first: a stop between here and the new epoch must not make the retry look like nothing was erased.
-    if (erased > scan.erased) await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, { ...scan, erased } satisfies EraseAgentThreadsScan);
-    const piEntries = await this.erasePiAgentThreads(isTarget);
+    if (erased > scan.erased) {
+      scan.erased = erased;
+      await saveScan();
+    }
+    const piEntries = await this.erasePiAgentThreads(isTarget, marks, quotes);
     if (erased + piEntries > 0) {
       await this.archive.drainPurge();
       const epoch = await this.journal.renewEpoch();
@@ -840,6 +889,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
+    quotes.drop();
     await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
     return json({ done: true, erased, piEntries });
   }
@@ -910,7 +960,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       let archived = 0;
       try {
         archived = await this.archive.rewritePiEntries(
-          (entries) => new Set(entries.filter(({ record }) => covers(record)).map(({ id }) => id)),
+          (entries) => ({ gone: new Set(entries.filter(({ record }) => covers(record)).map(({ id }) => id)) }),
         );
       } catch (error) {
         checked = false;
@@ -1024,7 +1074,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
     });
   }
-  private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
+  private async erasePiAgentThreads(isTarget: (threadId: string) => boolean, marks: ErasedMarks, quotes: ErasedQuotesStore): Promise<number> {
     const tables = this.ctx.storage.sql
       .exec<{ count: number }>(
         `SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'
@@ -1036,28 +1086,43 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     this.piRuntime = undefined;
     const runtime = await pi?.catch(() => undefined);
     await runtime?.close().catch(() => undefined);
-    const [{ scrubAgentThreads, reportTurnEntries }, { clearPendingPiDetails, piDatabase, PI_CHUNK_PREFIX, readHotPiJson }] = await Promise.all([
+    const [{ changeQuotes, reportEntries, scrubAgentThreads, reportTurnEntries }, { clearPendingPiDetails, piDatabase, PI_CHUNK_PREFIX, readHotPiJson, readPiJson }] = await Promise.all([
       import("@stella/agent/storage/agent-thread-scrub"),
       import("../pi-sqlite.js"),
     ]);
     clearPendingPiDetails(this.ctx.storage.sql);
+    const chunks = { prefix: PI_CHUNK_PREFIX, read: (stored: string) => readPiJson(this.ctx.storage.sql, stored) };
+    // Where the first report was outlives the report, for a retry.
+    const noteFirst = (entries: Iterable<number>) => {
+      const first = Math.min(quotes.inModelHistory, ...entries);
+      if (first === quotes.inModelHistory) return;
+      quotes.inModelHistory = first;
+      quotes.save();
+    };
+    noteFirst(await reportEntries(piDatabase(this.ctx.storage), isTarget, marks.threads.prefix, chunks));
     const scrub = await scrubAgentThreads(
       piDatabase(this.ctx.storage),
       isTarget,
       { prefix: PI_CHUNK_PREFIX, read: (stored) => readHotPiJson(this.ctx.storage.sql, stored) },
       { dropSummaries: true },
     );
-    const archived = await this.archive.rewritePiEntries((entries) =>
-      reportTurnEntries(
-        entries.map((entry) => ({
-          id: entry.id,
-          kind: String((entry.record as { kind?: unknown } | null)?.kind ?? ""),
-          record: JSON.stringify(entry.record),
-        })),
+    // Before the rows still here: what is archived comes first in the history.
+    const archived = await this.archive.rewritePiEntries((entries) => {
+      const gone = reportTurnEntries(
+        entries.map(({ id, record }) => ({ id, kind: String((record as { kind?: unknown } | null)?.kind ?? ""), record: JSON.stringify(record) })),
         isTarget,
-      ),
-    );
-    return scrub.entries + scrub.conversations + archived;
+      );
+      noteFirst(gone);
+      return {
+        gone,
+        changed: new Map(entries.flatMap(({ id, record }) => {
+          const changed = gone.has(id) ? undefined : withoutQuotes(record, marks, id > quotes.inModelHistory);
+          return changed ? [[id, changed] as const] : [];
+        })),
+      };
+    });
+    const quoted = await changeQuotes(piDatabase(this.ctx.storage), marks, chunks, quotes.inModelHistory);
+    return scrub.entries + scrub.conversations + quoted + archived;
   }
   private purgeInFlight?: Promise<{ body: Record<string, unknown>; status: number }>;
 
