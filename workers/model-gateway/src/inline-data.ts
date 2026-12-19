@@ -229,9 +229,16 @@ type Item = { byteLength: number; open: () => Promise<ReadableStream<Uint8Array>
 export class InlineDataTable {
   private readonly items = new Map<string, Item>();
   private readonly allowed: boolean;
+  private ownCheck: (() => Promise<boolean>) | undefined;
+  private ownAllowed: Promise<boolean> | undefined;
 
-  constructor(source?: InlineDataSource) {
+  /**
+   * `ownCheck` answers for a body the Worker didn't check (no Worker summary): whether its own parsed
+   * text is free of the marker prefix, for the images this gate loads itself.
+   */
+  constructor(source?: InlineDataSource, ownCheck?: () => Promise<boolean>) {
     this.allowed = source?.markerFree === true;
+    this.ownCheck = ownCheck;
     const read = source?.read;
     if (!this.allowed || !read) return;
     for (const [marker, byteLength] of source.items) {
@@ -244,7 +251,12 @@ export class InlineDataTable {
    * or returns null when markers can't be used for this call and the text goes inline as before.
    */
   async add(key: string, base64: string): Promise<string | null> {
-    if (!this.allowed) return null;
+    if (!this.allowed) {
+      const check = this.ownCheck;
+      if (!check) return null;
+      this.ownAllowed ??= check().catch(() => false);
+      if (!(await this.ownAllowed)) return null;
+    }
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${key}\n${base64.length}`));
     const marker = INLINE_DATA_MARKER_PREFIX + hex(digest).slice(0, MARKER_DIGITS);
     this.items.set(marker, { byteLength: base64.length, open: async () => textChunks(base64) });
