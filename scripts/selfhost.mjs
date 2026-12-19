@@ -550,9 +550,10 @@ const buildConfigs = (state, { bindBuilder }) => {
   delete cb.send_email;
   cb.artifacts = [{ binding: "ARTIFACTS", namespace: N.artifacts }];
   // Cloud GPUs rent from Stella's own provider account; without its keys and expiry service they stay off here.
+  // Account delivery hands enrolled accounts to a separately run service; a self-hosted install has none, so its route stays inert.
   delete cb.secrets_store_secrets;
   cb.services = (cb.services ?? [])
-    .filter((service) => service.binding !== "TELEMETRY" && service.binding !== "GPU_EXPIRY")
+    .filter((service) => !["TELEMETRY", "GPU_EXPIRY", "ACCOUNT_DELIVERY"].includes(service.binding))
     .map((service) => {
       if (service.binding === "BROWSER_GATEWAY") return { ...service, service: N.workers.browserGateway };
       if (service.binding.startsWith("MODEL_GATEWAY")) return { ...service, service: N.workers.modelGateway };
