@@ -26,7 +26,7 @@ const READER: Migration = {
   statements: ["CREATE TABLE stores_back(name TEXT PRIMARY KEY, erased INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"],
 };
 
-const unavailable = () =>
+export const storeUnavailable = () =>
   new RpcError("UNAVAILABLE", "This history is unavailable for a moment. Please retry.", { retryable: true });
 const movingBack = (db: OwnerDbReader) => !!db.one("SELECT 1 FROM owner_jobs WHERE id=?", STORES_BACK_JOB);
 
@@ -41,12 +41,12 @@ const isSmall = (db: OwnerDbReader, name: string) =>
 
 const histories = (ctx: Read, name: string, small: boolean) => {
   const stores = (small ? ctx.env.HISTORY_STORES : ctx.env.THREAD_HISTORIES) as DurableObjectNamespace<ThreadHistory> | undefined;
-  if (!stores) throw unavailable();
+  if (!stores) throw storeUnavailable();
   return releasingStub(stores.getByName(name));
 };
 const shelves = (ctx: Read, name: string, small: boolean) => {
   const stores = (small ? ctx.env.SHELF_STORES : ctx.env.EVENT_SHELVES) as DurableObjectNamespace<EventShelf> | undefined;
-  if (!stores) throw unavailable();
+  if (!stores) throw storeUnavailable();
   return releasingStub(stores.getByName(name));
 };
 export const historyStore = (ctx: Read, name: string) => histories(ctx, name, isSmall(ctx.db, name));
@@ -60,7 +60,7 @@ export const reach = async <T>(work: Promise<T>): Promise<T> => {
   } catch (error) {
     if (error instanceof RpcError) throw error;
     console.warn("owner_store_unreachable", String(error));
-    throw unavailable();
+    throw storeUnavailable();
   }
 };
 
@@ -74,7 +74,7 @@ export const retireStore = async (ctx: Read, kind: Kind, name: string): Promise<
 const next = (db: OwnerDb): { kind: Kind; name: string } | undefined => {
   for (const [kind, table, column] of [["history", "history_routes", "incarnation"], ["shelf", "event_sectors", "name"]] as const) {
     const row = db.one<{ name: string }>(
-      `SELECT ${column} name FROM ${table} WHERE ${column} GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=${column}) LIMIT 1`,
+      `SELECT t.${column} name FROM ${table} t WHERE t.${column} GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.${column}) LIMIT 1`,
     );
     if (row) return { kind, name: row.name };
   }
@@ -131,6 +131,10 @@ const backPage = async (ctx: OwnerContext): Promise<"more" | "done"> => {
   }
   // An older release would look for these in the wrong Worker.
   if (db.one(`SELECT 1 FROM history_deletions WHERE incarnation GLOB '${MARK}*' LIMIT 1`)) return "done";
+  // An older release would show a store left behind as empty, so ask for each one by name before letting it in.
+  for (const { name } of db.all<{ name: string }>("SELECT incarnation name FROM history_routes UNION ALL SELECT name FROM event_sectors UNION ALL SELECT name FROM dormant_slots")) {
+    if (isSmall(db, name)) throw Error("A store is still in the small Worker");
+  }
   ctx.storage.transactionSync(() => {
     db.run("DELETE FROM _owner_migrations WHERE id=?", writerFloorLedgerId(SMALL_STORES_FLOOR));
     ctx.jobs.cancel(STORES_BACK_JOB);

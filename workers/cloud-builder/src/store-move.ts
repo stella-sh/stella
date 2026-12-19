@@ -112,8 +112,8 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     if (table) {
       const read = storage.transactionSync(() => {
         if (!tables(sql).some((t) => t.name === table)) sql.exec(page.create!);
-        const into = `INSERT OR REPLACE INTO ${name(table)}(rowid,${columns.map(name).join(",")}) VALUES(${["?", ...columns.map(() => "?")].join(",")})`;
         // sql-binds: a store's table has at most a dozen columns.
+        const into = `INSERT OR REPLACE INTO ${name(table)}(rowid,${columns.map(name).join(",")}) VALUES(${["?", ...columns.map(() => "?")].join(",")})`;
         for (const row of rows) sql.exec(into, ...row);
         if (!rows.length) return [];
         return [...sql.exec(`SELECT rowid AS _at,${columns.map(name).join(",")} FROM ${name(table)} WHERE rowid>? AND rowid<=? ORDER BY rowid`, cursor!.after, rows.at(-1)![0]!).raw<Cell[]>()];

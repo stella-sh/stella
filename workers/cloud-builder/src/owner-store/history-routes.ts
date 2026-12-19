@@ -3,7 +3,9 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
-import { historyStore, newStoreName, reach, retireStore } from "./store-home.js";
+import { purgeSlice } from "./job-pace.js";
+import { heldRead } from "./archive-read.js";
+import { historyStore, newStoreName, reach, retireStore, storeUnavailable } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
@@ -12,7 +14,7 @@ import { ownerPrefix, sessionErased, sessionIds, signChunks } from "./domains/cl
 import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
 import { eraseSession } from "./session-purge.js";
 import { number, object, optional, string } from "./args.js";
-import { RpcError, unwrapRpc } from "./errors.js";
+import { isUnknownOperation, RpcError, unwrapRpc } from "./errors.js";
 import {
   HISTORY_READER,
   COPY_JOB,
@@ -38,7 +40,7 @@ const legacyExists = (db: OwnerDb, id: string) =>
 
 /** Session revocation, per-owner rate limiting and fencing remain centralized.
  * Neither a desktop nor an internal caller can address a shard by guessing an id. */
-const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: () => unknown): Promise<unknown> => {
+const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: () => unknown, inTurn = false): Promise<unknown> => {
   const { threadId, conversationId, holder, cwd } = (args ?? {}) as Record<string, unknown>;
   if (typeof threadId !== "string" || !threadId || threadId.length > 512) return local();
   const db = ctx.db;
@@ -130,7 +132,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
       const answer = await local();
       // A multi-page search can have yielded to R2 at the exact cutover.
       // Re-read from the authority rather than returning a truncated suffix.
-      return routeFor(db, threadId) ? dispatch(ctx, name, args, local) : answer;
+      return routeFor(db, threadId) ? dispatch(ctx, name, args, local, inTurn) : answer;
     }
     if (retiring) {
       if (syncing) throw sessionErased();
@@ -147,6 +149,8 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
       else memory.delete(key);
     }
   }
+  // Everything above may have changed by the time it is this read's turn.
+  if (!write && !inTurn) return heldRead(db, "history", () => dispatch(ctx, name, args, local, true));
   if (write && !route.conversation_id && typeof conversationId === "string") {
     db.run("UPDATE history_routes SET conversation_id = ? WHERE thread_id = ?", conversationId, threadId);
     route.conversation_id = conversationId;
@@ -175,6 +179,8 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   };
   const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
     await reach(historyStore(ctx, route.incarnation).operate(id, name, args));
+  // Its Worker is a release behind. "Not found" here would read as a history with nothing in it.
+  if (!response.ok && isUnknownOperation(response.error)) throw storeUnavailable();
   const current = routeFor(db, threadId);
   if (!current || current.incarnation !== route.incarnation) {
     if (syncing) throw sessionErased();
@@ -507,8 +513,9 @@ export const historyDomain = {
     ctx.jobs.cancel(COPY_JOB);
     stopLegacyLogArchive(ctx);
     if (ctx.db.memory?.has("history.retiring") || ctx.db.memory?.has("owner.archiveWorking")) return { pending: true };
-    const progress = { progressed: false };
-    const pending = await eraseAccountPage(ctx, progress);
-    return { pending, progressed: progress.progressed };
+    return purgeSlice(async () => {
+      const progress = { progressed: false };
+      return { pending: await eraseAccountPage(ctx, progress), progressed: progress.progressed };
+    });
   },
 } satisfies OwnerDomain;

@@ -45,24 +45,41 @@ export const archiveRead = async <T>(
     release();
   }
 };
-const EVENT_READS = "events.reads";
-/** What every event read of this account may hold at one time, however many helpers are opened: a fixed share each, for at
- * most 512 KB of archived and 512 KB of live events at two bytes a character. The rest wait holding nothing. They need no
- * turn in the lane above, since a read takes its live rows before it yields and pages are pinned. */
-const EVENT_READS_BYTES = 8 * 1024 * 1024;
-const EVENT_READ_BYTES = 2 * 1024 * 1024;
-export const eventRead = async <T>(db: OwnerDbReader, work: () => Promise<T>): Promise<T> => {
+const HELD_READS = "archive.heldReads";
+/** Pages from a helper's own stores arrive whole, where the account's own database hands out one at a time. So the account
+ * takes in this many at once, however many helpers are opened, and the rest wait holding nothing. It keeps the account
+ * answering everything else: with 200 histories opening at once, helpers got four times as many records in. At two bytes
+ * a character an event page is at most 2 MB (512 KB archived and 512 KB live) and a history page 4 MB, so 40 MB of the 128.
+ * The two wait apart, so long histories don't hold up event reads. They need no turn in the lane above, since an event
+ * read takes its live rows before it yields and pages are pinned. */
+const AT_ONCE = { events: 4, history: 8 };
+const HELD_WAIT_MS = 20_000;
+type Held = { running: number; waiting: Array<() => void> };
+export const heldRead = async <T>(db: OwnerDbReader, kind: keyof typeof AT_ONCE, work: () => Promise<T>): Promise<T> => {
   const memory = db.memory;
   if (!memory) throw new RpcError("UNAVAILABLE", "Archive reader unavailable.");
-  let reads = memory.get(EVENT_READS) as { running: number; waiting: Array<() => void> } | undefined;
-  if (!reads) memory.set(EVENT_READS, (reads = { running: 0, waiting: [] }));
-  // A finished read hands its place over, so the count stays right.
-  if ((reads.running + 1) * EVENT_READ_BYTES > EVENT_READS_BYTES) await new Promise<void>((resolve) => reads.waiting.push(resolve));
-  else reads.running++;
+  const key = `${HELD_READS}.${kind}`;
+  let reads = memory.get(key) as Held | undefined;
+  if (!reads) memory.set(key, (reads = { running: 0, waiting: [] }));
+  const { waiting } = reads;
+  if (reads.running < AT_ONCE[kind]) reads.running++;
+  else {
+    // A finished read hands its place over, so the count stays right. A store that hangs must not hold up the rest for good.
+    await new Promise<void>((resolve, reject) => {
+      waiting.push(resolve);
+      const giveUp = () => {
+        const at = waiting.indexOf(resolve);
+        if (at < 0) return;
+        waiting.splice(at, 1);
+        reject(new RpcError("UNAVAILABLE", "Too many histories are opening at once. Please retry.", { retryable: true }));
+      };
+      void scheduler.wait(HELD_WAIT_MS).then(giveUp);
+    });
+  }
   try {
     return await work();
   } finally {
-    const next = reads.waiting.shift();
+    const next = waiting.shift();
     if (next) next();
     else reads.running--;
   }

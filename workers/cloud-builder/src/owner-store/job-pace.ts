@@ -22,3 +22,15 @@ export const runSlice = async (page: () => Promise<boolean>, stop: () => boolean
     if (stop()) return true;
   }
 };
+
+/** An account deletion spends seconds checking other stores on every pass, so one pass erases page after page for as long
+ * as each gets somewhere. One page a pass took hours for an account with millions of rows. */
+export const purgeSlice = async <T extends { pending: boolean; progressed?: boolean }>(page: () => Promise<T>): Promise<T> => {
+  const started = Date.now();
+  for (let progressed = false; ; ) {
+    const result = await page();
+    progressed ||= !!result.progressed;
+    if (!result.pending || !result.progressed || Date.now() - started >= JOB_SLICE_MS) return { ...result, progressed };
+    await scheduler.wait(PAGE_GAP_MS);
+  }
+};

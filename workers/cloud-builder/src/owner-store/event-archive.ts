@@ -1,5 +1,5 @@
 import { EVENT_PAGES, leaveLane, readWaiting } from "./archive-read.js";
-import { JOB_STEP_MS, runSlice } from "./job-pace.js";
+import { JOB_STEP_MS, purgeSlice, runSlice } from "./job-pace.js";
 import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
 import { sentByStarter } from '@stella/contracts/agent-rules';
@@ -519,7 +519,7 @@ const erasePage = async (ctx: OwnerContext) => {
   return !!db.one("SELECT 1 FROM event_erases LIMIT 1");
 };
 
-const purgePage = async (ctx: OwnerContext) => {
+const purgePage = async (ctx: OwnerContext): Promise<{ pending: boolean; progressed?: boolean }> => {
   const { db } = ctx;
   ctx.jobs.cancel(EVENT_COPY);
   ctx.jobs.cancel(EVENT_ERASE);
@@ -639,5 +639,5 @@ export const eventArchiveDomain = {
       maxAttempts: Infinity,
     },
   },
-  purge: purgePage,
+  purge: (ctx) => purgeSlice(() => purgePage(ctx)),
 } satisfies OwnerDomain;
