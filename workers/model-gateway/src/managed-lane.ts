@@ -2138,6 +2138,48 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         if (timer !== undefined) clearTimeout(timer);
       }
     };
+    /**
+     * The cost of a call that stopped before it finished (a cancel, a timeout, a broken stream), with one
+     * line saying how it was charged: what the host may have cached of it, where that credit came from,
+     * and what the estimate alone (all uncached) would have charged. A log only: it never changes the
+     * charge, and a failure in it never fails the settlement. No owner, conversation or content.
+     */
+    const stoppedCallCost = async (
+      usage: RelayUsage | null,
+      complete: boolean,
+      outcome: GatewayUsageOutcome,
+      why: "cancel" | "timeout" | "broken_stream" | "budget",
+    ): Promise<LaneCost> => {
+      const abortedInput = await abortedInputFor(usage);
+      const cost = costOf(usage, complete, abortedInput);
+      try {
+        const old = costOf(usage, complete, null).chargedMicroCents;
+        const cachedCredit = cost.tokens.cachedInputTokens ?? 0;
+        console.log(
+          JSON.stringify({
+            event: "managed_stopped_call_settled",
+            traceId,
+            host: upstreamLabel(served),
+            model: served.route.resolvedModel,
+            outcome,
+            why,
+            usageReported: hasReportedTokens(usage),
+            estimatedInput: estimate.inputTokens,
+            inputCharged: cost.tokens.inputTokens,
+            cachedCredit,
+            creditSource: !abortedInput ? "none" : abortedInput.cachedInputTokens > 0 ? "previous_call" : "host_ratio",
+            chargedMicroCents: cost.chargedMicroCents,
+            oldFormulaMicroCents: old,
+            // Above what the estimate alone charges, or a credit that lowered nothing (a model whose
+            // cached rate isn't below its normal one).
+            overOldFormula: cost.chargedMicroCents > old || (cachedCredit > 0 && cost.chargedMicroCents >= old),
+          }),
+        );
+      } catch {
+        // Diagnostic only.
+      }
+      return cost;
+    };
     const nothingBilled: AttemptCost = {
       chargedMicroCents: 0,
       tokens: { inputTokens: 0, outputTokens: 0, reported: false },
@@ -2961,9 +3003,18 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           console.warn(
             `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} stream read failed cause=${controller.cause() ?? (error instanceof Error ? error.message : "unknown")}`,
           );
+          const stoppedOutcome = failure.code === "canceled" ? "aborted" : "failed";
+          const cause = controller.cause();
           await finish(
-            failure.code === "canceled" ? "aborted" : "failed",
-            firstUpstreamByte ? costOf(partialUsage, false, await abortedInputFor(partialUsage)) : nothingBilled,
+            stoppedOutcome,
+            firstUpstreamByte
+              ? await stoppedCallCost(
+                  partialUsage,
+                  false,
+                  stoppedOutcome,
+                  cause === "client" ? "cancel" : cause === "idle" || cause === "duration" ? "timeout" : cause === "budget" ? "budget" : "broken_stream",
+                )
+              : nothingBilled,
             upstream.status,
             !firstUpstreamByte,
           );
@@ -3009,7 +3060,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         await finish(
           "failed",
           firstUpstreamByte
-            ? costOf(usage, assemblyFailure?.final === true, await abortedInputFor(usage))
+            ? await stoppedCallCost(usage, assemblyFailure?.final === true, "failed", "broken_stream")
             : nothingBilled,
           upstream.status,
           !firstUpstreamByte,
