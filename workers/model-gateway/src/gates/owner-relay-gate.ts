@@ -350,6 +350,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
       body?: ArrayBuffer | Uint8Array;
       items: Array<[string, number]>;
       readData: (marker: string) => Promise<ReadableStream<Uint8Array>>;
+      /** A slice of a payload (inline-data.ts), from a Worker that offers it. */
+      readDataSlice?: (marker: string, start: number, end: number) => Promise<Uint8Array>;
     };
   }): Promise<Response> {
     const request = new Request(input.url, {
@@ -359,10 +361,14 @@ export class OwnerRelayGate extends DurableObject<Env> {
     const lifted = input.lifted;
     const readBody = lifted ? lifted.readBody : input.readBody;
     const readData = lifted?.readData;
+    const readDataSlice = lifted?.readDataSlice;
     const inlineData = {
       markerFree: input.markerFree === true,
       items: lifted?.items ?? [],
       ...(readData ? { read: (marker: string) => readData(marker) } : {}),
+      ...(readData && readDataSlice
+        ? { readSlice: (marker: string, start: number, end: number) => readDataSlice(marker, start, end) }
+        : {}),
     };
     // Not a closure over `input`: that would hold an inline body for the whole call.
     const body = relayBodyFromCaller(lifted ? lifted.bodyBytes : input.bodyBytes, readBody, lifted ? lifted.body : input.body);
@@ -375,7 +381,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.summary,
       input.routeTraceId,
     ).finally(() => {
-      for (const stub of [outerReadBody, readBody, readData]) disposeRpcStub(stub);
+      for (const stub of [outerReadBody, readBody, readData, readDataSlice]) disposeRpcStub(stub);
     });
   }
 
