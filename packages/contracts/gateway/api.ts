@@ -3,6 +3,8 @@ import type { GatewayDeviceKeyProof } from "./dpop.js";
 
 export const GATEWAY_VALIDATED_RELAY_PREFIX = "/v2/relay" as const;
 export const GATEWAY_RELAY_PREFIX = "/v1/relay" as const;
+/** POST with the call's x-stella-request-id and a device proof: stops that desktop call when the user stops it. */
+export const GATEWAY_RELAY_CANCEL_PATH = "/v1/relay-cancel" as const;
 export const GATEWAY_PREPARE_PATH = "/v1/models/prepare" as const;
 export const GATEWAY_RESOLVE_PATH = "/v1/models/resolve" as const;
 export const GATEWAY_SESSION_CAPABILITY_PATH = "/v1/capabilities/session" as const;

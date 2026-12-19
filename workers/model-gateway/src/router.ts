@@ -12,6 +12,7 @@ import {
   GATEWAY_MODEL_REVISION_HEADER,
   GATEWAY_SIGN_IN_REQUIRED_MESSAGE,
   GATEWAY_PREPARE_PATH,
+  GATEWAY_RELAY_CANCEL_PATH,
   GATEWAY_RELAY_PREFIX,
   GATEWAY_REQUEST_ID_HEADER,
   GATEWAY_RESOLVE_PATH,
@@ -471,6 +472,7 @@ const handleRelay = async (
         const identity = managedCancellationIdentity({
           claims: auth.claims,
           requestId: presentedRequestId,
+          now: deps.now(),
         });
         if (identity) {
           const cancellation = localOwner.cancellation.begin(identity);
@@ -665,8 +667,41 @@ const handleRelay = async (
   }
 };
 
-export const handleRequest = async (
+/** The desktop's explicit stop for one of its calls. A dropped connection never cancels (a retry collects the result). */
+const handleRelayCancel = async (
   request: Request,
+  env: Env,
+  deps: GatewayDeps,
+  traceId: string,
+): Promise<Response> => {
+  const auth = await authenticateCapability(request, env, { now: deps.now(), allowProbe: false });
+  const requestId = request.headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim();
+  if (
+    auth.claims.kind !== "session" ||
+    auth.claims.credential ||
+    auth.claims.ledgerScope !== "owner-relay-v2"
+  ) {
+    throw new GatewayError(403, "capability_invalid", "This capability cannot cancel a managed request.");
+  }
+  if (!isGatewayRequestId(requestId)) {
+    throw new GatewayError(400, "bad_request", "The cancellation request is invalid.");
+  }
+  await verifySessionDpop({ request, auth, now: deps.now() });
+  const identity = managedCancellationIdentity({ claims: auth.claims, requestId, now: deps.now() });
+  if (!identity) {
+    throw new GatewayError(403, "capability_invalid", "This capability cannot cancel a managed request.");
+  }
+  const result = await env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(identity.ownerId)).cancelManagedRequest(identity);
+  console.info(
+    JSON.stringify({ event: "gateway_relay_cancel", traceId, requestId, canceled: result.canceled, ...(result.limited ? { limited: true } : {}) }),
+  );
+  if (result.limited) {
+    throw new GatewayError(429, "rate_limited", "Too many cancellations; try again shortly.", { retryable: true });
+  }
+  return jsonResponse(200, { canceled: result.canceled }, traceId);
+};
+
+export const handleRequest = async (  request: Request,
   env: Env,
   ctx: Pick<ExecutionContext, "waitUntil">,
   deps: GatewayDeps = defaultDeps(ctx),
@@ -730,6 +765,11 @@ export const handleRequest = async (
         traceId,
         url.pathname === GATEWAY_PREPARE_PATH ? "await" : "background",
       );
+    }
+    if (!localOwner && url.pathname === GATEWAY_RELAY_CANCEL_PATH) {
+      if (request.method !== "POST")
+        throw new GatewayError(405, "bad_request", "Method not allowed.");
+      return await handleRelayCancel(request, env, deps, traceId);
     }
     if (!localOwner && isByokRelayPath(url.pathname)) {
       if (request.method !== "POST")
