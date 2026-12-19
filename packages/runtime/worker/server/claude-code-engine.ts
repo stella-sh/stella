@@ -40,7 +40,7 @@ import {
 } from "../../kernel/tools/types.js";
 import { claudeCodeAutoCompactWindow } from "@stella/contracts/context-handoff";
 import { noteClaudeCodeBackground } from "./claude-code-background.js";
-import { latestPromptSeq } from "./pi-journal.js";
+import { erasedEpochOf, latestPromptSeq } from "./pi-journal.js";
 import type { OpenSession } from "./sessions.js";
 
 const TASK_PROCESS_IDLE_CLOSE_MS = 10 * 60_000;
@@ -316,6 +316,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
               onSessionCheckpoint: (checkpoint: { sessionId: string; configDir: string | null; cwd: string; final: boolean }) => {
                 const journalSeq = latestPromptSeq(ref.conversationId);
                 const epoch = leaseEpoch(ref);
+                const erasedEpoch = ref.role === "orchestrator" ? erasedEpochOf(ref.conversationId) : undefined;
                 claudeSessionSyncSink()?.noteCheckpoint({
                   threadId: ref.sessionKey,
                   conversationId: ref.conversationId,
@@ -327,6 +328,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
                   final: checkpoint.final,
                   ...(journalSeq !== undefined ? { journalSeq } : {}),
                   ...(epoch !== null ? { leaseEpoch: epoch } : {}),
+                  ...(erasedEpoch !== undefined ? { erasedEpoch } : {}),
                 });
               },
             }

@@ -16,7 +16,6 @@ const AGENT_THREAD_TABLES = [
 
 /** The runtime's own rows about those agent threads in the same database (cloud outbox, owners, Claude session sync). */
 const eraseAgentThreadRows = (db: SqliteConnection, threadPrefix: string): void => {
-  db.exec("PRAGMA secure_delete = ON");
   for (const table of AGENT_THREAD_TABLES) {
     const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
     if (!exists) continue;
@@ -33,6 +32,8 @@ export type CloudCacheReply =
 export function openCloudConversationCache(databasePath: string): (request: CloudCacheRequest) => CloudCacheReply {
   const db = new SqliteConnection(new DatabaseSync(databasePath));
   applyConnectionPragmas(db);
+  // Erased messages leave this copy too: without it they stay readable in the pages their rows leave.
+  db.exec("PRAGMA secure_delete = ON");
   if (hostRunsInEngine()) checkpointConnectionOffThread(db, databasePath);
   const store = new CloudConversationCacheStore(db);
   return ({ id, operation, payload }) => {

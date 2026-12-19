@@ -47,7 +47,9 @@ import { redactSecureValues } from "../../kernel/shared/secure-value-redaction.j
 import { prepareChatInput } from "./chat-input.js";
 import { piUserContent } from "./pi-chat-input.js";
 import { brainFor } from "./pi-brain.js";
-import { cloudJournalFor } from "./pi-journal.js";
+import { claudeSessionSyncSink } from "../../kernel/integrations/claude-code-session-sync-sink.js";
+import { cloudJournalFor, noteErasedEpoch } from "./pi-journal.js";
+import { eraseRowsCommand } from "../erase-rows.js";
 import { localJournalRequest, localJournalsFor, noteLocalChatEvents } from "./pi-local-journal.js";
 import {
   claudeCodeBackgroundOf,
@@ -740,6 +742,7 @@ export const piChatsFor = (
     desktopChats({
       dataDir: session.config.get().stellaDataDirPath,
       placementSettled: () => placementReconciled(RESTART_NOTE_WAIT_MS),
+      eraseCommand: eraseRowsCommand,
       deviceId: session.config.deviceId,
       computerName: os.hostname().trim().slice(0, 96) || "this computer",
       workspace: os.homedir(),
@@ -944,6 +947,10 @@ export const piChatsFor = (
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)
           : cloudJournalFor(session, conversationId),
+      erased: (conversationId, erased, cleaning) => {
+        if (cleaning) claudeSessionSyncSink()?.forgetThread(conversationId);
+        noteErasedEpoch(conversationId, erased.epoch);
+      },
       cloudThreads: (conversationId) => cloudAgentThreadsFor(session, conversationId),
       deviceAgents: (conversationId) => deviceAgentThreadsFor(session, conversationId),
       devices: (conversationId) =>

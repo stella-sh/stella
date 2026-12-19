@@ -48,7 +48,8 @@ import {
   type PiUserMessage,
 } from "@stella/contracts/pi-chat";
 import { CLIENT_MSG_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
-import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
+import { isStandInSummary } from "@stella/contracts/erased-summary";
+import type { JournalCheckpointFirstKept, JournalErased } from "@stella/contracts/journal-checkpoint";
 import { PI_BRAIN_ELSEWHERE_CODE, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import {
   adoptJournalCheckpoint,
@@ -56,6 +57,7 @@ import {
   importJournal,
   isSummaryMarker,
   journalImportAfter,
+  type JournalTurnSpan,
   noteCheckpointPublished,
   omitErasedMessages,
   journalSeqOf,
@@ -71,6 +73,8 @@ import {
   type StoredImageReader,
   withImageBytes,
 } from "../stella/journal-sync.ts";
+import { cleanErasedContext } from "../stella/erased-cleanup.ts";
+import { capCatchUp } from "../stella/handover.ts";
 import { NO_MESSAGE_ID, notifyMessageIds, recordMessageIdsInTx } from "../stella/message-ids.ts";
 import { stopStella } from "../stella/stop.ts";
 import { appendedEntries, onConversationChange, runEnded, toolFinished } from "../stella/conversation-events.ts";
@@ -94,12 +98,15 @@ const AGENT_OPERATION = /^pia:/;
 const CHECKPOINT_PUBLISH_LAG_MS = 10 * 60_000;
 const CHECKPOINT_RECHECK_MS = 60_000;
 const OPEN_TURN_CACHE_LIMIT = 256;
+/** A catch-up shorter than this always fits. */
+const CATCH_UP_CHARS = 48_000;
 
 export type DesktopJournal = {
   deviceId: string;
   start(): Promise<JournalStart>;
-  publishCheckpoint(checkpoint: { summary: string; firstKept: JournalCheckpointFirstKept }): Promise<void>;
-  read(afterSeq: number): Promise<{ records: JournalReadRecord[]; complete: boolean }>;
+  publishCheckpoint(checkpoint: { summary: string; firstKept: JournalCheckpointFirstKept; erasedEpoch?: number }): Promise<void>;
+  /** `erased`: the last erase that took messages out of this conversation. */
+  read(afterSeq: number): Promise<{ records: JournalReadRecord[]; complete: boolean; erased?: JournalErased }>;
   /**
    * The bytes behind a stored-image reference the cloud left in its turns. "missing" when they are gone;
    * "unsupported" when the cloud does not answer image reads yet (the reference then stays, and the model gateway
@@ -335,6 +342,10 @@ export async function journalMirror(args: {
   onSafeguardCard?: (card: SafeguardCard, record: { seq: number; ownPrompts: EntryId[]; own: boolean }) => Promise<void>;
   readBrain?: () => Promise<PiBrainRecord | null>;
   onRelayFailed?: (clientMsgId: string, message: string) => void;
+  /** An erase took messages out of this conversation. `cleaning`: this store is being cleaned for it now. */
+  onErased?: (erased: JournalErased, cleaning: boolean) => Promise<void>;
+  /** The context window of the model this conversation is on; 0 when it isn't known. */
+  window?: () => Promise<number>;
   resumed: boolean;
   context: Context;
 }): Promise<JournalMirror> {
@@ -546,7 +557,12 @@ export async function journalMirror(args: {
       return false;
     }
     const { checkpoint } = await journal.start();
-    const adopted = checkpoint ? await adoptJournalCheckpoint(harness, root, checkpoint, context) : false;
+    const turnAfter = async (throughSeq: number): Promise<JournalTurnSpan | undefined> => {
+      const said = (await journal.read(throughSeq)).records.filter((record) => record.kind === "message");
+      const first = said[0];
+      return first && { turnId: first.turnId, seq: first.seq, end: said.findLast((record) => record.turnId === first.turnId)!.seq };
+    };
+    const adopted = checkpoint ? await adoptJournalCheckpoint(harness, root, checkpoint, context, turnAfter) : false;
     lastCheckpointLookAt = lookedAt;
     lastImportedSeen = since;
     if (importedAt === since && (adopted || lookedAt - since >= CHECKPOINT_PUBLISH_LAG_MS)) importedAt = undefined;
@@ -557,6 +573,32 @@ export async function journalMirror(args: {
   let importAgain = false;
 
   let erasedOmitted = false;
+  let erased: JournalErased | undefined;
+
+  /** Nothing is answered here from what the cloud erased: this runs before any new message is taken in. */
+  const cleanFor = async (found: JournalErased) => {
+    const { cleaned } = (await doc()) ?? {};
+    if ((cleaned?.epoch ?? 0) < found.epoch) {
+      if (!(await cleanErasedContext(harness, root, found, async () => await args.onErased?.(found, true), context))) return;
+      lastCheckpointLookAt = -1;
+      markCheckpointDirty();
+    } else if (erased?.epoch !== found.epoch) {
+      await args.onErased?.(found, false);
+    }
+    erased = found;
+  };
+
+  /** Another computer's long stretch arrives whole when its summary didn't: see `capCatchUp`. */
+  const capLongCatchUp = async (after: number) => {
+    try {
+      await adoptCheckpoint();
+      const window = (await args.window?.()) ?? 0;
+      const capped = await capCatchUp({ conversation: root, erased: erased !== undefined, after, window, context });
+      if (capped) console.info("[pi-chat] catch-up capped", { ...capped, erased: erased !== undefined });
+    } catch (error) {
+      report(error);
+    }
+  };
 
   const importOnce = async () => {
     await rebuildHolds();
@@ -581,9 +623,19 @@ export async function journalMirror(args: {
     let atPrompt = start.seed === undefined || start.seed.checkpoint !== undefined;
     let stoppedElsewhere = false;
     let seed = start.seed;
+    let written = 0;
+    let writtenChars = 0;
+    const write = async (messages: readonly JournalMessage[], through: number, pending: ReadonlyArray<readonly [string, number]>) => {
+      const count = await importJournal(harness, root, await withImageBytes(messages, journal.image), through, context, seed, pending);
+      if (count === 0) return;
+      noteImported();
+      written += count;
+      for (const { message } of messages) writtenChars += JSON.stringify(message.content).length;
+    };
     for (;;) {
       if (stopped) return;
       const page = await journal.read(after);
+      if (page.erased) await cleanFor(page.erased);
       let messages: JournalMessage[] = [];
       let pendingMsgIds: Array<[string, number]> = [];
       for (const record of page.records) {
@@ -596,7 +648,7 @@ export async function journalMirror(args: {
         });
         if (safeguard) {
           if (safeguard.e === "card") {
-            if ((await importJournal(harness, root, await withImageBytes(messages, journal.image), record.seq - 1, context, seed, pendingMsgIds)) > 0) noteImported();
+            await write(messages, record.seq - 1, pendingMsgIds);
             seed = undefined;
             messages = [];
             pendingMsgIds = [];
@@ -684,12 +736,13 @@ export async function journalMirror(args: {
       }
       const through: number = page.records.at(-1)?.seq ?? after;
       if (messages.length > 0 || pendingMsgIds.length > 0 || seed?.checkpoint || through > after) {
-        if ((await importJournal(harness, root, await withImageBytes(messages, journal.image), through, context, seed, pendingMsgIds)) > 0) noteImported();
+        await write(messages, through, pendingMsgIds);
       }
       seed = undefined;
       if (page.complete || through <= after) break;
       after = through;
     }
+    if (written > 0 && writtenChars > CATCH_UP_CHARS) await capLongCatchUp(start.after);
     if (stoppedElsewhere) await stopStella(harness, root, context);
     const turns = remoteTurns();
     const seen = JSON.stringify(turns);
@@ -1201,8 +1254,14 @@ export async function journalMirror(args: {
       (prompt) => ({ localTurnId: `pi:${syncId}:${prompt.id}` }),
       context,
     );
-    if (!pending) return;
-    await journal.publishCheckpoint({ summary: pending.summary, firstKept: pending.firstKept });
+    const cleaned = (await doc())?.cleaned?.epoch;
+    // A placeholder says nothing, and notes written for a capped catch-up know less than the other computer's summary.
+    if (!pending || isStandInSummary(pending.summary) || (pending.catchUp && cleaned === undefined)) return;
+    await journal.publishCheckpoint({
+      summary: pending.summary,
+      firstKept: pending.firstKept,
+      ...(cleaned !== undefined ? { erasedEpoch: cleaned } : {}),
+    });
     await noteCheckpointPublished(harness, root, pending.markerId, context);
   };
 

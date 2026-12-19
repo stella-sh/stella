@@ -2,8 +2,8 @@
   "format": 1,
   "stores": {
     "desktop.db": {
-      "writes": 14,
-      "reads": 14,
+      "writes": 15,
+      "reads": 15,
       "newer": "tolerates"
     },
     "history.index": {

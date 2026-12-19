@@ -12,6 +12,8 @@ export type ClaudeSessionCheckpoint = {
   journalCursor?: string;
   journalSeq?: number;
   leaseEpoch?: number;
+  /** The erase its conversation had been cleaned for; kept from the session's first checkpoint. */
+  erasedEpoch?: number;
 };
 
 export type RestoredClaudeSession = {
@@ -31,6 +33,8 @@ export type ClaudeSessionSyncSink = {
     engine: ClaudeSessionEngine;
   }): RestoredClaudeSession | null;
   consumeRestored(args: { threadId: string; sessionId: string }): void;
+  /** The sessions so far hold what was erased from this thread: none is sent or picked up again. */
+  forgetThread(threadId: string): void;
   restoreForResume(args: {
     threadId: string;
     configDir: string | null;

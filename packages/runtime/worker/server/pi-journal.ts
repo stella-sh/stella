@@ -13,7 +13,7 @@ import type { DesktopJournal, JournalReadRecord, RelayedMessage } from "@stella/
 import { BackendClient } from "@stella/contracts/backend/client";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import type { OpenSession } from "./sessions.js";
-import { JOURNAL_CHECKPOINT_PATH, type JournalCheckpointPublish } from "@stella/contracts/journal-checkpoint";
+import { JOURNAL_CHECKPOINT_PATH, parseJournalErased, type JournalCheckpointPublish } from "@stella/contracts/journal-checkpoint";
 import { HISTORY_IMAGE_OP, type HistoryImageResponse } from "@stella/contracts/conversation-image-ref";
 import {
   TURN_ATTACHMENTS_MAX,
@@ -171,6 +171,13 @@ const relayContext = (context: RelayedMessage["context"]): CloudTurnContext | un
 const promptSeqs = new Map<string, number>();
 export const latestPromptSeq = (conversationId: string): number | undefined => promptSeqs.get(conversationId);
 
+/** The erase each chat's copy here has been cleaned for: what a session begun from it may be synced as. */
+const erasedEpochs = new Map<string, number>();
+export const erasedEpochOf = (conversationId: string): number | undefined => erasedEpochs.get(conversationId);
+export const noteErasedEpoch = (conversationId: string, epoch: number): void => {
+  erasedEpochs.set(conversationId, epoch);
+};
+
 export const cloudJournalFor = (
   session: OpenSession,
   conversationId: string,
@@ -210,7 +217,7 @@ export const cloudJournalFor = (
         ...(window.checkpoint ? { checkpoint: window.checkpoint } : {}),
       };
     },
-    publishCheckpoint: async ({ summary, firstKept }) => {
+    publishCheckpoint: async ({ summary, firstKept, erasedEpoch }) => {
       const auth = runner().getStellaSiteAuth();
       if (!auth) throw new Error("Sign in to sync this conversation.");
       const body: JournalCheckpointPublish = {
@@ -218,6 +225,7 @@ export const cloudJournalFor = (
         deviceId,
         summary,
         firstKept,
+        ...(erasedEpoch !== undefined ? { erasedEpoch } : {}),
       };
       const response = await fetch(
         `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}${JOURNAL_CHECKPOINT_PATH}`,
@@ -245,6 +253,7 @@ export const cloudJournalFor = (
           },
           body: JSON.stringify({
             op: "read",
+            withErased: true,
             fromSeq: afterSeq + 1,
             toSeq: Number.MAX_SAFE_INTEGER,
           }),
@@ -256,12 +265,14 @@ export const cloudJournalFor = (
       const body = (await response.json().catch(() => null)) as {
         records?: JournalReadRecord[];
         complete?: boolean;
+        erased?: unknown;
         error?: string;
       } | null;
       if (!response.ok || !body) {
         throw new Error(body?.error ?? `The conversation's history did not load (${response.status}).`);
       }
-      return { records: body.records ?? [], complete: body.complete !== false };
+      const erased = parseJournalErased(body.erased);
+      return { records: body.records ?? [], complete: body.complete !== false, ...(erased ? { erased } : {}) };
     },
     image: async (ref) => {
       const auth = runner().getStellaSiteAuth();

@@ -855,7 +855,6 @@ export class CloudConversationCacheStore {
     if (typeof threadPrefix !== "string" || threadPrefix.length < 4) {
       throw new TypeError("threadPrefix is required.");
     }
-    this.db.exec("PRAGMA secure_delete = ON");
     const purgedConversations = this.withImmediateTransaction(() => {
       const holding = this.cached
         .prepare(

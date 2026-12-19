@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from "./shared.js";
 import { sleepSync } from "../shared/sleep-sync.js";
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export const FILE_ENTRY_CANDIDATE = `type IN ('assistant_message', 'agent-completed')
   AND payload IS NOT NULL
@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS claude_session_sync_sessions (
   journal_cursor TEXT,
   journal_seq INTEGER,
   lease_epoch INTEGER,
+  erased_epoch INTEGER,
   state TEXT NOT NULL DEFAULT 'active',
   dirty INTEGER NOT NULL DEFAULT 1,
   tag_dirty INTEGER NOT NULL DEFAULT 1,
@@ -322,6 +323,10 @@ const MIGRATIONS: Migration[] = [
     apply: (db) => {
       addColumnTo(db, "claude_session_sync_files", "file_id TEXT");
     },
+  },
+  {
+    version: 15,
+    apply: (db) => addColumnTo(db, "claude_session_sync_sessions", "erased_epoch INTEGER"),
   },
 ];
 

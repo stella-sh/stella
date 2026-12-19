@@ -536,7 +536,15 @@ const main = async () => {
   process.once("SIGHUP", () => void shutdown("SIGHUP"));
 };
 
-void main().catch((error) => {
+// The same program, so a clean-up runs from whatever build this worker does (erase-rows.ts).
+const run = process.argv.includes("--erase-rows")
+  ? async () => {
+      await (await import("./erase-rows.js")).runEraseRows();
+      process.exit(0);
+    }
+  : main;
+
+void run().catch((error) => {
   console.error("[runtime-worker] fatal:", error);
   getFileLogger()?.crash("worker.fatal", error);
   process.exit(WORKER_EXIT.fatal);

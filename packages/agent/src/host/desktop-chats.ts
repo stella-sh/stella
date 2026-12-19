@@ -24,7 +24,7 @@ import path from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Message, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { AgentDoc, ConversationBusy, defineDoc, InboxDoc, LiveDoc, type Agent, type CommitPublication, type Conversation, type ConversationId, type ConversationWindow, type Cursor, type EntryId, type EntryRecord, type Harness, type ModelRef, type Submission, type SubmissionRecord, type TaskId, type UserInput } from "@earendil-works/pi-durable";
+import { AgentDoc, ConversationBusy, defineDoc, InboxDoc, LiveDoc, type Agent, ProviderDoc, type CommitPublication, type Conversation, type ConversationId, type ConversationWindow, type Cursor, type EntryId, type EntryRecord, type Harness, type ModelRef, type Submission, type SubmissionRecord, type TaskId, type UserInput } from "@earendil-works/pi-durable";
 import {
   formatAgentMessage,
   type AgentDirectoryAgentRow,
@@ -75,6 +75,8 @@ import {
   type PiUserMessage,
 } from "@stella/contracts/pi-chat";
 import type { AgentReportEnvelope } from "@stella/contracts/agent-wake-prompt";
+import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
+import type { JournalErased } from "@stella/contracts/journal-checkpoint";
 import type { P2pTurnWithdrawn } from "@stella/contracts/p2p";
 import { isWelcomeAssistantMessage, WELCOME_VERSION, welcomeAssistantMessage } from "@stella/contracts/welcome-message";
 import { parseInstallGuide } from "@stella/contracts/install-source";
@@ -88,6 +90,7 @@ import {
   stellaModelRef,
 } from "../harness.ts";
 import { fitForHandover } from "../stella/handover.ts";
+import { messagesBefore } from "../stella/erased-cleanup.ts";
 import { clockStamp } from "../stella/clock-stamp.ts";
 import {
   isOpusModel,
@@ -113,7 +116,7 @@ import {
   SAFEGUARD_ENTRY_KIND,
   type SafeguardEntryData,
 } from "../stella/safeguard.ts";
-import { recordEngineCompaction } from "../stella/journal-sync.ts";
+import { JournalSyncDoc, type JournalScrub, recordEngineCompaction } from "../stella/journal-sync.ts";
 import {
   agentRunOutcome,
   noteRemoteReport,
@@ -159,6 +162,7 @@ import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
+import { ERASE_ROUND_MS, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
 import { desktopExecution, type DesktopBrain, type DesktopDevices, type DesktopExecution } from "./desktop-execution.ts";
@@ -210,7 +214,13 @@ const CLIENT_PAGE_BYTES = 2 * 1024 * 1024;
 const VOICE_HISTORY_ENTRIES = 200;
 const LINKED_FILE_ENTRIES = 500;
 const JOURNAL_CATCH_UP_MS = 3_000;
+/** How often a chat that goes on meanwhile is looked through again before its clean-up waits for a quieter time. */
+const ERASE_LOOKS = 3;
+/** After a file couldn't be cleaned: the first wait, doubled each time up to the longest. */
+const SCRUB_RETRY_MS = 10 * 60_000;
+const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
+const NOTES_REBUILD_ATTEMPTS = 2;
 const MODELS_READY_WAIT_MS = 30_000;
 const PLACED_MODELS_WAIT_MS = 120_000;
 const NOTE_APPEND_ATTEMPTS = 20;
@@ -313,6 +323,8 @@ export type AgentRecord = { conversationId: string; threadId: string; attempt: n
 export type DesktopChatsOptions = {
   dataDir: string;
   placementSettled?(): Promise<void>;
+  /** Starts the process that takes erased rows out of a stored chat. */
+  eraseCommand(): EraseCommand;
   deviceId?: string;
   computerName?: string;
   workspace: string;
@@ -337,6 +349,8 @@ export type DesktopChatsOptions = {
   tools?(conversationId: string): StellaToolHost;
   journal?(conversationId: string): DesktopJournal | undefined;
   account?(): string | null;
+  /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
+  erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   claudeCodeEngine?: ClaudeCodeEngine;
   claudeCodeProblem?(): Promise<string | undefined>;
   antigravityCliEngine?: ClaudeCodeEngine;
@@ -2080,10 +2094,190 @@ export function desktopChats(options: DesktopChatsOptions) {
     await appendHiddenNote(chat, conversationId, appendId, text, at);
   };
 
+  /** An engine that keeps a session of its own (Claude Code, Antigravity) would go on with what was erased. */
+  const forgetEngineSessions = async (harness: Harness, root: Conversation) => {
+    const sessionId = (await harness.snapshot(ProviderDoc, root.id, context))?.sessionId;
+    if (sessionId) for (const engine of cliEngines) await engine.forget(sessionId);
+  };
+
+  /**
+   * The erases whose traces may still be in each chat's stored files, and when to look at them next. What's done is kept
+   * in the chat itself (`JournalSyncDoc.scrub`): this process sleeps and starts again often.
+   */
+  const scrubs = new Map<string, number>();
+  let scrubbing = false;
+  const scrubLater = async (conversationId: string, harness: Harness, root: Conversation, epoch: number) => {
+    const scrub = (await harness.snapshot(JournalSyncDoc, root.id, context))?.scrub;
+    if (scrub?.epoch !== epoch || !scrub.done) scrubs.set(conversationId, scrub?.epoch === epoch ? (scrub.retryAt ?? 0) : 0);
+  };
+
+  const isWorking = async (chat: Chat): Promise<boolean> => {
+    // The last turn counts as ending until someone asks whether the cloud has it.
+    await chat.mirror?.delivered(0);
+    const inspection = await chat.harness.inspect(context).catch(() => undefined);
+    return (
+      !inspection ||
+      inspection.tasks.length > 0 ||
+      inspection.submissions.length > 0 ||
+      chat.mirror?.turnOpen() === true ||
+      chat.mirror?.hasPendingWork() === true ||
+      (chat.mirror?.remoteTurns().length ?? 0) > 0
+    );
+  };
+  const isResting = async (conversationId: string): Promise<boolean> => {
+    const chat = await chats.get(conversationId)?.catch(() => undefined);
+    return !chat || !(chat.admissionPins > 0 || activeNow.has(conversationId) || (await isWorking(chat)) || chat.admissionPins > 0);
+  };
+
+  /** Runs `change` while nothing has a chat's store open, then opens it again for whoever was watching it. */
+  const whileClosed = async <T>(conversationId: string, change: () => Promise<T>): Promise<T> => {
+    let release!: () => void;
+    const changing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const before = retiringChats.get(conversationId);
+    const pending = chats.get(conversationId);
+    chats.delete(conversationId);
+    retiringChats.set(conversationId, changing);
+    let watchers = 0;
+    try {
+      const chat = await pending?.catch(() => undefined);
+      if (chat) {
+        watchers = chat.watchers;
+        clearInterval(chat.idleCheck);
+        clearInterval(chat.followCheck);
+        chat.agentLog?.stop();
+        await Promise.allSettled([chat.mirror?.stop(), chat.safeguardStream.stop(), chat.localLog?.stop(), chat.stream?.stop()]);
+        await chat.harness.close(context).catch(() => undefined);
+      }
+      await before;
+      const unlock = await takeWriterLock(path.join(directory, fileName(conversationId)));
+      try {
+        return await change();
+      } finally {
+        unlock();
+      }
+    } finally {
+      release();
+      if (retiringChats.get(conversationId) === changing) retiringChats.delete(conversationId);
+      if (watchers > 0) await watchAgain(conversationId, watchers).catch((error: unknown) => options.report(error));
+    }
+  };
+  const watchAgain = async (conversationId: string, watchers: number): Promise<void> => {
+    const reopened = await open(conversationId);
+    reopened.watchers += watchers;
+    const stream = await attach(conversationId, reopened);
+    options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+  };
+
+  /** Takes what `job` found out of a chat's store, closing it only for short rounds. False when the chat is in use. */
+  const eraseFromChat = async (conversationId: string, job: EraseProcess): Promise<boolean> => {
+    for (let looks = 0; looks < ERASE_LOOKS; ) {
+      if (!(await isResting(conversationId))) return false;
+      const started = performance.now();
+      const round = await whileClosed(conversationId, () => job.round());
+      console.info("[pi-chat] changed a stored chat after an erase", { conversationId, round, closedMs: Math.round(performance.now() - started) });
+      await historyIndex.forget(fileName(conversationId));
+      if (round === "done") return true;
+      if (round === "stale") {
+        looks += 1;
+        if ((await job.look()).rows === 0) return true;
+      } else await new Promise((resolve) => setTimeout(resolve, ERASE_ROUND_MS));
+    }
+    return false;
+  };
+
+  /**
+   * The second half of cleaning a chat for an erase: its file and the copies kept of it, once nobody is being answered
+   * there. Each file counts by itself, so one that can't be cleaned doesn't have the others done again.
+   */
+  const scrubWhenIdle = async (conversationId: string): Promise<void> => {
+    const due = scrubs.get(conversationId);
+    if (due === undefined || scrubbing || Date.now() < due || !(await isResting(conversationId))) return;
+    const chat = await chats.get(conversationId)?.catch(() => undefined);
+    const doc = chat && (await chat.harness.snapshot(JournalSyncDoc, chat.root.id, context));
+    if (!chat || !doc?.cleaned || scrubbing) return;
+    scrubbing = true;
+    const { cleaned } = doc;
+    const { store, copies = [], failures = 0 } = doc.scrub?.epoch === cleaned.epoch ? doc.scrub : {};
+    const note = async (change: (scrub: JournalScrub) => void) => {
+      const { harness, root } = await open(conversationId);
+      await harness.commit(async (tx) => {
+        const state = await tx.doc(JournalSyncDoc, root.id);
+        if (state.scrub?.epoch !== cleaned.epoch) state.scrub = { epoch: cleaned.epoch };
+        change(state.scrub);
+        return undefined;
+      }, context);
+    };
+    const file = path.join(directory, fileName(conversationId));
+    const scope = { erased: { ...cleaned } };
+    const left: string[] = [];
+    let storeDone = store;
+    try {
+      if (storeDone === undefined) {
+        const job = startErase(options.eraseCommand(), { file, scope, copy: false });
+        try {
+          if ((await job.look()).rows > 0 && !(await eraseFromChat(conversationId, job))) {
+            scrubs.set(conversationId, Date.now() + SCRUB_RETRY_MS);
+            return;
+          }
+          storeDone = Date.now();
+          await note((scrub) => {
+            scrub.store = storeDone;
+          });
+        } catch (error) {
+          options.report(error);
+          left.push(path.basename(file));
+        } finally {
+          job.stop();
+        }
+      }
+      for (const copy of await storeCopies(file)) {
+        const name = path.basename(copy.file);
+        // One made after the store was cleaned is clean.
+        if (copies.includes(name) || copy.at > (storeDone ?? Infinity)) continue;
+        const job = startErase(options.eraseCommand(), { file: copy.file, scope, copy: true });
+        try {
+          await job.look();
+          await job.round();
+          await note((scrub) => {
+            scrub.copies = [...(scrub.copies ?? []), name];
+          });
+        } catch (error) {
+          options.report(error);
+          left.push(name);
+        } finally {
+          job.stop();
+        }
+      }
+      const retryAt = Date.now() + Math.min(SCRUB_RETRY_MAX_MS, SCRUB_RETRY_MS * 2 ** failures);
+      await note((scrub) => {
+        if (left.length === 0) {
+          scrub.done = true;
+          delete scrub.retryAt;
+        } else {
+          scrub.failures = failures + 1;
+          scrub.retryAt = retryAt;
+        }
+      });
+      if (left.length === 0) scrubs.delete(conversationId);
+      else scrubs.set(conversationId, retryAt);
+      console.info("[pi-chat] cleaned the stored chat after an erase", {
+        conversationId,
+        ...(left.length > 0 ? { left, retryAt: new Date(retryAt).toISOString() } : {}),
+      });
+    } catch (error) {
+      scrubs.set(conversationId, Date.now() + SCRUB_RETRY_MS);
+      options.report(error);
+    } finally {
+      scrubbing = false;
+    }
+  };
   const open = (conversationId: string): Promise<Chat> => {
     let chat = chats.get(conversationId);
     if (!chat) {
       let opened: Chat | undefined;
+      const notesTried = new Map<string, number>();
       let generation: Promise<Chat> | undefined;
       let storageRef: Awaited<ReturnType<typeof openBunSqliteStorage>> | undefined;
       let harnessRef: Harness | undefined;
@@ -2470,6 +2664,20 @@ export function desktopChats(options: DesktopChatsOptions) {
               ...cliEngines.map((engine) => engine.extension(conversationId)),
             ],
             env: environments.env,
+            erasedSummary: {
+              claim: async (through) => {
+                const used = notesTried.get(through) ?? 0;
+                notesTried.set(through, used + 1);
+                return used < NOTES_REBUILD_ATTEMPTS;
+              },
+              earlier: async ({ entry }, maxChars) => {
+                if (!opened) return [];
+                const { harness, root } = opened;
+                const cleaned = (await harness.snapshot(JournalSyncDoc, root.id, context))?.cleaned;
+                return await messagesBefore(harness, root, entry, maxChars, EARLIER_TOOL_RESULT_CHARS, cleaned ?? { at: 0 }, context);
+              },
+              rebuilt: async () => console.info("[pi-chat] notes written again", { conversationId }),
+            },
             turnLimits: { engines: cliEngines },
             onReport: (report: unknown) => {
               if ((report as { kind?: unknown } | null)?.kind === "storage_failed") retire();
@@ -2609,6 +2817,15 @@ export function desktopChats(options: DesktopChatsOptions) {
               safeguardInfo: safeguardInfoOf,
               onSafeguard: (event) => noteSafeguard(conversationId, { harness, root }, [event]),
               onSafeguardCard: (card, record) => applySafeguardCard(conversationId, { harness, root }, card, record),
+              onErased: async (erased, cleaning) => {
+                options.erased?.(conversationId, erased, cleaning);
+                if (cleaning) await forgetEngineSessions(harness, root);
+                await scrubLater(conversationId, harness, root, erased.epoch);
+              },
+              window: async () => {
+                const { model } = await root.agent(context);
+                return model ? handoverWindowOf(model, "orchestrator") : 0;
+              },
               ...(brain ? { readBrain: () => brain.read() } : {}),
               onRelayFailed: (requestId, message) => {
                 if (!userSend(requestId)) return;
@@ -2663,6 +2880,7 @@ export function desktopChats(options: DesktopChatsOptions) {
               conversationId,
               inspection.tasks.length > 0 || inspection.submissions.length > 0 || awaitingCloud,
             );
+            await scrubWhenIdle(conversationId);
             const watched = Boolean(opened?.watchers);
             if ((!watched && awaitingCloud) || (watched && (shared?.remoteTurns().length ?? 0) > 0)) {
               await shared?.importNow();
@@ -4673,116 +4891,47 @@ export function desktopChats(options: DesktopChatsOptions) {
       await environments.terminateCommands(context);
     },
     /**
-     * Removes every trace of the agent threads whose ids start with `threadPrefix` from this computer's chats: each chat
-     * store that holds one is closed, scrubbed (`scrubAgentThreads`) and compacted so nothing of them stays in its free
-     * pages, then opened again for whoever was watching it. Refuses, changing nothing more, while Stella is working in such
-     * a chat.
+     * Removes every trace of the agent threads whose ids start with `threadPrefix` from this computer's chats and the
+     * copies kept of them (`erase-rows.ts`). Refuses, changing nothing more, while Stella is working in a chat that holds one.
      */
     async eraseAgentThreads(threadPrefix: string): Promise<{ chats: number; threads: string[] }> {
       if (!threadPrefix) throw new Error("A thread prefix is required.");
       const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
       const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => name.endsWith(".sqlite"));
-      const holding: string[] = [];
-      for (const name of names) {
-        const probe = new Database(path.join(directory, name), { readonly: true });
-        try {
-          const found = probe
-            .query<{ found: number }, [string, string, string]>(
-              `SELECT (EXISTS (SELECT 1 FROM document_revisions WHERE instr(content, ?1) > 0)
-                   OR EXISTS (SELECT 1 FROM tasks WHERE instr(record, ?2) > 0)
-                   OR EXISTS (SELECT 1 FROM entries WHERE instr(record, ?3) > 0)) AS found`,
-            )
-            .get(threadPrefix, threadPrefix, threadPrefix);
-          if (found?.found) holding.push(name.replace(/\.sqlite$/u, ""));
-        } catch {
-          continue;
-        } finally {
-          probe.close();
-        }
-      }
-      for (const conversationId of holding) {
-        const chat = await chats.get(conversationId)?.catch(() => undefined);
-        if (!chat) continue;
-        const inspection = await chat.harness.inspect(context).catch(() => undefined);
-        const working =
-          !inspection ||
-          inspection.tasks.length > 0 ||
-          inspection.submissions.length > 0 ||
-          chat.mirror?.turnOpen() ||
-          chat.mirror?.hasPendingWork() ||
-          (chat.mirror?.remoteTurns().length ?? 0) > 0;
-        if (working) {
-          throw new Error("Stella is still working in a chat that holds memory merge notes. Try again when she's done.");
-        }
-      }
       const threads = new Set<string>();
-      for (const conversationId of holding) {
-        let release!: () => void;
-        const scrubbing = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        const before = retiringChats.get(conversationId);
-        const pending = chats.get(conversationId);
-        chats.delete(conversationId);
-        retiringChats.set(conversationId, scrubbing);
-        let watchers = 0;
-        try {
-          const chat = await pending?.catch(() => undefined);
-          if (chat) {
-            watchers = chat.watchers;
-            clearInterval(chat.idleCheck);
-            clearInterval(chat.followCheck);
-            chat.agentLog?.stop();
-            await Promise.allSettled([chat.mirror?.stop(), chat.safeguardStream.stop(), chat.localLog?.stop(), chat.stream?.stop()]);
-            await chat.harness.close(context).catch(() => undefined);
+      const holding: Array<{ conversationId: string; job: EraseProcess }> = [];
+      const working = () => new Error("Stella is still working in a chat that holds memory merge notes. Try again when she's done.");
+      try {
+        for (const name of names) {
+          const job = startErase(options.eraseCommand(), { file: path.join(directory, name), scope: { threadPrefix }, copy: false });
+          const found = await job.look().catch((error: unknown) => options.report(error));
+          if (!found || found.rows === 0) {
+            job.stop();
+            continue;
           }
-          await before;
-          const file = path.join(directory, fileName(conversationId));
-          const unlock = await takeWriterLock(file);
-          try {
-            const raw = new Database(file);
-            try {
-              raw.exec("PRAGMA busy_timeout = 5000");
-              raw.exec("PRAGMA secure_delete = ON");
-              const scrub = await scrubAgentThreads(new BunSqliteDatabase(raw), isTarget);
-              for (const threadId of scrub.threads) threads.add(threadId);
-              if (scrubFound(scrub)) raw.exec("VACUUM");
-              raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-            } finally {
-              raw.close();
-            }
-          } finally {
-            unlock();
-          }
-          await historyIndex.forget(fileName(conversationId));
-        } finally {
-          release();
-          if (retiringChats.get(conversationId) === scrubbing) retiringChats.delete(conversationId);
+          for (const threadId of found.threads) threads.add(threadId);
+          holding.push({ conversationId: name.replace(/\.sqlite$/u, ""), job });
         }
-        if (watchers > 0) {
-          const reopened = await open(conversationId);
-          reopened.watchers += watchers;
-          const stream = await attach(conversationId, reopened);
-          options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+        for (const { conversationId } of holding) if (!(await isResting(conversationId))) throw working();
+        for (const { conversationId, job } of holding) {
+          const chat = await open(conversationId);
+          await forgetEngineSessions(chat.harness, chat.root);
+          if (!(await eraseFromChat(conversationId, job))) throw working();
         }
+      } finally {
+        for (const { job } of holding) job.stop();
       }
-      // Snapshots and set-aside copies of these stores (format-guard.ts) may hold the same threads: scrub them too.
+      // Snapshots and set-aside copies of these stores (format-guard.ts) may hold the same threads.
       for (const name of names) {
-        for (const copy of await storeCopies(path.join(directory, name))) {
+        for (const { file } of await storeCopies(path.join(directory, name))) {
+          const job = startErase(options.eraseCommand(), { file, scope: { threadPrefix }, copy: true });
           try {
-            const raw = new Database(copy);
-            try {
-              raw.exec("PRAGMA busy_timeout = 5000");
-              raw.exec("PRAGMA secure_delete = ON");
-              const scrub = await scrubAgentThreads(new BunSqliteDatabase(raw), isTarget);
-              for (const threadId of scrub.threads) threads.add(threadId);
-              if (scrubFound(scrub)) raw.exec("VACUUM");
-              raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-            } finally {
-              raw.close();
-            }
+            for (const threadId of (await job.look()).threads) threads.add(threadId);
+            await job.round();
           } catch (error) {
             options.report(error);
+          } finally {
+            job.stop();
           }
         }
       }
