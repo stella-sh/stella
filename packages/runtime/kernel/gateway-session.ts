@@ -4,6 +4,7 @@ import {
   STELLA_GATEWAY_LIMIT_CODES,
   stellaUsageLimitReasonOfRefusal,
 } from "@stella/contracts/stella-usage-limit";
+import { STELLA_SESSION_UNAVAILABLE_MESSAGE } from "@stella/contracts/gateway/model-unavailable";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import {
@@ -445,6 +446,16 @@ export const untilAborted = <T>(promise: Promise<T>, signal?: AbortSignal | null
   });
 };
 
+/** The gateway stayed busy (502/503/504, timeouts, dropped connections) for a session start's whole wait. */
+export class GatewaySessionUnavailableError extends Error {
+  readonly status: number | undefined;
+  constructor(cause: unknown) {
+    super(STELLA_SESSION_UNAVAILABLE_MESSAGE, { cause });
+    this.name = "GatewaySessionUnavailableError";
+    this.status = cause instanceof GatewaySessionExchangeError ? cause.status : undefined;
+  }
+}
+
 class GatewayDeviceProofRefused extends Error {
   constructor(
     readonly clockMoved: boolean,
@@ -760,6 +771,7 @@ export const createGatewaySessionClient = (
               continue;
             }
             busyWindowSpentAt.set(key, steadyNow());
+            throw new GatewaySessionUnavailableError(error);
           }
           if (credential.kind === "trial") throw error;
           if (

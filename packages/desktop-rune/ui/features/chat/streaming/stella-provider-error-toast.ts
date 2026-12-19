@@ -470,6 +470,7 @@ export const resolveStellaProviderErrorToast = (
         description: translateNow('chat.providerError.serviceUnavailable.description'),
         variant: 'error',
         duration: 7000,
+        action: tryAgainAction(),
       }
     case 'malformed-request':
       if (onChatGptPlan) {

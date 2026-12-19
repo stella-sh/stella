@@ -9,6 +9,7 @@ import {
 import {
   modelUnavailableText,
   STELLA_COULDNT_ANSWER_MESSAGE,
+  STELLA_SESSION_UNAVAILABLE_MESSAGE,
 } from '@stella/contracts/gateway/model-unavailable'
 import {
   LOCAL_MODEL_MISSING_MARK,
@@ -399,6 +400,8 @@ export const classifyStellaProviderError = (
 ): StellaProviderErrorClassification => {
   const message = (reason ?? '').trim()
   const normalized = message.toLowerCase()
+  // A session start that outlasted a short outage of ours: not the person's provider access, whatever wraps it.
+  if (message.includes(STELLA_SESSION_UNAVAILABLE_MESSAGE)) return { kind: 'service-unavailable', message }
   const usageLimit = stellaUsageLimitOf(normalized)
   if (usageLimit === 'free_allowance') {
     return { kind: 'free-allowance-exhausted', message }
@@ -792,7 +795,8 @@ export const turnErrorCause = (
     ? 'local'
     : normalized.includes(CHATGPT_PLAN_ERROR_MARK)
     ? 'chatgpt'
-    : normalized.includes('session capability exchange')
+    : normalized.includes('session capability exchange') ||
+        normalized.includes(STELLA_SESSION_UNAVAILABLE_MESSAGE.toLowerCase())
     ? 'mint'
     : normalized.includes('trial capability')
       ? 'trial'

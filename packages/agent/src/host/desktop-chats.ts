@@ -145,6 +145,7 @@ import {
   type ModelPick,
   type StellaCredentialAccess,
 } from "../provider/byok.ts";
+import { raceAbort } from "../provider/credential-abort.ts";
 import { effectiveContextModels } from "../provider/effective-context.ts";
 import { STAND_IN_GATEWAY_ORIGIN, standInActive, standInGatewayAccess, standInModels } from "../provider/stand-in.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -3227,7 +3228,15 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     const chat = await open(conversationId);
     return await pinChat(chat, async () => {
-      await followPickedModel(chat);
+      const stopped = new AbortController();
+      const waiting = waitingSends.get(conversationId) ?? new Set<AbortController>();
+      waitingSends.set(conversationId, waiting.add(stopped));
+      try {
+        await raceAbort(followPickedModel(chat), stopped.signal);
+      } finally {
+        waiting.delete(stopped);
+        if (waiting.size === 0 && waitingSends.get(conversationId) === waiting) waitingSends.delete(conversationId);
+      }
       chat.refreshTools();
       await followLocale(chat, sent.locale);
       await markActive(conversationId, true);
@@ -3697,6 +3706,8 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   const placements = new Map<string, Placement>();
+  /** Sends still waiting for their model (a new install's first lookup, a session through an outage): Stop ends them. */
+  const waitingSends = new Map<string, Set<AbortController>>();
   type Placement = { chat?: Chat; submission?: Submission; canceled?: true };
 
   const stopPlacement = async ({ chat, submission }: Placement) => {
@@ -4577,6 +4588,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         case "submit":
           return submit(request.conversationId, request.requestId, request.text, { tellUnplaced: true });
         case "abort": {
+          for (const waiting of waitingSends.get(request.conversationId) ?? []) waiting.abort(new Error("Stopped."));
           const chat = await open(request.conversationId);
           await modelsSettled(chat);
           if (request.localTurnId !== undefined) {

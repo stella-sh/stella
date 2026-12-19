@@ -4,6 +4,13 @@ export const MODEL_UNAVAILABLE_STATUS = 503;
 
 export const STELLA_COULDNT_ANSWER_MESSAGE = "Stella couldn't answer just now. Try again.";
 
+/** A session start that kept getting 502/503/504 or timing out for its whole wait: a short outage on our side. */
+export const STELLA_SESSION_UNAVAILABLE_MESSAGE = "Stella is having trouble connecting. Try again in a moment.";
+
+/** Said as it is, without the "Stella couldn't answer:" prefix or the provider wording around it. */
+export const sessionUnavailableNotice = (text: string | null | undefined): string | null =>
+  text?.includes(STELLA_SESSION_UNAVAILABLE_MESSAGE) ? STELLA_SESSION_UNAVAILABLE_MESSAGE : null;
+
 export const modelUnavailableMessage = (modelName: string | null | undefined): string =>
   modelName?.trim()
     ? `${modelName.trim()} is unavailable right now. Try again in a few minutes, or choose another model.`

@@ -455,6 +455,9 @@ export async function resolveStellaModels(
       const cacheKey = `${origin}\0${alias}\0${agentType}`;
       const cached = modelResolveCache.get(cacheKey);
       if (cached && cached.expiresAt > now) return cached.spec;
+      // The session comes first, outside the lookup's own deadline: through a short outage it waits out its own
+      // window, which the 15 s lookup budget would otherwise cut short on a new install's first message.
+      await access.capability(new AbortController().signal);
       const response = await fetchWithDeadline(
         (url, init) => access.fetch(url, init),
         `${origin}${GATEWAY_RESOLVE_PATH}`,

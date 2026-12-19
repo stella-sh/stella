@@ -1,4 +1,4 @@
-import { executionMismatchText, modelUnavailableNotice } from "./gateway/model-unavailable.js";
+import { executionMismatchText, modelUnavailableNotice, sessionUnavailableNotice } from "./gateway/model-unavailable.js";
 import type { InstallGuide } from "./install-source.js";
 import type { AgentStatus } from "./agent-status.js";
 import type { AnswerEngine } from "./telemetry/answer-engine.js";
@@ -559,6 +559,7 @@ export const piTerminalNotice = (message: {
               ? `Stella couldn't answer: your Google account reached its Gemini usage limit (${message.errorMessage.replace(ENGINE_ERROR_MARK, "").trim().replace(/\.$/, "")}).`
               : null) ??
             stellaUsageLimitText(message.errorMessage) ??
+            sessionUnavailableNotice(message.errorMessage) ??
             modelUnavailableNotice(message.errorMessage) ??
             executionMismatchText(message.errorMessage) ??
             (message.errorMessage?.trimStart().startsWith("[claude-code/not-installed]")
