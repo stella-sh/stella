@@ -270,6 +270,10 @@ const handleSessionCapability = async (
     );
   }
   let issuedAudience: string | undefined;
+  // Only a refusal of the person (4xx: a proof, challenge or sign-in the backend turned down) counts towards
+  // GATEWAY_REFUSED_MINTS_PER_HOUR. Our own failures (5xx, a thrown error, an account still resetting) don't:
+  // a client retrying through an outage would otherwise be locked out for up to an hour after it.
+  let refusedPerson = false;
   try {
     const ipHash = await ipHashFrom(request);
     const result = sessionIssuer.preview
@@ -354,11 +358,14 @@ const handleSessionCapability = async (
     }
     issuedAudience = result.body.audience;
     return jsonResponse(200, result.body, traceId);
+  } catch (error) {
+    refusedPerson = error instanceof GatewayError && error.status >= 400 && error.status < 500;
+    throw error;
   } finally {
     const settlePromise = ownerGate
       .settleMint({
         admissionId: ownerAdmission.admissionId,
-        ...(issuedAudience !== undefined ? { issuedAudience } : {}),
+        ...(issuedAudience !== undefined ? { issuedAudience } : refusedPerson ? {} : { unavailable: true }),
       })
       .catch(() => undefined);
     if (issuedAudience !== undefined) {
