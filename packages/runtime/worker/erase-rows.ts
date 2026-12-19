@@ -2,15 +2,15 @@
  * Takes erased rows out of one chat store, in a process of its own: a store can be many gigabytes, and the process that
  * serves the chats must not wait for it. It is the runtime worker's own program started with `--erase-rows`, so it runs
  * from whatever build the worker does. Reads a job ({ file, scope, copy }) and then "apply" lines from stdin; answers each
- * with one JSON line (packages/agent/src/storage/erase-process.ts is the other side).
+ * with one JSON line. A job with `held` messages only says how those go on (packages/agent/src/storage/erase-process.ts is the other side).
  */
 import { Database } from "bun:sqlite";
 import { statfsSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { findErasedRows, type EraseRound } from "@stella/agent/storage/erase-rows";
-import { ERASE_ROUND_MS, type EraseAnswer, type EraseCommand, type EraseRequest } from "@stella/agent/storage/erase-process";
+import { findErasedRows, withoutHeldQuotes, type EraseRound } from "@stella/agent/storage/erase-rows";
+import { ERASE_ROUND_MS, type EraseAnswer, type EraseCommand, type EraseRequest, type HeldRequest } from "@stella/agent/storage/erase-process";
 import { bunExecutable, isCompiledWorkerExecutable } from "../kernel/shared/bun-executable.js";
 import { resolveRuntimeWorkerEntry } from "../kernel/shared/runtime-paths.js";
 
@@ -42,14 +42,26 @@ const rewrite = (db: Database, file: string) => {
 };
 
 export async function runEraseRows(): Promise<void> {
+  const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  const request = JSON.parse((await lines.next()).value ?? "") as EraseRequest | HeldRequest;
+  if ("held" in request) {
+    const db = open(request.file);
+    try {
+      db.run("PRAGMA query_only = ON");
+      const changed: EraseAnswer = { changed: withoutHeldQuotes(db, request.conversationId, request.erased, request.held) };
+      // This can be megabytes, and the process ends next.
+      await new Promise((written) => process.stdout.write(`${JSON.stringify(changed)}\n`, written));
+    } finally {
+      db.close();
+    }
+    return;
+  }
   try {
     os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   } catch {
     // It only yields to other work less.
   }
-
-  const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
-  const { file, scope, copy } = JSON.parse((await lines.next()).value ?? "") as EraseRequest;
+  const { file, scope, copy } = request;
 
   const look = () => {
     const db = open(file);

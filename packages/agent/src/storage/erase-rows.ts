@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { AssistantEntry, CompactionEntry, ResetEntry, UserEntry, type EntryRecord } from "@earendil-works/pi-durable";
+import { AssistantEntry, CompactionEntry, ResetEntry, ToolResultEntry, UserEntry, type EntryRecord } from "@earendil-works/pi-durable";
 import { isStandingSummary, summaryWrittenAt, withoutSummary } from "@stella/contracts/erased-summary";
+import { ErasedRuns, erasedReportText, namesErased, personText, withoutErasedQuotes, withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
 import { MEMORY_MERGE_THREAD_PREFIX, reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { erasedThreads, type ErasedHere } from "../stella/erased-threads.ts";
+import { journalSeqOf } from "../stella/journal-sync.ts";
 import { materialize, parse, reportTurnEntries, STELLA_AGENT_DOC, STELLA_AGENTS_DOC, type Revision } from "./agent-thread-scrub.ts";
 
 /**
@@ -20,6 +22,11 @@ type Rows = { entries: number[]; tasks: number[]; submissions: number[]; documen
 type HeadChange = { id: number; head: number; standIn: boolean };
 
 const PAGE_ROWS = 500;
+/** Whole records, which can be long. */
+const HELD_PAGE_ROWS = 50;
+/** Keeps entries that may quote a report out of the context until this store is clean, and goes with the last step of that. */
+export const ERASED_HELD_BACK_ENTRY = "stella.erased-held-back";
+
 const isSummaryKind = (kind: string | null) => kind === CompactionEntry.kind || kind === ResetEntry.kind;
 
 const ENTRY_COLUMNS = `id, conversation_id, head, json_extract(record, '$.kind') AS kind, json_extract(record, '$.model[0].stopReason') AS stop,
@@ -81,11 +88,13 @@ export class EraseJob {
     private readonly whole: Array<Rows & { id: number }>,
     private readonly dropped: ReadonlySet<number>,
     private through: number,
+    /** What stays and quotes a report; its marks are held here and nowhere else. */
+    readonly quoted: Quoted,
   ) {}
 
   get rows(): number {
     const count = (rows: Rows) => rows.entries.length + rows.tasks.length + rows.submissions.length + rows.documents.length;
-    return this.registries.length + this.heads.length + count(this.loose) + this.whole.reduce((sum, rows) => sum + count(rows) + 1, 0);
+    return this.registries.length + this.heads.length + this.quoted.entries.length + count(this.loose) + this.whole.reduce((sum, rows) => sum + count(rows) + 1, 0);
   }
 
   /** Changes rows for about `budgetMs`. Run while nothing has the store open. */
@@ -95,6 +104,21 @@ export class EraseJob {
     db.run("PRAGMA secure_delete = ON");
     if (this.wentOn(db)) return "stale";
     this.through = maxId(db);
+    const until = started + budgetMs;
+    // First, while the reports are still there: a job that stops halfway reads from them again what to look for.
+    while (this.quoted.entries.length > 0 && performance.now() < until) {
+      db.transaction(() => {
+        for (let id = this.quoted.entries.pop(); id !== undefined; id = this.quoted.entries.pop()) {
+          const record = withoutQuotes(recordOf(db, id), this.quoted.marks, this.quoted.after.has(id));
+          if (record) db.query("UPDATE entries SET record = ? WHERE id = ?").run(JSON.stringify(record), id);
+          if (performance.now() >= until) return;
+        }
+      }).immediate();
+    }
+    if (this.quoted.entries.length > 0) {
+      db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+      return "more";
+    }
     if (this.registries.length + this.heads.length + Object.values(this.loose).flat().length > 0) {
       db.transaction(() => {
         this.changeKept(db);
@@ -102,7 +126,6 @@ export class EraseJob {
       }).immediate();
       this.registries.length = this.heads.length = 0;
     }
-    const until = started + budgetMs;
     while (this.whole.length > 0 && performance.now() < until) {
       const next = this.whole[0]!;
       const emptied = db.transaction(() => {
@@ -123,6 +146,7 @@ export class EraseJob {
       if (row.head !== null && this.dropped.has(row.head)) return true;
       if (row.report && reportTurnEntries([{ id: row.id, kind: row.kind!, record: row.report }], this.goes).size > 0) return true;
       if (isSummaryKind(row.kind) && this.covers(row.id, row.conversation_id, recordOf(db, row.id))) return true;
+      if (!this.dropped.has(row.id) && withoutQuotes(recordOf(db, row.id), this.quoted.marks)) return true;
     }
     return false;
   }
@@ -179,8 +203,12 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
     .all();
   const byConversation = new Map<number, EntryRow[]>();
   const reports: ReturnType<typeof reportOf>[] = [];
+  const conversationOf = new Map<number, number>();
   for (const row of rowsOf<EntryRow>(db, ENTRY_COLUMNS, "entries", [prefix])) {
-    if (row.report) reports.push(reportOf(row));
+    if (row.report) {
+      reports.push(reportOf(row));
+      conversationOf.set(row.id, row.conversation_id);
+    }
     const rows = byConversation.get(row.conversation_id);
     if (rows) rows.push(row);
     else byConversation.set(row.conversation_id, [row]);
@@ -234,6 +262,11 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
   const roots = new Set(conversations.filter((row) => row.owner_conversation_id === null && row.owner_task_id === null).map((row) => row.id));
   for (const [conversationId, rows] of byConversation) {
     if (dropped.has(conversationId)) continue;
+    for (const { id, kind } of rows) {
+      if (kind !== ERASED_HELD_BACK_ENTRY) continue;
+      const { epoch } = (recordOf(db, id)?.data ?? {}) as { epoch?: number };
+      if (!("erased" in scope) || !(Number(epoch) > scope.erased.epoch)) dropEntries.add(id);
+    }
     const mine = rows.filter((row) => row.report && reportedTarget(reportOf(row), isTarget));
     if (mine.length === 0) continue;
     firstReport.set(conversationId, mine[0]!.id);
@@ -263,6 +296,20 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
       heads.push({ id: row.id, head, standIn });
     }
   }
+
+  const quoted = findQuotes(
+    db,
+    reports.filter((report) => !dropped.has(conversationOf.get(report.id)!) && reportedTarget(report, isTarget)),
+    { prefix, erased: isTarget },
+    byConversation,
+    (row) => !dropped.has(row.conversation_id) && !dropEntries.has(row.id),
+    roots,
+    reports.reduce((from, report) => {
+      const conversation = conversationOf.get(report.id)!;
+      return reportedTarget(report, isTarget) && !from.has(conversation) ? from.set(conversation, report.id) : from;
+    }, new Map<number, number>()),
+    "erased" in scope ? scope.erased.here : Infinity,
+  );
 
   const loose: Rows = { entries: [...dropEntries], tasks: [], submissions: [], documents: [] };
   const whole = new Map(order.map((id) => [id, { id, entries: (byConversation.get(id) ?? []).map((row) => row.id), tasks: [], submissions: [], documents: [] } as Rows & { id: number }]));
@@ -304,7 +351,143 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
     if (agentDocuments.has(doc.id)) home?.documents.unshift(doc.id);
     else home?.documents.push(doc.id);
   }
-  return new EraseJob([...threads].sort(), goes, covers, registries, heads, loose, [...whole.values()], dropEntries, through);
+  return new EraseJob([...threads].sort(), goes, covers, registries, heads, loose, [...whole.values()], dropEntries, through, quoted);
+}
+
+/** Entries that stay and quote an erased report: a tool's result, or lines of a reply. */
+export type Quoted = { marks: ErasedMarks; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
+
+const marksOf = (reports: readonly ReturnType<typeof reportOf>[], threads: ErasedMarks["threads"]): ErasedMarks => {
+  const runs = new ErasedRuns();
+  const places = new Map<string, number>();
+  for (const report of reports) {
+    const message = report.model?.[0] as { timestamp?: unknown } | undefined;
+    runs.add(erasedReportText(message), report.id);
+    const seq = journalSeqOf(report);
+    if (seq !== undefined && typeof message?.timestamp === "number") places.set(new Date(message.timestamp).toISOString(), seq);
+  }
+  return { runs, threads, places };
+};
+
+/** What of `runs` the records in `found` have, less what the person wrote and what was there before the report at `first`. */
+const unexcused = (runs: ErasedRuns, found: readonly { id: number; record: string }[], earlier: Iterable<{ id: number; record(): string }>, first: number): ErasedRuns => {
+  const some = runs.within(found.map(({ record }) => record));
+  // One from between two reports is no quote of the later one.
+  for (const { id, record } of found) some.excuse(record, id);
+  for (const { id, record } of earlier) {
+    if (some.size === 0) break;
+    if (id < first) some.excuse(record(), id);
+    else some.excuse(personText(parse(record())?.model?.[0]));
+  }
+  return some;
+};
+
+const writtenAt = (message: unknown): number => Number((message as { timestamp?: unknown } | undefined)?.timestamp) || 0;
+const MAY_HOLD_SEALED_THINKING = /"(?:thinkingSignature|textSignature|thoughtSignature|redacted)":/u;
+
+/**
+ * Looks for quotes of the erased reports in what was written after the first of them. A row at a time: a tool's result
+ * can be megabytes. Only what it finds is then held against what the person wrote and what was there before. Replies
+ * written with a report or a quote in view, up to `until`, lose the thinking that can't be read.
+ */
+const findQuotes = (
+  db: Database,
+  reports: readonly ReturnType<typeof reportOf>[],
+  threads: ErasedMarks["threads"],
+  byConversation: ReadonlyMap<number, EntryRow[]>,
+  stays: (row: EntryRow) => boolean,
+  roots: ReadonlySet<number>,
+  from: Map<number, number>,
+  until: number,
+): Quoted => {
+  const marks = marksOf(reports, threads);
+  const { runs } = marks;
+  const first = Math.min(Infinity, ...reports.map((report) => report.id));
+  const read = db.query<{ record: string }, [number]>("SELECT record FROM entries WHERE id = ?");
+  const found: Array<{ id: number; conversation: number; record: string }> = [];
+  const sealed: EntryRow[] = [];
+  const earlier: EntryRow[] = [];
+  for (const rows of byConversation.values()) {
+    for (const row of rows) {
+      if (!stays(row)) continue;
+      if (row.id < first || (row.kind === UserEntry.kind && roots.has(row.conversation_id))) earlier.push(row);
+      if (row.id < first || (row.kind !== AssistantEntry.kind && row.kind !== ToolResultEntry.kind)) continue;
+      const { record } = read.get(row.id)!;
+      const quotes =
+        runs.quotes(record) ||
+        // A short line counts only as a line of the reply, which the stored JSON doesn't show.
+        (row.kind === ToolResultEntry.kind ? namesErased(record, marks) : withoutErasedQuotes(parse(record)?.model?.[0], marks) !== undefined);
+      if (quotes) found.push({ id: row.id, conversation: row.conversation_id, record });
+      if (row.kind === AssistantEntry.kind && MAY_HOLD_SEALED_THINKING.test(record)) sealed.push(row);
+    }
+  }
+  if (found.length > 0) {
+    marks.runs = unexcused(runs, found, earlier.map(({ id }) => ({ id, record: () => read.get(id)!.record })), first);
+  }
+  const quoted: Quoted = { marks, entries: [], after: new Set(), results: 0, passages: 0 };
+  for (const { id, conversation, record } of found) {
+    const message = parse(record)?.model?.[0];
+    const without = withoutErasedQuotes(message, marks);
+    if (!without) continue;
+    quoted.entries.push(id);
+    from.set(conversation, Math.min(id, from.get(conversation) ?? Infinity));
+    if (message.role === "toolResult") quoted.results += 1;
+    else quoted.passages += without.taken.length;
+  }
+  const changed = new Set(quoted.entries);
+  for (const { id, conversation_id: conversation } of sealed) {
+    if (id <= (from.get(conversation) ?? Infinity) || changed.has(id)) continue;
+    const message = parse(read.get(id)!.record)?.model?.[0];
+    if (writtenAt(message) > until || !withoutErasedQuotes(message, marks, true)) continue;
+    quoted.entries.push(id);
+    quoted.after.add(id);
+  }
+  return quoted;
+};
+
+/** What the model reads of an entry. */
+export type HeldEntry = { id: number; messages: readonly unknown[] };
+
+/**
+ * The entries of `held` (what the model would read of one conversation) that quote its erased reports, as they go on
+ * without. The store stays as it is.
+ */
+export function withoutHeldQuotes(db: Database, conversationId: number, erased: Pick<ErasedHere, "at" | "skew"> & { here?: number }, held: readonly HeldEntry[]): HeldEntry[] {
+  const all = db
+    .query<{ id: number; report: string }, [number, string]>(
+      `SELECT id, record AS report FROM entries WHERE conversation_id = ? AND instr(record, ?) > 0 AND json_extract(record, '$.kind') = '${UserEntry.kind}' ORDER BY id`,
+    )
+    .all(conversationId, MEMORY_MERGE_THREAD_PREFIX)
+    .map((row) => reportOf(row as EntryRow));
+  const isErased = erasedThreads(all, erased);
+  const reports = all.filter((report) => reportedTarget(report, isErased));
+  if (reports.length === 0) return [];
+  const marks = marksOf(reports, { prefix: MEMORY_MERGE_THREAD_PREFIX, erased: isErased });
+  const first = Math.min(...reports.map((report) => report.id));
+  const after = ({ id }: HeldEntry, message: unknown) => id > first && writtenAt(message) <= (erased.here ?? Infinity);
+  const found = held.flatMap(({ id, messages }) => (id > first && messages.some((message) => withoutErasedQuotes(message, marks)) ? [{ id, record: JSON.stringify(messages) }] : []));
+  if (found.length > 0) {
+    const page = db.query<{ id: number; record: string }, [number, number, number]>(
+      `SELECT id, record FROM entries WHERE conversation_id = ? AND id > ? AND (id < ? OR json_extract(record, '$.kind') = '${UserEntry.kind}') ORDER BY id LIMIT ${HELD_PAGE_ROWS}`,
+    );
+    marks.runs = unexcused(marks.runs, found, (function* () {
+      for (let last = 0; ; ) {
+        const rows = page.all(conversationId, last, first);
+        for (const { id, record } of rows) yield { id, record: () => record };
+        if (rows.length < HELD_PAGE_ROWS) return;
+        last = rows[rows.length - 1]!.id;
+      }
+    })(), first);
+  }
+  return held.flatMap((entry) => {
+    let changed = false;
+    const messages = entry.messages.map((message) => {
+      const without = entry.id > first ? withoutErasedQuotes(message, marks, after(entry, message)) : undefined;
+      changed ||= without !== undefined;
+      return without ? without.message : message;
+    });
+    return changed ? [{ id: entry.id, messages }] : [];
+  });
 }
 
 const reportedTarget = (report: ReturnType<typeof reportOf>, isTarget: (threadId: string) => boolean): string | undefined => {

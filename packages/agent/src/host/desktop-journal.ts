@@ -73,7 +73,7 @@ import {
   type StoredImageReader,
   withImageBytes,
 } from "../stella/journal-sync.ts";
-import { cleanErasedContext } from "../stella/erased-cleanup.ts";
+import { cleanErasedContext, type QuotesHeld } from "../stella/erased-cleanup.ts";
 import { capCatchUp } from "../stella/handover.ts";
 import { NO_MESSAGE_ID, notifyMessageIds, recordMessageIdsInTx } from "../stella/message-ids.ts";
 import { stopStella } from "../stella/stop.ts";
@@ -233,6 +233,8 @@ export type JournalMirror = {
   handedOn(clientMsgId: string): Promise<boolean> | undefined;
   relayState(clientMsgId: string): "relaying" | "failed" | undefined;
   adoptCheckpoint(): Promise<boolean>;
+  /** Settles once an erase this chat was told about is out of what the model reads, or after a while at most. */
+  cleaned(): Promise<void>;
   delivered(withinMs: number): Promise<boolean>;
   hold(hold: TurnHold | null): void;
   standing: Promise<boolean>;
@@ -245,6 +247,7 @@ const cloneMirrorTurns = (turns: readonly MirrorTurn[]): MirrorTurn[] =>
   turns.map((turn) => (turn.s === "held" ? { ...turn, entries: turn.entries.slice() } : { ...turn }));
 
 const PAGE = 100;
+const CLEANED_WAIT_MS = 20_000;
 const REMOTE_TURN_STALE_MS = 30 * 60_000;
 const FINISH_FAILED = "finish:";
 const CONFIRM_RETRY_MS = 10_000;
@@ -344,6 +347,7 @@ export async function journalMirror(args: {
   onRelayFailed?: (clientMsgId: string, message: string) => void;
   /** An erase took messages out of this conversation. `cleaning`: this store is being cleaned for it now. */
   onErased?: (erased: JournalErased, cleaning: boolean) => Promise<void>;
+  quotesHeld: QuotesHeld;
   /** The context window of the model this conversation is on; 0 when it isn't known. */
   window?: () => Promise<number>;
   resumed: boolean;
@@ -575,11 +579,27 @@ export async function journalMirror(args: {
   let erasedOmitted = false;
   let erased: JournalErased | undefined;
 
+  let cleaning: Promise<void> | undefined;
+
   /** Nothing is answered here from what the cloud erased: this runs before any new message is taken in. */
-  const cleanFor = async (found: JournalErased) => {
+  const cleanFor = (found: JournalErased): Promise<void> => (cleaning = clean(found).finally(() => {
+    cleaning = undefined;
+  }));
+  const cleaned = async (): Promise<void> => {
+    if (!cleaning) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      cleaning.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, CLEANED_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
+  const clean = async (found: JournalErased) => {
     const { cleaned } = (await doc()) ?? {};
     if ((cleaned?.epoch ?? 0) < found.epoch) {
-      if (!(await cleanErasedContext(harness, root, found, async () => await args.onErased?.(found, true), context))) return;
+      if (!(await cleanErasedContext(harness, root, found, async () => await args.onErased?.(found, true), args.quotesHeld, context))) return;
       lastCheckpointLookAt = -1;
       markCheckpointDirty();
     } else if (erased?.epoch !== found.epoch) {
@@ -1323,6 +1343,7 @@ export async function journalMirror(args: {
 
   return {
     importNow,
+    cleaned,
     adoptCheckpoint,
     remoteTurns,
     turnOpen: () => [...known.values()].some((turn) => turn.s === "held" || turn.s === "beginning"),

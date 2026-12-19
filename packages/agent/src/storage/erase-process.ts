@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { EraseRound, EraseScope } from "./erase-rows.ts";
+import type { ErasedHere } from "../stella/erased-threads.ts";
+import type { EraseRound, EraseScope, HeldEntry } from "./erase-rows.ts";
 
 export type EraseRequest = { file: string; scope: EraseScope; copy: boolean };
-export type EraseAnswer = { rows: number; threads: string[] } | { round: EraseRound };
+/** What the model would read of a conversation, to go on without quotes of its erased reports. */
+export type HeldRequest = { file: string; conversationId: number; erased: Pick<ErasedHere, "at" | "skew"> & { here?: number }; held: HeldEntry[] };
+export type EraseAnswer = { rows: number; threads: string[] } | { round: EraseRound } | { changed: HeldEntry[] };
 
 /** How long one round changes rows with the chat closed. */
 export const ERASE_ROUND_MS = 800;
@@ -12,6 +15,8 @@ export const ERASE_ROUND_MS = 800;
 const ROUND_LIMIT_MS = 30_000;
 /** How long to wait for what nobody else waits on: looking through a store, or changing a saved copy. */
 const LOOK_LIMIT_MS = 15 * 60_000;
+/** How long to wait for what the next message waits on. */
+const HELD_LIMIT_MS = 10_000;
 /** How long a process that was ended gets to let go of the store. */
 const LET_GO_MS = 2_000;
 
@@ -26,7 +31,7 @@ export type EraseProcess = {
   stop(): void;
 };
 
-export function startErase({ command, args, env }: EraseCommand, request: EraseRequest): EraseProcess {
+const talkTo = ({ command, args, env }: EraseCommand, request: EraseRequest | HeldRequest) => {
   const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let said = "";
@@ -34,13 +39,18 @@ export function startErase({ command, args, env }: EraseCommand, request: EraseR
     said = `${said}${chunk.toString()}`.slice(-2_000);
   });
   child.stdin.on("error", () => undefined);
-  child.on("error", (error) => {
-    said ||= error.message;
-  });
   const stop = () => {
     child.kill("SIGKILL");
   };
   const stopped = () => new Error(`Cleaning ${request.file} stopped: ${said.trim() || "no answer"}`);
+  // One that never started doesn't close its output either.
+  const failed = new Promise<never>((_, reject) => {
+    child.on("error", (error) => {
+      said ||= error.message;
+      reject(stopped());
+    });
+  });
+  failed.catch(() => undefined);
   const next = async <T extends EraseAnswer>(limitMs: number): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
@@ -51,7 +61,7 @@ export function startErase({ command, args, env }: EraseCommand, request: EraseR
       }, limitMs);
     });
     try {
-      const line = await Promise.race([answers.next(), late]);
+      const line = await Promise.race([answers.next(), late, failed]);
       if (line.done) throw stopped();
       return JSON.parse(line.value) as T;
     } finally {
@@ -59,15 +69,30 @@ export function startErase({ command, args, env }: EraseCommand, request: EraseR
     }
   };
   child.stdin.write(`${JSON.stringify(request)}\n`);
+  return { next, stop, say: (line: string) => child.stdin.write(`${line}\n`) };
+};
+
+/** The entries of `held` that change, each as it goes on. The message being sent waits for it. */
+export async function quotesHeld(command: EraseCommand, request: HeldRequest): Promise<HeldEntry[]> {
+  const { next, stop } = talkTo(command, request);
+  try {
+    return (await next<Extract<EraseAnswer, { changed: HeldEntry[] }>>(HELD_LIMIT_MS)).changed;
+  } finally {
+    stop();
+  }
+}
+
+export function startErase(command: EraseCommand, request: EraseRequest): EraseProcess {
+  const { next, stop, say } = talkTo(command, request);
   let looked = false;
   return {
     look: async () => {
-      if (looked) child.stdin.write("look\n");
+      if (looked) say("look");
       looked = true;
       return await next<Extract<EraseAnswer, { rows: number }>>(LOOK_LIMIT_MS);
     },
     round: async () => {
-      if (!request.copy) child.stdin.write("apply\n");
+      if (!request.copy) say("apply");
       return (await next<Extract<EraseAnswer, { round: EraseRound }>>(request.copy ? LOOK_LIMIT_MS : ROUND_LIMIT_MS)).round;
     },
     stop,

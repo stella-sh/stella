@@ -90,7 +90,7 @@ import {
   stellaModelRef,
 } from "../harness.ts";
 import { fitForHandover } from "../stella/handover.ts";
-import { messagesBefore } from "../stella/erased-cleanup.ts";
+import { messagesBefore, type QuotesHeld } from "../stella/erased-cleanup.ts";
 import { clockStamp } from "../stella/clock-stamp.ts";
 import {
   isOpusModel,
@@ -116,7 +116,7 @@ import {
   SAFEGUARD_ENTRY_KIND,
   type SafeguardEntryData,
 } from "../stella/safeguard.ts";
-import { JournalSyncDoc, type JournalScrub, recordEngineCompaction } from "../stella/journal-sync.ts";
+import { JournalSyncDoc, type JournalScrub, recordEngineCompaction, SCRUB_PASS } from "../stella/journal-sync.ts";
 import {
   agentRunOutcome,
   noteRemoteReport,
@@ -162,7 +162,7 @@ import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
-import { ERASE_ROUND_MS, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
+import { ERASE_ROUND_MS, quotesHeld, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
 import { desktopExecution, type DesktopBrain, type DesktopDevices, type DesktopExecution } from "./desktop-execution.ts";
@@ -2105,10 +2105,20 @@ export function desktopChats(options: DesktopChatsOptions) {
    * in the chat itself (`JournalSyncDoc.scrub`): this process sleeps and starts again often.
    */
   const scrubs = new Map<string, number>();
+  const scrubOf = (scrub: JournalScrub | undefined, epoch: number) => (scrub?.epoch === epoch && scrub.pass === SCRUB_PASS ? scrub : undefined);
   let scrubbing = false;
+  const quotesHeldIn = (conversationId: string, root: Conversation): QuotesHeld => async (held, erased) => {
+    try {
+      return await quotesHeld(options.eraseCommand(), { file: path.join(directory, fileName(conversationId)), conversationId: root.id, erased, held });
+    } catch (error) {
+      console.warn("[pi-chat] nobody could look for quotes of what was erased: replies since are held back", { conversationId, held: held.length });
+      options.report(error);
+      return undefined;
+    }
+  };
   const scrubLater = async (conversationId: string, harness: Harness, root: Conversation, epoch: number) => {
-    const scrub = (await harness.snapshot(JournalSyncDoc, root.id, context))?.scrub;
-    if (scrub?.epoch !== epoch || !scrub.done) scrubs.set(conversationId, scrub?.epoch === epoch ? (scrub.retryAt ?? 0) : 0);
+    const scrub = scrubOf((await harness.snapshot(JournalSyncDoc, root.id, context))?.scrub, epoch);
+    if (!scrub?.done) scrubs.set(conversationId, scrub?.retryAt ?? 0);
   };
 
   const isWorking = async (chat: Chat): Promise<boolean> => {
@@ -2199,13 +2209,13 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (!chat || !doc?.cleaned || scrubbing) return;
     scrubbing = true;
     const { cleaned } = doc;
-    const { store, copies = [], failures = 0 } = doc.scrub?.epoch === cleaned.epoch ? doc.scrub : {};
+    const { store, copies = [], failures = 0 } = scrubOf(doc.scrub, cleaned.epoch) ?? {};
     const note = async (change: (scrub: JournalScrub) => void) => {
       const { harness, root } = await open(conversationId);
       await harness.commit(async (tx) => {
         const state = await tx.doc(JournalSyncDoc, root.id);
-        if (state.scrub?.epoch !== cleaned.epoch) state.scrub = { epoch: cleaned.epoch };
-        change(state.scrub);
+        if (!scrubOf(state.scrub, cleaned.epoch)) state.scrub = { epoch: cleaned.epoch, pass: SCRUB_PASS };
+        change(state.scrub!);
         return undefined;
       }, context);
     };
@@ -2673,8 +2683,10 @@ export function desktopChats(options: DesktopChatsOptions) {
               earlier: async ({ entry }, maxChars) => {
                 if (!opened) return [];
                 const { harness, root } = opened;
-                const cleaned = (await harness.snapshot(JournalSyncDoc, root.id, context))?.cleaned;
-                return await messagesBefore(harness, root, entry, maxChars, EARLIER_TOOL_RESULT_CHARS, cleaned ?? { at: 0 }, context);
+                const { cleaned, scrub } = (await harness.snapshot(JournalSyncDoc, root.id, context)) ?? {};
+                // Once the store itself is clean there is nothing left to look for.
+                const clean = cleaned !== undefined && scrubOf(scrub, cleaned.epoch)?.store !== undefined;
+                return await messagesBefore(harness, root, entry, maxChars, EARLIER_TOOL_RESULT_CHARS, cleaned ?? { at: 0 }, clean ? async () => [] : quotesHeldIn(conversationId, root), context);
               },
               rebuilt: async () => console.info("[pi-chat] notes written again", { conversationId }),
             },
@@ -2822,6 +2834,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                 if (cleaning) await forgetEngineSessions(harness, root);
                 await scrubLater(conversationId, harness, root, erased.epoch);
               },
+              quotesHeld: quotesHeldIn(conversationId, root),
               window: async () => {
                 const { model } = await root.agent(context);
                 return model ? handoverWindowOf(model, "orchestrator") : 0;
@@ -3376,6 +3389,8 @@ export function desktopChats(options: DesktopChatsOptions) {
       }),
     ]);
     clearTimeout(timer);
+    // Nothing is answered from what was erased while it is being taken out.
+    await chat.mirror.cleaned();
     return whole && imported;
   };
 
