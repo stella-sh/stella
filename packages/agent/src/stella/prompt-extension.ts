@@ -48,6 +48,10 @@ export const promptBody = (source: string): string => {
 const memoryDoc = (path: string, raw: string | undefined, maxChars: number): string | undefined =>
   startupDoc(path, raw === undefined ? undefined : shapeResidentMemoryDoc(raw, maxChars));
 
+/** Placed as a resident change at the first turn after an erase, so it sits between the earlier messages and the new ones. */
+export const memoryErasedNote = (erasedAt: number): string =>
+  `Memory was erased at ${new Date(erasedAt).toISOString().slice(0, 16).replace("T", " ")} UTC: what it held before is gone. Conversations from before then stay; save something said in them only if the user asks for that thing.`;
+
 type RenderPassCache = {
   role?: Promise<StellaAgentRole>;
   memory?: Promise<StellaMemory>;
@@ -228,7 +232,9 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       orchestratorOnly(async (input, context) => {
         const docs = await memory(input, context);
         if (!docs.enabled) return undefined;
-        return memoryDoc(MAIN_MEMORY_DISPLAY_PATH, docs.main, MAIN_MEMORY_INJECTED_MAX_CHARS);
+        const doc = memoryDoc(MAIN_MEMORY_DISPLAY_PATH, docs.main, MAIN_MEMORY_INJECTED_MAX_CHARS);
+        if (docs.erasedAt === undefined) return doc;
+        return [doc, memoryErasedNote(docs.erasedAt)].filter(Boolean).join("\n");
       }),
       { tag: false },
     ),

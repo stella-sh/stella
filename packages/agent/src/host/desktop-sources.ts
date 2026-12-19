@@ -14,6 +14,7 @@ import { STELLA_PROMPTS_PATH } from "@stella/contracts/stella-api";
 import type { UserPresence } from "@stella/contracts/backend/presence";
 import type { AccountStanding } from "@stella/contracts/account-standing";
 import { BackendClient } from "@stella/contracts/backend/client";
+import { readMemoryErasedAt } from "@stella/node-shared/memory/memory-erased";
 import { readOrSeedPersonality } from "@stella/runtime/kernel/personality/personality";
 import { resolveRuntimeSourceAsset } from "@stella/runtime/kernel/shared/runtime-paths";
 import { renderSkillCatalogBlock } from "@stella/runtime/kernel/shared/skill-catalog";
@@ -263,11 +264,17 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
     personality: async () => readOrSeedPersonality(options.stellaHome) || undefined,
     memory: async (): Promise<StellaMemory> => {
       if (options.memoryEnabled?.() === false) return { enabled: false };
-      const [main, rules] = await Promise.all([
+      const [main, rules, erasedAt] = await Promise.all([
         readOptional(path.join(options.stellaHome, "memories", "main.md")),
         readOptional(path.join(options.stellaHome, "memories", "rules.md")),
+        readMemoryErasedAt(options.stellaHome),
       ]);
-      return { enabled: true, ...(main ? { main } : {}), ...(rules ? { rules } : {}) };
+      return {
+        enabled: true,
+        ...(main ? { main } : {}),
+        ...(rules ? { rules } : {}),
+        ...(erasedAt !== undefined ? { erasedAt } : {}),
+      };
     },
     taskMemory: async () => {
       if (options.memoryEnabled?.() === false) return undefined;

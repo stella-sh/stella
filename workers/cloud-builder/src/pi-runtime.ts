@@ -536,7 +536,7 @@ export const contextFor = (signal?: AbortSignal): Context =>
 export const thinkingLevelFor = (effort: AgentModelReasoningEffort | string): ModelThinkingLevel =>
   effort === "none" ? "off" : normalizeReasoningEffortLevel(effort);
 
-const MEMORY_FIELDS: Record<string, keyof Omit<StellaMemory, "enabled">> = {
+const MEMORY_FIELDS: Record<string, "main" | "rules"> = {
   "~/.stella/memories/main.md": "main",
   "~/.stella/memories/rules.md": "rules",
 };
@@ -544,9 +544,11 @@ const MEMORY_FIELDS: Record<string, keyof Omit<StellaMemory, "enabled">> = {
 export const memoryFromDocuments = (
   enabled: boolean,
   documents: ReadonlyArray<{ displayPath: string; content: string }>,
+  erasedAt?: number,
 ): StellaMemory => {
   const memory: StellaMemory = { enabled };
   if (!enabled) return memory;
+  if (erasedAt !== undefined) memory.erasedAt = erasedAt;
   for (const document of documents) {
     const field = MEMORY_FIELDS[document.displayPath];
     if (field && document.content.trim()) memory[field] = document.content;

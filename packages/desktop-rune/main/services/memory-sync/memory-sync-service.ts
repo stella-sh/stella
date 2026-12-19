@@ -33,6 +33,7 @@ import {
   MEMORIES_DIR,
   PERSONALITY_FILE,
 } from "@stella/node-shared/memory/memory-layout.js";
+import { writeMemoryErasedAt } from "@stella/node-shared/memory/memory-erased.js";
 import { tokenSubject } from "../engine-account-access.js";
 import {
   LocalMemoryFiles,
@@ -758,6 +759,7 @@ export class MemorySyncService {
       await fs.rm(path.join(this.stateDir, RESOLVED_DIR), { recursive: true, force: true });
       const files = await this.local.erase();
       await eraseLayoutBackups(this.options.stellaDataDir);
+      await writeMemoryErasedAt(this.options.stellaDataDir, Date.now());
       await this.saveState({ ...emptyState(), owner: state.owner });
       await fs.rm(path.join(this.stateDir, STATE_BACKUP_FILE), { force: true });
       this.log("memory_sync.erased_local", {

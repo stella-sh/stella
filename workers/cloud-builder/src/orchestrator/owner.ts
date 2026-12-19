@@ -774,6 +774,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
         : { memoryDocuments: [], personalityOverride: null };
     return {
       memoryPreference,
+      ...(metadata.memory.erasedAt !== undefined ? { memoryErasedAt: metadata.memory.erasedAt } : {}),
       memoryDocuments,
       personalityOverride,
       skillCatalog: metadata.skills,
