@@ -18,6 +18,9 @@ const readOwnerState = (db: OwnerDbReader) => {
 
 export const EVENT_COPY = "agentEvents.seal";
 const EVENT_ERASE = "agentEvents.erase";
+/** A cleanup page is in flight. Kept apart from the archive lane: the page holds only names, and the pages it removes
+ * belong to one helper of the deleted chat, so no read need wait for it, nor it for a read. */
+const ERASING = "events.erasing";
 const DAY = 86400000;
 const AGE = 6 * 3600000;
 const MAX_HOT = 120000;
@@ -92,6 +95,8 @@ const parallel = async <T>(values: T[], work: (value: T) => Promise<void>, width
 /** A page of events has its keys spread over as many shelves, each perhaps asleep, and an erase visits them all. Those
  * calls carry a few keys and no events, so make them together: four at a time held a single read for 5 s on Cloudflare. */
 const KEY_SHELVES = 48;
+const ERASE_SHELVES = 16;
+const READ_LOOKS = 3;
 const same = (db: OwnerDbReader, st: State) => {
   const current = state(db);
   return current?.root === st.root && current.fence === st.fence;
@@ -192,7 +197,7 @@ const firstRows = (db: OwnerDbReader, root: string): Set<number> => {
   db.memory?.set(FIRST, { root, seqs });
   return seqs;
 };
-export const readEventPage = async (
+const readEventPage = async (
   ctx: Read,
   args: { threadId: string; after?: number },
   through: number,
@@ -250,6 +255,19 @@ export const readEventPage = async (
     rows: [...cold, ...suffix].slice(0, limit),
     more,
   };
+};
+
+/** A deletion starting mid-read voids that read, also for a helper it does not concern. Read again then. */
+export const readEvents = async (ctx: Read, args: { threadId: string; after?: number }, limit: number) => {
+  for (let looks = 1; ; looks++) {
+    const seen = state(ctx.db);
+    try {
+      return await readEventPage(ctx, args, coldThrough(ctx.db, args.threadId), limit);
+    } catch (error) {
+      const now = state(ctx.db);
+      if (looks === READ_LOOKS || !seen || now?.root !== seen.root || now.fence === seen.fence) throw error;
+    }
+  }
 };
 
 const asKey = (e: EventRow): EventKey => ({
@@ -454,7 +472,7 @@ const erasePage = async (ctx: OwnerContext) => {
   const slots = db.all<{ name: string; slot: number }>(
     "SELECT slot,name FROM event_sectors WHERE slot>? ORDER BY slot LIMIT ?",
     start,
-    KEY_SHELVES,
+    ERASE_SHELVES,
   );
   const specs = batch.map((e) => ({ type: e.type, id: e.target, through: e.through }));
   let complete = true;
@@ -464,9 +482,9 @@ const erasePage = async (ctx: OwnerContext) => {
     if (same(db, st))
       for (const [thread, through] of result.removed)
         db.run("DELETE FROM event_cold WHERE thread_id=? AND through<=?", thread, through);
-  }, KEY_SHELVES);
+  }, ERASE_SHELVES);
   if (!same(db, st) || !complete) return true;
-  if (slots.length < KEY_SHELVES) db.run("DELETE FROM event_erases WHERE id IN (SELECT value FROM json_each(?))", ids);
+  if (slots.length < ERASE_SHELVES) db.run("DELETE FROM event_erases WHERE id IN (SELECT value FROM json_each(?))", ids);
   else db.run("UPDATE event_erases SET slot=? WHERE id IN (SELECT value FROM json_each(?))", slots.at(-1)!.slot, ids);
   return !!db.one("SELECT 1 FROM event_erases LIMIT 1");
 };
@@ -481,7 +499,7 @@ const purgePage = async (ctx: OwnerContext) => {
     return { pending: !!db.one("SELECT 1 FROM agent_events LIMIT 1"), progressed: true };
   }
   db.run("UPDATE event_archive SET fence=fence+1 WHERE id=1");
-  if (db.memory?.has(WORKING)) return { pending: true };
+  if (db.memory?.has(WORKING) || db.memory?.has(ERASING)) return { pending: true };
   const sectors = db.all<{ slot: number; name: string }>("SELECT * FROM event_sectors LIMIT 8");
   await parallel(sectors, async ({ slot, name }) => {
     await stub(ctx, name).retire();
@@ -573,13 +591,10 @@ export const eventArchiveDomain = {
     [EVENT_ERASE]: {
       run: (ctx) => {
         ctx.jobs.schedule(EVENT_ERASE, Date.now() + 5000, {}, { id: EVENT_ERASE });
-        if (ctx.db.memory?.has(WORKING)) return;
-        ctx.db.memory?.set(WORKING, true);
+        if (ctx.db.memory?.has(ERASING)) return;
+        ctx.db.memory?.set(ERASING, true);
         ctx.waitUntil!(
-          runSlice(
-            () => erasePage(ctx),
-            () => !!ctx.db.memory?.has("owner.archiveReadTail") || !!readOwnerState(ctx.db).purge,
-          )
+          runSlice(() => erasePage(ctx), () => !!readOwnerState(ctx.db).purge)
             .then((more) => {
               // An account purge cancels this job and erases the rest itself.
               if (readOwnerState(ctx.db).purge) return;
@@ -588,7 +603,7 @@ export const eventArchiveDomain = {
               else ctx.jobs.cancel(EVENT_ERASE);
             })
             .catch((error) => console.warn("event_erase_deferred", String(error)))
-            .finally(() => ctx.db.memory?.delete(WORKING)),
+            .finally(() => ctx.db.memory?.delete(ERASING)),
         );
       },
       maxAttempts: Infinity,
