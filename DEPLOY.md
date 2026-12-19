@@ -223,7 +223,10 @@ the same instant, so each must work with the other one release older or newer: a
 fields, never change one, and treat a method the other side lacks as "try again",
 never as "empty". An account whose stores are there cannot open on a cloud-builder
 that doesn't know owner-stores (writer floor 11; 12 once its Drive is there); `POST
-/api/admin/owners/stores-back` takes one account out again. The gateway
+/api/admin/owners/stores-back` takes one account out again. To go back a release,
+redeploy cloud-builder only: Cloudflare refuses an owner-stores version from
+before its newest migration tag, by deploy or by rollback (10074, 10210). Fix
+owner-stores forward. The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
 cloud-builder, wait a couple of minutes for the gateway to refresh its price
