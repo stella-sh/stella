@@ -4,7 +4,7 @@ import { PAUSED_MS, stageMoving } from "./storage-stages.js";
 import { RpcError } from "./errors.js";
 import { sentByStarter } from '@stella/contracts/agent-rules';
 import type { EventErase, EventKey, ShelfId } from "../event-shelf.js";
-import { releasingStub } from "../rpc-release.js";
+import { newStoreName, retireStore, shelfStore } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs, OwnerViewContext } from "./registry.js";
 import type { EventRow } from "./domains/agent-events.js";
@@ -79,11 +79,11 @@ const sector = (db: OwnerDbReader, slot: number) =>
 const register = (db: OwnerDb, slot: number): string => {
   const existing = sector(db, slot);
   if (existing) return existing;
-  const name = crypto.randomUUID();
+  const name = newStoreName(db);
   db.run("INSERT INTO event_sectors VALUES(?,?)", slot, name);
   return name;
 };
-const stub = (ctx: Read, name: string) => releasingStub(ctx.env.EVENT_SHELVES.getByName(name));
+const stub = shelfStore;
 const groups = <T>(items: readonly T[], fn: (item: T) => number) => {
   const out = new Map<number, T[]>();
   for (const item of items) {
@@ -532,7 +532,7 @@ const purgePage = async (ctx: OwnerContext) => {
   if (db.memory?.has(WORKING) || db.memory?.has(ERASING)) return { pending: true };
   const sectors = db.all<{ slot: number; name: string }>("SELECT * FROM event_sectors LIMIT 8");
   await parallel(sectors, async ({ slot, name }) => {
-    await stub(ctx, name).retire();
+    await retireStore(ctx, "shelf", name);
     db.run("DELETE FROM event_sectors WHERE slot=? AND name=?", slot, name);
   });
   if (db.one("SELECT 1 FROM event_sectors LIMIT 1")) return { pending: true, progressed: true };

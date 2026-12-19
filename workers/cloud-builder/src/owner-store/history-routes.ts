@@ -3,12 +3,12 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { ThreadSummary } from "./history-format.js";
 import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
-import { releasingStub } from "../rpc-release.js";
+import { historyStore, newStoreName, reach, retireStore } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
 import { AGENT_LOG_SEGMENT_DELETE_JOB, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
-import { ownerPrefix, sessionErased, sessionIds } from "./domains/claude-sessions.js";
+import { ownerPrefix, sessionErased, sessionIds, signChunks } from "./domains/claude-sessions.js";
 import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
 import { eraseSession } from "./session-purge.js";
 import { number, object, optional, string } from "./args.js";
@@ -113,7 +113,7 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
       threadId,
     );
     route = {
-      incarnation: crypto.randomUUID(),
+      incarnation: newStoreName(db),
       conversation_id: home?.conversation_id ?? (typeof conversationId === "string" ? conversationId : ""),
       epoch: 0,
       legacy: 0,
@@ -174,13 +174,13 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     cwd: held?.cwd ?? null,
   };
   const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
-    await releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).operate(id, name, args);
+    await reach(historyStore(ctx, route.incarnation).operate(id, name, args));
   const current = routeFor(db, threadId);
   if (!current || current.incarnation !== route.incarnation) {
     if (syncing) throw sessionErased();
     throw new RpcError("NOT_FOUND", "This history was erased.");
   }
-  const value = unwrapRpc(response);
+  const value = await signChunks(ctx, name, unwrapRpc(response));
   if (summary && revision !== undefined) {
     db.run(
       `UPDATE history_routes SET entries = ?, synced_at = ?, tool = ?, since = ?, revision = ?
@@ -393,7 +393,7 @@ const retireBatch = async (ctx: OwnerContext, progress: Progress = { progressed:
       )
         return;
       if (!incarnation.startsWith("legacy:")) {
-        await releasingStub(ctx.env.THREAD_HISTORIES.getByName(incarnation)).retire();
+        await retireStore(ctx, "history", incarnation);
         if (!(await erasePage(ctx, await historyPrefix({ ownerId: ctx.ownerId, threadId, incarnation }), progress))) return;
       }
       if (legacy) {

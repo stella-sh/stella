@@ -801,6 +801,25 @@ const supersedeSessions = (
   return null;
 };
 
+type NamedChunk = ClaudeSessionChunkRef & { file?: string };
+/** Turns the file names a store answered with into signed links. A name never leaves the account. */
+export const signChunks = async (ctx: OwnerContext, name: string, value: unknown): Promise<unknown> => {
+  if (name !== "claudeSessions.latest" || !value) return value;
+  const chunks = (value as ClaudeSessionManifest).files.flatMap((file) => file.chunks as NamedChunk[]).filter((c) => c.file);
+  if (!chunks.length) return value;
+  const base = (ctx.env.CLOUD_BUILDER_PUBLIC_URL ?? "").trim().replace(/\/+$/u, "");
+  const secret = builderServiceSecret(ctx.env);
+  const now = Date.now();
+  await Promise.all(chunks.map(async (chunk) => {
+    const { file: objectKey, encoding = "identity" } = chunk;
+    delete chunk.file;
+    if (!base || !secret) return void delete chunk.encoding;
+    const token = await signClaudeSessionChunkToken({ secret, ownerId: ctx.ownerId, objectKey: objectKey!, encoding, now });
+    chunk.url = `${base}${CLAUDE_SESSION_CHUNK_PATH}?t=${encodeURIComponent(token)}`;
+  }));
+  return value;
+};
+
 /** Every session this thread ever synced here, superseded ones too. */
 export const sessionIds = (ctx: OwnerContext, args: { threadId: string }): string[] =>
   ctx.db
@@ -857,7 +876,9 @@ export const latestSession = async (
         })()
       : "";
   const canSignUrls = Boolean(publicBase && signingSecret);
-  if (canSignUrls && ctx.historyPrefix) {
+  // A helper's own store has no key to sign with: it names each file, and the account signs (signChunks).
+  const nameFiles = args.includeChunkUrls === true && !canSignUrls && !!ctx.historyPrefix;
+  if ((canSignUrls || nameFiles) && ctx.historyPrefix) {
     while (await packSessionTail(ctx)) { /* do not issue a URL for a buffered key */ }
   }
   const chunksByFileGen = new Map<string, ClaudeSessionChunkRef[]>();
@@ -913,6 +934,7 @@ export const latestSession = async (
         sha256: chunk.sha256,
         chain: chunk.chain,
         ...(signed ? { url: signed.url, encoding: signed.encoding } : {}),
+        ...(nameFiles ? { file: chunk.object_key, encoding: chunk.encoding === "gzip" ? "gzip" : "identity" } : {}),
       });
     }
   }

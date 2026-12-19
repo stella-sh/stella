@@ -302,8 +302,8 @@ bunx wrangler d1 migrations apply stella-v2-dev --remote
 ```
 
 Workers bind to each other, and a deploy fails when a bound worker does not
-exist yet. cloud-builder binds to browser-gateway, model-gateway and telemetry,
-and they bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
+exist yet. cloud-builder binds to owner-stores, which needs nothing first, and to
+browser-gateway, model-gateway and telemetry, and those three bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
 model-gateway's `BILLING` and `AUTH_KEYS`, telemetry's `AUTH_KEYS`), so the
 very first deploy needs one extra step.
 
@@ -317,7 +317,8 @@ dev environment on your account is yours alone, so set
 export STELLA_DEV_DEPLOY_FORCE=1
 # First time only: in "services", comment out COMPUTE_BILLING in browser-gateway,
 # BILLING and AUTH_KEYS in model-gateway, and TELEMETRY in cloud-builder.
-cd workers/browser-gateway && bun run deploy:dev
+cd workers/owner-stores    && bun run deploy:dev     # helper histories
+cd ../browser-gateway      && bun run deploy:dev
 cd ../model-gateway        && bun run deploy:dev
 cd ../cloud-builder        && bun run deploy:dev     # Docker must be running
 # Restore COMPUTE_BILLING, BILLING and AUTH_KEYS, then:
@@ -339,7 +340,7 @@ Until the second model-gateway deploy, sign-in checks on the gateway answer
 date, commit) is baked into the cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
 otherwise `dev-<date>-<sha>`.
 
-After that, use the order in `DEPLOY.md`: D1 migrations → cloud-builder →
+After that, use the order in `DEPLOY.md`: D1 migrations → owner-stores → cloud-builder →
 model-gateway → the rest. A deploy kills cloud turns in flight.
 
 Check it: `curl -s https://stella-v2-cloud-builder-dev.<sub>.workers.dev/healthz`

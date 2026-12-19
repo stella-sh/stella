@@ -697,6 +697,19 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
       }
     },
   },
+  "/api/admin/owners/stores-back": {
+    method: "POST",
+    run: async (request, _url, env) => {
+      const body = await readBody(request);
+      const ownerId = ownerIdOf(body?.ownerId);
+      if (!ownerId || body?.confirm !== "stores-back") return fail(400, "Owner and confirmation required.");
+      try {
+        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storesBack());
+      } catch (error) {
+        return fail(409, message(error));
+      }
+    },
+  },
   "/api/admin/owners/storage": { method: "GET", run: (_request, url, env) => storage(url, env) },
   "/api/admin/owners/agent-invariants": { method: "GET", run: (_request, url, env) => agentInvariantsReport(url, env) },
   "/api/admin/owners/agent-thread": { method: "GET", run: (_request, url, env) => agentThreadEvents(url, env) },

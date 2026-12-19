@@ -180,6 +180,8 @@ jobs:
         include:
           - name: Cloud Builder worker
             script: cloud-builder
+          - name: Owner Stores worker
+            script: owner-stores
           - name: Browser Gateway worker
             script: browser-gateway
           - name: Device Code fixture worker

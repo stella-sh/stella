@@ -1,6 +1,6 @@
 import { parseSessionKey } from "../claude-session-key.js";
 import { readOwnerState } from "./owner-state.js";
-import { releasingStub } from "../rpc-release.js";
+import { historyStore } from "./store-home.js";
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import { deleteThreadHistory, reclaimHistoryPage } from "./history-copy.js";
 import { historyKeys, historyTables, type HistoryRow } from "./history-format.js";
@@ -243,7 +243,7 @@ export const purgeHistoryPage = async (ctx: OwnerContext, conversation: string, 
         persist();
         try {
           const result = await Promise.race([
-            releasingStub(ctx.env.THREAD_HISTORIES.getByName(route.incarnation)).retainedRows(),
+            historyStore(ctx, route.incarnation).retainedRows(),
             scheduler.wait(2_000).then(() => undefined),
           ]);
           unknown = result === undefined;

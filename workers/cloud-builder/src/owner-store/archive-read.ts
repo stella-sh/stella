@@ -45,6 +45,28 @@ export const archiveRead = async <T>(
     release();
   }
 };
+const EVENT_READS = "events.reads";
+/** What every event read of this account may hold at one time, however many helpers are opened: a fixed share each, for at
+ * most 512 KB of archived and 512 KB of live events at two bytes a character. The rest wait holding nothing. They need no
+ * turn in the lane above, since a read takes its live rows before it yields and pages are pinned. */
+const EVENT_READS_BYTES = 8 * 1024 * 1024;
+const EVENT_READ_BYTES = 2 * 1024 * 1024;
+export const eventRead = async <T>(db: OwnerDbReader, work: () => Promise<T>): Promise<T> => {
+  const memory = db.memory;
+  if (!memory) throw new RpcError("UNAVAILABLE", "Archive reader unavailable.");
+  let reads = memory.get(EVENT_READS) as { running: number; waiting: Array<() => void> } | undefined;
+  if (!reads) memory.set(EVENT_READS, (reads = { running: 0, waiting: [] }));
+  // A finished read hands its place over, so the count stays right.
+  if ((reads.running + 1) * EVENT_READ_BYTES > EVENT_READS_BYTES) await new Promise<void>((resolve) => reads.waiting.push(resolve));
+  else reads.running++;
+  try {
+    return await work();
+  } finally {
+    const next = reads.waiting.shift();
+    if (next) next();
+    else reads.running--;
+  }
+};
 /** A read is queued that cannot go beside the mover, so the mover should stop after its page. */
 export const readWaiting = (memory: Map<string, unknown>): boolean => memory.has(TAIL) && !memory.has(BESIDE);
 /** A named mover is done. A read still running beside it takes the lane, so no other mover starts next to that read. */

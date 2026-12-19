@@ -154,6 +154,30 @@ const d1ReplicaReaderProblems = (config) => {
   });
 };
 
+/** Helper histories and event shelves live in the small owner-stores Worker. Each environment's cloud builder must reach
+ * its own one, and both must read and write the same bucket. */
+const OWNER_STORES = [["HISTORY_STORES", "ThreadHistory"], ["SHELF_STORES", "EventShelf"]];
+const ownerStoresProblems = () => {
+  const builder = readConfig("cloud-builder");
+  const stores = readConfig("owner-stores");
+  const bucket = (target) => target?.r2_buckets?.find((b) => b.binding === "CONVERSATION_ARCHIVE")?.bucket_name;
+  return [["dev", builder, stores], ["preview", builder.previews, stores.env.preview], ...Object.keys(builder.env).map((name) => [name, builder.env[name], stores.env[name]])]
+    .flatMap(([name, from, to]) => [
+      ...OWNER_STORES.flatMap(([binding, klass]) => [
+        ...(to && from.durable_objects.bindings.some((b) => b.name === binding && b.class_name === klass && b.script_name === to.name)
+          ? [] : [`${name}: cloud-builder must bind ${binding} to ${klass} in ${to?.name ?? "its own owner-stores Worker"}.`]),
+        ...(to?.durable_objects?.bindings?.some((b) => b.name === binding && b.class_name === klass && !b.script_name)
+          ? [] : [`${name}: owner-stores must keep ${binding} and its class ${klass}. It holds user data.`]),
+      ]),
+      ...(to && bucket(from) === bucket(to) ? [] : [`${name}: owner-stores and cloud-builder must share one CONVERSATION_ARCHIVE bucket.`]),
+      ...(to?.workers_dev === false && !to.routes ? [] : [`${name}: owner-stores must have no public address.`]),
+    ])
+    .concat(
+      isDeepStrictEqual(stores.migrations, [{ tag: "v1", new_sqlite_classes: ["ThreadHistory", "EventShelf"] }])
+        ? [] : ["owner-stores: its v1 migration must stay exactly as it is. Give a new class the next free tag, and never delete one."],
+    );
+};
+
 const check = (worker, env) => {
   const problems = [];
   const config = readConfig(worker);
@@ -171,11 +195,12 @@ const check = (worker, env) => {
     ]) {
       if (!migrations.some(m => m.tag === tag && m.new_sqlite_classes?.includes(klass)) ||
           migrations.some(m => m.deleted_classes?.includes(klass)) ||
-          !bindings.some(b => b.name === binding && b.class_name === klass) || !exports.includes(klass)) {
+          !bindings.some(b => b.name === binding && b.class_name === klass && !b.script_name) || !exports.includes(klass)) {
         problems.push(`Keep the ${tag} ${klass} reader, binding and class migration. Never delete this class to resolve a rollout conflict: it holds user data.`);
       }
     }
   }
+  if (worker === "cloud-builder" || worker === "owner-stores") problems.push(...ownerStoresProblems());
   const production = env === "production" || (worker === "canvas-share" && !env);
   const vars = target.vars ?? {};
 
@@ -263,8 +288,8 @@ const check = (worker, env) => {
 };
 
 const [worker, env] = process.argv.slice(2);
-if (!["cloud-builder", "model-gateway", "canvas-share"].includes(worker ?? "")) {
-  console.error("Usage: node scripts/check-deploy-config.mjs <cloud-builder|model-gateway|canvas-share> [env]");
+if (!["cloud-builder", "model-gateway", "owner-stores", "canvas-share"].includes(worker ?? "")) {
+  console.error("Usage: node scripts/check-deploy-config.mjs <cloud-builder|model-gateway|owner-stores|canvas-share> [env]");
   process.exit(2);
 }
 const problems = check(worker, env);

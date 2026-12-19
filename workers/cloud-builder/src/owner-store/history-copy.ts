@@ -1,6 +1,6 @@
 import { JOB_STEP_MS } from "./job-pace.js";
 import { parseSessionKey } from "../claude-session-key.js";
-import { releasingStub } from "../rpc-release.js";
+import { historyStore, newStoreName, retireStore } from "./store-home.js";
 import { wakeHistorySource } from './dormant-threads.js';
 import { scanningHistory, ownsHistory, sourceHome, quarantineHistory } from "./history-owner.js";
 import { readOwnerState } from "./domains/account.js";
@@ -195,7 +195,7 @@ const nextSource = async (ctx: OwnerContext): Promise<Copy | "cleanup" | "busy" 
     db.run(
       "INSERT INTO history_copy(id, thread_id, incarnation, position) VALUES (1, ?, ?, ?)",
       threadId,
-      crypto.randomUUID(),
+      newStoreName(db),
       JSON.stringify({ table: 0 }),
     );
     return copying(db);
@@ -290,7 +290,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   if (copying(ctx.db)?.incarnation !== copy.incarnation || !readOwnerState(ctx.db).writable || scanningHistory(ctx.db)) return "busy";
   const threadId = copy.thread_id;
   if (copy.position === "overflow") {
-    await releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation)).retire();
+    await retireStore(ctx, "history", copy.incarnation);
     // A partially imported child already has verified packs. Its address
     // is also our durable collection cursor. Do not lose it on restart or
     // sweep the authoritative legacy prefixes while retiring this copy.
@@ -341,7 +341,7 @@ export const moveHistoryPage = async (ctx: OwnerContext): Promise<"done" | "busy
   try {
     const ticket = copy.ticket + 1;
     ctx.db.run("UPDATE history_copy SET ticket = ? WHERE id = 1", ticket);
-    const stub = releasingStub(ctx.env.THREAD_HISTORIES.getByName(copy.incarnation));
+    const stub = historyStore(ctx, copy.incarnation);
     const [expected, actual] = await Promise.all([
       fingerprint(page),
       stub.importPage({ ownerId: ctx.ownerId, threadId, incarnation: copy.incarnation }, ticket, page),

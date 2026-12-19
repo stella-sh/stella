@@ -6,6 +6,7 @@ export default tseslint.config({
     "workers/browser-gateway/src/**/*.ts",
     "workers/device-code-fixture/src/**/*.ts",
     "workers/model-gateway/src/**/*.ts",
+    "workers/owner-stores/src/**/*.ts",
     "workers/canvas-share/src/**/*.ts",
     "workers/sites-host/src/**/*.ts",
     "workers/telemetry/src/**/*.ts",

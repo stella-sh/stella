@@ -219,6 +219,7 @@ const names = (prefix) => ({
   workers: {
     cloudBuilder: `${prefix}-cloud-builder`,
     modelGateway: `${prefix}-model-gateway`,
+    ownerStores: `${prefix}-owner-stores`,
     browserGateway: `${prefix}-browser-gateway`,
     canvasShare: `${prefix}-share`,
     sites: `${prefix}-sites`,
@@ -580,9 +581,12 @@ const buildConfigs = (state, { bindBuilder }) => {
   });
   cb.containers = (cb.containers ?? []).map((container) => ({ ...container, name: N.container }));
   cb.durable_objects = {
-    bindings: (cb.durable_objects?.bindings ?? []).map((binding) =>
-      binding.script_name ? { ...binding, script_name: N.workers.modelGateway } : binding,
-    ),
+    bindings: (cb.durable_objects?.bindings ?? []).map((binding) => {
+      if (!binding.script_name) return binding;
+      if (binding.name === "MODEL_GATEWAY_OWNERS") return { ...binding, script_name: N.workers.modelGateway };
+      if (binding.name === "HISTORY_STORES" || binding.name === "SHELF_STORES") return { ...binding, script_name: N.workers.ownerStores };
+      throw new Fatal(`cloud-builder has a Durable Object binding this script doesn't know: ${binding.name}. Update scripts/selfhost.mjs.`);
+    }),
   };
   if (cb.secrets?.required) {
     cb.secrets.required = [
@@ -596,6 +600,14 @@ const buildConfigs = (state, { bindBuilder }) => {
     ];
   }
   configs["cloud-builder"] = cb;
+
+  const os = commonWorker(absolutize("owner-stores", readWorkerConfig("owner-stores")), N.workers.ownerStores);
+  os.workers_dev = false;
+  os.r2_buckets = (os.r2_buckets ?? []).map((bucket) => {
+    if (bucket.binding !== "CONVERSATION_ARCHIVE") throw new Fatal(`owner-stores has an R2 binding this script doesn't know: ${bucket.binding}.`);
+    return { binding: bucket.binding, bucket_name: N.r2.conversationArchive };
+  });
+  configs["owner-stores"] = os;
 
   const mg = commonWorker(absolutize("model-gateway", readWorkerConfig("model-gateway")), N.workers.modelGateway);
   mg.workers_dev = true;
@@ -1373,6 +1385,8 @@ const deployEverything = async (state, { first, waitForPrices }) => {
       label: "model-gateway, first pass (the backend it reports to doesn't exist yet)",
     });
   }
+  // The backend binds to this one, so without it nothing below can deploy.
+  await deployWorker(state, "owner-stores", files["owner-stores"], { label: "owner-stores (helper histories)" });
   await deployCloudBuilder(state, files["cloud-builder"], secrets["cloud-builder"], release);
   await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
   if (waitForPrices && builderLive) {
@@ -1714,7 +1728,7 @@ const destroy = async () => {
       if (!res.ok) problems.push(`queue ${queue.queue_name} consumer: ${cfErrors(res)}`);
     }
   }
-  for (const name of [N.workers.sites, N.workers.canvasShare, N.retiredWorkers.appsHost, N.workers.modelGateway, N.workers.cloudBuilder, N.workers.browserGateway, N.retiredWorkers.appCompiler]) {
+  for (const name of [N.workers.sites, N.workers.canvasShare, N.retiredWorkers.appsHost, N.workers.modelGateway, N.workers.cloudBuilder, N.workers.ownerStores, N.workers.browserGateway, N.retiredWorkers.appCompiler]) {
     if (!workerNames.includes(name)) continue;
     const res = await cf("DELETE", `/accounts/${accountId}/workers/scripts/${name}?force=true`);
     if (!res.ok) problems.push(`worker ${name}: ${cfErrors(res)}`);

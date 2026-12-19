@@ -1,0 +1,65 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Holds each account's helper histories and event shelves. They live apart from the cloud builder only because a
+  // sleeping Durable Object wakes in the time its Worker's code takes to load. Keep this bundle small: check-bundle.mjs.
+  // Reached only through the cloud builder's bindings. Deploy it BEFORE a cloud builder that needs something new from it.
+  "name": "stella-v2-owner-stores-dev",
+  "main": "src/index.ts",
+  "minify": true,
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-07-22",
+  "compatibility_flags": ["nodejs_compat", "durable_object_io_tasks_prevent_eviction", "enable_request_signal"],
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "issues": { "enabled": true },
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": true, "head_sampling_rate": 0.002 }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "HISTORY_STORES", "class_name": "ThreadHistory" },
+      { "name": "SHELF_STORES", "class_name": "EventShelf" }
+    ]
+  },
+  // Never delete or transfer these classes: they hold user data.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadHistory", "EventShelf"] }],
+  "r2_buckets": [{ "binding": "CONVERSATION_ARCHIVE", "bucket_name": "stella-v2-conversation-archive-dev" }],
+  "env": {
+    "preview": {
+      "name": "stella-v2-owner-stores-preview",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "HISTORY_STORES", "class_name": "ThreadHistory" },
+          { "name": "SHELF_STORES", "class_name": "EventShelf" }
+        ]
+      },
+      "r2_buckets": [{ "binding": "CONVERSATION_ARCHIVE", "bucket_name": "stella-v2-conversation-archive-preview" }]
+    },
+    "bn118": {
+      "name": "stella-v2-owner-stores-basic-nightingale-118",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "HISTORY_STORES", "class_name": "ThreadHistory" },
+          { "name": "SHELF_STORES", "class_name": "EventShelf" }
+        ]
+      },
+      "r2_buckets": [{ "binding": "CONVERSATION_ARCHIVE", "bucket_name": "stella-v2-conversation-archive-basic-nightingale-118" }]
+    },
+    "production": {
+      "name": "stella-v2-owner-stores",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "HISTORY_STORES", "class_name": "ThreadHistory" },
+          { "name": "SHELF_STORES", "class_name": "EventShelf" }
+        ]
+      },
+      "r2_buckets": [{ "binding": "CONVERSATION_ARCHIVE", "bucket_name": "stella-v2-conversation-archive-prod" }]
+    }
+  }
+}

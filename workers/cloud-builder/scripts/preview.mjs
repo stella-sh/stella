@@ -113,6 +113,9 @@ const up = () => {
     wrangler(["d1", "migrations", "apply", databaseName(name), "--remote", "--config", config], { input: "y\n" }),
   );
 
+  // Every preview binds to this one shared Worker, so it has to be there first.
+  wrangler(["deploy", "--config", path.join(workerRoot, "../owner-stores/wrangler.jsonc"), "--env", "preview"], { capture: true });
+
   const source = readFileSync(path.join(workerRoot, "wrangler.jsonc"), "utf8");
   if (!source.includes("PREVIEW_D1_DATABASE_ID")) fail("wrangler.jsonc has no previews D1 placeholder.");
   const config = source

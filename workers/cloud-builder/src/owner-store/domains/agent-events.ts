@@ -8,7 +8,7 @@ import {
   type AgentEventKind,
   type AgentEventRecord,
 } from "@stella/contracts/backend/agent-events";
-import { archiveRead, EVENT_READ_PASSES } from "../archive-read.js";
+import { eventRead } from "../archive-read.js";
 import { hotEventPage, coldThrough, readEvents, expectEventSeal, coldReceipts, eraseEvents } from "../event-archive.js";
 import { json, number, object, optional, string } from "../args.js";
 import type {
@@ -408,7 +408,7 @@ const coldEvents = (
   const through = coldThrough(ctx.db, args.threadId);
   if (!through) return undefined;
   const limit = pageLimit(args.limit, AGENT_EVENTS_PAGE_MAX);
-  const page = archiveRead(ctx.db, () => readEvents(ctx, args, limit + 1), EVENT_READ_PASSES);
+  const page = eventRead(ctx.db, () => readEvents(ctx, args, limit + 1));
   return page.then(({ rows, more }) => ({
     events: rows.slice(0, limit).map(record),
     hasMore: more || rows.length > limit,

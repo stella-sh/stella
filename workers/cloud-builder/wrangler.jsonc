@@ -233,6 +233,16 @@
         "class_name": "EventShelf",
       },
       {
+        "name": "HISTORY_STORES",
+        "class_name": "ThreadHistory",
+        "script_name": "stella-v2-owner-stores-dev",
+      },
+      {
+        "name": "SHELF_STORES",
+        "class_name": "EventShelf",
+        "script_name": "stella-v2-owner-stores-dev",
+      },
+      {
         "name": "DRIVE_CATALOGS",
         "class_name": "DriveCatalog",
       },
@@ -503,6 +513,16 @@
           "class_name": "EventShelf",
         },
         {
+          "name": "HISTORY_STORES",
+          "class_name": "ThreadHistory",
+          "script_name": "stella-v2-owner-stores-preview",
+        },
+        {
+          "name": "SHELF_STORES",
+          "class_name": "EventShelf",
+          "script_name": "stella-v2-owner-stores-preview",
+        },
+        {
           "name": "DRIVE_CATALOGS",
           "class_name": "DriveCatalog",
         },
@@ -671,6 +691,16 @@
           {
             "name": "EVENT_SHELVES",
             "class_name": "EventShelf",
+          },
+          {
+            "name": "HISTORY_STORES",
+            "class_name": "ThreadHistory",
+            "script_name": "stella-v2-owner-stores-basic-nightingale-118",
+          },
+          {
+            "name": "SHELF_STORES",
+            "class_name": "EventShelf",
+            "script_name": "stella-v2-owner-stores-basic-nightingale-118",
           },
           {
             "name": "DRIVE_CATALOGS",
@@ -985,6 +1015,16 @@
           {
             "name": "EVENT_SHELVES",
             "class_name": "EventShelf",
+          },
+          {
+            "name": "HISTORY_STORES",
+            "class_name": "ThreadHistory",
+            "script_name": "stella-v2-owner-stores",
+          },
+          {
+            "name": "SHELF_STORES",
+            "class_name": "EventShelf",
+            "script_name": "stella-v2-owner-stores",
           },
           {
             "name": "DRIVE_CATALOGS",

@@ -163,6 +163,7 @@ a git checkout run from source by the native launchers.
 | Stripe webhook (live mode; on the custom domain so a workers.dev rename can't break it) | `we_1ULz5EGxJob0lqtdxqfXfKaw` → `https://auth-dev.stella.sh/api/stripe/webhook` | `we_1UMkFSGxJob0lqtd8RWd9r1Q` → `https://auth.stella.sh/api/stripe/webhook` |
 | GitHub App `stella-agent-cloud` (one app; only prod has its secrets) | callback `https://auth-dev.stella.sh/api/cloud/projects/github/callback` | callback/setup `https://auth.stella.sh/api/cloud/projects/github/callback`, webhook `https://auth.stella.sh/api/cloud/projects/github/webhook` |
 | Model gateway | `stella-v2-model-gateway-dev` | `stella-v2-model-gateway` |
+| Helper histories (owner-stores; no public address, no secret) | `stella-v2-owner-stores-dev` | `stella-v2-owner-stores` |
 | D1 | `stella-v2-dev` | `stella-v2-prod` |
 | D1 counts ledger (telemetry worker; anonymous counts only, never joined to accounts) | `stella-v2-counts-dev` | `stella-v2-counts` |
 | App source (Artifacts) | `stella-app-dev` | `stella-app-prod` |
@@ -214,7 +215,15 @@ a source compatibility gate, not live attestation. Before any manual fallback
 or non-strict deploy run `node scripts/check-owner-rollout.mjs` from the root
 with the same variable and `bun run schema:check` in cloud-builder.
 
-Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
+Order: **D1 migrations → owner-stores → cloud-builder → model-gateway → the rest.**
+cloud-builder binds to owner-stores and refuses to deploy without it. Deploy
+owner-stores only when `workers/owner-stores`, `thread-history.ts`,
+`event-shelf.ts` or something they import changed. The two are never replaced at
+the same instant, so each must work with the other one release older or newer: add
+fields, never change one, and treat a method the other side lacks as "try again",
+never as "empty". An account whose stores are there cannot open on a cloud-builder
+that doesn't know owner-stores (writer floor 11); `POST
+/api/admin/owners/stores-back` takes one account out again. The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
 cloud-builder, wait a couple of minutes for the gateway to refresh its price
@@ -231,6 +240,7 @@ log `user_jwks_refresh_failed` with the cause.
 ```bash
 # dev
 cd workers/cloud-builder && bunx wrangler d1 migrations apply stella-v2-dev --remote
+(cd ../owner-stores && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev)   # when it changed
 env -u CLOUDFLARE_API_TOKEN bun run deploy:dev            # cloud-builder
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev
 # then telemetry, browser-gateway, sites-host: bun run deploy:dev
@@ -239,6 +249,7 @@ cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev
 
 # prod
 cd workers/cloud-builder && bunx wrangler d1 migrations apply stella-v2-prod --env production --remote
+(cd ../owner-stores && env -u CLOUDFLARE_API_TOKEN bun run deploy:production)   # when it changed
 env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, sites-host: bun run deploy:production

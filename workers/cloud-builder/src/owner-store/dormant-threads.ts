@@ -11,7 +11,7 @@ import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules
 import type { DormantRef, DormantScope } from "../dormant-index.js";
 import type { ShelfId } from "../event-shelf.js";
 import { sha256Hex } from "../hash.js";
-import { releasingStub } from "../rpc-release.js";
+import { newStoreName, retireStore, shelfStore } from "./store-home.js";
 import { historyTables } from './history-format.js';
 import { eventSlot, eraseEvents, eventCutoff } from "./event-archive.js";
 import { RpcError } from "./errors.js";
@@ -99,11 +99,11 @@ const slotName = (db: OwnerDbReader, slot: number) =>
 const register = (db: OwnerDb, slot: number) => {
   const name = slotName(db, slot);
   if (name) return name;
-  const id = crypto.randomUUID();
+  const id = newStoreName(db);
   db.run("INSERT INTO dormant_slots VALUES(?,?)", slot, id);
   return id;
 };
-const stub = (ctx: Pick<OwnerContext, "env">, name: string) => releasingStub(ctx.env.EVENT_SHELVES.getByName(name));
+const stub = shelfStore;
 const retry = () => new RpcError("UNAVAILABLE", "This agent’s history is unavailable. Retry in a moment.");
 const parallel = async <T>(items: T[], fn: (item: T) => Promise<void>) => {
   for (let i = 0; i < items.length; i += 4) {
@@ -859,7 +859,7 @@ const purge = async (ctx: OwnerContext) => {
   if (db.one("SELECT 1 FROM history_deletions LIMIT 1")) return { pending: true, ...progress };
   const slots = db.all<{ slot: number; name: string }>("SELECT * FROM dormant_slots LIMIT 8");
   await parallel(slots, async ({ name, slot }) => {
-    await stub(ctx, name).retire();
+    await retireStore(ctx, "shelf", name);
     db.run("DELETE FROM dormant_slots WHERE slot=? AND name=?", slot, name);
   });
   if (db.one("SELECT 1 FROM dormant_slots LIMIT 1")) return { pending: true, progressed: true };

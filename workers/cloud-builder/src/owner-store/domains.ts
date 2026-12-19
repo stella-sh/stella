@@ -3,6 +3,7 @@ import { eventArchiveDomain } from "./event-archive.js";
 import { catalogDomain, routeDrive } from "./drive-routes.js";
 import { historyDomain, routeHistory } from "./history-routes.js";
 import { storageStagesDomain } from "./storage-stages.js";
+import { storeHomeDomain } from "./store-home.js";
 import { empty } from "./args.js";
 import { agentEventsDomain } from "./domains/agent-events.js";
 import { agentReportsDomain } from "./domains/agent-reports.js";
@@ -113,6 +114,7 @@ export const ownerDomains: OwnerDomain[] = [
   archiveDomain,
   dormantDomain,
   storageStagesDomain,
+  storeHomeDomain,
 ];
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;

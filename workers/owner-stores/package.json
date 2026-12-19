@@ -1,0 +1,23 @@
+{
+  "name": "@stella/owner-stores-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:dev": "node ../../scripts/check-deploy-config.mjs owner-stores && node ../../scripts/check-dev-deploy.mjs && bun run build:dry-run && wrangler deploy --env=\"\"",
+    "deploy:preview": "bun run build:dry-run && wrangler deploy --env preview",
+    "deploy:acceptance": "bun run build:dry-run && wrangler deploy --env bn118 --strict",
+    "deploy:production": "node ../../scripts/check-deploy-config.mjs owner-stores production && bun run build:dry-run && wrangler deploy --env production --strict",
+    "build:dry-run": "wrangler deploy --dry-run --env= --outdir .wrangler/dry-run && node scripts/check-bundle.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stella/contracts": "workspace:*",
+    "@stella/owner-store": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261004.1",
+    "typescript": "npm:typescript@^7.0.2",
+    "wrangler": "4.147.0"
+  }
+}

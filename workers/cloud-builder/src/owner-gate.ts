@@ -5,6 +5,7 @@ import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import { extendStage, pauseStage, releaseStage, startStage, storageStages, type StageAction, type StorageStage } from "./owner-store/storage-stages.js";
+import { startMovingBack, storesHome } from "./owner-store/store-home.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -734,6 +735,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return { changed, stages: storageStages(ctx.db) };
   }
 
+  /** Takes this account's histories and events out of the small stores Worker, so an older release can open it. */
+  async storesBack(): Promise<{ changed: boolean; stores: ReturnType<typeof storesHome> }> {
+    const ctx = this.ownerStore().context(null);
+    const { changed } = startMovingBack(ctx);
+    log("info", "owner_stores_back", { ownerId: this.ownerId(), changed });
+    await this.scheduleAlarm(ctx.now);
+    return { changed, stores: storesHome(ctx.db) };
+  }
+
   contentStorageReport(page: ContentPage) {
     return contentStorage(this.ctx.storage.sql, page);
   }
@@ -745,6 +755,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     jobsCapped: boolean;
     alarmAt: number | null;
     stages: ReturnType<typeof storageStages>;
+    stores: ReturnType<typeof storesHome>;
   }> {
     this.ensureSchema();
     this.ownerStore().ensureSchema();
@@ -791,6 +802,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       jobsCapped: jobs.reduce((sum, job) => sum + job.count, 0) >= STORAGE_REPORT_COUNT_CAP,
       alarmAt: await this.ctx.storage.getAlarm(),
       stages: storageStages(this.ownerStore().context(null).db),
+      stores: storesHome(this.ownerStore().context(null).db),
     };
   }
 

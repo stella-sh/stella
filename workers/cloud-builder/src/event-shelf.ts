@@ -8,6 +8,8 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
+import { arrive, depart, isArriving, isLeaving, type Departing } from "./store-move.js";
+import { releasingStub } from "./rpc-release.js";
 import type { EventRow } from "./owner-store/domains/agent-events.js";
 
 export type EventKey = Pick<EventRow, "seq" | "event_key" | "conversation_id" | "thread_id">;
@@ -78,10 +80,21 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     );
     return run;
   }
+  /** One page of this store for the Worker it moves to. See store-move.ts. */
+  depart(cursor: Parameters<Departing["depart"]>[0]) {
+    return this.serial(() => depart(this.ctx.storage, cursor));
+  }
+  arrive(): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.SHELF_STORES as DurableObjectNamespace<EventShelf>).getByName(this.ctx.id.name!))));
+  }
+  private openToWrite(id: ShelfId) {
+    if (isLeaving(this.ctx.storage)) throw Error("Event shelf is moving");
+    return this.open(id);
+  }
   private named = false;
   private open(id: ShelfId) {
     const { kv, sql } = this.ctx.storage;
-    if (kv.get("retired") || id.fence < (kv.get<number>("fence") ?? 0)) throw Error("Event shelf has been retired");
+    if (kv.get("retired") || isArriving(this.ctx.storage) || id.fence < (kv.get<number>("fence") ?? 0)) throw Error("Event shelf has been retired");
     const prefix = kv.get<string>("prefix");
     if (prefix && prefix !== id.prefix) throw Error("Event shelf identity mismatch");
     if (!prefix)
@@ -113,7 +126,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
    * Receipts may be present *before* publication, never absent afterward. */
   claim(id: ShelfId, keys: EventKey[]): Promise<number[]> {
     return this.serial(async () => {
-      const sql = this.open(id);
+      const sql = this.openToWrite(id);
       return this.ctx.storage.transactionSync(() =>
         keys.map((e) => {
           sql.exec(
@@ -166,7 +179,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
 
   seal(id: ShelfId, rows: EventRow[]): Promise<string> {
     return this.serial(async () => {
-      const sql = this.open(id);
+      const sql = this.openToWrite(id);
       const bucket = this.env.CONVERSATION_ARCHIVE;
       if (!bucket) throw Error("Event archive unavailable");
       const first = rows[0]!,
@@ -242,7 +255,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
    * Rows disappear only after every corresponding body has been deleted. */
   erase(id: ShelfId, specs: EventErase[]): Promise<{ complete: boolean; removed: Array<[string, number]> }> {
     return this.serial(async () => {
-      const sql = this.open(id);
+      const sql = this.openToWrite(id);
       this.ctx.storage.kv.put("fence", id.fence);
       let budget = 1024;
       const removed: Array<[string, number]> = [];

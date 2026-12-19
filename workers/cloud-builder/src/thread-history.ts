@@ -4,6 +4,8 @@ import { AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { agentLogsDomain, gzip, gunzip, inlineMs, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
 import { claudeSessionsDomain, packSessionTail } from "./owner-store/domains/claude-sessions.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
+import { arrive, depart, isArriving, isLeaving, type Departing } from "./store-move.js";
+import { releasingStub } from "./rpc-release.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
 import {
@@ -119,7 +121,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
 
   private async context(id: HistoryIdentity): Promise<OwnerContext> {
     const storage = this.ctx.storage;
-    if (storage.kv.get("retired")) throw unavailable();
+    if (storage.kv.get("retired") || isArriving(storage)) throw unavailable();
     const current = storage.kv.get<HistoryIdentity>("identity");
     if (current && storage.kv.get("schema") !== 1) throw unavailable();
     if (!current) {
@@ -154,7 +156,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
     return this.serial(async () => {
       const ctx = await this.context(id);
       const kv = ctx.storage.kv;
-      if (kv.get("live") || ticket <= (kv.get<number>("ticket") ?? 0)) throw unavailable();
+      if (isLeaving(ctx.storage) || kv.get("live") || ticket <= (kv.get<number>("ticket") ?? 0)) throw unavailable();
       const due = Date.now() - recentMs(ctx);
       const inline = page.flatMap((e) =>
         e.table === "agent_log_records" && e.row && e.row.segment === null && e.row.revision === null ? [e.row] : [],
@@ -207,6 +209,8 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
         const ctx = await this.context(id);
         const kv = ctx.storage.kv;
         const epoch = kv.get<number>("epoch") ?? -1;
+        // On its way to another Worker it only answers reads, and nothing about it may change.
+        if (isLeaving(ctx.storage) && (name !== "agentLogs.read" || id.epoch > epoch)) throw unavailable();
         if (id.epoch < epoch) throw new RpcError("CONFLICT", "This agent moved.", { reason: AGENT_LOG_MOVED_REASON });
         if (!kv.get("live")) kv.put("live", true);
         const moved = id.holder && id.epoch > epoch;
@@ -264,7 +268,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
   async alarm(): Promise<void> {
     await this.serial(async () => {
       const id = this.ctx.storage.kv.get<HistoryIdentity>("identity");
-      if (!id || this.ctx.storage.kv.get("retired")) return;
+      if (!id || this.ctx.storage.kv.get("retired") || isLeaving(this.ctx.storage)) return;
       const ctx = await this.context(id);
       // Rearm before the first network await: after a crash the hot tail is
       // authoritative and the alarm can simply start again.
@@ -328,6 +332,14 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
       if (!this.ctx.storage.kv.get("identity") || this.ctx.storage.kv.get("retired")) throw unavailable();
       return historyTables.reduce((n, table) => n + this.db.one<{ n: number }>(`SELECT count(*) n FROM ${table}`)!.n, 0);
     });
+  }
+
+  /** One page of this store for the Worker it moves to. See store-move.ts. */
+  depart(cursor: Parameters<Departing["depart"]>[0]) {
+    return this.serial(() => depart(this.ctx.storage, cursor));
+  }
+  arrive(): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.HISTORY_STORES as DurableObjectNamespace<ThreadHistory>).getByName(this.ctx.id.name!))));
   }
 
   retire(): Promise<void> {
