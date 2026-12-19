@@ -6,7 +6,9 @@ import type { EraseRound, EraseScope, HeldEntry } from "./erase-rows.ts";
 export type EraseRequest = { file: string; scope: EraseScope; copy: boolean };
 /** What the model would read of a conversation, to go on without quotes of its erased reports. */
 export type HeldRequest = { file: string; conversationId: number; erased: Pick<ErasedHere, "at" | "skew"> & { here?: number }; held: HeldEntry[] };
-export type EraseAnswer = { rows: number; threads: string[]; unsigned?: number } | { round: EraseRound } | { changed: HeldEntry[] };
+/** What a look through a store found: how many rows change, the erased threads, and the helpers that quote them. */
+export type EraseFound = { rows: number; threads: string[]; helpers: number[]; unsigned?: number };
+export type EraseAnswer = EraseFound | { round: EraseRound } | { changed: HeldEntry[] };
 
 /** How long one round changes rows with the chat closed. */
 export const ERASE_ROUND_MS = 800;
@@ -26,7 +28,7 @@ export type EraseCommand = { command: string; args: string[]; env: NodeJS.Proces
 /** One store's clean-up in its own process. `stop` ends it, whatever it is doing; SQLite rolls back an unfinished round. */
 export type EraseProcess = {
   /** What was found; asking again looks through the store again. */
-  look(): Promise<{ rows: number; threads: string[]; unsigned?: number }>;
+  look(): Promise<EraseFound>;
   round(): Promise<EraseRound>;
   stop(): void;
 };
@@ -89,7 +91,7 @@ export function startErase(command: EraseCommand, request: EraseRequest): EraseP
     look: async () => {
       if (looked) say("look");
       looked = true;
-      return await next<Extract<EraseAnswer, { rows: number }>>(LOOK_LIMIT_MS);
+      return await next<EraseFound>(LOOK_LIMIT_MS);
     },
     round: async () => {
       if (!request.copy) say("apply");

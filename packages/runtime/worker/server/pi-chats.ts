@@ -947,10 +947,8 @@ export const piChatsFor = (
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)
           : cloudJournalFor(session, conversationId),
-      erased: (conversationId, erased, cleaning) => {
-        if (cleaning) claudeSessionSyncSink()?.forgetThread(conversationId);
-        noteErasedEpoch(conversationId, erased.epoch);
-      },
+      erased: (conversationId, erased) => noteErasedEpoch(conversationId, erased.epoch),
+      forgetSavedSessions: (sessionKey) => claudeSessionSyncSink()?.forgetThread(sessionKey),
       cloudThreads: (conversationId) => cloudAgentThreadsFor(session, conversationId),
       deviceAgents: (conversationId) => deviceAgentThreadsFor(session, conversationId),
       devices: (conversationId) =>

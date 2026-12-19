@@ -351,6 +351,8 @@ export type DesktopChatsOptions = {
   account?(): string | null;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
+  /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
+  forgetSavedSessions?(sessionKey: string): void;
   claudeCodeEngine?: ClaudeCodeEngine;
   claudeCodeProblem?(): Promise<string | undefined>;
   antigravityCliEngine?: ClaudeCodeEngine;
@@ -2095,8 +2097,10 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   /** An engine that keeps a session of its own (Claude Code, Antigravity) would go on with what was erased. */
-  const forgetEngineSessions = async (harness: Harness, root: Conversation) => {
-    const sessionId = (await harness.snapshot(ProviderDoc, root.id, context))?.sessionId;
+  const forgetEngineSessions = async (conversationId: string, harness: Harness, conversation: Conversation["id"]) => {
+    const sessionId = (await harness.snapshot(ProviderDoc, conversation, context))?.sessionId;
+    const role = await harness.snapshot(StellaAgentDoc, conversation, context);
+    options.forgetSavedSessions?.(role?.agentType === "general" ? `${conversationId}:${role.threadId}` : conversationId);
     if (sessionId) for (const engine of cliEngines) await engine.forget(sessionId);
   };
 
@@ -2181,9 +2185,16 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   /** Takes what `job` found out of a chat's store, closing it only for short rounds. False when the chat is in use. */
-  const eraseFromChat = async (conversationId: string, job: EraseProcess): Promise<boolean> => {
-    for (let looks = 0; looks < ERASE_LOOKS; ) {
+  const eraseFromChat = async (conversationId: string, job: EraseProcess, helpers: number[]): Promise<boolean> => {
+    for (let looks = 0, left = helpers; looks < ERASE_LOOKS; ) {
       if (!(await isResting(conversationId))) return false;
+      if (left.length > 0) {
+        // First, while a look still finds them: stopped halfway, this is done again.
+        const { harness } = await open(conversationId);
+        for (const helper of left) await forgetEngineSessions(conversationId, harness, helper as Conversation["id"]);
+        left = [];
+        if (!(await isResting(conversationId))) return false;
+      }
       const started = performance.now();
       const round = await whileClosed(conversationId, () => job.round());
       console.info("[pi-chat] changed a stored chat after an erase", { conversationId, round, closedMs: Math.round(performance.now() - started) });
@@ -2191,7 +2202,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (round === "done") return true;
       if (round === "stale") {
         looks += 1;
-        if ((await job.look()).rows === 0) return true;
+        const found = await job.look();
+        if (found.rows === 0) return true;
+        left = found.helpers;
       } else await new Promise((resolve) => setTimeout(resolve, ERASE_ROUND_MS));
     }
     return false;
@@ -2227,9 +2240,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (storeDone === undefined) {
         const job = startErase(options.eraseCommand(), { file, scope, copy: false });
         try {
-          const { rows, unsigned } = await job.look();
+          const { rows, helpers, unsigned } = await job.look();
           if (unsigned) console.info("[pi-chat] an erase left messages to helpers that nobody signed", { conversationId, unsigned });
-          if (rows > 0 && !(await eraseFromChat(conversationId, job))) {
+          if (rows > 0 && !(await eraseFromChat(conversationId, job, helpers))) {
             scrubs.set(conversationId, Date.now() + SCRUB_RETRY_MS);
             return;
           }
@@ -2833,7 +2846,7 @@ export function desktopChats(options: DesktopChatsOptions) {
               onSafeguardCard: (card, record) => applySafeguardCard(conversationId, { harness, root }, card, record),
               onErased: async (erased, cleaning) => {
                 options.erased?.(conversationId, erased, cleaning);
-                if (cleaning) await forgetEngineSessions(harness, root);
+                if (cleaning) await forgetEngineSessions(conversationId, harness, root.id);
                 await scrubLater(conversationId, harness, root, erased.epoch);
               },
               quotesHeld: quotesHeldIn(conversationId, root),
@@ -4916,7 +4929,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
       const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => name.endsWith(".sqlite"));
       const threads = new Set<string>();
-      const holding: Array<{ conversationId: string; job: EraseProcess }> = [];
+      const holding: Array<{ conversationId: string; job: EraseProcess; helpers: number[] }> = [];
       const working = () => new Error("Stella is still working in a chat that holds memory merge notes. Try again when she's done.");
       try {
         for (const name of names) {
@@ -4927,13 +4940,13 @@ export function desktopChats(options: DesktopChatsOptions) {
             continue;
           }
           for (const threadId of found.threads) threads.add(threadId);
-          holding.push({ conversationId: name.replace(/\.sqlite$/u, ""), job });
+          holding.push({ conversationId: name.replace(/\.sqlite$/u, ""), job, helpers: found.helpers });
         }
         for (const { conversationId } of holding) if (!(await isResting(conversationId))) throw working();
-        for (const { conversationId, job } of holding) {
+        for (const { conversationId, job, helpers } of holding) {
           const chat = await open(conversationId);
-          await forgetEngineSessions(chat.harness, chat.root);
-          if (!(await eraseFromChat(conversationId, job))) throw working();
+          await forgetEngineSessions(conversationId, chat.harness, chat.root.id);
+          if (!(await eraseFromChat(conversationId, job, helpers))) throw working();
         }
       } finally {
         for (const { job } of holding) job.stop();
