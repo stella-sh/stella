@@ -64,7 +64,7 @@ import {
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
 import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
-import { containsMarkerPrefix, findInlineDataSpans, liftInlineData } from "./inline-data.js";
+import { findInlineDataSpans, liftInlineData } from "./inline-data.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -528,7 +528,10 @@ const handleRelay = async (
       // Lifted only after the summary, which reads the whole body as before, so token estimates and keys
       // don't change; a gate still on the previous version reads the whole body back with readBody.
       const bytes = body ? new Uint8Array(body) : null;
-      const lifted = bytes && summary ? await timing.measure("inlineLiftMs", () => liftInlineData(bytes)) : null;
+      // Only when no parsed string holds the marker prefix (however it was escaped), so nothing a user wrote
+      // can stand in for a marker: such a body, and one without a summary, goes as it is.
+      const markerFree = summary?.markerPrefixInText === false;
+      const lifted = bytes && markerFree ? await timing.measure("inlineLiftMs", () => liftInlineData(bytes)) : null;
       const openLifted = lifted?.open;
       const liftedText = lifted?.text;
       const relayed = {
@@ -537,7 +540,7 @@ const handleRelay = async (
         headers: [...request.headers.entries()],
         verified: { auth, deviceKeyHash },
         routeTraceId: traceId,
-        markerFree: bytes !== null && (lifted !== null || !containsMarkerPrefix(bytes)),
+        markerFree,
         ...(lifted && liftedText && openLifted
           ? {
               lifted: {

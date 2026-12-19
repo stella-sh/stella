@@ -11,7 +11,7 @@ import {
   type RelaySettlement,
 } from "./ledger-client.js";
 import type { RelayTiming } from "./relay-timing.js";
-import { InlineDataTable } from "./inline-data.js";
+import { InlineDataTable, holdsMarkerPrefix } from "./inline-data.js";
 import { ownerModeEnabled } from "./owner-mode.js";
 import {
   GATEWAY_MAX_OUTPUT_TOKENS_BY_AUDIENCE,
@@ -1167,6 +1167,11 @@ export type RequestSummary = {
   /** The body without its conversation: what the output caps read. */
   topLevel: Record<string, unknown>;
   conversationKey: string | null;
+  /**
+   * Whether any parsed string holds the inline data marker prefix (inline-data.ts): then the Worker lifts
+   * nothing and the gate streams nothing, so the text goes out exactly as written.
+   */
+  markerPrefixInText?: boolean;
 };
 
 const CONVERSATION_FIELDS = [
@@ -1196,6 +1201,7 @@ export const summarizeRelayBody = async (
       inputTokens: estimateRequestTokens(json).inputTokens,
       topLevel,
       conversationKey: agentType ? await conversationKeyFor(json, agentType, conversationId) : null,
+      markerPrefixInText: holdsMarkerPrefix(json),
     };
   } finally {
     lease.release();
@@ -1843,6 +1849,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         release();
       }
     };
+    const dropShaping = (candidate: ManagedUpstream): void => {
+      const shaping = shapings.get(candidate);
+      if (!shaping) return;
+      shapings.delete(candidate);
+      void shaping.then((done) => done.release(), () => undefined);
+    };
     releaseShapings = () => {
       for (const shaping of shapings.values()) void shaping.then((done) => done.release(), () => undefined);
       shapings.clear();
@@ -2153,6 +2165,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       upstreamRetryable(response.status) || noServingHost.has(response);
     const sendUpstream = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
       const injected = injectedFault(candidate);
+      // An injected fault answers without sending, so its shaping (and the parse budget it holds) goes now,
+      // as it would once a real request is built.
+      if (injected !== undefined && injected !== INJECTED_SLOW) dropShaping(candidate);
       if (injected === INJECTED_HANG) {
         return new Promise<Response>((_resolve, reject) => {
           if (signal.aborted) reject(signal.reason);
