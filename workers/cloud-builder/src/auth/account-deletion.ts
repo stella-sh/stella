@@ -255,6 +255,8 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     // Before the rows go: a D1 replica can still hold them, and only the gate can refuse what it finds there.
     await revokeOwnerSessions(env, row.user_id, { minIatMs: Date.now(), sessionIds: [] });
     const db = d1(env);
+    const { eraseDeliveredAccount } = await import("./account-delivery.js");
+    await eraseDeliveredAccount(env, db, row.user_id);
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db
       .prepare(`UPDATE account_deletions SET started_at = started_at WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL`)
