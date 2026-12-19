@@ -1,3 +1,4 @@
+import { memoryErasedAt } from "./memory-erased.js";
 import type {
   CloudSkillHead,
 } from "@stella/contracts/cloud-home-sync";
@@ -1405,13 +1406,7 @@ const internal: Record<string, InternalDef> = {
   "memory.context": (ctx, raw) => {
     const args = generationOnly(raw);
     assertMemoryOpen(ctx.db);
-    const state = readState(ctx.db);
-    const wipe = readWipe(ctx.db);
-    // A Memory brought back from computers after the erase (allowed upload) holds the earlier facts again.
-    const erasedAt =
-      wipe?.stage === "completed" && wipe.completed_at !== null && state.import_disposition !== "explicit_allowed"
-        ? wipe.completed_at
-        : undefined;
+    const erasedAt = memoryErasedAt(ctx.db);
     return {
       ...readMemoryPolicy(ctx.db, args.ownerGeneration),
       ...(erasedAt !== undefined ? { erasedAt } : {}),
