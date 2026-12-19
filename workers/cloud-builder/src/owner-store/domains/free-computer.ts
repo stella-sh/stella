@@ -3,6 +3,7 @@ import { TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/confi
 import { log } from "../../build-session/shared/keys.js";
 import { ownerModeEnabled } from "../../selfhost/owner-mode.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerPurgeMode } from "../registry.js";
+import { patientD1 } from "../../patient-d1.js";
 
 export type FreeComputerState = "granted" | "withheld" | "exempt";
 type ComputerKeyKind = "device" | "machine";
@@ -172,8 +173,9 @@ const settle = async (
 ): Promise<FreeComputerState | null> => {
   const current = readFreeComputer(ctx.db)?.state ?? null;
   if (current === "exempt") return current;
-  const database = ctx.env.DB;
-  if (!database || ownerModeEnabled(ctx.env)) return current;
+  if (!ctx.env.DB || ownerModeEnabled(ctx.env)) return current;
+  // A free person's first session on a new computer claims it here, so it waits out a D1 pause instead of failing.
+  const database = patientD1(ctx.env.DB);
   const all = await computerKeys(input);
   const keys = unseen(ctx, all);
   if (keys.length === 0) return current;

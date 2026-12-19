@@ -457,8 +457,11 @@ type SybilPressure =
 
 type SybilKind = "device" | "hosting_ip";
 
-/** A replica's counts can miss sightings newer than its copy, so only a copy this fresh answers for the primary. */
-const SYBIL_REPLICA_MAX_LAG_MS = 2 * 60_000;
+/**
+ * A replica's counts can miss sightings newer than its copy, which at worst skips one challenge; a copy this fresh
+ * answers for the primary.
+ */
+const SYBIL_REPLICA_MAX_LAG_MS = 15 * 60_000;
 
 /** Counts only, so a fresh read replica answers when the primary is stuck; it can miss a sighting or two from its lag. */
 const evaluateSybilPressure = async (

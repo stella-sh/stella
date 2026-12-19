@@ -2,38 +2,45 @@ import { waitUntil } from "cloudflare:workers";
 import { nullAfter, sleep } from "@stella/node-shared/shared/effect-timers.js";
 import { log } from "./build-session/shared/keys.js";
 
-const OVERLOADED = "D1 DB is overloaded. Requests queued for too long.";
-const GIVE_UP_AFTER_MS = 20_000;
-const RETRY_WAITS_MS = [1_500, 3_000, 4_500, 6_000, 6_000] as const;
-const READ_ONLY = /^\s*select\b/iu;
+/** D1 stops answering a database for up to ~30 s at a time; waiting it out beats failing the person. */
+const GIVE_UP_AFTER_MS = 45_000;
+const RETRY_WAITS_MS = [1_500, 3_000, 4_500, 6_000] as const;
 
-const refusedInQueue = (error: unknown): boolean => error instanceof Error && error.message.includes(OVERLOADED);
+/**
+ * D1 refuses statements it hasn't started ("Requests queued for too long", "Too many resources consumed within a
+ * 10 second window"). Tested against a held primary: none of 278 refused inserts was written, while every accepted
+ * one was (~/.stella/outputs/d1-freeze/refused-writes-proof.txt), so a refused write can be sent again.
+ */
+export const refusedByD1 = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes("D1 DB is overloaded");
+
+const retryWait = (refused: number, left: number): number =>
+  Math.min(left, RETRY_WAITS_MS[Math.min(refused, RETRY_WAITS_MS.length - 1)]! * (0.75 + Math.random() / 2));
 
 /** Better Auth inserts to find out whether a row exists, so a broken constraint is an answer, not a failure. */
 const isAnswer = (error: unknown): boolean => error instanceof Error && /constraint/iu.test(error.message);
 
-type Ask = <T>(readOnly: boolean, run: () => Promise<T>) => Promise<T>;
+type Ask = <T>(run: () => Promise<T>) => Promise<T>;
 
 class PatientStatement {
   constructor(
     readonly native: D1PreparedStatement,
-    readonly readOnly: boolean,
     readonly ask: Ask,
   ) {}
   bind(...values: unknown[]): PatientStatement {
-    return new PatientStatement(this.native.bind(...values), this.readOnly, this.ask);
+    return new PatientStatement(this.native.bind(...values), this.ask);
   }
   async first(column?: string): Promise<unknown> {
-    return await this.ask(this.readOnly, () => (column === undefined ? this.native.first() : this.native.first(column)));
+    return await this.ask(() => (column === undefined ? this.native.first() : this.native.first(column)));
   }
   async run(): Promise<D1Result> {
-    return await this.ask(this.readOnly, () => this.native.run());
+    return await this.ask(() => this.native.run());
   }
   async all(): Promise<D1Result> {
-    return await this.ask(this.readOnly, () => this.native.all());
+    return await this.ask(() => this.native.all());
   }
   async raw(options?: { columnNames?: boolean }): Promise<unknown> {
-    return await this.ask(this.readOnly, () => this.native.raw(options as { columnNames: true }));
+    return await this.ask(() => this.native.raw(options as { columnNames: true }));
   }
 }
 
@@ -43,7 +50,7 @@ class PatientDatabase {
   constructor(db: D1Database, giveUpAfterMs: number, onFailed: () => void) {
     this.#db = db;
     const startedAt = Date.now();
-    this.#ask = async (readOnly, run) => {
+    this.#ask = async (run) => {
       for (let refused = 0; ; refused += 1) {
         try {
           const result = await run();
@@ -51,25 +58,23 @@ class PatientDatabase {
           return result;
         } catch (error) {
           const left = giveUpAfterMs - (Date.now() - startedAt);
-          const base = RETRY_WAITS_MS[refused];
-          if (!readOnly || !refusedInQueue(error) || base === undefined || left <= 0) {
+          if (!refusedByD1(error) || left <= 0) {
             if (!isAnswer(error)) onFailed();
             throw error;
           }
-          await sleep(Math.min(left, base * (0.75 + Math.random() / 2)));
+          await sleep(retryWait(refused, left));
         }
       }
     };
   }
   prepare(sql: string): PatientStatement {
-    return new PatientStatement(this.#db.prepare(sql), READ_ONLY.test(sql), this.#ask);
+    return new PatientStatement(this.#db.prepare(sql), this.#ask);
   }
   async batch(statements: PatientStatement[]): Promise<D1Result[]> {
-    const readOnly = statements.every((statement) => statement.readOnly);
-    return await this.#ask(readOnly, () => this.#db.batch(statements.map((statement) => statement.native)));
+    return await this.#ask(() => this.#db.batch(statements.map((statement) => statement.native)));
   }
   async exec(sql: string): Promise<D1ExecResult> {
-    return await this.#ask(false, () => this.#db.exec(sql));
+    return await this.#ask(() => this.#db.exec(sql));
   }
   withSession(constraint?: string): D1DatabaseSession {
     return this.#db.withSession(constraint);
@@ -89,16 +94,15 @@ export const retryIdempotentD1 = async <T>(run: () => Promise<T>, giveUpAfterMs 
       return result;
     } catch (error) {
       const left = giveUpAfterMs - (Date.now() - startedAt);
-      const base = RETRY_WAITS_MS[Math.min(refused, RETRY_WAITS_MS.length - 1)]!;
-      if (!(error instanceof Error && error.message.includes("D1 DB is overloaded")) || left <= 0) throw error;
-      await sleep(Math.min(left, base * (0.75 + Math.random() / 2)));
+      if (!refusedByD1(error) || left <= 0) throw error;
+      await sleep(retryWait(refused, left));
     }
   }
 };
 
 /**
- * D1 for one request, whose SELECTs are asked again while D1 refuses them for having queued too long: once an
- * hour Cloudflare has held every query to a database for tens of seconds, then refused new ones until it let go.
+ * D1 for one request, whose statements are sent again while D1 refuses them unstarted: about once an hour D1 holds
+ * every query to the primary for ~20 s (up to ~30 s), then refuses new ones until it lets go.
  */
 export const patientD1 = (
   db: D1Database,
