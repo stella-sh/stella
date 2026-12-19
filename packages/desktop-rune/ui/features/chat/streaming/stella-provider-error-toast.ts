@@ -12,7 +12,7 @@ import {
 } from '@/global/billing/capabilities'
 import { translateNow } from '@/shared/i18n/active-translator'
 import { showToast, type ToastOptions } from "@/kit";
-import { modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
+import { modelUnavailableIsFinal, modelUnavailableNamesModel } from '@stella/contracts/gateway/model-unavailable'
 import { modelUnavailableDetailText } from '@/features/chat/turn-notice-text'
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from '@/shared/lib/stella-send-message'
 import { accountMenu } from '@/shell/account-menu/account-menu-store'
@@ -448,6 +448,14 @@ export const resolveStellaProviderErrorToast = (
           variant: 'error',
           duration: 10000,
           action: chooseModelAction(),
+        }
+      }
+      // A sentence a retry can't change: said as it is, with nothing to try again.
+      if (modelUnavailableIsFinal(classification.message)) {
+        return {
+          title: classification.detail ?? classification.message,
+          variant: 'error',
+          duration: 10000,
         }
       }
       return {

@@ -38,6 +38,16 @@ export const modelUnavailableNamesModel = (text: string | null | undefined): boo
   return plain !== STELLA_COULDNT_ANSWER_MESSAGE && NAMED_PATTERN.test(plain);
 };
 
+/**
+ * A model_unavailable that a retry can't change: the gateway's own sentence (all of Stella's included models
+ * refused where the call comes from), not the generic "try again" and not a named model that is down for now.
+ * Takes the error text as received, so a sentence without the code never counts.
+ */
+export const modelUnavailableIsFinal = (text: string | null | undefined): boolean => {
+  const plain = modelUnavailableText(text);
+  return plain !== null && plain !== STELLA_COULDNT_ANSWER_MESSAGE && !NAMED_PATTERN.test(plain);
+};
+
 export const EXECUTION_MISMATCH_MESSAGE =
   "Stella couldn't answer with the model this chat is set to. Choose the model again, or another one, and send your message again.";
 
@@ -50,5 +60,6 @@ export const executionMismatchText = (text: string | null | undefined): string |
 export const modelUnavailableNotice = (text: string | null | undefined): string | null => {
   const plain = modelUnavailableText(text);
   if (!plain) return null;
-  return plain === STELLA_COULDNT_ANSWER_MESSAGE ? plain : `Stella couldn't answer: ${plain}`;
+  // A final sentence already says Stella can't answer, so it isn't prefixed a second time.
+  return plain === STELLA_COULDNT_ANSWER_MESSAGE || modelUnavailableIsFinal(text) ? plain : `Stella couldn't answer: ${plain}`;
 };

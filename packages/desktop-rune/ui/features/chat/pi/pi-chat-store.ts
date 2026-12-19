@@ -1,5 +1,5 @@
 import { detectLlmRouteFailureKind } from "@stella/contracts/llm-route-failure";
-import { modelUnavailableNamesModel } from "@stella/contracts/gateway/model-unavailable";
+import { modelUnavailableIsFinal, modelUnavailableNamesModel } from "@stella/contracts/gateway/model-unavailable";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { chatHead } from "@stella/contracts/chat-head";
 import { serverNow } from "@stella/contracts/server-clock";
@@ -278,6 +278,8 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
           cause: turnErrorCause(message.errorMessage ?? null),
         });
         if (presentAllowanceConnectPlan(message.errorMessage ?? null, conversationId)) continue;
+        // The chat's own line already says it, a retry can't change it and there is nothing else to offer.
+        if (kind === "model-unavailable" && modelUnavailableIsFinal(message.errorMessage)) continue;
         const retryInChat = kind === "network" || kind === "timeout" || kind === "service-unavailable" ||
           (kind === "unknown" && !detectLlmRouteFailureKind(message.errorMessage ?? "")) ||
           (kind === "model-unavailable" && !modelUnavailableNamesModel(detail));

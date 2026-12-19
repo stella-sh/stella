@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { journalRecordReactions } from "@stella/contracts/conversation-journal-projection";
+import { modelUnavailableIsFinal } from "@stella/contracts/gateway/model-unavailable";
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { piUserHidden, type PiSendResult } from "@stella/contracts/pi-chat";
@@ -117,6 +118,8 @@ const offerFor = (result: PiSendResult, shown: Shown, awaitingFirst: boolean): O
   }
   if (result.reason === "timeout") return { ...COULDNT_ANSWER, title: "chat.providerError.timeout.title" };
   if (result.reason !== "model_error") return COULDNT_ANSWER;
+  // Said in the chat already, and asking again gets the same answer.
+  if (modelUnavailableIsFinal(result.detail)) return;
   // A model's error already has its own line in the chat and its own notice; only the first run leaves them to this one.
   if (shown === "reply" || (shown === "error" && !awaitingFirst)) return;
   const outcome = localSendOutcome(result);
