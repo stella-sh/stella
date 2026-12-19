@@ -124,6 +124,15 @@ try {
       path.join(workerRoot, ".wrangler/worker-build", `${module.file}.map`),
     );
   }
+  // A bundle can build and still crash as it loads, for example on an import cycle. This loads it once, locally.
+  await run(wrangler, [
+    "check",
+    "startup",
+    "--args=--containers-rollout=none --config=wrangler.jsonc --env=production",
+    "--outfile",
+    path.join(outputDirectory, "startup.cpuprofile"),
+  ]);
+
   process.stdout.write(
     `${JSON.stringify({
       ok: true,
