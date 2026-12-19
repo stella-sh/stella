@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
-import { agentLogsDomain, gzip, gunzip, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
+import { agentLogsDomain, gzip, gunzip, inlineMs, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
 import { claudeSessionsDomain, packSessionTail } from "./owner-store/domains/claude-sessions.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
@@ -46,6 +46,17 @@ const HISTORY_DDL = [
 const TAIL_MS = 120_000;
 const TAIL_BYTES = 1024 * 1024;
 const TAIL_ROWS = 256;
+/** A helper's recent log text stays in its own database, as long as it did in the account's, so opening it needs no
+ * fetch from R2. Past this size the helper packs its text within TAIL_MS instead. */
+const RECENT_MAX_BYTES = 64 * 1024 * 1024;
+const recentMs = (ctx: OwnerContext): number =>
+  ctx.storage.sql.databaseSize >= RECENT_MAX_BYTES ? 0 : inlineMs(ctx);
+/** When to wake for text written from `first` to `last`: once for up to a day of it, not once per record coming of age. */
+const packAt = (ctx: OwnerContext, first: number, last: number): number => {
+  const window = recentMs(ctx);
+  const soonest = Date.now() + TAIL_MS;
+  return window ? Math.max(soonest, Math.max(first, Math.min(last, first + window / 3)) + window) : soonest;
+};
 
 const unavailable = () => new RpcError("UNAVAILABLE", "History storage is unavailable. Please retry.");
 
@@ -63,13 +74,16 @@ const logPack = async (ctx: OwnerContext, threadId: string, rows: HistoryRow[]):
   return `@${handle}`;
 };
 
+/** The oldest log text due for packing. */
 const tailRows = (ctx: OwnerContext): HistoryRow[] => {
+  const due = Date.now() - recentMs(ctx);
   const rows: HistoryRow[] = [];
   let bytes = 0;
   for (const row of ctx.storage.sql.exec(
     `SELECT * FROM agent_log_records WHERE segment IS NULL AND revision IS NULL ORDER BY seq LIMIT ?`,
     TAIL_ROWS,
   )) {
+    if ((row.created_at as number) > due) break;
     rows.push(row);
     bytes += (row.payload_json as string).length;
     if (bytes >= TAIL_BYTES) break;
@@ -141,10 +155,17 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
       const ctx = await this.context(id);
       const kv = ctx.storage.kv;
       if (kv.get("live") || ticket <= (kv.get<number>("ticket") ?? 0)) throw unavailable();
-      const sealed = page.flatMap((e) =>
+      const due = Date.now() - recentMs(ctx);
+      const inline = page.flatMap((e) =>
         e.table === "agent_log_records" && e.row && e.row.segment === null && e.row.revision === null ? [e.row] : [],
       );
-      const pack = sealed.length ? await logPack(ctx, id.threadId, sealed) : null;
+      const sealed = new Set(inline.filter((row) => (row.created_at as number) <= due));
+      const recent = inline.flatMap((row) => (sealed.has(row) ? [] : [row.created_at as number]));
+      if (recent.length) {
+        const at = packAt(ctx, recent[0]!, recent.at(-1)!);
+        if (((await ctx.storage.getAlarm()) ?? Infinity) > at) await ctx.storage.setAlarm(at);
+      }
+      const pack = sealed.size ? await logPack(ctx, id.threadId, [...sealed]) : null;
       const verified = ctx.storage.transactionSync(() => {
         kv.put("ticket", ticket);
         for (const { table, key, row } of page) {
@@ -155,10 +176,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
           if (row.thread_id !== id.threadId) throw unavailable();
           const columns = Object.keys(row);
           if (columns.length > 100) throw unavailable();
-          const values =
-            table === "agent_log_records" && row.segment === null && row.revision === null
-              ? { ...row, segment: pack, payload_json: "" }
-              : row;
+          const values = sealed.has(row) ? { ...row, segment: pack, payload_json: "" } : row;
           // sql-binds: one history row at a time, checked at most 100 columns above.
           this.db.run(
             `INSERT OR REPLACE INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
@@ -224,7 +242,11 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
         if (!internal && call?.scope !== "owner") throw unknownOperation(name);
         const value = call?.scope === "owner" ? await call.handler(ctx, args as never) : await internal!(ctx, args);
         if (adding || (moved && id.epoch > 0)) {
-          const at = Date.now() + (pressed ? 1_000 : TAIL_MS);
+          const at = pressed
+            ? Date.now() + 1_000
+            : append && !moved
+              ? packAt(ctx, ctx.now, Infinity)
+              : Date.now() + TAIL_MS;
           if (((await ctx.storage.getAlarm()) ?? Infinity) > at) await ctx.storage.setAlarm(at);
         }
         const response: RpcResponse = { ok: true, value: value ?? null };
@@ -258,7 +280,13 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
             continue;
           }
           if (!(await packSessionTail(ctx))) {
-            await ctx.storage.deleteAlarm();
+            const recent = (order: "ASC" | "DESC") =>
+              this.db.one<{ created_at: number }>(
+                `SELECT created_at FROM agent_log_records WHERE segment IS NULL AND revision IS NULL ORDER BY seq ${order} LIMIT 1`,
+              )?.created_at;
+            const first = recent("ASC");
+            if (first === undefined) await ctx.storage.deleteAlarm();
+            else await ctx.storage.setAlarm(packAt(ctx, first, recent("DESC") ?? first));
             return;
           }
           continue;
