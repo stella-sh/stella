@@ -52,7 +52,7 @@ import type { ChatTurnRequest, OwnerFencedTurn } from "./types.js";
 import { json, errorMessage, log, truncateMessage } from "./support.js";
 import { OrchestratorRunTurn } from "./run-turn.js";
 import { ErasedQuotesStore } from "./erased-quotes-store.js";
-import { CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
+import { CHAT_TURN_PHASE_KEY, CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
 
 const SAFEGUARD_FOLD_RECORDS = 400;
 /** Archived segments one /erase-agent-threads request reads (each is an R2 read and a decode of up to 1000 rows). */
@@ -753,6 +753,10 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (!owner) return json({ done: true, erased: 0 });
     if (owner !== ownerId) return json({ error: "owner_mismatch" }, 403);
     if (await this.turnRunning()) return json({ done: false, reason: "turn_running" }, 409);
+    if (await this.deliveryOwed()) {
+      await this.armAlarmNoLaterThan(Date.now() + 1);
+      return json({ done: false, reason: "delivery_owed" }, 409);
+    }
     const isTarget = (threadId: string) =>
       threadId.startsWith(threadPrefix) &&
       threadId.length > threadPrefix.length &&
@@ -882,6 +886,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
     const piEntries = await this.erasePiAgentThreads(isTarget, marks, quotes);
     if (erased + piEntries > 0) {
+      await this.forgetLastTurn(now);
       await this.archive.drainPurge();
       const epoch = await this.journal.renewEpoch();
       await this.erasedSpan();
@@ -1075,6 +1080,31 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
     });
   }
+  /** Whether the last turn's reply is still on its way to whoever waits for it. */
+  private async deliveryOwed(): Promise<boolean> {
+    const [turn, phase] = await Promise.all([this.getTurnState<ChatTurnRequest>("turn"), this.turnPhase()]);
+    return phase?.s === "terminal" && phase.turnId === turn?.turnId && !phase.delivered;
+  }
+
+  /**
+   * Takes the words out of what is kept of the last turn until the next one: the message as it came in and the reply as
+   * it was delivered. With both done, nothing reads them again.
+   */
+  private async forgetLastTurn(now: number): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const [turn, phase] = await Promise.all([this.getTurnState<ChatTurnRequest>("turn"), this.turnPhase()]);
+      if (!turn || phase?.s !== "terminal" || phase.turnId !== turn.turnId || !phase.delivered) return;
+      const { context: _context, wakeReportSpillKey, agentThreadControl, ...kept } = turn;
+      const { lifecycleReport: _report, ...control } = agentThreadControl ?? {};
+      const { kind, message, eventSeq } = phase.owed;
+      if (wakeReportSpillKey) this.journal.queueErasedSpill(wakeReportSpillKey, now);
+      await this.putTurnState({
+        turn: { ...kept, prompt: "", ...(agentThreadControl ? { agentThreadControl: control as typeof agentThreadControl } : {}) } satisfies ChatTurnRequest,
+        [CHAT_TURN_PHASE_KEY]: { ...phase, owed: { kind, message, ...(eventSeq !== undefined ? { eventSeq } : {}) } },
+      });
+    });
+  }
+
   private async erasePiAgentThreads(isTarget: (threadId: string) => boolean, marks: ErasedMarks, quotes: ErasedQuotesStore): Promise<number> {
     const tables = this.ctx.storage.sql
       .exec<{ count: number }>(
