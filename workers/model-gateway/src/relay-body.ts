@@ -1,4 +1,5 @@
 import { GatewayError } from "./errors.js";
+import type { InlineDataSource } from "./inline-data.js";
 import { parseJsonObjectBytes, readBodyBytes } from "./request-util.js";
 
 /**
@@ -20,6 +21,8 @@ export type RelayBody = {
    * first host's shaping cost one read between them; later reads (hedges, fallbacks, retries) read anew.
    */
   forget(): void;
+  /** Data lifted out of the body by the Worker that received it, streamed into each outgoing request (inline-data.ts). */
+  readonly inlineData?: InlineDataSource;
 };
 
 /** Bodies up to this size ride along with the call instead of being read back: no round trip at all. */

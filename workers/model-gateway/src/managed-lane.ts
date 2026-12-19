@@ -11,6 +11,7 @@ import {
   type RelaySettlement,
 } from "./ledger-client.js";
 import type { RelayTiming } from "./relay-timing.js";
+import { InlineDataTable } from "./inline-data.js";
 import { ownerModeEnabled } from "./owner-mode.js";
 import {
   GATEWAY_MAX_OUTPUT_TOKENS_BY_AUDIENCE,
@@ -1265,6 +1266,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (error) => ({ ok: false as const, error }),
     );
   const relayBody = args.body ?? relayBodyFromRequest(request);
+  // Inline data lifted out of the body, and stored images loaded here, go into each request as a stream.
+  const inlineData = new InlineDataTable(relayBody.inlineData);
+  const registerInlineData = (key: string, base64: string): Promise<string | null> => inlineData.add(key, base64);
   let summarized: Promise<RequestSummary> | undefined = args.summary ? Promise.resolve(args.summary) : undefined;
   const summarizeRequest = (): Promise<RequestSummary> =>
     (summarized ??= timing.measure("bodyParseMs", () =>
@@ -1697,6 +1701,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         const images = await resolveConversationImageRefs(shaped, {
           bucket: env.CONVERSATION_IMAGES,
           ownerId: claims.sub,
+          register: registerInlineData,
         });
         console.log(
           `[model-gateway] trace=${traceId} conversation_image_refs resolved=${images.resolved} missing=${images.missing}`,
@@ -1712,6 +1717,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       const images = await inlineStoredImages(shaped, {
         fetch: deps.fetch,
         backendOrigin: env.STELLA_BACKEND_URL,
+        register: registerInlineData,
       });
       if (images.inlined > 0 || images.failed > 0) {
         console.log(
@@ -1832,7 +1838,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         if (candidate.provider === "vertex") {
           headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
         }
-        return new Request(shaped.url, { method: "POST", headers, body: shaped.body, signal });
+        return new Request(shaped.url, { method: "POST", headers, body: inlineData.body(shaped.body), signal });
       } finally {
         release();
       }
