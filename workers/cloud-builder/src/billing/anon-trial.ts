@@ -211,11 +211,11 @@ const readBody = async (request: Request): Promise<Record<string, unknown> | nul
 };
 
 const admittedDeviceKey = async (
-  db: D1Database,
+  env: Cloudflare.Env,
   verified: Extract<DpopVerificationResult, { ok: true }>,
   now: number,
 ): Promise<{ deviceKeyHash: string; pqKeyHash?: string } | null> => {
-  const admission = await admitDeviceKey(db, verified, now);
+  const admission = await admitDeviceKey(env.DB, verified, now, env);
   if (!admission.ok) return null;
   return {
     deviceKeyHash: verified.deviceKeyHash,
@@ -249,7 +249,7 @@ export async function handleAnonTrialCapabilityRoute(
     const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
     if (finished(trial, now)) return refuse("finished");
-    const device = await admittedDeviceKey(db, verified, now);
+    const device = await admittedDeviceKey(env, verified, now);
     if (!device) return badRequest("dpop_invalid");
 
     const budgetMicroCents = Math.max(0, BUDGET_MICRO_CENTS - trial.spent_micro_cents);
@@ -319,7 +319,7 @@ export async function handleAnonTrialSearchRoute(
     if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < maxCost) {
       return refuse("finished");
     }
-    if (!(await admittedDeviceKey(db, verified, now))) return badRequest("dpop_invalid");
+    if (!(await admittedDeviceKey(env, verified, now))) return badRequest("dpop_invalid");
     const trialKey = trial.device_key_hash;
     const recent = await db
       .prepare("SELECT COUNT(*) AS n FROM anon_trial_usage WHERE device_key_hash = ? AND model = ? AND created_at > ?")

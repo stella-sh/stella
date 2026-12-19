@@ -32,6 +32,7 @@ export type OwnerGateEnv = Pick<
       | "AGENT_SPARES"
       | "Sandbox"
       | "DB"
+      | "D1_REPLICA_READERS"
       | "TURN_TIMEOUT_MS"
       | "SANDBOX_STANDARD_TIER"
       | "ORCHESTRATOR_SESSIONS"

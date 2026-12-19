@@ -18,7 +18,10 @@ import {
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import { ownerModeEnabled } from "../../selfhost/owner-mode.js";
 import { dollarsToMicroCents } from "@stella/model-catalog/pricing";
+import { waitUntil } from "cloudflare:workers";
 import { log } from "../../build-session/shared/keys.js";
+import { readPrimaryOrReplica, type D1Reader } from "../../d1-replica.js";
+import { retryIdempotentD1 } from "../../patient-d1.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain, OwnerPurgeMode } from "../registry.js";
 
@@ -454,8 +457,10 @@ type SybilPressure =
 
 type SybilKind = "device" | "hosting_ip";
 
+/** Counts only, so a read replica answers when the primary is stuck; a copy seconds behind can miss a sighting or two. */
 const evaluateSybilPressure = async (
   database: D1Database,
+  readers: Cloudflare.Env["D1_REPLICA_READERS"] | undefined,
   input: {
     ownerId: string;
     deviceKeyHash: string;
@@ -466,25 +471,30 @@ const evaluateSybilPressure = async (
   },
 ): Promise<SybilPressure> => {
   if (input.identityLevel >= 2) return { action: "ok" };
-  const query = (kind: SybilKind, key: string, windowMs: number, limit: number) =>
-    database
+  const query = (db: D1Reader, kind: SybilKind, key: string, windowMs: number, limit: number) =>
+    db
       .prepare(
         `SELECT COUNT(*) AS n FROM (SELECT 1 FROM sybil_sightings
            WHERE kind = ? AND key_hash = ? AND owner_id <> ? AND last_seen_at >= ? LIMIT ?)`,
       )
       .bind(kind, key, input.ownerId, input.now - windowMs, limit);
-  const checks: Array<{ check: "device" | "hosting"; statement: D1PreparedStatement }> = [];
+  const checks: Array<{ check: "device" | "hosting"; statement: (db: D1Reader) => D1PreparedStatement }> = [];
   checks.push({
     check: "device",
-    statement: query("device", input.deviceKeyHash, SYBIL_DEVICE_WINDOW_MS, SYBIL_DEVICE_CHALLENGE_COUNT),
+    statement: (db) => query(db, "device", input.deviceKeyHash, SYBIL_DEVICE_WINDOW_MS, SYBIL_DEVICE_CHALLENGE_COUNT),
   });
   if (input.networkClass === "hosting" && input.ipHash) {
+    const ipHash = input.ipHash;
     checks.push({
       check: "hosting",
-      statement: query("hosting_ip", input.ipHash, DAY_MS, SYBIL_HOSTING_CHALLENGE_COUNT),
+      statement: (db) => query(db, "hosting_ip", ipHash, DAY_MS, SYBIL_HOSTING_CHALLENGE_COUNT),
     });
   }
-  const results = await database.batch<{ n: number }>(checks.map((entry) => entry.statement));
+  const read = async (db: D1Reader) =>
+    await db.batch<{ n: number }>(checks.map((entry) => entry.statement(db)));
+  const results = readers
+    ? await readPrimaryOrReplica("sybil-pressure", { DB: database, D1_REPLICA_READERS: readers }, read)
+    : await read(database);
   const owners = new Map(
     checks.map((entry, index) => [entry.check, Number(results[index]?.results[0]?.n ?? 0) + 1]),
   );
@@ -511,6 +521,9 @@ const recordSightings = async (
   if (input.networkClass === "hosting" && input.ipHash) statements.push(upsert("hosting_ip", input.ipHash));
   await database.batch(statements);
 };
+
+/** Nobody waits on a sighting, so it outlasts a long D1 pause. */
+const SIGHTING_GIVE_UP_AFTER_MS = 60_000;
 
 let loggedTurnstileOff = false;
 
@@ -589,7 +602,7 @@ export const admitSession = async (
     identityLevel,
     now,
   };
-  const sybil = await evaluateSybilPressure(database, sighting);
+  const sybil = await evaluateSybilPressure(database, ctx.env.D1_REPLICA_READERS, sighting);
   const secret = turnstileSecret(ctx.env);
   if (!secret && !loggedTurnstileOff) {
     loggedTurnstileOff = true;
@@ -608,7 +621,12 @@ export const admitSession = async (
     });
     return refuse("challenge_required", 403);
   }
-  await recordSightings(database, sighting);
+  // An upsert of when it was last seen, so it can be retried and can't count twice; the mint doesn't wait on it.
+  waitUntil(
+    retryIdempotentD1(() => recordSightings(database, sighting), SIGHTING_GIVE_UP_AFTER_MS).catch((error: unknown) =>
+      log("info", "sybil_sighting_failed", { message: error instanceof Error ? error.message : String(error) }),
+    ),
+  );
   recordRiskSignals(ctx, { mints: 1, sybilFlags: sybil.action !== "ok" ? 1 : 0 }, identityLevel);
   log("info", "abuse_admission", {
     ownerId: ctx.ownerId,

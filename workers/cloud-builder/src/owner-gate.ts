@@ -1070,8 +1070,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           ...(request.devicePqKey ? { hybrid: request.devicePqKey } : {}),
         },
         now,
+        this.env,
       );
-    } catch {
+    } catch (error) {
+      log("error", "device_key_admission_unavailable", {
+        ownerId: this.ownerId(),
+        message: error instanceof Error ? error.message : String(error),
+      });
       return { ok: false, status: null, code: null, retryable: true };
     }
     if (!deviceAdmission.ok) {
