@@ -145,6 +145,7 @@ import {
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
 import { keepPrefixStable } from "./stable-prefix.js";
+import type { AbortedInputBasis } from "./gates/owner-relay-gate.js";
 import { parseBudgetState, parseRelayBody, relayBodyFromRequest, type RelayBody } from "./relay-body.js";
 import { logUnreconciled } from "./usage-outbox.js";
 import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
@@ -993,6 +994,57 @@ const refusalExcerpt = async (response: Response, secrets: readonly string[]): P
  * host counted then (and now has cached), plus the new part by the gateway's estimate.
  */
 type AbortedInput = { inputTokens: number; cachedInputTokens: number };
+
+/**
+ * How long a host keeps a chat's prompt cached after the chat's previous call, and the shortest prompt it
+ * caches. Measured on production main-chat calls since Dec 14 paired with the chat's previous call on the same
+ * host and model: on Meta over 70% of the input was still cached in 94% of pairs 5-10 minutes apart, 92% at
+ * 10-30 and 87% at 30-60 (1,296 pairs), and 94% of calls after one that found nothing cached were cached
+ * (192): the previous call filled the cache even when it found nothing cached. Every other host had too
+ * few pairs past 5 minutes (Vertex) or drops early (Google through OpenRouter), so it keeps 5 minutes and
+ * counts nothing after a call that found nothing cached. OpenRouter keeps a chat on the provider that holds
+ * its cache, so its calls are matched by OpenRouter itself.
+ */
+type HostPromptCache = {
+  /** How long after the chat's previous call its prompt still counts as cached. */
+  warmMs: number;
+  /** Whether the previous call's input counts as cached even when that call found nothing cached. */
+  creditAfterUncached: boolean;
+  /** The shortest prompt the host caches. */
+  minTokens: number;
+};
+const DEFAULT_HOST_PROMPT_CACHE: HostPromptCache = { warmMs: 5 * 60_000, creditAfterUncached: false, minTokens: 0 };
+const HOST_PROMPT_CACHE: Partial<Record<ManagedGatewayProvider, HostPromptCache>> = {
+  meta: { warmMs: 60 * 60_000, creditAfterUncached: true, minTokens: 1_024 },
+};
+/** Our token estimate is scaled down to the host's own count, never up, and never below half. */
+const MIN_INPUT_RATIO = 0.5;
+
+/**
+ * An aborted call's input from what the owner gate kept: the chat's previous call on this host and model
+ * while its prompt is still cached there (that input, cached, plus the new part), and otherwise our
+ * estimate scaled to the host's recent counts. Never above our estimate; null leaves the estimate as is.
+ */
+export const abortedInputFrom = (
+  host: ManagedGatewayProvider,
+  estimatedInputTokens: number,
+  basis: AbortedInputBasis,
+): AbortedInput | null => {
+  const scale = basis.inputRatio === null ? 1 : Math.min(1, Math.max(MIN_INPUT_RATIO, basis.inputRatio));
+  const policy = HOST_PROMPT_CACHE[host] ?? DEFAULT_HOST_PROMPT_CACHE;
+  const previous = basis.previous;
+  const cached =
+    previous !== null &&
+    previous.ageMs <= policy.warmMs &&
+    previous.inputTokens >= policy.minTokens &&
+    (previous.cachedInputTokens > 0 || policy.creditAfterUncached);
+  if (!cached || previous === null) {
+    return scale < 1 ? { inputTokens: Math.round(estimatedInputTokens * scale), cachedInputTokens: 0 } : null;
+  }
+  const added = Math.max(0, estimatedInputTokens - previous.estimatedInputTokens) * scale;
+  const inputTokens = Math.min(estimatedInputTokens, Math.round(previous.inputTokens + added));
+  return { inputTokens, cachedInputTokens: Math.min(previous.inputTokens, inputTokens) };
+};
 
 export const attemptCost = (args: {
   model: string;
@@ -2059,11 +2111,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
      * finished. Unknown, elsewhere or cold, the estimate is as before.
      */
     const abortedInputFor = async (usage: RelayUsage | null): Promise<AbortedInput | null> => {
-      if (cachedInputKey === null || hasReportedTokens(usage)) return null;
+      if (probe || hasReportedTokens(usage)) return null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const previous = await Promise.race([
-          ownerRelayGate().cachedInput({
+        const basis = await Promise.race([
+          ownerRelayGate().abortedInputBasis({
             key: cachedInputKey,
             host: served.provider,
             model: served.route.resolvedModel,
@@ -2073,10 +2125,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             timer = setTimeout(() => resolve(null), CACHED_INPUT_READ_WAIT_MS);
           }),
         ]);
-        if (!previous) return null;
-        const added = Math.max(0, estimate.inputTokens - previous.estimatedInputTokens);
-        const inputTokens = Math.min(estimate.inputTokens, previous.inputTokens + added);
-        return { inputTokens, cachedInputTokens: Math.min(previous.inputTokens, inputTokens) };
+        return basis ? abortedInputFrom(served.provider, estimate.inputTokens, basis) : null;
       } catch {
         return null;
       } finally {
@@ -3029,7 +3078,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         body: bodyText,
       },
     );
-    if (cachedInputKey !== null && hasReportedTokens(usage) && usage.inputTokens !== undefined) {
+    if (!probe && hasReportedTokens(usage) && usage.inputTokens !== undefined) {
       deps.waitUntil(
         ownerRelayGate()
           .keepCachedInput({

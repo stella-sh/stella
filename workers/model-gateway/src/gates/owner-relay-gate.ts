@@ -202,6 +202,13 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS cached_inputs_seen
     ON cached_inputs(seen_at)`,
+  `CREATE TABLE IF NOT EXISTS input_ratios (
+    host TEXT NOT NULL,
+    model TEXT NOT NULL,
+    ratio REAL NOT NULL,
+    seen_at INTEGER NOT NULL,
+    PRIMARY KEY (host, model)
+  )`,
 ];
 
 const SMART_CONVERSATION_TTL_MS = 24 * HOUR_MS;
@@ -212,12 +219,24 @@ const EFFORT_TRAIL_TTL_MS = 24 * HOUR_MS;
 const EFFORT_TRAIL_TOUCH_MS = HOUR_MS;
 
 /**
- * How long a host keeps a conversation's prompt cached after its last call. Five minutes is the
- * shortest any of our hosts keeps one (Anthropic's default; OpenAI keeps them 5-10 minutes or longer),
- * so a call aborted within it can count the previous call's input as cached.
+ * A chat's latest reported input is kept as long as any host keeps a prompt cached (an hour); how long each
+ * host really does is the lane's call (managed-lane.ts). The ratio of hosts' token counts to our estimate is
+ * kept a day. Rows past these go at the object's next alarm, so an account that stops calling (deleted, say)
+ * keeps none of them.
  */
-const CACHED_INPUT_WARM_MS = 5 * 60_000;
+const CACHED_INPUT_KEEP_MS = HOUR_MS;
 const CACHED_INPUTS_MAX = 512;
+const INPUT_RATIO_KEEP_MS = 24 * HOUR_MS;
+/** Weight of the newest call in a host and model's running ratio of reported input to our estimate. */
+const INPUT_RATIO_WEIGHT = 0.5;
+const CONVERSATION_SWEEP_BUCKET_MS = 5 * MINUTE_MS;
+
+export type AbortedInputBasis = {
+  /** The chat's latest call on this host and model within the hour, as its host reported it. */
+  previous: { inputTokens: number; cachedInputTokens: number; estimatedInputTokens: number; ageMs: number } | null;
+  /** Recent calls on this host and model: the host's input count over our estimate. */
+  inputRatio: number | null;
+};
 
 export type ConversationModel = "plan" | "lighter";
 
@@ -1141,6 +1160,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       this.ledger.nextAlarmAt(now),
       this.nextFollowupAlarmAt(now),
       this.nextCancellationAlarmAt(now),
+      this.nextConversationSweepAt(now),
     ].filter((at): at is number => at !== null);
     return candidates.length > 0 ? Math.min(...candidates) : null;
   }
@@ -1167,6 +1187,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const now = Date.now();
     this.ledger.expireSync();
+    this.sweepConversationRows(now);
     this.ctx.storage.sql.exec(
       "DELETE FROM managed_cancellations WHERE expires_at <= ?",
       now,
@@ -1310,6 +1331,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
          )`,
         SMART_CONVERSATIONS_MAX,
       );
+      await this.armAlarmAt(this.nextConversationSweepAt(args.now));
     }
     return "plan";
   }
@@ -1340,34 +1362,62 @@ export class OwnerRelayGate extends DurableObject<Env> {
       args.now,
     );
     sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", args.now - EFFORT_TRAIL_TTL_MS);
+    await this.armAlarmAt(this.nextConversationSweepAt(args.now));
   }
 
-  /**
-   * The conversation's previous call, for a call aborted before its host reported usage: the input its
-   * host counted (which that host now has cached) and the gateway's own estimate of it. Null when that
-   * call is unknown, on another host or model, cached nothing (its host showed no caching here), or
-   * ended too long ago for its cache to still be warm.
-   */
-  async cachedInput(args: {
-    key: string;
+  /** What an aborted call's input is estimated from (managed-lane.ts decides how much of it to credit). */
+  async abortedInputBasis(args: {
+    key: string | null;
     host: string;
     model: string;
     now: number;
-  }): Promise<{ inputTokens: number; estimatedInputTokens: number } | null> {
-    const row = this.ctx.storage.sql
-      .exec<{ host: string; model: string; input_tokens: number; cached_tokens: number; estimated_tokens: number }>(
-        "SELECT host, model, input_tokens, cached_tokens, estimated_tokens FROM cached_inputs WHERE key = ? AND seen_at > ?",
-        args.key,
-        args.now - CACHED_INPUT_WARM_MS,
+  }): Promise<AbortedInputBasis> {
+    const sql = this.ctx.storage.sql;
+    const row =
+      args.key === null
+        ? undefined
+        : sql
+            .exec<{
+              host: string;
+              model: string;
+              input_tokens: number;
+              cached_tokens: number;
+              estimated_tokens: number;
+              seen_at: number;
+            }>(
+              "SELECT host, model, input_tokens, cached_tokens, estimated_tokens, seen_at FROM cached_inputs WHERE key = ? AND seen_at > ?",
+              args.key,
+              args.now - CACHED_INPUT_KEEP_MS,
+            )
+            .toArray()[0];
+    const ratio = sql
+      .exec<{ ratio: number }>(
+        "SELECT ratio FROM input_ratios WHERE host = ? AND model = ? AND seen_at > ?",
+        args.host,
+        args.model,
+        args.now - INPUT_RATIO_KEEP_MS,
       )
       .toArray()[0];
-    if (!row || row.host !== args.host || row.model !== args.model || row.cached_tokens <= 0) return null;
-    return { inputTokens: row.input_tokens, estimatedInputTokens: row.estimated_tokens };
+    return {
+      previous:
+        row && row.host === args.host && row.model === args.model
+          ? {
+              inputTokens: row.input_tokens,
+              cachedInputTokens: row.cached_tokens,
+              estimatedInputTokens: row.estimated_tokens,
+              ageMs: Math.max(0, args.now - row.seen_at),
+            }
+          : null,
+      inputRatio: ratio && Number.isFinite(ratio.ratio) ? ratio.ratio : null,
+    };
   }
 
-  /** Keeps a conversation's latest call: the input and cached tokens its host reported, and our estimate. */
+  /**
+   * Keeps what a host reported for a call: per chat its input and cached tokens with our estimate, and per
+   * host and model the running ratio of its input count to our estimate. Numbers only.
+   */
   async keepCachedInput(args: {
-    key: string;
+    key: string | null;
     host: string;
     model: string;
     inputTokens: number;
@@ -1377,27 +1427,69 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }): Promise<void> {
     const count = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
     const sql = this.ctx.storage.sql;
-    sql.exec(
-      `INSERT INTO cached_inputs (key, host, model, input_tokens, cached_tokens, estimated_tokens, seen_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET host = excluded.host, model = excluded.model,
-         input_tokens = excluded.input_tokens, cached_tokens = excluded.cached_tokens,
-         estimated_tokens = excluded.estimated_tokens, seen_at = excluded.seen_at`,
-      args.key,
-      args.host,
-      args.model,
-      count(args.inputTokens),
-      count(args.cachedInputTokens),
-      count(args.estimatedInputTokens),
-      args.now,
-    );
-    sql.exec("DELETE FROM cached_inputs WHERE seen_at <= ?", args.now - CACHED_INPUT_WARM_MS);
-    sql.exec(
-      `DELETE FROM cached_inputs WHERE key IN (
-         SELECT key FROM cached_inputs ORDER BY seen_at DESC LIMIT -1 OFFSET ?
-       )`,
-      CACHED_INPUTS_MAX,
-    );
+    if (args.key !== null) {
+      sql.exec(
+        `INSERT INTO cached_inputs (key, host, model, input_tokens, cached_tokens, estimated_tokens, seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET host = excluded.host, model = excluded.model,
+           input_tokens = excluded.input_tokens, cached_tokens = excluded.cached_tokens,
+           estimated_tokens = excluded.estimated_tokens, seen_at = excluded.seen_at`,
+        args.key,
+        args.host,
+        args.model,
+        count(args.inputTokens),
+        count(args.cachedInputTokens),
+        count(args.estimatedInputTokens),
+        args.now,
+      );
+      sql.exec(
+        `DELETE FROM cached_inputs WHERE key IN (
+           SELECT key FROM cached_inputs ORDER BY seen_at DESC LIMIT -1 OFFSET ?
+         )`,
+        CACHED_INPUTS_MAX,
+      );
+    }
+    const estimated = count(args.estimatedInputTokens);
+    if (estimated > 0 && count(args.inputTokens) > 0) {
+      const sample = count(args.inputTokens) / estimated;
+      sql.exec(
+        `INSERT INTO input_ratios (host, model, ratio, seen_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(host, model) DO UPDATE SET
+           ratio = CASE WHEN input_ratios.seen_at > ? THEN input_ratios.ratio * ? + excluded.ratio * ? ELSE excluded.ratio END,
+           seen_at = excluded.seen_at`,
+        args.host,
+        args.model,
+        sample,
+        args.now,
+        args.now - INPUT_RATIO_KEEP_MS,
+        1 - INPUT_RATIO_WEIGHT,
+        INPUT_RATIO_WEIGHT,
+      );
+    }
+    await this.armAlarmAt(this.nextConversationSweepAt(args.now));
+  }
+
+  /** Drops per-chat rows past their lifetimes: cached inputs, effort trails, smart chats, input ratios. */
+  private sweepConversationRows(now: number): void {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM cached_inputs WHERE seen_at <= ?", now - CACHED_INPUT_KEEP_MS);
+    sql.exec("DELETE FROM input_ratios WHERE seen_at <= ?", now - INPUT_RATIO_KEEP_MS);
+    sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", now - EFFORT_TRAIL_TTL_MS);
+    sql.exec("DELETE FROM smart_conversations WHERE last_seen <= ?", now - SMART_CONVERSATION_TTL_MS);
+  }
+
+  private nextConversationSweepAt(now: number): number | null {
+    const sql = this.ctx.storage.sql;
+    const oldest = (query: string): number | null => sql.exec<{ at: number | null }>(query).one().at;
+    const due = [
+      [oldest("SELECT MIN(seen_at) AS at FROM cached_inputs"), CACHED_INPUT_KEEP_MS],
+      [oldest("SELECT MIN(seen_at) AS at FROM input_ratios"), INPUT_RATIO_KEEP_MS],
+      [oldest("SELECT MIN(last_seen) AS at FROM effort_trails"), EFFORT_TRAIL_TTL_MS],
+      [oldest("SELECT MIN(last_seen) AS at FROM smart_conversations"), SMART_CONVERSATION_TTL_MS],
+    ]
+      .filter((entry): entry is [number, number] => entry[0] !== null)
+      .map(([seen, lifetime]) => seen + lifetime);
+    return due.length > 0 ? bucketSweepAt(Math.min(...due), now, CONVERSATION_SWEEP_BUCKET_MS) : null;
   }
 
   async releaseRelay(requestId: string): Promise<void> {
