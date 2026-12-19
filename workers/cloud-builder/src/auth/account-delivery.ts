@@ -8,6 +8,7 @@ export type VerifiedIdentity = {
   emailVerified: true;
 };
 export type DeliveryBinding = {
+  erase(identity: Pick<VerifiedIdentity, "id" | "email">): Promise<Response>;
   issue(identity: VerifiedIdentity, platform: Device): Promise<Response>;
 };
 
@@ -127,6 +128,47 @@ export async function relay(issue: () => Promise<Response>, timeoutMs = DELIVERY
   );
   return Effect.runPromise(answer);
 }
+
+export type DeliveryConfig = {
+  ACCOUNT_DELIVERY_DIGESTS?: string;
+  ACCOUNT_DELIVERY?: DeliveryBinding;
+};
+
+async function listed(email: string, enrolled: string): Promise<boolean> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(email),
+  );
+  const key = Array.from(new Uint8Array(digest), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+  return enrolled.split(/[,\s]+/u).includes(key);
+}
+
+/** Keep the local identity until the account's service has confirmed erasure. */
+export async function eraseDeliveredAccount(env: Cloudflare.Env, db: D1Database, id: string): Promise<void> {
+  const { ACCOUNT_DELIVERY_DIGESTS: enrolled, ACCOUNT_DELIVERY: binding } = env as unknown as DeliveryConfig;
+  if (!enrolled?.trim() || !binding) return;
+  const row = await db.prepare("SELECT email FROM user WHERE id = ?").bind(id).first<{ email: string }>();
+  const email = row?.email?.trim().toLowerCase();
+  if (!email || !(await listed(email, enrolled))) return;
+  const status = await Effect.runPromise(
+    Effect.tryPromise({
+      try: async () => {
+        const response = await binding.erase({ id, email });
+        void response.body?.cancel().catch(() => {});
+        return response.status;
+      },
+      catch: () => 503,
+    }).pipe(
+      Effect.timeoutOrElse({ duration: DELIVERY_TIMEOUT_MS, orElse: () => Effect.succeed(503) }),
+      Effect.catchCause(() => Effect.succeed(503)),
+    ),
+  );
+  if (status === 202) throw new Error("Account erasure in progress.");
+  if (status !== 204) throw new Error("Account erasure unavailable.");
+}
+
 // Hands an enrolled account over to its own service. No routing decision rests on
 // text a client supplies: only identities from our own active, verified sessions
 // may match the server-held digest list (ACCOUNT_DELIVERY_DIGESTS, SHA-256 of the
@@ -166,14 +208,7 @@ export async function deliver(
   if (user.isAnonymous || user.emailVerified !== true || !user.email)
     return empty(204);
   const email = user.email.trim().toLowerCase();
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(email),
-  );
-  const key = Array.from(new Uint8Array(digest), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
-  if (!enrolled.split(/[,\s]+/u).includes(key)) return empty(204);
+  if (!(await listed(email, enrolled))) return empty(204);
   if (!binding) return empty(503);
   const identity: VerifiedIdentity = { id: user.id, email, emailVerified: true };
   return relay(() => binding.issue(identity, platform));

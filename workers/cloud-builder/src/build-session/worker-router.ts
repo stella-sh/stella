@@ -1083,10 +1083,7 @@ app.all("/api/r2/:rest{.*}", async (c) => {
 // A same-origin call only. No bearer or browser cookie goes to the delivery binding.
 app.post("/api/account/delivery", async (c) => {
   const { deliver, empty } = await import("../auth/account-delivery.js");
-  const config = c.env as unknown as {
-    ACCOUNT_DELIVERY_DIGESTS?: string;
-    ACCOUNT_DELIVERY?: import("../auth/account-delivery.js").DeliveryBinding;
-  };
+  const config = c.env as unknown as import("../auth/account-delivery.js").DeliveryConfig;
   try {
     return await deliver(c.req.raw, config.ACCOUNT_DELIVERY_DIGESTS, async (headers) => {
       const { handleAuthRoute } = await import("../auth/routes.js");

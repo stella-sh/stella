@@ -487,8 +487,8 @@ lists the signed-in, verified account. Only a listed account's call reaches the
 binding, and the route rebuilds the answer itself: exact fields, https origin,
 1 MiB cap, 10 s limit, no upstream headers. Setting or deleting that secret
 restarts cloud-builder, so it goes through the release line like a deploy.
-Deleting the secret makes the route inert at once. Deleting a Stella account
-doesn't touch the other service; remove that account there separately.
+Deleting the secret makes the route inert at once.
+After the grace period, deletion waits for the listed account's own service to confirm erasure (204); keep its digest listed until then.
 
 ### Test accounts' cloud Claude login (dev only)
 
