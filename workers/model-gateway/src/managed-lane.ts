@@ -1986,7 +1986,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const tariffVersion = `models@${new Date(config.snapshot.updatedAt).toISOString()}`;
     /** Hosts of the asked model that refused this call by region, for the line saying how the call ended. */
     const regionRefusedBy: string[] = [];
-    const callerCountry = args.callerCountry ?? null;
+    // Hosts held back for this owner after an earlier region refusal, so a call that went without them
+    // still says so instead of logging nothing.
+    const regionSkipped = ordered.demoted
+      .filter(({ upstream, host }) => host.detail === "region" && upstream.route.resolvedModel === route.resolvedModel)
+      .map(({ upstream }) => upstreamLabel(upstream));
+    // A cloud turn reaches the gateway from our own cloud, whose country isn't the person's.
+    const cloudTurn = claims.kind === "turn";
+    const callerCountry = cloudTurn ? null : (args.callerCountry ?? null);
     const finish = async (
       outcome: GatewayUsageOutcome,
       cost: LaneCost,
@@ -1996,7 +2003,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<LedgerSettleResult | null> => {
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
-      if (regionRefusedBy.length > 0) {
+      if (regionRefusedBy.length > 0 || regionSkipped.length > 0) {
         try {
           const answered = outcome === "succeeded";
           console.warn(
@@ -2005,7 +2012,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               traceId,
               model: route.resolvedModel,
               callerCountry,
+              ...(cloudTurn ? { cloudTurn } : {}),
               refusedBy: regionRefusedBy,
+              ...(regionSkipped.length > 0 ? { skippedForRegion: regionSkipped } : {}),
               answered,
               ...(answered ? { servedBy: upstreamLabel(served), servedModel: served.route.resolvedModel } : { outcome }),
             }),
@@ -2756,6 +2765,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             until: new Date(until).toISOString(),
             refusedBy,
             callerCountry,
+            ...(cloudTurn ? { cloudTurn } : {}),
           };
           // Country and data centre only: no address, city or owner.
           deps.waitUntil(
