@@ -1080,6 +1080,23 @@ app.all("/api/r2/:rest{.*}", async (c) => {
   const { handleR2ProxyRoute } = await import("../r2-proxy.js");
   return (await handleR2ProxyRoute(c.req.raw, c.env)) ?? json({ error: "Not found." }, 404);
 });
+// A same-origin call only. No bearer or browser cookie goes to the delivery binding.
+app.post("/api/account/delivery", async (c) => {
+  const { deliver, empty } = await import("../auth/account-delivery.js");
+  const config = c.env as unknown as {
+    ACCOUNT_DELIVERY_DIGESTS?: string;
+    ACCOUNT_DELIVERY?: import("../auth/account-delivery.js").DeliveryBinding;
+  };
+  try {
+    return await deliver(c.req.raw, config.ACCOUNT_DELIVERY_DIGESTS, async (headers) => {
+      const { handleAuthRoute } = await import("../auth/routes.js");
+      return handleAuthRoute(new Request(new URL("/api/auth/get-session", c.req.url), { headers }), c.env);
+    }, config.ACCOUNT_DELIVERY);
+  } catch {
+    return empty(503);
+  }
+});
+
 app.all("/api/auth/device-pairing/:name", async (c) => {
   const { handleDevicePairingRoute } = await import("../selfhost/pairing.js");
   return await handleDevicePairingRoute(c.req.raw, c.env as unknown as Cloudflare.Env);

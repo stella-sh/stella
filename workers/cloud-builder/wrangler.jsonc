@@ -895,6 +895,12 @@
           "service": "stella-v2-model-gateway",
           "entrypoint": "ModelGatewayControl",
         },
+        // POST /api/account/delivery: hands an enrolled account (ACCOUNT_DELIVERY_DIGESTS) to its own service.
+        {
+          "binding": "ACCOUNT_DELIVERY",
+          "service": "delivery-2c6c90a1f7f85574",
+          "entrypoint": "AccountDelivery",
+        },
       ],
       "r2_buckets": [
         {
