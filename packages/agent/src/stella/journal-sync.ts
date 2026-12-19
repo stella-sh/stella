@@ -14,9 +14,11 @@ import {
   type Harness,
   LiveDoc,
   ResetEntry,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
 import { isErasedMessage } from "@stella/contracts/erased-message";
+import { isStandInSummary, standInSummary, standInThrough } from "@stella/contracts/erased-summary";
 import { REACTION_ENTRY_KIND, reactionOfReply, type ReactionEntryData } from "@stella/contracts/reply-refs";
 import type { JournalCheckpoint, JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { boundedReplay } from "./doc-checkpoint.ts";
@@ -137,6 +139,9 @@ export type JournalSyncState = {
   turns?: MirrorTurn[];
   open?: JournalOpenTurn;
   epoch?: number;
+  /** The last erase this store was cleaned for, when the cloud made it and when it was cleaned here. */
+  cleaned?: { epoch: number; at: number; here: number; skew?: number };
+  scrub?: JournalScrub;
 };
 
 export const JournalSyncDoc = defineDoc<JournalSyncState>({
@@ -159,6 +164,12 @@ export type JournalStart = {
   contextStartSeq: number;
   checkpoint?: JournalCheckpoint;
 };
+
+/** How far that erase is out of the stored files as well: `store` is when the chat's own file was done, `copies` the saved ones that are. */
+export type JournalScrub = { epoch: number; store?: number; copies?: string[]; done?: boolean; failures?: number; retryAt?: number };
+
+/** A turn in the journal: where its first message is, and its last one so far. */
+export type JournalTurnSpan = { turnId: string; seq: number; end: number };
 
 export type JournalSeed = { fromSeq: number; checkpoint?: JournalCheckpoint };
 
@@ -191,6 +202,28 @@ const messageText = (message: Message | undefined): string => {
 export const isSummaryMarker = (entry: Pick<EntryRecord, "kind" | "model">): boolean =>
   entry.kind === CompactionEntry.kind || (entry.kind === ResetEntry.kind && isContextHandoffText(messageText(entry.model?.[0])));
 
+/** Where a summary's kept part begins, as the cloud counts it: an own one that starts inside a turn counts from that turn's message. */
+const keptFrom = async (tx: Tx, marker: EntryRecord & { head: EntryId }): Promise<{ entry: EntryRecord; seq?: number } | undefined> => {
+  const placed = (entry: EntryRecord) => {
+    const seq = journalSeqOf(entry);
+    return { entry, ...(seq !== undefined ? { seq } : {}) };
+  };
+  const kept = await tx.entry(marker.head);
+  if (kept && journalSeqOf(kept) !== undefined) return placed(kept);
+  let cursor: Cursor | undefined;
+  do {
+    const page = await tx.scanEntries(
+      { conversationId: marker.conversationId, order: "descending", maxEntryId: marker.head },
+      ALIGN_SCAN_PAGE,
+      cursor,
+    );
+    const user = page.items.find((entry) => entry.kind === ENTRY_KIND.user);
+    if (user) return placed(user);
+    cursor = page.next;
+  } while (cursor !== undefined);
+  return undefined;
+};
+
 export async function checkpointToPublish(
   harness: Harness,
   root: Conversation,
@@ -214,26 +247,11 @@ export async function checkpointToPublish(
     const summary = messageText(marker.model?.[0]);
     if (!summary) return undefined;
     const catchUp = startsCatchUp(marker);
-    const kept = await tx.entry(marker.head);
-    const keptSeq = journalSeqOf(kept);
-    if (keptSeq !== undefined) return { markerId: marker.id, summary, catchUp, firstKept: { seq: keptSeq } as const };
-    let cursor: Cursor | undefined;
-    do {
-      const page = await tx.scanEntries(
-        { conversationId: root.id, order: "descending", maxEntryId: marker.head },
-        ALIGN_SCAN_PAGE,
-        cursor,
-      );
-      for (const entry of page.items) {
-        if (entry.kind !== ENTRY_KIND.user) continue;
-        const seq = journalSeqOf(entry);
-        return seq === undefined
-          ? { markerId: marker.id, summary, catchUp, prompt: entry }
-          : { markerId: marker.id, summary, catchUp, firstKept: { seq } as const };
-      }
-      cursor = page.next;
-    } while (cursor !== undefined);
-    return undefined;
+    const kept = await keptFrom(tx, marker);
+    if (!kept) return undefined;
+    return kept.seq === undefined
+      ? { markerId: marker.id, summary, catchUp, prompt: kept.entry }
+      : { markerId: marker.id, summary, catchUp, firstKept: { seq: kept.seq } as const };
   }, context);
   if (!found) return undefined;
   const { markerId, summary, catchUp } = found;
@@ -335,14 +353,43 @@ export async function adoptJournalCheckpoint(
   root: Conversation,
   checkpoint: JournalCheckpoint,
   context: Context,
+  /** The turn right after `throughSeq` in the journal: this store doesn't know where its own messages are there. */
+  turnAfter?: (throughSeq: number) => Promise<JournalTurnSpan | undefined>,
 ): Promise<boolean> {
-  const summary = () => ({
+  const summary = (content = checkpoint.summary) => ({
     kind: CompactionEntry.kind,
-    model: [{ role: "user" as const, content: checkpoint.summary, timestamp: Date.now() }],
-    data: { reason: "threshold", journalCheckpoint: checkpoint.throughSeq },
+    model: [{ role: "user" as const, content, timestamp: Date.now() }],
+    data: { reason: "threshold", ...(content === checkpoint.summary ? { journalCheckpoint: checkpoint.throughSeq } : {}) },
   });
+  // Notes for the place a stand-in holds take it: what the stand-in covers and what they cover is the same.
+  const filled = isStandInSummary(checkpoint.summary)
+    ? undefined
+    : await (async () => {
+        const standing = await harness.commit(async (tx) => {
+          const marker = await tx.latestHeadMarker(root.id);
+          if (!marker || !isSummaryMarker(marker) || !isStandInSummary(messageText(marker.model?.[0]))) return undefined;
+          return { marker, kept: await keptFrom(tx, marker) };
+        }, context);
+        if (!standing) return undefined;
+        const { marker, kept } = standing;
+        const at = journalCheckpointOf(marker) ?? standInThrough(messageText(marker.model?.[0]));
+        if (at !== undefined) {
+          return Number(at) === checkpoint.throughSeq
+            ? { id: marker.id, head: marker.head === marker.id ? ("self" as const) : marker.head, content: checkpoint.summary }
+            : undefined;
+        }
+        const turn = kept && (await turnAfter?.(checkpoint.throughSeq));
+        if (!turn || (kept.seq !== undefined ? kept.seq !== turn.seq : !turn.turnId.endsWith(`:${kept.entry.id}`))) return undefined;
+        // This one starts inside that turn, the notes stop before it, and a context never starts earlier than it did.
+        const content = marker.head === kept.entry.id ? checkpoint.summary : standInSummary(checkpoint.summary, turn.end);
+        return { id: marker.id, head: marker.head === marker.id ? ("self" as const) : marker.head, content };
+      })();
   const plan = await harness.commit(async (tx) => {
     const doc = await tx.doc(JournalSyncDoc, root.id);
+    if (filled) {
+      if ((await tx.latestHeadMarker(root.id))?.id !== filled.id) return undefined;
+      return { head: filled.head, content: filled.content };
+    }
     if ((doc.adoptedCheckpoint ?? -1) >= checkpoint.throughSeq) return undefined;
     if ((doc.importedSeq ?? -1) < checkpoint.throughSeq) return undefined;
     const marker = await tx.latestHeadMarker(root.id);
@@ -383,7 +430,11 @@ export async function adoptJournalCheckpoint(
   if (!plan) return false;
   if ("placed" in plan) return true;
   const submission = await root.submit(
-    { type: "write", requestId: `journal-checkpoint:${checkpoint.throughSeq}`, entry: { ...summary(), head: plan.head } },
+    {
+      type: "write",
+      requestId: `journal-checkpoint:${checkpoint.throughSeq}${filled ? `:${filled.id}` : ""}`,
+      entry: { ...summary("content" in plan ? plan.content : undefined), head: plan.head },
+    },
     context,
   );
   if ((await submission.status(context)).status !== "done") return true;

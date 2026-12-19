@@ -2175,6 +2175,18 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         (options.transport.release ?? options.transport.close)?.call(options.transport, ref);
       }
     },
+    /** Starts a conversation's own session over: the next turn gives a new one what the conversation holds now. */
+    async forget(piSessionId: string): Promise<void> {
+      const session = sessions.get(piSessionId);
+      const held = session?.record ?? (await options.sessions.read(piSessionId).catch(() => undefined));
+      if (!held && !session) return;
+      if (session) {
+        session.record = { seen: [] };
+        delete session.cliSessionId;
+        options.transport.close?.(session.binding.session);
+      }
+      await options.sessions.write(piSessionId, { seen: [] });
+    },
     close(conversationId: string) {
       for (const [id, session] of sessions) {
         if (session.binding.session.conversationId !== conversationId) continue;

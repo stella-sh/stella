@@ -51,7 +51,7 @@ export type ErasedSummaryHost = {
   /** Takes one of the attempts allowed for the notes up to `through`; false once they are used up. */
   claim(through: string): Promise<boolean>;
   /** Messages from before that one, without the erased ones: the newest `maxChars` or so, in order. */
-  earlier(kept: { seq?: number; at: number }, maxChars: number): Promise<Message[]>;
+  earlier(kept: { entry: EntryId; seq?: number; at: number }, maxChars: number): Promise<Message[]>;
   rebuilt(): Promise<void>;
 };
 
@@ -302,7 +302,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
     }
     const maxChars = Math.floor(threshold * REBUILD_FRACTION) * 3;
     const earlier = await host.erasedSummary!.earlier(
-      { seq: journalSeqOf(before.kept), at: before.kept.model?.[0]?.timestamp ?? Date.now() },
+      { entry: before.kept.id, seq: journalSeqOf(before.kept), at: before.kept.model?.[0]?.timestamp ?? Date.now() },
       maxChars,
     );
     const transcript = serializeEarlier(earlier);

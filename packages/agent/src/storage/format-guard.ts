@@ -381,8 +381,8 @@ export async function snapshotBeforeRaise(file: string, caps: ReadonlyMap<string
 }
 
 /** The SQLite files of a store's snapshots and set-aside copies (for an erase that must reach them too). */
-export async function storeCopies(file: string): Promise<string[]> {
-  return (await listSaved(file)).map((saved) => saved.file);
+export async function storeCopies(file: string): Promise<Array<{ file: string; at: number }>> {
+  return (await listSaved(file)).map((saved) => ({ file: saved.file, at: saved.meta.at }));
 }
 
 type Known = { kind: string; version: number };

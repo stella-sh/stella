@@ -119,6 +119,7 @@ type SessionRow = {
   journalCursor: string | null;
   journalSeq: number | null;
   leaseEpoch: number | null;
+  erasedEpoch: number | null;
   dirty: number;
   tagDirty: number;
   attempts: number;
@@ -164,6 +165,7 @@ const SESSION_COLUMNS = `
   journal_cursor AS journalCursor,
   journal_seq AS journalSeq,
   lease_epoch AS leaseEpoch,
+  erased_epoch AS erasedEpoch,
   dirty,
   tag_dirty AS tagDirty,
   attempts,
@@ -198,9 +200,9 @@ class ClaudeSessionSyncRepo {
     this.statement(
         `INSERT INTO claude_session_sync_sessions (
            thread_id, session_id, conversation_id, engine, config_dir, cwd,
-           owner_scope, journal_cursor, journal_seq, lease_epoch, state, dirty,
+           owner_scope, journal_cursor, journal_seq, lease_epoch, erased_epoch, state, dirty,
            tag_dirty, resume_pending, attempts, next_attempt_at, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, 0, 0, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, 0, 0, ?, ?, ?)
          ON CONFLICT(thread_id, session_id) DO UPDATE SET
            conversation_id = excluded.conversation_id,
            engine = excluded.engine,
@@ -234,6 +236,7 @@ class ClaudeSessionSyncRepo {
         checkpoint.journalCursor ?? null,
         checkpoint.journalSeq ?? null,
         checkpoint.leaseEpoch ?? null,
+        checkpoint.erasedEpoch ?? null,
         now,
         now,
         now,
@@ -354,6 +357,15 @@ class ClaudeSessionSyncRepo {
           WHERE thread_id = ? AND session_id = ?`,
       )
       .run(error.slice(0, 2_000), now, row.threadId, row.sessionId);
+  }
+
+  forgetThread(threadId: string, now: number): void {
+    this.statement(
+        `UPDATE claude_session_sync_sessions
+            SET state = 'diverged', resume_pending = 0, last_error = 'erased', updated_at = ?
+          WHERE thread_id = ?`,
+      )
+      .run(now, threadId);
   }
 
   resumeScope(ownerScope: string, now: number): void {
@@ -629,6 +641,7 @@ export const createClaudeSessionSync = (options: {
     ...(row.journalCursor ? { journalCursor: row.journalCursor } : {}),
     ...(row.journalSeq !== null ? { journalSeq: row.journalSeq } : {}),
     ...(row.leaseEpoch !== null ? { leaseEpoch: row.leaseEpoch } : {}),
+    ...(row.erasedEpoch !== null ? { erasedEpoch: row.erasedEpoch } : {}),
   });
 
   const uploadChunk = async (args: {
@@ -1287,6 +1300,10 @@ export const createClaudeSessionSync = (options: {
     takeRestored,
     restoreForResume,
     prepareLocalResume,
+    forgetThread: (threadId) => {
+      writeCheckpoints();
+      repo.forgetThread(threadId, Date.now());
+    },
     consumeRestored: ({ threadId, sessionId }) => {
       try {
         repo.consumeRestored(threadId, sessionId);

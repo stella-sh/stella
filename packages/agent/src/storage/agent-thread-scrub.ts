@@ -19,7 +19,7 @@ import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 type Row = { id: number };
 type ConversationRow = { id: number; owner_conversation_id: number | null; owner_task_id: number | null };
 type EntryRow = { id: number; conversation_id: number; kind: string; head: number | null; record: string };
-type Revision = { document_id: number; seq: number; kind: "base" | "delta"; version: number; content: string };
+export type Revision = { document_id: number; seq: number; kind: "base" | "delta"; version: number; content: string };
 
 export type AgentThreadScrub = {
   threads: string[];
@@ -37,10 +37,10 @@ export type AgentThreadScrub = {
 const REPLY_ENTRY_KINDS = new Set([AssistantEntry.kind, ToolResultEntry.kind]);
 const USER = UserEntry.kind;
 const SYSTEM = SystemEntry.kind;
-const STELLA_AGENT_DOC = "stella.agent";
-const STELLA_AGENTS_DOC = "stella.agents";
+export const STELLA_AGENT_DOC = "stella.agent";
+export const STELLA_AGENTS_DOC = "stella.agents";
 
-const parse = (text: string): any => {
+export const parse = (text: string): any => {
   try {
     return JSON.parse(text);
   } catch {
@@ -50,7 +50,7 @@ const parse = (text: string): any => {
 
 const placeholders = (values: readonly unknown[]) => values.map(() => "?").join(", ");
 
-const materialize = (revisions: readonly Revision[]): unknown => {
+export const materialize = (revisions: readonly Revision[]): unknown => {
   let start = -1;
   for (let index = revisions.length - 1; index >= 0; index -= 1) {
     if (revisions[index]!.kind === "base") {
