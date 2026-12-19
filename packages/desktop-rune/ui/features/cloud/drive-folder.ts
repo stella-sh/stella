@@ -3,6 +3,7 @@ import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-typ
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import { backendClient } from "@/platform/backend/backend-client";
 import { translateNow } from "@/shared/i18n";
+import { readDriveLocalOnlyFiles } from "./drive-local-only";
 
 export type DrivePathKind = "file" | "folder" | "missing";
 
@@ -24,9 +25,14 @@ export const resolveDrivePathKind = (path: string, owner?: string | null): Promi
   const lookup = Promise.all([
     drive.call("drive.list", { prefix: path, limit: 1 }),
     drive.call("drive.list", { prefix: `${path}/`, limit: 1 }),
-  ]).then(([exact, under]): DrivePathKind =>
-    exact.files[0]?.path === path ? "file" : under.files.length > 0 ? "folder" : "missing",
-  );
+  ]).then(async ([exact, under]): Promise<DrivePathKind> => {
+    if (exact.files[0]?.path === path) return "file";
+    if (under.files.length > 0) return "folder";
+    // Too large for the plan: never in the cloud, but a file of the Drive all the same (it streams from its computer).
+    if (owner) return "missing";
+    const held = await readDriveLocalOnlyFiles();
+    return held.some((file) => file.path === path) ? "file" : held.some((file) => file.path.startsWith(`${path}/`)) ? "folder" : "missing";
+  });
   known.set(key, lookup);
   lookup.catch(() => known.delete(key));
   return lookup;
@@ -106,6 +112,13 @@ export const listDriveFolder = async (folder: string, owner: string | null): Pro
     const rest = last.startsWith(prefix) ? last.slice(prefix.length) : "";
     const slash = rest.indexOf("/");
     after = slash < 0 ? last : `${prefix}${rest.slice(0, slash + 1)}`;
+  }
+  // Files too large for the plan stay on the computer holding them; they are listed where they are all the same.
+  if (!owner) {
+    const listed = new Set(files.keys());
+    take((await readDriveLocalOnlyFiles())
+      .filter((file) => !listed.has(file.path))
+      .map((file) => ({ path: file.path, name: file.name, sizeBytes: file.sizeBytes, updatedAt: file.modifiedAt })));
   }
   const directories = [...folders].map(([name, modifiedAt]) => ({ name, path: `${prefix}${name}`, kind: "directory" as const, sizeBytes: 0, modifiedAt }));
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);

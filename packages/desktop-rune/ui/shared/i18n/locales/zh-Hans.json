@@ -5294,6 +5294,13 @@
       "viewMeta": "视图",
       "appMeta": "应用",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "仅在 {device} 上",
+      "localOnlyHereMeta": "仅在这台电脑上",
+      "localOnlyDevice": "另一台电脑",
+      "localOnlyTitle": "超出你套餐的 Drive 单文件上限 {limit}，因此不会上传。你的其他设备会在 {device} 开机时从它那里串流播放。",
+      "localOnlyTitleNoLimit": "超出你套餐的 Drive 单文件上限，因此不会上传。你的其他设备会在 {device} 开机时从它那里串流播放。",
+      "localOnlyHereTitle": "超出你套餐的 Drive 单文件上限 {limit}，因此不会上传。你的其他设备会在这台电脑开机时从这里串流播放。",
+      "localOnlyHereTitleNoLimit": "超出你套餐的 Drive 单文件上限，因此不会上传。你的其他设备会在这台电脑开机时从这里串流播放。",
       "deleteItem": "删除 {title}",
       "removeItem": "移除 {title}",
       "dropMediaOnly": "拖入图片、视频或音频文件。",
@@ -6597,6 +6604,11 @@
       "renamed": {
         "other": "{count} 个文件已以新名称放回，位于占用其原位置的文件旁边。"
       }
+    },
+    "localOnly": {
+      "noticeTitle": "文件太大，无法放入 Drive",
+      "notice": "{name} 超出你套餐的单文件上限 {limit}，因此留在这台电脑上。你的其他设备可以在这台电脑开机时从这里串流播放。",
+      "noticeNoLimit": "{name} 超出你套餐的单文件上限，因此留在这台电脑上。你的其他设备可以在这台电脑开机时从这里串流播放。"
     },
     "file": {
       "notBesideDocument": "此文件与该 Drive 文档不在同一文件夹中。",

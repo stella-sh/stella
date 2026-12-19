@@ -5379,6 +5379,13 @@
       "viewMeta": "Vue",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Uniquement sur {device}",
+      "localOnlyHereMeta": "Uniquement sur cet ordinateur",
+      "localOnlyDevice": "un autre ordinateur",
+      "localOnlyTitle": "Dépasse la limite de {limit} par fichier de votre forfait Drive : il n’est jamais envoyé. Vos autres appareils le lisent depuis {device} tant qu’il est allumé.",
+      "localOnlyTitleNoLimit": "Dépasse la limite par fichier de votre forfait Drive : il n’est jamais envoyé. Vos autres appareils le lisent depuis {device} tant qu’il est allumé.",
+      "localOnlyHereTitle": "Dépasse la limite de {limit} par fichier de votre forfait Drive : il n’est jamais envoyé. Vos autres appareils le lisent depuis cet ordinateur tant qu’il est allumé.",
+      "localOnlyHereTitleNoLimit": "Dépasse la limite par fichier de votre forfait Drive : il n’est jamais envoyé. Vos autres appareils le lisent depuis cet ordinateur tant qu’il est allumé.",
       "deleteItem": "Supprimer {title}",
       "removeItem": "Retirer {title}",
       "dropMediaOnly": "Déposez une image, une vidéo ou un fichier audio.",
@@ -6772,6 +6779,11 @@
         "many": "{count} fichiers ont été remis sous un nouveau nom, à côté du fichier qui avait pris leur place.",
         "other": "{count} fichiers ont été remis sous un nouveau nom, à côté du fichier qui avait pris leur place."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Trop volumineux pour votre Drive",
+      "notice": "{name} dépasse la limite de {limit} par fichier de votre forfait, il reste donc sur cet ordinateur. Vos autres appareils peuvent le lire depuis ici tant que cet ordinateur est allumé.",
+      "noticeNoLimit": "{name} dépasse la limite par fichier de votre forfait, il reste donc sur cet ordinateur. Vos autres appareils peuvent le lire depuis ici tant que cet ordinateur est allumé."
     },
     "file": {
       "notBesideDocument": "Ce fichier ne se trouve pas à côté du document Drive.",

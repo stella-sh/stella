@@ -42,7 +42,13 @@ import {
   isPersonFacingFile,
 } from "@stella/contracts/device-files";
 import { allowLinkedFileCopies } from "./linked-file-copies.js";
-import { linkedFile, liveFileUrl } from "../../linked-file.js";
+import { linkedFile, liveFileUrl, type LinkedFile } from "../../linked-file.js";
+import {
+  DRIVE_LOCAL_ONLY_MAX_BYTES,
+  DRIVE_LOCAL_ONLY_ROOT,
+  parseDriveLocalOnlyRecord,
+  type DriveLocalOnlyRecord,
+} from "@stella/contracts/drive-local-only";
 import { cloudFilePath } from "../../linked-cloud-file.js";
 import { driveListRange, driveListRangeSql } from "@stella/contracts/drive-list-range";
 import {
@@ -1569,7 +1575,7 @@ type WriteCandidate = { path: string; sizeBytes: number };
 
 type WriteVerdict = {
   accepted: WriteCandidate[];
-  skipped: Array<{ path: string; reason: string; full?: true }>;
+  skipped: Array<{ path: string; reason: string; full?: true; tooLarge?: true }>;
 };
 
 const cachedGetFile = (
@@ -1622,6 +1628,7 @@ const partitionWrite = (
     if (file.sizeBytes > quota.maxFileBytes) {
       skipped.push({
         path: file.path,
+        tooLarge: true,
         reason: `${file.path} is larger than the ${formatMb(quota.maxFileBytes)} per-file limit on your plan.`,
       });
       continue;
@@ -1666,6 +1673,12 @@ const partitionWrite = (
 const quotaExceeded = (message: string) =>
   new RpcError("FORBIDDEN", message, { reason: "quota_exceeded" });
 
+/** A refused write: over the plan's per-file limit is its own reason (it never fits, unlike a full Drive). */
+const writeRefused = (skip: WriteVerdict["skipped"][number] | undefined) =>
+  skip?.tooLarge
+    ? new RpcError("FORBIDDEN", skip.reason, { reason: "file_too_large" })
+    : quotaExceeded(skip?.reason ?? "Drive quota exceeded.");
+
 const sendableWithoutSaving = (contentType: string, sizeBytes: number): boolean =>
   contentType.toLowerCase().startsWith("image/") && sizeBytes <= ATTACHMENT_MAX_BYTES;
 
@@ -1700,7 +1713,7 @@ const prepareUpload = async (
     if (refused.full && args.sendWithoutSavingIfFull && sendableWithoutSaving(contentType, sizeBytes)) {
       return await prepareUnsavedUpload(ctx, { name: chatAttachmentDisplayName(path), sizeBytes, contentType });
     }
-    throw quotaExceeded(refused.reason);
+    throw writeRefused(refused);
   }
   const signer = signerOf(ctx);
   const uploadId = crypto.randomUUID();
@@ -2047,7 +2060,7 @@ const finalizeUpload = async (
   }
   const preflight = partitionWrite(ctx, [{ path, sizeBytes: stagedBytes }]);
   if (preflight.accepted.length === 0) {
-    refuse(quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded."));
+    refuse(writeRefused(preflight.skipped[0]));
   }
 
   const finalKey = `${await epochPrefix(ctx)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
@@ -2109,7 +2122,7 @@ const finalizeUpload = async (
     if (verdict.accepted.length === 0) {
       releaseCopy();
       retirePendingUpload(ctx, current, finishedAt);
-      return { refused: quotaExceeded(verdict.skipped[0]?.reason ?? "Drive quota exceeded.") };
+      return { refused: writeRefused(verdict.skipped[0]) };
     }
     if (existing) {
       ctx.db.run(
@@ -2176,7 +2189,7 @@ const prepareDirectPut = async (
   const path = normalizeDrivePath(args.path);
   const sizeBytes = Math.max(0, Math.floor(args.sizeBytes));
   const preflight = partitionWrite(ctx, [{ path, sizeBytes }]);
-  if (preflight.accepted.length === 0) throw quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded.");
+  if (preflight.accepted.length === 0) throw writeRefused(preflight.skipped[0]);
   const uploadId = `direct-${crypto.randomUUID()}`;
   const r2Key = `${await epochPrefix(ctx)}direct/${uploadId}/${path}`;
   admitNewKeys(ctx);
@@ -2235,7 +2248,7 @@ const commitDirectPut = (
     const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew, drive: ctx.drive }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
       releaseDebt();
-      return { refused: quotaExceeded(verdict.skipped[0]?.reason ?? "Drive quota exceeded.") };
+      return { refused: writeRefused(verdict.skipped[0]) };
     }
     if (existing) {
       ctx.db.run(
@@ -2423,7 +2436,12 @@ const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<Drive
   }
   const file = await readableFile(ctx, resolved);
   if (link && !file) return liveFileUrl(ctx, link);
-  if (!file) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
+  if (!file) {
+    // Over the plan's per-file limit: it never came up, and streams from the computer holding it.
+    const held = link ? null : await localOnlyFileUrl(ctx, resolved);
+    if (held) return held;
+    throw new RpcError("NOT_FOUND", "That file is not in your drive.");
+  }
   const signedAt = Math.floor(Date.now() / URL_SIGN_WINDOW_MS) * URL_SIGN_WINDOW_MS;
   return {
     path,
@@ -2435,6 +2453,64 @@ const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<Drive
     version: fileVersion(file.r2Key),
     ...(file.updatedAt !== undefined ? { updatedAt: file.updatedAt } : {}),
   };
+};
+
+// Each computer's list of Drive files too large for the plan (contracts/drive-local-only.ts), parsed once per
+// stored version: the R2 key changes with every write.
+const localOnlyRecordCache = new Map<string, DriveLocalOnlyRecord | null>();
+const LOCAL_ONLY_RECORDS_READ = 16;
+
+const localOnlyRecords = async (ctx: OwnerContext): Promise<DriveLocalOnlyRecord[]> => {
+  const rows = ctx.db.all<{ r2_key: string; size_bytes: number }>(
+    `SELECT r2_key, size_bytes FROM drive_files WHERE space = ? AND path >= ? AND path < ? ORDER BY updated_at DESC LIMIT ?`,
+    PERSONAL_DRIVE_SPACE,
+    `${DRIVE_LOCAL_ONLY_ROOT}/`,
+    `${DRIVE_LOCAL_ONLY_ROOT}0`,
+    LOCAL_ONLY_RECORDS_READ,
+  );
+  const records: DriveLocalOnlyRecord[] = [];
+  for (const row of rows) {
+    if (row.size_bytes > DRIVE_LOCAL_ONLY_MAX_BYTES) continue;
+    let record = localOnlyRecordCache.get(row.r2_key);
+    if (record === undefined) {
+      const object = await bucketOf(ctx).get(row.r2_key);
+      record = object ? parseDriveLocalOnlyRecord(await object.text()) : null;
+      localOnlyRecordCache.set(row.r2_key, record);
+      while (localOnlyRecordCache.size > 256) localOnlyRecordCache.delete(localOnlyRecordCache.keys().next().value!);
+    }
+    if (record) records.push(record);
+  }
+  return records;
+};
+
+/**
+ * A Drive path a computer holds back as over the plan's per-file limit: a live link to it on that computer (the relay
+ * linked files use; the computer checks its own grant), or why it can't open.
+ */
+const localOnlyFileUrl = async (ctx: OwnerContext, path: string): Promise<DriveFileUrl | null> => {
+  if (ctx.crew || isHiddenDrivePath(path)) return null;
+  const held: Array<{ record: DriveLocalOnlyRecord; link: LinkedFile | null }> = [];
+  for (const record of await localOnlyRecords(ctx)) {
+    const entry = record.files.find((file) => file.path === path);
+    if (!entry) continue;
+    const link = entry.linkedPath ? linkedFile(ctx.db, entry.linkedPath) : null;
+    const usable = link && link.device_id === record.deviceId && link.size_bytes === entry.sizeBytes && link.cloud_sha256 === null;
+    held.push({ record, link: usable ? link : null });
+  }
+  if (held.length === 0) return null;
+  const online = held.find((item) => item.link && ctx.host.isDeviceOnline(item.link.device_id));
+  if (online) return await liveFileUrl(ctx, online.link!);
+  const { record, link } = held[0]!;
+  const name = fileNameFromPath(path);
+  const deviceName =
+    (ctx.drive ? ctx.drive.devices.get(record.deviceId) : ctx.db.one<{ name: string | null }>("SELECT name FROM devices WHERE device_id = ?", record.deviceId)?.name)?.trim() ||
+    record.deviceName ||
+    "another computer";
+  const limit = record.limitBytes ? `the ${formatMb(record.limitBytes)}` : "the";
+  const why = `${name} is larger than ${limit} per-file limit on your plan, so it never uploads and stays on ${deviceName}`;
+  throw link
+    ? new RpcError("NOT_FOUND", `${why}. It opens from there while that computer is on, and it's offline right now.`, { reason: "linked_file_offline" })
+    : new RpcError("NOT_FOUND", `${why}. Open it on that computer.`, { reason: "drive_file_too_large" });
 };
 
 const FILE_URLS_MAX_PATHS = 64;

@@ -5364,6 +5364,13 @@
       "viewMeta": "Visualização",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Só em {device}",
+      "localOnlyHereMeta": "Só neste computador",
+      "localOnlyDevice": "outro computador",
+      "localOnlyTitle": "Passa do limite de {limit} por arquivo do seu plano no Drive, então nunca é enviado. Seus outros dispositivos o reproduzem de {device} enquanto estiver ligado.",
+      "localOnlyTitleNoLimit": "Passa do limite por arquivo do seu plano no Drive, então nunca é enviado. Seus outros dispositivos o reproduzem de {device} enquanto estiver ligado.",
+      "localOnlyHereTitle": "Passa do limite de {limit} por arquivo do seu plano no Drive, então nunca é enviado. Seus outros dispositivos o reproduzem daqui enquanto este computador estiver ligado.",
+      "localOnlyHereTitleNoLimit": "Passa do limite por arquivo do seu plano no Drive, então nunca é enviado. Seus outros dispositivos o reproduzem daqui enquanto este computador estiver ligado.",
       "deleteItem": "Excluir {title}",
       "removeItem": "Remover {title}",
       "dropMediaOnly": "Solte uma imagem, um vídeo ou um arquivo de áudio.",
@@ -6755,6 +6762,11 @@
         "many": "{count} arquivos foram restaurados com um novo nome, cada um ao lado do arquivo que ocupou o lugar dele.",
         "other": "{count} arquivos foram restaurados com um novo nome, cada um ao lado do arquivo que ocupou o lugar dele."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Grande demais para o seu Drive",
+      "notice": "{name} passa do limite de {limit} por arquivo do seu plano, então fica neste computador. Seus outros dispositivos podem reproduzi-lo daqui enquanto este computador estiver ligado.",
+      "noticeNoLimit": "{name} passa do limite por arquivo do seu plano, então fica neste computador. Seus outros dispositivos podem reproduzi-lo daqui enquanto este computador estiver ligado."
     },
     "file": {
       "notBesideDocument": "Este arquivo não está ao lado do documento do Drive.",

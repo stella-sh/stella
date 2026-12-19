@@ -5340,6 +5340,13 @@
       "viewMeta": "Weergave",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Alleen op {device}",
+      "localOnlyHereMeta": "Alleen op deze computer",
+      "localOnlyDevice": "een andere computer",
+      "localOnlyTitle": "Groter dan de limiet van {limit} per bestand in je Drive-abonnement, dus het wordt nooit geüpload. Je andere apparaten streamen het vanaf {device} zolang die aanstaat.",
+      "localOnlyTitleNoLimit": "Groter dan de limiet per bestand in je Drive-abonnement, dus het wordt nooit geüpload. Je andere apparaten streamen het vanaf {device} zolang die aanstaat.",
+      "localOnlyHereTitle": "Groter dan de limiet van {limit} per bestand in je Drive-abonnement, dus het wordt nooit geüpload. Je andere apparaten streamen het vanaf hier zolang deze computer aanstaat.",
+      "localOnlyHereTitleNoLimit": "Groter dan de limiet per bestand in je Drive-abonnement, dus het wordt nooit geüpload. Je andere apparaten streamen het vanaf hier zolang deze computer aanstaat.",
       "deleteItem": "{title} verwijderen",
       "removeItem": "{title} uit de lijst halen",
       "dropMediaOnly": "Zet hier een afbeelding, video of audiobestand neer.",
@@ -6688,6 +6695,11 @@
         "one": "{count} bestand is onder een nieuwe naam teruggezet, naast het bestand dat zijn plek had ingenomen.",
         "other": "{count} bestanden zijn onder een nieuwe naam teruggezet, naast de bestanden die hun plek hadden ingenomen."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Te groot voor je Drive",
+      "notice": "{name} is groter dan de limiet van {limit} per bestand in je abonnement en blijft dus op deze computer. Je andere apparaten kunnen het vanaf hier streamen zolang deze computer aanstaat.",
+      "noticeNoLimit": "{name} is groter dan de limiet per bestand in je abonnement en blijft dus op deze computer. Je andere apparaten kunnen het vanaf hier streamen zolang deze computer aanstaat."
     },
     "file": {
       "notBesideDocument": "Dit bestand staat niet naast het Drive-document.",

@@ -5340,6 +5340,13 @@
       "viewMeta": "Nézet",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Csak itt: {device}",
+      "localOnlyHereMeta": "Csak ezen a számítógépen",
+      "localOnlyDevice": "egy másik számítógép",
+      "localOnlyTitle": "Meghaladja a csomagod {limit} fájlonkénti Drive-korlátját, ezért sosem töltődik fel. A többi eszközöd innen játssza le: {device}, amíg be van kapcsolva.",
+      "localOnlyTitleNoLimit": "Meghaladja a csomagod fájlonkénti Drive-korlátját, ezért sosem töltődik fel. A többi eszközöd innen játssza le: {device}, amíg be van kapcsolva.",
+      "localOnlyHereTitle": "Meghaladja a csomagod {limit} fájlonkénti Drive-korlátját, ezért sosem töltődik fel. A többi eszközöd innen játssza le, amíg ez a számítógép be van kapcsolva.",
+      "localOnlyHereTitleNoLimit": "Meghaladja a csomagod fájlonkénti Drive-korlátját, ezért sosem töltődik fel. A többi eszközöd innen játssza le, amíg ez a számítógép be van kapcsolva.",
       "deleteItem": "Törlés: {title}",
       "removeItem": "Eltávolítás: {title}",
       "dropMediaOnly": "Húzz ide egy kép-, videó- vagy hangfájlt.",
@@ -6688,6 +6695,11 @@
         "one": "{count} fájl új néven került vissza, a helyére került fájl mellé.",
         "other": "{count} fájl új néven került vissza, a helyükre került fájl mellé."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Túl nagy a Drive-hoz",
+      "notice": "{name} meghaladja a csomagod {limit} fájlonkénti korlátját, ezért ezen a számítógépen marad. A többi eszközöd innen játszhatja le, amíg ez a számítógép be van kapcsolva.",
+      "noticeNoLimit": "{name} meghaladja a csomagod fájlonkénti korlátját, ezért ezen a számítógépen marad. A többi eszközöd innen játszhatja le, amíg ez a számítógép be van kapcsolva."
     },
     "file": {
       "notBesideDocument": "Ez a fájl nem a Drive-dokumentum mellett található.",

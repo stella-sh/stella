@@ -5340,6 +5340,13 @@
       "viewMeta": "Visning",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Bare på {device}",
+      "localOnlyHereMeta": "Bare på denne datamaskinen",
+      "localOnlyDevice": "en annen datamaskin",
+      "localOnlyTitle": "Over planens grense på {limit} per fil i Drive, så den lastes aldri opp. De andre enhetene dine strømmer den fra {device} mens den er på.",
+      "localOnlyTitleNoLimit": "Over planens grense per fil i Drive, så den lastes aldri opp. De andre enhetene dine strømmer den fra {device} mens den er på.",
+      "localOnlyHereTitle": "Over planens grense på {limit} per fil i Drive, så den lastes aldri opp. De andre enhetene dine strømmer den herfra mens denne datamaskinen er på.",
+      "localOnlyHereTitleNoLimit": "Over planens grense per fil i Drive, så den lastes aldri opp. De andre enhetene dine strømmer den herfra mens denne datamaskinen er på.",
       "deleteItem": "Slett {title}",
       "removeItem": "Fjern {title}",
       "dropMediaOnly": "Slipp en bilde-, video- eller lydfil.",
@@ -6688,6 +6695,11 @@
         "one": "{count} fil ble lagt tilbake med et nytt navn, ved siden av filen som hadde tatt plassen dens.",
         "other": "{count} filer ble lagt tilbake med nye navn, ved siden av filene som hadde tatt plassen deres."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "For stor for Drive",
+      "notice": "{name} er over planens grense på {limit} per fil, så den blir på denne datamaskinen. De andre enhetene dine kan strømme den herfra mens denne datamaskinen er på.",
+      "noticeNoLimit": "{name} er over planens grense per fil, så den blir på denne datamaskinen. De andre enhetene dine kan strømme den herfra mens denne datamaskinen er på."
     },
     "file": {
       "notBesideDocument": "Denne filen ligger ikke ved siden av Drive-dokumentet.",

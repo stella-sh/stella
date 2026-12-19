@@ -5294,6 +5294,13 @@
       "viewMeta": "뷰",
       "appMeta": "앱",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "{device}에만 있음",
+      "localOnlyHereMeta": "이 컴퓨터에만 있음",
+      "localOnlyDevice": "다른 컴퓨터",
+      "localOnlyTitle": "요금제의 Drive 파일당 한도 {limit}를 넘어 업로드되지 않습니다. 다른 기기는 {device}이(가) 켜져 있는 동안 거기서 스트리밍합니다.",
+      "localOnlyTitleNoLimit": "요금제의 Drive 파일당 한도를 넘어 업로드되지 않습니다. 다른 기기는 {device}이(가) 켜져 있는 동안 거기서 스트리밍합니다.",
+      "localOnlyHereTitle": "요금제의 Drive 파일당 한도 {limit}를 넘어 업로드되지 않습니다. 다른 기기는 이 컴퓨터가 켜져 있는 동안 여기서 스트리밍합니다.",
+      "localOnlyHereTitleNoLimit": "요금제의 Drive 파일당 한도를 넘어 업로드되지 않습니다. 다른 기기는 이 컴퓨터가 켜져 있는 동안 여기서 스트리밍합니다.",
       "deleteItem": "{title} 삭제",
       "removeItem": "{title} 제거",
       "dropMediaOnly": "이미지, 동영상 또는 오디오 파일을 놓으세요.",
@@ -6597,6 +6604,11 @@
       "renamed": {
         "other": "파일 {count}개는 원래 자리에 다른 파일이 있어, 그 옆에 새 이름으로 복원되었습니다."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Drive에 넣기에 너무 큼",
+      "notice": "{name}은(는) 요금제의 파일당 한도 {limit}를 넘어 이 컴퓨터에 남습니다. 다른 기기는 이 컴퓨터가 켜져 있는 동안 여기서 스트리밍할 수 있습니다.",
+      "noticeNoLimit": "{name}은(는) 요금제의 파일당 한도를 넘어 이 컴퓨터에 남습니다. 다른 기기는 이 컴퓨터가 켜져 있는 동안 여기서 스트리밍할 수 있습니다."
     },
     "file": {
       "notBesideDocument": "이 파일은 Drive 문서와 같은 위치에 있지 않습니다.",

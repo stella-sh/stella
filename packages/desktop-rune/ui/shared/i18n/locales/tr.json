@@ -5340,6 +5340,13 @@
       "viewMeta": "Görünüm",
       "appMeta": "Uygulama",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Yalnızca {device} üzerinde",
+      "localOnlyHereMeta": "Yalnızca bu bilgisayarda",
+      "localOnlyDevice": "başka bir bilgisayar",
+      "localOnlyTitle": "Planının dosya başına {limit} Drive sınırını aşıyor, bu yüzden hiç yüklenmez. Diğer cihazların onu açık olduğu sürece {device} üzerinden oynatır.",
+      "localOnlyTitleNoLimit": "Planının dosya başına Drive sınırını aşıyor, bu yüzden hiç yüklenmez. Diğer cihazların onu açık olduğu sürece {device} üzerinden oynatır.",
+      "localOnlyHereTitle": "Planının dosya başına {limit} Drive sınırını aşıyor, bu yüzden hiç yüklenmez. Diğer cihazların onu bu bilgisayar açık olduğu sürece buradan oynatır.",
+      "localOnlyHereTitleNoLimit": "Planının dosya başına Drive sınırını aşıyor, bu yüzden hiç yüklenmez. Diğer cihazların onu bu bilgisayar açık olduğu sürece buradan oynatır.",
       "deleteItem": "Sil: {title}",
       "removeItem": "Kaldır: {title}",
       "dropMediaOnly": "Bir görsel, video veya ses dosyası bırak.",
@@ -6688,6 +6695,11 @@
         "one": "{count} dosya, yerini alan dosyanın yanına yeni bir adla geri kondu.",
         "other": "{count} dosya, yerlerini alan dosyanın yanına yeni bir adla geri kondu."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Drive için çok büyük",
+      "notice": "{name}, planının dosya başına {limit} sınırını aşıyor, bu yüzden bu bilgisayarda kalıyor. Diğer cihazların onu bu bilgisayar açık olduğu sürece buradan oynatabilir.",
+      "noticeNoLimit": "{name}, planının dosya başına sınırını aşıyor, bu yüzden bu bilgisayarda kalıyor. Diğer cihazların onu bu bilgisayar açık olduğu sürece buradan oynatabilir."
     },
     "file": {
       "notBesideDocument": "Bu dosya Drive belgesinin yanında değil.",

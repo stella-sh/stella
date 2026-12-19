@@ -3,7 +3,7 @@ import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { TOOL_RESULT_SANITIZED } from "./safety.js";
 import type { ToolContext, ToolResult } from "./types.js";
 import { TOOL_RESULT_SHELL_CHANNELS } from "./types.js";
-import { prepareDriveFiles, recoverDriveFiles } from "../drive-sync/drive-access.js";
+import { noteTooLargeDriveFiles, prepareDriveFiles, recoverDriveFiles } from "../drive-sync/drive-access.js";
 
 type ValidateToolArgumentsFn =
   (typeof import("@earendil-works/pi-ai/utils/validation"))["validateToolArguments"];
@@ -155,9 +155,11 @@ export const runToolCallPipeline = async (
 
   // Drive files kept online only that this call names come down first; ones it still ran into are fetched after.
   const drivePrepared = await prepareDriveFiles(call.toolName, effectiveArgs).catch(() => null);
+  const startedAt = Date.now();
   let toolResult = await call.execute(effectiveArgs);
   const driveRecovered = await recoverDriveFiles(call.toolName, effectiveArgs, toolResultText(toolResult)).catch(() => null);
-  const driveNote = [drivePrepared, driveRecovered].filter(Boolean).join("\n");
+  const driveTooLarge = await noteTooLargeDriveFiles(startedAt).catch(() => null);
+  const driveNote = [drivePrepared, driveRecovered, driveTooLarge].filter(Boolean).join("\n");
   if (driveNote) toolResult = withNote(toolResult, driveNote);
 
   if (call.hookEmitter) {

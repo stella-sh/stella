@@ -5340,6 +5340,13 @@
       "viewMeta": "Ansicht",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Nur auf {device}",
+      "localOnlyHereMeta": "Nur auf diesem Computer",
+      "localOnlyDevice": "einem anderen Computer",
+      "localOnlyTitle": "Über dem Limit deines Tarifs von {limit} pro Datei im Drive, daher wird sie nie hochgeladen. Deine anderen Geräte streamen sie von {device}, solange er eingeschaltet ist.",
+      "localOnlyTitleNoLimit": "Über dem Limit deines Tarifs pro Datei im Drive, daher wird sie nie hochgeladen. Deine anderen Geräte streamen sie von {device}, solange er eingeschaltet ist.",
+      "localOnlyHereTitle": "Über dem Limit deines Tarifs von {limit} pro Datei im Drive, daher wird sie nie hochgeladen. Deine anderen Geräte streamen sie von hier, solange dieser Computer eingeschaltet ist.",
+      "localOnlyHereTitleNoLimit": "Über dem Limit deines Tarifs pro Datei im Drive, daher wird sie nie hochgeladen. Deine anderen Geräte streamen sie von hier, solange dieser Computer eingeschaltet ist.",
       "deleteItem": "{title} löschen",
       "removeItem": "{title} entfernen",
       "dropMediaOnly": "Lege ein Bild, ein Video oder eine Audiodatei hier ab.",
@@ -6688,6 +6695,11 @@
         "one": "{count} Datei wurde unter neuem Namen wiederhergestellt, neben der Datei, die ihren Platz eingenommen hat.",
         "other": "{count} Dateien wurden unter neuem Namen wiederhergestellt, neben den Dateien, die ihren Platz eingenommen haben."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Zu groß für dein Drive",
+      "notice": "{name} liegt über dem Limit deines Tarifs von {limit} pro Datei und bleibt daher auf diesem Computer. Deine anderen Geräte können sie von hier streamen, solange dieser Computer eingeschaltet ist.",
+      "noticeNoLimit": "{name} liegt über dem Limit deines Tarifs pro Datei und bleibt daher auf diesem Computer. Deine anderen Geräte können sie von hier streamen, solange dieser Computer eingeschaltet ist."
     },
     "file": {
       "notBesideDocument": "Diese Datei liegt nicht neben dem Drive-Dokument.",

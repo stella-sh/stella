@@ -1,6 +1,11 @@
 import { useContext, useEffect, useState } from "react";
 import { DisplayFileSourceContext, DriveConnectionError } from "./display-file-source";
 import { translateNow } from "@/shared/i18n";
+import { BackendRequestError } from "@stella/contracts/backend/client";
+
+// The Drive's own sentence says why better than a generic failure: a file kept on a computer that is offline, or too
+// large for the plan and only on another computer.
+const SAYS_WHY = new Set(["linked_file_offline", "drive_file_too_large"]);
 import { localMediaUrl } from "./local-media-url";
 import { useLocalMediaFailure, type LocalMediaNoun } from "./use-local-media-failure";
 
@@ -36,7 +41,9 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
       },
       (caught: unknown) => {
         if (live) {
-          const failure = caught instanceof DriveConnectionError ? caught.message : translateNow("shell.display.media.couldntLoad", { name: filenameOf(filePath) });
+          const failure = caught instanceof DriveConnectionError || (caught instanceof BackendRequestError && SAYS_WHY.has(caught.reason ?? ""))
+            ? caught.message
+            : translateNow("shell.display.media.couldntLoad", { name: filenameOf(filePath) });
           setResolved({ key, url: null, failure });
         }
       },

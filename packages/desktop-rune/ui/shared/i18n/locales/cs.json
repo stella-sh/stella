@@ -5432,6 +5432,13 @@
       "viewMeta": "Zobrazení",
       "appMeta": "Aplikace",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Jen na {device}",
+      "localOnlyHereMeta": "Jen na tomto počítači",
+      "localOnlyDevice": "jiný počítač",
+      "localOnlyTitle": "Překračuje limit {limit} na soubor ve vašem tarifu Drive, takže se nikdy nenahraje. Ostatní zařízení ho přehrávají z {device}, dokud je zapnutý.",
+      "localOnlyTitleNoLimit": "Překračuje limit na soubor ve vašem tarifu Drive, takže se nikdy nenahraje. Ostatní zařízení ho přehrávají z {device}, dokud je zapnutý.",
+      "localOnlyHereTitle": "Překračuje limit {limit} na soubor ve vašem tarifu Drive, takže se nikdy nenahraje. Ostatní zařízení ho přehrávají odsud, dokud je tento počítač zapnutý.",
+      "localOnlyHereTitleNoLimit": "Překračuje limit na soubor ve vašem tarifu Drive, takže se nikdy nenahraje. Ostatní zařízení ho přehrávají odsud, dokud je tento počítač zapnutý.",
       "deleteItem": "Smazat {title}",
       "removeItem": "Odebrat {title}",
       "dropMediaOnly": "Přetáhněte sem obrázek, video nebo zvukový soubor.",
@@ -6870,6 +6877,11 @@
         "many": "{count} souboru bylo vráceno pod novým názvem vedle souborů, které zaujaly jejich místo.",
         "other": "{count} souborů bylo vráceno pod novým názvem vedle souborů, které zaujaly jejich místo."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Příliš velký pro váš Drive",
+      "notice": "{name} překračuje limit {limit} na soubor ve vašem tarifu, takže zůstává na tomto počítači. Ostatní zařízení ho mohou přehrávat odsud, dokud je tento počítač zapnutý.",
+      "noticeNoLimit": "{name} překračuje limit na soubor ve vašem tarifu, takže zůstává na tomto počítači. Ostatní zařízení ho mohou přehrávat odsud, dokud je tento počítač zapnutý."
     },
     "file": {
       "notBesideDocument": "Tento soubor není uložen vedle dokumentu na Drive.",

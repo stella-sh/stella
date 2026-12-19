@@ -5364,6 +5364,13 @@
       "viewMeta": "Vista",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Solo en {device}",
+      "localOnlyHereMeta": "Solo en este ordenador",
+      "localOnlyDevice": "otro ordenador",
+      "localOnlyTitle": "Supera el límite por archivo de {limit} de tu plan en Drive, así que nunca se sube. Tus otros dispositivos la reproducen desde {device} mientras esté encendido.",
+      "localOnlyTitleNoLimit": "Supera el límite por archivo de tu plan en Drive, así que nunca se sube. Tus otros dispositivos la reproducen desde {device} mientras esté encendido.",
+      "localOnlyHereTitle": "Supera el límite por archivo de {limit} de tu plan en Drive, así que nunca se sube. Tus otros dispositivos la reproducen desde aquí mientras este ordenador esté encendido.",
+      "localOnlyHereTitleNoLimit": "Supera el límite por archivo de tu plan en Drive, así que nunca se sube. Tus otros dispositivos la reproducen desde aquí mientras este ordenador esté encendido.",
       "deleteItem": "Eliminar {title}",
       "removeItem": "Quitar {title}",
       "dropMediaOnly": "Suelta una imagen, un vídeo o un archivo de audio.",
@@ -6755,6 +6762,11 @@
         "many": "{count} archivos se restauraron con un nombre nuevo, cada uno junto al archivo que ocupó su lugar.",
         "other": "{count} archivos se restauraron con un nombre nuevo, cada uno junto al archivo que ocupó su lugar."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Demasiado grande para tu Drive",
+      "notice": "{name} supera el límite por archivo de {limit} de tu plan, así que se queda en este ordenador. Tus otros dispositivos pueden reproducirlo desde aquí mientras este ordenador esté encendido.",
+      "noticeNoLimit": "{name} supera el límite por archivo de tu plan, así que se queda en este ordenador. Tus otros dispositivos pueden reproducirlo desde aquí mientras este ordenador esté encendido."
     },
     "file": {
       "notBesideDocument": "Este archivo no está junto al documento de Drive.",

@@ -5294,6 +5294,13 @@
       "viewMeta": "Chế độ xem",
       "appMeta": "Ứng dụng",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Chỉ trên {device}",
+      "localOnlyHereMeta": "Chỉ trên máy tính này",
+      "localOnlyDevice": "máy tính khác",
+      "localOnlyTitle": "Vượt giới hạn {limit} mỗi tệp của gói Drive, nên không bao giờ được tải lên. Các thiết bị khác của bạn phát trực tuyến từ {device} khi máy đang bật.",
+      "localOnlyTitleNoLimit": "Vượt giới hạn mỗi tệp của gói Drive, nên không bao giờ được tải lên. Các thiết bị khác của bạn phát trực tuyến từ {device} khi máy đang bật.",
+      "localOnlyHereTitle": "Vượt giới hạn {limit} mỗi tệp của gói Drive, nên không bao giờ được tải lên. Các thiết bị khác của bạn phát trực tuyến từ đây khi máy tính này đang bật.",
+      "localOnlyHereTitleNoLimit": "Vượt giới hạn mỗi tệp của gói Drive, nên không bao giờ được tải lên. Các thiết bị khác của bạn phát trực tuyến từ đây khi máy tính này đang bật.",
       "deleteItem": "Xóa {title}",
       "removeItem": "Gỡ {title}",
       "dropMediaOnly": "Thả tệp hình ảnh, video hoặc âm thanh vào.",
@@ -6597,6 +6604,11 @@
       "renamed": {
         "other": "{count} tệp đã được đưa trở lại với tên mới, nằm cạnh tệp đã chiếm chỗ của nó."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Quá lớn cho Drive của bạn",
+      "notice": "{name} vượt giới hạn {limit} mỗi tệp của gói, nên ở lại trên máy tính này. Các thiết bị khác của bạn có thể phát trực tuyến từ đây khi máy tính này đang bật.",
+      "noticeNoLimit": "{name} vượt giới hạn mỗi tệp của gói, nên ở lại trên máy tính này. Các thiết bị khác của bạn có thể phát trực tuyến từ đây khi máy tính này đang bật."
     },
     "file": {
       "notBesideDocument": "Tệp này không nằm cùng thư mục với tài liệu Drive.",

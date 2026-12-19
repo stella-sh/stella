@@ -5340,6 +5340,13 @@
       "viewMeta": "Vy",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Bara på {device}",
+      "localOnlyHereMeta": "Bara på den här datorn",
+      "localOnlyDevice": "en annan dator",
+      "localOnlyTitle": "Över planens gräns på {limit} per fil i Drive, så den laddas aldrig upp. Dina andra enheter strömmar den från {device} medan den är på.",
+      "localOnlyTitleNoLimit": "Över planens gräns per fil i Drive, så den laddas aldrig upp. Dina andra enheter strömmar den från {device} medan den är på.",
+      "localOnlyHereTitle": "Över planens gräns på {limit} per fil i Drive, så den laddas aldrig upp. Dina andra enheter strömmar den härifrån medan den här datorn är på.",
+      "localOnlyHereTitleNoLimit": "Över planens gräns per fil i Drive, så den laddas aldrig upp. Dina andra enheter strömmar den härifrån medan den här datorn är på.",
       "deleteItem": "Radera {title}",
       "removeItem": "Ta bort {title}",
       "dropMediaOnly": "Släpp en bild-, video- eller ljudfil.",
@@ -6688,6 +6695,11 @@
         "one": "{count} fil lades tillbaka under ett nytt namn, bredvid filen som hade tagit dess plats.",
         "other": "{count} filer lades tillbaka under nya namn, bredvid filerna som hade tagit deras plats."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "För stor för din Drive",
+      "notice": "{name} är över planens gräns på {limit} per fil, så den stannar på den här datorn. Dina andra enheter kan strömma den härifrån medan den här datorn är på.",
+      "noticeNoLimit": "{name} är över planens gräns per fil, så den stannar på den här datorn. Dina andra enheter kan strömma den härifrån medan den här datorn är på."
     },
     "file": {
       "notBesideDocument": "Den här filen ligger inte bredvid Drive-dokumentet.",

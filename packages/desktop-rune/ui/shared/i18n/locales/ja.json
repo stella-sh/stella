@@ -5294,6 +5294,13 @@
       "viewMeta": "ビュー",
       "appMeta": "アプリ",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "{device} のみ",
+      "localOnlyHereMeta": "このコンピュータのみ",
+      "localOnlyDevice": "別のコンピュータ",
+      "localOnlyTitle": "プランの Drive のファイルごとの上限 {limit} を超えているため、アップロードされません。ほかのデバイスは {device} がオンの間、そこからストリーミングします。",
+      "localOnlyTitleNoLimit": "プランの Drive のファイルごとの上限を超えているため、アップロードされません。ほかのデバイスは {device} がオンの間、そこからストリーミングします。",
+      "localOnlyHereTitle": "プランの Drive のファイルごとの上限 {limit} を超えているため、アップロードされません。ほかのデバイスはこのコンピュータがオンの間、ここからストリーミングします。",
+      "localOnlyHereTitleNoLimit": "プランの Drive のファイルごとの上限を超えているため、アップロードされません。ほかのデバイスはこのコンピュータがオンの間、ここからストリーミングします。",
       "deleteItem": "{title} を削除",
       "removeItem": "{title} を取り除く",
       "dropMediaOnly": "画像、動画、または音声ファイルをドロップしてください。",
@@ -6597,6 +6604,11 @@
       "renamed": {
         "other": "{count} 件のファイルは、元の場所に別のファイルがあったため、その隣に新しい名前で戻しました。"
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Drive には大きすぎます",
+      "notice": "{name} はプランのファイルごとの上限 {limit} を超えているため、このコンピュータに残ります。ほかのデバイスはこのコンピュータがオンの間、ここからストリーミングできます。",
+      "noticeNoLimit": "{name} はプランのファイルごとの上限を超えているため、このコンピュータに残ります。ほかのデバイスはこのコンピュータがオンの間、ここからストリーミングできます。"
     },
     "file": {
       "notBesideDocument": "このファイルは Drive ドキュメントと同じ場所にありません。",

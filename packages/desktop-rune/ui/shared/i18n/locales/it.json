@@ -5361,6 +5361,13 @@
       "viewMeta": "Vista",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Solo su {device}",
+      "localOnlyHereMeta": "Solo su questo computer",
+      "localOnlyDevice": "un altro computer",
+      "localOnlyTitle": "Supera il limite di {limit} per file del tuo piano Drive, quindi non viene mai caricato. Gli altri tuoi dispositivi lo riproducono da {device} finché è acceso.",
+      "localOnlyTitleNoLimit": "Supera il limite per file del tuo piano Drive, quindi non viene mai caricato. Gli altri tuoi dispositivi lo riproducono da {device} finché è acceso.",
+      "localOnlyHereTitle": "Supera il limite di {limit} per file del tuo piano Drive, quindi non viene mai caricato. Gli altri tuoi dispositivi lo riproducono da qui finché questo computer è acceso.",
+      "localOnlyHereTitleNoLimit": "Supera il limite per file del tuo piano Drive, quindi non viene mai caricato. Gli altri tuoi dispositivi lo riproducono da qui finché questo computer è acceso.",
       "deleteItem": "Elimina {title}",
       "removeItem": "Rimuovi {title}",
       "dropMediaOnly": "Trascina qui un'immagine, un video o un file audio.",
@@ -6752,6 +6759,11 @@
         "many": "{count} file sono stati ripristinati con un nuovo nome, ciascuno accanto al file che ne ha preso il posto.",
         "other": "{count} file sono stati ripristinati con un nuovo nome, ciascuno accanto al file che ne ha preso il posto."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Troppo grande per il tuo Drive",
+      "notice": "{name} supera il limite di {limit} per file del tuo piano, quindi resta su questo computer. Gli altri tuoi dispositivi possono riprodurlo da qui finché questo computer è acceso.",
+      "noticeNoLimit": "{name} supera il limite per file del tuo piano, quindi resta su questo computer. Gli altri tuoi dispositivi possono riprodurlo da qui finché questo computer è acceso."
     },
     "file": {
       "notBesideDocument": "Questo file non si trova accanto al documento di Drive.",

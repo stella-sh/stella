@@ -12,6 +12,7 @@ import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conve
 import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { getDeviceIdOrNull } from "@/platform/desktop/device-id";
+import { useDriveLocalOnlyFiles, type DriveLocalOnlyEntry } from "@/features/cloud/drive-local-only";
 import { cloudDriveEntry } from "./derive-conversation-files";
 import { useFileEntries, type FileEntry } from "./files-index";
 import { displayTabKindForPayload } from "./payload-kind";
@@ -32,6 +33,8 @@ export type DriveWorkEntry = {
   contentType: string;
   createdAt: number;
   payload: DisplayTabPayload;
+  /** Too large for the plan: never uploaded, it stays on the computer named (streamed from there elsewhere). */
+  localOnly?: DriveLocalOnlyEntry;
 };
 
 export type WorkFileEntry = FileEntry | DriveWorkEntry;
@@ -65,6 +68,31 @@ const driveWorkEntries = (files: readonly DriveFile[]): DriveWorkEntry[] => {
     };
   });
   driveWorkEntriesCache.set(files, computed);
+  return computed;
+};
+
+const localOnlyEntriesCache = new WeakMap<readonly DriveLocalOnlyEntry[], DriveWorkEntry[]>();
+
+const localOnlyWorkEntries = (files: readonly DriveLocalOnlyEntry[]): DriveWorkEntry[] => {
+  const cached = localOnlyEntriesCache.get(files);
+  if (cached) return cached;
+  const computed = files.map((file) => {
+    const conversationEntry = cloudDriveEntry({ path: file.path, name: file.name, sizeBytes: file.sizeBytes, contentType: file.contentType }, file.modifiedAt);
+    const payload = { ...conversationEntry.payload, cloudDrivePath: file.path } as DisplayTabPayload;
+    return {
+      source: "drive" as const,
+      id: `drive-file:${file.path}`,
+      kind: displayTabKindForPayload(payload),
+      title: file.name,
+      filePath: file.path,
+      folder: driveFolderOf(file.path),
+      contentType: file.contentType,
+      createdAt: file.modifiedAt,
+      payload,
+      localOnly: file,
+    };
+  });
+  localOnlyEntriesCache.set(files, computed);
   return computed;
 };
 
@@ -198,11 +226,19 @@ const drivePathOfLocal = (filePath: string | undefined, root: string | null): st
   return filePath.slice(root.length + 1).split(/[\\/]/u).join("/");
 };
 
-const mergeEntries = (localEntries: readonly FileEntry[], driveFiles: readonly DriveFile[], ownCopyFolders: ReadonlySet<string>): readonly WorkFileEntry[] => {
-  const drive = driveFiles.length === 0 ? [] : driveWorkEntries(driveFiles).filter((entry) => {
+const mergeEntries = (
+  localEntries: readonly FileEntry[],
+  driveFiles: readonly DriveFile[],
+  ownCopyFolders: ReadonlySet<string>,
+  localOnly: readonly DriveLocalOnlyEntry[] = [],
+): readonly WorkFileEntry[] => {
+  const listed = driveFiles.length === 0 ? [] : driveWorkEntries(driveFiles).filter((entry) => {
     const folder = deviceFileCopyDigestFolderOf(entry.filePath);
     return !(folder && ownCopyFolders.has(folder));
   });
+  const inCloud = new Set(listed.map((entry) => entry.filePath));
+  const held = localOnly.length === 0 ? [] : localOnlyWorkEntries(localOnly).filter((entry) => !inCloud.has(entry.filePath));
+  const drive = held.length === 0 ? listed : [...listed, ...held].sort((a, b) => b.createdAt - a.createdAt);
   const inDrive = new Set(drive.map((entry) => entry.filePath));
   // This account's Drive files the list already has: the Drive's own entries, and ones opened as Drive files (all
   // there is offline, before the Drive's list loads).
@@ -230,11 +266,12 @@ export function useWorkFileEntriesForSearch(searching: boolean): { entries: read
   const searchDriveFiles = useSearchDriveFiles(driveFiles, searching);
   const hasDeviceCopies = useMemo(() => searchDriveFiles.some((file) => deviceFileCopyDigestFolderOf(file.path) !== null), [searchDriveFiles]);
   const ownCopyFolders = useOwnCopyFolders(localEntries, hasDeviceCopies);
+  const localOnly = useDriveLocalOnlyFiles(isCloudConversationReady && !localOwner);
 
-  const entries = useMemo(() => mergeEntries(localEntries, driveFiles, ownCopyFolders), [driveFiles, localEntries, ownCopyFolders]);
+  const entries = useMemo(() => mergeEntries(localEntries, driveFiles, ownCopyFolders, localOnly), [driveFiles, localEntries, localOnly, ownCopyFolders]);
   const searchEntries = useMemo(
-    () => (searchDriveFiles === driveFiles ? entries : mergeEntries(localEntries, searchDriveFiles, ownCopyFolders)),
-    [driveFiles, entries, localEntries, ownCopyFolders, searchDriveFiles],
+    () => (searchDriveFiles === driveFiles ? entries : mergeEntries(localEntries, searchDriveFiles, ownCopyFolders, localOnly)),
+    [driveFiles, entries, localEntries, localOnly, ownCopyFolders, searchDriveFiles],
   );
   return { entries, searchEntries };
 }

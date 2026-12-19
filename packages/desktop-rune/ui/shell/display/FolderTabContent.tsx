@@ -16,7 +16,8 @@ import { derive, fixed, look, mixOklch, useTokens, type Tokens, fontSize, radius
 import { PreviewProblem } from "./preview-states";
 import { listDriveFolder } from "@/features/cloud/drive-folder";
 import { folderKeepPath, keepMenuItem, setDriveKept, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
-import { KeepStateMark } from "@/features/cloud/DriveKeepMark";
+import { KeepStateMark, LocalOnlyMark, localOnlyTitle } from "@/features/cloud/DriveKeepMark";
+import { useDriveLocalOnlyFile } from "@/features/cloud/drive-local-only";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
 import { driveSaveMenuItem } from "@/features/cloud/drive-save";
@@ -180,6 +181,15 @@ const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: F
   return { onPress, remove, onContextMenu, keepState: keepOn ? keep.get(keepPathOf(entry)) : undefined };
 };
 
+/** The mark of a Drive file too large for the plan: which computer it is on, and why. */
+const HeldMark = memo(function HeldMark({ entry, source, size }: { entry: FolderEntry; source: ThumbSource; size?: number }) {
+  const tr = useT();
+  const held = useDriveLocalOnlyFile(source.drive && source.owner === null && entry.kind !== "directory" ? entry.path : null);
+  if (!held) return null;
+  const where = held.here ? tr("shell.files.localOnlyHereMeta") : tr("shell.files.localOnlyMeta", { device: held.deviceName || tr("shell.files.localOnlyDevice") });
+  return <LocalOnlyMark label={`${where}. ${localOnlyTitle(tr, held)}`} {...(size ? { size } : {})} />;
+});
+
 const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete, edits }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void; edits?: EntryEdits }) {
   const t = useTokens();
   const tr = useT();
@@ -221,6 +231,7 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
           </text>
         )}
         <KeepStateMark state={keepState} folder={entry.kind === "directory"} />
+        <HeldMark entry={entry} source={source} />
         <text {...FOLDER_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
           {entry.kind === "directory" ? "" : formatSize(entry.sizeBytes)}
         </text>
@@ -273,6 +284,7 @@ const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpe
             </text>
           )}
           <KeepStateMark state={keepState} size={12} />
+          <HeldMark entry={entry} source={source} size={12} />
           <text {...TILE_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
             {formatSize(entry.sizeBytes)}
           </text>

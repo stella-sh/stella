@@ -5294,6 +5294,13 @@
       "viewMeta": "Tampilan",
       "appMeta": "Aplikasi",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Hanya di {device}",
+      "localOnlyHereMeta": "Hanya di komputer ini",
+      "localOnlyDevice": "komputer lain",
+      "localOnlyTitle": "Melebihi batas {limit} per file di paket Drive kamu, jadi tidak pernah diunggah. Perangkat lain kamu memutarnya dari {device} selama menyala.",
+      "localOnlyTitleNoLimit": "Melebihi batas per file di paket Drive kamu, jadi tidak pernah diunggah. Perangkat lain kamu memutarnya dari {device} selama menyala.",
+      "localOnlyHereTitle": "Melebihi batas {limit} per file di paket Drive kamu, jadi tidak pernah diunggah. Perangkat lain kamu memutarnya dari sini selama komputer ini menyala.",
+      "localOnlyHereTitleNoLimit": "Melebihi batas per file di paket Drive kamu, jadi tidak pernah diunggah. Perangkat lain kamu memutarnya dari sini selama komputer ini menyala.",
       "deleteItem": "Hapus {title}",
       "removeItem": "Hapus {title}",
       "dropMediaOnly": "Letakkan file gambar, video, atau audio.",
@@ -6597,6 +6604,11 @@
       "renamed": {
         "other": "{count} file dikembalikan dengan nama baru, di samping file yang menggantikannya."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Terlalu besar untuk Drive kamu",
+      "notice": "{name} melebihi batas {limit} per file di paket kamu, jadi tetap di komputer ini. Perangkat lain kamu bisa memutarnya dari sini selama komputer ini menyala.",
+      "noticeNoLimit": "{name} melebihi batas per file di paket kamu, jadi tetap di komputer ini. Perangkat lain kamu bisa memutarnya dari sini selama komputer ini menyala."
     },
     "file": {
       "notBesideDocument": "File ini tidak berada di samping dokumen Drive.",

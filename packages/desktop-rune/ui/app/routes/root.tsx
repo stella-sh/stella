@@ -28,6 +28,7 @@ import { AppSourceNotifications } from "../../features/app-source/AppSourceNotif
 import { EmailNotifications } from "@/features/email/EmailNotifications";
 import { MeetingTranscriber } from "@/features/meetings/MeetingTranscriber";
 import { MemorySyncNotifications } from "@/features/cloud/MemorySyncNotifications";
+import { DriveLocalOnlyNotifications } from "@/features/cloud/DriveLocalOnlyNotifications";
 import { SavedValuesNotifications } from "@/features/saved-values/SavedValuesNotifications";
 import { useDisplayPayloadRouting } from "@/shell/root-chrome/use-display-payload-routing";
 import { useLastLocationRestore } from "../../shell/root-chrome/use-last-location-restore";
@@ -586,6 +587,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
       <EmailNotifications />
       <MeetingTranscriber />
       <MemorySyncNotifications />
+      <DriveLocalOnlyNotifications />
       <SavedValuesNotifications />
       <ScheduleZoneReporter />
       {platformCapabilities.phoneAccess ? <MobileActivityNotificationsBridge /> : null}

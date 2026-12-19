@@ -23,6 +23,8 @@ import type { DriveKeepSnapshot, DriveKeepState } from "@stella/contracts/drive-
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
+import { isDriveFileTooLargeError } from "@stella/contracts/drive-local-only";
+import { createTooLarge } from "./drive-too-large.js";
 import { forkDelayedCall } from "../runner/cloud-effect-runtime.js";
 import { registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
 
@@ -88,6 +90,11 @@ export type DriveOnDemand = {
   keepState: (paths: string[]) => DriveKeepSnapshot;
   /** Gives the space of these files back now, leaving placeholders (only files the Drive holds unchanged). */
   freeUp: (paths: string[]) => Promise<{ freed: number; bytes: number }>;
+  /**
+   * Drive files written since then that are over the plan's per-file limit: they never upload and stay on this computer
+   * (other devices stream them from here while it is online).
+   */
+  tooLargeSince?: (sinceMs: number) => Promise<Array<{ path: string; sizeBytes: number; limitBytes: number | null }>>;
 };
 
 const LIST_PAGE = 1_000;
@@ -291,6 +298,9 @@ export const startDriveSync = (deps: {
   stellaDataDir: string;
   deviceName: string;
   getAuth: () => DriveSyncAuth | null;
+  /** This computer's device id and how a sign-in names its owner: files too large for the plan stream from here. */
+  deviceId?: string;
+  ownerScopeOf?: (token: string) => string | null;
   /** False keeps every Drive file downloaded on this computer (the behaviour before on-demand files). */
   onDemand?: boolean;
   onLog?: (event: string, fields: Record<string, unknown>) => void;
@@ -300,6 +310,15 @@ export const startDriveSync = (deps: {
   const tmpDir = path.join(stateDir, "tmp");
   const parkedDir = path.join(stateDir, "parked");
   const log = (event: string, fields: Record<string, unknown> = {}) => deps.onLog?.(event, fields);
+  const tooLarge = createTooLarge({
+    db: () => db,
+    folder,
+    stellaDataDir: deps.stellaDataDir,
+    deviceName: deps.deviceName,
+    ...(deps.deviceId ? { deviceId: deps.deviceId } : {}),
+    ...(deps.ownerScopeOf ? { ownerScopeOf: deps.ownerScopeOf } : {}),
+    log,
+  });
 
   let db: SqliteConnection | null = null;
   let stopped = false;
@@ -661,6 +680,8 @@ export const startDriveSync = (deps: {
         discard INTEGER NOT NULL,
         created_at INTEGER NOT NULL
       )`);
+      // Files the Drive refused as over the plan's per-file limit (see drive-too-large.ts).
+      tooLarge.ensureTable(connection);
       connection.exec("COMMIT");
     } catch (error) {
       connection.close();
@@ -2622,6 +2643,8 @@ export const startDriveSync = (deps: {
       });
     }
     for (const { rel, local: l, base, replace } of uploads) {
+      // Over the plan's per-file limit as it is now: it stays here (not retried) until it or the plan changes.
+      if (tooLarge.held(owner, rel, l)) continue;
       jobs.push(async () => {
         try {
           const outcome = await withPath(rel, () => upload(client, owner, rel, l, base, replace));
@@ -2631,7 +2654,8 @@ export const startDriveSync = (deps: {
             again = true;
           }
         } catch (error) {
-          failed(rel, error);
+          if (isDriveFileTooLargeError(error)) await tooLarge.mark(owner, rel, l, client);
+          else failed(rel, error);
         }
       });
     }
@@ -2695,6 +2719,13 @@ export const startDriveSync = (deps: {
     }
     await runAll(jobs);
     if (db && !stopped) recordVersions(owner, snapshot, allBases(owner));
+    if (db && !stopped && auth.owner !== "local") {
+      const due = await tooLarge.reconcile(client, auth, owner, local, snapshot).catch((error: unknown) => {
+        log("too-large-failed", { error: describe(error) });
+        return false;
+      });
+      if (due) again = true;
+    }
     if (onDemand) kickEviction(owner);
     if (Object.values(counts).some((count) => count > 0)) {
       log("synced", { ...counts });
@@ -2714,6 +2745,7 @@ export const startDriveSync = (deps: {
     try {
       watcher = watch(folder, { recursive: true }, (_event, name) => {
         if (typeof name === "string" && name.split(/[\\/]/).some((segment, index) => segment.startsWith(".") && !(index === 0 && segment === DRIVE_TRANSFERS_ROOT))) return;
+        if (typeof name === "string") tooLarge.touched(name.split(path.sep).join("/"));
         localChanged();
       });
       watcher.on("error", () => {
@@ -2844,6 +2876,7 @@ export const startDriveSync = (deps: {
 
   return {
     ...onDemandApi,
+    tooLargeSince: (sinceMs: number) => tooLarge.writtenSince(session?.key ?? null, sinceMs, session?.client ?? null),
     folder,
     nudge: schedule,
     idle: async () => {

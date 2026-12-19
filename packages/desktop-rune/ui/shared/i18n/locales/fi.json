@@ -5340,6 +5340,13 @@
       "viewMeta": "Näkymä",
       "appMeta": "Sovellus",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Vain laitteella {device}",
+      "localOnlyHereMeta": "Vain tällä tietokoneella",
+      "localOnlyDevice": "toinen tietokone",
+      "localOnlyTitle": "Ylittää tilauksesi {limit} tiedostokohtaisen Drive-rajan, joten sitä ei koskaan ladata. Muut laitteesi toistavat sitä laitteelta {device}, kun se on päällä.",
+      "localOnlyTitleNoLimit": "Ylittää tilauksesi tiedostokohtaisen Drive-rajan, joten sitä ei koskaan ladata. Muut laitteesi toistavat sitä laitteelta {device}, kun se on päällä.",
+      "localOnlyHereTitle": "Ylittää tilauksesi {limit} tiedostokohtaisen Drive-rajan, joten sitä ei koskaan ladata. Muut laitteesi toistavat sitä täältä, kun tämä tietokone on päällä.",
+      "localOnlyHereTitleNoLimit": "Ylittää tilauksesi tiedostokohtaisen Drive-rajan, joten sitä ei koskaan ladata. Muut laitteesi toistavat sitä täältä, kun tämä tietokone on päällä.",
       "deleteItem": "Poista: {title}",
       "removeItem": "Poista luettelosta: {title}",
       "dropMediaOnly": "Pudota tähän kuva-, video- tai äänitiedosto.",
@@ -6688,6 +6695,11 @@
         "one": "{count} tiedosto palautettiin uudella nimellä sen paikan vieneen tiedoston viereen.",
         "other": "{count} tiedostoa palautettiin uudella nimellä niiden paikan vieneiden tiedostojen viereen."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Liian suuri Driveen",
+      "notice": "{name} ylittää tilauksesi {limit} tiedostokohtaisen rajan, joten se jää tälle tietokoneelle. Muut laitteesi voivat toistaa sitä täältä, kun tämä tietokone on päällä.",
+      "noticeNoLimit": "{name} ylittää tilauksesi tiedostokohtaisen rajan, joten se jää tälle tietokoneelle. Muut laitteesi voivat toistaa sitä täältä, kun tämä tietokone on päällä."
     },
     "file": {
       "notBesideDocument": "Tämä tiedosto ei ole Drive-asiakirjan vieressä.",

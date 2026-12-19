@@ -26,7 +26,7 @@ import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/Automat
 import { useBackendAccountEpoch, useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
 import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
-import { KeptMark } from "@/features/cloud/DriveKeepMark";
+import { KeptMark, LocalOnlyMark, localOnlyTitle } from "@/features/cloud/DriveKeepMark";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
 import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
@@ -246,6 +246,13 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
     [drive, entry.filePath, entry.kind, folder, onDelete, onRemove, open],
   );
   const kept = drive && entry.filePath ? Boolean(keep.onDemand && keep.get(entry.filePath)?.kept) : false;
+  const held = drive ? entry.localOnly : undefined;
+  const meta = held
+    ? held.here ? t("shell.files.localOnlyHereMeta") : t("shell.files.localOnlyMeta", { device: held.deviceName || t("shell.files.localOnlyDevice") })
+    : drive ? (folder ? t("shell.files.driveFolderMeta", { folder: folder.split("/").pop() ?? folder }) : t("shell.files.driveMeta")) : t("shell.files.fileMeta");
+  const metaTitle = held
+    ? localOnlyTitle(t, held)
+    : drive ? (folder ? t("shell.files.driveFolderTitle", { folder }) : "Stella Drive") : undefined;
   return (
     <ItemRow
       title={entry.filePath ?? entry.title}
@@ -254,10 +261,10 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       onContextMenu={onContextMenu}
       leading={<DisplayTabIcon kind={entry.kind} size={17} color={tk.c.textWeak} />}
       text={entry.title}
-      badge={kept ? <KeptMark /> : undefined}
-      meta={drive ? (folder ? t("shell.files.driveFolderMeta", { folder: folder.split("/").pop() ?? folder }) : t("shell.files.driveMeta")) : t("shell.files.fileMeta")}
-      metaTitle={drive ? (folder ? t("shell.files.driveFolderTitle", { folder }) : "Stella Drive") : undefined}
-      trailing={drive ? <RowAction label={t("shell.files.deleteItem", { title: entry.title })} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={t("shell.files.removeItem", { title: entry.title })} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
+      badge={held ? <LocalOnlyMark label={`${meta}. ${metaTitle}`} /> : kept ? <KeptMark /> : undefined}
+      meta={meta}
+      metaTitle={metaTitle}
+      trailing={held ? undefined : drive ? <RowAction label={t("shell.files.deleteItem", { title: entry.title })} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={t("shell.files.removeItem", { title: entry.title })} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
     />
   );
 });

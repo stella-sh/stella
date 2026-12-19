@@ -5340,6 +5340,13 @@
       "viewMeta": "Visning",
       "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Kun på {device}",
+      "localOnlyHereMeta": "Kun på denne computer",
+      "localOnlyDevice": "en anden computer",
+      "localOnlyTitle": "Over din plans grænse på {limit} pr. fil i Drive, så den uploades aldrig. Dine andre enheder streamer den fra {device}, mens den er tændt.",
+      "localOnlyTitleNoLimit": "Over din plans grænse pr. fil i Drive, så den uploades aldrig. Dine andre enheder streamer den fra {device}, mens den er tændt.",
+      "localOnlyHereTitle": "Over din plans grænse på {limit} pr. fil i Drive, så den uploades aldrig. Dine andre enheder streamer den herfra, mens denne computer er tændt.",
+      "localOnlyHereTitleNoLimit": "Over din plans grænse pr. fil i Drive, så den uploades aldrig. Dine andre enheder streamer den herfra, mens denne computer er tændt.",
       "deleteItem": "Slet {title}",
       "removeItem": "Fjern {title}",
       "dropMediaOnly": "Slip en billed-, video- eller lydfil.",
@@ -6688,6 +6695,11 @@
         "one": "{count} fil blev lagt tilbage under et nyt navn ved siden af den fil, der havde taget dens plads.",
         "other": "{count} filer blev lagt tilbage under nye navne ved siden af de filer, der havde taget deres plads."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "For stor til dit Drive",
+      "notice": "{name} er over din plans grænse på {limit} pr. fil, så den bliver på denne computer. Dine andre enheder kan streame den herfra, mens denne computer er tændt.",
+      "noticeNoLimit": "{name} er over din plans grænse pr. fil, så den bliver på denne computer. Dine andre enheder kan streame den herfra, mens denne computer er tændt."
     },
     "file": {
       "notBesideDocument": "Denne fil ligger ikke ved siden af Drive-dokumentet.",

@@ -181,6 +181,8 @@ export const createStellaHostRunner = (
         const sync = startDriveSync({
           stellaDataDir: context.stellaDataDir,
           deviceName: hostname().trim() || context.deviceId,
+          deviceId: context.deviceId,
+          ownerScopeOf: resolveJwtOwnerScope,
           getAuth: resolveDriveAuth,
           // STELLA_DRIVE_KEEP_ALL=1 keeps every Drive file downloaded on this computer.
           onDemand: process.env.STELLA_DRIVE_KEEP_ALL !== "1",

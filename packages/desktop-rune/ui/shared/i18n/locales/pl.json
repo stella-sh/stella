@@ -5432,6 +5432,13 @@
       "viewMeta": "Widok",
       "appMeta": "Aplikacja",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Tylko na {device}",
+      "localOnlyHereMeta": "Tylko na tym komputerze",
+      "localOnlyDevice": "inny komputer",
+      "localOnlyTitle": "Przekracza limit {limit} na plik w Twoim planie Drive, więc nigdy nie zostanie wysłany. Inne urządzenia odtwarzają go z {device}, gdy jest włączony.",
+      "localOnlyTitleNoLimit": "Przekracza limit na plik w Twoim planie Drive, więc nigdy nie zostanie wysłany. Inne urządzenia odtwarzają go z {device}, gdy jest włączony.",
+      "localOnlyHereTitle": "Przekracza limit {limit} na plik w Twoim planie Drive, więc nigdy nie zostanie wysłany. Inne urządzenia odtwarzają go stąd, gdy ten komputer jest włączony.",
+      "localOnlyHereTitleNoLimit": "Przekracza limit na plik w Twoim planie Drive, więc nigdy nie zostanie wysłany. Inne urządzenia odtwarzają go stąd, gdy ten komputer jest włączony.",
       "deleteItem": "Usuń {title}",
       "removeItem": "Usuń {title}",
       "dropMediaOnly": "Upuść obraz, wideo lub plik audio.",
@@ -6870,6 +6877,11 @@
         "many": "{count} plików zostało przywróconych pod nową nazwą, obok plików, które zajęły ich miejsce.",
         "other": "{count} pliku zostało przywrócone pod nową nazwą, obok plików, które zajęły ich miejsce."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Za duży na Twój Drive",
+      "notice": "{name} przekracza limit {limit} na plik w Twoim planie, więc zostaje na tym komputerze. Inne urządzenia mogą go odtwarzać stąd, gdy ten komputer jest włączony.",
+      "noticeNoLimit": "{name} przekracza limit na plik w Twoim planie, więc zostaje na tym komputerze. Inne urządzenia mogą go odtwarzać stąd, gdy ten komputer jest włączony."
     },
     "file": {
       "notBesideDocument": "Ten plik nie znajduje się obok dokumentu na Drive.",

@@ -5386,6 +5386,13 @@
       "viewMeta": "Vizualizare",
       "appMeta": "Aplicație",
       "driveFolderTitle": "Stella Drive / {folder}",
+      "localOnlyMeta": "Doar pe {device}",
+      "localOnlyHereMeta": "Doar pe acest computer",
+      "localOnlyDevice": "alt computer",
+      "localOnlyTitle": "Depășește limita de {limit} pe fișier a planului tău Drive, deci nu se încarcă niciodată. Celelalte dispozitive îl redau de pe {device} cât timp e pornit.",
+      "localOnlyTitleNoLimit": "Depășește limita pe fișier a planului tău Drive, deci nu se încarcă niciodată. Celelalte dispozitive îl redau de pe {device} cât timp e pornit.",
+      "localOnlyHereTitle": "Depășește limita de {limit} pe fișier a planului tău Drive, deci nu se încarcă niciodată. Celelalte dispozitive îl redau de aici cât timp acest computer e pornit.",
+      "localOnlyHereTitleNoLimit": "Depășește limita pe fișier a planului tău Drive, deci nu se încarcă niciodată. Celelalte dispozitive îl redau de aici cât timp acest computer e pornit.",
       "deleteItem": "Șterge {title}",
       "removeItem": "Elimină {title}",
       "dropMediaOnly": "Trage aici o imagine, un videoclip sau un fișier audio.",
@@ -6779,6 +6786,11 @@
         "few": "{count} fișiere au fost puse înapoi sub un nume nou, lângă fișierul care le-a luat locul.",
         "other": "{count} de fișiere au fost puse înapoi sub un nume nou, lângă fișierul care le-a luat locul."
       }
+    },
+    "localOnly": {
+      "noticeTitle": "Prea mare pentru Drive",
+      "notice": "{name} depășește limita de {limit} pe fișier a planului tău, deci rămâne pe acest computer. Celelalte dispozitive îl pot reda de aici cât timp acest computer e pornit.",
+      "noticeNoLimit": "{name} depășește limita pe fișier a planului tău, deci rămâne pe acest computer. Celelalte dispozitive îl pot reda de aici cât timp acest computer e pornit."
     },
     "file": {
       "notBesideDocument": "Acest fișier nu se află lângă documentul din Drive.",

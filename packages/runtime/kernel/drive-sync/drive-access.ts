@@ -2,6 +2,7 @@ import path from "node:path";
 import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 
 import type { DriveOnDemand, DriveLocalResult } from "./drive-sync.js";
+import { tooLargeNote } from "./drive-too-large.js";
 
 /**
  * Drive files kept online only, as tools meet them. A computer keeps only some of its Drive's bytes (see drive-sync's
@@ -365,4 +366,13 @@ export const recoverDriveFiles = async (
   }
   if (failures.length > 0) notes.push(describeDriveFailures(failures));
   return notes.length > 0 ? notes.join("\n") : null;
+};
+/**
+ * After a tool ran: Drive files it wrote that are over the plan's per-file limit never upload, so the agent hears it
+ * now (to make a smaller copy or say so) rather than linking a file the user's phone can't get.
+ */
+export const noteTooLargeDriveFiles = async (sinceMs: number): Promise<string | null> => {
+  const access = current;
+  if (!access?.drive.tooLargeSince) return null;
+  return tooLargeNote(await access.drive.tooLargeSince(sinceMs));
 };
