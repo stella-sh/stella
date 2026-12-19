@@ -30,6 +30,7 @@ const DAY = 86_400_000,
   IDLE = 3 * DAY,
   MAX_BODY = 2 * 1024 * 1024,
   WORKING = "owner.archiveWorking";
+const LOOKS = 3;
 const SEAL = "threads.sleep",
   ERASE = "threads.sweep";
 const READER = {
@@ -555,7 +556,25 @@ const HOT: Record<string, string> = {
  * attempted, including internal routes, alarm payloads and the Live path.
  * Live and recently active rows need no shelf access. */
 export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): Promise<void> | undefined => {
-  if (!mayHaveDormant(name) || scans.has(name)) return;
+  if (!mayHaveDormant(name) || scans.has(name) || !dormantLookup(ctx, name, args)) return;
+  const { db } = ctx,
+    root = state(db)?.root;
+  // Look once it is this request's turn, and again if the directory changes
+  // meanwhile: another helper going to sleep or being deleted is no reason to
+  // refuse this one. An account reset is.
+  return archiveRead(db, async () => {
+    for (let looks = 1; ; looks++) {
+      const seen = state(db);
+      if (!seen || !writable(db) || seen.root !== root) throw retry();
+      try {
+        return await dormantLookup(ctx, name, args)?.();
+      } catch (error) {
+        if (looks === LOOKS || (same(db, seen) && state(db)?.through === seen.through)) throw error;
+      }
+    }
+  });
+};
+const dormantLookup = (ctx: OwnerContext, name: string, args: unknown): (() => Promise<void>) | undefined => {
   const { db } = ctx,
     s = state(db);
   if (!s || !writable(db)) return;
@@ -624,9 +643,8 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
   const input = (args ?? {}) as { threadId?: string };
   if (name === "agentThreads.taskWakers" && input.threadId) add("p:" + input.threadId, 32);
   if (!queries.size) return;
-  const work = async () => {
+  return async () => {
     try {
-      if (!same(db, s) || !writable(db) || state(db)?.through !== s.through) throw retry();
       const budget = readBudget();
       const all = new Map<number, DormantRef>();
       await parallel([...queries], async ([key, limit]) => {
@@ -671,7 +689,6 @@ export const prepareDormant = (ctx: OwnerContext, name: string, args: unknown): 
       throw retry();
     }
   };
-  return archiveRead(db, work);
 };
 // Directory work has no short-lived RPC state. An incomplete stage is below
 // publication and discarded on restart. A wake transfers the route back to
