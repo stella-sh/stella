@@ -22,7 +22,8 @@ const EVENT_ERASE = "agentEvents.erase";
  * belong to one helper of the deleted chat, so no read need wait for it, nor it for a read. */
 const ERASING = "events.erasing";
 const DAY = 86400000;
-const AGE = 6 * 3600000;
+/** Events younger than this stay in the account's database, like log text, so a recent helper opens without R2. */
+const AGE = 3 * DAY;
 const MAX_HOT = 120000;
 const MAX_BYTES = 96 * 1024 * 1024;
 const PAGE = 96;
@@ -129,6 +130,14 @@ const lookup = async (ctx: Read, st: State, keys: string[]) => {
   }, KEY_SHELVES);
   return result;
 };
+/** Archived copies of a helper's own live events. Its names are spread over many shelves, each perhaps asleep, so ask the
+ * one shelf that holds this helper's pages first; only names it may have, or an older page without a list, go further. */
+const repeats = async (ctx: Read, st: State, shelf: string, threadId: string, keys: string[]) => {
+  if (!keys.length) return new Map<string, number>();
+  // While a release rolls out, a shelf may not know this question yet.
+  const maybe = await stub(ctx, shelf).mayHold(identity(st), threadId, keys).catch(() => null);
+  return lookup(ctx, st, maybe ?? keys);
+};
 export const coldReceipts = async (ctx: Read, keys: string[]): Promise<ReadonlyMap<string, number>> => {
   const st = state(ctx.db);
   if (!st || !keys.length) return new Map();
@@ -230,7 +239,7 @@ const readEventPage = async (
     try {
       const first = firstRows(db, st.root);
       const asked = hot.filter((row) => !first.has(row.seq));
-      const known = await lookup(ctx, st, asked.map((row) => row.event_key));
+      const known = await repeats(ctx, st, name, threadId, asked.map((row) => row.event_key));
       suffix = hot.filter((row) => (known.get(row.event_key) ?? row.seq) === row.seq);
       for (const row of asked) if ((known.get(row.event_key) ?? row.seq) === row.seq) first.add(row.seq);
     } catch {
