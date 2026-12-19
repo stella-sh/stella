@@ -28,6 +28,7 @@ import { log } from "../../build-session/shared/keys.js";
 import { estimateTtsUsage, resolveTtsVoice, TTS_MODEL, ttsProvider } from "../../voice/tts.js";
 import { HLS_MANIFEST_FILE, synthesizeHls, type HlsManifest } from "../../voice/hls.js";
 import { mintTtsTicket, ttsObjectKey, ttsOwnerPrefix } from "../../voice/ticket.js";
+import { fitVoiceHistory, VOICE_HISTORY_TOKEN_BUDGET, voiceHistoryTokens } from "../../voice/history-tokens.js";
 import { array, empty, literal, number, object, optional, string, type Parser } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
@@ -209,24 +210,56 @@ const secret = (env: Cloudflare.Env, name: string): string | null => {
 const readLease = (ctx: OwnerContext, leaseId: string): LeaseRow | null =>
   ctx.db.one<LeaseRow>("SELECT * FROM voice_leases WHERE lease_id = ?", leaseId);
 
-/** GPT-Live takes one text part per message (`input_text`, `output_text` for the assistant) and caps the list at 128 messages and 8,192 tokens. */
-const buildSessionInput = (history: VoiceHistoryMessage[]): unknown[] => {
-  const kept: VoiceHistoryMessage[] = [];
-  let chars = 0;
-  for (let index = history.length - 1; index >= 0; index -= 1) {
-    const entry = history[index]!;
-    const text = (entry.role === "assistant" ? inlineViewsAsText(entry.text) : entry.text).trim();
-    if (!text) continue;
-    if (kept.length >= VOICE_HISTORY_MAX_MESSAGES || chars + text.length > VOICE_HISTORY_MAX_CHARS) break;
-    chars += text.length;
-    kept.push({ role: entry.role, text });
-  }
-  kept.reverse();
-  return kept.map((entry) => ({
+const historyItems = (history: readonly VoiceHistoryMessage[]): SessionInputItem[] =>
+  history.map((entry) => ({
     type: "message",
     role: entry.role,
     content: [{ type: entry.role === "assistant" ? "output_text" : "input_text", text: entry.text }],
   }));
+
+/**
+ * GPT-Live takes one text part per message (`input_text`, `output_text` for the assistant) and caps
+ * the list at 128 messages and 8,192 tokens. Long or token-dense chats (non-Latin scripts, diacritics,
+ * code, tables) reach that well under any character cap, so the newest messages are kept by estimated
+ * tokens with a margin.
+ */
+const buildSessionInput = (history: VoiceHistoryMessage[]): SessionInputItem[] => {
+  const cleaned: VoiceHistoryMessage[] = [];
+  for (const entry of history) {
+    const text = (entry.role === "assistant" ? inlineViewsAsText(entry.text) : entry.text).trim();
+    if (text) cleaned.push({ role: entry.role, text });
+  }
+  return historyItems(fitVoiceHistory(cleaned, VOICE_HISTORY_TOKEN_BUDGET, VOICE_HISTORY_MAX_MESSAGES));
+};
+
+type SessionInputItem = {
+  type: "message";
+  role: VoiceHistoryMessage["role"];
+  content: Array<{ type: "input_text" | "output_text"; text: string }>;
+};
+
+const itemsAsHistory = (items: unknown): VoiceHistoryMessage[] =>
+  Array.isArray(items)
+    ? (items as SessionInputItem[]).flatMap((item) => {
+        const text = item?.content?.[0]?.text;
+        return typeof text === "string" && item.role ? [{ role: item.role, text }] : [];
+      })
+    : [];
+
+/** OpenAI's refusal of a startup history over its token cap ("Initial items must not exceed 8192 tokens."). */
+const refusedForHistorySize = (status: number, detail: string): boolean =>
+  status === 400 && /initial items must not exceed/i.test(detail);
+
+/**
+ * The startup history for the next try after a size refusal: the newest half of it after the first
+ * refusal, none after the second, so the third and last try always starts the call. Null when no
+ * history was sent (nothing left to drop).
+ */
+const smallerSessionInput = (items: unknown, refusals: number): SessionInputItem[] | null => {
+  const history = itemsAsHistory(items);
+  if (history.length === 0) return null;
+  if (refusals > 1) return [];
+  return historyItems(fitVoiceHistory(history, Math.floor(voiceHistoryTokens(history) / 2), VOICE_HISTORY_MAX_MESSAGES));
 };
 
 const closeLiveSession = async (env: Cloudflare.Env, sessionId: string): Promise<boolean> => {
@@ -596,27 +629,39 @@ const createCall = async (ctx: OwnerContext, raw: unknown): Promise<{ sdp: strin
     Date.now(),
     lease.lease_id,
   );
+  const session = JSON.parse(lease.session_config) as { input?: unknown };
   let response: Response;
-  try {
-    response = await fetch(OPENAI_LIVE_SESSIONS_URL, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-        "x-client-request-id": lease.lease_id,
-      },
-      body: JSON.stringify({
-        session: JSON.parse(lease.session_config) as unknown,
-        transport: { type: "webrtc", sdp: args.sdp },
-      }),
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch {
-    await closeLease(ctx, lease.lease_id, "openai_session_unreachable", Date.now());
-    throw new RpcError("UNAVAILABLE", "Failed to create the live voice session.");
-  }
-  if (!response.ok) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      response = await fetch(OPENAI_LIVE_SESSIONS_URL, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+          "x-client-request-id": lease.lease_id,
+        },
+        body: JSON.stringify({ session, transport: { type: "webrtc", sdp: args.sdp } }),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch {
+      await closeLease(ctx, lease.lease_id, "openai_session_unreachable", Date.now());
+      throw new RpcError("UNAVAILABLE", "Failed to create the live voice session.");
+    }
+    if (response.ok) break;
     const detail = await response.text().catch(() => "");
+    const smaller = refusedForHistorySize(response.status, detail) ? smallerSessionInput(session.input, tries) : null;
+    if (smaller) {
+      // A call with less (or no) history beats no call: start again with a smaller startup history.
+      log("info", "voice_session_history_trimmed", {
+        leaseId: lease.lease_id,
+        tries,
+        fromItems: Array.isArray(session.input) ? session.input.length : 0,
+        toItems: smaller.length,
+        estTokens: voiceHistoryTokens(itemsAsHistory(smaller)),
+      });
+      session.input = smaller;
+      continue;
+    }
     log("error", "voice_session_create_failed", { leaseId: lease.lease_id, status: response.status, detail: detail.slice(0, 500) });
     await closeLease(ctx, lease.lease_id, `openai_session_${response.status}`, Date.now());
     throw new RpcError("UNAVAILABLE", "Failed to create the live voice session.", { retryable: response.status >= 500 });

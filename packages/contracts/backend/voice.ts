@@ -11,7 +11,10 @@ export const GPT_LIVE_MODEL = "gpt-live-1";
 /** GPT-Live accepts `instructions` up to 16,384 tokens. */
 export const VOICE_INSTRUCTIONS_MAX_CHARS = 24_000;
 export const VOICE_HISTORY_MAX_MESSAGES = 128;
-/** GPT-Live caps startup history at 8,192 combined tokens. */
+/**
+ * Most startup history a client sends (per message and in total). GPT-Live's real cap is 8,192
+ * tokens, which dense text reaches well below this; the backend trims by estimated tokens.
+ */
 export const VOICE_HISTORY_MAX_CHARS = 24_000;
 /**
  * `session.instructions.append`, `session.thinking.append` and
