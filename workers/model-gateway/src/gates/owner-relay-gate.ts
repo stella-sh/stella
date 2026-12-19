@@ -341,6 +341,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     routeTraceId?: string;
     /** The caller's country as the calling Worker saw it (region lines and the Worker retry). */
     callerCountry?: string;
+    /** The calling Worker's data centre (region lines and the Worker retry). */
+    callerColo?: string;
     /** Sends a provider request from the calling Worker (edge-upstream.ts). */
     edgeFetch?: EdgeFetch;
     /** The received body held no inline data marker prefix (inline-data.ts). */
@@ -386,6 +388,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.summary,
       input.routeTraceId,
       typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
+      typeof input.callerColo === "string" && /^[A-Z]{3}$/u.test(input.callerColo) ? input.callerColo : undefined,
       input.edgeFetch,
     ).finally(() => {
       for (const stub of [outerReadBody, readBody, readData, readDataSlice, input.edgeFetch]) disposeRpcStub(stub);
@@ -399,6 +402,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     summary?: RequestSummary,
     routeTraceId?: string,
     callerCountry?: string,
+    callerColo?: string,
     edgeFetch?: EdgeFetch,
   ): Promise<Response> {
     return handleRequest(
@@ -422,6 +426,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(summary ? { summary } : {}),
         ...(routeTraceId ? { routeTraceId } : {}),
         ...(callerCountry ? { callerCountry } : {}),
+        ...(callerColo ? { callerColo } : {}),
         ...(edgeFetch ? { edgeFetch } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),

@@ -1371,6 +1371,8 @@ type ManagedRelayArgs = {
   regionLimits?: RegionLimits;
   /** The caller's country as Cloudflare saw it at the receiving Worker (region lines and the Worker retry). */
   callerCountry?: string;
+  /** The receiving Worker's data centre (Cloudflare's `colo`), for the region lines. */
+  callerColo?: string;
   /** Sends a provider request from the receiving Worker, near the caller (edge-upstream.ts). */
   edgeFetch?: EdgeFetch;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
@@ -1697,6 +1699,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     // A cloud turn reaches the gateway from our own cloud, whose country isn't the person's.
     const cloudTurn = claims.kind === "turn";
     const callerCountry = cloudTurn ? null : (testControls?.country ?? args.callerCountry ?? null);
+    // Where the receiving Worker runs: the caller's for a desktop call, our cloud's for a cloud turn.
+    const callerColo = args.callerColo ?? null;
     // A host that refuses the gate for where it is gets one try from the caller's own edge, only when the
     // caller's country is on that host's published list (HOST_SERVED_COUNTRIES): it undoes where our gate
     // happens to run, never a block on where the person is.
@@ -2161,6 +2165,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               traceId,
               model: route.resolvedModel,
               callerCountry,
+              callerColo,
               ...(cloudTurn ? { cloudTurn } : {}),
               refusedBy: regionRefusedBy,
               ...(regionSkipped.length > 0 ? { skippedForRegion: regionSkipped } : {}),
@@ -2947,6 +2952,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             until: new Date(until).toISOString(),
             refusedBy,
             callerCountry,
+            callerColo,
             ...(cloudTurn ? { cloudTurn } : {}),
           };
           // Country and data centre only: no address, city or owner.

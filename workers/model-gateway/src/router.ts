@@ -107,6 +107,8 @@ export type LocalOwnerRelay = {
   routeTraceId?: string;
   /** The caller's country as the receiving Worker saw it (region lines and the Worker retry). */
   callerCountry?: string;
+  /** The receiving Worker's data centre (Cloudflare's `colo`), for the region lines and the Worker retry. */
+  callerColo?: string;
   /** Sends a provider request from the receiving Worker (edge-upstream.ts). */
   edgeFetch?: EdgeFetch;
   /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
@@ -126,6 +128,12 @@ export type LocalOwnerRelay = {
 const callerCountryOf = (request: Request): string | undefined => {
   const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
   return typeof country === "string" && /^[A-Z0-9]{2}$/u.test(country) ? country : undefined;
+};
+
+/** The data centre the caller connected to (an IATA code), as Cloudflare names it. */
+const callerColoOf = (request: Request): string | undefined => {
+  const colo = (request as Request & { cf?: { colo?: unknown } }).cf?.colo;
+  return typeof colo === "string" && /^[A-Z]{3}$/u.test(colo) ? colo : undefined;
 };
 
 const isMissingRpcMethod = (error: unknown, method: string): boolean =>
@@ -430,6 +438,7 @@ const handleRelay = async (
   const timing = new RelayTiming();
   // In the owner gate the request was rebuilt without Cloudflare's data, so the Worker's reading rides along.
   const callerCountry = localOwner ? localOwner.callerCountry : callerCountryOf(request);
+  const callerColo = localOwner ? localOwner.callerColo : callerColoOf(request);
   let status: number | undefined;
   let refusal: { code: string; message?: string; quotaScope?: string } | undefined;
   let lane = "unknown";
@@ -568,6 +577,7 @@ const handleRelay = async (
         verified: { auth, deviceKeyHash },
         routeTraceId: traceId,
         ...(callerCountry ? { callerCountry } : {}),
+        ...(callerColo ? { callerColo } : {}),
         edgeFetch: async (init: Parameters<EdgeFetch>[0]) => new EdgeUpstreamRequest(init, deps.fetch),
         markerFree,
         ...(lifted && liftedText && openLifted
@@ -648,6 +658,7 @@ const handleRelay = async (
       ownerEnforcement: localOwner?.ownerEnforcement,
       ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
       ...(callerCountry ? { callerCountry } : {}),
+      ...(callerColo ? { callerColo } : {}),
       ...(localOwner?.edgeFetch ? { edgeFetch: localOwner.edgeFetch } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
       ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
