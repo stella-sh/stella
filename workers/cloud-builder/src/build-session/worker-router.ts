@@ -1088,7 +1088,7 @@ app.post("/api/account/delivery", async (c) => {
     return await deliver(c.req.raw, config.ACCOUNT_DELIVERY_DIGESTS, async (headers) => {
       const { handleAuthRoute } = await import("../auth/routes.js");
       return handleAuthRoute(new Request(new URL("/api/auth/get-session", c.req.url), { headers }), c.env);
-    }, config.ACCOUNT_DELIVERY);
+    }, c.env.DB, config.ACCOUNT_DELIVERY);
   } catch {
     return empty(503);
   }

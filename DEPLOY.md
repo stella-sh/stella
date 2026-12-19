@@ -489,7 +489,7 @@ binding, and the route rebuilds the answer itself: exact fields, https origin,
 1 MiB cap, 10 s limit, no upstream headers. Setting or deleting that secret
 restarts cloud-builder, so it goes through the release line like a deploy.
 Deleting the secret makes the route inert at once.
-After the grace period, deletion waits for the listed account's own service to confirm erasure (204); keep its digest listed until then.
+Apply D1 migration 0052 first. After the grace period, deletion waits for erasure (204) for listed or previously delivered accounts, even if routing has stopped.
 
 ### Test accounts' cloud Claude login (dev only)
 
