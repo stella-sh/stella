@@ -338,6 +338,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     verified: VerifiedRelayContext;
     /** The calling Worker's trace id, logged with this call's timing line. */
     routeTraceId?: string;
+    /** The caller's country as the calling Worker saw it (region lines only). */
+    callerCountry?: string;
     /** The received body held no inline data marker prefix (inline-data.ts). */
     markerFree?: boolean;
     /**
@@ -374,6 +376,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       { ...body, inlineData },
       input.summary,
       input.routeTraceId,
+      typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
     ).finally(() => {
       for (const stub of [outerReadBody, readBody, readData]) disposeRpcStub(stub);
     });
@@ -385,6 +388,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     body?: RelayBody,
     summary?: RequestSummary,
     routeTraceId?: string,
+    callerCountry?: string,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -406,6 +410,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(body ? { body } : {}),
         ...(summary ? { summary } : {}),
         ...(routeTraceId ? { routeTraceId } : {}),
+        ...(callerCountry ? { callerCountry } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,

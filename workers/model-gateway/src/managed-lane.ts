@@ -844,6 +844,19 @@ export const noteHostServed = (ownerId: string, upstream: ManagedUpstream): void
  * Once per instance per 10 minutes.
  */
 let refusalEgressLoggedAt = Number.NEGATIVE_INFINITY;
+/** This isolate's data centre, read once and only when a region refusal needs it. */
+let gateColo: Promise<string> | undefined;
+const gateColoOf = (fetchFn: typeof fetch): Promise<string> =>
+  (gateColo ??= (async () => {
+    try {
+      const trace = await (await fetchFn("https://www.cloudflare.com/cdn-cgi/trace")).text();
+      return /^colo=(.*)$/mu.exec(trace)?.[1]?.trim() || "-";
+    } catch {
+      gateColo = undefined;
+      return "-";
+    }
+  })());
+
 const logRefusalEgress = async (traceId: string, upstream: string, fetchFn: typeof fetch, now: number): Promise<void> => {
   if (now - refusalEgressLoggedAt < 10 * 60_000) return;
   refusalEgressLoggedAt = now;
@@ -1297,6 +1310,8 @@ type ManagedRelayArgs = {
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
   regionLimits?: RegionLimits;
+  /** The caller's country as Cloudflare saw it at the receiving Worker (for region lines only). */
+  callerCountry?: string;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
@@ -1969,6 +1984,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
 
     const tariffVersion = `models@${new Date(config.snapshot.updatedAt).toISOString()}`;
+    /** Hosts of the asked model that refused this call by region, for the line saying how the call ended. */
+    const regionRefusedBy: string[] = [];
+    const callerCountry = args.callerCountry ?? null;
     const finish = async (
       outcome: GatewayUsageOutcome,
       cost: LaneCost,
@@ -1978,6 +1996,24 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<LedgerSettleResult | null> => {
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
+      if (regionRefusedBy.length > 0) {
+        try {
+          const answered = outcome === "succeeded";
+          console.warn(
+            JSON.stringify({
+              event: "managed_region_limited_outcome",
+              traceId,
+              model: route.resolvedModel,
+              callerCountry,
+              refusedBy: regionRefusedBy,
+              answered,
+              ...(answered ? { servedBy: upstreamLabel(served), servedModel: served.route.resolvedModel } : { outcome }),
+            }),
+          );
+        } catch {
+          // Diagnostic only.
+        }
+      }
       const event: GatewayUsageEvent | null = probe
         ? null
         : {
@@ -2710,8 +2746,20 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             .map(upstreamLabel);
           const until = deps.now() + REGION_LIMIT_HOLD_MS;
           args.regionLimits?.note(hosts, until);
-          console.warn(
-            JSON.stringify({ event: "managed_region_limited", traceId, model: route.resolvedModel, hosts, until: new Date(until).toISOString() }),
+          const refusedBy = upstreamLabel(entry.candidate);
+          regionRefusedBy.push(refusedBy);
+          const line = {
+            event: "managed_region_limited",
+            traceId,
+            model: route.resolvedModel,
+            hosts,
+            until: new Date(until).toISOString(),
+            refusedBy,
+            callerCountry,
+          };
+          // Country and data centre only: no address, city or owner.
+          deps.waitUntil(
+            gateColoOf(deps.fetch).then((gateColo) => console.warn(JSON.stringify({ ...line, gateColo }))),
           );
         }
         if (entryIsOwnModel(entry.candidate)) {
