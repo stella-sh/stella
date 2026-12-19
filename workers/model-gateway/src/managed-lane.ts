@@ -2226,6 +2226,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<LedgerSettleResult | null> => {
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
+      // Desktop calls a host served to someone in a place on its own restricted list (Meta's Restricted
+      // Territories), counted by country and data centre only: no owner, trace or address.
+      if (outcome === "succeeded" && served.provider === "meta" && callerCountry !== null && META_RESTRICTED.has(callerCountry)) {
+        console.warn(
+          JSON.stringify({
+            event: "managed_restricted_country_served",
+            host: served.provider,
+            model: served.route.resolvedModel,
+            callerCountry,
+            callerColo,
+          }),
+        );
+      }
       if (regionRefusedBy.length > 0 || regionSkipped.length > 0 || edgeTried.size > 0) {
         try {
           const answered = outcome === "succeeded";
