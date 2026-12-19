@@ -165,19 +165,25 @@ const admitOnReplica = async (
     reader.prepare(PIN_SQL).bind(key.deviceKeyHash),
     reader.prepare(REPLICA_NEWEST_WRITE_SQL),
   ]);
-  const newestWriteAt = (newest?.results?.[0] as { at?: unknown } | undefined)?.at;
-  if (typeof newestWriteAt !== "number" || Date.now() - newestWriteAt > PIN_REPLICA_MAX_LAG_MS) return null;
   const pinned = (pin?.results?.[0] ?? null) as PinRow | null;
   if (pinned) cacheIfConfirmed(key.deviceKeyHash, pinned);
+  // A confirmed pin never changes, so even an old copy decides for it.
+  if (pinned && pinned.confirmed_at !== null) {
+    if (!key.hybrid || !hybrid) return { ok: false, reason: "downgrade" };
+    return pinned.alg === key.hybrid.alg && pinned.public_key === hybrid.publicKey
+      ? { ok: true, pqKeyHash: hybrid.pqKeyHash }
+      : { ok: false, reason: "key_mismatch" };
+  }
+  const newestWriteAt = (newest?.results?.[0] as { at?: unknown } | undefined)?.at;
+  if (typeof newestWriteAt !== "number" || Date.now() - newestWriteAt > PIN_REPLICA_MAX_LAG_MS) return null;
   if (!key.hybrid || !hybrid) {
     if (!pinned) return { ok: true };
-    if (pinned.confirmed_at !== null) return { ok: false, reason: "downgrade" };
     return Date.now() - pinned.bound_at < DEVICE_PQ_PIN_CONFIRM_AFTER_MS - PIN_CLOCK_MARGIN_MS ? { ok: true } : null;
   }
   if (!pinned || (pinned.alg === key.hybrid.alg && pinned.public_key === hybrid.publicKey)) {
     return { ok: true, pqKeyHash: hybrid.pqKeyHash };
   }
-  return pinned.confirmed_at !== null ? { ok: false, reason: "key_mismatch" } : null;
+  return null;
 };
 
 /** Every statement here can run twice with the same outcome, so a refusal is asked again. */
