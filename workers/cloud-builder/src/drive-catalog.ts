@@ -12,7 +12,7 @@ import { DRIVE_DDL } from "./owner-store/drive-schema.generated.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
-import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
+import { arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 
 // Only Drive handlers, not the Gate registry. Billing, physical device
@@ -127,7 +127,8 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
     const jobs: OwnerContext["jobs"] = {
       schedule: (kind, at, payload, options) => {
         if (!registry.jobs.has(kind) || options?.id !== kind) throw unavailable();
-        db.run("INSERT OR REPLACE INTO owner_jobs VALUES (?, ?, ?, ?, ?)", kind, kind, at, JSON.stringify(payload ?? null), crypto.randomUUID());
+        // Not OR REPLACE: that drops the old row unseen by the triggers that follow a move.
+        db.run("INSERT INTO owner_jobs VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, run_at = excluded.run_at, payload = excluded.payload, stamp = excluded.stamp", kind, kind, at, JSON.stringify(payload ?? null), crypto.randomUUID());
         return kind;
       },
       cancel: (id) => db.run("DELETE FROM owner_jobs WHERE id = ?", id),
@@ -239,11 +240,14 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   }
 
   /** One page of this Drive for the Worker it moves to. See store-move.ts. */
-  depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
-    return this.serial(() => depart(this.ctx.storage, cursor, made));
+  depart(cursor: Parameters<Departing["depart"]>[0], made = false, live = false) {
+    return this.serial(() => depart(this.ctx.storage, cursor, made, live));
+  }
+  stay() {
+    return this.serial(() => stay(this.ctx.storage));
   }
   arrive(made = false): Promise<{ done: boolean }> {
-    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.DRIVE_STORES as DurableObjectNamespace<DriveCatalog>).getByName(this.ctx.id.name!)), made));
+    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.DRIVE_STORES as DurableObjectNamespace<DriveCatalog>).getByName(this.ctx.id.name!)), made, true));
   }
 
   retire(made = false): Promise<void> {
