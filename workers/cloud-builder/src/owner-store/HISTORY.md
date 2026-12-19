@@ -31,7 +31,7 @@ New histories and event shelves live in `workers/owner-stores`, which runs the s
 
 - The classes v15 and v16 stay in the cloud builder for good. They hold older stores, and any account that is moved back. No deletion or transfer migration.
 - Starting a stage raises the account's floor to 11, so an older release refuses the account instead of finding its histories empty. Start no real account until **two** production releases in a row know this Worker, so the way back knows it too.
-- `POST /api/admin/owners/stores-back` copies each store back under its own name, page by page, checked against a readback and the row counts, and only then lowers the floor. Pause the history and events stages first. Files in the bucket are not touched. An account whose sleeping-helper stage has started cannot be moved back.
+- `POST /api/admin/owners/stores-back` copies each store back under its own name, page by page, checked against a readback and the row counts, and only then lowers the floor. Pause the history and events stages first. Files in the bucket are not touched. An account whose sleeping-helper stage has started cannot be moved back. With `confirm: "pause stores-back"` it stops: stores already back stay, the ones on their way take writes again where they were, and the first call goes on with the rest.
 - The stores hold no secret. They name a session's files and the account signs the links.
 
 ## Ownership

@@ -6,10 +6,13 @@ import { sha256Hex } from "./hash.js";
  * Files are not touched: their names don't change. Every page is read back and compared, and so are the row counts.
  *
  * A large store (`live`, a Drive) keeps taking writes while it is copied. It notes the rows they touch, sends those again,
- * and stops taking writes only for the last of them. Those notes belong to one copy, named in its cursor: a copy that
- * asks with another name starts over.
+ * and stops taking writes only for the last of them.
+ *
+ * A copy has a name. The store it copies knows that name, and answers any other with "start over", so a copy that was
+ * thrown away can never go on from where it was. The same goes when the store's tables changed since the copy began: a
+ * place among them would then mean another table.
  */
-type Cursor = { table: number; after: number; copy?: string };
+type Cursor = { table: number; after: number; copy?: string; live?: boolean };
 type Cell = SqlStorageValue;
 export type DepartPage = {
   create: string | null;
@@ -20,13 +23,13 @@ export type DepartPage = {
   /** Rows written during a live copy, as they are now. No row: it was deleted. */
   edits?: Edit[];
   next: Cursor | null;
-  /** The notes of this copy are gone, so it has to start over. */
+  /** This copy cannot go on and has to start over. */
   over?: true;
   /** On the last page. */
   end?: { counts: Record<string, number>; sequences?: Array<[string, number]>; indexes: string[]; kv: Array<[string, unknown]>; alarm: number | null };
 };
 type Edit = { table: string; columns: string[]; rid: number; row: Cell[] | null };
-export type Departing = { depart(cursor: Cursor, made?: boolean): Promise<DepartPage>; stay?(copy: string): Promise<void> };
+export type Departing = { depart(cursor: Cursor, made?: boolean): Promise<DepartPage>; stay(copy?: string): Promise<void> };
 
 const FIRST = Number.MIN_SAFE_INTEGER;
 const ROWS = 512;
@@ -35,6 +38,7 @@ const LEAVING = "move.leaving";
 const ALARM = "move.alarm";
 const COPY = "move.copy";
 const PAST = "move.past";
+const SHAPE = "move.shape";
 const ARRIVING = "move.arriving";
 const ARRIVED = "move.arrived";
 
@@ -54,6 +58,7 @@ const sequences = (sql: SqlStorage): Array<[string, number]> =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").toArray().length
     ? sql.exec<{ name: string; seq: number }>("SELECT name,seq FROM sqlite_sequence WHERE name<>'move_edits'").toArray().map((r) => [r.name, r.seq])
     : [];
+const shape = (all: Schema[]) => JSON.stringify(all.map((t) => [t.name, t.sql]));
 const count = (sql: SqlStorage, table: string) => sql.exec<{ n: number }>(`SELECT count(*) n FROM ${name(table)}`).one().n;
 
 /** Never written to, in this Worker. */
@@ -74,17 +79,22 @@ const stopWrites = async <T>(storage: DurableObjectStorage, last: () => { value:
   return value;
 };
 
-/** The copy came out wrong, so the original goes on as if it had never been asked to move. */
-export const stay = async (storage: DurableObjectStorage, copy: string): Promise<void> => {
+/** The copy came out wrong or was called off, so the original goes on as if it had never been asked to move. */
+export const stay = async (storage: DurableObjectStorage, copy?: string): Promise<void> => {
   const { sql, kv } = storage;
-  // Asked late, about a copy that another has replaced.
-  if (kv.get(COPY) !== copy) return;
+  if (kv.get("retired") || isBlank(storage)) return;
+  const current = kv.get<string>(COPY);
   const alarm = kv.get<number>(ALARM);
+  const past = [copy, current].filter((x) => x !== undefined);
+  const known = kv.get<string[]>(PAST) ?? [];
+  if (past.some((x) => !known.includes(x))) kv.put(PAST, [...new Set([...known, ...past])].slice(-100));
+  // Asked late, about a copy that another has replaced.
+  if (copy !== undefined && current !== undefined && current !== copy) return;
   storage.transactionSync(() => {
     for (const { name: watch } of sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'move_watch_*'").toArray()) sql.exec(`DROP TRIGGER ${watch}`);
     sql.exec("DROP TABLE IF EXISTS move_edits");
-    kv.put(PAST, [...(kv.get<string[]>(PAST) ?? []), copy].slice(-100));
     kv.delete(COPY);
+    kv.delete(SHAPE);
     kv.delete(LEAVING);
     kv.delete(ALARM);
   });
@@ -93,10 +103,9 @@ export const stay = async (storage: DurableObjectStorage, copy: string): Promise
 
 /** Every write from here on leaves the number of the row it touched. A plain log: a trigger takes on the conflict rule of
  * the statement that fired it, so anything that could conflict here could also be dropped. */
-const watchWrites = (storage: DurableObjectStorage, all: Schema[], copy: string): void => {
-  const { sql, kv } = storage;
+const watchWrites = (storage: DurableObjectStorage, all: Schema[]): void => {
+  const { sql } = storage;
   storage.transactionSync(() => {
-    kv.put(COPY, copy);
     sql.exec("CREATE TABLE move_edits(seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, rid INTEGER NOT NULL)");
     for (const { name: table } of all) {
       for (const [action, rows] of [["INSERT", ["NEW"]], ["UPDATE", ["OLD", "NEW"]], ["DELETE", ["OLD"]]] as const) {
@@ -137,17 +146,27 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made
   const { sql, kv } = storage;
   if (made && isBlank(storage)) throw Error("This store is not here");
   if (kv.get("retired") || isArriving(storage)) throw Error("This store cannot be moved");
-  const all = tables(sql);
-  const { copy } = cursor;
-  const live = copy !== undefined;
-  if (live && kv.get(COPY) !== copy) {
-    if (cursor.table || cursor.after !== FIRST || kv.get<string[]>(PAST)?.includes(copy))
-      return { create: null, table: null, columns: [], rows: [], digest: "", next: null, over: true };
+  const { copy, live } = cursor;
+  const first = !cursor.table && cursor.after === FIRST;
+  // A release behind sends no name, and would not know what to do with "start over".
+  const over = (): DepartPage => {
+    if (copy === undefined) throw Error("This store changed while it was moving");
+    return { create: null, table: null, columns: [], rows: [], digest: "", next: null, over: true };
+  };
+  if (copy !== undefined && kv.get(COPY) !== copy) {
+    if (!first || kv.get<string[]>(PAST)?.includes(copy)) return over();
     // The copy before this one was thrown away, and may have left this store stopped.
-    const before = kv.get<string>(COPY);
-    if (before) await stay(storage, before);
-    watchWrites(storage, all, copy);
-  }
+    if (kv.get(COPY) !== undefined) await stay(storage);
+    storage.transactionSync(() => {
+      const now = tables(sql);
+      if (live) watchWrites(storage, now);
+      kv.put(COPY, copy);
+      kv.put(SHAPE, shape(now));
+    });
+  } else if (copy === undefined && first) kv.put(SHAPE, shape(tables(sql)));
+  const changed = () => (kv.get<string>(SHAPE) ?? shape(all)) !== shape(tables(sql));
+  const all = tables(sql);
+  if (changed()) return over();
   if (!live) await stopWrites(storage, () => ({ value: undefined, stop: true }));
   const table = all[cursor.table];
   const rows: Cell[][] = [];
@@ -180,12 +199,15 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made
     edits = page.edits;
     if (page.more) next = at(all.length, page.through);
   } else if (live && !next) next = at(all.length, 0);
+  const sum = edits ? await digestEdits(edits) : await digest(rows);
+  // Nothing can run between this and the counts below.
+  if (changed()) return over();
   return {
     create: table?.sql ?? null,
     table: table?.name ?? null,
     columns,
     rows,
-    digest: edits ? await digestEdits(edits) : await digest(rows),
+    digest: sum,
     ...(edits ? { edits } : {}),
     next,
     ...(next
@@ -209,18 +231,21 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
   if (kv.get(ARRIVED)) return { done: true };
   if (kv.get("retired")) throw Error("This store was erased");
   let cursor = kv.get<Cursor>(ARRIVING);
+  if (cursor && !cursor.copy) {
+    // Begun by a release that gave its copies no name.
+    await storage.deleteAll();
+    cursor = undefined;
+  }
   if (!cursor) {
     if (!isBlank(storage)) throw Error("This store already holds something here");
-    kv.put(ARRIVING, (cursor = { table: 0, after: FIRST, ...(live ? { copy: crypto.randomUUID() } : {}) }));
+    kv.put(ARRIVING, (cursor = { table: 0, after: FIRST, copy: crypto.randomUUID(), ...(live ? { live } : {}) }));
   }
   const { copy } = cursor;
   const wrong = async (what: string): Promise<never> => {
     // A store stopped for good by a bad copy would be worse than the move starting over. The copy goes first: if the
     // original never hears of it, the next one's first page tells it.
-    if (copy) {
-      await storage.deleteAll();
-      await from().stay!(copy).catch(() => undefined);
-    }
+    await storage.deleteAll();
+    await from().stay(copy).catch(() => undefined);
     throw Error(what);
   };
   const until = Date.now() + 2_500;
@@ -256,7 +281,8 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
       if ((await digestEdits(read)) !== page.digest) await wrong("A moved row differs");
     }
     if (page.next) {
-      kv.put(ARRIVING, (cursor = page.next));
+      // A release behind answers with the place alone.
+      kv.put(ARRIVING, (cursor = { ...cursor, ...page.next }));
       continue;
     }
     const { counts, sequences = [], indexes, kv: kept, alarm } = page.end!;
@@ -277,4 +303,14 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     return { done: true };
   } while (Date.now() < until);
   return { done: false };
+};
+/** The move is called off: what arrived so far goes, and the original takes writes again. One that arrived whole has to go
+ * on instead, since it may have tidied files that both name. */
+export const abandon = async (storage: DurableObjectStorage, from: () => Departing): Promise<{ arrived: boolean }> => {
+  const { kv } = storage;
+  if (kv.get(ARRIVED)) return { arrived: true };
+  const copy = kv.get<Cursor>(ARRIVING)?.copy;
+  if (isArriving(storage)) await storage.deleteAll();
+  await from().stay(copy);
+  return { arrived: false };
 };

@@ -5,7 +5,7 @@ import { historyStorage, type HistoryPage } from "./admin/history-storage.js";
 import { REPAIR_DELETED } from "./owner-store/domains/conversations.js";
 import { contentStorage, type ContentPage } from "./admin/content-storage.js";
 import { extendStage, pauseStage, releaseStage, startStage, storageStages, type StageAction, type StorageStage } from "./owner-store/storage-stages.js";
-import { driveStore, startMovingBack, storesHome } from "./owner-store/store-home.js";
+import { driveStore, pauseMovingBack, startMovingBack, storesHome } from "./owner-store/store-home.js";
 import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
@@ -36,7 +36,7 @@ import { isUnknownOperation, RpcError, toBackendError } from "./owner-store/erro
 import { crewRefusal } from "./owner-store/crew-scope.js";
 import type { OwnerCrewScope, OwnerDbReader } from "./owner-store/registry.js";
 import { prepareDormant } from './owner-store/dormant-threads.js';
-import { coldReceipts } from "./owner-store/event-archive.js";
+import { coldReceipts, keptEventPages } from "./owner-store/event-archive.js";
 import { applyOwnerEventsToStore } from "./owner-store/owner-events.js";
 import {
   LIVE_CLOSE,
@@ -744,12 +744,16 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   }
 
   /** Takes this account's histories and events out of the small stores Worker, so an older release can open it. */
-  async storesBack(): Promise<{ changed: boolean; stores: ReturnType<typeof storesHome> }> {
+  async storesBack(pause = false): Promise<{ changed: boolean; stores: ReturnType<typeof storesHome> }> {
     const ctx = this.ownerStore().context(null);
-    const { changed } = startMovingBack(ctx);
-    log("info", "owner_stores_back", { ownerId: this.ownerId(), changed });
+    const { changed } = pause ? pauseMovingBack(ctx) : startMovingBack(ctx);
+    log("info", "owner_stores_back", { ownerId: this.ownerId(), changed, pause });
     await this.scheduleAlarm(ctx.now);
     return { changed, stores: storesHome(ctx.db) };
+  }
+
+  eventPagesReport() {
+    return keptEventPages(this.ownerStore().context(null));
   }
 
   contentStorageReport(page: ContentPage) {

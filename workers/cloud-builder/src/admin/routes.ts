@@ -122,6 +122,7 @@ const storage = async (url: URL, env: AdminEnv): Promise<Response> => {
     if (!page) return fail(400, "Invalid content table or row range.");
     return json(await ownerGateStub(env.OWNER_GATES, ownerId).contentStorageReport(page));
   }
+  if (url.searchParams.has("eventPages")) return json(await ownerGateStub(env.OWNER_GATES, ownerId).eventPagesReport());
   const drive = await ownerInternal(env, ownerId, "drive.usage", {});
   if (drive instanceof Response) return drive;
   if (!drive.ok) return failRpc(drive);
@@ -702,9 +703,10 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     run: async (request, _url, env) => {
       const body = await readBody(request);
       const ownerId = ownerIdOf(body?.ownerId);
-      if (!ownerId || body?.confirm !== "stores-back") return fail(400, "Owner and confirmation required.");
+      const pause = body?.confirm === "pause stores-back";
+      if (!ownerId || (!pause && body?.confirm !== "stores-back")) return fail(400, "Owner and confirmation required.");
       try {
-        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storesBack());
+        return json(await ownerGateStub(env.OWNER_GATES, ownerId).storesBack(pause));
       } catch (error) {
         return fail(409, message(error));
       }

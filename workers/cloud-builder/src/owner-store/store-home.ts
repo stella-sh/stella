@@ -31,6 +31,14 @@ const READER: Migration = {
     "CREATE TABLE stores_made(name TEXT PRIMARY KEY) WITHOUT ROWID",
   ],
 };
+const MOVING: Migration = {
+  id: "stores.2-moving",
+  statements: [
+    // Handed to a lane and not done with. An older release reads neither this nor the index.
+    "CREATE TABLE stores_moving(name TEXT PRIMARY KEY, kind TEXT NOT NULL) WITHOUT ROWID",
+    "CREATE INDEX history_by_incarnation ON history_routes(incarnation)",
+  ],
+};
 
 export const storeUnavailable = () =>
   new RpcError("UNAVAILABLE", "This history is unavailable for a moment. Please retry.", { retryable: true });
@@ -91,9 +99,9 @@ export const retireStore = async (ctx: OwnerContext, kind: Kind, name: string): 
   const small = name.startsWith(MARK);
   await Promise.all([
     ...(small ? [open(ctx, name, true).retire(made && !back?.erased)] : []),
-    ...(!small || back || movingBack(ctx.db) ? [open(ctx, name, false).retire(made && (!small || !!back))] : []),
+    ...(!small || back || movingBack(ctx.db) || ctx.db.one("SELECT 1 FROM stores_moving WHERE name=?", name) ? [open(ctx, name, false).retire(made && (!small || !!back))] : []),
   ]);
-  ctx.db.run("DELETE FROM stores_made WHERE name=?", name);
+  for (const table of ["stores_made", "stores_moving"]) ctx.db.run(`DELETE FROM ${table} WHERE name=?`, name);
 };
 
 /** Takes an account out of the small Worker, so that an older release can open it again. */
@@ -101,7 +109,7 @@ export const startMovingBack = (ctx: OwnerContext): { changed: boolean } => {
   const { db } = ctx;
   const refuse = (message: string) => new RpcError("CONFLICT", message);
   if (!db.one("SELECT 1 FROM _owner_migrations WHERE id=?", writerFloorLedgerId(SMALL_STORES_FLOOR))) return { changed: false };
-  if (movingBack(db)) return { changed: false };
+  if (movingBack(db)) return { changed: ctx.storage.kv.delete(STOPPING) };
   // A sleeping helper's history is named inside its card, where an older release would look in the wrong Worker.
   if (db.one("SELECT 1 FROM storage_stages WHERE stage='dormant'")) throw refuse("This account has sleeping helpers. It cannot be moved back.");
   if (db.one("SELECT 1 FROM storage_stages WHERE stage IN ('history','events','drive') AND (paused_at IS NULL OR paused_at>?)", ctx.now)) {
@@ -109,6 +117,15 @@ export const startMovingBack = (ctx: OwnerContext): { changed: boolean } => {
   }
   if (db.one("SELECT 1 FROM history_copy")) throw refuse("A helper is still being copied. Resume history until it is done.");
   if (db.one("SELECT 1 FROM catalog_copy")) throw refuse("Drive is still being copied. Resume it until it is done.");
+  ctx.jobs.schedule(STORES_BACK_JOB, ctx.now, {}, { id: STORES_BACK_JOB });
+  return { changed: true };
+};
+
+/** Calls the move back off for now. Stores already back stay back, the ones on their way go on where they were and take
+ * writes again, and the account keeps needing this release. Starting again goes on with the rest. */
+export const pauseMovingBack = (ctx: OwnerContext): { changed: boolean } => {
+  if (!movingBack(ctx.db) || ctx.storage.kv.get(STOPPING)) return { changed: false };
+  ctx.storage.kv.put(STOPPING, true);
   ctx.jobs.schedule(STORES_BACK_JOB, ctx.now, {}, { id: STORES_BACK_JOB });
   return { changed: true };
 };
@@ -126,45 +143,73 @@ export const storesHome = (db: OwnerDbReader) => {
 /** Stores moving at once. An account may have twenty thousand, at over a second each. */
 const BACK_LANES = 32;
 const BACK_LIST = 256;
+const STOPPING = "stores.stopping";
+/** In memory: how far the list of stores has been handed out. Lost with the object, so it starts from the top again, and
+ * the stores already done are passed over once. */
+const REACHED = "stores.reached";
 type Going = { name: string; kind: Kind; copied: number };
-const going = (db: OwnerDb): Going[] => [
-  // Copied, but its first Worker still has its rows.
-  ...db.all<Going>(
-    `SELECT name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf'
-       WHEN EXISTS(SELECT 1 FROM catalog_routes r WHERE r.incarnation=b.name) THEN 'drive' ELSE 'history' END kind, 1 copied
-     FROM stores_back b WHERE erased=0 LIMIT ${BACK_LIST}`,
-  ),
-  ...db.all<Going>(
-    `SELECT name, kind, 0 copied FROM (
-       SELECT incarnation name, 'history' kind FROM history_routes UNION ALL SELECT name, 'shelf' FROM event_sectors
-       UNION ALL SELECT incarnation, 'drive' FROM catalog_routes
-     ) t WHERE name GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.name) LIMIT ${BACK_LIST}`,
-  ),
-];
+const LISTS = [["history", "history_routes", "incarnation"], ["shelf", "event_sectors", "name"], ["drive", "catalog_routes", "incarnation"]] as const;
+const going = (db: OwnerDb): Going[] => {
+  type Reached = { list: number; after: string };
+  let at = db.memory?.get(REACHED) as Reached | undefined;
+  if (!at) {
+    at = { list: 0, after: MARK };
+    // Copied under the release before this one, but its first Worker still has its rows.
+    db.run(`INSERT OR IGNORE INTO stores_moving SELECT name, CASE WHEN EXISTS(SELECT 1 FROM event_sectors e WHERE e.name=b.name) THEN 'shelf'
+        WHEN EXISTS(SELECT 1 FROM catalog_routes r WHERE r.incarnation=b.name) THEN 'drive' ELSE 'history' END
+      FROM stores_back b WHERE erased=0`);
+  }
+  let room = BACK_LIST - db.one<{ n: number }>("SELECT count(*) n FROM stores_moving")!.n;
+  while (room > 0 && at.list < LISTS.length) {
+    const [kind, table, column]: (typeof LISTS)[number] = LISTS[at.list]!;
+    // The mark's own last character is "-", and "." comes right after it.
+    const names: Array<{ name: string }> = db.all<{ name: string }>(
+      `SELECT t.${column} name FROM ${table} t WHERE t.${column}>? AND t.${column}<'s1.'
+         AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.${column}) ORDER BY t.${column} LIMIT ?`,
+      at.after,
+      room,
+    );
+    for (const { name } of names) db.run("INSERT OR IGNORE INTO stores_moving VALUES(?,?)", name, kind);
+    at = names.length < room ? { list: at.list + 1, after: MARK } : { list: at.list, after: names.at(-1)!.name };
+    room -= names.length;
+  }
+  db.memory?.set(REACHED, at);
+  return db.all<Going>("SELECT name, kind, EXISTS(SELECT 1 FROM stores_back b WHERE b.name=m.name) copied FROM stores_moving m LIMIT ?", BACK_LIST);
+};
 const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going): Promise<void> => {
   const { db } = ctx;
   const open = OPEN[kind];
   const made = isMade(db, name);
   if (!copied) {
     if (!(await open(ctx, name, false).arrive(made)).done) return;
+    const [, table, column] = LISTS.find(([k]) => k === kind)!;
     // Erased meanwhile: its own erasure has both Workers to clear.
-    const kept = db.one("SELECT 1 FROM history_routes WHERE incarnation=?1 UNION ALL SELECT 1 FROM event_sectors WHERE name=?1 UNION ALL SELECT 1 FROM catalog_routes WHERE incarnation=?1", name);
-    if (!kept) return;
+    if (!db.one(`SELECT 1 FROM ${table} WHERE ${column}=?`, name)) return db.run("DELETE FROM stores_moving WHERE name=?", name);
     db.run("INSERT OR IGNORE INTO stores_back(name) VALUES(?)", name);
   }
   await open(ctx, name, true).retire(made);
   db.run("UPDATE stores_back SET erased=1 WHERE name=?", name);
+  db.run("DELETE FROM stores_moving WHERE name=?", name);
+};
+const callOff = async (ctx: OwnerContext, store: Going): Promise<void> => {
+  if (store.copied || (await OPEN[store.kind](ctx, store.name, false).abandon()).arrived) return moveBack(ctx, store);
+  ctx.db.run("DELETE FROM stores_moving WHERE name=?", store.name);
 };
 
 /** A few seconds of moves. One store that fails leaves the others moving, and is tried again on the next pass. */
 const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "done"> => {
   const { db } = ctx;
-  const stores = going(db);
+  const { kv } = ctx.storage;
+  const stopping = !!kv.get(STOPPING);
+  const stores = stopping
+    ? db.all<Going>("SELECT name, kind, EXISTS(SELECT 1 FROM stores_back b WHERE b.name=m.name) copied FROM stores_moving m LIMIT ?", BACK_LIST)
+    : going(db);
   if (stores.length) {
+    const step = stopping ? callOff : moveBack;
     let failed: unknown;
     const lane = async () => {
-      for (let store = stores.shift(); store; store = Date.now() < until ? stores.shift() : undefined) {
-        await moveBack(ctx, store).catch((error) => {
+      for (let store = stores.shift(); store; store = Date.now() < until && !!kv.get(STOPPING) === stopping ? stores.shift() : undefined) {
+        await step(ctx, store).catch((error) => {
           failed = error;
         });
       }
@@ -173,12 +218,21 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
     if (failed) throw failed;
     return "more";
   }
+  db.memory?.delete(REACHED);
+  if (stopping) {
+    ctx.storage.transactionSync(() => {
+      kv.delete(STOPPING);
+      ctx.jobs.cancel(STORES_BACK_JOB);
+    });
+    console.log(JSON.stringify({ event: "stores_back_paused" }));
+    return "done";
+  }
   // An older release would look for these in the wrong Worker.
   if (db.one(`SELECT 1 FROM history_deletions WHERE incarnation GLOB '${MARK}*' UNION ALL SELECT 1 FROM catalog_retired WHERE incarnation GLOB '${MARK}*' LIMIT 1`)) return "done";
   // An older release would show a store left behind as empty, so ask for each one by name before letting it in.
-  for (const { name } of db.all<{ name: string }>("SELECT incarnation name FROM history_routes UNION ALL SELECT name FROM event_sectors UNION ALL SELECT name FROM dormant_slots UNION ALL SELECT incarnation FROM catalog_routes")) {
-    if (isSmall(db, name)) throw Error("A store is still in the small Worker");
-  }
+  const left = `SELECT 1 FROM (SELECT incarnation name FROM history_routes UNION ALL SELECT name FROM event_sectors UNION ALL SELECT name FROM dormant_slots
+    UNION ALL SELECT incarnation FROM catalog_routes) t WHERE name GLOB '${MARK}*' AND NOT EXISTS (SELECT 1 FROM stores_back b WHERE b.name=t.name) LIMIT 1`;
+  if (db.one(left)) throw Error("A store is still in the small Worker");
   ctx.storage.transactionSync(() => {
     for (const floor of [SMALL_STORES_FLOOR, SMALL_DRIVE_FLOOR]) db.run("DELETE FROM _owner_migrations WHERE id=?", writerFloorLedgerId(floor));
     ctx.jobs.cancel(STORES_BACK_JOB);
@@ -212,7 +266,7 @@ const backJob = (ctx: OwnerContext): void => {
 
 export const storeHomeDomain = {
   name: "stores",
-  migrations: [READER],
+  migrations: [READER, MOVING],
   jobs: { [STORES_BACK_JOB]: { run: backJob, maxAttempts: Infinity } },
   purge: (ctx) => {
     ctx.jobs.cancel(STORES_BACK_JOB);
@@ -221,7 +275,8 @@ export const storeHomeDomain = {
     for (const table of ["history_routes", "history_deletions", "event_sectors", "catalog_routes", "catalog_copy", "catalog_retired"]) {
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true };
     }
-    for (const table of ["stores_back", "stores_made"]) {
+    ctx.storage.kv.delete(STOPPING);
+    for (const table of ["stores_back", "stores_made", "stores_moving"]) {
       ctx.db.run(`DELETE FROM ${table} WHERE name IN (SELECT name FROM ${table} LIMIT 2000)`);
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };
     }

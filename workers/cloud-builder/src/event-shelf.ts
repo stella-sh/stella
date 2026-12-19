@@ -8,7 +8,7 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
-import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
+import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import type { EventRow } from "./owner-store/domains/agent-events.js";
 
@@ -89,9 +89,16 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
   depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
     return this.serial(() => depart(this.ctx.storage, cursor, made));
   }
-  arrive(made = false): Promise<{ done: boolean }> {
-    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.SHELF_STORES as DurableObjectNamespace<EventShelf>).getByName(this.ctx.id.name!)), made));
+  stay(copy?: string) {
+    return this.serial(() => stay(this.ctx.storage, copy));
   }
+  arrive(made = false): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made));
+  }
+  abandon() {
+    return this.serial(() => abandon(this.ctx.storage, this.elsewhere));
+  }
+  private readonly elsewhere = () => releasingStub((this.env.SHELF_STORES as DurableObjectNamespace<EventShelf>).getByName(this.ctx.id.name!));
   private openToWrite(id: ShelfId) {
     if (isLeaving(this.ctx.storage)) throw Error("Event shelf is moving");
     return this.open(id);
@@ -229,6 +236,11 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     });
   }
 
+  /** How much the kept pages take up here. Sizes only. */
+  keptSize(id: ShelfId): { pages: number; bytes: number; database: number } {
+    const kept = this.open(id).exec<{ pages: number; bytes: number }>("SELECT count(*) pages, COALESCE(SUM(length(body)),0) bytes FROM pack_bodies").one();
+    return { ...kept, database: this.ctx.storage.sql.databaseSize };
+  }
   private async kept(pack: Pack): Promise<string | null> {
     const row = this.ctx.storage.sql.exec<{ body: ArrayBuffer }>("SELECT body FROM pack_bodies WHERE lo=?", pack.lo).toArray()[0];
     if (!row) return null;

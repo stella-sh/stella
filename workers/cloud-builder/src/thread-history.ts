@@ -4,7 +4,7 @@ import { AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { agentLogsDomain, gzip, gunzip, inlineMs, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
 import { claudeSessionsDomain, packSessionTail } from "./owner-store/domains/claude-sessions.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
-import { arrive, depart, isArriving, isBlank, isLeaving, type Departing } from "./store-move.js";
+import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
@@ -340,9 +340,16 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
   depart(cursor: Parameters<Departing["depart"]>[0], made = false) {
     return this.serial(() => depart(this.ctx.storage, cursor, made));
   }
-  arrive(made = false): Promise<{ done: boolean }> {
-    return this.serial(() => arrive(this.ctx.storage, () => releasingStub((this.env.HISTORY_STORES as DurableObjectNamespace<ThreadHistory>).getByName(this.ctx.id.name!)), made));
+  stay(copy?: string) {
+    return this.serial(() => stay(this.ctx.storage, copy));
   }
+  arrive(made = false): Promise<{ done: boolean }> {
+    return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made));
+  }
+  abandon() {
+    return this.serial(() => abandon(this.ctx.storage, this.elsewhere));
+  }
+  private readonly elsewhere = () => releasingStub((this.env.HISTORY_STORES as DurableObjectNamespace<ThreadHistory>).getByName(this.ctx.id.name!));
 
   retire(made = false): Promise<void> {
     return this.serial(async () => {

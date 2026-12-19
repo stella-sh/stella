@@ -245,6 +245,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["dormant.1-read","22f6a8ac77ec87af"],
     ["storage-stages.1-accounts","baef335e042842f3"],
     ["stores.1-back","5a259eaffbf78f64"],
+    ["stores.2-moving","56e5e70ba4f5a14d"],
   ],
   tables: [
     "owner_rate_limits",
@@ -458,6 +459,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "storage_stages",
     "stores_back",
     "stores_made",
+    "stores_moving",
   ],
   ddl: [
     "CREATE TABLE owner_rate_limits (\n       scope TEXT PRIMARY KEY,\n       window_start INTEGER NOT NULL,\n       count INTEGER NOT NULL\n     )",
@@ -671,6 +673,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE storage_stages(stage TEXT PRIMARY KEY, started_at INTEGER NOT NULL, released_at INTEGER, paused_at INTEGER)",
     "CREATE TABLE stores_back(name TEXT PRIMARY KEY, erased INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE stores_made(name TEXT PRIMARY KEY) WITHOUT ROWID",
+    "CREATE TABLE stores_moving(name TEXT PRIMARY KEY, kind TEXT NOT NULL) WITHOUT ROWID",
     "CREATE INDEX owner_jobs_kind_run_at ON owner_jobs (kind, run_at)",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
@@ -804,6 +807,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE INDEX event_health_expire ON event_health(created_at)",
     "CREATE INDEX event_health_thread ON event_health(thread_id,seq)",
     "CREATE INDEX dormant_age ON dormant_recent(until)",
+    "CREATE INDEX history_by_incarnation ON history_routes(incarnation)",
     "CREATE VIEW agent_workflow_events AS SELECT seq,event_key,kind,thread_id,conversation_id,turn_id,detail FROM agent_events\n  UNION ALL SELECT seq,event_key,kind,thread_id,conversation_id,turn_id,detail FROM event_facts",
     "CREATE VIEW agent_health_events AS SELECT seq,kind,event_key,thread_id,conversation_id,attempt_generation,source,thread_patch,detail,created_at FROM agent_events\n  UNION ALL SELECT * FROM event_health",
     "CREATE TRIGGER agent_threads_hold_ends AFTER UPDATE OF status, attempt_generation ON agent_threads\n           WHEN OLD.hold_reason IS NOT NULL AND NEW.hold_reason IS OLD.hold_reason\n             AND (NEW.status IS NOT OLD.status OR NEW.attempt_generation IS NOT OLD.attempt_generation)\n         BEGIN\n           UPDATE agent_threads SET hold_reason = NULL, hold_until = NULL WHERE thread_id = NEW.thread_id;\n         END",

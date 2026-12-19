@@ -470,6 +470,21 @@ export const sealEvents = async (ctx: OwnerContext): Promise<number> => {
 };
 /** A deletion only concerns rows at or below the then-current sequence. A
  * reused helper/conversation id gets a new suffix, never the old body. */
+/** How much the pages kept in the shelves take up, in all and in the largest one. */
+export const keptEventPages = async (ctx: Read) => {
+  const st = state(ctx.db);
+  const names = st ? ctx.db.all<{ name: string }>("SELECT name FROM event_sectors").map((row) => row.name) : [];
+  const total = { shelves: names.length, pages: 0, bytes: 0, largestBytes: 0, largestDatabase: 0 };
+  await parallel(names, async (name) => {
+    const one = await stub(ctx, name).keptSize(shelfId(ctx.db, st!, name));
+    total.pages += one.pages;
+    total.bytes += one.bytes;
+    total.largestBytes = Math.max(total.largestBytes, one.bytes);
+    total.largestDatabase = Math.max(total.largestDatabase, one.database);
+  }, 16);
+  return total;
+};
+
 export type EventCutoff = { root: string; highest: number };
 export const eventCutoff = (db: OwnerDbReader) => db.one<EventCutoff>("SELECT root,highest FROM event_archive WHERE id=1");
 export const eraseEvents = (
