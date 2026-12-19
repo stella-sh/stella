@@ -223,6 +223,8 @@ const INJECTED_REGION = -5;
 const INJECTED_QUOTA = -6;
 /** A refusal for where the gate is (Meta's 404 model_not_found, else Vertex's region 403), only for sends from the gate. */
 const INJECTED_GATE_REGION = -7;
+/** Test only: a region refusal for sends from the gate and from the Worker alike (Meta: its 404). */
+const INJECTED_EVERY_REGION = -8;
 const INJECTED_KINDS: Record<string, number> = {
   quota: INJECTED_QUOTA,
   hang: INJECTED_HANG,
@@ -231,6 +233,7 @@ const INJECTED_KINDS: Record<string, number> = {
   silent: INJECTED_SILENT,
   region: INJECTED_REGION,
   gateregion: INJECTED_GATE_REGION,
+  everyregion: INJECTED_EVERY_REGION,
 };
 
 const upstreamRetryable = (status: number): boolean =>
@@ -345,6 +348,8 @@ type UpstreamTestControls = {
   openRouterEndpoints: readonly string[];
   /** Stands in for the caller's country (dev test accounts only). */
   country?: string;
+  /** Stands in for the receiving Worker's data centre (dev test accounts only). */
+  colo?: string;
 };
 
 const upstreamTestControls = async (
@@ -362,12 +367,14 @@ const upstreamTestControls = async (
   let order: string[] = [];
   let openRouterEndpoints: string[] = [];
   let country: string | undefined;
+  let colo: string | undefined;
   const fail = new Map<string, number>();
   for (const part of raw.split(";")) {
     const [key, value = ""] = part.split("=").map((piece) => piece.trim());
     if (key === "order") order = value.split(",").map((name) => name.trim()).filter(Boolean);
     if (key === "or") openRouterEndpoints = value.split(",").map((name) => name.trim()).filter(Boolean);
     if (key === "country" && /^[A-Z0-9]{2}$/u.test(value)) country = value;
+    if (key === "colo" && /^[A-Z]{3}$/u.test(value)) colo = value;
     if (key === "fail") {
       for (const entry of value.split(",")) {
         const [provider, status] = entry.split(":").map((piece) => piece.trim());
@@ -376,7 +383,7 @@ const upstreamTestControls = async (
       }
     }
   }
-  return { order, fail, openRouterEndpoints, ...(country ? { country } : {}) };
+  return { order, fail, openRouterEndpoints, ...(country ? { country } : {}), ...(colo ? { colo } : {}) };
 };
 
 const managedUpstreams = (args: {
@@ -1000,6 +1007,34 @@ const HOST_SERVED_COUNTRIES: Partial<Record<ManagedGatewayProvider, ReadonlySet<
 };
 export const hostServesCountry = (host: ManagedGatewayProvider, country: string | null): boolean =>
   country !== null && HOST_SERVED_COUNTRIES[host]?.has(country) === true;
+// A model a host limits by country on its own (Meta: Muse Wonder and Wonder Full not in South Korea, same
+// policy) needs its own entry keyed by model; the Muse models we serve on Meta have none.
+
+/**
+ * Cloudflare data centres in a host's restricted places, from which a send can't work and the host's
+ * policy bars access: no Worker retry from there. Meta's are those in its Restricted Territories above,
+ * from Cloudflare's list of its data centres (cloudflarestatus.com components, read 2026-12-19): Hong
+ * Kong, Macau, mainland China, Russia, Belarus, Ukraine, Pakistan, Iraq, Ethiopia and Cambodia. An
+ * unknown data centre gets no retry either.
+ */
+const HOST_RESTRICTED_COLOS: Partial<Record<ManagedGatewayProvider, ReadonlySet<string>>> = {
+  meta: new Set(
+    (
+      "ACX ADD AVA BGW BSR CAN CGD CGO CKG CSX CTU CZX DLC DME EBL FOC " +
+      "FUO HAK HGH HKG HYN ISB ISU JXG KBP KHI KHN KMG KWE LED LHE LHW " +
+      "LYA MFM MSQ NJF PKX PNH SHA SJW SZX TAO TEN TNA TYN WUH XFN XIY " +
+      "XNH"
+    ).split(" "),
+  ),
+};
+const hostReachableFromColo = (host: ManagedGatewayProvider, colo: string | null): boolean =>
+  colo !== null && HOST_RESTRICTED_COLOS[host]?.has(colo) !== true;
+
+/**
+ * Region holds: a host held for the gate is kept under its label; one that refused the Worker's try as
+ * well is also kept under this prefix, and is then left to the back of the line instead of going to the Worker.
+ */
+const WORKER_HOLD_PREFIX = "worker:";
 
 /**
  * A host turning the call away for where it came from: Vertex's 403 "not available in your region",
@@ -1700,7 +1735,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const cloudTurn = claims.kind === "turn";
     const callerCountry = cloudTurn ? null : (testControls?.country ?? args.callerCountry ?? null);
     // Where the receiving Worker runs: the caller's for a desktop call, our cloud's for a cloud turn.
-    const callerColo = args.callerColo ?? null;
+    const callerColo = testControls?.colo ?? args.callerColo ?? null;
     // A host that refuses the gate for where it is gets one try from the caller's own edge, only when the
     // caller's country is on that host's published list (HOST_SERVED_COUNTRIES): it undoes where our gate
     // happens to run, never a block on where the person is.
@@ -1708,7 +1743,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const edgeServes = (upstream: ManagedUpstream): boolean =>
       edgeFetch !== undefined &&
       upstream.route.resolvedModel === route.resolvedModel &&
-      hostServesCountry(upstream.provider, callerCountry);
+      hostServesCountry(upstream.provider, callerCountry) &&
+      hostReachableFromColo(upstream.provider, callerColo);
     const viaEdge = new Set<ManagedUpstream>();
     const edgeTried = new Set<string>();
     const edgeCalls: EdgeUpstreamCall[] = [];
@@ -1728,8 +1764,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const candidates = managedUpstreams({ route, protocol, env, testControls });
     const regionLimited = args.regionLimits?.limited(deps.now());
     // A host held after refusing this gate by region goes straight to the edge for a caller it serves.
+    // Not one that refused the Worker too: that one waits at the back of the line for the hold.
     const heldToEdge = candidates.filter(
-      (upstream) => (regionLimited?.get(upstreamLabel(upstream)) ?? 0) > deps.now() && edgeServes(upstream),
+      (upstream) =>
+        (regionLimited?.get(upstreamLabel(upstream)) ?? 0) > deps.now() &&
+        (regionLimited?.get(WORKER_HOLD_PREFIX + upstreamLabel(upstream)) ?? 0) <= deps.now() &&
+        edgeServes(upstream),
     );
     for (const upstream of heldToEdge) {
       viaEdge.add(upstream);
@@ -2140,6 +2180,36 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const tariffVersion = `models@${new Date(config.snapshot.updatedAt).toISOString()}`;
     /** Hosts of the asked model that refused this call by region, for the line saying how the call ended. */
     const regionRefusedBy: string[] = [];
+    /** Own-model hosts that refused this call from the gate for where it is; a Worker try may follow. */
+    const gateLocationRefused = new Set<string>();
+    /**
+     * Holds hosts for REGION_LIMIT_HOLD_MS (`held`: what the hold is for) and logs it: country and data
+     * centres only, no address, city or owner.
+     */
+    const holdForRegion = (
+      hosts: string[],
+      refusedBy: string,
+      held: "region" | "worker_served" | "worker_refused",
+    ): void => {
+      const until = deps.now() + REGION_LIMIT_HOLD_MS;
+      args.regionLimits?.note(
+        held === "worker_refused" ? [...hosts, ...hosts.map((host) => WORKER_HOLD_PREFIX + host)] : hosts,
+        until,
+      );
+      const line = {
+        event: "managed_region_limited",
+        traceId,
+        model: route.resolvedModel,
+        hosts,
+        until: new Date(until).toISOString(),
+        refusedBy,
+        ...(held === "region" ? {} : { held }),
+        callerCountry,
+        callerColo,
+        ...(cloudTurn ? { cloudTurn } : {}),
+      };
+      deps.waitUntil(gateColoOf(deps.fetch).then((gateColo) => console.warn(JSON.stringify({ ...line, gateColo }))));
+    };
     /** Whether any host failed this call for something other than where the call came from. */
     let nonLocationFailure = false;
     // Hosts held back for this owner after an earlier region refusal, so a call that went without them
@@ -2585,7 +2655,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           { status: 429, headers: { "content-type": "application/json" } },
         );
       }
-      if (injected === INJECTED_GATE_REGION) {
+      if (injected === INJECTED_GATE_REGION || injected === INJECTED_EVERY_REGION) {
         return candidate.provider === "meta"
           ? new Response(
               JSON.stringify({ error: { message: `The requested model was not found (injected by ${TEST_UPSTREAMS_HEADER}).`, code: "model_not_found" } }),
@@ -2900,6 +2970,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           }
           if (lastRefusal) await lastRefusal.opening.response.body?.cancel().catch(() => undefined);
           noteHostServed(claims.sub, entry.candidate);
+          // The gate was refused for where it is and the Worker's try served: the host goes straight to the
+          // Worker for this owner's calls during the hold. Only that host; a Meta 404 alone isn't held.
+          const servedLabel = upstreamLabel(entry.candidate);
+          if (viaEdge.has(entry.candidate) && gateLocationRefused.has(servedLabel)) {
+            holdForRegion([servedLabel], servedLabel, "worker_served");
+          }
           return { kind: "open", candidate: entry.candidate, response: opening.response, abort: entry.abort };
         }
         const following = pending.length > 0 ? upstreamLabel(pending[0]!) : "-";
@@ -2908,6 +2984,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           opening.kind === "refused" ? await refusalExcerpt(opening.response, upstreamSecrets) : undefined;
         const locationRefused = isLocationRefusal(entry.candidate.provider, status, detail);
         if (!locationRefused) nonLocationFailure = true;
+        if (locationRefused && entryIsOwnModel(entry.candidate)) {
+          // Refused from the Worker too: skipped (back of the line) for the hold instead of sent there again.
+          if (viaEdge.has(entry.candidate)) {
+            holdForRegion([upstreamLabel(entry.candidate)], upstreamLabel(entry.candidate), "worker_refused");
+          } else gateLocationRefused.add(upstreamLabel(entry.candidate));
+        }
         // Refused from the gate for where it is: once more from the caller's edge, if the host serves the caller's country.
         const retryFromWorker =
           locationRefused &&
@@ -2940,25 +3022,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           const hosts = upstreams
             .filter((upstream) => entryIsOwnModel(upstream) && (upstream.provider === "meta" || upstream.provider === "vertex"))
             .map(upstreamLabel);
-          const until = deps.now() + REGION_LIMIT_HOLD_MS;
-          args.regionLimits?.note(hosts, until);
           const refusedBy = upstreamLabel(entry.candidate);
           regionRefusedBy.push(refusedBy);
-          const line = {
-            event: "managed_region_limited",
-            traceId,
-            model: route.resolvedModel,
-            hosts,
-            until: new Date(until).toISOString(),
-            refusedBy,
-            callerCountry,
-            callerColo,
-            ...(cloudTurn ? { cloudTurn } : {}),
-          };
-          // Country and data centre only: no address, city or owner.
-          deps.waitUntil(
-            gateColoOf(deps.fetch).then((gateColo) => console.warn(JSON.stringify({ ...line, gateColo }))),
-          );
+          holdForRegion(hosts, refusedBy, "region");
         }
         if (entryIsOwnModel(entry.candidate)) {
           ownModelFailure = {
