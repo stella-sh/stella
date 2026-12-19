@@ -1272,14 +1272,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (error) => ({ ok: false as const, error }),
     );
   const relayBody = args.body ?? relayBodyFromRequest(request);
-  // Inline data lifted out of the body, and stored images loaded here, go into each request as a stream.
-  const inlineData = new InlineDataTable(relayBody.inlineData);
-  const registerInlineData = (key: string, base64: string): Promise<string | null> => inlineData.add(key, base64);
   let summarized: Promise<RequestSummary> | undefined = args.summary ? Promise.resolve(args.summary) : undefined;
   const summarizeRequest = (): Promise<RequestSummary> =>
     (summarized ??= timing.measure("bodyParseMs", () =>
       summarizeRelayBody(relayBody, request, claims.turn?.conversationId),
     ));
+  // Inline data lifted out of the body, and stored images loaded here, go into each request as a stream.
+  // A body the Worker didn't summarize (a small one) is summarized here, from the body itself, and that
+  // summary says whether markers are safe for the images loaded here.
+  const inlineData = new InlineDataTable(
+    relayBody.inlineData,
+    args.summary ? undefined : async () => (await summarizeRequest()).markerPrefixInText === false,
+  );
+  const registerInlineData = (key: string, base64: string): Promise<string | null> => inlineData.add(key, base64);
   const predictedRevision = request.headers.get(GATEWAY_MODEL_REVISION_HEADER);
   if (predictedRevision !== null) {
     const predicted = await summarizeRequest();
