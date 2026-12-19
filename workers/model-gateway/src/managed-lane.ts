@@ -191,6 +191,14 @@ const SILENT_REASONING_GIVE_UP_BASE_MS = 600_000;
 const SILENT_HEADERS_GIVE_UP_BASE_MS = 8_000;
 const SILENT_HEADERS_GIVE_UP_MS_PER_INPUT_TOKEN = 0.02;
 /**
+ * The request has to reach the host before it can answer, and images count for little in the token
+ * estimate while being most of the bytes: 8 MB+ of images reached Meta's headers at a p90 of 8.1 s in
+ * production (Dec 19, one account whose gate sits about 60 ms from its Worker) and at up to 7.2 s on dev
+ * through a gate in western Europe, against 1.5-3 s for text. So the wait also grows by 0.5 s per MB
+ * sent, and a large upload isn't taken for a stalled host.
+ */
+const SILENT_HEADERS_GIVE_UP_MS_PER_BYTE = 0.5 / 1_000;
+/**
  * Google Vertex's endpoint for Meta's Muse models (behind OpenRouter) sends its first data 2-5 s in
  * (dev 2026-12-04), so the usual 1.5 s wait started the next model beside it and Muse Ember, quick
  * to answer, served instead of OpenRouter's Muse Spark.
@@ -1373,6 +1381,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     args.summary ? undefined : async () => (await summarizeRequest()).markerPrefixInText === false,
   );
   const registerInlineData = (key: string, base64: string): Promise<string | null> => inlineData.add(key, base64);
+  /** About what each request sends: the body as received, its lifted payloads included. */
+  const uploadBytes =
+    (relayBody.byteLength ?? 0) + (relayBody.inlineData?.items ?? []).reduce((sum, [, bytes]) => sum + bytes, 0);
   const predictedRevision = request.headers.get(GATEWAY_MODEL_REVISION_HEADER);
   if (predictedRevision !== null) {
     const predicted = await summarizeRequest();
@@ -2563,7 +2574,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       const silent = SILENT_WHILE_REASONING_PROVIDERS.has(candidate.provider);
       return {
         headersGiveUpAfterMs: silent
-          ? Math.round(SILENT_HEADERS_GIVE_UP_BASE_MS + estimate.inputTokens * SILENT_HEADERS_GIVE_UP_MS_PER_INPUT_TOKEN)
+          ? Math.round(
+              SILENT_HEADERS_GIVE_UP_BASE_MS +
+                estimate.inputTokens * SILENT_HEADERS_GIVE_UP_MS_PER_INPUT_TOKEN +
+                uploadBytes * SILENT_HEADERS_GIVE_UP_MS_PER_BYTE,
+            )
           : null,
         hedgeAfterMs: Math.round(
           (silent
