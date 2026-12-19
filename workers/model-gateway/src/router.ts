@@ -104,6 +104,8 @@ export type LocalOwnerRelay = {
   summary?: RequestSummary;
   /** The trace id of the receiving Worker's route line, so the two timing lines match exactly. */
   routeTraceId?: string;
+  /** The caller's country as the receiving Worker saw it (region lines only). */
+  callerCountry?: string;
   /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
   testReset?: () => void;
   cancellation?: {
@@ -117,6 +119,12 @@ export type LocalOwnerRelay = {
 };
 
 /** A Durable Object still running the previous version answers a method it doesn't have this way. */
+/** The caller's country code as Cloudflare saw it (two letters, or T1/XX), and nothing else of its location. */
+const callerCountryOf = (request: Request): string | undefined => {
+  const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
+  return typeof country === "string" && /^[A-Z0-9]{2}$/u.test(country) ? country : undefined;
+};
+
 const isMissingRpcMethod = (error: unknown, method: string): boolean =>
   error instanceof Error &&
   error.message.includes(method) &&
@@ -417,6 +425,8 @@ const handleRelay = async (
   localOwner?: LocalOwnerRelay,
 ): Promise<Response> => {
   const timing = new RelayTiming();
+  // In the owner gate the request was rebuilt without Cloudflare's data, so the Worker's reading rides along.
+  const callerCountry = localOwner ? localOwner.callerCountry : callerCountryOf(request);
   let status: number | undefined;
   let refusal: { code: string; message?: string; quotaScope?: string } | undefined;
   let lane = "unknown";
@@ -554,6 +564,7 @@ const handleRelay = async (
         headers: [...request.headers.entries()],
         verified: { auth, deviceKeyHash },
         routeTraceId: traceId,
+        ...(callerCountry ? { callerCountry } : {}),
         markerFree,
         ...(lifted && liftedText && openLifted
           ? {
@@ -632,6 +643,7 @@ const handleRelay = async (
       sharedConfig: sharedGatewayConfigStore(env),
       ownerEnforcement: localOwner?.ownerEnforcement,
       ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
+      ...(callerCountry ? { callerCountry } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
       ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
     });
