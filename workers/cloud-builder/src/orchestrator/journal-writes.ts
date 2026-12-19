@@ -754,7 +754,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (owner !== ownerId) return json({ error: "owner_mismatch" }, 403);
     if (await this.turnRunning()) return json({ done: false, reason: "turn_running" }, 409);
     if (await this.deliveryOwed()) {
-      await this.armAlarmNoLaterThan(Date.now() + 1);
+      await this.armAlarmNoLaterThan(Date.now() + 30_000);
       return json({ done: false, reason: "delivery_owed" }, 409);
     }
     const isTarget = (threadId: string) =>
