@@ -5,6 +5,7 @@ import {
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
 import { isAnonTrialMachine } from "@stella/contracts/anon-trial";
+import { EdgeUpstreamRequest, type EdgeFetch } from "./edge-upstream.js";
 import { billingControl, billingGatewayConfig } from "./billing-control.js";
 import {
   GATEWAY_DECISIONS_PATH,
@@ -104,8 +105,10 @@ export type LocalOwnerRelay = {
   summary?: RequestSummary;
   /** The trace id of the receiving Worker's route line, so the two timing lines match exactly. */
   routeTraceId?: string;
-  /** The caller's country as the receiving Worker saw it (region lines only). */
+  /** The caller's country as the receiving Worker saw it (region lines and the Worker retry). */
   callerCountry?: string;
+  /** Sends a provider request from the receiving Worker (edge-upstream.ts). */
+  edgeFetch?: EdgeFetch;
   /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
   testReset?: () => void;
   cancellation?: {
@@ -565,6 +568,7 @@ const handleRelay = async (
         verified: { auth, deviceKeyHash },
         routeTraceId: traceId,
         ...(callerCountry ? { callerCountry } : {}),
+        edgeFetch: async (init: Parameters<EdgeFetch>[0]) => new EdgeUpstreamRequest(init, deps.fetch),
         markerFree,
         ...(lifted && liftedText && openLifted
           ? {
@@ -644,6 +648,7 @@ const handleRelay = async (
       ownerEnforcement: localOwner?.ownerEnforcement,
       ...(localOwner?.regionLimits ? { regionLimits: localOwner.regionLimits } : {}),
       ...(callerCountry ? { callerCountry } : {}),
+      ...(localOwner?.edgeFetch ? { edgeFetch: localOwner.edgeFetch } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
       ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
     });

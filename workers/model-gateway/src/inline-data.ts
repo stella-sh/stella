@@ -193,7 +193,7 @@ const CHUNK_BYTES = 64 * 1024;
  * chunks one payload after another, paid the trip between the two for every payload and every
  * flow-control window: 12.6 MB of images took about 2.7 s longer to reach Meta through a gate across the
  * Atlantic than through one beside the Worker (dev, 2026-12-19). Slices keep the gate's share bounded
- * (at most SLICES_AHEAD slices per outgoing request) while the transfer runs at the link's speed.
+ * (the slice being written and at most SLICES_AHEAD more per outgoing request) while the transfer runs at the link's speed.
  */
 export const INLINE_DATA_SLICE_BYTES = 1024 * 1024;
 const SLICES_AHEAD = 3;
@@ -298,12 +298,21 @@ export class InlineDataTable {
    * its place. Anything else that reads like a marker is left as it is.
    */
   body(shaped: string): ReadableStream<Uint8Array> | string {
-    if (this.items.size === 0 || !shaped.includes(INLINE_DATA_MARKER_PREFIX)) return shaped;
+    return this.bodyWithLength(shaped).body;
+  }
+
+  /**
+   * As `body`, with a stream's byte length (a request sent on from elsewhere needs it to keep its
+   * Content-Length; a string carries its own).
+   */
+  bodyWithLength(shaped: string): { body: ReadableStream<Uint8Array> | string; length: number | null } {
+    const plain = { body: shaped, length: null };
+    if (this.items.size === 0 || !shaped.includes(INLINE_DATA_MARKER_PREFIX)) return plain;
     let found = false;
     for (let at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX); at >= 0 && !found; at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX, at + 1)) {
       found = this.items.has(shaped.slice(at, at + MARKER_LENGTH));
     }
-    if (!found) return shaped;
+    if (!found) return plain;
     const encoder = new TextEncoder();
     const pieces: Array<Uint8Array | Item> = [];
     let length = 0;
@@ -322,7 +331,7 @@ export class InlineDataTable {
     length += tail.byteLength;
     const { readable, writable } = new FixedLengthStream(length);
     void pump(pieces, writable).catch(() => undefined);
-    return readable;
+    return { body: readable, length };
   }
 }
 

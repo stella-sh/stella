@@ -49,6 +49,7 @@ import {
 } from "./relay-followups.js";
 import type { TierBudgetReserveResult } from "./tier-budget.js";
 import type { RegionLimits, RequestSummary } from "../managed-lane.js";
+import type { EdgeFetch } from "../edge-upstream.js";
 import type {
   GatewayCapabilityCloseRequest,
   GatewayCapabilityCloseResult,
@@ -338,8 +339,10 @@ export class OwnerRelayGate extends DurableObject<Env> {
     verified: VerifiedRelayContext;
     /** The calling Worker's trace id, logged with this call's timing line. */
     routeTraceId?: string;
-    /** The caller's country as the calling Worker saw it (region lines only). */
+    /** The caller's country as the calling Worker saw it (region lines and the Worker retry). */
     callerCountry?: string;
+    /** Sends a provider request from the calling Worker (edge-upstream.ts). */
+    edgeFetch?: EdgeFetch;
     /** The received body held no inline data marker prefix (inline-data.ts). */
     markerFree?: boolean;
     /**
@@ -383,8 +386,9 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.summary,
       input.routeTraceId,
       typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
+      input.edgeFetch,
     ).finally(() => {
-      for (const stub of [outerReadBody, readBody, readData, readDataSlice]) disposeRpcStub(stub);
+      for (const stub of [outerReadBody, readBody, readData, readDataSlice, input.edgeFetch]) disposeRpcStub(stub);
     });
   }
 
@@ -395,6 +399,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     summary?: RequestSummary,
     routeTraceId?: string,
     callerCountry?: string,
+    edgeFetch?: EdgeFetch,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -417,6 +422,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(summary ? { summary } : {}),
         ...(routeTraceId ? { routeTraceId } : {}),
         ...(callerCountry ? { callerCountry } : {}),
+        ...(edgeFetch ? { edgeFetch } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,

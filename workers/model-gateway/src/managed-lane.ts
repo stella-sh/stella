@@ -149,6 +149,7 @@ import { keepPrefixStable } from "./stable-prefix.js";
 import type { AbortedInputBasis } from "./gates/owner-relay-gate.js";
 import { parseBudgetState, parseRelayBody, relayBodyFromRequest, type RelayBody } from "./relay-body.js";
 import { logUnreconciled } from "./usage-outbox.js";
+import type { EdgeFetch, EdgeUpstreamCall } from "./edge-upstream.js";
 import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
 export const GATEWAY_REPLAY_HEADER = "x-stella-gateway-replay" as const;
@@ -220,6 +221,8 @@ const INJECTED_SILENT = -4;
 const INJECTED_REGION = -5;
 /** A 429 RESOURCE_EXHAUSTED, as Vertex answers once a per-minute quota is spent. */
 const INJECTED_QUOTA = -6;
+/** A refusal for where the gate is (Meta's 404 model_not_found, else Vertex's region 403), only for sends from the gate. */
+const INJECTED_GATE_REGION = -7;
 const INJECTED_KINDS: Record<string, number> = {
   quota: INJECTED_QUOTA,
   hang: INJECTED_HANG,
@@ -227,6 +230,7 @@ const INJECTED_KINDS: Record<string, number> = {
   slow: INJECTED_SLOW,
   silent: INJECTED_SILENT,
   region: INJECTED_REGION,
+  gateregion: INJECTED_GATE_REGION,
 };
 
 const upstreamRetryable = (status: number): boolean =>
@@ -339,6 +343,8 @@ type UpstreamTestControls = {
   order: readonly string[];
   fail: ReadonlyMap<string, number>;
   openRouterEndpoints: readonly string[];
+  /** Stands in for the caller's country (dev test accounts only). */
+  country?: string;
 };
 
 const upstreamTestControls = async (
@@ -355,11 +361,13 @@ const upstreamTestControls = async (
   if (!raw) return null;
   let order: string[] = [];
   let openRouterEndpoints: string[] = [];
+  let country: string | undefined;
   const fail = new Map<string, number>();
   for (const part of raw.split(";")) {
     const [key, value = ""] = part.split("=").map((piece) => piece.trim());
     if (key === "order") order = value.split(",").map((name) => name.trim()).filter(Boolean);
     if (key === "or") openRouterEndpoints = value.split(",").map((name) => name.trim()).filter(Boolean);
+    if (key === "country" && /^[A-Z0-9]{2}$/u.test(value)) country = value;
     if (key === "fail") {
       for (const entry of value.split(",")) {
         const [provider, status] = entry.split(":").map((piece) => piece.trim());
@@ -368,7 +376,7 @@ const upstreamTestControls = async (
       }
     }
   }
-  return { order, fail, openRouterEndpoints };
+  return { order, fail, openRouterEndpoints, ...(country ? { country } : {}) };
 };
 
 const managedUpstreams = (args: {
@@ -964,6 +972,49 @@ const REGION_LIMIT_HOLD_MS = 6 * 60 * 60_000;
 const isRegionRefusal = (status: number | null, detail: string | undefined): boolean =>
   status === 403 && /not available in your region/iu.test(detail ?? "");
 
+/**
+ * Countries a host serves, for retrying a region refusal from the caller's own edge (edge-upstream.ts).
+ * Only from the host's own published list; a host without one gets no such retry. Meta publishes its
+ * Restricted Territories (Meta Model API Model Designation and Geographic Use Policy, last updated
+ * 2026-12-17, https://dev.meta.ai/legal/geographic-use-policy, read 2026-12-19) and calls that policy
+ * the authoritative source, so its list here is every ISO 3166-1 country except those: Afghanistan,
+ * Belarus, Cambodia, China with Hong Kong and Macau, Cuba, Eritrea, Ethiopia, Haiti, Iran, Iraq,
+ * Libya, Myanmar, Nicaragua, North Korea, Pakistan, Russia, Somalia, Syria, Venezuela, Western
+ * Sahara, and all of Ukraine (its restricted Crimea, Donetsk and Luhansk can't be told apart by
+ * country). Google publishes no country list for partner models on Vertex, and OpenRouter none at
+ * all, so neither is retried. Unknown, Tor (T1) and unlisted (XX) countries aren't on any list.
+ */
+const ISO_COUNTRIES =
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+  "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+  "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+  "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT " +
+  "MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+  "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG " +
+  "UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW";
+const META_RESTRICTED = new Set(
+  "AF BY KH CN HK MO CU ER ET HT IR IQ LY MM NI KP PK RU SO SY UA VE EH".split(" "),
+);
+const HOST_SERVED_COUNTRIES: Partial<Record<ManagedGatewayProvider, ReadonlySet<string>>> = {
+  meta: new Set(ISO_COUNTRIES.split(" ").filter((country) => !META_RESTRICTED.has(country))),
+};
+export const hostServesCountry = (host: ManagedGatewayProvider, country: string | null): boolean =>
+  country !== null && HOST_SERVED_COUNTRIES[host]?.has(country) === true;
+
+/**
+ * A host turning the call away for where it came from: Vertex's 403 "not available in your region",
+ * Meta's 404 model_not_found for its own models (what it answers our gates in Hong Kong), and
+ * OpenRouter's 403 "Access denied by security policy" (what it answered calls from Russia).
+ */
+const isLocationRefusal = (provider: ManagedGatewayProvider, status: number | null, detail: string | undefined): boolean =>
+  isRegionRefusal(status, detail) ||
+  (provider === "meta" && status === 404 && /model_not_found/iu.test(detail ?? "")) ||
+  (status === 403 && /access denied by security policy/iu.test(detail ?? ""));
+
+const REGION_UNAVAILABLE_STATUS = 451;
+const REGION_UNAVAILABLE_MESSAGE = "Stella's included AI models aren't available in your region.";
+/** A cloud turn's location is our cloud's, not the person's: nothing here blames where they are. */
+const REGION_UNAVAILABLE_CLOUD_MESSAGE = "Stella's included AI models can't be reached from where this chat runs right now.";
 type OwnModelFailure = {
   provider: string;
   upstreamStatus: number | null;
@@ -1318,8 +1369,10 @@ type ManagedRelayArgs = {
     now: number,
   ) => Promise<OwnerEnforcementAdmission>;
   regionLimits?: RegionLimits;
-  /** The caller's country as Cloudflare saw it at the receiving Worker (for region lines only). */
+  /** The caller's country as Cloudflare saw it at the receiving Worker (region lines and the Worker retry). */
   callerCountry?: string;
+  /** Sends a provider request from the receiving Worker, near the caller (edge-upstream.ts). */
+  edgeFetch?: EdgeFetch;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
@@ -1508,6 +1561,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   let terminalSettlement: RelaySettlement | null = null;
   let firstUpstreamByte = false;
   let releaseShapings = (): void => undefined;
+  let releaseEdgeCalls = (): void => undefined;
 
   try {
     const agentType = agentTypeFrom(request);
@@ -1640,11 +1694,50 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
 
     const testControls = await upstreamTestControls(request, env, claims.sub);
+    // A cloud turn reaches the gateway from our own cloud, whose country isn't the person's.
+    const cloudTurn = claims.kind === "turn";
+    const callerCountry = cloudTurn ? null : (testControls?.country ?? args.callerCountry ?? null);
+    // A host that refuses the gate for where it is gets one try from the caller's own edge, only when the
+    // caller's country is on that host's published list (HOST_SERVED_COUNTRIES): it undoes where our gate
+    // happens to run, never a block on where the person is.
+    const edgeFetch = cloudTurn ? undefined : args.edgeFetch;
+    const edgeServes = (upstream: ManagedUpstream): boolean =>
+      edgeFetch !== undefined &&
+      upstream.route.resolvedModel === route.resolvedModel &&
+      hostServesCountry(upstream.provider, callerCountry);
+    const viaEdge = new Set<ManagedUpstream>();
+    const edgeTried = new Set<string>();
+    const edgeCalls: EdgeUpstreamCall[] = [];
+    // The Worker's request handles go as soon as the call ends, never left for collection.
+    releaseEdgeCalls = () => {
+      const dispose = (Symbol as { dispose?: symbol }).dispose;
+      for (const call of edgeCalls.splice(0)) {
+        const release = dispose ? (call as unknown as Record<symbol, unknown>)[dispose] : undefined;
+        if (typeof release !== "function") continue;
+        try {
+          (release as () => void).call(call);
+        } catch {
+          // Already gone with the call.
+        }
+      }
+    };
+    const candidates = managedUpstreams({ route, protocol, env, testControls });
+    const regionLimited = args.regionLimits?.limited(deps.now());
+    // A host held after refusing this gate by region goes straight to the edge for a caller it serves.
+    const heldToEdge = candidates.filter(
+      (upstream) => (regionLimited?.get(upstreamLabel(upstream)) ?? 0) > deps.now() && edgeServes(upstream),
+    );
+    for (const upstream of heldToEdge) {
+      viaEdge.add(upstream);
+      edgeTried.add(upstreamLabel(upstream));
+    }
     const ordered = demoteRefusingHosts(
       claims.sub,
-      managedUpstreams({ route, protocol, env, testControls }),
+      candidates,
       deps.now(),
-      args.regionLimits?.limited(deps.now()),
+      regionLimited && heldToEdge.length > 0
+        ? new Map([...regionLimited].filter(([label]) => !heldToEdge.some((upstream) => upstreamLabel(upstream) === label)))
+        : regionLimited,
     );
     if (ordered.demoted.length > 0) {
       console.warn(
@@ -1942,7 +2035,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       return shaping;
     };
     /** The request for `upstream`, built from its shaping, which is let go here: a retry or a later hedge shapes it again. */
-    const outgoingRequest = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Request> => {
+    const outgoingParts = async (
+      candidate: ManagedUpstream,
+      signal: AbortSignal,
+    ): Promise<{ url: string; headers: Headers; body: ReadableStream<Uint8Array> | string; length: number | null }> => {
       const shaping = peekShaped(candidate);
       shapings.delete(candidate);
       const { shaped, release } = await shaping;
@@ -1951,10 +2047,53 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         if (candidate.provider === "vertex") {
           headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
         }
-        return new Request(shaped.url, { method: "POST", headers, body: inlineData.body(shaped.body), signal });
+        return { url: shaped.url, headers, ...inlineData.bodyWithLength(shaped.body) };
       } finally {
         release();
       }
+    };
+    const outgoingRequest = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Request> => {
+      const { url, headers, body } = await outgoingParts(candidate, signal);
+      return new Request(url, { method: "POST", headers, body, signal });
+    };
+    /**
+     * Sends from the gate, or for a host this caller gets from its own edge (`viaEdge`), from the receiving
+     * Worker: same request, same waits; the attempt's end (a Stop, a lost hedge, a give-up) cancels it there.
+     */
+    const sendOut = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
+      if (!edgeFetch || !viaEdge.has(candidate)) return await deps.fetch(await outgoingRequest(candidate, signal));
+      const parts = await outgoingParts(candidate, signal);
+      signal.throwIfAborted();
+      const call = await edgeFetch({
+        url: parts.url,
+        method: "POST",
+        headers: [...parts.headers.entries()],
+        body: parts.body,
+        length: parts.length,
+      });
+      edgeCalls.push(call);
+      const cancel = (): void => {
+        void Promise.resolve()
+          .then(() => call.cancel())
+          .catch(() => undefined);
+      };
+      if (signal.aborted) cancel();
+      else signal.addEventListener("abort", cancel, { once: true });
+      return await new Promise<Response>((resolve, reject) => {
+        const onAbort = (): void => reject(signal.reason);
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+        call.response().then(
+          (response) => {
+            signal.removeEventListener("abort", onAbort);
+            resolve(response);
+          },
+          (error: unknown) => {
+            signal.removeEventListener("abort", onAbort);
+            reject(error);
+          },
+        );
+      });
     };
     const dropShaping = (candidate: ManagedUpstream): void => {
       const shaping = shapings.get(candidate);
@@ -1997,14 +2136,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const tariffVersion = `models@${new Date(config.snapshot.updatedAt).toISOString()}`;
     /** Hosts of the asked model that refused this call by region, for the line saying how the call ended. */
     const regionRefusedBy: string[] = [];
+    /** Whether any host failed this call for something other than where the call came from. */
+    let nonLocationFailure = false;
     // Hosts held back for this owner after an earlier region refusal, so a call that went without them
     // still says so instead of logging nothing.
     const regionSkipped = ordered.demoted
       .filter(({ upstream, host }) => host.detail === "region" && upstream.route.resolvedModel === route.resolvedModel)
       .map(({ upstream }) => upstreamLabel(upstream));
-    // A cloud turn reaches the gateway from our own cloud, whose country isn't the person's.
-    const cloudTurn = claims.kind === "turn";
-    const callerCountry = cloudTurn ? null : (args.callerCountry ?? null);
     const finish = async (
       outcome: GatewayUsageOutcome,
       cost: LaneCost,
@@ -2014,7 +2152,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<LedgerSettleResult | null> => {
       const chargedMicroCents = cost.chargedMicroCents;
       tierActualMicroCents = chargedMicroCents;
-      if (regionRefusedBy.length > 0 || regionSkipped.length > 0) {
+      if (regionRefusedBy.length > 0 || regionSkipped.length > 0 || edgeTried.size > 0) {
         try {
           const answered = outcome === "succeeded";
           console.warn(
@@ -2026,8 +2164,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               ...(cloudTurn ? { cloudTurn } : {}),
               refusedBy: regionRefusedBy,
               ...(regionSkipped.length > 0 ? { skippedForRegion: regionSkipped } : {}),
+              ...(edgeTried.size > 0 ? { sentFromWorker: [...edgeTried] } : {}),
               answered,
-              ...(answered ? { servedBy: upstreamLabel(served), servedModel: served.route.resolvedModel } : { outcome }),
+              ...(answered
+                ? { servedBy: upstreamLabel(served), servedModel: served.route.resolvedModel, servedFromWorker: viaEdge.has(served) }
+                : { outcome }),
             }),
           );
         } catch {
@@ -2381,7 +2522,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const refusedForNow = (response: Response): boolean =>
       upstreamRetryable(response.status) || noServingHost.has(response);
     const sendUpstream = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
-      const injected = injectedFault(candidate);
+      const injectedAnywhere = injectedFault(candidate);
+      // A test refusal for where the gate is reaches only sends from the gate.
+      const injected = injectedAnywhere === INJECTED_GATE_REGION && viaEdge.has(candidate) ? undefined : injectedAnywhere;
       // An injected fault answers without sending, so its shaping (and the parse budget it holds) goes now,
       // as it would once a real request is built.
       if (injected !== undefined && injected !== INJECTED_SLOW) dropShaping(candidate);
@@ -2437,6 +2580,17 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           { status: 429, headers: { "content-type": "application/json" } },
         );
       }
+      if (injected === INJECTED_GATE_REGION) {
+        return candidate.provider === "meta"
+          ? new Response(
+              JSON.stringify({ error: { message: `The requested model was not found (injected by ${TEST_UPSTREAMS_HEADER}).`, code: "model_not_found" } }),
+              { status: 404, headers: { "content-type": "application/json" } },
+            )
+          : new Response(
+              JSON.stringify({ error: { message: `permission_denied: This resource is not available in your region (injected by ${TEST_UPSTREAMS_HEADER}).`, code: 403 } }),
+              { status: 403, headers: { "content-type": "application/json" } },
+            );
+      }
       if (injected === INJECTED_REGION) {
         return new Response(
           JSON.stringify({ error: { message: `permission_denied: This resource is not available in your region (injected by ${TEST_UPSTREAMS_HEADER}).`, code: 403 } }),
@@ -2458,14 +2612,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (candidate.provider === "vertex") {
-        const response = await deps.fetch(await outgoingRequest(candidate, signal));
+        const response = await sendOut(candidate, signal);
         return withNoServingHostMark(
           await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex")),
           candidate.provider,
           noServingHost,
         );
       }
-      const response = await deps.fetch(await outgoingRequest(candidate, signal));
+      const response = await sendOut(candidate, signal);
       return withNoServingHostMark(response, candidate.provider, noServingHost);
     };
     const sendWithRetries = async (
@@ -2747,14 +2901,27 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         const status = opening.kind === "refused" ? opening.response.status : null;
         const detail =
           opening.kind === "refused" ? await refusalExcerpt(opening.response, upstreamSecrets) : undefined;
+        const locationRefused = isLocationRefusal(entry.candidate.provider, status, detail);
+        if (!locationRefused) nonLocationFailure = true;
+        // Refused from the gate for where it is: once more from the caller's edge, if the host serves the caller's country.
+        const retryFromWorker =
+          locationRefused &&
+          !viaEdge.has(entry.candidate) &&
+          !edgeTried.has(upstreamLabel(entry.candidate)) &&
+          edgeServes(entry.candidate);
+        if (retryFromWorker) {
+          edgeTried.add(upstreamLabel(entry.candidate));
+          viaEdge.add(entry.candidate);
+          pending.unshift(entry.candidate);
+        }
         console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(entry.candidate)} ${
             opening.kind === "refused"
               ? `upstream status=${opening.response.status} error=${JSON.stringify(detail)}`
               : `upstream failed cause=${entry.abort.signal.aborted ? String(entry.abort.signal.reason) : opening.error instanceof Error ? opening.error.message : "unknown"}`
-          } next=${live.size > 0 ? "in_flight" : following}`,
+          } next=${retryFromWorker ? "worker" : live.size > 0 ? "in_flight" : following}`,
         );
-        if (status !== null) noteHostRefusal(claims.sub, entry.candidate, status, detail, deps.now());
+        if (status !== null && !retryFromWorker) noteHostRefusal(claims.sub, entry.candidate, status, detail, deps.now());
         if ((status === 403 || status === 404) && /region|model_not_found/iu.test(detail ?? "")) {
           deps.waitUntil(logRefusalEgress(traceId, upstreamLabel(entry.candidate), deps.fetch, deps.now()));
         }
@@ -2894,6 +3061,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           upstream.status,
           unavailable || !hasReportedTokens(errorUsage),
         );
+        // Every host turned the call away for where it came from: say so, and don't ask for a retry that can't help.
+        if (!nonLocationFailure && isLocationRefusal(served.provider, upstream.status, text)) {
+          // 451, not the usual 503: an agent retries any server error, and another try from the same place can't help.
+          throw new GatewayError(
+            REGION_UNAVAILABLE_STATUS,
+            MODEL_UNAVAILABLE_CODE,
+            cloudTurn ? REGION_UNAVAILABLE_CLOUD_MESSAGE : REGION_UNAVAILABLE_MESSAGE,
+            { retryable: false, upstreamStatus: upstream.status, headers: { "x-should-retry": "false" } },
+          );
+        }
         if (upstream.status === 401 || upstream.status === 403) {
           throw new GatewayError(
             502,
@@ -3239,6 +3416,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     });
   } finally {
     releaseShapings();
+    releaseEdgeCalls();
     relayBody.forget();
     if (held && !heldSettled) {
       const reservation = held;
