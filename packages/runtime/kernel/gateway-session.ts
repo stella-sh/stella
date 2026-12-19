@@ -389,6 +389,16 @@ const readGatewayError = async (
 const ACCOUNT_RESET_RETRY_MS = 2_000;
 const ACCOUNT_RESET_WAIT_MS = 120_000;
 
+/** The backend's database can stop answering for ~30 s; a session start keeps asking that long before it fails. */
+const UNAVAILABLE_RETRY_WINDOW_MS = 45_000;
+const UNAVAILABLE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 6_000] as const;
+
+/** A refusal that says nothing about the request: the gateway or backend was briefly unable to answer. */
+const exchangeUnavailable = (error: unknown): boolean =>
+  error instanceof GatewaySessionExchangeError
+    ? error.status === 502 || error.status === 503 || error.status === 504
+    : error instanceof Error && (error.name === "TimeoutError" || error instanceof TypeError);
+
 class GatewayDeviceProofRefused extends Error {
   constructor(
     readonly clockMoved: boolean,
@@ -651,6 +661,8 @@ export const createGatewaySessionClient = (
       let hybridFallenBack = false;
       let turnstileToken: string | undefined;
       const resetWaitUntil = steadyNow() + ACCOUNT_RESET_WAIT_MS;
+      const unavailableUntil = steadyNow() + UNAVAILABLE_RETRY_WINDOW_MS;
+      let unavailable = 0;
       while (true) {
         try {
           if (credential.kind === "trial") {
@@ -682,6 +694,14 @@ export const createGatewaySessionClient = (
               continue;
             }
             throw gatewayDeviceVerificationError(gatewayOrigin);
+          }
+          if (exchangeUnavailable(error) && !(error instanceof GatewaySessionExchangeError && error.code === "account_resetting")) {
+            const delay = UNAVAILABLE_RETRY_DELAYS_MS[Math.min(unavailable, UNAVAILABLE_RETRY_DELAYS_MS.length - 1)]!;
+            if (steadyNow() + delay < unavailableUntil) {
+              unavailable += 1;
+              await sleep(delay);
+              continue;
+            }
           }
           if (credential.kind === "trial") throw error;
           if (
