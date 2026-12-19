@@ -191,6 +191,17 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS effort_trails_seen
     ON effort_trails(last_seen)`,
+  `CREATE TABLE IF NOT EXISTS cached_inputs (
+    key TEXT PRIMARY KEY,
+    host TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    cached_tokens INTEGER NOT NULL,
+    estimated_tokens INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS cached_inputs_seen
+    ON cached_inputs(seen_at)`,
 ];
 
 const SMART_CONVERSATION_TTL_MS = 24 * HOUR_MS;
@@ -199,6 +210,14 @@ const SMART_CONVERSATIONS_MAX = 2_000;
 /** OpenAI drops every cached prompt within 24 hours, so a trail untouched for longer protects nothing. */
 const EFFORT_TRAIL_TTL_MS = 24 * HOUR_MS;
 const EFFORT_TRAIL_TOUCH_MS = HOUR_MS;
+
+/**
+ * How long a host keeps a conversation's prompt cached after its last call. Five minutes is the
+ * shortest any of our hosts keeps one (Anthropic's default; OpenAI keeps them 5-10 minutes or longer),
+ * so a call aborted within it can count the previous call's input as cached.
+ */
+const CACHED_INPUT_WARM_MS = 5 * 60_000;
+const CACHED_INPUTS_MAX = 512;
 
 export type ConversationModel = "plan" | "lighter";
 
@@ -1321,6 +1340,64 @@ export class OwnerRelayGate extends DurableObject<Env> {
       args.now,
     );
     sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", args.now - EFFORT_TRAIL_TTL_MS);
+  }
+
+  /**
+   * The conversation's previous call, for a call aborted before its host reported usage: the input its
+   * host counted (which that host now has cached) and the gateway's own estimate of it. Null when that
+   * call is unknown, on another host or model, cached nothing (its host showed no caching here), or
+   * ended too long ago for its cache to still be warm.
+   */
+  async cachedInput(args: {
+    key: string;
+    host: string;
+    model: string;
+    now: number;
+  }): Promise<{ inputTokens: number; estimatedInputTokens: number } | null> {
+    const row = this.ctx.storage.sql
+      .exec<{ host: string; model: string; input_tokens: number; cached_tokens: number; estimated_tokens: number }>(
+        "SELECT host, model, input_tokens, cached_tokens, estimated_tokens FROM cached_inputs WHERE key = ? AND seen_at > ?",
+        args.key,
+        args.now - CACHED_INPUT_WARM_MS,
+      )
+      .toArray()[0];
+    if (!row || row.host !== args.host || row.model !== args.model || row.cached_tokens <= 0) return null;
+    return { inputTokens: row.input_tokens, estimatedInputTokens: row.estimated_tokens };
+  }
+
+  /** Keeps a conversation's latest call: the input and cached tokens its host reported, and our estimate. */
+  async keepCachedInput(args: {
+    key: string;
+    host: string;
+    model: string;
+    inputTokens: number;
+    cachedInputTokens: number;
+    estimatedInputTokens: number;
+    now: number;
+  }): Promise<void> {
+    const count = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
+    const sql = this.ctx.storage.sql;
+    sql.exec(
+      `INSERT INTO cached_inputs (key, host, model, input_tokens, cached_tokens, estimated_tokens, seen_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET host = excluded.host, model = excluded.model,
+         input_tokens = excluded.input_tokens, cached_tokens = excluded.cached_tokens,
+         estimated_tokens = excluded.estimated_tokens, seen_at = excluded.seen_at`,
+      args.key,
+      args.host,
+      args.model,
+      count(args.inputTokens),
+      count(args.cachedInputTokens),
+      count(args.estimatedInputTokens),
+      args.now,
+    );
+    sql.exec("DELETE FROM cached_inputs WHERE seen_at <= ?", args.now - CACHED_INPUT_WARM_MS);
+    sql.exec(
+      `DELETE FROM cached_inputs WHERE key IN (
+         SELECT key FROM cached_inputs ORDER BY seen_at DESC LIMIT -1 OFFSET ?
+       )`,
+      CACHED_INPUTS_MAX,
+    );
   }
 
   async releaseRelay(requestId: string): Promise<void> {
