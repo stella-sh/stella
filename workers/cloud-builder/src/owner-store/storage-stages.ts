@@ -1,5 +1,5 @@
 import { RpcError } from "./errors.js";
-import { readOwnerState } from "./domains/account.js";
+import { readOwnerState } from "./owner-state.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "./registry.js";
 import { writerFloorLedgerId } from "./writer-floor.js";
 
