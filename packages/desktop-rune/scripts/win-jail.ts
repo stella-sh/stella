@@ -248,7 +248,7 @@ export type ProbeResult = { token: TokenSids; realHomeListed: boolean; runHomeLi
 export function probe(realHome: string, runHome: string, harnessPid: number): ProbeResult {
   const k = kernel32();
   const u = user32();
-  const listed = (dir: string) => spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"), ["/d", "/c", "dir", "/b", dir], { encoding: "utf8", windowsVerbatimArguments: false }).status === 0;
+  const listed = (dir: string) => spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"), ["/d", "/c", "dir", "/b", dir], { encoding: "utf8", windowsVerbatimArguments: false, windowsHide: true }).status === 0;
   // PROCESS_VM_READ, PROCESS_QUERY_INFORMATION, PROCESS_TERMINATE, one at a time: any of them is too much (every
   // signed-in account may query a process's limited information, so that one says nothing).
   const openedHarness = [0x10, 0x400, 0x1].some((access) => { const h = k.OpenProcess(access, 0, harnessPid); if (h) k.CloseHandle(h); return !!h; });
@@ -264,7 +264,7 @@ export function runAsAccount(account: TestAccount, spec: LaunchSpec, job: string
   const k = kernel32();
   const a = advapi32();
   const u = user32();
-  const me = spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" }).stdout?.match(/"(S-1-5-21-[\d-]+)"/)?.[1];
+  const me = spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).stdout?.match(/"(S-1-5-21-[\d-]+)"/)?.[1];
   if (!me) throw new Error("could not read this user's SID");
   openWindowStationTo(k, a, u, account.sid);
   // The run's desktop: the account and this user (the harness's screenshots and input go through the app's own
@@ -376,7 +376,7 @@ export function runAsUser(spec: LaunchSpec, job: string, command: string[]): num
 }
 
 const hasEntry = (target: string, account: TestAccount, kind: "rw" | "rx" | "deny") => {
-  const r = spawnSync("icacls", [target], { encoding: "utf8" });
+  const r = spawnSync("icacls", [target], { encoding: "utf8", windowsHide: true });
   if (r.status !== 0) return false;
   const lines = (r.stdout ?? "").split(/\r?\n/).filter((line) => line.includes(account.sid) || line.toLowerCase().includes(`\\${account.user.toLowerCase()}:`));
   return lines.some((line) => !line.includes("(I)") && (kind === "deny" ? line.includes("(DENY)") : kind === "rw" ? /\((M|F)\)/.test(line) : /\((RX|M|F)\)/.test(line)));
@@ -390,7 +390,7 @@ export function grant(account: TestAccount, kind: "rw" | "rx" | "deny", targets:
     try { folder = statSync(target).isDirectory(); } catch { failed.push(`${target}: missing`); continue; }
     const inherit = folder ? "(OI)(CI)" : "";
     const spec = kind === "rw" ? `*${account.sid}:${inherit}(M)` : kind === "rx" ? `*${account.sid}:${inherit}(RX)` : `*${account.sid}:(R)`;
-    const r = spawnSync("icacls", [target, kind === "deny" ? "/deny" : "/grant", spec, "/C", "/Q"], { encoding: "utf8", timeout: 600_000 });
+    const r = spawnSync("icacls", [target, kind === "deny" ? "/deny" : "/grant", spec, "/C", "/Q"], { encoding: "utf8", timeout: 600_000, windowsHide: true });
     if (r.status !== 0 || !hasEntry(target, account, kind)) failed.push(`${target}: ${(r.stdout + r.stderr).trim().split(/\r?\n/)[0] || "not applied"}`);
   }
   return failed;
@@ -400,7 +400,7 @@ export function revoke(account: TestAccount, targets: string[]): string[] {
   const failed: string[] = [];
   for (const target of targets) {
     if (!statSync(target, { throwIfNoEntry: false })) continue;
-    const r = spawnSync("icacls", [target, "/remove", `*${account.sid}`, "/C", "/Q"], { encoding: "utf8", timeout: 600_000 });
+    const r = spawnSync("icacls", [target, "/remove", `*${account.sid}`, "/C", "/Q"], { encoding: "utf8", timeout: 600_000, windowsHide: true });
     if (r.status !== 0) failed.push(`${target}: ${(r.stdout + r.stderr).trim().split(/\r?\n/)[0]}`);
   }
   return failed;

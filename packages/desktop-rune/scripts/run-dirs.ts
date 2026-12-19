@@ -54,13 +54,13 @@ const closeToOthers = (root: string) => {
   // Entries other than this user's and SYSTEM's (Administrators may hold one too), or inherited ones. A listing that
   // fails or shows no entry at all is not a private folder: it refuses.
   const strangers = () => {
-    const r = spawnSync("icacls", [root], { encoding: "utf8" });
+    const r = spawnSync("icacls", [root], { encoding: "utf8", windowsHide: true });
     const listed = (r.stdout ?? "").split(/\r?\n/).map((line) => line.replace(root, "").trim()).filter((line) => line.includes(":("));
     if (r.status !== 0 || !listed.length) fail(`Could not read who may use the runs folder ${root}: ${(r.stdout + r.stderr).trim() || r.error?.message || `icacls exit ${r.status}`}`);
     return listed.filter((line) => line.includes("(I)") || (!/^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators):/i.test(line) && !line.toLowerCase().includes(`\\${me}:`)));
   };
   if (!strangers().length) return;
-  const r = spawnSync("icacls", [root, "/inheritance:r", "/grant:r", `${os.userInfo().username}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "/Q"], { encoding: "utf8" });
+  const r = spawnSync("icacls", [root, "/inheritance:r", "/grant:r", `${os.userInfo().username}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "/Q"], { encoding: "utf8", windowsHide: true });
   if (r.status !== 0) fail(`Could not make the runs folder ${root} private: ${(r.stdout + r.stderr).trim()}`);
   const left = strangers();
   if (left.length) fail(`The runs folder ${root} is still open to others: ${left.join("; ")}`);
@@ -72,7 +72,7 @@ const isDraftCheckout = (repo: string): boolean => {
   const installed = installedAppSharingGit(repo);
   if (!installed) return false;
   const gitPath = (which: string) => {
-    const out = spawnSync("git", ["rev-parse", "--path-format=absolute", which], { cwd: repo, encoding: "utf8" }).stdout?.trim() ?? "";
+    const out = spawnSync("git", ["rev-parse", "--path-format=absolute", which], { cwd: repo, encoding: "utf8", windowsHide: true }).stdout?.trim() ?? "";
     try { return realpathSync(out); } catch { return out; }
   };
   const real = (entry: string) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } };

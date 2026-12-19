@@ -37,7 +37,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function processTable(): Map<number, Proc> {
   const table = new Map<number, Proc>();
   if (WIN) {
-    const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", WIN_TABLE], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 60_000 });
+    const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", WIN_TABLE], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 60_000, windowsHide: true });
     if (ps.status !== 0 || !ps.stdout.trim()) throw new Error(`Could not list processes: ${(ps.stderr || ps.error?.message || "").trim().slice(0, 400)}`);
     for (const row of JSON.parse(ps.stdout) as { p: number; pp: number; b: number; c: string }[]) {
       table.set(row.p, { pid: row.p, ppid: row.pp, born: fileTimeMs(Number(row.b)), command: (row.c ?? "").trim() });

@@ -27,8 +27,8 @@
 // interleaving. Only that record says what `stop` ends; a start that fails or is cut short is rolled back from it, and a
 // warden's stop (`stop --mark`) ends only its own run, never a newer one of the same name. The run's process groups are in the starting task's ledger (STELLA_TASK_PROCESS_LEDGER),
 // so a Stella stopping that task ends them itself. The owner is the nearest ancestor that isn't a shell running a
-// command, a script runner or a wrapper: in a Stella task, that Stella's runtime; STELLA_VERIFY_OWNER_PID=<pid> names
-// another, STELLA_VERIFY_OWNER_PID=none lets a run outlive everything (stop it yourself).
+// command, a script runner or a wrapper: in a Stella task, the task itself (once Stella marks it ended in its ledger
+// folder, on every OS) and that Stella's runtime behind it; STELLA_VERIFY_OWNER_PID=<pid> names another, STELLA_VERIFY_OWNER_PID=none lets a run outlive everything (stop it yourself).
 // Looking and driving (logical window points; `--window <id>` from `info` picks another window)
 //   bun scripts/session.ts elements [--key <part>] [--role <role>] [--label <part>] [--text <part>] [--all]
 //   bun scripts/session.ts tap (--key|--role|--label|--text … [--nth <n>] | --x <x> --y <y>) [--double] [--secondary]
@@ -129,6 +129,7 @@ import { LENT_AI_CREDENTIALS_PATH, LENT_AI_FILE_ENV, LENT_AI_TOKEN_HEADER, parse
 import { DRAFT_AI_ENV, DRAFT_COPY_ENV, parseStandInScript, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
 import { launcherRoot, pinnedBunVersion, stellaBun } from "../host/services/stella-bun";
 import { borrowClaudeLogin, ensureSway, installedAppSharingGit, isolatedXdgEnv, realUserHome, removeBorrowedClaudeLogin } from "./isolation.mjs";
+import { TASK_ENDED_MARK, TASK_PROCESS_LEDGER_ENV, TASK_PROCESS_OWNER_ENV, taskProcessLedgerDir } from "@stella/runtime/kernel/shared/task-processes";
 import { carrying, descendants, holdingFilesUnder, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
 import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths";
 import { createSecureCliBridgeEndpoint, resolveRuntimePaths, runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths";
@@ -212,7 +213,7 @@ function testMic(): string {
   if (!existsSync(source)) fail(`--mic ${choice}: no such file.`);
   mkdirSync(RUN_DIR, { recursive: true });
   const wav = path.join(RUN_DIR, "mic.wav");
-  const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-i", source, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], { encoding: "utf8" });
+  const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-i", source, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], { encoding: "utf8", windowsHide: true });
   if (r.status !== 0) fail(`--mic ${choice}: ffmpeg could not convert it (${(r.stderr || r.error?.message || "").trim()}).`);
   return wav;
 }
@@ -235,7 +236,7 @@ const processState = (pid: number): string => {
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const cmdline = (pid: number): string[] => {
   if (WIN) {
-    const ps = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: "utf8" });
+    const ps = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: "utf8", windowsHide: true });
     return ps.status === 0 ? ps.stdout.trim().split(/\s+/) : [];
   }
   if (MAC) {
@@ -293,7 +294,7 @@ const freePort = async () => {
 const stellaBunOrExit = () => {
   try {
     const bun = stellaBun();
-    const version = bun === process.execPath ? Bun.version : spawnSync(bun, ["--version"], { encoding: "utf8" }).stdout?.trim();
+    const version = bun === process.execPath ? Bun.version : spawnSync(bun, ["--version"], { encoding: "utf8", windowsHide: true }).stdout?.trim();
     if (version !== pinnedBunVersion() && process.env.STELLA_RUNE_ANY_BUN !== "1") throw new Error(`${bun} is Bun ${version || "(did not run)"}, not Stella's ${pinnedBunVersion()}.`);
     return bun;
   } catch (error) {
@@ -301,7 +302,7 @@ const stellaBunOrExit = () => {
   }
 };
 
-const git = (...gitArgs: string[]) => spawnSync("git", gitArgs, { cwd: REPO, encoding: "utf8" }).stdout?.trim() ?? "";
+const git = (...gitArgs: string[]) => spawnSync("git", gitArgs, { cwd: REPO, encoding: "utf8", windowsHide: true }).stdout?.trim() ?? "";
 
 const engineSource = () => ({
   tree: git("rev-parse", "HEAD:packages/desktop-rune/engine").slice(0, 12),
@@ -330,7 +331,7 @@ const pinnedEngine = async (): Promise<EngineChoice> => {
     const zipPath = path.join(staging, "engine.zip");
     writeFileSync(zipPath, zip);
     // Windows' own tar reads zips; Git Bash puts GNU tar first on PATH, which takes "C:" for a remote host.
-    const unpack = MAC ? spawnSync("ditto", ["-x", "-k", zipPath, staging]) : WIN ? spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"), ["-xf", zipPath, "-C", staging]) : spawnSync("unzip", ["-q", "-o", zipPath, "-d", staging]);
+    const unpack = MAC ? spawnSync("ditto", ["-x", "-k", zipPath, staging]) : WIN ? spawnSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"), ["-xf", zipPath, "-C", staging], { windowsHide: true }) : spawnSync("unzip", ["-q", "-o", zipPath, "-d", staging]);
     if (unpack.status !== 0) return fail(`could not unpack ${zipPath}: ${unpack.stderr?.toString() ?? unpack.error?.message}`);
     rmSync(zipPath);
     if (!WIN && !asset.app) chmodSync(path.join(staging, asset.member ?? ENGINE_EXE), 0o755);
@@ -800,7 +801,7 @@ const winHomeJail = (runDir: string, homeDir: string, bun: string, { writable, r
   const probeOut = path.join(runDir, "home-jail-probe.json");
   rmSync(probeOut, { force: true });
   writeFileSync(probeSpec, JSON.stringify({ account: TEST_ACCOUNT_RECORD, cwd: runDir, env: { SystemRoot: process.env.SystemRoot ?? "C:\Windows", windir: process.env.windir ?? "C:\Windows", ComSpec: path.join(system32, "cmd.exe"), PATH: system32, TEMP: runTmp, TMP: runTmp, USERPROFILE: homeDir } } satisfies LaunchSpec));
-  const ran = spawnSync(bun, [...broker(probeSpec, `stella-rune-${id}-probe`, true).slice(1), bun, "--no-env-file", winJail, "probe", "--out", probeOut, "--real-home", realHome, "--run-home", homeDir, "--pid", String(process.pid)], { cwd: launchDir, env: winBrokerEnv(), encoding: "utf8", timeout: 120_000 });
+  const ran = spawnSync(bun, [...broker(probeSpec, `stella-rune-${id}-probe`, true).slice(1), bun, "--no-env-file", winJail, "probe", "--out", probeOut, "--real-home", realHome, "--run-home", homeDir, "--pid", String(process.pid)], { cwd: launchDir, env: winBrokerEnv(), encoding: "utf8", timeout: 120_000, windowsHide: true });
   rmSync(probeSpec, { force: true });
   const result = (() => { try { return JSON.parse(readFileSync(probeOut, "utf8")) as ProbeResult; } catch { return undefined; } })();
   rmSync(probeOut, { force: true });
@@ -1907,7 +1908,17 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   return stopped;
 }
 
-type Owner = { pid: number; born: number; /** its program's name only: a command line can hold a prompt or a secret */ exe: string };
+/** task: the Stella task that started the run; Stella marks its ledger ended (on every OS) when it finishes, fails or is stopped. */
+type Owner = { pid: number; born: number; /** its program's name only: a command line can hold a prompt or a secret */ exe: string; task?: { id: string; endMark: string; since: number } };
+
+function startingTask(): Owner["task"] {
+  const id = process.env[TASK_PROCESS_OWNER_ENV]?.trim();
+  if (!id) return undefined;
+  const dataDir = process.env.STELLA_DATA_DIR?.trim();
+  const ledger = process.env[TASK_PROCESS_LEDGER_ENV]?.trim() || (dataDir ? taskProcessLedgerDir(dataDir, id) : undefined);
+  return ledger ? { id, endMark: path.join(ledger, TASK_ENDED_MARK), since: Date.now() } : undefined;
+}
+const taskEnded = (task: NonNullable<Owner["task"]>) => (statSync(task.endMark, { throwIfNoEntry: false })?.mtimeMs ?? 0) > task.since;
 
 const SHELL_NAMES = new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "tcsh", "csh", "fish", "pwsh", "powershell", "cmd"]);
 const WRAPPER_NAMES = new Set(["bun", "bunx", "node", "npx", "npm", "pnpm", "pnpx", "yarn", "deno", "tsx", "ts-node", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "ionice", "xargs", "make", "flock", "sudo", "doas", "script", "time", "mise", "direnv", "uv", "uvx", "python", "python3", "bwrap", "sandbox-exec", "stella-task-scope"]);
@@ -1955,12 +1966,16 @@ function runOwner(): Owner | undefined {
     chain.push(parent);
     child = parent;
   }
-  const stellaTask = !!process.env.STELLA_TASK_PROCESS_OWNER;
+  const task = startingTask();
+  const stellaTask = !!process.env[TASK_PROCESS_OWNER_ENV];
+  const withTask = (found: Owner | undefined) => (found && task ? { ...found, task } : found);
+  // A Stella task has no process of its own (it runs inside Stella's runtime): the run ends with the task's end mark,
+  // and with that runtime if Stella quits first.
   const worker = Number(process.env.STELLA_RUNTIME_WORKER_PID);
-  if (stellaTask && worker > 0) { const found = chain.find((p) => p.pid === worker); if (found) return owner(found); }
+  if (stellaTask && worker > 0) { const found = chain.find((p) => p.pid === worker); if (found) return withTask(owner(found)); }
   for (const p of chain) {
     if (/(^|[\\/])(systemd|launchd|init|services|wininit|svchost)(\.exe)?$/i.test(programOf(p).name)) return undefined;
-    if (!runsACommand(p, stellaTask)) return owner(p);
+    if (!runsACommand(p, stellaTask)) return withTask(owner(p));
   }
   return undefined;
 }
@@ -1969,7 +1984,7 @@ function birthOf(pid: number): number | undefined {
   if (!(pid > 0)) return undefined;
   try {
     if (WIN) {
-      const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${pid}"; if ($p -and $p.CreationDate) { $p.CreationDate.ToFileTimeUtc() }`], { encoding: "utf8", timeout: 30_000 });
+      const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${pid}"; if ($p -and $p.CreationDate) { $p.CreationDate.ToFileTimeUtc() }`], { encoding: "utf8", timeout: 30_000, windowsHide: true });
       const ticks = Number(ps.stdout.trim());
       return ps.status === 0 && ticks > 0 ? ticks / 10_000 - 11_644_473_600_000 : undefined;
     }
@@ -2109,6 +2124,7 @@ async function startWarden(runMark: string, evidenceDir: string): Promise<{ life
     env: { ...process.env, STELLA_RUNE_WARDEN_MARK: runMark },
     stdio: ["ignore", process.platform === "linux" ? "pipe" : out, out, ...(end !== undefined ? [end] : [])],
     detached: true,
+    windowsHide: true,
   });
   child.unref();
   closeSync(out);
@@ -2145,7 +2161,7 @@ async function warden() {
     process.stdout.write((scope?.root ?? "") + "\n");
   }
   const owner = first!.owner;
-  say(owner ? `watching owner ${owner.pid} (${owner.exe})` : "no owner: the run lives until stopped");
+  say(owner ? `watching owner ${owner.pid} (${owner.exe})${owner.task ? ` and task ${owner.task.id}` : ""}` : "no owner: the run lives until stopped");
   let ending = false;
   const end = async (reason: string, fast: boolean, keepData = false) => {
     if (ending) return;
@@ -2157,7 +2173,7 @@ async function warden() {
     delete env.STELLA_TASK_PROCESS_OWNER;
     delete env.STELLA_TASK_PROCESS_LEDGER;
     delete env.STELLA_RUNE_WARDEN_MARK;
-    const stopper = spawn(process.execPath, [import.meta.path, "stop", "--name", runName, "--mark", mark, ...(keepData ? ["--keep-data"] : [])], { cwd: REPO, env, stdio: ["ignore", 1, 2], detached: true });
+    const stopper = spawn(process.execPath, [import.meta.path, "stop", "--name", runName, "--mark", mark, ...(keepData ? ["--keep-data"] : [])], { cwd: REPO, env, stdio: ["ignore", 1, 2], detached: true, windowsHide: true });
     stopper.on("error", (error) => say(`the stop did not start: ${error.message}`));
     stopper.unref();
     await Bun.sleep(100);
@@ -2176,6 +2192,7 @@ async function warden() {
     if (tick % 4) continue;
     const poll = tick / 4;
     const thorough = !WIN || poll % 10 === 0;
+    if (owner?.task && taskEnded(owner.task)) { await end(`its task (${owner.task.id}) ended`, gen!.state !== "running"); continue; }
     if (owner && !stillRuns(owner, thorough)) { await end(`its owner (${owner.pid}: ${owner.exe}) ended`, gen!.state !== "running"); continue; }
     if (gen!.state === "failed") { await end("its start failed", true); continue; }
     if (gen!.state === "starting") {
