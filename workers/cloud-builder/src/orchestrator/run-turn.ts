@@ -1167,6 +1167,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             memory: pi.memoryFromDocuments(
               home.memoryPreference.memoryEnabled,
               home.memoryDocuments,
+              home.memoryErasedAt,
             ),
             skillsCatalog: buildCloudSkillsBlock(skillCatalog) || undefined,
             executionContext,
