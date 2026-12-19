@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "Chủ đề",
       "add": "Thêm",
+      "addAccount": "Thêm tài khoản",
       "devices": "Thiết bị",
       "upgrade": "Nâng cấp",
       "managePlan": "Quản lý",
-      "back": "Có lại {when}",
+      "resets": "Đặt lại {when}",
       "usedUp": "Đã hết",
       "left": "Còn {percent}",
       "starterAi": "AI khởi đầu",

@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "テーマ",
       "add": "追加",
+      "addAccount": "アカウントを追加",
       "devices": "デバイス",
       "upgrade": "アップグレード",
       "managePlan": "管理",
-      "back": "{when}に再開",
+      "resets": "{when} にリセット",
       "usedUp": "使い切りました",
       "left": "残り{percent}",
       "starterAi": "スターター AI",

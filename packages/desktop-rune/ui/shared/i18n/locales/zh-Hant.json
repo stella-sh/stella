@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "主題",
       "add": "新增",
+      "addAccount": "新增帳戶",
       "devices": "裝置",
       "upgrade": "升級",
       "managePlan": "管理",
-      "back": "{when} 恢復",
+      "resets": "{when} 重設",
       "usedUp": "已用完",
       "left": "剩餘 {percent}",
       "starterAi": "入門 AI",

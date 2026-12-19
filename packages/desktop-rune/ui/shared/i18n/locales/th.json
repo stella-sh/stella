@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "ธีม",
       "add": "เพิ่ม",
+      "addAccount": "เพิ่มบัญชี",
       "devices": "อุปกรณ์",
       "upgrade": "อัปเกรด",
       "managePlan": "จัดการ",
-      "back": "กลับมา {when}",
+      "resets": "รีเซ็ต {when}",
       "usedUp": "ใช้หมดแล้ว",
       "left": "เหลือ {percent}",
       "starterAi": "AI เริ่มต้น",

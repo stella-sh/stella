@@ -5360,10 +5360,11 @@
     "accountMenu": {
       "theme": "Motyw",
       "add": "Dodaj",
+      "addAccount": "Dodaj konto",
       "devices": "Urządzenia",
       "upgrade": "Ulepsz",
       "managePlan": "Zarządzaj",
-      "back": "Powrót {when}",
+      "resets": "Odnowienie: {when}",
       "usedUp": "Wykorzystane",
       "left": "Zostało {percent}",
       "starterAi": "AI na start",

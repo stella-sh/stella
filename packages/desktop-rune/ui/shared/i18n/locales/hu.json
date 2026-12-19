@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "Téma",
       "add": "Hozzáadás",
+      "addAccount": "Fiók hozzáadása",
       "devices": "Eszközök",
       "upgrade": "Csomagváltás",
       "managePlan": "Kezelés",
-      "back": "Visszatér: {when}",
+      "resets": "Megújul: {when}",
       "usedUp": "Elfogyott",
       "left": "{percent} maradt",
       "starterAi": "Alap AI",

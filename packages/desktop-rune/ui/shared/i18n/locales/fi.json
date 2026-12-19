@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "Teema",
       "add": "Lisää",
+      "addAccount": "Lisää tili",
       "devices": "Laitteet",
       "upgrade": "Päivitä",
       "managePlan": "Hallinnoi",
-      "back": "Palaa {when}",
+      "resets": "Nollautuu {when}",
       "usedUp": "Käytetty",
       "left": "{percent} jäljellä",
       "starterAi": "Aloitus-AI",

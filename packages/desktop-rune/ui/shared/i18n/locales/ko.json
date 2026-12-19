@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "테마",
       "add": "추가",
+      "addAccount": "계정 추가",
       "devices": "기기",
       "upgrade": "업그레이드",
       "managePlan": "관리",
-      "back": "{when} 재개",
+      "resets": "{when}에 초기화",
       "usedUp": "모두 사용함",
       "left": "{percent} 남음",
       "starterAi": "스타터 AI",

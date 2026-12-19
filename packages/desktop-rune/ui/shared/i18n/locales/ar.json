@@ -5452,10 +5452,11 @@
     "accountMenu": {
       "theme": "السمة",
       "add": "إضافة",
+      "addAccount": "إضافة حساب",
       "devices": "الأجهزة",
       "upgrade": "ترقية",
       "managePlan": "إدارة",
-      "back": "يعود {when}",
+      "resets": "تتجدد {when}",
       "usedUp": "نفد",
       "left": "متبقٍ {percent}",
       "starterAi": "الذكاء الاصطناعي المبدئي",

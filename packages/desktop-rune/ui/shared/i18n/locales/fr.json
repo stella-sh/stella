@@ -5307,10 +5307,11 @@
     "accountMenu": {
       "theme": "Thème",
       "add": "Ajouter",
+      "addAccount": "Ajouter un compte",
       "devices": "Appareils",
       "upgrade": "Améliorer",
       "managePlan": "Gérer",
-      "back": "Retour {when}",
+      "resets": "Réinitialisation : {when}",
       "usedUp": "Épuisé",
       "left": "{percent} restants",
       "starterAi": "IA Découverte",

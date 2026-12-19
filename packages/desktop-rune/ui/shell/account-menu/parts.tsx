@@ -47,8 +47,7 @@ export function SelectedDot({ on }: { on: boolean }) {
   );
 }
 
-/** Inset of a MenuAction's text from its edge: a line of actions starts this far left of the text it lines up with. */
-export const ACTION_INSET = 6;
+const ACTION_INSET = 6;
 
 export function MenuAction({ id, children, label, icon, disabled, onPress }: { id?: string; children: string; label?: string; icon?: ReactNode; disabled?: boolean; onPress: () => void }) {
   const k = useMenuInk();

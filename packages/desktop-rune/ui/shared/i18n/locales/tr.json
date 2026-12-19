@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "Tema",
       "add": "Ekle",
+      "addAccount": "Hesap ekle",
       "devices": "Cihazlar",
       "upgrade": "Yükselt",
       "managePlan": "Yönet",
-      "back": "Dönüş: {when}",
+      "resets": "Sıfırlanma: {when}",
       "usedUp": "Tükendi",
       "left": "{percent} kaldı",
       "starterAi": "Başlangıç yapay zekâsı",

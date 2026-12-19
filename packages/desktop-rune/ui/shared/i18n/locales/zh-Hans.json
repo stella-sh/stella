@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "主题",
       "add": "添加",
+      "addAccount": "添加账户",
       "devices": "设备",
       "upgrade": "升级",
       "managePlan": "管理",
-      "back": "{when} 恢复",
+      "resets": "{when} 重置",
       "usedUp": "已用完",
       "left": "剩余 {percent}",
       "starterAi": "入门 AI",

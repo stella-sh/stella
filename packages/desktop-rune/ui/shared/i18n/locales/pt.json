@@ -5292,10 +5292,11 @@
     "accountMenu": {
       "theme": "Tema",
       "add": "Adicionar",
+      "addAccount": "Adicionar conta",
       "devices": "Dispositivos",
       "upgrade": "Fazer upgrade",
       "managePlan": "Gerenciar",
-      "back": "Volta {when}",
+      "resets": "Renova: {when}",
       "usedUp": "Esgotado",
       "left": "{percent} restante",
       "starterAi": "IA inicial",

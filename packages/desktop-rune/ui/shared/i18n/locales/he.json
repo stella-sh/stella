@@ -5314,10 +5314,11 @@
     "accountMenu": {
       "theme": "ערכת נושא",
       "add": "הוספה",
+      "addAccount": "הוספת חשבון",
       "devices": "מכשירים",
       "upgrade": "שדרוג",
       "managePlan": "ניהול",
-      "back": "חוזר {when}",
+      "resets": "מתאפס {when}",
       "usedUp": "נוצל",
       "left": "נותרו {percent}",
       "starterAi": "בינה מלאכותית למתחילים",

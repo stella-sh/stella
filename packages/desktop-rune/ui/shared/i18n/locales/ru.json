@@ -5360,10 +5360,11 @@
     "accountMenu": {
       "theme": "Тема",
       "add": "Добавить",
+      "addAccount": "Добавить аккаунт",
       "devices": "Устройства",
       "upgrade": "Улучшить",
       "managePlan": "Управлять",
-      "back": "Снова {when}",
+      "resets": "Обновится {when}",
       "usedUp": "Исчерпано",
       "left": "Осталось {percent}",
       "starterAi": "Стартовый ИИ",

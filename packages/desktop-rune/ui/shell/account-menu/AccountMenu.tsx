@@ -11,6 +11,7 @@ import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints
 import { usePlanReadings } from "@/features/plan-usage/use-plan-readings";
 import { getCachedDateTimeFormat, getCachedNumberFormat } from "@/app/usage/format";
 import { platformCapabilities } from "@/platform/capabilities";
+import { useTheme } from "@/context/theme-context";
 import { useLocale, useT } from "@/shared/i18n";
 import { settingsDialog } from "@/shell/settings-dialog-store";
 import { feedbackDialog } from "@/shell/sidebar-sections/feedback-dialog-store";
@@ -19,12 +20,13 @@ import { BrandIcon, ConfirmDialog, DropdownMenu, focusRingFor, Icon, Icons, Menu
 import { useMenuEntryFocus } from "../../kit/Menu";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 import { useViewport } from "../../kit/viewport";
-import { startTryOn } from "../../looks/store";
-import { radius } from "../../theme";
+import { lookEntry } from "../../looks/registry";
+import { startTryOn, useLookState } from "../../looks/store";
+import { fontSize, look, radius } from "../../theme";
 import { Panel } from "../topbar/chrome";
 import { accountMenu, useAccountMenu } from "./account-menu-store";
 import { DevicesPage, useWorkplaceLabel } from "./DevicesPage";
-import { ACCOUNT_MENU_WIDTH, ACTION_INSET, MENU_ROW_H, MenuLine, MenuAction, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
+import { ACCOUNT_MENU_WIDTH, MenuLine, MenuAction, MenuRow, MenuText, SelectedDot, useMenuInk } from "./parts";
 import { useStellaAllowance } from "./use-stella-allowance";
 
 const ThemePicker = lazyScreen(() => import("@/settings/ThemePicker"), (module) => module.ThemePicker);
@@ -39,13 +41,15 @@ const K = "shell.accountMenu";
 const PLANS: AiPlan[] = ["claude", "chatgpt", "gemini"];
 const FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 const LONG_NAME = 26;
+const PLAN_INSET = 5;
+const PLAN_DROP = 2;
 const REVEAL = { dur: 0.12 } as const;
 /** Room inside the scrolling list for a row's focus ring (2 off the row, 2 wide), which the list's clip would otherwise cut. */
 const RING_ROOM = 4;
 
 const touchOnly = () => window.matchMedia?.("(pointer: coarse)").matches === true;
 
-function useBackLabel() {
+function useResetLabel() {
   const t = useT();
   const locale = useLocale();
   return (at: number) => {
@@ -57,7 +61,7 @@ function useBackLabel() {
         : away < 7 * 24 * HOUR
           ? getCachedDateTimeFormat(locale, `account-menu:weekday:${"minute" in minute}`, { weekday: "short", hour: "numeric", ...minute }).format(at)
           : getCachedDateTimeFormat(locale, "account-menu:day", { month: "short", day: "numeric" }).format(at);
-    return t(`${K}.back`, { when });
+    return t(`${K}.resets`, { when });
   };
 }
 
@@ -122,7 +126,7 @@ const DotSlot = ({ on }: { on: boolean }) => (
 
 function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: AccountAction) => void }) {
   const t = useT();
-  const backLabel = useBackLabel();
+  const resetLabel = useResetLabel();
   const reading = usePlanReadings()(account.plan, account.email);
   const signIn = account.signIn;
   // OpenAI gives apps no usage reading; its guidelines ask for this link instead.
@@ -151,7 +155,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       {signIn ? (
         <MenuAction label={`${t("common.signIn")}, ${account.name}`} onPress={press}>{t("common.signIn")}</MenuAction>
       ) : !reading ? null : reading.left <= 0 ? (
-        <Note>{backLabel(reading.resetAt)}</Note>
+        <Note>{resetLabel(reading.resetAt)}</Note>
       ) : (
         <LeftBar left={reading.left} />
       )}
@@ -161,7 +165,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
 
 function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promise<void>; hasOther: boolean }) {
   const t = useT();
-  const backLabel = useBackLabel();
+  const resetLabel = useResetLabel();
   const stella = useStellaAllowance();
   if (!stella.shown) return null;
   const openPlans = () => {
@@ -171,53 +175,59 @@ function StellaRow({ inUse, use, hasOther }: { inUse: boolean; use: () => Promis
   // With a plan of their own connected, running out of the free trial stops nothing, so it must not look like a warning.
   const muted = hasOther && !stella.paid;
   const out = stella.usedUp && (!muted || inUse);
-  const note = out ? (stella.backAt ? backLabel(stella.backAt) : t(`${K}.usedUp`)) : stella.onCredit ? t("billing.v3.usage.credit") : undefined;
+  const note = out ? (stella.backAt ? resetLabel(stella.backAt) : t(`${K}.usedUp`)) : stella.onCredit ? t("billing.v3.usage.credit") : undefined;
   const planLabel = stella.signedIn ? stella.planLabel : t(`${K}.starterAi`);
   const upgrade = stella.plansOpen && stella.planLabel ? t(`${K}.${stella.topPlan ? "managePlan" : "upgrade"}`) : undefined;
   return (
     <>
-      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} actions={upgrade ? (
-        <row shrink={false} ml={6} gap={2} align="center" onHover={(inside) => inside && preloadBillingScreen()}>
-          <MenuText tone="weaker">·</MenuText>
-          <MenuAction id="account-menu-upgrade" onPress={openPlans}>{upgrade}</MenuAction>
-        </row>
+      <MenuRow id="account-menu-stella" label={planLabel ? `Stella, ${planLabel}` : "Stella"} leading={<BrandIcon brand="stella" size={16} />} selected={inUse} onPress={() => void use()} actions={upgrade && planLabel ? (
+        <PlanName id="account-menu-upgrade" action={upgrade} onPress={openPlans}>{planLabel}</PlanName>
       ) : null} trailing={
         <>
           {note ? <Note>{note}</Note> : stella.left === undefined ? null : <LeftBar left={stella.left} muted={muted} />}
           <DotSlot on={inUse} />
         </>
       }>
-        <row minW={0} gap={6} align="center">
+        <row minW={0} align="center">
           <MenuText w={500} tone="strong">Stella</MenuText>
-          {planLabel ? <MenuText tone="weak">{planLabel}</MenuText> : null}
+          {planLabel && !upgrade ? <PlanName>{planLabel}</PlanName> : null}
         </row>
       </MenuRow>
     </>
   );
 }
 
-function AddRow({ plans }: { plans: AiPlan[] }) {
+function PlanName({ id, children, action, onPress }: { id?: string; children: string; action?: string; onPress?: () => void }) {
+  const k = useMenuInk();
+  const name = <text {...look(fontSize.xs, 500, { lh: 1.35 })} color={k.t.c.textWeak} hoverColor={onPress ? k.t.c.textStrong : undefined}>{children}</text>;
+  if (!onPress) return <row h={26} px={PLAN_INSET} pt={PLAN_DROP * 2} align="center" shrink={false}>{name}</row>;
+  return (
+    <row id={id} role="button" label={`${children}, ${action}`} title={action} focusable focusRing={focusRingFor(k.t)} hoverGroup h={26} px={PLAN_INSET} pt={PLAN_DROP * 2} align="center" radius={radius.md} onHover={(inside) => inside && preloadBillingScreen()} onPress={onPress} shrink={false}>
+      {name}
+    </row>
+  );
+}
+
+function AddAccountRow({ plans }: { plans: AiPlan[] }) {
   const t = useT();
   const k = useMenuInk();
+  const [open, setOpen] = useState(false);
   return (
-    <row w="full" h={MENU_ROW_H} px={10} gap={10} align="center" shrink={false}>
-      <box w={20} h={20} center shrink={false}>
-        <Icon icon={Icons.stella.Plus} size={16} color={k.t.c.textWeak} />
-      </box>
-      <row grow={1} minW={0} gap={2} align="center">
-        <box pr={ACTION_INSET - 2}>
-          <MenuText tone="weak">{t(`${K}.add`)}</MenuText>
-        </box>
-        {plans.map((plan) => {
-          const name = t(PLAN_NAME_KEYS[plan]);
-          return (
-            <MenuAction key={plan} id={`account-menu-add-${plan}`} label={`${t(`${K}.add`)} ${name}`} onPress={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
-              {name}
-            </MenuAction>
-          );
-        })}
-      </row>
-    </row>
+    <DropdownMenu id="account-menu-add" open={open} onOpenChange={setOpen} side="left" align="start" sideOffset={10} minW={170} trigger={(trigger) => (
+      <MenuRow id={trigger.id} icon={Icons.stella.Plus} name={t(`${K}.addAccount`)} onPress={trigger.toggle} trailing={<Chevron />} />
+    )}>
+      {plans.map((plan) => {
+        const name = t(PLAN_NAME_KEYS[plan]);
+        return (
+          <MenuItem key={plan} id={`account-menu-add-${plan}`} label={`${t(`${K}.add`)} ${name}`} onSelect={() => { accountMenu.close(); aiSignIn.start({ plan }); }}>
+            <row gap={10} align="center">
+              <BrandIcon brand={PLAN_BRANDS[plan]} size={16} />
+              <text {...look(fontSize.base, 500, { lh: 1.3 })} color={k.t.c.textBase}>{name}</text>
+            </row>
+          </MenuItem>
+        );
+      })}
+    </DropdownMenu>
   );
 }
 
@@ -256,6 +266,10 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
   const sessionPaused = useAuthBootstrapState().status === "reauth_required";
   const workplace = useWorkplaceLabel();
   const connectHint = usePostOnboardingHint("connect");
+  const { selectedThemeId, themes } = useTheme();
+  const { worn } = useLookState();
+  const themeNameKey = `settings.theme.names.${selectedThemeId}`;
+  const themeName = t(themeNameKey) === themeNameKey ? (themes.find((entry) => entry.id === selectedThemeId)?.name ?? "") : t(themeNameKey);
   const leave = (then: () => void) => () => {
     accountMenu.close();
     then();
@@ -265,10 +279,10 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
     <Page>
       <col minH={0} shrink scrollY pad={RING_ROOM} mx={-RING_ROOM} my={-RING_ROOM} role="group" label={t("settings.tabs.ai")}>
         <StellaRow inUse={stella.inUse} use={stella.use} hasOther={accounts.length > 0} />
-        <AddRow plans={plans} />
         {accounts.map((account) => <AccountRow key={account.key} account={account} onPick={onPick} />)}
       </col>
       <MenuLine />
+      {plans.length > 0 ? <AddAccountRow plans={plans} /> : null}
       {workplace !== undefined || platformCapabilities.phoneAccess ? (
         <MenuRow id="account-menu-devices" icon={Icons.stella.Monitor} name={t(`${K}.devices`)} onPress={() => accountMenu.show("devices")} trailing={
           <>
@@ -278,9 +292,9 @@ function MainPage({ onPick, onTheme }: { onPick: (action: AccountAction) => void
           </>
         } />
       ) : null}
-      <MenuRow id="settings-menu-settings" icon={Icons.stella.Settings} name={t("settings.title")} onPress={leave(() => settingsDialog.open())} />
-      <MenuRow id="settings-menu-theme" icon={Icons.stella.Palette} name={t(`${K}.theme`)} onPress={leave(onTheme)} />
-      {platformCapabilities.localFiles ? <MenuRow id="settings-menu-looks" icon={Icons.stella.Wand2} name={t("app.looks.title")} onPress={leave(() => void startTryOn())} /> : null}
+      <MenuRow id="settings-menu-settings" icon={Icons.stella.Settings} name={t("settings.title")} onPress={leave(() => settingsDialog.open())} trailing={<Chevron />} />
+      <MenuRow id="settings-menu-theme" icon={Icons.stella.Palette} name={t(`${K}.theme`)} onPress={leave(onTheme)} trailing={<><MenuText tone="weak">{themeName}</MenuText><Chevron /></>} />
+      {platformCapabilities.localFiles ? <MenuRow id="settings-menu-looks" icon={Icons.stella.Wand2} name={t("app.looks.title")} onPress={leave(() => void startTryOn())} trailing={<><MenuText tone="weak">{t(lookEntry(worn)?.nameKey ?? "app.looks.names.original")}</MenuText><Chevron /></>} /> : null}
       <row w="full" pt={4} align="center" shrink={false}>
         <FooterLink id="settings-menu-feedback" onPress={leave(() => feedbackDialog.open())}>{t("sidebar.feedback")}</FooterLink>
         <box grow={1} />

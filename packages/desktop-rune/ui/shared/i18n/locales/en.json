@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "Theme",
       "add": "Add",
+      "addAccount": "Add account",
       "devices": "Devices",
       "upgrade": "Upgrade",
       "managePlan": "Manage",
-      "back": "Back {when}",
+      "resets": "Resets {when}",
       "usedUp": "Used up",
       "left": "{percent} left",
       "starterAi": "Starter AI",

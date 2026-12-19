@@ -5314,10 +5314,11 @@
     "accountMenu": {
       "theme": "Temă",
       "add": "Adaugă",
+      "addAccount": "Adaugă cont",
       "devices": "Dispozitive",
       "upgrade": "Upgrade",
       "managePlan": "Gestionează",
-      "back": "Revine {when}",
+      "resets": "Se resetează {when}",
       "usedUp": "Epuizat",
       "left": "{percent} rămas",
       "starterAi": "AI de început",

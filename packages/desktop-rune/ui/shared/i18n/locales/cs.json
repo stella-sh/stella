@@ -5360,10 +5360,11 @@
     "accountMenu": {
       "theme": "Motiv",
       "add": "Přidat",
+      "addAccount": "Přidat účet",
       "devices": "Zařízení",
       "upgrade": "Upgradovat",
       "managePlan": "Spravovat",
-      "back": "Zpět {when}",
+      "resets": "Obnoví se {when}",
       "usedUp": "Vyčerpáno",
       "left": "Zbývá {percent}",
       "starterAi": "Startovní AI",

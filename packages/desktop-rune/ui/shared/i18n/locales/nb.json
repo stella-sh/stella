@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "Tema",
       "add": "Legg til",
+      "addAccount": "Legg til konto",
       "devices": "Enheter",
       "upgrade": "Oppgrader",
       "managePlan": "Administrer",
-      "back": "Tilbake {when}",
+      "resets": "Tilbakestilles {when}",
       "usedUp": "Brukt opp",
       "left": "{percent} igjen",
       "starterAi": "Start-AI",

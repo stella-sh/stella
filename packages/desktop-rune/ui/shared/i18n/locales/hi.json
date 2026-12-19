@@ -5268,10 +5268,11 @@
     "accountMenu": {
       "theme": "थीम",
       "add": "जोड़ें",
+      "addAccount": "खाता जोड़ें",
       "devices": "डिवाइस",
       "upgrade": "अपग्रेड करें",
       "managePlan": "मैनेज करें",
-      "back": "वापसी {when}",
+      "resets": "{when} को रीसेट होगा",
       "usedUp": "ख़त्म",
       "left": "{percent} बाकी",
       "starterAi": "Starter AI",

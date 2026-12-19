@@ -5222,10 +5222,11 @@
     "accountMenu": {
       "theme": "Tema",
       "add": "Tambah",
+      "addAccount": "Tambah akun",
       "devices": "Perangkat",
       "upgrade": "Upgrade",
       "managePlan": "Kelola",
-      "back": "Kembali {when}",
+      "resets": "Direset {when}",
       "usedUp": "Habis",
       "left": "Sisa {percent}",
       "starterAi": "AI pemula",

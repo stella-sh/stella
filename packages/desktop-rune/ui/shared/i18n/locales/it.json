@@ -5289,10 +5289,11 @@
     "accountMenu": {
       "theme": "Tema",
       "add": "Aggiungi",
+      "addAccount": "Aggiungi account",
       "devices": "Dispositivi",
       "upgrade": "Upgrade",
       "managePlan": "Gestisci",
-      "back": "Torna {when}",
+      "resets": "Si azzera: {when}",
       "usedUp": "Esaurito",
       "left": "{percent} rimanente",
       "starterAi": "IA di base",
