@@ -1,9 +1,8 @@
 import { createAuth } from "./auth.js";
-import { replicasSkippedFor, type D1Reader } from "../d1-replica.js";
+import { REPLICA_NEWEST_WRITE_SQL, replicasSkippedFor, type D1Reader } from "../d1-replica.js";
 import { liveAccountRevocations, REPLICA_MAX_LAG_MS } from "../session-revocation.js";
 
 /** Better Auth writes this table on almost every request, so its newest row dates the replica. */
-export const REPLICA_NEWEST_WRITE_SQL = 'SELECT max("lastRequest") AS at FROM "rateLimit"';
 
 export type ReplicaSession = { sessionId: string; userId: string; createdAtMs: number };
 

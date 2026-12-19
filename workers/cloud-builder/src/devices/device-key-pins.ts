@@ -10,8 +10,7 @@ import {
   type VerifiedDeviceKey,
 } from "@stella/contracts/gateway/dpop";
 import { log } from "../build-session/shared/keys.js";
-import { REPLICA_NEWEST_WRITE_SQL } from "../auth/replica-session.js";
-import { primaryOrReplica, type D1Reader } from "../d1-replica.js";
+import { primaryOrReplica, REPLICA_NEWEST_WRITE_SQL, type D1Reader } from "../d1-replica.js";
 import { retryIdempotentD1 } from "../patient-d1.js";
 import { waitUntil } from "cloudflare:workers";
 
