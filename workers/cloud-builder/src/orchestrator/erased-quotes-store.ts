@@ -35,4 +35,20 @@ export class ErasedQuotesStore {
   drop(): void {
     this.sql.exec("DROP TABLE IF EXISTS erase_quotes");
   }
+
+  /**
+   * Keeps a finished erase's list, with the threads it was about: the person's other chats, what helpers kept and a
+   * helper's card may say the same, and once the messages are empty nothing else knows what to look for there. It holds
+   * none of their text, only numbers made from it.
+   */
+  keep(threads: { prefix: string; ids: string[] | null }, now: number): void {
+    if (this.places.size > 0) {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS erased_quotes_kept (erased_at INTEGER NOT NULL, part INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (erased_at, part))");
+      const text = JSON.stringify({ runs: this.runs, places: [...this.places], threads });
+      for (let part = 0; part * PART_CHARS < text.length; part += 1) {
+        this.sql.exec("INSERT OR REPLACE INTO erased_quotes_kept (erased_at, part, text) VALUES (?, ?, ?)", now, part, text.slice(part * PART_CHARS, (part + 1) * PART_CHARS));
+      }
+    }
+    this.drop();
+  }
 }

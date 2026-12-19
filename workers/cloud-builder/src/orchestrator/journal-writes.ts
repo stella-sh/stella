@@ -889,7 +889,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
-    quotes.drop();
+    quotes.keep({ prefix: threadPrefix, ids: threadIds === null ? null : [...threadIds] }, now);
     await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
     return json({ done: true, erased, piEntries });
   }
