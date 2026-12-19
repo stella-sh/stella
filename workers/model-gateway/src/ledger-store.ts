@@ -32,6 +32,12 @@ export type LedgerReserveArgs = {
   estimatedMicroCents: number;
   minimumMicroCents?: number;
   usableMicroCents?: number;
+  /**
+   * The object instance that will run the call, when the call runs in the object holding this ledger (the
+   * owner gate). A reservation still open under another instance is dead: that instance was reset (memory,
+   * deploy) and nothing runs the call any more, so a retry of it starts again rather than waiting for it.
+   */
+  instance?: string;
 };
 
 export type LedgerReserveResult =
@@ -43,7 +49,8 @@ export type LedgerReserveResult =
       remainingMicroCents: number | null;
     }
   | { kind: "replay"; status: number; body: string }
-  | { kind: "in_flight" }
+  /** `live`: the call is running in this instance now, so its reply will come (or a cancel ends it). */
+  | { kind: "in_flight"; live?: true }
   | {
       kind: "budget_exhausted";
       remainingMicroCents: number;
@@ -100,6 +107,7 @@ type ResultRow = {
   bytes: number;
   reserved: number;
   created_at: number;
+  instance: string | null;
 };
 
 const CONCURRENT_HOLDS_PER_CAPABILITY = 4;
@@ -165,6 +173,9 @@ export class LedgerStore {
     }
     if (!columns.has("attempts")) {
       this.storage.sql.exec("ALTER TABLE results ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!columns.has("instance")) {
+      this.storage.sql.exec("ALTER TABLE results ADD COLUMN instance TEXT");
     }
     const ledgerColumns = new Set(
       this.storage.sql
@@ -260,8 +271,9 @@ export class LedgerStore {
       if (existing.status > 0 && existing.body !== null) {
         return { kind: "replay", status: existing.status, body: existing.body };
       }
-      if (existing.status === 0 && now - existing.created_at <= RESERVATION_LEASE_MS) {
-        return { kind: "in_flight" };
+      const runsHere = args.instance === undefined || existing.instance === args.instance;
+      if (existing.status === 0 && now - existing.created_at <= RESERVATION_LEASE_MS && runsHere) {
+        return args.instance === undefined ? { kind: "in_flight" } : { kind: "in_flight", live: true };
       }
     }
     if (row.closed === 1) return { kind: "closed" };
@@ -309,16 +321,18 @@ export class LedgerStore {
     const attempt = crypto.randomUUID();
     const attemptNumber = Math.max(0, existing?.attempts ?? 0) + 1;
     this.storage.sql.exec(
-      `INSERT INTO results (jti, request_id, attempt, attempts, status, body, bytes, reserved, created_at)
-       VALUES (?, ?, ?, ?, 0, NULL, 0, ?, ?)
+      `INSERT INTO results (jti, request_id, attempt, attempts, status, body, bytes, reserved, created_at, instance)
+       VALUES (?, ?, ?, ?, 0, NULL, 0, ?, ?, ?)
        ON CONFLICT(jti, request_id) DO UPDATE SET attempt = excluded.attempt, attempts = excluded.attempts,
-         status = 0, body = NULL, bytes = 0, reserved = excluded.reserved, created_at = excluded.created_at`,
+         status = 0, body = NULL, bytes = 0, reserved = excluded.reserved, created_at = excluded.created_at,
+         instance = excluded.instance`,
       args.jti,
       args.requestId,
       attempt,
       attemptNumber,
       held,
       now,
+      args.instance ?? null,
     );
     this.storage.sql.exec(
       "UPDATE ledger SET reserved = reserved + ?, requests = requests + ? WHERE jti = ?",
@@ -336,8 +350,22 @@ export class LedgerStore {
   }
 
   settleSync(args: LedgerSettleArgs & { jti: string }): LedgerSettleResult {
-    if (args.usage) this.enqueueUsageSync(args.usage);
     const row = this.ledgerRow(args.jti);
+    if (args.usage) {
+      // An attempt replaced by a retry of the same request (its instance was reset, so the retry started
+      // again) still records what the provider cost us, but charges the user nothing: the retry is charged.
+      const superseded =
+        row !== null &&
+        this.storage.sql
+          .exec<{ attempt: string | null }>(
+            "SELECT attempt FROM results WHERE jti = ? AND request_id = ?",
+            args.jti,
+            args.requestId,
+          )
+          .toArray()
+          .some((result) => result.attempt !== (args.attempt ?? null));
+      this.enqueueUsageSync(superseded ? { ...args.usage, chargedMicroCents: 0 } : args.usage);
+    }
     const pending = this.storage.sql
       .exec<ResultRow>(
         "SELECT * FROM results WHERE jti = ? AND request_id = ? AND attempt IS ? AND status = 0",

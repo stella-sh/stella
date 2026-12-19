@@ -1,4 +1,5 @@
 import {
+  GATEWAY_CALL_ALIVE_HEADER,
   GATEWAY_MODEL_REVISION_HEADER,
   GATEWAY_MODEL_RESOLUTION_HEADER,
   gatewayModelResolutionRevision,
@@ -1287,6 +1288,8 @@ type ManagedRelayArgs = {
   protocol: GatewayProtocol;
   timing: RelayTiming;
   ownerAccounting?: OwnerRelayAccounting;
+  /** The owner gate instance running this call, when it runs in the owner gate (its reservation names it). */
+  ownerInstanceId?: string;
   configStorage?: GatewayConfigStorage;
   sharedConfig?: SharedGatewayConfigStore;
   ownerEnforcement?: (
@@ -1685,6 +1688,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               Math.min(maxOutputTokens, MIN_AFFORDABLE_OUTPUT_TOKENS),
             ),
             usableMicroCents: costWithOutput(Math.min(maxOutputTokens, usableReplyOutputTokens)),
+            ...(accounting.authority === "owner" && args.ownerAccounting && args.ownerInstanceId
+              ? { instance: args.ownerInstanceId }
+              : {}),
           }),
       );
       switch (reservation.kind) {
@@ -1716,7 +1722,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             409,
             "bad_request",
             `Request "${requestId}" is still in flight; retry after it completes.`,
-            { retryable: true },
+            reservation.live ? { retryable: true, headers: { [GATEWAY_CALL_ALIVE_HEADER]: "1" } } : { retryable: true },
           );
         case "budget_exhausted": {
           const options = quotaErrorOptions({ scope: "capability", now: deps.now() });
