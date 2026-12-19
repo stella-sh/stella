@@ -11,7 +11,7 @@ import { AGENT_LOG_SEGMENT_DELETE_JOB, agentLogsPrefix, setAgentLogHolder, stopL
 import { ownerPrefix, sessionErased, sessionIds } from "./domains/claude-sessions.js";
 import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
 import { eraseSession } from "./session-purge.js";
-import { object, string } from "./args.js";
+import { number, object, optional, string } from "./args.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import {
   HISTORY_READER,
@@ -78,6 +78,11 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   }
   if (syncing && ctx.storage.kv.get<string[]>(ERASED_SESSIONS_PREFIX + threadId)?.includes(String((args as { sessionId?: unknown }).sessionId))) {
     throw sessionErased();
+  }
+  // After an erase only a session begun from the cleaned conversation may be synced; one that doesn't say may be older.
+  if (syncing) {
+    const erased = ctx.storage.kv.get<number>(ERASED_EPOCH_PREFIX + threadId);
+    if (erased !== undefined && !(Number((args as { erasedEpoch?: unknown }).erasedEpoch) >= erased)) throw sessionErased();
   }
   let route = routeFor(db, threadId);
   // Released desktops send supersede only after tag. A delayed delivery
@@ -299,12 +304,14 @@ export const eraseStagedTranscripts = async (ctx: OwnerContext, progress: Progre
   erasePage(ctx, claudeHydratedPrefix(ctx.ownerId, conversation), progress, ctx.env.BACKUP_BUCKET);
 
 const ERASED_SESSIONS_PREFIX = "claudeSessionsErased:";
+const ERASED_EPOCH_PREFIX = "claudeSessionsErasedEpoch:";
 const CLI_SESSION_JOB = "history.forgetCliSession";
 const CLI_SESSION_RETRY_MS = 60_000;
 
 /** Drops the note of a conversation's forgotten sessions, once the conversation itself is gone. */
 export const dropForgottenSessions = (ctx: OwnerContext, conversationId: string): void => {
   ctx.storage.kv.delete(ERASED_SESSIONS_PREFIX + conversationId);
+  ctx.storage.kv.delete(ERASED_EPOCH_PREFIX + conversationId);
 };
 
 /** Removes everything synced for a thread: its log, and its Claude Code sessions with their stored parts. */
@@ -350,7 +357,8 @@ const forgetCliSession = async (ctx: OwnerContext, conversationId: string): Prom
  * remembered here, so that computer's next upload is told the session was erased and no other computer picks it up.
  */
 const forgetSession = async (ctx: OwnerContext, raw: unknown): Promise<null> => {
-  const { threadId } = object({ threadId: string({ min: 1, max: 512 }) })(raw);
+  const { threadId, epoch } = object({ threadId: string({ min: 1, max: 512 }), epoch: optional(number({ int: true, min: 0 })) })(raw);
+  if (epoch !== undefined) ctx.storage.kv.put(ERASED_EPOCH_PREFIX + threadId, epoch);
   // A thread that moved to its own store may still have rows here.
   const moved = (await Promise.resolve(
     dispatch(ctx, "claudeSessions.ids", { threadId }, () => []),

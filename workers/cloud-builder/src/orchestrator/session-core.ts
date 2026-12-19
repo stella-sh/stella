@@ -498,6 +498,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   }
 
   protected abstract erasedSpan(): Promise<import("./constants.js").ErasedSpan | null>;
+  protected abstract erasedForComputers(): Promise<import("@stella/contracts/journal-checkpoint").JournalErased | undefined>;
   protected abstract claimSummaryRebuild(through: string): Promise<boolean>;
   protected abstract messagesBefore(kept: { seq?: number; at: number }, maxChars: number): Promise<import("@stella/runtime/kernel/agent-core/types.js").AgentMessage[]>;
   protected abstract cancelTurn(turnId: string): Promise<void>;
