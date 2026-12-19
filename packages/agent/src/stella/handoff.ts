@@ -24,10 +24,11 @@ import {
   erasedSummaryRequest,
   isContextHandoffNotesRequest,
 } from "@stella/contracts/context-handoff";
-import { ERASED_SUMMARY_NOTICE } from "@stella/contracts/erased-summary";
+import { isErasedSummaryNotice, isStandInSummary, standInThrough } from "@stella/contracts/erased-summary";
 import { StellaAgentDoc } from "./agent-doc.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
 import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
+import { journalSeqOf } from "./journal-sync.ts";
 
 export const STELLA_HANDOFF_EXTENSION = "stella-handoff";
 
@@ -46,10 +47,10 @@ export type StellaHandoffHost = {
 };
 
 export type ErasedSummaryHost = {
-  /** Takes one of the attempts an erase allows; false once they are used up. */
-  claim(): Promise<boolean>;
-  /** Messages from before `at`, without the erased ones: the newest `maxChars` or so, in order. */
-  earlier(at: number, maxChars: number): Promise<Message[]>;
+  /** Takes one of the attempts allowed for the notes up to `through`; false once they are used up. */
+  claim(through: string): Promise<boolean>;
+  /** Messages from before that one, without the erased ones: the newest `maxChars` or so, in order. */
+  earlier(kept: { seq?: number; at: number }, maxChars: number): Promise<Message[]>;
   rebuilt(): Promise<void>;
 };
 
@@ -141,7 +142,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
   const failedAt = new Map<ConversationId, number>();
   const rebuildFailedAt = new Map<ConversationId, number>();
   /** Conversations whose removed notes won't be written again while this store is open. */
-  const rebuildOver = new Set<ConversationId>();
+  const rebuildOver = new Map<ConversationId, string>();
 
   const sizing = async (api: Pick<HookApi, "snapshot" | "models" | "conversationId">, messages: readonly Message[], context: Context) => {
     const ref = (await api.snapshot(AgentDoc, api.conversationId, context))?.model;
@@ -288,23 +289,28 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       const conversation = await harness.conversation(conversationId, context);
       const view = await conversation?.context(context);
       const kept = view?.entries.find((entry) => entry.id !== view.head?.id);
-      return conversation && view?.head && kept && entryText(view.head) === ERASED_SUMMARY_NOTICE
-        ? { conversation, marker: view.head.id, kept }
+      return conversation && view?.head && kept && isStandInSummary(entryText(view.head))
+        ? { conversation, marker: view.head.id, kept, notes: entryText(view.head) }
         : undefined;
     };
     const before = await standing();
     if (!before) return;
-    if (!(await host.erasedSummary!.claim())) {
-      rebuildOver.add(conversationId);
+    const through = standInThrough(before.notes) ?? "";
+    if (!(await host.erasedSummary!.claim(through))) {
+      rebuildOver.set(conversationId, through);
       return;
     }
     const maxChars = Math.floor(threshold * REBUILD_FRACTION) * 3;
-    const earlier = await host.erasedSummary!.earlier(before.kept.model?.[0]?.timestamp ?? Date.now(), maxChars);
+    const earlier = await host.erasedSummary!.earlier(
+      { seq: journalSeqOf(before.kept), at: before.kept.model?.[0]?.timestamp ?? Date.now() },
+      maxChars,
+    );
     const transcript = serializeEarlier(earlier);
     if (!transcript) {
-      rebuildOver.add(conversationId);
+      rebuildOver.set(conversationId, through);
       return;
     }
+    const known = isErasedSummaryNotice(before.notes) ? "" : `[Your notes so far]: ${before.notes}\n\n`;
     const agent = await before.conversation.agent(context);
     const ref = agent.model;
     const model = ref ? models.getModel(ref.provider, ref.modelId) : undefined;
@@ -313,7 +319,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
     const notes = await askForNotes(
       models,
       model,
-      [{ role: "user", content: [{ type: "text", text: erasedSummaryRequest(transcript.slice(-maxChars)) }], timestamp: Date.now() }],
+      [{ role: "user", content: [{ type: "text", text: erasedSummaryRequest(known + transcript.slice(-maxChars)) }], timestamp: Date.now() }],
       { sessionId, thinking: agent.thinkingLevel },
     );
     const now = await standing();
@@ -369,8 +375,8 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
         if (
           host.erasedSummary &&
           sized.boundary >= 0 &&
-          textOf(messages[sized.boundary]).startsWith(ERASED_SUMMARY_NOTICE) &&
-          !rebuildOver.has(conversationId) &&
+          isStandInSummary(textOf(messages[sized.boundary])) &&
+          rebuildOver.get(conversationId) !== (standInThrough(textOf(messages[sized.boundary])) ?? "") &&
           !failedRecently(rebuildFailedAt, conversationId)
         ) {
           start(conversationId, rebuild(conversationId, api.models, sized.threshold, BACKGROUND_CONTEXT), rebuildFailedAt);
