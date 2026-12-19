@@ -64,6 +64,7 @@ import {
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
 import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
+import { findInlineDataSpans } from "./inline-data.js";
 import {
   defaultDeps,
   ipHashFrom,
@@ -394,6 +395,9 @@ const handleResolve = async (
   return jsonResponse(200, managedModelDescriptor(route), traceId);
 };
 
+/** Inline data smaller than this (icons, tiny attachments) isn't counted in the size log. */
+const INLINE_DATA_LOG_MIN_BYTES = 1024;
+
 const handleRelay = async (
   request: Request,
   env: Env,
@@ -411,6 +415,8 @@ const handleRelay = async (
   let cancellationKey: string | undefined;
   let usageLimit: StellaUsageLimitReason | undefined;
   let usageCause: StellaUsageLimitCause | undefined;
+  // Sizes only, never content: how big relayed bodies are and how much of them is inline base64 data.
+  let bodySize: { bodyBytes: number; inlineDataCount: number; inlineDataBytes: number } | undefined;
   try {
     const auth = localOwner?.preverified
       ? localOwner.preverified.auth
@@ -497,6 +503,14 @@ const handleRelay = async (
         request.method === "GET" || request.method === "HEAD"
           ? null
           : await request.arrayBuffer();
+      if (body) {
+        const spans = findInlineDataSpans(body, INLINE_DATA_LOG_MIN_BYTES);
+        bodySize = {
+          bodyBytes: body.byteLength,
+          inlineDataCount: spans.length,
+          inlineDataBytes: spans.reduce((sum, span) => sum + span.end - span.start, 0),
+        };
+      }
       // A large body is summarized here, where the bytes already are (parsed within this isolate's parse
       // budget and let go at once), so the gate reads it back and parses it once instead of twice. A small
       // body rides along inline and is summarized by the gate as before; one that doesn't summarize goes
@@ -613,6 +627,7 @@ const handleRelay = async (
         status,
         ...refusal,
         ...turn,
+        ...bodySize,
         ...timing.snapshot(),
       }),
     );
