@@ -26,6 +26,10 @@ type Pack = {
   conversation_id: string | null;
 };
 
+/** A page at most this large zipped is also kept here, so opening a helper's old events needs no second trip. R2 still has
+ * every page: a release that doesn't know this table reads there. */
+const KEPT_PAGE = 128 * 1024;
+
 /** A name's 53-bit fingerprint. Two names may share one, so a match is only a reason to look the name up. */
 const fingerprint = (text: string): number => {
   let a = 0xdeadbeef;
@@ -120,6 +124,10 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
       sql.exec(
         "CREATE TRIGGER IF NOT EXISTS pack_names_gone AFTER DELETE ON packs BEGIN DELETE FROM pack_names WHERE lo=OLD.lo; END",
       );
+      sql.exec("CREATE TABLE IF NOT EXISTS pack_bodies(lo INTEGER PRIMARY KEY, body BLOB NOT NULL)");
+      sql.exec(
+        "CREATE TRIGGER IF NOT EXISTS pack_bodies_gone AFTER DELETE ON packs BEGIN DELETE FROM pack_bodies WHERE lo=OLD.lo; END",
+      );
       this.named = true;
     }
     return sql;
@@ -209,12 +217,30 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
           first.seq,
           Float64Array.from(rows, (row) => fingerprint(row.event_key)).buffer,
         );
-      await bucket.put(key, await gzip(text));
+      const zipped = await gzip(text);
+      await bucket.put(key, zipped);
       const object = await bucket.get(key);
       if (!object || (await gunzip(object.body)) !== text) throw Error("Event archive readback mismatch");
-      sql.exec("UPDATE packs SET verified=1 WHERE lo=?", first.seq);
+      this.ctx.storage.transactionSync(() => {
+        if (zipped.byteLength <= KEPT_PAGE) sql.exec("INSERT OR IGNORE INTO pack_bodies VALUES(?,?)", first.seq, zipped);
+        sql.exec("UPDATE packs SET verified=1 WHERE lo=?", first.seq);
+      });
       return sql.exec<{ digest: string }>("SELECT digest FROM packs WHERE lo=? AND verified=1", first.seq).one().digest;
     });
+  }
+
+  private async kept(pack: Pack): Promise<string | null> {
+    const row = this.ctx.storage.sql.exec<{ body: ArrayBuffer }>("SELECT body FROM pack_bodies WHERE lo=?", pack.lo).toArray()[0];
+    if (!row) return null;
+    const text = await gunzip(new Blob([row.body]).stream()).catch(() => null);
+    return text !== null && (await sha256Hex(text)) === pack.digest ? text : null;
+  }
+  private async fetched(pack: Pack): Promise<string> {
+    const object = await this.env.CONVERSATION_ARCHIVE?.get(pack.key);
+    if (!object) throw Error("Stored event page unavailable");
+    const text = await gunzip(object.body);
+    if ((await sha256Hex(text)) !== pack.digest) throw Error("Stored event page damaged");
+    return text;
   }
 
   async read(
@@ -237,10 +263,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
     const rows: EventRow[] = [];
     let bytes = 0;
     for (const pack of packs) {
-      const object = await this.env.CONVERSATION_ARCHIVE?.get(pack.key);
-      if (!object) throw Error("Stored event page unavailable");
-      const text = await gunzip(object.body);
-      if ((await sha256Hex(text)) !== pack.digest) throw Error("Stored event page damaged");
+      const text = (await this.kept(pack)) ?? (await this.fetched(pack));
       for (const row of JSON.parse(text) as EventRow[]) {
         if (row.thread_id !== threadId || row.seq < pack.lo || row.seq > pack.hi)
           throw Error("Event page identity mismatch");
