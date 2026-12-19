@@ -178,6 +178,10 @@ const journalCheckpointOf = (entry: Pick<EntryRecord, "data"> | undefined): numb
   return typeof seq === "number" ? seq : undefined;
 };
 
+/** Whether a context starts where a catch-up was cut, with a placeholder or the notes written for it. */
+export const startsCatchUp = (entry: Pick<EntryRecord, "data"> | undefined): boolean =>
+  (entry?.data as { catchUp?: unknown } | undefined)?.catchUp === true;
+
 const messageText = (message: Message | undefined): string => {
   if (!message || message.role !== "user") return "";
   if (typeof message.content === "string") return message.content;
@@ -194,7 +198,7 @@ export async function checkpointToPublish(
     prompt: EntryRecord,
   ) => JournalCheckpointFirstKept | undefined | Promise<JournalCheckpointFirstKept | undefined>,
   context: Context,
-): Promise<{ markerId: EntryId; summary: string; firstKept: JournalCheckpointFirstKept } | undefined> {
+): Promise<{ markerId: EntryId; summary: string; firstKept: JournalCheckpointFirstKept; catchUp: boolean } | undefined> {
   const found = await harness.commit(async (tx) => {
     const doc = await tx.doc(JournalSyncDoc, root.id);
     const marker = await tx.latestHeadMarker(root.id);
@@ -209,9 +213,10 @@ export async function checkpointToPublish(
     }
     const summary = messageText(marker.model?.[0]);
     if (!summary) return undefined;
+    const catchUp = startsCatchUp(marker);
     const kept = await tx.entry(marker.head);
     const keptSeq = journalSeqOf(kept);
-    if (keptSeq !== undefined) return { markerId: marker.id, summary, firstKept: { seq: keptSeq } as const };
+    if (keptSeq !== undefined) return { markerId: marker.id, summary, catchUp, firstKept: { seq: keptSeq } as const };
     let cursor: Cursor | undefined;
     do {
       const page = await tx.scanEntries(
@@ -223,18 +228,19 @@ export async function checkpointToPublish(
         if (entry.kind !== ENTRY_KIND.user) continue;
         const seq = journalSeqOf(entry);
         return seq === undefined
-          ? { markerId: marker.id, summary, prompt: entry }
-          : { markerId: marker.id, summary, firstKept: { seq } as const };
+          ? { markerId: marker.id, summary, catchUp, prompt: entry }
+          : { markerId: marker.id, summary, catchUp, firstKept: { seq } as const };
       }
       cursor = page.next;
     } while (cursor !== undefined);
     return undefined;
   }, context);
   if (!found) return undefined;
-  if (found.firstKept) return { markerId: found.markerId, summary: found.summary, firstKept: found.firstKept };
+  const { markerId, summary, catchUp } = found;
+  if (found.firstKept) return { markerId, summary, catchUp, firstKept: found.firstKept };
   if (!found.prompt) return undefined;
   const firstKept = await ownTurnOf(found.prompt);
-  return firstKept ? { markerId: found.markerId, summary: found.summary, firstKept } : undefined;
+  return firstKept ? { markerId, summary, catchUp, firstKept } : undefined;
 }
 
 export async function recordEngineCompaction(

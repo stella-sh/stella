@@ -29,7 +29,7 @@ import { isErasedSummaryNotice, isStandInSummary, standInThrough } from "@stella
 import { StellaAgentDoc } from "./agent-doc.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
 import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
-import { journalSeqOf } from "./journal-sync.ts";
+import { journalSeqOf, startsCatchUp } from "./journal-sync.ts";
 
 export const STELLA_HANDOFF_EXTENSION = "stella-handoff";
 
@@ -290,7 +290,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       const view = await conversation?.context(context);
       const kept = view?.entries.find((entry) => entry.id !== view.head?.id);
       return conversation && view?.head && kept && isStandInSummary(entryText(view.head))
-        ? { conversation, marker: view.head.id, kept, notes: entryText(view.head) }
+        ? { conversation, marker: view.head.id, kept, notes: entryText(view.head), catchUp: startsCatchUp(view.head) }
         : undefined;
     };
     const before = await standing();
@@ -332,7 +332,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
           kind: CompactionEntry.kind,
           head: now.kept.id,
           model: [{ role: "user", content: [{ type: "text", text: contextHandoffText({ notes, turn: [], kept: true }) }], timestamp: Date.now() }],
-          data: { reason: "threshold" },
+          data: { reason: "threshold", ...(now.catchUp ? { catchUp: true } : {}) },
         },
       },
       context,
