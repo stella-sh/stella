@@ -325,13 +325,17 @@ export class OwnerRelayGate extends DurableObject<Env> {
     };
     // Not a closure over `input`: that would hold an inline body for the whole call.
     const body = relayBodyFromCaller(lifted ? lifted.bodyBytes : input.bodyBytes, readBody, lifted ? lifted.body : input.body);
+    const outerReadBody = input.readBody;
+    // The Worker's callbacks are released as soon as the call ends, never left for collection.
     return this.dispatchRelayRequest(
       request,
       input.verified,
       { ...body, inlineData },
       input.summary,
       input.routeTraceId,
-    );
+    ).finally(() => {
+      for (const stub of [outerReadBody, readBody, readData]) disposeRpcStub(stub);
+    });
   }
 
   private dispatchRelayRequest(
@@ -1361,3 +1365,16 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }
 
 }
+
+/** Releases a stub received over RPC (a no-op for anything else, or one already released). */
+const disposeRpcStub = (stub: unknown): void => {
+  const symbol = (Symbol as { dispose?: symbol }).dispose;
+  if (!symbol || !stub || (typeof stub !== "object" && typeof stub !== "function")) return;
+  const dispose = (stub as unknown as Record<symbol, unknown>)[symbol];
+  if (typeof dispose !== "function") return;
+  try {
+    dispose.call(stub);
+  } catch {
+    // Already released.
+  }
+};

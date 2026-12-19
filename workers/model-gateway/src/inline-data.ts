@@ -94,6 +94,23 @@ export const LIFT_MIN_PAYLOAD_BYTES = 16 * 1024;
 const hex = (digest: ArrayBuffer): string =>
   Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
+/**
+ * Whether any string (or key) of a parsed body holds the marker prefix. Checked on the parsed text, so a
+ * prefix written with JSON escapes (\u0053tella…, any letter) counts the same as one written plainly.
+ */
+export const holdsMarkerPrefix = (value: unknown): boolean => {
+  if (typeof value === "string") return value.includes(INLINE_DATA_MARKER_PREFIX);
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    for (const item of value) if (holdsMarkerPrefix(item)) return true;
+    return false;
+  }
+  for (const key in value as Record<string, unknown>) {
+    if (key.includes(INLINE_DATA_MARKER_PREFIX) || holdsMarkerPrefix((value as Record<string, unknown>)[key])) return true;
+  }
+  return false;
+};
+
 export const containsMarkerPrefix = (bytes: Uint8Array): boolean => {
   const first = PREFIX_BYTES[0]!;
   let at = bytes.indexOf(first);
@@ -237,17 +254,23 @@ export class InlineDataTable {
   /**
    * The outgoing body for a shaped string: unchanged when it holds no marker, else a fixed-length stream
    * (so it goes out with a Content-Length, as the string would) of the text with each marker's bytes in
-   * its place. A marker this call doesn't know means the body would be wrong, so it throws.
+   * its place. Anything else that reads like a marker is left as it is.
    */
   body(shaped: string): ReadableStream<Uint8Array> | string {
     if (this.items.size === 0 || !shaped.includes(INLINE_DATA_MARKER_PREFIX)) return shaped;
+    let found = false;
+    for (let at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX); at >= 0 && !found; at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX, at + 1)) {
+      found = this.items.has(shaped.slice(at, at + MARKER_LENGTH));
+    }
+    if (!found) return shaped;
     const encoder = new TextEncoder();
     const pieces: Array<Uint8Array | Item> = [];
     let length = 0;
     let read = 0;
-    for (let at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX); at >= 0; at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX, read)) {
+    for (let at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX); at >= 0; at = shaped.indexOf(INLINE_DATA_MARKER_PREFIX, at + 1)) {
       const item = this.items.get(shaped.slice(at, at + MARKER_LENGTH));
-      if (!item) throw new Error("A shaped body holds inline data this call doesn't know.");
+      // Text that only looks like a marker (not one this call made) goes out exactly as written.
+      if (!item) continue;
       const text = encoder.encode(shaped.slice(read, at));
       pieces.push(text, item);
       length += text.byteLength + item.byteLength;
@@ -262,6 +285,20 @@ export class InlineDataTable {
   }
 }
 
+/** A stream returned over RPC carries a disposer: call it as soon as the stream is done with, never leave it to collection. */
+const DISPOSE: symbol | undefined = (Symbol as { dispose?: symbol }).dispose;
+const disposeRpcResult = (value: unknown): void => {
+  if (!DISPOSE || !value || typeof value !== "object") return;
+  const dispose = (value as Record<symbol, unknown>)[DISPOSE];
+  if (typeof dispose === "function") {
+    try {
+      dispose.call(value);
+    } catch {
+      // Already disposed or gone with the call.
+    }
+  }
+};
+
 const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<Uint8Array>): Promise<void> => {
   const writer = writable.getWriter();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -271,14 +308,21 @@ const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<U
         if (piece.byteLength > 0) await writer.write(piece);
         continue;
       }
-      reader = (await piece.open()).getReader();
-      let sent = 0;
-      for (let next = await reader.read(); !next.done; next = await reader.read()) {
-        sent += next.value.byteLength;
-        await writer.write(next.value);
+      const source = await piece.open();
+      try {
+        reader = source.getReader();
+        let sent = 0;
+        for (let next = await reader.read(); !next.done; next = await reader.read()) {
+          sent += next.value.byteLength;
+          await writer.write(next.value);
+        }
+        reader = undefined;
+        if (sent !== piece.byteLength) throw new Error("Inline data ended at the wrong length.");
+      } finally {
+        if (reader) await reader.cancel().catch(() => undefined);
+        reader = undefined;
+        disposeRpcResult(source);
       }
-      reader = undefined;
-      if (sent !== piece.byteLength) throw new Error("Inline data ended at the wrong length.");
     }
     await writer.close();
   } catch (error) {
