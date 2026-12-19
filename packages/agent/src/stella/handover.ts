@@ -217,7 +217,7 @@ export async function capCatchUp(args: {
         kind: CompactionEntry.kind,
         head: entry?.id ?? "self",
         model: [{ role: "user", content: [{ type: "text", text: standInSummary(current, through) }], timestamp: Date.now() }],
-        data: { reason: "threshold", truncated: true },
+        data: { reason: "threshold", truncated: true, catchUp: true },
       },
     },
     context,

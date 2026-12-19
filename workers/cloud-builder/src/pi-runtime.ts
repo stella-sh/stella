@@ -148,6 +148,7 @@ import {
 } from "@stella/agent/stella/journal-sync";
 import { capCatchUp, fitForHandover } from "@stella/agent/stella/handover";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
+import { isStandInSummary } from "@stella/contracts/erased-summary";
 export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import { sameBaseModel } from "@stella/agent/engine/selection";
 import { fastModeModel, splitFastMode, splitPlanSpeed, type AgentModelReasoningEffort, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
@@ -3379,7 +3380,8 @@ export class PiConversationRuntime {
       },
       context,
     );
-    if (!pending) return;
+    // A computer drops its own summary for one that reaches further, and it knows more than the cloud's start does.
+    if (!pending || isStandInSummary(pending.summary) || (pending.catchUp && !(await this.#options.erased?.()))) return;
     await store(pending.summary, pending.firstKept);
     await noteCheckpointPublished(harness, root, pending.markerId, context);
   }
