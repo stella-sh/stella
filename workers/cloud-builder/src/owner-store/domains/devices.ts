@@ -15,6 +15,7 @@ import {
 } from "@stella/contracts/turn-plane/placement";
 import { deviceDestination, presenceState, type PresenceRow } from "../../owner-gate/presence.js";
 import { array, boolean, empty, literal, nullable, number, object, optional, string } from "../args.js";
+import { deviceWaitScheduled, moveDeviceWait } from "../device-wait.js";
 import { RpcError } from "../errors.js";
 import { freeComputerStanding } from "./billing.js";
 import { deviceKeyHashOfRegisteredKey, settleFreeComputer } from "./free-computer.js";
@@ -502,6 +503,7 @@ const adoptSuccession = (
   if (retired?.selected_at) {
     ctx.db.run("UPDATE devices SET selected_at = MAX(COALESCE(selected_at, 0), ?) WHERE device_id = ?", retired.selected_at, args.deviceId);
   }
+  if (deviceWaitScheduled(ctx.db, args.previousDeviceId)) moveDeviceWait(ctx, args.previousDeviceId, args.deviceId);
   if (!existing) {
     ctx.db.run(
       "INSERT INTO device_successors (previous_device_id, device_id, rotated_at) VALUES (?, ?, ?)",

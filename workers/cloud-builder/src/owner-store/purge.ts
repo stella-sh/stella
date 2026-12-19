@@ -18,6 +18,7 @@ import { deleteConversationViewIndex } from "./domains/view-index.js";
 import { deleteConversationActivity } from "./domains/activity.js";
 import type { JobDef, OwnerContext, OwnerDb, OwnerJobs, PurgeDef } from "./registry.js";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
+import { DEVICE_WAIT_JOB } from "./device-wait.js";
 import { WITHDRAWN_KEY_FINGERPRINT } from "../owner-gate/schema.js";
 import { log } from "../owner-gate/support.js";
 import { orchestratorCliCompactThreadId, orchestratorCliThreadId } from "@stella/contracts/cloud-orchestrator-cli";
@@ -518,6 +519,7 @@ export const purgeConversationData: PurgeDef = async (ctx, mode) => {
   for (const kind of [
     "agentThreads.dispatch",
     "agentThreads.deviceMessage",
+    DEVICE_WAIT_JOB,
     USAGE_LIMIT_AGENT_JOB,
     USAGE_LIMIT_CONVERSATION_JOB,
     AGENT_REPORT_JOB,
