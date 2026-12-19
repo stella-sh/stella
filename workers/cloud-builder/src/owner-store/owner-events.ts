@@ -3,6 +3,7 @@ import {
   applyAgentThreadEvent,
   type AgentThreadEffects,
 } from "./domains/agent-threads.js";
+import { checkConversationReports } from "./domains/agent-reports.js";
 import { applyConversationEvent } from "./domains/conversations.js";
 import { noteAlwaysOnActivity } from "./domains/always-on.js";
 import { noteMemoryActivity } from "./domains/memory-upkeep.js";
@@ -43,6 +44,7 @@ export const applyOwnerEventsToStore = (
       case "turn.started":
         applyConversationEvent(ctx, event);
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
+        checkConversationReports(ctx, event.conversationId);
         noteUserTurn(ctx, event);
         noteRepeatedAskTurn(ctx, event);
         break;
