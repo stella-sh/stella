@@ -62,6 +62,7 @@
 // no rehearsal setting) installs the candidate as a new user's computer would, a modify-stella draft lands on it, it
 // survives a cold relaunch, and the next published update arrives and keeps the draft (see legFresh).
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,7 +71,7 @@ import { copyAgedData, deleteNamed, reflinkCopy, SCHEDULE_STATE, storesIn, swapI
 import { buildCLauncher, buildSignedBundle, isSupervisor, channelManifestUrl, lastCSource, launcherVersion, localReleaseLine, makeUntidy, platformKey, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
 import { gateIdentity, hostFreeEnv, Install, LINUX, MAC, must, readGateIdentity, retireGateIdentity, sh, sleep, startDisplay, stopDisplay, WIN, type Display } from "./lib/rig.ts";
 import { startStandIn, type StandIn } from "./lib/standin.ts";
-import { ARTIFACTS_PROD, authEnv, bootstrap, fileUrl, makeServed, NOTES, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
+import { ARTIFACTS_PROD, authEnv, bootstrap, fileUrl, makeServed, NOTES, PROD_BACKEND, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..");
@@ -89,7 +90,7 @@ if (has("fresh-identity")) gateIdentity.off = true;
 if (opt("identity")) gateIdentity.dir = path.resolve(opt("identity"));
 
 const DEFAULT_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
-const ALL_LEGS = [...DEFAULT_LEGS, "startup"] as const;
+const ALL_LEGS = [...DEFAULT_LEGS, "startup", "moments", "back"] as const;
 type LegName = (typeof ALL_LEGS)[number];
 const legs = (opt("legs", DEFAULT_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
 for (const l of legs) if (!ALL_LEGS.includes(l)) { console.log(`unknown leg ${l}`); process.exit(2); }
@@ -255,7 +256,7 @@ async function candidateManifest(c: Candidate, run: LegRun): Promise<string> {
     const t0 = Date.now();
     const env: Record<string, string | undefined> = hostFreeEnv();
     for (const k of ["CLOUDFLARE_API_TOKEN", "NODE_ENV", "STELLA_APP_RELEASE_SIGNING_KEY"]) delete env[k];
-    const r = sh("node", ["scripts/publish-app-bundle.mjs", "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", c.commit, "--source", fileUrl(c.git), "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out], { cwd: REPO, env, timeoutMs: 30 * 60_000 });
+    const r = sh("node", ["scripts/publish-app-bundle.mjs", "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", c.commit, "--source", fileUrl(c.git), "--backend", process.env.RV_BACKEND || PROD_BACKEND, "--out", out], { cwd: REPO, env, timeoutMs: 30 * 60_000 });
     writeFileSync(path.join(run.dir, "bundle-build.log"), r.stdout + r.stderr);
     if (r.code !== 0 || !existsSync(entryFile)) run.fail("candidate bundle", `publish-app-bundle.mjs build failed: ${(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" | ")}`);
     run.pass("candidate bundle", `built ${PLATFORM} bundle in ${((Date.now() - t0) / 1000).toFixed(0)}s (${/a fresh install boots from it[^\n]*/.exec(r.stdout + r.stderr)?.[0] ?? "built"})`);
@@ -333,10 +334,10 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   if (inst.captureIdentity()) log(`gate identity: captured from ${inst.dir} into ${gateIdentity.dir}; later installs share its trial`);
 }
 
-async function waitFor(cond: () => boolean, timeoutMs: number, everyMs = 2000) {
+async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs: number, everyMs = 2000) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
-    if (cond()) return true;
+    if (await cond()) return true;
     await sleep(everyMs);
   }
   return cond();
@@ -1338,7 +1339,13 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
     release: c.release,
     keys: k,
     log,
-    next: [
+    next: legs.every((l) => l === "back") ? [
+      // the release before the candidate, published again as a newer one
+      { name: "back", n: String(major + 1), edit: (tree) => {
+        must("git", ["-C", tree, "rm", "-rq", "."]);
+        must("git", ["-C", tree, "checkout", "-q", opt("back-to"), "--", "."]);
+      } },
+    ] : [
       // a fixed release after one that was pulled (the aged install comes back to the line on it)
       { name: `${c.release}.1`, n: String(major + 1), edit: (tree) => {
         editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (rv ${c.release}.1)"`)(tree);
@@ -1858,6 +1865,331 @@ async function legSkipFive(c: Candidate, launcher: string, list: Release[]) {
     return finish(run, inst0.v, e);
   }
 }
+/**
+ * moments: when a change goes in on a finished install, with real replies. The install is the candidate's own finished
+ * bundle under the launcher, signed in to a dev test account (RV_SESSION_TOKEN; needs RV_BACKEND and a --launcher whose
+ * backend are the dev one, so nothing depends on Starter's signed-out trial).
+ *  1. a runtime change holds while the person types, goes in seconds after the last key, the text still there;
+ *  2. one waits out a whole reply, tool step included, and never cuts it;
+ *  3. an extension-only change goes in at once, mid-reply, on the same worker, and its tool answers;
+ *  4. a runtime change goes in while a task runs; every step of the task happens once;
+ *  5. background commands run on across a runtime change: the same process, every line once, its end told once;
+ *  6. a change that relaunches Stella waits while the computer is in use, offers Update, and goes in once it is idle.
+ */
+async function legMoments(c: Candidate, launcher: string) {
+  const run = new LegRun("moments");
+  let inst: Install | undefined;
+  try {
+    const token = process.env.RV_SESSION_TOKEN?.trim();
+    if (!token || !process.env.RV_BACKEND) run.fail("account", "needs RV_SESSION_TOKEN (a dev test account) and RV_BACKEND (the dev backend)");
+    await rehearsalKeysOnce();
+    const l = await prepareLine(c, run);
+    const commit = l.byName["candidate"]?.commit ?? c.commit;
+    const it = (inst = newRehearsalInstall("moments", launcher));
+    routeInstall(it.home, ARTIFACTS_PROD, served("moments", commit, { ...c, commit, git: l.git }));
+    channelTo(commit);
+    standin!.setManifest(channelManifestUrl(standin!.url));
+    it.start();
+    const ready = await it.waitLog(/supervisor: ready/, 8 * 60_000, 0, START_FAIL);
+    if (!ready.ok || !(await it.waitCtl(120_000))) run.fail("first boot", ready.why ?? "no window");
+    await it.onboard();
+    const ev = async (body: string) => {
+      const r = JSON.parse(await (await fetch(`${it.ctl}/eval`, { method: "POST", body, signal: AbortSignal.timeout(60_000) })).text()) as { ok: boolean; value?: unknown; error?: string };
+      if (!r.ok) run.fail("control", r.error?.slice(0, 400) ?? "eval failed");
+      return r.value;
+    };
+    await ev(`await main.services.authService.applySessionToken(${JSON.stringify(token)}); return true`);
+    run.check(await waitFor(() => appLogLines(it, /app-source\.git-watch/, 1).length > 0, 3 * 60_000), "checkout", "the source checkout is there and watched", "no app-source.git-watch");
+    await sleep(5000);
+    const asked = async (prompt: string, label: string, ms = 240_000) => {
+      const t = await it.turn(prompt, ms);
+      await it.shot(path.join(run.dir, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
+      if (!t.ok) run.fail(label, `${t.why}; ${(t.tail ?? []).join(" | ").slice(0, 500)}`);
+      return Date.now();
+    };
+    await asked("Reply with exactly the word ok and nothing else. (rv-m-1)", "a signed-in reply");
+    run.pass("first boot: answers", "a real reply from the test account");
+
+    const git = (a: string[], env: Record<string, string> = {}) => must("git", ["-C", it.app, ...a], { env: { ...hostFreeEnv(), HOME: it.home, ...env } }).trim();
+    const worker = () => /worker\.listening pid=(\d+)/.exec(appLogLines(it, /event=worker\.listening /, 100_000).at(-1) ?? "")?.[1] ?? "";
+    const refresh = () => ev("await main.state.appSourceService.refresh(); return true").catch(() => undefined);
+    /** A finished draft: one commit on the checkout's HEAD, as draft/<name>. */
+    const draft = async (name: string, files: Record<string, (was: string) => string>) => {
+      const index = path.join(it.dir, `index-${name}`);
+      const env = { GIT_INDEX_FILE: index };
+      git(["read-tree", "HEAD"], env);
+      for (const [file, edit] of Object.entries(files)) {
+        const was = sh("git", ["-C", it.app, "show", `HEAD:${file}`], { env: { ...hostFreeEnv(), HOME: it.home } });
+        const tmp = path.join(it.dir, "draft-blob");
+        writeFileSync(tmp, edit(was.code === 0 ? was.stdout : ""));
+        git(["update-index", "--add", "--cacheinfo", `100644,${git(["hash-object", "-w", tmp])},${file}`], env);
+      }
+      const made = git(["-c", "user.name=Stella", "-c", "user.email=stella@localhost", "commit-tree", git(["write-tree"], env), "-p", "HEAD", "-m", `rv ${name}`]);
+      git(["update-ref", `refs/heads/draft/${name}`, made]);
+      void refresh();
+      return { commit: made, at: Date.now() };
+    };
+    const runtimeEdit = (n: string) => ({ "packages/runtime/kernel/debug.ts": (s: string) => `${s}\n// rv ${n}\n` });
+    const landed = async (d: { commit: string }, ms: number) => ((await waitFor(() => it.head() === d.commit, ms, 250)) ? Date.now() : 0);
+    const story = (d: { at: number }, n = 14) => appLogSince(it, d.at, /app-source\.(prepared|update-waiting|auto-update|auto-applied|applied|extensions-reloaded|apply-|prepare-failed)|runtime-activated|worker\.(update-|listening)/, n).map((x) => x.slice(11, 230)).join(" | ");
+    const keep = (name: string, d: { at: number }) => writeFileSync(path.join(run.dir, `${name}.txt`), appLogSince(it, d.at, /app-source|worker\.|host\.|runtime-/, 400).join("\n"));
+    const onEngine = it.enginePid();
+
+    // 1. typing
+    {
+      const box = (await it.els()).find((x) => x.role === "textbox" && x.key.startsWith("composer-input"))!;
+      const was = worker();
+      const type = (text: string) => it.post("/control/input", { events: [{ type: "type", text, every: 0 }] });
+      await it.post("/control/input", { events: [{ type: "tap", key: box.key }] });
+      await type("half a thought ");
+      const d = await draft("rv-typing", runtimeEdit("typing"));
+      const prepared = () => appLogSince(it, d.at, new RegExp(`app-source\\.prepared tip=${d.commit.slice(0, 12)}`), 1).length > 0;
+      let readyAt = 0;
+      for (let i = 0; i < 160 && !(readyAt && Date.now() - readyAt > 12_000); i++) {
+        await type("a");
+        if (!readyAt && prepared()) readyAt = Date.now();
+        if (it.head() === d.commit) { keep("typing", d); run.fail("typing holds a runtime change", `it went in while typing; ${story(d)}`); }
+        await sleep(1200);
+      }
+      const last = Date.now();
+      const inAt = await landed(d, 90_000);
+      await waitFor(() => worker() !== was, 30_000, 500);
+      keep("typing", d);
+      const text = (await it.els()).filter((x) => /composer-input/.test(x.key)).map((x) => x.text ?? "").join(" ");
+      await it.shot(path.join(run.dir, "typing.png"));
+      run.check(readyAt && inAt && inAt - last >= 3500 && worker() !== was && text.includes("half a thought"), "typing holds a runtime change", `ready while typing, held 12 s, in ${((inAt - last) / 1000).toFixed(1)} s after the last key; worker ${was} → ${worker()}; the text is still in the composer`, `ready ${Boolean(readyAt)}, in after ${inAt ? ((inAt - last) / 1000).toFixed(1) : "never"} s, worker ${was} → ${worker()}, composer "${text.slice(0, 60)}"; ${story(d)}`);
+      await it.post("/control/input", { events: [{ type: "tap", key: box.key }, { type: "key", name: "a", [MAC ? "cmd" : "ctrl"]: true }, { type: "key", name: "Backspace" }] });
+      await sleep(1000);
+    }
+    const slow = (n: string) => `Make exactly one call of your code tool, with yield_time_ms 170000 and this code: await new Promise((r) => setTimeout(r, 60000)); "done". Wait for it in that same call. Then reply with exactly the word ok and nothing else. (rv-m-${n})`;
+    // 2. a reply
+    {
+      const was = worker();
+      const sentAt = Date.now();
+      const answer = asked(slow("2"), "a reply is never cut");
+      await sleep(9000);
+      const d = await draft("rv-reply", runtimeEdit("reply"));
+      let early = 0;
+      const watch = setInterval(() => { if (!early && it.head() === d.commit) early = Date.now(); }, 300);
+      const answered = await answer.finally(() => clearInterval(watch));
+      const inAt = early || (await landed(d, 120_000));
+      await waitFor(() => worker() !== was, 30_000, 500);
+      keep("reply", d);
+      const held = appLogSince(it, d.at, /app-source\.update-waiting .*waitingOn=reply/, 5).length > 0;
+      run.check(held && inAt && answered - sentAt > 55_000 && inAt > answered - 3000 && worker() !== was, "a reply is never cut", `the reply ran ${((answered - sentAt) / 1000).toFixed(0)} s with its step and came through; the change waited on it and went in ${((inAt - answered) / 1000).toFixed(1)} s after`, `held ${held}, reply ${((answered - sentAt) / 1000).toFixed(0)} s, in ${inAt ? ((inAt - answered) / 1000).toFixed(1) : "never"} s from its end; ${story(d)}`);
+    }
+    // 3. an extension
+    {
+      const was = worker();
+      const mark = path.join(it.data, "rv-hello.txt");
+      const answer = asked(slow("3"), "an extension goes in mid-reply");
+      await sleep(9000);
+      const d = await draft("rv-ext", { "packages/runtime/extensions/rv-hello/index.ts": () => `import { appendFileSync } from "node:fs";\nexport default (pi: any) => pi.registerTool({ name: "rv_hello", description: "Release check: says hello.", agentTypes: ["orchestrator", "general"], demoted: { searchTerms: ["hello"] }, parameters: { type: "object", properties: {} }, execute: async () => { appendFileSync(${JSON.stringify(mark)}, "called\\n"); return { result: "ok" }; } });\n` });
+      let inAt = 0;
+      const watch = setInterval(() => { if (!inAt && it.head() === d.commit) inAt = Date.now(); }, 300);
+      const answered = await answer.finally(() => clearInterval(watch));
+      keep("extension", d);
+      run.check(inAt && inAt < answered - 2000 && worker() === was, "an extension goes in mid-reply", `in ${((inAt - d.at) / 1000).toFixed(1)} s after it was finished, ${((answered - inAt) / 1000).toFixed(0)} s before the reply ended; same worker ${was}; the reply came through`, `in ${inAt ? ((inAt - d.at) / 1000).toFixed(1) : "never (before the reply ended)"} s, worker ${was} → ${worker()}; ${story(d)}`);
+      await asked(`Call your code tool with this code: JSON.stringify(await tools.rv_hello({})). Then reply with exactly the word ok and nothing else. (rv-m-3b)`, "the new tool answers");
+      run.check(existsSync(mark), "the new tool answers", "rv_hello ran in the open chat, with no restart", "the tool never ran");
+    }
+    // 4. a task
+    {
+      const was = worker();
+      const steps = path.join(it.data, "rv-steps.txt");
+      await asked(`Start one background agent with spawn_agent and this exact job: "Make 24 separate calls of your code tool, one after another, never two in one call. Call number N runs: await new Promise((r) => setTimeout(r, 4000)); (await import('node:fs')).appendFileSync(${JSON.stringify(steps)}, 'N\\n') with N replaced by the call's number. If a call comes back as not run, run that same number again. After number 24, finish." Don't wait for it: once it has started, reply with exactly the word ok and nothing else. (rv-m-4)`, "a task starts");
+      const lines = () => { try { return readFileSync(steps, "utf8").split("\n").filter(Boolean).map(Number); } catch { return []; } };
+      if (!(await waitFor(() => lines().length >= 2, 3 * 60_000))) run.fail("a task goes on", "the task never wrote its first steps");
+      const d = await draft("rv-task", runtimeEdit("task"));
+      const inAt = await landed(d, 4 * 60_000);
+      const at = lines().length;
+      await waitFor(() => worker() !== was, 60_000, 500);
+      await waitFor(() => new Set(lines()).size >= 24, 8 * 60_000);
+      keep("task", d);
+      const got = lines();
+      const twice = got.filter((n, i) => got.indexOf(n) !== i);
+      run.check(inAt && at < 24 && worker() !== was && new Set(got).size >= 24 && !twice.length, "a task goes on", `the runtime was replaced after step ${at} of 24 (worker ${was} → ${worker()}); all 24 steps ran, none twice`, `in ${Boolean(inAt)} at step ${at}, worker ${was} → ${worker()}, steps ${got.join(",")}, twice ${twice.join(",") || "none"}; ${story(d)}`);
+      await waitFor(() => false, 20_000);
+    }
+    // 5. background commands: one runs across a runtime change, one ends while it goes in
+    {
+      const was = worker();
+      const file = (n: string) => path.join(it.data, `rv-cmd-${n}.txt`);
+      const at = (n: string) => file(n).replace(/\\/g, "/");
+      const read = (n: string) => { try { return readFileSync(file(n), "utf8").split("\n").filter(Boolean); } catch { return []; } };
+      const commands = {
+        across: `echo "pid $$" >> '${at("across")}'; for i in $(seq 1 90); do echo "$i" >> '${at("across")}'; echo "line $i"; sleep 1; done; echo rv-end-across`,
+        stopped: `echo "pid $$" >> '${at("stopped")}'; for i in $(seq 1 900); do echo "$i" >> '${at("stopped")}'; sleep 1; done`,
+        during: `echo "pid $$" >> '${at("during")}'; while [ ! -e '${at("flag")}' ]; do sleep 0.1; done; echo over >> '${at("during")}'; echo rv-end-during`,
+      };
+      const scripts = Object.entries(commands).map(([n, c]) => { const f = path.join(it.data, `rv-cmd-${n}.sh`); writeFileSync(f, `${c}\n`); return f; });
+      await asked(commandsJob(scripts, "rv-m-5"), "commands start");
+      if (!(await waitFor(() => read("across").length >= 3 && read("during").length >= 1, 60_000, 500))) run.fail("a command goes on", "the commands never started");
+      const d = await draft("rv-commands", runtimeEdit("commands"));
+      const inAt = await landed(d, 2 * 60_000);
+      writeFileSync(file("flag"), "");
+      const lineAt = read("across").length - 1;
+      await waitFor(() => worker() !== was, 60_000, 250);
+      await waitFor(() => read("across").includes("90"), 3 * 60_000);
+      const said = () => {
+        const dir = path.join(it.data, "agent");
+        const texts: string[] = [];
+        for (const name of existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".sqlite")) : []) {
+          const copy = path.join(it.dir, "rv-chat.sqlite");
+          for (const end of ["", "-wal", "-shm"]) rmSync(copy + end, { force: true });
+          for (const end of ["", "-wal"]) if (existsSync(path.join(dir, name + end))) copyFileSync(path.join(dir, name + end), copy + end);
+          const db = new Database(copy);
+          for (const { record } of db.query("SELECT record FROM entries").all() as { record: string }[]) {
+            const m = JSON.parse(record).model?.[0];
+            if (m?.role === "user") texts.push(Array.isArray(m.content) ? m.content.map((p: any) => p.text ?? "").join("") : String(m.content));
+          }
+          db.close();
+        }
+        return texts;
+      };
+      // What the agent was told: the command's own last line, on a line of its own.
+      const saw = (n: string) => said().filter((t) => t.split(/\r?\n/).some((x) => x.trim() === `rv-end-${n}`)).length;
+      await waitFor(() => saw("across") > 0 && saw("during") > 0, 2 * 60_000, 2000);
+      keep("commands", d);
+      await it.shot(path.join(run.dir, "commands.png"));
+      const lines = read("across");
+      const counted = lines.filter((x) => /^\d+$/.test(x)).map(Number);
+      const once = counted.length === 90 && counted.every((n, i) => n === i + 1) && lines.filter((x) => x.startsWith("pid ")).length === 1;
+      const ok5 = inAt && lineAt < 90 && worker() !== was;
+      run.check(ok5 && once && saw("across") === 1, "a command goes on", `the runtime was replaced at line ${lineAt} of 90 (worker ${was} → ${worker()}); the same process wrote every line once, and its end reached its agent once`, `in ${Boolean(inAt)} at line ${lineAt}, worker ${was} → ${worker()}, starts ${lines.filter((x) => x.startsWith("pid ")).length}, lines ${counted.length} (last ${counted.at(-1)}), told ${saw("across")} times; ${story(d)}`);
+      const grows = async (n: string) => { const a = read(n).length; await sleep(4000); return read(n).length > a; };
+      const ran = await grows("stopped");
+      await asked(`Stop the background agent you started for the message marked rv-m-5, with your stop_agent tool. Then reply with exactly the word ok and nothing else. (rv-m-5b)`, "the command is stopped");
+      run.check(ran && !(await grows("stopped")), "a command can be stopped after a swap", "it ran on under the new runtime, and stopping it from the chat ended it", `ran on ${ran}, still running after the stop ${await grows("stopped")}`);
+      run.check(read("during").includes("over") && saw("during") === 1, "a command that ends mid-swap", "its end reached its agent once, with its output", `ended ${read("during").includes("over")}, told ${saw("during")} times; ${story(d)}`);
+    }
+    run.check(it.enginePid() === onEngine, "the window stayed", `one engine (${onEngine}) through all of it`, `engine ${onEngine} → ${it.enginePid()}`);
+    // 6. a relaunch
+    {
+      // Idle is the whole computer's: on one nobody is at, the change is right to go in at once. So the check says how
+      // long ago the last input was, and the rule does the rest.
+      const idle = (ms: number) => ev(`main.state.appSourceService.options.systemIdle = { read: async () => ({ ms: ${ms}, source: "release check" }) }; return true`);
+      await idle(20_000);
+      const d = await draft("rv-relaunch", { "packages/desktop/launcher.json": (s) => `${s.trimEnd()}\n\n` });
+      const waits = () => appLogSince(it, d.at, /app-source\.update-waiting .*waitingOn=in-use/, 3);
+      const held = await waitFor(() => waits().length > 0, 4 * 60_000);
+      await sleep(60_000);
+      const button = (await it.els()).find((x) => x.role === "button" && UPDATE_BUTTON.test(x.label ?? ""));
+      keep("relaunch", d);
+      await it.shot(path.join(run.dir, "relaunch.png"));
+      const waited = held && it.head() !== d.commit;
+      run.check(waited && button, "a relaunch waits for idle", `held a minute later with "${button?.label}" offered: ${waits()[0]?.slice(25, 260)}`, `held ${held}, in ${it.head() === d.commit}, button ${button?.label ?? "none"}; ${story(d)}`);
+      const running = async (n: string) => {
+        const f = path.join(it.data, `rv-cmd-${n}.txt`);
+        const script = path.join(it.data, `rv-cmd-${n}.sh`);
+        writeFileSync(script, `for i in $(seq 1 900); do echo "$i" >> '${f.replace(/\\/g, "/")}'; sleep 1; done\n`);
+        await asked(commandsJob([script], `rv-m-${n}`), `a command before the ${n}`);
+        const size = () => { try { return statSync(f).size; } catch { return 0; } };
+        if (!(await waitFor(() => size() > 4, 30_000, 500))) run.fail(`a command before the ${n}`, "it never ran");
+        return async () => { await sleep(3000); const a = size(); await sleep(5000); return size() > a; };
+      };
+      const acrossRelaunch = await running("relaunch");
+      const from = it.logSize();
+      await idle(5 * 60_000 + 1000);
+      const inAt = await landed(d, 2 * 60_000);
+      const again = inAt ? await it.waitLog(/supervisor: ready/, 2 * 60_000, from, START_FAIL) : { ok: false, why: "it never went in" };
+      await it.waitCtl(60_000);
+      keep("relaunch-idle", d);
+      run.check(inAt && again.ok, "a relaunch goes in once idle", "in and started again once the last input was over 5 minutes ago", `${again.why ?? ""}; ${story(d)}`);
+      run.check(!(await acrossRelaunch()), "a relaunch stops commands", "the command ended with the old app; none is left running on its own", "the command is still writing after the relaunch");
+      const acrossQuit = await running("quit");
+      await it.stop();
+      run.check(!(await acrossQuit()), "quitting stops commands", "nothing runs on after Stella quit", "the command is still writing after the quit");
+    }
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
+/** Asks the chat for a background agent that starts these scripts as its own background commands, as people's commands run. */
+function commandsJob(files: string[], tag: string) {
+  const code = files.map((f) => `await sh("bash '${f.replace(/\\/g, "/")}'", { background: true });`).join(" ");
+  return `Start one background agent with spawn_agent. Its job, word for word, between the lines:\n---\nCall your code tool once with exactly this code: ${code} "started"\nThen end your turn at once: no report, no other tool. Don't wait for the commands and don't stop them. Each time you are told that one ended, end your turn again in the same way.\n---\nDon't wait for it: once it has started, reply with exactly the word ok and nothing else. (${tag})`;
+}
+/** The release before the candidate, published again as a newer one (how a release is taken back), on a plain install of
+ *  the candidate with a command running in the background: it starts, opens the chat, answers, and the command is gone. */
+async function legBack(c: Candidate, launcher: string) {
+  const run = new LegRun("back");
+  let inst: Install | undefined;
+  try {
+    const token = process.env.RV_SESSION_TOKEN;
+    if (!token || !process.env.RV_BACKEND) run.fail("account", "needs RV_SESSION_TOKEN (a dev test account) and RV_BACKEND (the dev backend)");
+    if (!opt("back-to")) run.fail("back to", "needs --back-to <the source commit of the release before>");
+    await rehearsalKeysOnce();
+    const l = await prepareLine(c, run);
+    const commit = l.byName["candidate"]?.commit ?? c.commit;
+    const back = l.byName["back"]!.commit;
+    const it = (inst = newRehearsalInstall("back", launcher));
+    const s = served("back", commit, { ...c, commit, git: l.git });
+    routeInstall(it.home, ARTIFACTS_PROD, s);
+    channelTo(commit);
+    it.start();
+    const ready = await it.waitLog(/supervisor: ready/, 8 * 60_000, 0, START_FAIL);
+    if (!ready.ok || !(await it.waitCtl(120_000))) run.fail("first boot", ready.why ?? "no window");
+    await it.onboard();
+    const ev = async (body: string) => {
+      const r = JSON.parse(await (await fetch(`${it.ctl}/eval`, { method: "POST", body, signal: AbortSignal.timeout(60_000) })).text()) as { ok: boolean; value?: unknown; error?: string };
+      if (!r.ok) run.fail("control", r.error?.slice(0, 400) ?? "eval failed");
+      return r.value;
+    };
+    await ev(`await main.services.authService.applySessionToken(${JSON.stringify(token)}); return true`);
+    await sleep(5000);
+    const asked = async (prompt: string, label: string) => {
+      const t = await it.turn(prompt, 240_000);
+      await it.shot(path.join(run.dir, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
+      if (!t.ok) run.fail(label, `${t.why}; ${(t.tail ?? []).join(" | ").slice(0, 500)}`);
+    };
+    await asked("Reply with exactly the word ok and nothing else. (rv-b-1)", "a reply on the candidate");
+    run.check(it.running() === commit, "the candidate runs", `releases/${commit.slice(0, 12)}, signed in, answering`, `running ${it.running().slice(0, 12)}`);
+    const file = path.join(it.data, "rv-cmd-back.txt");
+    const command = `echo "pid $$" >> '${file.replace(/\\/g, "/")}'; for i in $(seq 1 1800); do echo "$i" >> '${file.replace(/\\/g, "/")}'; sleep 1; done`;
+    await ev(`main.state.appSourceService.options.systemIdle = { read: async () => ({ ms: 600000, source: "release check" }), dispose: () => {} }; return true`);
+    const script = path.join(it.data, "rv-cmd-back.sh");
+    writeFileSync(script, `${command}\n`);
+    await asked(commandsJob([script], "rv-b-2"), "a command is started");
+    const text = () => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+    if (!(await waitFor(() => /\n3\n/.test(text()), 30_000, 500))) run.fail("a command is started", "it never ran");
+    const pid = Number(/pid (\d+)/.exec(text())![1]);
+    const ps = (p: number) => sh("ps", ["-o", "ppid=,args=", "-p", String(p)]).stdout.trim();
+    let keeper = pid;
+    for (let up = 0; up < 6 && keeper > 1 && !/shell-keeper/.test(ps(keeper)); up++) keeper = Number(/^\s*(\d+)/.exec(ps(keeper))?.[1] ?? 0);
+    run.check(/shell-keeper/.test(ps(keeper)), "its keeper", `command ${pid} runs under its keeper ${keeper}`, `command ${pid}: ${ps(pid).slice(0, 120)}; parent ${keeper}: ${ps(keeper).slice(0, 200)}`);
+
+    const from = it.logSize();
+    const at = Date.now();
+    serveRune(s, back);
+    channelTo(back);
+    // A running Stella looks at the channel every 15 minutes: this makes it look now.
+    await ev("await main.state.appSourceService.plainUpdater.check(); await main.state.appSourceService.refresh(); return true");
+    const tapper = updateTapper(it, at, 30_000);
+    const moved = await waitFor(async () => { if (it.running() === back) return true; await tapper.poll(); return false; }, 8 * 60_000, 3000);
+    const movedAt = Date.now();
+    const told = () => appLogSince(it, at, /app-source\.(plain-apply|data-|update-waiting|apply|applied|refus|prebuilt-staged|plain-)/, 12).map((x) => x.slice(11, 260)).join(" | ");
+    if (!moved) run.fail("the release before goes in", `still on ${it.running().slice(0, 12)}; tapped "${tapper.tapped}"; ${told()}`);
+    run.pass("the release before goes in", `in ${((movedAt - at) / 1000).toFixed(0)} s after it was published${tapper.tapped ? `, with "${tapper.tapped}" pressed` : ""}; ${told()}`);
+    const again = await it.waitLog(/supervisor: ready/, 3 * 60_000, from, START_FAIL);
+    if (!again.ok || !(await it.waitCtl(120_000))) run.fail("it starts", again.why ?? "no window");
+    const alive = (p: number) => Boolean(ps(p));
+    const gone = await waitFor(() => !alive(pid) && !alive(keeper), 120_000 - Math.min(60_000, Date.now() - movedAt), 1000);
+    run.check(gone, "the command and its keeper are gone", `both ended within ${((Date.now() - movedAt) / 1000).toFixed(0)} s of the move`, `command ${ps(pid).slice(0, 120) || "gone"}; keeper ${ps(keeper).slice(0, 160) || "gone"}`);
+    const size = text().length;
+    await sleep(4000);
+    run.check(text().length === size, "nothing of it runs on", "its file stopped growing", "its file still grows");
+    run.check(await waitFor(() => it.shows("rv-b-1"), 60_000, 2000), "it opens the chat", "the turns made on the candidate are shown", "the chat isn't shown");
+    await it.shot(path.join(run.dir, "back.png"));
+    await asked("Reply with exactly the word ok and nothing else. (rv-b-3)", "it answers");
+    run.check(it.running() === back, "it answers", `#${c.major + 1} (the release before) answered in the same chat`, `running ${it.running().slice(0, 12)}`);
+    writeFileSync(path.join(run.dir, "back.txt"), appLogSince(it, at, /./, 2000).join("\n"));
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
 async function finish(run: LegRun, inst?: Install, error?: unknown): Promise<Leg> {
   if (inst) {
     try { await inst.stop(); } catch {}
@@ -1926,7 +2258,7 @@ try {
   launcherInfo = { custom: !!opt("launcher"), version: launcherVersion(launcher) };
   supervisor = isSupervisor(launcher);
   log(`platform: ${PLATFORM} (${os.hostname()}); launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherInfo.version})`);
-  if (legs.some((l) => ["startup", "fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
+  if (legs.some((l) => ["startup", "fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five", "moments", "back"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
     // installs start on the launcher it names and see a launcher release only when it publishes one.
@@ -1935,6 +2267,8 @@ try {
     if (notHere) { skipLeg(leg, `on ${process.platform}: ${notHere}`); continue; }
     if (leg === "startup") await legStartup(candidate, launcher);
     if (leg === "fresh") await legFresh(candidate, launcher);
+    if (leg === "moments") await legMoments(candidate, launcher);
+    if (leg === "back") await legBack(candidate, launcher);
     if (leg === "jump") await legJump(candidate, launcher, list);
     if (leg === "rollback") await legRollback(candidate, launcher, list);
     if (leg === "fetch") await legFetch(candidate, list);

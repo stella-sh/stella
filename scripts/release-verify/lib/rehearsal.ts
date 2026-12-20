@@ -227,7 +227,7 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   if (!existsSync(entryFile)) {
     const env: Record<string, string | undefined> = hostFreeEnv();
     for (const k of ["CLOUDFLARE_API_TOKEN", "NODE_ENV", "STELLA_APP_RELEASE_SIGNING_KEY"]) delete env[k];
-    const r = sh("node", [path.join(REPO, "scripts/publish-app-bundle.mjs"), "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", opts.commit, "--source", fileUrl(opts.git), "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out, ...(opts.unpinned ? ["--unpinned"] : [])], { cwd: REPO, env, timeoutMs: 40 * 60_000 });
+    const r = sh("node", [path.join(REPO, "scripts/publish-app-bundle.mjs"), "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", opts.commit, "--source", fileUrl(opts.git), "--backend", process.env.RV_BACKEND || "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out, ...(opts.unpinned ? ["--unpinned"] : [])], { cwd: REPO, env, timeoutMs: 40 * 60_000 });
     writeFileSync(opts.logFile, r.stdout + r.stderr);
     if (r.code !== 0 || !existsSync(entryFile)) throw new Error(`publish-app-bundle.mjs build of ${opts.commit.slice(0, 12)} failed: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" | ")}`);
   }
