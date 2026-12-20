@@ -1342,6 +1342,16 @@ export async function journalMirror(args: {
   );
   sync();
 
+  /** Whether the cloud still has to take this turn's end. `known` says "ending" until the next sync, which an idle chat
+   *  never has. */
+  const endPending = (localTurnId: string) => {
+    try {
+      return (journal.finishOutcome?.(localTurnId).s ?? "pending") === "pending";
+    } catch {
+      return true;
+    }
+  };
+
   return {
     importNow,
     cleaned,
@@ -1358,7 +1368,12 @@ export async function journalMirror(args: {
         finishRetry !== undefined ||
         checkpointNeedsPublish ||
         checkpointRetry !== undefined ||
-        [...known.values()].some((turn) => turn.s === "held" || turn.s === "beginning" || turn.s === "ending")),
+        [...known.values()].some(
+          (turn) =>
+            turn.s === "held" ||
+            turn.s === "beginning" ||
+            (turn.s === "ending" && endPending(turn.localTurnId)),
+        )),
     handedOn: (clientMsgId) => handedOn.get(clientMsgId),
     relayState: (clientMsgId) => (relaying.has(clientMsgId) ? "relaying" : relayFailed.has(clientMsgId) ? "failed" : undefined),
     async delivered(withinMs) {
