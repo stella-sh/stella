@@ -758,6 +758,9 @@ setChunkRunner((fn) => {
 
 setElementDispatch(dispatchElement);
 function dispatchElement(e: ElementEvent) {
+  // Enter in the same chunk as the text it sends (the host was busy): its handler reads what was last rendered, so the
+  // text is rendered first. Otherwise a field that still looked empty drops the Enter.
+  if (e.e === "submit" && inChunkDepth > 0 && chunkNeedsSyncFlush) reconciler.flushSyncWork();
   let inst = instances.get(e.n);
   if (!inst && (inst = heir(e))) e = { ...e, n: inst.id };
   if (e.e === "load" && inst?.fileSrc && e.src === inst.fileSrc.path) e = { ...e, src: inst.fileSrc.url };
