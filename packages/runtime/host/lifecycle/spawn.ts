@@ -10,6 +10,8 @@ import { runtimeIpcListenUrl, type RuntimePaths } from "@stella/node-shared/work
 import { rotateLogIfOversized } from "../../observability/rotate-file.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import { killWorkerProcess, takeDeliberateStop } from "./kill.js";
+import { tryHoldKernelLock } from "@stella/node-shared/shared/kernel-lock.js";
+import { readLiveLockOwner } from "@stella/node-shared/shared/owner-lock.js";
 import { readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { markRuntimeAotFailed, RUNTIME_AOT_STAMP_ENV } from "../../kernel/shared/runtime-aot.js";
 import { WORKER_EXIT } from "../../worker/exit-codes.js";
@@ -313,20 +315,44 @@ export const spawnAdoptedWorker = (
     },
   );
 
-export const failWhenWorkerEndsEarly = (
-  spawned: SpawnedWorker,
-): Effect.Effect<never, WorkerStartFailedError> =>
-  Effect.promise(() => spawned.ended).pipe(
-    Effect.flatMap((end) =>
-      end.ending === "contended"
-        ? Effect.never
-        : Effect.fail(
-            new WorkerStartFailedError({
-              program: spawned.program,
-              ending: end.ending,
-              detail: end.detail,
-              aotQuarantined: end.aotQuarantined,
-            }),
-          ),
-    ),
-  );
+// Discovery may have removed the stale owner file while the retiring worker still
+// holds the OS lock. Probe that lock without publishing the host as a worker.
+const workerLockAvailable = (lockFile: string): boolean => {
+  const hold = tryHoldKernelLock(lockFile);
+  if (!hold) return false;
+  try {
+    return !readLiveLockOwner(lockFile);
+  } finally {
+    hold.release();
+  }
+};
+
+export const monitorWorkerStartup = (
+  initial: SpawnedWorker,
+  options: LifecycleStartOptions,
+  paths: RuntimePaths,
+): Effect.Effect<never, unknown, Scope.Scope> =>
+  Effect.gen(function* () {
+    let spawned = initial;
+    let retryMs = 200;
+    while (true) {
+      const end = yield* Effect.promise(() => spawned.ended);
+      if (end.ending !== "contended") {
+        return yield* Effect.fail(
+          new WorkerStartFailedError({
+            program: spawned.program,
+            ending: end.ending,
+            detail: end.detail,
+            aotQuarantined: end.aotQuarantined,
+          }),
+        );
+      }
+      // Socket polling keeps its original deadline and can adopt the winner at
+      // any time. Only retry a lost race once there is no worker left to adopt.
+      do {
+        yield* Effect.sleep(retryMs);
+      } while (!workerLockAvailable(paths.lockFile));
+      spawned = yield* spawnAdoptedWorker(options, paths);
+      retryMs = Math.min(retryMs * 2, 1_000);
+    }
+  });

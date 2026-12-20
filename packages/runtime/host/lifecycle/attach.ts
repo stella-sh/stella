@@ -35,7 +35,7 @@ import {
 import { acquireHostLock } from "./lock.js";
 import { pollWithDeadline } from "./poll.js";
 import { connectReadySocket } from "./socket.js";
-import { failWhenWorkerEndsEarly, spawnAdoptedWorker } from "./spawn.js";
+import { monitorWorkerStartup, spawnAdoptedWorker } from "./spawn.js";
 import { findSameRootWorkerPids, killWorkerProcess, stopPids } from "./kill.js";
 import {
   defaultLifecycleBudgets,
@@ -412,7 +412,7 @@ export const startOrAttachWorkerEffect = (
           spawnedIdentity = identity;
         },
       ),
-      failWhenWorkerEndsEarly(spawned),
+      monitorWorkerStartup(spawned, options, paths),
     );
     const newPid =
       spawnedIdentity?.pid ??
