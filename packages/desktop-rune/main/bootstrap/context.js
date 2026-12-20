@@ -63,6 +63,7 @@ export const createBaseBootstrapContext = (config) => {
         isQuitting: false,
         localChatUpdateUnsubscribe: null,
         piChatEventsUnsubscribe: null,
+        chatMovedAt: 0,
         upkeepChoiceUnsubscribe: null,
         planReadingsUnsubscribe: null,
         overlayController: null,

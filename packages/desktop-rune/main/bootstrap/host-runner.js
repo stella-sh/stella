@@ -20,6 +20,7 @@ import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/n
 import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { t } from "../services/i18n-service.js";
 import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, planReadingsChanged, upkeepChoiceChanged } from "../api/events.js";
+const CHAT_MOVES = new Set(["submission", "send_settled", "run_start", "message_start", "message_update", "message_end", "entry_appended"]);
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
     const stellaDataDirPath = state.stellaDataDirPath;
@@ -342,6 +343,10 @@ const connectHostRunner = async (context) => {
         broadcastScheduleUpdated(context);
     });
     state.piChatEventsUnsubscribe = runner.onPiChatEvents((payload) => {
+        // A message sent or received in Stella's chat: an automatic update waits until the chat has been quiet a moment.
+        if (payload?.conversationId === context.services.uiStateService?.state.conversationId && payload.events?.some((event) => CHAT_MOVES.has(event.type))) {
+            state.chatMovedAt = Date.now();
+        }
         piChatEvents.broadcast(getAllWindows(context), payload);
     });
     state.upkeepChoiceUnsubscribe = runner.onUpkeepChoiceChanged(() => {

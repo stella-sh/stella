@@ -12,8 +12,8 @@ export type AppSourceCommit = {
 export type AppSourceConflicts = { files: string[]; why: "allowance" | "unsure" };
 
 /**
- * What holds an update back for now. "idle": it goes in by itself once nobody has touched the computer for 5 minutes, and
- * this wait is the one time Update is offered for it. One being put in waits for a recording, a reply or other work to end.
+ * What holds an update back for now. "idle": one that relaunches Stella goes in by itself once nobody has touched the
+ * computer for 5 minutes, and this wait is the one time Update is offered for it. One being put in waits for a recording, a reply or other work to end.
  */
 export type AppSourceWaitsFor = "recording" | "reply" | "busy" | "idle";
 
@@ -99,7 +99,7 @@ export type AppSourceState = {
   skipped: AppSourceWaiting[];
   busy: boolean;
   autoUpdate: boolean;
-  /** An update is in its 5-minute idle wait (one from another computer may have no entry in `waiting`). */
+  /** An update that relaunches Stella is in its 5-minute idle wait (one from another computer may have no entry in `waiting`). */
   awaitsIdle?: true;
   /** What the update going in right now waits for before it can go on. */
   heldFor?: Exclude<AppSourceWaitsFor, "idle">;

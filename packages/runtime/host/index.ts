@@ -178,7 +178,9 @@ export type StellaRuntimeHostOptions = {
   inprocWorker?: {
     attach: InprocWorkerAttach;
     restartProcess: (reason: string) => void;
-    updateBlockers: () => Promise<string[]>;
+    updateBlockers: (step: "check" | "retire") => Promise<string[]>;
+    /** Lets go the tool calls a "retire" step holds, when the worker is not replaced after all. */
+    releaseUpdate?: () => void;
     controlRoot?: string;
   };
 };
@@ -596,8 +598,9 @@ export class StellaRuntimeHost {
   private async readyToReplaceWorker(now: boolean): Promise<boolean> {
     const worker = this.options.inprocWorker;
     if (worker) {
-      const blocked = await worker.updateBlockers();
-      return blocked.length === 0 && !this.hostExecutionPlacementBridge?.hasNonResumableWork();
+      if (this.hostExecutionPlacementBridge?.hasNonResumableWork()) return false;
+      // Holds new tool calls until this worker is replaced (restartProcess) or the restart is deferred (released below).
+      return (await worker.updateBlockers("retire")).length === 0;
     }
     const health = await this.getWorkerHealth({ ensureWorker: false });
     return health != null && !(now ? isWorkerReplyingForRestart(health) : isWorkerBusyForRestart(health));
@@ -636,6 +639,7 @@ export class StellaRuntimeHost {
           console.warn(`[runtime-host] Restarting runtime worker (${reason}).`);
           restarted = (await this.restartWorker(reason, { now })).ok;
         } finally {
+          if (!restarted) this.options.inprocWorker?.releaseUpdate?.();
           this.transitionWorker({
             type: restarted ? "restart_finished" : "restart_deferred",
           });
