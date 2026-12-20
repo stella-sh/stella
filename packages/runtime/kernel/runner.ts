@@ -520,36 +520,18 @@ export const createStellaHostRunner = (
     onTaskShellsChanged: (listener) => context.toolHost.onTaskShellsChanged(listener),
     piTools: createRunnerPiTools(context),
     agentHealthCheck,
-    hotSwapTools: async (changedPaths) => {
+    reloadExtensions: async () => {
       const startedAt = performance.now();
-      const { isExtensionSource, loadToolCatalogGeneration, planToolHotSwap } =
-        await import("./tools/hot-swap.js");
-      const extensionFiles = changedPaths.filter((file) => isExtensionSource(file));
-      const toolFiles = changedPaths.filter((file) => !isExtensionSource(file));
-      const plan = toolFiles.length > 0 ? planToolHotSwap(context.stellaAppDir, toolFiles) : null;
-      if (plan && !plan.swappable) return { swapped: false, reason: plan.reason };
-      try {
-        let tools = context.toolHost.getToolCatalog().length;
-        if (plan) {
-          const { catalog } = await loadToolCatalogGeneration<typeof import("./tools/defs/index.js")>(plan);
-          if (typeof catalog.buildBuiltinTools !== "function") {
-            return { swapped: false, reason: "the new tool catalog has no buildBuiltinTools" };
-          }
-          tools = context.toolHost.replaceBuiltinTools(catalog.buildBuiltinTools).tools;
-        }
-        if (extensionFiles.length > 0) await runtimeInitialization.reloadUserExtensions();
-        return {
-          swapped: true,
-          tools,
-          reloaded: (plan?.reload.length ?? 0) + extensionFiles.length,
-          ms: Math.round((performance.now() - startedAt) * 10) / 10,
-        };
-      } catch (error) {
-        return {
-          swapped: false,
-          reason: `the edited tools failed to load: ${error instanceof Error ? error.message : String(error)}`,
-        };
+      const result = await runtimeInitialization.reloadUserExtensions();
+      if (result.status !== "reloaded") {
+        return { reloaded: false, reason: result.reason ?? result.status, loadFailed: result.status === "load-failed" };
       }
+      return {
+        reloaded: true,
+        extensionsPath: context.paths.extensionsPath,
+        tools: context.toolHost.getToolCatalog().length,
+        ms: Math.round((performance.now() - startedAt) * 10) / 10,
+      };
     },
     warmModelCatalog,
     resolveImageTarget: async (agentType = AGENT_IDS.ORCHESTRATOR) => {

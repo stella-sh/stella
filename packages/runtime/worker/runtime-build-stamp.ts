@@ -49,6 +49,8 @@ const collectStampLines = (
     const name = entry.name;
     if (entry.isDirectory()) {
       if (SKIPPED_DIR_NAMES.has(name)) continue;
+      // The runtime's extensions are read from disk and reloaded in place, never part of the worker's build.
+      if (currentDir === rootDir && name === "extensions") continue;
       collectStampLines(rootDir, path.join(currentDir, name), lines);
       continue;
     }

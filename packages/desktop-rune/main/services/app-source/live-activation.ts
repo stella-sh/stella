@@ -5,8 +5,15 @@ export type RuntimeActivation =
   | { status: "busy" }
   | { status: "failed"; detail: string };
 
+/** What the running runtime said when asked to load its extensions again (`applyRuntimeChanges`). */
+export type ExtensionsReload =
+  | { mode: "swap"; extensionsPath?: string; asleep?: boolean; reloaded?: number; ms?: number }
+  | { mode: "declined" | "restart"; reason?: string; loadFailed?: boolean };
+
 export type LiveActivation = {
   canActivateRuntime: () => Promise<boolean>;
+  /** Has the running runtime load its extensions again from where it reads them, in place; it never restarts for this. */
+  reloadExtensions?: (paths: string[]) => Promise<ExtensionsReload>;
   activeRuntimeDir: () => string | undefined;
   activateRuntime: (
     targetDir: string,

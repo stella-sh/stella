@@ -371,23 +371,40 @@ export const createRuntimeInitialization = (
     return completion;
   };
 
-  const reloadUserExtensions = async (
+  // One reload at a time: the file watcher and an update's own reload can ask together, and two loads would evict each
+  // other's modules mid-import.
+  let reloadChain: Promise<unknown> = Promise.resolve();
+  const reloadUserExtensions = (
     options: { logBusy?: boolean } = {},
+  ): Promise<ExtensionReloadResult> => {
+    const next = reloadChain.then(() => reloadUserExtensionsNow(options));
+    reloadChain = next.catch(() => undefined);
+    return next;
+  };
+
+  const reloadUserExtensionsNow = async (
+    _options: { logBusy?: boolean } = {},
   ): Promise<ExtensionReloadResult> => {
     if (!context.state.isInitialized) {
       return { status: "not-initialized" };
     }
     logger.info("extensions.reload.start");
-    let extensions: Awaited<ReturnType<typeof loadExtensions>>;
+    let extensions: Awaited<ReturnType<typeof loadExtensions>> | undefined;
+    // A part that fails to load keeps every running extension as it is: installing the rest would drop that part's
+    // tools, hooks or agents mid-session.
+    let failure: string | undefined;
     try {
       extensions = await loadExtensions(
         context.paths.extensionsPath,
         buildExtensionServices(),
+        (detail) => { failure ??= detail; },
       );
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      logger.warn("extensions.reload.load-failed", { error: reason });
-      return { status: "load-failed", reason };
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (failure !== undefined || !extensions) {
+      logger.warn("extensions.reload.load-failed", { error: failure });
+      return { status: "load-failed", reason: failure ?? "the extensions did not load" };
     }
     context.hookEmitter.clearBySource("extension");
     context.toolHost.unregisterExtensionTools();

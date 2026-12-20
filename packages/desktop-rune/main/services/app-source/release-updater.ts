@@ -913,8 +913,10 @@ export class ReleaseUpdater {
       canonical: Boolean(from),
       trees: { from: this.currentDir, to: staged.slotDir },
     });
-    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return disturbs(cls, true);
-    return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : disturbs(cls, false);
+    // A release slot is never written in place: an extensions-only release replaces the worker like any runtime change.
+    const swapped = (what: Disturbs): Disturbs => (what === "unseen" ? "nothing" : what);
+    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return swapped(disturbs(cls, true));
+    return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : swapped(disturbs(cls, false));
   }
 
   /**

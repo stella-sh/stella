@@ -1131,28 +1131,6 @@ export const createToolHost = ({
       }
       if (accepted.length > 0) invalidateCatalogCache();
     },
-    replaceBuiltinTools: (build: typeof buildBuiltinTools) => {
-      const next = build(builtinToolOptions);
-      checkBuiltinNames(next);
-      const extensionEntries = Array.from(toolCatalog.entries()).filter(
-        ([name]) => !builtinToolNames.has(name),
-      );
-      const nextNames = new Set(next.map((tool) => tool.name));
-      for (const [name] of extensionEntries) {
-        if (nextNames.has(name)) {
-          throw new Error(
-            `Built-in tool "${name}" collides with a loaded extension tool.`,
-          );
-        }
-      }
-      for (const name of builtinToolNames) delete handlers[name];
-      builtinToolNames.clear();
-      toolCatalog.clear();
-      registerBuiltinTools(next);
-      for (const [name, entry] of extensionEntries) toolCatalog.set(name, entry);
-      invalidateCatalogCache();
-      return { tools: next.length };
-    },
     unregisterExtensionTools: () => {
       for (const name of extensionToolNames) {
         toolCatalog.delete(name);

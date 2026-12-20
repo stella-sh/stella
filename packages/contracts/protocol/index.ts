@@ -93,7 +93,7 @@ export const METHOD_NAMES = {
   INTERNAL_WORKER_CONFIGURE: "internal.worker.configure",
   INTERNAL_WORKER_HEALTH: "internal.worker.health",
   INTERNAL_WORKER_LIST_MODELS: "internal.worker.listModels",
-  INTERNAL_WORKER_HOT_SWAP_TOOLS: "internal.worker.hotSwapTools",
+  INTERNAL_WORKER_RELOAD_EXTENSIONS: "internal.worker.reloadExtensions",
   INTERNAL_WORKER_RUN_AUTOMATION: "internal.worker.runAutomation",
   INTERNAL_WORKER_CANCEL_PLACEMENT_AUTOMATION:
     "internal.worker.cancelPlacementAutomation",

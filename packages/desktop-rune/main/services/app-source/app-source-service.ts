@@ -91,7 +91,7 @@ import {
 } from "./release-signature.js";
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
-import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
+import { touchesOnlyRuntimeExtensions, touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
 import type { StellaUpdateTook } from "@stella/contracts/stella-updates";
 import {
@@ -126,6 +126,7 @@ import {
   LAUNCHER_MANIFEST,
   disturbs,
   restartsRuntime,
+  waitsForIdle,
   type Disturbs,
   type UpdatePlan,
 } from "./update-plan.js";
@@ -133,6 +134,7 @@ import {
   buildOnScratch,
   prepareWorkerTree,
   pruneWorkerTrees,
+  syncRuntimeExtensions,
   checkMergedUpdate,
   checkRuntimeStarts,
   adoptBootBundles,
@@ -176,7 +178,7 @@ import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engin
 import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
 import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
-import { ActivationFailed, activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
+import { ActivationFailed, activateLive, requireIdleRuntime, type ExtensionsReload, type LiveActivation } from "./live-activation.js";
 import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
 type AppSourceServiceOptions = {
@@ -2789,6 +2791,55 @@ export class AppSourceService {
     await requireIdleRuntime(this.options.live);
   }
 
+  /**
+   * Where the running runtime reads its extensions, when this updater may put new ones there: the checkout itself (a
+   * move already rewrote them) or a worker tree this updater wrote. A release slot or a packaged app is not written to
+   * in place; null then, and the update replaces the worker instead.
+   */
+  private liveExtensionsDir(cwd: string, workerTrees: string): { root: string; write: boolean } | null {
+    if (!this.options.live.reloadExtensions) return null;
+    const active = this.options.live.activeRuntimeDir();
+    if (!active) return null;
+    const root = path.resolve(active);
+    if (root === path.resolve(cwd)) return { root, write: false };
+    if (root.startsWith(path.resolve(workerTrees) + path.sep)) return { root, write: true };
+    return null;
+  }
+
+  /** Puts `commit`'s runtime extensions where the running runtime reads them and has it load them again; throws (nothing changed in the runtime) when it can't. */
+  private async reloadLiveExtensions(cwd: string, commit: string, dir: { root: string; write: boolean }, paths: string[]) {
+    const startedAt = performance.now();
+    const written = dir.write ? await syncRuntimeExtensions(cwd, commit, dir.root) : null;
+    const result: ExtensionsReload = await this.options.live.reloadExtensions!(paths).catch((error: unknown) => ({
+      mode: "declined" as const,
+      reason: errorMessage(error),
+    }));
+    const expected = path.join(dir.root, "packages", "runtime", "extensions");
+    if (result.mode === "swap" && result.extensionsPath && path.resolve(result.extensionsPath) !== expected) {
+      throw new ActivationFailed("runtime", `The runtime reads its extensions from ${result.extensionsPath}, not ${expected}.`);
+    }
+    if (result.mode !== "swap") {
+      // A part that failed to load refuses the change; the runtime being unreachable for a moment only holds it.
+      if (result.loadFailed) throw new ActivationFailed("runtime", `The changed extensions did not load: ${result.reason ?? "no reason given"}`);
+      throw new ActivationFailed("busy", `The runtime could not take the changed extensions yet: ${result.reason ?? "no reason given"}`);
+    }
+    this.options.log("app-source.extensions-reloaded", {
+      to: commit.slice(0, 12),
+      written: written ?? "checkout",
+      ...(result.asleep ? { asleep: true } : {}),
+      ms: Math.round(performance.now() - startedAt),
+    });
+  }
+
+  /** After a take-back: the running runtime goes back to `commit`'s extensions. */
+  private async restoreLiveExtensions(cwd: string, commit: string, dir: { root: string; write: boolean }, paths: string[]) {
+    try {
+      await this.reloadLiveExtensions(cwd, commit, dir, paths);
+    } catch (error) {
+      this.options.log("app-source.extensions-restore-failed", { to: commit.slice(0, 12), message: errorMessage(error) });
+    }
+  }
+
   private async requireIdleWorker() {
     try {
       await requireIdleRuntime(this.options.live);
@@ -2835,9 +2886,13 @@ export class AppSourceService {
       Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
     const restart = cls.mode === "restart";
     const retain = restart && this.options.handoff?.allows(to, cls);
-    const liveWorker = cls.mode === "runtime";
     const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
+    // Only the runtime's extensions change (tools, skills, agent definitions, prompts): the running runtime loads them
+    // again in place, so nothing is replaced and nothing running stops. Otherwise a new worker takes over.
+    const extensionsInPlace =
+      cls.mode === "runtime" && !cls.runtimeItself && !undoSlot ? this.liveExtensionsDir(cwd, workerTrees) : null;
+    const liveWorker = cls.mode === "runtime" && !extensionsInPlace;
     if (liveWorker || retain) await this.requireIdleWorker();
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
@@ -2971,6 +3026,16 @@ export class AppSourceService {
       };
 
       if (restart) {
+        // The runtime worker outlives this restart when only its extensions changed (its build stays the same): it
+        // takes them in place like any extensions-only update. A failure here leaves it on the ones it had.
+        if (keepRuntime && !install && touchesOnlyRuntimeExtensions(paths)) {
+          const dir = this.liveExtensionsDir(cwd, workerTrees);
+          if (dir) {
+            await this.reloadLiveExtensions(cwd, to, dir, paths).catch((error: unknown) =>
+              this.options.log("app-source.extensions-reload-failed", { to: to.slice(0, 12), message: errorMessage(error) }),
+            );
+          }
+        }
         if (!retain) holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
         if (install) {
           await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
@@ -3102,6 +3167,7 @@ export class AppSourceService {
       };
       const restoreSlot = slotsMove && this.plainUpdater ? await this.plainUpdater.checkpoint(undoSlot ? path.basename(undoSlot) : to) : null;
       let selecting = false;
+      let extensionsSynced = false;
       let activeCommit = to;
       phase = "swapping";
       const outcome = await activateLive({
@@ -3110,6 +3176,10 @@ export class AppSourceService {
         ...(runtimeDir ? { runtimeDir } : {}),
         ...(cls.hasUi ? { render } : {}),
         commit: async () => {
+          if (extensionsInPlace) {
+            extensionsSynced = true;
+            await this.reloadLiveExtensions(cwd, to, extensionsInPlace, paths);
+          }
           await this.journalPhase(cwd, "kept");
           if (slotsMove && this.plainUpdater) {
             selecting = true;
@@ -3125,6 +3195,7 @@ export class AppSourceService {
           await this.logRestore("restore", cwd, from, to, why);
           const taken = await this.takeBackMove(cwd, from, to, why, false);
           if (!taken.ok) throw new TakeBackIncomplete(from, to, taken.reason);
+          if (extensionsInPlace && extensionsSynced) await this.restoreLiveExtensions(cwd, from, extensionsInPlace, paths);
           await this.options.afterApply?.(cwd);
           const restoredCommit = selecting && restoreSlot ? await restoreSlot() : null;
           if (rendered) {
@@ -3142,7 +3213,13 @@ export class AppSourceService {
       phase = "kept";
       this.mark("active");
       if (paths.some((file) => file.startsWith(LOCALE_CATALOG_PREFIX))) reloadMainCatalogs(uiDir);
-      this.options.log("app-source.applied", { files: paths.length, mode: cls.mode, ...outcome, active: activeCommit.slice(0, 12) });
+      this.options.log("app-source.applied", {
+        files: paths.length,
+        mode: cls.mode,
+        ...(extensionsInPlace ? { extensions: "in-place" } : {}),
+        ...outcome,
+        active: activeCommit.slice(0, 12),
+      });
       await this.recordApplied(cwd, from, to, meta?.applied, liveWorker ? "runtime" : "in-place");
       if (liveWorker) {
         await this.markRuntimeStarted(cwd, to, from, "live worker accepted").catch((error: unknown) =>
@@ -4013,10 +4090,11 @@ export class AppSourceService {
   }
 
   private async momentPassed(recheck: Recheck, what: Disturbs): Promise<string | null> {
+    if (what === "unseen") return null;
     const activity = await this.activeHostActivityReason();
     if (activity) return activity;
     if (await this.replyArriving(what === "restart")) return "A reply is arriving.";
-    if (what !== "nothing") {
+    if (waitsForIdle(what)) {
       const idle = await this.idleFor();
       return idle.ms >= IDLE_MS ? null : idle.detail;
     }
@@ -6059,8 +6137,8 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, to, paths, undefined, { canonical: true });
-    if (this.options.handoff?.allows(to, cls)) return disturbs(cls, true);
-    const what = disturbs(cls, false);
+    if (this.options.handoff?.allows(to, cls)) return this.unseenHere(disturbs(cls, true));
+    const what = this.unseenHere(disturbs(cls, false));
     if (!(cls.mode === "restart" && cls.transient)) {
       this.disruptions.set(key, what);
     }
@@ -6077,10 +6155,16 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
-    if (this.options.handoff?.allows(sha, cls)) return disturbs(cls, true);
-    const what = disturbs(cls, false);
+    if (this.options.handoff?.allows(sha, cls)) return this.unseenHere(disturbs(cls, true));
+    const what = this.unseenHere(disturbs(cls, false));
     if (!(cls.mode === "restart" && cls.transient)) this.disruptions.set(key, what);
     return what;
+  }
+
+  /** An extensions-only change is unseen only where the running runtime can take it in place; elsewhere a new worker takes over. */
+  private unseenHere(what: Disturbs): Disturbs {
+    if (what !== "unseen") return what;
+    return this.liveExtensionsDir(this.options.stellaAppDir, `${this.options.updateScratchDir}-workers`) ? "unseen" : "nothing";
   }
 
   /**
@@ -6115,12 +6199,16 @@ export class AppSourceService {
   }
 
   private async judgeMoment(what: Disturbs): Promise<MomentJudgement> {
+    // Only the runtime's extensions change: nothing on screen moves and nothing running stops, so no moment to wait for.
+    if (what === "unseen") {
+      return this.busy ? { moment: null, waitingOn: "busy", detail: "Another update action is running." } : { moment: "quiet" };
+    }
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
     if (await this.replyArriving(what === "restart")) {
       return { moment: null, waitingOn: "reply", detail: "A reply is arriving." };
     }
-    if (what !== "nothing") {
+    if (waitsForIdle(what)) {
       const idle = await this.idleFor();
       if (idle.ms < IDLE_MS) return { moment: null, waitingOn: "in-use", detail: idle.detail };
       return (what === "restart" ? await this.restartHeld() : null) ?? { moment: "idle", detail: idle.detail };
@@ -6154,7 +6242,7 @@ export class AppSourceService {
     else this.auto.wait(key, AUTO_UPDATE_POLL_MS);
     const logged = was?.on === judged.waitingOn && now - was.loggedAt < WAIT_LOG_REPEAT_MS;
     if (this.waits.size > 32 && !was) this.waits.clear();
-    this.waits.set(what, { key, idle: impact !== "nothing", on: judged.waitingOn, since: was?.since ?? now, loggedAt: logged ? was.loggedAt : now });
+    this.waits.set(what, { key, idle: waitsForIdle(impact), on: judged.waitingOn, since: was?.since ?? now, loggedAt: logged ? was.loggedAt : now });
     this.publish(this.state);
     if (logged) return null;
     this.options.log("app-source.update-waiting", {

@@ -739,6 +739,9 @@ export class RemoteRuntimeHost {
         return this.sleepRecord.healthCheck ? { value: this.sleepRecord.healthCheck } : null;
       case "ensureWorkerStarted":
         return { value: { ok: true } };
+      // A sleeping runtime reads its extensions from disk when it wakes: nothing to reload now.
+      case "applyRuntimeChanges":
+        return { value: { mode: "swap", reloaded: 0, asleep: true } };
       case "piChat": {
         const request = (args[0] ?? {}) as { op?: unknown; conversationId?: unknown };
         if (request.op !== "unwatch" || typeof request.conversationId !== "string") return null;

@@ -58,14 +58,10 @@ export const lifecycleHandlers: WorkerRpcHandlers = {
     };
   },
 
-  [METHOD_NAMES.INTERNAL_WORKER_HOT_SWAP_TOOLS]: async (params, ctx) => {
-    const paths = (params as { paths?: unknown } | null)?.paths;
-    if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) {
-      return { swapped: false, reason: "no changed paths" };
-    }
+  [METHOD_NAMES.INTERNAL_WORKER_RELOAD_EXTENSIONS]: async (_params, ctx) => {
     const runner = ctx.sessions.current()?.runnerCell.get() ?? null;
-    if (!runner) return { swapped: false, reason: "the runtime is still starting" };
-    return await runner.hotSwapTools(paths as string[]);
+    if (!runner) return { reloaded: false, reason: "the runtime is still starting", loadFailed: false };
+    return await runner.reloadExtensions();
   },
 
   [METHOD_NAMES.INTERNAL_WORKER_LIST_MODELS]: async (params, ctx) => {

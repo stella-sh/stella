@@ -22,18 +22,16 @@ type LoadError = (what: string, message: string) => void;
 /**
  * Node's ESM loader caches modules by their full specifier and exposes no API
  * to evict one, so a query that changes per load (mtime plus a per-load token)
- * makes an edited file import fresh, leaking the old module record. Bun keys
- * its module registry by path and ignores the query, so there the file's
- * registry entry is evicted instead.
+ * makes an edited file import fresh, leaking the old module record. Bun's
+ * registry can be evicted: `evictExtensionModules` drops every module under
+ * the extensions folder before a load, so an extension's own helper files load
+ * fresh too, not just its entry file.
  */
 const cacheBusterEffect = (
   filePath: string,
   loadToken: string,
 ): Effect.Effect<string> =>
-  Effect.sync(() => {
-    if (typeof Bun !== "undefined") delete require.cache[path.resolve(filePath)];
-  }).pipe(
-    Effect.andThen(tryExtensionOp(() => fs.stat(filePath))),
+  tryExtensionOp(() => fs.stat(filePath)).pipe(
     Effect.map((stat) => stat.mtimeMs),
     Effect.catch(() => Effect.succeed(0)),
     Effect.map((mtime) => `?v=${mtime}-${loadToken}`),
@@ -254,6 +252,14 @@ const loadPrompts = (dir: string, logError: LoadError): Effect.Effect<PromptTemp
     return loaded.filter((item): item is PromptTemplate => item !== null);
   });
 
+const evictExtensionModules = (baseDir: string): void => {
+  if (typeof Bun === "undefined") return;
+  const root = path.resolve(baseDir) + path.sep;
+  for (const key of Object.keys(require.cache)) {
+    if (key.startsWith(root)) delete require.cache[key];
+  }
+};
+
 let loadExtensionsCallCount = 0;
 const LOADER_RELOAD_WARN_THRESHOLD = 50;
 
@@ -277,6 +283,7 @@ export function loadExtensions(
         );
       }
       log(`Loading extensions from ${baseDir}`);
+      evictExtensionModules(baseDir);
 
       const loadToken = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
