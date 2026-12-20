@@ -226,7 +226,8 @@ const CHAT_CLOSE_WAIT_MS = 30_000;
 const WATCH_AGAIN_MS = 5_000;
 /** After a file couldn't be cleaned: the first wait, doubled each time up to the longest. */
 const SCRUB_RETRY_MS = 10 * 60_000;
-const QUOTES_LOOK_AFTER_START_MS = 60_000;
+/** Before an idle runtime goes to sleep again, which it does half a minute after it woke. It wakes every quarter of an hour. */
+const QUOTES_LOOK_AFTER_START_MS = 20_000;
 /** The account has what an erase looked for a moment after the chat says it was erased. */
 const QUOTES_LOOK_AFTER_ERASE_MS = 5_000;
 /** A chat that may quote something is in use: whether it rests is asked this soon, then less and less often. */
