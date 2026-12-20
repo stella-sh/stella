@@ -991,6 +991,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         error: toBackendError(new RpcError("NOT_FOUND", `Unknown home operation ${String(input.op)}.`)),
       };
     }
+    // The epoch read here is what the turn's model calls are allowed with, and an erase under way refuses them all.
+    if (input.op === "memory.context") await this.memoryPolicy().settled();
     const response = await this.ownerInternal({
       name: input.op,
       args: input.body,
@@ -1803,9 +1805,11 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const lease = await this.registerFenceLease(input.lease);
     if (input.includeHomeContext && lease.status === "registered") {
       const [homeContext, destinations] = await Promise.all([
-        this.homeContext(input.lease.ownerGeneration, lease.generation).catch(
-          () => undefined,
-        ),
+        // An erase under way is waited out by the turn itself: the message is taken at once.
+        this.memoryPolicy()
+          .pending()
+          .then((pending) => (pending ? undefined : this.homeContext(input.lease.ownerGeneration, lease.generation)))
+          .catch(() => undefined),
         this.devices().catch(() => undefined),
       ]);
       const readySpare = this.ctx.storage.kv.get<AgentSpare>(AGENT_SPARE_KEY);

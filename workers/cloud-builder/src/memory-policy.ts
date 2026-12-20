@@ -8,6 +8,9 @@ import { OWNER_FENCE_KEY, type OwnerPurgeFence } from "./owner-fence.js";
 const CACHE_KEY = "memoryPolicy:cache:v1";
 const CHANGE_KEY = "memoryPolicy:change:v1";
 const RETRY_MS = 5_000;
+/** How long a read waits for an erase under way, which takes a second or two. A message that gives up has read twice. */
+const SETTLE_MS = 10_000;
+const SETTLE_CHECK_MS = 250;
 type CachedPolicy = { fenceGeneration: string; policy: MemoryPolicy };
 type PendingChange = {
   change: MemoryPolicyChange;
@@ -80,6 +83,24 @@ export class OwnerMemoryPolicy {
 
   async pending(): Promise<boolean> {
     return (await this.get<PendingChange>(CHANGE_KEY)) !== undefined;
+  }
+
+  /**
+   * Waits until an erase (or a switch of the memory setting) under way is over, so that what is read next is the memory
+   * it left. Without one this is a single local read.
+   */
+  async settled(): Promise<void> {
+    for (const until = Date.now() + SETTLE_MS; Date.now() < until; ) {
+      const change = await this.get<PendingChange>(CHANGE_KEY);
+      if (!change) return;
+      // Asking whether an erase is over is one read. Applying one stops every chat's answer, which can hold the account
+      // for seconds: only the alarm does that again.
+      if (change.phase === "wiping") {
+        await this.retry().catch(() => undefined);
+        if (!(await this.pending())) return;
+      }
+      await scheduler.wait(SETTLE_CHECK_MS);
+    }
   }
 
   async invalidate(): Promise<void> {
