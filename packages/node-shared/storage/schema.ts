@@ -336,6 +336,9 @@ export const applyConnectionPragmas = (db: SqliteDatabase): void => {
   db.exec("PRAGMA temp_store = FILE;");
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
+  // What a row held goes with it: without this, deleted text stays readable in the pages its rows leave (FAST keeps it
+  // in pages that end up empty). Erased words must not outlive their rows.
+  db.exec("PRAGMA secure_delete = ON;");
 };
 
 const MIGRATION_LOCK_ATTEMPTS = 12;
