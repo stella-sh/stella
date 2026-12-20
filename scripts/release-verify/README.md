@@ -70,6 +70,14 @@ Exit 0 = PASS for legs run (check for skipped legs), 1 = FAIL (don't), 2 = could
 `RELEASE-VERIFY <PASS|FAIL|ERROR> <out>/summary.json`; `summary.md` beside it lists every step, with screenshots and
 logs per leg. Default proof folder: `~/.stella/outputs/release-verify/<time>/`. A full run takes about 10 minutes.
 
+### Linux with no Linux computer on
+
+`gh workflow run linux-rehearsal.yml --ref <release line> -f candidate=staged -f legs=fresh,old-reader` runs the same
+legs on a clean Ubuntu x64 VM (`.github/workflows/linux-rehearsal.yml`): no secrets, nothing published, the proof folder
+as the `linux-rehearsal` artifact. It runs `--trial-capped`, since the free allowance is refused on that shared network:
+it proves install, start, drafts, relaunch and updates, not a reply, so another OS must show the free reply. The line
+needs the workflow file too.
+
 ## Bounded native check
 
 Use `--legs startup` on each native host after assembling the signed per-commit catalog **without promoting**. Use
