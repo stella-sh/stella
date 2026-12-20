@@ -1,3 +1,5 @@
+import { withoutSentences } from "./erased-sentences.js";
+
 /**
  * Finds what is left of erased messages in the ones that stay: a search result that quotes a report, or a reply that
  * repeats one. A quote is a run of words it shares with the erased text, whatever the case, punctuation, line breaks,
@@ -212,7 +214,10 @@ export class ErasedRuns {
     return quoted;
   }
 
-  /** The same text with each line that holds part of a quote replaced by `notice`, or undefined without any. Every other line stays as written. */
+  /**
+   * The same text with `notice` for the sentences that hold part of a quote, or for the whole line where its sentences
+   * can't be told apart; undefined without any. Every other line and sentence stays as written.
+   */
   without(text: string, notice: string): { text: string; lines: string[] } | undefined {
     if (this.size === 0) return undefined;
     const written = text.split("\n");
@@ -229,20 +234,39 @@ export class ErasedRuns {
     const out: string[] = [];
     const lines: string[] = [];
     let range = 0;
+    let fence = "";
     for (let from = 0, at = 0; from <= read.length; at += 1) {
       const next = read.indexOf("\n", from);
       const to = next < 0 ? read.length : next;
       while (range < ranges.length && ranges[range]![1] <= from) range += 1;
-      const line = read.slice(from, to);
-      if ((range < ranges.length && ranges[range]![0] < to) || (this.lines.size > 0 && this.lineOf(shortLine(line)))) {
-        lines.push(written[at]!);
-        if (out[out.length - 1] !== notice) out.push(notice);
-      } else out.push(written[at]!);
+      const line = written[at]!;
+      const inCode = fence !== "";
+      const mark = /^\s*(`{3,}|~{3,})/u.exec(line)?.[1];
+      if (mark && !fence) fence = mark;
+      else if (mark?.startsWith(fence) && fence) fence = "";
+      const short = this.lines.size > 0 && this.lineOf(shortLine(read.slice(from, to))) !== undefined;
+      if (short || (range < ranges.length && ranges[range]![0] < to)) {
+        const base = from;
+        const quoted = (start: number, end: number): boolean => {
+          if (short) return true;
+          for (let each = range; each < ranges.length && ranges[each]![0] < base + end; each += 1) if (ranges[each]![1] > base + start) return true;
+          return false;
+        };
+        const kept = withoutSentences(line, notice, read.startsWith(line, from) ? (part) => part : (part) => part.normalize("NFKC"), quoted, inCode);
+        lines.push(kept.gone);
+        // Lines in a row that went whole share one notice.
+        if (!isOnly(kept.text, notice) || !isOnly(out[out.length - 1], notice)) out.push(kept.text);
+      } else out.push(line);
       from = to + 1;
     }
     return lines.length > 0 ? { text: out.join("\n"), lines } : undefined;
   }
 }
+
+/** Whether a line says nothing but the notice, with or without a list's marker. */
+const isOnly = (line: string | undefined, notice: string): boolean =>
+  line !== undefined && line.endsWith(notice) && !/\p{L}|\p{N}{4}/u.test(line.slice(0, -notice.length));
+
 type Part = Record<string, unknown> & { type?: unknown };
 type StoredMessage = { role?: unknown; content?: unknown } & Record<string, unknown>;
 
@@ -340,7 +364,7 @@ const withoutThinking = (stored: StoredMessage, content: Part[]): StoredMessage 
 
 /**
  * A stored message without what it quotes of something erased, and the passages that went; undefined when nothing has to
- * go. A tool's result goes whole. In a reply only the lines that quote go, with the thinking behind it. One `after` the
+ * go. A tool's result goes whole. In a reply only the sentences that quote go, with the thinking behind it. One `after` the
  * erased message was written with it in view, so thinking in it that can't be read goes as well. What the person wrote is
  * never changed.
  */
