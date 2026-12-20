@@ -395,6 +395,26 @@ const UNAVAILABLE_SENTENCES = [
 ]
 const COULDNT_ANSWER_SENTENCE = STELLA_COULDNT_ANSWER_MESSAGE.toLowerCase()
 
+// The CLI frames both Google account refusals and server failures as warning text.
+// Only named temporary failures get a manual retry. Never replay a Google warning automatically.
+const geminiWarningCause = (text: string) => {
+  if (/disabled in this account|submit an appeal|violation of terms of service/.test(text)) return 'account_disabled'
+  if (/verify your account|verification required/.test(text)) return 'verification_required'
+  if (/google refused this gemini request|permission[_ ]denied|not authorized|not available in your (?:region|country)/.test(text)) return 'access_denied'
+  if (text.includes("gemini couldn't reach google's servers")) return 'network'
+  if (/unspecified provider stop reason|response attempt was discarded/.test(text)) return 'provider_stop'
+  if (/temporarily unavailable|server encountered an error|internal server error|overloaded|capacity shortage|http 50[0234]\b/.test(text)) return 'server_error'
+  return 'warning'
+}
+
+export const geminiOffersRetry = (reason: string | null | undefined): boolean => {
+  const text = (reason ?? '').trim().toLowerCase()
+  const mark = engineFailureMarkOf(text)
+  if (mark?.engine !== 'antigravity') return false
+  if (mark.reason === 'warning') return ['network', 'provider_stop', 'server_error'].includes(geminiWarningCause(text))
+  return ['empty-result', 'idle-timeout', 'process-ended', 'spawn-failed'].includes(mark.reason)
+}
+
 export const classifyStellaProviderError = (
   reason: string | null | undefined,
 ): StellaProviderErrorClassification => {
@@ -445,7 +465,9 @@ export const classifyStellaProviderError = (
   const mark = engineFailureMarkOf(normalized)
   if (mark?.engine === 'antigravity') {
     const detail = withoutEngineMark(message)
-    if (mark.reason === 'warning' && normalized.includes("gemini couldn't reach google's servers")) return { kind: 'network', message, detail }
+    if (mark.reason === 'warning' && geminiOffersRetry(normalized)) {
+      return { kind: geminiWarningCause(normalized) === 'network' ? 'network' : 'service-unavailable', message, detail }
+    }
     if (mark.reason === 'warning' || mark.reason === 'refusal') return { kind: 'provider-access', message, detail }
     if (mark.reason === 'model-restriction') return { kind: 'model-restriction', message, detail }
     if (mark.reason === 'idle-timeout') return { kind: 'timeout', message, detail }
@@ -811,6 +833,7 @@ export const turnErrorCause = (
             : origin ?? (normalized ? 'other' : 'empty')
   const status = statusCodeFromError(normalized)
   const mark = engineFailureMarkOf(normalized)?.reason
+  if (source === 'antigravity' && mark === 'warning') return `antigravity:${status ?? 'none'}:${geminiWarningCause(normalized)}`
   const known = TURN_ERROR_CAUSE_CODES.find((candidate) => normalized.includes(candidate))
   const chatGptCode =
     source === 'chatgpt' && CHATGPT_STREAM_ERROR_CODE.test(normalized) ? 'stream_error_code' : undefined

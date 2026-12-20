@@ -6,6 +6,7 @@ import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { piUserHidden, type PiSendResult } from "@stella/contracts/pi-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import { reactionEntryData, readMessageReaction } from "@stella/contracts/reply-refs";
+import { geminiOffersRetry } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { localSendOutcome } from "@/features/anonymous-counts/answered-sends";
 import { dismissComposerNotice, showComposerNotice, useComposerNotice, type ComposerNoticeAction, type ComposerNoticeKind } from "@/features/chat/composer-notice-store";
 import { hasHeldSend } from "@/features/chat/held-send";
@@ -120,8 +121,9 @@ const offerFor = (result: PiSendResult, shown: Shown, awaitingFirst: boolean): O
   if (result.reason !== "model_error") return COULDNT_ANSWER;
   // Said in the chat already, and asking again gets the same answer.
   if (modelUnavailableIsFinal(result.detail)) return;
-  // A model's error already has its own line in the chat and its own notice; only the first run leaves them to this one.
-  if (shown === "reply" || (shown === "error" && !awaitingFirst)) return;
+  // A later Gemini turn can stop after thinking or using tools, too. Its chat line explains
+  // why; the action here uses Continue instead of resubmitting work if a tool ran.
+  if (shown === "reply" || (shown === "error" && !awaitingFirst && !geminiOffersRetry(result.detail))) return;
   const outcome = localSendOutcome(result);
   if (outcome === "technical:network") return { ...COULDNT_ANSWER, title: "chat.providerError.network.title" };
   if (outcome === "technical:timeout") return { ...COULDNT_ANSWER, title: "chat.providerError.timeout.title" };

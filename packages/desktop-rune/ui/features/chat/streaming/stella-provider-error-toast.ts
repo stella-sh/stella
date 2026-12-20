@@ -375,7 +375,7 @@ export const resolveStellaProviderErrorToast = (
         variant: 'error',
         duration: 9000,
         action: chooseModelAction(),
-        secondaryAction: BYOK_TOAST_ACTION,
+        ...(classification.detail ? {} : { secondaryAction: BYOK_TOAST_ACTION }),
       }
     case 'model-restriction':
       if (onChatGptPlan) {
