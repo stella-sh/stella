@@ -5,7 +5,6 @@ import {
   GATEWAY_RELAY_PREFIX,
   GATEWAY_REQUEST_ID_HEADER,
   GATEWAY_RESOLVE_PATH,
-  GATEWAY_UPSTREAM_MAX_DURATION_MS,
   GATEWAY_VALIDATED_RELAY_PREFIX,
   gatewayRelayBaseUrl,
   type GatewayModelResolution,
@@ -115,12 +114,6 @@ const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal | null): Promise
   });
 };
 
-/** How long a call whose connection broke is remembered for the agent's retry of it. */
-const DROPPED_CALL_MEMORY_MS = 5 * 60_000;
-const DROPPED_CALLS_MAX = 16;
-/** Waits between sends while a dropped call is still running at the gateway. */
-const DROPPED_CALL_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
-
 export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGatewayAccess {
   const session = createGatewaySessionClient({
     gatewayOrigin: () => options.gatewayOrigin,
@@ -155,22 +148,14 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     for (const [name, value] of Object.entries(proof)) headers.set(name, value);
     if (wantsKeepalive(request, body)) headers.set(GATEWAY_RELAY_KEEPALIVE_HEADER, "1");
     const sentAt = steadyNow();
-    let response: Response;
-    let unwrapped: Response;
-    try {
-      response = await fetchWithInactivity(
-        fetch,
-        request.url,
-        { method: request.method, headers, body },
-        { label: "Stella model gateway", idleMs: REQUEST_BUDGET_MS.streamIdle, signal: request.signal },
-      );
-      unwrapped = await unwrapRelayKeepalive(response);
-    } catch (error) {
-      // No answer came back (or it broke off): the call may still be running at the gateway.
-      if (!request.signal.aborted && typeof error === "object" && error !== null) brokenConnections.add(error);
-      throw error;
-    }
+    const response = await fetchWithInactivity(
+      fetch,
+      request.url,
+      { method: request.method, headers, body },
+      { label: "Stella model gateway", idleMs: REQUEST_BUDGET_MS.streamIdle, signal: request.signal },
+    );
     const clockMoved = noteGatewayClock(request.url, response, sentAt, steadyNow());
+    const unwrapped = await unwrapRelayKeepalive(response);
     if (await dpopInvalid(unwrapped)) {
       if (clockMoved && !clockRetried) return send(request, body, capability, true);
       throw gatewayDeviceVerificationError(request.url);
@@ -181,8 +166,8 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   /**
    * The app gave up on a model call it still had in flight (the user stopped the reply, a helper was stopped
    * with the chat, a run was replaced): tell the gateway, so the call stops and is charged only for what it
-   * used. A stopped call's id is never sent again, so nothing could collect that reply any more. A dropped
-   * connection aborts nothing and sends no cancel: the call runs on, and the agent's retry collects it.
+   * used. Request ids are made fresh for every call and never reused once the caller has gone, so nothing can
+   * collect that reply any more. A dropped connection aborts nothing and sends no cancel: the call runs on.
    */
   const sendCancel = async (url: string, requestId: string): Promise<void> => {
     const target = new URL(GATEWAY_RELAY_CANCEL_PATH, url).toString();
@@ -256,101 +241,13 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   };
 
-  /**
-   * A model call whose connection broke before its reply arrived runs on at the gateway, which keeps the reply
-   * under the call's request id. The agent then retries the same request: sent under the same id, it collects
-   * that reply (waiting while the call still runs) instead of starting a second call that is paid for too.
-   * Only a broken connection is remembered. Any answer from the gateway, a refusal or error included, forgets
-   * it, so such a retry gets a new id; a Stop cancels the call instead.
-   */
-  const dropped = new Map<string, { requestId: string; at: number }>();
-  const brokenConnections = new WeakSet<object>();
-
-  const droppedKey = async (url: string, body: ArrayBuffer): Promise<string> => {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
-    return `${new URL(url).pathname} ${Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-  };
-
-  const watchReply = (response: Response, signal: AbortSignal, arrived: () => void, broke: () => void): Response => {
-    if (!response.body) {
-      arrived();
-      return response;
-    }
-    const reader = response.body.getReader();
-    const body = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const chunk = await reader.read();
-          if (chunk.done) {
-            arrived();
-            controller.close();
-          } else {
-            controller.enqueue(chunk.value);
-          }
-        } catch (error) {
-          if (!signal.aborted) broke();
-          controller.error(error);
-        }
-      },
-      cancel: async (reason) => {
-        await reader.cancel(reason);
-      },
-    });
-    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-  };
-
-  /** Sends a dropped call again under its id until the gateway has its reply, while the call still runs there. */
-  const collectDropped = async (fresh: () => Request): Promise<Response> => {
-    const startedAt = steadyNow();
-    for (let wait = 0; ; wait++) {
-      const request = fresh();
-      const response = await relayCall(request);
-      if (response.status !== 409 || !/still in flight/i.test(await response.clone().text().catch(() => ""))) {
-        return response;
-      }
-      if (steadyNow() - startedAt > GATEWAY_UPSTREAM_MAX_DURATION_MS) return response;
-      void response.body?.cancel().catch(() => undefined);
-      const delayMs = DROPPED_CALL_WAITS_MS[Math.min(wait, DROPPED_CALL_WAITS_MS.length - 1)]!;
-      await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delayMs)), request.signal);
-    }
-  };
-
   const relayFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const given = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     // One request id for every send of this call (capability refreshes included), so a cancel names them all.
     const idHeaders = new Headers(given.headers);
     if (!idHeaders.get(GATEWAY_REQUEST_ID_HEADER)?.trim()) idHeaders.set(GATEWAY_REQUEST_ID_HEADER, crypto.randomUUID());
-    if (!isRelayCall(given)) {
-      const request = new Request(given, { headers: idHeaders });
-      return cancelOnAbort(request, () => relayCall(request));
-    }
-    const body = await given.arrayBuffer();
-    const key = await droppedKey(given.url, body);
-    const now = steadyNow();
-    for (const [entry, call] of dropped) if (now - call.at > DROPPED_CALL_MEMORY_MS) dropped.delete(entry);
-    const resumed = dropped.get(key);
-    if (resumed) idHeaders.set(GATEWAY_REQUEST_ID_HEADER, resumed.requestId);
-    const requestId = idHeaders.get(GATEWAY_REQUEST_ID_HEADER)!.trim();
-    const fresh = (): Request =>
-      new Request(given.url, { method: given.method, headers: idHeaders, body, signal: given.signal });
-    const forget = (): void => {
-      if (dropped.get(key)?.requestId === requestId) dropped.delete(key);
-    };
-    const remember = (): void => {
-      if (given.signal.aborted) return;
-      dropped.delete(key);
-      dropped.set(key, { requestId, at: steadyNow() });
-      while (dropped.size > DROPPED_CALLS_MAX) dropped.delete(dropped.keys().next().value!);
-    };
-    let response: Response;
-    try {
-      response = await cancelOnAbort(fresh(), () => (resumed ? collectDropped(fresh) : relayCall(fresh())));
-    } catch (error) {
-      if (typeof error === "object" && error !== null && brokenConnections.has(error)) remember();
-      else forget();
-      throw error;
-    }
-    return watchReply(response, given.signal, forget, remember);
+    const request = new Request(given, { headers: idHeaders });
+    return cancelOnAbort(request, () => relayCall(request));
   };
 
   const relayCall = async (request: Request): Promise<Response> => {
