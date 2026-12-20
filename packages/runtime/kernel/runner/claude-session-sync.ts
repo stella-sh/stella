@@ -1,3 +1,4 @@
+import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
@@ -45,7 +46,7 @@ import type {
   ClaudeSessionSyncSink,
   RestoredClaudeSession,
 } from "../integrations/claude-code-session-sync-sink.js";
-import type { SqliteDatabase, SqliteStatement } from "@stella/node-shared/storage/shared.js";
+import type { SqliteConnection, SqliteStatement } from "@stella/node-shared/storage/shared.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
@@ -173,17 +174,10 @@ const SESSION_COLUMNS = `
   next_attempt_at AS nextAttemptAt`;
 
 class ClaudeSessionSyncRepo {
-  private readonly statements = new Map<string, SqliteStatement>();
-
-  constructor(private readonly db: SqliteDatabase) {}
+  constructor(private readonly db: SqliteConnection) {}
 
   private statement(sql: string): SqliteStatement {
-    let statement = this.statements.get(sql);
-    if (!statement) {
-      statement = this.db.prepare(sql);
-      this.statements.set(sql, statement);
-    }
-    return statement;
+    return this.db.statements.prepare(sql);
   }
 
   otherThreadOwner(threadId: string, ownerScope: string): string | null {
@@ -246,17 +240,7 @@ class ClaudeSessionSyncRepo {
   }
 
   noteCheckpoints(batch: ReadonlyArray<ClaudeSessionCheckpoint>, now: number): ClaudeSessionCheckpoint[] {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const refused = batch.filter((checkpoint) => !this.noteCheckpoint(checkpoint, now));
-      this.db.exec("COMMIT");
-      return refused;
-    } catch (error) {
-      try {
-        this.db.exec("ROLLBACK");
-      } catch {}
-      throw error;
-    }
+    return desktopTransaction(this.db, () => batch.filter((checkpoint) => !this.noteCheckpoint(checkpoint, now)));
   }
 
   listPending(ownerScope: string, limit: number): SessionRow[] {
@@ -625,7 +609,7 @@ const appendChunkEnd = async (
 
 export const createClaudeSessionSync = (options: {
   deviceId: string;
-  db: SqliteDatabase;
+  db: SqliteConnection;
   getAuthToken: () => string | null;
   getBackend: (ownerScope: string) => ClaudeSessionSyncBackend | null;
   leaseSuperseded?: (conversationId: string, epoch: number) => boolean;

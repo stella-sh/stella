@@ -231,7 +231,10 @@ const piLocalLog = (
     },
     write: async (message) => {
       const notifications: LocalChatEventRecord[] = [];
-      const result = session.storage.chatStore.withImmediateTransaction(() => writeOne(message, notifications));
+      const result = session.storage.chatStore.withImmediateTransaction(() => {
+        notifications.length = 0;
+        return writeOne(message, notifications);
+      });
       emitNotifications(notifications);
       return result;
     },
@@ -239,6 +242,7 @@ const piLocalLog = (
       if (messages.length === 0) return [];
       const notifications: LocalChatEventRecord[] = [];
       const results = session.storage.chatStore.withImmediateTransaction(() => {
+        notifications.length = 0;
         const out = new Array<{ id: string; seq?: number }>(messages.length);
         for (let i = 0; i < messages.length; i += 1) {
           out[i] = writeOne(messages[i]!, notifications);

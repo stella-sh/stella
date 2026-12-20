@@ -1,3 +1,4 @@
+import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { Buffer } from "node:buffer";
 import {
   MAX_CLOUD_CONVERSATION_CACHE_CONVERSATIONS,
@@ -1539,16 +1540,6 @@ export class CloudConversationCacheStore {
   }
 
   private withImmediateTransaction<T>(work: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE;");
-    try {
-      const result = work();
-      this.db.exec("COMMIT;");
-      return result;
-    } catch (error) {
-      try {
-        this.db.exec("ROLLBACK;");
-      } catch {}
-      throw error;
-    }
+    return desktopTransaction(this.db, work);
   }
 }

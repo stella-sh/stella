@@ -19,7 +19,7 @@ const eraseAgentThreadRows = (db: SqliteConnection, threadPrefix: string): void 
   for (const table of AGENT_THREAD_TABLES) {
     const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
     if (!exists) continue;
-    db.prepare(`DELETE FROM ${table} WHERE substr(thread_id, 1, length(?)) = ?`).run(threadPrefix, threadPrefix);
+    db.statements.prepare(`DELETE FROM ${table} WHERE substr(thread_id, 1, length(?)) = ?`).run(threadPrefix, threadPrefix);
   }
 };
 
@@ -63,7 +63,8 @@ export function openCloudConversationCache(databasePath: string): (request: Clou
         case "erase-agent-threads":
           result = store.eraseAgentThreadRecords(payload);
           eraseAgentThreadRows(db, (payload as { threadPrefix: string }).threadPrefix);
-          db.exec("VACUUM");
+          // A full-file rewrite can itself run out of disk after a successful delete.
+          // The runtime does any owed rewrite at idle, with space checks.
           db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
           break;
         case "close":

@@ -1,3 +1,4 @@
+import { desktopTransaction, desktopWriters } from "./desktop-transaction.js";
 import type { SqliteDatabase } from "./shared.js";
 import { sleepSync } from "../shared/sleep-sync.js";
 
@@ -339,43 +340,35 @@ export const applyConnectionPragmas = (db: SqliteDatabase): void => {
   // What a row held goes with it: without this, deleted text stays readable in the pages its rows leave (FAST keeps it
   // in pages that end up empty). Erased words must not outlive their rows.
   db.exec("PRAGMA secure_delete = ON;");
+  desktopWriters.add(db);
 };
 
 const MIGRATION_LOCK_ATTEMPTS = 12;
 const MIGRATION_LOCK_RETRY_MS = 5_000;
 
-export const migrateDesktopDatabase = (db: SqliteDatabase): void => {
-  applyConnectionPragmas(db);
-  if (readUserVersion(db) >= SCHEMA_VERSION) return;
-
-  let locked = false;
+const beginMigration = (db: SqliteDatabase): void => {
   for (let attempt = 0; attempt < MIGRATION_LOCK_ATTEMPTS; attempt += 1) {
     try {
       db.exec("BEGIN EXCLUSIVE;");
-      locked = true;
-      break;
+      return;
     } catch (error) {
       if (!/busy|locked/i.test(String(error))) throw error;
       sleepSync(MIGRATION_LOCK_RETRY_MS);
     }
   }
-  if (!locked) {
-    throw new Error(
-      "Could not acquire the migration lock on the desktop database.",
-    );
-  }
-  try {
+  throw new Error("Could not acquire the migration lock on the desktop database.");
+};
+
+export const migrateDesktopDatabase = (db: SqliteDatabase): void => {
+  applyConnectionPragmas(db);
+  if (readUserVersion(db) >= SCHEMA_VERSION) return;
+
+  desktopTransaction(db, () => {
     const version = readUserVersion(db);
     for (const migration of MIGRATIONS) {
       if (migration.version <= version) continue;
       migration.apply(db);
     }
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
-    db.exec("COMMIT;");
-  } catch (error) {
-    try {
-      db.exec("ROLLBACK;");
-    } catch {}
-    throw error;
-  }
+  }, beginMigration);
 };

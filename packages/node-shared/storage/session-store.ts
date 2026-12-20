@@ -1,3 +1,4 @@
+import { desktopTransaction } from "./desktop-transaction.js";
 import {
   asTrimmedString,
   requireConversationId,
@@ -181,17 +182,9 @@ export class SessionStore {
     if (this.inTransaction) {
       return work();
     }
-    this.db.exec("BEGIN IMMEDIATE;");
     this.inTransaction = true;
     try {
-      const result = work();
-      this.db.exec("COMMIT;");
-      return result;
-    } catch (error) {
-      try {
-        this.db.exec("ROLLBACK;");
-      } catch {}
-      throw error;
+      return desktopTransaction(this.db, work);
     } finally {
       this.inTransaction = false;
     }
@@ -357,7 +350,9 @@ export class SessionStore {
     if (!ownerGeneration || ownerGeneration.length > 512) {
       throw new Error("Cloud journal owner generation is invalid.");
     }
-    return this.withImmediateTransaction(() => {
+    const now = Date.now();
+    const prune = now - this.lastReceiptPruneAt >= 60_000;
+    const result = this.withImmediateTransaction(() => {
       const admitted = this.cached
         .prepare(
           `SELECT payload_json AS payloadJson
@@ -372,7 +367,6 @@ export class SessionStore {
       }
       if (admitted) return { replayed: true };
 
-      const now = Date.now();
       this.cached
         .prepare(
           `INSERT INTO cloud_journal_admission_receipts (
@@ -397,8 +391,7 @@ export class SessionStore {
           now,
           now,
         );
-      if (now - this.lastReceiptPruneAt >= 60_000) {
-        this.lastReceiptPruneAt = now;
+      if (prune) {
         this.cached
           .prepare(
             `DELETE FROM cloud_journal_admission_receipts
@@ -408,6 +401,8 @@ export class SessionStore {
       }
       return { replayed: false };
     });
+    if (prune && !result.replayed) this.lastReceiptPruneAt = now;
+    return result;
   }
 
   listCloudJournalOutbox(limit = 256): CloudJournalOutboxRecord[] {

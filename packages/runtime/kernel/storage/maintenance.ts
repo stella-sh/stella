@@ -14,6 +14,7 @@
  *   clients are attached once the runtime has been idle a few minutes.
  */
 
+import { isSqliteFull, scrubOwed } from "@stella/node-shared/storage/desktop-transaction.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -350,7 +351,7 @@ export const evaluateReclaim = (
   policy: ReclaimPolicy,
 ): { ready: true; health: DatabaseHealth } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  const owed = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) === "owed";
+  const owed = scrubOwed(connection) || readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) === "owed";
   if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
@@ -383,6 +384,15 @@ export const reclaimFreelist = (
   const evaluation = evaluateReclaim(connection, databasePath, policy);
   if (evaluation.ready !== true) return evaluation;
   const before = evaluation.health;
+
+  // Hand off the low-space marker atomically *before* VACUUM. A second fallback
+  // during or after this pass will set it again and cannot be cleared by this pass.
+  if (scrubOwed(connection)) {
+    inImmediateTransaction(connection, () => {
+      writeMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase, "owed");
+      connection.exec("PRAGMA application_id = 0");
+    });
+  }
 
   // Start from an empty WAL: VACUUM will write the whole result into it.
   const preCheckpoint = withBusyTimeout(
@@ -486,7 +496,8 @@ export class DatabaseMaintenance {
   private reclaimRunning = false;
   private detachedDeferrals = 0;
   private owedPassDone = false;
-  private walTruncateOwed = false;
+  // Also cover a restart between an erase and its idle checkpoint.
+  private walTruncateOwed = true;
   private releaseSleepHold: (() => void) | null = null;
   private readonly loggedSkips = new Set<string>();
 
@@ -697,6 +708,7 @@ export class DatabaseMaintenance {
    */
   rewriteAfterFirstErase(): void {
     const { db } = this.options;
+    if (scrubOwed(db)) return;
     if (readMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase) === null) writeMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase, "owed");
   }
 
@@ -845,6 +857,7 @@ export class DatabaseMaintenance {
     try {
       outcome = reclaimFreelist(connection, this.options.databasePath, policy);
     } catch (error) {
+      if (isSqliteFull(error)) return;
       this.reclaimDisabled = true;
       this.logger?.warn("storage.maintenance.reclaim-failed", {
         error: (error as Error)?.message ?? String(error),
@@ -854,6 +867,7 @@ export class DatabaseMaintenance {
     } finally {
       this.reclaimRunning = false;
     }
+    if (outcome.status === "reclaimed" && outcome.finalCheckpointBusy) this.walTruncateOwed = true;
     this.handleOutcome(outcome, elapsedMs(startedAt));
   }
 

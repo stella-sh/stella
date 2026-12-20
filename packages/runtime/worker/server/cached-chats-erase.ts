@@ -1,3 +1,4 @@
+import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import {
   ErasedRuns,
   withoutQuotedLines,
@@ -76,17 +77,12 @@ export const forgetCachedChats = async (
     looked.set(listId, newest);
     return 0;
   }
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  desktopTransaction(db, () => {
     for (const { account_scope, owner_generation, conversation_id } of quoting.values()) {
       for (const table of ["cloud_conversation_cache_records", "cloud_conversation_cache_meta"]) {
         db.prepare(`DELETE FROM ${table} WHERE account_scope = ? AND owner_generation = ? AND conversation_id = ?`).run(account_scope, owner_generation, conversation_id);
       }
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
   return quoting.size;
 };
