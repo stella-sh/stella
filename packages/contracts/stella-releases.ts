@@ -217,6 +217,264 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-20",
+    release: 123,
+    at: "2026-12-20T10:19:11.000Z",
+    title: "Quicker restarts, and your newest message",
+    summary: "Stella is ready sooner after an update on slower computers, and the chat opens at your newest message.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "After an update", text: "On a slower computer, Stella could need up to 40 seconds before she could work again. Now she starts as soon as the old version has closed." },
+      { title: "Your newest message", text: "After a restart, the chat opens at the newest message, and sending a message takes you to it." },
+    ],
+    more: ["If you press Enter while Stella is busy, your message is now sent instead of staying in the box."],
+    translations: {
+      es: {
+        title: "Reinicios más rápidos y tu mensaje más reciente",
+        summary: "Stella está lista antes tras una actualización en ordenadores más lentos, y el chat se abre en tu mensaje más reciente.",
+        highlights: [
+          { title: "Después de una actualización", text: "En un ordenador lento, Stella podía tardar hasta 40 segundos en volver a trabajar. Ahora empieza en cuanto se cierra la versión anterior." },
+          { title: "Tu mensaje más reciente", text: "Tras un reinicio, el chat se abre en el mensaje más reciente, y al enviar un mensaje te lleva hasta él." },
+        ],
+        more: ["Si pulsas Intro mientras Stella está ocupada, tu mensaje ahora se envía en lugar de quedarse en el cuadro."],
+      },
+      fr: {
+        title: "Des redémarrages plus rapides et votre dernier message",
+        summary: "Stella est prête plus tôt après une mise à jour sur les ordinateurs plus lents, et le chat s’ouvre sur votre dernier message.",
+        highlights: [
+          { title: "Après une mise à jour", text: "Sur un ordinateur lent, Stella pouvait mettre jusqu’à 40 secondes avant de pouvoir retravailler. Elle démarre maintenant dès que l’ancienne version est fermée." },
+          { title: "Votre dernier message", text: "Après un redémarrage, le chat s’ouvre sur le message le plus récent, et l’envoi d’un message vous y amène." },
+        ],
+        more: ["Si vous appuyez sur Entrée pendant que Stella est occupée, votre message est maintenant envoyé au lieu de rester dans le champ."],
+      },
+      de: {
+        title: "Schnellere Neustarts und deine neueste Nachricht",
+        summary: "Stella ist nach einem Update auf langsameren Computern früher bereit, und der Chat öffnet sich bei deiner neuesten Nachricht.",
+        highlights: [
+          { title: "Nach einem Update", text: "Auf einem langsamen Computer konnte es bis zu 40 Sekunden dauern, bis Stella wieder arbeiten konnte. Jetzt startet sie, sobald die alte Version geschlossen ist." },
+          { title: "Deine neueste Nachricht", text: "Nach einem Neustart öffnet sich der Chat bei der neuesten Nachricht, und beim Senden springt er zu ihr." },
+        ],
+        more: ["Wenn du Enter drückst, während Stella beschäftigt ist, wird deine Nachricht jetzt gesendet, statt im Feld stehen zu bleiben."],
+      },
+      it: {
+        title: "Riavvii più rapidi e il tuo messaggio più recente",
+        summary: "Stella è pronta prima dopo un aggiornamento sui computer più lenti, e la chat si apre sul tuo messaggio più recente.",
+        highlights: [
+          { title: "Dopo un aggiornamento", text: "Su un computer lento, Stella poteva metterci fino a 40 secondi prima di tornare al lavoro. Ora parte appena la vecchia versione si è chiusa." },
+          { title: "Il tuo messaggio più recente", text: "Dopo un riavvio la chat si apre sul messaggio più recente, e quando invii un messaggio ti porta lì." },
+        ],
+        more: ["Se premi Invio mentre Stella è occupata, il messaggio ora viene inviato invece di restare nella casella."],
+      },
+      pt: {
+        title: "Reinícios mais rápidos e sua mensagem mais recente",
+        summary: "A Stella fica pronta mais cedo após uma atualização em computadores mais lentos, e o chat abre na sua mensagem mais recente.",
+        highlights: [
+          { title: "Depois de uma atualização", text: "Em um computador lento, a Stella podia levar até 40 segundos para voltar a trabalhar. Agora ela começa assim que a versão antiga é fechada." },
+          { title: "Sua mensagem mais recente", text: "Depois de reiniciar, o chat abre na mensagem mais recente, e enviar uma mensagem leva você até ela." },
+        ],
+        more: ["Se você pressionar Enter enquanto a Stella estiver ocupada, sua mensagem agora é enviada em vez de ficar na caixa."],
+      },
+      nl: {
+        title: "Sneller herstarten en je nieuwste bericht",
+        summary: "Stella is na een update eerder klaar op tragere computers, en de chat opent bij je nieuwste bericht.",
+        highlights: [
+          { title: "Na een update", text: "Op een trage computer kon het tot 40 seconden duren voordat Stella weer kon werken. Nu start ze zodra de oude versie is gesloten." },
+          { title: "Je nieuwste bericht", text: "Na een herstart opent de chat bij het nieuwste bericht, en als je iets verstuurt ga je daarheen." },
+        ],
+        more: ["Als je op Enter drukt terwijl Stella bezig is, wordt je bericht nu verstuurd in plaats van in het vak te blijven staan."],
+      },
+      ru: {
+        title: "Быстрый перезапуск и ваше последнее сообщение",
+        summary: "После обновления на медленных компьютерах Stella готова раньше, а чат открывается на последнем сообщении.",
+        highlights: [
+          { title: "После обновления", text: "На медленном компьютере Stella могла возвращаться к работе до 40 секунд. Теперь она запускается, как только закрылась старая версия." },
+          { title: "Ваше последнее сообщение", text: "После перезапуска чат открывается на последнем сообщении, а при отправке переходит к нему." },
+        ],
+        more: ["Если нажать Enter, пока Stella занята, сообщение теперь отправляется, а не остаётся в поле ввода."],
+      },
+      ja: {
+        title: "より速い再起動と最新のメッセージ",
+        summary: "遅めのコンピューターでもアップデート後に Stella が早く使えるようになり、チャットは最新のメッセージで開きます。",
+        highlights: [
+          { title: "アップデートのあと", text: "遅いコンピューターでは、Stella が再び動けるようになるまで最大 40 秒かかることがありました。今は古いバージョンが閉じるとすぐに始まります。" },
+          { title: "最新のメッセージ", text: "再起動後、チャットは最新のメッセージで開き、メッセージを送るとそこへ移動します。" },
+        ],
+        more: ["Stella の処理中に Enter を押しても、メッセージが入力欄に残らず送信されるようになりました。"],
+      },
+      "zh-Hans": {
+        title: "更快的重启和最新消息",
+        summary: "在较慢的电脑上，Stella 更新后能更快就绪，聊天也会直接打开到最新消息。",
+        highlights: [
+          { title: "更新之后", text: "在较慢的电脑上，Stella 过去可能需要长达 40 秒才能重新工作。现在旧版本一关闭，她就会启动。" },
+          { title: "你的最新消息", text: "重启后，聊天会打开到最新消息；发送消息时也会跳到那里。" },
+        ],
+        more: ["在 Stella 忙碌时按 Enter，消息现在会发送出去，而不是留在输入框里。"],
+      },
+      "zh-Hant": {
+        title: "更快的重新啟動和最新訊息",
+        summary: "在較慢的電腦上，Stella 更新後能更快就緒，聊天也會直接開啟到最新訊息。",
+        highlights: [
+          { title: "更新之後", text: "在較慢的電腦上，Stella 過去可能需要長達 40 秒才能重新工作。現在舊版本一關閉，她就會啟動。" },
+          { title: "你的最新訊息", text: "重新啟動後，聊天會開啟到最新訊息；傳送訊息時也會跳到那裡。" },
+        ],
+        more: ["在 Stella 忙碌時按 Enter，訊息現在會傳送出去，而不是留在輸入框裡。"],
+      },
+      ko: {
+        title: "더 빠른 재시작과 최신 메시지",
+        summary: "느린 컴퓨터에서도 업데이트 후 Stella가 더 빨리 준비되고, 채팅은 최신 메시지에서 열립니다.",
+        highlights: [
+          { title: "업데이트 후", text: "느린 컴퓨터에서는 Stella가 다시 일할 수 있을 때까지 최대 40초가 걸리기도 했습니다. 이제 이전 버전이 닫히는 즉시 시작합니다." },
+          { title: "최신 메시지", text: "다시 시작하면 채팅이 최신 메시지에서 열리고, 메시지를 보내면 그 위치로 이동합니다." },
+        ],
+        more: ["Stella가 바쁠 때 Enter를 눌러도 이제 메시지가 입력창에 남지 않고 전송됩니다."],
+      },
+      pl: {
+        title: "Szybsze ponowne uruchamianie i najnowsza wiadomość",
+        summary: "Na wolniejszych komputerach Stella jest szybciej gotowa po aktualizacji, a czat otwiera się na najnowszej wiadomości.",
+        highlights: [
+          { title: "Po aktualizacji", text: "Na wolnym komputerze Stella mogła potrzebować nawet 40 sekund, zanim znów mogła pracować. Teraz uruchamia się, gdy tylko zamknie się stara wersja." },
+          { title: "Twoja najnowsza wiadomość", text: "Po ponownym uruchomieniu czat otwiera się na najnowszej wiadomości, a wysłanie wiadomości przenosi Cię do niej." },
+        ],
+        more: ["Gdy naciśniesz Enter, a Stella jest zajęta, wiadomość zostaje teraz wysłana, zamiast pozostać w polu."],
+      },
+      sv: {
+        title: "Snabbare omstarter och ditt senaste meddelande",
+        summary: "Stella är redo tidigare efter en uppdatering på långsammare datorer, och chatten öppnas vid ditt senaste meddelande.",
+        highlights: [
+          { title: "Efter en uppdatering", text: "På en långsam dator kunde det ta upp till 40 sekunder innan Stella kunde arbeta igen. Nu startar hon så snart den gamla versionen har stängts." },
+          { title: "Ditt senaste meddelande", text: "Efter en omstart öppnas chatten vid det senaste meddelandet, och när du skickar något hamnar du där." },
+        ],
+        more: ["Om du trycker på Enter medan Stella är upptagen skickas meddelandet nu i stället för att ligga kvar i rutan."],
+      },
+      nb: {
+        title: "Raskere omstart og din nyeste melding",
+        summary: "Stella er klar tidligere etter en oppdatering på tregere datamaskiner, og chatten åpnes ved den nyeste meldingen.",
+        highlights: [
+          { title: "Etter en oppdatering", text: "På en treg datamaskin kunne det ta opptil 40 sekunder før Stella kunne jobbe igjen. Nå starter hun så snart den gamle versjonen er lukket." },
+          { title: "Din nyeste melding", text: "Etter en omstart åpnes chatten ved den nyeste meldingen, og når du sender noe, kommer du dit." },
+        ],
+        more: ["Hvis du trykker Enter mens Stella er opptatt, sendes meldingen nå i stedet for å bli liggende i feltet."],
+      },
+      da: {
+        title: "Hurtigere genstart og din nyeste besked",
+        summary: "Stella er klar tidligere efter en opdatering på langsommere computere, og chatten åbner ved din nyeste besked.",
+        highlights: [
+          { title: "Efter en opdatering", text: "På en langsom computer kunne der gå op til 40 sekunder, før Stella kunne arbejde igen. Nu starter hun, så snart den gamle version er lukket." },
+          { title: "Din nyeste besked", text: "Efter en genstart åbner chatten ved den nyeste besked, og når du sender noget, kommer du derhen." },
+        ],
+        more: ["Hvis du trykker på Enter, mens Stella er optaget, bliver din besked nu sendt i stedet for at blive i feltet."],
+      },
+      fi: {
+        title: "Nopeammat uudelleenkäynnistykset ja uusin viestisi",
+        summary: "Stella on hitaammilla tietokoneilla aiemmin valmis päivityksen jälkeen, ja keskustelu avautuu uusimman viestin kohdalta.",
+        highlights: [
+          { title: "Päivityksen jälkeen", text: "Hitaalla tietokoneella saattoi kestää jopa 40 sekuntia, ennen kuin Stella pystyi taas työskentelemään. Nyt se käynnistyy heti, kun vanha versio on sulkeutunut." },
+          { title: "Uusin viestisi", text: "Uudelleenkäynnistyksen jälkeen keskustelu avautuu uusimman viestin kohdalta, ja viestin lähettäminen vie sinut sen luo." },
+        ],
+        more: ["Jos painat Enteriä Stellan ollessa kiireinen, viesti lähetetään nyt eikä se jää kenttään."],
+      },
+      cs: {
+        title: "Rychlejší restart a vaše nejnovější zpráva",
+        summary: "Na pomalejších počítačích je Stella po aktualizaci dřív připravená a chat se otevře u nejnovější zprávy.",
+        highlights: [
+          { title: "Po aktualizaci", text: "Na pomalém počítači mohlo trvat až 40 sekund, než mohla Stella znovu pracovat. Teď se spustí, jakmile se stará verze zavře." },
+          { title: "Vaše nejnovější zpráva", text: "Po restartu se chat otevře u nejnovější zprávy a odeslání zprávy vás k ní přenese." },
+        ],
+        more: ["Když stisknete Enter, zatímco je Stella zaneprázdněná, zpráva se teď odešle a nezůstane v poli."],
+      },
+      el: {
+        title: "Πιο γρήγορες επανεκκινήσεις και το νεότερο μήνυμά σου",
+        summary: "Σε πιο αργούς υπολογιστές η Stella είναι έτοιμη νωρίτερα μετά από ενημέρωση, και η συνομιλία ανοίγει στο νεότερο μήνυμα.",
+        highlights: [
+          { title: "Μετά από ενημέρωση", text: "Σε έναν αργό υπολογιστή η Stella μπορεί να χρειαζόταν έως και 40 δευτερόλεπτα για να δουλέψει ξανά. Τώρα ξεκινά μόλις κλείσει η παλιά έκδοση." },
+          { title: "Το νεότερο μήνυμά σου", text: "Μετά από επανεκκίνηση η συνομιλία ανοίγει στο νεότερο μήνυμα, και όταν στέλνεις μήνυμα σε πηγαίνει εκεί." },
+        ],
+        more: ["Αν πατήσεις Enter ενώ η Stella είναι απασχολημένη, το μήνυμά σου πλέον στέλνεται αντί να μένει στο πεδίο."],
+      },
+      tr: {
+        title: "Daha hızlı yeniden başlatma ve en yeni mesajın",
+        summary: "Stella, yavaş bilgisayarlarda güncellemeden sonra daha erken hazır oluyor ve sohbet en yeni mesajında açılıyor.",
+        highlights: [
+          { title: "Güncellemeden sonra", text: "Yavaş bir bilgisayarda Stella’nın yeniden çalışabilmesi 40 saniyeyi bulabiliyordu. Artık eski sürüm kapanır kapanmaz başlıyor." },
+          { title: "En yeni mesajın", text: "Yeniden başlatmadan sonra sohbet en yeni mesajda açılıyor ve mesaj gönderdiğinde seni oraya götürüyor." },
+        ],
+        more: ["Stella meşgulken Enter’a basarsan mesajın artık kutuda kalmak yerine gönderiliyor."],
+      },
+      ro: {
+        title: "Reporniri mai rapide și cel mai nou mesaj",
+        summary: "Pe computerele mai lente, Stella este gata mai repede după o actualizare, iar chatul se deschide la cel mai nou mesaj.",
+        highlights: [
+          { title: "După o actualizare", text: "Pe un computer lent, Stella putea avea nevoie de până la 40 de secunde ca să poată lucra din nou. Acum pornește imediat ce s-a închis versiunea veche." },
+          { title: "Cel mai nou mesaj", text: "După o repornire, chatul se deschide la cel mai nou mesaj, iar trimiterea unui mesaj te duce la el." },
+        ],
+        more: ["Dacă apeși Enter cât timp Stella este ocupată, mesajul tău este acum trimis în loc să rămână în casetă."],
+      },
+      hu: {
+        title: "Gyorsabb újraindítás és a legújabb üzeneted",
+        summary: "Lassabb számítógépeken a Stella hamarabb kész egy frissítés után, a csevegés pedig a legújabb üzenetnél nyílik meg.",
+        highlights: [
+          { title: "Frissítés után", text: "Lassú számítógépen akár 40 másodperc is eltelhetett, mire a Stella újra dolgozni tudott. Most azonnal elindul, amint a régi verzió bezárult." },
+          { title: "A legújabb üzeneted", text: "Újraindítás után a csevegés a legújabb üzenetnél nyílik meg, és üzenetküldéskor is oda ugrik." },
+        ],
+        more: ["Ha Entert nyomsz, miközben a Stella dolgozik, az üzeneted mostantól elküldésre kerül, és nem marad a mezőben."],
+      },
+      ar: {
+        title: "إعادة تشغيل أسرع وأحدث رسائلك",
+        summary: "تصبح Stella جاهزة أسرع بعد التحديث على الحواسيب الأبطأ، وتُفتح الدردشة عند أحدث رسالة.",
+        highlights: [
+          { title: "بعد التحديث", text: "على الحواسيب البطيئة، كانت Stella قد تحتاج إلى 40 ثانية قبل أن تعود إلى العمل. الآن تبدأ فور إغلاق الإصدار القديم." },
+          { title: "أحدث رسائلك", text: "بعد إعادة التشغيل، تُفتح الدردشة عند أحدث رسالة، وينقلك إرسال رسالة إليها." },
+        ],
+        more: ["إذا ضغطت على Enter بينما Stella مشغولة، تُرسل رسالتك الآن بدلًا من أن تبقى في المربع."],
+      },
+      he: {
+        title: "הפעלה מחדש מהירה יותר וההודעה החדשה ביותר",
+        summary: "Stella מוכנה מהר יותר אחרי עדכון במחשבים איטיים, והצ'אט נפתח בהודעה החדשה ביותר.",
+        highlights: [
+          { title: "אחרי עדכון", text: "במחשב איטי, לפעמים עברו עד 40 שניות עד ש-Stella יכלה לחזור לעבוד. עכשיו היא מתחילה ברגע שהגרסה הישנה נסגרת." },
+          { title: "ההודעה החדשה ביותר שלך", text: "אחרי הפעלה מחדש הצ'אט נפתח בהודעה החדשה ביותר, ושליחת הודעה מעבירה אותך אליה." },
+        ],
+        more: ["אם לוחצים על Enter בזמן ש-Stella עסוקה, ההודעה נשלחת עכשיו במקום להישאר בתיבה."],
+      },
+      hi: {
+        title: "तेज़ रीस्टार्ट और आपका सबसे नया मैसेज",
+        summary: "धीमे कंप्यूटर पर अपडेट के बाद Stella जल्दी तैयार होती है, और चैट सबसे नए मैसेज पर खुलती है।",
+        highlights: [
+          { title: "अपडेट के बाद", text: "धीमे कंप्यूटर पर Stella को फिर से काम शुरू करने में 40 सेकंड तक लग सकते थे। अब पुराना वर्शन बंद होते ही वह शुरू हो जाती है।" },
+          { title: "आपका सबसे नया मैसेज", text: "रीस्टार्ट के बाद चैट सबसे नए मैसेज पर खुलती है, और मैसेज भेजने पर आप वहीं पहुँच जाते हैं।" },
+        ],
+        more: ["Stella के व्यस्त रहते हुए Enter दबाने पर आपका मैसेज अब बॉक्स में रुकने के बजाय भेज दिया जाता है।"],
+      },
+      id: {
+        title: "Mulai ulang lebih cepat dan pesan terbarumu",
+        summary: "Stella lebih cepat siap setelah pembaruan di komputer yang lebih lambat, dan obrolan terbuka di pesan terbarumu.",
+        highlights: [
+          { title: "Setelah pembaruan", text: "Di komputer yang lambat, Stella bisa butuh hingga 40 detik sebelum dapat bekerja lagi. Kini ia mulai begitu versi lama ditutup." },
+          { title: "Pesan terbarumu", text: "Setelah dimulai ulang, obrolan terbuka di pesan terbaru, dan mengirim pesan membawamu ke sana." },
+        ],
+        more: ["Jika kamu menekan Enter saat Stella sibuk, pesanmu kini terkirim, bukan tertinggal di kotak."],
+      },
+      th: {
+        title: "เริ่มใหม่เร็วขึ้นและข้อความล่าสุดของคุณ",
+        summary: "Stella พร้อมใช้งานเร็วขึ้นหลังอัปเดตบนคอมพิวเตอร์ที่ช้า และแชทจะเปิดที่ข้อความล่าสุด",
+        highlights: [
+          { title: "หลังการอัปเดต", text: "บนคอมพิวเตอร์ที่ช้า Stella อาจใช้เวลาถึง 40 วินาทีกว่าจะทำงานได้อีกครั้ง ตอนนี้จะเริ่มทันทีที่เวอร์ชันเก่าปิดลง" },
+          { title: "ข้อความล่าสุดของคุณ", text: "หลังเริ่มใหม่ แชทจะเปิดที่ข้อความล่าสุด และเมื่อส่งข้อความก็จะพาคุณไปที่นั่น" },
+        ],
+        more: ["หากกด Enter ขณะที่ Stella กำลังทำงาน ข้อความของคุณจะถูกส่งแทนที่จะค้างอยู่ในช่อง"],
+      },
+      vi: {
+        title: "Khởi động lại nhanh hơn và tin nhắn mới nhất",
+        summary: "Stella sẵn sàng sớm hơn sau khi cập nhật trên máy tính chậm, và cuộc trò chuyện mở ở tin nhắn mới nhất.",
+        highlights: [
+          { title: "Sau khi cập nhật", text: "Trên máy tính chậm, Stella có thể mất tới 40 giây mới làm việc lại được. Giờ Stella khởi động ngay khi phiên bản cũ đã đóng." },
+          { title: "Tin nhắn mới nhất của bạn", text: "Sau khi khởi động lại, cuộc trò chuyện mở ở tin nhắn mới nhất, và việc gửi tin nhắn sẽ đưa bạn đến đó." },
+        ],
+        more: ["Nếu bạn nhấn Enter khi Stella đang bận, tin nhắn giờ sẽ được gửi thay vì nằm lại trong ô."],
+      },
+    },
+  },
+  {
+    date: "2026-12-20",
     release: 122,
     at: "2026-12-20T06:25:05.000Z",
     title: "Large files and short outages",
