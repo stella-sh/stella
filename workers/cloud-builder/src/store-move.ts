@@ -225,10 +225,11 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made
   };
 };
 
-/** Pulls for a few seconds at most. `false` means call again. */
-export const arrive = async (storage: DurableObjectStorage, from: () => Departing, made = false, live = false): Promise<{ done: boolean }> => {
+/** Pulls for a few seconds at most. `false` means call again. `wrote`: the rows this call wrote, as Cloudflare counts them. */
+export const arrive = async (storage: DurableObjectStorage, from: () => Departing, made = false, live = false): Promise<{ done: boolean; wrote: number }> => {
   const { sql, kv } = storage;
-  if (kv.get(ARRIVED)) return { done: true };
+  let wrote = 0;
+  if (kv.get(ARRIVED)) return { done: true, wrote };
   if (kv.get("retired")) throw Error("This store was erased");
   let cursor = kv.get<Cursor>(ARRIVING);
   if (cursor && !cursor.copy) {
@@ -253,15 +254,15 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     const page = await from().depart(cursor, made);
     if (page.over) {
       await storage.deleteAll();
-      return { done: false };
+      return { done: false, wrote };
     }
     const { table, columns, rows } = page;
     if (table) {
       const read = storage.transactionSync(() => {
-        if (!tables(sql).some((t) => t.name === table)) sql.exec(page.create!);
+        if (!tables(sql).some((t) => t.name === table)) wrote += sql.exec(page.create!).rowsWritten;
         // sql-binds: a store's table has at most a dozen columns.
         const into = `INSERT OR REPLACE INTO ${name(table)}(rowid,${columns.map(name).join(",")}) VALUES(${["?", ...columns.map(() => "?")].join(",")})`;
-        for (const row of rows) sql.exec(into, ...row);
+        for (const row of rows) wrote += sql.exec(into, ...row).rowsWritten;
         if (!rows.length) return [];
         return [...sql.exec(`SELECT rowid AS _at,${columns.map(name).join(",")} FROM ${name(table)} WHERE rowid>? AND rowid<=? ORDER BY rowid`, cursor!.after, rows.at(-1)![0]!).raw<Cell[]>()];
       });
@@ -270,11 +271,11 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     if (page.edits) {
       const { edits } = page;
       const read = storage.transactionSync(() => {
-        for (const { table: each, rid, row } of edits) if (!row) sql.exec(`DELETE FROM ${name(each)} WHERE rowid=?`, rid);
+        for (const { table: each, rid, row } of edits) if (!row) wrote += sql.exec(`DELETE FROM ${name(each)} WHERE rowid=?`, rid).rowsWritten;
         for (const { table: each, columns: fields, rid, row } of edits) {
           if (!row) continue;
           // sql-binds: a store's table has at most a few dozen columns.
-          sql.exec(`INSERT OR REPLACE INTO ${name(each)}(rowid,${fields.map(name).join(",")}) VALUES(${["?", ...fields.map(() => "?")].join(",")})`, rid, ...row);
+          wrote += sql.exec(`INSERT OR REPLACE INTO ${name(each)}(rowid,${fields.map(name).join(",")}) VALUES(${["?", ...fields.map(() => "?")].join(",")})`, rid, ...row).rowsWritten;
         }
         return edits.map((edit) => ({ ...edit, row: [...sql.exec(`SELECT ${edit.columns.map(name).join(",")} FROM ${name(edit.table)} WHERE rowid=?`, edit.rid).raw<Cell[]>()][0] ?? null }));
       });
@@ -283,6 +284,7 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     if (page.next) {
       // A release behind answers with the place alone.
       kv.put(ARRIVING, (cursor = { ...cursor, ...page.next }));
+      wrote++;
       continue;
     }
     const { counts, sequences = [], indexes, kv: kept, alarm } = page.end!;
@@ -294,15 +296,16 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
         sql.exec("DELETE FROM sqlite_sequence WHERE name=?", table);
         sql.exec("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", table, seq);
       }
-      for (const index of indexes) sql.exec(index);
+      for (const index of indexes) wrote += sql.exec(index).rowsWritten;
       for (const [key, value] of kept) kv.put(key, value);
+      wrote += 2 * sequences.length + kept.length + 2;
       kv.put(ARRIVED, true);
       kv.delete(ARRIVING);
     });
     if (alarm) await storage.setAlarm(Math.max(alarm, Date.now()));
-    return { done: true };
+    return { done: true, wrote };
   } while (Date.now() < until);
-  return { done: false };
+  return { done: false, wrote };
 };
 /** The move is called off: what arrived so far goes, and the original takes writes again. One that arrived whole has to go
  * on instead, since it may have tidied files that both name. */

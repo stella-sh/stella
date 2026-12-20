@@ -749,7 +749,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const { changed } = pause ? pauseMovingBack(ctx) : startMovingBack(ctx);
     log("info", "owner_stores_back", { ownerId: this.ownerId(), changed, pause });
     await this.scheduleAlarm(ctx.now);
-    return { changed, stores: storesHome(ctx.db) };
+    return { changed, stores: storesHome(ctx.db, ctx.storage.kv) };
   }
 
   eventPagesReport() {
@@ -814,7 +814,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       jobsCapped: jobs.reduce((sum, job) => sum + job.count, 0) >= STORAGE_REPORT_COUNT_CAP,
       alarmAt: await this.ctx.storage.getAlarm(),
       stages: storageStages(this.ownerStore().context(null).db),
-      stores: storesHome(this.ownerStore().context(null).db),
+      stores: storesHome(this.ownerStore().context(null).db, this.ctx.storage.kv),
     };
   }
 

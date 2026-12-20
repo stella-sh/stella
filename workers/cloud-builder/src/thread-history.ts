@@ -343,7 +343,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
   stay(copy?: string) {
     return this.serial(() => stay(this.ctx.storage, copy));
   }
-  arrive(made = false): Promise<{ done: boolean }> {
+  arrive(made = false): Promise<{ done: boolean; wrote: number }> {
     return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made));
   }
   abandon() {

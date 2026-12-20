@@ -130,13 +130,15 @@ export const pauseMovingBack = (ctx: OwnerContext): { changed: boolean } => {
   return { changed: true };
 };
 
-export const storesHome = (db: OwnerDbReader) => {
+export const storesHome = (db: OwnerDbReader, kv: SyncKvStorage) => {
   const n = (query: string) => db.one<{ n: number }>(query)!.n;
   return {
     small: n(`SELECT count(*) n FROM history_routes WHERE incarnation GLOB '${MARK}*'`) + n(`SELECT count(*) n FROM event_sectors WHERE name GLOB '${MARK}*'`)
       + n(`SELECT count(*) n FROM catalog_routes WHERE incarnation GLOB '${MARK}*'`),
     back: n("SELECT count(*) n FROM stores_back"),
     moving: movingBack(db),
+    /** Rows the move back has written so far, pauses included. Cloudflare's own count runs minutes late. */
+    wrote: kv.get<number>(WROTE) ?? 0,
   };
 };
 
@@ -144,6 +146,9 @@ export const storesHome = (db: OwnerDbReader) => {
 const BACK_LANES = 32;
 const BACK_LIST = 256;
 const STOPPING = "stores.stopping";
+const WROTE = "stores.wrote";
+/** What one store costs outside its own rows, as measured on Cloudflare: the lists here, and erasing the one left behind. */
+const WROTE_PER_STORE = 10;
 /** In memory: how far the list of stores has been handed out. Lost with the object, so it starts from the top again, and
  * the stores already done are passed over once. */
 const REACHED = "stores.reached";
@@ -176,23 +181,26 @@ const going = (db: OwnerDb): Going[] => {
   db.memory?.set(REACHED, at);
   return db.all<Going>("SELECT name, kind, EXISTS(SELECT 1 FROM stores_back b WHERE b.name=m.name) copied FROM stores_moving m LIMIT ?", BACK_LIST);
 };
-const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going): Promise<void> => {
+const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going, wrote: (rows: number) => void): Promise<void> => {
   const { db } = ctx;
   const open = OPEN[kind];
   const made = isMade(db, name);
   if (!copied) {
-    if (!(await open(ctx, name, false).arrive(made)).done) return;
+    const arrived = await open(ctx, name, false).arrive(made);
+    wrote(arrived.wrote);
+    if (!arrived.done) return;
     const [, table, column] = LISTS.find(([k]) => k === kind)!;
     // Erased meanwhile: its own erasure has both Workers to clear.
     if (!db.one(`SELECT 1 FROM ${table} WHERE ${column}=?`, name)) return db.run("DELETE FROM stores_moving WHERE name=?", name);
     db.run("INSERT OR IGNORE INTO stores_back(name) VALUES(?)", name);
   }
   await open(ctx, name, true).retire(made);
+  wrote(WROTE_PER_STORE);
   db.run("UPDATE stores_back SET erased=1 WHERE name=?", name);
   db.run("DELETE FROM stores_moving WHERE name=?", name);
 };
-const callOff = async (ctx: OwnerContext, store: Going): Promise<void> => {
-  if (store.copied || (await OPEN[store.kind](ctx, store.name, false).abandon()).arrived) return moveBack(ctx, store);
+const callOff = async (ctx: OwnerContext, store: Going, wrote: (rows: number) => void): Promise<void> => {
+  if (store.copied || (await OPEN[store.kind](ctx, store.name, false).abandon()).arrived) return moveBack(ctx, store, wrote);
   ctx.db.run("DELETE FROM stores_moving WHERE name=?", store.name);
 };
 
@@ -207,14 +215,16 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
   if (stores.length) {
     const step = stopping ? callOff : moveBack;
     let failed: unknown;
+    let rows = 0;
     const lane = async () => {
       for (let store = stores.shift(); store; store = Date.now() < until && !!kv.get(STOPPING) === stopping ? stores.shift() : undefined) {
-        await step(ctx, store).catch((error) => {
+        await step(ctx, store, (n) => (rows += n)).catch((error) => {
           failed = error;
         });
       }
     };
     await Promise.all(Array.from({ length: BACK_LANES }, lane));
+    kv.put(WROTE, (kv.get<number>(WROTE) ?? 0) + rows);
     if (failed) throw failed;
     return "more";
   }
@@ -308,7 +318,7 @@ export const storeHomeDomain = {
     for (const table of ["history_routes", "history_deletions", "event_sectors", "catalog_routes", "catalog_copy", "catalog_retired"]) {
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true };
     }
-    ctx.storage.kv.delete(STOPPING);
+    for (const key of [STOPPING, WROTE]) ctx.storage.kv.delete(key);
     for (const table of ["stores_back", "stores_made", "stores_moving"]) {
       ctx.db.run(`DELETE FROM ${table} WHERE name IN (SELECT name FROM ${table} LIMIT 2000)`);
       if (ctx.db.one(`SELECT 1 FROM ${table} LIMIT 1`)) return { pending: true, progressed: true };
