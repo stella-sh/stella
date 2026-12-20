@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "標準アプリ",
         "email": "メール",
-        "music": "ミュージック",
-        "meetings": "ミーティング"
+        "music": "ミュージック"
       },
       "sharedRun": {
         "title": "「{title}」を実行しますか？",
@@ -6514,8 +6513,6 @@
     "sourcesBoth": "マイクとコンピュータの音声",
     "sourcesMic": "マイクのみ",
     "sourcesSystem": "コンピュータの音声のみ",
-    "micLost": "マイクが切断されました",
-    "systemLost": "コンピュータの音声が停止しました",
     "pause": "一時停止",
     "resume": "再開",
     "paused": "一時停止中",

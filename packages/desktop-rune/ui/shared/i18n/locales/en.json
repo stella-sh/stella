@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Built in",
         "email": "Email",
-        "music": "Music",
-        "meetings": "Meetings"
+        "music": "Music"
       },
       "sharedRun": {
         "title": "Run “{title}”?",
@@ -6602,8 +6601,6 @@
     "sourcesBoth": "Microphone and computer sound",
     "sourcesMic": "Microphone only",
     "sourcesSystem": "Computer sound only",
-    "micLost": "Microphone disconnected",
-    "systemLost": "Computer sound stopped",
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused",
