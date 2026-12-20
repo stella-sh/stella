@@ -225,7 +225,7 @@ export const stellaReleases: readonly StellaRelease[] = [
       { title: "Short connection problems", text: "If Stella’s servers go down for a moment, your message now waits and carries on by itself. If that isn’t enough, you see one clear message, and Stop ends the wait." },
       { title: "Large files in Drive", text: "A file over your plan’s per-file limit stays on your computer. It’s now marked that way in Files, and Stella tells you." },
     ],
-    more: ["If none of Stella’s included models are available where you are, she now says so once, plainly.", "Most changes and updates now go in a few seconds after the chat goes quiet. Only ones that restart Stella still wait for 5 minutes without input.", "Commands running in the background now keep going when an update goes in, unless it restarts Stella.", "When you erase your memory, the parts of replies and search results on your computer that repeat it are removed too."],
+    more: ["If none of Stella’s included models are available where you are, she now says so once, plainly.", "Most changes and updates now go in a few seconds after the chat goes quiet. Only ones that restart Stella still wait for 5 minutes without input.", "Commands running in the background now keep going when an update goes in, unless it restarts Stella.", "When you erase your memory, the parts of replies and search results on your computer that repeat it are removed too. A finished task’s card can still show it for now."],
     translations: {
       es: {
         title: "Archivos grandes y cortes breves",
@@ -234,7 +234,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Cortes breves de conexión", text: "Si los servidores de Stella fallan un momento, tu mensaje ahora espera y sigue solo. Si aun así no se puede, ves un mensaje claro, y Detener termina la espera." },
           { title: "Archivos grandes en Drive", text: "Un archivo que supera el límite por archivo de tu plan se queda en tu ordenador. Ahora aparece marcado así en Archivos y Stella te avisa." },
         ],
-        more: ["Si ninguno de los modelos incluidos de Stella está disponible donde estás, ahora te lo dice una sola vez y con claridad.", "La mayoría de los cambios y actualizaciones ahora se aplican unos segundos después de que el chat queda en calma. Solo los que reinician Stella siguen esperando 5 minutos sin actividad.", "Los comandos en segundo plano ahora siguen en marcha cuando se aplica una actualización, salvo que reinicie Stella.", "Cuando borras tu memoria, también se eliminan las partes de las respuestas y de los resultados de búsqueda en tu ordenador que la repiten."],
+        more: ["Si ninguno de los modelos incluidos de Stella está disponible donde estás, ahora te lo dice una sola vez y con claridad.", "La mayoría de los cambios y actualizaciones ahora se aplican unos segundos después de que el chat queda en calma. Solo los que reinician Stella siguen esperando 5 minutos sin actividad.", "Los comandos en segundo plano ahora siguen en marcha cuando se aplica una actualización, salvo que reinicie Stella.", "Cuando borras tu memoria, también se eliminan las partes de las respuestas y de los resultados de búsqueda en tu ordenador que la repiten. Por ahora, la tarjeta de una tarea terminada aún puede mostrarla."],
       },
       fr: {
         title: "Gros fichiers et brèves coupures",
@@ -243,7 +243,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Brèves coupures de connexion", text: "Si les serveurs de Stella ont une brève panne, votre message patiente et repart tout seul. Si cela ne suffit pas, vous voyez un message clair, et Arrêter met fin à l’attente." },
           { title: "Gros fichiers dans Drive", text: "Un fichier qui dépasse la limite par fichier de votre forfait reste sur votre ordinateur. Il est maintenant signalé ainsi dans Fichiers, et Stella vous prévient." },
         ],
-        more: ["Si aucun des modèles inclus de Stella n’est disponible là où vous êtes, elle le dit maintenant une seule fois, clairement.", "La plupart des modifications et mises à jour s’appliquent maintenant quelques secondes après la fin des échanges dans le chat. Seules celles qui redémarrent Stella attendent encore 5 minutes sans activité.", "Les commandes en arrière-plan continuent maintenant quand une mise à jour s’applique, sauf si elle redémarre Stella.", "Quand vous effacez votre mémoire, les passages des réponses et des résultats de recherche qui la répètent sur votre ordinateur sont supprimés aussi."],
+        more: ["Si aucun des modèles inclus de Stella n’est disponible là où vous êtes, elle le dit maintenant une seule fois, clairement.", "La plupart des modifications et mises à jour s’appliquent maintenant quelques secondes après la fin des échanges dans le chat. Seules celles qui redémarrent Stella attendent encore 5 minutes sans activité.", "Les commandes en arrière-plan continuent maintenant quand une mise à jour s’applique, sauf si elle redémarre Stella.", "Quand vous effacez votre mémoire, les passages des réponses et des résultats de recherche qui la répètent sur votre ordinateur sont supprimés aussi. Pour l’instant, la carte d’une tâche terminée peut encore l’afficher."],
       },
       de: {
         title: "Große Dateien und kurze Aussetzer",
@@ -252,7 +252,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Kurze Verbindungsprobleme", text: "Wenn Stellas Server kurz ausfallen, wartet deine Nachricht jetzt und geht von selbst weiter. Klappt es trotzdem nicht, siehst du eine klare Meldung, und Stopp beendet das Warten." },
           { title: "Große Dateien in Drive", text: "Eine Datei über dem Dateilimit deines Tarifs bleibt auf deinem Computer. In Dateien ist sie jetzt so gekennzeichnet, und Stella sagt dir Bescheid." },
         ],
-        more: ["Wenn keines von Stellas enthaltenen Modellen an deinem Standort verfügbar ist, sagt sie das jetzt einmal und klar.", "Die meisten Änderungen und Updates werden jetzt wenige Sekunden aktiv, nachdem es im Chat ruhig geworden ist. Nur solche, die Stella neu starten, warten weiterhin 5 Minuten ohne Eingabe.", "Befehle im Hintergrund laufen jetzt weiter, wenn ein Update aktiv wird, außer es startet Stella neu.", "Wenn du deine Erinnerung löschst, werden auf deinem Computer auch die Stellen in Antworten und Suchergebnissen entfernt, die sie wiederholen."],
+        more: ["Wenn keines von Stellas enthaltenen Modellen an deinem Standort verfügbar ist, sagt sie das jetzt einmal und klar.", "Die meisten Änderungen und Updates werden jetzt wenige Sekunden aktiv, nachdem es im Chat ruhig geworden ist. Nur solche, die Stella neu starten, warten weiterhin 5 Minuten ohne Eingabe.", "Befehle im Hintergrund laufen jetzt weiter, wenn ein Update aktiv wird, außer es startet Stella neu.", "Wenn du deine Erinnerung löschst, werden auf deinem Computer auch die Stellen in Antworten und Suchergebnissen entfernt, die sie wiederholen. Die Karte einer abgeschlossenen Aufgabe kann sie vorerst noch zeigen."],
       },
       it: {
         title: "File grandi e brevi interruzioni",
@@ -261,7 +261,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Brevi interruzioni di connessione", text: "Se i server di Stella si fermano per un momento, il tuo messaggio ora aspetta e prosegue da solo. Se non basta, vedi un messaggio chiaro, e Interrompi mette fine all’attesa." },
           { title: "File grandi in Drive", text: "Un file oltre il limite per file del tuo piano resta sul tuo computer. Ora in File è segnalato così, e Stella ti avvisa." },
         ],
-        more: ["Se nessuno dei modelli inclusi di Stella è disponibile dove ti trovi, ora te lo dice una volta sola e con chiarezza.", "La maggior parte delle modifiche e degli aggiornamenti ora entra in vigore pochi secondi dopo che la chat è tranquilla. Solo quelli che riavviano Stella aspettano ancora 5 minuti senza attività.", "I comandi in background ora continuano quando entra in vigore un aggiornamento, a meno che non riavvii Stella.", "Quando cancelli la tua memoria, vengono rimosse anche le parti delle risposte e dei risultati di ricerca sul tuo computer che la ripetono."],
+        more: ["Se nessuno dei modelli inclusi di Stella è disponibile dove ti trovi, ora te lo dice una volta sola e con chiarezza.", "La maggior parte delle modifiche e degli aggiornamenti ora entra in vigore pochi secondi dopo che la chat è tranquilla. Solo quelli che riavviano Stella aspettano ancora 5 minuti senza attività.", "I comandi in background ora continuano quando entra in vigore un aggiornamento, a meno che non riavvii Stella.", "Quando cancelli la tua memoria, vengono rimosse anche le parti delle risposte e dei risultati di ricerca sul tuo computer che la ripetono. Per ora, la scheda di un’attività completata può ancora mostrarla."],
       },
       pt: {
         title: "Arquivos grandes e quedas rápidas",
@@ -270,7 +270,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Quedas rápidas de conexão", text: "Se os servidores da Stella falharem por um momento, sua mensagem agora espera e segue sozinha. Se ainda assim não der, você vê uma mensagem clara, e Parar encerra a espera." },
           { title: "Arquivos grandes no Drive", text: "Um arquivo acima do limite por arquivo do seu plano fica no seu computador. Agora ele aparece marcado assim em Arquivos, e a Stella avisa você." },
         ],
-        more: ["Se nenhum dos modelos incluídos da Stella estiver disponível onde você está, ela agora diz isso uma única vez, com clareza.", "A maioria das mudanças e atualizações agora entra alguns segundos depois que o chat fica quieto. Só as que reiniciam a Stella ainda esperam 5 minutos sem atividade.", "Os comandos em segundo plano agora continuam rodando quando uma atualização entra, a menos que ela reinicie a Stella.", "Quando você apaga sua memória, as partes das respostas e dos resultados de busca no seu computador que a repetem também são removidas."],
+        more: ["Se nenhum dos modelos incluídos da Stella estiver disponível onde você está, ela agora diz isso uma única vez, com clareza.", "A maioria das mudanças e atualizações agora entra alguns segundos depois que o chat fica quieto. Só as que reiniciam a Stella ainda esperam 5 minutos sem atividade.", "Os comandos em segundo plano agora continuam rodando quando uma atualização entra, a menos que ela reinicie a Stella.", "Quando você apaga sua memória, as partes das respostas e dos resultados de busca no seu computador que a repetem também são removidas. Por enquanto, o cartão de uma tarefa concluída ainda pode mostrá-la."],
       },
       nl: {
         title: "Grote bestanden en korte storingen",
@@ -279,7 +279,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Korte verbindingsproblemen", text: "Als de servers van Stella even uitvallen, wacht je bericht nu en gaat het vanzelf verder. Lukt het dan nog niet, dan zie je één duidelijke melding, en met Stop beëindig je het wachten." },
           { title: "Grote bestanden in Drive", text: "Een bestand boven de limiet per bestand van je abonnement blijft op je computer. In Bestanden is dat nu duidelijk gemarkeerd, en Stella laat het je weten." },
         ],
-        more: ["Als geen van de inbegrepen modellen van Stella beschikbaar is waar je bent, zegt ze dat nu één keer, duidelijk.", "De meeste wijzigingen en updates gaan nu in een paar seconden nadat het stil is in de chat. Alleen updates die Stella opnieuw starten, wachten nog op 5 minuten zonder invoer.", "Opdrachten op de achtergrond lopen nu door als een update ingaat, tenzij die Stella opnieuw start.", "Als je je geheugen wist, worden ook de delen van antwoorden en zoekresultaten op je computer verwijderd die het herhalen."],
+        more: ["Als geen van de inbegrepen modellen van Stella beschikbaar is waar je bent, zegt ze dat nu één keer, duidelijk.", "De meeste wijzigingen en updates gaan nu in een paar seconden nadat het stil is in de chat. Alleen updates die Stella opnieuw starten, wachten nog op 5 minuten zonder invoer.", "Opdrachten op de achtergrond lopen nu door als een update ingaat, tenzij die Stella opnieuw start.", "Als je je geheugen wist, worden ook de delen van antwoorden en zoekresultaten op je computer verwijderd die het herhalen. De kaart van een voltooide taak kan het voorlopig nog tonen."],
       },
       ru: {
         title: "Большие файлы и короткие сбои",
@@ -288,7 +288,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Короткие сбои связи", text: "Если серверы Stella ненадолго недоступны, ваше сообщение теперь ждёт и отправляется само. Если и это не помогло, вы увидите одно понятное сообщение, а кнопка остановки прервёт ожидание." },
           { title: "Большие файлы в Drive", text: "Файл, превышающий лимит вашего тарифа на один файл, остаётся на вашем компьютере. Теперь в разделе файлов это отмечено, и Stella сообщает вам об этом." },
         ],
-        more: ["Если ни одна из включённых моделей Stella недоступна там, где вы находитесь, теперь она говорит об этом один раз и ясно.", "Большинство изменений и обновлений теперь применяется через несколько секунд после того, как чат затихает. Только те, что перезапускают Stella, по-прежнему ждут 5 минут без действий.", "Команды в фоне теперь продолжают работать, когда применяется обновление, если только оно не перезапускает Stella.", "Когда вы стираете память, на вашем компьютере удаляются и те части ответов и результатов поиска, которые её повторяют."],
+        more: ["Если ни одна из включённых моделей Stella недоступна там, где вы находитесь, теперь она говорит об этом один раз и ясно.", "Большинство изменений и обновлений теперь применяется через несколько секунд после того, как чат затихает. Только те, что перезапускают Stella, по-прежнему ждут 5 минут без действий.", "Команды в фоне теперь продолжают работать, когда применяется обновление, если только оно не перезапускает Stella.", "Когда вы стираете память, на вашем компьютере удаляются и те части ответов и результатов поиска, которые её повторяют. Карточка завершённой задачи пока ещё может её показывать."],
       },
       ja: {
         title: "大きなファイルと短い接続障害",
@@ -297,7 +297,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "短い接続障害", text: "Stella のサーバーが一時的に止まっても、メッセージは待機して自動的に続行されます。それでもつながらない場合は、わかりやすいメッセージが 1 つ表示され、停止を押すと待機を終了できます。" },
           { title: "Drive の大きなファイル", text: "プランの 1 ファイルあたりの上限を超えるファイルは、お使いのコンピューターに残ります。ファイル一覧でそのように表示され、Stella がお知らせします。" },
         ],
-        more: ["お住まいの地域で Stella に含まれるモデルがどれも使えない場合、一度だけはっきりお伝えするようになりました。", "ほとんどの変更とアップデートは、チャットが落ち着いてから数秒で反映されるようになりました。Stella の再起動が必要なものだけは、これまでどおり 5 分間操作がないときに反映されます。", "バックグラウンドで実行中のコマンドは、アップデートが反映されてもそのまま続くようになりました（Stella が再起動する場合を除く）。", "メモリを消去すると、このコンピュータ上の返信や検索結果のうち、その内容を繰り返している部分も削除されるようになりました。"],
+        more: ["お住まいの地域で Stella に含まれるモデルがどれも使えない場合、一度だけはっきりお伝えするようになりました。", "ほとんどの変更とアップデートは、チャットが落ち着いてから数秒で反映されるようになりました。Stella の再起動が必要なものだけは、これまでどおり 5 分間操作がないときに反映されます。", "バックグラウンドで実行中のコマンドは、アップデートが反映されてもそのまま続くようになりました（Stella が再起動する場合を除く）。", "メモリを消去すると、このコンピュータ上の返信や検索結果のうち、その内容を繰り返している部分も削除されるようになりました。ただし今のところ、完了したタスクのカードにはまだ表示されることがあります。"],
       },
       "zh-Hans": {
         title: "大文件和短暂断线",
@@ -306,7 +306,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "短暂的连接问题", text: "如果 Stella 的服务器短暂中断，你的消息现在会等待并自动继续。如果仍然不行，你会看到一条清楚的提示，按停止即可结束等待。" },
           { title: "Drive 中的大文件", text: "超过套餐单个文件上限的文件会留在你的电脑上。现在“文件”中会这样标出，Stella 也会告诉你。" },
         ],
-        more: ["如果 Stella 自带的模型在你所在的地区都不可用，她现在只会清楚地说明一次。", "大多数更改和更新现在会在聊天安静下来几秒后生效。只有需要重启 Stella 的更新仍会等到 5 分钟无操作。", "更新生效时，后台运行的命令现在会继续运行，除非更新需要重启 Stella。", "清除记忆时，你电脑上的回复和搜索结果中重复这些记忆的部分现在也会一并删除。"],
+        more: ["如果 Stella 自带的模型在你所在的地区都不可用，她现在只会清楚地说明一次。", "大多数更改和更新现在会在聊天安静下来几秒后生效。只有需要重启 Stella 的更新仍会等到 5 分钟无操作。", "更新生效时，后台运行的命令现在会继续运行，除非更新需要重启 Stella。", "清除记忆时，你电脑上的回复和搜索结果中重复这些记忆的部分现在也会一并删除。不过，已完成任务的卡片目前仍可能显示这些内容。"],
       },
       "zh-Hant": {
         title: "大型檔案和短暫斷線",
@@ -315,7 +315,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "短暫的連線問題", text: "如果 Stella 的伺服器短暫中斷，你的訊息現在會等待並自動繼續。如果仍然不行，你會看到一則清楚的提示，按停止即可結束等待。" },
           { title: "Drive 中的大型檔案", text: "超過方案單一檔案上限的檔案會留在你的電腦上。現在「檔案」中會這樣標示，Stella 也會告訴你。" },
         ],
-        more: ["如果 Stella 內含的模型在你所在的地區都無法使用，她現在只會清楚地說明一次。", "大多數變更和更新現在會在聊天安靜下來幾秒後生效。只有需要重新啟動 Stella 的更新仍會等到 5 分鐘無操作。", "更新生效時，在背景執行的指令現在會繼續執行，除非更新需要重新啟動 Stella。", "清除記憶時，你電腦上的回覆和搜尋結果中重複這些記憶的部分現在也會一併刪除。"],
+        more: ["如果 Stella 內含的模型在你所在的地區都無法使用，她現在只會清楚地說明一次。", "大多數變更和更新現在會在聊天安靜下來幾秒後生效。只有需要重新啟動 Stella 的更新仍會等到 5 分鐘無操作。", "更新生效時，在背景執行的指令現在會繼續執行，除非更新需要重新啟動 Stella。", "清除記憶時，你電腦上的回覆和搜尋結果中重複這些記憶的部分現在也會一併刪除。不過，已完成任務的卡片目前仍可能顯示這些內容。"],
       },
       ko: {
         title: "큰 파일과 짧은 연결 끊김",
@@ -324,7 +324,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "짧은 연결 문제", text: "Stella 서버가 잠시 중단되면 이제 메시지가 기다렸다가 저절로 이어집니다. 그래도 안 되면 분명한 안내가 하나 표시되고, 중지를 누르면 기다림이 끝납니다." },
           { title: "Drive의 큰 파일", text: "요금제의 파일당 한도를 넘는 파일은 사용자의 컴퓨터에 남습니다. 이제 파일 목록에 그렇게 표시되고 Stella가 알려 줍니다." },
         ],
-        more: ["현재 위치에서 Stella에 포함된 모델을 모두 사용할 수 없으면 이제 한 번만 분명하게 알려 줍니다.", "대부분의 변경 사항과 업데이트는 이제 채팅이 조용해지고 몇 초 뒤에 적용됩니다. Stella를 다시 시작하는 업데이트만 계속 5분 동안 입력이 없을 때까지 기다립니다.", "이제 업데이트가 적용되어도 백그라운드에서 실행 중인 명령은 계속 실행됩니다. Stella를 다시 시작하는 업데이트는 예외입니다.", "메모리를 지우면 컴퓨터에 있는 답변과 검색 결과에서 그 내용을 반복하는 부분도 함께 삭제됩니다."],
+        more: ["현재 위치에서 Stella에 포함된 모델을 모두 사용할 수 없으면 이제 한 번만 분명하게 알려 줍니다.", "대부분의 변경 사항과 업데이트는 이제 채팅이 조용해지고 몇 초 뒤에 적용됩니다. Stella를 다시 시작하는 업데이트만 계속 5분 동안 입력이 없을 때까지 기다립니다.", "이제 업데이트가 적용되어도 백그라운드에서 실행 중인 명령은 계속 실행됩니다. Stella를 다시 시작하는 업데이트는 예외입니다.", "메모리를 지우면 컴퓨터에 있는 답변과 검색 결과에서 그 내용을 반복하는 부분도 함께 삭제됩니다. 다만 완료된 작업의 카드에는 당분간 그 내용이 계속 보일 수 있습니다."],
       },
       pl: {
         title: "Duże pliki i krótkie przerwy",
@@ -333,7 +333,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Krótkie problemy z połączeniem", text: "Gdy serwery Stelli na chwilę przestają działać, Twoja wiadomość czeka i rusza dalej sama. Jeśli to nie pomoże, zobaczysz jeden jasny komunikat, a Zatrzymaj kończy czekanie." },
           { title: "Duże pliki w Drive", text: "Plik przekraczający limit na plik w Twoim planie zostaje na Twoim komputerze. Teraz jest tak oznaczony w Plikach, a Stella Cię o tym informuje." },
         ],
-        more: ["Jeśli żaden z modeli dołączonych do Stelli nie jest dostępny tam, gdzie jesteś, Stella mówi o tym teraz raz i jasno.", "Większość zmian i aktualizacji działa teraz kilka sekund po tym, jak czat ucichnie. Tylko te, które uruchamiają Stellę ponownie, nadal czekają na 5 minut bez aktywności.", "Polecenia działające w tle trwają teraz dalej, gdy wchodzi aktualizacja, chyba że uruchamia ona Stellę ponownie.", "Gdy wymazujesz pamięć, z odpowiedzi i wyników wyszukiwania na Twoim komputerze znikają też fragmenty, które ją powtarzają."],
+        more: ["Jeśli żaden z modeli dołączonych do Stelli nie jest dostępny tam, gdzie jesteś, Stella mówi o tym teraz raz i jasno.", "Większość zmian i aktualizacji działa teraz kilka sekund po tym, jak czat ucichnie. Tylko te, które uruchamiają Stellę ponownie, nadal czekają na 5 minut bez aktywności.", "Polecenia działające w tle trwają teraz dalej, gdy wchodzi aktualizacja, chyba że uruchamia ona Stellę ponownie.", "Gdy wymazujesz pamięć, z odpowiedzi i wyników wyszukiwania na Twoim komputerze znikają też fragmenty, które ją powtarzają. Karta ukończonego zadania na razie może ją jeszcze pokazywać."],
       },
       sv: {
         title: "Stora filer och korta avbrott",
@@ -342,7 +342,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Korta anslutningsproblem", text: "Om Stellas servrar ligger nere en kort stund väntar ditt meddelande nu och fortsätter av sig självt. Går det ändå inte ser du ett tydligt meddelande, och Stoppa avslutar väntan." },
           { title: "Stora filer i Drive", text: "En fil som är över din plans gräns per fil stannar på din dator. Det visas nu tydligt i Filer, och Stella säger till." },
         ],
-        more: ["Om ingen av Stellas inkluderade modeller är tillgänglig där du är säger hon det nu en gång, tydligt.", "De flesta ändringar och uppdateringar börjar nu gälla några sekunder efter att chatten blivit tyst. Bara de som startar om Stella väntar fortfarande på 5 minuter utan aktivitet.", "Kommandon som körs i bakgrunden fortsätter nu när en uppdatering börjar gälla, om den inte startar om Stella.", "När du raderar ditt minne tas även de delar av svar och sökresultat på din dator bort som upprepar det."],
+        more: ["Om ingen av Stellas inkluderade modeller är tillgänglig där du är säger hon det nu en gång, tydligt.", "De flesta ändringar och uppdateringar börjar nu gälla några sekunder efter att chatten blivit tyst. Bara de som startar om Stella väntar fortfarande på 5 minuter utan aktivitet.", "Kommandon som körs i bakgrunden fortsätter nu när en uppdatering börjar gälla, om den inte startar om Stella.", "När du raderar ditt minne tas även de delar av svar och sökresultat på din dator bort som upprepar det. Kortet för en avslutad uppgift kan tills vidare fortfarande visa det."],
       },
       nb: {
         title: "Store filer og korte brudd",
@@ -351,7 +351,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Korte tilkoblingsproblemer", text: "Hvis Stellas servere er nede en kort stund, venter meldingen din nå og fortsetter av seg selv. Går det likevel ikke, ser du én tydelig melding, og Stopp avslutter ventingen." },
           { title: "Store filer i Drive", text: "En fil over grensen per fil i abonnementet ditt blir på datamaskinen din. Det vises nå tydelig i Filer, og Stella sier fra." },
         ],
-        more: ["Hvis ingen av Stellas inkluderte modeller er tilgjengelige der du er, sier hun det nå én gang, tydelig.", "De fleste endringer og oppdateringer trer nå i kraft noen sekunder etter at chatten er blitt stille. Bare de som starter Stella på nytt, venter fortsatt på 5 minutter uten aktivitet.", "Kommandoer som kjører i bakgrunnen, fortsetter nå når en oppdatering trer i kraft, med mindre den starter Stella på nytt.", "Når du sletter minnet ditt, fjernes også de delene av svar og søkeresultater på datamaskinen din som gjentar det."],
+        more: ["Hvis ingen av Stellas inkluderte modeller er tilgjengelige der du er, sier hun det nå én gang, tydelig.", "De fleste endringer og oppdateringer trer nå i kraft noen sekunder etter at chatten er blitt stille. Bare de som starter Stella på nytt, venter fortsatt på 5 minutter uten aktivitet.", "Kommandoer som kjører i bakgrunnen, fortsetter nå når en oppdatering trer i kraft, med mindre den starter Stella på nytt.", "Når du sletter minnet ditt, fjernes også de delene av svar og søkeresultater på datamaskinen din som gjentar det. Kortet for en fullført oppgave kan foreløpig fortsatt vise det."],
       },
       da: {
         title: "Store filer og korte afbrydelser",
@@ -360,7 +360,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Korte forbindelsesproblemer", text: "Hvis Stellas servere er nede et øjeblik, venter din besked nu og fortsætter af sig selv. Lykkes det stadig ikke, ser du én tydelig besked, og Stop afslutter ventetiden." },
           { title: "Store filer i Drive", text: "En fil over grænsen pr. fil i dit abonnement bliver på din computer. Det vises nu tydeligt i Filer, og Stella siger til." },
         ],
-        more: ["Hvis ingen af Stellas inkluderede modeller er tilgængelige, hvor du er, siger hun det nu én gang, tydeligt.", "De fleste ændringer og opdateringer træder nu i kraft få sekunder efter, at chatten er blevet stille. Kun dem, der genstarter Stella, venter stadig på 5 minutter uden aktivitet.", "Kommandoer, der kører i baggrunden, fortsætter nu, når en opdatering træder i kraft, medmindre den genstarter Stella.", "Når du sletter din hukommelse, fjernes også de dele af svar og søgeresultater på din computer, der gentager den."],
+        more: ["Hvis ingen af Stellas inkluderede modeller er tilgængelige, hvor du er, siger hun det nu én gang, tydeligt.", "De fleste ændringer og opdateringer træder nu i kraft få sekunder efter, at chatten er blevet stille. Kun dem, der genstarter Stella, venter stadig på 5 minutter uden aktivitet.", "Kommandoer, der kører i baggrunden, fortsætter nu, når en opdatering træder i kraft, medmindre den genstarter Stella.", "Når du sletter din hukommelse, fjernes også de dele af svar og søgeresultater på din computer, der gentager den. Kortet for en afsluttet opgave kan indtil videre stadig vise den."],
       },
       fi: {
         title: "Suuret tiedostot ja lyhyet katkot",
@@ -369,7 +369,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Lyhyet yhteyskatkot", text: "Jos Stellan palvelimet ovat hetken poissa käytöstä, viestisi odottaa ja jatkaa itsestään. Jos sekään ei auta, näet yhden selkeän viestin, ja Pysäytä lopettaa odotuksen." },
           { title: "Suuret tiedostot Drivessa", text: "Tilauksesi tiedostokohtaisen rajan ylittävä tiedosto pysyy tietokoneellasi. Se on nyt merkitty niin Tiedostoissa, ja Stella kertoo siitä." },
         ],
-        more: ["Jos mikään Stellan mukana tulevista malleista ei ole käytettävissä siellä, missä olet, hän kertoo sen nyt kerran ja selvästi.", "Useimmat muutokset ja päivitykset tulevat nyt voimaan muutaman sekunnin kuluttua siitä, kun keskustelu hiljenee. Vain Stellan uudelleen käynnistävät odottavat yhä 5 minuuttia ilman toimintaa.", "Taustalla käynnissä olevat komennot jatkuvat nyt, kun päivitys tulee voimaan, ellei se käynnistä Stellaa uudelleen.", "Kun poistat muistisi, tietokoneeltasi poistetaan myös ne vastausten ja hakutulosten osat, jotka toistavat sitä."],
+        more: ["Jos mikään Stellan mukana tulevista malleista ei ole käytettävissä siellä, missä olet, hän kertoo sen nyt kerran ja selvästi.", "Useimmat muutokset ja päivitykset tulevat nyt voimaan muutaman sekunnin kuluttua siitä, kun keskustelu hiljenee. Vain Stellan uudelleen käynnistävät odottavat yhä 5 minuuttia ilman toimintaa.", "Taustalla käynnissä olevat komennot jatkuvat nyt, kun päivitys tulee voimaan, ellei se käynnistä Stellaa uudelleen.", "Kun poistat muistisi, tietokoneeltasi poistetaan myös ne vastausten ja hakutulosten osat, jotka toistavat sitä. Valmiin tehtävän kortti voi toistaiseksi vielä näyttää sen."],
       },
       cs: {
         title: "Velké soubory a krátké výpadky",
@@ -378,7 +378,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Krátké potíže s připojením", text: "Když servery Stelly na chvíli vypadnou, vaše zpráva teď počká a pokračuje sama. Pokud to ani tak nejde, uvidíte jednu jasnou zprávu a tlačítko Zastavit čekání ukončí." },
           { title: "Velké soubory v Drive", text: "Soubor nad limitem na soubor ve vašem tarifu zůstává na vašem počítači. V Souborech je to teď vyznačené a Stella vám to řekne." },
         ],
-        more: ["Pokud tam, kde jste, není dostupný žádný z modelů zahrnutých ve Stelle, řekne to teď jednou a jasně.", "Většina změn a aktualizací se teď projeví pár sekund poté, co se chat uklidní. Jen ty, které Stellu restartují, dál čekají na 5 minut bez aktivity.", "Příkazy běžící na pozadí teď pokračují, i když se projeví aktualizace, pokud Stellu nerestartuje.", "Když vymažete svou paměť, odstraní se i ty části odpovědí a výsledků hledání ve vašem počítači, které ji opakují."],
+        more: ["Pokud tam, kde jste, není dostupný žádný z modelů zahrnutých ve Stelle, řekne to teď jednou a jasně.", "Většina změn a aktualizací se teď projeví pár sekund poté, co se chat uklidní. Jen ty, které Stellu restartují, dál čekají na 5 minut bez aktivity.", "Příkazy běžící na pozadí teď pokračují, i když se projeví aktualizace, pokud Stellu nerestartuje.", "Když vymažete svou paměť, odstraní se i ty části odpovědí a výsledků hledání ve vašem počítači, které ji opakují. Karta dokončeného úkolu ji zatím může stále zobrazovat."],
       },
       el: {
         title: "Μεγάλα αρχεία και σύντομες διακοπές",
@@ -387,7 +387,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Σύντομα προβλήματα σύνδεσης", text: "Αν οι διακομιστές της Stella πέσουν για λίγο, το μήνυμά σου πλέον περιμένει και συνεχίζει μόνο του. Αν και πάλι δεν γίνεται, βλέπεις ένα καθαρό μήνυμα, και η Διακοπή τερματίζει την αναμονή." },
           { title: "Μεγάλα αρχεία στο Drive", text: "Ένα αρχείο πάνω από το όριο ανά αρχείο του πλάνου σου μένει στον υπολογιστή σου. Τώρα επισημαίνεται έτσι στα Αρχεία και η Stella σε ενημερώνει." },
         ],
-        more: ["Αν κανένα από τα μοντέλα που περιλαμβάνει η Stella δεν είναι διαθέσιμο εκεί που βρίσκεσαι, πλέον το λέει μία φορά και καθαρά.", "Οι περισσότερες αλλαγές και ενημερώσεις εφαρμόζονται πλέον λίγα δευτερόλεπτα αφού ησυχάσει η συνομιλία. Μόνο όσες επανεκκινούν τη Stella περιμένουν ακόμη 5 λεπτά χωρίς δραστηριότητα.", "Οι εντολές που εκτελούνται στο παρασκήνιο συνεχίζουν πλέον όταν εφαρμόζεται μια ενημέρωση, εκτός αν επανεκκινεί τη Stella.", "Όταν διαγράφεις τη μνήμη σου, αφαιρούνται και τα σημεία των απαντήσεων και των αποτελεσμάτων αναζήτησης στον υπολογιστή σου που την επαναλαμβάνουν."],
+        more: ["Αν κανένα από τα μοντέλα που περιλαμβάνει η Stella δεν είναι διαθέσιμο εκεί που βρίσκεσαι, πλέον το λέει μία φορά και καθαρά.", "Οι περισσότερες αλλαγές και ενημερώσεις εφαρμόζονται πλέον λίγα δευτερόλεπτα αφού ησυχάσει η συνομιλία. Μόνο όσες επανεκκινούν τη Stella περιμένουν ακόμη 5 λεπτά χωρίς δραστηριότητα.", "Οι εντολές που εκτελούνται στο παρασκήνιο συνεχίζουν πλέον όταν εφαρμόζεται μια ενημέρωση, εκτός αν επανεκκινεί τη Stella.", "Όταν διαγράφεις τη μνήμη σου, αφαιρούνται και τα σημεία των απαντήσεων και των αποτελεσμάτων αναζήτησης στον υπολογιστή σου που την επαναλαμβάνουν. Προς το παρόν, η κάρτα μιας ολοκληρωμένης εργασίας μπορεί ακόμη να την εμφανίζει."],
       },
       tr: {
         title: "Büyük dosyalar ve kısa kesintiler",
@@ -396,7 +396,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Kısa bağlantı sorunları", text: "Stella’nın sunucuları kısa süre kesilirse mesajın artık bekliyor ve kendiliğinden devam ediyor. Yine de olmazsa tek ve açık bir mesaj görürsün; Durdur beklemeyi bitirir." },
           { title: "Drive’daki büyük dosyalar", text: "Planının dosya başına sınırını aşan bir dosya bilgisayarında kalır. Artık Dosyalar’da böyle işaretleniyor ve Stella sana haber veriyor." },
         ],
-        more: ["Bulunduğun yerde Stella’ya dahil modellerin hiçbiri kullanılamıyorsa bunu artık bir kez ve açıkça söylüyor.", "Çoğu değişiklik ve güncelleme artık sohbet sessizleştikten birkaç saniye sonra uygulanıyor. Yalnızca Stella’yı yeniden başlatanlar hâlâ 5 dakika işlem yapılmamasını bekliyor.", "Arka planda çalışan komutlar artık bir güncelleme uygulanırken devam ediyor; Stella’yı yeniden başlatan güncellemeler hariç.", "Belleğini sildiğinde, bilgisayarındaki yanıtların ve arama sonuçlarının onu tekrarlayan bölümleri de kaldırılıyor."],
+        more: ["Bulunduğun yerde Stella’ya dahil modellerin hiçbiri kullanılamıyorsa bunu artık bir kez ve açıkça söylüyor.", "Çoğu değişiklik ve güncelleme artık sohbet sessizleştikten birkaç saniye sonra uygulanıyor. Yalnızca Stella’yı yeniden başlatanlar hâlâ 5 dakika işlem yapılmamasını bekliyor.", "Arka planda çalışan komutlar artık bir güncelleme uygulanırken devam ediyor; Stella’yı yeniden başlatan güncellemeler hariç.", "Belleğini sildiğinde, bilgisayarındaki yanıtların ve arama sonuçlarının onu tekrarlayan bölümleri de kaldırılıyor. Tamamlanan bir görevin kartı şimdilik onu göstermeye devam edebilir."],
       },
       ro: {
         title: "Fișiere mari și întreruperi scurte",
@@ -405,7 +405,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Probleme scurte de conexiune", text: "Dacă serverele Stellei cad pentru scurt timp, mesajul tău așteaptă acum și continuă singur. Dacă tot nu merge, vezi un singur mesaj clar, iar Oprește încheie așteptarea." },
           { title: "Fișiere mari în Drive", text: "Un fișier peste limita per fișier a planului tău rămâne pe computerul tău. Acum este marcat așa în Fișiere, iar Stella te anunță." },
         ],
-        more: ["Dacă niciunul dintre modelele incluse ale Stellei nu este disponibil acolo unde te afli, acum îți spune asta o singură dată, clar.", "Majoritatea modificărilor și actualizărilor se aplică acum la câteva secunde după ce se liniștește conversația. Doar cele care repornesc Stella mai așteaptă 5 minute fără activitate.", "Comenzile care rulează în fundal continuă acum când se aplică o actualizare, dacă aceasta nu repornește Stella.", "Când îți ștergi memoria, sunt eliminate și părțile din răspunsuri și din rezultatele căutării de pe computerul tău care o repetă."],
+        more: ["Dacă niciunul dintre modelele incluse ale Stellei nu este disponibil acolo unde te afli, acum îți spune asta o singură dată, clar.", "Majoritatea modificărilor și actualizărilor se aplică acum la câteva secunde după ce se liniștește conversația. Doar cele care repornesc Stella mai așteaptă 5 minute fără activitate.", "Comenzile care rulează în fundal continuă acum când se aplică o actualizare, dacă aceasta nu repornește Stella.", "Când îți ștergi memoria, sunt eliminate și părțile din răspunsuri și din rezultatele căutării de pe computerul tău care o repetă. Deocamdată, cardul unei sarcini încheiate o poate afișa în continuare."],
       },
       hu: {
         title: "Nagy fájlok és rövid kimaradások",
@@ -414,7 +414,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Rövid kapcsolati hibák", text: "Ha a Stella szerverei rövid időre kiesnek, az üzeneted mostantól vár, és magától folytatódik. Ha így sem megy, egyetlen világos üzenetet látsz, a Leállítás pedig véget vet a várakozásnak." },
           { title: "Nagy fájlok a Drive-ban", text: "A csomagod fájlonkénti korlátját meghaladó fájl a számítógépeden marad. Ezt mostantól a Fájlok is jelzi, és a Stella is szól róla." },
         ],
-        more: ["Ha ott, ahol vagy, a Stella egyik beépített modellje sem érhető el, ezt mostantól egyszer, világosan közli.", "A legtöbb módosítás és frissítés mostantól néhány másodperccel azután lép életbe, hogy elcsendesedik a csevegés. Csak azok várnak továbbra is 5 perc tétlenségre, amelyek újraindítják Stellát.", "A háttérben futó parancsok mostantól tovább futnak, amikor életbe lép egy frissítés, kivéve, ha az újraindítja Stellát.", "Amikor törlöd a memóriádat, a számítógépeden lévő válaszok és keresési találatok azt ismétlő részei is törlődnek."],
+        more: ["Ha ott, ahol vagy, a Stella egyik beépített modellje sem érhető el, ezt mostantól egyszer, világosan közli.", "A legtöbb módosítás és frissítés mostantól néhány másodperccel azután lép életbe, hogy elcsendesedik a csevegés. Csak azok várnak továbbra is 5 perc tétlenségre, amelyek újraindítják Stellát.", "A háttérben futó parancsok mostantól tovább futnak, amikor életbe lép egy frissítés, kivéve, ha az újraindítja Stellát.", "Amikor törlöd a memóriádat, a számítógépeden lévő válaszok és keresési találatok azt ismétlő részei is törlődnek. Egy befejezett feladat kártyája egyelőre még megjelenítheti."],
       },
       ar: {
         title: "الملفات الكبيرة والانقطاعات القصيرة",
@@ -423,7 +423,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "مشكلات الاتصال القصيرة", text: "إذا توقفت خوادم Stella لفترة وجيزة، تنتظر رسالتك الآن وتكمل من تلقاء نفسها. وإذا لم ينجح ذلك، ترى رسالة واحدة واضحة، ويُنهي زر الإيقاف الانتظار." },
           { title: "الملفات الكبيرة في Drive", text: "الملف الذي يتجاوز الحد المسموح به لكل ملف في خطتك يبقى على حاسوبك. يظهر ذلك الآن بعلامة في الملفات، وتخبرك Stella به." },
         ],
-        more: ["إذا لم يكن أي من نماذج Stella المضمّنة متاحًا في مكانك، فإنها تقول ذلك الآن مرة واحدة وبوضوح.", "تُطبَّق معظم التغييرات والتحديثات الآن بعد ثوانٍ من هدوء الدردشة. وحدها التي تعيد تشغيل Stella ما زالت تنتظر 5 دقائق دون نشاط.", "تستمر الآن الأوامر التي تعمل في الخلفية عند تطبيق تحديث، ما لم يُعِد تشغيل Stella.", "عندما تمحو ذاكرتك، تُزال أيضًا الأجزاء التي تكررها من الردود ونتائج البحث على جهازك."],
+        more: ["إذا لم يكن أي من نماذج Stella المضمّنة متاحًا في مكانك، فإنها تقول ذلك الآن مرة واحدة وبوضوح.", "تُطبَّق معظم التغييرات والتحديثات الآن بعد ثوانٍ من هدوء الدردشة. وحدها التي تعيد تشغيل Stella ما زالت تنتظر 5 دقائق دون نشاط.", "تستمر الآن الأوامر التي تعمل في الخلفية عند تطبيق تحديث، ما لم يُعِد تشغيل Stella.", "عندما تمحو ذاكرتك، تُزال أيضًا الأجزاء التي تكررها من الردود ونتائج البحث على جهازك. قد تظل بطاقة المهمة المنتهية تعرضها في الوقت الحالي."],
       },
       he: {
         title: "קבצים גדולים ותקלות קצרות",
@@ -432,7 +432,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "תקלות חיבור קצרות", text: "אם השרתים של Stella נופלים לרגע, ההודעה שלך ממתינה עכשיו וממשיכה מעצמה. אם גם זה לא עוזר, מופיעה הודעה אחת ברורה, ועצירה מסיימת את ההמתנה." },
           { title: "קבצים גדולים ב-Drive", text: "קובץ שחורג מהמגבלה לקובץ בתוכנית שלך נשאר במחשב שלך. עכשיו הוא מסומן כך בקבצים, ו-Stella מודיעה לך." },
         ],
-        more: ["אם אף אחד מהמודלים הכלולים ב-Stella לא זמין במקום שבו אתם נמצאים, היא אומרת זאת עכשיו פעם אחת ובבירור.", "רוב השינויים והעדכונים נכנסים עכשיו לתוקף כמה שניות אחרי שהצ׳אט נרגע. רק אלה שמפעילים את Stella מחדש עדיין מחכים ל־5 דקות ללא פעילות.", "פקודות שרצות ברקע ממשיכות עכשיו כשעדכון נכנס לתוקף, אלא אם הוא מפעיל את Stella מחדש.", "כשמוחקים את הזיכרון, מוסרים גם החלקים שחוזרים עליו בתשובות ובתוצאות החיפוש שבמחשב."],
+        more: ["אם אף אחד מהמודלים הכלולים ב-Stella לא זמין במקום שבו אתם נמצאים, היא אומרת זאת עכשיו פעם אחת ובבירור.", "רוב השינויים והעדכונים נכנסים עכשיו לתוקף כמה שניות אחרי שהצ׳אט נרגע. רק אלה שמפעילים את Stella מחדש עדיין מחכים ל־5 דקות ללא פעילות.", "פקודות שרצות ברקע ממשיכות עכשיו כשעדכון נכנס לתוקף, אלא אם הוא מפעיל את Stella מחדש.", "כשמוחקים את הזיכרון, מוסרים גם החלקים שחוזרים עליו בתשובות ובתוצאות החיפוש שבמחשב. בינתיים, הכרטיס של משימה שהסתיימה עדיין עשוי להציג אותו."],
       },
       hi: {
         title: "बड़ी फ़ाइलें और छोटी रुकावटें",
@@ -441,7 +441,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "कनेक्शन की छोटी रुकावटें", text: "अगर Stella के सर्वर थोड़ी देर के लिए बंद हों, तो आपका मैसेज अब इंतज़ार करता है और अपने आप आगे बढ़ता है। फिर भी न हो, तो आपको एक साफ़ संदेश दिखता है, और रोकें दबाने से इंतज़ार खत्म हो जाता है।" },
           { title: "Drive में बड़ी फ़ाइलें", text: "आपके प्लान की प्रति फ़ाइल सीमा से बड़ी फ़ाइल आपके कंप्यूटर पर ही रहती है। अब फ़ाइलों में यह साफ़ दिखता है और Stella आपको बताती है।" },
         ],
-        more: ["अगर आप जहाँ हैं वहाँ Stella में शामिल कोई भी मॉडल उपलब्ध नहीं है, तो वह अब यह एक ही बार और साफ़ बताती है।", "ज़्यादातर बदलाव और अपडेट अब चैट शांत होने के कुछ सेकंड बाद लागू हो जाते हैं। सिर्फ़ वे जो Stella को फिर से शुरू करते हैं, अब भी 5 मिनट तक कोई गतिविधि न होने का इंतज़ार करते हैं।", "अब कोई अपडेट लागू होने पर बैकग्राउंड में चल रहे कमांड चलते रहते हैं, बशर्ते अपडेट Stella को फिर से शुरू न करे।", "जब आप अपनी मेमोरी मिटाते हैं, तो आपके कंप्यूटर पर जवाबों और खोज नतीजों के वे हिस्से भी हटा दिए जाते हैं जो उसे दोहराते हैं।"],
+        more: ["अगर आप जहाँ हैं वहाँ Stella में शामिल कोई भी मॉडल उपलब्ध नहीं है, तो वह अब यह एक ही बार और साफ़ बताती है।", "ज़्यादातर बदलाव और अपडेट अब चैट शांत होने के कुछ सेकंड बाद लागू हो जाते हैं। सिर्फ़ वे जो Stella को फिर से शुरू करते हैं, अब भी 5 मिनट तक कोई गतिविधि न होने का इंतज़ार करते हैं।", "अब कोई अपडेट लागू होने पर बैकग्राउंड में चल रहे कमांड चलते रहते हैं, बशर्ते अपडेट Stella को फिर से शुरू न करे।", "जब आप अपनी मेमोरी मिटाते हैं, तो आपके कंप्यूटर पर जवाबों और खोज नतीजों के वे हिस्से भी हटा दिए जाते हैं जो उसे दोहराते हैं। फ़िलहाल, पूरे हो चुके किसी काम के कार्ड पर वह अब भी दिख सकती है।"],
       },
       id: {
         title: "File besar dan gangguan singkat",
@@ -450,7 +450,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Gangguan koneksi singkat", text: "Jika server Stella terganggu sebentar, pesanmu kini menunggu dan lanjut dengan sendirinya. Jika tetap tidak bisa, kamu melihat satu pesan yang jelas, dan Hentikan mengakhiri penantian." },
           { title: "File besar di Drive", text: "File yang melebihi batas per file paketmu tetap berada di komputermu. Kini file itu ditandai begitu di File, dan Stella memberi tahu kamu." },
         ],
-        more: ["Jika tidak ada model bawaan Stella yang tersedia di tempatmu, kini ia mengatakannya sekali saja dengan jelas.", "Sebagian besar perubahan dan pembaruan kini berlaku beberapa detik setelah obrolan tenang. Hanya yang memulai ulang Stella yang tetap menunggu 5 menit tanpa aktivitas.", "Perintah yang berjalan di latar belakang kini tetap berjalan saat pembaruan berlaku, kecuali jika pembaruan itu memulai ulang Stella.", "Saat kamu menghapus memorimu, bagian balasan dan hasil pencarian di komputermu yang mengulanginya juga dihapus."],
+        more: ["Jika tidak ada model bawaan Stella yang tersedia di tempatmu, kini ia mengatakannya sekali saja dengan jelas.", "Sebagian besar perubahan dan pembaruan kini berlaku beberapa detik setelah obrolan tenang. Hanya yang memulai ulang Stella yang tetap menunggu 5 menit tanpa aktivitas.", "Perintah yang berjalan di latar belakang kini tetap berjalan saat pembaruan berlaku, kecuali jika pembaruan itu memulai ulang Stella.", "Saat kamu menghapus memorimu, bagian balasan dan hasil pencarian di komputermu yang mengulanginya juga dihapus. Untuk saat ini, kartu tugas yang sudah selesai masih bisa menampilkannya."],
       },
       th: {
         title: "ไฟล์ขนาดใหญ่และการเชื่อมต่อที่สะดุด",
@@ -459,7 +459,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "ปัญหาการเชื่อมต่อชั่วครู่", text: "หากเซิร์ฟเวอร์ของ Stella ขัดข้องชั่วครู่ ข้อความของคุณจะรอและทำงานต่อเอง หากยังไม่ได้ คุณจะเห็นข้อความที่ชัดเจนหนึ่งข้อความ และกดหยุดเพื่อเลิกรอได้" },
           { title: "ไฟล์ขนาดใหญ่ใน Drive", text: "ไฟล์ที่เกินขีดจำกัดต่อไฟล์ของแพ็กเกจจะอยู่บนคอมพิวเตอร์ของคุณ ตอนนี้ในไฟล์จะมีเครื่องหมายบอกไว้ และ Stella จะแจ้งให้คุณทราบ" },
         ],
-        more: ["หากไม่มีโมเดลที่รวมมากับ Stella ตัวใดใช้ได้ในที่ที่คุณอยู่ ตอนนี้จะบอกเพียงครั้งเดียวอย่างชัดเจน", "การเปลี่ยนแปลงและการอัปเดตส่วนใหญ่จะมีผลไม่กี่วินาทีหลังจากแชทเงียบลง เฉพาะรายการที่ต้องเริ่ม Stella ใหม่เท่านั้นที่ยังรอจนไม่มีการใช้งาน 5 นาที", "ตอนนี้คำสั่งที่ทำงานอยู่เบื้องหลังจะทำงานต่อไปเมื่อการอัปเดตมีผล เว้นแต่การอัปเดตนั้นต้องเริ่ม Stella ใหม่", "เมื่อคุณลบหน่วยความจำ ส่วนของคำตอบและผลการค้นหาบนคอมพิวเตอร์ของคุณที่มีเนื้อหานั้นซ้ำอยู่จะถูกลบไปด้วย"],
+        more: ["หากไม่มีโมเดลที่รวมมากับ Stella ตัวใดใช้ได้ในที่ที่คุณอยู่ ตอนนี้จะบอกเพียงครั้งเดียวอย่างชัดเจน", "การเปลี่ยนแปลงและการอัปเดตส่วนใหญ่จะมีผลไม่กี่วินาทีหลังจากแชทเงียบลง เฉพาะรายการที่ต้องเริ่ม Stella ใหม่เท่านั้นที่ยังรอจนไม่มีการใช้งาน 5 นาที", "ตอนนี้คำสั่งที่ทำงานอยู่เบื้องหลังจะทำงานต่อไปเมื่อการอัปเดตมีผล เว้นแต่การอัปเดตนั้นต้องเริ่ม Stella ใหม่", "เมื่อคุณลบหน่วยความจำ ส่วนของคำตอบและผลการค้นหาบนคอมพิวเตอร์ของคุณที่มีเนื้อหานั้นซ้ำอยู่จะถูกลบไปด้วย ในตอนนี้ การ์ดของงานที่เสร็จแล้วอาจยังแสดงเนื้อหานั้นอยู่"],
       },
       vi: {
         title: "Tệp lớn và gián đoạn ngắn",
@@ -468,7 +468,7 @@ export const stellaReleases: readonly StellaRelease[] = [
           { title: "Sự cố kết nối ngắn", text: "Nếu máy chủ của Stella gián đoạn trong chốc lát, tin nhắn của bạn giờ sẽ chờ rồi tự tiếp tục. Nếu vẫn không được, bạn thấy một thông báo rõ ràng, và nút Dừng sẽ kết thúc việc chờ." },
           { title: "Tệp lớn trong Drive", text: "Tệp vượt quá giới hạn mỗi tệp của gói sẽ ở lại trên máy tính của bạn. Giờ tệp đó được đánh dấu như vậy trong Tệp, và Stella sẽ báo cho bạn." },
         ],
-        more: ["Nếu không có mô hình đi kèm nào của Stella dùng được ở nơi bạn đang ở, giờ Stella chỉ nói điều đó một lần, thật rõ ràng.", "Hầu hết các thay đổi và bản cập nhật giờ có hiệu lực vài giây sau khi cuộc trò chuyện lắng xuống. Chỉ những bản cần khởi động lại Stella mới vẫn chờ 5 phút không có thao tác.", "Các lệnh đang chạy nền giờ vẫn tiếp tục chạy khi một bản cập nhật có hiệu lực, trừ khi bản đó khởi động lại Stella.", "Khi bạn xóa bộ nhớ, những phần lặp lại nội dung đó trong câu trả lời và kết quả tìm kiếm trên máy tính của bạn cũng bị xóa."],
+        more: ["Nếu không có mô hình đi kèm nào của Stella dùng được ở nơi bạn đang ở, giờ Stella chỉ nói điều đó một lần, thật rõ ràng.", "Hầu hết các thay đổi và bản cập nhật giờ có hiệu lực vài giây sau khi cuộc trò chuyện lắng xuống. Chỉ những bản cần khởi động lại Stella mới vẫn chờ 5 phút không có thao tác.", "Các lệnh đang chạy nền giờ vẫn tiếp tục chạy khi một bản cập nhật có hiệu lực, trừ khi bản đó khởi động lại Stella.", "Khi bạn xóa bộ nhớ, những phần lặp lại nội dung đó trong câu trả lời và kết quả tìm kiếm trên máy tính của bạn cũng bị xóa. Hiện tại, thẻ của một tác vụ đã hoàn thành vẫn có thể hiển thị nội dung đó."],
       },
     },
   },
