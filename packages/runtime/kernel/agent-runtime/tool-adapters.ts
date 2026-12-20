@@ -22,6 +22,7 @@ import { resolveAgentWorkingDirectory } from "./shared.js";
 import { formatToolResult } from "../tools/tool-result-format.js";
 import { dispatchLocalTool } from "../tools/local-tool-dispatch.js";
 import { runToolCallPipeline } from "../tools/tool-call-pipeline.js";
+import { enterToolCall, TOOL_CALL_NOT_RUN } from "../shared/update-drain.js";
 import { resolveImageMimeType } from "../shared/image-mime.js";
 import { readImageFileSettled } from "../shared/read-image-file.js";
 import { formatDimensionNote, resizeImage } from "../shared/image-resize.js";
@@ -906,16 +907,34 @@ export type ModelToolCallOptions = {
   codeAgentTools?: readonly CodeAgentToolSpec[];
 };
 
+type ModelToolCall = {
+  toolName: string;
+  toolCallId: string;
+  params: unknown;
+  signal?: AbortSignal;
+  onUpdate?: AgentToolUpdateCallback;
+  onHeld?: ToolHeldCallback;
+};
+
+/** A model's tool call. A runtime update waits for it to end and holds new ones meanwhile (update-drain.ts). */
 export const executeModelToolCall = async (
   opts: ModelToolCallOptions,
-  call: {
-    toolName: string;
-    toolCallId: string;
-    params: unknown;
-    signal?: AbortSignal;
-    onUpdate?: AgentToolUpdateCallback;
-    onHeld?: ToolHeldCallback;
-  },
+  call: ModelToolCall,
+): Promise<AgentToolResult<unknown>> => {
+  const leave = await enterToolCall();
+  if (!leave) {
+    return { content: [{ type: "text", text: TOOL_CALL_NOT_RUN }], details: undefined, isError: true } as AgentToolResult<unknown>;
+  }
+  try {
+    return await runModelToolCall(opts, call);
+  } finally {
+    leave();
+  }
+};
+
+const runModelToolCall = async (
+  opts: ModelToolCallOptions,
+  call: ModelToolCall,
 ): Promise<AgentToolResult<unknown>> => {
   const { toolName, toolCallId, params, signal, onUpdate, onHeld } = call;
   const args = (params as Record<string, unknown>) ?? {};

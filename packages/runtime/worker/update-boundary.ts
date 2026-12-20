@@ -1,46 +1,55 @@
-import { sleepMs } from "./effect-runtime.js";
-
+/** How long a runtime update waits for the tool calls running to end, holding new ones. One still running is never cut. */
 export const UPDATE_STEP_GRACE_MS = 8_000;
 /** How long a check waits out calls, syncs and offers in flight, which end within moments. */
 export const UPDATE_SETTLE_MS = 4_000;
-const UPDATE_CHECK_INTERVAL_MS = 200;
+const PROTECTED = new Set(["sign-in-callback", "lent-ai"]);
 
+export type UpdateStep = "check" | "retire";
+
+/**
+ * Whether the worker may be replaced now (Rahul, #156262: runtime updates go in right away, also while tasks run; their
+ * runs carry on from the journal on the next worker). What holds it: a reply being written (never cut mid-text); a
+ * sign-in callback or lent AI; and on "retire", a tool call that doesn't end within 8 s of holding new ones
+ * (update-drain.ts): a call is never cut (a payment or a send can't be safely redone), so the update tries again later.
+ * Model calls between tool calls are not waited for: they run again. A task's background commands and code cells stop
+ * and the task is told, as after any restart.
+ */
 export const createUpdateBoundary = (options: {
   activity: () => Promise<"ready" | "working" | "answering">;
   holds: () => string[];
+  drain: (ms: number) => Promise<boolean>;
+  reopen: () => void;
+  running: () => number;
   log: (event: string, data: Record<string, unknown>) => void;
 }) => {
-  let deadline = 0;
-  let lastProbe = 0;
-  let noted = false;
-  return async (): Promise<string[]> => {
-    const start = performance.now();
-    if (start - lastProbe > 60_000) deadline = 0;
-    for (;;) {
-      const activity = await options.activity();
-      lastProbe = performance.now();
-      if (activity === "answering") return ["answering"];
-      const holds = options.holds().filter((hold) => hold !== "code-recent");
-      const protectedWork = holds.filter((hold) => hold === "sign-in-callback" || hold === "lent-ai");
-      if (protectedWork.length > 0) return protectedWork;
-      // A started shell, code helper or upkeep job isn't evidence of a live
-      // turn. Use the run registry, never the worker's process tree, for that.
-      if (activity === "ready") {
-        deadline = 0;
-        return [];
-      }
-      if (!deadline) {
-        deadline = lastProbe + UPDATE_STEP_GRACE_MS;
-        noted = false;
-        options.log("worker.update-grace", { activity, holds, ms: UPDATE_STEP_GRACE_MS });
-      }
-      const remaining = deadline - lastProbe;
-      if (remaining <= 0) {
-        if (!noted) options.log("worker.update-resuming", { activity, holds });
-        noted = true;
-        return [];
-      }
-      await sleepMs(Math.min(remaining, UPDATE_CHECK_INTERVAL_MS));
+  const judge = async (step: UpdateStep): Promise<string[]> => {
+    if ((await options.activity()) === "answering") return ["answering"];
+    const holds = options.holds();
+    const protectedWork = holds.filter((hold) => PROTECTED.has(hold));
+    if (protectedWork.length > 0) return protectedWork;
+    if (step === "check") return [];
+    const startedAt = performance.now();
+    const running = options.running();
+    if (!(await options.drain(UPDATE_STEP_GRACE_MS))) {
+      options.log("worker.update-calls-running", { running: options.running(), ms: UPDATE_STEP_GRACE_MS });
+      return ["tool-calls"];
     }
+    // A reply that began while the calls ended is let finish too.
+    if ((await options.activity()) === "answering") {
+      options.reopen();
+      return ["answering"];
+    }
+    if (running > 0) options.log("worker.update-calls-ended", { running, ms: Math.round(performance.now() - startedAt) });
+    return [];
+  };
+  return async (step: UpdateStep = "check"): Promise<string[]> => {
+    const blockers = await judge(step).catch((error: unknown) => {
+      if (step === "retire") options.reopen();
+      throw error;
+    });
+    // An earlier "retire" may have closed the gate: a retire refused now lets the held calls go.
+    if (step === "retire" && blockers.length > 0) options.reopen();
+    return blockers;
   };
 };
+

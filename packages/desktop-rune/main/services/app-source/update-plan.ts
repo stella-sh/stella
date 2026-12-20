@@ -98,16 +98,19 @@ const changesRuntimeItself = (paths: string[]) =>
   paths.some((file) => runtimeChange(file) && !file.startsWith("packages/runtime/extensions/"));
 
 /**
- * What an update going in now would disturb, which decides when it goes in by itself (Rahul's rule): `unseen` (only the
- * runtime's extensions change: they load again in place, between tool calls, with no window swap and no process
- * replaced) at once, even mid-reply; `nothing` (the window swaps in place) as soon as it is ready and no answer is being
- * written; `runtime` (the runtime itself changes) and `restart` (the whole app does) once nobody has touched the
- * computer for 5 minutes. Update is offered only during that wait. Running tasks never hold one back: they resume.
+ * What an update going in now would disturb, which decides when it goes in by itself (Rahul's rule, #156262, for the
+ * user's own changes and Stella's releases alike): `unseen` (only the runtime's extensions change: they load again in
+ * place) at once, even mid-reply. `nothing` (the window swaps in place, or the host is replaced under the window that
+ * stays) and `runtime` (the runtime worker is replaced: running tasks carry on from their journal on the next one, and
+ * no tool call is cut, see the worker's update-boundary.ts) once the chat has been quiet for 5 s: nothing sent or
+ * received, nobody typing to Stella, and no reply on its way (for an interface swap, no text being written). `restart`
+ * (Stella relaunches: the window goes) once nobody has touched the computer for 5 minutes; Update is offered only during
+ * that wait.
  */
 export type Disturbs = "unseen" | "nothing" | "runtime" | "restart";
 
-/** Whether an update that disturbs this much waits for the computer to sit idle. */
-export const waitsForIdle = (what: Disturbs): boolean => what === "runtime" || what === "restart";
+/** Whether an update that disturbs this much waits for the computer to sit idle: only a relaunch does. */
+export const waitsForIdle = (what: Disturbs): boolean => what === "restart";
 
 /** `retained`: the host is replaced under a window that stays. */
 export const disturbs = (cls: ChangeSetClassification, retained: boolean): Disturbs => {

@@ -18,6 +18,9 @@ import {
   startWorkerTransport,
 } from "./transport.js";
 import { createUpdateBoundary } from "./update-boundary.js";
+
+/** How long a worker being replaced waits, when tool calls were held, for their "not run" answers to be recorded. */
+const NOT_RUN_SETTLE_MS = 500;
 import { WORKER_EXIT } from "./exit-codes.js";
 import type { RuntimeSleepController } from "./runtime-sleep.js";
 
@@ -210,6 +213,7 @@ const main = async () => {
       sleepHoldsMod,
       agentRegistryMod,
       compileCacheUpkeepMod,
+      updateDrainMod,
     ] = await Promise.all([
       ensureRuntimeServer(),
       import("@stella/contracts/protocol/runtime-client"),
@@ -224,6 +228,7 @@ const main = async () => {
       import("../kernel/shared/sleep-holds.js"),
       import("../kernel/shared/agent-process-registry.js"),
       import("../kernel/upkeep/compile-cache.js"),
+      import("../kernel/shared/update-drain.js"),
     ]);
     detachedHelpers = {
       forkDelayed: effectRuntime.forkDelayed,
@@ -251,13 +256,26 @@ const main = async () => {
       ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
       ...sleepHoldsMod.sleepHoldBlockers(),
     ];
-    // Sleep must account for every child. Replacement is different: the new worker
-    // restores watches and helpers; only live runs own a step worth waiting for.
+    // Sleep must account for every child. Replacement is different: the new worker restores watches and helpers, and
+    // runs carry on from the journal; only a tool call in flight is a step worth waiting for (update-boundary.ts).
     const updateBlockers = createUpdateBoundary({
       activity: runtimeServer.updateActivity,
       holds: () => sleepHoldsMod.sleepHoldBlockers("update"),
+      drain: updateDrainMod.drainToolCalls,
+      reopen: updateDrainMod.reopenToolCalls,
+      running: updateDrainMod.toolCallsRunning,
       log: (event, data) => logger.process(event, data),
     });
+    /**
+     * The worker goes: tool calls held for the update come back "not run", so their tasks run them on the next one. The
+     * worker stops a moment later when some were held, so that answer is recorded (else they read as interrupted).
+     */
+    const retireToolCalls = (stop: () => void) => {
+      const held = updateDrainMod.retireToolCalls();
+      if (held === 0) return stop();
+      logger.process("worker.update-calls-not-run", { held });
+      effectRuntime.forkDelayed(NOT_RUN_SETTLE_MS, stop);
+    };
     lifecycle = new lifecycleMod.WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
       deferIdleTimer: true,
@@ -352,9 +370,10 @@ const main = async () => {
     const clientServer = new RuntimeClientServer({
       update: {
         blockers: updateBlockers,
+        release: updateDrainMod.reopenToolCalls,
         retire: () => {
           const ticket = sleepTicket();
-          void runtimeLifecycle.shutdown("restart");
+          retireToolCalls(() => void runtimeLifecycle.shutdown("restart"));
           return ticket;
         },
         verifyStartup: runtimeServer.verifyStartup,
@@ -381,14 +400,13 @@ const main = async () => {
           inprocWorker: {
             controlRoot: cliArgs.stellaAppDir!,
             updateBlockers,
+            releaseUpdate: updateDrainMod.reopenToolCalls,
             attach: (peer: JsonRpcPeer) => {
               broker.attach(peer);
               return () => broker.detach(peer);
             },
             restartProcess: () => {
-              setImmediate(() => {
-                void runtimeLifecycle.shutdown("restart");
-              });
+              retireToolCalls(() => setImmediate(() => void runtimeLifecycle.shutdown("restart")));
             },
           },
         });

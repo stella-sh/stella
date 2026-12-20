@@ -197,6 +197,8 @@ type AppSourceServiceOptions = {
   reportLive: (commit: string) => Promise<void>;
   applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
+  /** How long since a message was last sent or received in Stella's chat (any part of one arriving counts). */
+  chatQuietFor?: () => number;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
   /** The user is in a full-screen app, game or presentation, or in a call / screen share (the OS's own signals): an automatic restart waits it out. */
   userOccupied?: {
@@ -344,13 +346,14 @@ const STATE_SAFETY_POLL_MS = 5 * 60_000;
 const PLAIN_CHECK_MS = 15 * 60_000;
 const PLAIN_VERDICT_MS = 30_000;
 const staleAfterMs = () => UPSTREAM_STALE_MS + Math.floor(Math.random() * UPSTREAM_STALE_JITTER_MS);
-const AUTO_APPLY_QUIET_MS = 1_500;
+/** Everything short of a relaunch goes in once the chat has been this quiet (Rahul, #156262). */
+const CHAT_QUIET_MS = 5_000;
 const AUTO_APPLY_RETRY_MS = 500;
 const PLAIN_WAIT = "plain update";
 /** From `git push --porcelain`: a line per ref, marked "=" when the remote already had it. */
 const changedByPush = (said: string) => said.split("\n").some((line) => /^[ +*-]\t/.test(line));
 const AUTO_UPDATE_POLL_MS = 5_000;
-/** An update that changes the runtime itself or restarts Stella goes in by itself once nobody has touched the computer for this long. */
+/** An update that relaunches Stella goes in by itself once nobody has touched the computer for this long. */
 const IDLE_MS = 5 * 60_000;
 const WAIT_LOG_REPEAT_MS = 15 * 60_000;
 const AUTO_SHOWN_AFTER_FAILURES = 3;
@@ -3620,8 +3623,7 @@ export class AppSourceService {
 
   private async autoMoment(key: string, impact: Disturbs | null, what: string): Promise<Moment | null> {
     if (impact === null) {
-      const quiet = this.busy ? 0 : ((await this.options.userQuietFor?.()) ?? Infinity);
-      if (quiet >= AUTO_APPLY_QUIET_MS) return "quiet";
+      if (!this.busy && (await this.chatQuiet()) === null) return "quiet";
       this.auto.wait(key, AUTO_APPLY_RETRY_MS);
       return null;
     }
@@ -4093,14 +4095,12 @@ export class AppSourceService {
     if (what === "unseen") return null;
     const activity = await this.activeHostActivityReason();
     if (activity) return activity;
-    if (await this.replyArriving(what === "restart")) return "A reply is arriving.";
+    if (await this.replyArriving(what === "restart" || what === "runtime")) return "A reply is arriving.";
     if (waitsForIdle(what)) {
       const idle = await this.idleFor();
       return idle.ms >= IDLE_MS ? null : idle.detail;
     }
-    if (!this.stellaInFront()) return null;
-    const quiet = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;
-    return quiet >= AUTO_APPLY_QUIET_MS ? null : `Input to Stella ${Math.round(quiet)} ms ago.`;
+    return await this.chatQuiet();
   }
 
   private async acceptedHead(cwd: string) {
@@ -6177,10 +6177,6 @@ export class AppSourceService {
     return (await check?.().catch(() => true)) === true;
   }
 
-  private stellaInFront() {
-    return this.options.stellaFocused?.() ?? true;
-  }
-
   /** How long nobody has touched this computer; where the system can't say, how long nobody has used Stella. */
   private async idleFor(): Promise<{ ms: number; detail: string }> {
     const system = (await this.options.systemIdle?.read().catch(() => null)) ?? null;
@@ -6205,7 +6201,9 @@ export class AppSourceService {
     }
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
-    if (await this.replyArriving(what === "restart")) {
+    // A reply on its way, from the message sent until it has all arrived (her tool steps included), holds anything that
+    // replaces the runtime under it; an interface swap only waits out text being written.
+    if (await this.replyArriving(what === "restart" || what === "runtime")) {
       return { moment: null, waitingOn: "reply", detail: "A reply is arriving." };
     }
     if (waitsForIdle(what)) {
@@ -6213,12 +6211,21 @@ export class AppSourceService {
       if (idle.ms < IDLE_MS) return { moment: null, waitingOn: "in-use", detail: idle.detail };
       return (what === "restart" ? await this.restartHeld() : null) ?? { moment: "idle", detail: idle.detail };
     }
-    if (!this.stellaInFront()) return { moment: "unfocused" };
     if (this.busy) return { moment: null, waitingOn: "busy", detail: "Another update action is running." };
-    const quiet = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;
-    return quiet >= AUTO_APPLY_QUIET_MS
-      ? { moment: "quiet" }
-      : { moment: null, waitingOn: "typing", detail: `Input to Stella ${Math.round(quiet)} ms ago.` };
+    const quiet = await this.chatQuiet();
+    return quiet === null ? { moment: "quiet" } : { moment: null, waitingOn: "typing", detail: quiet };
+  }
+
+  /**
+   * Rahul's one wait for everything short of a relaunch (#156262): the chat has been quiet for 5 s. Nothing sent or
+   * received in Stella's chat, no reply arriving (checked before this) and no typing or other input to Stella's window.
+   * Text left in the composer doesn't hold it: it comes through the swap. Null when quiet, else what isn't.
+   */
+  private async chatQuiet(): Promise<string | null> {
+    const chat = this.options.chatQuietFor?.() ?? Infinity;
+    if (chat < CHAT_QUIET_MS) return `A message came or went in the chat ${Math.round(chat)} ms ago.`;
+    const input = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;
+    return input < CHAT_QUIET_MS ? `Input to Stella ${Math.round(input)} ms ago.` : null;
   }
 
   private async quietMoment(key: string, impact: Disturbs, what: string): Promise<Moment | null> {
