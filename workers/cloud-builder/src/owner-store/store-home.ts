@@ -117,6 +117,7 @@ export const startMovingBack = (ctx: OwnerContext): { changed: boolean } => {
   }
   if (db.one("SELECT 1 FROM history_copy")) throw refuse("A helper is still being copied. Resume history until it is done.");
   if (db.one("SELECT 1 FROM catalog_copy")) throw refuse("Drive is still being copied. Resume it until it is done.");
+  if (ctx.storage.kv.get<Wrote>(WROTE)?.done) ctx.storage.kv.delete(WROTE);
   ctx.jobs.schedule(STORES_BACK_JOB, ctx.now, {}, { id: STORES_BACK_JOB });
   return { changed: true };
 };
@@ -138,7 +139,7 @@ export const storesHome = (db: OwnerDbReader, kv: SyncKvStorage) => {
     back: n("SELECT count(*) n FROM stores_back"),
     moving: movingBack(db),
     /** Rows the move back has written so far, pauses included. Cloudflare's own count runs minutes late. */
-    wrote: kv.get<number>(WROTE) ?? 0,
+    wrote: kv.get<Wrote>(WROTE)?.rows ?? 0,
   };
 };
 
@@ -147,6 +148,8 @@ const BACK_LANES = 32;
 const BACK_LIST = 256;
 const STOPPING = "stores.stopping";
 const WROTE = "stores.wrote";
+/** `done`: of a move that finished. The next one starts from nothing, and a paused one goes on. */
+type Wrote = { rows: number; done?: true };
 /** What one store costs outside its own rows, as measured on Cloudflare: the lists here, and erasing the one left behind. */
 const WROTE_PER_STORE = 10;
 /** In memory: how far the list of stores has been handed out. Lost with the object, so it starts from the top again, and
@@ -187,7 +190,9 @@ const moveBack = async (ctx: OwnerContext, { name, kind, copied }: Going, wrote:
   const made = isMade(db, name);
   if (!copied) {
     const arrived = await open(ctx, name, false).arrive(made);
-    wrote(arrived.wrote);
+    // A store still on the release before this one answers without a count.
+    wrote(arrived.wrote ?? 0);
+    if (arrived.failed) throw Error(arrived.failed);
     if (!arrived.done) return;
     const [, table, column] = LISTS.find(([k]) => k === kind)!;
     // Erased meanwhile: its own erasure has both Workers to clear.
@@ -224,7 +229,7 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
       }
     };
     await Promise.all(Array.from({ length: BACK_LANES }, lane));
-    kv.put(WROTE, (kv.get<number>(WROTE) ?? 0) + rows);
+    kv.put(WROTE, { rows: (kv.get<Wrote>(WROTE)?.rows ?? 0) + rows } satisfies Wrote);
     if (failed) throw failed;
     return "more";
   }
@@ -245,6 +250,7 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
   if (db.one(left)) throw Error("A store is still in the small Worker");
   ctx.storage.transactionSync(() => {
     for (const floor of [SMALL_STORES_FLOOR, SMALL_DRIVE_FLOOR]) db.run("DELETE FROM _owner_migrations WHERE id=?", writerFloorLedgerId(floor));
+    kv.put(WROTE, { rows: kv.get<Wrote>(WROTE)?.rows ?? 0, done: true } satisfies Wrote);
     ctx.jobs.cancel(STORES_BACK_JOB);
   });
   console.log(JSON.stringify({ event: "stores_back_done" }));

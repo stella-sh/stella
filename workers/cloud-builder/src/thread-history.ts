@@ -4,7 +4,7 @@ import { AGENT_LOG_MOVED_REASON } from "@stella/contracts/backend/agent-logs";
 import { agentLogsDomain, gzip, gunzip, inlineMs, setAgentLogHolder } from "./owner-store/domains/agent-logs.js";
 import { claudeSessionsDomain, packSessionTail } from "./owner-store/domains/claude-sessions.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
-import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
+import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Arrival, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
@@ -343,7 +343,7 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
   stay(copy?: string) {
     return this.serial(() => stay(this.ctx.storage, copy));
   }
-  arrive(made = false): Promise<{ done: boolean; wrote: number }> {
+  arrive(made = false): Promise<Arrival> {
     return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made));
   }
   abandon() {

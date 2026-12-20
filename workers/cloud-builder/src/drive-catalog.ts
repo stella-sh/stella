@@ -12,7 +12,7 @@ import { DRIVE_DDL } from "./owner-store/drive-schema.generated.js";
 import { RpcError, toBackendError, unknownOperation } from "./owner-store/errors.js";
 import { RATE_LIMIT_MIGRATION } from "./owner-store/rate-limit.js";
 import { createOwnerRegistry, type OwnerContext, type OwnerDb, type OwnerHost } from "./owner-store/registry.js";
-import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
+import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Arrival, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 
 // Only Drive handlers, not the Gate registry. Billing, physical device
@@ -246,7 +246,7 @@ export class DriveCatalog extends DurableObject<Cloudflare.Env> {
   stay(copy?: string) {
     return this.serial(() => stay(this.ctx.storage, copy));
   }
-  arrive(made = false): Promise<{ done: boolean; wrote: number }> {
+  arrive(made = false): Promise<Arrival> {
     return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made, true));
   }
   abandon() {

@@ -8,7 +8,7 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { gzip, gunzip } from "./owner-store/domains/agent-logs.js";
 import { sha256Hex } from "./hash.js";
-import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Departing } from "./store-move.js";
+import { abandon, arrive, depart, isArriving, isBlank, isLeaving, stay, type Arrival, type Departing } from "./store-move.js";
 import { releasingStub } from "./rpc-release.js";
 import type { EventRow } from "./owner-store/domains/agent-events.js";
 
@@ -92,7 +92,7 @@ export class EventShelf extends DurableObject<Cloudflare.Env> {
   stay(copy?: string) {
     return this.serial(() => stay(this.ctx.storage, copy));
   }
-  arrive(made = false): Promise<{ done: boolean; wrote: number }> {
+  arrive(made = false): Promise<Arrival> {
     return this.serial(() => arrive(this.ctx.storage, this.elsewhere, made));
   }
   abandon() {

@@ -225,11 +225,10 @@ export const depart = async (storage: DurableObjectStorage, cursor: Cursor, made
   };
 };
 
-/** Pulls for a few seconds at most. `false` means call again. `wrote`: the rows this call wrote, as Cloudflare counts them. */
-export const arrive = async (storage: DurableObjectStorage, from: () => Departing, made = false, live = false): Promise<{ done: boolean; wrote: number }> => {
+/** Pulls for a few seconds at most, and answers whether that was all. */
+const pull = async (storage: DurableObjectStorage, from: () => Departing, made: boolean, live: boolean, wrote: (rows: number) => void): Promise<boolean> => {
   const { sql, kv } = storage;
-  let wrote = 0;
-  if (kv.get(ARRIVED)) return { done: true, wrote };
+  if (kv.get(ARRIVED)) return true;
   if (kv.get("retired")) throw Error("This store was erased");
   let cursor = kv.get<Cursor>(ARRIVING);
   if (cursor && !cursor.copy) {
@@ -254,15 +253,15 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     const page = await from().depart(cursor, made);
     if (page.over) {
       await storage.deleteAll();
-      return { done: false, wrote };
+      return false;
     }
     const { table, columns, rows } = page;
     if (table) {
       const read = storage.transactionSync(() => {
-        if (!tables(sql).some((t) => t.name === table)) wrote += sql.exec(page.create!).rowsWritten;
+        if (!tables(sql).some((t) => t.name === table)) wrote(sql.exec(page.create!).rowsWritten);
         // sql-binds: a store's table has at most a dozen columns.
         const into = `INSERT OR REPLACE INTO ${name(table)}(rowid,${columns.map(name).join(",")}) VALUES(${["?", ...columns.map(() => "?")].join(",")})`;
-        for (const row of rows) wrote += sql.exec(into, ...row).rowsWritten;
+        for (const row of rows) wrote(sql.exec(into, ...row).rowsWritten);
         if (!rows.length) return [];
         return [...sql.exec(`SELECT rowid AS _at,${columns.map(name).join(",")} FROM ${name(table)} WHERE rowid>? AND rowid<=? ORDER BY rowid`, cursor!.after, rows.at(-1)![0]!).raw<Cell[]>()];
       });
@@ -271,11 +270,11 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     if (page.edits) {
       const { edits } = page;
       const read = storage.transactionSync(() => {
-        for (const { table: each, rid, row } of edits) if (!row) wrote += sql.exec(`DELETE FROM ${name(each)} WHERE rowid=?`, rid).rowsWritten;
+        for (const { table: each, rid, row } of edits) if (!row) wrote(sql.exec(`DELETE FROM ${name(each)} WHERE rowid=?`, rid).rowsWritten);
         for (const { table: each, columns: fields, rid, row } of edits) {
           if (!row) continue;
           // sql-binds: a store's table has at most a few dozen columns.
-          wrote += sql.exec(`INSERT OR REPLACE INTO ${name(each)}(rowid,${fields.map(name).join(",")}) VALUES(${["?", ...fields.map(() => "?")].join(",")})`, rid, ...row).rowsWritten;
+          wrote(sql.exec(`INSERT OR REPLACE INTO ${name(each)}(rowid,${fields.map(name).join(",")}) VALUES(${["?", ...fields.map(() => "?")].join(",")})`, rid, ...row).rowsWritten);
         }
         return edits.map((edit) => ({ ...edit, row: [...sql.exec(`SELECT ${edit.columns.map(name).join(",")} FROM ${name(edit.table)} WHERE rowid=?`, edit.rid).raw<Cell[]>()][0] ?? null }));
       });
@@ -284,7 +283,7 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
     if (page.next) {
       // A release behind answers with the place alone.
       kv.put(ARRIVING, (cursor = { ...cursor, ...page.next }));
-      wrote++;
+      wrote(1);
       continue;
     }
     const { counts, sequences = [], indexes, kv: kept, alarm } = page.end!;
@@ -296,17 +295,33 @@ export const arrive = async (storage: DurableObjectStorage, from: () => Departin
         sql.exec("DELETE FROM sqlite_sequence WHERE name=?", table);
         sql.exec("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", table, seq);
       }
-      for (const index of indexes) wrote += sql.exec(index).rowsWritten;
+      for (const index of indexes) wrote(sql.exec(index).rowsWritten);
       for (const [key, value] of kept) kv.put(key, value);
-      wrote += 2 * sequences.length + kept.length + 2;
+      wrote(2 * sequences.length + kept.length + 2);
       kv.put(ARRIVED, true);
       kv.delete(ARRIVING);
     });
     if (alarm) await storage.setAlarm(Math.max(alarm, Date.now()));
-    return { done: true, wrote };
+    return true;
   } while (Date.now() < until);
-  return { done: false, wrote };
+  return false;
 };
+
+/** `done: false` means call again. `wrote`: the rows this call wrote, as Cloudflare counts them. It comes with a failure too:
+ * a store that keeps coming out wrong writes the same rows over and over, and that must count towards a limit. */
+export type Arrival = { done: boolean; wrote: number; failed?: string };
+export const arrive = async (storage: DurableObjectStorage, from: () => Departing, made = false, live = false): Promise<Arrival> => {
+  let wrote = 0;
+  try {
+    const done = await pull(storage, from, made, live, (rows) => {
+      wrote += rows;
+    });
+    return { done, wrote };
+  } catch (error) {
+    return { done: false, wrote, failed: error instanceof Error ? error.message : String(error) };
+  }
+};
+
 /** The move is called off: what arrived so far goes, and the original takes writes again. One that arrived whole has to go
  * on instead, since it may have tidied files that both name. */
 export const abandon = async (storage: DurableObjectStorage, from: () => Departing): Promise<{ arrived: boolean }> => {
