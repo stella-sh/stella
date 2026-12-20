@@ -216,6 +216,8 @@ const LINKED_FILE_ENTRIES = 500;
 const JOURNAL_CATCH_UP_MS = 3_000;
 /** How often a chat that goes on meanwhile is looked through again before its clean-up waits for a quieter time. */
 const ERASE_LOOKS = 3;
+/** How long a chat may take to close for a change to its stored file before that is put off. */
+const CHAT_CLOSE_WAIT_MS = 30_000;
 /** After a file couldn't be cleaned: the first wait, doubled each time up to the longest. */
 const SCRUB_RETRY_MS = 10 * 60_000;
 const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
@@ -2154,17 +2156,31 @@ export function desktopChats(options: DesktopChatsOptions) {
     chats.delete(conversationId);
     retiringChats.set(conversationId, changing);
     let watchers = 0;
-    try {
+    let closingStep = "opening";
+    const closed = (async () => {
       const chat = await pending?.catch(() => undefined);
       if (chat) {
         watchers = chat.watchers;
         clearInterval(chat.idleCheck);
         clearInterval(chat.followCheck);
         chat.agentLog?.stop();
+        closingStep = "streams";
         await Promise.allSettled([chat.mirror?.stop(), chat.safeguardStream.stop(), chat.localLog?.stop(), chat.stream?.stop()]);
+        closingStep = "store";
         await chat.harness.close(context).catch(() => undefined);
       }
+      closingStep = "an earlier close";
       await before;
+    })();
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<true>((resolve) => {
+        timer = setTimeout(() => resolve(true), CHAT_CLOSE_WAIT_MS);
+      });
+      const gaveUp = await Promise.race([closed, late]);
+      clearTimeout(timer);
+      // Every message waits for this. The store's writer lock keeps a second opener out until the old one has let go.
+      if (gaveUp) throw new Error(`A chat's store wasn't changed: closing it took too long (${closingStep}).`);
       const unlock = await takeWriterLock(path.join(directory, fileName(conversationId)));
       try {
         return await change();
