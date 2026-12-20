@@ -217,6 +217,263 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-19",
+    release: 122,
+    title: "Large files and short outages",
+    summary: "Stella now waits when the connection drops for a moment, and files too large for your Drive are clearly marked.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Short connection problems", text: "If Stella’s servers go down for a moment, your message now waits and carries on by itself. If that isn’t enough, you see one clear message, and Stop ends the wait." },
+      { title: "Large files in Drive", text: "A file over your plan’s per-file limit stays on your computer. It’s now marked that way in Files, and Stella tells you." },
+    ],
+    more: ["If none of Stella’s included models are available where you are, she now says so once, plainly."],
+    translations: {
+      es: {
+        title: "Archivos grandes y cortes breves",
+        summary: "Stella ahora espera cuando la conexión falla un momento, y los archivos demasiado grandes para tu Drive quedan claramente marcados.",
+        highlights: [
+          { title: "Cortes breves de conexión", text: "Si los servidores de Stella fallan un momento, tu mensaje ahora espera y sigue solo. Si aun así no se puede, ves un mensaje claro, y Detener termina la espera." },
+          { title: "Archivos grandes en Drive", text: "Un archivo que supera el límite por archivo de tu plan se queda en tu ordenador. Ahora aparece marcado así en Archivos y Stella te avisa." },
+        ],
+        more: ["Si ninguno de los modelos incluidos de Stella está disponible donde estás, ahora te lo dice una sola vez y con claridad."],
+      },
+      fr: {
+        title: "Gros fichiers et brèves coupures",
+        summary: "Stella patiente maintenant quand la connexion flanche un instant, et les fichiers trop volumineux pour votre Drive sont clairement signalés.",
+        highlights: [
+          { title: "Brèves coupures de connexion", text: "Si les serveurs de Stella ont une brève panne, votre message patiente et repart tout seul. Si cela ne suffit pas, vous voyez un message clair, et Arrêter met fin à l’attente." },
+          { title: "Gros fichiers dans Drive", text: "Un fichier qui dépasse la limite par fichier de votre forfait reste sur votre ordinateur. Il est maintenant signalé ainsi dans Fichiers, et Stella vous prévient." },
+        ],
+        more: ["Si aucun des modèles inclus de Stella n’est disponible là où vous êtes, elle le dit maintenant une seule fois, clairement."],
+      },
+      de: {
+        title: "Große Dateien und kurze Aussetzer",
+        summary: "Stella wartet jetzt kurze Verbindungsprobleme ab, und Dateien, die für dein Drive zu groß sind, werden klar gekennzeichnet.",
+        highlights: [
+          { title: "Kurze Verbindungsprobleme", text: "Wenn Stellas Server kurz ausfallen, wartet deine Nachricht jetzt und geht von selbst weiter. Klappt es trotzdem nicht, siehst du eine klare Meldung, und Stopp beendet das Warten." },
+          { title: "Große Dateien in Drive", text: "Eine Datei über dem Dateilimit deines Tarifs bleibt auf deinem Computer. In Dateien ist sie jetzt so gekennzeichnet, und Stella sagt dir Bescheid." },
+        ],
+        more: ["Wenn keines von Stellas enthaltenen Modellen an deinem Standort verfügbar ist, sagt sie das jetzt einmal und klar."],
+      },
+      it: {
+        title: "File grandi e brevi interruzioni",
+        summary: "Stella ora aspetta quando la connessione manca per un momento, e i file troppo grandi per il tuo Drive sono segnalati chiaramente.",
+        highlights: [
+          { title: "Brevi interruzioni di connessione", text: "Se i server di Stella si fermano per un momento, il tuo messaggio ora aspetta e prosegue da solo. Se non basta, vedi un messaggio chiaro, e Interrompi mette fine all’attesa." },
+          { title: "File grandi in Drive", text: "Un file oltre il limite per file del tuo piano resta sul tuo computer. Ora in File è segnalato così, e Stella ti avvisa." },
+        ],
+        more: ["Se nessuno dei modelli inclusi di Stella è disponibile dove ti trovi, ora te lo dice una volta sola e con chiarezza."],
+      },
+      pt: {
+        title: "Arquivos grandes e quedas rápidas",
+        summary: "A Stella agora espera quando a conexão falha por um momento, e arquivos grandes demais para o seu Drive ficam claramente marcados.",
+        highlights: [
+          { title: "Quedas rápidas de conexão", text: "Se os servidores da Stella falharem por um momento, sua mensagem agora espera e segue sozinha. Se ainda assim não der, você vê uma mensagem clara, e Parar encerra a espera." },
+          { title: "Arquivos grandes no Drive", text: "Um arquivo acima do limite por arquivo do seu plano fica no seu computador. Agora ele aparece marcado assim em Arquivos, e a Stella avisa você." },
+        ],
+        more: ["Se nenhum dos modelos incluídos da Stella estiver disponível onde você está, ela agora diz isso uma única vez, com clareza."],
+      },
+      nl: {
+        title: "Grote bestanden en korte storingen",
+        summary: "Stella wacht nu korte verbindingsproblemen af, en bestanden die te groot zijn voor je Drive worden duidelijk gemarkeerd.",
+        highlights: [
+          { title: "Korte verbindingsproblemen", text: "Als de servers van Stella even uitvallen, wacht je bericht nu en gaat het vanzelf verder. Lukt het dan nog niet, dan zie je één duidelijke melding, en met Stop beëindig je het wachten." },
+          { title: "Grote bestanden in Drive", text: "Een bestand boven de limiet per bestand van je abonnement blijft op je computer. In Bestanden is dat nu duidelijk gemarkeerd, en Stella laat het je weten." },
+        ],
+        more: ["Als geen van de inbegrepen modellen van Stella beschikbaar is waar je bent, zegt ze dat nu één keer, duidelijk."],
+      },
+      ru: {
+        title: "Большие файлы и короткие сбои",
+        summary: "Теперь Stella пережидает короткие сбои связи, а файлы, слишком большие для вашего Drive, чётко помечены.",
+        highlights: [
+          { title: "Короткие сбои связи", text: "Если серверы Stella ненадолго недоступны, ваше сообщение теперь ждёт и отправляется само. Если и это не помогло, вы увидите одно понятное сообщение, а кнопка остановки прервёт ожидание." },
+          { title: "Большие файлы в Drive", text: "Файл, превышающий лимит вашего тарифа на один файл, остаётся на вашем компьютере. Теперь в разделе файлов это отмечено, и Stella сообщает вам об этом." },
+        ],
+        more: ["Если ни одна из включённых моделей Stella недоступна там, где вы находитесь, теперь она говорит об этом один раз и ясно."],
+      },
+      ja: {
+        title: "大きなファイルと短い接続障害",
+        summary: "接続が一時的に途切れても Stella が待つようになり、Drive には大きすぎるファイルがはっきり表示されます。",
+        highlights: [
+          { title: "短い接続障害", text: "Stella のサーバーが一時的に止まっても、メッセージは待機して自動的に続行されます。それでもつながらない場合は、わかりやすいメッセージが 1 つ表示され、停止を押すと待機を終了できます。" },
+          { title: "Drive の大きなファイル", text: "プランの 1 ファイルあたりの上限を超えるファイルは、お使いのコンピューターに残ります。ファイル一覧でそのように表示され、Stella がお知らせします。" },
+        ],
+        more: ["お住まいの地域で Stella に含まれるモデルがどれも使えない場合、一度だけはっきりお伝えするようになりました。"],
+      },
+      "zh-Hans": {
+        title: "大文件和短暂断线",
+        summary: "连接短暂中断时，Stella 现在会等待恢复；对你的 Drive 来说太大的文件也会清楚标出。",
+        highlights: [
+          { title: "短暂的连接问题", text: "如果 Stella 的服务器短暂中断，你的消息现在会等待并自动继续。如果仍然不行，你会看到一条清楚的提示，按停止即可结束等待。" },
+          { title: "Drive 中的大文件", text: "超过套餐单个文件上限的文件会留在你的电脑上。现在“文件”中会这样标出，Stella 也会告诉你。" },
+        ],
+        more: ["如果 Stella 自带的模型在你所在的地区都不可用，她现在只会清楚地说明一次。"],
+      },
+      "zh-Hant": {
+        title: "大型檔案和短暫斷線",
+        summary: "連線短暫中斷時，Stella 現在會等待恢復；對你的 Drive 來說太大的檔案也會清楚標示。",
+        highlights: [
+          { title: "短暫的連線問題", text: "如果 Stella 的伺服器短暫中斷，你的訊息現在會等待並自動繼續。如果仍然不行，你會看到一則清楚的提示，按停止即可結束等待。" },
+          { title: "Drive 中的大型檔案", text: "超過方案單一檔案上限的檔案會留在你的電腦上。現在「檔案」中會這樣標示，Stella 也會告訴你。" },
+        ],
+        more: ["如果 Stella 內含的模型在你所在的地區都無法使用，她現在只會清楚地說明一次。"],
+      },
+      ko: {
+        title: "큰 파일과 짧은 연결 끊김",
+        summary: "이제 연결이 잠깐 끊겨도 Stella가 기다리며, Drive에 넣기에 너무 큰 파일은 분명하게 표시됩니다.",
+        highlights: [
+          { title: "짧은 연결 문제", text: "Stella 서버가 잠시 중단되면 이제 메시지가 기다렸다가 저절로 이어집니다. 그래도 안 되면 분명한 안내가 하나 표시되고, 중지를 누르면 기다림이 끝납니다." },
+          { title: "Drive의 큰 파일", text: "요금제의 파일당 한도를 넘는 파일은 사용자의 컴퓨터에 남습니다. 이제 파일 목록에 그렇게 표시되고 Stella가 알려 줍니다." },
+        ],
+        more: ["현재 위치에서 Stella에 포함된 모델을 모두 사용할 수 없으면 이제 한 번만 분명하게 알려 줍니다."],
+      },
+      pl: {
+        title: "Duże pliki i krótkie przerwy",
+        summary: "Stella czeka teraz, gdy połączenie na chwilę zawodzi, a pliki zbyt duże dla Twojego Drive są wyraźnie oznaczone.",
+        highlights: [
+          { title: "Krótkie problemy z połączeniem", text: "Gdy serwery Stelli na chwilę przestają działać, Twoja wiadomość czeka i rusza dalej sama. Jeśli to nie pomoże, zobaczysz jeden jasny komunikat, a Zatrzymaj kończy czekanie." },
+          { title: "Duże pliki w Drive", text: "Plik przekraczający limit na plik w Twoim planie zostaje na Twoim komputerze. Teraz jest tak oznaczony w Plikach, a Stella Cię o tym informuje." },
+        ],
+        more: ["Jeśli żaden z modeli dołączonych do Stelli nie jest dostępny tam, gdzie jesteś, Stella mówi o tym teraz raz i jasno."],
+      },
+      sv: {
+        title: "Stora filer och korta avbrott",
+        summary: "Stella väntar nu ut korta anslutningsproblem, och filer som är för stora för din Drive märks tydligt.",
+        highlights: [
+          { title: "Korta anslutningsproblem", text: "Om Stellas servrar ligger nere en kort stund väntar ditt meddelande nu och fortsätter av sig självt. Går det ändå inte ser du ett tydligt meddelande, och Stoppa avslutar väntan." },
+          { title: "Stora filer i Drive", text: "En fil som är över din plans gräns per fil stannar på din dator. Det visas nu tydligt i Filer, och Stella säger till." },
+        ],
+        more: ["Om ingen av Stellas inkluderade modeller är tillgänglig där du är säger hon det nu en gång, tydligt."],
+      },
+      nb: {
+        title: "Store filer og korte brudd",
+        summary: "Stella venter nå ut korte tilkoblingsproblemer, og filer som er for store for Drive, merkes tydelig.",
+        highlights: [
+          { title: "Korte tilkoblingsproblemer", text: "Hvis Stellas servere er nede en kort stund, venter meldingen din nå og fortsetter av seg selv. Går det likevel ikke, ser du én tydelig melding, og Stopp avslutter ventingen." },
+          { title: "Store filer i Drive", text: "En fil over grensen per fil i abonnementet ditt blir på datamaskinen din. Det vises nå tydelig i Filer, og Stella sier fra." },
+        ],
+        more: ["Hvis ingen av Stellas inkluderte modeller er tilgjengelige der du er, sier hun det nå én gang, tydelig."],
+      },
+      da: {
+        title: "Store filer og korte afbrydelser",
+        summary: "Stella venter nu korte forbindelsesproblemer ud, og filer, der er for store til dit Drive, markeres tydeligt.",
+        highlights: [
+          { title: "Korte forbindelsesproblemer", text: "Hvis Stellas servere er nede et øjeblik, venter din besked nu og fortsætter af sig selv. Lykkes det stadig ikke, ser du én tydelig besked, og Stop afslutter ventetiden." },
+          { title: "Store filer i Drive", text: "En fil over grænsen pr. fil i dit abonnement bliver på din computer. Det vises nu tydeligt i Filer, og Stella siger til." },
+        ],
+        more: ["Hvis ingen af Stellas inkluderede modeller er tilgængelige, hvor du er, siger hun det nu én gang, tydeligt."],
+      },
+      fi: {
+        title: "Suuret tiedostot ja lyhyet katkot",
+        summary: "Stella odottaa nyt lyhyiden yhteyskatkojen yli, ja Driveen liian suuret tiedostot merkitään selvästi.",
+        highlights: [
+          { title: "Lyhyet yhteyskatkot", text: "Jos Stellan palvelimet ovat hetken poissa käytöstä, viestisi odottaa ja jatkaa itsestään. Jos sekään ei auta, näet yhden selkeän viestin, ja Pysäytä lopettaa odotuksen." },
+          { title: "Suuret tiedostot Drivessa", text: "Tilauksesi tiedostokohtaisen rajan ylittävä tiedosto pysyy tietokoneellasi. Se on nyt merkitty niin Tiedostoissa, ja Stella kertoo siitä." },
+        ],
+        more: ["Jos mikään Stellan mukana tulevista malleista ei ole käytettävissä siellä, missä olet, hän kertoo sen nyt kerran ja selvästi."],
+      },
+      cs: {
+        title: "Velké soubory a krátké výpadky",
+        summary: "Stella teď krátké potíže s připojením přečká a soubory příliš velké pro váš Drive jsou jasně označené.",
+        highlights: [
+          { title: "Krátké potíže s připojením", text: "Když servery Stelly na chvíli vypadnou, vaše zpráva teď počká a pokračuje sama. Pokud to ani tak nejde, uvidíte jednu jasnou zprávu a tlačítko Zastavit čekání ukončí." },
+          { title: "Velké soubory v Drive", text: "Soubor nad limitem na soubor ve vašem tarifu zůstává na vašem počítači. V Souborech je to teď vyznačené a Stella vám to řekne." },
+        ],
+        more: ["Pokud tam, kde jste, není dostupný žádný z modelů zahrnutých ve Stelle, řekne to teď jednou a jasně."],
+      },
+      el: {
+        title: "Μεγάλα αρχεία και σύντομες διακοπές",
+        summary: "Η Stella πλέον περιμένει όταν η σύνδεση χάνεται για λίγο, και τα αρχεία που είναι πολύ μεγάλα για το Drive σου επισημαίνονται καθαρά.",
+        highlights: [
+          { title: "Σύντομα προβλήματα σύνδεσης", text: "Αν οι διακομιστές της Stella πέσουν για λίγο, το μήνυμά σου πλέον περιμένει και συνεχίζει μόνο του. Αν και πάλι δεν γίνεται, βλέπεις ένα καθαρό μήνυμα, και η Διακοπή τερματίζει την αναμονή." },
+          { title: "Μεγάλα αρχεία στο Drive", text: "Ένα αρχείο πάνω από το όριο ανά αρχείο του πλάνου σου μένει στον υπολογιστή σου. Τώρα επισημαίνεται έτσι στα Αρχεία και η Stella σε ενημερώνει." },
+        ],
+        more: ["Αν κανένα από τα μοντέλα που περιλαμβάνει η Stella δεν είναι διαθέσιμο εκεί που βρίσκεσαι, πλέον το λέει μία φορά και καθαρά."],
+      },
+      tr: {
+        title: "Büyük dosyalar ve kısa kesintiler",
+        summary: "Stella artık bağlantı kısa süreliğine kesildiğinde bekliyor; Drive’ın için çok büyük dosyalar da açıkça işaretleniyor.",
+        highlights: [
+          { title: "Kısa bağlantı sorunları", text: "Stella’nın sunucuları kısa süre kesilirse mesajın artık bekliyor ve kendiliğinden devam ediyor. Yine de olmazsa tek ve açık bir mesaj görürsün; Durdur beklemeyi bitirir." },
+          { title: "Drive’daki büyük dosyalar", text: "Planının dosya başına sınırını aşan bir dosya bilgisayarında kalır. Artık Dosyalar’da böyle işaretleniyor ve Stella sana haber veriyor." },
+        ],
+        more: ["Bulunduğun yerde Stella’ya dahil modellerin hiçbiri kullanılamıyorsa bunu artık bir kez ve açıkça söylüyor."],
+      },
+      ro: {
+        title: "Fișiere mari și întreruperi scurte",
+        summary: "Stella așteaptă acum când conexiunea cade pentru o clipă, iar fișierele prea mari pentru Drive sunt marcate clar.",
+        highlights: [
+          { title: "Probleme scurte de conexiune", text: "Dacă serverele Stellei cad pentru scurt timp, mesajul tău așteaptă acum și continuă singur. Dacă tot nu merge, vezi un singur mesaj clar, iar Oprește încheie așteptarea." },
+          { title: "Fișiere mari în Drive", text: "Un fișier peste limita per fișier a planului tău rămâne pe computerul tău. Acum este marcat așa în Fișiere, iar Stella te anunță." },
+        ],
+        more: ["Dacă niciunul dintre modelele incluse ale Stellei nu este disponibil acolo unde te afli, acum îți spune asta o singură dată, clar."],
+      },
+      hu: {
+        title: "Nagy fájlok és rövid kimaradások",
+        summary: "A Stella mostantól kivárja a rövid kapcsolati hibákat, a Drive-hoz túl nagy fájlok pedig egyértelmű jelölést kapnak.",
+        highlights: [
+          { title: "Rövid kapcsolati hibák", text: "Ha a Stella szerverei rövid időre kiesnek, az üzeneted mostantól vár, és magától folytatódik. Ha így sem megy, egyetlen világos üzenetet látsz, a Leállítás pedig véget vet a várakozásnak." },
+          { title: "Nagy fájlok a Drive-ban", text: "A csomagod fájlonkénti korlátját meghaladó fájl a számítógépeden marad. Ezt mostantól a Fájlok is jelzi, és a Stella is szól róla." },
+        ],
+        more: ["Ha ott, ahol vagy, a Stella egyik beépített modellje sem érhető el, ezt mostantól egyszer, világosan közli."],
+      },
+      ar: {
+        title: "الملفات الكبيرة والانقطاعات القصيرة",
+        summary: "تنتظر Stella الآن عند انقطاع الاتصال لفترة وجيزة، وتظهر علامة واضحة على الملفات الأكبر من أن يتسع لها Drive.",
+        highlights: [
+          { title: "مشكلات الاتصال القصيرة", text: "إذا توقفت خوادم Stella لفترة وجيزة، تنتظر رسالتك الآن وتكمل من تلقاء نفسها. وإذا لم ينجح ذلك، ترى رسالة واحدة واضحة، ويُنهي زر الإيقاف الانتظار." },
+          { title: "الملفات الكبيرة في Drive", text: "الملف الذي يتجاوز الحد المسموح به لكل ملف في خطتك يبقى على حاسوبك. يظهر ذلك الآن بعلامة في الملفات، وتخبرك Stella به." },
+        ],
+        more: ["إذا لم يكن أي من نماذج Stella المضمّنة متاحًا في مكانك، فإنها تقول ذلك الآن مرة واحدة وبوضوح."],
+      },
+      he: {
+        title: "קבצים גדולים ותקלות קצרות",
+        summary: "Stella ממתינה עכשיו כשהחיבור נופל לרגע, וקבצים גדולים מדי ל-Drive שלך מסומנים בבירור.",
+        highlights: [
+          { title: "תקלות חיבור קצרות", text: "אם השרתים של Stella נופלים לרגע, ההודעה שלך ממתינה עכשיו וממשיכה מעצמה. אם גם זה לא עוזר, מופיעה הודעה אחת ברורה, ועצירה מסיימת את ההמתנה." },
+          { title: "קבצים גדולים ב-Drive", text: "קובץ שחורג מהמגבלה לקובץ בתוכנית שלך נשאר במחשב שלך. עכשיו הוא מסומן כך בקבצים, ו-Stella מודיעה לך." },
+        ],
+        more: ["אם אף אחד מהמודלים הכלולים ב-Stella לא זמין במקום שבו אתם נמצאים, היא אומרת זאת עכשיו פעם אחת ובבירור."],
+      },
+      hi: {
+        title: "बड़ी फ़ाइलें और छोटी रुकावटें",
+        summary: "कनेक्शन थोड़ी देर के लिए टूटने पर Stella अब इंतज़ार करती है, और आपकी Drive के लिए बहुत बड़ी फ़ाइलों पर साफ़ निशान दिखता है।",
+        highlights: [
+          { title: "कनेक्शन की छोटी रुकावटें", text: "अगर Stella के सर्वर थोड़ी देर के लिए बंद हों, तो आपका मैसेज अब इंतज़ार करता है और अपने आप आगे बढ़ता है। फिर भी न हो, तो आपको एक साफ़ संदेश दिखता है, और रोकें दबाने से इंतज़ार खत्म हो जाता है।" },
+          { title: "Drive में बड़ी फ़ाइलें", text: "आपके प्लान की प्रति फ़ाइल सीमा से बड़ी फ़ाइल आपके कंप्यूटर पर ही रहती है। अब फ़ाइलों में यह साफ़ दिखता है और Stella आपको बताती है।" },
+        ],
+        more: ["अगर आप जहाँ हैं वहाँ Stella में शामिल कोई भी मॉडल उपलब्ध नहीं है, तो वह अब यह एक ही बार और साफ़ बताती है।"],
+      },
+      id: {
+        title: "File besar dan gangguan singkat",
+        summary: "Stella kini menunggu saat koneksi terputus sebentar, dan file yang terlalu besar untuk Drive kamu ditandai dengan jelas.",
+        highlights: [
+          { title: "Gangguan koneksi singkat", text: "Jika server Stella terganggu sebentar, pesanmu kini menunggu dan lanjut dengan sendirinya. Jika tetap tidak bisa, kamu melihat satu pesan yang jelas, dan Hentikan mengakhiri penantian." },
+          { title: "File besar di Drive", text: "File yang melebihi batas per file paketmu tetap berada di komputermu. Kini file itu ditandai begitu di File, dan Stella memberi tahu kamu." },
+        ],
+        more: ["Jika tidak ada model bawaan Stella yang tersedia di tempatmu, kini ia mengatakannya sekali saja dengan jelas."],
+      },
+      th: {
+        title: "ไฟล์ขนาดใหญ่และการเชื่อมต่อที่สะดุด",
+        summary: "ตอนนี้ Stella จะรอเมื่อการเชื่อมต่อขาดหายไปชั่วครู่ และไฟล์ที่ใหญ่เกินไปสำหรับ Drive จะมีเครื่องหมายบอกชัดเจน",
+        highlights: [
+          { title: "ปัญหาการเชื่อมต่อชั่วครู่", text: "หากเซิร์ฟเวอร์ของ Stella ขัดข้องชั่วครู่ ข้อความของคุณจะรอและทำงานต่อเอง หากยังไม่ได้ คุณจะเห็นข้อความที่ชัดเจนหนึ่งข้อความ และกดหยุดเพื่อเลิกรอได้" },
+          { title: "ไฟล์ขนาดใหญ่ใน Drive", text: "ไฟล์ที่เกินขีดจำกัดต่อไฟล์ของแพ็กเกจจะอยู่บนคอมพิวเตอร์ของคุณ ตอนนี้ในไฟล์จะมีเครื่องหมายบอกไว้ และ Stella จะแจ้งให้คุณทราบ" },
+        ],
+        more: ["หากไม่มีโมเดลที่รวมมากับ Stella ตัวใดใช้ได้ในที่ที่คุณอยู่ ตอนนี้จะบอกเพียงครั้งเดียวอย่างชัดเจน"],
+      },
+      vi: {
+        title: "Tệp lớn và gián đoạn ngắn",
+        summary: "Stella giờ sẽ chờ khi kết nối bị gián đoạn trong chốc lát, và tệp quá lớn cho Drive của bạn được đánh dấu rõ ràng.",
+        highlights: [
+          { title: "Sự cố kết nối ngắn", text: "Nếu máy chủ của Stella gián đoạn trong chốc lát, tin nhắn của bạn giờ sẽ chờ rồi tự tiếp tục. Nếu vẫn không được, bạn thấy một thông báo rõ ràng, và nút Dừng sẽ kết thúc việc chờ." },
+          { title: "Tệp lớn trong Drive", text: "Tệp vượt quá giới hạn mỗi tệp của gói sẽ ở lại trên máy tính của bạn. Giờ tệp đó được đánh dấu như vậy trong Tệp, và Stella sẽ báo cho bạn." },
+        ],
+        more: ["Nếu không có mô hình đi kèm nào của Stella dùng được ở nơi bạn đang ở, giờ Stella chỉ nói điều đó một lần, thật rõ ràng."],
+      },
+    },
+  },
+  {
+    date: "2026-12-19",
     release: 121,
     at: "2026-12-19T03:56:00.631Z",
     title: "Quieter test copies on Windows",
