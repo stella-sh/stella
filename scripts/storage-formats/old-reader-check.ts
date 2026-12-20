@@ -11,8 +11,9 @@
  *   probation  `refs/stella/known-good` = the baseline, exactly what an install updating from it writes until the
  *              launcher calls the new version good.
  * Each set gets a conversation with a real Pi turn (scripted model, a failed first attempt so a retry is stored) and
- * the signed-out memory move. Then the baseline's own tree, with its own dependencies, answers a turn in that
- * conversation and reads the standing rules; finally the candidate answers once more (forward again).
+ * the signed-out memory move, and then an Erase memory: a memory update's report, the reply to it and a sentence
+ * that quotes it in a later reply go out of the stored chat, and the rest of that reply stays. Then the baseline's own
+ * tree, with its own dependencies, answers a turn in that conversation and reads the standing rules; finally the candidate answers once more (forward again).
  *
  * A baseline passes when it reads the probation set. `probation: "needed"` means it can't read the free set: the
  * release is safe only because probation holds those formats back (fine; it's how one-way format changes ship).
@@ -41,6 +42,10 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const driverSource = path.join(import.meta.dirname, "tree-driver.ts");
 const DRIVER = path.join("packages", "agent", "src", ".format-driver.ts");
 const SENTINEL = "Format check sentinel: answer every question in exactly three words.";
+const ERASED = "PELICAN-7731";
+/** Eight words or more: a shorter run is no quote to the clean-up. */
+const QUOTE = `The harbour locker on the east pier opens with the code ${ERASED}.`;
+const KEPT = "Your boat is called Marigold.";
 const bun = values.bun ?? process.execPath;
 const work = path.resolve(values.work ?? path.join(os.homedir(), ".cache", "stella-format-check"));
 const runDir = path.resolve(values.out ?? path.join(work, "runs", new Date().toISOString().replace(/[:.]/gu, "-")));
@@ -193,7 +198,18 @@ const write = (name: string, knownGood: string | undefined) => {
   const env = { STELLA_APP_DIR: knownGood ? knownGoodRepo(knownGood) : undefined };
   const turn = drive(candidateTree, ["turn", "--data-dir", dataDir, "--conversation", "c1", "--prompt", "first question", "--answer", "candidate answer", "--fail-first"], env, path.join(runDir, name, "1-candidate-turn.log"));
   const memory = drive(candidateTree, ["memory-write", "--data-dir", dataDir], env, path.join(runDir, name, "2-candidate-memory.log"));
-  return { dataDir, turn, memory, env };
+  // A candidate from before Erase memory cleaned stored chats has nothing to rewrite.
+  const erases = existsSync(path.join(candidateTree, "packages/agent/src/storage/erase-process.ts"));
+  const said = (log: string, prompt: string, answer: string) => drive(candidateTree, ["turn", "--data-dir", dataDir, "--conversation", "c1", "--prompt", prompt, "--answer", answer], env, path.join(runDir, name, log));
+  const erase = !erases
+    ? undefined
+    : [
+        () => said("2-candidate-report.log", `[Agent finished]\nthread_id: memory-merge-check\nMerged. ${QUOTE}`, "candidate took the report"),
+        () => said("2-candidate-after.log", "a question of my own", `${QUOTE} ${KEPT}`),
+        () => drive(candidateTree, ["erase", "--data-dir", dataDir, "--conversation", "c1", "--expect", ERASED], env, path.join(runDir, name, "2-candidate-erase.log")),
+      ].reduce<DriverResult>((last, step) => (last.ok ? step() : last), { ok: true });
+  if (erase && !erase.ok) fail(`the candidate couldn't erase in its own chat: ${erase.error ?? JSON.stringify(erase)}`);
+  return { dataDir, turn, memory, env, erase };
 };
 
 const read = (name: string, written: ReturnType<typeof write>, baselineTree: string) => {
@@ -202,7 +218,7 @@ const read = (name: string, written: ReturnType<typeof write>, baselineTree: str
     rmSync(path.dirname(dataDir), { recursive: true, force: true });
     cpSync(path.dirname(written.dataDir), path.dirname(dataDir), { recursive: true });
   }
-  const oldTurn = drive(baselineTree, ["turn", "--data-dir", dataDir, "--conversation", "c1", "--prompt", "second question", "--answer", "baseline answer"], {}, path.join(runDir, name, "3-baseline-turn.log"));
+  const oldTurn = drive(baselineTree, ["turn", "--data-dir", dataDir, "--conversation", "c1", "--prompt", "second question", "--answer", "baseline answer", ...(written.erase ? ["--holds", "a question of my own", "--holds", KEPT] : [])], {}, path.join(runDir, name, "3-baseline-turn.log"));
   const oldRules = drive(baselineTree, ["memory-read", "--data-dir", dataDir, "--expect", SENTINEL], {}, path.join(runDir, name, "4-baseline-rules.log"));
   const forward = drive(candidateTree, ["turn", "--data-dir", dataDir, "--conversation", "c1", "--prompt", "third question", "--answer", "candidate again"], written.env, path.join(runDir, name, "5-candidate-forward.log"));
   const refused = [
@@ -240,6 +256,7 @@ for (const ref of baselines) {
     why,
     refused: probationRead.refused,
     forward: { probation: probationRead.forward, free: freeRead.forward },
+    erase: probation.erase,
     memoryMove: { probation: (probation.memory as { outcome?: { status?: string } }).outcome?.status, free: (free.memory as { outcome?: { status?: string } }).outcome?.status },
   });
   console.error(`${ref} (${tag}): ${ok ? "ok" : "REFUSES"}${freeRead.ok ? "" : " [probation needed]"} — ${why}`);

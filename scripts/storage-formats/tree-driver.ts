@@ -4,7 +4,8 @@
  * every store is written and read by that tree's real code. It must only use what every checked release has (the
  * modules headless.ts imports, Pi's faux provider). One JSON line on stdout: {ok, ...} or {ok:false, error}.
  *
- *   turn --data-dir D --conversation C --prompt P --answer A [--fail-first]
+ *   turn --data-dir D --conversation C --prompt P --answer A [--fail-first] [--holds S …]   (S: what the chat must still say before the turn)
+ *   erase --data-dir D --conversation C --expect S   (candidate only: its Erase memory clean-up, which must leave no S)
  *   memory-write --data-dir D          (candidate only: the signed-out move to memory layout 2)
  *   memory-read --data-dir D --expect S (the tree's own standing-rules reader must carry S)
  */
@@ -21,6 +22,7 @@ const { positionals, values } = parseArgs({
     answer: { type: "string", default: "ok" },
     "fail-first": { type: "boolean", default: false },
     expect: { type: "string" },
+    holds: { type: "string", multiple: true, default: [] },
     timeout: { type: "string", default: "90" },
   },
 });
@@ -71,6 +73,7 @@ const turn = async () => {
   const root = await harness.root(context, { agent: orchestratorAgent({ provider: model.provider, modelId: model.id } as never) });
   harness.resume();
   const before = await root.context(context);
+  for (const text of values.holds!) if (!JSON.stringify(before.messages).includes(text)) throw new Error(`the chat no longer says "${text}"`);
   const submission = await root.submit({ type: "input", content: values.prompt!, requestId: crypto.randomUUID() }, context);
   const deadline = AbortSignal.timeout(Number(values.timeout) * 1000);
   const settled = await Promise.race([
@@ -96,6 +99,25 @@ const turn = async () => {
     messagesAfter: view.messages?.length ?? null,
     calls: provider.state.callCount,
   });
+  process.exit(ok ? 0 : 1);
+};
+
+/** The clean-up the app runs on a closed chat, through the worker's own program. */
+const erase = async () => {
+  const { startErase } = await import("./storage/erase-process.ts");
+  const file = path.join(dataDir, "agent", `${values.conversation}.sqlite`);
+  const command = { command: process.execPath, args: [path.resolve(import.meta.dirname, "../../runtime/worker/entry.ts"), "--erase-rows"], env: process.env };
+  const at = Date.now();
+  const job = startErase(command, { file, scope: { erased: { epoch: 1, at, here: at } as never }, copy: false });
+  const found = await job.look();
+  let rounds = 1;
+  for (let round = await job.round(); round !== "done"; round = await job.round()) {
+    if (round === "stale" || ++rounds > 100) throw new Error(`the clean-up didn't finish (${round}, ${rounds} rounds)`);
+  }
+  job.stop();
+  const left = (await Promise.all(["", "-wal"].map((end) => readFile(`${file}${end}`).catch(() => Buffer.alloc(0))))).some((bytes) => bytes.includes(values.expect!));
+  const ok = found.rows > 0 && !left;
+  out({ ok, ...found, rounds, ...(ok ? {} : { error: left ? `"${values.expect}" is still in the chat's file` : "the clean-up found nothing" }) });
   process.exit(ok ? 0 : 1);
 };
 
@@ -126,6 +148,7 @@ const memoryRead = async () => {
 try {
   const mode = positionals[0];
   if (mode === "turn") await turn();
+  else if (mode === "erase") await erase();
   else if (mode === "memory-write") await memoryWrite();
   else if (mode === "memory-read") await memoryRead();
   else throw new Error(`unknown mode ${mode}`);
