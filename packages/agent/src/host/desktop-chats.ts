@@ -116,6 +116,7 @@ import {
   SAFEGUARD_ENTRY_KIND,
   type SafeguardEntryData,
 } from "../stella/safeguard.ts";
+import { StellaMessageIdsDoc } from "../stella/message-ids.ts";
 import { JournalSyncDoc, type JournalScrub, recordEngineCompaction, SCRUB_PASS } from "../stella/journal-sync.ts";
 import {
   agentRunOutcome,
@@ -3522,18 +3523,23 @@ export function desktopChats(options: DesktopChatsOptions) {
   // agent-report:…, schedule:…, journal:…) all carry a scheme.
   const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
 
-  const earlierReply = async (chat: Chat, requestId: string, input: EntryId, answer: EntryId) => {
+  const visibleReply = async (chat: Chat, requestId: string, input: EntryId, answer: EntryId) => {
+    let sequence: number | undefined;
     let cursor: Cursor | undefined;
     do {
       const page = await chat.root.entries({ minEntryId: input, maxEntryId: answer }, 32, cursor, context);
       for (const entry of page.items as unknown as PiEntry[]) {
-        if (entry.id === answer) continue;
         if (reactionEntryData(entry)?.clientMsgId === requestId) return { status: "answered" } as const;
         const said = entry.model?.[0];
         if (entry.kind !== "pi.assistant" || said?.role !== "assistant" || said.stella?.hidden) continue;
-        if (said.stopReason !== "toolUse" && said.stopReason !== "stop") continue;
+        if (said.stopReason !== "toolUse" && said.stopReason !== "stop" && said.stopReason !== "length") continue;
         if (said.voiceSession || "reminder" in said || "welcome" in said || "viewRestore" in said) continue;
-        if (!splitMessageReplyRefs(said).text) continue;
+        const { text, reactions } = splitMessageReplyRefs(said);
+        if (!text) {
+          if (!reactions.length) continue;
+          sequence ??= (await chat.harness.snapshot(StellaMessageIdsDoc, chat.root.id, context))?.ids[requestId];
+          if (!reactions.some((reaction) => reaction.sequence === sequence)) continue;
+        }
         const answeredBy = answerEngineOf(said);
         return { status: "answered", ...(answeredBy ? { answeredBy } : {}) } as const;
       }
@@ -3552,8 +3558,8 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (message?.role !== "assistant") return;
       if (message.stopReason !== "stop" && message.stopReason !== "length") return;
       if (message.stella?.hidden || !splitMessageReplyRefs(message).text) {
-        const earlier = await earlierReply(chat, requestId, record.entry, record.answer);
-        if (earlier) return tell(earlier);
+        const visible = await visibleReply(chat, requestId, record.entry, record.answer);
+        if (visible) return tell(visible);
         return tell({ status: "no_reply", reason: message.stella?.hidden || piMessageText(message).trim() ? "hidden" : "empty" });
       }
       const answeredBy = answerEngineOf(message);

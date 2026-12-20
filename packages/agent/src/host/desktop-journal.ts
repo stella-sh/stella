@@ -844,7 +844,7 @@ export async function journalMirror(args: {
     checkpointRetry.unref?.();
   };
 
-  const finishTurn = async (localTurnId: string): Promise<boolean> => {
+  const finishTurn = async (localTurnId: string, nextPrompt?: EntryId): Promise<boolean> => {
     const open = known.get(localTurnId);
     if (open?.s !== "held" || open.holder !== holder) return true;
     try {
@@ -889,6 +889,12 @@ export async function journalMirror(args: {
         if (message.role === "toolResult") messages.push(...reactions.splice(0));
       }
       messages.push(...reactions);
+      // A steer splits one Pi run into two completed journal turns. Identify the exact
+      // continuation before publishing the first terminal, even if the next begin is delayed.
+      if (nextPrompt !== undefined && last?.role === "assistant" && last.stopReason === "toolUse") {
+        const tail = messages.at(-1)!;
+        messages[messages.length - 1] = Object.assign({}, tail, { nextPiPrompt: nextPrompt });
+      }
       const safeguard =
         last?.role === "assistant" && isSafeguardBlock(last) ? ((await args.safeguardInfo?.(last)) ?? {}) : undefined;
       await journal.finish({
@@ -1083,10 +1089,11 @@ export async function journalMirror(args: {
       const openedBefore = open?.localTurnId;
       for (;;) {
         const page = (
-          await root.entries({ minEntryId: (mirrored + 1) as EntryId, order: "ascending" }, PAGE, undefined, context)
+          await root.entries({ minEntryId: (mirrored + 1) as EntryId, order: "ascending" }, PAGE + 1, undefined, context)
         ).items;
         const events: Array<[string, MirrorEvent]> = [];
-        for (const entry of page) {
+        for (let i = 0; i < Math.min(page.length, PAGE); i++) {
+          const entry = page[i]!;
           if (isSummaryMarker(entry)) markCheckpointDirty();
           const message = entry.model?.[0];
           const localOnly = (entry.data as { localOnly?: unknown } | undefined)?.localOnly === true;
@@ -1104,7 +1111,7 @@ export async function journalMirror(args: {
             } else if (startsJournalTurn(entry)) {
               if (open) {
                 if (events.length > 0) await apply(events.splice(0));
-                if (!(await finishTurn(open.localTurnId))) {
+                if (!(await finishTurn(open.localTurnId, entry.id))) {
                   if (persistedSyncId !== syncId || persistedMirrored !== mirrored) {
                     await apply([], (current) => {
                       current.syncId = syncId;
@@ -1118,6 +1125,10 @@ export async function journalMirror(args: {
               }
               openTurnEntries.clear();
               const journaled = piJournalUserMessage(message as PiUserMessage);
+              // Pi places a batch of steers together with one timestamp. Intermediate prompts
+              // have no assistant/tool entries to carry the link. Look one past a full page.
+              const next = page[i + 1];
+              const batched = next && startsJournalTurn(next) && next.model?.[0]?.timestamp === message.timestamp;
               const localTurnId = `pi:${syncId}:${entry.id}`;
               const relayId = journaled.clientMsgId && CLIENT_MSG_ID_PATTERN.test(journaled.clientMsgId)
                 ? journaled.clientMsgId
@@ -1138,7 +1149,7 @@ export async function journalMirror(args: {
                     journaled.clientMsgId && CLIENT_MSG_ID_PATTERN.test(journaled.clientMsgId)
                       ? journaled.clientMsgId
                       : localTurnId,
-                  userMessageJson: JSON.stringify(journaled.message),
+                  userMessageJson: JSON.stringify(batched ? { ...journaled.message, nextPiPrompt: next.id } : journaled.message),
                   hidden: journaled.hidden,
                   onLeaseLost: leaseLost(localTurnId),
                 })

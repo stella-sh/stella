@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
-import { journalRecordReactions } from "@stella/contracts/conversation-journal-projection";
+import { journalRecordReactions, nextPiJournalTurn } from "@stella/contracts/conversation-journal-projection";
 import { modelUnavailableIsFinal } from "@stella/contracts/gateway/model-unavailable";
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { piUserHidden, type PiSendResult } from "@stella/contracts/pi-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
-import { reactionEntryData, readMessageReaction } from "@stella/contracts/reply-refs";
+import { reactionEntryData, readMessageReaction, splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { geminiOffersRetry } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { localSendOutcome } from "@/features/anonymous-counts/answered-sends";
 import { dismissComposerNotice, showComposerNotice, useComposerNotice, type ComposerNoticeAction, type ComposerNoticeKind } from "@/features/chat/composer-notice-store";
@@ -22,7 +22,7 @@ const NOTICE_PREFIX = "unanswered:";
 const dismissedKey = (conversationId: string) => `stella:unanswered-dismissed:${conversationId}`;
 
 type Shown = "nothing" | "error" | "reply";
-type Request = { id: string; originId?: string; text: string; at: number; shown: Shown };
+type Request = { continued: boolean; id: string; originId?: string; text: string; at: number; shown: Shown };
 
 const isTurnNotice = (message: MessageRecord) =>
   message.payload?.source === "cloud-turn-notice" || message.payload?.source === "pi-turn-notice";
@@ -46,6 +46,7 @@ const lastRequest = (messages: readonly MessageRecord[]): Request | undefined =>
     if (readMessageReaction(payload)) return;
     return {
       id: message._id,
+      continued: payload.continuesRun === true,
       ...(typeof payload.originUserMessageId === "string" ? { originId: payload.originUserMessageId } : {}),
       text: typeof payload.text === "string" ? payload.text : "",
       at: message.timestamp,
@@ -59,11 +60,12 @@ type Turn = { requestId: string; usedTools: boolean; wokeSince: boolean; result?
 /** Null when the turn answered with a reaction; undefined when this computer didn't run it. */
 const localTurn = (conversationId: string, request: Request): Turn | null | undefined => {
   const state = piChatSnapshot(conversationId);
-  let usedTools = false;
+  let usedTools = request.continued;
   let wokeSince = false;
   for (let index = state.entries.length - 1; index >= 0; index -= 1) {
     const entry = state.entries[index]!;
-    if (reactionEntryData(entry)) return null;
+    const target = reactionEntryData(entry)?.clientMsgId;
+    if (target && (target === request.id || target === request.originId)) return null;
     const message = entry.model?.[0];
     if (entry.kind === "stella.safeguard" || message?.role === "toolResult") usedTools = true;
     else if (message?.role === "assistant") usedTools ||= message.content.some((block) => block.type === "toolCall");
@@ -84,15 +86,20 @@ const journalTurn = (records: readonly JournalRecord[], request: Request): Turn 
   const at = records.findLastIndex((record) =>
     record.kind === "message" && record.role === "user" && !record.hidden && userMessageEventId(record) === request.id);
   if (at < 0) return;
-  const { turnId } = records[at]!;
-  let usedTools = false;
+  const prompt = records[at]!;
+  if (prompt.kind !== "message") return;
+  let turnId = nextPiJournalTurn(prompt) ?? prompt.turnId;
+  const seq = prompt.seq;
+  let usedTools = request.continued;
   let wokeSince = false;
   let result: PiSendResult | undefined;
   for (const record of records.slice(at + 1)) {
     if (record.kind === "message") {
+      if (record.turnId === turnId) turnId = nextPiJournalTurn(record) ?? turnId;
       if (record.role === "user") wokeSince = true;
       else if (record.role === "toolResult") usedTools = true;
-      else if (journalRecordReactions(record).length > 0) return;
+      else if (!record.hidden && journalRecordReactions(record).some((reaction) => reaction.sequence === seq)) return;
+      else if (record.turnId === turnId && !record.hidden && splitMessageReplyRefs(record.payload).text) return;
       else if (Array.isArray(record.payload.content)) {
         usedTools ||= record.payload.content.some((block: { type?: unknown } | null) => block?.type === "toolCall");
       }
@@ -154,7 +161,16 @@ export const useUnansweredRecovery = ({ conversationId, messages, records, local
   const turn = useMemo(() => {
     if (!conversationId || !request) return;
     const local = localTurn(conversationId, request);
-    return local === undefined ? journalTurn(records, request) : local ?? undefined;
+    if (local === null) return;
+    if (!local) return journalTurn(records, request);
+    // A durable mirrored completion also covers a missed local settlement or a closed worker.
+    if (request.shown === "nothing") {
+      const journal = journalTurn(records, request);
+      if (journal?.result?.status === "no_reply") {
+        return { ...journal, usedTools: local.usedTools || journal.usedTools, wokeSince: local.wokeSince || journal.wokeSince };
+      }
+    }
+    return local;
   }, [conversationId, localEntryId, records, request]);
   const turnKey = turn && JSON.stringify(turn);
   const id = request?.id;
