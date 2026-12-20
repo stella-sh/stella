@@ -776,6 +776,7 @@ export const piChatsFor = (
       dataDir: session.config.get().stellaDataDirPath,
       placementSettled: () => placementReconciled(RESTART_NOTE_WAIT_MS),
       eraseCommand: eraseRowsCommand,
+      cleanedAfterErase: () => session.storage.maintenance.truncateWalWhenIdle(),
       deviceId: session.config.deviceId,
       computerName: os.hostname().trim().slice(0, 96) || "this computer",
       workspace: os.homedir(),
