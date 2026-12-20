@@ -540,6 +540,11 @@ stored logs and traces keep paths but never query strings (magic-link
 `?token=`, OAuth `?code=`/`?state=`, `?ott=`). Search by path or by the
 `event` names the code logs.
 
+`conversation_spill_failed` means R2 refused a message over 1 MB, such as a picture.
+A computer's turn is sent again after that. From the seventh try it is saved with a
+note in place of the picture, so if R2 refuses for about a minute, the cloud chat
+never gets the picture. The computer keeps the whole turn.
+
 ### Production admin API (Cloudflare Access)
 
 In production, every `/api/admin/*` route needs a Cloudflare Access JWT
