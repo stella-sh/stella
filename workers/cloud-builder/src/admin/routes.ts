@@ -792,6 +792,39 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   },
 };
 
+/** The owner ids a request names, in its query or JSON body. */
+const namedOwnerIds = async (request: Request, url: URL): Promise<unknown[]> => {
+  const named: unknown[] = [...url.searchParams.getAll("ownerId"), ...url.searchParams.getAll("ownerIds").flatMap((list) => list.split(","))];
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const body = await readBody(request.clone());
+    if (body && "ownerId" in body) named.push(body.ownerId);
+    if (body && Array.isArray(body.ownerIds)) named.push(...body.ownerIds);
+  }
+  return named.filter((value) => !(typeof value === "string" && value.trim() === ""));
+};
+
+/**
+ * An admin call reaches only accounts that exist: in D1, or being deleted. Any call to an account's objects creates them,
+ * so a wrong or partial id would leave a new, empty account behind.
+ */
+const unknownOwner = async (request: Request, url: URL, env: AdminEnv): Promise<Response | null> => {
+  const named = await namedOwnerIds(request, url);
+  if (named.length === 0) return null;
+  const ids = named.map(ownerIdOf);
+  if (ids.some((id) => id === null)) return fail(400, "Invalid ownerId.");
+  const wanted = [...new Set(ids as string[])];
+  const { results } = await db(env)
+    .prepare(
+      `SELECT "id" AS id FROM "user" WHERE "id" IN (SELECT value FROM json_each(?1))
+       UNION SELECT user_id FROM account_deletions WHERE user_id IN (SELECT value FROM json_each(?1))`,
+    )
+    .bind(JSON.stringify(wanted))
+    .all<{ id: string }>();
+  const known = new Set(results.map(({ id }) => id));
+  const missing = wanted.find((ownerId) => !known.has(ownerId));
+  return missing === undefined ? null : fail(404, "No account has that ownerId.", { ownerId: missing });
+};
+
 export const handleAdminRoute = async (request: Request, env: AdminEnv): Promise<Response | null> => {
   const url = new URL(request.url);
   const route = ROUTES[url.pathname];
@@ -802,6 +835,8 @@ export const handleAdminRoute = async (request: Request, env: AdminEnv): Promise
   const denied = await authorized(request, env);
   if (denied) return denied;
   try {
+    const unknown = await unknownOwner(request, url, env);
+    if (unknown) return unknown;
     const response = await route.run(request, url, env);
     console.log(
       JSON.stringify({
