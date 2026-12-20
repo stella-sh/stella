@@ -1,3 +1,4 @@
+import { serverNow } from "@stella/contracts/server-clock";
 import { LookEmptyChat } from "../looks/LookRuntime";
 import { reportCloudReadiness } from "@/features/cloud/cloud-readiness-timing";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -139,7 +140,7 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
 type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
 type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
-type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
+type UnseenState = { openedAt: number; conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
 
 const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[], following: boolean, replacing: boolean): string | null => {
   const ids = new Set(messages.map((item) => item.id));
@@ -161,10 +162,17 @@ const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[]
     dropped = true;
     if (state.unseen.has(id)) droppedUnseen = true;
   });
-  const fresh = messages.slice(newestKnown + 1);
+
   const sentHere = messages.some((item) => item.row.kind === "user" && item.row.arrivedAt !== undefined && (state.unseen.has(item.id) || !known.has(item.id)));
   if (sentHere) state.unseen.clear();
-  else if ((following || state.unseen.size > 0) && (!dropped || droppedUnseen)) for (const item of fresh) state.unseen.add(item.id);
+  else if ((following || state.unseen.size > 0) && (!dropped || droppedUnseen)) {
+    // The local runtime can restore whole turns after the cached transcript is on screen.
+    // They predate this opening, unlike replies missed while this window was disconnected.
+    for (const item of messages.slice(newestKnown + 1)) {
+      if (item.row.timestampMs !== undefined && item.row.timestampMs < state.openedAt) continue;
+      state.unseen.add(item.id);
+    }
+  }
   for (const id of state.unseen) if (!ids.has(id)) state.unseen.delete(id);
   state.known = messages.map((item) => item.id);
   let first: string | null = null;
@@ -456,7 +464,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     const messages = listItems.filter((item): item is TimelineMessageItem => item.type === "message");
     const state = unseenRef.current;
     if (!state || state.conversationId !== conversationId || state.known.length === 0) {
-      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set(), opening: isOpeningHistory };
+      unseenRef.current = { openedAt: serverNow(), conversationId, known: messages.map((item) => item.id), unseen: new Set(), opening: isOpeningHistory };
       return null;
     }
     // The last piece of the window lands as `isOpeningHistory` turns off, so it counts until rows have joined.
