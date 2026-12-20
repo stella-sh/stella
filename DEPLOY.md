@@ -226,7 +226,25 @@ that doesn't know owner-stores (writer floor 11; 12 once its Drive is there); `P
 /api/admin/owners/stores-back` takes one account out again. To go back a release,
 redeploy cloud-builder only: Cloudflare refuses an owner-stores version from
 before its newest migration tag, by deploy or by rollback (10074, 10210). Fix
-owner-stores forward. The gateway
+owner-stores forward.
+
+The storage releases go out in this order, each one only after the one before has been
+live and clean, because each is also the way back for the next:
+1. The fixes to moved helpers' logs and events. Everything after is built on them.
+2. owner-stores with helper histories and event shelves.
+3. The moved Drive in owner-stores, pausing a move back, and the row count that limits one.
+
+On hold until step 2 of the erase is decided; nothing else waits on these two:
+4. Erasing words from a helper's history: `agentLogs.replaceRecords`,
+   `agentLogs.cloudReadAll` and `claudeSessions.eraseSessions`. owner-stores goes first;
+   until it has them, that erase cleans nothing on a moved account and keeps retrying.
+5. The erase that uses them.
+
+The last storage stage, `dormant` (inactive helpers), is not in these releases and must
+not start on any account until "An erase also reaches helpers and chats that were put
+to sleep" (on master) is live in cloud-builder. Before that an erase misses what is asleep.
+
+The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
 cloud-builder, wait a couple of minutes for the gateway to refresh its price
