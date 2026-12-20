@@ -617,6 +617,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 if (!stellaWindowFocused()) return null;
                 return (await state.rendererSource?.quietFor()) ?? null;
             },
+            chatQuietFor: () => Date.now() - (state.chatMovedAt ?? 0),
             systemIdle,
             userOccupied,
             recordingOpen: () => Boolean(state.showStella?.isActive()),

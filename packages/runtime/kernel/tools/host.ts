@@ -87,6 +87,7 @@ import type { ToolDefinition } from "../extensions/types.js";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { runToolCallPipeline } from "./tool-call-pipeline.js";
 import { registerSleepHold } from "../shared/sleep-holds.js";
+import { countToolCall } from "../shared/update-drain.js";
 import { getToolArgumentPreparer } from "./argument-preparers.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
 
@@ -301,7 +302,9 @@ export const createToolHost = ({
         error: `${toolName} requires explicit approval and cannot be invoked from code or multi_tool_use_parallel. Call it directly so the approval flow can run.`,
       });
     }
-    return executeToolCall(toolName, toolArgs, context, signal, onUpdate);
+    // Counted, never held: the call around it (a code cell) is already in, and holding this would hold that one.
+    const leave = countToolCall();
+    return executeToolCall(toolName, toolArgs, context, signal, onUpdate).finally(leave);
   };
   const queryCodeHistory =
     codeHistoryQuery ??

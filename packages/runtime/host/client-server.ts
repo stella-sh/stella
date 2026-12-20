@@ -62,7 +62,9 @@ export type RuntimeClientServerOptions = {
   ) => RuntimeClientServerHost | Promise<RuntimeClientServerHost>;
   clientWaitMs?: number;
   update?: {
-    blockers: () => Promise<string[]>;
+    /** "retire" also holds new tool calls and waits for the running ones (update-boundary.ts); `release` lets them go. */
+    blockers: (step: "check" | "retire") => Promise<string[]>;
+    release?: () => void;
     retire: () => RuntimeSleepTicket;
     verifyStartup: () => Promise<void>;
   };
@@ -246,15 +248,25 @@ export class RuntimeClientServer {
     const settleBy = performance.now() + UPDATE_SETTLE_MS;
     let blockers: string[];
     for (;;) {
-      const activity = await update.blockers();
+      let activity: string[];
+      try {
+        activity = await update.blockers(request.action);
+      } catch (error) {
+        if (request.action === "retire") update.release?.();
+        throw error;
+      }
       if (this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
+        if (request.action === "retire") update.release?.();
         throw invalidParams("Update attachment changed while waiting for a step.");
       }
       blockers = [...this.sleepBlockers(true), ...activity];
       if (!blockers.length || activity.length || performance.now() >= settleBy) break;
       await sleepMs(UPDATE_SETTLE_STEP_MS);
     }
-    if (blockers.length) return { ok: false, blockers };
+    if (blockers.length) {
+      if (request.action === "retire") update.release?.();
+      return { ok: false, blockers };
+    }
     if (request.action === "check") return { ok: true };
     // No await between the last check and closing admission, including to a second client.
     this.beginDrain();
