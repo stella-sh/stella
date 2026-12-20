@@ -19,6 +19,7 @@ import { usageLimitNoticeId, type UsageLimitChoice } from "@stella/contracts/cla
 import { presentSafeguardBlock } from "@/features/chat/safeguard-card";
 import {
   classifyStellaProviderError,
+  geminiOffersRetry,
   heldTurnCause,
   turnErrorCause,
 } from "@/features/chat/streaming/stella-provider-error-classifier";
@@ -283,7 +284,7 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
         const retryInChat = kind === "network" || kind === "timeout" || kind === "service-unavailable" ||
           (kind === "unknown" && !detectLlmRouteFailureKind(message.errorMessage ?? "")) ||
           (kind === "model-unavailable" && !modelUnavailableNamesModel(detail));
-        if (retryInChat && firstAnswerPending() && hasComposerNoticeSurface()) continue;
+        if (retryInChat && (firstAnswerPending() || geminiOffersRetry(message.errorMessage)) && hasComposerNoticeSurface()) continue;
         presentStellaProviderError(message.errorMessage ?? null, {
           conversationId,
           noticeId: providerErrorNoticeId(conversationId),
