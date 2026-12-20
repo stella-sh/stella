@@ -218,6 +218,8 @@ const JOURNAL_CATCH_UP_MS = 3_000;
 const ERASE_LOOKS = 3;
 /** How long a chat may take to close for a change to its stored file before that is put off. */
 const CHAT_CLOSE_WAIT_MS = 30_000;
+/** A chat on screen that couldn't be opened again is tried again this often. */
+const WATCH_AGAIN_MS = 5_000;
 /** After a file couldn't be cleaned: the first wait, doubled each time up to the longest. */
 const SCRUB_RETRY_MS = 10 * 60_000;
 const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
@@ -2157,7 +2159,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     retiringChats.set(conversationId, changing);
     let watchers = 0;
     let closingStep = "opening";
-    const closed = (async () => {
+    const closing = (async () => {
       const chat = await pending?.catch(() => undefined);
       if (chat) {
         watchers = chat.watchers;
@@ -2177,7 +2179,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       const late = new Promise<true>((resolve) => {
         timer = setTimeout(() => resolve(true), CHAT_CLOSE_WAIT_MS);
       });
-      const gaveUp = await Promise.race([closed, late]);
+      const gaveUp = await Promise.race([closing, late]);
       clearTimeout(timer);
       // Every message waits for this. The store's writer lock keeps a second opener out until the old one has let go.
       if (gaveUp) throw new Error(`A chat's store wasn't changed: closing it took too long (${closingStep}).`);
@@ -2193,8 +2195,19 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (watchers > 0) await watchAgain(conversationId, watchers).catch((error: unknown) => options.report(error));
     }
   };
+  let closed = false;
   const watchAgain = async (conversationId: string, watchers: number): Promise<void> => {
-    const reopened = await open(conversationId);
+    let reopened: Chat;
+    try {
+      reopened = await open(conversationId);
+    } catch (error) {
+      // The window still shows this chat, so it has to follow it again once it can be opened.
+      const retry = setTimeout(() => {
+        if (!closed) void watchAgain(conversationId, watchers).catch((failed: unknown) => options.report(failed));
+      }, WATCH_AGAIN_MS);
+      retry.unref?.();
+      throw error;
+    }
     reopened.watchers += watchers;
     const stream = await attach(conversationId, reopened);
     options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
@@ -5004,6 +5017,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       return { chats: holding.length, threads: [...threads].sort() };
     },
     async close(): Promise<void> {
+      closed = true;
       const ids = [...chats.keys()];
       const opened = await Promise.all([...chats.values()].map((chat) => chat.catch(() => undefined)));
       chats.clear();
