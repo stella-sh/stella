@@ -2280,6 +2280,9 @@ export function desktopChats(options: DesktopChatsOptions) {
   /** Stores that were in use again before what was found in them could go: when to look next, and how long that waited. */
   const quotesTries = new Map<string, { at: number; wait: number }>();
 
+  const isStillWanted = async (listId: string): Promise<boolean> =>
+    (await options.erasedQuotes?.forComputer(options.deviceId ?? "").catch(() => undefined))?.lists.some((list) => list.listId === listId) === true;
+
   /** Takes quotes of what another chat's erase took away out of every store here and the copies kept of it. False when some are left. */
   const eraseQuotes = async (listId: string, scope: QuotesScope): Promise<boolean> => {
     const before = scope.quotes.from + scope.skew;
@@ -2324,7 +2327,8 @@ export function desktopChats(options: DesktopChatsOptions) {
         else if (
           await clean(file, false, async (job, helpers) => {
             for (const until = Date.now() + QUOTES_FOUND_WAIT_MS; Date.now() < until && !(await isResting(conversationId)); ) await new Promise((resolve) => setTimeout(resolve, QUOTES_REST_CHECK_MS));
-            return await eraseFromChat(conversationId, job, helpers);
+            // It may have been stopped while this looked.
+            return (await isStillWanted(listId)) && (await eraseFromChat(conversationId, job, helpers));
           })
         )
           quotesTries.delete(key);
@@ -2336,7 +2340,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       for (const copy of await storeCopies(file)) {
         copies.add(path.relative(directory, copy.file));
-        if (copy.at >= before && !(await isSeen(copy.file)) && !(await clean(copy.file, true, async (job) => (await job.round()) === "done"))) all = false;
+        if (copy.at >= before && !(await isSeen(copy.file)) && !((await isStillWanted(listId)) && (await clean(copy.file, true, async (job) => (await job.round()) === "done")))) all = false;
       }
     }
     for (const name of Object.keys(seen)) if (!copies.has(name)) delete seen[name];
@@ -2361,7 +2365,8 @@ export function desktopChats(options: DesktopChatsOptions) {
     let next = QUOTES_LOOK_EVERY_MS;
     try {
       await options.removeForgottenSessions?.();
-      const { lists, now } = await erasedQuotes.forComputer(deviceId);
+      const { lists, now, paused } = await erasedQuotes.forComputer(deviceId);
+      if (paused) return;
       const skew = Date.now() - now;
       const seen = await readLooked();
       const over = Object.keys(seen).filter((listId) => !lists.some((list) => list.listId === listId));
