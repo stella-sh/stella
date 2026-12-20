@@ -1,7 +1,6 @@
 import { markStellaGatewayRefusal } from "@stella/contracts/stella-usage-limit";
 import { steadyNow } from "@stella/contracts/server-clock";
 import {
-  GATEWAY_CALL_ALIVE_HEADER,
   GATEWAY_RELAY_CANCEL_PATH,
   GATEWAY_RELAY_PREFIX,
   GATEWAY_REQUEST_ID_HEADER,
@@ -225,18 +224,13 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   };
 
   /** Sends a cancel if the caller aborts before the reply has fully arrived. */
-  const cancelOnAbort = async (
-    request: Request,
-    call: () => Promise<Response>,
-    laterIds: () => readonly string[] = () => [],
-  ): Promise<Response> => {
+  const cancelOnAbort = async (request: Request, call: () => Promise<Response>): Promise<Response> => {
     const signal = request.signal;
     const requestId = request.headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim();
     if (!requestId || !isRelayCall(request)) return call();
     let finished = false;
     const onAbort = (): void => {
-      if (finished) return;
-      for (const id of [requestId, ...laterIds()]) void sendCancel(request.url, id);
+      if (!finished) void sendCancel(request.url, requestId);
     };
     const done = (): void => {
       finished = true;
@@ -248,9 +242,7 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     try {
       response = await call();
     } catch (error) {
-      // A Stop cancels (here too, in case the failure came before its abort event); any other failure (a
-      // dropped connection) leaves the call running.
-      if (signal.aborted) onAbort();
+      // An abort already sent its cancel; any other failure (a dropped connection) leaves the call running.
       done();
       throw error;
     }
@@ -267,8 +259,7 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   /**
    * A model call whose connection broke before its reply arrived runs on at the gateway, which keeps the reply
    * under the call's request id. The agent then retries the same request: sent under the same id, it collects
-   * that reply (waiting while the gateway says the call is running) instead of starting a second call that is
-   * paid for too.
+   * that reply (waiting while the call still runs) instead of starting a second call that is paid for too.
    * Only a broken connection is remembered. Any answer from the gateway, a refusal or error included, forgets
    * it, so such a retry gets a new id; a Stop cancels the call instead.
    */
@@ -308,20 +299,17 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   };
 
-  /**
-   * Sends a dropped call again under its id until the gateway has its reply, waiting only while the gateway
-   * says the call is running now. A gateway that can't say so (an older one), or a call that died with its
-   * gateway object, gets the request again under a new id, as a new call.
-   */
-  const collectDropped = async (fresh: (requestId?: string) => Request): Promise<Response> => {
+  /** Sends a dropped call again under its id until the gateway has its reply, while the call still runs there. */
+  const collectDropped = async (fresh: () => Request): Promise<Response> => {
     const startedAt = steadyNow();
     for (let wait = 0; ; wait++) {
       const request = fresh();
       const response = await relayCall(request);
-      if (response.status !== 409) return response;
+      if (response.status !== 409 || !/still in flight/i.test(await response.clone().text().catch(() => ""))) {
+        return response;
+      }
+      if (steadyNow() - startedAt > GATEWAY_UPSTREAM_MAX_DURATION_MS) return response;
       void response.body?.cancel().catch(() => undefined);
-      if (response.headers.get(GATEWAY_CALL_ALIVE_HEADER) !== "1") return relayCall(fresh(crypto.randomUUID()));
-      if (steadyNow() - startedAt > GATEWAY_UPSTREAM_MAX_DURATION_MS) return relayCall(fresh(crypto.randomUUID()));
       const delayMs = DROPPED_CALL_WAITS_MS[Math.min(wait, DROPPED_CALL_WAITS_MS.length - 1)]!;
       await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delayMs)), request.signal);
     }
@@ -342,18 +330,9 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     for (const [entry, call] of dropped) if (now - call.at > DROPPED_CALL_MEMORY_MS) dropped.delete(entry);
     const resumed = dropped.get(key);
     if (resumed) idHeaders.set(GATEWAY_REQUEST_ID_HEADER, resumed.requestId);
-    let requestId = idHeaders.get(GATEWAY_REQUEST_ID_HEADER)!.trim();
-    const replacementIds: string[] = [];
-    const fresh = (newId?: string): Request => {
-      if (newId !== undefined) {
-        // The dropped call is gone: this is a new call under a new id, which this call's Stop cancels too.
-        forget();
-        requestId = newId;
-        replacementIds.push(newId);
-        idHeaders.set(GATEWAY_REQUEST_ID_HEADER, newId);
-      }
-      return new Request(given.url, { method: given.method, headers: idHeaders, body, signal: given.signal });
-    };
+    const requestId = idHeaders.get(GATEWAY_REQUEST_ID_HEADER)!.trim();
+    const fresh = (): Request =>
+      new Request(given.url, { method: given.method, headers: idHeaders, body, signal: given.signal });
     const forget = (): void => {
       if (dropped.get(key)?.requestId === requestId) dropped.delete(key);
     };
@@ -365,8 +344,7 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     };
     let response: Response;
     try {
-      const first = fresh();
-      response = await cancelOnAbort(first, () => (resumed ? collectDropped(fresh) : relayCall(first)), () => replacementIds);
+      response = await cancelOnAbort(fresh(), () => (resumed ? collectDropped(fresh) : relayCall(fresh())));
     } catch (error) {
       if (typeof error === "object" && error !== null && brokenConnections.has(error)) remember();
       else forget();
