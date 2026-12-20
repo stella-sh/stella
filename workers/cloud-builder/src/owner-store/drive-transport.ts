@@ -3,7 +3,7 @@ import { sessionRevokedBy } from "../session-revocation.js";
 import { catalogRoute, type CatalogRequest, type CatalogResult, type CatalogRoute } from "./drive-format.js";
 import { RpcError, unwrapRpc } from "./errors.js";
 import type { DriveHost } from "./drive-host.js";
-import { driveStore } from "./store-home.js";
+import { driveStore, noteWrite } from "./store-home.js";
 import type { OwnerViewContext } from "./registry.js";
 
 const retry = () => new RpcError("UNAVAILABLE", "Drive storage is not responding. Retry shortly.", { retryAfterMs: 2_000 });
@@ -31,7 +31,10 @@ export const callCatalog = async (
   host?: DriveHost,
 ): Promise<CatalogResult> => {
   checkDriveAccess(ctx);
-  const ms = /^(?:drive\.(?:list|changes|files|versions|trash|usage)|catalog\.(?:files|link))$/.test(name) ? 10_000 : 90_000;
+  const read = /^(?:drive\.(?:list|changes|files|versions|trash|usage)|catalog\.(?:files|link))$/.test(name);
+  const ms = read ? 10_000 : 90_000;
+  // The arguments say which write it is. Only compared in memory, never logged.
+  const write = () => `${name} ${JSON.stringify(args)?.slice(0, 500)}`;
   let result: CatalogResult;
   try {
     const stub = driveStore(ctx, route.incarnation);
@@ -42,8 +45,10 @@ export const callCatalog = async (
       }, name, args, host)).pipe(Effect.timeout(ms)),
     );
   } catch {
+    if (!read) noteWrite(ctx.db, write, false);
     throw retry();
   }
+  if (!read) noteWrite(ctx.db, write, result.response.ok || result.response.error.code !== "UNAVAILABLE");
   checkDriveAccess(ctx);
   if (catalogRoute(ctx.db, facts.crew?.space)?.incarnation !== route.incarnation) throw retry();
   return result;

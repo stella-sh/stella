@@ -5,7 +5,7 @@ import { AGENT_LOG_CLOUD_HOLDER, AGENT_LOG_MOVED_REASON } from "@stella/contract
 import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
 import { purgeSlice } from "./job-pace.js";
 import { heldRead } from "./archive-read.js";
-import { historyStore, isMade, newStoreName, noteMade, reach, retireStore, storeUnavailable } from "./store-home.js";
+import { historyStore, isMade, newStoreName, noteMade, noteWrite, reach, retireStore, storeUnavailable } from "./store-home.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
 import { assertHistoryWrite } from "./history-owner.js";
@@ -178,8 +178,15 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     cwd: held?.cwd ?? null,
     made: isMade(db, route.incarnation),
   };
-  const { response, summary, revision }: { response: RpcResponse; summary?: ThreadSummary; revision?: number } =
-    await reach(historyStore(ctx, route.incarnation).operate(id, name, args));
+  let answer: { response: RpcResponse; summary?: ThreadSummary; revision?: number };
+  try {
+    answer = await reach(historyStore(ctx, route.incarnation).operate(id, name, args));
+  } catch (error) {
+    if (write) noteWrite(db, () => `${name} ${threadId}`, false);
+    throw error;
+  }
+  const { response, summary, revision } = answer;
+  if (write) noteWrite(db, () => `${name} ${threadId}`, response.ok || response.error.code !== "UNAVAILABLE");
   // Its Worker is a release behind. "Not found" here would read as a history with nothing in it.
   if (!response.ok && isUnknownOperation(response.error)) throw storeUnavailable();
   const current = routeFor(db, threadId);

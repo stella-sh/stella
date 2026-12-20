@@ -241,6 +241,38 @@ const backPass = async (ctx: OwnerContext, until: number): Promise<"more" | "don
   return "done";
 };
 
+/** A store on its way refuses writes for a moment. While an account moves back this counts them, for whoever watches the move. */
+const WRITES = "stores.writes";
+type Writes = { writes: number; refused: number; slowestMs: number; waiting: Map<string, number> };
+export const noteWrite = (db: OwnerDbReader, name: () => string, accepted: boolean): void => {
+  let seen = db.memory?.get(WRITES) as Writes | undefined;
+  if (!seen) {
+    if (!movingBack(db)) return;
+    seen = { writes: 0, refused: 0, slowestMs: 0, waiting: new Map() };
+    db.memory?.set(WRITES, seen);
+  }
+  const key = name();
+  seen.writes++;
+  const since = seen.waiting.get(key);
+  if (!accepted) {
+    seen.refused++;
+    if (since === undefined && seen.waiting.size < 1_000) seen.waiting.set(key, Date.now());
+  } else if (since !== undefined) {
+    seen.slowestMs = Math.max(seen.slowestMs, Date.now() - since);
+    seen.waiting.delete(key);
+    if (!movingBack(db)) logWrites(db);
+  }
+};
+const logWrites = (db: OwnerDbReader): void => {
+  const seen = db.memory?.get(WRITES) as Writes | undefined;
+  if (!seen) return;
+  const { writes, refused, slowestMs, waiting } = seen;
+  const waitingMs = waiting.size ? Date.now() - Math.min(...waiting.values()) : 0;
+  console.log(JSON.stringify({ event: "stores_back_writes", writes, refused, slowestMs, waiting: waiting.size, waitingMs }));
+  if (movingBack(db) || waiting.size) Object.assign(seen, { writes: 0, refused: 0, slowestMs: 0 });
+  else db.memory?.delete(WRITES);
+};
+
 const WORKING = "stores.moving";
 const backJob = (ctx: OwnerContext): void => {
   ctx.jobs.schedule(STORES_BACK_JOB, Date.now() + 5_000, {}, { id: STORES_BACK_JOB });
@@ -258,6 +290,7 @@ const backJob = (ctx: OwnerContext): void => {
       } catch (error) {
         console.error("stores_back_deferred", String(error));
       } finally {
+        logWrites(ctx.db);
         ctx.db.memory?.delete(WORKING);
       }
     })(),
